@@ -157,7 +157,7 @@ def test_mobilnummer_wird_gefunden(repo: Path, nummer: str) -> None:
 
 @pytest.mark.parametrize("nummer", [
     "+4915100000001", "0171 1234567", "+49 171 0000000", "0171 *** 4567", "+49 171 ****",
-    "030 1234 5678", "+49 40 5551234",
+    "030 1234 5678", "+49 40 1234567",
 ])
 def test_mobilnummer_ausnahmen(repo: Path, nummer: str) -> None:
     assert pruefe_staged(repo, "tel: " + nummer).returncode == 0
