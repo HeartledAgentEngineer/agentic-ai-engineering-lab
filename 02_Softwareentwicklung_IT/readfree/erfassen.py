@@ -402,7 +402,11 @@ class Originalauswahl:
         if not self._ist_fokus():
             return False
         aktuell = self._muster.GetSelection()
-        return bool(aktuell and aktuell.Length == 1 and erwartet.Compare(aktuell.GetElement(0)))
+        if not aktuell or aktuell.Length == 0:
+            # Chrome meldet nach dem ersten Markieren "keine Auswahl", obwohl das Wort markiert
+            # ist. Eine neue Auswahl des Nutzers liefert dagegen einen Bereich (beim Klick angenommen).
+            return True
+        return aktuell.Length == 1 and bool(erwartet.Compare(aktuell.GetElement(0)))
 
     def _praefix(self, offset):
         bereich = self._bereich.Clone()
