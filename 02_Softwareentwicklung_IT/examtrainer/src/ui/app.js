@@ -154,6 +154,7 @@ class ExamTrainerApp {
       showReportForm: false,
       showWrongReview: false,
       trainerQuestionId: null,
+      trainerFilter: "nachbessern",
       importText: "",
       dupPolicy: "reject",
       importErrors: [],
@@ -547,6 +548,31 @@ class ExamTrainerApp {
       orderMode,
       // Wie im Testcenter liegt die Fallstudie in der Simulation mal vor, mal nach den Einzelfragen (#403)
       caseStudyPosition: modus === "simulation" && Math.random() < 0.5 ? "anfang" : "ende"
+    });
+    this.persistSessionSnapshot();
+    this.ui.pickedSourceId = null;
+    this.ui.showReportForm = false;
+    this.ui.flash = null;
+    this.view = "session";
+    this.startTimer();
+    this.render();
+  }
+
+  startCustomPracticeSession(pool) {
+    const examCode = this.state.activeExam;
+    const profileState = this.state.profiles[examCode];
+    const seenBeforeIds = new Set(
+      Object.entries(profileState.questionHistory || {})
+        .filter(([, h]) => (h.versuche || 0) > 0)
+        .map(([id]) => id)
+    );
+    this.session = createSession({
+      modus: "lernmodus",
+      pruefung: examCode,
+      questions: pool,
+      durationMinutes: 0,
+      seenBeforeIds,
+      orderMode: "sammlung"
     });
     this.persistSessionSnapshot();
     this.ui.pickedSourceId = null;
@@ -1081,6 +1107,51 @@ class ExamTrainerApp {
         this.setFlash("success", `Frage ${el.dataset.qid} wurde wieder entsperrt.`);
         this.render();
         break;
+      case "trainer-filter": {
+        const f = el.dataset.filter;
+        if (f === "nachbessern" || f === "alle" || f === "sicher") {
+          this.ui.trainerFilter = f;
+          this.render();
+        }
+        break;
+      }
+      case "train-trainer-single": {
+        const qid = el.dataset.qid;
+        const pool = this.getActiveQuestions().filter((item) => item.id === qid);
+        if (pool.length === 0) {
+          this.setFlash("error", "Diese Frage ist im aktuellen Portfolio nicht aktiv.");
+          this.render();
+          break;
+        }
+        this.startCustomPracticeSession(pool);
+        break;
+      }
+      case "train-trainer-questions":
+      case "train-trainer-topic": {
+        const examCode = this.state.activeExam;
+        const topic = el.dataset.topic || "";
+        const bewertet = (this.ui.bewertungen || [])
+          .filter((e) => e && e.status === "bewertet" && e.bewertung && (!e.exam || e.exam === examCode))
+          .sort((a, b) => String(a.bewertung.bewertetAm || "").localeCompare(String(b.bewertung.bewertetAm || "")));
+        const neueste = new Map();
+        for (const e of bewertet) if (e.questionId) neueste.set(e.questionId, e);
+        const filtered = [...neueste.values()]
+          .filter((e) =>
+            topic
+              ? (e.bewertung.thema || "Sonstiges") === topic
+              : e.bewertung.urteil !== "richtig" || e.bewertung.tiefe <= 2
+          )
+          .sort((a, b) => a.bewertung.tiefe - b.bewertung.tiefe);
+        const qMap = new Map(this.getActiveQuestions().map((q) => [q.id, q]));
+        const pool = filtered.map((e) => qMap.get(e.questionId)).filter(Boolean);
+        if (pool.length === 0) {
+          this.setFlash("error", "Keine passenden Fragen im aktiven Portfolio gefunden.");
+          this.render();
+          break;
+        }
+        this.startCustomPracticeSession(pool);
+        break;
+      }
       case "save-trainer": {
         const qid = el.dataset.qid;
         const q = this.getActiveQuestions().find((item) => item.id === qid);

@@ -1839,9 +1839,8 @@ function renderReviewScreen(ctx, timerClass) {
 }
 
 function renderTrainerView(ctx) {
-  const { state, activeQuestions, ui } = ctx;
+  const { state, allQuestions, activeQuestions, ui } = ctx;
   const examCode = state.activeExam;
-  const profileState = state.profiles[examCode];
   const lang = state.language;
 
   if (activeQuestions.length === 0) {
@@ -1854,94 +1853,232 @@ function renderTrainerView(ctx) {
     `;
   }
 
-  const selectedId = ui.trainerQuestionId && activeQuestions.some((q) => q.id === ui.trainerQuestionId)
-    ? ui.trainerQuestionId
-    : activeQuestions[0].id;
-  const q = activeQuestions.find((item) => item.id === selectedId);
-  const existingNote = profileState.trainerNotes?.[q.id] || { erklaerung: "", abgehakteKernpunkte: [] };
-  const bewerteteIds = new Set(
-    (ui.bewertungen || [])
-      .filter((b) => b && b.questionId && (!b.exam || b.exam === examCode))
-      .map((b) => b.questionId)
-  );
-  const qBewertungen = (ui.bewertungen || [])
-    .filter((b) => b && b.questionId === q.id)
-    .sort((a, b) => String(b.erstelltAm || "").localeCompare(String(a.erstelltAm || "")));
-  const kernpunkte = Array.isArray(q.trainerKernpunkte) && q.trainerKernpunkte.length > 0
-    ? q.trainerKernpunkte
-    : [{ de: t(q.merksatz, "de"), en: t(q.merksatz, "en") }];
+  const questionById = new Map();
+  const questionNumById = new Map();
+  (allQuestions || activeQuestions).forEach((item, idx) => {
+    if (item?.id) {
+      questionById.set(item.id, item);
+      questionNumById.set(item.id, idx + 1);
+    }
+  });
+  activeQuestions.forEach((item, idx) => {
+    if (item?.id && !questionById.has(item.id)) {
+      questionById.set(item.id, item);
+      questionNumById.set(item.id, idx + 1);
+    }
+  });
+
+  // Neueste KI-Bewertung je Frage für dieses Prüfungsprofil
+  const bewertetAlle = (ui.bewertungen || [])
+    .filter((e) => e && e.status === "bewertet" && e.bewertung && (!e.exam || e.exam === examCode))
+    .sort((a, b) => String(a.bewertung.bewertetAm || a.erstelltAm || "").localeCompare(String(b.bewertung.bewertetAm || b.erstelltAm || "")));
+  const neuesteJeFrage = new Map();
+  for (const e of bewertetAlle) {
+    if (e.questionId) neuesteJeFrage.set(e.questionId, e);
+  }
+  const eintraege = [...neuesteJeFrage.values()].sort((a, b) => {
+    const rankA = a.bewertung.urteil === "falsch" ? 0 : a.bewertung.urteil === "teilweise" ? 1 : 2;
+    const rankB = b.bewertung.urteil === "falsch" ? 0 : b.bewertung.urteil === "teilweise" ? 1 : 2;
+    return rankA - rankB || a.bewertung.tiefe - b.bewertung.tiefe;
+  });
+
+  const bilanz = summarizeBewertungen(ui.bewertungen || [], examCode);
+  const nachbessern = eintraege.filter((e) => e.bewertung.urteil !== "richtig" || e.bewertung.tiefe <= 2);
+  const sicher = eintraege.filter((e) => e.bewertung.urteil === "richtig" && e.bewertung.tiefe >= 3);
+  const avgTiefe =
+    eintraege.length > 0
+      ? eintraege.reduce((sum, e) => sum + (Number(e.bewertung.tiefe) || 0), 0) / eintraege.length
+      : 0;
+
+  if (eintraege.length === 0) {
+    return `
+      <section class="card">
+        <div class="card-header">
+          <div>
+            <h1 class="card-title">Trainer-Stufe — Dein Wissens- &amp; Schwachstellen-Dashboard</h1>
+            <p class="card-sub">
+              Hier siehst du automatisch alle Themen-Stärken, konkreten Wissenslücken und gezieltes Nachtraining aus deinen KI-bewerteten Lösungswegen.
+            </p>
+          </div>
+          <button class="btn btn-sm" data-action="nav" data-view="home" type="button">Zur Startseite</button>
+        </div>
+        <div class="callout callout-primary" style="margin-top:8px;">
+          <strong>Noch keine KI-bewerteten Lösungswege für ${escapeHtml(examCode)} vorhanden.</strong>
+          <p class="small" style="margin:6px 0 12px;">
+            Starte den Lernmodus, erkläre vor dem Auflösen kurz deinen Lösungsweg und klicke auf „Einreichen &amp; auflösen“.
+            Danach erscheinen hier automatisch deine schwächsten Themen, konkreten Wissenslücken und 1-Klick-Nachtraining.
+          </p>
+          <button class="btn btn-primary btn-sm" data-action="start-learn" type="button">Lernmodus starten</button>
+        </div>
+      </section>
+    `;
+  }
+
+  const requestedFilter = ui.trainerFilter || (nachbessern.length > 0 ? "nachbessern" : "alle");
+  const activeFilter =
+    requestedFilter === "nachbessern" && nachbessern.length === 0
+      ? "alle"
+      : requestedFilter === "sicher" && sicher.length === 0
+        ? "alle"
+        : requestedFilter;
+
+  const sichtbar =
+    activeFilter === "nachbessern"
+      ? nachbessern
+      : activeFilter === "sicher"
+        ? sicher
+        : eintraege;
 
   return `
-    <section class="card">
-      <div class="card-header">
-        <div>
-          <h1 class="card-title">Trainer-Stufe — Selbst erklären statt wiedererkennen</h1>
-          <p class="card-sub">
-            Erkläre das Teilziel in eigenen Worten. Nach dem Speichern fließt dein Nachweis in Beherrschungsstufe 3/4 ein
-            und bleibt lokal gespeichert.
-          </p>
-        </div>
-        <button class="btn btn-sm" data-action="nav" data-view="home" type="button">Zur Startseite</button>
-      </div>
-
-      <label class="field-label" style="margin-bottom:14px;">
-        <span>Thema / Teilziel auswählen</span>
-        <select id="select-trainer-question" class="select">
-          ${activeQuestions
-            .map((item) => {
-              const done = (profileState.trainerNotes || {})[item.id] || bewerteteIds.has(item.id) ? "✓ " : "";
-              return `<option value="${escapeHtml(item.id)}" ${item.id === q.id ? "selected" : ""}>${done}${escapeHtml(item.bereich)} — ${escapeHtml(item.teilziel)} (${escapeHtml(item.id)})</option>`;
-            })
-            .join("")}
-        </select>
-      </label>
-
-      <div class="callout" style="margin-top:0;">
-        <div class="small muted">${escapeHtml(q.bereich)} · Teilziel: <strong>${escapeHtml(q.teilziel)}</strong></div>
-        <p style="margin:8px 0 0;">${escapeHtml(t(q.text, lang))}</p>
-      </div>
-
-      <div class="stack-md" style="margin-top:14px;">
-        <label class="field-label">
-          <span>Deine eigene Erklärung (Warum diese Architektur / warum sind Alternativen falsch?)</span>
-          <textarea id="input-trainer-text" class="textarea" placeholder="Erkläre den Zusammenhang so, als würdest du ihn einem Kollegen beibringen...">${escapeHtml(existingNote?.erklaerung || "")}</textarea>
-        </label>
-
-        <div>
-          <strong class="small">Selbstprüfung gegen Kernpunkte:</strong>
-          <div class="stack-sm" style="margin-top:8px;">
-            ${kernpunkte
-              .map((kp, idx) => {
-                const checked = (existingNote.abgehakteKernpunkte || []).includes(idx);
-                return `
-                  <label style="display:flex;gap:8px;align-items:flex-start;cursor:pointer;">
-                    <input type="checkbox" class="trainer-check" data-kp-index="${idx}" ${checked ? "checked" : ""}>
-                    <span class="small">${escapeHtml(t(kp, lang))}</span>
-                  </label>
-                `;
-              })
-              .join("")}
+    <div class="stack-md">
+      <section class="card">
+        <div class="card-header">
+          <div>
+            <h1 class="card-title">Trainer-Stufe — Schwachstellen &amp; Wissenstiefe (${escapeHtml(examCode)})</h1>
+            <p class="card-sub">
+              Übersicht aller KI-bewerteten Lösungswege: Schwächste Themen und konkrete Wissenslücken stehen ganz oben – direkt mit 1 Klick nachtrainierbar.
+            </p>
+          </div>
+          <div class="inline-controls">
+            ${
+              nachbessern.length > 0
+                ? `<button id="btn-train-all-weak-expl" class="btn btn-primary btn-sm" data-action="train-trainer-questions" data-mode="nachbessern" type="button">🎯 ${nachbessern.length} Schwachstellen nachtrainieren</button>`
+                : ""
+            }
+            <button class="btn btn-sm" data-action="nav" data-view="home" type="button">Zur Startseite</button>
           </div>
         </div>
 
-        <div class="inline-controls">
-          <button id="btn-save-trainer" class="btn btn-primary" data-action="save-trainer" data-qid="${escapeHtml(q.id)}" type="button">
-            Erklärung lokal speichern
-          </button>
+        <div class="kpi-row" style="margin-top:12px;">
+          <div class="kpi-tile">
+            <div class="kpi-label">Erklärte Fragen</div>
+            <div class="kpi-val">${eintraege.length}</div>
+          </div>
+          <div class="kpi-tile">
+            <div class="kpi-label">Ø Wissenstiefe</div>
+            <div class="kpi-val">${escapeHtml(avgTiefe.toFixed(1).replace(".", ","))} / 4</div>
+          </div>
+          <div class="kpi-tile">
+            <div class="kpi-label">Sicher (Tiefe 3–4)</div>
+            <div class="kpi-val" style="color:var(--success);">${sicher.length}</div>
+          </div>
+          <div class="kpi-tile">
+            <div class="kpi-label">Nachbessern nötig</div>
+            <div class="kpi-val" style="color:${nachbessern.length > 0 ? "var(--danger)" : "var(--success)"};">${nachbessern.length}</div>
+          </div>
+        </div>
+      </section>
+
+      <section class="card" aria-label="Themen-Übersicht nach Wissenstiefe">
+        <h2 class="card-title" style="font-size:17px;margin-bottom:4px;">Themen-Übersicht (schwächste zuerst)</h2>
+        <p class="small muted" style="margin:0 0 12px;">Sortiert nach Trefferquote und durchschnittlicher Wissenstiefe (0–4).</p>
+        <div class="stack-sm">
+          ${bilanz.themen
+            .map((th) => {
+              const pct = Math.max(4, Math.min(100, Math.round((th.tiefeSchnitt / 4) * 100)));
+              const barColor =
+                th.tiefeSchnitt < 2 ? "var(--danger)" : th.tiefeSchnitt < 3 ? "var(--warning)" : "var(--success)";
+              return `
+                <div style="border:1px solid var(--border);border-radius:10px;padding:10px 12px;">
+                  <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;">
+                    <div>
+                      <strong>${escapeHtml(th.thema)}</strong>
+                      <span class="small muted" style="margin-left:8px;">${th.richtig}/${th.anzahl} richtig · Ø Tiefe <strong>${escapeHtml(th.tiefeSchnitt.toFixed(1).replace(".", ","))}/4</strong></span>
+                    </div>
+                    <button class="btn btn-sm" data-action="train-trainer-topic" data-topic="${escapeHtml(th.thema)}" type="button">
+                      ↻ Thema üben (${th.anzahl})
+                    </button>
+                  </div>
+                  <div style="height:6px;border-radius:999px;background:var(--surface-2, rgba(148,163,184,0.2));margin-top:8px;overflow:hidden;">
+                    <div style="height:100%;width:${pct}%;background:${barColor};border-radius:999px;"></div>
+                  </div>
+                </div>
+              `;
+            })
+            .join("")}
+        </div>
+      </section>
+
+      <section class="card" aria-label="Fragen und konkrete Wissenslücken">
+        <div class="card-header" style="margin-bottom:12px;">
+          <div>
+            <h2 class="card-title" style="font-size:17px;margin-bottom:2px;">Konkrete Fragen &amp; Wissenslücken</h2>
+            <p class="small muted" style="margin:0;">Jede Karte zeigt direkt deine Lücken und startet die Frage mit einem Klick neu.</p>
+          </div>
+          <div class="inline-controls">
+            <button class="btn btn-sm ${activeFilter === "nachbessern" ? "btn-primary" : ""}" data-action="trainer-filter" data-filter="nachbessern" type="button" ${nachbessern.length === 0 ? "disabled" : ""}>
+              Nachbessern (${nachbessern.length})
+            </button>
+            <button class="btn btn-sm ${activeFilter === "alle" ? "btn-primary" : ""}" data-action="trainer-filter" data-filter="alle" type="button">
+              Alle (${eintraege.length})
+            </button>
+            <button class="btn btn-sm ${activeFilter === "sicher" ? "btn-primary" : ""}" data-action="trainer-filter" data-filter="sicher" type="button" ${sicher.length === 0 ? "disabled" : ""}>
+              Sicher (${sicher.length})
+            </button>
+          </div>
         </div>
 
-        ${
-          qBewertungen.length > 0
-            ? `
-              <div style="margin-top:8px;">
-                <strong class="small">Gespeicherte KI-Lösungsweg-Bewertung(en) aus dem Lernmodus:</strong>
-                ${qBewertungen.slice(0, 3).map(renderBewertungEintrag).join("")}
-              </div>
-            `
-            : ""
-        }
-      </div>
-    </section>
+        <div class="stack-sm">
+          ${sichtbar
+            .map((e) => {
+              const b = e.bewertung;
+              const qObj = questionById.get(e.questionId);
+              const qNum = questionNumById.get(e.questionId);
+              const rawTitle = qObj ? t(qObj.text, lang) : e.questionId;
+              const preview = String(rawTitle || "").replace(/\s+/g, " ").trim().slice(0, 145);
+              const cls =
+                b.urteil === "richtig" && b.tiefe >= 3
+                  ? "callout-success"
+                  : b.urteil === "falsch" || b.tiefe <= 1
+                    ? "callout-danger"
+                    : "callout-warning";
+              const urteilLabel =
+                b.urteil === "richtig" ? "✓ Richtig" : b.urteil === "teilweise" ? "◐ Teilweise" : "✗ Falsch";
+              const luecken = Array.isArray(b.luecken) ? b.luecken.filter(Boolean) : [];
+              return `
+                <article class="callout ${cls}" style="margin-top:0;padding:12px 14px;">
+                  <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:10px;flex-wrap:wrap;">
+                    <div style="display:flex;flex-wrap:wrap;gap:6px;align-items:center;">
+                      ${qNum ? `<strong>Frage ${qNum}</strong>` : `<strong>${escapeHtml(e.questionId)}</strong>`}
+                      <span class="badge">${urteilLabel}</span>
+                      <span class="badge">Tiefe ${escapeHtml(b.tiefe)}/4 · ${escapeHtml(tiefeLabel(b.tiefe))}</span>
+                      <span class="badge">${escapeHtml(b.thema || "Sonstiges")}</span>
+                    </div>
+                    ${
+                      qObj
+                        ? `<button class="btn btn-sm btn-primary" data-action="train-trainer-single" data-qid="${escapeHtml(e.questionId)}" type="button">↻ Frage üben</button>`
+                        : ""
+                    }
+                  </div>
+                  <div class="small" style="margin-top:6px;font-weight:500;">${escapeHtml(preview)}${rawTitle.length > 145 ? "…" : ""}</div>
+                  ${
+                    luecken.length > 0
+                      ? `
+                        <div class="small" style="margin-top:8px;">
+                          <strong>Nacharbeiten:</strong>
+                          <ul style="margin:4px 0 0 18px;">
+                            ${luecken.map((l) => `<li>${escapeHtml(l)}</li>`).join("")}
+                          </ul>
+                        </div>
+                      `
+                      : `<div class="small muted" style="margin-top:6px;">Keine offenen Wissenslücken gemeldet.</div>`
+                  }
+                  <details style="margin-top:8px;">
+                    <summary class="small" style="cursor:pointer;">KI-Feedback &amp; meine Erklärung anzeigen</summary>
+                    <div class="small" style="margin-top:6px;white-space:pre-wrap;">${escapeHtml(b.feedback || "")}</div>
+                    ${
+                      e.begruendung
+                        ? `<div class="small muted" style="margin-top:6px;padding-top:6px;border-top:1px solid var(--border);white-space:pre-wrap;"><strong>Deine Erklärung:</strong>\n${escapeHtml(e.begruendung)}</div>`
+                        : ""
+                    }
+                  </details>
+                </article>
+              `;
+            })
+            .join("")}
+        </div>
+      </section>
+    </div>
   `;
 }
 

@@ -139,3 +139,61 @@ test("Startseite Trainer-Stufe zählt KI-Lösungsweg-Bewertungen mit", () => {
   assert.match(html, /2 eigene Erklärungen gespeichert/);
   assert.match(html, /2 KI-bewertet · Ø Tiefe 3,5\/4/);
 });
+
+test("Trainer-Stufe rendert Schwachstellen-Dashboard mit Themen, Lücken und 1-Klick-Nachtraining", () => {
+  const state = createInitialState();
+  const questions = STARTER_PACKS_BY_EXAM["AI-103"].fragen;
+  const html = renderApp({
+    state,
+    view: "trainer",
+    session: null,
+    allQuestions: questions,
+    activeQuestions: questions,
+    availablePacks: [],
+    weakQuestions: [],
+    caseStudiesMap: new Map(),
+    lastSummary: null,
+    ui: {
+      flash: null,
+      trainerFilter: "nachbessern",
+      bewertungen: [
+        {
+          auftrag: "lw-weak",
+          questionId: questions[0].id,
+          exam: "AI-103",
+          status: "bewertet",
+          begruendung: "Meine Erklärung",
+          bewertung: {
+            urteil: "falsch",
+            tiefe: 1,
+            thema: "Planung, Sicherheit & Betrieb",
+            feedback: "Scope beachten",
+            luecken: ["Azure AI Developer für Projekte im Hub merken"],
+            bewertetAm: "2026-12-15T19:00:00Z"
+          }
+        },
+        {
+          auftrag: "lw-strong",
+          questionId: questions[1].id,
+          exam: "AI-103",
+          status: "bewertet",
+          begruendung: "Starke Erklärung",
+          bewertung: {
+            urteil: "richtig",
+            tiefe: 4,
+            thema: "Bild & Video",
+            feedback: "Perfekt",
+            luecken: [],
+            bewertetAm: "2026-12-15T19:05:00Z"
+          }
+        }
+      ]
+    }
+  });
+  assert.match(html, /id="btn-train-all-weak-expl"/);
+  assert.match(html, /1 Schwachstellen nachtrainieren/);
+  assert.match(html, /Planung, Sicherheit &amp; Betrieb/);
+  assert.match(html, /Azure AI Developer für Projekte im Hub merken/);
+  assert.match(html, /data-action="train-trainer-single"/);
+  assert.doesNotMatch(html, /id="select-trainer-question"/);
+});
