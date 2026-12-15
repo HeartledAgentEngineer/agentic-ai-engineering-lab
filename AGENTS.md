@@ -89,11 +89,14 @@ Meldungen und Ausnahmen: `docs/regeln/git-und-schranken.md`.
 - **PROJEKT-SCHRANKE:** Ein Branch `feat|fix|test|refactor|perf|style|revert/<projekt>-…`
   committet nur Dateien seines Projekts laut `.githooks/branch-projekte.txt` (plus Regeldateien).
   `docs/…`, `chore/…`, `ci/…`, `build/…`, Merge-Abschluss und detached HEAD sind ausgenommen.
-  Fail-closed: Fehlt oder bricht die Zuordnung, bricht der Commit ab.
+  Bei anderen Branchnamen (`claude/…`, unbekanntes Kürzel) gilt höchstens ein Projekt je Commit.
+  Fail-closed: Fehlt oder bricht die Zuordnung, bricht der Commit ab. Neue Projekte und Kürzel
+  kommen in die Zuordnungsdatei („orbi“ ist bewusst kein Kürzel: Orbi gibt es in zwei Projekten).
 - **PII-SCHRANKE:** `werkzeuge/pii_schranke.py --staged` bricht bei Personendaten ab
   (Benutzerpfade mit Namen, fremde Mailadressen, Schlüssel, Mobilnummern, verbotene Dateien,
   lokal auch Namen und Namensteile ab 4 Zeichen). Gleiche Prüfung in der CI (`PII-Schranke ok`).
   Synthetische Zeilen tragen `pii-schranke: erlaubt`; Erlaubt-Liste `.githooks/pii-erlaubt.txt`.
+  Fehlt Python, bricht der Commit ab.
 - **LAB-AHNEN-SCHRANKE:** Ein Push ins Lab gelingt nur mit Commits, die vom Lab-Wurzelcommit
   (`.githooks/lab-wurzel.txt`) abstammen. Fehlt die Wurzeldatei, ist der Lab-Push gesperrt.
 - **Grenze der Technik:** Der Hook gehört zum ausgecheckten Stand; ältere Branches prüfen nach
@@ -217,13 +220,16 @@ Abo im Nutzungslimit ist (Anzeige: OrbitDesk in
 - **Thinker denkt, Worker arbeiten:** Umsetzung läuft über Subagenten bzw. Ausführer mit dem
   günstigeren Worker-Modell. Der Thinker plant und nimmt ab.
 - **Prüfgebot nach Risikostufe:** Stufe 1 ohne Prüfkreis; Stufe 2 höchstens eine
-  Blocker-Ergebnisprüfung am fertigen Code; Stufe 3 Plan- und Ergebnisprüfung. Wo geprüft wird,
+  Blocker-Ergebnisprüfung am fertigen Code; Stufe 3: Der Prüfer gibt den Plan vor der Umsetzung
+  frei und prüft danach das Ergebnis anhand eigener Belege. Wo geprüft wird,
   dann in frischem Kontext mit einem Modell einer anderen Familie als die Urheber (bei der
   Ergebnisprüfung anders als Thinker und Ausführer) — in allen Kontingentlagen.
 - **Modellfamilie folgt dem tatsächlich verwendeten Modell.** Anderer Anbieter, anderes Abo,
   anderer Agent oder neuer Kontext ändern sie nicht. Fehlt eine belegte passende Familie, bleibt
-  die Freigabe offen. Ein Lauf mit unbekannter oder gleicher Familie ist nur ein technischer
-  Hinweis; ein automatischer Fallback muss dieselbe Familienregel erfüllen.
+  die Freigabe offen. Verfügbare freigegebene Routen über Abos und APIs prüfen. Vor jeder Freigabe
+  die tatsächlich genutzte Familie aus dem Prüfbeleg abgleichen: Ein Lauf mit unbekannter oder
+  gleicher Familie ist nur ein technischer Hinweis und keine Freigabe; ein automatischer Fallback
+  muss dieselbe Familienregel erfüllen.
 - **Kosten:** Im Prüfprotokoll stehen der tatsächliche Kostenweg und die bekannten Kosten; ohne
   Abrechnungsdaten „unbekannt“.
 - **Sensibel oder sicherheitskritisch** entscheidet der Thinker und schreibt die Einordnung in
@@ -242,7 +248,10 @@ Abo im Nutzungslimit ist (Anzeige: OrbitDesk in
   dazu eine Zeile Urteil und Folge. Danach geht die Arbeit ohne Warten weiter — Sebastian ist
   Beobachter, nicht Entscheider.
 - **Eigene Prüfchats** werden nach Abschluss der Diskussion gelöscht (nur die exakt registrierten,
-  nie Master-, Ausführer- oder fremde Sitzungen). Ablauf: `docs/regeln/pruefchats.md`.
+  nie Master-, Ausführer- oder fremde Sitzungen, keine persönlichen Archive). Keine pauschale
+  Bereinigung, kein Löschen nach Titelmustern, kein Prune, kein Reparieren oder Neuaufbauen der
+  Sitzungsdatenbank; ist etwas unklar, bleibt die Sitzung und der Blocker wird genannt. Ablauf:
+  `docs/regeln/pruefchats.md`.
 
 **Alles Sensible bleibt IMMER bei Hermes**, unabhängig davon, wer Master, Planer, Ausführer oder
 Prüfer ist. Persönliche Texte, Lebenslaufdaten, Chats, Kontakte, echte Kennungen, private Pfade,
@@ -258,7 +267,12 @@ das je Funktion freigibt (bisher: Mail-Zusammenfassung, Bewerbungs-Einstufung).
 Master `masterwechsel profil THEMA --json` und nutzt den dort genannten Anbieter samt Modell;
 ohne diese Abfrage startet kein Worker. Codex-Worker laufen nur über die ChatGPT-Anmeldung, nur
 mit bereinigtem Code/Tests/Doku, in einem eigenen technischen Worktree; bei Limit oder Fehler
-gibt es keinen API-Key-, OpenRouter- oder Abrechnungs-Fallback. Aufruf und Sandbox-Einstellungen:
+gibt es keinen API-Key-, OpenRouter- oder Abrechnungs-Fallback. Vor dem Start bestätigt der Master
+lokal mit `codex login status` die Anmeldung `chatgpt` (die rohe Ausgabe bleibt lokal) und entfernt
+API-/Provider-Schlüsselvariablen ausschließlich aus der Umgebung des Worker-Kindprozesses. Der
+Auftrag enthält keine Originaltexte, Screenshots, privaten Pfade oder Zugangsdaten und gibt nur den
+bereinigten Projektumfang frei; kein Sandbox- oder Freigabe-Bypass. `-c windows.sandbox=elevated`
+ist Pflicht; für echte Aufträge kein `--ephemeral`. Vollständiger Aufruf:
 `docs/regeln/codex-worker.md`.
 Im Thema `personal-ai-agent` bleibt Hermes Master für sensible Inhalte, Planung und
 Rollenentscheidung, solange in OrbitDesk keine andere Rolle gewählt ist; freie Codex-Quota ändert
@@ -268,14 +282,23 @@ das nicht. Veröffentlichung und sensible Arbeit bleiben an die gesonderten Nutz
 
 - **Dauerlauf** („arbeite 4–5 Stunden durch, keine Fragen“): keine Rückfragen, Entscheidungen im
   Planjournal begründen; Plan als Datei `.hermes/plans/<thema>.md` mit Prüfkriterium je Schritt;
-  jeder Schritt verifiziert und einzeln committet; nie löschen, nur kopieren und verschieben;
+  Blockiertes kommt mit Grund ins Journal und es geht mit dem nächsten Schritt weiter — nie
+  stehenbleiben, nie auf den Nutzer warten; jeder Schritt verifiziert und einzeln committet, kein
+  Commit ohne grünen Prüfbefehl, rote Schritte werden nicht umgangen; nie löschen, nur kopieren und
+  verschieben (fremde Systeme wie pCloud, Handy, bestehende Ordner; bei Unsicherheit nur lesen);
   jede schreibende Operation auf fremden Systemen ins Manifest, mit Rückweg vorab; idempotent
   bauen; billige Wege zuerst, teure an einer Stichprobe messen; Fortsetzungspunkt sichern.
 - **Cloud-Sitzungen** (Claude Code bei Anthropic) sehen nur GitHub, pushen nur `claude/<thema>`
   und nie `main`. Der PC prüft solche Branches im eigenen Worktree und führt sie per Pull Request
-  zusammen. GitHub-Issues sind die gemeinsame Tafel; wer aufhört, hinterlässt seinen Stand gepusht
-  und im Issue kommentiert.
+  zusammen. GitHub-Issues sind die gemeinsame Tafel: Übergabe (Branch, Befund, Prüfstand) als
+  Kommentar ins Issue; wer aufhört, hinterlässt seinen Stand gepusht und im Issue kommentiert. Ist
+  das Limit wieder frei, beginnt der Master-Chat mit `git pull`, liest die Issues mit Label `cloud`
+  und führt fertige `claude/*`-Branches zusammen; ist es erschöpft, beginnt die Cloud-Sitzung bei
+  den offenen Issues, nicht beim Chatverlauf.
 - **Geteilter Arbeitsbaum (Ausnahme):** nur `git commit --only <Pfade>`, neue Dateien vorher
   `git add`, vor jedem Commit `git log --oneline -3`, bei abgelehntem Push `git pull --rebase`.
+  `git commit --amend` ohne Pfade nimmt den ganzen Index mit: vorher `git status --short` auf
+  fremde `A `-Einträge prüfen, fremde gestagte Dateien mit `git rm --cached` herausnehmen und
+  danach wieder `git add`en.
 
 Langfassung: `docs/regeln/dauerlauf-und-zusammenarbeit.md`.
