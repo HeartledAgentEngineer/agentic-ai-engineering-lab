@@ -1581,6 +1581,7 @@ function renderLoesungswegPanel(q, ui, isRevealed, hatBereitsGewaehlt = false) {
         <button id="btn-submit-loesungsweg" class="btn btn-primary btn-sm" data-action="submit-loesungsweg" type="button" ${sperre ? "disabled" : ""}>
           ${ui.loesungswegSending ? "Sende…" : `Einreichen &amp; auflösen → ${escapeHtml(zielName)}`}
         </button>
+        <span class="small muted">Enter = absenden · Shift+Enter = neue Zeile</span>
       </div>
     </section>
   `;

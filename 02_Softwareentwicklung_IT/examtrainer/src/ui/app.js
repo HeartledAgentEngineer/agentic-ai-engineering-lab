@@ -712,6 +712,18 @@ class ExamTrainerApp {
       }
     });
 
+    this.rootEl.addEventListener("keydown", (event) => {
+      if (
+        event.target.id === "input-loesungsweg" &&
+        event.key === "Enter" &&
+        !event.shiftKey &&
+        !event.isComposing
+      ) {
+        event.preventDefault();
+        this.submitLoesungsweg();
+      }
+    });
+
     // Drag & Drop für Zuordnung & Reihenfolge (Desktop)
     this.rootEl.addEventListener("dragstart", (event) => {
       const srcBtn = event.target.closest("[data-source-id]");
