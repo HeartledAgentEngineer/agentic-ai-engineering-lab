@@ -49,6 +49,7 @@ except ImportError:
 
 from . import (
     alle,
+    anzeige,
     arbeitsweise,
     assistent,
     chat_discovery,
@@ -71,6 +72,17 @@ OPENROUTER_CHAT_URL = "https://openrouter.ai/api/v1/chat/completions"
 OPENROUTER_TRANSCRIPTION_URL = "https://openrouter.ai/api/v1/audio/transcriptions"
 KLAUS_MODELL = "microsoft/mai-voice-2-flash"
 KLAUS_STIMME = "de-DE-Klaus:MAI-Voice-2"
+GOOGLE_TTS_MODELL = "google/gemini-3.8-flash-lite-tts"
+STIMMEN_PROFILE = {
+    "klaus": (KLAUS_MODELL, KLAUS_STIMME, "klaus"),
+    "sadaltager": (GOOGLE_TTS_MODELL, "Sadaltager", "sadaltager"),
+    "erinome": (GOOGLE_TTS_MODELL, "Erinome", "erinome"),
+}
+
+
+def stimmen_profil() -> tuple[str, str, str]:
+    """(Modell, Stimme, Cache-Präfix) der gewählten Orbi-Stimme; Klaus bleibt Standard."""
+    return STIMMEN_PROFILE.get(anzeige.stimme_lesen(), STIMMEN_PROFILE[anzeige.STANDARD_STIMME])
 PCM_RATE = 24000   # Antwort von `response_format: "pcm"`: audio/pcm;rate=24000;channels=1, 16 bit
 FAST_BRAIN_MODELL = "deepseek/deepseek-v4.1-flash"
 
@@ -937,7 +949,7 @@ def stream_openrouter_antwort(
 # ─────────────────────────────────────────────────────────────────────────────
 
 class KlausVoiceEngine:
-    """Verwaltet Sprachausgabe mit der Klaus-Stimme und unterbrechbares Audio (Barge-In)."""
+    """Verwaltet Sprachausgabe mit der gewählten Stimme (Klaus, Sadaltager, Erinome) und unterbrechbares Audio (Barge-In)."""
 
     def __init__(self) -> None:
         self._laufender_prozess: subprocess.Popen | None = None
@@ -1010,12 +1022,13 @@ class KlausVoiceEngine:
             return self._laufender_prozess is not None and self._laufender_prozess.poll() is None
 
     def pcm_erzeugen(self, text: str) -> Path | None:
-        """Erzeugt PCM (24 kHz, mono, 16 bit) mit der Klaus-Stimme als `.pcm`-Cachedatei neben den `.mp3`."""
+        """Erzeugt PCM (24 kHz, mono, 16 bit) mit der gewählten Stimme als `.pcm`-Cachedatei neben den `.mp3`."""
         text = text.strip()
         if not text:
             return None
-        text_hash = hashlib.sha256(f"{KLAUS_MODELL}:{KLAUS_STIMME}:{text}".encode("utf-8")).hexdigest()[:16]
-        pfad = audio_cache_ordner() / f"klaus_{text_hash}.pcm"
+        modell, stimme, praefix = stimmen_profil()
+        text_hash = hashlib.sha256(f"{modell}:{stimme}:{text}".encode("utf-8")).hexdigest()[:16]
+        pfad = audio_cache_ordner() / f"{praefix}_{text_hash}.pcm"
         if pfad.exists() and pfad.stat().st_size > 500:
             return pfad
         api_key = os.environ.get("OPENROUTER_TTS_KEY") or os.environ.get("OPENROUTER_API_KEY")
@@ -1023,10 +1036,11 @@ class KlausVoiceEngine:
             self.letzter_fehler = "Kein OpenRouter API-Schlüssel vorhanden"
             return None
         payload = json.dumps({
-            "model": KLAUS_MODELL,
-            "voice": KLAUS_STIMME,
+            "model": modell,
+            "voice": stimme,
             "input": text,
             "response_format": "pcm",
+            "provider": {"zdr": True},
         }).encode("utf-8")
         req = urllib.request.Request(
             OPENROUTER_SPEECH_URL,
@@ -1042,8 +1056,8 @@ class KlausVoiceEngine:
                 self.letzter_fehler = None
                 return pfad
         except Exception as err:
-            self.letzter_fehler = f"Klaus-TTS-PCM Fehler: {type(err).__name__}"
-            logger.warning("Klaus-TTS (PCM) fehlgeschlagen: %s", type(err).__name__)
+            self.letzter_fehler = f"TTS-PCM Fehler: {type(err).__name__}"
+            logger.warning("TTS (PCM, %s) fehlgeschlagen: %s", praefix, type(err).__name__)
         return None
 
     def pcm_abspielen(self, pcm: Path | bytes) -> bool:
@@ -1090,14 +1104,15 @@ class KlausVoiceEngine:
                     pass
 
     def mp3_erzeugen(self, text: str) -> Path | None:
-        """Erzeugt eine MP3-Datei mit der Klaus-Stimme (oder nutzt den Cache)."""
+        """Erzeugt eine MP3-Datei mit der gewählten Stimme (oder nutzt den Cache)."""
         text = text.strip()
         if not text:
             return None
 
         # Hash für Cache ermitteln
-        text_hash = hashlib.sha256(f"{KLAUS_MODELL}:{KLAUS_STIMME}:{text}".encode("utf-8")).hexdigest()[:16]
-        mp3_pfad = audio_cache_ordner() / f"klaus_{text_hash}.mp3"
+        modell, stimme, praefix = stimmen_profil()
+        text_hash = hashlib.sha256(f"{modell}:{stimme}:{text}".encode("utf-8")).hexdigest()[:16]
+        mp3_pfad = audio_cache_ordner() / f"{praefix}_{text_hash}.mp3"
         if mp3_pfad.exists() and mp3_pfad.stat().st_size > 500:
             return mp3_pfad
 
@@ -1108,10 +1123,11 @@ class KlausVoiceEngine:
             return None
 
         payload = json.dumps({
-            "model": KLAUS_MODELL,
-            "voice": KLAUS_STIMME,
+            "model": modell,
+            "voice": stimme,
             "input": text,
             "response_format": "mp3",
+            "provider": {"zdr": True},
         }).encode("utf-8")
 
         req = urllib.request.Request(
@@ -1132,8 +1148,8 @@ class KlausVoiceEngine:
                     self.letzter_fehler = None
                     return mp3_pfad
         except Exception as err:
-            self.letzter_fehler = f"Klaus-TTS HTTP-Fehler: {err}"
-            logger.warning("Klaus-TTS fehlgeschlagen: %s", err)
+            self.letzter_fehler = f"TTS HTTP-Fehler: {err}"
+            logger.warning("TTS (%s) fehlgeschlagen: %s", praefix, err)
 
         return None
 

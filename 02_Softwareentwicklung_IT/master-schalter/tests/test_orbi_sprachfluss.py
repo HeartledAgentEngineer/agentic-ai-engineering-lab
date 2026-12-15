@@ -744,6 +744,9 @@ def test_pcm_erzeugen_fragt_pcm_an_und_nutzt_den_cache(tmp_path, monkeypatch):
     pfad = engine.pcm_erzeugen("Hallo Sebastian.")
     assert pfad is not None and pfad.suffix == ".pcm" and pfad.stat().st_size == 800
     assert anfragen[0]["response_format"] == "pcm"
+    assert anfragen[0]["model"] == sprach_agent.KLAUS_MODELL
+    assert anfragen[0]["voice"] == sprach_agent.KLAUS_STIMME
+    assert anfragen[0]["provider"] == {"zdr": True}
     assert engine.pcm_erzeugen("Hallo Sebastian.") == pfad and len(anfragen) == 1     # Cache, kein zweiter Aufruf
 
     def kaputt(req, timeout=None):

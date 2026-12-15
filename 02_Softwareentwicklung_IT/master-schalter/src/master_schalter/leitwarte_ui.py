@@ -59,6 +59,8 @@ def render_html() -> str:
     .blase { padding:7px 10px; border-radius:10px; max-width:92%; white-space:pre-wrap; }
     .blase.ich { align-self:flex-end; background:#1f3a66; }
     .blase.orbi { align-self:flex-start; background:rgba(255,255,255,.07); }
+    .blase.hinweis { border-left:3px solid #f5b942; }
+    .blase a { display:block; margin-top:4px; color:#8ecbff; }
     .weg { font-size:.72rem; color:var(--muted); margin-top:3px; }
     .trace { font-size:.74rem; color:var(--muted); border-bottom:1px solid var(--line); padding:3px 0; }
     .trace b { color:var(--text); font-weight:600; }
@@ -461,7 +463,29 @@ def render_js() -> str:
     el("reiter-chat").classList.toggle("an", !log); el("reiter-log").classList.toggle("an", log);
     if (log) { logLaden(); }
   }
+  // --- Proaktive Hinweise (W6, #421): Neues erscheint als Orbi-Blase und als Zähler am Knopf ------------
+  var gesehen = {}, ungelesen = 0;
+  function zaehler() { el("orbi-knopf").textContent = "💬 Orbi" + (ungelesen ? " (" + ungelesen + ")" : ""); }
+  function hinweiseLaden() {
+    if (!token()) { return; }
+    fetch("/api/orbi/hinweise", { headers: { Authorization: "Bearer " + token() } })
+      .then(function (r) { return r.ok ? r.json() : { hinweise: [] }; })
+      .then(function (d) {
+        (d.hinweise || []).slice().reverse().forEach(function (h) {
+          if (gesehen[h.kennung]) { return; }
+          gesehen[h.kennung] = true;
+          var b = blase(h.text, "orbi hinweis", "Hinweis · " + h.art);
+          if (h.link) {   // nur GitHub-Links, geprüft im Server (orbi_proaktiv)
+            var a = knoten("a", "auf GitHub öffnen", b); a.href = h.link; a.target = "_blank"; a.rel = "noopener";
+          }
+          if (el("orbi").classList.contains("hidden")) { ungelesen += 1; }
+        });
+        zaehler();
+      })
+      .catch(function () {});
+  }
   el("orbi-knopf").addEventListener("click", function () {
+    ungelesen = 0; zaehler();
     el("orbi").classList.toggle("hidden");
     if (!el("orbi").classList.contains("hidden")) { el("orbi-text").focus(); }
   });
@@ -487,7 +511,9 @@ def render_js() -> str:
   });
 
   laden();
+  hinweiseLaden();
   setInterval(laden, 30000);
+  setInterval(hinweiseLaden, 60000);
   requestAnimationFrame(zeichnen);
 })();
 """

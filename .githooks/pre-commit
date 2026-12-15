@@ -210,7 +210,11 @@ nicht_geprueft() {  # $1 = Anzeigename, $2 = erwarteter venv-Pfad
 # der ein eigenes Repo anlegt, scheitert dessen `git commit` mit „invalid object … / Error building
 # trees" — und das Tor wäre fälschlich rot (belegt am 29.10.2026, tests/test_auftraege.py).
 # `CHANGED` ist oben bereits berechnet und bleibt davon unberührt.
-unset GIT_INDEX_FILE
+# Dasselbe gilt für GIT_DIR & Co. (belegt am 14.12.2026): Ein Test, der mit `git init` und
+# `git config user.name …` ein Temp-Repo anlegt, schrieb mit geerbtem GIT_DIR in die Konfiguration
+# des echten Repos (user.name „OrbitDesk Test“). Der Hook läuft im Wurzelordner, git braucht sie nicht.
+unset GIT_INDEX_FILE GIT_DIR GIT_WORK_TREE GIT_COMMON_DIR GIT_PREFIX GIT_OBJECT_DIRECTORY \
+      GIT_ALTERNATE_OBJECT_DIRECTORIES
 
 run_gate() {  # $1 = Anzeigename, $2 = Verzeichnis, $3 = Befehl
     local name="$1" dir="$2" cmd="$3"

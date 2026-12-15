@@ -11,6 +11,7 @@ den direkten Zugriff auf den konsistenten OrbitDesk-Projektzustand:
 - `orbitdesk_entscheidung_status`: Status einer eigenen Entscheidungskarte per einmaligem `abruf_token` prüfen (Antworten bleibt ausschließlich Sebastian vorbehalten)
 - `orbitdesk_ansage_sortieren`: Freie gemischte Sprachansage sortieren und als Vorschlagskarten ins Decision Deck legen (führt nichts aus; Bestätigung erfolgt ausschließlich durch Sebastian)
 - `orbitdesk_board`: Leitwarten-Daten (Themen, Worktrees, offene PRs/Issues, Harness-Wechsel; sensible Projekte nur als Anzahl)
+- `orbitdesk_hinweise`: proaktive Hinweise (Limit, wartende Chats, offene PRs; #421)
 - `orbitdesk_orbi`: Frage oder Auftrag an Orbi – derselbe Eingang wie Sprache; Pläne laufen erst nach „ja“
 
 Über HTTP (`POST /api/mcp` im geschützten Webserver, #410) gilt die Allowlist `FERN_ERLAUBT`: Lesen frei,
@@ -342,15 +343,29 @@ TOOLS.extend([
     },
 ])
 
+def tool_hinweise(_args: dict[str, Any]) -> dict[str, Any]:
+    from . import orbi_proaktiv
+    return orbi_proaktiv.hinweise()
+
+
+TOOLS.append({
+    "name": "orbitdesk_hinweise",
+    "description": ("Proaktive Hinweise von Orbi: Harness im Limit oder ohne Messung, wartende Chats, offene PRs. "
+                    "Führt nichts aus."),
+    "inputSchema": {"type": "object", "properties": {}},
+})
+
 # Fernzugriff über HTTP (#410): nur Lesen und Wege mit Bestätigung durch Sebastian.
 FERN_ERLAUBT = frozenset({
     "orbitdesk_status", "orbitdesk_goal_lesen", "orbitdesk_kosten_status", "orbitdesk_entscheidung_einreichen",
     "orbitdesk_entscheidung_status", "orbitdesk_ansage_sortieren", "orbitdesk_board", "orbitdesk_orbi",
+    "orbitdesk_hinweise",
 })
 
 TOOL_ROUTER: dict[str, Callable[[dict[str, Any]], dict[str, Any]]] = {
     "orbitdesk_board": tool_board,
     "orbitdesk_orbi": tool_orbi,
+    "orbitdesk_hinweise": tool_hinweise,
     "orbitdesk_status": tool_status,
     "orbitdesk_goal_lesen": tool_goal_lesen,
     "orbitdesk_goal_aktualisieren": tool_goal_aktualisieren,
