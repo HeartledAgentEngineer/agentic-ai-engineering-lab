@@ -20,6 +20,9 @@ Eigenständige, deutschsprachige (jederzeit auf Englisch umschaltbare), responsi
 - **Lokale Persistenz & Hermes-Schnittstelle:** Speicherung in `localStorage`, atomarer JSON-Export/Import des Lernstands, validierter Fragenpaket-Import nach [`schema/fragenpaket.schema.json`](schema/fragenpaket.schema.json) (Duplikat-Schutz, Quellenpflicht, Herkunftsprüfung) und lokaler JSON-Rückkanal (`docs/hermes-schnittstelle.md`). Keine Telemetrie, kein Netzaufruf.
 - **„Frage an KI“ (eigenständig, #426):** Schickt die aktuelle Frage spoilerfrei an den Weiterbildungs-Chat, der oben gewählt ist. Codex wird über `codex queue --resume` angesprochen, Hermes über `hermes chat --resume`, Claude über ein eigenes Postfach in `~/.examtrainer/chat/claude/<sitzung>/` plus eigenen Hook `src/server/claude_hook.py`. Die Mechanik ist aus OrbitDesk kopiert, nicht importiert (`src/server/chat_bruecke.py`, nur Standardbibliothek). Gelesen wird nur die vorhandene Chat-Zuordnung (`~/.master-schalter/zuordnung.json`, `paare.json`). Eine Claude-Nachricht gilt erst als erledigt, wenn der Hook sie als `additionalContext` oder als Stop-`reason` ausgegeben hat; das Wecksignal (`FileChanged`) weckt nur. AGY läuft übergangsweise noch über den OrbitDesk-Sender.
   - Hook einrichten (einmalig, `.claude/settings.local.json`): Den Befehl `python "<repo>/02_Softwareentwicklung_IT/examtrainer/src/server/claude_hook.py"` für die Ereignisse `SessionStart`, `UserPromptSubmit`, `PostToolUse` und `Stop` eintragen, außerdem für `FileChanged` mit `"asyncRewake": true`.
+- **Lösungsweg erklären und bewerten lassen (#9):** Unter jeder Frage (nicht in der Prüfungssimulation) gibt es das Feld „Dein Lösungsweg“. Du tippst oder diktierst deine Begründung **vor** dem Auflösen und reichst sie bei der oben gewählten KI ein (AGY, Claude, Codex oder Hermes). Die Nachricht enthält Frage, deine Auswahl, deinen Lösungsweg und die Musterlösung laut Paket. Die KI schreibt ihre Bewertung lokal per `POST http://127.0.0.1:4173/api/bewertung` zurück: `urteil` (richtig/teilweise/falsch), `tiefe` 0–4, `thema` und `feedback`, dazu optional `luecken`. Die Oberfläche fragt alle 4 Sekunden nach, solange eine Bewertung offen ist. Gespeichert wird in `~/.examtrainer/bewertungen.json`. Die **Erklär-Bilanz** im Reiter „Auswertung“ zeigt je Thema Treffer und durchschnittliche Tiefe, schwächste Themen zuerst, dazu eine Liste „Gezielt nacharbeiten“. Die Themen sind eine eigene Gruppierung, keine offizielle Microsoft-Gliederung.
+  - Wissenstiefe: 0 keine tragfähige Begründung · 1 Ergebnis genannt · 2 Signalwort/Kernbegriff begründet · 3 Köder begründet ausgeschlossen · 4 Konzept erklärt und übertragbar.
+  - Die KI braucht Zugriff auf `127.0.0.1`. Eine Sandbox ohne lokales Netz kann die Bewertung nur im Chat geben, nicht zurückschreiben.
 - **Responsive + Hell-/Dunkelmodus + PWA-Manifest:** Kein horizontales Scrollen im Desktop- (1280×800) und Smartphone-Viewport (390×844).
 
 ## Schutzgrenze
@@ -50,11 +53,12 @@ Führt `node --test tests/*.test.mjs tests/abnahme/*.test.mjs` ohne externe Abh�
 
 1. Schema-Validierung, Schutzgrenze, atomaren Import, Duplikatschutz und Profilisolation (`tests/schema.test.mjs`)
 2. Bewertungs-Engine für alle 8 Aufgabenformen inkl. Teil-Treffer, Kipppunkt, interner Skalen-Kennzeichnung und Prüfungsreife-Regel (`tests/scoring.test.mjs`)
-3. Sitzungs-State-Machine, Prüfungs-Timer mit automatischer Eingabesperre, Ja/Nein-Serien-Sperre, Schwächen-Varianten, Reload-Persistenz und Hermes-Rückkanal (`tests/session_and_storage.test.mjs`)
+3. Sitzungs-State-Machine, Prüfungs-Timer mit automatischer Eingabesperre, Ja/Nein-Serien-Sperre, Schwächen-Varianten, Reload-Persistenz und lokale Meldungen (`tests/session_and_storage.test.mjs`)
 4. Härtung: Backup-Import mit Schemaprüfung, nur `https://`-Links, Zahlen-Normalisierung, robuste Darstellung, Symlink-Schutz des Servers (`tests/haertung.test.mjs`)
 5. Abnahmetests für den lokalen HTTP-Server, Path-Traversal-Schutz, leere Profile `AI-200`/`AI-300` und Startseiten-Rendering (`tests/abnahme/test_abnahme_examtrainer.test.mjs`)
 6. Lokale KI-Agenten-API (`/api/current`, `/api/current.md`, `/api/status`, Spoiler-Schutz im Prüfungsmodus), lokaler Paket-Store (Ordner-Import mit SHA-256-Prüfung, Bild-Auslieferung, Traversal-Schutz, Löschen) und Portfolio-Auswahl (`tests/hermes_v2_and_api.test.mjs`)
 7. Eigenständige Chat-Brücke und Claude-Hook: Bindung, Wecken ohne Abhaken, Abhaken erst nach Ausgabe, kein OrbitDesk-Import (`tests/py/test_chat_bruecke.py`, läuft über `tests/chat_bruecke_py.test.mjs` mit; braucht Python ≥ 3.11)
+8. Lösungsweg-Einreichung, Bewertungs-Rückweg, Erklär-Bilanz und Reiter „Fragen & Daten“ (`tests/loesungsweg.test.mjs`)
 
 ## Projektstruktur
 

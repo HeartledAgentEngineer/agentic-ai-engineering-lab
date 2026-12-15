@@ -1,3 +1,4 @@
+import { summarizeBewertungen, tiefeLabel } from "../domain/erklaerbilanz.js";
 import {
   PROFILES,
   FORM_META,
@@ -375,7 +376,7 @@ export function renderApp(rawCtx) {
           <button id="nav-home" class="nav-btn ${view === "home" ? "active" : ""}" data-action="nav" data-view="home" type="button">Startseite</button>
           <button id="nav-formen" class="nav-btn ${view === "formen" ? "active" : ""}" data-action="nav" data-view="formen" type="button">Aufgabenformen</button>
           <button id="nav-auswertung" class="nav-btn ${view === "auswertung" ? "active" : ""}" data-action="nav" data-view="auswertung" type="button">Auswertung</button>
-          <button id="nav-hermes" class="nav-btn ${view === "hermes" ? "active" : ""}" data-action="nav" data-view="hermes" type="button">Hermes &amp; Daten</button>
+          <button id="nav-hermes" class="nav-btn ${view === "hermes" ? "active" : ""}" data-action="nav" data-view="hermes" type="button">Fragen &amp; Daten</button>
         </nav>
 
         <div class="topbar-tools">
@@ -487,7 +488,7 @@ function renderHomeView(ctx) {
         <h2 style="font-size:17px;margin-bottom:6px;">Profil ${escapeHtml(examCode)} enthält noch keine Fragen</h2>
         <p class="small" style="margin:0 0 12px;">
           Für ${escapeHtml(examCode)} werden bewusst keine statischen Beispielzahlen angezeigt.
-          Importiere ein validiertes JSON-Fragenpaket (z. B. von Hermes) unter <strong>Hermes &amp; Daten</strong> —
+          Importiere ein validiertes JSON-Fragenpaket (z. B. von Hermes) unter <strong>Fragen &amp; Daten</strong> —
           die App übernimmt Bereiche und Fragen automatisch ohne Codeänderung.
         </p>
         <button id="btn-empty-goto-import" class="btn btn-primary" data-action="nav" data-view="hermes" type="button">
@@ -608,7 +609,7 @@ function renderHomeView(ctx) {
             <h3>Trainer-Stufe</h3>
             <p class="mode-desc">
               Erkläre ein Teilziel in eigenen Worten und prüfe deine Erklärung gegen Kernpunkte.
-              Gespeicherte Erklärungen lassen sich für Hermes exportieren.
+              Gespeicherte Erklärungen bleiben lokal.
             </p>
             <div style="margin-top:12px;">
               <span class="badge badge-success">${trainerCount} eigene Erklärungen gespeichert</span>
@@ -708,7 +709,7 @@ function renderHomeView(ctx) {
           </div>
           <div style="margin-top:12px;">
             <button id="btn-home-hermes" class="btn btn-sm" data-action="nav" data-view="hermes" type="button">
-              Fragenpakete importieren &amp; Hermes-Schnittstelle öffnen
+              Fragen &amp; Daten öffnen
             </button>
           </div>
         </section>
@@ -922,6 +923,8 @@ function renderSessionView(ctx) {
         ${q.hinweis ? `<div class="small muted">${escapeHtml(t(q.hinweis, lang))}</div>` : ""}
 
         ${renderQuestionInput(q, session, lang, isRevealed, evalResult, ui)}
+
+        ${isSim ? "" : renderLoesungswegPanel(q, ui, isRevealed)}
 
         ${isRevealed ? renderResolutionPanel(q, evalResult, lang, ui) : ""}
 
@@ -1484,6 +1487,108 @@ function renderQuestionImages(bilder) {
   `;
 }
 
+const ZIEL_NAMEN = { agy: "Antigravity", claude: "Claude", codex: "Codex", hermes: "Hermes" };
+
+function formatUhrzeit(iso) {
+  const d = new Date(iso);
+  return Number.isNaN(d.getTime()) ? "" : d.toLocaleTimeString("de-DE", { hour: "2-digit", minute: "2-digit" });
+}
+
+function renderBewertungEintrag(e) {
+  if (e.status !== "bewertet" || !e.bewertung) {
+    return `
+      <div class="callout loesungsweg-offen" style="margin-top:8px;">
+        ⏳ Wartet auf die Bewertung von ${escapeHtml(ZIEL_NAMEN[e.ziel] || e.ziel)} (eingereicht ${escapeHtml(formatUhrzeit(e.erstelltAm))}).
+        <details style="margin-top:6px;"><summary class="small">Deine Erklärung</summary><div class="small" style="white-space:pre-wrap;">${escapeHtml(e.begruendung)}</div></details>
+      </div>`;
+  }
+  const b = e.bewertung;
+  const klasse = b.urteil === "richtig" ? "callout-success" : b.urteil === "teilweise" ? "callout-warning" : "callout-danger";
+  const urteilText = b.urteil === "richtig" ? "✓ Richtig erklärt" : b.urteil === "teilweise" ? "◐ Teilweise richtig" : "✗ Fehler in der Erklärung";
+  return `
+    <div class="callout ${klasse} loesungsweg-bewertung" style="margin-top:8px;">
+      <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;">
+        <strong>${urteilText}</strong>
+        <span class="badge">Tiefe ${escapeHtml(b.tiefe)}/4 · ${escapeHtml(tiefeLabel(b.tiefe))}</span>
+        <span class="badge">${escapeHtml(b.thema)}</span>
+        <span class="small muted">${escapeHtml(ZIEL_NAMEN[e.ziel] || e.ziel)} · ${escapeHtml(formatUhrzeit(b.bewertetAm))}</span>
+      </div>
+      <div class="small" style="white-space:pre-wrap;margin-top:6px;">${escapeHtml(b.feedback)}</div>
+      ${
+        b.luecken && b.luecken.length
+          ? `<div class="small" style="margin-top:6px;"><strong>Nacharbeiten:</strong><ul style="margin:4px 0 0 18px;">${b.luecken.map((l) => `<li>${escapeHtml(l)}</li>`).join("")}</ul></div>`
+          : ""
+      }
+      <details style="margin-top:6px;"><summary class="small">Deine Erklärung</summary><div class="small" style="white-space:pre-wrap;">${escapeHtml(e.begruendung)}</div></details>
+    </div>`;
+}
+
+function renderLoesungswegPanel(q, ui, isRevealed) {
+  const eintraege = (ui.bewertungen || [])
+    .filter((e) => e.questionId === q.id)
+    .sort((a, b) => String(b.erstelltAm).localeCompare(String(a.erstelltAm)))
+    .slice(0, 3);
+  const entwurf = (ui.loesungsweg || {})[q.id] || "";
+  const zielName = ZIEL_NAMEN[ui.anChatTarget] || "Antigravity";
+  const sperre = ui.loesungswegSending || ui.anChatSending;
+  return `
+    <section id="loesungsweg-panel" class="card loesungsweg-panel" aria-label="Lösungsweg erklären" style="margin-top:14px;padding:14px;">
+      <h3 style="font-size:15px;margin:0 0 4px;">Dein Lösungsweg</h3>
+      <p class="small muted" style="margin:0 0 8px;">
+        ${isRevealed ? "Schon aufgelöst – du kannst trotzdem nachträglich erklären." : "Erkläre vor dem Auflösen, warum deine Antwort stimmt und warum die anderen Optionen nicht passen."}
+        Tippen oder mit typeFREE diktieren. Die oben gewählte KI bewertet Richtigkeit und Wissenstiefe.
+      </p>
+      <textarea id="input-loesungsweg" class="input" data-qid="${escapeHtml(q.id)}" rows="4" maxlength="4000" style="width:100%;resize:vertical;" placeholder="Signalwort … deshalb … Option X scheidet aus, weil …" ${sperre ? "disabled" : ""}>${escapeHtml(entwurf)}</textarea>
+      <div class="inline-controls" style="margin-top:8px;">
+        <button id="btn-submit-loesungsweg" class="btn btn-primary btn-sm" data-action="submit-loesungsweg" type="button" ${sperre ? "disabled" : ""}>
+          ${ui.loesungswegSending ? "Sende…" : `Einreichen → ${escapeHtml(zielName)}`}
+        </button>
+      </div>
+      ${eintraege.map(renderBewertungEintrag).join("")}
+    </section>
+  `;
+}
+
+function renderErklaerBilanz(ui, examCode) {
+  const bilanz = summarizeBewertungen(ui.bewertungen || [], examCode);
+  if (bilanz.anzahl === 0) {
+    return `
+      <section class="card" id="erklaer-bilanz">
+        <h2 class="card-title">Erklär-Bilanz (${escapeHtml(examCode)})</h2>
+        <p class="muted small">Noch keine bewerteten Lösungswege. Erkläre im Lernmodus unter einer Frage deinen Lösungsweg und reiche ihn ein.</p>
+      </section>`;
+  }
+  return `
+    <section class="card" id="erklaer-bilanz">
+      <h2 class="card-title">Erklär-Bilanz (${escapeHtml(examCode)})</h2>
+      <p class="card-sub">${bilanz.anzahl} Fragen mit bewertetem Lösungsweg (je Frage zählt die neueste Bewertung). Schwächste Themen zuerst. Die Themen sind eine eigene Gruppierung, keine offizielle Microsoft-Gliederung.</p>
+      ${bilanz.themen
+        .map(
+          (t) => `
+          <div class="domain-row">
+            <div class="domain-head">
+              <span class="domain-name">${escapeHtml(t.thema)}</span>
+              <span class="domain-meta">${t.richtig} ✓ · ${t.teilweise} ◐ · ${t.falsch} ✗ · Ø Tiefe ${escapeHtml(t.tiefeSchnitt)}/4</span>
+            </div>
+            <div class="bar-track">
+              <div class="bar-fill ${t.quote >= 80 ? "success" : t.quote >= 60 ? "warning" : "danger"}" style="width:${t.quote}%"></div>
+            </div>
+          </div>`
+        )
+        .join("")}
+      ${
+        bilanz.nacharbeiten.length
+          ? `<h3 style="font-size:15px;margin:14px 0 6px;">Gezielt nacharbeiten</h3>
+             <ul class="small" style="margin:0 0 0 18px;">
+               ${bilanz.nacharbeiten
+                 .map((n) => `<li><code>${escapeHtml(n.questionId)}</code> · ${escapeHtml(n.thema)} · ${escapeHtml(n.urteil)}, Tiefe ${escapeHtml(n.tiefe)}/4${n.luecken.length ? ` – ${escapeHtml(n.luecken.join("; "))}` : ""}</li>`)
+                 .join("")}
+             </ul>`
+          : ""
+      }
+    </section>`;
+}
+
 function renderResolutionPanel(q, evalResult, lang, ui) {
   const verdictClass =
     evalResult.status === "richtig"
@@ -1707,7 +1812,7 @@ function renderTrainerView(ctx) {
       <section class="card">
         <h2 class="card-title">Trainer-Stufe (${escapeHtml(examCode)})</h2>
         <p class="muted">Für dieses Profil sind noch keine Fragen importiert.</p>
-        <button class="btn btn-primary" data-action="nav" data-view="hermes" type="button">Zu Hermes &amp; Daten</button>
+        <button class="btn btn-primary" data-action="nav" data-view="hermes" type="button">Zu Fragen &amp; Daten</button>
       </section>
     `;
   }
@@ -1728,7 +1833,7 @@ function renderTrainerView(ctx) {
           <h1 class="card-title">Trainer-Stufe — Selbst erklären statt wiedererkennen</h1>
           <p class="card-sub">
             Erkläre das Teilziel in eigenen Worten. Nach dem Speichern fließt dein Nachweis in Beherrschungsstufe 3/4 ein
-            und lässt sich über den lokalen Hermes-Rückkanal exportieren.
+            und bleibt lokal gespeichert.
           </p>
         </div>
         <button class="btn btn-sm" data-action="nav" data-view="home" type="button">Zur Startseite</button>
@@ -1777,9 +1882,6 @@ function renderTrainerView(ctx) {
         <div class="inline-controls">
           <button id="btn-save-trainer" class="btn btn-primary" data-action="save-trainer" data-qid="${escapeHtml(q.id)}" type="button">
             Erklärung lokal speichern
-          </button>
-          <button class="btn" data-action="nav" data-view="hermes" type="button">
-            Für Hermes exportieren
           </button>
         </div>
       </div>
@@ -1856,6 +1958,7 @@ function renderEvaluationView(ctx) {
 
   return `
     <div class="stack-md">
+      ${renderErklaerBilanz(ui, examCode)}
       ${
         summary
           ? renderSummaryReport(summary, qById, lang, ui)
@@ -2129,7 +2232,7 @@ function renderHermesView(ctx) {
       <section class="card">
         <div class="card-header">
           <div>
-            <h1 class="card-title">Hermes-Schnittstelle, Pakete &amp; KI-Agenten-API</h1>
+            <h1 class="card-title">Fragen &amp; Daten: Pakete und KI-Agenten-API</h1>
             <p class="card-sub">
               Importiere lokale Hermes-Ordner (inkl. Bilder &amp; SHA-256-Prüfung) oder JSON-Pakete, lösche einzelne Pakete
               und greife über die lokale API direkt aus Antigravity, Claude Code oder Codex auf deine aktuelle Frage zu.
@@ -2284,16 +2387,11 @@ function renderHermesView(ctx) {
             </div>
           </section>
 
-          <section class="card" aria-label="Lokaler Hermes-Rückkanal">
-            <h2 class="card-title">Hermes-Rückkanal (${escapeHtml(examCode)})</h2>
+          <section class="card" aria-label="Gemeldete Fragen">
+            <h2 class="card-title">Gemeldete Fragen (${escapeHtml(examCode)})</h2>
             <p class="card-sub">
-              Exportiert gemeldete Fragen (${(profileState.flaggedForHermes || []).length}), Trainer-Stufe-Erklärungen (${Object.keys(profileState.trainerNotes || {}).length}) und aggregierte Fehlermuster als JSON.
+              Fragen, die du als fehlerhaft gemeldet hast, bleiben lokal gesperrt, bis du sie entsperrst (${(profileState.flaggedForHermes || []).length} gemeldet).
             </p>
-            <div style="margin-top:12px;">
-              <button id="btn-export-hermes" class="btn" data-action="export-hermes" type="button">
-                Rückkanal-Paket für Hermes exportieren
-              </button>
-            </div>
             ${
               reportedIds.length > 0
                 ? `
