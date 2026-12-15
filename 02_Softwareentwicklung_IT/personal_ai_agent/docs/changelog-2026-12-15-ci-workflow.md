@@ -23,4 +23,13 @@ Der erste Linux-Lauf hatte 51 rote Tests (7254 grün). Ursachen und Behebung:
 | `test_foto_kategorien.py`, `test_foto_themen_vision.py`, `test_event_abgleich.py` (4) | Prüfen, dass Groß-/Kleinschreibung und `\` als Trenner denselben Repo-Pfad treffen. Das gilt nur unter Windows (`os.path.normcase`), wo die Fotowerkzeuge laufen. | Nur unter Windows ausgeführt (`skipif` bzw. Windows-Zweig im Test, mit Grund); der Schutz für den echten Repo-Pfad wird überall geprüft. |
 | `test_personen_lokal.py` (1) | Linux vergibt die Dateikennung (`st_ino`) nach dem Löschen sofort neu; die Voraussetzung des Tests fehlt dort. | Übersprungen, wenn die Kennung gleich bleibt (mit Grund). |
 
-Der Produktcode ist unverändert.
+Diese Korrekturen ändern nur Tests.
+
+## Fehler in der Agentenbus-Wache behoben
+
+Der zweite grüne Linux-Lauf wurde nach dem Aktualisieren auf `main` an einem Test rot, der vorher grün war: `test_wache_auftrag.py::test_mit_erledigt_meldung_kein_ersatz`. Ursache im Produktcode:
+
+- Entstehen Auftrag, Startmarke und Antwort in derselben Millisekunde, bekommt die Antwort vom Bus die Kennung `m<ms>-1`; der Bus hängt dann einen Kollisionszähler an (`agentbus._neue_kennung`).
+- `wache._hat_abschluss` rechnete die Kennung mit `int()` um. Am `-1` scheiterte das, die Wache übersprang die Antwort und meldete den Auftrag fälschlich als blockiert.
+
+Behebung: Verglichen wird nur noch die Millisekunde vor dem `-` (`tools/agentbus/wache.py`). Der neue Test `test_erledigt_in_derselben_millisekunde_zaehlt` friert die Uhr ein und erzwingt so die Kollision. Vor der Behebung war er rot, danach grün.
