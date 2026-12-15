@@ -248,9 +248,11 @@ Abo im Nutzungslimit ist (Anzeige: OrbitDesk in
   dazu eine Zeile Urteil und Folge. Danach geht die Arbeit ohne Warten weiter — Sebastian ist
   Beobachter, nicht Entscheider.
 - **Eigene Prüfchats** werden nach Abschluss der Diskussion gelöscht (nur die exakt registrierten,
-  nie Master-, Ausführer- oder fremde Sitzungen, keine persönlichen Archive). Keine pauschale
-  Bereinigung, kein Löschen nach Titelmustern, kein Prune, kein Reparieren oder Neuaufbauen der
-  Sitzungsdatenbank; ist etwas unklar, bleibt die Sitzung und der Blocker wird genannt. Ablauf:
+  nie Master-, Ausführer- oder fremde Sitzungen, keine persönlichen Archive). Der Master behält das
+  bereinigte Feedback, die Entscheidung, offene bzw. erledigte Befunde und notwendige Prüfbelege;
+  keine vollständigen Prüfchat-Exporte als Ersatzkopie anlegen. Keine pauschale Bereinigung, kein
+  Löschen nach Titelmustern, kein Prune, kein Reparieren oder Neuaufbauen der Sitzungsdatenbank;
+  ist etwas unklar, bleibt die Sitzung und der Blocker wird genannt. Ablauf:
   `docs/regeln/pruefchats.md`.
 
 **Alles Sensible bleibt IMMER bei Hermes**, unabhängig davon, wer Master, Planer, Ausführer oder
@@ -265,7 +267,8 @@ das je Funktion freigibt (bisher: Mail-Zusammenfassung, Bewerbungs-Einstufung).
 
 **Worker-Aufträge (Personal AI und andere Themen):** Vor jedem neuen Workerauftrag liest der
 Master `masterwechsel profil THEMA --json` und nutzt den dort genannten Anbieter samt Modell;
-ohne diese Abfrage startet kein Worker. Codex-Worker laufen nur über die ChatGPT-Anmeldung, nur
+ohne diese Abfrage startet kein Worker, und die Profilwahl allein behauptet keinen gestarteten
+Worker. Codex-Worker laufen nur über die ChatGPT-Anmeldung, nur
 mit bereinigtem Code/Tests/Doku, in einem eigenen technischen Worktree; bei Limit oder Fehler
 gibt es keinen API-Key-, OpenRouter- oder Abrechnungs-Fallback. Vor dem Start bestätigt der Master
 lokal mit `codex login status` die Anmeldung `chatgpt` (die rohe Ausgabe bleibt lokal) und entfernt
