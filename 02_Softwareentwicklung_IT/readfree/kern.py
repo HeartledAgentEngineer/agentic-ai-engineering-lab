@@ -475,20 +475,37 @@ class Sitzung:
         nummer = index + 1
         spieler.oeffnen(pfad)
         try:
-            spieler.spielen()
-            self._melde('block', nummer, len(self.bloecke))
+            gestartet = False
+            if self._pause.is_set():
+                self._melde('block', nummer, len(self.bloecke))
+                self._melde('pause', nummer, len(self.bloecke))
+                pausiert = True
+            else:
+                spieler.spielen()
+                gestartet = True
+                self._melde('block', nummer, len(self.bloecke))
+                pausiert = False
             zeigt_anteil = hasattr(spieler, 'anteil')
-            pausiert, letzte, gemeldet = False, self._uhr(), -1.0
+            letzte, gemeldet = self._uhr(), -1.0
             while True:
                 if self._stopp_noetig():
-                    spieler.stoppen()
+                    if gestartet:
+                        spieler.stoppen()
                     return False
                 if self._sprung:
-                    spieler.stoppen()
+                    if gestartet:
+                        spieler.stoppen()
                     return False
                 if self._pause.is_set() != pausiert:
                     pausiert = not pausiert
-                    (spieler.pausieren if pausiert else spieler.fortsetzen)()
+                    if pausiert:
+                        if gestartet:
+                            spieler.pausieren()
+                    elif gestartet:
+                        spieler.fortsetzen()
+                    else:
+                        spieler.spielen()
+                        gestartet = True
                     self._melde('pause' if pausiert else 'weiter', nummer, len(self.bloecke))
                 jetzt = self._uhr()
                 if not pausiert:
