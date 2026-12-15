@@ -187,7 +187,7 @@ def _automatik_punkt_ok(vorgang: av.Vorgang, repo: Path | None, jetzt: datetime,
 
 AUTOMATIK_ZIEL_GRUND = "Zielchat nicht mehr aktiv oder neu zugeordnet – Transport blockiert"
 _HERMES_POSTFACH_HINWEIS = (
-    "Master-Schalter: Neue Uebergabenachricht liegt im lokalen Postfach bereit. "
+    "OrbitDesk: Neue Uebergabenachricht liegt im lokalen Postfach bereit. "
     "Bitte Postfach pruefen und uebernehmen."
 )
 
@@ -684,7 +684,7 @@ def _zustellen(vorgang: av.Vorgang, *, repo: Path | None, jetzt: datetime,
             try:
                 from . import agy_senden
                 weck_erg = agy_senden.nachricht_senden(
-                    ref.kennung, text, titel=f"Master-Schalter: {vorgang.thema}", lauf=agy_transport
+                    ref.kennung, text, titel=f"OrbitDesk: {vorgang.thema}", lauf=agy_transport
                 )
                 protokoll.schreiben(vorgang.id, vorgang.thema, "weckversuch", f"agy:{weck_erg}")
                 if weck_erg != "ok":

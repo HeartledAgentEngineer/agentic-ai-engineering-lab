@@ -46,9 +46,9 @@ from typing import Callable
 
 MAX_EINGABE = 1_000_000          # höchstens 1 MB stdin
 EREIGNISSE = ("UserPromptSubmit", "PostToolUse", "Stop")
-EINLEITUNG = "Nachricht des Master-Schalters:"
+EINLEITUNG = "Nachricht von OrbitDesk:"
 WERKZEUG = "claude"
-FILE_CHANGED_HINWEIS = "Master-Schalter: Technischen Vorbereitungsauftrag aus dem lokalen Signal fortsetzen.\n"
+FILE_CHANGED_HINWEIS = "OrbitDesk: Technischen Vorbereitungsauftrag aus dem lokalen Signal fortsetzen.\n"
 SPERRFRIST = 0.3                 # Sekunden je Sperre (Themensperre, Dateisperre)
 VORMERK_BUDGET = 0.6             # Sekunden für das Vormerken (danach keine weitere Datei)
 BESTAETIGEN_BUDGET = 0.4         # Sekunden für das Bestätigen nach der Ausgabe

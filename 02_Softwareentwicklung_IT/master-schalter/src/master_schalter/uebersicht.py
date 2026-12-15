@@ -1,4 +1,4 @@
-"""Übersichtsfenster des Master-Schalters mit lokaler Themenvorauswahl.
+"""Übersichtsfenster von OrbitDesk mit lokaler Themenvorauswahl.
 
 Start: `python -m master_schalter.uebersicht` (ohne Konsole: `pythonw.exe -m master_schalter.uebersicht`); die Leiste
 öffnet es per Linksklick auf das Taskleistensymbol als eigenen Prozess.
@@ -1014,7 +1014,7 @@ class Fenster:
         if self._beschaeftigt:
             self._status("Bitte kurz warten – eine Aktion läuft noch.")
             return
-        if not self._frage("Master-Schalter", aktion.frage):
+        if not self._frage("OrbitDesk", aktion.frage):
             self._status("Nicht geändert – nichts verändert.")
             return
         self._status(f"{aktion.titel} läuft …")

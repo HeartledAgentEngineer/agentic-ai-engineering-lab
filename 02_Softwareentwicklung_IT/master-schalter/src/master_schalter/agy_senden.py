@@ -361,7 +361,7 @@ def uebergabe_prompt(thema: str, laufend: str, *, quelle: str = "Codex") -> str:
         f":Übergabe | Von: {q_sauber} | An: Antigravity ({thema}) | Zeit: {zeit}\n"
         f"Kette: {q_sauber} → Antigravity\n"
         f"Hinweis: Bitte spiegle diese Herkunft sichtbar in der Kopfzeile deiner Antwort.\n"
-        f"Nachricht des Master-Schalters:\n"
+        f"Nachricht von OrbitDesk:\n"
         f"Automatische Übergabe des Themas „{thema}“ an Antigravity (agy), da {q_sauber} im Nutzungslimit ist.\n"
         f"1. Bitte hole sofort dein Postfach mit `masterwechsel postfach agy <deine-Conversation-ID>` ab "
         f"(deine Conversation-ID steht in `<user_information>`) und bestätige den Vorgang mit "
