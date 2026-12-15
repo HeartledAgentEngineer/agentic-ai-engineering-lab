@@ -82,7 +82,7 @@ Rest-Risiko: Bei Store-Apps und klassischen Konsolen gehört das Fenster einem H
 - Der markierte Text geht an OpenRouter und Microsoft, und nur nach ausdrücklichem Tastendruck. Bei gewählter Google-Stimme geht er stattdessen an OpenRouter und Google Vertex (Safety Retention, siehe [Stimmen](#stimmen)).
 - Passwortfelder werden über UI Automation erkannt und nicht gelesen.
 - Logs (`%LOCALAPPDATA%\hermes\cache\readfree\readfree.log`) enthalten nur Längen und Fehlerarten.
-- Audiostücke werden nach dem Abspielen gelöscht, Reste beim nächsten Start.
+- Audiostücke bleiben für sofortiges Zurückspringen bis zum Stopp oder Ende der Sitzung im Cache und werden dann gelöscht, Reste beim nächsten Start.
 - Grenze: Im Kopier-Rückfall kann der Text im Win+V-Verlauf landen, weil das Quellprogramm selbst kopiert.
 
 ## Bekannte Grenzen
