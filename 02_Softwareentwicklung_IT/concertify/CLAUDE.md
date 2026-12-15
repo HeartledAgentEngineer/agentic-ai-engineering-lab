@@ -192,6 +192,7 @@ Festival-Autocomplete in der UI: `FESTIVAL_SUGGESTIONS`-Array (60+ Einträge) in
 - **Unicode Windows**: Keine `→`, `…`, `🎸`, `✅` in Python-Print-Statements in fetch_data.py / tavily_concert_client.py (cp1252-Encoding im subprocess)
 - **Tavily falsche Städte**: Nicht `_extract_date()` direkt verwenden — immer `_extract_date_near_hamburg()` oder `_extract_date_near_city()` aus tavily_concert_client.py
 - **Eventim Stadtfilter**: Venue-Name enthält oft nicht die Stadt (z.B. "Volkswagen Halle" ohne "Braunschweig") → `_parse_group()` extrahiert `city` separat aus `place.city`; Filter prüft beide Felder
+- **Cover-Upload & KI-Cover brauchen Pillow**: `Pillow>=10.0.0` steht in `requirements.txt`; fehlt es im venv, bricht der Weg mit „No module named 'PIL'" ab (belegt 12.12.2026 — der Server antwortete trotzdem HTTP 200 mit Fehlertext). Bild-Aufbereitung liegt in `_prepare_cover_jpeg()` (640×640 JPEG, ≤ 250 KB). Ohne Ziel-Playlist meldet der Cover-Kasten jetzt sichtbar „Keine Ziel-Playlist" statt still nichts zu tun.
 
 ## Song-Typ-Logik (more_songs)
 Künstler-Typ wird automatisch erkannt:

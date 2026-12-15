@@ -272,6 +272,53 @@ def test_large_retry_after_is_not_short_retried(monkeypatch):
     assert session.calls == 1
 
 
+def test_search_matches_titles_with_feat_suffix():
+    """Spotify-Titel mit Klammer-Zusatz müssen zum Setlist-Titel passen.
+
+    Belegt 08.12.2026: 'White Christ' (Insomnium) existiert nur als
+    'White Christ (feat. Sakis Tolis)' — der Abgleich fand ihn nicht.
+    """
+    def fake_token_for(which):
+        return f"tok{which}"
+
+    def fake_get(url, params=None, headers=None, timeout=5):
+        q = (params or {}).get("q", "")
+        if "White Christ" in q:
+            return _Resp(200, {"tracks": {"items": [
+                {"name": "White Christ (feat. Sakis Tolis)", "uri": "spotify:track:wc",
+                 "artists": [{"name": "Insomnium"}, {"name": "Sakis Tolis"}]}]}})
+        return _Resp(200, {"tracks": {"items": []}})
+
+    found, _retry, _banned = app_module._search_songs_two_clients(
+        {"SPOTIFY_CLIENT_ID": "a", "SPOTIFY_CLIENT_SECRET": "b",
+         "SPOTIFY_CLIENT2_ID": "c", "SPOTIFY_CLIENT2_SECRET": "d"},
+        "Insomnium",
+        ["White Christ"],
+        http_get=fake_get,
+        token_for=fake_token_for,
+        sleep=lambda s: None,
+    )
+    assert found.get("White Christ") == "spotify:track:wc"
+
+
+def test_search_keeps_artist_check_with_suffix_titles():
+    """Klammer-Toleranz darf nicht den Künstler-Check aushebeln."""
+    def fake_get(url, params=None, headers=None, timeout=5):
+        return _Resp(200, {"tracks": {"items": [
+            {"name": "White Christ (feat. Sakis Tolis)", "uri": "spotify:track:wrong",
+             "artists": [{"name": "Voellig Andere Band"}]}]}})
+
+    found, _retry, _banned = app_module._search_songs_two_clients(
+        {"SPOTIFY_CLIENT_ID": "a", "SPOTIFY_CLIENT_SECRET": "b"},
+        "Insomnium",
+        ["White Christ"],
+        http_get=fake_get,
+        token_for=lambda w: f"tok{w}",
+        sleep=lambda s: None,
+    )
+    assert found == {}
+
+
 def test_fallback_caps_at_20_songs(tmp_path, monkeypatch):
     """Der Spotify-Fallback deckelt die Songliste auf 20 (Karte nicht fluten)."""
     monkeypatch.setattr(app_module, "BASE_DIR", tmp_path)
