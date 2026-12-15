@@ -19,6 +19,7 @@ import {
   exportHermesFeedbackJson
 } from "../domain/storage.js";
 import { detectPackFormat } from "../domain/hermes-v2.js";
+import { erkenneAntwort, erkennungsHinweis, hatAntwort } from "../domain/antwort-erkennung.js";
 import {
   createSession,
   orderQuestions,
@@ -207,6 +208,18 @@ class ExamTrainerApp {
       this.render();
       return;
     }
+    if (this.session.revealed?.[q.id]) return;
+    // #83: Antwort aus dem Lösungsweg erkennen und ankreuzen; ohne eindeutige Nennung gilt die angeklickte Auswahl.
+    const erkannt = erkenneAntwort(q, begruendung);
+    if (erkannt) {
+      const rec = recordAnswer(this.session, q.id, erkannt.antwort);
+      if (rec.changed !== false) this.session = rec.session;
+    }
+    if (!hatAntwort(q, this.session.answers[q.id])) {
+      this.setFlash("error", "Keine Antwort erkannt. Nenne sie im Lösungsweg (z. B. „Antwort B“ oder „Ja, Nein, Ja“) oder klicke sie an.");
+      this.render();
+      return;
+    }
     const allowedTargets = new Set(["agy", "claude", "codex", "hermes"]);
     const ziel = allowedTargets.has(this.ui.anChatTarget) ? this.ui.anChatTarget : "agy";
     this.ui.loesungswegSending = true;
@@ -226,7 +239,18 @@ class ExamTrainerApp {
       const data = await res.json().catch(() => ({}));
       if (data.ok) {
         delete this.ui.loesungsweg[q.id];
-        this.setFlash("success", `Lösungsweg an ${ziel} gesendet. Die Bewertung erscheint hier, sobald die KI sie zurückschreibt.`);
+        // Einreichen = Auflösen (#83)
+        const aktuell = getCurrentQuestion(this.session);
+        if (aktuell && aktuell.id === q.id && !this.session.revealed?.[q.id]) {
+          const rev = revealCurrentAnswer(this.session);
+          if (!rev.error) {
+            this.session = rev.session;
+            this.state = recordSinglePracticeResult(this.state, this.session.pruefung, q, rev.evaluation);
+            this.persist();
+          }
+        }
+        const erkanntText = erkannt ? `Erkannt: ${erkannt.anzeige}. ` : "";
+        this.setFlash("success", `${erkanntText}Aufgelöst und an ${ziel} gesendet. Die Bewertung erscheint hier, sobald die KI sie zurückschreibt.`);
         await this.loadBewertungen();
       } else {
         this.ui.anChatStatus = {
@@ -653,6 +677,11 @@ class ExamTrainerApp {
         this.ui.hermesDirPath = event.target.value;
       } else if (event.target.id === "input-loesungsweg" && event.target.dataset.qid) {
         this.ui.loesungsweg[event.target.dataset.qid] = event.target.value;
+        const hinweisEl = this.rootEl.querySelector("#loesungsweg-erkannt");
+        const frage = this.session ? getCurrentQuestion(this.session) : null;
+        if (hinweisEl && frage && frage.id === event.target.dataset.qid) {
+          hinweisEl.textContent = erkennungsHinweis(frage, event.target.value);
+        }
       }
     });
 
@@ -935,6 +964,9 @@ class ExamTrainerApp {
         delete nextAns[q.id];
         this.session = { ...this.session, revealed: nextRev, answers: nextAns };
         this.ui.showReportForm = false;
+        // #83: frischer Versuch – Entwurf und Statusmeldung weg; frühere Bewertungen erst nach dem Auflösen wieder zeigen.
+        delete this.ui.loesungsweg[q.id];
+        if (this.ui.anChatStatus?.questionId === q.id) this.ui.anChatStatus = null;
         this.render();
         break;
       }

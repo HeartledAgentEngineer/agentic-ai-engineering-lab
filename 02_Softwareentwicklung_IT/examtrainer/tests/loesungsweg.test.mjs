@@ -8,7 +8,7 @@ import { PassThrough } from "node:stream";
 import { createStaticServer } from "../server.mjs";
 import { renderApp } from "../src/ui/render.js";
 import { createInitialState } from "../src/domain/storage.js";
-import { createSession } from "../src/domain/session.js";
+import { createSession, recordAnswer, revealCurrentAnswer } from "../src/domain/session.js";
 import { STARTER_PACKS_BY_EXAM } from "../src/data/ai103-starter.js";
 import { summarizeBewertungen } from "../src/domain/erklaerbilanz.js";
 
@@ -161,10 +161,26 @@ test("Oberfläche: Reiter heißt „Fragen & Daten“, Lösungsweg-Feld nur auß
   assert.match(lern, /Fragen &amp; Daten/);
   assert.doesNotMatch(lern, /Hermes &amp; Daten|Hermes-Rückkanal/);
   assert.match(lern, /id="input-loesungsweg"/);
-  assert.match(lern, /Einreichen → Codex/);
-  assert.match(lern, /Tiefe 2\/4/);
-  assert.match(lern, /Fast &lt;script&gt;/);
-  assert.doesNotMatch(lern, /<script>x<\/script>/);
+  assert.match(lern, /Einreichen &amp; auflösen → Codex/);
+  // #83: Solange die Frage offen ist (auch nach „Neu versuchen“), bleiben frühere Bewertungen verborgen.
+  assert.doesNotMatch(lern, /Tiefe 2\/4/);
+
+  // Nach dem Auflösen: Eingabefeld weg, neueste Bewertung offen, frühere eingeklappt, alles escaped.
+  const frueher = {
+    ...ui.bewertungen[0], erstelltAm: "2026-12-14T10:00:00Z",
+    bewertung: { ...ui.bewertungen[0].bewertung, urteil: "falsch", tiefe: 1, feedback: "Alter Versuch" }
+  };
+  const uiZwei = { ...ui, bewertungen: [frueher, ...ui.bewertungen] };
+  let s = createSession({ pruefung: "AI-103", modus: "lernmodus", questions });
+  s = recordAnswer(s, questions[0].id, ["A"]).session;
+  s = revealCurrentAnswer(s).session;
+  const aufgeloest = renderApp({ ...base, session: s, ui: uiZwei });
+  assert.doesNotMatch(aufgeloest, /id="input-loesungsweg"/);
+  assert.match(aufgeloest, /Tiefe 2\/4/);
+  assert.match(aufgeloest, /Fast &lt;script&gt;/);
+  assert.doesNotMatch(aufgeloest, /<script>x<\/script>/);
+  assert.match(aufgeloest, /<details id="loesungsweg-frueher"[^>]*><summary class="small">Frühere Erklärungen \(1\)<\/summary>[\s\S]*Alter Versuch/);
+  assert.ok(aufgeloest.indexOf("Fast &lt;script&gt;") < aufgeloest.indexOf("Alter Versuch"), "neueste Bewertung steht vor den früheren");
 
   const sim = renderApp({ ...base, session: createSession({ pruefung: "AI-103", modus: "simulation", questions }), ui });
   assert.doesNotMatch(sim, /id="input-loesungsweg"/);
