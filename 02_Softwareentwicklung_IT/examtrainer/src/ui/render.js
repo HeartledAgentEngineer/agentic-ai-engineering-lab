@@ -1,3 +1,4 @@
+import { erkennungsHinweis } from "../domain/antwort-erkennung.js";
 import { summarizeBewertungen, tiefeLabel } from "../domain/erklaerbilanz.js";
 import {
   PROFILES,
@@ -1526,25 +1527,45 @@ function renderBewertungEintrag(e) {
 function renderLoesungswegPanel(q, ui, isRevealed) {
   const eintraege = (ui.bewertungen || [])
     .filter((e) => e.questionId === q.id)
-    .sort((a, b) => String(b.erstelltAm).localeCompare(String(a.erstelltAm)))
-    .slice(0, 3);
-  const entwurf = (ui.loesungsweg || {})[q.id] || "";
+    .sort((a, b) => String(b.erstelltAm).localeCompare(String(a.erstelltAm)));
   const zielName = ZIEL_NAMEN[ui.anChatTarget] || "Antigravity";
   const sperre = ui.loesungswegSending || ui.anChatSending;
+
+  if (isRevealed) {
+    // #83: nach dem Auflösen die neueste Erklärung offen, frühere Versuche eingeklappt.
+    if (eintraege.length === 0) return "";
+    const [neueste, ...fruehere] = eintraege;
+    return `
+    <section id="loesungsweg-panel" class="card loesungsweg-panel" aria-label="Bewertung deines Lösungswegs" style="margin-top:14px;padding:14px;">
+      <h3 style="font-size:15px;margin:0 0 4px;">Dein Lösungsweg</h3>
+      ${renderBewertungEintrag(neueste)}
+      ${
+        fruehere.length
+          ? `<details id="loesungsweg-frueher" style="margin-top:8px;"><summary class="small">Frühere Erklärungen (${fruehere.length})</summary>${fruehere
+              .slice(0, 5)
+              .map(renderBewertungEintrag)
+              .join("")}</details>`
+          : ""
+      }
+    </section>`;
+  }
+
+  // Offene Frage: frühere Erklärungen bleiben verborgen, bis aufgelöst ist (Neu versuchen = frischer Versuch).
+  const entwurf = (ui.loesungsweg || {})[q.id] || "";
   return `
     <section id="loesungsweg-panel" class="card loesungsweg-panel" aria-label="Lösungsweg erklären" style="margin-top:14px;padding:14px;">
       <h3 style="font-size:15px;margin:0 0 4px;">Dein Lösungsweg</h3>
       <p class="small muted" style="margin:0 0 8px;">
-        ${isRevealed ? "Schon aufgelöst – du kannst trotzdem nachträglich erklären." : "Erkläre vor dem Auflösen, warum deine Antwort stimmt und warum die anderen Optionen nicht passen."}
-        Tippen oder mit typeFREE diktieren. Die oben gewählte KI bewertet Richtigkeit und Wissenstiefe.
+        Erkläre, welche Antwort du nimmst und warum die anderen nicht passen. Tippen oder mit typeFREE diktieren.
+        Beim Einreichen wird die genannte Antwort angekreuzt, die Frage aufgelöst und die oben gewählte KI bewertet Richtigkeit und Wissenstiefe.
       </p>
-      <textarea id="input-loesungsweg" class="input" data-qid="${escapeHtml(q.id)}" rows="4" maxlength="4000" style="width:100%;resize:vertical;" placeholder="Signalwort … deshalb … Option X scheidet aus, weil …" ${sperre ? "disabled" : ""}>${escapeHtml(entwurf)}</textarea>
+      <textarea id="input-loesungsweg" class="input" data-qid="${escapeHtml(q.id)}" rows="4" maxlength="4000" style="width:100%;resize:vertical;" placeholder="Antwort B – Signalwort … deshalb … Option C scheidet aus, weil …" ${sperre ? "disabled" : ""}>${escapeHtml(entwurf)}</textarea>
+      <div id="loesungsweg-erkannt" class="small muted" style="margin-top:4px;min-height:1.2em;" aria-live="polite">${escapeHtml(erkennungsHinweis(q, entwurf))}</div>
       <div class="inline-controls" style="margin-top:8px;">
         <button id="btn-submit-loesungsweg" class="btn btn-primary btn-sm" data-action="submit-loesungsweg" type="button" ${sperre ? "disabled" : ""}>
-          ${ui.loesungswegSending ? "Sende…" : `Einreichen → ${escapeHtml(zielName)}`}
+          ${ui.loesungswegSending ? "Sende…" : `Einreichen &amp; auflösen → ${escapeHtml(zielName)}`}
         </button>
       </div>
-      ${eintraege.map(renderBewertungEintrag).join("")}
     </section>
   `;
 }

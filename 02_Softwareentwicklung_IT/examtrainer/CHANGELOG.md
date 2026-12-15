@@ -3,6 +3,11 @@
 ## [Unreleased]
 
 ### Neu
+- **Einreichen des Lösungswegs löst auf und kreuzt die erkannte Antwort an (#83):**
+  - Der Knopf heißt „Einreichen & auflösen“. Die im Text genannte Antwort wird angekreuzt (Buchstaben, eindeutiger Optionstext, Ja/Nein-Folge im Raster). Nach bestätigter Zustellung wird die Frage aufgelöst und als Übungsergebnis gezählt.
+  - Ein Live-Hinweis unter dem Feld zeigt die erkannte Antwort. Ohne erkannte oder angeklickte Antwort wird nicht eingereicht.
+  - „Neu versuchen“ leert den Entwurf und blendet frühere Bewertungen aus, bis wieder aufgelöst ist. Danach steht die neueste Erklärung offen, ältere stehen unter „Frühere Erklärungen“.
+  - Neue Datei: `src/domain/antwort-erkennung.js`. Tests: `tests/antwort-erkennung.test.mjs` (8 Tests), Oberflächentest in `tests/loesungsweg.test.mjs` erweitert.
 - **Lösungsweg erklären, KI bewertet, Erklär-Bilanz (#9):**
   - Neues Feld „Dein Lösungsweg“ unter jeder Frage (nicht in der Simulation). Die Begründung geht vor dem Auflösen an die oben gewählte KI.
   - Die KI schreibt Urteil, Wissenstiefe 0–4, Thema und Feedback per `POST /api/bewertung` zurück. Abruf über `GET /api/bewertungen`, Speicher `bewertungen.json`.
