@@ -346,3 +346,31 @@ def test_mci_fortschritt_bezieht_sich_auf_die_aktuell_geoeffnete_datei():
     antworten.update(length='8000', position='2000')
     spieler.oeffnen('zwei.mp3')
     assert spieler.anteil() == 0.25
+
+
+def test_probe_mci_anteil_setzt_laenge_bei_neuem_block_zurueck():
+    antworten = {'length': '2000', 'position': '1000'}
+
+    def mci(befehl):
+        for schluessel, wert in antworten.items():
+            if befehl.endswith(schluessel):
+                return 0, wert
+        return 0, ''
+
+    spieler = ausgabe.MciSpieler(mci)
+    spieler.oeffnen('block1.mp3')
+    assert spieler.anteil() == 0.5
+    spieler.schliessen()
+    antworten['length'] = '8000'
+    antworten['position'] = '2000'
+    spieler.oeffnen('block2.mp3')
+    assert spieler.anteil() == 0.25
+
+
+def test_probe_ziehen_ende_setzt_zustand_zurueck():
+    anzeige = fenster.Anzeige(lambda: None, lambda: None)
+    anzeige._ziehen = ((100, 100), (200, 200))
+    assert anzeige._ziehen_ende(None) == 'break'
+    assert anzeige._ziehen is None
+    assert anzeige._ziehen_weiter(None) == 'break'
+    assert anzeige._verschoben is None
