@@ -3690,9 +3690,16 @@ function _updatePlaylistThumb(realId, imgSrc) {
 
 async function uploadCoverBlob(playlistId, blob, zoneEl) {
   const realId = _resolveCoverRealId(playlistId);
-  if (!realId || !blob) return;
   const zone = zoneEl || document.getElementById('cover-paste-' + playlistId);
   const origHtml = zone ? zone.innerHTML : '';
+  if (!realId) {
+    // Frueher stiller Abbruch: der Upload passierte nicht und es kam keine Meldung
+    if (zone) zone.innerHTML = '⚠️ Keine Ziel-Playlist — bitte erst die Playlist erstellen bzw. öffnen.';
+    if (typeof _showToast === 'function') _showToast('⚠️ Keine Ziel-Playlist — erst Playlist erstellen', '#f4a261');
+    setTimeout(() => { if (zone && origHtml) zone.innerHTML = origHtml; }, 7000);
+    return;
+  }
+  if (!blob) return;
   if (zone) zone.innerHTML = '⏳ Cover wird in Spotify hochgeladen…';
   try {
     const fd = new FormData();
@@ -3706,8 +3713,10 @@ async function uploadCoverBlob(playlistId, blob, zoneEl) {
       if (typeof _showToast === 'function') _showToast('✅ Cover in Spotify gespeichert!', '#1db954');
       setTimeout(() => { if (zone && origHtml) zone.innerHTML = origHtml; }, 3000);
     } else {
-      if (zone) zone.innerHTML = `❌ ${data.error || 'Upload fehlgeschlagen'}`;
-      setTimeout(() => { if (zone && origHtml) zone.innerHTML = origHtml; }, 4000);
+      const msg = data.error || 'Upload fehlgeschlagen';
+      if (zone) zone.innerHTML = `❌ ${msg}`;
+      if (typeof _showToast === 'function') _showToast('❌ ' + String(msg).slice(0, 140), '#e63946');
+      setTimeout(() => { if (zone && origHtml) zone.innerHTML = origHtml; }, 9000);
     }
   } catch (e) {
     if (zone) zone.innerHTML = '❌ Netzwerk-Fehler beim Hochladen';
@@ -3764,7 +3773,10 @@ document.addEventListener('paste', function(e) {
       }
     }
   }
-  if (!targetId) return;
+  if (!targetId) {
+    if (typeof _showToast === 'function') _showToast('Kein Cover-Feld aktiv — Cover-Bereich öffnen und in die Ablage klicken', '#f4a261');
+    return;
+  }
   e.preventDefault();
   uploadCoverBlob(targetId, imageBlob, targetZone);
 });

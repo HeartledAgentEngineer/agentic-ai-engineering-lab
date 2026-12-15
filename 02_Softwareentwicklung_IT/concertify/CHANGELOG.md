@@ -61,6 +61,23 @@ der Pull-Request-Nummer `(#N)` oder, wenn keine genannt ist, der Kurz-SHA.
 
 ### Behoben
 
+- Cover-Upload (Strg+V, Drag & Drop, Dateiauswahl) und KI-Cover brachen mit
+  „No module named 'PIL'" ab, weil Pillow nicht in `requirements.txt` stand und
+  im venv fehlte — der Fehlertext war nur 4 s sichtbar. Pillow ist jetzt
+  Abhängigkeit, die Bild-Aufbereitung liegt in `_prepare_cover_jpeg()`
+  (640×640 JPEG, ≤ 250 KB), und ohne Ziel-Playlist meldet der Kasten sichtbar,
+  statt still abzubrechen (#376).
+
+- Web-/KI-Setlist-Quellen liefern keine Seiten-Fragmente mehr als „Songs": Ein
+  konservativer Titel-Filter (`external/song_title_filter.py`) verwirft Labels,
+  Uhrzeiten, Datumszeilen, Klammer-Platzhalter und Video-Hinweise; der
+  Tavily-Setlist-Client und der KI-Merge nutzen ihn (#371).
+
+- Der Spotify-Suchabgleich findet Titel mit Klammer-Zusatz: „White Christ" und
+  „The Hour Grows Late" (Insomnium) existieren nur als „… (feat. …)" und blieben
+  deshalb unauflösbar; der Suchpfad normalisiert jetzt wie der Alben-Pfad
+  (Klammer-Zusätze entfernt), der Künstler-Check bleibt bestehen (#371).
+
 - Die Claude-Konzert- und die Claude-Setlist-Suche unterscheiden jetzt die Fehlerart in `last_error_kind`:
   `rate_limit`, `verbindung`, `server`, `api`, `werkzeug` oder `unerwartet`.
   Die Konzertsuche meldet Fehlschläge über `last_error` und eine `[WARN]`-Zeile.
