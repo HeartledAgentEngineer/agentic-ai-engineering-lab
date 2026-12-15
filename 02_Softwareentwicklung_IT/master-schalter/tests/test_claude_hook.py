@@ -74,7 +74,7 @@ def test_liegende_neu_nachricht_wird_als_zusatzkontext_zugestellt(umgebung, caps
     assert rueckgabe == 0
     kontext = _kontext(ausgabe, ereignis)
     zeilen = kontext.split("\n")
-    assert zeilen[0] == claude_hook.EINLEITUNG == "Nachricht des Master-Schalters:"
+    assert zeilen[0] == claude_hook.EINLEITUNG == "Nachricht von OrbitDesk:"
     assert zeilen[1:] == [postfach.text("neu", THEMA, LAUFEND, "v-1")]
     assert _dateien() == []                                                   # Postfach leer
     assert (postfach.ordner("claude", KENNUNG) / "erledigt" / "v-1_neu.json").exists()
@@ -146,7 +146,7 @@ def test_mehrere_nachrichten_stehen_je_zeile_eine(umgebung, capsys, monkeypatch)
 
     _, ausgabe = _lauf(capsys, _ereignis())
 
-    assert _kontext(ausgabe, "UserPromptSubmit") == "Nachricht des Master-Schalters:\nerste Zeile\nzweite Zeile"
+    assert _kontext(ausgabe, "UserPromptSubmit") == "Nachricht von OrbitDesk:\nerste Zeile\nzweite Zeile"
 
 
 def test_ausgabe_enthaelt_weder_kennung_noch_absoluten_pfad(umgebung, capsys, tmp_path):

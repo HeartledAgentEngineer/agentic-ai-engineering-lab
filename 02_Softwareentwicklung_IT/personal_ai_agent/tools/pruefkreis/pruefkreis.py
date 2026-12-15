@@ -28,7 +28,7 @@ Aufruf::
 ``--master`` nennt den Master des geprueften Themas. Codex prueft nie die Arbeit eines Codex-Masters
 (AGENTS.md: Pruefer aus einer anderen Modellfamilie als der Master): ohne ``--pruefer`` wird dann Hermes
 gewaehlt, ``--pruefer codex`` wird abgelehnt. Fehlt ``--master``, liest das Werkzeug den Besitzer aus der
-Besitzdatei des Master-Schalters ``.hermes/uebergabe/laufend/<name>.master``; ``<name>`` ist das Thema selbst
+Besitzdatei von OrbitDesk ``.hermes/uebergabe/laufend/<name>.master``; ``<name>`` ist das Thema selbst
 oder der laengste Anfang des Themas vor einem Bindestrich (``master-schalter-kurz`` -> ``master-schalter``).
 Leere Datei = claude (wie ``besitz.py``). Unlesbar, unbekannter Besitzer oder keine Datei => Abbruch (Exit 2),
 bis ``--master`` angegeben ist - sonst koennte Codex unbemerkt einen Codex-Master pruefen. Ausnahme ``--sensibel``
@@ -36,17 +36,17 @@ bis ``--master`` angegeben ist - sonst koennte Codex unbemerkt einen Codex-Maste
 Die Quelle steht im Protokoll.
 
 Ohne ``--pruefer`` und ohne ``--sensibel`` liest das Werkzeug ausserdem die Prueferwahl des Themas aus
-``pruefer.json`` des Master-Schalters (``masterwechsel pruefer-setzen``; Datenordner ``MASTER_SCHALTER_DATEN`` oder
+``pruefer.json`` von OrbitDesk (``masterwechsel pruefer-setzen``; Datenordner ``MASTER_SCHALTER_DATEN`` oder
 ``~/.master-schalter``; Name wie bei der Besitzdatei: Thema oder laengster Anfang vor einem Bindestrich). Eine Wahl gilt
 **frei**, auch fuer die Familie des Masters (Sebastian, 28.10.2026); das Protokoll vermerkt dann ``Prueferwahl: ...``
 und bei gleicher Familie, dass das von AGENTS.md abweicht. Gesperrtes Codex weicht weiter auf Hermes aus. Unlesbare oder
 ungueltige Datei => Regel plus Vermerk. Ein unklarer Besitz bricht weiter ab (auch mit Wahl).
 
-Ohne ``--pruefer`` liest das Werkzeug ausserdem die Codex-Messung des Master-Schalters
+Ohne ``--pruefer`` liest das Werkzeug ausserdem die Codex-Messung von OrbitDesk
 (``codex-kontingent.json``): steht Codex laut frischer Messung (<= 15 min) bei 100 % mit kuenftigem Reset,
 prueft gleich Hermes - ohne Codex-Fehlversuch. Unbekannte/alte Messung => wie bisher.
 
-Waehrend eines Laufs steht "Pruefung R<n> laeuft" als Wartemeldung des Master-Schalters
+Waehrend eines Laufs steht "Pruefung R<n> laeuft" als Wartemeldung von OrbitDesk
 (``wartet/<name>.json``), nur wenn keine andere Meldung da ist; am Ende wird nur die eigene entfernt.
 
 Exit-Code: 0 = FREI, 1 = EINWAND, 2 = Fehler (Lauf, Urteilszeile, Aufruf).
@@ -138,7 +138,7 @@ WAHL_WERTE = ("codex", "hermes")
 
 
 def pruefer_datei() -> Path:
-    """Prueferwahl je Thema des Master-Schalters (`masterwechsel pruefer-setzen`, `pruefer.json`)."""
+    """Prueferwahl je Thema in OrbitDesk (`masterwechsel pruefer-setzen`, `pruefer.json`)."""
     basis = os.environ.get("MASTER_SCHALTER_DATEN") or str(Path.home() / ".master-schalter")
     return Path(basis) / "pruefer.json"
 
@@ -147,7 +147,7 @@ def pruefer_wahl_lesen(thema: str) -> tuple[str | None, str]:
     """Gewaehlter Pruefer des Themas und Vermerk fuers Protokoll: ``(wahl, quelle)``.
 
     ``(None, "")`` = keine Wahl (Datei fehlt oder das Thema steht nicht darin) => Regel. ``(None, <Vermerk>)`` = Datei
-    unlesbar oder ungueltig => Regel plus Vermerk. Gelesen wird so streng wie im Master-Schalter (``pruefer_wahl.py``):
+    unlesbar oder ungueltig => Regel plus Vermerk. Gelesen wird so streng wie in OrbitDesk (``pruefer_wahl.py``):
     genau ``version`` 1 und ``themen``, Themennamen ``a-z0-9-``, Werte nur ``codex``/``hermes``. Der Name wird wie bei der
     Besitzdatei abgeglichen: das Thema selbst oder der laengste Anfang vor einem Bindestrich.
     """
@@ -318,7 +318,7 @@ def _nutzung_lesen(datei: Path) -> dict:
 
 
 def kontingent_datei() -> Path:
-    """Codex-Messung des Master-Schalters (`masterwechsel codex-messen`, Leiste alle 5 min)."""
+    """Codex-Messung von OrbitDesk (`masterwechsel codex-messen`, Leiste alle 5 min)."""
     basis = os.environ.get("MASTER_SCHALTER_DATEN") or str(Path.home() / ".master-schalter")
     return Path(basis) / "codex-kontingent.json"
 
@@ -327,7 +327,7 @@ def codex_im_limit(jetzt: float | None = None) -> str | None:
     """Grund, wenn Codex laut FRISCHER Messung im Limit ist - sonst None (unbekannt/alt/kaputt = wie bisher).
 
     Frisch heisst hoechstens ``MESSUNG_FRISCH_SEKUNDEN`` alt; im Limit heisst ein Fenster bei 100 % mit Reset in der
-    Zukunft. Gueltig ist eine Messung nur nach denselben Regeln wie ``signale._codex_filtern`` im Master-Schalter
+    Zukunft. Gueltig ist eine Messung nur nach denselben Regeln wie ``signale._codex_filtern`` in OrbitDesk
     (beide Fenster, 0-100 %, darstellbarer Reset, ``resets_at: null`` nur bei 0 %). Gelesen werden nur ``gelesen_um``
     und je Fenster ``used_percent``/``resets_at``.
     """
@@ -341,7 +341,7 @@ def codex_im_limit(jetzt: float | None = None) -> str | None:
         return None
     if not isinstance(fenster, dict) or not 0 <= jetzt - gelesen <= MESSUNG_FRISCH_SEKUNDEN:
         return None
-    # Erst BEIDE Fenster prüfen (wie `_codex_filtern` im Master-Schalter): ein kaputtes Fenster macht die ganze
+    # Erst BEIDE Fenster prüfen (wie `_codex_filtern` in OrbitDesk): ein kaputtes Fenster macht die ganze
     # Messung ungültig, auch wenn das andere schon ein Limit zeigt.
     gueltig = []
     for name in ("5h", "Woche"):
@@ -429,7 +429,7 @@ def protokoll_block(ergebnis: dict) -> str:
 
 
 def wartet_datei(name: str) -> Path:
-    """„Wartet worauf“-Datei des Master-Schalters (`masterwechsel warte`, angezeigt von `kurz`)."""
+    """„Wartet worauf“-Datei von OrbitDesk (`masterwechsel warte`, angezeigt von `kurz`)."""
     basis = os.environ.get("MASTER_SCHALTER_DATEN") or str(Path.home() / ".master-schalter")
     return Path(basis) / "wartet" / f"{name}.json"
 
@@ -444,7 +444,7 @@ def wartet_melden(name: str, text: str) -> str | None:
     tmp = None
     try:
         datei.parent.mkdir(parents=True, exist_ok=True)
-        # "pid": Prozesskennung dieses Pruefprozesses - der Master-Schalter erkennt damit eine verwaiste Meldung
+        # "pid": Prozesskennung dieses Pruefprozesses - OrbitDesk erkennt damit eine verwaiste Meldung
         # (Prozess nach Absturz/Abbruch weg, Datei blieb liegen); das Format sonst unveraendert.
         inhalt = json.dumps({"text": text, "zeit": datetime.now(timezone.utc).isoformat(), "pid": os.getpid()},
                             ensure_ascii=False)

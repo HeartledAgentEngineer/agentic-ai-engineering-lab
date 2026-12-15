@@ -121,7 +121,7 @@ def nachricht_text(paar: paare.Paar, kennung: str, hinweis: str | None,
     wann = jetzt.astimezone().strftime("%d.%m.%Y %H:%M")
     teile = [
         f"Rückgabe an Codex (manuell, {wann}): Thema „{paar.thema}“. "
-        f"Der Master-Schalter übergibt das Thema an dich – du bist Master (Thinker) für „{paar.thema}“.",
+        f"OrbitDesk übergibt das Thema an dich – du bist Master (Thinker) für „{paar.thema}“.",
         f"Maßgeblich ist `{paar.laufend}` im Repo – lies zuerst diese laufende Übergabe.",
     ]
     if kopfzeile_gezogen:

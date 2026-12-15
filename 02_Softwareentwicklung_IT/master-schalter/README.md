@@ -702,7 +702,7 @@ JSON auf stdin; das Modul liest höchstens 1 MB. Die normalen Postfachereignisse
   Abgabe-Auftrag, Abgabe-Info – mit den Gültigkeitsregeln aus dem Abschnitt Wechselassistent). Gibt es
   Nachrichten, schreibt der Hook genau ein JSON auf stdout:
   `{"hookSpecificOutput": {"hookEventName": "<Ereignis>", "additionalContext": "<Text>"}}`. Der Text besteht
-  aus der festen Einleitung „Nachricht des Master-Schalters:“ und den festen Postfachtexten, je Zeile einer.
+  aus der festen Einleitung „Nachricht von OrbitDesk:“ und den festen Postfachtexten, je Zeile einer.
   Er enthält nur Thema, Vorgangs-ID und den repo-relativen Pfad der laufenden Übergabe – nie die
   Sitzungskennung oder einen absoluten Pfad. Ohne Nachricht gibt es **keine** Ausgabe.
 - **`Stop`:** setzt den Status `ruht`; Wechselnachrichten des Postfachs werden bei `Stop` nie zugestellt.
