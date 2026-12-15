@@ -32,7 +32,7 @@ orbitdesk|master-schalter       02_Softwareentwicklung_IT/master-schalter/      
 concertify                      02_Softwareentwicklung_IT/concertify/               .github/workflows/concertify.yml
 typefree                        02_Softwareentwicklung_IT/typeFREE/                 .github/workflows/typefree.yml
 readfree                        02_Softwareentwicklung_IT/readfree/                 .github/workflows/readfree.yml
-shotreader                      02_Softwareentwicklung_IT/shotreader/
+shotreader                      02_Softwareentwicklung_IT/shotreader/               .github/workflows/shotreader.yml
 docauto|document-automation     02_Softwareentwicklung_IT/document_automation/      .github/workflows/document-automation.yml
 personal-ai-agent|personal-ai   02_Softwareentwicklung_IT/personal_ai_agent/
 rag|rag-systeme                 02_Softwareentwicklung_IT/RAG-Systeme/
