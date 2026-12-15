@@ -16,6 +16,7 @@ from __future__ import annotations
 import hashlib
 import importlib.util
 import json
+import sys
 from pathlib import Path
 
 import pytest
@@ -533,6 +534,8 @@ def test_bestand_holen_verweigert_das_repo(tmp_path, capsys):
     assert not ziel.exists(), "im Repo wurde trotz Abbruch etwas angelegt"
 
 
+@pytest.mark.skipif(sys.platform != "win32", reason="Gross-/Kleinschreibung und \\ als Trenner "
+                    "sind nur unter Windows derselbe Pfad (os.path.normcase); die Fotowerkzeuge laufen am PC.")
 def test_repo_schutz_erkennt_schreibweise_und_striche(tmp_path, capsys):
     """Vertauschte Trenner/Gross-Klein werden trotzdem als Repo erkannt."""
     verdreht = str(REPO).upper() + "\\tools/foto_sortierung\\TMP.json"

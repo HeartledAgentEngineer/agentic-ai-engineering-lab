@@ -778,6 +778,8 @@ def test_start_blockiert_nicht_und_startet_tageslauf_mit_log_ordner(tmp_path):
         f'  *tageslauf.py*) echo "$*" >> "{_posix(marke)}"; sleep 25 ;;\n'
         'esac\n'
         'exit 0\n').encode())
+    # Linux sucht im PATH nur ausfuehrbare Dateien; ohne das Recht liefe das echte Programm.
+    (bin_ordner / "python").chmod(0o755)
     umgebung = dict(os.environ, HOME=_posix(heim),
                     PATH=_posix(bin_ordner) + os.pathsep + os.environ.get("PATH", ""))
     for v in ("MSYS2_ARG_CONV_EXCL", "MSYS_NO_PATHCONV", "PROJEKT"):
@@ -813,6 +815,7 @@ def test_start_laeuft_auch_ohne_tageslauf_werkzeug(tmp_path):
     bin_ordner = tmp_path / "bin"
     bin_ordner.mkdir()
     (bin_ordner / "python").write_bytes(b"#!/bin/sh\nexit 1\n")          # sogar Fehlschlag
+    (bin_ordner / "python").chmod(0o755)
     umgebung = dict(os.environ, HOME=_posix(heim),
                     PATH=_posix(bin_ordner) + os.pathsep + os.environ.get("PATH", ""))
     for v in ("MSYS2_ARG_CONV_EXCL", "MSYS_NO_PATHCONV", "PROJEKT"):
