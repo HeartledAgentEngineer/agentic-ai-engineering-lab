@@ -371,7 +371,7 @@ def lade_gruppenmitglieder(con: sqlite3.Connection) -> dict[int, dict[int, str]]
     for tabellenname in ("group_participant", "group_participant_user", "group_participants"):
         _lade_participant_tabelle(con, tabellenname, merke)
 
-    # Ersatzweg 1: System-Nachrichten (Mitglied beigetreten/entfernt)
+    # Ersatzweg Nr. 1: System-Nachrichten (Mitglied beigetreten/entfernt)
     try:
         for gruppe, nutzer in con.execute(
                 """SELECT c.jid_row_id, msp.user_jid_row_id
@@ -382,7 +382,7 @@ def lade_gruppenmitglieder(con: sqlite3.Connection) -> dict[int, dict[int, str]]
     except sqlite3.Error:
         pass
 
-    # Ersatzweg 2: Absender im Verlauf (nicht ich)
+    # Ersatzweg Nr. 2: Absender im Verlauf (nicht ich)
     try:
         for gruppe, nutzer in con.execute(
                 """SELECT c.jid_row_id, m.sender_jid_row_id
