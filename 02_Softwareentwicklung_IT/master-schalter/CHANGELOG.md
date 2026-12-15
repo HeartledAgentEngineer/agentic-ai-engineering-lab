@@ -5,6 +5,14 @@ Format nach [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), Versionen 
 
 ## [Unveröffentlicht]
 
+- **Sichtbare Texte heißen OrbitDesk statt „Master-Schalter“ (15.12.2026):** Hook-Einleitung in Claude- und
+  Antigravity-Chats jetzt „Nachricht von OrbitDesk:“ (`claude_hook.EINLEITUNG`, `agy_hook.EINLEITUNG`,
+  `agy_senden`), dazu Hinweis- und Fenstertitel (`assistent`, `claude_hook.FILE_CHANGED_HINWEIS`, `rueckgabe`,
+  `uebersicht`), Modul-Docstrings, `STATUS.md` und die Prüfkreis-Doku. Unverändert bleiben technische Namen:
+  Ordner `master-schalter/`, Paket `master_schalter`, CLI `masterwechsel`, Skill-Namen, Datenordner
+  `~/.master-schalter` und `MASTER_SCHALTER_DATEN`, Themen-ID `master-schalter` sowie die Verknüpfungen
+  `Master-Schalter.lnk`/`Master-Schalter-Leiste.lnk`. Ältere Changelog-Einträge bleiben als Verlauf stehen.
+
 - **Master folgt der aktiven Sitzung (Issue #265, Teil von #106):** Ist `master_folgt_sitzung` aktiv (Orbi-Menü
   „Master folgt Sitzung“, Standard aus), wird der Harness der jüngsten bestätigten „arbeitet“-Sitzung eines
   Themas automatisch Master. Nur Register-Belege binnen 5 Minuten zählen; mehrere verschiedene Werkzeuge gelten

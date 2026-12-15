@@ -508,7 +508,7 @@ def test_fehlendes_fenster_macht_die_messung_ungueltig(pk, tmp_path):
 
 
 def test_leeres_fenster_ohne_reset_ist_gueltig_und_das_andere_zaehlt(pk, vorlage, monkeypatch, tmp_path):
-    # Wie der Master-Schalter: 0 % ohne Rücksetzzeit ist ein gültiges, nicht offenes Fenster.
+    # Wie OrbitDesk: 0 % ohne Rücksetzzeit ist ein gültiges, nicht offenes Fenster.
     _attrappe(pk, monkeypatch)
     _messung(tmp_path, 100.0, fenster="Woche")
     datei = tmp_path / "schalter" / "codex-kontingent.json"
@@ -626,7 +626,7 @@ def test_wartemeldung_enthaelt_die_pid_des_pruefprozesses_und_raeumt_weiter_auf(
     assert sorted(gesehen[0]) == ["pid", "text", "zeit"]          # Format sonst unveraendert
     assert not _wartet(tmp_path, "master-schalter").exists()       # Aufraeumen wie bisher
 
-# --- Prueferwahl je Thema (Master-Schalter, Stufe 4, 28.10.2026) ---------------------------------------------------------
+# --- Prueferwahl je Thema (OrbitDesk, Stufe 4, 28.10.2026) ---------------------------------------------------------
 
 def _wahl(tmp_path, themen=None, roh=None):
     """`pruefer.json` im (per MASTER_SCHALTER_DATEN umgeleiteten) Datenordner des Schalters schreiben."""

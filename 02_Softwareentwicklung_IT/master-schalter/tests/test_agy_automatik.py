@@ -95,7 +95,7 @@ def test_neues_gespraech_und_nachricht_senden_ueber_attrappe(umgebung):
     assert kennung == NEUER_AGY_A
     assert "--title=Thema: personal-ai-agent" in aufrufe[0]
 
-    erg = agy_senden.nachricht_senden(NEUER_AGY_A, "Übernahme bereit", titel="Master-Schalter", lauf=lauf)
+    erg = agy_senden.nachricht_senden(NEUER_AGY_A, "Übernahme bereit", titel="OrbitDesk", lauf=lauf)
     assert erg == "ok"
     assert aufrufe[1][:3] == ["agentapi", "send-message", "--title"]
 

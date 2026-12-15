@@ -94,7 +94,7 @@ def test_liegende_nachricht_wird_als_systemnachricht_eingespielt(umgebung, capsy
 
     assert rueckgabe == 0
     zeilen = _nachricht(ausgabe).split("\n")
-    assert zeilen[0] == agy_hook.EINLEITUNG == "Nachricht des Master-Schalters:"
+    assert zeilen[0] == agy_hook.EINLEITUNG == "Nachricht von OrbitDesk:"
     assert zeilen[1:] == [postfach.text("neu", THEMA, LAUFEND, "v-1")]
     assert _dateien() == []                                                   # Postfach leer
     assert (postfach.ordner("agy", KENNUNG) / "erledigt" / "v-1_neu.json").exists()
