@@ -209,8 +209,9 @@ class ExamTrainerApp {
       return;
     }
     if (this.session.revealed?.[q.id]) return;
-    // #83: Antwort aus dem Lösungsweg erkennen und ankreuzen; ohne eindeutige Nennung gilt die angeklickte Auswahl.
-    const erkannt = erkenneAntwort(q, begruendung);
+    // Eine bereits angeklickte Auswahl hat immer Vorrang und wird niemals überschrieben.
+    const bereitsGewaehlt = hatAntwort(q, this.session.answers[q.id]);
+    const erkannt = !bereitsGewaehlt ? erkenneAntwort(q, begruendung) : null;
     if (erkannt) {
       const rec = recordAnswer(this.session, q.id, erkannt.antwort);
       if (rec.changed !== false) this.session = rec.session;
@@ -680,7 +681,7 @@ class ExamTrainerApp {
         const hinweisEl = this.rootEl.querySelector("#loesungsweg-erkannt");
         const frage = this.session ? getCurrentQuestion(this.session) : null;
         if (hinweisEl && frage && frage.id === event.target.dataset.qid) {
-          hinweisEl.textContent = erkennungsHinweis(frage, event.target.value);
+          hinweisEl.textContent = erkennungsHinweis(frage, event.target.value, hatAntwort(frage, this.session.answers[frage.id]));
         }
       }
     });

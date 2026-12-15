@@ -1,4 +1,4 @@
-import { erkennungsHinweis } from "../domain/antwort-erkennung.js";
+import { erkennungsHinweis, hatAntwort } from "../domain/antwort-erkennung.js";
 import { summarizeBewertungen, tiefeLabel } from "../domain/erklaerbilanz.js";
 import {
   PROFILES,
@@ -436,7 +436,18 @@ function renderHomeView(ctx) {
   const historyValues = Object.values(profileState.questionHistory || {});
   const seenCount = historyValues.filter((h) => (h.versuche || 0) > 0).length;
   const lockedCount = historyValues.filter((h) => h.gemeldetGesperrt).length;
-  const trainerCount = Object.keys(profileState.trainerNotes || {}).length;
+  const trainerQuestionIds = new Set(Object.keys(profileState.trainerNotes || {}));
+  for (const b of ui.bewertungen || []) {
+    if (b && b.questionId && (!b.exam || b.exam === examCode)) {
+      trainerQuestionIds.add(b.questionId);
+    }
+  }
+  const trainerCount = trainerQuestionIds.size;
+  const trainerBilanz = summarizeBewertungen(ui.bewertungen || [], examCode);
+  const trainerAvgTiefe =
+    trainerBilanz.anzahl > 0
+      ? trainerBilanz.themen.reduce((sum, item) => sum + item.tiefeSchnitt * item.anzahl, 0) / trainerBilanz.anzahl
+      : 0;
   const isEmptyPool = activeQuestions.length === 0;
 
   const simDefaultQuestions = Math.min(Math.max(1, ui.simCount || profileDef.defaultExamQuestions), Math.max(1, activeQuestions.length));
@@ -612,8 +623,13 @@ function renderHomeView(ctx) {
               Erkläre ein Teilziel in eigenen Worten und prüfe deine Erklärung gegen Kernpunkte.
               Gespeicherte Erklärungen bleiben lokal.
             </p>
-            <div style="margin-top:12px;">
+            <div style="margin-top:12px;display:flex;flex-wrap:wrap;gap:6px;">
               <span class="badge badge-success">${trainerCount} eigene Erklärungen gespeichert</span>
+              ${
+                trainerBilanz.anzahl > 0
+                  ? `<span class="badge badge-primary">${trainerBilanz.anzahl} KI-bewertet · Ø Tiefe ${escapeHtml(trainerAvgTiefe.toFixed(1).replace(".", ","))}/4</span>`
+                  : ""
+              }
             </div>
           </div>
           <button id="btn-open-trainer" class="btn" data-action="nav" data-view="trainer" type="button" ${isEmptyPool ? "disabled" : ""}>
@@ -925,7 +941,7 @@ function renderSessionView(ctx) {
 
         ${renderQuestionInput(q, session, lang, isRevealed, evalResult, ui)}
 
-        ${isSim ? "" : renderLoesungswegPanel(q, ui, isRevealed)}
+        ${isSim ? "" : renderLoesungswegPanel(q, ui, isRevealed, hatAntwort(q, session.answers?.[q.id]))}
 
         ${isRevealed ? renderResolutionPanel(q, evalResult, lang, ui) : ""}
 
@@ -1524,7 +1540,7 @@ function renderBewertungEintrag(e) {
     </div>`;
 }
 
-function renderLoesungswegPanel(q, ui, isRevealed) {
+function renderLoesungswegPanel(q, ui, isRevealed, hatBereitsGewaehlt = false) {
   const eintraege = (ui.bewertungen || [])
     .filter((e) => e.questionId === q.id)
     .sort((a, b) => String(b.erstelltAm).localeCompare(String(a.erstelltAm)));
@@ -1557,10 +1573,10 @@ function renderLoesungswegPanel(q, ui, isRevealed) {
       <h3 style="font-size:15px;margin:0 0 4px;">Dein Lösungsweg</h3>
       <p class="small muted" style="margin:0 0 8px;">
         Erkläre, welche Antwort du nimmst und warum die anderen nicht passen. Tippen oder mit typeFREE diktieren.
-        Beim Einreichen wird die genannte Antwort angekreuzt, die Frage aufgelöst und die oben gewählte KI bewertet Richtigkeit und Wissenstiefe.
+        Beim Einreichen gilt deine angeklickte Auswahl; ohne Klick wird die genannte Antwort erkannt, die Frage aufgelöst und die oben gewählte KI bewertet Richtigkeit und Wissenstiefe.
       </p>
       <textarea id="input-loesungsweg" class="input" data-qid="${escapeHtml(q.id)}" rows="4" maxlength="4000" style="width:100%;resize:vertical;" placeholder="Antwort B – Signalwort … deshalb … Option C scheidet aus, weil …" ${sperre ? "disabled" : ""}>${escapeHtml(entwurf)}</textarea>
-      <div id="loesungsweg-erkannt" class="small muted" style="margin-top:4px;min-height:1.2em;" aria-live="polite">${escapeHtml(erkennungsHinweis(q, entwurf))}</div>
+      <div id="loesungsweg-erkannt" class="small muted" style="margin-top:4px;min-height:1.2em;" aria-live="polite">${escapeHtml(erkennungsHinweis(q, entwurf, hatBereitsGewaehlt))}</div>
       <div class="inline-controls" style="margin-top:8px;">
         <button id="btn-submit-loesungsweg" class="btn btn-primary btn-sm" data-action="submit-loesungsweg" type="button" ${sperre ? "disabled" : ""}>
           ${ui.loesungswegSending ? "Sende…" : `Einreichen &amp; auflösen → ${escapeHtml(zielName)}`}
@@ -1843,6 +1859,14 @@ function renderTrainerView(ctx) {
     : activeQuestions[0].id;
   const q = activeQuestions.find((item) => item.id === selectedId);
   const existingNote = profileState.trainerNotes?.[q.id] || { erklaerung: "", abgehakteKernpunkte: [] };
+  const bewerteteIds = new Set(
+    (ui.bewertungen || [])
+      .filter((b) => b && b.questionId && (!b.exam || b.exam === examCode))
+      .map((b) => b.questionId)
+  );
+  const qBewertungen = (ui.bewertungen || [])
+    .filter((b) => b && b.questionId === q.id)
+    .sort((a, b) => String(b.erstelltAm || "").localeCompare(String(a.erstelltAm || "")));
   const kernpunkte = Array.isArray(q.trainerKernpunkte) && q.trainerKernpunkte.length > 0
     ? q.trainerKernpunkte
     : [{ de: t(q.merksatz, "de"), en: t(q.merksatz, "en") }];
@@ -1865,7 +1889,7 @@ function renderTrainerView(ctx) {
         <select id="select-trainer-question" class="select">
           ${activeQuestions
             .map((item) => {
-              const done = (profileState.trainerNotes || {})[item.id] ? "✓ " : "";
+              const done = (profileState.trainerNotes || {})[item.id] || bewerteteIds.has(item.id) ? "✓ " : "";
               return `<option value="${escapeHtml(item.id)}" ${item.id === q.id ? "selected" : ""}>${done}${escapeHtml(item.bereich)} — ${escapeHtml(item.teilziel)} (${escapeHtml(item.id)})</option>`;
             })
             .join("")}
@@ -1905,6 +1929,17 @@ function renderTrainerView(ctx) {
             Erklärung lokal speichern
           </button>
         </div>
+
+        ${
+          qBewertungen.length > 0
+            ? `
+              <div style="margin-top:8px;">
+                <strong class="small">Gespeicherte KI-Lösungsweg-Bewertung(en) aus dem Lernmodus:</strong>
+                ${qBewertungen.slice(0, 3).map(renderBewertungEintrag).join("")}
+              </div>
+            `
+            : ""
+        }
       </div>
     </section>
   `;
