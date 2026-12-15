@@ -183,7 +183,8 @@ Gilt für Projekte im täglichen Einsatz (typeFREE, OrbitDesk, Personal AI Agent
 Prototypen sind ausgenommen, bis sie dort ankommen.
 
 1. **Die Maschine baut, nicht die Hand.** Ein Versions-Tag (`<projekt>-vX.Y.Z`) löst in GitHub
-   Actions den Bau des Pakets aus (EXE, APK, Wheel) und hängt es an ein Release.
+   Actions den Bau des Pakets aus (EXE, APK, Wheel) und hängt es an ein Release. Kein von Hand
+   gebautes Paket geht in den Einsatz.
 2. **Jedes Paket kennt Version und Commit** und zeigt sie an (Start-Log, Tray, App-Info).
 3. **Ausgeliefert wird nur, was die CI grün gemacht hat.** Der Release-Bau läuft die Tests noch
    einmal.
