@@ -248,6 +248,7 @@ def uia_vorbereiten() -> None:
 START, ENDE, ZEICHEN = 0, 1, 0
 ZUORDNUNG_MINDESTENS = 0.95
 UIA_PRUEFTAKT = 0.3   # s: so oft wird auch ohne neues Wort geprüft, ob das Textfeld noch aktiv ist
+SELECT_NACHLAUF = 0.6   # s: so lange darf Chrome nach Select() noch die vorige eigene Auswahl melden
 
 
 @contextmanager
@@ -299,12 +300,17 @@ class Originalauswahl:
     sie einmal `bei_verlust` auf; readFREE zeigt den Text dann in der eigenen Leiste.
     """
 
-    def __init__(self, muster, bereich, text, ist_fokus):
+    def __init__(self, muster, bereich, text, ist_fokus, uhr=time.monotonic):
         self._muster = muster
         self._bereich = bereich
         self._text = text
         self._ist_fokus = ist_fokus
+        self._uhr = uhr
         self._gesetzt = None
+        self._gesetzt_spanne = None
+        self._vorherig = None
+        self._vorherig_spanne = None
+        self._gesetzt_zeit = 0.0
         self._bloecke = ()
         self._stellen = []
         self._zustand = threading.Condition()
@@ -357,13 +363,15 @@ class Originalauswahl:
             self._faden.join(UIA_ZEITGRENZE)
 
     def ist_eigene_auswahl(self, andere):
-        gesetzt = self._gesetzt
+        with self._zustand:
+            gesetzt = self._gesetzt
+            spanne = self._gesetzt_spanne
         if gesetzt is None or andere is None:
             return False
 
         def vergleiche():
             with _uia_com():
-                return self._ist_fokus() and gesetzt.Compare(andere._bereich)
+                return self._ist_fokus() and self._bereich_entspricht(gesetzt, spanne, andere._bereich)
 
         try:
             return bool(mit_zeitgrenze(vergleiche, UIA_ZEITGRENZE))
@@ -398,7 +406,31 @@ class Originalauswahl:
         except Exception as fehler:
             self._verloren(type(fehler).__name__)
 
-    def _auswahl_passt(self, erwartet):
+    def _spanne_passt(self, bereich, spanne) -> bool:
+        """Prüft die exakte Textspanne relativ zu `self._bereich` (fängt normalisierte
+        Endpunkte von Chromium am Zeilen- oder Absatzumbruch ab, wo `Compare()` False liefert)."""
+        if spanne is None:
+            return False
+        anfang, ende = spanne
+        try:
+            if bereich.GetText(-1) != self._text[anfang:ende]:
+                return False
+            vor = self._bereich.Clone()
+            vor.MoveEndpointByRange(ENDE, bereich, START)
+            if vor.GetText(-1) != self._text[:anfang]:
+                return False
+            bis_ende = self._bereich.Clone()
+            bis_ende.MoveEndpointByRange(ENDE, bereich, ENDE)
+            return bis_ende.GetText(-1) == self._text[:ende]
+        except Exception:
+            return False
+
+    def _bereich_entspricht(self, erwartet, spanne, aktuell) -> bool:
+        if erwartet.Compare(aktuell):
+            return True
+        return self._spanne_passt(aktuell, spanne)
+
+    def _auswahl_passt(self, erwartet, spanne=None, erlaube_vorherig=True):
         if not self._ist_fokus():
             return False
         aktuell = self._muster.GetSelection()
@@ -406,7 +438,25 @@ class Originalauswahl:
             # Chrome meldet nach dem ersten Markieren "keine Auswahl", obwohl das Wort markiert
             # ist. Eine neue Auswahl des Nutzers liefert dagegen einen Bereich (beim Klick angenommen).
             return True
-        return aktuell.Length == 1 and bool(erwartet.Compare(aktuell.GetElement(0)))
+        if aktuell.Length != 1:
+            return False
+        element = aktuell.GetElement(0)
+        if spanne is None:
+            if erwartet is self._gesetzt:
+                spanne = self._gesetzt_spanne
+            elif erwartet is self._bereich:
+                spanne = (0, len(self._text))
+        if erwartet.Compare(element):
+            return True
+        if self._spanne_passt(element, spanne):
+            if erwartet is self._gesetzt:
+                with self._zustand:
+                    self._gesetzt = element
+            return True
+        if (erlaube_vorherig and self._vorherig is not None
+                and self._uhr() - self._gesetzt_zeit <= SELECT_NACHLAUF):
+            return self._bereich_entspricht(self._vorherig, self._vorherig_spanne, element)
+        return False
 
     def _praefix(self, offset):
         bereich = self._bereich.Clone()
@@ -427,23 +477,29 @@ class Originalauswahl:
 
     def _wort_setzen(self, anfang, ende):
         erwartet = self._gesetzt if self._gesetzt is not None else self._bereich
-        if not self._auswahl_passt(erwartet) or self._bereich.GetText(-1) != self._text:
+        erwartet_spanne = self._gesetzt_spanne if self._gesetzt is not None else (0, len(self._text))
+        if not self._auswahl_passt(erwartet, erwartet_spanne) or self._bereich.GetText(-1) != self._text:
             return False
         start, wort = self._praefix(anfang), self._praefix(ende)
         if start is None or wort is None:
             return False
         wort.MoveEndpointByRange(START, start, ENDE)
         if (wort.GetText(-1) != self._text[anfang:ende]
-                or self._geschlossen or not self._auswahl_passt(erwartet)):
+                or self._geschlossen or not self._auswahl_passt(erwartet, erwartet_spanne)):
             return False
         wort.Select()
-        self._gesetzt = wort
+        with self._zustand:
+            self._vorherig = erwartet
+            self._vorherig_spanne = erwartet_spanne
+            self._gesetzt = wort
+            self._gesetzt_spanne = (anfang, ende)
+            self._gesetzt_zeit = self._uhr()
         return True
 
     def _aufheben(self):
         gesetzt = self._gesetzt
-        if gesetzt is not None and self._auswahl_passt(gesetzt):
-            leer = gesetzt.Clone()
+        if gesetzt is not None and self._auswahl_passt(gesetzt, erlaube_vorherig=False):
+            leer = self._gesetzt.Clone()
             leer.MoveEndpointByRange(START, leer, ENDE)
             leer.Select()
 

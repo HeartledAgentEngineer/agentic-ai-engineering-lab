@@ -56,6 +56,11 @@ der Pull-Request-Nummer oder, wenn keine genannt ist, dem Kurz-SHA; immer mit Da
 
 ### Behoben
 
+- Die Wortmarkierung im Originalprogramm (Chrome/Chromium) bricht nach dem ersten Wort
+  der zweiten Zeile nicht mehr ab: `Originalauswahl` prüft die exakte Textspanne auch bei
+  normalisierten Zeilenumbruch-Endpunkten (`Compare() == False`) und toleriert kurzzeitig
+  die direkt vorige eigene Auswahl bei asynchronem `Select()` (2026-12-15).
+
 - Der Rauchtest meldet außerhalb von Windows die fremde Plattform und endet
   sauber; außerdem setzt er die Windows-Funktionstypen vor dem Aufruf
   (#240, 2026-12-05).

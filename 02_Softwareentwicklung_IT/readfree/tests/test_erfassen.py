@@ -455,3 +455,148 @@ def test_leere_auswahlmeldung_nach_dem_ersten_wort_ist_kein_fremdeingriff():
     app.leer = True   # Chrome: nach dem ersten Markieren "keine Auswahl"
     assert markierung._wort_setzen(5, 9)
     assert (app.auswahl.start, app.auswahl.ende) == (5, 9)
+
+
+def test_normalisierter_zeilenumbruch_endpunkt_bricht_verfolgen_nicht_ab():
+    """Chrome liefert nach Select() am Anfang von Zeile 2 oft Compare()==False trotz gleicher Spanne."""
+    from erfassen import Originalauswahl
+
+    class NormalisierenderBereich(Auswahlbereich):
+        def __init__(self, app, start, ende, kanonisch=False):
+            super().__init__(app, start, ende)
+            self.kanonisch = kanonisch
+
+        def Clone(self):
+            return NormalisierenderBereich(self.app, self.start, self.ende, self.kanonisch)
+
+        def Compare(self, anderer):
+            return super().Compare(anderer) and self.kanonisch == getattr(anderer, 'kanonisch', False)
+
+        def Select(self):
+            # Ab Zeile 2 normalisiert Chromium den Start-Endpunkt: neuer kanonischer Bereich.
+            self.app.auswahl = NormalisierenderBereich(
+                self.app, self.start, self.ende, kanonisch=self.start >= 13)
+
+    class MehrzeilenApp(TextApp):
+        text = 'Erste Zeile.\nZweite Zeile.'
+
+        def __init__(self):
+            self.auswahl = NormalisierenderBereich(self, 0, len(self.text), kanonisch=False)
+
+    app = MehrzeilenApp()
+    markierung = Originalauswahl(app, app.auswahl.Clone(), app.text, lambda: True)
+    assert markierung._wort_setzen(0, 5)     # 'Erste' (Zeile 1)
+    assert markierung._wort_setzen(6, 12)    # 'Zeile.' (Zeile 1)
+    assert markierung._wort_setzen(13, 19)   # 'Zweite' (1. Wort Zeile 2 -> kanonisch normalisiert)
+    assert not markierung._gesetzt.Compare(app.auswahl) or app.auswahl.GetText(-1) == 'Zweite'
+    # Nachfolge-Wort auf Zeile 2 darf nicht am Compare()==False scheitern:
+    assert markierung._wort_setzen(20, 26)   # 'Zeile.' (2. Wort Zeile 2)
+    assert (app.auswahl.start, app.auswahl.ende) == (20, 26)
+    # Eigene normalisierte Auswahl wird auch beim Aufheben erkannt:
+    markierung._aufheben()
+    assert (app.auswahl.start, app.auswahl.ende) == (26, 26)
+
+
+def test_gleiches_wort_an_anderer_stelle_bleibt_fremde_auswahl():
+    from erfassen import Originalauswahl
+
+    class WiederholteZeilenApp(TextApp):
+        text = 'Zweite Zeile.\nZweite Zeile.'
+
+    app = WiederholteZeilenApp()
+    markierung = Originalauswahl(app, app.auswahl.Clone(), app.text, lambda: True)
+    assert markierung._wort_setzen(14, 20)   # 'Zweite' auf Zeile 2
+    # Nutzer markiert das gleiche Wort 'Zweite' auf Zeile 1 -> muss als Fremdeingriff gelten.
+    app.auswahl = Auswahlbereich(app, 0, 6)
+    assert not markierung._wort_setzen(21, 27)
+    assert (app.auswahl.start, app.auswahl.ende) == (0, 6)
+
+
+def test_verzoegertes_select_mit_voriger_eigener_auswahl_bricht_nicht_ab():
+    """Asynchrones Chrome-Select() meldet kurz noch das vorige eigene Wort, danach erst das neue."""
+    from erfassen import Originalauswahl
+
+    class VerzoegerteApp(TextApp):
+        text = 'Erste Zeile.\nZweite Zeile.'
+
+        def __init__(self):
+            super().__init__()
+            self.verzoegern = False
+
+        def setze_auswahl(self, bereich):
+            if not self.verzoegern:
+                self.auswahl = bereich.Clone()
+
+    class VerzoegerterBereich(Auswahlbereich):
+        def Clone(self):
+            return VerzoegerterBereich(self.app, self.start, self.ende)
+
+        def Select(self):
+            self.app.setze_auswahl(self)
+
+    zeit = [10.0]
+    app = VerzoegerteApp()
+    app.auswahl = VerzoegerterBereich(app, 0, len(app.text))
+    markierung = Originalauswahl(app, app.auswahl.Clone(), app.text, lambda: True, uhr=lambda: zeit[0])
+    assert markierung._wort_setzen(0, 5)     # 'Erste' sofort wirksam
+
+    # Bei 'Zweite' hinkt Chrome-GetSelection() kurz hinterher und meldet noch 'Erste'.
+    app.verzoegern = True
+    assert markierung._wort_setzen(13, 19)   # 'Zweite' angefordert, GetSelection liefert noch 'Erste'
+    zeit[0] = 10.15                          # innerhalb Nachlauffrist
+    assert markierung._auswahl_passt(markierung._gesetzt)
+    app.verzoegern = False
+    assert markierung._wort_setzen(20, 26)   # 'Zeile.' klappt nahtlos
+
+    # Nach Ablauf der Nachlauffrist gilt eine fremde/alte Auswahl wieder als Nutzer-Eingriff:
+    app.verzoegern = True
+    assert markierung._wort_setzen(6, 12)    # GetSelection meldet noch 'Zeile.'
+    zeit[0] = 12.0                           # weit außerhalb Nachlauffrist
+    assert not markierung._auswahl_passt(markierung._gesetzt)
+
+
+def test_fremde_auswahl_waehrend_nachlauf_wird_sofort_erkannt():
+    from erfassen import Originalauswahl
+
+    zeit = [10.0]
+    app = TextApp()
+    markierung = Originalauswahl(app, app.auswahl.Clone(), app.text, lambda: True, uhr=lambda: zeit[0])
+    assert markierung._wort_setzen(0, 4)
+    # Nutzer wählt sofort ein ganz anderes Wort aus -> auch innerhalb Nachlauf sofort False.
+    app.auswahl = Auswahlbereich(app, 15, 19)
+    zeit[0] = 10.05
+    assert not markierung._auswahl_passt(markierung._gesetzt)
+
+
+def test_ist_eigene_auswahl_erkennt_normalisierten_bereich_auf_zeile_2(monkeypatch):
+    import contextlib
+    import erfassen
+
+    monkeypatch.setattr(erfassen, '_uia_com', contextlib.nullcontext)
+
+    class NormalisierenderBereich(Auswahlbereich):
+        def __init__(self, app, start, ende, kanonisch=False):
+            super().__init__(app, start, ende)
+            self.kanonisch = kanonisch
+
+        def Clone(self):
+            return NormalisierenderBereich(self.app, self.start, self.ende, self.kanonisch)
+
+        def Compare(self, anderer):
+            return super().Compare(anderer) and self.kanonisch == getattr(anderer, 'kanonisch', False)
+
+        def Select(self):
+            self.app.auswahl = NormalisierenderBereich(
+                self.app, self.start, self.ende, kanonisch=self.start >= 13)
+
+    class MehrzeilenApp(TextApp):
+        text = 'Erste Zeile.\nZweite Zeile.'
+
+        def __init__(self):
+            self.auswahl = NormalisierenderBereich(self, 0, len(self.text), kanonisch=False)
+
+    app = MehrzeilenApp()
+    markierung = erfassen.Originalauswahl(app, app.auswahl.Clone(), app.text, lambda: True)
+    assert markierung._wort_setzen(13, 19)
+    andere = erfassen.Originalauswahl(app, app.auswahl.Clone(), app.auswahl.GetText(-1), lambda: True)
+    assert markierung.ist_eigene_auswahl(andere)
