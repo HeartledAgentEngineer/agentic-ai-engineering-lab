@@ -244,6 +244,26 @@ def brain_modus_setzen(modus: str, datei: Path | None = None) -> str:
     return sauber
 
 
+STIMMEN = ("klaus", "sadaltager", "erinome")
+STIMMEN_ANZEIGE = {"klaus": "Klaus", "sadaltager": "Sadaltager", "erinome": "Erinome"}
+STANDARD_STIMME = "klaus"
+
+
+def stimme_lesen(datei: Path | None = None) -> str:
+    """Gewählte Orbi-Stimme (`klaus` | `sadaltager` | `erinome`); Klaus ist Standard."""
+    wert = _einstellungen_lesen(datei).get("orbi_stimme")
+    return wert if isinstance(wert, str) and wert in STIMMEN else STANDARD_STIMME
+
+
+def stimme_setzen(stimme: str, datei: Path | None = None) -> str:
+    """Speichert die Orbi-Stimme atomar in `einstellungen.json`."""
+    sauber = (stimme or "").strip().lower()
+    if sauber not in STIMMEN:
+        raise ValueError(f"Unbekannte Stimme (erlaubt: {', '.join(STIMMEN)}): {stimme!r}")
+    _einstellung_setzen("orbi_stimme", sauber, datei)
+    return sauber
+
+
 def sensibel_modus_lesen(datei: Path | None = None) -> bool:
     """Wahr, wenn der manuelle Sensibel-/Privat-Schalter aktiv ist (blockiert OpenRouter-STT/Brain)."""
     return bool(_einstellungen_lesen(datei).get("orbi_sensibel_modus", False))
@@ -253,6 +273,18 @@ def sensibel_modus_setzen(aktiv: bool, datei: Path | None = None) -> bool:
     """Speichert den manuellen Sensibel-/Privat-Schalter atomar in `einstellungen.json`."""
     wert = bool(aktiv)
     _einstellung_setzen("orbi_sensibel_modus", wert, datei)
+    return wert
+
+
+def master_folgt_lesen(datei: Path | None = None) -> bool:
+    """Wahr, wenn der Master der aktiven Sitzung folgen soll (Issue #265); Standard aus."""
+    return bool(_einstellungen_lesen(datei).get("master_folgt_sitzung", False))
+
+
+def master_folgt_setzen(aktiv: bool, datei: Path | None = None) -> bool:
+    """Speichert die Einstellung „Master folgt Sitzung“ atomar in `einstellungen.json`."""
+    wert = bool(aktiv)
+    _einstellung_setzen("master_folgt_sitzung", wert, datei)
     return wert
 
 

@@ -2436,3 +2436,21 @@ def test_menue_enthaelt_live_anruf_orbi(lst):
     anruf_item = next((i for i in items if "Live-Anruf mit Orbi" in getattr(i, "text", "")), None)
     assert anruf_item is not None
     assert anruf_item.enabled is True
+
+
+def test_master_folgt_takt_drosselt_auf_60_sekunden(monkeypatch):
+    """#265: Der Takt ruft `master_folgt.anwenden` höchstens einmal je 60 s auf und nur bei aktiver Einstellung."""
+    instanz = leiste.Leiste.__new__(leiste.Leiste)
+    instanz._master_folgt_zuletzt = 0.0
+    aufrufe: list[int] = []
+    monkeypatch.setattr(leiste.anzeige, "master_folgt_lesen", lambda: True)
+    monkeypatch.setattr(leiste.master_folgt, "anwenden", lambda: aufrufe.append(1))
+    uhr = iter([100.0, 130.0, 161.0])
+    monkeypatch.setattr(leiste.time, "monotonic", lambda: next(uhr))
+    instanz._master_folgt_takt()   # 100 s -> laeuft
+    instanz._master_folgt_takt()   # 130 s -> gedrosselt
+    instanz._master_folgt_takt()   # 161 s -> laeuft
+    assert len(aufrufe) == 2
+    monkeypatch.setattr(leiste.anzeige, "master_folgt_lesen", lambda: False)
+    instanz._master_folgt_takt()
+    assert len(aufrufe) == 2
