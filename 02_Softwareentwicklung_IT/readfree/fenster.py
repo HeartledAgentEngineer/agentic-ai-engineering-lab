@@ -86,7 +86,6 @@ class Anzeige:
         self._bei_vor = bei_vor or (lambda: None)
         self._hinweis_timer = None
         self._rechteck = None
-        self._maus_start = (0, 0)
         self._verschoben = None        # (x, y) nach dem Ziehen; gilt bis zum Neustart
         self._ziehen = None            # (Fensterposition, Mausposition) beim Ziehen
         self._texte: list[str] = []
@@ -172,9 +171,14 @@ class Anzeige:
         """Ziehen mit der linken Maustaste verschiebt das Fenster; Knöpfe behalten ihren Klick."""
         griff.bind('<ButtonPress-1>', self._ziehen_beginn)
         griff.bind('<B1-Motion>', self._ziehen_weiter)
+        griff.bind('<ButtonRelease-1>', self._ziehen_ende)
 
     def _ziehen_beginn(self, ereignis):
         self._ziehen = ((self.root.winfo_x(), self.root.winfo_y()), (ereignis.x_root, ereignis.y_root))
+        return 'break'
+
+    def _ziehen_ende(self, _ereignis):
+        self._ziehen = None
         return 'break'
 
     def _ziehen_weiter(self, ereignis):
