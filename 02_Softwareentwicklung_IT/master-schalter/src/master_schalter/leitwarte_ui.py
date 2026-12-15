@@ -13,12 +13,17 @@ from __future__ import annotations
 
 
 def render_html() -> str:
-    return """<!doctype html>
+    """Seite mit Namen „OrbitDesk <Version>“ (Sebastian 14.12.: die Weboberfläche heißt wie das Programm)."""
+    from . import __version__
+    return _SEITE.replace("__VERSION__", __version__)
+
+
+_SEITE = """<!doctype html>
 <html lang="de">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
-  <title>OrbitDesk · Leitwarte</title>
+  <title>OrbitDesk __VERSION__</title>
   <style>
     :root { --bg:#05070d; --panel:rgba(18,22,34,.86); --line:#2a3148; --text:#e8ecf6; --muted:#8d96ad;
             --claude:#e8875b; --codex:#3fb950; --agy:#58a6ff; --hermes:#b083f0; --andere:#8b949e; }
@@ -73,7 +78,7 @@ def render_html() -> str:
 <body>
   <canvas id="kosmos" aria-label="3D-Kosmos der Projekte"></canvas>
   <div id="kopf" class="glas">
-    <h1>🪐 OrbitDesk · Leitwarte</h1>
+    <h1>🪐 OrbitDesk __VERSION__</h1>
     <span id="zaehler" class="zahl">lädt …</span>
     <button id="uebersicht" type="button">Übersicht</button>
     <button id="orbi-knopf" type="button">💬 Orbi</button>
@@ -510,8 +515,21 @@ def render_js() -> str:
       .catch(function (err) { warte.textContent = "Fehler: " + err.message; });
   });
 
-  laden();
-  hinweiseLaden();
+  // Knopf „🌐 OrbitDesk Web“ (#440): Einmal-Code aus dem Fragment gegen das Token tauschen, Fragment sofort weg
+  function anmeldungAusCode(weiter) {
+    var m = /[#&]code=([0-9a-f]{32})/.exec(location.hash || "");
+    if (!m) { weiter(); return; }
+    try { history.replaceState(null, "", location.pathname); } catch (e) {}
+    fetch("/api/anmelden", { method: "POST", body: JSON.stringify({ code: m[1] }),
+      headers: { "Content-Type": "application/json" } })
+      .then(function (r) { return r.ok ? r.json() : {}; })
+      .then(function (d) {
+        if (d.token) { try { sessionStorage.setItem(TOKEN_KEY, d.token); } catch (e2) {} }
+        weiter();
+      })
+      .catch(function () { weiter(); });
+  }
+  anmeldungAusCode(function () { el("anmelden").classList.add("hidden"); laden(); hinweiseLaden(); });
   setInterval(laden, 30000);
   setInterval(hinweiseLaden, 60000);
   requestAnimationFrame(zeichnen);

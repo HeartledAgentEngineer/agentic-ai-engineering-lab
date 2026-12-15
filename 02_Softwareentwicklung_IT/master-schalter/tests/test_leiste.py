@@ -302,9 +302,11 @@ def test_menue_kopf_zaehlt_themen_je_masterart(lst):
     assert _texte(lst._menue())[0] == "Themen: 2 fest · 1 nach Kontingent"
 
 
-def test_linksklick_eintrag_ist_sichtbar_und_heisst_uebersicht(lst):
+def test_linksklick_eintrag_ist_sichtbar_und_heisst_orbitdesk_web(lst):
+    # #440 (Sebastian 15.12.): Linksklick öffnet OrbitDesk Web; das alte Fenster bleibt als „Übersicht …“ im Menü
     standard = [i for i in lst._menue() if getattr(i, "default", False)]
-    assert len(standard) == 1 and standard[0].text == "Übersicht …" and standard[0].visible
+    assert len(standard) == 1 and standard[0].text == "🌐 OrbitDesk Web …" and standard[0].visible
+    assert any(i.text == "Übersicht …" for i in lst._menue())
     assert not any(i.text == "Details" for i in lst._menue())
 
 
@@ -1750,14 +1752,25 @@ def test_fenster_befehl_kennt_das_uebersichtsmodul(tmp_path, monkeypatch):
     assert leiste.fenster_befehl("uebersicht") == [str(tmp_path / "python.exe"), "-m", "master_schalter.uebersicht"]
 
 
-def test_linksklick_oeffnet_die_uebersicht_als_eigenen_prozess_im_eigenen_faden(lst, monkeypatch):
+def test_linksklick_oeffnet_orbitdesk_web_im_eigenen_faden(lst, monkeypatch):
+    aufrufe = []
+    monkeypatch.setattr("master_schalter.leitwarte_start.oeffnen", lambda: aufrufe.append(1) or
+                        type("E", (), {"ok": True, "text": ""})())
+    monkeypatch.setattr(leiste.threading, "Thread", _Sofort)
+    standard = next(i for i in lst._menue() if getattr(i, "default", False))
+    assert standard.text == "🌐 OrbitDesk Web …"
+    standard(lst.icon)
+    assert aufrufe == [1] and lst.icon.meldungen == []
+
+
+def test_menue_uebersicht_oeffnet_die_uebersicht_als_eigenen_prozess_im_eigenen_faden(lst, monkeypatch):
     aufrufe = []
     monkeypatch.setattr(leiste.subprocess, "Popen", lambda befehl, **kw: aufrufe.append((befehl, kw)))
     threads = []
     monkeypatch.setattr(leiste.threading, "Thread", lambda **kw: threads.append(kw) or _ThreadAttrappe(**kw))
-    standard = next(i for i in lst._menue() if getattr(i, "default", False))
+    standard = next(i for i in lst._menue() if getattr(i, "text", "") == "Übersicht …")
 
-    standard(lst.icon)                       # Linksklick = Standardeintrag
+    standard(lst.icon)                       # Menüpunkt „Übersicht …“ (altes Fenster)
 
     assert aufrufe == [] and threads and threads[0]["daemon"] is True          # im Klickfaden startet nichts
     assert lst.icon.meldungen == []                                             # keine Benachrichtigung mehr
