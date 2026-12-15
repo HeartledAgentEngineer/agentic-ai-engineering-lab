@@ -31,6 +31,9 @@ der Pull-Request-Nummer oder, wenn keine genannt ist, dem Kurz-SHA; immer mit Da
 
 ### Geändert
 
+- Die Markierung in Chrome bricht nicht mehr nach dem ersten Wort ab, wenn Chrome dort
+  keine Auswahl meldet (#439, 2026-12-14).
+
 - Die Markierung im Originalprogramm übersteht jetzt Aufzählungszeichen, Sonderzeichen,
   Links und unsichtbare Trennstriche, die vor dem Vorlesen entfernt werden; das Protokoll
   nennt den Grund eines Rückfalls ins Fenster (#413, 2026-12-14).

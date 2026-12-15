@@ -437,3 +437,21 @@ def test_ganz_anderer_text_wird_nicht_zugeordnet():
     from erfassen import _originalstellen
 
     assert _originalstellen('Original ohne Bezug', ['Voellig anderer Inhalt']) == []
+
+
+def test_leere_auswahlmeldung_nach_dem_ersten_wort_ist_kein_fremdeingriff():
+    from erfassen import Originalauswahl
+
+    class ChromeApp(TextApp):
+        leer = False
+
+        @property
+        def Length(self):
+            return 0 if self.leer else 1
+
+    app = ChromeApp()
+    markierung = Originalauswahl(app, app.auswahl.Clone(), app.text, lambda: True)
+    assert markierung._wort_setzen(0, 4)
+    app.leer = True   # Chrome: nach dem ersten Markieren "keine Auswahl"
+    assert markierung._wort_setzen(5, 9)
+    assert (app.auswahl.start, app.auswahl.ende) == (5, 9)
