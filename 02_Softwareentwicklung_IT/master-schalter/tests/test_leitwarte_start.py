@@ -114,3 +114,30 @@ def test_app_fenster_rueckfall_standardbrowser(monkeypatch):
     monkeypatch.setattr(leitwarte_start.webbrowser, "open", geoeffnet.append)
     leitwarte_start.app_fenster_oeffnen("http://127.0.0.1:8765/leitwarte")
     assert geoeffnet == ["http://127.0.0.1:8765/leitwarte"]
+
+
+def test_gleichzeitiges_einloesen_gelingt_hoechstens_einmal(tmp_path, monkeypatch):
+    # Befund critic 15.12.: Lesen und Löschen waren nicht atomar. Hier lesen alle Faeden, bevor einer löscht.
+    import threading
+    datei = tmp_path / "code.json"
+    code = leitwarte_start.code_erzeugen(datei=datei)
+    n = 8
+    schranke = threading.Barrier(n)
+    original = type(datei).read_text
+
+    def langsam_lesen(self, *a, **kw):
+        text = original(self, *a, **kw)
+        try:
+            schranke.wait(timeout=0.5)        # alle warten, bis jeder gelesen hat (oder Zeitgrenze)
+        except threading.BrokenBarrierError:
+            pass
+        return text
+    monkeypatch.setattr(type(datei), "read_text", langsam_lesen)
+    ergebnisse = []
+    faeden = [threading.Thread(target=lambda: ergebnisse.append(leitwarte_start.code_einloesen(code, datei=datei)))
+              for _ in range(n)]
+    for f in faeden:
+        f.start()
+    for f in faeden:
+        f.join()
+    assert ergebnisse.count(True) == 1

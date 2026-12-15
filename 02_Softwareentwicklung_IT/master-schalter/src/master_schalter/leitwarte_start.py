@@ -47,12 +47,24 @@ def code_erzeugen(*, datei: Path | None = None, uhr: Callable[[], float] = time.
 
 def code_einloesen(code: object, *, datei: Path | None = None, uhr: Callable[[], float] = time.time) -> bool:
     """True genau einmal für den gültigen, nicht abgelaufenen Code; jeder Versuch verbraucht ihn."""
+    import secrets
     pfad = datei or _code_datei()
+    # Atomar beanspruchen: nur ein Aufrufer gewinnt die Umbenennung, alle anderen finden keine Datei mehr
+    # (sonst könnten zwei gleichzeitige Anfragen denselben Code lesen, bevor einer löscht).
+    beansprucht = pfad.with_name(f"{pfad.name}.{secrets.token_hex(8)}.eingeloest")
     try:
-        daten = json.loads(pfad.read_text(encoding="utf-8"))
-        pfad.unlink()
+        pfad.replace(beansprucht)
+    except OSError:
+        return False
+    try:
+        daten = json.loads(beansprucht.read_text(encoding="utf-8"))
     except (OSError, ValueError):
         return False
+    finally:
+        try:
+            beansprucht.unlink()
+        except OSError:
+            pass
     if not isinstance(daten, dict) or not isinstance(code, str) or not code:
         return False
     try:

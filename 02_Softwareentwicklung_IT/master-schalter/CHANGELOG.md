@@ -12,7 +12,8 @@ Format nach [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), Versionen 
   (altes Fenster) bleibt im Rechtsklick-Menü. `leitwarte_start.oeffnen` startet bei Bedarf den Webserver
   (`masterwechsel web`, Port 8765, Loopback) und öffnet `/leitwarte` in Edge oder Chrome mit `--app=` (eigenes
   Fenster ohne Adresszeile; sonst Standardbrowser). Anmeldung ohne Token-Abtippen: ein Einmal-Code (nur
-  SHA-256-Hash im Datenordner, 60 s, jeder Einlöseversuch verbraucht ihn) steht im Fragment `#code=…`; die Seite
+  SHA-256-Hash im Datenordner, 60 s, jeder Einlöseversuch verbraucht ihn; das Einlösen beansprucht die Datei
+  per atomarer Umbenennung, sodass gleichzeitige Anfragen ihn höchstens einmal einlösen) steht im Fragment `#code=…`; die Seite
   tauscht ihn per `POST /api/anmelden` (nur von 127.0.0.1/::1, Origin-Prüfung) gegen das Token und entfernt das
   Fragment sofort aus der Adresszeile. Die Seite heißt jetzt „OrbitDesk <Version>“.
 
