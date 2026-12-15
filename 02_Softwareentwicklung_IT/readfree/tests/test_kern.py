@@ -633,3 +633,29 @@ def test_verlust_einer_alten_sitzung_oeffnet_kein_textfeld():
     v.stoppen()
     markierung.bei_verlust()
     assert ('textfeld',) not in anzeige.ereignisse
+
+
+def test_probe_springen_waehrend_pause_spielt_erst_nach_fortsetzen(tmp_path):
+    gestartet = []
+    freigabe = threading.Event()
+
+    class ProtokollSpieler(FakeSpieler):
+        def spielen(self):
+            gestartet.append(self.aktuell.read_bytes())
+            super().spielen()
+
+    meldungen = []
+    sitzung = kern.Sitzung(['a1', 'a2', 'b1'], str.encode, lambda: ProtokollSpieler([], freigabe),
+                           tmp_path, lambda art, nr, gesamt: meldungen.append((art, nr, gesamt)),
+                           takt=0.005, absaetze=[0, 0, 1])
+    sitzung.starten()
+    assert warte_bis(lambda: ('block', 1, 3) in meldungen)
+    sitzung.pause_umschalten()
+    assert warte_bis(lambda: ('pause', 1, 3) in meldungen)
+    assert sitzung.springen(+1)
+    assert warte_bis(lambda: ('pause', 3, 3) in meldungen)
+    assert gestartet == [b'a1']   # b1 darf in der Pause nicht angespielt werden
+    sitzung.pause_umschalten()
+    assert warte_bis(lambda: ('weiter', 3, 3) in meldungen)
+    assert gestartet == [b'a1', b'b1']
+    beende(sitzung)
