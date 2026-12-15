@@ -505,9 +505,11 @@ mehr benutzt; Hermes-Arbeit läuft über eigene Hermes-Sitzungen
   Start, also bleibt `main` grün.
 - **CI ist wieder Merge-Gate (seit 15.12.2026):** Das Lab ist öffentlich,
   GitHub-Actions laufen dort ohne Kosten. Jeder Pull Request startet alle
-  Workflows unter `.github/workflows/`; jeder prüft zuerst, ob sein Projekt
-  betroffen ist, und testet nur dann — sonst meldet er nach wenigen Sekunden
-  „ok“. Gemergt wird erst, wenn alle Pflicht-Checks grün sind. Der lokale
+  Workflows unter `.github/workflows/`. Die projektbezogenen prüfen zuerst, ob
+  ihr Projekt betroffen ist, und testen nur dann — sonst melden sie nach wenigen
+  Sekunden „ok“. `pii-schranke.yml` und `abnahme-waechter.yml` haben keinen
+  Pfadfilter und prüfen bei jedem Pull Request vollständig. Gemergt wird erst,
+  wenn alle Pflicht-Checks grün sind. Der lokale
   Prüfbefehl im Worktree bleibt vor dem Push Pflicht. (Vom 11. bis 14.12.2026
   ersetzte der lokale Prüfbefehl die CI, weil die private Werkstatt wegen des
   Abrechnungslimits keine Actions startete.)
