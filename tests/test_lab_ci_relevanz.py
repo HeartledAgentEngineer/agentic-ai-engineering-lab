@@ -9,7 +9,7 @@ import yaml
 
 WORKFLOWS = [
     "azure-free", "concertify", "document-automation", "examtrainer",
-    "githooks", "orbitdesk", "readfree", "typefree",
+    "githooks", "orbitdesk", "readfree", "shotreader", "typefree",
 ]
 CASES = list(itertools.product(
     ["success", "failure", "cancelled"],

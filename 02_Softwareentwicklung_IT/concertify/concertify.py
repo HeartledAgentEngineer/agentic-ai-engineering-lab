@@ -1296,8 +1296,11 @@ def _search_songs_two_clients(env, artist_name, songs, *, http_get=None, token_f
     last_retry = 0
     any_banned = False
 
+    # Titel-Normalisierung wie im Alben-Pfad: Klammer-Zusaetze ("(feat. ...)",
+    # "(Live)", "[Remastered]") werden entfernt. Sonst scheitern Songs, deren
+    # Spotify-Titel ein Suffix traegt (belegt: "White Christ (feat. Sakis Tolis)").
     def _norm(s: str) -> str:
-        return _re.sub(r"[^\w\s]", "", s.lower()).strip()
+        return _norm_song_title(s)
 
     class _SpotifyRateLimit(Exception):
         def __init__(self, retry_after=0):
@@ -3141,9 +3144,15 @@ def search_cover_images():
     })
 
 
-def _encode_and_upload_cover(env: dict, playlist_id: str, image_bytes: bytes) -> str:
-    """Konvertiert Bildbytes quadratisch auf 640x640 JPEG (<= 250 KB) und lädt sie als Spotify-Cover hoch."""
-    import base64, io
+def _prepare_cover_jpeg(image_bytes: bytes) -> tuple[str, int]:
+    """Bild quadratisch auf 640x640 JPEG (<= 250 KB) bringen.
+
+    Gibt (base64-JPEG, Byte-Groesse) zurueck. Braucht Pillow (requirements.txt):
+    ohne Pillow scheiterten Bild-Upload (Strg+V/Datei) und KI-Cover mit
+    "No module named 'PIL'" (belegt 12.12.2026).
+    """
+    import base64
+    import io
     from PIL import Image, ImageOps
     img = Image.open(io.BytesIO(image_bytes)).convert("RGB")
     img = ImageOps.fit(img, (640, 640), Image.LANCZOS)
@@ -3154,7 +3163,13 @@ def _encode_and_upload_cover(env: dict, playlist_id: str, image_bytes: bytes) ->
         if buf.tell() <= 250_000 or quality <= 30:
             break
         quality -= 10
-    jpeg_b64 = base64.b64encode(buf.getvalue()).decode()
+    raw = buf.getvalue()
+    return base64.b64encode(raw).decode(), len(raw)
+
+
+def _encode_and_upload_cover(env: dict, playlist_id: str, image_bytes: bytes) -> str:
+    """Konvertiert Bildbytes quadratisch auf 640x640 JPEG (<= 250 KB) und lädt sie als Spotify-Cover hoch."""
+    jpeg_b64, _size = _prepare_cover_jpeg(image_bytes)
     from spotipy import Spotify
     from spotipy.oauth2 import SpotifyOAuth
     sp = Spotify(auth_manager=SpotifyOAuth(
@@ -4085,18 +4100,23 @@ def more_songs():
     tavily_key = env.get("TAVILY_API_KEY", "")
 
     def _merge_ai_result(result: dict, source_label: str):
+        # Webseiten-Fragmente aussortieren, bevor sie als Songs in die Daten
+        # wandern ("Set Times:", "Doors: 6:30 PM", "Dec 1 2026", "Play Video", ...)
+        from song_title_filter import looks_like_song_title
+        incoming_titles = [s for s in result.get("setlist_titles", []) if looks_like_song_title(s)]
+        incoming_new    = [s for s in result.get("new_titles", []) if looks_like_song_title(s)]
         # Source-Tracking: jeden genannten Song zählen
-        for s in result.get("setlist_titles", []) + result.get("new_titles", []):
+        for s in incoming_titles + incoming_new:
             song_source_count[s.lower()] = song_source_count.get(s.lower(), 0) + 1
         seen = set(already) | {s.lower() for s in setlist_songs}
         added = 0
-        for s in result.get("setlist_titles", []):
+        for s in incoming_titles:
             if s.lower() not in seen:
                 setlist_songs.append(s)
                 seen.add(s.lower())
                 added += 1
         seen_new = {s.lower() for s in new_songs}
-        for s in result.get("new_titles", []):
+        for s in incoming_new:
             if s.lower() not in seen and s.lower() not in seen_new:
                 new_songs.append(s)
                 seen_new.add(s.lower())
