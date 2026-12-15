@@ -56,6 +56,18 @@ powershell.exe -NoProfile -STA -ExecutionPolicy Bypass -File .\ShotReader.ps1 -A
 
 ShotReader startet mit Windows über den Eintrag `shotReader` unter `HKCU\Software\Microsoft\Windows\CurrentVersion\Run` — die installierte Kopie, ohne Konsolenfenster; „Automatisch vorlesen" bleibt aus, bis der Haken gesetzt wird. Aus dem Autostart nehmen: Task-Manager → „Autostart von Apps" → `shotReader` deaktivieren.
 
+## Prüfen
+
+Prüfbefehl (aus diesem Ordner, ohne Netz; nutzt eine Attrappe des Klaus-Clients und prüft auch Syntax und Parameter von `ShotReader.ps1`):
+
+```powershell
+py -3.12 -m pytest tests -q
+```
+
+In der CI ([`.github/workflows/shotreader.yml`](../../.github/workflows/shotreader.yml), Sammel-Check `ShotReader ok`) läuft die Suite bei jedem relevanten PR und Push auf `main` unter Windows (Python 3.12). Der Selbsttest oben (`-Test`) bleibt der Live-Test für Tempo-Regeln, OCR und Sprache am Arbeitsplatz.
+
+Der Sammelcheck akzeptiert nur eine ausdrückliche Entscheidung für oder gegen den Testlauf. Eine fehlende oder ungültige Entscheidung lässt ihn fehlschlagen. `ShotReader ok` ist noch kein Pflichtcheck für `main`.
+
 ## Grenzen (ehrlich)
 
 - Vorlesen braucht den OpenRouter-Zugang der Installation (`tts\openrouter_mai.py`).
