@@ -297,6 +297,10 @@ class Fenster:
                                      command=self.staende_synchronisieren_klick)
         self.sync_knopf.pack(side="left", padx=(0, 6))
 
+        self.web_knopf = ttk.Button(zentrale_leiste, text="🌐 OrbitDesk Web", style=st.KNOPF_AKZENT,
+                                    command=self.web_oeffnen_klick)
+        self.web_knopf.pack(side="left", padx=(0, 6))
+
         # Entwurfs-Steuerung sichtbar in der Leiste (Änderungen direkt übernehmbar oder zurücksetzbar)
         self.entwurf_anzahl_var = tk.StringVar(value="Keine offenen Entwürfe")
         self.entwurf_pruefen_knopf = ttk.Button(zentrale_leiste, text="Änderungen prüfen …", command=self.entwurf_pruefen)
@@ -2081,6 +2085,15 @@ class Fenster:
                 return um.Ergebnis(ok=True, text="Multi-Harness-Sync erfolgreich abgeschlossen.", bericht="\n".join(bericht.zeilen))
             except Exception as err:
                 return um.Ergebnis(ok=False, text=f"Sync fehlgeschlagen ({type(err).__name__})", bericht=str(err))
+
+        self._im_hintergrund(aktion)
+
+    def web_oeffnen_klick(self) -> None:
+        """#440: Webserver bei Bedarf starten und OrbitDesk Web (Leitwarte) angemeldet im Browser öffnen."""
+        def aktion() -> um.Ergebnis:
+            from . import leitwarte_start
+            erg = leitwarte_start.oeffnen()
+            return um.Ergebnis(ok=erg.ok, text=erg.text)
 
         self._im_hintergrund(aktion)
 
