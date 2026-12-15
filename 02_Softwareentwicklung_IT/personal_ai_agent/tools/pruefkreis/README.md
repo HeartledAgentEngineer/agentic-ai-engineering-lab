@@ -42,7 +42,7 @@ python tools/pruefkreis/pruefkreis.py pruefen --vorlage <datei> --thema <kennung
 - **Kein Prüfer aus der Familie des Masters** (AGENTS.md, Sebastian 27.10.2026): `--master` nennt den Master
   des geprüften Themas. Bei `--master codex` prüft ohne `--pruefer` Hermes (Protokoll: `Ersatzpruefer: Hermes statt
   Codex - Master ist Codex …`); `--pruefer codex --master codex` wird mit Exit 2 abgelehnt, ohne dass ein Prüfer
-  startet. Ohne `--master` liest das Werkzeug den Besitzer aus der Besitzdatei des Master-Schalters
+  startet. Ohne `--master` liest das Werkzeug den Besitzer aus der Besitzdatei von OrbitDesk
   `.hermes/uebergabe/laufend/<name>.master` (Umgebungsvariable `PRUEFKREIS_BESITZ_DIR` für Tests). `<name>` ist das
   Thema selbst oder der längste Anfang vor einem Bindestrich: `--thema master-schalter-kurz` nimmt
   `master-schalter.master`, `master-schalterx` nimmt sie nicht. Leere Datei = `claude` (wie `besitz.py` im Schalter).
@@ -54,19 +54,19 @@ python tools/pruefkreis/pruefkreis.py pruefen --vorlage <datei> --thema <kennung
   `Master: codex (master-schalter.master)`; ein ausdrückliches `--master` steht als `(angegeben)` darin und geht
   der Datei vor.
 - **Codex laut Messung im Limit ⇒ gleich Hermes** (kein Fehlversuch): Ohne `--pruefer` liest das Werkzeug die
-  Codex-Messung des Master-Schalters (`~/.master-schalter/codex-kontingent.json`, `MASTER_SCHALTER_DATEN` hat
+  Codex-Messung von OrbitDesk (`~/.master-schalter/codex-kontingent.json`, `MASTER_SCHALTER_DATEN` hat
   Vorrang). Nur wenn sie höchstens 15 min alt ist und ein Fenster (5h oder Woche) bei 100 % (gültig sind nur 0–100) mit Reset in der
   Zukunft steht, prüft sofort Hermes; Protokoll: `Ersatzpruefer: Hermes statt Codex - Codex 5h 100 % laut Messung
   HH:MM, Reset … (kein Fehlversuch)`. Fehlende, alte oder kaputte Messung (z. B. Prozent außerhalb 0–100, nicht darstellbarer Reset) ⇒ wie bisher Codex mit Ersatz bei
   Sperre. `--pruefer codex` versucht Codex weiterhin ausdrücklich.
-- **Laufende Prüfung als „Wartet worauf“** (Master-Schalter `kurz`): Gehört das Thema zu einer Besitzdatei
+- **Laufende Prüfung als „Wartet worauf“** (OrbitDesk `kurz`): Gehört das Thema zu einer Besitzdatei
   (`<name>.master`), schreibt das Werkzeug für die Dauer des Laufs `wartet/<name>.json` im Datenordner des
   Schalters mit „Prüfung R<n> läuft (pruefkreis, <thema>)“ – **nur wenn dort noch keine Meldung steht** (angelegt
   aus einer je Aufruf neuen Temp-Datei atomar per hartem Link, der nie überschreibt; ohne Link-Unterstützung entfällt die Meldung). Am Ende
   (auch bei Abbruch) entfernt es die Datei nur, wenn sie noch genau den eigenen Text trägt; eine fremde oder
   inzwischen geänderte Meldung bleibt. Mit ausdrücklichem `--master` entfällt die Meldung. Fehler dabei werden
   verschluckt, die Prüfung läuft immer. Die Datei enthält zusätzlich `"pid"` (Prozesskennung des Prüfprozesses):
-  Bleibt sie nach einem Absturz liegen, zeigt der Master-Schalter sie als „verwaist – Prozess beendet“ an (nur
+  Bleibt sie nach einem Absturz liegen, zeigt OrbitDesk sie als „verwaist – Prozess beendet“ an (nur
   Anzeige; entfernt wird sie von Hand mit `masterwechsel warte <name> --fertig`).
 - **Thema** wird zum Dateinamen und darf nur `a-z`, `0-9` und `-` enthalten
   (höchstens 80 Zeichen).
