@@ -37,11 +37,16 @@ Start ohne Konsolenfenster: `.venv\\Scripts\\pythonw.exe -m master_schalter.leis
 """
 from __future__ import annotations
 
+import json
 import os
+import shutil
 import subprocess
 import sys
 import threading
 import time
+import urllib.parse
+import urllib.request
+import webbrowser
 from collections import Counter
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
@@ -51,7 +56,7 @@ import pystray
 
 from . import aktivierung
 from . import (anzeige, assistent, assistent_vorgaenge, automatik, claude_anmeldung, claude_messen, claude_vorlauf,
-               codex_daemon, codex_messen, dialog, fenster_modell, kaskade, master_folgt, modi,
+               codex_daemon, codex_messen, dialog, fenster_modell, kaskade, master_folgt, mobile_server, modi,
                modelle, paare, rollen, rueckgabe, signale, sprach_zentrale, symbol, uebergabe, uebersicht_modell, vorgaenge, wechsel,
                zustand)
 
@@ -153,7 +158,8 @@ class Leiste:
         for zeile in self._automatik_staende_zeilen():
             yield pystray.MenuItem(zeile, None, enabled=False)
         yield pystray.Menu.SEPARATOR
-        yield pystray.MenuItem("Übersicht …", self._uebersicht_aktion, default=True)   # Linksklick
+        yield pystray.MenuItem("Übersicht …", self._uebersicht_aktion, default=True)   # Linksklick: Web-App-Fenster
+        yield pystray.MenuItem("Klassische Übersicht …", self._klassische_uebersicht_aktion)
         yield pystray.MenuItem("📞 Live-Anruf mit Orbi …", self._live_anruf_aktion)
         yield pystray.MenuItem("Anmelden bei Claude …", self._claude_anmelden_aktion)
         yield pystray.MenuItem("Übergabe starten …", self._fenster_aktion)
@@ -223,8 +229,105 @@ class Leiste:
         threading.Thread(target=self._fenster_oeffnen, daemon=True).start()
 
     def _uebersicht_aktion(self, *_args) -> None:
-        """Linksklick bzw. Menüpunkt „Übersicht …“: das Übersichtsfenster in einem eigenen Faden starten."""
+        """Linksklick bzw. Menüpunkt „Übersicht …“: Web-Leitwarte im eigenen App-Fenster öffnen."""
+        threading.Thread(target=self._web_leitwarte_oeffnen, daemon=True).start()
+
+    def _klassische_uebersicht_aktion(self, *_args) -> None:
+        """Fallback im Rechtsklick-Menü: klassisches Tkinter-Übersichtsfenster starten."""
         threading.Thread(target=self._fenster_oeffnen, args=("uebersicht",), daemon=True).start()
+
+    def _einmal_ticket_holen(self, host: str, port: int, tok: str) -> str | None:
+        """Prüft die Identität des eigenen OrbitDesk-Servers und holt ein 30-s-Einmal-Ticket."""
+        basis = f"http://{host}:{port}"
+        req = urllib.request.Request(
+            f"{basis}/api/einmal-ticket",
+            data=b"{}",
+            headers={
+                "Authorization": f"Bearer {tok}",
+                "Content-Type": "application/json",
+                "Origin": basis,
+            },
+            method="POST",
+        )
+        oeffner = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+        try:
+            with oeffner.open(req, timeout=1.0) as resp:
+                if resp.status != 200:
+                    return None
+                daten = json.loads(resp.read().decode("utf-8"))
+                code = daten.get("ticket")
+                return str(code) if isinstance(code, str) and len(code) >= 16 else None
+        except Exception:  # noqa: BLE001
+            return None
+
+    def _web_server_sicherstellen(
+        self,
+        host: str = mobile_server.STANDARD_HOST,
+        port: int = mobile_server.STANDARD_PORT,
+        tok: str = "",
+    ) -> str:
+        """Startet den lokalen Webserver bei Bedarf und liefert ein verifiziertes Einmal-Ticket."""
+        ticket = self._einmal_ticket_holen(host, port, tok)
+        if ticket:
+            return ticket
+        env = os.environ.copy()
+        paket_wurzel = str(Path(__file__).resolve().parent.parent)
+        bisher = env.get("PYTHONPATH", "")
+        env["PYTHONPATH"] = f"{paket_wurzel}{os.pathsep}{bisher}" if bisher else paket_wurzel
+        subprocess.Popen(
+            [sys.executable, "-m", "master_schalter.cli", "web", "--host", host, "--port", str(port)],
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+            env=env,
+            creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
+        )
+        for _ in range(25):
+            time.sleep(0.2)
+            ticket = self._einmal_ticket_holen(host, port, tok)
+            if ticket:
+                return ticket
+        raise RuntimeError("Lokaler Webserver antwortete nicht rechtzeitig.")
+
+    @staticmethod
+    def _app_browser_finden() -> str | None:
+        """Sucht Edge oder Chrome für den rahmenlosen App-Modus (`--app=...`)."""
+        for name in ("msedge", "chrome"):
+            gefunden = shutil.which(name)
+            if gefunden:
+                return gefunden
+        for basis in (
+            os.environ.get("PROGRAMFILES(X86)", ""),
+            os.environ.get("PROGRAMFILES", ""),
+            os.environ.get("LOCALAPPDATA", ""),
+        ):
+            if not basis:
+                continue
+            for rel in (
+                Path("Microsoft") / "Edge" / "Application" / "msedge.exe",
+                Path("Google") / "Chrome" / "Application" / "chrome.exe",
+            ):
+                kandidat = Path(basis) / rel
+                if kandidat.exists():
+                    return str(kandidat)
+        return None
+
+    def _web_leitwarte_oeffnen(self) -> None:
+        """Öffnet die Web-Leitwarte als eigenes App-Fenster mit kurzlebigem Einmal-Ticket."""
+        try:
+            host = mobile_server.STANDARD_HOST
+            port = mobile_server.STANDARD_PORT
+            tok = mobile_server.token_laden_oder_erzeugen()
+            ticket = self._web_server_sicherstellen(host, port, tok)
+            url = f"http://{host}:{port}/leitwarte#ticket={urllib.parse.quote(ticket, safe='')}"
+            browser = self._app_browser_finden()
+            if browser:
+                subprocess.Popen([browser, f"--app={url}"])
+            else:
+                if not webbrowser.open(url):
+                    raise RuntimeError("Browser konnte nicht geöffnet werden.")
+        except Exception as fehler:  # noqa: BLE001 - ein Startfehler darf die Leiste nicht beenden
+            _protokoll(f"Übersicht konnte nicht gestartet werden ({type(fehler).__name__})")
+            self._melden("Übersicht konnte nicht gestartet werden")
 
     def _live_anruf_aktion(self, *_args) -> None:
         """Menüpunkt „📞 Live-Anruf mit Orbi …“: Übersichtsfenster mit Sofortanruf starten."""

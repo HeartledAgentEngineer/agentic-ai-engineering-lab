@@ -5,6 +5,23 @@ Format nach [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), Versionen 
 
 ## [Unveröffentlicht]
 
+- **Hangar-Orbit-Brücke, Dock-Kanban, Kontingent-Leiste, Orbi-Sprache & App-Fenster (Issue #92):**
+  - `leitwarte_daten.py`: `/api/board` blockiert nicht mehr auf langsame `gh`-Aufrufe (`gh_async=True` lädt PRs und
+    Issues asynchron im Hintergrund nach); liefert zusätzlich Live-Kontingente (`kontingente`, `lage`) sowie den
+    Kurzstand von Labor- und optionalem Schaufenster-Portfolio-Repo (`repos`, ohne volle Dateipfade).
+  - `leitwarte_ui.py`: Neues 3-Spalten-LCARS-Frontend ohne untere Querleiste: oben Live-Kontingent-Energieleiste
+    (Claude, Codex, Antigravity, Hermes), links Flotten- & Projekt-Baum inkl. Labor/Schaufenster, in der Mitte
+    4-Spalten-Dock-Kanban (mit Erledigte-Ausblenden) + 1-Klick-Umschalter auf die leichtgewichtige 3D-Hangar-Orbit-
+    Ansicht (Mutterschiff + Schutzschild + Harness-Shuttles mit Warnlampen & Beam-Animation) samt 1-Klick-Prompt-
+    Leiste, rechts Orbi-Chat mit Zeitstempeln (`HH:MM`), `Orbit-Log` und Browser-Sprachmodus (Mikrofon + Vorlesen).
+  - `mobile_server.py` & `leiste.py`: `/manifest.webmanifest` (PWA) und `POST /api/prompt` (Bearer + Origin +
+    Sensibel-Sperre). Linksklick auf das Tray-Icon startet bei Bedarf den lokalen Webserver und öffnet die
+    Leitwarte direkt im rahmenlosen App-Fenster (ohne Token-Abtippen per 30-s-Einmal-Ticket `#ticket=`, Server-
+    Identität wird vorab über Bearer-Auth verifiziert); die bisherige Tkinter-Oberfläche bleibt als
+    „Klassische Übersicht …“ im Rechtsklick-Menü erhalten.
+  - `claude_hook.py`: Veraltete Kommentare zu Exit Code 0/2 an das tatsächliche `FileChanged`-Verhalten (Exit 2)
+    angepasst.
+
 - **Sichtbare Texte heißen OrbitDesk statt „Master-Schalter“ (15.12.2026):** Hook-Einleitung in Claude- und
   Antigravity-Chats jetzt „Nachricht von OrbitDesk:“ (`claude_hook.EINLEITUNG`, `agy_hook.EINLEITUNG`,
   `agy_senden`), dazu Hinweis- und Fenstertitel (`assistent`, `claude_hook.FILE_CHANGED_HINWEIS`, `rueckgabe`,

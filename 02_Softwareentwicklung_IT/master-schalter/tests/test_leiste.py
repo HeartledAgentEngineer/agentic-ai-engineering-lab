@@ -1750,35 +1750,45 @@ def test_fenster_befehl_kennt_das_uebersichtsmodul(tmp_path, monkeypatch):
     assert leiste.fenster_befehl("uebersicht") == [str(tmp_path / "python.exe"), "-m", "master_schalter.uebersicht"]
 
 
-def test_linksklick_oeffnet_die_uebersicht_als_eigenen_prozess_im_eigenen_faden(lst, monkeypatch):
+def test_linksklick_oeffnet_die_uebersicht_als_eigenen_prozess_im_eigenen_faden(lst, monkeypatch, tmp_path):
     aufrufe = []
     monkeypatch.setattr(leiste.subprocess, "Popen", lambda befehl, **kw: aufrufe.append((befehl, kw)))
+    monkeypatch.setattr(lst, "_web_server_sicherstellen", lambda *_a, **_k: "einmal-ticket-1234567890")
+    monkeypatch.setattr(lst, "_app_browser_finden", lambda: "msedge.exe")
+    monkeypatch.setattr(leiste.mobile_server, "token_laden_oder_erzeugen", lambda: "t" * 40)
     threads = []
     monkeypatch.setattr(leiste.threading, "Thread", lambda **kw: threads.append(kw) or _ThreadAttrappe(**kw))
     standard = next(i for i in lst._menue() if getattr(i, "default", False))
 
-    standard(lst.icon)                       # Linksklick = Standardeintrag
+    standard(lst.icon)                       # Linksklick = Standardeintrag (Web-App-Fenster)
 
     assert aufrufe == [] and threads and threads[0]["daemon"] is True          # im Klickfaden startet nichts
-    assert lst.icon.meldungen == []                                             # keine Benachrichtigung mehr
+    assert lst.icon.meldungen == []
 
     monkeypatch.setattr(leiste.threading, "Thread", _Sofort)
     standard(lst.icon)
 
     assert len(aufrufe) == 1
-    befehl, kw = aufrufe[0]
-    assert befehl == leiste.fenster_befehl("uebersicht") and befehl[-2:] == ["-m", "master_schalter.uebersicht"]
-    assert kw["stdin"] is kw["stdout"] is kw["stderr"] is leiste.subprocess.DEVNULL
-    paket = str(Path(leiste.__file__).resolve().parent.parent)
-    assert kw["env"]["PYTHONPATH"].split(leiste.os.pathsep)[0] == paket
+    befehl, _kw = aufrufe[0]
+    assert befehl[0] == "msedge.exe"
+    assert befehl[1] == "--app=http://127.0.0.1:8765/leitwarte#ticket=einmal-ticket-1234567890"
     assert lst.icon.meldungen == []
+
+    # Fallback: Klassische Übersicht startet weiterhin das Tkinter-Modul
+    aufrufe.clear()
+    _eintrag(list(lst._menue()), "Klassische Übersicht …")(lst.icon)
+    assert len(aufrufe) == 1
+    assert aufrufe[0][0][-2:] == ["-m", "master_schalter.uebersicht"]
 
 
 def test_uebersichtsstart_fehler_beendet_die_leiste_nicht(lst, monkeypatch, capsys):
     def kaputt(*_a, **_k):
-        raise OSError("C:/Users/testnutzer/geheimer Pfad/python.exe fehlt")
+        raise OSError("C:/Users/testnutzer/geheimer Pfad/msedge.exe fehlt")
 
     monkeypatch.setattr(leiste.subprocess, "Popen", kaputt)
+    monkeypatch.setattr(lst, "_web_server_sicherstellen", lambda *_a, **_k: "einmal-ticket-1234567890")
+    monkeypatch.setattr(lst, "_app_browser_finden", lambda: "msedge.exe")
+    monkeypatch.setattr(leiste.mobile_server, "token_laden_oder_erzeugen", lambda: "t" * 40)
     monkeypatch.setattr(leiste.threading, "Thread", _Sofort)
 
     _eintrag(list(lst._menue()), "Übersicht …")(lst.icon)

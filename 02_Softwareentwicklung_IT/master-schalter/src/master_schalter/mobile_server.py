@@ -23,13 +23,14 @@ import os
 import re
 import secrets
 import threading
+import time
 from http import HTTPStatus
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from typing import Any, Callable
 from urllib.parse import urlparse
 
-from . import chat_inspektor, entscheidungen, kaskade, leitwarte_daten, leitwarte_orbi, leitwarte_ui, mcp_server, orbi_proaktiv, mobile_ui, orbi_sortierer, signale, uebersicht_modell as um, zustand
+from . import chat_inspektor, chat_nachricht, entscheidungen, kaskade, leitwarte_daten, leitwarte_orbi, leitwarte_ui, mcp_server, orbi_proaktiv, mobile_ui, orbi_sortierer, signale, uebersicht_modell as um, zustand
 
 STANDARD_HOST = "127.0.0.1"
 STANDARD_PORT = 8765
@@ -197,6 +198,46 @@ def _erlaubte_hosts_bauen(host: str, port: int) -> set[str]:
     return alle
 
 
+_MANIFEST_JSON = json.dumps(
+    {
+        "name": "OrbitDesk · Hangar-Brücke",
+        "short_name": "OrbitDesk",
+        "description": "Leitwarte für parallele Agenten-Worktrees, Kontingente und Orbi-Steuerung.",
+        "start_url": "/leitwarte",
+        "display": "standalone",
+        "background_color": "#060912",
+        "theme_color": "#070b14",
+        "lang": "de",
+    },
+    ensure_ascii=False,
+)
+
+
+def _standard_prompt_senden(thema: str, text: str) -> dict[str, Any]:
+    """Sendet eine kurze 1-Klick- oder Beam-Anweisung an das aktive Thema."""
+    sauber_thema = thema.strip().lower()
+    sauber_text = text.strip()
+    if not sauber_thema or not sauber_text:
+        raise ValueError("Thema und Text dürfen nicht leer sein.")
+    if chat_inspektor.ist_sensibles_thema(sauber_thema):
+        raise PermissionError("Sensible Themen sind über die Web-API gesperrt.")
+    ergebnis = chat_nachricht.senden(sauber_thema, sauber_text, quelle="OrbitDesk")
+    return {"erfolg": bool(ergebnis.ok), "weg": ergebnis.weg, "detail": ergebnis.detail}
+
+
+def _standard_board_daten(status_fn: Callable[[], dict[str, Any]]) -> dict[str, Any]:
+    repo = leitwarte_daten.repo_wurzel()
+    status = status_fn()
+    return leitwarte_daten.board_daten(
+        repo,
+        themen_fn=lambda: status.get("themen", []),
+        gh_async=True,
+        kontingente_fn=lambda: status.get("kontingente", []),
+        lage_fn=lambda: str(status.get("lage", "")),
+        repos_fn=lambda: leitwarte_daten.repo_staende_lesen(repo),
+    )
+
+
 class OrbitDeskWebServer(ThreadingHTTPServer):
     """Geschützter lokaler ThreadingHTTPServer für OrbitDesk Mobile."""
 
@@ -218,6 +259,7 @@ class OrbitDeskWebServer(ThreadingHTTPServer):
         orbi_frage_fn: Callable[[str], dict[str, Any]] | None = None,
         orbi_verlauf_fn: Callable[[], dict[str, Any]] | None = None,
         hinweise_fn: Callable[[], dict[str, Any]] | None = None,
+        prompt_fn: Callable[[str, str], dict[str, Any]] | None = None,
     ) -> None:
         sauber_host = host_pruefen(host)
         if isinstance(port, bool) or not isinstance(port, int) or not (0 <= port <= 65535):
@@ -228,11 +270,13 @@ class OrbitDeskWebServer(ThreadingHTTPServer):
         self.token = token
         self.entscheidungen_pfad = entscheidungen_pfad
         self.status_fn = status_fn or (lambda: status_zusammenfassung(entscheidungen_pfad=entscheidungen_pfad))
-        self.board_fn = board_fn or (lambda: leitwarte_daten.board_daten(
-            leitwarte_daten.repo_wurzel(), themen_fn=lambda: self.status_fn().get("themen", [])))
+        self.board_fn = board_fn or (lambda: _standard_board_daten(self.status_fn))
         self.orbi_frage_fn = orbi_frage_fn or leitwarte_orbi.frage
         self.orbi_verlauf_fn = orbi_verlauf_fn or leitwarte_orbi.verlauf
         self.hinweise_fn = hinweise_fn or (lambda: orbi_proaktiv.hinweise())
+        self.prompt_fn = prompt_fn or _standard_prompt_senden
+        self._einmal_tickets: dict[str, float] = {}
+        self._ticket_sperre = threading.Lock()
         self.html_fn = html_fn or mobile_ui.render_html
         self.js_fn = js_fn or mobile_ui.render_js
         self.zustellen_async = zustellen_async
@@ -359,6 +403,9 @@ class _OrbitDeskHandler(BaseHTTPRequestHandler):
         if pfad == "/leitwarte.js":
             self._sende_text(HTTPStatus.OK, leitwarte_ui.render_js(), "application/javascript; charset=utf-8")
             return
+        if pfad == "/manifest.webmanifest":
+            self._sende_text(HTTPStatus.OK, _MANIFEST_JSON, "application/manifest+json; charset=utf-8")
+            return
         if pfad == "/app.js":
             self._sende_text(HTTPStatus.OK, self.server.js_fn(), "application/javascript; charset=utf-8")
             return
@@ -417,6 +464,34 @@ class _OrbitDeskHandler(BaseHTTPRequestHandler):
         self._sende_json(HTTPStatus.NOT_FOUND, {"fehler": "Route nicht gefunden."})
 
     def do_POST(self) -> None:  # noqa: N802 - BaseHTTPRequestHandler
+        pfad = urlparse(self.path).path
+        if pfad == "/api/ticket-einloesen":
+            if not self._host_erlaubt():
+                self._sende_json(HTTPStatus.FORBIDDEN, {"fehler": "Host nicht erlaubt."})
+                return
+            if not self._origin_ok():
+                self._sende_json(HTTPStatus.FORBIDDEN, {"fehler": "Origin/Referer nicht erlaubt."})
+                return
+            body, err_code, err_msg = self._json_body_lesen()
+            if err_code is not None or body is None:
+                self._sende_json(err_code or HTTPStatus.BAD_REQUEST, {"fehler": err_msg})
+                return
+            ticket = body.get("ticket")
+            if not isinstance(ticket, str) or len(ticket) < 16:
+                self._sende_json(HTTPStatus.UNAUTHORIZED, {"fehler": "Ungültiges Einmal-Ticket."})
+                return
+            jetzt = time.monotonic()
+            with self.server._ticket_sperre:
+                abgelaufen = [k for k, bis in self.server._einmal_tickets.items() if bis < jetzt]
+                for k in abgelaufen:
+                    self.server._einmal_tickets.pop(k, None)
+                gueltig_bis = self.server._einmal_tickets.pop(ticket, None)
+            if gueltig_bis is None or gueltig_bis < jetzt:
+                self._sende_json(HTTPStatus.UNAUTHORIZED, {"fehler": "Einmal-Ticket ungültig oder abgelaufen."})
+                return
+            self._sende_json(HTTPStatus.OK, {"token": self.server.token})
+            return
+
         if not self._host_erlaubt():
             self._sende_json(HTTPStatus.FORBIDDEN, {"fehler": "Host nicht erlaubt."})
             return
@@ -427,7 +502,16 @@ class _OrbitDeskHandler(BaseHTTPRequestHandler):
             self._sende_json(HTTPStatus.FORBIDDEN, {"fehler": "Origin/Referer nicht erlaubt."})
             return
 
-        pfad = urlparse(self.path).path
+        if pfad == "/api/einmal-ticket":
+            jetzt = time.monotonic()
+            code = secrets.token_urlsafe(24)
+            with self.server._ticket_sperre:
+                abgelaufen = [k for k, bis in self.server._einmal_tickets.items() if bis < jetzt]
+                for k in abgelaufen:
+                    self.server._einmal_tickets.pop(k, None)
+                self.server._einmal_tickets[code] = jetzt + 30.0
+            self._sende_json(HTTPStatus.OK, {"ticket": code, "gueltig_sekunden": 30})
+            return
         m_antw = _ANTWORT_PFAD_RE.match(pfad)
         if m_antw:
             karte_id = m_antw.group(1)
@@ -524,6 +608,28 @@ class _OrbitDeskHandler(BaseHTTPRequestHandler):
             except Exception:  # noqa: BLE001 - saubere 500-Antwort statt Verbindungsabbruch
                 self._sende_json(HTTPStatus.INTERNAL_SERVER_ERROR, {"fehler": "Orbi konnte nicht antworten."})
             return
+        if pfad == "/api/prompt":
+            body, err_code, err_msg = self._json_body_lesen()
+            if err_code is not None or body is None:
+                self._sende_json(err_code or HTTPStatus.BAD_REQUEST, {"fehler": err_msg})
+                return
+            thema = body.get("thema")
+            text = body.get("text")
+            if not isinstance(thema, str) or not isinstance(text, str):
+                self._sende_json(HTTPStatus.BAD_REQUEST, {"fehler": "Felder 'thema' und 'text' (string) erforderlich."})
+                return
+            if len(text.strip()) > 2000:
+                self._sende_json(HTTPStatus.BAD_REQUEST, {"fehler": "Prompt darf höchstens 2000 Zeichen lang sein."})
+                return
+            try:
+                self._sende_json(HTTPStatus.OK, self.server.prompt_fn(thema, text))
+            except PermissionError as fehler:
+                self._sende_json(HTTPStatus.FORBIDDEN, {"fehler": str(fehler)})
+            except ValueError as fehler:
+                self._sende_json(HTTPStatus.BAD_REQUEST, {"fehler": str(fehler)})
+            except Exception:  # noqa: BLE001 - saubere 500-Antwort
+                self._sende_json(HTTPStatus.INTERNAL_SERVER_ERROR, {"fehler": "Prompt konnte nicht gesendet werden."})
+            return
         if pfad == "/api/ansage/sortieren":
             body, err_code, err_msg = self._json_body_lesen()
             if err_code is not None or body is None:
@@ -577,6 +683,7 @@ def server_erstellen(
     orbi_frage_fn: Callable[[str], dict[str, Any]] | None = None,
     orbi_verlauf_fn: Callable[[], dict[str, Any]] | None = None,
     hinweise_fn: Callable[[], dict[str, Any]] | None = None,
+    prompt_fn: Callable[[str, str], dict[str, Any]] | None = None,
 ) -> OrbitDeskWebServer:
     """Erstellt einen konfigurierten `OrbitDeskWebServer` (startet noch nicht `serve_forever`)."""
     effektiver_token = token if token is not None else token_laden_oder_erzeugen()
@@ -593,4 +700,5 @@ def server_erstellen(
         orbi_frage_fn=orbi_frage_fn,
         orbi_verlauf_fn=orbi_verlauf_fn,
         hinweise_fn=hinweise_fn,
+        prompt_fn=prompt_fn,
     )

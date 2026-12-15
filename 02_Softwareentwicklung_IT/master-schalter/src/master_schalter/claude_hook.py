@@ -247,7 +247,7 @@ def _auftrag_bei_stop(kennung: str, ausgabe: Callable[[str], None]) -> bool:
 
 
 def main(eingabe: bytes | None = None) -> int:
-    """Einstieg für `python -m`; Rückgabewert immer 0."""
+    """Einstieg für `python -m`; liefert 0 (Standard/Stop-JSON) oder 2 (FileChanged-Weckung)."""
     try:
         if eingabe is None:
             eingabe = sys.stdin.buffer.read(MAX_EINGABE + 1)
@@ -267,5 +267,5 @@ if __name__ == "__main__":
     except Exception:
         pass
     # Hartes Ende: Scheiterte `flush()` (stdout geschlossen), versucht der Interpreter beim normalen Beenden
-    # erneut zu leeren – das ergäbe eine stderr-Meldung und Exit 120. `os._exit` umgeht das; der Hook endet immer mit 0.
+    # erneut zu leeren – das ergäbe eine stderr-Meldung und Exit 120. `os._exit` reicht 0 bzw. 2 sauber durch.
     os._exit(_rueckgabe)
