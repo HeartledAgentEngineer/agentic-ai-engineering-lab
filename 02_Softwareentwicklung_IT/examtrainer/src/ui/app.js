@@ -161,6 +161,9 @@ class ExamTrainerApp {
       anChatTarget: "agy",
       anChatSending: false,
       anChatStatus: null,
+      loesungsweg: {},
+      loesungswegSending: false,
+      bewertungen: [],
       autoRevealOnNext: this.storage?.getItem?.("examtrainer_auto_reveal_next") === "1"
     };
 
@@ -168,6 +171,77 @@ class ExamTrainerApp {
     this.bindEvents();
     this.render();
     this.loadServerPacks();
+    this.bewertungsPoll = null;
+    this.loadBewertungen();
+  }
+
+  /** Holt die Lösungsweg-Bewertungen (#9) und fragt nach, solange eine offen ist. */
+  async loadBewertungen() {
+    try {
+      const res = await fetch(`/api/bewertungen?exam=${encodeURIComponent(this.state.activeExam)}`);
+      if (!res.ok) return;
+      const data = await res.json();
+      const liste = Array.isArray(data.bewertungen) ? data.bewertungen : [];
+      const changed = JSON.stringify(liste) !== JSON.stringify(this.ui.bewertungen);
+      this.ui.bewertungen = liste;
+      if (changed) this.render();
+      const offen = liste.some((e) => e.status === "offen" && Date.now() - Date.parse(e.erstelltAm) < 60 * 60 * 1000);
+      if (offen && !this.bewertungsPoll) {
+        this.bewertungsPoll = setInterval(() => this.loadBewertungen(), 4000);
+      } else if (!offen && this.bewertungsPoll) {
+        clearInterval(this.bewertungsPoll);
+        this.bewertungsPoll = null;
+      }
+    } catch {
+      // Ohne lokalen Server keine Bewertungen.
+    }
+  }
+
+  async submitLoesungsweg() {
+    if (this.ui.loesungswegSending || this.ui.anChatSending || !this.session) return;
+    const q = getCurrentQuestion(this.session);
+    if (!q) return;
+    const begruendung = String(this.ui.loesungsweg[q.id] || "").trim();
+    if (begruendung.length < 15) {
+      this.setFlash("error", "Erkläre deinen Lösungsweg in mindestens 15 Zeichen.");
+      this.render();
+      return;
+    }
+    const allowedTargets = new Set(["agy", "claude", "codex", "hermes"]);
+    const ziel = allowedTargets.has(this.ui.anChatTarget) ? this.ui.anChatTarget : "agy";
+    this.ui.loesungswegSending = true;
+    this.ui.anChatStatus = null;
+    this.render();
+    try {
+      const sync = await this.syncAgentContext();
+      if (!sync.ok || !sync.snapshotToken) {
+        this.ui.anChatStatus = { ok: false, status: "fehler", questionId: q.id, text: "Lokaler Server nicht erreichbar (ExamTrainer über http://127.0.0.1:4173 öffnen)." };
+        return;
+      }
+      const res = await fetch("/api/an-chat", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", "If-Match": sync.snapshotToken },
+        body: JSON.stringify({ ziel, begruendung })
+      });
+      const data = await res.json().catch(() => ({}));
+      if (data.ok) {
+        delete this.ui.loesungsweg[q.id];
+        this.setFlash("success", `Lösungsweg an ${ziel} gesendet. Die Bewertung erscheint hier, sobald die KI sie zurückschreibt.`);
+        await this.loadBewertungen();
+      } else {
+        this.ui.anChatStatus = {
+          ok: false,
+          status: typeof data.status === "string" ? data.status : "fehler",
+          questionId: q.id,
+          text: (typeof data.error === "string" && data.error) || "Versand fehlgeschlagen."
+        };
+      }
+    } catch {
+      this.ui.anChatStatus = { ok: false, status: "nicht_bestaetigt", questionId: q.id, text: "Zustellung nicht bestätigt (Verbindungsfehler). Prüfe zuerst den Zielchat." };
+    } finally {
+      this.ui.loesungswegSending = false;
+      this.render();
+    }
   }
 
   async loadServerPacks() {
@@ -475,6 +549,9 @@ class ExamTrainerApp {
     );
     const caseStudiesMap = this.getCaseStudiesMap(examCode);
 
+    const fokus = typeof document !== "undefined" ? document.activeElement : null;
+    const fokusId = fokus && fokus.id === "input-loesungsweg" ? fokus.id : null;
+    const auswahl = fokusId ? [fokus.selectionStart, fokus.selectionEnd, fokus.scrollTop] : null;
     this.rootEl.innerHTML = renderApp({
       state: this.state,
       view: this.view,
@@ -487,6 +564,13 @@ class ExamTrainerApp {
       lastSummary: this.lastSummary,
       ui: this.ui
     });
+    if (fokusId) {
+      const el = document.getElementById(fokusId);
+      if (el) {
+        el.focus();
+        try { el.setSelectionRange(auswahl[0], auswahl[1]); el.scrollTop = auswahl[2]; } catch { /* kein Textfeld */ }
+      }
+    }
     this.syncAgentContext();
   }
 
@@ -567,6 +651,8 @@ class ExamTrainerApp {
         this.ui.importText = event.target.value;
       } else if (event.target.id === "input-hermes-dir") {
         this.ui.hermesDirPath = event.target.value;
+      } else if (event.target.id === "input-loesungsweg" && event.target.dataset.qid) {
+        this.ui.loesungsweg[event.target.dataset.qid] = event.target.value;
       }
     });
 
@@ -624,6 +710,8 @@ class ExamTrainerApp {
     if (this.state.activeExam === code) return;
     this.pauseCurrentSession();
     this.state = { ...this.state, activeExam: code };
+    this.ui.bewertungen = [];
+    this.loadBewertungen();
     this.ui.learnDomain = "";
     this.ui.trainerQuestionId = null;
     this.ui.flash = null;
@@ -950,7 +1038,7 @@ class ExamTrainerApp {
         this.state = reportQuestionForHermes(this.state, this.session.pruefung, q.id, { grund, notiz });
         this.persist();
         this.ui.showReportForm = false;
-        this.setFlash("success", `Frage ${q.id} wurde für den Hermes-Rückkanal gemeldet und lokal gesperrt.`);
+        this.setFlash("success", `Frage ${q.id} wurde gemeldet und lokal gesperrt.`);
         this.render();
         break;
       }
@@ -978,7 +1066,7 @@ class ExamTrainerApp {
           abgehakteKernpunkte: checked
         });
         this.persist();
-        this.setFlash("success", `Trainer-Erklärung für ${q.id} gespeichert (fließt in Stufe 3/4 & Hermes-Rückkanal ein).`);
+        this.setFlash("success", `Trainer-Erklärung für ${q.id} gespeichert (fließt in Stufe 3/4 ein).`);
         this.render();
         break;
       }
@@ -1011,6 +1099,10 @@ class ExamTrainerApp {
       }
       case "send-an-chat": {
         this.sendCurrentQuestionToChat();
+        break;
+      }
+      case "submit-loesungsweg": {
+        this.submitLoesungsweg();
         break;
       }
       case "dismiss-an-chat-status": {
