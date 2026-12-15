@@ -95,6 +95,15 @@ erklären.
       tragen `pii-schranke: erlaubt`. Fehlt Python, bricht der Commit ab. Dieselbe Prüfung läuft
       in der CI (`.github/workflows/pii-schranke.yml`, Check `PII-Schranke ok`); dort entfällt
       die Namensliste. Notausgang nur für bewusste Ausnahmen: `git commit --no-verify`.
+    - **Umzug ins öffentliche Lab (15.12.2026):** Arbeits-Repo ist
+      `agentic-ai-engineering-lab` (öffentlich): Alles, was gepusht wird, ist
+      öffentlich. Im PC-Hauptordner und im Handy-Ordner ist `origin` das Lab; der
+      alte Playground heißt dort `playground` und wird nach dem Umzug privat
+      archiviert (nur lesen). Alte Worktrees mit Playground-Historie nutzen per
+      `git config --worktree core.hooksPath <Hauptordner>/.githooks` die Hooks des
+      Hauptordners, damit die Lab-Ahnen-Schranke auch dort greift. In solchen
+      Worktrees nie `origin/main` mergen oder darauf rebasen; ihre Arbeit kommt als
+      Patch in einen neuen Worktree ab `origin/main`.
     - **LAB-AHNEN-SCHRANKE (seit 14.12.2026, `.githooks/pre-push`):** Geht ein Push an das
       öffentliche Lab, muss jeder übertragene Commit vom Lab-Wurzelcommit abstammen
       (`.githooks/lab-wurzel.txt`). Ein alter Playground-Branch oder ein Merge mit alter
@@ -494,13 +503,16 @@ mehr benutzt; Hermes-Arbeit läuft über eigene Hermes-Sitzungen
   und Gegenprüfung (andere Modellfamilie). Lokale Windows-Prüfbefehle und
   Handytests per Kabel laufen am PC im Worktree; das Handy zieht `main` beim
   Start, also bleibt `main` grün.
-- **Prüfbefehl ersetzt CI, solange keine Actions laufen (11.12.2026):** Das Repo
-  bleibt privat, GitHub-Actions starten keine Jobs (Abrechnungslimit). Merge-Gate
-  ist dann der **lokale grüne Prüfbefehl im Worktree** (Exit 0); der Beleg
-  (Befehl + Ergebnis) steht als Notiz im Pull Request, das Repo bleibt privat.
-  Alle übrigen Pflichten bleiben unverändert: eigener Worktree, Pull Request,
-  Gegenprüfung durch andere Modellfamilie wo verfügbar, Aufräumen nach dem
-  Merge. Sobald Actions wieder laufen, gilt wieder die CI.
+- **CI ist wieder Merge-Gate (seit 15.12.2026):** Das Lab ist öffentlich,
+  GitHub-Actions laufen dort ohne Kosten. Jeder Pull Request startet alle
+  Workflows unter `.github/workflows/`. Die projektbezogenen prüfen zuerst, ob
+  ihr Projekt betroffen ist, und testen nur dann — sonst melden sie nach wenigen
+  Sekunden „ok“. `pii-schranke.yml` und `abnahme-waechter.yml` haben für Pull Requests
+  keinen Pfadfilter und prüfen bei jedem Pull Request vollständig. Gemergt wird erst,
+  wenn alle Pflicht-Checks grün sind. Der lokale
+  Prüfbefehl im Worktree bleibt vor dem Push Pflicht. (Vom 11. bis 14.12.2026
+  ersetzte der lokale Prüfbefehl die CI, weil die private Werkstatt wegen des
+  Abrechnungslimits keine Actions startete.)
 - **Cloud-Branches prüft der PC im eigenen Worktree:** `git fetch` →
   Worktree auf `origin/claude/<thema>` → Prüfbefehl + Gegenprüfung →
   Zusammenführen per Pull Request nach `main` → `git pull --ff-only` im
@@ -518,13 +530,14 @@ mehr benutzt; Hermes-Arbeit läuft über eigene Hermes-Sitzungen
     Chatverlauf.
 - Für Master-Chat und Hermes im selben Arbeitsbaum gilt zusätzlich der
   Kollisionsschutz oben.
-- Leitplanke auf GitHub: Branch Protection für `main` (kein Force-Push, kein Löschen).
-  Einrichtung durch Sebastian. Stand 19.11.2026 geprüft: nicht eingerichtet
-  (`protected: false`). Stand 25.11.2026: Die Werkstatt ist privat im
-  Free-Plan; Branch-Schutz und Rulesets antworten dort mit HTTP 403
-  („Upgrade to GitHub Pro or make this repository public“). Als Pflicht-Checks
-  taugen `PII-Schranke ok`, `OrbitDesk ok`, `document_automation ok`, `concertify ok`, `githooks ok`,
-  `typeFREE ok`, `readFREE ok`, `examtrainer ok`, `Azure Free ok` und `Abnahme-Waechter ok` (laufen bei jedem PR).
+- Leitplanke auf GitHub: Branch Protection für `main`, im öffentlichen Lab seit
+  15.12.2026 aktiv: Pull Request Pflicht (0 Freigaben nötig), gilt auch für
+  Admins, kein Force-Push, kein Löschen, der Branch muss aktuell sein (strict),
+  und diese 10 Pflicht-Checks müssen grün sein: `PII-Schranke ok`, `OrbitDesk ok`,
+  `document_automation ok`, `concertify ok`, `githooks ok`, `typeFREE ok`,
+  `readFREE ok`, `examtrainer ok`, `Azure Free ok`, `Abnahme-Waechter ok`.
+  Vorher war die Werkstatt privat im Free-Plan; Branch-Schutz antwortete dort
+  mit HTTP 403.
 
 ## Ablenkungen
 
