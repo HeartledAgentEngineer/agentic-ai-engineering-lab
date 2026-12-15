@@ -30,8 +30,8 @@ from typing import Callable
 
 from . import aktivierung
 from . import chat_discovery, kosten_budget, ziele
-from . import (alle, anzeige, arbeitsweise, assistent_vorgaenge as wechsel_vorgaenge, kurz, modelle, modi, paare,
-               pruefer_wahl, rollen, rollen_anzeige, signale, symbol, wartet)
+from . import (alle, anzeige, arbeitsweise, assistent_vorgaenge as wechsel_vorgaenge, codex_aktivitaet, kurz,
+               modelle, modi, paare, pruefer_wahl, rollen, rollen_anzeige, signale, symbol, wartet)
 from .signale import Fenster, Kontingent
 
 NUR_ANZEIGE = "Hauptarbeitsbaum nicht gefunden – nur Anzeige"
@@ -278,7 +278,7 @@ _GEBUNDENE_WERKZEUGE: tuple[tuple[str, str], ...] = (
     ("agy", "Antigravity"),
     ("hermes", "Hermes"),
 )
-_ERLAUBTE_ZUSTAENDE = frozenset({"arbeitet", "ruht", "gebunden"})
+_ERLAUBTE_ZUSTAENDE = frozenset({"arbeitet", "ruht", "gebunden", "unbekannt"})
 
 
 def gebundene_chats_anzeige(
@@ -309,6 +309,16 @@ def gebundene_chats_anzeige(
         werkzeug, kennung = schluessel.split(":", 1)
         if werkzeug in ("claude", "codex", "agy", "hermes") and kennung:
             gebunden_je_werkzeug.setdefault(werkzeug, []).append(kennung)
+    # Für Codex ist allein das Paar die Bestätigung (`chat_zuordnung.py`); die Zuordnung führt ihn nicht.
+    try:
+        for paar in paare.lesen():
+            kennung = (paar.codex_thread or "").strip()
+            if paar.thema != thema or not kennung or set(kennung) == {"0"}:
+                continue
+            if kennung not in gebunden_je_werkzeug.setdefault("codex", []):
+                gebunden_je_werkzeug["codex"].append(kennung)
+    except Exception:  # noqa: BLE001 - ohne Paarregister bleibt allein die Zuordnung maßgeblich
+        pass
     ergebnis: list[tuple[str, str, str]] = []
     for werkzeug, anzeige_name in _GEBUNDENE_WERKZEUGE:
         kennungen = gebunden_je_werkzeug.get(werkzeug)
@@ -324,6 +334,12 @@ def gebundene_chats_anzeige(
             roh_zustand = str(getattr(neueste, "zustand", "") or "").strip().lower()
             zustand_text = roh_zustand if roh_zustand in _ERLAUBTE_ZUSTAENDE else "gebunden"
             zeit_text = kurz._uhr(neueste.zeit, jetzt, zone) if getattr(neueste, "zeit", None) else ""
+        elif werkzeug == "codex":
+            # Codex hat keinen Hook-Status: der registrierte Rollout belegt Arbeit und Ruhe (#231).
+            stand = codex_aktivitaet.stand(kennungen[0], jetzt)
+            roh_zustand = stand.zustand if stand.zustand in _ERLAUBTE_ZUSTAENDE else "unbekannt"
+            zustand_text = roh_zustand
+            zeit_text = kurz._uhr(stand.zeit, jetzt, zone) if stand.zeit else ""
         else:
             zustand_text = "gebunden"
             zeit_text = ""

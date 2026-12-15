@@ -1070,10 +1070,18 @@ def chat_inhalt_bericht(thema: str) -> str:
 def offene_chats_fragen_bericht() -> str:
     """Fasst alle gebundenen Chats zusammen, die fertig sind oder auf eine Entscheidung warten."""
     from . import chat_inspektor
-    bindungen = chat_inspektor.gebundene_sitzungen()
-    if not bindungen:
+    if not chat_inspektor.gebundene_sitzungen():
         return "Aktuell sind keine gebundenen Chat-Sitzungen registriert."
+    wartende = wartende_chats()
+    if not wartende:
+        return "Kein gebundener Chat wartet aktuell erkennbar auf Feedback."
+    return "Folgende gebundene Chats warten auf Rückmeldung: " + " | ".join(wartende[:5]) + "."
 
+
+def wartende_chats() -> list[str]:
+    """Gebundene Chats, die fertig sind oder auf eine Entscheidung warten (sensible nur ohne Inhalt)."""
+    from . import chat_inspektor
+    bindungen = chat_inspektor.gebundene_sitzungen()
     wartende: list[str] = []
     for thema, harness, sid in bindungen:
         ist_sensibel = chat_inspektor.ist_sensibles_thema(thema)
@@ -1095,10 +1103,7 @@ def offene_chats_fragen_bericht() -> str:
             wartende.append(f"{thema} ({stand.get('harness', harness)}): bereit – {stand['kurzfassung']}")
         else:
             wartende.append(f"{thema} ({harness}): wartet auf Eingabe")
-
-    if not wartende:
-        return "Kein gebundener Chat wartet aktuell erkennbar auf Feedback."
-    return "Folgende gebundene Chats warten auf Rückmeldung: " + " | ".join(wartende[:5]) + "."
+    return wartende
 
 
 def chat_detail_bericht(thema: str, harness: str | None = None) -> str:
