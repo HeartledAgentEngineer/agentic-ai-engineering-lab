@@ -2,6 +2,10 @@
 
 Das Ziel steht als separates, allowlist-geprüftes Argument; der Nachrichtentext
 kommt ausschließlich als JSON über stdin. Diese Datei legt keine Bindungen an.
+
+Seit #426 eigenständig: Codex, Hermes und Claude laufen über `chat_bruecke.py`
+(kopierte Mechanik, kein OrbitDesk-Import). Nur AGY nutzt übergangsweise noch den
+OrbitDesk-Sender (Folgeschritt in #426).
 """
 from __future__ import annotations
 
@@ -13,6 +17,9 @@ import sys
 from pathlib import Path
 from typing import Any
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import chat_bruecke  # noqa: E402
+
 
 THEMA = "weiterbildung"
 ZIELE = {"agy", "claude", "codex", "hermes"}
@@ -23,6 +30,7 @@ ANZEIGE = {"agy": "Antigravity (AGY)", "claude": "Claude", "codex": "Codex", "he
 
 
 def _orbitdesk_adapter() -> tuple[Any, Any]:
+    """Nur noch für AGY (Übergang, #426)."""
     projekt_root = Path(__file__).resolve().parents[3]
     master_src = projekt_root / "master-schalter" / "src"
     sys.path.insert(0, str(master_src))
@@ -53,6 +61,9 @@ def zustellen(ziel: str, nachricht: str, *, inspector: Any = None, sender: Any =
         return _result(False, "fehler", "Ungültiges Ziel. Wähle AGY, Claude, Codex oder Hermes.")
     if not isinstance(nachricht, str) or not nachricht.strip() or len(nachricht) > MAX_NACHRICHT_CHARS:
         return _result(False, "fehler", "Die Nachricht ist leer oder überschreitet das Größenlimit.")
+
+    if ziel != "agy" and inspector is None and sender is None:
+        return _zustellen_eigenstaendig(ziel, nachricht)
 
     if inspector is None or sender is None:
         try:
@@ -97,6 +108,28 @@ def zustellen(ziel: str, nachricht: str, *, inspector: Any = None, sender: Any =
         return _result(False, "fehler", f"Der Sender lieferte für {ANZEIGE[ziel]} einen unbekannten Status.")
     message = _adapter_message(ergebnis, sitzung_id)
     return _result(ok, status, message or f"Zustellstatus für {ANZEIGE[ziel]}: {status}.")
+
+
+def _zustellen_eigenstaendig(ziel: str, nachricht: str) -> dict[str, Any]:
+    """Codex/Hermes/Claude ohne OrbitDesk-Code (#426)."""
+    try:
+        binding = chat_bruecke.gebundene_sitzung(THEMA, ziel)
+    except Exception:
+        return _result(False, "fehler", "Die Chatbindung konnte nicht geprüft werden.")
+    if not binding:
+        return _result(False, "fehler", f"Für {ANZEIGE[ziel]} ist keine eindeutige Sitzung zum Thema Weiterbildung gebunden.")
+    _harness, sitzung_id = binding
+    try:
+        if ziel == "codex":
+            ergebnis = chat_bruecke.senden_codex(sitzung_id, nachricht)
+        elif ziel == "hermes":
+            ergebnis = chat_bruecke.senden_hermes(sitzung_id, nachricht)
+        else:
+            ergebnis = chat_bruecke.senden_claude(sitzung_id, THEMA, nachricht)
+    except Exception:
+        return _result(False, "fehler", f"Die Nachricht konnte an {ANZEIGE[ziel]} nicht übergeben werden.")
+    meldung = str(ergebnis.get("meldung") or "").replace(sitzung_id, "gebundene Sitzung")
+    return _result(bool(ergebnis.get("ok")), str(ergebnis.get("status") or "fehler"), meldung)
 
 
 def _read_request(stdin: Any) -> dict[str, Any]:

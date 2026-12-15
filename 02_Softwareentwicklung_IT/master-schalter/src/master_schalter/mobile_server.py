@@ -6,7 +6,7 @@ Sicherheits- und Datenschutzgrenzen (fail-closed, Plan M4 Fassung 3):
   (`127.0.0.1`, `::1`, `localhost`) oder eine explizite private/VPN-Einzel-IP (RFC 1918,
   Tailscale `100.64.0.0/10`, IPv6 ULA).
 - Kein Dateisystem-Serving: ausschließlich fest verdrahtete Routen (`/`, `/app.js`, `/leitwarte`, `/leitwarte.js`, `/api/status`,
-  `/api/board`, `/api/mcp` (POST, MCP-Allowlist), `/api/orbi/frage` (POST), `/api/orbi/verlauf`, `/api/entscheidungen`, `/api/entscheidungen/<id>/antworten`, `/api/entscheidungen/<id>/spaeter`).
+  `/api/board`, `/api/mcp` (POST, MCP-Allowlist), `/api/orbi/frage` (POST), `/api/orbi/verlauf`, `/api/orbi/hinweise`, `/api/entscheidungen`, `/api/entscheidungen/<id>/antworten`, `/api/entscheidungen/<id>/spaeter`).
 - Alle `/api/*`-Endpunkte verlangen `Authorization: Bearer <token>` mit konstantzeitigem Vergleich
   (`hmac.compare_digest`), `Host`-Header-Allowlist (DNS-Rebinding-Schutz) und auf `POST` zusätzlich
   `Origin`/`Referer`-Prüfung, `Content-Type: application/json` sowie hartes 8-KB-Body-Limit (`413`).
@@ -29,7 +29,7 @@ from pathlib import Path
 from typing import Any, Callable
 from urllib.parse import urlparse
 
-from . import chat_inspektor, entscheidungen, kaskade, leitwarte_daten, leitwarte_orbi, leitwarte_ui, mcp_server, mobile_ui, orbi_sortierer, signale, uebersicht_modell as um, zustand
+from . import chat_inspektor, entscheidungen, kaskade, leitwarte_daten, leitwarte_orbi, leitwarte_ui, mcp_server, orbi_proaktiv, mobile_ui, orbi_sortierer, signale, uebersicht_modell as um, zustand
 
 STANDARD_HOST = "127.0.0.1"
 STANDARD_PORT = 8765
@@ -217,6 +217,7 @@ class OrbitDeskWebServer(ThreadingHTTPServer):
         board_fn: Callable[[], dict[str, Any]] | None = None,
         orbi_frage_fn: Callable[[str], dict[str, Any]] | None = None,
         orbi_verlauf_fn: Callable[[], dict[str, Any]] | None = None,
+        hinweise_fn: Callable[[], dict[str, Any]] | None = None,
     ) -> None:
         sauber_host = host_pruefen(host)
         if isinstance(port, bool) or not isinstance(port, int) or not (0 <= port <= 65535):
@@ -231,6 +232,7 @@ class OrbitDeskWebServer(ThreadingHTTPServer):
             leitwarte_daten.repo_wurzel(), themen_fn=lambda: self.status_fn().get("themen", [])))
         self.orbi_frage_fn = orbi_frage_fn or leitwarte_orbi.frage
         self.orbi_verlauf_fn = orbi_verlauf_fn or leitwarte_orbi.verlauf
+        self.hinweise_fn = hinweise_fn or (lambda: orbi_proaktiv.hinweise())
         self.html_fn = html_fn or mobile_ui.render_html
         self.js_fn = js_fn or mobile_ui.render_js
         self.zustellen_async = zustellen_async
@@ -377,6 +379,15 @@ class _OrbitDeskHandler(BaseHTTPRequestHandler):
                 self._sende_json(HTTPStatus.OK, self.server.board_fn())
             except Exception:  # noqa: BLE001 - saubere 500-Antwort statt Verbindungsabbruch
                 self._sende_json(HTTPStatus.INTERNAL_SERVER_ERROR, {"fehler": "Board konnte nicht geladen werden."})
+            return
+        if pfad == "/api/orbi/hinweise":
+            if not self._bearer_ok():
+                self._sende_json(HTTPStatus.UNAUTHORIZED, {"fehler": "Nicht autorisiert."})
+                return
+            try:
+                self._sende_json(HTTPStatus.OK, self.server.hinweise_fn())
+            except Exception:  # noqa: BLE001
+                self._sende_json(HTTPStatus.INTERNAL_SERVER_ERROR, {"fehler": "Hinweise konnten nicht geladen werden."})
             return
         if pfad == "/api/orbi/verlauf":
             if not self._bearer_ok():
@@ -565,6 +576,7 @@ def server_erstellen(
     board_fn: Callable[[], dict[str, Any]] | None = None,
     orbi_frage_fn: Callable[[str], dict[str, Any]] | None = None,
     orbi_verlauf_fn: Callable[[], dict[str, Any]] | None = None,
+    hinweise_fn: Callable[[], dict[str, Any]] | None = None,
 ) -> OrbitDeskWebServer:
     """Erstellt einen konfigurierten `OrbitDeskWebServer` (startet noch nicht `serve_forever`)."""
     effektiver_token = token if token is not None else token_laden_oder_erzeugen()
@@ -580,4 +592,5 @@ def server_erstellen(
         board_fn=board_fn,
         orbi_frage_fn=orbi_frage_fn,
         orbi_verlauf_fn=orbi_verlauf_fn,
+        hinweise_fn=hinweise_fn,
     )

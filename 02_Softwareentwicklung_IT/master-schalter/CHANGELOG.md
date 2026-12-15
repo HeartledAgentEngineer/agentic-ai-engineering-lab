@@ -5,6 +5,42 @@ Format nach [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), Versionen 
 
 ## [Unveröffentlicht]
 
+- **Master folgt der aktiven Sitzung (Issue #265, Teil von #106):** Ist `master_folgt_sitzung` aktiv (Orbi-Menü
+  „Master folgt Sitzung“, Standard aus), wird der Harness der jüngsten bestätigten „arbeitet“-Sitzung eines
+  Themas automatisch Master. Nur Register-Belege binnen 5 Minuten zählen; mehrere verschiedene Werkzeuge gelten
+  als unklar, sensible Themen bleiben bei Hermes, offene Wechselvorgänge blockieren. Der Wechsel läuft als ein
+  `modi.master_setzen_wenn` unter der Themensperre, protokolliert (`master_folgt`) und merkt alt/neu samt
+  Profil-Hash; „Letzten Automatikwechsel rückgängig“ setzt nur bei unverändertem Profil zurück. Takt: höchstens
+  alle 60 s aus der Leiste.
+
+- **Orbi proaktiv (W6, Issue #421, Teil von #383):** Neues Modul `orbi_proaktiv.py` sammelt Hinweise ohne Nachfrage:
+  Harness im Limit (mit Rücksetzzeit), nahe der Kaskadenschwelle (15 Punkte darunter) oder Claude ohne frische
+  Messung (dann übergibt die Kaskade nicht); gebundene Chats mit Rückfrage/„wartet auf dich“ vor reinen
+  Fertig-Meldungen (sensible Themen nur ohne Inhalt, wie bisher in `sprach_zentrale.wartende_chats`); offene PRs, die
+  keine Entwürfe sind (nur GitHub-Links). Höchstens 20, wichtigste zuerst, stabile `kennung` je Hinweis; eine
+  scheiternde Quelle steht in `fehler`. Ausgabe über `GET /api/orbi/hinweise` (Bearer) und das MCP-Werkzeug
+  `orbitdesk_hinweise` (Allowlist, #410). Die Leitwarte fragt alle 60 s ab, zeigt Neues als gelb markierte
+  Orbi-Blase und zählt Ungelesenes am 💬-Knopf. Keine Sprachansage am PC.
+- **Superagent-Router (W5, Issue #420, Teil von #383):** Neues Modul `superagent.py` wählt für einen Auftrag den
+  Harness mit Kapazität: zuerst der fest gesetzte Master, dann die Kaskadenkette der Matrix; nur Harnesses mit
+  Zustand `frei` (frische Messung, fail-closed wie die Kaskade) und einem an das Thema gebundenen Chat. Sensible
+  Themen bleiben exklusiv bei Hermes. Neue Orbi-Werkzeuge: `delegieren_vorschau(thema)` (lesend: wohin ginge ein
+  Auftrag und warum) und `auftrag_delegieren(thema, nachricht)` (ändernd, erst nach „ja“; die Wahl fällt bei der
+  Ausführung). Über `orbitdesk_orbi` (MCP/HTTP, #410) auch vom Handy nutzbar.
+- **Orbi-Stimmenwahl: Klaus (Standard), Sadaltager, Erinome (Issue #154):** Die Stimme kommt jetzt aus
+  `einstellungen.json` (`orbi_stimme`) und ist im Menü `⚙ Werkzeuge ▾ ▸ Orbi-Einstellungen ▸ Stimme` wählbar.
+  Klaus bleibt Standard und unverändert (`microsoft/mai-voice-2-flash`, `de-DE-Klaus:MAI-Voice-2`); Sadaltager
+  und Erinome laufen über `google/gemini-3.8-flash-lite-tts` (PCM 24 kHz, 16 Bit, mono — derselbe Ausgabeweg).
+  Beide TTS-Aufrufe tragen jetzt `provider: {"zdr": true}`; der Cache heißt `<stimme>_<hash>.pcm` bzw. `.mp3`.
+  Der Personal AI Agent bleibt bei Klaus.
+- **Aktivität je gebundenem Chat, auch für Codex (Issue #231, Teil von #106):** Die Übersicht nennt je Chat
+  „arbeitet“, „ruht“ oder „unbekannt“ mit Uhrzeit. Claude und Antigravity liefern den Zustand über ihr
+  Hook-Register; Codex hatte keine Quelle und stand als „gebunden“. Neu liest `codex_aktivitaet.py` die
+  technischen Lebenszyklus-Ereignisse im Rollout des bestätigten Paars (`task_started`, `task_complete`,
+  `turn_aborted`) — nur die letzten 2 MiB, ohne Chattexte. Ein `task_started` zählt nur fünf Minuten nach der
+  letzten Dateiänderung als „arbeitet“; ein fehlendes Stop-Ereignis ist kein Ruhenachweis. Die Codex-Zeile
+  kommt jetzt allein aus `paare.json` (die Chat-Zuordnung führt Codex nicht).
+
 - **Statuskreis hält die Themensperre nicht mehr (Issue #417, Teil von #229):** Die Statussuche liest das Rollout
   des Zielchats jetzt ohne Themensperre; gespeichert wird nur, wenn Vorgang und Beleg seit dem Lesen unverändert
   sind (Vergleich-und-Setzen). Auch der ACK-Pfad (`ack.pruefen`) läuft außerhalb der Sperre (`_ack_beleg_holen`);

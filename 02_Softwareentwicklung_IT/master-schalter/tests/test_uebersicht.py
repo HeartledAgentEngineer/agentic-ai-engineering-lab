@@ -669,21 +669,29 @@ def test_kopfleiste_hat_keine_unverstaendlichen_labels_sondern_orbi_einstellunge
     eintraege = {menue.entrycget(i, "label"): i for i in range(menue.index("end") + 1) if menue.type(i) == "cascade"}
     assert "Orbi-Einstellungen" in eintraege
     orbi = f.orbi_menue
-    labels = [orbi.entrycget(i, "label") for i in range(orbi.index("end") + 1)]
-    assert labels == ["Proaktive Hinweise", "Orbi-Modell", "Nur ein Thema beobachten", "Sensibel-Modus (nur Hermes)"]
+    labels = [orbi.entrycget(i, "label") for i in range(orbi.index("end") + 1) if orbi.type(i) != "separator"]
+    assert labels == ["Proaktive Hinweise", "Orbi-Modell", "Stimme", "Master folgt Sitzung",
+                      "Letzten Automatikwechsel rückgängig", "Nur ein Thema beobachten",
+                      "Sensibel-Modus (nur Hermes)"]
 
 
 def test_orbi_einstellungen_nutzen_dieselben_speicherfunktionen(wurzel, monkeypatch):
     gesetzt: dict[str, object] = {}
     monkeypatch.setattr(uebersicht.anzeige, "proaktiv_modus_setzen", lambda w: gesetzt.__setitem__("proaktiv", w))
     monkeypatch.setattr(uebersicht.anzeige, "brain_modus_setzen", lambda w: gesetzt.__setitem__("brain", w))
+    monkeypatch.setattr(uebersicht.anzeige, "stimme_setzen", lambda w: gesetzt.__setitem__("stimme", w))
+    monkeypatch.setattr(uebersicht.anzeige, "master_folgt_setzen", lambda w: gesetzt.__setitem__("master_folgt", w))
     monkeypatch.setattr(uebersicht.anzeige, "sensibel_modus_setzen", lambda w: gesetzt.__setitem__("sensibel", w))
     f, _ = _fenster(wurzel)
     f.proaktiv_menue.invoke(0)       # Stumm
     f.brain_menue.invoke(2)          # GPT-6 Luna
-    f.orbi_menue.invoke(3)           # Sensibel-Modus umschalten
+    f.stimme_menue.invoke(1)         # Sadaltager
+    f.orbi_menue.invoke(4)           # Master folgt Sitzung umschalten
+    f.orbi_menue.invoke(7)           # Sensibel-Modus umschalten
     assert gesetzt["proaktiv"] == "stumm"
     assert gesetzt["brain"] == "openai_luna"
+    assert gesetzt["stimme"] == "sadaltager"
+    assert gesetzt["master_folgt"] == f.master_folgt_var.get()
     assert gesetzt["sensibel"] == f.sensibel_modus_var.get()
     f.snapshot_anwenden(replace(_snap()))
     assert f._fokus_menue_werte[0] == "(alle)" and f._fokus_menue_werte[1:] == tuple(z.thema for z in _snap().themen)

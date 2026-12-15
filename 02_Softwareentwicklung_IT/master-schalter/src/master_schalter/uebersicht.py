@@ -27,7 +27,7 @@ import tkinter as tk
 from tkinter import ttk
 from typing import Any, Callable
 
-from . import __version__, anzeige, dialog, kurz, proaktiv_waechter, zustand
+from . import __version__, anzeige, dialog, kurz, master_folgt, proaktiv_waechter, zustand
 from . import uebersicht_modell as um
 from . import uebersicht_stil as st
 from .uebersicht_entwurf import EntwurfsVerwaltung, EntwurfFehler
@@ -252,6 +252,14 @@ class Fenster:
             master=self.root,
             value=_BRAIN_WERT_ZU_LABEL.get(anzeige.brain_modus_lesen(), "Auto"),
         )
+        self.stimme_var = tk.StringVar(
+            master=self.root,
+            value=anzeige.STIMMEN_ANZEIGE.get(anzeige.stimme_lesen(), "Klaus"),
+        )
+        self.master_folgt_var = tk.BooleanVar(
+            master=self.root,
+            value=anzeige.master_folgt_lesen(),
+        )
         self.sensibel_modus_var = tk.BooleanVar(
             master=self.root,
             value=anzeige.sensibel_modus_lesen(),
@@ -318,6 +326,16 @@ class Fenster:
             self.brain_menue.add_radiobutton(label=label, value=label, variable=self.brain_modus_var,
                                              command=self._brain_modus_gewaehlt)
         self.orbi_menue.add_cascade(label="Orbi-Modell", menu=self.brain_menue)
+        self.stimme_menue = tk.Menu(self.orbi_menue, tearoff=False)
+        for label in anzeige.STIMMEN_ANZEIGE.values():
+            self.stimme_menue.add_radiobutton(label=label, value=label, variable=self.stimme_var,
+                                              command=self._stimme_gewaehlt)
+        self.orbi_menue.add_cascade(label="Stimme", menu=self.stimme_menue)
+        self.orbi_menue.add_separator()
+        self.orbi_menue.add_checkbutton(label="Master folgt Sitzung", variable=self.master_folgt_var,
+                                        command=self._master_folgt_gewaehlt)
+        self.orbi_menue.add_command(label="Letzten Automatikwechsel rückgängig",
+                                    command=self._master_folgt_rueckgaengig)
         self.fokus_menue = tk.Menu(self.orbi_menue, tearoff=False)
         self.orbi_menue.add_cascade(label="Nur ein Thema beobachten", menu=self.fokus_menue)
         self._fokus_menue_werte: tuple[str, ...] = ()
@@ -549,6 +567,31 @@ class Fenster:
             self._status(f"Orbi Brain auf „{self.brain_modus_var.get()}“ gesetzt.")
         except Exception as fehler:  # noqa: BLE001
             self._status(f"Brain-Modus nicht gespeichert ({type(fehler).__name__})", fehler=True)
+
+    def _stimme_gewaehlt(self) -> None:
+        label = self.stimme_var.get()
+        wert = next((w for w, l in anzeige.STIMMEN_ANZEIGE.items() if l == label), anzeige.STANDARD_STIMME)
+        try:
+            anzeige.stimme_setzen(wert)
+            self._status(f"Orbi-Stimme auf „{label}“ gesetzt.")
+        except Exception as fehler:  # noqa: BLE001
+            self._status(f"Stimme nicht gespeichert ({type(fehler).__name__})", fehler=True)
+
+    def _master_folgt_gewaehlt(self) -> None:
+        aktiv = bool(self.master_folgt_var.get())
+        try:
+            anzeige.master_folgt_setzen(aktiv)
+            self._status("Master folgt Sitzung " + ("an." if aktiv else "aus."))
+        except Exception as fehler:  # noqa: BLE001
+            self._status(f"Einstellung nicht gespeichert ({type(fehler).__name__})", fehler=True)
+
+    def _master_folgt_rueckgaengig(self) -> None:
+        try:
+            ergebnis = master_folgt.rueckgaengig()
+        except Exception as fehler:  # noqa: BLE001
+            ergebnis = f"nicht möglich ({type(fehler).__name__})"
+        ok = ergebnis == "ok"
+        self._status("Automatikwechsel zurückgesetzt." if ok else f"Automatikwechsel: {ergebnis}", fehler=not ok)
 
     def _sensibel_gewaehlt(self) -> None:
         aktiv = bool(self.sensibel_modus_var.get())
