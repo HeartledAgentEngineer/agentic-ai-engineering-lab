@@ -19,8 +19,8 @@ Der erste Linux-Lauf hatte 51 rote Tests (7254 grün). Ursachen und Behebung:
 
 | Tests | Ursache | Behebung |
 |---|---|---|
-| `test_backend_start_stopp.py`, `test_termux_sicherung.py`, `test_ein_startweg.py`, `test_tageslauf.py` (47) | Die Ersatzprogramme im `PATH` (`python`, `ss`, `pgrep`, `age`, …) hatten kein Ausführungsrecht. Git Bash unter Windows stört das nicht; Linux überspringt sie und startete das echte Programm (`ModuleNotFoundError`, `Permission denied`). | Die Tests setzen `chmod 755` auf ihre Ersatzprogramme. Unter Windows ohne Wirkung. |
-| `test_foto_kategorien.py`, `test_foto_themen_vision.py` (3) | Prüfen, dass Groß-/Kleinschreibung und `\` als Trenner denselben Repo-Pfad treffen. Das gilt nur unter Windows (`os.path.normcase`), wo die Fotowerkzeuge laufen. | Nur unter Windows ausgeführt (`skipif`, mit Grund). |
+| `test_backend_start_stopp.py`, `test_termux_sicherung.py`, `test_ein_startweg.py`, `test_tageslauf.py` (46) | Die Ersatzprogramme im `PATH` (`python`, `ss`, `pgrep`, `age`, …) hatten kein Ausführungsrecht. Git Bash unter Windows stört das nicht; Linux überspringt sie und startete das echte Programm (`ModuleNotFoundError`, `Permission denied`). | Die Tests setzen `chmod 755` auf ihre Ersatzprogramme. Unter Windows ohne Wirkung. |
+| `test_foto_kategorien.py`, `test_foto_themen_vision.py`, `test_event_abgleich.py` (4) | Prüfen, dass Groß-/Kleinschreibung und `\` als Trenner denselben Repo-Pfad treffen. Das gilt nur unter Windows (`os.path.normcase`), wo die Fotowerkzeuge laufen. | Nur unter Windows ausgeführt (`skipif` bzw. Windows-Zweig im Test, mit Grund); der Schutz für den echten Repo-Pfad wird überall geprüft. |
 | `test_personen_lokal.py` (1) | Linux vergibt die Dateikennung (`st_ino`) nach dem Löschen sofort neu; die Voraussetzung des Tests fehlt dort. | Übersprungen, wenn die Kennung gleich bleibt (mit Grund). |
 
 Der Produktcode ist unverändert.
