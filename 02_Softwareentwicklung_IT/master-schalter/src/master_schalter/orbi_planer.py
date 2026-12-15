@@ -295,6 +295,25 @@ def _aender_chat_anweisen(a: dict) -> Ergebnis:
     return Ergebnis(erg.ok, erg.meldung)
 
 
+def _lesen_delegieren_vorschau(a: dict) -> Ergebnis:
+    from . import superagent
+    wahl = superagent.ziel_waehlen(a["thema"])
+    if wahl.harness is None:
+        return Ergebnis(True, f"Für {a['thema']} würde ich gerade nicht delegieren: {wahl.grund}.")
+    return Ergebnis(True, f"Ein Auftrag zu {a['thema']} ginge jetzt an {wahl.grund}.")
+
+
+def _aender_auftrag_delegieren(a: dict) -> Ergebnis:
+    """W5 (#420): Auftrag an den Harness mit Kapazität (Wahl erst bei der Ausführung, nach „ja“)."""
+    from . import superagent
+    thema = a["thema"]
+    wahl = superagent.ziel_waehlen(thema)
+    if wahl.harness is None or wahl.sitzung is None:
+        return Ergebnis(False, f"Nicht delegiert: {wahl.grund}.")
+    erg = chat_nachricht.senden(wahl.harness, wahl.sitzung, thema, a["nachricht"])
+    return Ergebnis(erg.ok, f"Delegiert an {wahl.grund}. {erg.meldung}")
+
+
 def _aender_umbenennen(a: dict) -> Ergebnis:
     ok, msg = assistent.thema_umbenennen(a["alt"], a["neu"])
     if ok:
@@ -478,6 +497,11 @@ WERKZEUGE: dict[str, Werkzeug] = dict([
        lambda a: f"den aktuellen Chat-Stand von {a['thema']} vorlesen", _lesen_chat_detail),
     _w("chat_anweisen", AENDERN, {"thema": True, "nachricht": True, "harness": False},
        lambda a: f"dem Chat zu {a['thema']} antworten: „{_kurz(a['nachricht'], 80)}“", _aender_chat_anweisen),
+    _w("delegieren_vorschau", LESEN, {"thema": True},
+       lambda a: f"prüfen, an welchen Harness ein Auftrag zu {a['thema']} gerade ginge", _lesen_delegieren_vorschau),
+    _w("auftrag_delegieren", AENDERN, {"thema": True, "nachricht": True},
+       lambda a: (f"den Auftrag zu {a['thema']} an den Harness mit freier Kapazität geben: "
+                  f"„{_kurz(a['nachricht'], 80)}“"), _aender_auftrag_delegieren),
     _w("thema_umbenennen", AENDERN, {"alt": True, "neu": True},
        lambda a: f"das Thema {a['alt']} in {a['neu']} umbenennen", _aender_umbenennen),
     _w("master_setzen", AENDERN, {"thema": True, "rolle": True},
@@ -512,6 +536,7 @@ WERKZEUGE: dict[str, Werkzeug] = dict([
 # Argumente, die ein BESTEHENDES Thema bezeichnen (werden mit `thema_aufloesen` geprüft)
 _THEMA_ARGUMENTE = {
     "thema_ansage": ("thema",), "chat_detail_lesen": ("thema",), "chat_anweisen": ("thema",),
+    "delegieren_vorschau": ("thema",), "auftrag_delegieren": ("thema",),
     "thema_umbenennen": ("alt",), "master_setzen": ("thema",),
     "worker_setzen": ("thema",), "pruefer_setzen": ("thema",), "arbeitsweise_setzen": ("thema",),
     "thema_uebergeben": ("thema",), "goal_schritt_setzen": ("thema",), "ziel_setzen": ("thema",), "thema_loeschen": ("thema",),
@@ -651,7 +676,7 @@ def validieren(roh: Any, themen: list[str] | set[str] | tuple[str, ...], aeusser
             if ziel_h is None:
                 return Rueckfrage(f"Den Harness {_kurz(sauber['harness'])} kenne ich nicht. Ich habe nichts geändert.")
             sauber["harness"] = ziel_h
-        if name == "chat_anweisen":
+        if name in ("chat_anweisen", "auftrag_delegieren"):
             if len(sauber["nachricht"]) > 500:
                 return Rueckfrage("Die Nachricht an den Chat ist zu lang. Ich habe nichts geändert.")
             if chat_inspektor.ist_sensibles_thema(sauber["thema"]):

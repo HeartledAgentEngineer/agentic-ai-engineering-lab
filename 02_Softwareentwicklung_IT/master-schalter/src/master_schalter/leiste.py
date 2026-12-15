@@ -51,7 +51,7 @@ import pystray
 
 from . import aktivierung
 from . import (anzeige, assistent, assistent_vorgaenge, automatik, claude_anmeldung, claude_messen, claude_vorlauf,
-               codex_daemon, codex_messen, dialog, fenster_modell, kaskade, modi,
+               codex_daemon, codex_messen, dialog, fenster_modell, kaskade, master_folgt, modi,
                modelle, paare, rollen, rueckgabe, signale, sprach_zentrale, symbol, uebergabe, uebersicht_modell, vorgaenge, wechsel,
                zustand)
 
@@ -877,6 +877,7 @@ class Leiste:
                 return
             self._hinweise_pruefen(aktuell, jetzt)
             aktivierung.takt(aktuell, jetzt)
+            self._master_folgt_takt()
             belege = {}
             for v in aktuell:
                 if fenster_modell.offen(v) or aktivierung.sichtbar(v, jetzt):
@@ -893,6 +894,19 @@ class Leiste:
                     _protokoll("Menü konnte nicht aktualisiert werden")
         finally:
             self._assistent_sperre.release()
+
+    def _master_folgt_takt(self) -> None:
+        """Führt „Master folgt Sitzung“ höchstens alle 60 s aus (Issue #265)."""
+        if not anzeige.master_folgt_lesen():
+            return
+        jetzt_mono = time.monotonic()
+        if jetzt_mono - getattr(self, "_master_folgt_zuletzt", 0.0) < 60.0:
+            return
+        self._master_folgt_zuletzt = jetzt_mono
+        try:
+            master_folgt.anwenden()
+        except Exception as fehler:  # noqa: BLE001 - nur die Fehlerklasse protokollieren
+            _protokoll(f"Master folgt Sitzung nicht ausgeführt ({type(fehler).__name__})")
 
     def _hinweise_pruefen(self, liste: list[assistent_vorgaenge.Vorgang], jetzt: datetime) -> None:
         """Windows-Hinweise: je Vorgang und Ereignis genau einmal (Merker nur im Speicher)."""
