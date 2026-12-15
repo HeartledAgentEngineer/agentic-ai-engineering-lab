@@ -1,0 +1,33 @@
+<!DOCTYPE html>
+<html>
+<head><meta charset="UTF-8"><title>Hermes Live-Status</title>
+<!-- API-Schlüssel: vom Backend beim Ausliefern eingesetzt (P0, 12.10.2026). -->
+<meta name="agent-schluessel" content="">
+<!-- Stile bleiben inline: Die Inhaltsrichtlinie erlaubt Stile ('unsafe-inline'),
+     sperrt aber Inline-Skripte. Das Skript steht deshalb in hermes_status.js. -->
+<style>
+body{font-family:sans-serif;background:#111;color:#eee;max-width:600px;margin:20px auto;padding:0 10px}
+h1{font-size:18px;margin-bottom:5px;color:#888}
+#status{padding:10px;border-radius:8px;margin:10px 0;font-size:14px}
+.offen{background:#2a1a00;border-left:3px solid #f90}
+.laeuft{background:#002a1a;border-left:3px solid #0f0}
+.fertig{background:#001a2a;border-left:3px solid #09f}
+.fehler{background:#2a0000;border-left:3px solid #f00}
+.meldung{padding:8px;margin:4px 0;background:#222;border-radius:4px;font-size:13px;white-space:pre-wrap;word-break:break-word}
+.meldung .zeit{color:#666;font-size:11px}
+#hermes{display:none;background:#0a2a0a;padding:15px;border-radius:8px;margin:10px 0;border:1px #0a0 solid}
+#hermes.aktiv{display:block}
+.hermes-thought{color:#8f8;margin:4px 0;padding:4px 8px;background:#111;border-radius:4px;border-left:2px #0f0 solid;font-size:13px;white-space:pre-wrap}
+.aid{color:#0ff;font-family:monospace;font-size:13px}
+</style>
+</head>
+<body>
+<h1>🤖 Hermes Live-Status</h1>
+<p style="color:#666;font-size:12px">Aktualisiert alle 3s · <span id="info">warte...</span></p>
+<div id="status">Verbinde zum Server...</div>
+<div id="hermes"><b style="color:#0f0">🧠 Hermes arbeitet gerade:</b><div id="hermes-thoughts"></div></div>
+<div id="ergebnis" style="display:none;background:#002;padding:10px;border-radius:8px;margin:10px 0"></div>
+
+<script src="hermes_status.js"></script>
+</body>
+</html>

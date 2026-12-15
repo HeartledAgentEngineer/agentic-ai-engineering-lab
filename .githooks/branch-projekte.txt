@@ -1,0 +1,42 @@
+# ==============================================================================
+# branch-projekte.txt — Zuordnung Branch -> Projekt -> erlaubte Pfade
+# ==============================================================================
+# Gelesen von .githooks/branch-projekt.sh (PROJEKT-SCHRANKE im pre-commit-Hook).
+# Regel: ein Issue = ein Branch = ein Projekt (AGENTS.md, „Branches und Worktree-Pflicht“).
+#
+# Aufbau einer Projektzeile:
+#   <projekt>|<kuerzel>|...   <pfad> <pfad> ...
+#   - Das erste Wort ist der Projektname, weitere Kürzel mit „|“ getrennt.
+#     Ein Branch <typ>/<kuerzel>-<rest> gehört zu diesem Projekt (Groß/klein egal,
+#     das Kürzel endet an „-“, „_“, „/“ oder am Namensende; das längste passt).
+#   - Pfad mit „/“ am Ende = ganzer Ordner, sonst genau diese Datei.
+#     Pfade ohne Leerzeichen; „#“ leitet einen Kommentar ein.
+#
+# Steuerzeilen:
+#   @projektgebunden  Branch-Typen, für die das Projekt aus dem Namen gilt
+#   @uebergreifend    Branch-Typen ohne Projektprüfung (Regeln, CI, Doku, Pflege)
+#   @immer            Dateien, die jeder Commit mitändern darf (Regeldateien)
+#
+# Alles andere (main, unbekannter Typ wie claude/… oder pr/…, unbekanntes Kürzel):
+# höchstens EIN Projekt je Commit. Dateien ohne Projekt zählen dabei nicht.
+#
+# Bewusst KEIN Kürzel: „orbi“ — Orbi gibt es in OrbitDesk (master-schalter) UND im
+# personal_ai_agent (belegt an PR #166 gegenüber #149/#156).
+# ==============================================================================
+
+@projektgebunden  feat fix test refactor perf style revert
+@uebergreifend    docs chore ci build
+@immer            AGENTS.md CLAUDE.md 01_IT-OT_Integration/CLAUDE.md 01_IT-OT_Integration/CLAUDE_EXTENDS.md 02_Softwareentwicklung_IT/CLAUDE.md 02_Softwareentwicklung_IT/CLAUDE_EXTENDS.md
+
+orbitdesk|master-schalter       02_Softwareentwicklung_IT/master-schalter/          .github/workflows/orbitdesk.yml
+concertify                      02_Softwareentwicklung_IT/concertify/               .github/workflows/concertify.yml
+typefree                        02_Softwareentwicklung_IT/typeFREE/                 .github/workflows/typefree.yml
+readfree                        02_Softwareentwicklung_IT/readfree/                 .github/workflows/readfree.yml
+shotreader                      02_Softwareentwicklung_IT/shotreader/
+docauto|document-automation     02_Softwareentwicklung_IT/document_automation/      .github/workflows/document-automation.yml
+personal-ai-agent|personal-ai   02_Softwareentwicklung_IT/personal_ai_agent/
+rag|rag-systeme                 02_Softwareentwicklung_IT/RAG-Systeme/
+eichhoernchen                   02_Softwareentwicklung_IT/eichhoernchen_spiel/
+university                      02_Softwareentwicklung_IT/university_foundations/
+azure-free-core|azure-free      02_Softwareentwicklung_IT/azure_free_core/        03_Azure_Projects/  .github/workflows/azure-free.yml
+ot|twincat                      01_IT-OT_Integration/

@@ -1,0 +1,42 @@
+# PII-Schranke: prueft jeden Pull Request auf Personendaten (Benutzerpfade, E-Mail-Adressen,
+# Zugangsschluessel, Mobilnummern, verbotene Dateien). Quelle: werkzeuge/pii_schranke.py.
+# Kein Pfadfilter: jeder PR meldet den Check `PII-Schranke ok`, damit er als Pflicht-Check taugt.
+# Die Namensliste (Kategorie f) liegt nur lokal und fehlt in der CI; dort entfaellt sie.
+name: pii-schranke
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pii-schranke-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  pii:
+    name: PII-Schranke ok
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Tests der Schranke selbst
+        run: |
+          python -m pip install --quiet pytest
+          python -m pytest werkzeuge/tests -q -p no:cacheprovider
+      - name: Pull Request - hinzugefuegte Zeilen gegen die Basis pruefen
+        if: github.event_name == 'pull_request'
+        env:
+          BASIS: origin/${{ github.base_ref }}
+        run: python werkzeuge/pii_schranke.py --diff "$BASIS"
+      - name: Push auf main - alle getrackten Dateien pruefen
+        if: github.event_name == 'push'
+        run: python werkzeuge/pii_schranke.py --alles

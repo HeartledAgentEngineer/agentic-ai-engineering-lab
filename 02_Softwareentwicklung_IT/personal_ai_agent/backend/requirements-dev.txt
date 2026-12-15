@@ -1,0 +1,3 @@
+pytest>=8.0
+httpx>=0.27
+osmium>=4.0  # OSM-Karten (tools/foto_sortierung/orte_aus_karte.py) + Tests

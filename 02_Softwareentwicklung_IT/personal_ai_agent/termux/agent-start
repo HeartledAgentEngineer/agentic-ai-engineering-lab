@@ -1,0 +1,178 @@
+#!/data/data/com.termux/files/usr/bin/bash
+#
+# WIDGET-KNOPF: Agent starten und Oberflaeche oeffnen
+#
+# Ein Druck auf dem Startbildschirm macht beides: Server hochfahren und
+# danach die Oberflaeche aufmachen. Kein Tippen, kein Kopieren von
+# Befehlen — genau das war der Grund, warum der Agent zu selten benutzt
+# wurde.
+#
+# Zweimal tippen startet keinen zweiten Server: der zweite Druck beendet den
+# alten Server sauber und startet genau einen frischen (Verlauf bleibt erhalten).
+#
+# Einrichtung einmalig:  ./termux/einrichten.sh
+
+skript="$0"
+[ -L "$skript" ] && skript="$(readlink "$skript")"
+HIER="$(cd "$(dirname "$skript")" && pwd)"
+. "$HIER/gemeinsam.sh"
+
+# Der Widget-Druck IST die Start-Quelle: Er killt IMMER jeden laufenden
+# Server (egal wo er herkommt — Widget-Session, Hintergrund-Job, andere
+# Session) und startet danach genau EINEN frischen. Frueher wurde ein
+# lebender, antwortender Server als "heilig" stehengelassen; nur ein toter
+# wurde gekillt. Damit konnte ein parallel gestarteter Server (z. B. von
+# einem Agenten/Hintergrund-Job) das Widget blocken: "Agent laeuft bereits"
+# und kein Neustart. Der Verlauf ist trotzdem sicher, weil der Server beim
+# Start von der Platte laedt (chat_verlauf._lade_verlauf) und bei leerer
+# Datei den letzten nicht-leeren Backup restauriert — ein Neustart ist
+# verlustfrei. Deshalb: immer killen, dann genau einen starten.
+# Achtung: pkill matcht auch diesen Wrapper; deshalb wird der eigene
+# Shell-Prozess ausgeschlossen (grep -v).
+# Exklusiver Lock (NUR fuer die Kill-/Start-Phase): verhindert, dass ZWEI
+# agent-start PARALLEL killen/starten. Ohne Lock wuerde ein zweiter Aufruf den
+# gerade gestarteten Server des ersten (pkill -f uvicorn) toeten -> "Killed".
+# Der Lock wird nach der Start-Phase wieder geloest, damit der naechste
+# BEWUSSTE Neustart via Widget wieder moeglich ist.
+#
+# SELBSTHEILUNG (wichtig): Wird die Widget-Session waehrend der Kill-/Start-
+# Phase abgebrochen (Android killt die Session, Handy-Neustart, Strg+C), blieb
+# der Lock bisher FUER IMMER liegen. Danach meldete jeder Widget-Druck nur noch
+# "Ein agent-start laeuft gerade" und tat nichts -> "Agent startet nicht mehr
+# neu". Deshalb schreibt der Lock jetzt die PID des Halters + Zeitstempel; ein
+# Lock ohne lebenden Halter (oder aelter als 5 Minuten) gilt als verwaist und
+# wird uebernommen. Zusaetzlich raeumt ein trap ihn bei Abbruch weg.
+_LOCK="$PROJEKT/termux/.agent-start.lock"
+_HAELT_LOCK=0
+_lock_loesen() {
+    [ "$_HAELT_LOCK" = "1" ] && rm -rf "$_LOCK" 2>/dev/null
+    _HAELT_LOCK=0
+}
+trap '_lock_loesen' EXIT INT TERM
+_lock_nehmen() {
+    mkdir "$_LOCK" 2>/dev/null && {
+        echo "$$" > "$_LOCK/pid" 2>/dev/null
+        date +%s > "$_LOCK/zeit" 2>/dev/null
+        _HAELT_LOCK=1
+        return 0
+    }
+    # Lock belegt -> Halter pruefen.
+    _pid="$(cat "$_LOCK/pid" 2>/dev/null || true)"
+    _zeit="$(cat "$_LOCK/zeit" 2>/dev/null || true)"
+    _alt=0
+    [ -n "$_zeit" ] && _alt=$(( $(date +%s) - _zeit ))
+    if [ -z "$_pid" ] || ! kill -0 "$_pid" 2>/dev/null || [ "$_alt" -gt 300 ]; then
+        rm -rf "$_LOCK" 2>/dev/null
+        if mkdir "$_LOCK" 2>/dev/null; then
+            echo "$$" > "$_LOCK/pid" 2>/dev/null
+            date +%s > "$_LOCK/zeit" 2>/dev/null
+            _HAELT_LOCK=1
+            echo "⚠️  Verwaisten Start-Lock entfernt (abgebrochener Neustart)."
+            return 0
+        fi
+    fi
+    return 1
+}
+
+_pkill_server() {
+    if ! _lock_nehmen; then
+        melde "⚠️  Ein agent-start laeuft gerade (Neustart laeuft). Einen Moment warten."
+        exit 0
+    fi
+
+    # 1) Alle alten Server-Prozesse beenden - ueber die EINZIGE Stoppstelle
+    #    termux/backend-beenden.sh (H3b): erst TERM, dann KILL, danach Pruefung,
+    #    dass nichts mehr laeuft und die Ports frei sind. Sie kennt alle drei
+    #    Prozessarten (uvicorn, python -m uvicorn, serve.py) und trifft diesen
+    #    Wrapper nie. Der Inbox-Daemon bleibt hier (Schritt 2).
+    bash "$HIER/backend-beenden.sh" || melde "⚠️  Alter Server liess sich nicht sauber beenden - Start wird trotzdem versucht."
+
+    # 2) Auch den Inbox-Daemon beenden, damit er frisch (mit aktuellem Code)
+    #    startet und keine veraltete Instanz/Sperre auf die Verlaufsdatei haelt.
+    pkill -9 -f "hermes_inbox_daemon.py" 2>/dev/null
+
+    # 3) Der Port ist frei, wenn backend-beenden.sh ohne Fehler zurueckkam
+    #    (sie wartet und prueft selbst). Kurze Pause fuer den Daemon-Kill.
+    sleep 1
+}
+_pkill_server
+
+cd "$PROJEKT" || { melde "Projektordner nicht gefunden"; exit 1; }
+
+# ── Schnellstart zuerst (21.11.2026) ────────────────────────────────────────
+# Liegt eine Auftragsdatei zur Offline-Sicherung vor, laeuft die Sicherung noch
+# vor dem Serverstart (im gestoppten Zustand). Ohne AUFTRAG dauert das 0 ms.
+_SICHERUNG_AUFTRAG="${SICHERUNG_ZIEL:-/sdcard/Download/termux-sicherung}/AUFTRAG"
+if [ -f "$_SICHERUNG_AUFTRAG" ] && [ -f "$HIER/start-vorbereiten.sh" ]; then
+    bash "$HIER/start-vorbereiten.sh" --nur-sicherung "$PROJEKT" || true
+fi
+
+cd backend || { melde "backend/ fehlt"; exit 1; }
+
+
+echo
+echo "── Server startet (Schnellstart) ───────────────"
+echo "Beenden: Strg+C  (Lautstaerke-hoch + C)"
+echo
+
+# Im Hintergrund, damit dieses Skript weiterlaufen und danach die
+# Oberflaeche oeffnen kann. Die Ausgabe bleibt im Terminal sichtbar.
+# Gestartet wird ueber die EINZIGE Startstelle termux/backend-starten.sh (H3b):
+# Sie liest PORT und HOST_BIND aus backend/.env (HOST_BIND Standard 0.0.0.0 fuer
+# Heim-WLAN/PC, 127.0.0.1 = NUR lokal fuer fremde Netze) und waehlt den Modus -
+# mit Zertifikat ``python serve.py`` (HTTPS im Heimnetz, HTTP nur lokal), sonst
+# uvicorn wie bisher. Ohne --abloesen ersetzt sich das Skript durch den Server,
+# deshalb ist $! die Server-PID (kill -0 und wait unten funktionieren).
+#
+# Umstellung HTTP -> HTTPS: Laeuft nach dem Beenden oben doch noch ein Server
+# (ein anderer Startweg war schneller), beendet tls-umstellung.sh ihn genau
+# einmal, falls er nicht zum Zertifikatsstand passt; gestartet wird gleich hier.
+bash "$HIER/tls-umstellung.sh" --nur-beenden || true
+bash "$HIER/backend-starten.sh" &
+server=$!
+
+# Gemeinsame Aktualisierung (Pull + Schluessel + Uebernahmen + memory.db) laeuft
+# entkoppelt im Hintergrund ueber hintergrund-aktualisieren.sh --abloesen.
+if [ -f "$HIER/hintergrund-aktualisieren.sh" ]; then
+    bash "$HIER/hintergrund-aktualisieren.sh" --abloesen "$PROJEKT" >> "$HOME/agent-ensure.log" 2>&1 || true
+else
+    melde "FEHLER: termux/hintergrund-aktualisieren.sh fehlt - Aktualisierung uebersprungen."
+fi
+
+# Warten, bis er wirklich antwortet. Das Laden der Vektordatei dauert
+# einige Sekunden; ein sofortiger Browseraufruf liefe ins Leere.
+bereit=0
+for _ in $(seq 1 90); do
+    sleep 1
+    if agent_antwortet; then bereit=1; break; fi
+    # Ist der Server unterwegs gestorben, endet das Warten sofort.
+    kill -0 "$server" 2>/dev/null || break
+done
+
+if [ "$bereit" = "1" ]; then
+    oberflaeche_oeffnen
+else
+    melde "Server kam nicht hoch – Meldung steht im Terminal"
+fi
+
+# Lock nach der Start-/Kill-Phase wieder freigeben: Der Neustart ist fertig,
+# ein weiterer bewusster Neustart via Widget muss wieder moeglich sein. Die
+# Race (zweites parallel laufendes agent-start) ist damit nur waehrend des
+# Kill/Starts geschuetzt, nicht waehrend des normalen Server-Betriebs.
+_lock_loesen
+
+# Haelt das Skript am Leben, solange der Server laeuft. Ohne das wuerde
+# die Widget-Session enden und den Server mitnehmen.
+wait "$server"
+_code=$?
+# Sitzung selbst schliessen lassen (10.10.2026). Der naechste Widget-Tipp beendet
+# diesen Server mit kill -9 -> wait liefert 137, und Termux liess die alte Sitzung
+# durchgestrichen mit "Process completed (code 137) - press Enter" stehen. Termux
+# schliesst eine Sitzung nur bei Code 0 oder 130 von selbst
+# (TermuxTerminalSessionActivityClient.onSessionFinished). Abgeloest = 0 melden;
+# jeder andere Code (echter Absturz) bleibt sichtbar stehen.
+if [ "$_code" = "137" ] || [ "$_code" = "143" ]; then   # 143 = SIGTERM von backend-beenden.sh
+    echo "Server von einem neueren Widget-Start abgeloest - diese Sitzung schliesst sich."
+    exit 0
+fi
+exit "$_code"

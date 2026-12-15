@@ -1,0 +1,9 @@
+# Projektlokale Zeilenenden (Issue #8, 26.11.2026)
+# Shell- und Termux-Quellen IMMER LF — unabhängig von globalen
+# core.autocrlf-Einstellungen. Das beendet die CRLF-Fehler in den
+# Start-/LF-Prüfungen (test_tageslauf, test_ein_startweg,
+# test_backend_start_stopp, test_pcloud_uebergabe) auf jedem Rechner und in
+# jedem frischen Arbeitsbaum.
+*.sh text eol=lf
+termux/* text eol=lf
+tools/handy/* text eol=lf

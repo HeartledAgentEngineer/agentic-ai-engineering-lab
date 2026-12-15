@@ -1,0 +1,98 @@
+# Git-Hooks (.githooks/): test-pre-commit.sh prüft die Worktree-/Branch-Schranke, die
+# Projekt-Schranke (branch-projekt.sh + branch-projekte.txt) und das Prüftor-Verhalten von
+# pre-commit, hooks-testen.sh den Vermerk ohne venv und die Leerprüfung von commit-msg;
+# beide in einem frischen Temp-Repo samt verknüpften Worktrees.
+# Windows, weil die Hooks auf dem Entwicklungsrechner unter Git for Windows laufen und
+# das Prüftor die Projekt-venvs unter .venv/Scripts/ sucht.
+name: githooks
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - ".githooks/**"
+      - ".github/workflows/githooks.yml"
+      - "werkzeuge/pii_schranke.py"
+  # Jeder PR startet diesen Workflow, damit der Sammel-Check `githooks ok` immer ein Ergebnis meldet
+  # und als Pflicht-Check für `main` taugt.
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: githooks-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  changes:
+    name: Betroffen?
+    runs-on: ubuntu-latest
+    outputs:
+      relevant: ${{ steps.pruefen.outputs.relevant }}
+    steps:
+      - uses: actions/checkout@v4
+        if: github.event_name == 'pull_request'
+        with:
+          fetch-depth: 0
+      - id: pruefen
+        env:
+          EREIGNIS: ${{ github.event_name }}
+          BASIS: ${{ github.event.pull_request.base.sha }}
+          KOPF: ${{ github.event.pull_request.head.sha }}
+        run: |
+          # Push auf main: der Pfadfilter oben hat schon entschieden -> testen.
+          if [ "$EREIGNIS" != "pull_request" ]; then
+            echo "relevant=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          # Schlägt git diff fehl, bricht der Schritt ab (bash -e) und der Sammel-Check wird rot: nie still überspringen.
+          git diff --name-only --no-renames -z "$BASIS...$KOPF" > "$RUNNER_TEMP/geaenderte_dateien"
+          if grep -qzE '^(\.githooks/|\.github/workflows/githooks\.yml$|werkzeuge/pii_schranke\.py$)' "$RUNNER_TEMP/geaenderte_dateien"; then
+            echo "relevant=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "relevant=false" >> "$GITHUB_OUTPUT"
+          fi
+
+  test:
+    name: Hook-Selbsttests (Windows)
+    needs: changes
+    if: needs.changes.outputs.relevant == 'true'
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      # LF im Klon sicherstellen: .gitattributes erzwingt text eol=lf für .githooks/;
+      # zusätzlich core.autocrlf=false, damit auch neue Dateien LF bekommen.
+      - name: LF-Checkout sicherstellen
+        shell: bash
+        run: git config --global core.autocrlf false
+      - uses: actions/checkout@v4
+      - name: Git-Version
+        shell: bash
+        run: git --version
+      - name: Hook-Selbsttest (pre-commit)
+        shell: bash
+        run: bash .githooks/test-pre-commit.sh
+      # Vermerk ohne venv (pre-commit + commit-msg) und Gits Regel für leere Nachrichten, 29 Fälle.
+      - name: Hook-Selbsttest (Vermerk und Leerprüfung)
+        if: always()
+        shell: bash
+        run: bash .githooks/hooks-testen.sh
+
+  ok:
+    # Sammel-Check: grün, wenn `changes` lief und die Tests grün waren oder nicht nötig.
+    name: githooks ok
+    needs: [changes, test]
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - env:
+          CHANGES: ${{ needs.changes.result }}
+          RELEVANT: ${{ needs.changes.outputs.relevant }}
+          TEST: ${{ needs.test.result }}
+        run: |
+          echo "changes=$CHANGES relevant=$RELEVANT tests=$TEST"
+          [ "$CHANGES" = "success" ] || exit 1
+          case "$RELEVANT" in true|false) ;; *) echo "Invalid relevance flag" >&2; exit 1 ;; esac
+          if [ "$RELEVANT" = "true" ]; then [ "$TEST" = "success" ] || exit 1; fi
+          case "$TEST" in success|skipped) ;; *) exit 1 ;; esac

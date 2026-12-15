@@ -1,0 +1,100 @@
+name: Abnahme-Waechter
+
+permissions:
+  contents: read
+
+concurrency:
+  group: abnahme-waechter-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - .github/workflows/abnahme-waechter.yml
+      - .github/scripts/**
+      - tests/abnahme/**
+      - "**/tests/abnahme/**"
+  pull_request:
+    types: [opened, synchronize, reopened, edited]
+
+jobs:
+  waechter:
+    name: Abnahmetests im PR pruefen
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Basis-Waechter pruefen
+        shell: bash
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          BASIS: ${{ github.event.pull_request.base.sha }}
+          KOPF: ${{ github.event.pull_request.head.sha }}
+          PR_BODY: ${{ github.event.pull_request.body }}
+        run: |
+          set -euo pipefail
+          if [ "$EVENT_NAME" = "pull_request" ]; then
+            if ! git cat-file -e "${BASIS}^{commit}" 2>/dev/null; then
+              echo "::error::Basis-Commit ${BASIS} nicht im Checkout vorhanden."
+              exit 1
+            fi
+            if ! git cat-file -e "${KOPF}^{commit}" 2>/dev/null; then
+              echo "::error::Head-Commit ${KOPF} nicht im Checkout vorhanden."
+              exit 1
+            fi
+            printf '%s' "${PR_BODY:-}" > "$RUNNER_TEMP/pr_body.txt"
+            if git cat-file -e "${BASIS}:.github/scripts/abnahme_waechter.py" 2>/dev/null; then
+              git show "${BASIS}:.github/scripts/abnahme_waechter.py" > "$RUNNER_TEMP/abnahme_waechter_basis.py"
+              SCRIPT="$RUNNER_TEMP/abnahme_waechter_basis.py"
+            else
+              echo "::notice::Bootstrap-Lauf: abnahme_waechter.py existiert noch nicht auf BASIS (${BASIS}); verwende PR-Fassung."
+              SCRIPT=".github/scripts/abnahme_waechter.py"
+            fi
+            python -I "$SCRIPT" \
+              --base "$BASIS" \
+              --head "$KOPF" \
+              --pr-body-file "$RUNNER_TEMP/pr_body.txt" \
+              --summary-file "$GITHUB_STEP_SUMMARY"
+          else
+            python -I .github/scripts/abnahme_waechter.py --help >/dev/null
+          fi
+
+  skripte:
+    name: Skript-Tests (.github/scripts)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Skript-Tests ausfuehren
+        shell: bash
+        run: |
+          set -euo pipefail
+          python -m pip install --disable-pip-version-check pytest
+          python -m pytest -q -p no:cacheprovider .github/scripts
+
+  ok:
+    name: Abnahme-Waechter ok
+    needs: [waechter, skripte]
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Ergebnis von waechter und skripte pruefen
+        shell: bash
+        env:
+          WAECHTER: ${{ needs.waechter.result }}
+          SKRIPTE: ${{ needs.skripte.result }}
+        run: |
+          [ "$WAECHTER" = "success" ] && [ "$SKRIPTE" = "success" ] || exit 1

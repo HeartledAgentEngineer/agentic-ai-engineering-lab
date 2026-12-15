@@ -1,0 +1,102 @@
+#!/usr/bin/env bash
+# ==============================================================================
+# commit-msg — Vermerk, wenn das Prüftor ein Projekt nicht testen konnte
+# ==============================================================================
+# .githooks/pre-commit schreibt je Projekt ohne venv eine Zeile nach
+# <git-dir>/prueftor-uebersprungen, davor den Tree-Hash des Index. Passt der Hash
+# zum aktuellen Index, hängt dieser Hook je Zeile den Trailer
+# „Prueftor-uebersprungen: <Projekt> (venv fehlt)“ an die Commit-Nachricht. Danach
+# leert er die Datei. Ohne passenden Vermerk ändert er nichts.
+#
+# commit-msg statt prepare-commit-msg: läuft nach dem Editor mit der endgültigen
+# Nachricht. Ist sie leer, bleibt sie leer, und Git bricht wie gewohnt ab.
+# Grenze: `git commit --no-verify` überspringt pre-commit und diesen Hook; dann gibt
+# es keinen Vermerk, auch keinen veralteten.
+# ==============================================================================
+set -u
+
+NACHRICHT="$1"
+VERMERK="$(git rev-parse --absolute-git-dir)/prueftor-uebersprungen"
+
+[[ -s "$VERMERK" ]] || exit 0
+
+if [[ "$(head -n 1 "$VERMERK")" != "baum $(git write-tree 2>/dev/null)" ]]; then
+    : > "$VERMERK"   # Vermerk stammt von einem anderen Commit-Versuch
+    exit 0
+fi
+
+# Leere Nachricht: nichts anhängen, damit Git wie gewohnt abbricht. Git bereinigt erst nach
+# diesem Hook, deshalb bildet er Gits Regeln nach (gemessen mit Git 2.54 und 2.56, siehe hooks-testen.sh):
+# - commit.cleanup=verbatim: leer nur ohne ein einziges Zeichen.
+# - Mit Editor schneidet Git an der Scherenzeile ab: im Modus scissors immer, sonst bei
+#   `git commit -v` (erkannt an der Diff-Zeile darunter).
+# - Kommentarzeilen entfernt Git im Modus strip und im Standardmodus mit Editor; whitespace,
+#   scissors und der Standardmodus ohne Editor lassen sie stehen. Ohne Editor setzt Git den
+#   Hooks GIT_EDITOR=:. Kommentarzeichen aus core.commentString, ersatzweise core.commentChar,
+#   sonst '#'; die Kommentarregel selbst übernimmt `git stripspace --strip-comments`, das die
+#   Einstellung beachtet.
+# - Reine `Signed-off-by:`-Zeilen zählen für Git nicht als Inhalt.
+# - Unveränderte Vorlage (commit.template): Git bricht ab, sobald ein Editor lief und der Modus
+#   nicht verbatim ist (gemessen: Editor -> Abbruch, `-m` -> kein Abbruch, verbatim -> kein
+#   Abbruch). Entspricht die bereinigte Nachricht der bereinigten Vorlage, gilt sie als leer.
+# Grenzen: `--cleanup=` und `--allow-empty-message` auf der Kommandozeile, `git commit -t <datei>`
+# (Kommandozeile statt commit.template) sowie core.commentChar=auto sieht der Hook nicht.
+# `git commit -e -m` mit einer Nachricht, die wörtlich der Vorlage gleicht, gilt als unveränderte
+# Vorlage (kein Trailer); der Hook sieht `-m` nicht.
+# Sind commentString und commentChar beide gesetzt, entscheidet bei Git die Lesereihenfolge
+# (zuletzt gelesen gewinnt); der Hook liest beide über --get-regexp und nimmt den letzten Wert.
+bereinigen() {  # stdin: Rohtext -> Gits Bereinigung (Modus, Schere, Kommentar) auf stdout
+    local modus="$1" editor="$2" kommentar="$3" text
+    text="$(cat)"
+    if [[ "$editor" == ja ]]; then
+        text="$(printf '%s\n' "$text" | awk \
+            -v schere="$kommentar ------------------------ >8 ------------------------" \
+            -v immer="$([[ "$modus" == scissors ]] && echo 1 || echo 0)" '
+            { zeile[NR] = $0
+              if (!schnitt && $0 == schere) schnitt = NR
+              if (schnitt && NR > schnitt && index($0, "diff --git ") == 1) diff = 1 }
+            END { bis = (schnitt && (immer || diff)) ? schnitt - 1 : NR
+                  for (i = 1; i <= bis; i++) print zeile[i] }')"
+    fi
+    case "$modus" in
+        strip) text="$(printf '%s\n' "$text" | git stripspace --strip-comments)" ;;
+        whitespace|scissors) ;;
+        *) [[ "$editor" == ja ]] && text="$(printf '%s\n' "$text" | git stripspace --strip-comments)" ;;
+    esac
+    printf '%s\n' "$text"
+}
+
+nachricht_leer() {
+    local modus editor kommentar text vorlage
+    modus="$(git config --get commit.cleanup || echo default)"
+    if [[ "$modus" == verbatim ]]; then
+        [[ ! -s "$NACHRICHT" ]]
+        return
+    fi
+    editor=ja
+    [[ "${GIT_EDITOR-}" == ":" ]] && editor=nein
+    kommentar="$(git config --get-regexp '^core\.comment(char|string)$' 2>/dev/null | tail -n 1 | sed 's/^[^ ]* //')"
+    [[ -n "$kommentar" ]] || kommentar='#'
+    text="$(bereinigen "$modus" "$editor" "$kommentar" < "$NACHRICHT")"
+    if [[ "$editor" == ja ]]; then
+        vorlage="$(git config --path --get commit.template || true)"
+        if [[ -n "$vorlage" && -r "$vorlage" ]]; then
+            [[ "$text" == "$(bereinigen "$modus" "$editor" "$kommentar" < "$vorlage")" ]] && return 0
+        fi
+    fi
+    ! printf '%s\n' "$text" | grep -v '^Signed-off-by: ' | grep -q '[^[:space:]]'
+}
+
+if nachricht_leer; then
+    : > "$VERMERK"
+    exit 0
+fi
+
+tail -n +2 "$VERMERK" | while IFS= read -r ZEILE; do
+    [[ -n "$ZEILE" ]] || continue
+    git interpret-trailers --in-place --if-exists addIfDifferent \
+        --trailer "Prueftor-uebersprungen: $ZEILE" "$NACHRICHT"
+done
+
+: > "$VERMERK"
+exit 0

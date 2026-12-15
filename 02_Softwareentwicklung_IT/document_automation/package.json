@@ -1,0 +1,36 @@
+{
+  "name": "document-automation-engine",
+  "version": "1.0.0",
+  "description": "Data-driven CV generator: JSON -> validated -> escaped HTML -> A4 PDF (Puppeteer), plus PDF merging (pdf-lib)",
+  "main": "build.js",
+  "scripts": {
+    "build": "node build.js",
+    "build:html": "node build.js --nur-html",
+    "merge": "node merge_pdfs.js",
+    "test": "node --test",
+    "lint": "eslint .",
+    "check": "npm run lint && npm test"
+  },
+  "keywords": [
+    "docx",
+    "openxml",
+    "puppeteer",
+    "pdf-lib",
+    "document-automation"
+  ],
+  "author": "Max Mustermann",
+  "license": "MIT",
+  "dependencies": {
+    "docx": "^8.2.0",
+    "pdf-lib": "^1.17.1",
+    "puppeteer": "^25.16.0"
+  },
+  "engines": {
+    "node": ">=22.12"
+  },
+  "devDependencies": {
+    "@eslint/js": "9.28.0",
+    "eslint": "9.28.0",
+    "globals": "16.2.0"
+  }
+}

@@ -1,0 +1,99 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+dist/
+build/
+*.egg
+.venv/
+venv/
+env/
+
+# Environment
+.env
+*.env.local
+*.env.production
+*.env.bak
+# Sicherung, die start-termux.sh vor dem Eintragen des pCloud-Schluessels
+# anlegt (backend/.env.vorher): enthaelt dieselben Geheimnisse wie .env und
+# darf deshalb genauso wenig ins Repo.
+*.env.vorher
+
+# ChromaDB
+chroma_data/
+
+# Auftragsbuch fuer den Coding-Agenten: enthaelt, was diktiert wurde,
+# und dessen Ergebnisse. Aus demselben Grund draussen wie chroma_data.
+auftraege.json
+auftraege.json.tmp
+
+# Gesichter-Katalog (Personen-Merkliste): private Personendaten.
+# Aus demselben Grund draussen wie chroma_data / auftraege.json.
+gesichter_katalog.json
+gesichter_katalog.json.tmp
+gesichter_katalog.json.bak-*
+gesichter_katalog.json.abofix-*
+gesichter_katalog.bak-*
+# Schreib-Tempdatei des Katalogs: der Service speichert atomar ueber
+# KATALOG_DATEI.with_suffix(".tmp") -> "gesichter_katalog.tmp". Sie enthaelt
+# dieselben Personendaten und darf nie ins Repo (Luecke geschlossen 15.09.2026).
+gesichter_katalog.tmp
+gesichter_katalog.abofix-*
+quiz_fortschritt.json
+quiz_fortschritt.bak-*
+
+# Sitzungs-Ablage (To-do Punkt 13, 18.10.2026): haelt die Anmeldung ueber den
+# Server-Neustart. Darin stehen nur die sha256-Werte der Sitzungs-Cookies samt
+# Ablauf (nie das Cookie selbst) - trotzdem eine Laufzeitdatei dieses Rechners
+# und damit nichts fuers oeffentliche Repo.
+.sitzungen.json
+.sitzungen.json.tmp
+
+# Persoenlicher Teil des System-Prompts: Profil, Geraete, Haltung.
+# Das Repo ist oeffentlich - das hier geht niemanden etwas an, der sich
+# den Code ansieht. Vorlage: backend/system_prompt.local.example.md
+system_prompt.local.md
+
+# Namen der Angehoerigen: echte Klarnamen gehoeren nicht ins oeffentliche Repo.
+# Der Code liest sie ueber app/services/personen.py; Vorlage mit synthetischen
+# Beispielnamen: backend/personen.example.json
+personen.local.json
+
+# Hochgeladene Nutzer-Dateien (private Bilder/PDFs) und Backup-Ablagen.
+uploads/
+.verlauf_backup_*/
+backups/
+
+# IDE
+.vscode/
+.idea/
+*.swp
+*.swo
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Node
+node_modules/
+npm-debug.log*
+
+# Docker
+docker-compose.yml
+# Lokale Face-ONNX-Modelle (aus OpenCV Zoo, gross; werden lokal gehalten)
+ml_models/
+*.log
+
+# Foto-Sortierung: der Sortierschluessel und die Arbeitsordner enthalten
+# private Dateinamen und Personenzuordnungen. Sie gehoeren NIE ins Repo.
+# Das Werkzeug schreibt sie standardmaessig nach ~/foto_sortierung/ (ausserhalb des
+# Repos). Der Werkzeug-Code unter tools/foto_sortierung/ bleibt versioniert -
+# deshalb hier KEINE pauschale Ordner-Regel, sondern nur die Ergebnis-Dateien.
+sortierschluessel*.csv
+boegen/
+manifest.jsonl
+aussortierte_gesichter/
+
+# Laufzeitordner (#349): gecachte Sprachansagen (voice_session.py) und Handy-Diagnosen
+/data/voice_tts_cache/
+hermes_diag/

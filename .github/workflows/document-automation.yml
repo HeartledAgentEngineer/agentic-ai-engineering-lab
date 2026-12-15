@@ -1,0 +1,88 @@
+# document_automation: lint + tests on every push/PR that touches it (issue #28).
+name: document_automation
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "02_Softwareentwicklung_IT/document_automation/**"
+      - ".github/workflows/document-automation.yml"
+  # Jeder PR startet diesen Workflow, damit der Sammel-Check `document_automation ok` immer ein Ergebnis meldet
+  # und als Pflicht-Check für `main` taugt. Ob getestet werden muss, entscheidet der Job `changes`.
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: document-automation-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+
+jobs:
+  changes:
+    name: Betroffen?
+    runs-on: ubuntu-latest
+    outputs:
+      relevant: ${{ steps.pruefen.outputs.relevant }}
+    steps:
+      - uses: actions/checkout@v4
+        if: github.event_name == 'pull_request'
+        with:
+          fetch-depth: 0
+      - id: pruefen
+        env:
+          EREIGNIS: ${{ github.event_name }}
+          BASIS: ${{ github.event.pull_request.base.sha }}
+          KOPF: ${{ github.event.pull_request.head.sha }}
+        run: |
+          # Push auf main: der Pfadfilter oben hat schon entschieden -> testen.
+          if [ "$EREIGNIS" != "pull_request" ]; then
+            echo "relevant=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          # Schlägt git diff fehl, bricht der Schritt ab (bash -e) und der Sammel-Check wird rot: nie still überspringen.
+          # --no-renames: ein Verschieben zählt mit Quell- UND Zielpfad. -z: Pfade roh (Umlaute ohne Anführungszeichen).
+          git diff --name-only --no-renames -z "$BASIS...$KOPF" > "$RUNNER_TEMP/geaenderte_dateien"
+          if grep -qzE '^(02_Softwareentwicklung_IT/document_automation/|\.github/workflows/document-automation\.yml$)' "$RUNNER_TEMP/geaenderte_dateien"; then
+            echo "relevant=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "relevant=false" >> "$GITHUB_OUTPUT"
+          fi
+
+  check:
+    name: ESLint + node:test
+    needs: changes
+    if: needs.changes.outputs.relevant == 'true'
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: 02_Softwareentwicklung_IT/document_automation
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: 02_Softwareentwicklung_IT/document_automation/package-lock.json
+      # --ignore-scripts: Puppeteer would download Chromium; the tests do not need a browser.
+      - run: npm ci --ignore-scripts
+      - run: npm run check
+
+  ok:
+    # Sammel-Check: grün, wenn `changes` lief und die Tests grün waren oder nicht nötig.
+    # Diesen Namen trägt man in der Branch-Regel für `main` als Pflicht-Check ein.
+    name: document_automation ok
+    needs: [changes, check]
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - env:
+          CHANGES: ${{ needs.changes.result }}
+          RELEVANT: ${{ needs.changes.outputs.relevant }}
+          TEST: ${{ needs.check.result }}
+        run: |
+          echo "changes=$CHANGES relevant=$RELEVANT tests=$TEST"
+          [ "$CHANGES" = "success" ] || exit 1
+          case "$RELEVANT" in true|false) ;; *) echo "Invalid relevance flag" >&2; exit 1 ;; esac
+          if [ "$RELEVANT" = "true" ]; then [ "$TEST" = "success" ] || exit 1; fi
+          case "$TEST" in success|skipped) ;; *) exit 1 ;; esac

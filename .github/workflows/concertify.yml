@@ -1,0 +1,126 @@
+# Concertify: pytest auf Linux bei jedem Push/PR, der Concertify berührt.
+name: concertify
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "02_Softwareentwicklung_IT/concertify/**"
+      - ".github/workflows/concertify.yml"
+      - ".github/scripts/**"
+  # Jeder PR startet diesen Workflow, damit der Sammel-Check `concertify ok` immer ein Ergebnis meldet
+  # und als Pflicht-Check für `main` taugt. Ob getestet werden muss, entscheidet der Job `changes`.
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: concertify-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+
+jobs:
+  changes:
+    name: Betroffen?
+    runs-on: ubuntu-latest
+    outputs:
+      relevant: ${{ steps.pruefen.outputs.relevant }}
+    steps:
+      - uses: actions/checkout@v4
+        if: github.event_name == 'pull_request'
+        with:
+          fetch-depth: 0
+      - id: pruefen
+        env:
+          EREIGNIS: ${{ github.event_name }}
+          BASIS: ${{ github.event.pull_request.base.sha }}
+          KOPF: ${{ github.event.pull_request.head.sha }}
+        run: |
+          # Push auf main: der Pfadfilter oben hat schon entschieden -> testen.
+          if [ "$EREIGNIS" != "pull_request" ]; then
+            echo "relevant=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          # Schlägt git diff fehl, bricht der Schritt ab (bash -e) und der Sammel-Check wird rot: nie still überspringen.
+          # --no-renames: ein Verschieben zählt mit Quell- UND Zielpfad. -z: Pfade roh (Umlaute ohne Anführungszeichen).
+          git diff --name-only --no-renames -z "$BASIS...$KOPF" > "$RUNNER_TEMP/geaenderte_dateien"
+          if grep -qzE '^(02_Softwareentwicklung_IT/concertify/|\.github/workflows/concertify\.yml$|\.github/scripts/)' "$RUNNER_TEMP/geaenderte_dateien"; then
+            echo "relevant=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "relevant=false" >> "$GITHUB_OUTPUT"
+          fi
+
+  test:
+    name: pytest
+    needs: changes
+    if: needs.changes.outputs.relevant == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: 02_Softwareentwicklung_IT/concertify
+    env:
+      # Kein __pycache__ und kein .pytest_cache: der Rest-Check unten soll nur echte Testreste finden.
+      PYTHONDONTWRITEBYTECODE: "1"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: 02_Softwareentwicklung_IT/concertify/requirements.txt
+      - run: python -m pip install -r requirements.txt pytest pytest-cov
+      - name: pytest
+        env:
+          # Abdeckungsdaten außerhalb des Projektordners, sonst meldet der Rest-Check die Datei .coverage.
+          COVERAGE_FILE: ${{ runner.temp }}/.coverage
+        run: |
+          mkdir -p "$RUNNER_TEMP/berichte"
+          python -m pytest -q -p no:cacheprovider -o junit_family=xunit1 \
+            --junitxml="$RUNNER_TEMP/berichte/junit.xml" \
+            --cov=. --cov-report=xml:"$RUNNER_TEMP/berichte/coverage.xml"
+      # Sichtbar machen, was geprüft wurde: jeder Test mit Ergebnis, übersprungene mit Grund, Abdeckung je Modul.
+      # Der Bericht macht den Job nie rot: Das Skript endet bei unlesbaren Berichten oder nicht schreibbarem Summary
+      # mit 0, continue-on-error deckt alles Übrige ab. Grün oder Rot entscheidet der pytest-Schritt.
+      - name: Testbericht ins Job-Summary
+        if: always()
+        continue-on-error: true
+        run: >-
+          python ../../.github/scripts/testbericht.py --titel Concertify
+          --junit "$RUNNER_TEMP/berichte/junit.xml" --coverage "$RUNNER_TEMP/berichte/coverage.xml"
+      - name: Berichte als Artefakt
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: concertify-testberichte
+          path: ${{ runner.temp }}/berichte/
+          if-no-files-found: warn
+          retention-days: 14
+      - name: Testbericht-Skript prüfen
+        working-directory: .
+        run: python -m pytest -q -p no:cacheprovider .github/scripts
+      - name: Tests hinterlassen keine Dateien
+        # Schreibt ein Test nach BASE_DIR statt nach tmp_path, entsteht hier z. B. concert_data.json oder
+        # concertify.db. Auf Sebastians Rechner wären das die echten Daten.
+        run: |
+          rest=$(git status --porcelain --ignored --untracked-files=all -- .)
+          if [ -n "$rest" ]; then echo "$rest"; exit 1; fi
+
+  ok:
+    # Sammel-Check: grün, wenn `changes` lief und die Tests grün waren oder nicht nötig.
+    # Diesen Namen trägt man in der Branch-Regel für `main` als Pflicht-Check ein.
+    name: concertify ok
+    needs: [changes, test]
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - env:
+          CHANGES: ${{ needs.changes.result }}
+          RELEVANT: ${{ needs.changes.outputs.relevant }}
+          TEST: ${{ needs.test.result }}
+        run: |
+          echo "changes=$CHANGES relevant=$RELEVANT tests=$TEST"
+          [ "$CHANGES" = "success" ] || exit 1
+          case "$RELEVANT" in true|false) ;; *) echo "Invalid relevance flag" >&2; exit 1 ;; esac
+          if [ "$RELEVANT" = "true" ]; then [ "$TEST" = "success" ] || exit 1; fi
+          case "$TEST" in success|skipped) ;; *) exit 1 ;; esac

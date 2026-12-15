@@ -1,0 +1,77 @@
+# examtrainer: automatisierte Tests bei jedem Push/PR auf ExamTrainer (#263).
+name: examtrainer
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "02_Softwareentwicklung_IT/examtrainer/**"
+      - ".github/workflows/examtrainer.yml"
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: examtrainer-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+
+jobs:
+  changes:
+    name: Betroffen?
+    runs-on: ubuntu-latest
+    outputs:
+      relevant: ${{ steps.pruefen.outputs.relevant }}
+    steps:
+      - uses: actions/checkout@v4
+        if: github.event_name == 'pull_request'
+        with:
+          fetch-depth: 0
+      - id: pruefen
+        env:
+          EREIGNIS: ${{ github.event_name }}
+          BASIS: ${{ github.event.pull_request.base.sha }}
+          KOPF: ${{ github.event.pull_request.head.sha }}
+        run: |
+          if [ "$EREIGNIS" != "pull_request" ]; then
+            echo "relevant=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          git diff --name-only --no-renames -z "$BASIS...$KOPF" > "$RUNNER_TEMP/geaenderte_dateien"
+          if grep -qzE '^(02_Softwareentwicklung_IT/examtrainer/|\.github/workflows/examtrainer\.yml$)' "$RUNNER_TEMP/geaenderte_dateien"; then
+            echo "relevant=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "relevant=false" >> "$GITHUB_OUTPUT"
+          fi
+
+  test:
+    name: node:test (ExamTrainer)
+    needs: changes
+    if: needs.changes.outputs.relevant == 'true'
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: 02_Softwareentwicklung_IT/examtrainer
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - run: npm test
+
+  ok:
+    name: examtrainer ok
+    needs: [changes, test]
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - env:
+          CHANGES: ${{ needs.changes.result }}
+          RELEVANT: ${{ needs.changes.outputs.relevant }}
+          TEST: ${{ needs.test.result }}
+        run: |
+          echo "changes=$CHANGES relevant=$RELEVANT tests=$TEST"
+          [ "$CHANGES" = "success" ] || exit 1
+          case "$RELEVANT" in true|false) ;; *) echo "Invalid relevance flag" >&2; exit 1 ;; esac
+          if [ "$RELEVANT" = "true" ]; then [ "$TEST" = "success" ] || exit 1; fi
+          case "$TEST" in success|skipped) ;; *) exit 1 ;; esac

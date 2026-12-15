@@ -1,0 +1,110 @@
+# Azure-Fassungen (03_Azure_Projects) und der fruehere Ordner azure_free_core:
+# Offline-Tests bei jedem Push auf main und jedem Pull Request (AGENTS.md "Auslieferung").
+# Ohne Azure-Zugang: keine Secrets, kein az login; alle Azure-/Entra-/HTTP-Aufrufe sind in den
+# Tests Attrappen, eine Netzsperre (tests/conftest.py) laesst nur Loopback zu.
+name: Azure Free
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "03_Azure_Projects/**"
+      - "02_Softwareentwicklung_IT/azure_free_core/**"
+      - ".github/workflows/azure-free.yml"
+  # Jeder PR startet diesen Workflow, damit der Sammel-Check `Azure Free ok` immer ein Ergebnis meldet
+  # und als Pflicht-Check für `main` taugt. Ob getestet werden muss, entscheidet der Job `changes`.
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: azure-free-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+
+jobs:
+  changes:
+    name: Betroffen?
+    runs-on: ubuntu-latest
+    outputs:
+      relevant: ${{ steps.pruefen.outputs.relevant }}
+    steps:
+      - uses: actions/checkout@v4
+        if: github.event_name == 'pull_request'
+        with:
+          fetch-depth: 0
+      - id: pruefen
+        env:
+          EREIGNIS: ${{ github.event_name }}
+          BASIS: ${{ github.event.pull_request.base.sha }}
+          KOPF: ${{ github.event.pull_request.head.sha }}
+        run: |
+          if [ "$EREIGNIS" != "pull_request" ]; then
+            echo "relevant=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          git diff --name-only --no-renames -z "$BASIS...$KOPF" > "$RUNNER_TEMP/geaenderte_dateien"
+          if grep -qzE '^(03_Azure_Projects/|02_Softwareentwicklung_IT/azure_free_core/|\.github/workflows/azure-free\.yml$)' "$RUNNER_TEMP/geaenderte_dateien"; then
+            echo "relevant=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "relevant=false" >> "$GITHUB_OUTPUT"
+          fi
+
+  test:
+    name: Tests (Windows, Python 3.12, ohne Azure-Zugang)
+    needs: changes
+    if: needs.changes.outputs.relevant == 'true'
+    runs-on: windows-latest
+    timeout-minutes: 15
+    env:
+      # Sicherstellen, dass nichts aus der Umgebung eine Anmeldung vortaeuscht.
+      AZURE_AUTH_MODE: ""
+      AUTH_LOKAL_OFFEN: ""
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: |
+            03_Azure_Projects/shared_core/requirements_azure.txt
+            03_Azure_Projects/requirements-dev.txt
+            02_Softwareentwicklung_IT/azure_free_core/requirements*.txt
+
+      # Stand nach dem Umzug: drei Apps + shared_core in 03_Azure_Projects.
+      - name: Pakete (03_Azure_Projects)
+        if: hashFiles('03_Azure_Projects/pytest.ini') != ''
+        working-directory: 03_Azure_Projects
+        run: python -m pip install -r shared_core/requirements_azure.txt -r requirements-dev.txt
+      - name: pytest (03_Azure_Projects)
+        if: hashFiles('03_Azure_Projects/pytest.ini') != ''
+        working-directory: 03_Azure_Projects
+        run: python -m pytest tests -q
+
+      # Stand vor dem Umzug (Branch feat/azure-free-core, PR #49).
+      - name: Pakete (azure_free_core)
+        if: hashFiles('02_Softwareentwicklung_IT/azure_free_core/pytest.ini') != ''
+        working-directory: 02_Softwareentwicklung_IT/azure_free_core
+        run: python -m pip install -r requirements_azure.txt -r requirements-dev.txt
+      - name: pytest (azure_free_core)
+        if: hashFiles('02_Softwareentwicklung_IT/azure_free_core/pytest.ini') != ''
+        working-directory: 02_Softwareentwicklung_IT/azure_free_core
+        run: python -m pytest tests -q
+
+  ok:
+    # Sammel-Check: grün, wenn `changes` lief und die Tests grün waren oder nicht nötig.
+    name: Azure Free ok
+    needs: [changes, test]
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - env:
+          CHANGES: ${{ needs.changes.result }}
+          RELEVANT: ${{ needs.changes.outputs.relevant }}
+          TEST: ${{ needs.test.result }}
+        run: |
+          echo "changes=$CHANGES relevant=$RELEVANT tests=$TEST"
+          [ "$CHANGES" = "success" ] || exit 1
+          case "$RELEVANT" in true|false) ;; *) echo "Invalid relevance flag" >&2; exit 1 ;; esac
+          if [ "$RELEVANT" = "true" ]; then [ "$TEST" = "success" ] || exit 1; fi
+          case "$TEST" in success|skipped) ;; *) exit 1 ;; esac

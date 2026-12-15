@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Hey Agent</string>
+    <string name="knopf_termux_oeffnen">Termux öffnen</string>
+    <string name="knopf_erneut">Erneut versuchen</string>
+    <string name="key_titel">API-Schlüssel</string>
+    <string name="key_hinweis">Schlüssel des Backends (API_KEY aus der .env). Er wird verschlüsselt auf diesem Handy gespeichert.</string>
+    <string name="key_speichern">Speichern</string>
+    <string name="key_spaeter">Später</string>
+    <string name="mikro_titel">Mikrofon gesperrt</string>
+    <string name="mikro_hinweis">Hey Agent darf das Mikrofon nicht benutzen. Öffne die App-Einstellungen und erlaube unter „Berechtigungen“ das Mikrofon.</string>
+    <string name="mikro_einstellungen">Einstellungen öffnen</string>
+    <string name="mikro_abbrechen">Abbrechen</string>
+    <string name="alltag_titel">Alltagsprotokoll</string>
+    <string name="alltag_kanal">Alltagsprotokoll</string>
+    <string name="alltag_kanal_text">Stündliche Erinnerung, offene Stunden nachzutragen. Leise, eine einzige Meldung.</string>
+    <string name="schlaf_erklaerung_titel">Schlaf in Hey Agent</string>
+    <string name="schlaf_erklaerung">Hey Agent liest aus Health Connect nur deine Schlafsitzungen (Beginn, Ende, Schlafphasen) der letzten 30 Tage. Sie gehen ausschließlich an das Backend auf diesem Handy (127.0.0.1) und landen dort in deinem Alltagsprotokoll, damit du im Chat nach deinem Schlaf fragen kannst. Die App selbst schickt nichts ins Internet. Fragst du im Chat nach deinem Schlaf, bekommt das Sprachmodell die passenden Zeiten und Dauern (über OpenRouter, ohne Datenspeicherung). Den Puls der letzten Stunde liest Hey Agent nur auf dem Handy, um abends zu erkennen, ob du schon schläfst, damit dann keine Erinnerung kommt. Er wird nicht gespeichert und nicht verschickt. Die Erlaubnis kannst du jederzeit in Health Connect wieder entziehen.</string>
+    <string name="bildschirm_titel">Schlaf live erkennen</string>
+    <string name="bildschirm_hinweis">Damit abends keine Erinnerung kommt, wenn du schon schläfst, schaut Hey Agent nach, wie lange der Bildschirm aus ist. Erlaube dafür auf der nächsten Seite den „Nutzungsdatenzugriff“ für Hey Agent. Gelesen wird nur „Bildschirm an/aus“, keine Apps und keine Inhalte.</string>
+    <string name="bildschirm_einstellungen">Erlauben</string>
+    <string name="mi_fitness_hinweis">Uhr wird abgeglichen — Mi Fitness wird kurz geöffnet.</string>
+</resources>

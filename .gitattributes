@@ -1,0 +1,9 @@
+# Zeilenenden der Git-Hooks: in JEDEM Klon LF, unabhängig von core.autocrlf.
+# Ohne diese Regel sind branch-projekt.sh, branch-projekte.txt, commit-msg und
+# hooks-testen.sh in Windows-Arbeitsbäumen CRLF, und die LF-Prüfung in
+# .githooks/test-pre-commit.sh wird lokal fälschlich rot.
+/.githooks/pre-commit         text eol=lf
+/.githooks/commit-msg         text eol=lf
+/.githooks/pre-push           text eol=lf
+/.githooks/*.sh               text eol=lf
+/.githooks/branch-projekte.txt text eol=lf

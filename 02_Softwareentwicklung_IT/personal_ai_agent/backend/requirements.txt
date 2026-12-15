@@ -1,0 +1,24 @@
+fastapi==0.111.0
+uvicorn[standard]==0.29.0
+openai>=1.0.0
+pydantic>=2.0.0
+pydantic-settings>=2.0.0
+python-dotenv>=1.0.0
+httpx>=0.27.0
+numpy>=1.24.0
+python-multipart>=0.0.9
+
+# File-Upload: Bilder + PDFs
+# Pillow: Bild-Resizing (optional – ohne werden Roh-Bytes verwendet)
+# pdfminer.six: PDF-Text-Extraktion (optional – ohne wird nur gespeichert)
+Pillow>=10.0.0
+pdfminer.six>=20221105
+# pypdfium2: Seiten eingescannter PDFs rendern (optional – ohne werden die
+# eingebetteten Seitenbilder über pdfminer genommen, z. B. auf Termux)
+pypdfium2>=4.30
+
+# Lokales RAG & Embeddings (100% CPU, ONNX-basiert)
+fastembed>=0.9.0
+
+# Zeitzonen-Daten für zoneinfo auf Windows (Kalender-ICS, 11.12.2026)
+tzdata>=2024.1

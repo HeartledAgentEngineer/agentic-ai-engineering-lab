@@ -1,0 +1,19 @@
+# Erlaubt-Liste der PII-Schranke (werkzeuge/pii_schranke.py).
+# Ein Eintrag je Zeile, "#" beginnt einen Kommentar. Eingebaut sind bereits:
+#   Domains   example.com, example.org, example.net, beispiel.de,
+#             users.noreply.github.com, s.whatsapp.net (plus Unterdomains)
+#   Adressen  git@github.com, alles mit Praefix noreply@
+#   Nutzer    <user>, <benutzer>, testnutzer, Public, Default, %USERNAME%,
+#             $env:USERNAME, {user}, {benutzer}
+# Hier nur ergaenzen, was nachweislich keine Personendaten sind.
+#
+# domain:<domain>      ganze Domain erlauben (auch Unterdomains)
+# adresse:<adresse>    genau diese Adresse erlauben
+# praefix:<anfang>     jede Adresse mit diesem Anfang erlauben, z. B. praefix:noreply@
+# nutzer:<name>        weiteren Platzhalter fuer Benutzerpfade erlauben
+
+# Bekannte, nicht personenbezogene Adressen und Domains im Repo:
+domain:g.us                           # WhatsApp-Gruppenkennung (z. B. 8001@g.us)
+adresse:hermes@nousresearch.com       # gesperrte Fremdadresse, die der Hook nennt und testet
+adresse:support@openrouter.ai         # oeffentliche Support-Adresse des Anbieters
+adresse:deine-adresse@freenet.de      # Platzhalter in der Mail-Anleitung

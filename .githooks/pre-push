@@ -1,0 +1,58 @@
+#!/usr/bin/env bash
+# ==============================================================================
+# pre-push — LAB-AHNEN-SCHRANKE  (Quelle: AGENTS.md, Abschnitt „Technische Schranke“)
+# ==============================================================================
+# Das Lab beginnt mit einem bereinigten Wurzelcommit.
+# Alte Playground-Historie kann persönliche Daten enthalten. Sie darf auch
+# im privaten Lab nicht landen. Prüfungen nach dem Push kämen dafür zu spät.
+#
+# Regel: Geht der Push an das Lab, muss jeder neu übertragene Commit vom
+# Lab-Wurzelcommit abstammen (.githooks/lab-wurzel.txt). Sonst bricht der Push ab.
+# Fail-closed: Fehlt die Wurzeldatei oder der Wurzelcommit, bricht ein Lab-Push ab.
+# Pushes an andere Remotes (z. B. das alte Repo) bleiben unberührt.
+#
+# Notausgang nur für bewusste, begründete Ausnahmen: git push --no-verify
+# ==============================================================================
+set -u
+
+remote_name="${1:-}"
+remote_url="${2:-}"
+LAB_MUSTER='(^|[/:])agentic-(ai-)?engineering-lab(\.git)?/*$'
+shopt -s nocasematch
+if [[ ! "$remote_url" =~ $LAB_MUSTER ]]; then
+    cat >/dev/null
+    exit 0
+fi
+shopt -u nocasematch
+
+HOOK_DIR="$(cd "$(dirname "$0")" && pwd)"
+abbruch() {
+    echo "  ⛔ LAB-AHNEN-SCHRANKE: $1" >&2
+    echo "     Alte Playground-Arbeit kommt als Patch ins Lab:" >&2
+    echo "       git diff <alte-basis>...<alter-branch> > arbeit.patch" >&2
+    echo "       (neuer Worktree ab $remote_name/main) git apply arbeit.patch" >&2
+    echo "     Notausgang nur begründet: git push --no-verify" >&2
+    exit 1
+}
+
+WURZEL_DATEI="$HOOK_DIR/lab-wurzel.txt"
+[[ -f "$WURZEL_DATEI" ]] || abbruch "lab-wurzel.txt fehlt neben dem Hook ($HOOK_DIR) - Push ins Lab gesperrt."
+wurzel="$(tr -d '[:space:]' < "$WURZEL_DATEI")"
+[[ "$wurzel" =~ ^[0-9a-f]{40}$ ]] || abbruch "lab-wurzel.txt enthält keine gültige Commit-Kennung."
+git cat-file -e "${wurzel}^{commit}" 2>/dev/null \
+    || abbruch "Lab-Wurzelcommit ${wurzel:0:12} ist lokal unbekannt (erst: git fetch $remote_name)."
+
+null="0000000000000000000000000000000000000000"
+while read -r lokal_ref lokal_sha remote_ref remote_sha; do
+    [[ -z "${lokal_sha:-}" ]] && continue
+    [[ "$lokal_sha" == "$null" ]] && continue          # Löschen eines Remote-Branches
+    git merge-base --is-ancestor "$wurzel" "$lokal_sha" 2>/dev/null \
+        || abbruch "$lokal_ref stammt nicht vom Lab-Wurzelcommit ab (alte Historie)."
+    # Auch eingemergte Fremdhistorie erkennen: Jeder von hier erreichbare Commit
+    # außer der Wurzel muss auf einem Pfad Wurzel -> Spitze liegen.
+    alle="$(git rev-list --count "$lokal_sha" "^$wurzel")"
+    pfad="$(git rev-list --count --ancestry-path "$wurzel..$lokal_sha")"
+    [[ "$alle" == "$pfad" ]] \
+        || abbruch "$lokal_ref enthält $((alle - pfad)) Commit(s) aus fremder Historie (Merge mit altem Stand?)."
+done
+exit 0

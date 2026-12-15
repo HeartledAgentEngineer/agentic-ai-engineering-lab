@@ -1,0 +1,63 @@
+# ShotReader (vormals Screenshot-Vorleser)
+
+Windows-Desktop-Werkzeug für schnelles OCR von Screenshots und sofortiges Vorlesen mit Klaus (`microsoft/mai-voice-2-flash`, Stimme `de-DE-Klaus:MAI-Voice-2` über OpenRouter).
+
+Entwickelt für Prüfungsvorbereitungen (MeasureUp, Zertifizierungen), um lange Fragen und Erklärungstexte aus Screenshots ohne Lesemüdigkeit anzuhören.
+
+---
+
+## Funktionen
+
+- **Lokales OCR**: Erkennt Text aus Screenshots direkt über die native Windows-10/11-OCR-Engine (`Windows.Media.Ocr.OcrEngine`) in Deutsch (`de-DE`) oder Englisch (`en-US`).
+- **Streaming-Vorlesen mit Klaus (< 1,5s Latenz)**:
+  - Text wird an natürlichen Satzgrenzen in handliche Stücke zerlegt (`stueckeln_fein`).
+  - Der erste Abschnitt ist extra kurz (~120–150 Zeichen), sodass Klaus bereits nach **unter 1,5 Sekunden** mit dem Sprechen beginnt.
+  - Folgende Abschnitte werden im Hintergrund weiter generiert und nahtlos an die Wiedergabeliste des Media Players angehängt — ganz ohne Sprechpausen.
+- **Tempo-Schieberegler**: 1× bis 3× in 25-%-Schritten, Tonhöhe bleibt gleich. Bis 2× regelt der Windows-Player live. Er gibt über 2× keinen Ton mehr aus (gemessen 09.11.2026). Steht der Regler beim Start von `Klaus vorlesen` über 2×, werden die Audiostücke deshalb zusätzlich mit ffmpeg um 1,5× beschleunigt, und der ganze Bereich bleibt während des Vorlesens regelbar. Wurde bei bis zu 2× gestartet, wirkt ein Wert über 2× erst beim nächsten Start.
+- **Bedienelemente**:
+  - `Einfügen (Strg+V)`: Nimmt das Bild (oder Text) aus der Zwischenablage, führt OCR aus und zeigt den erkannten Text zur Prüfung an.
+  - `Klaus vorlesen`: Startet die Sprachsynthese mit sofortigem Streaming.
+  - `Pause / Weiter`: Hält die Wiedergabe an oder setzt sie fort.
+  - `Stopp`: Bricht Vorlesen und Hintergrundprozess sofort ab.
+  - `Automatisch vorlesen`: Überwacht die Zwischenablage über `GetClipboardSequenceNumber` und liest **nur echte Screenshots** (`Win + Shift + S`, Druck-Taste, Snipping Tool): Liegen neben dem Bild auch Text, HTML, Dateien oder ein Programmformat in der Zwischenablage — so kopieren Excel, Word, OneNote, Teams und Browser —, bleibt ShotReader still (`Test-NurBild`). Ebenso bei allem, was typeFREE gerade einfügt (Marke `typeFREE.*`). **Vorgelesen wird nur ein wirklich neuer Bildinhalt:** ShotReader merkt sich die Kennungen der letzten 30 Bilder (vorgelesen oder beim Einschalten schon vorhanden). Kommt eines davon zurück — etwa weil typeFREE nach dem Einfügen den Vorinhalt zurückstellt oder über den Zwischenablage-Verlauf (`Win + V`) —, bleibt er still und unterbricht kein laufendes Vorlesen. Die Kennung zählt nur die Farbwerte, nicht den Alphakanal: dasselbe Bild in einem anderen Zwischenablage-Format gilt als dasselbe. Jede Entscheidung steht ohne Inhalte in `%LOCALAPPDATA%\hermes\werkzeuge\shotreader.log` (Zeit, Entscheidung, Formatnamen, Kennungsanfang; die letzten 1000 Zeilen). Was beim Einschalten der Automatik bereits in der Zwischenablage liegt, gilt als alt.
+
+---
+
+## Starten
+
+### Vom Desktop
+Auf dem Desktop liegen die Start-Dateien bereit:
+- `ShotReader.lnk` (Desktop-Icon)
+- `ShotReader.vbs` (startet lautlos ohne störendes Konsolenfenster)
+- `ShotReader.bat`
+
+Sie starten die installierte Kopie `%LOCALAPPDATA%\hermes\werkzeuge\ShotReader.ps1` (mit `shotreader_tts.py` daneben). Nach einer Änderung im Repo beide Dateien dorthin kopieren und ShotReader neu starten.
+
+Frühere Fassungen und Starter liegen gesichert in `%LOCALAPPDATA%\hermes\werkzeuge\alt-starter\`.
+
+### Aus der Konsole / PowerShell
+```powershell
+powershell.exe -NoProfile -STA -ExecutionPolicy Bypass -File .\ShotReader.ps1
+```
+
+### Selbsttest ausführen
+```powershell
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\ShotReader.ps1 -Test
+```
+Prüft die Tempo-Regeln, die Automatik-Regeln (nur reine Bild-Inhalte, nur neue Bildinhalte, Gedächtnis der letzten 30 Bilder, Kennung ohne Alphakanal), die lokale OCR-Engine und die Sprachsynthese — Exit-Code 0 bei Erfolg.
+
+### Mit sofort aktiver Automatik starten
+```powershell
+powershell.exe -NoProfile -STA -ExecutionPolicy Bypass -File .\ShotReader.ps1 -AutoStart
+```
+`-AutoStart` setzt den Haken „Automatisch vorlesen" direkt beim Start (für Prüfläufe).
+
+### Autostart (seit 17.11.2026)
+
+ShotReader startet mit Windows über den Eintrag `shotReader` unter `HKCU\Software\Microsoft\Windows\CurrentVersion\Run` — die installierte Kopie, ohne Konsolenfenster; „Automatisch vorlesen" bleibt aus, bis der Haken gesetzt wird. Aus dem Autostart nehmen: Task-Manager → „Autostart von Apps" → `shotReader` deaktivieren.
+
+## Grenzen (ehrlich)
+
+- Vorlesen braucht den OpenRouter-Zugang der Installation (`tts\openrouter_mai.py`).
+- OCR hängt von den installierten Windows-Sprachpaketen ab (Deutsch/English).
+- Geschützte Fenster liefern keinen Screenshot — dann erkennt die Automatik kein Bild.

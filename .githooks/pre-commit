@@ -1,0 +1,286 @@
+#!/usr/bin/env bash
+# ==============================================================================
+# pre-commit — VERIFIER-GATE  (Quelle: AGENTS.md / CLAUDE_EXTENDS.md)
+# ==============================================================================
+# Zweck: Worktree-/Branch-Schranke und kein Commit ohne grünen Prüfbefehl.
+# Läuft automatisch für JEDEN Agenten (Claude Code, Codex, Antigravity, Cline,
+# Hermes) und für Menschen — weil es ein Git-Hook ist, kein Agenten-Feature.
+#
+# Aktivierung (einmalig, pro Klon):
+#     git config core.hooksPath .githooks
+#
+# Notfall-Bypass (bewusst, dokumentiert im Commit):
+#     git commit --no-verify
+#
+# Regeln:
+#   * Commits direkt im Hauptarbeitsbaum (.git ist Verzeichnis) sind gesperrt
+#     (WORKTREE-SCHRANKE); gearbeitet wird nur in einem Worktree.
+#   * Direkt-Commits auf 'main' (auch im Worktree) sind gesperrt (BRANCH-SCHRANKE);
+#     detached HEAD im Worktree bleibt erlaubt.
+#   * Branch passt zum Projekt (PROJEKT-SCHRANKE): Ein Branch <typ>/<projekt>-…
+#     committet nur Dateien aus den Pfaden, die .githooks/branch-projekte.txt dem
+#     Projekt zuweist; sonst höchstens ein Projekt je Commit. Prüfung in
+#     .githooks/branch-projekt.sh, Ausnahmen in der Zuordnungsdatei. Fehlt eine
+#     der beiden Dateien oder endet die Prüfung unerwartet, bricht der Commit ab.
+#   * Getestet wird nur, wenn im Projekt CODE-Dateien geändert wurden
+#     (.py/.js/.ts/.tsx) — reine Doku-Commits laufen ohne Test.
+#   * Fehlt ein Projekt-venv, wird gewarnt und durchgelassen (sonst wäre
+#     das Repo nicht mehr committbar). Der Commit bekommt dann den Trailer
+#     „Prueftor-uebersprungen: <Projekt> (venv fehlt)“ (.githooks/commit-msg),
+#     damit Verlauf und PR zeigen, was hier nicht geprüft wurde.
+#   * Rote Tests -> Commit wird abgebrochen.
+# ==============================================================================
+set -u
+
+HOOK_DIR="$(cd "$(dirname "$0")" && pwd)"   # vor jedem cd: hier liegen Prüfskript und Zuordnung
+REPO_ROOT="$(git rev-parse --show-toplevel)"
+cd "$REPO_ROOT" || exit 1
+
+# --- Worktree-Schranke: Hauptarbeitsbaum (.git ist Verzeichnis) bleibt auf main ---
+if [[ -d "$REPO_ROOT/.git" ]]; then
+    echo "  ⛔ WORKTREE-SCHRANKE: Im Hauptordner wird nicht committet (er bleibt auf main)."
+    echo "     Lege für deine Aufgabe einen isolierten Worktree an:"
+    echo "     git worktree add C:/Users/<user>/.cisim/wt-<thema> -b <typ>/<kurzname> origin/main"
+    echo "     (Notfall-Bypass für ausdrückliche Ausnahmen: 'git commit --no-verify')"
+    exit 1
+fi
+
+# --- Branch-Schranke: keine Direkt-Commits auf main (auch nicht im Worktree) ---
+# Voller Ref ohne --short: Bei einem gleichnamigen Tag liefert --short „heads/<name>“.
+AKTUELLER_BRANCH="$(git symbolic-ref --quiet HEAD 2>/dev/null || true)"
+AKTUELLER_BRANCH="${AKTUELLER_BRANCH#refs/heads/}"
+if [[ "$AKTUELLER_BRANCH" == "main" ]]; then
+    echo "  ⛔ BRANCH-SCHRANKE: Direkt-Commits auf 'main' sind gesperrt (nur über Branch + PR)."
+    echo "     Zweige einen Feature-Branch ab: git checkout -b <typ>/<kurzname>"
+    echo "     (Notfall-Bypass für ausdrückliche Ausnahmen: 'git commit --no-verify')"
+    exit 1
+fi
+
+# --- Vermerk übersprungener Prüfläufe ------------------------------------------
+# Erst nach den Schranken: an gesperrter Stelle schreibt der Hook nichts.
+# Je Projekt ohne venv eine Zeile; .githooks/commit-msg macht daraus einen
+# Trailer im Commit. Erste Zeile ist der Tree-Hash des Index: so gilt ein Vermerk nur
+# für genau diesen Commit-Versuch und nicht für einen späteren `--no-verify`-Commit.
+VERMERK="$(git rev-parse --absolute-git-dir)/prueftor-uebersprungen"
+: > "$VERMERK"
+BAUM="$(git write-tree 2>/dev/null)"
+
+# --- Absenderkennung: keine Adressen, die ein fremdes Konto beansprucht -------
+# Hermes committet ab Werk als hermes@nousresearch.com. Diese Adresse hat ein
+# fremdes GitHub-Konto bestätigt; es erschien dadurch als Mitwirkender im
+# öffentlichen Repo (Commit 80c6d3e, entdeckt 14.10.2026).
+GESPERRTE_ABSENDER='@nousresearch\.com>'
+# Fail-closed (P4): Scheitert `git var` oder ist die Kennung leer, bricht der Hook
+# ab. Sonst liefe er ohne Absenderprüfung weiter (die Sperre wäre still aus).
+for VAR in GIT_AUTHOR_IDENT GIT_COMMITTER_IDENT; do
+    KENNUNG="$(git var "$VAR" 2>&1)"
+    VAR_RC=$?
+    if [[ "$VAR_RC" -ne 0 ]]; then
+        echo "  ⛔ ABSENDERPRÜFUNG: 'git var $VAR' fehlgeschlagen (Exit $VAR_RC)"
+        echo "     Ohne gesicherte Absenderkennung wird nicht committet."
+        echo "     Prüfen: git var $VAR"
+        exit 1
+    fi
+    if [[ -z "$KENNUNG" ]]; then
+        echo "  ⛔ ABSENDERPRÜFUNG: 'git var $VAR' lieferte keine Kennung"
+        echo "     Ohne gesicherte Absenderkennung wird nicht committet."
+        exit 1
+    fi
+    if grep -qiE "$GESPERRTE_ABSENDER" <<<"$KENNUNG"; then
+        echo "  ⛔ ABSENDER GESPERRT: ${KENNUNG% * *}"
+        echo "     GitHub würde diesen Commit einem fremden Konto zuschreiben."
+        echo "     Eigene Kennung setzen: git config user.email <eigene Adresse>"
+        exit 1
+    fi
+done
+
+# --- Projekt-Schranke: Branch passt zum Projekt (ein Issue = ein Branch = ein Projekt) ---
+# Steht vor der Leer-Prüfung unten (reine Lösch-Commits zählen mit) und vor
+# `unset GIT_INDEX_FILE` (bei `git commit --only` zählen nur die genannten Pfade).
+# Ein Merge-Abschluss (MERGE_HEAD) bringt fremde Änderungen, etwa von main, mit
+# und wird deshalb nicht geprüft. Ohne Branch (detached HEAD) gibt es kein
+# Projekt zuzuordnen.
+# Fail-closed: Ein fehlender oder kaputter Prüfstand bricht den Commit ab,
+# sonst wäre die Schranke unbemerkt abgeschaltet.
+pruefstand_abbruch() {  # $1 = Ursache, $2 = Behebung
+    echo "  ⛔ PROJEKT-SCHRANKE: $1"
+    echo "     Hook-Ordner: $HOOK_DIR"
+    echo "     Ohne funktionierende Prüfung wird nicht committet."
+    echo "     Beheben (im Arbeitsbaum des Hook-Ordners): $2"
+    echo "     Notausgang für ausdrückliche Ausnahmen: git commit --no-verify (im Commit begründen)"
+    exit 1
+}
+
+# Geprüft wird die Datei: Als Name aufgelöst, träfe auch ein Tag „MERGE_HEAD“.
+if [[ -z "$AKTUELLER_BRANCH" || -f "$(git rev-parse --git-path MERGE_HEAD)" ]]; then
+    :
+else
+    [[ -f "$HOOK_DIR/branch-projekt.sh" ]] || pruefstand_abbruch \
+        "Prüfskript branch-projekt.sh fehlt" \
+        "git checkout origin/main -- .githooks/branch-projekt.sh"
+    [[ -f "$HOOK_DIR/branch-projekte.txt" ]] || pruefstand_abbruch \
+        "Zuordnung branch-projekte.txt fehlt" \
+        "git checkout origin/main -- .githooks/branch-projekte.txt"
+    git diff --cached --name-only --no-renames -z | bash "$HOOK_DIR/branch-projekt.sh" "$AKTUELLER_BRANCH"
+    ERGEBNIS=("${PIPESTATUS[@]}")
+    # Zuerst das Urteil des Skripts: Bricht es früh ab, scheitert git diff nur als
+    # Folge an der geschlossenen Leitung.
+    case "${ERGEBNIS[1]}" in
+        0) ;;
+        1) exit 1 ;;
+        *) pruefstand_abbruch "branch-projekt.sh endete mit Exit ${ERGEBNIS[1]} (Meldung darüber)" \
+               "git diff origin/main -- .githooks/ zeigt, was abweicht" ;;
+    esac
+    if [[ "${ERGEBNIS[0]}" -ne 0 ]]; then
+        echo "  ⛔ PROJEKT-SCHRANKE: vorgemerkte Dateien nicht lesbar (git diff Exit ${ERGEBNIS[0]})"
+        exit 1
+    fi
+fi
+
+# --- PII-Schranke: keine Personendaten in hinzugefügten Zeilen ------------------------
+# Prüft den Index (git diff --cached) mit werkzeuge/pii_schranke.py: Benutzerpfade mit
+# Namen, fremde E-Mail-Adressen, Zugangsschlüssel, Mobilnummern, verbotene Dateien und
+# (nur lokal) Personennamen. Steht vor `unset GIT_INDEX_FILE`, damit bei
+# `git commit --only` nur die genannten Pfade zählen. Fail-closed: fehlt das Skript oder
+# Python, oder endet die Prüfung mit etwas anderem als 0, bricht der Commit ab.
+PII_SKRIPT="$REPO_ROOT/werkzeuge/pii_schranke.py"
+# Ältere Worktrees, die über config.worktree den Hook des Hauptordners nutzen, haben das
+# Skript noch nicht im eigenen Stand: dann das Skript neben dem Hook nehmen.
+[[ -f "$PII_SKRIPT" ]] || PII_SKRIPT="$HOOK_DIR/../werkzeuge/pii_schranke.py"
+pii_abbruch() {  # $1 = Ursache
+    echo "  ⛔ PII-SCHRANKE: $1"
+    echo "     Ohne funktionierende Prüfung wird nicht committet."
+    echo "     Notausgang für ausdrückliche Ausnahmen: git commit --no-verify (im Commit begründen)"
+    exit 1
+}
+[[ -f "$PII_SKRIPT" ]] || pii_abbruch "werkzeuge/pii_schranke.py fehlt (git checkout origin/main -- werkzeuge/pii_schranke.py)"
+PII_PY=""
+for kandidat in python3 python; do
+    # Der Store-Platzhalter unter Windows besteht die Existenzprüfung, startet aber nichts:
+    # deshalb wird die Version wirklich abgefragt.
+    if "$kandidat" -c 'import sys; sys.exit(0 if sys.version_info >= (3, 10) else 1)' >/dev/null 2>&1; then
+        PII_PY="$kandidat"
+        break
+    fi
+done
+[[ -n "$PII_PY" ]] || pii_abbruch "Python 3.10+ fehlt (python3/python nicht lauffähig)"
+"$PII_PY" "$PII_SKRIPT" --staged
+PII_RC=$?
+case "$PII_RC" in
+    0) ;;
+    1) echo "  ⛔ PII-SCHRANKE: Commit abgebrochen (Funde oben)."; exit 1 ;;
+    *) pii_abbruch "pii_schranke.py endete mit Exit $PII_RC (Meldung darüber)" ;;
+esac
+
+# --- Geänderte (staged) Dateien -----------------------------------------------
+# P1: --diff-filter=ACMRD --no-renames. Löschungen (D) und der alte Pfad einer
+# Verschiebung zählen mit: Ein reines Löschen oder Verschieben kann andere Dateien
+# brechen (etwa Importe) und muss das Prüftor auslösen. --no-renames wie bei der
+# Projekt-Schranke, damit ein Verschieben beide Pfade nennt.
+# P2: Der Exit-Code des Aufrufs wird geprüft. Scheitert git diff, bricht der Hook
+# ab, statt mit leerem CHANGED still durchzulaufen.
+CHANGED="$(git diff --cached --name-only --diff-filter=ACMRD --no-renames)"
+DIFF_RC=$?
+if [[ "$DIFF_RC" -ne 0 ]]; then
+    echo "  ⛔ PRÜFTOR: vorgemerkte Dateien nicht lesbar (git diff --cached Exit $DIFF_RC)"
+    echo "     Ohne die Dateiliste würde das Prüftor fälschlich durchlaufen."
+    exit 1
+fi
+
+[[ -z "$CHANGED" ]] && exit 0
+
+hat_code() {  # $1 = Projekt-Pfad-Prefix
+    # P3: nach dem Projektpfad muss ein '/' folgen. Sonst zählte ein Geschwister-
+    # ordner mit gleichem Namensanfang (z. B. personal_ai_agent_alt) mit.
+    grep -qE "^$1/.*\.(py|js|ts|tsx)$" <<<"$CHANGED"
+}
+
+FAILED=0
+
+nicht_geprueft() {  # $1 = Anzeigename, $2 = erwarteter venv-Pfad
+    echo "  ⚠ $1: venv fehlt ($2) — kein Gate möglich; wird im Commit als Trailer vermerkt"
+    [[ -s "$VERMERK" ]] || echo "baum $BAUM" > "$VERMERK"
+    echo "$1 (venv fehlt)" >> "$VERMERK"
+}
+
+# --- Prüfläufe je Projekt (Quelle: 02_Softwareentwicklung_IT/CLAUDE_EXTENDS.md) -
+
+# Keine Git-Interna in die Prüfläufe vererben: `git commit --only <Pfad>` (von AGENTS.md für die
+# Parallelarbeit vorgeschrieben) setzt GIT_INDEX_FILE auf einen Ersatz-Index. Vererbt ihn ein Test,
+# der ein eigenes Repo anlegt, scheitert dessen `git commit` mit „invalid object … / Error building
+# trees" — und das Tor wäre fälschlich rot (belegt am 29.10.2026, tests/test_auftraege.py).
+# `CHANGED` ist oben bereits berechnet und bleibt davon unberührt.
+unset GIT_INDEX_FILE
+
+run_gate() {  # $1 = Anzeigename, $2 = Verzeichnis, $3 = Befehl
+    local name="$1" dir="$2" cmd="$3"
+    echo "  ▶ $name: $cmd"
+    if (cd "$dir" && eval "$cmd"); then
+        echo "  ✔ $name: Prüfbefehl grün"
+    else
+        echo "  ✘ $name: PRÜFBEFEHL ROT — Commit abgebrochen"
+        FAILED=1
+    fi
+}
+
+P_AGENT="02_Softwareentwicklung_IT/personal_ai_agent"
+P_CONCERTIFY="02_Softwareentwicklung_IT/concertify"
+
+if hat_code "$P_AGENT"; then
+    PY="$P_AGENT/backend/.venv/Scripts/python.exe"
+    if [[ -x "$PY" ]]; then
+        # Tor mit Sperre: mehrere Agenten teilen sich einen Arbeitsbaum, zwei
+        # gleichzeitige Testlaeufe machen das Tor faelschlich rot.
+        if [[ -f "$P_AGENT/tools/gate/tor.py" ]]; then
+            run_gate "personal_ai_agent" "$P_AGENT/backend" \
+                "./.venv/Scripts/python.exe ../tools/gate/tor.py --wartezeit 600"
+        else
+            run_gate "personal_ai_agent" "$P_AGENT/backend" \
+                "./.venv/Scripts/python.exe -m pytest tests/ -q"
+        fi
+    else
+        nicht_geprueft "personal_ai_agent" "$PY"
+    fi
+fi
+
+if hat_code "$P_CONCERTIFY"; then
+    PY="$P_CONCERTIFY/.venv/Scripts/python.exe"
+    if [[ -x "$PY" ]]; then
+        run_gate "concertify" "$P_CONCERTIFY" \
+            "./.venv/Scripts/python.exe -m pytest tests -q"
+    else
+        nicht_geprueft "concertify" "$PY"
+    fi
+fi
+
+P_SCHALTER="02_Softwareentwicklung_IT/master-schalter"
+if hat_code "$P_SCHALTER"; then
+    PY="$P_SCHALTER/.venv/Scripts/python.exe"
+    if [[ -x "$PY" ]]; then
+        run_gate "master-schalter" "$P_SCHALTER" \
+            "./.venv/Scripts/python.exe -m pytest -q"
+    else
+        nicht_geprueft "master-schalter" "$PY"
+    fi
+fi
+
+P_AZURE="03_Azure_Projects"
+if hat_code "$P_AZURE"; then
+    PY="$P_AZURE/.venv/Scripts/python.exe"
+    if [[ -x "$PY" ]]; then
+        run_gate "azure-projects" "$P_AZURE" \
+            "./.venv/Scripts/python.exe -m pytest tests -q"
+    else
+        echo "  ⚠ azure-projects: venv fehlt ($PY) — kein Gate möglich"
+    fi
+fi
+
+if [[ "$FAILED" -ne 0 ]]; then
+    : > "$VERMERK"   # abgebrochener Versuch: kein Vermerk für einen späteren Commit
+    echo ""
+    echo "  ⛔ VERIFIER-GATE: Commit abgebrochen. Erst Tests grün machen,"
+    echo "     dann erneut committen (Notfall: 'git commit --no-verify')."
+    exit 1
+fi
+
+exit 0

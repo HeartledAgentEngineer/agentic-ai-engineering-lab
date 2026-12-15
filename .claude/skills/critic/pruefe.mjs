@@ -1,0 +1,240 @@
+#!/usr/bin/env node
+// Critic — holt eine Zweitmeinung über OpenRouter.
+//
+// Aufruf:
+//   node pruefe.mjs --diff                 Prueft die uncommitteten Aenderungen
+//   node pruefe.mjs datei1.js datei2.js    Prueft einzelne Dateien
+//   node pruefe.mjs --modell <id> ...      Anderes OpenRouter-Modell (z. B. wenn DeepSeek der Urheber ist)
+//   node pruefe.mjs -- --datei.js          Prueft einen Dateinamen mit fuehrendem --
+//
+// Der API-Key kommt aus OPENROUTER_API_KEY. Er wird per Header uebertragen,
+// nie ueber die URL, und nie ausgegeben.
+// Jede Anfrage verlangt Zero Data Retention: Ein Anbieter, der Eingaben speichert
+// oder zum Training nutzt, bekommt sie nicht. Gibt es keinen solchen Endpunkt,
+// lehnt OpenRouter ab, statt auszuweichen.
+
+import { execFileSync, execSync } from "node:child_process";
+import { existsSync, readFileSync } from "node:fs";
+import { resolve } from "node:path";
+import { pathToFileURL } from "node:url";
+
+// Seit 23.11.2026 (#138). Gemini schied aus: Am 23.11. hatte kein Gemini-Modell
+// mehr einen ZDR-Endpunkt bei OpenRouter. Pruefer zaehlt nur, wenn seine
+// Modellfamilie eine andere ist als die des Urhebers; fuer DeepSeek-Code --modell nutzen.
+const OPENROUTER_STANDARD_MODELL = "deepseek/deepseek-v4.1-flash";
+const DATENSCHUTZ = { zdr: true, data_collection: "deny" };
+// Ohne Zeitgrenze wartete ein Lauf am 23.11.2026 ueber 5 Minuten auf einen haengenden
+// Anbieter; derselbe Aufruf brauchte danach 7 s. Ueberschreibbar mit CRITIC_ZEITGRENZE_S.
+// Ein 15-KB-Diff brauchte am 23.11.2026 rund 80 s (davon ~15.000 Tokens internes Nachdenken).
+const zeitgrenzeWunsch = Number(process.env.CRITIC_ZEITGRENZE_S);
+// Endlich, positiv und hoechstens eine Stunde; sonst Standard (Infinity o. ae. liesse AbortSignal.timeout scheitern).
+const ZEITGRENZE_S =
+  Number.isFinite(zeitgrenzeWunsch) && zeitgrenzeWunsch > 0 ? Math.min(zeitgrenzeWunsch, 3600) : 300;
+// Obergrenze fuer Nachdenken plus Antwort. Sie ist kein Anbieterfilter: Ein Anbieter (OpenInference) brach
+// am 23.11.2026 trotzdem bei rund 19.500 Tokens ohne Inhalt ab (finish_reason "length"); River, Cohere
+// und Venice lieferten mit demselben Diff vollstaendige Antworten.
+const MAX_AUSGABE_TOKENS = 32000;
+
+const ANWEISUNG = `Du bist ein strenger Senior Code Reviewer. Pruefe den folgenden Code.
+
+Gib AUSSCHLIESSLICH ein Protokoll aus, ein Befund pro Zeile, exakt in diesem Format:
+DATEI:ZEILE | SCHWEREGRAD | PROBLEM | VORSCHLAG
+
+SCHWEREGRAD ist genau eines von: KRITISCH, HOCH, MITTEL, NIEDRIG.
+Ein Absturz zur Laufzeit ist mindestens HOCH. Eine Sicherheitsluecke ist KRITISCH.
+
+Antworte auf Deutsch. Keine Einleitung, keine Zusammenfassung, kein Fliesstext,
+keine Markdown-Formatierung. Findest du nichts, gib exakt "KEINE BEFUNDE" aus.
+
+--- ZU PRUEFENDER CODE ---
+`;
+
+export function keyHolen(envVarName, { ausfuehrenDatei = execFileSync } = {}) {
+  if (!/^[A-Za-z_][A-Za-z0-9_]*$/.test(envVarName)) return "";
+  if (process.env[envVarName]) return process.env[envVarName].trim();
+  // Claude Code startet oft mit einer aelteren Umgebung als Windows sie kennt.
+  try {
+    return ausfuehrenDatei("powershell.exe", ["-NoProfile", "-Command", `[Environment]::GetEnvironmentVariable('${envVarName}','User')`], { encoding: "utf8" }).trim();
+  } catch {
+    return "";
+  }
+}
+
+export function zeilenNummerieren(text) {
+  return text.split(/\r?\n/).map((z, i) => `${i + 1}: ${z}`).join("\n");
+}
+
+export function istBinaer(buffer) {
+  return buffer.subarray(0, 8000).includes(0);
+}
+
+export function argumenteTrennen(argumente) {
+  const trennstelle = argumente.indexOf("--");
+  const davor = trennstelle < 0 ? argumente : argumente.slice(0, trennstelle);
+  const danach = trennstelle < 0 ? [] : argumente.slice(trennstelle + 1);
+  return { schalter: davor.filter((a) => a.startsWith("--")), dateien: [...davor.filter((a) => !a.startsWith("--")), ...danach] };
+}
+
+export function ergebnisText(content) {
+  if (typeof content === "string") return content;
+  if (Array.isArray(content)) return content.filter((teil) => typeof teil?.text === "string").map((teil) => teil.text).join("\n");
+  return "";
+}
+
+// OpenRouter-Kennungen haben die Form anbieter/modell; so landet ein Dateipfad nicht als Modell im Aufruf.
+export function modellPruefen(wert) {
+  return Boolean(wert && !wert.startsWith("--") && /^[\w.-]+\/[\w.:-]+$/.test(wert) &&
+    !/\.(md|mjs|js|ts|py|json|txt|html|css|yml|yaml)$/i.test(wert) && !existsSync(wert));
+}
+
+export function inhaltSammeln(argumente, { ausfuehren = execSync, lesen = readFileSync } = {}) {
+  const { schalter, dateien } = argumenteTrennen(argumente);
+  if (schalter.includes("--diff")) {
+    const diff = ausfuehren("git diff HEAD", { encoding: "utf8", maxBuffer: 20e6 });
+    // git diff kennt neue Dateien nicht. Ohne sie bliebe der frischeste Code ungeprueft.
+    const neue = ausfuehren("git ls-files --others --exclude-standard", { encoding: "utf8", maxBuffer: 20e6 })
+      .split(/\r?\n/).filter((p) => p.trim() && !/\.(png|jpg|jpeg|gif|pdf|zip|exe|dll|ico|woff2?)$/i.test(p));
+    const neuerInhalt = neue.map((pfad) => {
+      try {
+        const buffer = lesen(pfad);
+        if (Buffer.isBuffer(buffer) && istBinaer(buffer)) return "";
+        return `### NEUE DATEI: ${pfad}\n${zeilenNummerieren(Buffer.isBuffer(buffer) ? buffer.toString("utf8") : String(buffer))}`;
+      } catch { return ""; }
+    }).filter(Boolean).join("\n\n");
+    if (!diff.trim() && !neuerInhalt) throw new Error("Keine uncommitteten Aenderungen gefunden.");
+    return [diff, neuerInhalt].filter(Boolean).join("\n\n");
+  }
+  if (dateien.length === 0) throw new Error("Keine Dateien angegeben. --diff oder Dateipfade nutzen.");
+  return dateien.map((pfad) => `### ${pfad}\n${zeilenNummerieren(lesen(pfad, "utf8"))}`).join("\n\n");
+}
+
+async function pruefen({ key, modell, inhalt }) {
+  let antwort;
+  try {
+    antwort = await fetch("https://openrouter.ai/api/v1/chat/completions", {
+      method: "POST",
+      signal: AbortSignal.timeout(ZEITGRENZE_S * 1000),
+      headers: {
+        "Authorization": `Bearer ${key}`,
+        "Content-Type": "application/json",
+        "HTTP-Referer": "https://openrouter.ai/agents/cline", // Optional: Für Statistiken
+        "X-Title": "Cline Critic Skill", // Optional: Für Statistiken
+      },
+      body: JSON.stringify({
+        model: modell,
+        messages: [{ role: "user", content: ANWEISUNG + inhalt }],
+        temperature: 0.1,
+        max_tokens: MAX_AUSGABE_TOKENS,
+        provider: DATENSCHUTZ,
+      }),
+    });
+  } catch (fehler) {
+    if (fehler?.name === "TimeoutError" || fehler?.name === "AbortError")
+      console.error(
+        `FEHLER: Keine Antwort von OpenRouter innerhalb von ${ZEITGRENZE_S} s. Erneut versuchen ` +
+          "(OpenRouter waehlt dann oft einen anderen Anbieter) oder CRITIC_ZEITGRENZE_S erhoehen.",
+      );
+    else console.error(`FEHLER: OpenRouter nicht erreichbar (${fehler?.message ?? fehler}).`);
+    return 1;
+  }
+
+  if (!antwort.ok) {
+    const text = await antwort.text().catch(() => "");
+    if (antwort.status === 429) console.error("FEHLER: OpenRouter Kontingent erschoepft (HTTP 429).");
+    else if (antwort.status === 401) console.error("FEHLER: OpenRouter Key abgelehnt (HTTP 401).");
+    else if (antwort.status === 404)
+      console.error(
+        `FEHLER: Fuer "${modell}" gibt es keinen Endpunkt ohne Datenspeicherung (ZDR), oder das Modell existiert nicht (HTTP 404).`,
+      );
+    else console.error(`FEHLER: OpenRouter HTTP ${antwort.status}`);
+    console.error(text.slice(0, 400));
+    return 1;
+  }
+
+  let daten;
+  try {
+    daten = await antwort.json();
+  } catch {
+    console.error("FEHLER: OpenRouter lieferte keine gueltige JSON-Antwort (z. B. eine Fehlerseite).");
+    return 1;
+  }
+
+  const ergebnis = ergebnisText(daten?.choices?.[0]?.message?.content);
+  const abgeschnitten = daten?.choices?.[0]?.finish_reason === "length";
+  const anbieter = daten?.provider ?? "?";
+
+  if (!ergebnis.trim() && abgeschnitten) {
+    console.error(
+      `FEHLER: Antwort abgeschnitten (finish_reason "length", Anbieter ${anbieter}): Das Modell hat sein Ausgabebudget ` +
+        "vor der Antwort aufgebraucht. Erneut versuchen (OpenRouter waehlt dann oft einen anderen Anbieter) " +
+        "oder weniger Code schicken (einzelne Dateien statt --diff).",
+    );
+    return 1;
+  }
+
+  if (!ergebnis.trim()) {
+    console.error("FEHLER: Leere Antwort vom OpenRouter Modell.");
+    console.error(JSON.stringify(daten).slice(0, 400));
+    return 1;
+  }
+
+  console.log(ergebnis.trim());
+  if (abgeschnitten)
+    console.error(
+      `\nWARNUNG: Antwort abgeschnitten (finish_reason "length", Anbieter ${anbieter}). Die Befundliste ist ` +
+        "unvollstaendig; erneut pruefen oder weniger Code schicken.",
+    );
+  // Beleg fuer die Familienregel: das Modell, das OpenRouter gemeldet hat, nicht nur das angefragte.
+  console.error(
+    `\n[Modell angefragt: ${modell} | geantwortet: ${daten?.model ?? "?"} | Anbieter: ${anbieter}` +
+      ` | ZDR verlangt | Tokens: ${daten?.usage?.total_tokens ?? "?"}]`,
+  );
+  return 0;
+}
+
+export function modellAuswerten(argumente) {
+  const args = [...argumente];
+  const trennstelle = args.indexOf("--");
+  const schalterBereich = trennstelle < 0 ? args : args.slice(0, trennstelle);
+  let modell = OPENROUTER_STANDARD_MODELL;
+  const modellStelle = schalterBereich.indexOf("--modell");
+  if (modellStelle !== -1) {
+    const wert = args[modellStelle + 1];
+    if (!modellPruefen(wert)) {
+      return {
+        modell,
+        argumente: args,
+        fehler: "FEHLER: --modell braucht eine Modellkennung der Form anbieter/modell, z. B. --modell anthropic/claude-haiku-5.5",
+      };
+    }
+    modell = wert;
+    args.splice(modellStelle, 2);
+    const ende = args.indexOf("--");
+    const restSchalterBereich = ende < 0 ? args : args.slice(0, ende);
+    if (restSchalterBereich.includes("--modell")) {
+      return { modell: OPENROUTER_STANDARD_MODELL, argumente: args, fehler: "FEHLER: --modell nur einmal angeben." };
+    }
+  }
+  return { modell, argumente: args, fehler: "" };
+}
+
+export async function main(argv) {
+  // Gibt den Exit-Code zurueck, statt process.exit() aufzurufen: Nach dem Abruf stuerzte das Ende unter
+  // Node 24/Windows sonst gelegentlich mit "Assertion failed: !(handle->flags & UV_HANDLE_CLOSING)" und
+  // Exit 127 ab (23.11.2026, dreimal in Folge reproduziert, mit process.exitCode nie).
+  const argumente = [...argv];
+  const auswertung = modellAuswerten(argumente);
+  if (auswertung.fehler) { console.error(auswertung.fehler); return 2; }
+  const { modell } = auswertung;
+  argumente.splice(0, argumente.length, ...auswertung.argumente);
+  let inhalt;
+  try { inhalt = inhaltSammeln(argumente); }
+  catch (fehler) { console.error(`FEHLER: ${fehler.message}`); return 2; }
+  // --- OpenRouter API. ---
+  const key = keyHolen("OPENROUTER_API_KEY");
+  if (!key) { console.error("FEHLER: OPENROUTER_API_KEY ist nicht gesetzt."); return 2; }
+  return pruefen({ key, modell, inhalt });
+}
+
+if (process.argv[1] && pathToFileURL(resolve(process.argv[1])).href === import.meta.url)
+  process.exitCode = await main(process.argv.slice(2));

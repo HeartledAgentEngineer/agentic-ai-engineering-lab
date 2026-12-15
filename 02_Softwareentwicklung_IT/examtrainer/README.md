@@ -1,0 +1,67 @@
+# ExamTrainer — Lokaler Prüfungstrainer für AI-103 · AI-200 · AI-300
+
+Eigenständige, deutschsprachige (jederzeit auf Englisch umschaltbare), responsive Browser-Lernanwendung ohne Backend- oder Cloud-Abhängigkeit. Entwickelt für Microsoft **AI-103** mit erweiterbarem, schema-validiertem JSON-Fragenpaket-Vertrag für **AI-200** und **AI-300**.
+
+## Funktionen
+
+- **Zertifizierungsprofile (strikt isoliert):** `AI-103` direkt nutzbar mit KI-erstelltem, zweisprachigem Starterpaket über alle 5 offiziellen AI-103-Bereiche; `AI-200` und `AI-300` als leere, importierbare Profile ohne gefälschte Beispielstatistiken.
+- **Vier getrennte Übungsmodi (inkl. Pausieren/Fortsetzen & Reihenfolge-Wahl):**
+  - **Sitzungs-Persistenz:** Laufende Lern-, Schwächen- und Prüfungssitzungen werden pro Zertifizierungsprofil automatisch gespeichert. Beim Wechsel auf die Startseite, auf einen anderen Kurs (`AI-103`/`AI-200`/`AI-300`) oder beim Browser-Reload pausiert der Timer und die Sitzung lässt sich jederzeit an der exakten Frage fortsetzen.
+  - **Reihenfolge & Umfang:** Lernmodus und Prüfungssimulation bieten die Auswahl zwischen *Reihenfolge der Sammlung*, *Zufällig (Random)* und *Ungeübte zuerst* sowie eine frei wählbare Fragenanzahl.
+  - **Prüfungssimulation:** Konfigurierbare Dauer und Fragenanzahl, laufender Countdown-Timer, automatischer Abschluss & Eingabesperre bei Zeitablauf, keine vorzeitige Auflösung, Fragenmarkierung (`⚑`), Überprüfungsseite, Microsoft-Learn-Nachschlagepanel mit eigener Zeitmessung, Ja/Nein-Serien ohne Rücknavigation nach Bestätigung sowie Fallstudien mit Reitern (`Übersicht`, `Bestehende Umgebung`, `Anforderungen`). Fallstudien bilden wie im Testcenter einen eigenen Abschnitt (zufällig vor oder nach den Einzelfragen) mit Abschnittsleiste, eigener Überprüfungsseite und „Abschnitt abschließen – kein Zurück“; im Lernmodus stehen sie als Block nach den Einzelfragen und bleiben frei navigierbar.
+  - **Lernmodus:** Sofortige Auflösung nach jeder Frage, hervorgehobene Signalwörter im Szenario, Anforderung → Option-Zuordnung, Begründung für jede Option/jeden Köder, Merksatz, offizielle Microsoft-Learn-Quellen mit Abrufdatum sowie „Frage melden“.
+  - **Schwächen-Training:** Wiederholt falsch oder teilweise gelöste Lernziele und bevorzugt frische (ungesehene) Varianten derselben Kompetenz statt bloßem Wiedererkennen.
+  - **Trainer-Stufe:** Eigene Erklärungen zu Teilzielen erfassen, gegen Kernpunkte abgleichen, lokal speichern und in den Hermes-Rückkanal exportieren.
+- **Alle 8 Aufgabenformen (Desktop & Smartphone):** `einzel`, `mehrfach` (inkl. Teil-Treffer-Erkennung), `raster` (Ja/Nein-Matrix), `serie` (Ja/Nein-Serie ohne Zurück), `dropdown` (Code-/Konfigurationslücken), `zuordnung` (Drag & Drop am PC + Tippen-und-Zuordnen am Smartphone), `reihenfolge` (inkl. exaktem Kipppunkt in der Auflösung) und `fallstudie`.
+- **Auswertung & ehrliche Prüfungsreife:** Getrennte Auswertung von Lernmodus und Prüfungssimulation, Rohpunkte + Prozent + ausdrücklich als **interne Näherung (nicht offizielle Microsoft-Skala)** gekennzeichnete 0–1.000-Anzeige, Trennung neuer vs. bereits geübter Fragen (Prüfungsreife `2 × ≥ 850` erfordert ≥ 60 % neue Fragen), Bereichs- und Aufgabenform-Zeitstatistik sowie Fehlermuster.
+- **Lokale KI-Agenten-API (ohne eigenes Chatfenster):** Der lokale Server (`127.0.0.1:4173`) spiegelt die gerade geöffnete Frage live über `GET /api/current` (JSON), `GET /api/current.md` (Markdown) und `GET /api/status`. Jeder KI-Agent (Antigravity, Claude Code, Codex, Hermes) kann die aktuelle Frage direkt abrufen und erklären. Im Prüfungsmodus werden Lösungen automatisch ausgeblendet (kein Spoiler). Im Lernmodus steht zusätzlich *„KI-Agent-Kontext kopieren“* bereit.
+- **Lokale Paket-Verwaltung & Portfolio-Auswahl:** Neben dem v1.0-Schema unterstützt der lokale Server den Import lokaler Hermes-v2-Paketordner (`fragen_paket.json` + `images/` + SHA-256-Prüfung gegen `uebergabe.json`). Importierte Pakete liegen ausschließlich lokal außerhalb des Git-Repositories (`~/.examtrainer/packs/`), lassen sich einzeln **löschen** und auf der Startseite per **Portfolio-Auswahl** gezielt zu- oder abwählen.
+- **Alte Hermes-v2-Fallstudien:** Nummerierte Fallstudienblöcke aus älteren Paketen werden beim Neuimport oder beim Lesen eines vorhandenen Caches im Arbeitsspeicher in die bestehenden drei Fallstudien-Tabs aufgeteilt. Hotspot-Fragen behalten ihren Aufgabenabschnitt; mehrdeutige Blöcke und persönliche Anpassungen bleiben unverändert, bestehende Cache-Dateien werden beim Lesen nicht neu geschrieben.
+- **Lokale Persistenz & Hermes-Schnittstelle:** Speicherung in `localStorage`, atomarer JSON-Export/Import des Lernstands, validierter Fragenpaket-Import nach [`schema/fragenpaket.schema.json`](schema/fragenpaket.schema.json) (Duplikat-Schutz, Quellenpflicht, Herkunftsprüfung) und lokaler JSON-Rückkanal (`docs/hermes-schnittstelle.md`). Keine Telemetrie, kein Netzaufruf.
+- **Responsive + Hell-/Dunkelmodus + PWA-Manifest:** Kein horizontales Scrollen im Desktop- (1280×800) und Smartphone-Viewport (390×844).
+
+## Schutzgrenze
+
+- Alle Aufgaben sind mit KI aus Lernmaterial erstellt und in der App als „KI-erstellt“ gekennzeichnet (`pruefstand.herkunft === "ki-erstellt"`, Altwert `"eigenformulierung"` wird angenommen), mit offiziellen Microsoft-Learn-/Docs-/Azure-Quellen. Keine echten Prüfungsfragen, keine Dumps.
+- Keine Originalprüfungsfragen, keine Brain Dumps, keine persönlichen Unterlagen oder Zugangsdaten.
+
+## Lokal starten
+
+Voraussetzung: Node.js ≥ 20 (keine externen `npm`-Pakete erforderlich).
+
+```bash
+cd 02_Softwareentwicklung_IT/examtrainer
+npm start
+```
+
+Danach im Browser öffnen: `http://127.0.0.1:4173/` (unter Windows alternativ Doppelklick auf `start.bat`).
+
+## Prüfbefehl (Verifier-Gate)
+
+Aus dem Projektverzeichnis `02_Softwareentwicklung_IT/examtrainer`:
+
+```bash
+npm test
+```
+
+Führt `node --test tests/*.test.mjs tests/abnahme/*.test.mjs` ohne externe Abhängigkeiten aus und prüft:
+
+1. Schema-Validierung, Schutzgrenze, atomaren Import, Duplikatschutz und Profilisolation (`tests/schema.test.mjs`)
+2. Bewertungs-Engine für alle 8 Aufgabenformen inkl. Teil-Treffer, Kipppunkt, interner Skalen-Kennzeichnung und Prüfungsreife-Regel (`tests/scoring.test.mjs`)
+3. Sitzungs-State-Machine, Prüfungs-Timer mit automatischer Eingabesperre, Ja/Nein-Serien-Sperre, Schwächen-Varianten, Reload-Persistenz und Hermes-Rückkanal (`tests/session_and_storage.test.mjs`)
+4. Härtung: Backup-Import mit Schemaprüfung, nur `https://`-Links, Zahlen-Normalisierung, robuste Darstellung, Symlink-Schutz des Servers (`tests/haertung.test.mjs`)
+5. Abnahmetests für den lokalen HTTP-Server, Path-Traversal-Schutz, leere Profile `AI-200`/`AI-300` und Startseiten-Rendering (`tests/abnahme/test_abnahme_examtrainer.test.mjs`)
+6. Lokale KI-Agenten-API (`/api/current`, `/api/current.md`, `/api/status`, Spoiler-Schutz im Prüfungsmodus), lokaler Paket-Store (Ordner-Import mit SHA-256-Prüfung, Bild-Auslieferung, Traversal-Schutz, Löschen) und Portfolio-Auswahl (`tests/hermes_v2_and_api.test.mjs`)
+
+## Projektstruktur
+
+- `index.html`, `manifest.webmanifest`, `server.mjs`, `start.bat` — App-Einstieg, PWA-Manifest und lokaler Server
+- `src/data/profiles.js` — Zertifizierungsprofile (`AI-103`, `AI-200`, `AI-300`), Bereiche, Formen & Fehlermuster
+- `src/data/ai103-starter.js` — KI-erstelltes, zweisprachiges AI-103-Starterpaket
+- `src/domain/schema.js` — Atomare JSON-Fragenpaket-Validierung & Schutzgrenzenprüfung
+- `src/domain/scoring.js` — Bewertungs- und Auswertungslogik für alle 8 Aufgabenformen
+- `src/domain/session.js` — Lern-, Schwächen- und Prüfungssitzung, Timer, Serien-Sperre & Review
+- `src/domain/storage.js` — Profilisolierte `localStorage`-Persistenz, Backup & Hermes-Rückkanal
+- `src/ui/render.js`, `src/ui/app.js`, `src/styles.css` — Responsive 6-Ansichten-Oberfläche (Hell/Dunkel)
+- `schema/fragenpaket.schema.json`, `docs/hermes-schnittstelle.md` — Dokumentierter Hermes-Dateivertrag
+- `tests/` & `tests/abnahme/` — Automatisierte Testsuite

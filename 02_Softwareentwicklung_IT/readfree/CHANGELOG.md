@@ -1,0 +1,61 @@
+# Änderungsprotokoll — readFREE
+
+Dieses Protokoll dokumentiert die belegte Entwicklung des Windows-Vorlesewerkzeugs
+readFREE, damit Nutzer und Entwickler den Stand nachvollziehen können.
+Versionsnummern werden erst mit einem künftigen Release vergeben —
+vorher trägt dieser Stand die Überschrift „Unveröffentlicht“.
+
+Aufbau nach „Keep a Changelog“. Jeder Punkt endet in Klammern mit seinem Beleg:
+der Pull-Request-Nummer oder, wenn keine genannt ist, dem Kurz-SHA; immer mit Datum.
+
+## [Unveröffentlicht]
+
+### Hinzugefügt
+
+- Das Vorlesefenster hat Knöpfe ⏮ und ⏭ zum Springen zwischen Absätzen, zeigt
+  den laufenden Absatz mit mitwandernder Wortmarkierung (geschätzt aus der
+  Abspielposition) und lässt sich mit der Maus verschieben; das Audio der
+  Sitzung bleibt bis zum Ende im Cache (#289, #288, #328, 2026-12-09).
+
+- Das Tray-Menü lässt bis zum Neustart zwischen drei Vorlesestimmen wählen;
+  Tooltip und Fenster nennen die aktive Stimme (#162, 2026-11-29).
+
+- readFREE bereinigt Vorlesetext von ANSI-Sequenzen sowie Unicode-Steuer- und
+  Formatzeichen und normalisiert Leerzeichen und Absätze. Die
+  Vorlese-Aufwandsschätzung liefert Zeichen- und Blockzahlen sowie optional
+  eine Kostenschätzung; Abnahmetests sichern das Verhalten, und ein CI-Gate
+  führt die Tests aus (#134, 2026-11-22).
+
+- Markierter Text lässt sich mit AltGr + Ö sowie zusätzlich mit Alt + Ö und
+  Alt + Umschalt + Ö vorlesen (9e4bcf9f, 2026-11-09; 0573915e, 2026-11-09).
+
+### Geändert
+
+- Die Markierung im Originalprogramm übersteht jetzt Aufzählungszeichen, Sonderzeichen,
+  Links und unsichtbare Trennstriche, die vor dem Vorlesen entfernt werden; das Protokoll
+  nennt den Grund eines Rückfalls ins Fenster (#413, 2026-12-14).
+
+- Kann readFREE im Originalprogramm nicht (mehr) markieren, etwa nach einem
+  Fensterwechsel, zeigt die Leiste den laufenden Absatz mit mitwandernder
+  Wortmarkierung und liest weiter (#389, 2026-12-14).
+
+- readFREE markiert das laufende Wort mit der normalen Textauswahl im unterstützten
+  Originalprogramm und zeigt währenddessen eine kompakte Leiste mit Absatzstatus und
+  Wiedergabeknöpfen. Die Wortposition verwendet die Dauer der jeweils geladenen
+  Audiodatei (#378, 2026-12-14).
+
+- readFREE und seine Tests liegen nun im Projektordner
+  `02_Softwareentwicklung_IT/readfree/`; zuvor lagen sie unter `werkzeuge/`
+  (8df83c01, 2026-11-17).
+
+- Das frühere Werkzeug „Markierung vorlesen“ heißt nun readFREE
+  (640f817d, 2026-11-09).
+
+### Behoben
+
+- Der Rauchtest meldet außerhalb von Windows die fremde Plattform und endet
+  sauber; außerdem setzt er die Windows-Funktionstypen vor dem Aufruf
+  (#240, 2026-12-05).
+
+- Der Kommentar im Rauchtest kennzeichnet `erfunden` als künstlichen,
+  nicht geheimen UI-Testwert (#173, 2026-11-25).

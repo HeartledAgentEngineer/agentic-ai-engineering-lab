@@ -1,0 +1,8 @@
+# Build-Kontext ist 03_Azure_Projects (die Dockerfiles kopieren shared_core mit).
+.venv/
+**/.env
+**/.pytest_cache/
+**/__pycache__/
+tests/
+.git/
+*.log

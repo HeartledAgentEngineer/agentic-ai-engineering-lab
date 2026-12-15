@@ -1,0 +1,60 @@
+# Changelog — ExamTrainer
+
+## [Unreleased]
+
+### Neu
+- **Fallstudien als zusammenhängende Prüfungsabschnitte (#403):** Fragen mit derselben `fallstudieId` stehen in jeder neuen Sitzung direkt hintereinander (Reihenfolge nach erstem Vorkommen), statt im Paket verstreut zu liegen. Eine Abschnittsleiste zeigt „Eigenständige Fragen (x/n) › Fallstudie … (x/n) › Überprüfen“, die Fragekarte „Fallstudie … · Frage x von y“. In der **Prüfungssimulation** liegt die Fallstudie zufällig vor oder nach den Einzelfragen; jeder Abschnitt endet mit seiner eigenen Überprüfungsseite und „Abschnitt abschließen – kein Zurück“, danach ist der Abschnitt gesperrt (auch nach Neuladen, `closedSections` im Sitzungs-Snapshot). Eine Ja/Nein-Serie am Abschnittsende springt nicht mehr in den nächsten Abschnitt. Lernmodus und Schwächen-Training: Fallstudie als Block nach den Einzelfragen, frei navigierbar. Die Fallstudien-Zeit zählt jetzt auch für Fallstudienfragen, deren Form nicht `fallstudie` ist.
+- **Fortgesetzte Sitzungen ordnen Fallstudien nach (#423):** Eine vor #403 gespeicherte Sitzung (oder eine mit nachträglich verknüpften Fallstudienfragen) wird beim Fortsetzen in Fallstudien-Blöcke geordnet; die aktuelle Frage, Antworten und Markierungen bleiben. Sitzungen mit bereits abgeschlossenen Abschnitten werden nicht umgeordnet.
+- **Tests:** `tests/fallstudien_abschnitte.test.mjs` (11 synthetische Tests).
+
+### Behoben
+- **„Frage an KI“ sperrte dauerhaft:** Nach einer nicht bestätigten Zustellung blieb der Knopf bis zum Serverneustart gesperrt. Eine erfolgreiche Zustellung hebt die Sperre jetzt selbst auf; zusätzlich gibt es `POST /api/an-chat/freigeben`, das die Oberfläche beim Schließen der Fehlermeldung aufruft (nur vom lokalen Origin). Tests: `tests/an_chat_freigabe.test.mjs`.
+
+### Verbessert
+- **Zustellung läuft als Auftrag:** Die Brücke ruft OrbitDesk im Auftragsmodus auf (`senden(..., hintergrund=True)`, neue CLI `masterwechsel nachricht`). Hermes wird dadurch abgekoppelt gestartet und meldet sofort `eingereiht`, statt nach 60 Sekunden in einen Timeout zu laufen. Ältere OrbitDesk-Fassungen ohne diesen Parameter werden weiterhin synchron bedient.
+- **Legacy-Fallstudien aus Hermes-v2:** Nummerierte Fallstudienblöcke werden beim Neuimport und beim Lesen älterer lokaler Cache-Dateien im Arbeitsspeicher in die drei vorhandenen Tabs aufgeteilt. Die Frage beginnt ab der eigenständigen Hotspot-Frage; unklare oder widersprüchliche Gruppen bleiben unberührt, der Cache wird beim Lesen nicht zurückgeschrieben.
+- **Sichere Fallstudien-Überschriften:** `#`, `##` und `###` werden im bestehenden Panel als Überschriften dargestellt; Code-Fences, `####` und Hash-Zeilen ohne folgenden Abstand bleiben wörtlicher Text. Exakte alte Standardanweisungen werden an die Aufgabenform angepasst; individuelle und bereits gepatchte Texte bleiben erhalten.
+
+## [1.1.0] — 2026-12-08 (#263)
+
+### Neu
+- **Fallstudienkontext aus Hermes-v2-Paketen:** `fallstudien`/`case_studies` und die Verknüpfung über `fallstudieId` werden normalisiert, im lokalen Paket-Store mitgeführt und in der Fragekarte angezeigt.
+- **Lokale KI-Agenten-API (`server.mjs`):** Live-Synchronisation der aktuell angezeigten Frage über `POST /api/current` sowie Abruf für beliebige KI-Agenten (Antigravity, Claude Code, Codex, Hermes) per `GET /api/current` (JSON), `GET /api/current.md` (Markdown) und `GET /api/status`. Im Prüfungsmodus werden Lösungen bis zur Auflösung automatisch ausgeblendet. Button *„KI-Agent-Kontext kopieren“* im Lernmodus.
+- **Lokaler Paket-Store außerhalb von Git (`src/server/pack-store.mjs`, `src/domain/hermes-v2.js`):** Import lokaler Hermes-v2-Ordner (`fragen_paket.json` + `images/` + SHA-256-Prüfung gegen `uebergabe.json`) unter `~/.examtrainer/packs/`, Bild-Auslieferung mit Traversal-/Symlink-Schutz (`/api/packs/:id/assets/*`) sowie vollständiges Löschen einzelner Pakete (`DELETE /api/packs/:id` und v1-Löschung).
+- **Portfolio-Auswahl & Selbsttest-Form:** Auf der Startseite und unter *Hermes & Daten* lassen sich einzelne Pakete gezielt für das Training aktivieren/deaktivieren; Hotspot-/DragDrop-/Ranking-Aufgaben mit Lösungsbild laufen im Selbsttest-Modus (`selbsttest`) mit *Gewusst*/*Nicht gewusst*-Bewertung.
+- **Sitzungs-Persistenz & Reihenfolge-Auswahl:** Laufende Sitzungen (Lernmodus, Schwächen-Training, Prüfungssimulation) werden pro Profil automatisch gespeichert, beim Navigieren/Kurswechsel/Reload pausiert und lassen sich über die Startseite nahtlos fortsetzen. Lernmodus und Simulation unterstützen *Sammlung*, *Zufällig (Random)* und *Ungeübte zuerst* sowie wählbare Fragenanzahl im Lernmodus.
+- **Skill `examtrainer-tutor`:** Vorlage unter `docs/skills/examtrainer-tutor/SKILL.md` für werkzeugübergreifende Abfrage der lokalen KI-Agenten-API.
+- **Tests:** `tests/hermes_v2_and_api.test.mjs` sowie Reihenfolge- und Sitzungs-Persistenztests ergänzt (`npm test`: 36 Tests grün).
+
+## [1.0.1] — 2026-12-07 (#263, Korrekturen nach Gegenprüfung)
+
+### Oberfläche
+- Fragekarten im Lernmodus, Schwächen-Training und in der Simulation beginnen direkt mit der Fallstudie bzw. dem Fragetext; redundante Themen-, Teilziel-, ID- und Schwierigkeitszeilen sowie der Inline-Sprachknopf entfallen. Der DE/EN-Hauptschalter bleibt erhalten.
+- Ehrliche Kennzeichnung: Aufgaben heißen jetzt „KI-erstellt“ statt „Eigenformulierung“ (Badge, Startseite, Fußzeile, Profiltext). Neuer Herkunftswert `ki-erstellt` in Schema, Starterpaket und Beispielpaket; der Altwert `eigenformulierung` wird weiter importiert.
+- Seite „Hermes & Daten“: Die drei Hinweiskarten (Quellen, Gegenprüfung, Rückkanal) sind entfernt; die Importregeln stehen weiter in `docs/hermes-schnittstelle.md` und gelten unverändert.
+
+### Behoben (Sicherheit)
+- Backup-Import und Laden des Lernstands (`normalizeState`) prüfen importierte Fragen und Fallstudien mit derselben Schemaprüfung wie der Fragenpaket-Import (`filterValidImportedContent` in `src/domain/schema.js`); ungültige Einträge (z. B. `javascript:`-Quellen-URLs) werden verworfen. Lernläufe, Simulationsläufe, Fehlermuster-Zähler, eigene Bereiche, Paket-Metadaten und Meldungen werden auf Felder und Typen normalisiert (Zahlen über `Number`, Texte als String).
+- Oberfläche (`src/ui/render.js`): Quellenlinks nur mit `https://` (`safeUrl`, sonst `#`); Zahlenfelder (Läufe, Fehlermuster-Zähler, Simulationswerte) werden vor dem Einsetzen in Zahlen gewandelt.
+- `server.mjs`: Symlinks/Junctions, die aus dem Projektordner herausführen, liefern 403 (`fs.realpath`-Prüfung); Status 200 wird erst gesendet, wenn die Datei geöffnet ist.
+
+### Robustheit
+- Oberfläche fällt bei fehlender Frage, fehlenden Sitzungsfeldern (`revealed`, `flagged`, `orderLayouts`), fehlenden `trainerNotes`/`flaggedForHermes` oder unbekanntem aktivem Profil auf sichere Standardwerte zurück statt abzustürzen.
+
+### Offen
+- Das gemeldete Einfrieren beim Klick auf „Lernmodus starten“ in Chrome ließ sich nicht reproduzieren (Node und eingebetteter Browser: Klick, alle 22 Fragen mit Auflösen/Weiter in je unter 60 ms). Keine Änderung dazu; Ursache ungeklärt.
+
+### Tests
+- Neu: `tests/haertung.test.mjs` (7 Tests: Backup-Import, Normalisierung, `safeUrl`, Render-Sicherheit, Render-Robustheit, Symlink-Schutz).
+
+## [1.0.0] — 2026-12-07 (#263)
+
+### Neu
+- Eigenständige, lokale, responsive Browser-Web-App (`index.html`, `manifest.webmanifest`, `server.mjs`, `start.bat`) ohne Backend- oder externe Paketabhängigkeit.
+- Zertifizierungsprofile `AI-103` (aktiv) sowie `AI-200` und `AI-300` (leere, importierbare Profile ohne gefälschte Beispielwerte), strikt profilisoliert in `localStorage`.
+- Formales JSON-Fragenpaket-Schema (`schema/fragenpaket.schema.json`) und dokumentierte lokale Hermes-Schnittstelle (`docs/hermes-schnittstelle.md`) inkl. atomarer Importvalidierung, Duplikat-Schutz, Quellenpflicht (`learn.microsoft.com` / `docs.microsoft.com` / `azure.microsoft.com`) und Herkunftsprüfung (`eigenformulierung`).
+- Vollständige Bewertungs- und UI-Unterstützung für alle 8 Aufgabenformen (`einzel`, `mehrfach` mit Teil-Treffer-Erkennung, `raster`, `serie` mit Rücknavigationssperre, `dropdown`, `zuordnung` per Drag & Drop und Smartphone-Tippen, `reihenfolge` mit Kipppunkt-Erkennung, `fallstudie` mit 3 Reitern und eigener Zeitmessung).
+- Vier Übungsmodi: Prüfungssimulation (Countdown-Timer mit automatischem Abschluss und Eingabesperre, Überprüfungsseite, Microsoft-Learn-Nachschlagezeit), Lernmodus (sofortige Auflösung, Signalwörter, Anforderung → Option, Köder-Erklärungen, Merksatz, Frage melden), Schwächen-Training (bevorzugt neue Varianten derselben Kompetenz) und Trainer-Stufe.
+- Auswertung mit getrennter Erfassung von Lernmodus und Prüfungssimulation, ausdrücklich als nicht offiziell gekennzeichneter 0–1.000-Näherung, Trennung neuer vs. wiederholter Fragen für die Prüfungsreife sowie lokalem JSON-Backup und Hermes-Rückkanal-Export.
+- Eigenständig formuliertes, zweisprachiges (DE/EN) AI-103-Starterpaket über alle 5 offiziellen AI-103-Prüfungsbereiche und alle 8 Aufgabenformen.
+- Automatisierte Testsuite (`npm test` / `node --test`, 21 Tests) und GitHub-Actions-Workflow (`.github/workflows/examtrainer.yml`).

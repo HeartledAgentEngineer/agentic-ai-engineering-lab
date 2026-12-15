@@ -1,0 +1,163 @@
+# typeFREE: test on every push/PR, build a release draft on a version tag (AGENTS.md "Auslieferung").
+# Plan: .hermes/plans/2026-10-14_typefree-cicd.md (local), issue #26, #120.
+name: typeFREE
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "02_Softwareentwicklung_IT/typeFREE/**"
+      - ".github/workflows/typefree.yml"
+      - ".github/scripts/**"
+    tags: ["typefree-v*"]
+  # Jeder PR startet diesen Workflow, damit der Sammel-Check `typeFREE ok` immer ein Ergebnis meldet
+  # und als Pflicht-Check für `main` taugt. Ob getestet werden muss, entscheidet der Job `changes`.
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: typefree-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  changes:
+    name: Betroffen?
+    runs-on: ubuntu-latest
+    outputs:
+      relevant: ${{ steps.pruefen.outputs.relevant }}
+    steps:
+      - uses: actions/checkout@v4
+        if: github.event_name == 'pull_request'
+        with:
+          fetch-depth: 0
+      - id: pruefen
+        env:
+          EREIGNIS: ${{ github.event_name }}
+          BASIS: ${{ github.event.pull_request.base.sha }}
+          KOPF: ${{ github.event.pull_request.head.sha }}
+        run: |
+          # Push auf main oder Versions-Tag: immer testen (der Release braucht die Tests).
+          if [ "$EREIGNIS" != "pull_request" ]; then
+            echo "relevant=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          # Schlägt git diff fehl, bricht der Schritt ab (bash -e) und der Sammel-Check wird rot: nie still überspringen.
+          # --no-renames: ein Verschieben zählt mit Quell- UND Zielpfad. -z: Pfade roh (Umlaute ohne Anführungszeichen).
+          git diff --name-only --no-renames -z "$BASIS...$KOPF" > "$RUNNER_TEMP/geaenderte_dateien"
+          if grep -qzE '^(02_Softwareentwicklung_IT/typeFREE/|\.github/workflows/typefree\.yml$|\.github/scripts/)' "$RUNNER_TEMP/geaenderte_dateien"; then
+            echo "relevant=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "relevant=false" >> "$GITHUB_OUTPUT"
+          fi
+
+  test:
+    name: Tests (Windows, Python 3.12)
+    needs: changes
+    if: needs.changes.outputs.relevant == 'true'
+    runs-on: windows-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: 02_Softwareentwicklung_IT/typeFREE
+    env:
+      # Kein __pycache__ und kein .pytest_cache: der Reste-Check unten soll nur echte Testreste finden.
+      PYTHONDONTWRITEBYTECODE: "1"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: 02_Softwareentwicklung_IT/typeFREE/windows/requirements*.txt
+      - run: python -m pip install -r windows/requirements.txt -r windows/requirements-dev.txt pytest-cov
+      - name: pytest
+        shell: bash
+        env:
+          PYTHONPATH: .
+          # Abdeckungsdaten außerhalb des Projektordners, sonst meldet der Reste-Check die Datei .coverage.
+          COVERAGE_FILE: ${{ runner.temp }}/.coverage
+        run: |
+          mkdir -p "$RUNNER_TEMP/berichte"
+          python -m pytest windows/tests -q -p no:cacheprovider -o junit_family=xunit1 \
+            --junitxml="$RUNNER_TEMP/berichte/junit.xml" \
+            --cov=windows --cov-report=xml:"$RUNNER_TEMP/berichte/coverage.xml"
+      # Sichtbar machen, was geprüft wurde: jeder Test mit Ergebnis, übersprungene mit Grund, Abdeckung je Modul.
+      - name: Testbericht ins Job-Summary
+        if: always()
+        continue-on-error: true
+        shell: bash
+        run: >-
+          python "$GITHUB_WORKSPACE/.github/scripts/testbericht.py" --titel typeFREE
+          --junit "$RUNNER_TEMP/berichte/junit.xml" --coverage "$RUNNER_TEMP/berichte/coverage.xml"
+      - name: Berichte als Artefakt
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: typefree-testberichte
+          path: ${{ runner.temp }}/berichte/
+          if-no-files-found: warn
+          retention-days: 14
+      - name: Testbericht-Skript prüfen
+        working-directory: .
+        run: python -m pytest -q -p no:cacheprovider .github/scripts
+      - name: Tests hinterlassen keine Dateien
+        shell: bash
+        run: |
+          rest=$(git status --porcelain --ignored --untracked-files=all -- .)
+          if [ -n "$rest" ]; then echo "$rest"; exit 1; fi
+
+  release:
+    name: Build EXE and release draft
+    if: startsWith(github.ref, 'refs/tags/typefree-v')
+    needs: test
+    runs-on: windows-latest
+    permissions:
+      contents: write          # only this job may create the release
+    defaults:
+      run:
+        working-directory: 02_Softwareentwicklung_IT/typeFREE
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: python -m pip install -r windows/requirements.txt pyinstaller==6.19.0
+      - name: Build (version and commit are written into the EXE by typeFREE.spec)
+        env:
+          TYPEFREE_VERSION: ${{ github.ref_name }}
+          TYPEFREE_COMMIT: ${{ github.sha }}
+        run: python -m PyInstaller typeFREE.spec --noconfirm
+      - name: SHA-256
+        shell: pwsh
+        run: |
+          $hash = (Get-FileHash dist/typeFREE.exe -Algorithm SHA256).Hash.ToLower()
+          "$hash  typeFREE.exe" | Set-Content -Encoding ascii dist/typeFREE.exe.sha256
+          Get-Content dist/typeFREE.exe.sha256
+      - name: Release draft (published only by hand)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: >
+          gh release create "${{ github.ref_name }}" dist/typeFREE.exe dist/typeFREE.exe.sha256
+          --draft --verify-tag --title "${{ github.ref_name }}"
+          --notes "Built by GitHub Actions from ${{ github.sha }}. Tests passed in the same run. Check: compare the SHA-256 file."
+
+  ok:
+    # Sammel-Check: grün, wenn `changes` lief und die Tests grün waren oder nicht nötig.
+    # Diesen Namen trägt man in der Branch-Regel für `main` als Pflicht-Check ein.
+    name: typeFREE ok
+    needs: [changes, test]
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - env:
+          CHANGES: ${{ needs.changes.result }}
+          RELEVANT: ${{ needs.changes.outputs.relevant }}
+          TEST: ${{ needs.test.result }}
+        run: |
+          echo "changes=$CHANGES relevant=$RELEVANT tests=$TEST"
+          [ "$CHANGES" = "success" ] || exit 1
+          case "$RELEVANT" in true|false) ;; *) echo "Invalid relevance flag" >&2; exit 1 ;; esac
+          if [ "$RELEVANT" = "true" ]; then [ "$TEST" = "success" ] || exit 1; fi
+          case "$TEST" in success|skipped) ;; *) exit 1 ;; esac

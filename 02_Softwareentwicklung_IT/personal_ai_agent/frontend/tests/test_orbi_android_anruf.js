@@ -1,0 +1,48 @@
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const vm = require('node:vm');
+const { test } = require('node:test');
+const support = fs.readFileSync(path.join(__dirname, 'test_orbi_sprachchat.js'), 'utf8');
+const env = { __dirname, console, Buffer, URLSearchParams, setTimeout, clearTimeout, setInterval, clearInterval,
+    require: id => id === 'node:test' ? { test() {} } : require(id) };
+vm.runInNewContext(support + '\nthis.hilfen = {baueSandbox, ladeLiveVoiceClient};', env);
+
+function baue({mikrofon = true, native = true} = {}) {
+    const signale = [];
+    const sandbox = env.hilfen.baueSandbox({
+        fetch: async () => ({ok:true, json:async () => ({session_id:'synthetisch-app'})}),
+        navigator: mikrofon ? {mediaDevices:{getUserMedia: () => new Promise(() => {})}} : {},
+        window: native ? {orbiAnrufAudioPort:{postMessage: wort => signale.push(wort)}} : {},
+    });
+    env.hilfen.ladeLiveVoiceClient(sandbox);
+    return { client:new sandbox.LiveVoiceClient(), signale };
+}
+
+test('Telefonmodus startet und beendet Android-Audio', () => {
+    const {client, signale} = baue();
+    client.startCall({carMode:true});
+    assert.deepEqual(signale, ['start']);
+    client.stopCall();
+    assert.deepEqual(signale, ['start','stop']);
+});
+
+test('Normaler Sprachchat fordert keinen Anruf-Audiomodus an', () => {
+    const {client, signale} = baue();
+    client.startCall({carMode:false});
+    assert.deepEqual(signale, []);
+    client.stopCall();
+});
+
+test('Ohne Mikrofon wird der native Audiomodus freigegeben', async () => {
+    const {client, signale} = baue({mikrofon:false});
+    await client.startCall({carMode:true});
+    assert.deepEqual(signale,['start','stop']);
+    client.stopCall();
+});
+
+test('Browser ohne nativen Kanal behält den bisherigen Ablauf', () => {
+    const {client} = baue({native:false});
+    assert.doesNotThrow(() => client.startCall({carMode:true}));
+    assert.doesNotThrow(() => client.stopCall());
+});
