@@ -369,7 +369,7 @@ export function renderApp(rawCtx) {
     <header class="topbar">
       <div class="topbar-inner">
         <button id="btn-brand-home" class="brand-btn" data-action="nav" data-view="home" type="button">
-          <span class="brand-mark" aria-hidden="true">ET</span>
+          <img class="brand-mark" src="./assets/icon.svg" alt="" width="30" height="30" aria-hidden="true" style="padding:0;background:transparent;">
           <span>ExamTrainer</span>
         </button>
 
