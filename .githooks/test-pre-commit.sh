@@ -12,7 +12,8 @@
 # brechen ab; Geschwisterordner zählt nicht mit),
 # T1–T3 (fail-closed: mktemp, LF-Prüfung, Vorbereitung) und N2 (Notausgang
 # --no-verify in F19b) sowie reine LF-Zeilenenden der Hook-Dateien.
-# Exit 0 = alle ok (75 Einzelprüfungen).
+# F28: geerbtes GIT_DIR erreicht die Prüfläufe nicht.
+# Exit 0 = alle ok (76 Einzelprüfungen).
 # ==============================================================================
 set -u
 
@@ -189,6 +190,20 @@ echo "x = 1" > "$WT/02_Softwareentwicklung_IT/concertify/app.py"
 git -C "$WT" add 02_Softwareentwicklung_IT/concertify/app.py
 run_commit "$WT" -m "F6 roter Test"
 pruefe_fall "F6-roter-test" 1 "PRÜFBEFEHL ROT"
+rm -rf "$WT/02_Softwareentwicklung_IT"
+git -C "$WT" reset -q --hard HEAD
+
+# F28: geerbtes GIT_DIR darf nicht in die Prüfläufe gelangen (sonst schreiben Test-Repos ins echte Repo)
+mkdir -p "$WT/02_Softwareentwicklung_IT/concertify/.venv/Scripts"
+printf '#!/bin/sh\n[ -z "${GIT_DIR-}${GIT_WORK_TREE-}" ] || { echo "GIT_DIR geerbt: $GIT_DIR"; exit 1; }\nexit 0\n' \
+    > "$WT/02_Softwareentwicklung_IT/concertify/.venv/Scripts/python.exe"
+chmod +x "$WT/02_Softwareentwicklung_IT/concertify/.venv/Scripts/python.exe"
+echo "z = 3" > "$WT/02_Softwareentwicklung_IT/concertify/app.py"
+git -C "$WT" add 02_Softwareentwicklung_IT/concertify/app.py
+LAST_OUT="$(cd "$WT" && GIT_DIR="$(git rev-parse --absolute-git-dir)" GIT_WORK_TREE="$WT" git commit -m "F28 GIT_DIR" 2>&1)"
+LAST_EXIT=$?
+pruefe_fall "F28-git-umgebung-nicht-vererbt" 0 "Prüfbefehl grün"
+git -C "$WT" reset -q --hard HEAD~1
 rm -rf "$WT/02_Softwareentwicklung_IT"
 git -C "$WT" reset -q --hard HEAD
 

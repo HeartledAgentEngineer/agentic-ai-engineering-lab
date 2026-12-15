@@ -434,7 +434,7 @@ def test_m2b_gebundene_chats_anzeige_g9_leak_test():
         "orbitdesk", mapping=mapping, sitzungen=sitzungen, jetzt=JETZT, zone=UTC,
     )
     assert anzeige_liste == (
-        ("Codex", "gebunden", ""),
+        ("Codex", "unbekannt", ""),
         ("Antigravity", "arbeitet", "09:00"),
     )
     flach = " ".join(" ".join(e) for e in anzeige_liste)
@@ -443,6 +443,17 @@ def test_m2b_gebundene_chats_anzeige_g9_leak_test():
         assert kennung not in flach
         for i in range(len(kennung) - 3):
             assert kennung[i:i + 4] not in flach
+
+
+def test_gebundene_chats_anzeige_nutzt_codex_paar_und_rollout(monkeypatch):
+    thread = "aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee"
+    monkeypatch.setattr(um.paare, "lesen", lambda: [
+        um.paare.Paar("orbitdesk", thread, ".hermes/uebergabe/laufend/orbitdesk.md", True),
+    ])
+    monkeypatch.setattr(um.codex_aktivitaet, "stand",
+                        lambda _kennung, _jetzt: um.codex_aktivitaet.Beobachtung(um.codex_aktivitaet.ARBEITET, JETZT))
+    anzeige_liste = um.gebundene_chats_anzeige("orbitdesk", mapping={}, sitzungen=[], jetzt=JETZT, zone=UTC)
+    assert anzeige_liste == (("Codex", "arbeitet", "09:00"),)
 
 
 @pytest.mark.parametrize("phase,erwartet", [
