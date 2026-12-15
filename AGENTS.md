@@ -507,8 +507,8 @@ mehr benutzt; Hermes-Arbeit läuft über eigene Hermes-Sitzungen
   GitHub-Actions laufen dort ohne Kosten. Jeder Pull Request startet alle
   Workflows unter `.github/workflows/`. Die projektbezogenen prüfen zuerst, ob
   ihr Projekt betroffen ist, und testen nur dann — sonst melden sie nach wenigen
-  Sekunden „ok“. `pii-schranke.yml` und `abnahme-waechter.yml` haben keinen
-  Pfadfilter und prüfen bei jedem Pull Request vollständig. Gemergt wird erst,
+  Sekunden „ok“. `pii-schranke.yml` und `abnahme-waechter.yml` haben für Pull Requests
+  keinen Pfadfilter und prüfen bei jedem Pull Request vollständig. Gemergt wird erst,
   wenn alle Pflicht-Checks grün sind. Der lokale
   Prüfbefehl im Worktree bleibt vor dem Push Pflicht. (Vom 11. bis 14.12.2026
   ersetzte der lokale Prüfbefehl die CI, weil die private Werkstatt wegen des
