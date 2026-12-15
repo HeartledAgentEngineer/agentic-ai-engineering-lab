@@ -2,13 +2,14 @@
 from __future__ import annotations
 
 import asyncio
+import json
 import struct
 import time
 from unittest.mock import MagicMock, patch
 
 import pytest
 
-from master_schalter import paare, sprach_agent, ziele
+from master_schalter import anzeige, paare, sprach_agent, ziele
 
 
 def test_klaus_voice_engine_hash_und_cache(tmp_path, monkeypatch):
@@ -20,6 +21,56 @@ def test_klaus_voice_engine_hash_und_cache(tmp_path, monkeypatch):
     monkeypatch.delenv("OPENROUTER_API_KEY", raising=False)
     assert engine.mp3_erzeugen("Hallo Test") is None
     assert "Kein OpenRouter API-Schlüssel" in engine.letzter_fehler
+
+
+def test_stimmenwahl_setzt_modell_stimme_und_provider(tmp_path, monkeypatch):
+    """Klaus bleibt Standard; Sadaltager und Erinome laufen über Google mit ZDR-Providerfeld."""
+    monkeypatch.setenv("OPENROUTER_TTS_KEY", "attrappe")
+    monkeypatch.setattr(sprach_agent, "audio_cache_ordner", lambda: tmp_path)
+    anfragen: list[dict] = []
+
+    class Antwort:
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *a):
+            return False
+
+        def read(self):
+            return bytes([1, 2]) * 400
+
+    def urlopen(req, timeout=None):
+        anfragen.append(json.loads(req.data.decode("utf-8")))
+        return Antwort()
+
+    monkeypatch.setattr(sprach_agent.urllib.request, "urlopen", urlopen)
+    engine = sprach_agent.KlausVoiceEngine()
+
+    # Ohne Auswahl: Klaus wie bisher
+    assert anzeige.stimme_lesen() == "klaus"
+    pfad = engine.pcm_erzeugen("Erster Satz.")
+    assert pfad is not None and pfad.name.startswith("klaus_")
+    assert anfragen[-1]["model"] == sprach_agent.KLAUS_MODELL
+    assert anfragen[-1]["voice"] == sprach_agent.KLAUS_STIMME
+    assert anfragen[-1]["provider"] == {"zdr": True}
+
+    # Sadaltager über Google
+    assert anzeige.stimme_setzen("Sadaltager") == "sadaltager"
+    pfad = engine.pcm_erzeugen("Zweiter Satz.")
+    assert pfad is not None and pfad.name.startswith("sadaltager_")
+    assert anfragen[-1]["model"] == sprach_agent.GOOGLE_TTS_MODELL
+    assert anfragen[-1]["voice"] == "Sadaltager"
+    assert anfragen[-1]["provider"] == {"zdr": True}
+
+    # Erinome
+    anzeige.stimme_setzen("erinome")
+    assert sprach_agent.stimmen_profil() == (sprach_agent.GOOGLE_TTS_MODELL, "Erinome", "erinome")
+    assert anzeige.stimme_lesen() == "erinome"
+
+    # Unbekannte Werte werden abgelehnt und fallen beim Lesen auf Klaus zurück
+    with pytest.raises(ValueError):
+        anzeige.stimme_setzen("unbekannt")
+    assert anzeige.stimme_lesen() == "erinome"
 
 
 def test_befehl_verarbeiten_status():
