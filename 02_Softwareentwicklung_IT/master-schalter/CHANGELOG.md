@@ -5,6 +5,13 @@ Format nach [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), Versionen 
 
 ## [Unveröffentlicht]
 
+- **Board sofort statt „lädt …“ (#96, 15.12.2026):** Gemessen brauchte jede `/api/board`-Anfrage rund 8 s
+  (Themen-Status 5,7 s, `gh pr`/`gh issue` je ~1,4 s). Neu: `leitwarte_daten.Vorhalter` hält den letzten
+  Datensatz im Server vor; jede Anfrage bekommt ihn sofort (Feld `stand_alter_s`), ein Stand älter als 20 s
+  wird in einem Hintergrund-Faden erneuert (nie zwei Läufe zugleich, ein Fehler lässt den alten Stand stehen).
+  `masterwechsel web` wärmt beim Start vor; nur der allererste Abruf wartet. Gilt nur für das echte Board —
+  ein übergebenes `board_fn` (Tests) bleibt unverändert.
+
 - **Sichtbare Texte heißen OrbitDesk statt „Master-Schalter“ (15.12.2026):** Hook-Einleitung in Claude- und
   Antigravity-Chats jetzt „Nachricht von OrbitDesk:“ (`claude_hook.EINLEITUNG`, `agy_hook.EINLEITUNG`,
   `agy_senden`), dazu Hinweis- und Fenstertitel (`assistent`, `claude_hook.FILE_CHANGED_HINWEIS`, `rueckgabe`,
