@@ -132,6 +132,9 @@ git config core.hooksPath .githooks   # einmalig pro Klon!
 
 - Hook: `.githooks/pre-commit` — testet nur das Projekt, dessen **Code** staged
   ist; rote Tests brechen den Commit ab.
+- In einem Arbeitsbaum (`git worktree`) ohne eigenes Projekt-venv prüft der Hook
+  mit dem venv desselben Projekts im Hauptordner (Issue #58). Nur wenn es auch
+  dort fehlt, bekommt der Commit den Trailer `Prueftor-uebersprungen`.
 - Notfall-Bypass: `git commit --no-verify` (nur bewusst, im Commit begründen).
 - Absendersperre (14.10.2026): Autor- oder Committer-Adresse `@nousresearch.com`
   bricht jeden Commit ab. Das ist die Werksadresse von Hermes; ein fremdes
