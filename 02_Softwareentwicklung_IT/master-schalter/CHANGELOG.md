@@ -5,6 +5,18 @@ Format nach [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), Versionen 
 
 ## [Unveröffentlicht]
 
+## [0.9.6] - 2026-12-16
+
+- **Glaspult in GitHub-Sprache, vollständige 5h-/Wochen-Kontingente & Hermes-Kosten (#109):**
+  - `leitwarte_daten.py` & `mobile_server.py`: `/api/board` liefert jetzt über `abos_lesen()` 1:1 alle Zeitfenster
+    je Abo-Harness aus `uebersicht_modell.aufnehmen()` (`5h` + `Woche` bei Claude und Codex; `Gemini 5h`,
+    `Argon Woche`, `GPT/Claude 5h` usw. bei Antigravity) sowie über `kosten_lesen()` die API-/Hermes-Kosten je
+    Projekt und je Modell aus `kosten_budget` (sensible Themen aggregiert in `sensibel_usd`).
+  - `leitwarte_ui.py`: Frontales Glaspult nach Zielbild-Plan vom 16.12.2026 mit reiner GitHub-Sprache
+    (`Kontingente (5h / Woche / API-Kosten)`, `In Arbeit · Worktrees`, `Pull Requests · CI-Pipeline`,
+    `Gemergt · Worktree aufräumen`, `Orbi (Superagent)`), Aufteilung Links Issues / Mitte Orbi mit Sprach-
+    Wellenform & Logs / Rechts Worktrees-PRs-Gemergt, leuchtenden Kondensstreifen, Hover-Kurzinfo, schließbarer
+    Detailkarte (`✕` / `Esc`) und fester Harness-Legende.
 - **Entscheidungskarten in fester Reihenfolge (#112):** `entscheidungen.einreichen()` vergibt bei gleichem
   Zeitstempel (Uhr-Auflösung) wie `spaeter()` einen streng größeren Sortierschlüssel; vorher entschied die
   zufällige `karte_id`, der Test `test_spaeter_schiebt_ans_ende_und_bleibt_offen` flackerte.

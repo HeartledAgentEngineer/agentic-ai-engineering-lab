@@ -1,19 +1,20 @@
-"""OrbitDesk Web: Hangar-Ansicht (Slice 3 der 2D-Oberfläche, Übernahme aus dem Antigravity-Chat 15.12.2026).
+"""OrbitDesk Web: Glaspult im Vordergrund vor Hangar & Orbit (#109, Plan vom 16.12.2026).
 
 `/leitwarte` liefert das HTML-Gerüst, `/leitwarte.js` das Skript (CSP `script-src 'self'`, keine
-Inline-Skripte, kein CDN). Daten kommen aus `/api/board` (Bearer-Token aus dem `sessionStorage`,
-derselbe Schlüssel wie die Mobile-Ansicht). Alle Texte werden per `textContent` gesetzt, Links nur
-mit `https://github.com/`-Adressen (prüft schon `leitwarte_daten`).
+Inline-Skripte, kein CDN). Daten kommen aus `/api/board` (Bearer-Token aus `sessionStorage`).
+Alle Texte werden per `textContent` gesetzt, Links nur mit `https://github.com/`-Adressen.
 
-Aufbau (eigenes Sci-Fi-Design, keine Nachbildung einer bestehenden Vorlage):
-* Hintergrund (Canvas, gedrosselt auf ~30 Bilder/s, ruht bei verdecktem Fenster): Blick aus einem
-  Hangar in den Orbit. Jeder Worktree ist ein Shuttle in der Farbe des Harness seines Themas; er fliegt
-  auf seiner Flugbahn vom Hangar (links) hinaus, mit offenem Pull Request steht er vor dem Schild
-  (rechts), gemergte Arbeit leuchtet als gelandet am Dock.
-* Vorne die durchscheinende Anzeige: Energieleiste (Kontingente der vier Harnesses mit Prozent und
-  Reset), Flotten-Baum (Projekte, Klick filtert), Dock mit vier Spalten
-  Aufträge (Issues) → Im Flug (Worktrees) → Schildcheck (PRs) → Gelandet (gemergt), rechts der
-  Orbi-Bordcomputer mit Zeitstempeln, Hinweisen und Harness-Wechseln.
+Umsetzung nach `.hermes/plans/2026-12-16_orbitdesk-zielbild-fotorealistisch.md`:
+* **Leitregel (Abschnitt 2):** Reine Software-Engineering-/GitHub-Sprache in allen Beschriftungen:
+  `Kontingente (5h / Woche / API-Kosten)`, `Offene Issues`, `Harness`, `Orbi (Superagent)`,
+  `In Arbeit · Worktrees`, `Pull Requests · CI-Pipeline`, `Gemergt · Worktree aufräumen`.
+* **Kontingente 1:1 aus der alten App (Abschnitt 7):** Alle Fenster je Abo-Harness (`5h` + `Woche`
+  bei Claude Code und Codex; `Gemini 5h`, `Argon Woche`, `GPT/Claude 5h` usw. bei Antigravity)
+  sowie `Hermes · API-Kosten` (USD, Budget, Tokens, Warnung/Stopp je Projekt & Modell aus `kosten_budget`).
+* **Pult-Aufteilung frontal mittig unten (Abschnitt 5, 5a, 6):**
+  Links `Projekte & Offene Issues`, Mitte `Orbi (Superagent)` mit Sprach-Wellenform, Live-Anruf und
+  Logs, rechts `In Arbeit · Worktrees`, `Pull Requests · CI-Pipeline` und `Gemergt · Worktree aufräumen`,
+  dazu Hover-Kurzinfo, Kondensstreifen und schließbare Detailkarte (`✕` / `Esc`) sowie feste Legende.
 """
 from __future__ import annotations
 
@@ -31,146 +32,354 @@ _SEITE = """<!doctype html>
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <title>OrbitDesk __VERSION__</title>
   <style>
-    :root { --text:#e6f1ff; --muted:#8fb3d9; --glas:rgba(14,42,78,.42); --rand:rgba(120,190,255,.38);
-            --glanz:rgba(120,190,255,.16); --claude:#f0905f; --codex:#46d17a; --agy:#5fb0ff; --hermes:#b98cf5;
-            --andere:#8b97a8; --warn:#f5b942; --rot:#ff6b6b; --akzent1:#f2a65a; --akzent2:#9f8cf0; --akzent3:#5fb0ff; }
+    :root {
+      --text:#e9f4ff; --muted:#8eb4d6;
+      --glas:rgba(8,22,38,.74); --glas-karte:rgba(6,17,31,.70);
+      --rand:rgba(110,205,255,.42); --rand-weich:rgba(110,205,255,.20);
+      --glanz:rgba(90,195,255,.22);
+      --claude:#f0905f; --codex:#46d17a; --agy:#5fb0ff; --hermes:#b98cf5;
+      --andere:#8b97a8; --warn:#f5b942; --rot:#ff6b6b;
+      --akzent1:#f2a65a; --akzent2:#9f8cf0; --akzent3:#5fb0ff;
+    }
     * { box-sizing:border-box; }
-    html, body { margin:0; height:100%; color:var(--text); background:#02040a;
-                 font-family:"Segoe UI", system-ui, sans-serif; overflow:hidden; }
-    #orbit { position:fixed; inset:0; width:100%; height:100%; z-index:0; }
-    #ui { position:fixed; inset:0; z-index:1; display:grid; gap:10px; padding:10px; pointer-events:none;
-          grid-template-columns:minmax(0,1fr) minmax(0,2fr) minmax(0,1fr);
-          grid-template-rows:auto minmax(0,1.05fr) minmax(0,1fr);
-          grid-template-areas:"energie energie energie" "baum fenster orbi" "start dock lande"; }
-    #ui > * { pointer-events:auto; }
-    #ui > #fenster, #ui > .bucht { pointer-events:none; }
-    .bucht { display:flex; align-items:flex-end; justify-content:center; padding:6px; font-size:.7rem;
-             letter-spacing:.18em; text-transform:uppercase; color:rgba(160,205,255,.6); }
-    #bucht-start { grid-area:start; } #bucht-lande { grid-area:lande; }
-    .glas { background:var(--glas); border:1px solid var(--rand); border-radius:16px;
-            box-shadow:0 0 24px var(--glanz), inset 0 0 18px rgba(120,190,255,.07); backdrop-filter:blur(7px); }
-    .kappe { display:flex; align-items:center; gap:8px; margin:0 0 8px; font-size:.72rem; letter-spacing:.14em;
-             text-transform:uppercase; color:var(--muted); }
-    .kappe::before { content:""; width:26px; height:10px; border-radius:6px; background:var(--akzent1); }
-    .kappe.b::before { background:var(--akzent2); } .kappe.c::before { background:var(--akzent3); }
-    #energie { grid-area:energie; display:flex; align-items:center; gap:14px; padding:8px 14px; }
-    #energie h1 { margin:0; font-size:1.02rem; letter-spacing:.08em; white-space:nowrap; }
-    #energie h1 span { color:var(--muted); font-weight:400; }
-    #leiste { display:flex; gap:10px; flex:1; flex-wrap:wrap; }
-    .kont { min-width:150px; flex:1; max-width:240px; font-size:.76rem; }
-    .kont .kopfzeile { display:flex; justify-content:space-between; gap:6px; }
-    .kont .balken { height:8px; border-radius:5px; background:rgba(255,255,255,.08); margin-top:4px; overflow:hidden; }
-    .kont .fuellung { height:100%; border-radius:5px; }
-    .kont .unter { color:var(--muted); font-size:.68rem; margin-top:2px; white-space:nowrap; overflow:hidden;
-                   text-overflow:ellipsis; }
-    #stand { font-size:.72rem; color:var(--muted); white-space:nowrap; }
-    #fehler { color:var(--rot); }
-    #baum { grid-area:baum; padding:12px; overflow:auto; }
-    .ast { display:flex; justify-content:space-between; gap:6px; padding:6px 8px; border-radius:9px; cursor:pointer;
-           font-size:.86rem; border-left:3px solid transparent; }
-    .ast:hover { background:rgba(255,255,255,.06); }
-    .ast.an { background:rgba(95,176,255,.18); }
-    .ast .zahlen { color:var(--muted); font-size:.72rem; white-space:nowrap; }
-    #fenster { grid-area:fenster; display:flex; align-items:flex-start; justify-content:space-between;
-               padding:4px 6px; font-size:.7rem; letter-spacing:.18em; text-transform:uppercase; color:rgba(160,205,255,.55); }
-    #dock { grid-area:dock; padding:12px; display:grid; gap:10px; grid-template-columns:repeat(4, minmax(0,1fr));
-            min-height:0; }
-    .spalte { display:flex; flex-direction:column; min-height:0; }
-    .spalte .liste { overflow:auto; display:flex; flex-direction:column; gap:7px; padding-right:2px; }
-    .karte { padding:8px 10px; border-radius:11px; background:rgba(6,18,36,.55); border:1px solid rgba(120,190,255,.22);
-             border-left:4px solid var(--andere); font-size:.8rem; }
-    .karte .titel { font-weight:600; }
-    .karte .unter { color:var(--muted); font-size:.72rem; margin-top:3px; }
-    .karte a { color:#9fd2ff; font-size:.72rem; display:inline-block; margin-top:4px; }
-    .karte.leuchtet { box-shadow:0 0 0 2px #fff, 0 0 18px rgba(255,255,255,.35); }
-    .leer { color:var(--muted); font-size:.78rem; font-style:italic; }
-    .gruppe { font-size:.68rem; letter-spacing:.12em; text-transform:uppercase; color:var(--muted); margin-top:4px; }
-    #orbi { grid-area:orbi; display:flex; flex-direction:column; padding:12px; min-height:0; }
-    #orbi .reiter { display:flex; gap:6px; margin-bottom:8px; }
-    #anruf { margin-left:auto; }
-    #anruf.an { background:rgba(220,60,60,.55); border-color:#ff8a8a; }
-    .anruf-stand { font-size:.76rem; margin:-2px 0 8px; padding:5px 9px; border-radius:8px;
-                   background:rgba(90,200,140,.12); border-left:3px solid #6fdc9c; }
-    .anruf-stand.spricht { background:rgba(95,176,255,.14); border-left-color:#5fb0ff; }
-    .schnell { display:flex; gap:5px; flex-wrap:wrap; margin-bottom:8px; }
-    .start { display:flex; gap:5px; margin-top:6px; flex-wrap:wrap; }
-    .start select { flex:1; min-width:0; font-size:.72rem; padding:3px 4px; border-radius:7px; color:inherit;
-                    background:rgba(4,14,30,.8); border:1px solid var(--rand); }
-    .start button { font-size:.72rem; padding:3px 8px; }
-    .schnell button { font-size:.72rem; padding:4px 8px; }
-    button { padding:7px 11px; border-radius:9px; border:1px solid var(--rand); background:rgba(30,70,120,.45);
-             color:var(--text); cursor:pointer; font:inherit; font-size:.82rem; }
-    button.an { background:rgba(95,176,255,.35); }
-    #orbi-liste, #orbi-log { flex:1; overflow:auto; font-size:.84rem; display:flex; flex-direction:column; gap:6px;
-                             min-height:0; }
-    .blase { padding:7px 10px; border-radius:11px; max-width:94%; white-space:pre-wrap; }
-    .blase .zeit { display:block; font-size:.66rem; color:var(--muted); margin-bottom:2px; }
-    .blase.ich { align-self:flex-end; background:rgba(40,100,180,.55); }
-    .blase.orbi { align-self:flex-start; background:rgba(255,255,255,.08); }
-    .blase.hinweis { border-left:3px solid var(--warn); }
-    .blase.wechsel { border-left:3px solid var(--akzent2); background:rgba(159,140,240,.12); font-size:.78rem; }
-    .blase a { display:block; margin-top:4px; color:#9fd2ff; }
-    .weg { font-size:.7rem; color:var(--muted); margin-top:3px; }
-    .trace { font-size:.72rem; color:var(--muted); border-bottom:1px solid rgba(120,190,255,.2); padding:3px 0; }
-    .trace b { color:var(--text); font-weight:600; }
-    #orbi form { display:flex; gap:6px; margin-top:8px; }
-    #orbi-text { flex:1; padding:8px; border-radius:9px; border:1px solid var(--rand); background:rgba(4,14,30,.7);
-                 color:var(--text); font:inherit; }
-    #anmelden { position:fixed; z-index:2; inset:0; margin:auto; width:340px; height:190px; padding:18px; }
-    #anmelden input { width:100%; padding:9px; margin:10px 0; border-radius:8px; border:1px solid var(--rand);
-                      background:rgba(4,14,30,.8); color:var(--text); }
+    html, body {
+      margin:0; height:100%; color:var(--text); background:#030711;
+      font-family:"Segoe UI", system-ui, sans-serif; overflow:hidden; font-size:12.5px;
+    }
     .hidden { display:none !important; }
-    @media (max-width: 1100px) {
-      #ui { grid-template-columns:minmax(0,1fr); grid-template-rows:auto auto 160px auto auto;
-            grid-template-areas:"energie" "baum" "fenster" "dock" "orbi"; overflow:auto; }
-      .bucht { display:none; }
-      #dock { grid-template-columns:repeat(2, minmax(0,1fr)); }
-      #orbi { min-height:420px; }
+    #orbit { position:fixed; inset:0; width:100%; height:100%; z-index:0; }
+
+    /* Schwebende Hover-Kurzinfo am Mauszeiger (Shuttle / Kondensstreifen) */
+    #kurzinfo {
+      position:fixed; z-index:8; pointer-events:none; max-width:320px;
+      padding:7px 10px; border-radius:9px; background:rgba(5,15,28,.92);
+      border:1px solid var(--rand); box-shadow:0 8px 24px rgba(0,0,0,.65);
+      font-size:.73rem; line-height:1.38;
+    }
+    #kurzinfo b { color:#fff; display:block; margin-bottom:2px; }
+
+    /* Bühne oben (Hangar + Panoramafenster), Glaspult mittig unten */
+    #ui {
+      position:fixed; inset:0; z-index:1; pointer-events:none;
+      display:grid; grid-template-rows:38vh 1fr; padding:8px 2vw 10px;
+    }
+    #hangar-buehne {
+      position:relative; width:100%; height:100%; pointer-events:none;
+      display:grid; grid-template-columns:18% 64% 18%;
+    }
+    .bucht {
+      display:flex; align-items:flex-end; justify-content:center; padding:6px;
+      font-size:.66rem; letter-spacing:.16em; text-transform:uppercase;
+      color:rgba(175,220,255,.45);
+    }
+    #fenster {
+      display:flex; align-items:flex-start; justify-content:space-between;
+      padding:6px 14px; font-size:.67rem; letter-spacing:.18em; text-transform:uppercase;
+      color:rgba(180,225,255,.52);
+    }
+
+    /* Frontales Glaspult („Bildschirm im Bildschirm“) mittig unten */
+    #konsole {
+      pointer-events:auto; position:relative; width:min(1500px, 96vw); margin:0 auto; min-height:0;
+      display:grid; grid-template-rows:auto auto minmax(0,1fr) auto; gap:7px;
+      padding:10px 13px 8px; border-radius:16px;
+      background:linear-gradient(180deg, rgba(11,30,52,.78) 0%, rgba(6,17,32,.86) 100%);
+      border:1px solid var(--rand);
+      box-shadow:0 -2px 30px var(--glanz), 0 18px 44px rgba(0,0,0,.78), inset 0 1px 0 rgba(205,240,255,.30);
+      backdrop-filter:blur(11px);
+    }
+    .glas { background:var(--glas); border:1px solid var(--rand-weich); border-radius:11px; }
+
+    /* Kontingente (5h / Woche / API-Kosten) 1:1 aus der alten App */
+    #energie {
+      display:flex; align-items:stretch; gap:10px; padding:6px 10px;
+      background:rgba(5,15,28,.64); border:1px solid var(--rand-weich); border-radius:11px;
+    }
+    .marke {
+      display:flex; flex-direction:column; justify-content:center; padding-right:10px;
+      border-right:1px solid var(--rand-weich); min-width:142px;
+    }
+    .marke h1 { margin:0; font-size:.96rem; letter-spacing:.06em; color:#d7eeff; }
+    .marke h1 span { color:var(--akzent1); font-weight:600; font-size:.73rem; display:block; margin-top:1px; }
+    #stand { font-size:.66rem; color:var(--muted); margin-top:3px; line-height:1.25; }
+    #fehler { color:var(--rot); display:block; }
+
+    #leiste { display:grid; grid-template-columns:repeat(4, minmax(165px, 1fr)); gap:8px; flex:1; overflow-x:auto; }
+    .kont {
+      padding:5px 8px; border-radius:9px; background:rgba(8,24,44,.68);
+      border:1px solid rgba(110,195,255,.22); display:flex; flex-direction:column; gap:3px; min-width:0;
+    }
+    .kont-titel {
+      display:flex; justify-content:space-between; align-items:center; gap:6px;
+      font-size:.73rem; font-weight:700;
+    }
+    .kont-zeit { font-size:.62rem; color:var(--muted); font-weight:400; white-space:nowrap; }
+    .fenster-zeile { display:flex; flex-direction:column; gap:1px; margin-top:1px; }
+    .fenster-kopf { display:flex; justify-content:space-between; gap:6px; font-size:.67rem; }
+    .fenster-name { color:#c9e4ff; font-weight:600; }
+    .fenster-wert { color:var(--muted); font-variant-numeric:tabular-nums; }
+    .balken { height:5px; border-radius:4px; background:rgba(255,255,255,.09); overflow:hidden; }
+    .fuellung { height:100%; border-radius:4px; }
+    .fenster-reset { font-size:.61rem; color:var(--muted); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+    .kosten-projekte {
+      max-height:48px; overflow:auto; display:flex; flex-direction:column; gap:1px;
+      font-size:.63rem; color:var(--muted); border-top:1px solid rgba(120,190,255,.14); padding-top:2px;
+    }
+    .kosten-zeile { display:flex; justify-content:space-between; gap:6px; }
+    .kosten-zeile.warn { color:var(--warn); font-weight:600; }
+    .kosten-zeile.stopp { color:var(--rot); font-weight:700; }
+
+    /* Projekt-Filterleiste */
+    #baum {
+      display:flex; align-items:center; gap:8px; padding:4px 8px;
+      background:rgba(5,15,28,.48); border-radius:9px; border:1px solid rgba(110,195,255,.15);
+      overflow-x:auto;
+    }
+    .baum-label { font-size:.65rem; letter-spacing:.12em; text-transform:uppercase; color:var(--muted); font-weight:700; white-space:nowrap; }
+    #aeste { display:flex; gap:6px; flex-wrap:nowrap; overflow-x:auto; flex:1; }
+    .ast {
+      display:inline-flex; align-items:center; gap:6px; padding:3px 9px; border-radius:999px;
+      cursor:pointer; font-size:.72rem; background:rgba(16,42,72,.52);
+      border:1px solid rgba(120,190,255,.22); border-left:3px solid transparent; white-space:nowrap;
+    }
+    .ast:hover { background:rgba(45,105,175,.38); }
+    .ast.an { background:rgba(95,176,255,.28); border-color:var(--akzent3); }
+    .ast .zahlen { color:var(--muted); font-size:.65rem; }
+
+    /* Pult-Aufteilung nach Abschnitt 5a & 6: Links Issues | Mitte Orbi + Logs | Rechts Worktrees, PRs, Gemergt */
+    #konsole-kern {
+      display:grid; grid-template-columns:1.05fr 1.25fr 2.05fr; gap:9px; min-height:0;
+    }
+    .kappe {
+      display:flex; align-items:center; justify-content:space-between; gap:8px;
+      margin:0 0 6px; padding-bottom:4px; border-bottom:1px solid rgba(120,190,255,.2);
+      font-size:.67rem; letter-spacing:.11em; text-transform:uppercase; color:#b9dcff; font-weight:700;
+    }
+    .kappe-links { display:flex; align-items:center; gap:7px; }
+    .kappe-links::before { content:""; width:16px; height:6px; border-radius:3px; background:var(--akzent1); display:inline-block; }
+    .kappe.b .kappe-links::before { background:var(--akzent2); }
+    .kappe.c .kappe-links::before { background:var(--akzent3); }
+
+    #auftraege-panel { padding:8px; display:flex; flex-direction:column; min-height:0; }
+    #dock {
+      padding:8px; display:grid; gap:8px; grid-template-columns:repeat(3, minmax(0,1fr)); min-height:0;
+    }
+    .spalte { display:flex; flex-direction:column; min-height:0; }
+    .liste { overflow:auto; display:flex; flex-direction:column; gap:6px; padding-right:3px; flex:1; min-height:0; }
+    .karte {
+      padding:7px 9px; border-radius:9px; background:var(--glas-karte); cursor:pointer;
+      border:1px solid rgba(115,195,255,.22); border-left:3px solid var(--andere); font-size:.75rem;
+    }
+    .karte:hover { border-color:rgba(140,215,255,.48); }
+    .karte-kopf { display:flex; justify-content:space-between; align-items:flex-start; gap:6px; }
+    .karte .titel { font-weight:600; color:#eef7ff; line-height:1.3; }
+    .pill {
+      font-size:.58rem; padding:1px 6px; border-radius:999px; letter-spacing:.05em;
+      text-transform:uppercase; font-weight:700; white-space:nowrap;
+      background:rgba(70,209,122,.18); color:#7ef0a9; border:1px solid rgba(70,209,122,.45);
+    }
+    .pill.warn { background:rgba(245,185,66,.18); color:#ffd275; border-color:rgba(245,185,66,.45); }
+    .pill.rot { background:rgba(255,107,107,.2); color:#ff9e9e; border-color:rgba(255,107,107,.5); }
+    .pill.blau { background:rgba(95,176,255,.18); color:#9fd2ff; border-color:rgba(95,176,255,.45); }
+    .karte .unter { color:var(--muted); font-size:.67rem; margin-top:3px; }
+    .karte a { color:#9fd2ff; font-size:.67rem; display:inline-block; margin-top:3px; text-decoration:none; }
+    .karte a:hover { text-decoration:underline; }
+    .karte.leuchtet { box-shadow:0 0 0 2px #fff, 0 0 18px rgba(130,210,255,.55); }
+    .leer { color:var(--muted); font-size:.73rem; font-style:italic; padding:4px 2px; }
+    .gruppe { font-size:.64rem; letter-spacing:.11em; text-transform:uppercase; color:var(--akzent1); margin-top:3px; font-weight:700; }
+
+    /* Startleiste & Knöpfe */
+    .start { display:flex; gap:5px; margin-top:5px; flex-wrap:wrap; }
+    .start select {
+      flex:1; min-width:0; font-size:.68rem; padding:3px 5px; border-radius:6px; color:inherit;
+      background:rgba(4,14,28,.88); border:1px solid var(--rand);
+    }
+    .start button { font-size:.68rem; padding:3px 8px; }
+    button {
+      padding:5px 10px; border-radius:8px; border:1px solid var(--rand);
+      background:rgba(24,62,108,.52); color:var(--text); cursor:pointer; font:inherit; font-size:.74rem;
+    }
+    button:hover { background:rgba(45,102,168,.65); }
+    button.an { background:rgba(95,176,255,.35); }
+    .mini-knopf { padding:1px 6px; font-size:.62rem; border-radius:6px; }
+
+    /* Mitte: Orbi (Superagent) mit Sprach-Wellenform, Live-Anruf, Chat & Logs */
+    #orbi { padding:8px; display:flex; flex-direction:column; min-height:0; gap:5px; }
+    .voice-box {
+      display:flex; align-items:center; gap:8px; padding:5px 8px; border-radius:9px;
+      background:rgba(8,18,34,.72); border:1px solid rgba(242,166,90,.32);
+    }
+    #wellenform { flex:1; height:24px; display:block; min-width:80px; }
+    #anruf {
+      font-weight:700; letter-spacing:.05em; font-size:.71rem; white-space:nowrap;
+      background:linear-gradient(90deg, rgba(226,138,52,.88), rgba(245,175,78,.88));
+      color:#0c1320; border:1px solid rgba(255,210,130,.75);
+    }
+    #anruf.an {
+      background:linear-gradient(90deg, rgba(215,58,58,.9), rgba(245,98,98,.9));
+      color:#fff; border-color:#ffb0b0;
+    }
+    .anruf-stand {
+      font-size:.7rem; padding:4px 8px; border-radius:7px;
+      background:rgba(90,200,140,.14); border-left:3px solid #6fdc9c;
+    }
+    .anruf-stand.spricht { background:rgba(95,176,255,.16); border-left-color:#5fb0ff; }
+    #orbi .reiter { display:flex; gap:5px; }
+    #orbi .reiter button { flex:1; padding:3px 8px; font-size:.69rem; }
+    .schnell { display:flex; gap:4px; flex-wrap:wrap; }
+    .schnell button { font-size:.65rem; padding:2px 7px; }
+    #orbi-liste, #orbi-log {
+      flex:1; overflow:auto; font-size:.75rem; display:flex; flex-direction:column; gap:5px; min-height:0;
+    }
+    .blase { padding:6px 9px; border-radius:9px; max-width:96%; white-space:pre-wrap; word-break:break-word; }
+    .blase .zeit { display:block; font-size:.61rem; color:var(--muted); margin-bottom:2px; }
+    .blase.ich { align-self:flex-end; background:rgba(40,100,180,.58); }
+    .blase.orbi { align-self:flex-start; background:rgba(255,255,255,.08); border:1px solid rgba(120,190,255,.16); }
+    .blase.hinweis { border-left:3px solid var(--warn); }
+    .blase.wechsel { border-left:3px solid var(--akzent2); background:rgba(159,140,240,.13); font-size:.71rem; }
+    .blase a { display:block; margin-top:3px; color:#9fd2ff; }
+    .weg { font-size:.63rem; color:var(--muted); margin-top:2px; }
+    .trace { font-size:.67rem; color:var(--muted); border-bottom:1px solid rgba(120,190,255,.16); padding:3px 0; }
+    .trace b { color:var(--text); font-weight:600; }
+    #orbi form { display:flex; gap:5px; }
+    #orbi-text {
+      flex:1; padding:6px 8px; border-radius:8px; border:1px solid var(--rand);
+      background:rgba(4,14,28,.8); color:var(--text); font:inherit; min-width:0;
+    }
+
+    /* Schließbare Detailkarte im Pult (Abschnitt 5 / Schritt 2: Klick auf Shuttle oder Karte, ✕ / Esc) */
+    #detailkarte {
+      position:absolute; right:16px; top:56px; z-index:6; width:min(400px, 90vw);
+      padding:12px 14px; border-radius:12px; background:rgba(6,18,34,.95);
+      border:1px solid var(--rand); box-shadow:0 14px 36px rgba(0,0,0,.78);
+    }
+    .detail-kopf { display:flex; justify-content:space-between; align-items:flex-start; gap:8px; margin-bottom:6px; }
+    .detail-titel { font-weight:700; font-size:.86rem; color:#fff; }
+    .detail-zeile { font-size:.74rem; color:var(--muted); margin:4px 0; }
+    .detail-aktionen { display:flex; gap:6px; flex-wrap:wrap; margin-top:8px; }
+
+    /* Feste Harness-Legende unten am Pult (Abschnitt 4a) */
+    #legende-unten {
+      display:flex; justify-content:space-between; align-items:center; gap:12px;
+      padding:2px 6px 0; font-size:.66rem; color:var(--muted);
+    }
+    .leg-punkte { display:flex; gap:14px; flex-wrap:wrap; }
+    .leg-punkt { display:inline-flex; align-items:center; gap:5px; }
+    .leg-punkt i { width:8px; height:8px; border-radius:50%; display:inline-block; }
+
+    #anmelden {
+      position:fixed; z-index:10; inset:0; margin:auto; width:350px; height:190px; padding:18px;
+      background:rgba(8,22,40,.94);
+    }
+    #anmelden input {
+      width:100%; padding:9px; margin:10px 0; border-radius:8px; border:1px solid var(--rand);
+      background:rgba(4,14,30,.9); color:var(--text);
+    }
+
+    @media (max-width: 1180px) {
+      #ui { grid-template-rows:24vh 1fr; overflow:auto; }
+      #leiste { grid-template-columns:repeat(2, minmax(150px, 1fr)); }
+      #konsole-kern { grid-template-columns:1fr; overflow:auto; }
+      #dock { grid-template-columns:1fr; }
+      #orbi { min-height:320px; }
     }
   </style>
 </head>
 <body>
   <canvas id="orbit" aria-hidden="true"></canvas>
+  <div id="kurzinfo" class="hidden" role="tooltip"></div>
+
   <div id="ui">
-    <header id="energie" class="glas">
-      <h1>OrbitDesk <span>__VERSION__</span></h1>
-      <div id="leiste" aria-label="Kontingente der Harnesses"></div>
-      <div id="stand">lädt … <span id="fehler"></span></div>
-    </header>
-    <nav id="baum" class="glas" aria-label="Flotte">
-      <div class="kappe">Flotte</div>
-      <div id="aeste"></div>
-    </nav>
-    <div id="fenster"><span>Orbit</span><span>Schild · CI</span></div>
-    <div id="bucht-start" class="bucht">Startrampe · Hangar</div>
-    <div id="bucht-lande" class="bucht">Landedeck · main</div>
-    <main id="dock" class="glas">
-      <section class="spalte"><div class="kappe">Aufträge · Issues</div><div id="sp-auftraege" class="liste"></div></section>
-      <section class="spalte"><div class="kappe b">Im Flug · Worktrees</div><div id="sp-flug" class="liste"></div></section>
-      <section class="spalte"><div class="kappe c">Schildcheck · PRs</div><div id="sp-schild" class="liste"></div></section>
-      <section class="spalte"><div class="kappe">Gelandet · main</div><div id="sp-gelandet" class="liste"></div></section>
-    </main>
-    <aside id="orbi" class="glas" aria-label="Orbi-Bordcomputer">
-      <div class="kappe b">Orbi · Bordcomputer</div>
-      <div class="reiter">
-        <button id="reiter-chat" type="button" class="an">Chat</button>
-        <button id="reiter-log" type="button">Log (Weg &amp; Werkzeuge)</button>
-        <button id="anruf" type="button" title="Live-Anruf über Mikrofon und Lautsprecher am PC (Telefonmodus)">📞 Anruf</button>
+    <div id="hangar-buehne">
+      <div id="bucht-start" class="bucht">Worktree-Start</div>
+      <div id="fenster"><span>Branches in Arbeit</span><span>Pull Requests · CI-Pipeline</span></div>
+      <div id="bucht-lande" class="bucht">Merge · main</div>
+    </div>
+
+    <div id="konsole">
+      <header id="energie">
+        <div class="marke">
+          <h1>OrbitDesk <span>Kontingente (5h / Woche / API-Kosten)</span></h1>
+          <div id="stand">lädt … <span id="fehler"></span></div>
+        </div>
+        <div id="leiste" aria-label="Kontingente (5h / Woche / API-Kosten)"></div>
+      </header>
+
+      <nav id="baum" aria-label="Projekte">
+        <span class="baum-label">Projekte</span>
+        <div id="aeste"></div>
+      </nav>
+
+      <div id="konsole-kern">
+        <section id="auftraege-panel" class="glas">
+          <div class="kappe"><span class="kappe-links">Projekte &amp; Offene Issues</span></div>
+          <div id="sp-auftraege" class="liste"></div>
+        </section>
+
+        <aside id="orbi" class="glas" aria-label="Orbi (Superagent)">
+          <div class="kappe b"><span class="kappe-links">Orbi (Superagent)</span></div>
+          <div class="voice-box">
+            <canvas id="wellenform" width="220" height="24" aria-hidden="true"></canvas>
+            <button id="anruf" type="button" title="Live-Anruf über Mikrofon und Lautsprecher am PC (Telefonmodus)">📞 Anruf</button>
+          </div>
+          <div id="anruf-stand" class="anruf-stand hidden" role="status" aria-live="polite"></div>
+          <div class="reiter">
+            <button id="reiter-chat" type="button" class="an">Chat &amp; Meldungen</button>
+            <button id="reiter-log" type="button">Flug- &amp; Werkzeug-Log</button>
+          </div>
+          <div id="schnell" class="schnell">
+            <button type="button" data-frage="Welche Chats arbeiten gerade?">Welche Arbeiten laufen?</button>
+            <button type="button" data-frage="Wer hat noch Kontingent?">Wer hat Kontingent?</button>
+            <button type="button" data-frage="Welche Chats warten auf mich?">Was wartet auf mich?</button>
+          </div>
+          <div id="orbi-liste"></div>
+          <div id="orbi-log" class="hidden"></div>
+          <form id="orbi-form">
+            <input id="orbi-text" autocomplete="off" maxlength="2000" placeholder="Orbi fragen oder beauftragen …">
+            <button type="submit">Senden</button>
+          </form>
+        </aside>
+
+        <main id="dock" class="glas">
+          <section class="spalte">
+            <div class="kappe b"><span class="kappe-links">In Arbeit · Worktrees</span></div>
+            <div id="sp-flug" class="liste"></div>
+          </section>
+          <section class="spalte">
+            <div class="kappe c"><span class="kappe-links">Pull Requests · CI-Pipeline</span></div>
+            <div id="sp-schild" class="liste"></div>
+          </section>
+          <section id="spalte-gelandet" class="spalte">
+            <div class="kappe">
+              <span class="kappe-links">Gemergt · Worktree aufräumen</span>
+              <button id="gelandet-toggle" class="mini-knopf" type="button" title="Gemergte Einträge ein-/ausblenden">Ausblenden</button>
+            </div>
+            <div id="sp-gelandet" class="liste"></div>
+          </section>
+        </main>
       </div>
-      <div id="anruf-stand" class="anruf-stand hidden" role="status" aria-live="polite"></div>
-      <div id="schnell" class="schnell">
-        <button type="button" data-frage="Welche Chats arbeiten gerade?">🛸 Welche Missionen laufen?</button>
-        <button type="button" data-frage="Wer hat noch Kontingent?">⛽ Wer hat Treibstoff?</button>
-        <button type="button" data-frage="Welche Chats warten auf mich?">📨 Was wartet auf mich?</button>
+
+      <div id="detailkarte" class="hidden" role="dialog" aria-label="Details">
+        <div class="detail-kopf">
+          <div id="detail-titel" class="detail-titel"></div>
+          <button id="detail-zu" class="mini-knopf" type="button" title="Schließen (Esc)">✕</button>
+        </div>
+        <div id="detail-inhalt"></div>
+        <div id="detail-aktionen" class="detail-aktionen"></div>
       </div>
-      <div id="orbi-liste"></div>
-      <div id="orbi-log" class="hidden"></div>
-      <form id="orbi-form">
-        <input id="orbi-text" autocomplete="off" maxlength="2000" placeholder="Orbi fragen oder beauftragen …">
-        <button type="submit">Senden</button>
-      </form>
-    </aside>
+
+      <footer id="legende-unten">
+        <div class="leg-punkte">
+          <span class="leg-punkt"><i style="background:var(--claude)"></i>Claude Code</span>
+          <span class="leg-punkt"><i style="background:var(--codex)"></i>Codex</span>
+          <span class="leg-punkt"><i style="background:var(--agy)"></i>Antigravity</span>
+          <span class="leg-punkt"><i style="background:var(--hermes)"></i>Hermes (API)</span>
+        </div>
+        <span>Hover auf Shuttle/Flugbahn = Kurzinfo · Klick = Detailkarte (Esc schließt)</span>
+      </footer>
+    </div>
   </div>
+
   <div id="anmelden" class="glas hidden">
     <div>Bearer-Token (aus <code>masterwechsel web --token-anzeigen</code>):</div>
     <input id="token" type="password" autocomplete="off">
@@ -189,7 +398,8 @@ def render_js() -> str:
   var FARBE = { claude: "#f0905f", codex: "#46d17a", agy: "#5fb0ff", hermes: "#b98cf5" };
   var NAME = { claude: "Claude Code", codex: "Codex", agy: "Antigravity", hermes: "Hermes" };
   var REIHE = ["claude", "codex", "agy", "hermes"];
-  var board = null, filter = "", hervor = null;
+  var board = null, filter = "", hervor = null, gelandetAus = false;
+  var anrufAktiv = false, anrufSpricht = false;
 
   function el(id) { return document.getElementById(id); }
   function token() { try { return sessionStorage.getItem(TOKEN_KEY) || ""; } catch (e) { return ""; } }
@@ -207,7 +417,6 @@ def render_js() -> str:
     return (h >>> 0) / 4294967295;
   }
   function harnessSchluessel(master) {
-    // „Claude (fest)“ oder „Hermes · DeepSeek … · Besitz Claude“: der zuerst genannte Harness zählt.
     var m = String(master || "").toLowerCase(), best = "", pos = 1e9;
     [["claude", "claude"], ["codex", "codex"], ["antigravity", "agy"], ["agy", "agy"], ["hermes", "hermes"]]
       .forEach(function (p) { var i = m.indexOf(p[0]); if (i >= 0 && i < pos) { pos = i; best = p[1]; } });
@@ -222,6 +431,10 @@ def render_js() -> str:
     var t = new Date(iso);
     return isNaN(t) ? String(iso || "") : t.toLocaleString("de-DE", { day: "2-digit", month: "2-digit",
       hour: "2-digit", minute: "2-digit" });
+  }
+  function usd(wert) {
+    var z = typeof wert === "number" && isFinite(wert) ? wert : 0;
+    return "$" + z.toFixed(2);
   }
   function passt(projekt, kandidat) {
     projekt = String(projekt || ""); kandidat = String(kandidat || "");
@@ -244,27 +457,87 @@ def render_js() -> str:
     return "";
   }
 
-  // --- Energieleiste: Kontingente ----------------------------------------------------------------
-  function energieZeigen(liste) {
+  // --- Kontingente (5h / Woche / API-Kosten): 1:1 aus der alten App (Abschnitt 7) ----------------
+  function aboKarteZeichnen(eltern, abo) {
+    var box = knoten("div", undefined, eltern, "kont");
+    box.style.borderLeft = "3px solid " + farbe(abo.harness);
+    var kopf = knoten("div", undefined, box, "kont-titel");
+    knoten("span", abo.name || NAME[abo.harness] || abo.harness, kopf);
+    knoten("span", abo.fehler ? "Hinweis" : (abo.gemessen || ""), kopf, "kont-zeit");
+    if (abo.fehler) {
+      knoten("div", abo.fehler, box, "fenster-reset");
+      return;
+    }
+    (abo.balken || []).forEach(function (b) {
+      var z = knoten("div", undefined, box, "fenster-zeile");
+      var fk = knoten("div", undefined, z, "fenster-kopf");
+      knoten("span", b.fenster, fk, "fenster-name");
+      knoten("span", b.text || (b.bekannt ? b.prozent + " %" : "unbekannt"), fk, "fenster-wert");
+      var bar = knoten("div", undefined, z, "balken");
+      var fill = knoten("div", undefined, bar, "fuellung");
+      var pct = typeof b.prozent === "number" ? Math.max(0, Math.min(100, b.prozent)) : 0;
+      fill.style.width = (b.bekannt ? Math.max(pct, 2) : 0) + "%";
+      fill.style.background = b.farbe || farbe(abo.harness);
+      if (b.reset) { knoten("div", b.reset, z, "fenster-reset"); }
+    });
+    if (abo.messfehler) {
+      var mf = knoten("div", abo.messfehler, box, "fenster-reset");
+      mf.style.color = "var(--warn)";
+    }
+  }
+
+  function kostenKarteZeichnen(eltern, kosten, hermesStand) {
+    var box = knoten("div", undefined, eltern, "kont");
+    box.style.borderLeft = "3px solid " + farbe("hermes");
+    var kopf = knoten("div", undefined, box, "kont-titel");
+    knoten("span", "Hermes · API-Kosten", kopf);
+    var gesamt = kosten && typeof kosten.gesamt_usd === "number" ? kosten.gesamt_usd : 0;
+    var toks = kosten && typeof kosten.gesamt_tokens === "number" ? kosten.gesamt_tokens : 0;
+    knoten("span", usd(gesamt) + (toks ? " · " + Math.round(toks / 1000) + "k Tok" : ""), kopf, "kont-zeit");
+
+    var proj = (kosten && kosten.je_projekt) || [];
+    var pBox = knoten("div", undefined, box, "kosten-projekte");
+    if (!proj.length) {
+      var stTxt = hermesStand && hermesStand.zustand === "FREI"
+        ? "Hermes bereit · noch keine API-Kosten gebucht"
+        : "Keine Projektdaten in kosten_budget";
+      knoten("div", stTxt, pBox);
+      return;
+    }
+    proj.forEach(function (pr) {
+      var cls = "kosten-zeile" + (pr.stopp ? " stopp" : pr.warnung ? " warn" : "");
+      var z = knoten("div", undefined, pBox, cls);
+      knoten("span", pr.thema, z);
+      knoten("span", usd(pr.kosten_usd) + " / " + usd(pr.budget_usd), z);
+    });
+  }
+
+  function energieZeigen(kontingente, abos, kosten) {
     var l = el("leiste"); leeren(l);
-    var nach = {}; (liste || []).forEach(function (k) { nach[k.harness] = k; });
+    var nach = {}; (kontingente || []).forEach(function (k) { nach[k.harness] = k; });
+    if (abos && abos.length) {
+      abos.forEach(function (abo) { aboKarteZeichnen(l, abo); });
+      kostenKarteZeichnen(l, kosten || {}, nach.hermes);
+      return;
+    }
     REIHE.forEach(function (h) {
       var k = nach[h] || { zustand: "UNBEKANNT" }, box = knoten("div", undefined, l, "kont");
-      var kopf = knoten("div", undefined, box, "kopfzeile");
+      box.style.borderLeft = "3px solid " + farbe(h);
+      var kopf = knoten("div", undefined, box, "kont-titel");
       knoten("b", NAME[h], kopf);
       var prozent = typeof k.prozent === "number" ? Math.round(k.prozent) : null;
-      knoten("span", prozent === null ? "?" : prozent + " %", kopf);
+      knoten("span", prozent === null ? "?" : prozent + " %", kopf, "kont-zeit");
       var balken = knoten("div", undefined, box, "balken"), f = knoten("div", undefined, balken, "fuellung");
       f.style.width = (prozent === null ? 100 : Math.max(3, Math.min(100, prozent))) + "%";
       f.style.background = k.zustand === "LIMIT" ? "var(--rot)" : prozent === null ? "rgba(255,255,255,.18)" :
         prozent >= 80 ? "var(--warn)" : farbe(h);
       var unter = k.zustand === "LIMIT" ? "Limit" : k.zustand === "FREI" ? "frei" : "Messung fehlt";
       if (k.reset) { unter += " · Reset " + datum(k.reset); }
-      knoten("div", unter, box, "unter").title = k.grund || "";
+      knoten("div", unter, box, "fenster-reset").title = k.grund || "";
     });
   }
 
-  // --- Flotten-Baum ------------------------------------------------------------------------------
+  // --- Projekte-Filterleiste ---------------------------------------------------------------------
   function projekte() {
     var p = {}, liste = [];
     function dazu(name, art) {
@@ -286,22 +559,58 @@ def render_js() -> str:
       var z = knoten("div", undefined, a, "ast" + (filter === p.name ? " an" : ""));
       z.style.borderLeftColor = farbe(harnessVon(p.name));
       knoten("span", p.name, z);
-      knoten("span", p.wt + " 🛸 · " + p.pr + " 🛡", z, "zahlen");
+      knoten("span", p.wt + " WT · " + p.pr + " PR", z, "zahlen");
       z.addEventListener("click", function () { filter = filter === p.name ? "" : p.name; zeigen(); });
     });
   }
 
-  // --- Dock-Spalten ------------------------------------------------------------------------------
-  function karte(liste, titel, unter, url, harness, kennung) {
+  // --- Schließbare Detailkarte im Pult (Abschnitt 5 / Schritt 2) ---------------------------------
+  function detailZeigen(daten) {
+    if (!daten) { el("detailkarte").classList.add("hidden"); return; }
+    el("detail-titel").textContent = daten.titel || "";
+    var inh = el("detail-inhalt"), akt = el("detail-aktionen");
+    leeren(inh); leeren(akt);
+    (daten.zeilen || []).forEach(function (z) { if (z) { knoten("div", z, inh, "detail-zeile"); } });
+    if (daten.thema) {
+      var chatBtn = knoten("button", "Chat / Status zu " + daten.thema + " abfragen", akt);
+      chatBtn.type = "button";
+      chatBtn.addEventListener("click", function () { fragen("Wie ist der Stand bei " + daten.thema + "?"); });
+    }
+    if (daten.url) {
+      var a = knoten("a", "Auf GitHub öffnen ↗", akt);
+      a.href = daten.url; a.target = "_blank"; a.rel = "noopener";
+      a.style.color = "#9fd2ff"; a.style.fontSize = ".74rem"; a.style.alignSelf = "center";
+    }
+    el("detailkarte").classList.remove("hidden");
+  }
+  el("detail-zu").addEventListener("click", function () { detailZeigen(null); });
+  window.addEventListener("keydown", function (e) { if (e.key === "Escape") { detailZeigen(null); } });
+
+  // --- Karten & Spalten in GitHub-Sprache --------------------------------------------------------
+  function karte(liste, titel, unter, url, harness, kennung, pillText, pillArt, detailDaten) {
     var k = knoten("div", undefined, liste, "karte");
     if (harness !== undefined) { k.style.borderLeftColor = farbe(harness); }
-    knoten("div", titel, k, "titel");
+    var kopf = knoten("div", undefined, k, "karte-kopf");
+    knoten("div", titel, kopf, "titel");
+    if (pillText) { knoten("span", pillText, kopf, "pill" + (pillArt ? " " + pillArt : "")); }
     if (unter) { knoten("div", unter, k, "unter"); }
-    if (url) { var a = knoten("a", "auf GitHub öffnen", k); a.href = url; a.target = "_blank"; a.rel = "noopener"; }
+    if (url) {
+      var a = knoten("a", "auf GitHub öffnen ↗", k);
+      a.href = url; a.target = "_blank"; a.rel = "noopener";
+      a.addEventListener("click", function (ev) { ev.stopPropagation(); });
+    }
     if (kennung) { k.dataset.kennung = kennung; if (hervor === kennung) { k.classList.add("leuchtet"); } }
+    if (detailDaten) {
+      k.addEventListener("click", function (ev) {
+        if (ev.target && ev.target.closest && ev.target.closest(".start, a, button, select")) { return; }
+        hervor = kennung || null;
+        detailZeigen(detailDaten);
+      });
+    }
     return k;
   }
-  // --- #103: Auftrag starten – Treibstoff wählen, Orbi bereitet vor, „ja“ schickt ab -----------------------
+
+  // --- #103 / #107: Issue starten – Harness wählen, Orbi bereitet vor, „ja“ schickt ab -----------
   var startWahl = {};
   function treibstoffText(h) {
     var k = ((board && board.kontingente) || []).filter(function (x) { return x.harness === h; })[0];
@@ -322,7 +631,7 @@ def render_js() -> str:
   function startLeiste(k, nummer) {
     var zeile = knoten("div", undefined, k, "start");
     var wahl = knoten("select", undefined, zeile);
-    wahl.setAttribute("aria-label", "Treibstoff für #" + nummer);
+    wahl.setAttribute("aria-label", "Harness für #" + nummer);
     var auto = knoten("option", "⚡ Automatisch (Kapazität)", wahl); auto.value = "auto";
     REIHE.forEach(function (h) { var o = knoten("option", treibstoffText(h), wahl); o.value = h; });
     wahl.value = startWahl[nummer] || "auto";
@@ -332,7 +641,7 @@ def render_js() -> str:
   }
   function auftragStarten(nummer, harness) {
     reiter(false);
-    blase("🚀 Starte #" + nummer + " · " + (harness === "auto" ? "automatisch" : NAME[harness]), "ich");
+    blase("🚀 Starte Issue #" + nummer + " · " + (harness === "auto" ? "automatisch" : NAME[harness]), "ich");
     var warte = blase("…", "orbi");
     fetch("/api/orbi/starten", { method: "POST", body: JSON.stringify({ issue: nummer, harness: harness }),
       headers: { Authorization: "Bearer " + token(), "Content-Type": "application/json" } })
@@ -340,13 +649,12 @@ def render_js() -> str:
       .then(function (x) {
         el("orbi-liste").removeChild(warte);
         if (!x.ok) { blase("Start: " + (x.d.fehler || "nicht möglich"), "orbi hinweis"); return; }
-        var b = blase(x.d.antwort || "(keine Antwort)", "orbi", "Auftrag · " + (x.d.thema || ""));
+        var b = blase(x.d.antwort || "(keine Antwort)", "orbi", "Issue · " + (x.d.thema || ""));
         if (x.d.wartet) { bestaetigen(b); }
       })
       .catch(function (err) { warte.lastChild.textContent = "Fehler: " + err.message; });
   }
   function bestaetigen(b) {
-    // Erst „ja“ schickt den Auftrag ab (bestehender Bestätigungsweg der Orbi-Sitzung)
     var zeile = knoten("div", undefined, b, "start");
     var ja = knoten("button", "✅ Ja, starten", zeile), nein = knoten("button", "✖ Nein", zeile);
     ja.type = nein.type = "button";
@@ -360,39 +668,71 @@ def render_js() -> str:
     eintraege.forEach(function (e) { bauen(l, e); });
   }
   function sichtbar(projekt) { return !filter || passt(filter, projekt); }
+  var CI_TEXT = { gruen: "CI grün · bereit für Merge", rot: "CI rot · Nacharbeit nötig", laeuft: "CI läuft" };
+
   function dockZeigen() {
     var b = board || {};
+    var alleThemen = ((b.themen) || []).map(function (t) { return t.thema; }).filter(Boolean);
     var issues = (b.issues || []).filter(function (i) { return !filter || issueProjekt(i) === filter; });
     var flug = (b.worktrees || []).filter(function (w) { return w.branch !== "main" && sichtbar(w.projekt); });
     var schild = (b.prs || []).filter(function (p) { return sichtbar(p.projekt); });
     var gelandet = (b.gelandet || []).filter(function (p) { return sichtbar(p.projekt); });
-    // Aufträge nach Projekt gruppiert (ohne erkennbares Projekt zuletzt)
     issues = issues.map(function (i) { return { i: i, p: issueProjekt(i) }; })
       .sort(function (a, b) { return (a.p || "~").localeCompare(b.p || "~") || a.i.nummer - b.i.nummer; });
     var gruppe = null;
     spalte("sp-auftraege", issues, function (l, e) {
       if (e.p !== gruppe) { gruppe = e.p; knoten("div", e.p || "ohne Projekt", l, "gruppe"); }
+      var thema = themaFuer(e.i, alleThemen);
       var k = karte(l, "#" + e.i.nummer + " " + e.i.titel, (e.i.labels || []).join(", "), e.i.url, harnessVon(e.p),
-                    "i" + e.i.nummer);
-      // Start nur mit Orbi-Thema – dieselbe Regel wie im Server (leitwarte_orbi.thema_fuer_issue, #107)
-      var thema = themaFuer(e.i, ((b.themen) || []).map(function (t) { return t.thema; }).filter(Boolean));
+        "i" + e.i.nummer, thema ? "BEREIT" : "OFFEN", thema ? "blau" : "warn", {
+          titel: "Issue #" + e.i.nummer + " · " + e.i.titel,
+          zeilen: ["Projekt: " + (e.p || "nicht zugeordnet"), "Labels: " + ((e.i.labels || []).join(", ") || "keine")],
+          thema: thema, url: e.i.url
+        });
       if (thema) { startLeiste(k, e.i.nummer); }
-    }, "keine offenen Aufträge");
+    }, "keine offenen Issues");
     spalte("sp-flug", flug, function (l, w) {
-      var h = harnessVon(w.projekt), z = zustandVon(w);
-      karte(l, w.name, w.branch + (h ? " · " + NAME[h] : "") + (z === "gelandet" ? " · gelandet, noch aufräumen" :
-            z === "schild" ? " · PR am Schild" : "") + (ohneTreibstoff(h) ? " · kein Treibstoff (Limit)" : ""),
-            "", h, "w" + w.name);
-    }, "kein Shuttle unterwegs");
+      var h = harnessVon(w.projekt), z = zustandVon(w), leer = ohneTreibstoff(h), pr = prVon(w);
+      var pTxt = leer ? "LIMIT" : z === "schild" ? "PR OFFEN" : z === "gelandet" ? "AUFRÄUMEN" : "AKTIV";
+      var pArt = leer ? "rot" : z === "schild" ? "warn" : z === "gelandet" ? "" : "blau";
+      karte(l, w.name, (w.branch || "detached") + (h ? " · " + NAME[h] : "") +
+        (z === "gelandet" ? " · gemergt, Worktree aufräumen" : z === "schild" ? " · PR #" + pr.nummer : "") +
+        (leer ? " · Harness im Limit" : ""), pr ? pr.url : "", h, "w" + w.name, pTxt, pArt, {
+          titel: "Worktree " + w.name,
+          zeilen: [
+            "Branch: " + (w.branch || "detached"),
+            "Thema / Projekt: " + (w.projekt || "unbekannt"),
+            "Harness: " + (NAME[h] || "nicht gebunden"),
+            pr ? ("Pull Request: #" + pr.nummer + " · " + (CI_TEXT[pr.ci] || "ohne CI-Checks")) : "Pull Request: noch keiner offen"
+          ],
+          thema: w.projekt, url: pr ? pr.url : ""
+        });
+    }, "kein aktiver Worktree");
     spalte("sp-schild", schild, function (l, p) {
-      karte(l, "#" + p.nummer + " " + p.titel, (p.entwurf ? "Entwurf · " : "") + p.branch +
-            (CI_TEXT[p.ci] ? " · " + CI_TEXT[p.ci] : ""), p.url, harnessVon(p.projekt), "p" + p.nummer);
-    }, "kein Pull Request am Schild");
-    spalte("sp-gelandet", gelandet, function (l, p) {
-      karte(l, "#" + p.nummer + " " + p.titel, "gelandet " + datum(p.gemergt), p.url, harnessVon(p.projekt),
-            "g" + p.nummer);
-    }, "noch nichts gelandet");
+      var ciArt = p.ci === "gruen" ? "" : p.ci === "rot" ? "rot" : "warn";
+      var ciPill = p.ci === "gruen" ? "CI GRÜN" : p.ci === "rot" ? "CI ROT" : "CI LÄUFT";
+      karte(l, "#" + p.nummer + " " + p.titel, (p.entwurf ? "Draft · " : "") + p.branch +
+        (CI_TEXT[p.ci] ? " · " + CI_TEXT[p.ci] : ""), p.url, harnessVon(p.projekt), "p" + p.nummer, ciPill, ciArt, {
+          titel: "PR #" + p.nummer + " · " + p.titel,
+          zeilen: ["Branch: " + p.branch, "Projekt: " + (p.projekt || "–"), "CI-Stand: " + (CI_TEXT[p.ci] || "unbekannt")],
+          thema: p.projekt, url: p.url
+        });
+    }, "kein offener Pull Request");
+    spalte("sp-gelandet", gelandetAus ? [] : gelandet, function (l, p) {
+      karte(l, "#" + p.nummer + " " + p.titel, "gemergt " + datum(p.gemergt), p.url, harnessVon(p.projekt),
+        "g" + p.nummer, "MERGED", "", {
+          titel: "Gemergt: PR #" + p.nummer + " · " + p.titel,
+          zeilen: ["Branch: " + p.branch, "Gemergt am: " + datum(p.gemergt)],
+          thema: p.projekt, url: p.url
+        });
+    }, gelandetAus ? "ausgeblendet" : "noch keine gemergten PRs");
   }
+
+  el("gelandet-toggle").addEventListener("click", function () {
+    gelandetAus = !gelandetAus;
+    el("gelandet-toggle").textContent = gelandetAus ? "Einblenden" : "Ausblenden";
+    dockZeigen();
+  });
 
   function zeigen() {
     if (!board) { return; }
@@ -400,7 +740,7 @@ def render_js() -> str:
   }
   function boardUebernehmen(b) {
     board = b;
-    energieZeigen(b.kontingente || []);
+    energieZeigen(b.kontingente || [], b.abos || [], b.kosten || {});
     var alter = typeof b.stand_alter_s === "number" ? " · Stand vor " + Math.round(b.stand_alter_s) + " s" : "";
     el("stand").firstChild.textContent = (b.worktrees || []).length + " Worktrees · " + (b.prs || []).length +
       " PRs · " + (b.issues || []).length + " Issues" + (b.sensibel_anzahl ? " · " + b.sensibel_anzahl +
@@ -421,38 +761,36 @@ def render_js() -> str:
       .catch(function (err) { el("fehler").textContent = "Laden fehlgeschlagen (" + err.message + ")"; });
   }
 
-  // --- Hintergrund: Hangar und Orbit -------------------------------------------------------------
+  // --- Hangar- & Orbit-Darstellung im Hintergrund (mit Kondensstreifen & Hover-Kurzinfo) ---------
   var cv = el("orbit"), cx = cv.getContext("2d"), sterne = [], shuttles = [], letztes = 0, start = performance.now();
-  var maus = { x: -1, y: -1 }, ersterBau = true;
-  for (var s = 0; s < 260; s++) {
+  var wfCv = el("wellenform"), wfCx = wfCv.getContext("2d");
+  var maus = { x: -1, y: -1, cx: 0, cy: 0 }, ersterBau = true;
+  for (var s = 0; s < 220; s++) {
     sterne.push({ x: hash("x" + s), y: hash("y" + s), t: 1 + Math.floor(hash("t" + s) * 3), h: 0.3 + hash("h" + s) * 0.7 });
   }
   function prVon(w) { return ((board && board.prs) || []).filter(function (p) { return p.branch === w.branch; })[0]; }
   function zustandVon(w) {
-    // Ein Worktree = ein Flug: im Orbit (Arbeit), am Schild (PR offen), gelandet (gemergt, noch aufräumen).
     var b = board || {};
     if ((b.gelandet || []).some(function (p) { return p.branch === w.branch; })) { return "gelandet"; }
     if (prVon(w)) { return "schild"; }
     return "orbit";
   }
-  var CI_TEXT = { gruen: "CI grün, frei zur Landung", rot: "CI rot, dreht noch eine Runde", laeuft: "CI läuft, wartet am Schild" };
   function shuttlesBauen() {
     var neu = [], jeProjekt = {};
     ((board && board.worktrees) || []).forEach(function (w) {
       if (w.branch === "main" || !sichtbar(w.projekt)) { return; }
       var z = zustandVon(w), n = jeProjekt[w.projekt] = (jeProjekt[w.projekt] || 0) + 1;
-      // Eine Bahn je Projekt; parallele Shuttles desselben Projekts fliegen leicht versetzt darauf.
       var pr = prVon(w);
-      neu.push({ kennung: "w" + w.name, name: w.name, harness: harnessVon(w.projekt), zustand: z, ci: pr ? pr.ci : "",
-                 // Ziel bleibt immer im Orbit (0,25–0,7); parallele Shuttles verteilen sich entlang der Bahn
-                 // Schild: CI läuft = wartet davor, rot = dreht eine Runde, grün = durch und bereit zur Landung
-                 ziel: z === "gelandet" ? 1 : z !== "schild" ? 0.25 + ((hash(w.name) + (n - 1) * 0.37) % 1) * 0.5 :
-                       pr && pr.ci === "gruen" ? 0.86 : 0.8,
-                 bahn: (hash(w.projekt || w.name) + (n - 1) * 0.07) % 1, phase: hash(w.name + "p") * 6.28 });
+      neu.push({
+        kennung: "w" + w.name, name: w.name, branch: w.branch || "detached", projekt: w.projekt || "",
+        harness: harnessVon(w.projekt), zustand: z, ci: pr ? pr.ci : "", pr: pr || null,
+        ziel: z === "gelandet" ? 1 : z !== "schild" ? 0.25 + ((hash(w.name) + (n - 1) * 0.37) % 1) * 0.5 :
+              pr && pr.ci === "gruen" ? 0.86 : 0.8,
+        bahn: (hash(w.projekt || w.name) + (n - 1) * 0.09) % 1, phase: hash(w.name + "p") * 6.28
+      });
     });
     neu.forEach(function (n) {
-      var alt = shuttles.filter(function (s) { return s.kennung === n.kennung; })[0];
-      // Beim ersten Laden steht jedes Shuttle schon an seinem Ort; nur neue Worktrees starten sichtbar im Hangar.
+      var alt = shuttles.filter(function (sh) { return sh.kennung === n.kennung; })[0];
       n.fort = alt ? alt.fort : ersterBau ? n.ziel : 0;
     });
     shuttles = neu;
@@ -463,197 +801,223 @@ def render_js() -> str:
     return { x: r.left * dpr, y: r.top * dpr, w: r.width * dpr, h: r.height * dpr };
   }
   function bereich() {
-    // Tor = oberes Mittelfeld (Blick hinaus in den Orbit), Rampe/Deck = untere Seitenviertel, Pult = unter der Glasscheibe.
-    var o = rechteck("fenster"), a = rechteck("bucht-start"), z = rechteck("bucht-lande"), d = rechteck("dock");
-    if (o.w < 50 || a.w < 10) {          // schmales Layout: Rampe und Deck am Rand des Tor-Streifens
+    var o = rechteck("fenster"), a = rechteck("bucht-start"), z = rechteck("bucht-lande"), d = rechteck("konsole");
+    if (o.w < 50 || a.w < 10) {
       a = { x: 0, y: o.y + o.h * 0.7, w: o.w * 0.15, h: o.h * 0.3 }; z = { x: o.x + o.w * 0.85, y: a.y, w: a.w, h: a.h };
     }
     return { x: o.x, y: o.y, w: o.w, h: o.h, start: a, lande: z, dock: d };
   }
   function weich(t) { t = Math.max(0, Math.min(1, t)); return t * t * (3 - 2 * t); }
   function mische(p, q, t) { return { x: p.x + (q.x - p.x) * t, y: p.y + (q.y - p.y) * t }; }
-  // Flug in fünf Abschnitten (fort 0–1):
-  //   0–0,12 Startprozedur in der Halle bis zum Plasmafeld · 0,12–0,2 hinaus auf die Bahn
-  //   0,2–0,8 Arbeit im Orbit · 0,8–0,88 Anflug aufs Feld (= CI-Schild, PR wartet bei 0,84)
-  //   0,88–1 Landeprozedur in der Halle bis aufs Landedeck. Größe folgt der Tiefe (nah = groß).
   var FELD_AUS = 0.12, FELD_EIN = 0.88;
   function bahnPunkt(b, s, fort) {
     var A = { x: b.start.x + b.start.w * 0.5, y: b.start.y + b.start.h * 0.68 };
     var D = { x: b.lande.x + b.lande.w * 0.5, y: b.lande.y + b.lande.h * 0.68 };
-    var B = { x: b.x + b.w * 0.16, y: b.y + b.h * 0.9 }, C = { x: b.x + b.w * 0.84, y: b.y + b.h * 0.9 };
-    var hoehe = b.y + b.h * (0.12 + 0.52 * s.bahn);
-    var L0 = { x: b.x + b.w * 0.1, y: hoehe }, L1 = { x: b.x + b.w * 0.9, y: hoehe };
+    var B = { x: b.x + b.w * 0.14, y: b.y + b.h * 0.88 }, C = { x: b.x + b.w * 0.86, y: b.y + b.h * 0.88 };
+    var hoehe = b.y + b.h * (0.16 + 0.54 * s.bahn);
+    var L0 = { x: b.x + b.w * 0.08, y: hoehe }, L1 = { x: b.x + b.w * 0.92, y: hoehe };
     var p, gr;
     if (fort <= FELD_AUS) {
       var t = weich(fort / FELD_AUS);
-      p = { x: A.x + (B.x - A.x) * t, y: A.y + (B.y - A.y) * (t < 0.25 ? t * 0.4 : 0.1 + (t - 0.25) / 0.75 * 0.9) - Math.sin(t * Math.PI) * b.h * 0.05 };
-      gr = 1.9 - 1.0 * t;
+      p = { x: A.x + (B.x - A.x) * t, y: A.y + (B.y - A.y) * t - Math.sin(t * Math.PI) * b.h * 0.06 };
+      gr = 1.6 - 0.8 * t;
     } else if (fort <= 0.2) {
-      var u = weich((fort - FELD_AUS) / (0.2 - FELD_AUS)); p = mische(B, L0, u); gr = 0.9 - 0.3 * u;
+      var u = weich((fort - FELD_AUS) / (0.2 - FELD_AUS)); p = mische(B, L0, u); gr = 0.8 - 0.18 * u;
     } else if (fort <= 0.8) {
-      var v = (fort - 0.2) / 0.6; p = { x: L0.x + (L1.x - L0.x) * v, y: hoehe - Math.sin(v * Math.PI) * b.h * 0.07 }; gr = 0.6;
+      var v = (fort - 0.2) / 0.6;
+      p = { x: L0.x + (L1.x - L0.x) * v, y: hoehe - Math.sin(v * Math.PI) * b.h * 0.12 };
+      gr = 0.64;
     } else if (fort <= FELD_EIN) {
-      var x = weich((fort - 0.8) / (FELD_EIN - 0.8)); p = mische(L1, C, x); gr = 0.6 + 0.3 * x;
+      var x = weich((fort - 0.8) / (FELD_EIN - 0.8)); p = mische(L1, C, x); gr = 0.64 + 0.22 * x;
     } else {
       var y = weich((fort - FELD_EIN) / (1 - FELD_EIN));
-      p = { x: C.x + (D.x - C.x) * y, y: C.y + (D.y - C.y) * (y < 0.75 ? y / 0.75 * 0.9 : 0.9 + (y - 0.75) / 0.25 * 0.1) - Math.sin(y * Math.PI) * b.h * 0.05 };
-      gr = 0.9 + 1.0 * y;
+      p = { x: C.x + (D.x - C.x) * y, y: C.y + (D.y - C.y) * y - Math.sin(y * Math.PI) * b.h * 0.05 };
+      gr = 0.86 + 0.7 * y;
     }
     p.gr = gr; p.draussen = fort > FELD_AUS && fort < FELD_EIN;
     return p;
   }
 
-  var blitz = 0;                         // Aufleuchten des Plasmafelds beim Durchflug
+  var blitz = 0;
   var probe = /[?&]probeflug\b/.test(location.search) ?
-    { kennung: "probe", name: "Probeflug", harness: "claude", zustand: "orbit", ci: "", fort: 0, bahn: 0.5, phase: 1 } : null;
-  var probeFest = (/[?&]probeflug=([0-9.]+)/.exec(location.search) || [0, -1])[1] * 1;   // ?probeflug=0.05 hält an
+    { kennung: "probe", name: "wt-probeflug", branch: "feat/orbitdesk-probe", projekt: "orbitdesk",
+      harness: "claude", zustand: "orbit", ci: "", fort: 0, bahn: 0.48, phase: 1 } : null;
+  var probeFest = (/[?&]probeflug=([0-9.]+)/.exec(location.search) || [0, -1])[1] * 1;
   function hallePolygon(punkte, stil) {
     cx.fillStyle = stil; cx.beginPath(); cx.moveTo(punkte[0][0], punkte[0][1]);
     for (var i = 1; i < punkte.length; i++) { cx.lineTo(punkte[i][0], punkte[i][1]); }
     cx.closePath(); cx.fill();
   }
   function weltraumZeichnen(b, w, h, dpr, jetzt) {
-    cx.fillStyle = "#02040a"; cx.fillRect(0, 0, w, h);
+    cx.fillStyle = "#02050c"; cx.fillRect(0, 0, w, h);
     sterne.forEach(function (st) {
       var x = ((st.x * w - (jetzt - start) * 0.002 * st.t * dpr) % w + w) % w;
       cx.fillStyle = "rgba(220,235,255," + (st.h * 0.85) + ")";
-      cx.fillRect(x, st.y * h * 0.7, st.t * 0.7 * dpr, st.t * 0.7 * dpr);
+      cx.fillRect(x, st.y * h * 0.55, st.t * 0.7 * dpr, st.t * 0.7 * dpr);
     });
-    var px = b.x + b.w * 0.62, py = b.y + b.h * 2.1, pr = b.h * 1.55;   // Planet hinter dem Tor
-    var atm = cx.createRadialGradient(px, py, pr * 0.96, px, py, pr * 1.1);
-    atm.addColorStop(0, "rgba(90,170,255,.6)"); atm.addColorStop(1, "rgba(90,170,255,0)");
-    cx.fillStyle = atm; cx.beginPath(); cx.arc(px, py, pr * 1.1, 0, 7); cx.fill();
-    var pl = cx.createRadialGradient(px - pr * 0.3, py - pr * 0.55, pr * 0.2, px, py, pr);
-    pl.addColorStop(0, "#2e6699"); pl.addColorStop(0.6, "#12304f"); pl.addColorStop(1, "#050d18");
+    var px = b.x + b.w * 0.55, py = b.y + b.h * 2.35, pr = b.h * 1.75;
+    var atm = cx.createRadialGradient(px, py, pr * 0.96, px, py, pr * 1.12);
+    atm.addColorStop(0, "rgba(100,185,255,.68)"); atm.addColorStop(1, "rgba(90,170,255,0)");
+    cx.fillStyle = atm; cx.beginPath(); cx.arc(px, py, pr * 1.12, 0, 7); cx.fill();
+    var pl = cx.createRadialGradient(px - pr * 0.25, py - pr * 0.55, pr * 0.2, px, py, pr);
+    pl.addColorStop(0, "#316da3"); pl.addColorStop(0.6, "#133252"); pl.addColorStop(1, "#050d18");
     cx.fillStyle = pl; cx.beginPath(); cx.arc(px, py, pr, 0, 7); cx.fill();
   }
   function halleZeichnen(b, w, h, dpr, jetzt, betrieb) {
     var o = { l: b.x, r: b.x + b.w, o: b.y, u: b.y + b.h };
-    // Decke, Wände, Boden als Flächen zwischen Bildrand und Tor (Fluchtpunkt im Tor)
     var decke = cx.createLinearGradient(0, 0, 0, o.o);
-    decke.addColorStop(0, "#0b1322"); decke.addColorStop(1, "#141f33");
+    decke.addColorStop(0, "#0b1322"); decke.addColorStop(1, "#162338");
     hallePolygon([[0, 0], [w, 0], [o.r, o.o], [o.l, o.o]], decke);
     var wandL = cx.createLinearGradient(0, 0, o.l, 0);
-    wandL.addColorStop(0, "#070c17"); wandL.addColorStop(1, "#16223a");
+    wandL.addColorStop(0, "#070c17"); wandL.addColorStop(1, "#182640");
     hallePolygon([[0, 0], [o.l, o.o], [o.l, o.u], [0, h]], wandL);
     var wandR = cx.createLinearGradient(w, 0, o.r, 0);
-    wandR.addColorStop(0, "#070c17"); wandR.addColorStop(1, "#16223a");
+    wandR.addColorStop(0, "#070c17"); wandR.addColorStop(1, "#182640");
     hallePolygon([[w, 0], [o.r, o.o], [o.r, o.u], [w, h]], wandR);
     var boden = cx.createLinearGradient(0, o.u, 0, h);
-    boden.addColorStop(0, "#1a2840"); boden.addColorStop(1, "#0c1526");
+    boden.addColorStop(0, "#1b2a44"); boden.addColorStop(1, "#0a1220");
     hallePolygon([[o.l, o.u], [o.r, o.u], [w, h], [0, h]], boden);
-    // Spanten an Wänden und Decke, Fugen im Boden
-    cx.strokeStyle = "rgba(120,170,230,.12)"; cx.lineWidth = 1.5 * dpr;
-    [0.18, 0.38, 0.58, 0.78].forEach(function (f) {
+    cx.strokeStyle = "rgba(130,180,240,.13)"; cx.lineWidth = 1.5 * dpr;
+    [0.22, 0.48, 0.74].forEach(function (f) {
       var xl = o.l * f, xr = w - (w - o.r) * f, yo = o.o * f, yu = h - (h - o.u) * f;
       cx.beginPath(); cx.moveTo(xl, yo); cx.lineTo(xl, yu); cx.lineTo(xr, yu); cx.lineTo(xr, yo); cx.lineTo(xl, yo); cx.stroke();
     });
-    for (var k = 0; k <= 8; k++) {
-      var bx = w * k / 8, ox = o.l + (o.r - o.l) * k / 8;
-      cx.beginPath(); cx.moveTo(bx, h); cx.lineTo(ox, o.u); cx.stroke();
-    }
-    // Deckenlichter (warm) entlang der Spanten
-    [0.18, 0.38, 0.58, 0.78].forEach(function (f, i) {
-      var y = o.o * f, x0 = o.l * f, x1 = w - (w - o.r) * f;
-      for (var j = 1; j < 6; j++) {
-        var x = x0 + (x1 - x0) * j / 6, r = (6 - i) * 1.1 * dpr;
-        var g = cx.createRadialGradient(x, y + r, 0, x, y + r, r * 5);
-        g.addColorStop(0, "rgba(255,214,160,.55)"); g.addColorStop(1, "rgba(255,214,160,0)");
-        cx.fillStyle = g; cx.beginPath(); cx.arc(x, y + r, r * 5, 0, 7); cx.fill();
-      }
-    });
-    // Leitlichter am Boden: zwei Reihen zur Toröffnung, Lauflicht während Start oder Landung
     var mitte = (o.l + o.r) / 2;
     [-1, 1].forEach(function (seite) {
-      for (var n = 0; n < 14; n++) {
-        var f = n / 14, x = w / 2 + seite * w * 0.36 * (1 - f) + (mitte - w / 2) * f + seite * (o.r - o.l) * 0.36 * f;
+      for (var n = 0; n < 12; n++) {
+        var f = n / 12, x = w / 2 + seite * w * 0.34 * (1 - f) + (mitte - w / 2) * f + seite * (o.r - o.l) * 0.34 * f;
         var y = h - (h - o.u) * f;
-        var an = betrieb ? Math.max(0, Math.sin((f * 14 - jetzt / 90) * 0.7)) : 0.25;
-        cx.fillStyle = "rgba(95,176,255," + (0.15 + 0.75 * an) + ")";
-        cx.beginPath(); cx.arc(x, y, (2.6 - 1.6 * f) * dpr, 0, 7); cx.fill();
+        var an = betrieb ? Math.max(0, Math.sin((f * 12 - jetzt / 90) * 0.7)) : 0.28;
+        cx.fillStyle = "rgba(95,180,255," + (0.16 + 0.72 * an) + ")";
+        cx.beginPath(); cx.arc(x, y, (2.4 - 1.4 * f) * dpr, 0, 7); cx.fill();
       }
     });
   }
   function feldZeichnen(b, dpr, jetzt) {
-    // Plasma-Schutzfeld im Tor: zugleich der CI-Schild. Schimmert ruhig, blitzt beim Durchflug auf.
-    var a = 0.06 + 0.03 * Math.sin(jetzt / 700) + blitz * 0.25;
-    cx.fillStyle = "rgba(110,180,255," + a + ")"; cx.fillRect(b.x, b.y, b.w, b.h);
-    cx.strokeStyle = "rgba(150,210,255," + (0.08 + blitz * 0.3) + ")"; cx.lineWidth = 1 * dpr;
-    for (var i = 0; i < 9; i++) {
-      var y = b.y + ((i / 9 + jetzt / 9000) % 1) * b.h;
-      cx.beginPath(); cx.moveTo(b.x, y); cx.lineTo(b.x + b.w, y + Math.sin(jetzt / 500 + i) * 3 * dpr); cx.stroke();
-    }
-    var rand = cx.createLinearGradient(b.x, 0, b.x + b.w, 0);       // Feldemitter am Torrahmen
-    rand.addColorStop(0, "rgba(140,200,255,.85)"); rand.addColorStop(0.5, "rgba(140,200,255,.25)");
-    rand.addColorStop(1, "rgba(140,200,255,.85)");
-    cx.strokeStyle = rand; cx.lineWidth = 3 * dpr; cx.strokeRect(b.x, b.y, b.w, b.h);
+    var a = 0.05 + 0.025 * Math.sin(jetzt / 700) + blitz * 0.24;
+    cx.fillStyle = "rgba(110,185,255," + a + ")"; cx.fillRect(b.x, b.y, b.w, b.h);
+    var rand = cx.createLinearGradient(b.x, 0, b.x + b.w, 0);
+    rand.addColorStop(0, "rgba(140,205,255,.82)"); rand.addColorStop(0.5, "rgba(140,205,255,.22)");
+    rand.addColorStop(1, "rgba(140,205,255,.82)");
+    cx.strokeStyle = rand; cx.lineWidth = 2.5 * dpr; cx.strokeRect(b.x, b.y, b.w, b.h);
     blitz *= 0.92;
   }
-  function plattformZeichnen(q, farbe, dpr) {
-    if (q.w < 10) { return; }
-    var mx = q.x + q.w * 0.5, my = q.y + q.h * 0.72;
-    var ring = cx.createRadialGradient(mx, my, 0, mx, my, q.w * 0.34);
-    ring.addColorStop(0, farbe.replace("A", ".28")); ring.addColorStop(1, "rgba(0,0,0,0)");
-    cx.fillStyle = ring; cx.beginPath(); cx.ellipse(mx, my, q.w * 0.34, q.h * 0.13, 0, 0, 7); cx.fill();
-    cx.strokeStyle = farbe.replace("A", ".7"); cx.lineWidth = 2 * dpr;
-    cx.beginPath(); cx.ellipse(mx, my, q.w * 0.26, q.h * 0.09, 0, 0, 7); cx.stroke();
-    cx.setLineDash([6 * dpr, 6 * dpr]);
-    cx.beginPath(); cx.ellipse(mx, my, q.w * 0.18, q.h * 0.06, 0, 0, 7); cx.stroke(); cx.setLineDash([]);
-  }
   function pultZeichnen(b, h, dpr) {
-    // Das Pult, aus dem die Glasscheibe ragt (Ich-Perspektive am Schreibtisch)
-    var d = b.dock; if (d.w < 10) { return; }
-    var oben = d.y + d.h - 10 * dpr;
+    var d = b.dock; if (!d || d.w < 10) { return; }
+    var oben = d.y + d.h - 6 * dpr;
     var g = cx.createLinearGradient(0, oben, 0, h);
-    g.addColorStop(0, "#1c2a44"); g.addColorStop(1, "#070c16");
-    hallePolygon([[d.x - 30 * dpr, oben], [d.x + d.w + 30 * dpr, oben], [d.x + d.w + 110 * dpr, h], [d.x - 110 * dpr, h]], g);
-    cx.strokeStyle = "rgba(120,190,255,.55)"; cx.lineWidth = 2 * dpr;
-    cx.beginPath(); cx.moveTo(d.x - 30 * dpr, oben); cx.lineTo(d.x + d.w + 30 * dpr, oben); cx.stroke();
+    g.addColorStop(0, "#182742"); g.addColorStop(1, "#050a14");
+    hallePolygon([[d.x - 28 * dpr, oben], [d.x + d.w + 28 * dpr, oben], [d.x + d.w + 96 * dpr, h], [d.x - 96 * dpr, h]], g);
+    cx.strokeStyle = "rgba(110,205,255,.45)"; cx.lineWidth = 1.8 * dpr;
+    cx.beginPath(); cx.moveTo(d.x - 28 * dpr, oben); cx.lineTo(d.x + d.w + 28 * dpr, oben); cx.stroke();
   }
-  function shuttleZeichnen(p, s, t, dpr, winkel) {
-    // Eigene Shuttle-Form: kantige Raumfähre (Seitenansicht von oben) mit zwei Triebwerksgondeln
-    var f = s.bereit ? "#8b97a8" : farbe(s.harness), g = 1.25 * dpr * p.gr;
+  function kondensstreifenZeichnen(b, s, dpr, istHover) {
+    var f = farbe(s.harness);
+    cx.strokeStyle = f;
+    cx.globalAlpha = istHover ? 0.52 : 0.20;
+    cx.lineWidth = (istHover ? 2.2 : 1.1) * dpr;
+    cx.setLineDash([4 * dpr, 6 * dpr]);
+    cx.beginPath();
+    for (var k = 0; k <= 30; k++) {
+      var q = bahnPunkt(b, s, 0.12 + 0.76 * k / 30);
+      if (k === 0) { cx.moveTo(q.x, q.y); } else { cx.lineTo(q.x, q.y); }
+    }
+    cx.stroke();
+    cx.setLineDash([]);
+    // Leuchtender Kondensstreifen vom Torstart bis zum Shuttle (Abschnitt 5a)
+    if (s.fort > 0.13) {
+      var bis = Math.min(s.fort, 0.88), von = Math.max(0.12, bis - 0.28);
+      for (var seg = 0; seg < 16; seg++) {
+        var t0 = von + (bis - von) * (seg / 16), t1 = von + (bis - von) * ((seg + 1) / 16);
+        var p0 = bahnPunkt(b, s, t0), p1 = bahnPunkt(b, s, t1);
+        cx.strokeStyle = f;
+        cx.globalAlpha = (seg / 16) * (istHover ? 0.88 : 0.62);
+        cx.lineWidth = (1.1 + (seg / 16) * 2.8) * dpr;
+        cx.beginPath(); cx.moveTo(p0.x, p0.y); cx.lineTo(p1.x, p1.y); cx.stroke();
+      }
+    }
+    cx.globalAlpha = 1;
+  }
+  function shuttleZeichnen(p, s, t, dpr, winkel, istHover) {
+    var f = s.bereit ? "#8b97a8" : farbe(s.harness), g = 1.3 * dpr * p.gr;
     cx.save(); cx.translate(p.x, p.y); cx.rotate(winkel);
     var basis = cx.globalAlpha;
     if (!s.bereit) {
-      var glut = cx.createRadialGradient(-17 * g, 0, 0, -17 * g, 0, 15 * g);
+      var glut = cx.createRadialGradient(-18 * g, 0, 0, -18 * g, 0, 18 * g);
       glut.addColorStop(0, f); glut.addColorStop(1, "rgba(0,0,0,0)");
-      cx.globalAlpha = basis * (s.zustand === "gelandet" ? 0.15 : 0.55 + 0.25 * Math.sin(t / 120 + s.phase));
-      cx.fillStyle = glut; cx.beginPath(); cx.arc(-17 * g, 0, 15 * g, 0, 7); cx.fill(); cx.globalAlpha = basis;
+      cx.globalAlpha = basis * (s.zustand === "gelandet" ? 0.15 : 0.6 + 0.25 * Math.sin(t / 120 + s.phase));
+      cx.fillStyle = glut; cx.beginPath(); cx.arc(-18 * g, 0, 18 * g, 0, 7); cx.fill(); cx.globalAlpha = basis;
     }
-    cx.fillStyle = "#cdd8e6";                                   // Rumpf
-    cx.beginPath(); cx.moveTo(13 * g, -3 * g); cx.lineTo(9 * g, -6 * g); cx.lineTo(-11 * g, -6 * g);
-    cx.lineTo(-13 * g, -4 * g); cx.lineTo(-13 * g, 4 * g); cx.lineTo(-11 * g, 6 * g); cx.lineTo(9 * g, 6 * g);
-    cx.lineTo(13 * g, 3 * g); cx.closePath(); cx.fill();
-    cx.fillStyle = "#9aa8ba"; cx.fillRect(-11 * g, -1 * g, 20 * g, 2 * g);   // Rückenlinie
-    cx.fillStyle = "#b8c4d4";                                   // Gondeln
-    cx.fillRect(-14 * g, -10 * g, 16 * g, 3.4 * g); cx.fillRect(-14 * g, 6.6 * g, 16 * g, 3.4 * g);
-    cx.fillStyle = f;                                           // Gondel-Leuchtstreifen in Harness-Farbe
-    cx.fillRect(-14 * g, -9.2 * g, 14 * g, 1.6 * g); cx.fillRect(-14 * g, 7.6 * g, 14 * g, 1.6 * g);
-    cx.fillStyle = "rgba(25,45,80,.95)"; cx.fillRect(8 * g, -4 * g, 3.4 * g, 8 * g);   // Cockpitfenster
+    // Eigenes stromlinienförmiges Sci-Fi-Shuttle (kein Star-Trek-Nachbau, Abschnitt 3)
+    cx.fillStyle = "#dce7f5";
+    cx.beginPath();
+    cx.moveTo(16 * g, 0); cx.lineTo(9 * g, -5.5 * g); cx.lineTo(-12 * g, -6.5 * g);
+    cx.lineTo(-15 * g, -3.5 * g); cx.lineTo(-15 * g, 3.5 * g); cx.lineTo(-12 * g, 6.5 * g);
+    cx.lineTo(9 * g, 5.5 * g); cx.closePath(); cx.fill();
+    if (istHover || hervor === s.kennung) {
+      cx.strokeStyle = f; cx.lineWidth = 2.2 * dpr; cx.stroke();
+    }
+    cx.fillStyle = "#b5c4d8";
+    cx.fillRect(-13 * g, -9.8 * g, 15 * g, 3.0 * g); cx.fillRect(-13 * g, 6.8 * g, 15 * g, 3.0 * g);
+    cx.fillStyle = f;
+    cx.fillRect(-13 * g, -9.1 * g, 13 * g, 1.6 * g); cx.fillRect(-13 * g, 7.5 * g, 13 * g, 1.6 * g);
+    cx.fillStyle = "rgba(18,36,68,.95)";
+    cx.beginPath(); cx.moveTo(13 * g, 0); cx.lineTo(7 * g, -3.6 * g); cx.lineTo(7 * g, 3.6 * g); cx.closePath(); cx.fill();
     cx.restore();
-    if (hervor === s.kennung || (Math.abs(maus.x - p.x) < 22 * dpr * p.gr && Math.abs(maus.y - p.y) < 22 * dpr * p.gr)) {
-      cx.fillStyle = "#e6f1ff"; cx.font = Math.round(11 * dpr) + "px Segoe UI";
-      cx.fillText(s.bereit ? "bereit für den nächsten Auftrag" : s.name, p.x + 18 * dpr * p.gr, p.y - 10 * dpr * p.gr);
+
+    // Kennung am Shuttle = echter Worktree-Name (Abschnitt 2)
+    if (!s.bereit && (istHover || hervor === s.kennung || shuttles.length <= 6)) {
+      cx.fillStyle = "#e9f4ff"; cx.font = "600 " + Math.round(10.5 * dpr) + "px Segoe UI, sans-serif";
+      cx.fillText(s.name, p.x + 16 * dpr * p.gr, p.y - 9 * dpr * p.gr);
     }
     if (ohneTreibstoff(s.harness) && !s.bereit && Math.sin(t / 250) > 0) {
-      cx.strokeStyle = "rgba(255,107,107,.85)"; cx.lineWidth = 1.5 * dpr;
-      cx.beginPath(); cx.arc(p.x, p.y, 20 * dpr * p.gr, 0, 7); cx.stroke();
+      cx.strokeStyle = "rgba(255,107,107,.88)"; cx.lineWidth = 1.6 * dpr;
+      cx.beginPath(); cx.arc(p.x, p.y, 21 * dpr * p.gr, 0, 7); cx.stroke();
     }
   }
+  function wellenformZeichnen(jetzt) {
+    var w = wfCv.width, h = wfCv.height, mitte = h * 0.5;
+    wfCx.clearRect(0, 0, w, h);
+    var n = 32, st = w / n;
+    for (var i = 0; i < n; i++) {
+      var fenster = Math.sin((i / n) * Math.PI);
+      var amp = anrufAktiv
+        ? (0.24 + 0.72 * Math.abs(Math.sin(jetzt / (anrufSpricht ? 85 : 170) + i * 0.55))) * fenster
+        : (0.10 + 0.13 * Math.sin(jetzt / 520 + i * 0.4)) * fenster;
+      var bh = Math.max(2, amp * h * 0.88);
+      wfCx.fillStyle = anrufSpricht ? "rgba(95,190,255,0.9)" : "rgba(245,172,72,0.88)";
+      wfCx.fillRect(i * st + 1, mitte - bh * 0.5, Math.max(2, st - 2.5), bh);
+    }
+  }
+
+  var hoverShuttle = null;
+  function kurzinfoAktualisieren() {
+    var box = el("kurzinfo");
+    if (!hoverShuttle) { box.classList.add("hidden"); return; }
+    leeren(box);
+    knoten("b", hoverShuttle.name + " (" + (NAME[hoverShuttle.harness] || "ungebunden") + ")", box);
+    knoten("div", "Branch: " + hoverShuttle.branch, box);
+    if (hoverShuttle.projekt) { knoten("div", "Thema: " + hoverShuttle.projekt, box); }
+    if (hoverShuttle.pr) {
+      knoten("div", "PR #" + hoverShuttle.pr.nummer + " · " + (CI_TEXT[hoverShuttle.ci] || "ohne Checks"), box);
+    }
+    box.style.left = Math.min(innerWidth - 330, maus.cx + 14) + "px";
+    box.style.top = Math.max(10, maus.cy - 18) + "px";
+    box.classList.remove("hidden");
+  }
+
   function zeichnen(jetzt) {
     requestAnimationFrame(zeichnen);
-    if (document.hidden || jetzt - letztes < 33) { return; }      // ~30 Bilder/s, ruht im Hintergrund
+    if (document.hidden || jetzt - letztes < 33) { return; }
     letztes = jetzt;
+    wellenformZeichnen(jetzt);
+
     var dpr = window.devicePixelRatio || 1;
     if (cv.width !== Math.round(innerWidth * dpr) || cv.height !== Math.round(innerHeight * dpr)) {
       cv.width = Math.round(innerWidth * dpr); cv.height = Math.round(innerHeight * dpr);
     }
     var w = cv.width, h = cv.height, b = bereich();
-    // Bewegung fortschreiben; Durchflug durchs Feld lässt es aufblitzen
-    var betrieb = false;
-    // Probeflug (Adresse mit ?probeflug): ein Shuttle fliegt in Schleife Start → Orbit → Schild → Landung
-    var alle = shuttles;
+    var betrieb = false, alle = shuttles;
     if (probe) {
       var vorher = probe.fort; probe.fort = probeFest >= 0 ? probeFest : ((jetzt - start) / 26000) % 1;
       if (probe.fort < vorher) { vorher = 0; }
@@ -661,49 +1025,37 @@ def render_js() -> str:
       if (probe.fort < FELD_AUS || probe.fort > FELD_EIN) { betrieb = true; }
       alle = shuttles.concat([probe]);
     }
-    shuttles.forEach(function (s) {
-      var leer = ohneTreibstoff(s.harness);
-      var ziel = s.ci === "rot" ? 0.62 + 0.16 * (0.5 + 0.5 * Math.sin(jetzt / 2500 + s.phase)) : s.ziel;
-      var vorher = s.fort;
-      if (!leer) { s.fort += (ziel - s.fort) * 0.02; if (Math.abs(ziel - s.fort) < 0.0005) { s.fort = ziel; } }
-      if ((vorher < FELD_AUS) !== (s.fort < FELD_AUS) || (vorher < FELD_EIN) !== (s.fort < FELD_EIN)) { blitz = 1; }
-      if ((s.fort < FELD_AUS || s.fort > FELD_EIN) && Math.abs(ziel - s.fort) > 0.002) { betrieb = true; }
+    shuttles.forEach(function (sh) {
+      var leer = ohneTreibstoff(sh.harness);
+      var ziel = sh.ci === "rot" ? 0.62 + 0.16 * (0.5 + 0.5 * Math.sin(jetzt / 2500 + sh.phase)) : sh.ziel;
+      var vorher = sh.fort;
+      if (!leer) { sh.fort += (ziel - sh.fort) * 0.02; if (Math.abs(ziel - sh.fort) < 0.0005) { sh.fort = ziel; } }
+      if ((vorher < FELD_AUS) !== (sh.fort < FELD_AUS) || (vorher < FELD_EIN) !== (sh.fort < FELD_EIN)) { blitz = 1; }
+      if ((sh.fort < FELD_AUS || sh.fort > FELD_EIN) && Math.abs(ziel - sh.fort) > 0.002) { betrieb = true; }
     });
+
     weltraumZeichnen(b, w, h, dpr, jetzt);
-    // Draußen: Flugbahnen und Shuttles im Orbit (hinter dem Feld)
     cx.save(); cx.beginPath(); cx.rect(b.x, b.y, b.w, b.h); cx.clip();
-    alle.forEach(function (s) {
-      cx.strokeStyle = farbe(s.harness); cx.globalAlpha = 0.25; cx.lineWidth = 1.2 * dpr;
-      cx.setLineDash([4 * dpr, 6 * dpr]); cx.beginPath();
-      for (var k = 0; k <= 30; k++) {
-        var q = bahnPunkt(b, s, 0.12 + 0.76 * k / 30);
-        if (k === 0) { cx.moveTo(q.x, q.y); } else { cx.lineTo(q.x, q.y); }
-      }
-      cx.stroke(); cx.setLineDash([]); cx.globalAlpha = 1;
-    });
-    alle.forEach(function (s) { if (s.fort > FELD_AUS && s.fort < FELD_EIN) { shuttleMalen(s, b, jetzt, dpr); } });
+    alle.forEach(function (sh) { kondensstreifenZeichnen(b, sh, dpr, hoverShuttle === sh); });
+    alle.forEach(function (sh) { if (sh.fort > FELD_AUS && sh.fort < FELD_EIN) { shuttleMalen(sh, b, jetzt, dpr); } });
     cx.restore();
     halleZeichnen(b, w, h, dpr, jetzt, betrieb);
     feldZeichnen(b, dpr, jetzt);
-    plattformZeichnen(b.start, "rgba(242,166,90,A)", dpr);
-    plattformZeichnen(b.lande, "rgba(140,230,170,A)", dpr);
-    // Startrampe: liegen offene Aufträge bereit, wartet dort ein graues Shuttle auf den nächsten Start
-    if (((board && board.issues) || []).length && !alle.some(function (s) { return s.fort < FELD_AUS; })) {
-      shuttleZeichnen(bahnPunkt(b, { bahn: 0 }, 0), { bereit: true, kennung: "bereit", phase: 0 }, jetzt, dpr, -0.35);
+    if (((board && board.issues) || []).length && !alle.some(function (sh) { return sh.fort < FELD_AUS; })) {
+      shuttleZeichnen(bahnPunkt(b, { bahn: 0 }, 0), { bereit: true, kennung: "bereit", phase: 0 }, jetzt, dpr, -0.35, false);
     }
-    // Drinnen: startende und landende Shuttles vor der Halle; gelandete stehen nebeneinander auf dem Deck
-    var gelandet = 0;
-    alle.forEach(function (s) {
-      if (s.fort <= FELD_AUS || s.fort >= FELD_EIN) {
-        if (s.fort >= 0.999) { s.platz = gelandet++; }
-        shuttleMalen(s, b, jetzt, dpr);
+    var gelandetN = 0;
+    alle.forEach(function (sh) {
+      if (sh.fort <= FELD_AUS || sh.fort >= FELD_EIN) {
+        if (sh.fort >= 0.999) { sh.platz = gelandetN++; }
+        shuttleMalen(sh, b, jetzt, dpr);
       }
     });
     pultZeichnen(b, h, dpr);
   }
   function shuttleMalen(s, b, jetzt, dpr) {
     var p = bahnPunkt(b, s, s.fort), p2 = bahnPunkt(b, s, Math.min(s.fort + 0.01, 1));
-    if (s.fort >= 0.999) {                // geparkt auf dem Landedeck, nebeneinander, gedimmt
+    if (s.fort >= 0.999) {
       var pl = s.platz || 0, q = b.lande;
       p.gr = 0.85; p.x = q.x + q.w * (0.2 + 0.2 * (pl % 4)); p.y = q.y + q.h * (0.42 + 0.17 * Math.floor(pl / 4));
       cx.globalAlpha = 0.55;
@@ -711,27 +1063,46 @@ def render_js() -> str:
       p.y += Math.sin(jetzt / 700 + s.phase) * 2.5 * dpr;
     }
     var winkel = s.fort >= 0.999 ? Math.PI : Math.atan2(p2.y - p.y, p2.x - p.x);
-    shuttleZeichnen(p, s, jetzt, dpr, winkel);
+    shuttleZeichnen(p, s, jetzt, dpr, winkel, hoverShuttle === s);
     cx.globalAlpha = 1;
     s.px = p.x; s.py = p.y;
   }
+
   window.addEventListener("mousemove", function (e) {
-    var dpr = window.devicePixelRatio || 1; maus.x = e.clientX * dpr; maus.y = e.clientY * dpr;
+    var dpr = window.devicePixelRatio || 1;
+    maus.x = e.clientX * dpr; maus.y = e.clientY * dpr; maus.cx = e.clientX; maus.cy = e.clientY;
+    if (e.target && e.target.closest && e.target.closest("#konsole, #anmelden")) {
+      hoverShuttle = null;
+    } else {
+      var treffer = null;
+      shuttles.forEach(function (sh) { if (Math.hypot((sh.px || 0) - maus.x, (sh.py || 0) - maus.y) < 26 * dpr) { treffer = sh; } });
+      hoverShuttle = treffer;
+    }
+    kurzinfoAktualisieren();
   });
   window.addEventListener("click", function (e) {
-    // Klick auf ein Shuttle hebt seine Karte im Dock hervor
-    if (e.target.closest && e.target.closest(".glas")) { return; }   // Klicks in Panels gehören den Panels
+    if (e.target && e.target.closest && e.target.closest("#konsole, #anmelden")) { return; }
     var dpr = window.devicePixelRatio || 1, x = e.clientX * dpr, y = e.clientY * dpr, treffer = null;
-    shuttles.forEach(function (s) { if (Math.hypot(s.px - x, s.py - y) < 24 * dpr) { treffer = s; } });
+    shuttles.forEach(function (sh) { if (Math.hypot((sh.px || 0) - x, (sh.py || 0) - y) < 26 * dpr) { treffer = sh; } });
     hervor = treffer ? treffer.kennung : null;
     dockZeigen();
     if (treffer) {
+      detailZeigen({
+        titel: "Worktree " + treffer.name,
+        zeilen: [
+          "Branch: " + treffer.branch,
+          "Thema / Projekt: " + (treffer.projekt || "unbekannt"),
+          "Harness: " + (NAME[treffer.harness] || "nicht gebunden"),
+          treffer.pr ? ("PR #" + treffer.pr.nummer + " · " + (CI_TEXT[treffer.ci] || "ohne Checks")) : "Kein offener PR"
+        ],
+        thema: treffer.projekt, url: treffer.pr ? treffer.pr.url : ""
+      });
       var k = document.querySelector('[data-kennung="' + treffer.kennung.replace(/"/g, "") + '"]');
       if (k) { k.scrollIntoView({ block: "nearest", behavior: "smooth" }); }
     }
   });
 
-  // --- Orbi-Bordcomputer ------------------------------------------------------------------------
+  // --- Orbi (Superagent) -------------------------------------------------------------------------
   var WEG_TEXT = { lokal: "lokal gelesen", planer: "Planer", bestaetigung: "Bestätigung", sperre: "Datenschutz-Sperre",
                    llm: "Sprachmodell" };
   function blase(text, wer, info, zeitIso) {
@@ -749,7 +1120,6 @@ def render_js() -> str:
   }
   var wechselGesehen = {}, ersterWechsel = true;
   function wechselMelden(liste) {
-    // Harness-Wechsel und Übergaben erscheinen als eigene Blasen (beim ersten Laden nur die letzten fünf).
     var neu = liste.filter(function (w) {
       var k = w.zeit + "|" + w.thema + "|" + w.entscheidung + "|" + w.vorgang;
       if (wechselGesehen[k]) { return false; }
@@ -792,7 +1162,7 @@ def render_js() -> str:
           if (gesehen[h.kennung]) { return; }
           gesehen[h.kennung] = true;
           var b = blase(h.text, "orbi hinweis", "Hinweis · " + h.art);
-          if (h.link) {   // nur GitHub-Links, geprüft im Server (orbi_proaktiv)
+          if (h.link) {
             var a = knoten("a", "auf GitHub öffnen", b); a.href = h.link; a.target = "_blank"; a.rel = "noopener";
           }
         });
@@ -846,13 +1216,16 @@ def render_js() -> str:
       })
       .catch(function () { weiter(); });
   }
-  // --- Live-Anruf (#101): Mikrofon und Lautsprecher am PC, Telefonmodus im Sprachagenten ---------------
+
+  // --- Live-Anruf (#101): Mikrofon und Lautsprecher am PC, Telefonmodus im Sprachagenten --------
   var ANRUF_TEXT = { verbinden: "📞 Verbinde …", verbunden: "🟢 Verbunden", hoeren: "🟢 Orbi hört zu",
                      denken: "💭 Orbi denkt nach", sprechen: "🔊 Orbi spricht – hört sich dabei nicht selbst",
                      unterbrochen: "✋ Unterbrochen – Orbi hört zu", aufgelegt: "Anruf beendet", bereit: "" };
   var anrufAb = 0, anrufTakt = null;
   function anrufZeigen(d) {
     var an = !!d.aktiv, st = el("anruf-stand");
+    anrufAktiv = an;
+    anrufSpricht = d.zustand === "sprechen";
     el("anruf").classList.toggle("an", an);
     el("anruf").textContent = an ? "🔴 Auflegen" : "📞 Anruf";
     st.classList.toggle("hidden", !an && d.zustand !== "aufgelegt");
@@ -884,7 +1257,7 @@ def render_js() -> str:
       .catch(function (err) { blase("Anruf: " + err.message, "orbi hinweis"); });
   });
 
-  energieZeigen([]);
+  energieZeigen([], [], {});
   anmeldungAusCode(function () { el("anmelden").classList.add("hidden"); laden(); hinweiseLaden(); anrufAbholen(); });
   setInterval(laden, 30000);
   setInterval(hinweiseLaden, 60000);
