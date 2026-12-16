@@ -137,3 +137,52 @@ def test_hangar_seite_hat_die_bereiche():
     # Hangarhalle: Plasmafeld im Tor (= CI-Schild), Start-/Landeprozedur, Pult, anhaltbarer Probeflug
     for teil in ("feldZeichnen", "halleZeichnen", "pultZeichnen", "FELD_AUS", "FELD_EIN", "probeflug"):
         assert teil in js, teil
+
+
+def test_abos_und_kosten_uebernehmen_1_zu_1_alte_app(tmp_path):
+    from master_schalter import kosten_budget, uebersicht_modell as um
+
+    snap = SimpleNamespace(abos=(
+        um.Abo("Claude", (
+            um.Balken("Claude", "5h", 42, "42 % verbraucht", "#f0905f", "Reset in 2 h", True),
+            um.Balken("Claude", "Woche", 68, "68 % verbraucht", "#f0905f", "Reset in 4 d", True),
+        ), "gemessen 05:50", None, None),
+        um.Abo("Gemini", (
+            um.Balken("Gemini", "Gemini 5h", 15, "15 % verbraucht", "#5fb0ff", "", True),
+            um.Balken("Gemini", "Gemini Woche", 30, "30 % verbraucht", "#5fb0ff", "", True),
+            um.Balken("Gemini", "Argon Woche", 30, "30 % verbraucht", "#5fb0ff", "", True),
+            um.Balken("Gemini", "GPT/Claude 5h", 10, "10 % verbraucht", "#5fb0ff", "", True),
+        ), "gemessen 05:50", None, None),
+    ))
+    abos = ld.abos_lesen(lambda: snap)
+    assert [a["name"] for a in abos] == ["Claude", "Antigravity"]
+    assert [b["fenster"] for b in abos[0]["balken"]] == ["5h", "Woche"]
+    # Doppeltes „Gemini Woche“ entfaellt wie in uebersicht.py:2032, sobald „Argon Woche“ vorhanden ist
+    assert [b["fenster"] for b in abos[1]["balken"]] == ["Gemini 5h", "Argon Woche", "GPT/Claude 5h"]
+
+    kosten_budget.verbrauch_buchen(
+        "orbitdesk", modell="deepseek-v4.1-flash", input_tokens=100_000, output_tokens=50_000, basis=tmp_path
+    )
+    kosten_budget.verbrauch_buchen(
+        "personal-ai-agent", modell="deepseek-v4.1-flash", input_tokens=200_000, output_tokens=50_000, basis=tmp_path
+    )
+    k = ld.kosten_lesen(tmp_path)
+    assert [p["thema"] for p in k["je_projekt"]] == ["orbitdesk"]
+    assert k["sensibel_usd"] > 0 and k["gesamt_usd"] > k["je_projekt"][0]["kosten_usd"]
+    assert "deepseek-v4.1-flash" in k["je_modell"]
+
+
+def test_github_sprache_und_detailkarte_im_glaspult():
+    html = leitwarte_ui.render_html()
+    for begriff in (
+        "Kontingente (5h / Woche / API-Kosten)",
+        "In Arbeit · Worktrees",
+        "Pull Requests · CI-Pipeline",
+        "Gemergt · Worktree aufräumen",
+        "Orbi (Superagent)",
+        'id="detailkarte"',
+        'id="kurzinfo"',
+    ):
+        assert begriff in html, begriff
+    for veraltet in ("Schildcheck", "Bordcomputer"):
+        assert veraltet not in html

@@ -233,7 +233,8 @@ class OrbitDeskWebServer(ThreadingHTTPServer):
         # #96: das echte Board wird vorgehalten (sofortige Antwort, Erneuerung im Hintergrund)
         self.board_vorhalter = None if board_fn else leitwarte_daten.Vorhalter(lambda: leitwarte_daten.board_daten(
             leitwarte_daten.repo_wurzel(), themen_fn=lambda: self.status_fn().get("themen", []),
-            kontingent_fn=leitwarte_daten.kontingente_lesen, gelandet=True))
+            kontingent_fn=leitwarte_daten.kontingente_lesen, abos_fn=leitwarte_daten.abos_lesen,
+            kosten_fn=leitwarte_daten.kosten_lesen, gelandet=True))
         self.board_fn = board_fn or self.board_vorhalter.holen
         self.orbi_frage_fn = orbi_frage_fn or leitwarte_orbi.frage
         self.orbi_verlauf_fn = orbi_verlauf_fn or leitwarte_orbi.verlauf
