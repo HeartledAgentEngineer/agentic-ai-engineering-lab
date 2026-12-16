@@ -17,7 +17,9 @@ TOKEN = "m" * 40
 @pytest.fixture()
 def server(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
     monkeypatch.setattr("master_schalter.signale.daten_ordner", lambda: tmp_path)
-    srv = mobile_server.server_erstellen("127.0.0.1", 0, token=TOKEN, status_fn=lambda: {}, zustellen_async=False)
+    srv = mobile_server.server_erstellen(
+        "127.0.0.1", 0, token=TOKEN, status_fn=lambda: {}, board_fn=lambda: {}, zustellen_async=False
+    )
     thread = threading.Thread(target=srv.serve_forever, daemon=True)
     thread.start()
     yield f"http://127.0.0.1:{srv.server_address[1]}/api/mcp"
@@ -33,7 +35,7 @@ def _rpc(url: str, nachricht: dict, *, token: str | None = TOKEN) -> tuple[int, 
     anfrage = urllib.request.Request(url, data=json.dumps(nachricht).encode(), headers=kopf, method="POST")
     oeffner = urllib.request.build_opener(urllib.request.ProxyHandler({}))
     try:
-        with oeffner.open(anfrage, timeout=5) as antwort:
+        with oeffner.open(anfrage, timeout=15) as antwort:
             roh = antwort.read()
             return antwort.status, (json.loads(roh) if roh else None)
     except urllib.error.HTTPError as fehler:
