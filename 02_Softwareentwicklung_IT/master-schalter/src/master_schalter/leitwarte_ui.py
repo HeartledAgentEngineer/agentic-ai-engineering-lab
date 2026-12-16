@@ -1063,6 +1063,12 @@ def render_js() -> str:
 
   // --- Hangar- & Orbit-Darstellung im Hintergrund (mit Kondensstreifen & Hover-Kurzinfo) ---------
   var cv = el("orbit"), cx = cv.getContext("2d"), sterne = [], shuttles = [], letztes = 0, start = performance.now();
+  var hangarBild = new Image(), shuttleBild = new Image();
+  var hangarFotoBereit = false, shuttleFotoBereit = false;
+  hangarBild.onload = function () { hangarFotoBereit = hangarBild.naturalWidth > 0; };
+  shuttleBild.onload = function () { shuttleFotoBereit = shuttleBild.naturalWidth > 0; };
+  hangarBild.src = "/assets/hangar.jpg";
+  shuttleBild.src = "/assets/shuttle.png";
   var wfCv = el("wellenform"), wfCx = wfCv.getContext("2d");
   var maus = { x: -1, y: -1, cx: 0, cy: 0 }, ersterBau = true;
   for (var s = 0; s < 220; s++) {
@@ -1252,21 +1258,34 @@ def render_js() -> str:
       cx.globalAlpha = basis * Math.min(1, (s.zustand === "gelandet" ? 0.15 : 0.6 + 0.25 * Math.sin(t / 120 + s.phase)) * antrieb);
       cx.fillStyle = glut; cx.beginPath(); cx.arc(-18 * g, 0, gl, 0, 7); cx.fill(); cx.globalAlpha = basis;
     }
-    // Eigenes stromlinienförmiges Sci-Fi-Shuttle (kein Star-Trek-Nachbau, Abschnitt 3)
-    cx.fillStyle = "#dce7f5";
-    cx.beginPath();
-    cx.moveTo(16 * g, 0); cx.lineTo(9 * g, -5.5 * g); cx.lineTo(-12 * g, -6.5 * g);
-    cx.lineTo(-15 * g, -3.5 * g); cx.lineTo(-15 * g, 3.5 * g); cx.lineTo(-12 * g, 6.5 * g);
-    cx.lineTo(9 * g, 5.5 * g); cx.closePath(); cx.fill();
-    if (istHover || hervor === s.kennung) {
-      cx.strokeStyle = f; cx.lineWidth = 2.2 * dpr; cx.stroke();
+    if (shuttleFotoBereit) {
+      var sw = 62 * g, sh = 24 * g;
+      cx.drawImage(shuttleBild, -sw * 0.52, -sh * 0.5, sw, sh);
+      cx.fillStyle = f;
+      cx.globalAlpha = basis * 0.88;
+      cx.fillRect(-sw * 0.28, sh * 0.14, sw * 0.34, 2.1 * g);
+      cx.globalAlpha = basis;
+      if (istHover || hervor === s.kennung) {
+        cx.strokeStyle = f; cx.lineWidth = 2.0 * dpr;
+        cx.beginPath(); cx.ellipse(0, 0, sw * 0.54, sh * 0.58, 0, 0, 7); cx.stroke();
+      }
+    } else {
+      // Eigenes stromlinienförmiges Sci-Fi-Shuttle (kein Star-Trek-Nachbau, Abschnitt 3)
+      cx.fillStyle = "#dce7f5";
+      cx.beginPath();
+      cx.moveTo(16 * g, 0); cx.lineTo(9 * g, -5.5 * g); cx.lineTo(-12 * g, -6.5 * g);
+      cx.lineTo(-15 * g, -3.5 * g); cx.lineTo(-15 * g, 3.5 * g); cx.lineTo(-12 * g, 6.5 * g);
+      cx.lineTo(9 * g, 5.5 * g); cx.closePath(); cx.fill();
+      if (istHover || hervor === s.kennung) {
+        cx.strokeStyle = f; cx.lineWidth = 2.2 * dpr; cx.stroke();
+      }
+      cx.fillStyle = "#b5c4d8";
+      cx.fillRect(-13 * g, -9.8 * g, 15 * g, 3.0 * g); cx.fillRect(-13 * g, 6.8 * g, 15 * g, 3.0 * g);
+      cx.fillStyle = f;
+      cx.fillRect(-13 * g, -9.1 * g, 13 * g, 1.6 * g); cx.fillRect(-13 * g, 7.5 * g, 13 * g, 1.6 * g);
+      cx.fillStyle = "rgba(18,36,68,.95)";
+      cx.beginPath(); cx.moveTo(13 * g, 0); cx.lineTo(7 * g, -3.6 * g); cx.lineTo(7 * g, 3.6 * g); cx.closePath(); cx.fill();
     }
-    cx.fillStyle = "#b5c4d8";
-    cx.fillRect(-13 * g, -9.8 * g, 15 * g, 3.0 * g); cx.fillRect(-13 * g, 6.8 * g, 15 * g, 3.0 * g);
-    cx.fillStyle = f;
-    cx.fillRect(-13 * g, -9.1 * g, 13 * g, 1.6 * g); cx.fillRect(-13 * g, 7.5 * g, 13 * g, 1.6 * g);
-    cx.fillStyle = "rgba(18,36,68,.95)";
-    cx.beginPath(); cx.moveTo(13 * g, 0); cx.lineTo(7 * g, -3.6 * g); cx.lineTo(7 * g, 3.6 * g); cx.closePath(); cx.fill();
     cx.restore();
 
     // Kennung am Shuttle = echter Worktree-Name (Abschnitt 2)
@@ -1345,24 +1364,62 @@ def render_js() -> str:
       if ((sh.fort < FELD_AUS || sh.fort > FELD_EIN) && Math.abs(ziel - sh.fort) > 0.002) { betrieb = true; }
     });
 
-    weltraumZeichnen(b, w, h, dpr, jetzt);
-    cx.save(); cx.beginPath(); cx.rect(b.x, b.y, b.w, b.h); cx.clip();
-    alle.forEach(function (sh) { kondensstreifenZeichnen(b, sh, dpr, hoverShuttle === sh); });
-    alle.forEach(function (sh) { if (sh.fort > FELD_AUS && sh.fort < FELD_EIN) { shuttleMalen(sh, b, jetzt, dpr); } });
-    cx.restore();
-    halleZeichnen(b, w, h, dpr, jetzt, betrieb);
-    feldZeichnen(b, dpr, jetzt);
-    if (((board && board.issues) || []).length && !alle.some(function (sh) { return sh.fort < FELD_AUS; })) {
-      shuttleZeichnen(bahnPunkt(b, { bahn: 0 }, 0), { bereit: true, kennung: "bereit", phase: 0 }, jetzt, dpr, -0.35, false);
-    }
-    var gelandetN = 0;
-    alle.forEach(function (sh) {
-      if (sh.fort <= FELD_AUS || sh.fort >= FELD_EIN) {
-        if (sh.fort >= 0.999) { sh.platz = gelandetN++; }
-        shuttleMalen(sh, b, jetzt, dpr);
+    if (hangarFotoBereit) {
+      var sk = Math.max(w / hangarBild.naturalWidth, h / hangarBild.naturalHeight);
+      var dw = hangarBild.naturalWidth * sk, dh = hangarBild.naturalHeight * sk;
+      var gx = (w - dw) * 0.5, gy = (h - dh) * 0.30;
+      cx.drawImage(hangarBild, gx, gy, dw, dh);
+      var fb = {
+        x: gx + dw * 0.255, y: gy + dh * 0.31, w: dw * 0.49, h: dh * 0.27,
+        start: { x: gx + dw * 0.14, y: gy + dh * 0.52, w: dw * 0.14, h: dh * 0.12 },
+        lande: { x: gx + dw * 0.72, y: gy + dh * 0.52, w: dw * 0.14, h: dh * 0.12 },
+        dock: b.dock
+      };
+      var ein = fb.w * 0.07;
+      cx.save();
+      cx.beginPath();
+      cx.moveTo(fb.x + ein, fb.y); cx.lineTo(fb.x + fb.w - ein, fb.y);
+      cx.lineTo(fb.x + fb.w, fb.y + fb.h * 0.78); cx.lineTo(fb.x + fb.w - ein * 0.45, fb.y + fb.h);
+      cx.lineTo(fb.x + ein * 0.45, fb.y + fb.h); cx.lineTo(fb.x, fb.y + fb.h * 0.78);
+      cx.closePath(); cx.clip();
+      sterne.forEach(function (st) {
+        var sx = fb.x + (((st.x * fb.w - (jetzt - start) * 0.0022 * st.t * dpr) % fb.w + fb.w) % fb.w);
+        cx.fillStyle = "rgba(225,240,255," + (st.h * 0.55) + ")";
+        cx.fillRect(sx, fb.y + st.y * fb.h * 0.78, st.t * 0.65 * dpr, st.t * 0.65 * dpr);
+      });
+      var sa = 0.03 + 0.02 * Math.sin(jetzt / 800) + blitz * 0.22;
+      cx.fillStyle = "rgba(105,195,255," + sa.toFixed(3) + ")"; cx.fillRect(fb.x, fb.y, fb.w, fb.h);
+      alle.forEach(function (sh) { kondensstreifenZeichnen(fb, sh, dpr, hoverShuttle === sh); });
+      alle.forEach(function (sh) { if (sh.fort > FELD_AUS && sh.fort < FELD_EIN) { shuttleMalen(sh, fb, jetzt, dpr); } });
+      cx.restore();
+      blitz *= 0.91;
+      var gelandetF = 0;
+      alle.forEach(function (sh) {
+        if (sh.fort <= FELD_AUS || sh.fort >= FELD_EIN) {
+          if (sh.fort >= 0.999) { sh.platz = gelandetF++; }
+          shuttleMalen(sh, fb, jetzt, dpr);
+        }
+      });
+    } else {
+      weltraumZeichnen(b, w, h, dpr, jetzt);
+      cx.save(); cx.beginPath(); cx.rect(b.x, b.y, b.w, b.h); cx.clip();
+      alle.forEach(function (sh) { kondensstreifenZeichnen(b, sh, dpr, hoverShuttle === sh); });
+      alle.forEach(function (sh) { if (sh.fort > FELD_AUS && sh.fort < FELD_EIN) { shuttleMalen(sh, b, jetzt, dpr); } });
+      cx.restore();
+      halleZeichnen(b, w, h, dpr, jetzt, betrieb);
+      feldZeichnen(b, dpr, jetzt);
+      if (((board && board.issues) || []).length && !alle.some(function (sh) { return sh.fort < FELD_AUS; })) {
+        shuttleZeichnen(bahnPunkt(b, { bahn: 0 }, 0), { bereit: true, kennung: "bereit", phase: 0 }, jetzt, dpr, -0.35, false);
       }
-    });
-    pultZeichnen(b, h, dpr);
+      var gelandetN = 0;
+      alle.forEach(function (sh) {
+        if (sh.fort <= FELD_AUS || sh.fort >= FELD_EIN) {
+          if (sh.fort >= 0.999) { sh.platz = gelandetN++; }
+          shuttleMalen(sh, b, jetzt, dpr);
+        }
+      });
+      pultZeichnen(b, h, dpr);
+    }
   }
   function shuttleMalen(s, b, jetzt, dpr) {
     var p = bahnPunkt(b, s, s.fort), p2 = bahnPunkt(b, s, Math.min(s.fort + 0.01, 1));

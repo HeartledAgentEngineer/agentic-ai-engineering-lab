@@ -5,6 +5,16 @@ Format nach [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), Versionen 
 
 ## [Unveröffentlicht]
 
+## [0.9.13] - 2026-12-16
+
+- **Fotorealistischer Hangar-Hintergrund & Shuttle-Sprites lokal (#140):**
+  - `mobile_server.py`: Zwei fest verdrahtete Asset-Routen (`/assets/hangar.jpg`, `/assets/shuttle.png`,
+    CSP `img-src 'self'`, 5-MB-Grenze, kein freies Dateisystem-Serving) laden optionale lokale Bilder aus
+    `~/.master-schalter/assets/`. Das öffentliche Repo bleibt frei von lizenzkritischen Binärdateien.
+  - `leitwarte_ui.py`: Zeichnet die fotorealistische Hangarhalle (mit trapezförmigem Orbit-Ausschnitt,
+    Sternen, CI-Plasmafeld und Kondensstreifen) sowie freigestellte Shuttle-Sprites inkl. Harness-Leuchtstreifen,
+    Antriebs-Glow und Hover-Umrandung; fehlen die lokalen Bilder, greift automatisch die 2D-Hangar-Zeichnung.
+
 - **Testleck `dummy_key/` behoben & Webserver-Neustart in `orbitdesk.cmd` (#138):**
   - `tests/test_sprach_agent.py` nutzt jetzt `patch.dict("os.environ", {"OPENROUTER_API_KEY": "dummy_key"})` statt
     pauschalem `os.environ.get`-Patch, sodass Tests keinen `dummy_key/`-Ordner mehr im Arbeitsverzeichnis anlegen.
