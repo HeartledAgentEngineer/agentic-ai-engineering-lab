@@ -1307,7 +1307,7 @@ def render_js() -> str:
     ((board && board.worktrees) || []).forEach(function (w) { namen[w.name] = true; });
     Object.keys(kranFertig).forEach(function (k) { if (!namen[k]) { delete kranFertig[k]; } });
     ((board && board.worktrees) || []).forEach(function (w) {
-      if (w.branch === "main" || !sichtbar(w.projekt) || kranFertig[w.name]) { return; }
+      if (w.branch === "main" || w.branch === "detached" || !sichtbar(w.projekt) || kranFertig[w.name]) { return; }
       var z = zustandVon(w), n = jeProjekt[w.projekt] = (jeProjekt[w.projekt] || 0) + 1;
       var pr = prVon(w);
       neu.push({
