@@ -14,6 +14,11 @@ Seit 16.12.2026 ist `Personal AI Agent ok` Pflicht-Check für `main` (der elfte)
 nach den ersten grünen Läufen.
 Der lokale Prüfbefehl bleibt `python -m pytest -q tests` im Ordner `backend`.
 
+**Nachtlauf (16.12.2026, Issue #14):** Der Workflow läuft zusätzlich jede Nacht um 02:23 UTC auf `main`
+(`schedule`), mit derselben vollen Suite. So fallen zeit- und datumsabhängige Fehler und neue Paketstände
+auch dann auf, wenn tagelang kein Pull Request das Projekt berührt. Ein roter Nachtlauf sperrt keinen
+Merge; er zeigt sich im Reiter „Actions“ des Lab.
+
 ## Tests laufen jetzt auch unter Linux
 
 Der erste Linux-Lauf hatte 51 rote Tests (7254 grün). Ursachen und Behebung:

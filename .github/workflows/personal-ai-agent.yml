@@ -1,4 +1,5 @@
-# Personal AI Agent: volle Backend-pytest-Suite auf Linux bei jedem Push/PR, der das Projekt berührt (Issue #73).
+# Personal AI Agent: volle Backend-pytest-Suite auf Linux bei jedem Push/PR, der das Projekt berührt (Issue #73),
+# und jede Nacht auf main (Issue #14).
 # Lokal prüft der pre-commit-Hook über tools/gate/tor.py nur eine Auswahl; die volle Suite läuft hier.
 name: personal_ai_agent
 
@@ -13,6 +14,10 @@ on:
   # und als Pflicht-Check für `main` taugt. Ob getestet werden muss, entscheidet der Job `changes`.
   pull_request:
   workflow_dispatch:
+  # Nachtlauf auf main (Issue #14): zeigt zeit- und datumsabhängige Fehler und neue Paketstände auch dann,
+  # wenn tagelang niemand das Projekt anfasst. 02:23 UTC = 03:23 Uhr Winterzeit in Berlin.
+  schedule:
+    - cron: "23 2 * * *"
 
 permissions:
   contents: read
@@ -38,7 +43,7 @@ jobs:
           BASIS: ${{ github.event.pull_request.base.sha }}
           KOPF: ${{ github.event.pull_request.head.sha }}
         run: |
-          # Push auf main (Pfadfilter oben) und Handstart: immer testen.
+          # Push auf main (Pfadfilter oben), Handstart und Nachtlauf: immer testen.
           if [ "$EREIGNIS" != "pull_request" ]; then
             echo "relevant=true" >> "$GITHUB_OUTPUT"
             exit 0
