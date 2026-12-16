@@ -5,6 +5,15 @@ Format nach [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), Versionen 
 
 ## [Unveröffentlicht]
 
+## [0.9.11] - 2026-12-16
+
+- **Harness-Wechsel sichtbar (#124):** Ändert sich der Master eines Themas zwischen zwei Board-Ständen, fährt das
+  Shuttle den Antrieb herunter (1,6 s), wechselt sanft von der alten zur neuen Harness-Farbe (1,4 s) und fährt mit
+  größerem Antriebsleuchten wieder hoch (1,8 s). Ist der letzte Wechsel-Eintrag eines Themas noch offen (`angelegt`,
+  `kaskade_ausgeloest`, `gesendet`), pulsiert das Shuttle. Ein Ticker-Banner oben meldet den Wechsel („⚡ thema:
+  Claude Code im Limit – Batterie leer → Übergabe an Codex …“) bzw. die laufende Übergabe. Reines Frontend aus
+  `/api/board` (`themen`, `wechsel`, `kontingente`); der erste Stand nach dem Laden animiert nicht.
+
 ## [0.9.10] - 2026-12-16
 
 - **Einmal-Code-Anmeldung wirklich exklusiv (#134):** `leitwarte_start.code_einloesen` beanspruchte den Code per
