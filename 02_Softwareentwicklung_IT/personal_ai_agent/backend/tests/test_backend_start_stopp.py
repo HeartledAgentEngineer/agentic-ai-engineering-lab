@@ -185,6 +185,8 @@ class Sandkasten:
                            ("pkill", ATTRAPPE_PKILL), ("setsid", ATTRAPPE_LOESER),
                            ("nohup", ATTRAPPE_LOESER)):
             (self.bin / name).write_bytes(text.encode("utf-8"))
+            # Linux sucht im PATH nur ausfuehrbare Dateien; ohne das Recht liefe das echte Programm.
+            (self.bin / name).chmod(0o755)
         (self.att / "ca_erwartet").write_bytes(b"CA-A")
         # Das Skript liest einen echten Termux-Pfad nicht; Termux-Programme fehlen hier.
         self.umgebung = dict(

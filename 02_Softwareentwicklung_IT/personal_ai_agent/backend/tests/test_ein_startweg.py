@@ -178,6 +178,8 @@ def _sandkasten(tmp_path: Path):
     bin_ordner = tmp_path / "bin"
     bin_ordner.mkdir()
     (bin_ordner / "python").write_bytes(b'#!/bin/sh\necho "SCHRITT:daten"\nexit 0\n')
+    # Linux sucht im PATH nur ausfuehrbare Dateien; ohne das Recht liefe das echte Programm.
+    (bin_ordner / "python").chmod(0o755)
     return sb, bin_ordner
 
 

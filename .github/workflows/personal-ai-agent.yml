@@ -1,0 +1,129 @@
+# Personal AI Agent: volle Backend-pytest-Suite auf Linux bei jedem Push/PR, der das Projekt berührt (Issue #73).
+# Lokal prüft der pre-commit-Hook über tools/gate/tor.py nur eine Auswahl; die volle Suite läuft hier.
+name: personal_ai_agent
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "02_Softwareentwicklung_IT/personal_ai_agent/**"
+      - ".github/workflows/personal-ai-agent.yml"
+      - ".github/scripts/**"
+  # Jeder PR startet diesen Workflow, damit der Sammel-Check `Personal AI Agent ok` immer ein Ergebnis meldet
+  # und als Pflicht-Check für `main` taugt. Ob getestet werden muss, entscheidet der Job `changes`.
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: personal-ai-agent-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+
+jobs:
+  changes:
+    name: Betroffen?
+    runs-on: ubuntu-latest
+    outputs:
+      relevant: ${{ steps.pruefen.outputs.relevant }}
+    steps:
+      - uses: actions/checkout@v4
+        if: github.event_name == 'pull_request'
+        with:
+          fetch-depth: 0
+      - id: pruefen
+        env:
+          EREIGNIS: ${{ github.event_name }}
+          BASIS: ${{ github.event.pull_request.base.sha }}
+          KOPF: ${{ github.event.pull_request.head.sha }}
+        run: |
+          # Push auf main (Pfadfilter oben) und Handstart: immer testen.
+          if [ "$EREIGNIS" != "pull_request" ]; then
+            echo "relevant=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          # Schlägt git diff fehl, bricht der Schritt ab (bash -e) und der Sammel-Check wird rot: nie still überspringen.
+          # --no-renames: ein Verschieben zählt mit Quell- UND Zielpfad. -z: Pfade roh (Umlaute ohne Anführungszeichen).
+          git diff --name-only --no-renames -z "$BASIS...$KOPF" > "$RUNNER_TEMP/geaenderte_dateien"
+          if grep -qzE '^(02_Softwareentwicklung_IT/personal_ai_agent/|\.github/workflows/personal-ai-agent\.yml$|\.github/scripts/)' "$RUNNER_TEMP/geaenderte_dateien"; then
+            echo "relevant=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "relevant=false" >> "$GITHUB_OUTPUT"
+          fi
+
+  test:
+    name: pytest (volle Suite)
+    needs: changes
+    if: needs.changes.outputs.relevant == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    defaults:
+      run:
+        working-directory: 02_Softwareentwicklung_IT/personal_ai_agent/backend
+    env:
+      PYTHONDONTWRITEBYTECODE: "1"
+      # Der Agent läuft am Handy in Europe/Berlin; Alltag- und Schlaftests rechnen in dieser Zeitzone.
+      TZ: Europe/Berlin
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: |
+            02_Softwareentwicklung_IT/personal_ai_agent/backend/requirements.txt
+            02_Softwareentwicklung_IT/personal_ai_agent/backend/requirements-dev.txt
+      # Nur, was die Requirements nennen (plus Parallelisierung und Abdeckung): fehlt dort ein Paket, zeigt es die CI.
+      - run: python -m pip install -r requirements.txt -r requirements-dev.txt pytest-xdist pytest-cov
+      - name: pytest
+        env:
+          # Abdeckungsdaten außerhalb des Projektordners, damit die Testreste-Prüfung nur echte Reste findet.
+          COVERAGE_FILE: ${{ runner.temp }}/.coverage
+        run: |
+          mkdir -p "$RUNNER_TEMP/berichte"
+          python -m pytest tests -q -p no:cacheprovider -n auto -o junit_family=xunit1 \
+            --junitxml="$RUNNER_TEMP/berichte/junit.xml" \
+            --cov=app --cov-report=xml:"$RUNNER_TEMP/berichte/coverage.xml"
+      # Sichtbar machen, was geprüft wurde: jeder Test mit Ergebnis, übersprungene mit Grund, Abdeckung je Modul von app/.
+      # Der Bericht macht den Job nie rot; Grün oder Rot entscheidet der pytest-Schritt.
+      - name: Testbericht ins Job-Summary
+        if: always()
+        continue-on-error: true
+        run: >-
+          python ../../../.github/scripts/testbericht.py --titel "Personal AI Agent"
+          --junit "$RUNNER_TEMP/berichte/junit.xml" --coverage "$RUNNER_TEMP/berichte/coverage.xml"
+      - name: Berichte als Artefakt
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: personal-ai-agent-testberichte
+          path: ${{ runner.temp }}/berichte/
+          if-no-files-found: warn
+          retention-days: 14
+      - name: Tests hinterlassen keine Dateien
+        # Auf Rechner und Handy liegen in chroma_data/ und data/ die echten Gespräche und das Gedächtnis.
+        # Schreibt ein Test dorthin statt nach tmp_path, wird der Job rot.
+        working-directory: 02_Softwareentwicklung_IT/personal_ai_agent
+        run: |
+          rest=$(git status --porcelain --ignored --untracked-files=all -- .)
+          if [ -n "$rest" ]; then echo "$rest"; exit 1; fi
+
+  ok:
+    # Sammel-Check: grün, wenn `changes` lief und die Tests grün waren oder nicht nötig.
+    # Diesen Namen trägt man in der Branch-Regel für `main` als Pflicht-Check ein.
+    name: Personal AI Agent ok
+    needs: [changes, test]
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - env:
+          CHANGES: ${{ needs.changes.result }}
+          RELEVANT: ${{ needs.changes.outputs.relevant }}
+          TEST: ${{ needs.test.result }}
+        run: |
+          echo "changes=$CHANGES relevant=$RELEVANT tests=$TEST"
+          [ "$CHANGES" = "success" ] || exit 1
+          case "$RELEVANT" in true|false) ;; *) echo "Invalid relevance flag" >&2; exit 1 ;; esac
+          if [ "$RELEVANT" = "true" ]; then [ "$TEST" = "success" ] || exit 1; fi
+          case "$TEST" in success|skipped) ;; *) exit 1 ;; esac

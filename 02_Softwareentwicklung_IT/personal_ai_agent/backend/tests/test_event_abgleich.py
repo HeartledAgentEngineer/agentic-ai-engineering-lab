@@ -16,6 +16,7 @@ from __future__ import annotations
 import hashlib
 import importlib.util
 import json
+import sys
 from pathlib import Path
 
 import pytest
@@ -674,12 +675,14 @@ def test_vorschlaege_schreiben_repo_schutz(tmp_path, capsys):
     meldung = capsys.readouterr().out
     assert "IM Repo" in meldung and "NICHTS geschrieben" in meldung
     assert not ziel.exists(), "im Repo wurde trotz Abbruch etwas angelegt"
-    # Vertauschte Trenner/Gross-Klein werden trotzdem als Repo erkannt.
-    verdreht = str(REPO).upper() + "\\tools\\foto_sortierung\\TMP.json"
-    with pytest.raises(SystemExit) as abbruch:
-        ev.vorschlaege_schreiben(verdreht, [])
-    assert abbruch.value.code == 2
-    capsys.readouterr()
+    # Vertauschte Trenner/Gross-Klein werden trotzdem als Repo erkannt - nur unter Windows ist das
+    # derselbe Pfad (os.path.normcase); die Fotowerkzeuge laufen am PC.
+    if sys.platform == "win32":
+        verdreht = str(REPO).upper() + "\\tools\\foto_sortierung\\TMP.json"
+        with pytest.raises(SystemExit) as abbruch:
+            ev.vorschlaege_schreiben(verdreht, [])
+        assert abbruch.value.code == 2
+        capsys.readouterr()
 
 
 def test_vorschlaege_schreiben_und_idempotenz(tmp_path, capsys):
