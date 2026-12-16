@@ -74,6 +74,14 @@ def token_datei() -> Path:
     return signale.daten_ordner() / "mobile-token.json"
 
 
+def three_js_bytes() -> bytes | None:
+    """Liest die lokale Three.js-Datei (MIT) aus dem Paket; None, wenn sie fehlt (#154)."""
+    try:
+        return (Path(__file__).parent / "vendor" / "three.min.js").read_bytes()
+    except OSError:
+        return None
+
+
 def host_pruefen(host: str) -> str:
     """Normalisiert und prüft die Bind-Adresse; erlaubt nur Loopback oder private/VPN-Einzel-IP."""
     if not isinstance(host, str) or not host.strip():
@@ -431,6 +439,15 @@ class _OrbitDeskHandler(BaseHTTPRequestHandler):
             return
         if pfad == "/leitwarte.js":
             self._sende_text(HTTPStatus.OK, leitwarte_ui.render_js(), "application/javascript; charset=utf-8")
+            return
+        if pfad == "/three.min.js":
+            # Three.js lokal aus dem Paket (MIT); kein CDN, CSP bleibt script-src 'self' (#154).
+            roh = three_js_bytes()
+            if roh is None:
+                self._sende_json(HTTPStatus.NOT_FOUND, {"fehler": "Three.js nicht vorhanden."})
+                return
+            self._sende_bytes(HTTPStatus.OK, roh, "application/javascript; charset=utf-8",
+                              cache="private, max-age=86400")
             return
         if pfad in _ERLAUBTE_ASSETS:
             datei_name, mime = _ERLAUBTE_ASSETS[pfad]
