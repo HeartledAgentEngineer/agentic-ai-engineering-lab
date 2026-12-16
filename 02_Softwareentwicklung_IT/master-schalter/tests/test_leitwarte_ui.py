@@ -102,3 +102,19 @@ def test_lokale_hangar_und_shuttle_assets(tmp_path: Path, monkeypatch: pytest.Mo
         srv.shutdown()
         srv.server_close()
         thread.join(timeout=2)
+
+
+def test_panorama_layout_qhd_skalierung_und_funkspruch():
+    html = leitwarte_ui.render_html()
+    js = leitwarte_ui.render_js()
+    # QHD-/FHD-Skalierung, kompakte Kopfleiste, Antigravity doppelt breit, Dropdown statt Scrollleiste, Schaufensterrepo
+    assert "width:min(2480px, 97vw)" in html
+    assert "grid-template-columns:1fr 1fr 2fr 1fr" in html
+    assert 'id="projekt-wahl"' in html
+    assert 'id="schaufenster-box"' in html and 'id="sf-update"' in html
+    assert 'id="laufend-toggle"' in html and 'id="dock-laufend"' in html
+    # Funkspruch-Plaketten, Richtungskorrektur, farbloses Limit-Treiben & Turnaround-Knopf
+    assert "funkspruchPlakette" in js and "plakettenAuswahl" in js
+    assert "grayscale(1)" in js
+    assert "Manuell übergeben" in js and "Worktree aufräumen & nächste Runde" in js
+    assert "kont-balken-grid" in js

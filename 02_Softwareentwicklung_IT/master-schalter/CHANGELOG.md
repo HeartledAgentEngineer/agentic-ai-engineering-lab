@@ -5,6 +5,18 @@ Format nach [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), Versionen 
 
 ## [Unveröffentlicht]
 
+## [0.9.14] - 2026-12-16
+
+- **Freies Orbit-Panorama, FHD/QHD-Skalierung, Shuttle-Funkspruch & aufgeräumtes Glaspult (#149):**
+  - **Freies Orbit-Panorama:** Obere Bühne auf `45vh` mit bündigem Panoramafenster (`gy = 0`) über dem Glaspult,
+    Startbucht links und Landebucht rechts, Richtungskorrektur der Shuttles (nie auf dem Kopf).
+  - **FHD/QHD-Skalierung:** Glaspult bis `min(2480px, 97vw)` mit größerer, responsiver Schrift (`clamp(14px, 0.55vw + 6.8px, 18.5px)`).
+  - **Status-Plaketten & Limit-Treiben:** Priorisierte Funkspruch-Plaketten direkt über Shuttles im Orbit (Projekt, Harness,
+    Live-Tätigkeit); Shuttles im Harness-Limit treiben farblos/entsättigt mit direktem Übergabe- und Automatik-Knopf in der Detailkarte.
+  - **Aufgeräumte Kopfleiste & Pult:** Schlanker linker Kopf, Antigravity doppelt breit im 2×2-Raster (Gemini/Argon links,
+    GPT/Claude rechts), Projekt-Dropdown statt horizontaler Scrollleiste, rechter Bereich auf „Angekommen · Gemergt & Aufräumen“
+    plus Schaufensterrepo-Update-Box fokussiert (laufende Worktrees/PRs bei Bedarf aufklappbar).
+
 ## [0.9.13] - 2026-12-16
 
 - **Fotorealistischer Hangar-Hintergrund & Shuttle-Sprites lokal (#140):**
