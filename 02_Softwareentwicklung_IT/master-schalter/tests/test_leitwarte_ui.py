@@ -72,3 +72,33 @@ def test_skript_ist_gueltiges_javascript(tmp_path: Path):
     datei.write_text(leitwarte_ui.render_js(), encoding="utf-8")
     lauf = subprocess.run(["node", "--check", str(datei)], capture_output=True, text=True, timeout=60)
     assert lauf.returncode == 0, lauf.stderr
+
+
+def test_lokale_hangar_und_shuttle_assets(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
+    monkeypatch.setattr("master_schalter.signale.daten_ordner", lambda: tmp_path)
+    token = "t" * 40
+    srv = mobile_server.server_erstellen("127.0.0.1", 0, token=token, status_fn=lambda: {}, board_fn=lambda: {},
+                                         zustellen_async=False)
+    thread = threading.Thread(target=srv.serve_forever, daemon=True)
+    thread.start()
+    try:
+        basis = f"http://127.0.0.1:{srv.server_address[1]}"
+        assert _anfrage(basis + "/assets/hangar.jpg")[0] == 404
+        assert _anfrage(basis + "/assets/shuttle.png")[0] == 404
+        assert _anfrage(basis + "/assets/../secret.txt")[0] == 404
+
+        assets = tmp_path / "assets"
+        assets.mkdir()
+        (assets / "hangar.jpg").write_bytes(b"\xff\xd8\xff\xd9")
+        (assets / "shuttle.png").write_bytes(b"\x89PNG\r\n\x1a\n")
+
+        status, kopf, roh = _anfrage(basis + "/assets/hangar.jpg")
+        assert status == 200 and kopf["Content-Type"] == "image/jpeg" and roh == b"\xff\xd8\xff\xd9"
+        assert "img-src 'self'" in kopf["Content-Security-Policy"]
+
+        status2, kopf2, roh2 = _anfrage(basis + "/assets/shuttle.png")
+        assert status2 == 200 and kopf2["Content-Type"] == "image/png" and roh2.startswith(b"\x89PNG")
+    finally:
+        srv.shutdown()
+        srv.server_close()
+        thread.join(timeout=2)
