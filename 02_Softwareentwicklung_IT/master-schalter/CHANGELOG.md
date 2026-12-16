@@ -5,6 +5,50 @@ Format nach [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), Versionen 
 
 ## [Unveröffentlicht]
 
+## [0.9.8] - 2026-12-16
+
+- **Agenten-Tätigkeit je Shuttle (#120):** Neues Modul `leitwarte_aktivitaet.py` liest für jeden rechnenden Chat
+  (`chat_inspektor.wer_rechnet_gerade`) das Ende seines Sitzungsprotokolls (Claude Code, Codex; höchstens 256 KiB)
+  und ordnet **nur den Werkzeugnamen** einer Tätigkeit zu: durchsucht Dateien, plant, schreibt Code, testet,
+  führt Befehl aus, recherchiert, delegiert an Subagent, wertet Ergebnis aus, wartet auf dich. Bei Shell-Befehlen
+  wird nur erkannt, ob es ein Testlauf ist; Befehlstexte und Inhalte werden nie ausgegeben, sensible Themen
+  ausgelassen. `/api/board` liefert die Liste als `aktivitaet` (eigene Quelle, scheitert einzeln). Der
+  Arbeitsordner der Sitzung (`cwd`, bei Codex aus `session_meta`) wird nur serverseitig genutzt, um den passenden
+  Worktree zu bestimmen (`worktree`), und nie ausgeliefert. Das Glaspult zeigt die Tätigkeit am Shuttle genau dieses
+  Worktrees (Symbol + Text unter dem Namen), in Kurzinfo und Worktree-Karte; die Issue-Detailkarte zeigt die
+  Tätigkeit im Thema.
+
+## [0.9.7] - 2026-12-16
+
+- **Steuerung & Harness-Rotation im Glaspult (#111):** Neues Modul `leitwarte_steuerung.py` bindet die vorhandenen
+  Schaltaktionen aus `uebersicht_modell` (Automatik, Kaskaden-Rückweg, „Alle nach Kontingent / wie vorher“, Master,
+  Ausführer, Prüfer, Auto-Freigabe, Arbeitsweise) sowie `anzeige.schwelle_setzen` ans Web an – ohne eigene
+  Schaltlogik. Ablauf zweistufig wie im Tk-Fenster: Anfrage liefert die Rückfrage, erst `bestaetigt: true` führt aus;
+  Themen mit laufender Übergabe oder unprüfbarem Wechselregister sind gesperrt. Routen `GET /api/steuerung`
+  (vorgehalten, nach jeder Aktion im Hintergrund erneuert) und `POST /api/steuerung` (nur vom PC selbst).
+  Glaspult: Knopf „⚙ Steuerung“ mit Steuerkarte und Limit-Zeile „… im Limit. Automatisch wechseln? Ja / Nein“.
+- **Früh abgewiesene POST-Anfragen sauber beantwortet (#111):** `mobile_server` liest ungelesene Inhalte vor einer
+  Fehlerantwort (401/403/…); vorher setzte Windows die Verbindung gelegentlich zurück und der Aufrufer sah einen
+  Abbruch statt der Antwort.
+
+## [0.9.6] - 2026-12-16
+
+- **Glaspult in GitHub-Sprache, vollständige 5h-/Wochen-Kontingente & Hermes-Kosten (#109):**
+  - `leitwarte_daten.py` & `mobile_server.py`: `/api/board` liefert jetzt über `abos_lesen()` 1:1 alle Zeitfenster
+    je Abo-Harness aus `uebersicht_modell.aufnehmen()` (`5h` + `Woche` bei Claude und Codex; `Gemini 5h`,
+    `Argon Woche`, `GPT/Claude 5h` usw. bei Antigravity) sowie über `kosten_lesen()` die API-/Hermes-Kosten je
+    Projekt und je Modell aus `kosten_budget` (sensible Themen aggregiert in `sensibel_usd`).
+  - `leitwarte_ui.py`: Frontales Glaspult nach Zielbild-Plan vom 16.12.2026 mit reiner GitHub-Sprache
+    (`Kontingente (5h / Woche / API-Kosten)`, `In Arbeit · Worktrees`, `Pull Requests · CI-Pipeline`,
+    `Gemergt · Worktree aufräumen`, `Orbi (Superagent)`), Aufteilung Links Issues / Mitte Orbi mit Sprach-
+    Wellenform & Logs / Rechts Worktrees-PRs-Gemergt, leuchtenden Kondensstreifen, Hover-Kurzinfo, schließbarer
+    Detailkarte (`✕` / `Esc`) und fester Harness-Legende.
+- **Entscheidungskarten in fester Reihenfolge (#112):** `entscheidungen.einreichen()` vergibt bei gleichem
+  Zeitstempel (Uhr-Auflösung) wie `spaeter()` einen streng größeren Sortierschlüssel; vorher entschied die
+  zufällige `karte_id`, der Test `test_spaeter_schiebt_ans_ende_und_bleibt_offen` flackerte.
+- **Konkurrenztest ohne zu knappes Zeitlimit (#112):** `test_paare_konkurrenz` wartet bis zu 30 s statt 5 s auf
+  den Kindprozess mit der Sperre; dessen Start mit Import braucht im Leerlauf ~2 s, unter Last mehr.
+
 - **Startknopf nur bei Issues mit Orbi-Thema (#107):** `themaFuer()` in `leitwarte_ui.py` nutzt jetzt dieselbe
   Zuordnungsregel wie `leitwarte_orbi.thema_fuer_issue` (Board-Themen in Titel/Labels, längster Name zuerst). Die
   Startleiste erscheint damit nur bei Issues, die der Server tatsächlich einem gebundenen Thema zuordnen kann.

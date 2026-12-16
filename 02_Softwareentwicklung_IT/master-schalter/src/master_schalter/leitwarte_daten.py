@@ -24,7 +24,7 @@ import time
 from pathlib import Path
 from typing import Any, Callable
 
-from . import chat_inspektor, protokoll
+from . import chat_inspektor, leitwarte_aktivitaet, protokoll
 
 Runner = Callable[[list[str], Path], str]
 GH_CACHE_SEKUNDEN = 60.0
@@ -185,6 +185,123 @@ def kontingente_lesen(staende_fn: Callable[[], dict[str, Any]] | None = None) ->
     return ergebnis
 
 
+def _abo_harness(name: str) -> str:
+    n = (name or "").strip().lower()
+    if "claude" in n:
+        return "claude"
+    if "codex" in n:
+        return "codex"
+    if "gemini" in n or "antigravity" in n or "agy" in n:
+        return "agy"
+    return "hermes"
+
+
+def abos_lesen(aufnehmen_fn: Callable[[], Any] | None = None) -> list[dict[str, Any]]:
+    """1:1-Übernahme aller 5h- und Wochen-Kontingentbalken aus `uebersicht_modell.aufnehmen()`."""
+    if aufnehmen_fn is None:
+        from . import uebersicht_modell
+        aufnehmen_fn = uebersicht_modell.aufnehmen
+    snap = aufnehmen_fn()
+    ergebnis: list[dict[str, Any]] = []
+    for abo in getattr(snap, "abos", ()):
+        harness = _abo_harness(abo.name)
+        anzeige_name = "Antigravity" if harness == "agy" else abo.name
+        fenster_namen = {b.fenster for b in abo.balken}
+        balken = [
+            {
+                "fenster": b.fenster,
+                "prozent": int(b.prozent),
+                "text": b.text,
+                "farbe": b.farbe,
+                "reset": b.reset,
+                "bekannt": bool(b.bekannt),
+            }
+            # Wie in `uebersicht.py:2032`: doppeltes „Gemini Woche“ entfällt, sobald „Argon Woche“ gemeldet wird
+            for b in abo.balken
+            if not (b.fenster == "Gemini Woche" and "Argon Woche" in fenster_namen)
+        ]
+        ergebnis.append({
+            "harness": harness,
+            "name": anzeige_name,
+            "gemessen": abo.gemessen or "",
+            "fehler": abo.fehler or "",
+            "messfehler": abo.messfehler or "",
+            "balken": balken,
+        })
+    return ergebnis
+
+
+def kosten_lesen(basis: Path | None = None) -> dict[str, Any]:
+    """Liest die bestehenden API- und Hermes-Kosten 1:1 aus `kosten_budget` (je Projekt und je Modell)."""
+    from . import kosten_budget
+    ordner = kosten_budget.kosten_ordner(basis)
+    je_modell: dict[str, dict[str, Any]] = {}
+    je_projekt: list[dict[str, Any]] = []
+    gesamt_usd = 0.0
+    gesamt_tokens = 0
+    sensibel_usd = 0.0
+
+    if not ordner.is_dir():
+        return {"gesamt_usd": 0.0, "gesamt_tokens": 0, "je_projekt": [], "je_modell": {}, "sensibel_usd": 0.0}
+
+    for pfad in sorted(ordner.glob("*.json")):
+        if pfad.name.endswith("_historie.json"):
+            continue
+        thema = pfad.stem
+        try:
+            st = kosten_budget.budget_status_lesen(thema, basis)
+        except Exception:  # noqa: BLE001
+            continue
+        hist = ordner / f"{thema}_historie.jsonl"
+        if hist.is_file():
+            try:
+                with hist.open(encoding="utf-8", errors="replace") as f:
+                    for zeile in f:
+                        if not zeile.strip():
+                            continue
+                        try:
+                            eintrag = json.loads(zeile)
+                            mod = str(eintrag.get("modell") or "unbekannt").strip()
+                            k_usd = float(eintrag.get("kosten_usd", 0.0) or 0.0)
+                            toks = (
+                                int(eintrag.get("input_tokens", 0) or 0)
+                                + int(eintrag.get("output_tokens", 0) or 0)
+                                + int(eintrag.get("zwischen_tokens", 0) or 0)
+                            )
+                            ziel = je_modell.setdefault(mod, {"kosten_usd": 0.0, "tokens": 0})
+                            ziel["kosten_usd"] = round(ziel["kosten_usd"] + max(0.0, k_usd), 6)
+                            ziel["tokens"] += max(0, toks)
+                        except (ValueError, TypeError, AttributeError):
+                            continue
+            except OSError:
+                pass
+        tokens_thema = st.gesamte_input_tokens + st.gesamte_output_tokens + st.gesamte_zwischen_tokens
+        gesamt_usd += st.verbraucht_usd
+        gesamt_tokens += tokens_thema
+        if _sensibel(thema):
+            sensibel_usd += st.verbraucht_usd
+            continue
+        je_projekt.append({
+            "thema": st.thema,
+            "kosten_usd": round(st.verbraucht_usd, 4),
+            "budget_usd": round(st.budget_limit_usd, 2),
+            "verbleibend_usd": round(st.verbleibend_usd, 4),
+            "warnung": bool(st.warnung_aktiv),
+            "stopp": bool(st.stopp_aktiv),
+            "tokens": tokens_thema,
+        })
+
+    for mod in je_modell:
+        je_modell[mod]["kosten_usd"] = round(je_modell[mod]["kosten_usd"], 4)
+    return {
+        "gesamt_usd": round(gesamt_usd, 4),
+        "gesamt_tokens": gesamt_tokens,
+        "je_projekt": je_projekt,
+        "je_modell": je_modell,
+        "sensibel_usd": round(sensibel_usd, 4),
+    }
+
+
 WECHSEL_ENTSCHEIDUNGEN = ("angelegt", "kaskade_ausgeloest", "rolle_gesetzt", "gesendet", "bestaetigt", "verworfen")
 WECHSEL_MAX = 200
 
@@ -213,12 +330,16 @@ def board_daten(
     uhr: Callable[[], float] = time.monotonic,
     wechsel_fn: Callable[[], list[dict[str, str]]] = wechsel_lesen,
     kontingent_fn: Callable[[], list[dict[str, Any]]] | None = None,
+    abos_fn: Callable[[], list[dict[str, Any]]] | None = None,
+    kosten_fn: Callable[[], dict[str, Any]] | None = None,
+    aktivitaet_fn: Callable[[], list[dict[str, str]]] | None = None,
     gelandet: bool = False,
 ) -> dict[str, Any]:
     """Ein Datensatz für das Board; jede Quelle scheitert einzeln (Eintrag in `fehler`)."""
     fehler: list[str] = []
     ergebnis: dict[str, Any] = {"themen": [], "worktrees": [], "prs": [], "issues": [], "wechsel": [],
-                                "gelandet": [], "kontingente": [], "sensibel_anzahl": 0}
+                                "gelandet": [], "kontingente": [], "abos": [], "kosten": {}, "sensibel_anzahl": 0,
+                                "aktivitaet": []}
 
     def quelle(name: str, fn: Callable[[], Any]) -> Any:
         try:
@@ -238,6 +359,18 @@ def board_daten(
         ergebnis["sensibel_anzahl"] += g_sensibel
     if kontingent_fn is not None:
         ergebnis["kontingente"] = quelle("kontingente", kontingent_fn)
+    if abos_fn is not None:
+        ergebnis["abos"] = quelle("abos", abos_fn)
+    if kosten_fn is not None:
+        try:
+            ergebnis["kosten"] = kosten_fn()
+        except Exception as exc:  # noqa: BLE001
+            fehler.append(f"kosten: {type(exc).__name__}")
+            ergebnis["kosten"] = {}
+    if aktivitaet_fn is not None:
+        # Pfad nie ins Board: der Arbeitsordner wird hier auf den Worktree-Namen abgebildet und entfernt
+        ergebnis["aktivitaet"] = leitwarte_aktivitaet.worktree_zuordnen(
+            quelle("aktivitaet", aktivitaet_fn), {str(w.get("name", "")) for w in worktrees if w.get("name")})
     ergebnis["fehler"] = fehler
     return ergebnis
 
