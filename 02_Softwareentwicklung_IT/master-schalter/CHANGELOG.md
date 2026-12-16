@@ -5,6 +5,12 @@ Format nach [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), Versionen 
 
 ## [Unveröffentlicht]
 
+- **Entscheidungskarten in fester Reihenfolge (#112):** `entscheidungen.einreichen()` vergibt bei gleichem
+  Zeitstempel (Uhr-Auflösung) wie `spaeter()` einen streng größeren Sortierschlüssel; vorher entschied die
+  zufällige `karte_id`, der Test `test_spaeter_schiebt_ans_ende_und_bleibt_offen` flackerte.
+- **Konkurrenztest ohne zu knappes Zeitlimit (#112):** `test_paare_konkurrenz` wartet bis zu 30 s statt 5 s auf
+  den Kindprozess mit der Sperre; dessen Start mit Import braucht im Leerlauf ~2 s, unter Last mehr.
+
 - **Startknopf nur bei Issues mit Orbi-Thema (#107):** `themaFuer()` in `leitwarte_ui.py` nutzt jetzt dieselbe
   Zuordnungsregel wie `leitwarte_orbi.thema_fuer_issue` (Board-Themen in Titel/Labels, längster Name zuerst). Die
   Startleiste erscheint damit nur bei Issues, die der Server tatsächlich einem gebundenen Thema zuordnen kann.
