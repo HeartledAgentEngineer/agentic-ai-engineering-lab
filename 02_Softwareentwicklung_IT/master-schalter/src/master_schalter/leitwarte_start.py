@@ -38,6 +38,13 @@ def _hash(code: str) -> str:
     return hashlib.sha256(code.encode("utf-8")).hexdigest()
 
 
+def main() -> int:
+    """`python -m master_schalter.leitwarte_start`: OrbitDesk Web öffnen (Start über `orbitdesk.cmd`)."""
+    ergebnis = oeffnen()
+    print(ergebnis.text)
+    return 0 if ergebnis.ok else 1
+
+
 def code_erzeugen(*, datei: Path | None = None, uhr: Callable[[], float] = time.time) -> str:
     import secrets
     code = secrets.token_hex(16)
@@ -135,3 +142,7 @@ def oeffnen(
     code = code_erzeugen()
     browser(f"http://{HOST}:{port}/leitwarte#code={code}")
     return Ergebnis(True, "OrbitDesk Web geöffnet.")
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

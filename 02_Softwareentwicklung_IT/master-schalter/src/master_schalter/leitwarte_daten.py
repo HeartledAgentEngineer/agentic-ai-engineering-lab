@@ -80,14 +80,15 @@ def worktrees_lesen(repo: Path, runner: Runner = _ausfuehren) -> list[dict[str, 
     return eintraege
 
 
-def _gh_json(art: str, felder: str, repo: Path, runner: Runner, uhr: Callable[[], float]) -> list[dict[str, Any]]:
-    schluessel = (str(repo), art, felder)
+def _gh_json(art: str, felder: str, repo: Path, runner: Runner, uhr: Callable[[], float],
+             zustand: str = "open", limit: int = GH_LIMIT) -> list[dict[str, Any]]:
+    schluessel = (str(repo), art, felder, zustand, str(limit))
     jetzt = uhr()
     with _cache_sperre:
         treffer = _cache.get(schluessel)
         if treffer is not None and jetzt - treffer[0] < GH_CACHE_SEKUNDEN:
             return treffer[1]
-    daten = json.loads(runner(["gh", art, "list", "--state", "open", "--limit", str(GH_LIMIT),
+    daten = json.loads(runner(["gh", art, "list", "--state", zustand, "--limit", str(limit),
                                "--json", felder], repo) or "[]")
     with _cache_sperre:
         _cache[schluessel] = (jetzt, daten)
@@ -100,8 +101,30 @@ def _github_url(wert: Any) -> str:
     return url if url.startswith("https://github.com/") else ""
 
 
+_CI_ROT = {"FAILURE", "TIMED_OUT", "CANCELLED", "ACTION_REQUIRED", "ERROR", "STARTUP_FAILURE"}
+_CI_LAEUFT = {"IN_PROGRESS", "QUEUED", "PENDING", "WAITING", "REQUESTED", "EXPECTED"}
+
+
+def ci_zustand(rollup: Any) -> str:
+    """CI-Stand eines PR aus `statusCheckRollup`: rot, laeuft, gruen oder leer (keine Checks)."""
+    if not isinstance(rollup, list) or not rollup:
+        return ""
+    ergebnisse = []
+    for check in rollup:
+        if not isinstance(check, dict):
+            continue
+        ergebnis = str(check.get("conclusion") or check.get("state") or "").upper()
+        status = str(check.get("status") or "").upper()
+        ergebnisse.append((ergebnis, status))
+    if any(e in _CI_ROT for e, _ in ergebnisse):
+        return "rot"
+    if any(s in _CI_LAEUFT or e in _CI_LAEUFT or (not e and s != "COMPLETED") for e, s in ergebnisse):
+        return "laeuft"
+    return "gruen"
+
+
 def prs_lesen(repo: Path, runner: Runner = _ausfuehren, uhr: Callable[[], float] = time.monotonic) -> list[dict[str, Any]]:
-    roh = _gh_json("pr", "number,title,headRefName,isDraft,updatedAt,url", repo, runner, uhr)
+    roh = _gh_json("pr", "number,title,headRefName,isDraft,updatedAt,url,statusCheckRollup", repo, runner, uhr)
     return [{
         "nummer": p.get("number"),
         "titel": p.get("title", ""),
@@ -110,6 +133,7 @@ def prs_lesen(repo: Path, runner: Runner = _ausfuehren, uhr: Callable[[], float]
         "aktualisiert": p.get("updatedAt", ""),
         "projekt": projekt_aus_branch(p.get("headRefName", "")),
         "url": _github_url(p.get("url")),
+        "ci": ci_zustand(p.get("statusCheckRollup")),
     } for p in roh]
 
 
@@ -122,6 +146,43 @@ def issues_lesen(repo: Path, runner: Runner = _ausfuehren, uhr: Callable[[], flo
         "aktualisiert": i.get("updatedAt", ""),
         "url": _github_url(i.get("url")),
     } for i in roh]
+
+
+GELANDET_LIMIT = 12
+
+
+def gelandet_lesen(repo: Path, runner: Runner = _ausfuehren,
+                   uhr: Callable[[], float] = time.monotonic) -> list[dict[str, Any]]:
+    """Zuletzt gemergte Pull Requests (Spalte „Gelandet“ und Lichter am Dock)."""
+    roh = _gh_json("pr", "number,title,headRefName,mergedAt,url", repo, runner, uhr,
+                   zustand="merged", limit=GELANDET_LIMIT)
+    return [{
+        "nummer": p.get("number"),
+        "titel": p.get("title", ""),
+        "branch": p.get("headRefName", ""),
+        "gemergt": p.get("mergedAt", ""),
+        "projekt": projekt_aus_branch(p.get("headRefName", "")),
+        "url": _github_url(p.get("url")),
+    } for p in roh]
+
+
+def kontingente_lesen(staende_fn: Callable[[], dict[str, Any]] | None = None) -> list[dict[str, Any]]:
+    """Kontingent je Harness für die Energieleiste (Zustand, höchster Prozentwert, Reset, Grund)."""
+    if staende_fn is None:
+        from . import kaskade
+        staende_fn = kaskade.alle_verfuegbarkeiten
+    ergebnis = []
+    for harness, stand in staende_fn().items():
+        reset = getattr(stand, "reset", None)
+        prozent = getattr(stand, "max_prozent", None)
+        ergebnis.append({
+            "harness": harness,
+            "zustand": str(getattr(stand, "zustand", "") or "UNBEKANNT").upper(),   # kaskade liefert klein
+            "prozent": float(prozent) if isinstance(prozent, (int, float)) else None,
+            "reset": reset.isoformat() if reset is not None else "",
+            "grund": str(getattr(stand, "grund", ""))[:120],
+        })
+    return ergebnis
 
 
 WECHSEL_ENTSCHEIDUNGEN = ("angelegt", "kaskade_ausgeloest", "rolle_gesetzt", "gesendet", "bestaetigt", "verworfen")
@@ -151,11 +212,13 @@ def board_daten(
     runner: Runner = _ausfuehren,
     uhr: Callable[[], float] = time.monotonic,
     wechsel_fn: Callable[[], list[dict[str, str]]] = wechsel_lesen,
+    kontingent_fn: Callable[[], list[dict[str, Any]]] | None = None,
+    gelandet: bool = False,
 ) -> dict[str, Any]:
     """Ein Datensatz für das Board; jede Quelle scheitert einzeln (Eintrag in `fehler`)."""
     fehler: list[str] = []
     ergebnis: dict[str, Any] = {"themen": [], "worktrees": [], "prs": [], "issues": [], "wechsel": [],
-                                "sensibel_anzahl": 0}
+                                "gelandet": [], "kontingente": [], "sensibel_anzahl": 0}
 
     def quelle(name: str, fn: Callable[[], Any]) -> Any:
         try:
@@ -170,6 +233,11 @@ def board_daten(
     issues = quelle("issues", lambda: issues_lesen(repo, runner, uhr))
     ergebnis.update(worktrees=worktrees, prs=prs, issues=issues, sensibel_anzahl=w_sensibel + p_sensibel)
     ergebnis["wechsel"] = quelle("wechsel", wechsel_fn)
+    if gelandet:
+        ergebnis["gelandet"], g_sensibel = _filtern(quelle("gelandet", lambda: gelandet_lesen(repo, runner, uhr)))
+        ergebnis["sensibel_anzahl"] += g_sensibel
+    if kontingent_fn is not None:
+        ergebnis["kontingente"] = quelle("kontingente", kontingent_fn)
     ergebnis["fehler"] = fehler
     return ergebnis
 
