@@ -121,6 +121,11 @@ git config core.hooksPath .githooks   # einmalig pro Klon!
 
 - Hook: `.githooks/pre-commit` — testet nur das Projekt, dessen **Code** staged
   ist; rote Tests brechen den Commit ab.
+- Der Hook kennt vier Projekte: `personal_ai_agent`, `concertify`,
+  `master-schalter` (OrbitDesk) und `03_Azure_Projects`. `typeFREE`, `readfree`,
+  `examtrainer` und `document_automation` prüft er nicht; sie werden nur in der
+  CI geprüft, dort aber mit Pflicht-Check vor dem Merge. `shotreader` hat einen
+  Workflow ohne Pflicht-Check.
 - In einem Arbeitsbaum (`git worktree`) ohne eigenes Projekt-venv prüft der Hook
   mit dem venv desselben Projekts im Hauptordner (Issue #58). Nur wenn es auch
   dort fehlt, bekommt der Commit den Trailer `Prueftor-uebersprungen`.
