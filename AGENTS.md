@@ -62,10 +62,10 @@ Aufgaben-Branch nach grünem Prüfbefehl pushen — sofort, ohne Nachfrage (ein 
 - `main` ist der Stand, der auf dem Handy läuft, und bleibt grün. Änderungen erreichen `main` nur
   per Pull Request. Gilt für alle Werkzeuge und alle Projekte.
 - **CI ist Merge-Gate.** Branch-Schutz für `main`: Pull Request Pflicht (0 Freigaben nötig), gilt
-  auch für Admins, kein Force-Push, kein Löschen, Branch muss aktuell sein (strict), 10
+  auch für Admins, kein Force-Push, kein Löschen, Branch muss aktuell sein (strict), 11
   Pflicht-Checks: `PII-Schranke ok`, `OrbitDesk ok`, `document_automation ok`, `concertify ok`,
   `githooks ok`, `typeFREE ok`, `readFREE ok`, `examtrainer ok`, `Azure Free ok`,
-  `Abnahme-Waechter ok`. Die projektbezogenen Workflows testen nur, wenn ihr Projekt betroffen
+  `Abnahme-Waechter ok`, `Personal AI Agent ok`. Die projektbezogenen Workflows testen nur, wenn ihr Projekt betroffen
   ist; `pii-schranke.yml` und `abnahme-waechter.yml` prüfen jeden Pull Request vollständig. Der
   lokale Prüfbefehl bleibt vor dem Push Pflicht.
 - Nie `git add -A`, nie `git commit -a` in einem geteilten Arbeitsbaum; nie `--force`. Nach dem
@@ -142,6 +142,20 @@ Meldungen und Ausnahmen: `docs/regeln/git-und-schranken.md`.
   aufgegriffen.
 - **Kontext-Hygiene:** Ab etwa 60 % Kontextnutzung den Zwischenstand in die Plandatei schreiben
   und `/clear` vorschlagen.
+
+## Bibliotheks-Check vor Eigenbau
+
+Gilt in allen Bereichen (auch IT-OT) und für alle Werkzeuge. Bevor ein Agent eine Funktion neu
+baut, prüft er, ob es dafür eine etablierte, gepflegte Bibliothek gibt.
+
+- **Kriterien:** Pflege (letzte Releases, offene Sicherheitsmeldungen), Lizenz (zum Repo passend,
+  im Lab öffentlich), Größe und Abhängigkeiten, Sicherheit, Passgenauigkeit zur Aufgabe.
+- **Faustregel:** Infrastruktur (Parser, Protokolle, Datum/Zeit, Krypto, Visualisierung)
+  kommt aus einer Bibliothek; das Herzstück des Projekts, also die eigene Fachlogik, wird selbst
+  gebaut. Im OT-Bereich gelten die Bibliotheken des Steuerungsherstellers als erste Wahl.
+- **Begründung im PR:** Der Pull Request nennt die geprüfte Bibliothek und den Grund für die
+  Wahl oder den Eigenbau, in ein bis zwei Sätzen. Eine neue Abhängigkeit braucht dazu die
+  Änderungsnotiz im selben Commit.
 
 ## Ziele und Definition of Done (5-Satz-Vertrag)
 

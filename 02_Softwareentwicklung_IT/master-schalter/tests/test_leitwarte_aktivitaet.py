@@ -103,7 +103,7 @@ def test_board_liefert_aktivitaet_und_scheitert_einzeln(tmp_path):
         return ""
     eins = [{"thema": "orbitdesk", "harness": "Claude", "art": "testen", "text": "testet", "zeit": ""}]
     gut = ld.board_daten(tmp_path, themen_fn=lambda: [], runner=runner, aktivitaet_fn=lambda: eins)
-    assert gut["aktivitaet"] == eins
+    assert gut["aktivitaet"] == [dict(eins[0], worktree="")]
     def kaputt():
         raise OSError("weg")
     schlecht = ld.board_daten(tmp_path, themen_fn=lambda: [], runner=runner, aktivitaet_fn=kaputt)
@@ -113,6 +113,44 @@ def test_board_liefert_aktivitaet_und_scheitert_einzeln(tmp_path):
 def test_ui_zeigt_taetigkeit_an_shuttle_karte_und_kurzinfo():
     from master_schalter import leitwarte_ui
     js = leitwarte_ui.render_js()
-    for teil in ("function taetigkeitVon", "TAETIG_SYMBOL", "taetig: taetigkeitVon(w.projekt)",
+    for teil in ("function taetigkeitVon", "TAETIG_SYMBOL", "taetig: taetigkeitVon(w.projekt, w.name)",
                  "\"Tätigkeit: \" + taetigText(hoverShuttle.taetig)", "Tätigkeit im Thema: "):
         assert teil in js, teil
+
+
+def test_arbeitsordner_claude_und_codex(tmp_path):
+    claude = _schreiben(tmp_path / "c.jsonl", [{"type": "user", "cwd": "/x/alt"},
+                                               {"type": "assistant", "cwd": "/x/wt-neu/sub", "message": {}}])
+    assert la.arbeitsordner(claude) == "/x/wt-neu/sub"
+    codex = _schreiben(tmp_path / "rollout.jsonl", [{"type": "session_meta", "payload": {"cwd": "/y/wt-codex"}},
+                                                    {"type": "response_item", "payload": {"type": "reasoning"}}])
+    assert la.arbeitsordner(codex) == "/y/wt-codex"
+    assert la.arbeitsordner(tmp_path / "fehlt.jsonl") == ""
+
+
+def test_worktree_zuordnung_ohne_pfad_im_ergebnis():
+    liste = [{"thema": "orbitdesk", "art": "testen", "cwd": "C:/geheim/.cisim/wt-orbitdesk-a/02/master-schalter"},
+             {"thema": "orbitdesk", "art": "planen", "cwd": "C:/geheim/hauptordner"},
+             {"thema": "typefree", "art": "denkt"}]
+    erg = la.worktree_zuordnen(liste, {"wt-orbitdesk-a", "wt-orbitdesk-b"})
+    assert [a["worktree"] for a in erg] == ["wt-orbitdesk-a", "", ""]
+    assert "geheim" not in json.dumps(erg) and all("cwd" not in a for a in erg)
+
+
+def test_board_entfernt_pfad_und_ordnet_worktree_zu(tmp_path):
+    from master_schalter import leitwarte_daten as ld
+    porcelain = f"worktree {tmp_path / 'wt-orbitdesk-a'}\nbranch refs/heads/feat/orbitdesk-a\n\n"
+
+    def runner(args, cwd):
+        return porcelain if args[:2] == ["git", "worktree"] else ("[]" if args[0] == "gh" else "")
+    akt = [{"thema": "orbitdesk", "harness": "Claude", "art": "testen", "text": "testet", "zeit": "",
+            "cwd": str(tmp_path / "wt-orbitdesk-a" / "unterordner")}]
+    board = ld.board_daten(tmp_path, themen_fn=lambda: [], runner=runner, aktivitaet_fn=lambda: akt)
+    assert board["aktivitaet"][0]["worktree"] == "wt-orbitdesk-a"
+    assert str(tmp_path) not in json.dumps(board["aktivitaet"])
+
+
+def test_ui_ordnet_taetigkeit_dem_worktree_zu():
+    from master_schalter import leitwarte_ui
+    js = leitwarte_ui.render_js()
+    assert "a.worktree === worktree" in js and "taetigkeitVon(w.projekt, w.name)" in js

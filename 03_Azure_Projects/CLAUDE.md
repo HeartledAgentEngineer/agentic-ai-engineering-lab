@@ -32,3 +32,4 @@ Glättungs-LLM ist austauschbar (Azure Foundry / GitHub Models / OpenRouter).
 - F0-Grenzen beachten: 5 Audio-Stunden Erkennung, 0,5 Mio. TTS-Zeichen, 5.000 Vision-Transaktionen pro Monat.
 - Clients sprechen nur mit dem eigenen Server; Azure-Zugriffe laufen ausschließlich im Server.
 - Dockerfiles sind für den Portfolio-Betrieb gedacht; lokal verifiziert ist der uvicorn-Weg.
+

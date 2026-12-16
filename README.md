@@ -23,6 +23,6 @@ Die Links führen direkt zur jeweiligen Projektseite im öffentlichen Portfolio.
 
 Eine Aufgabe beginnt als Issue. Auf einem eigenen Branch erarbeite ich mit KI-Agenten eine Lösung, teste sie lokal und lasse sie unabhängig prüfen. Im Pull Request lässt sich nachvollziehen, was sich ändert und welche Prüfungen stattgefunden haben.
 
-Jeder Pull Request durchläuft zehn Pflichtprüfungen in GitHub Actions, darunter eine Datenschutz-Schranke gegen persönliche Daten. Erst wenn alle grün sind, kann er nach `main`. Für die Übernahme ins öffentliche Portfolio gibt es eine eigene Freigabe.
+Jeder Pull Request durchläuft elf Pflichtprüfungen in GitHub Actions, darunter eine Datenschutz-Schranke gegen persönliche Daten. Erst wenn alle grün sind, kann er nach `main`. Für die Übernahme ins öffentliche Portfolio gibt es eine eigene Freigabe.
 
 [Mehr zur Arbeit mit KI-Agenten](docs/agentic-engineering-methode.md)
