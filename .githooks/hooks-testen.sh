@@ -14,6 +14,7 @@
 # core.commentString='//' für die Scherenzeile, eine Vorlage über `~` (HOME umgebogen) und der
 # zuletzt gelesene Kommentar-Schlüssel in beiden Reihenfolgen (commentChar/commentString).
 # Der rote Test im Fall F6 nutzt eine Schein-venv unter .venv/Scripts/python.exe (Windows-Layout).
+# F33/F34: Schein-venv nur im Hauptordner des Test-Repos -> das Tor nimmt sie (Issue #58).
 # ==============================================================================
 set -u
 HOOKS="$(cd "$(dirname "$0")" && pwd)"
@@ -181,5 +182,17 @@ neu; pruefe F32-Reihenfolge2-Schere-bricht-ab 1 "$(GIT_EDITOR="f(){ printf '; --
 pruefe F32-kein-Trailer 0 "$(trailer_in_datei)"
 git config --unset commit.cleanup; git config --unset core.commentString; git config --unset core.commentChar
 
-pruefe Commits-neu 14 "$(( $(git rev-list --count HEAD) - START ))"
+# Issue #58: Im Worktree fehlt das venv, im Hauptordner ($REPO) liegt es -> das Tor prüft mit dem
+# venv des Hauptordners statt nur den Trailer zu vermerken. --only hält ältere, noch gestagte
+# Agent-Dateien (ohne venv) aus diesen Commits heraus.
+mkdir -p "$REPO/$C/.venv/Scripts"
+printf '#!/bin/sh\nexit 1\n' > "$REPO/$C/.venv/Scripts/python.exe"; chmod +x "$REPO/$C/.venv/Scripts/python.exe"
+echo h > "$C/h.py"; git add "$C/h.py"
+pruefe F33-Hauptordner-venv-rot-bricht-ab 1 "$(q --only "$C/h.py" -m 'F33 Hauptordner-venv rot')"
+printf '#!/bin/sh\nexit 0\n' > "$REPO/$C/.venv/Scripts/python.exe"
+pruefe F34-Hauptordner-venv-gruen 0 "$(q --only "$C/h.py" -m 'F34 Hauptordner-venv gruen')"
+pruefe F34-kein-Trailer "" "$(trailer)"
+mv "$REPO/$C/.venv" "$REPO/venv-haupt-weg"
+
+pruefe Commits-neu 15 "$(( $(git rev-list --count HEAD) - START ))"
 exit $FEHLER
