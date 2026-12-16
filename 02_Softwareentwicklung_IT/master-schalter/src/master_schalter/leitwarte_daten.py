@@ -9,6 +9,10 @@ offene Pull Requests, offene Issues und die Harness-Wechsel je Thema (Zeitachse 
 Datenschutz: Von Worktrees wird nur der Ordnername gezeigt, nie der volle Pfad. Worktrees, PRs und
 Issues eines sensiblen Projekts (`chat_inspektor.ist_sensibles_thema`) erscheinen nur als Anzahl.
 Scheitert eine Quelle, steht das in `fehler`; die übrigen Quellen werden trotzdem geliefert.
+
+`Vorhalter` (#96): Der Server hält den letzten Datensatz vor. Jede Anfrage bekommt ihn sofort (mit
+`stand_alter_s`); ist er älter als `max_alter_s`, wird er in einem Hintergrund-Faden erneuert — nie
+zwei Läufe gleichzeitig. Nur der allererste Abruf wartet auf die Daten.
 """
 from __future__ import annotations
 
@@ -168,6 +172,60 @@ def board_daten(
     ergebnis["wechsel"] = quelle("wechsel", wechsel_fn)
     ergebnis["fehler"] = fehler
     return ergebnis
+
+
+class Vorhalter:
+    """Hält das Ergebnis einer langsamen Funktion vor und erneuert es im Hintergrund (stale-while-revalidate)."""
+
+    def __init__(self, fn: Callable[[], dict[str, Any]], *, max_alter_s: float = 20.0,
+                 uhr: Callable[[], float] = time.monotonic,
+                 faden: Callable[..., Any] = threading.Thread) -> None:
+        self._fn = fn
+        self._max_alter_s = max_alter_s
+        self._uhr = uhr
+        self._faden = faden
+        self._sperre = threading.Lock()        # schützt Wert, Zeit und Lauf-Merker
+        self._lauf_sperre = threading.Lock()   # höchstens ein Lauf von `fn` zugleich
+        self._wert: dict[str, Any] | None = None
+        self._zeit = 0.0
+        self._laeuft = False
+
+    def _erneuern(self) -> None:
+        try:
+            with self._lauf_sperre:
+                wert = self._fn()
+            with self._sperre:
+                self._wert, self._zeit = wert, self._uhr()
+        except Exception:  # noqa: BLE001 - der alte Stand bleibt stehen; der nächste Abruf versucht es erneut
+            pass
+        finally:
+            with self._sperre:
+                self._laeuft = False
+
+    def vorwaermen(self) -> None:
+        """Ersten Lauf im Hintergrund anstoßen (z. B. beim Serverstart)."""
+        with self._sperre:
+            if self._laeuft:
+                return
+            self._laeuft = True
+        self._faden(target=self._erneuern, daemon=True).start()
+
+    def holen(self) -> dict[str, Any]:
+        with self._sperre:
+            wert, zeit = self._wert, self._zeit
+        if wert is None:                      # noch nie geladen: einmal warten (auch auf ein laufendes Vorwärmen)
+            with self._lauf_sperre:
+                with self._sperre:
+                    wert, zeit = self._wert, self._zeit
+                if wert is None:
+                    wert = self._fn()
+                    with self._sperre:
+                        self._wert, self._zeit = wert, self._uhr()
+                    zeit = self._zeit
+        alter = max(0.0, self._uhr() - zeit)
+        if alter > self._max_alter_s:
+            self.vorwaermen()
+        return {**wert, "stand_alter_s": round(alter, 1)}
 
 
 def repo_wurzel() -> Path:
