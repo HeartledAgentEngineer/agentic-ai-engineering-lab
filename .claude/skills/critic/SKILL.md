@@ -47,7 +47,7 @@ es im Skript nicht.
 | ohne | `deepseek/deepseek-v4.1-flash` |
 | `--modell <id>` | ein anderes OpenRouter-Modell, z. B. `anthropic/claude-haiku-5.5` |
 | `CRITIC_ZEITGRENZE_S=<s>` (Umgebung) | Zeitgrenze für die Antwort, Standard 300 s, höchstens 3600 s (ungültige Werte → Standard); danach Exit 1 mit Hinweis statt endlosem Warten |
-| fest | Ausgabebudget 32.000 Tokens (Nachdenken plus Antwort). Bricht ein Anbieter vorher ab (`finish_reason "length"`), meldet das Skript Anbieter und Grund: ohne Inhalt als FEHLER, mit Inhalt als WARNUNG (Befundliste unvollständig). |
+| fest | Ausgabebudget 32.000 Tokens (Nachdenken plus Antwort). Bricht ein Anbieter vorher ab (`finish_reason "length"`), meldet das Skript Anbieter und Grund: ohne Inhalt als FEHLER, mit Inhalt als WARNUNG (Befundliste unvollständig). Dazu kommt eine Zeile `Verbrauch:` mit Eingabe-, Ausgabe- und Denk-Tokens und dem Budget, nur Zahlen und nie Antworttext. Sie zeigt, ob das Denken das Budget aufgebraucht hat oder der Anbieter vorher kappt (#36). |
 
 **Familienregel:** Ein Lauf zählt als Fremdprüfung nur, wenn die Modellfamilie des Critics eine andere ist als die des
 Urhebers (AGENTS.md, „Oberstes Prüfgebot"). DeepSeek prüft also Code von Claude, Codex oder Antigravity. Hat DeepSeek
