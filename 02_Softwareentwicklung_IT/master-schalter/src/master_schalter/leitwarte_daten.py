@@ -332,12 +332,14 @@ def board_daten(
     kontingent_fn: Callable[[], list[dict[str, Any]]] | None = None,
     abos_fn: Callable[[], list[dict[str, Any]]] | None = None,
     kosten_fn: Callable[[], dict[str, Any]] | None = None,
+    aktivitaet_fn: Callable[[], list[dict[str, str]]] | None = None,
     gelandet: bool = False,
 ) -> dict[str, Any]:
     """Ein Datensatz für das Board; jede Quelle scheitert einzeln (Eintrag in `fehler`)."""
     fehler: list[str] = []
     ergebnis: dict[str, Any] = {"themen": [], "worktrees": [], "prs": [], "issues": [], "wechsel": [],
-                                "gelandet": [], "kontingente": [], "abos": [], "kosten": {}, "sensibel_anzahl": 0}
+                                "gelandet": [], "kontingente": [], "abos": [], "kosten": {}, "sensibel_anzahl": 0,
+                                "aktivitaet": []}
 
     def quelle(name: str, fn: Callable[[], Any]) -> Any:
         try:
@@ -365,6 +367,8 @@ def board_daten(
         except Exception as exc:  # noqa: BLE001
             fehler.append(f"kosten: {type(exc).__name__}")
             ergebnis["kosten"] = {}
+    if aktivitaet_fn is not None:
+        ergebnis["aktivitaet"] = quelle("aktivitaet", aktivitaet_fn)
     ergebnis["fehler"] = fehler
     return ergebnis
 

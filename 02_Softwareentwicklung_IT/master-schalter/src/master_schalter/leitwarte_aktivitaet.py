@@ -1,0 +1,169 @@
+"""Was tun die Agenten gerade? (#120) – Tätigkeit je Chat für Shuttle und Issue-Karte im Glaspult.
+
+Quelle sind die rechnenden Chats aus `chat_inspektor.wer_rechnet_gerade` und – für Claude Code und Codex – das Ende
+des Sitzungsprotokolls. Daraus wird **nur der Werkzeugname** gelesen und einer Tätigkeit zugeordnet
+(„durchsucht Dateien“, „plant“, „schreibt Code“, „testet“ …). Bei Shell-Befehlen wird lediglich geprüft, ob es ein
+Testlauf ist; Befehlstexte, Dateiinhalte oder Antworten verlassen dieses Modul nie. Sensible Themen werden
+ausgelassen (wie im Board).
+"""
+from __future__ import annotations
+
+import json
+import re
+from pathlib import Path
+from typing import Any, Callable
+
+from . import chat_inspektor
+
+ENDE_BYTES = 262_144          # nur das Ende des Protokolls lesen
+TEST_MUSTER = re.compile(r"\b(pytest|unittest|vitest|jest|node\s+--test|npm\s+(run\s+)?test|cargo\s+test|go\s+test)\b",
+                         re.IGNORECASE)
+
+SUCHEN = {"read", "grep", "glob", "ls", "notebookread", "read_file", "list_dir", "search", "view_image", "file_search"}
+SCHREIBEN = {"edit", "write", "multiedit", "notebookedit", "apply_patch", "write_file", "edit_file", "str_replace"}
+PLANEN = {"todowrite", "update_plan", "enterplanmode", "exitplanmode", "taskcreate", "taskupdate"}
+RECHERCHE = {"websearch", "webfetch", "web_search", "web_fetch"}
+DELEGIEREN = {"task", "agent"}
+BEFEHL = {"bash", "powershell", "shell", "exec_command", "local_shell", "run_command", "terminal"}
+
+TEXTE = {
+    "suchen": "durchsucht Dateien", "schreiben": "schreibt Code", "planen": "plant", "testen": "testet",
+    "befehl": "führt Befehl aus", "recherche": "recherchiert", "delegieren": "delegiert an Subagent",
+    "auswerten": "wertet Ergebnis aus", "wartet": "wartet auf dich", "denkt": "denkt nach", "werkzeug": "nutzt",
+}
+
+
+def einordnen(name: str | None, befehl: str = "") -> dict[str, str]:
+    """Werkzeugname (+ optional Befehlstext nur für die Test-Erkennung) → {art, text}."""
+    roh = str(name or "").strip()
+    kurz = roh.split("__")[-1] if roh.startswith("mcp__") else roh
+    n = kurz.lower()
+    if n in SUCHEN:
+        art = "suchen"
+    elif n in SCHREIBEN:
+        art = "schreiben"
+    elif n in PLANEN:
+        art = "planen"
+    elif n in RECHERCHE:
+        art = "recherche"
+    elif n in DELEGIEREN:
+        art = "delegieren"
+    elif n in BEFEHL:
+        art = "testen" if TEST_MUSTER.search(befehl or "") else "befehl"
+    elif not n:
+        return {"art": "denkt", "text": TEXTE["denkt"]}
+    else:
+        return {"art": "werkzeug", "text": f"{TEXTE['werkzeug']} {kurz[:40]}"}
+    return {"art": art, "text": TEXTE[art]}
+
+
+def _befehl_aus(eingabe: Any) -> str:
+    """Befehlstext nur zur Test-Erkennung (wird nie ausgegeben)."""
+    if isinstance(eingabe, str):
+        try:
+            eingabe = json.loads(eingabe)
+        except ValueError:
+            return eingabe
+    if isinstance(eingabe, dict):
+        wert = eingabe.get("command") or eingabe.get("cmd") or ""
+        return " ".join(map(str, wert)) if isinstance(wert, list) else str(wert)
+    return ""
+
+
+def _ende_lesen(datei: Path) -> list[str]:
+    with datei.open("rb") as f:
+        f.seek(0, 2)
+        groesse = f.tell()
+        f.seek(max(0, groesse - ENDE_BYTES))
+        daten = f.read().decode("utf-8", errors="ignore")
+    zeilen = daten.splitlines()
+    return zeilen[1:] if groesse > ENDE_BYTES else zeilen   # erste Zeile ist evtl. abgeschnitten
+
+
+def letzte_taetigkeit(datei: Path) -> dict[str, str] | None:
+    """Letzte Tätigkeit aus einem Claude-Code- oder Codex-Protokoll (JSONL); None = nichts erkennbar."""
+    try:
+        zeilen = _ende_lesen(datei)
+    except OSError:
+        return None
+    for roh in reversed(zeilen):
+        try:
+            obj = json.loads(roh)
+        except ValueError:
+            continue
+        if not isinstance(obj, dict):
+            continue
+        # Claude Code: {"type": "assistant"|"user", "message": {"content": [...]}}
+        nachricht = obj.get("message")
+        if obj.get("type") in ("assistant", "user") and isinstance(nachricht, dict):
+            bloecke = nachricht.get("content")
+            bloecke = bloecke if isinstance(bloecke, list) else []
+            werkzeuge = [b for b in bloecke if isinstance(b, dict) and b.get("type") == "tool_use"]
+            if obj["type"] == "assistant" and werkzeuge:
+                letztes = werkzeuge[-1]
+                return einordnen(letztes.get("name"), _befehl_aus(letztes.get("input")))
+            if obj["type"] == "user" and any(isinstance(b, dict) and b.get("type") == "tool_result" for b in bloecke):
+                return {"art": "auswerten", "text": TEXTE["auswerten"]}
+            if obj["type"] == "assistant" and any(isinstance(b, dict) and b.get("type") == "text" for b in bloecke):
+                return {"art": "wartet", "text": TEXTE["wartet"]}
+            continue
+        # Codex: {"type": "response_item", "payload": {"type": "function_call", "name": …}}
+        nutz = obj.get("payload")
+        if obj.get("type") == "response_item" and isinstance(nutz, dict):
+            ptyp = nutz.get("type")
+            if ptyp in ("function_call", "custom_tool_call", "local_shell_call"):
+                return einordnen(nutz.get("name") or "shell", _befehl_aus(nutz.get("arguments") or nutz.get("input")
+                                                                          or nutz.get("action")))
+            if ptyp in ("function_call_output", "custom_tool_call_output"):
+                return {"art": "auswerten", "text": TEXTE["auswerten"]}
+            if ptyp == "message" and nutz.get("role") == "assistant":
+                return {"art": "wartet", "text": TEXTE["wartet"]}
+            if ptyp == "reasoning":
+                return {"art": "denkt", "text": TEXTE["denkt"]}
+    return None
+
+
+def protokoll_finden(harness: str, session_id: str) -> Path | None:
+    """Sitzungsprotokoll zu einer Kennung (Claude Code: ~/.claude/projects, Codex: ~/.codex/sessions)."""
+    if not re.fullmatch(r"[0-9A-Za-z-]{8,80}", str(session_id or "")):
+        return None
+    h = harness.strip().lower()
+    if h.startswith("claude"):
+        basis, muster = Path.home() / ".claude" / "projects", f"{session_id}.jsonl"
+    elif h.startswith("codex"):
+        basis, muster = Path.home() / ".codex" / "sessions", f"*{session_id}.jsonl"
+    else:
+        return None
+    if not basis.is_dir():
+        return None
+    try:
+        treffer = sorted(basis.rglob(muster), key=lambda p: p.stat().st_mtime, reverse=True)
+    except OSError:
+        return None
+    return treffer[0] if treffer else None
+
+
+_DETAIL_WERKZEUG = re.compile(r"^Führt (.+) aus$")
+
+
+def aktivitaeten(
+    rechnende_fn: Callable[[], list[dict[str, Any]]] = chat_inspektor.wer_rechnet_gerade,
+    finden_fn: Callable[[str, str], Path | None] = protokoll_finden,
+) -> list[dict[str, str]]:
+    """Tätigkeit je rechnendem Chat: [{thema, harness, art, text, zeit}] – ohne sensible Themen."""
+    ergebnis = []
+    for r in rechnende_fn():
+        thema = str(r.get("thema") or "")
+        if not thema or chat_inspektor.ist_sensibles_thema(thema):
+            continue
+        harness = str(r.get("harness") or "")
+        taetigkeit = None
+        datei = finden_fn(harness, str(r.get("session_id") or ""))
+        if datei is not None:
+            taetigkeit = letzte_taetigkeit(datei)
+        if taetigkeit is None:
+            treffer = _DETAIL_WERKZEUG.match(str(r.get("detail") or ""))
+            taetigkeit = einordnen(treffer.group(1)) if treffer else {"art": "denkt", "text": TEXTE["denkt"]}
+        ergebnis.append({"thema": thema, "harness": harness, "art": taetigkeit["art"], "text": taetigkeit["text"],
+                         "zeit": str(r.get("zeit") or "")})
+    return ergebnis

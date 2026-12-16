@@ -467,6 +467,15 @@ def render_js() -> str:
     return null;
   }
   function harnessVon(projekt) { var t = themaZu(projekt); return t ? harnessSchluessel(t.master) : ""; }
+  // Was der Chat am Shuttle gerade tut (#120): nur Werkzeug-Art, nie Inhalte
+  var TAETIG_SYMBOL = { suchen: "🔎", schreiben: "⌨", planen: "🗺", testen: "🧪", befehl: "▶", recherche: "🌐",
+                        delegieren: "🤝", auswerten: "📥", wartet: "⏸", denkt: "💭", werkzeug: "🛠" };
+  function taetigkeitVon(projekt) {
+    var liste = (board && board.aktivitaet) || [];
+    for (var i = 0; i < liste.length; i++) { if (passt(projekt, liste[i].thema)) { return liste[i]; } }
+    return null;
+  }
+  function taetigText(a) { return a ? (TAETIG_SYMBOL[a.art] || "•") + " " + a.text + " (" + (NAME[harnessSchluessel(a.harness)] || a.harness) + ")" : ""; }
   function ohneTreibstoff(harness) {
     return ((board && board.kontingente) || []).some(function (k) { return k.harness === harness && k.zustand === "LIMIT"; });
   }
@@ -845,24 +854,26 @@ def render_js() -> str:
       var k = karte(l, "#" + e.i.nummer + " " + e.i.titel, (e.i.labels || []).join(", "), e.i.url, harnessVon(e.p),
         "i" + e.i.nummer, thema ? "BEREIT" : "OFFEN", thema ? "blau" : "warn", {
           titel: "Issue #" + e.i.nummer + " · " + e.i.titel,
-          zeilen: ["Projekt: " + (e.p || "nicht zugeordnet"), "Labels: " + ((e.i.labels || []).join(", ") || "keine")],
+          zeilen: ["Projekt: " + (e.p || "nicht zugeordnet"), "Labels: " + ((e.i.labels || []).join(", ") || "keine")]
+            .concat(thema && taetigkeitVon(thema) ? ["Tätigkeit im Thema: " + taetigText(taetigkeitVon(thema))] : []),
           thema: thema, url: e.i.url
         });
       if (thema) { startLeiste(k, e.i.nummer); }
     }, "keine offenen Issues");
     spalte("sp-flug", flug, function (l, w) {
-      var h = harnessVon(w.projekt), z = zustandVon(w), leer = ohneTreibstoff(h), pr = prVon(w);
+      var h = harnessVon(w.projekt), z = zustandVon(w), leer = ohneTreibstoff(h), pr = prVon(w), ta = taetigkeitVon(w.projekt);
       var pTxt = leer ? "LIMIT" : z === "schild" ? "PR OFFEN" : z === "gelandet" ? "AUFRÄUMEN" : "AKTIV";
       var pArt = leer ? "rot" : z === "schild" ? "warn" : z === "gelandet" ? "" : "blau";
       karte(l, w.name, (w.branch || "detached") + (h ? " · " + NAME[h] : "") +
         (z === "gelandet" ? " · gemergt, Worktree aufräumen" : z === "schild" ? " · PR #" + pr.nummer : "") +
-        (leer ? " · Harness im Limit" : ""), pr ? pr.url : "", h, "w" + w.name, pTxt, pArt, {
+        (leer ? " · Harness im Limit" : "") + (ta ? " · " + taetigText(ta) : ""), pr ? pr.url : "", h, "w" + w.name, pTxt, pArt, {
           titel: "Worktree " + w.name,
           zeilen: [
             "Branch: " + (w.branch || "detached"),
             "Thema / Projekt: " + (w.projekt || "unbekannt"),
             "Harness: " + (NAME[h] || "nicht gebunden"),
-            pr ? ("Pull Request: #" + pr.nummer + " · " + (CI_TEXT[pr.ci] || "ohne CI-Checks")) : "Pull Request: noch keiner offen"
+            pr ? ("Pull Request: #" + pr.nummer + " · " + (CI_TEXT[pr.ci] || "ohne CI-Checks")) : "Pull Request: noch keiner offen",
+            "Tätigkeit: " + (ta ? taetigText(ta) : "kein Chat rechnet gerade")
           ],
           thema: w.projekt, url: pr ? pr.url : ""
         });
@@ -943,7 +954,7 @@ def render_js() -> str:
       var pr = prVon(w);
       neu.push({
         kennung: "w" + w.name, name: w.name, branch: w.branch || "detached", projekt: w.projekt || "",
-        harness: harnessVon(w.projekt), zustand: z, ci: pr ? pr.ci : "", pr: pr || null,
+        harness: harnessVon(w.projekt), zustand: z, ci: pr ? pr.ci : "", pr: pr || null, taetig: taetigkeitVon(w.projekt),
         ziel: z === "gelandet" ? 1 : z !== "schild" ? 0.25 + ((hash(w.name) + (n - 1) * 0.37) % 1) * 0.5 :
               pr && pr.ci === "gruen" ? 0.86 : 0.8,
         bahn: (hash(w.projekt || w.name) + (n - 1) * 0.09) % 1, phase: hash(w.name + "p") * 6.28
@@ -1130,6 +1141,10 @@ def render_js() -> str:
       cx.fillStyle = "#e9f4ff"; cx.font = "600 " + Math.round(10.5 * dpr) + "px Segoe UI, sans-serif";
       cx.fillText(s.name, p.x + 16 * dpr * p.gr, p.y - 9 * dpr * p.gr);
     }
+    if (s.taetig && !s.bereit && s.fort < 0.999) {
+      cx.fillStyle = "rgba(190,220,255,.85)"; cx.font = Math.round(9.5 * dpr) + "px Segoe UI, sans-serif";
+      cx.fillText((TAETIG_SYMBOL[s.taetig.art] || "•") + " " + s.taetig.text, p.x + 16 * dpr * p.gr, p.y + 13 * dpr * p.gr);
+    }
     if (ohneTreibstoff(s.harness) && !s.bereit && Math.sin(t / 250) > 0) {
       cx.strokeStyle = "rgba(255,107,107,.88)"; cx.lineWidth = 1.6 * dpr;
       cx.beginPath(); cx.arc(p.x, p.y, 21 * dpr * p.gr, 0, 7); cx.stroke();
@@ -1158,6 +1173,7 @@ def render_js() -> str:
     knoten("b", hoverShuttle.name + " (" + (NAME[hoverShuttle.harness] || "ungebunden") + ")", box);
     knoten("div", "Branch: " + hoverShuttle.branch, box);
     if (hoverShuttle.projekt) { knoten("div", "Thema: " + hoverShuttle.projekt, box); }
+    if (hoverShuttle.taetig) { knoten("div", "Tätigkeit: " + taetigText(hoverShuttle.taetig), box); }
     if (hoverShuttle.pr) {
       knoten("div", "PR #" + hoverShuttle.pr.nummer + " · " + (CI_TEXT[hoverShuttle.ci] || "ohne Checks"), box);
     }
@@ -1253,7 +1269,8 @@ def render_js() -> str:
           "Branch: " + treffer.branch,
           "Thema / Projekt: " + (treffer.projekt || "unbekannt"),
           "Harness: " + (NAME[treffer.harness] || "nicht gebunden"),
-          treffer.pr ? ("PR #" + treffer.pr.nummer + " · " + (CI_TEXT[treffer.ci] || "ohne Checks")) : "Kein offener PR"
+          treffer.pr ? ("PR #" + treffer.pr.nummer + " · " + (CI_TEXT[treffer.ci] || "ohne Checks")) : "Kein offener PR",
+          "Tätigkeit: " + (treffer.taetig ? taetigText(treffer.taetig) : "kein Chat rechnet gerade")
         ],
         thema: treffer.projekt, url: treffer.pr ? treffer.pr.url : ""
       });

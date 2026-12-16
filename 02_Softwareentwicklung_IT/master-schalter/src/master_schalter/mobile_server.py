@@ -29,7 +29,7 @@ from pathlib import Path
 from typing import Any, Callable
 from urllib.parse import parse_qs, urlparse
 
-from . import chat_inspektor, entscheidungen, kaskade, leitwarte_anruf, leitwarte_daten, leitwarte_orbi, leitwarte_start, leitwarte_steuerung, leitwarte_ui, mcp_server, orbi_proaktiv, mobile_ui, orbi_sortierer, signale, uebersicht_modell as um, zustand
+from . import chat_inspektor, entscheidungen, kaskade, leitwarte_aktivitaet, leitwarte_anruf, leitwarte_daten, leitwarte_orbi, leitwarte_start, leitwarte_steuerung, leitwarte_ui, mcp_server, orbi_proaktiv, mobile_ui, orbi_sortierer, signale, uebersicht_modell as um, zustand
 
 STANDARD_HOST = "127.0.0.1"
 STANDARD_PORT = 8765
@@ -236,7 +236,7 @@ class OrbitDeskWebServer(ThreadingHTTPServer):
         self.board_vorhalter = None if board_fn else leitwarte_daten.Vorhalter(lambda: leitwarte_daten.board_daten(
             leitwarte_daten.repo_wurzel(), themen_fn=lambda: self.status_fn().get("themen", []),
             kontingent_fn=leitwarte_daten.kontingente_lesen, abos_fn=leitwarte_daten.abos_lesen,
-            kosten_fn=leitwarte_daten.kosten_lesen, gelandet=True))
+            kosten_fn=leitwarte_daten.kosten_lesen, aktivitaet_fn=leitwarte_aktivitaet.aktivitaeten, gelandet=True))
         self.board_fn = board_fn or self.board_vorhalter.holen
         self.orbi_frage_fn = orbi_frage_fn or leitwarte_orbi.frage
         self.orbi_verlauf_fn = orbi_verlauf_fn or leitwarte_orbi.verlauf
