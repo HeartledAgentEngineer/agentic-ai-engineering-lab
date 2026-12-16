@@ -5,6 +5,16 @@ Format nach [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), Versionen 
 
 ## [Unveröffentlicht]
 
+## [0.9.10] - 2026-12-16
+
+- **Einmal-Code-Anmeldung wirklich exklusiv (#134):** `leitwarte_start.code_einloesen` beanspruchte den Code per
+  Umbenennung. Unter Windows benennt ein Faden, der `code.json` schon geöffnet hatte, dieselbe Datei nach einer
+  fremden Umbenennung erneut um – sie wanderte von Name zu Name, und der letzte Halter konnte sie nicht lesen (0 statt
+  1 erfolgreiche Anmeldung, gemessen in 10 von 300 Runden; „höchstens einmal“ war nicht garantiert). Jetzt läuft das
+  Einlösen im Prozess unter einer Sperre nacheinander; die Umbenennung bleibt als Schutz gegen einen zweiten Prozess,
+  und bei `PermissionError` (z. B. Virenscanner) wird kurz wiederholt. Neuer Test: 200 Runden × 8 Fäden, genau ein
+  Gewinner je Runde (vorher rot).
+
 ## [0.9.9] - 2026-12-16
 
 - **Landewarteschlange (#121):** `prs_lesen` holt zusätzlich GitHubs `mergeStateStatus` und liefert ihn als `merge`

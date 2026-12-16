@@ -141,3 +141,22 @@ def test_gleichzeitiges_einloesen_gelingt_hoechstens_einmal(tmp_path, monkeypatc
     for f in faeden:
         f.join()
     assert ergebnisse.count(True) == 1
+
+
+def test_einloesen_unter_echter_gleichzeitigkeit_genau_ein_gewinner(tmp_path):
+    """#134: Unter Windows wanderte code.json bei gleichzeitigem os.replace von Name zu Name; der letzte Halter
+    konnte nicht lesen (0 Gewinner) – gemessen in 10 von 300 Runden. Ohne künstliche Verzögerung, viele Runden."""
+    import threading
+    for runde in range(200):
+        datei = tmp_path / f"r{runde}" / "code.json"
+        datei.parent.mkdir()
+        code = leitwarte_start.code_erzeugen(datei=datei)
+        ergebnisse = []
+        faeden = [threading.Thread(target=lambda: ergebnisse.append(leitwarte_start.code_einloesen(code, datei=datei)))
+                  for _ in range(8)]
+        for f in faeden:
+            f.start()
+        for f in faeden:
+            f.join()
+        assert ergebnisse.count(True) == 1, f"Runde {runde}: {ergebnisse}"
+        assert not datei.exists() and list(datei.parent.iterdir()) == []
