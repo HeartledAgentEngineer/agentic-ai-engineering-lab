@@ -1499,3 +1499,15 @@ button, input, select, textarea {
   background: var(--primary-soft);
   color: var(--primary);
 }
+
+.btn-danger-pulse {
+  background: var(--danger, #dc2626);
+  border-color: var(--danger, #dc2626);
+  color: #ffffff;
+  animation: et-rec-pulse 1.2s ease-in-out infinite;
+}
+
+@keyframes et-rec-pulse {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.72; }
+}

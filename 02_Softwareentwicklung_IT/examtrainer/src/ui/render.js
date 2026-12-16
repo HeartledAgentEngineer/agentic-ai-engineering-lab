@@ -1545,16 +1545,21 @@ function renderLoesungswegPanel(q, ui, isRevealed, hatBereitsGewaehlt = false) {
     .filter((e) => e.questionId === q.id)
     .sort((a, b) => String(b.erstelltAm).localeCompare(String(a.erstelltAm)));
   const zielName = ZIEL_NAMEN[ui.anChatTarget] || "Antigravity";
-  const sperre = ui.loesungswegSending || ui.anChatSending;
+  const sperre = ui.loesungswegSending || ui.rueckfrageSending || ui.anChatSending;
+  const voiceRecordingLw = ui.voiceState === "recording" && ui.voiceTarget === "loesungsweg";
+  const voiceTranscribingLw = ui.voiceState === "transcribing" && ui.voiceTarget === "loesungsweg";
+  const voiceRecordingRf = ui.voiceState === "recording" && ui.voiceTarget === "rueckfrage";
+  const voiceTranscribingRf = ui.voiceState === "transcribing" && ui.voiceTarget === "rueckfrage";
+  const voiceBusyOther = (target) => ui.voiceState !== "idle" && ui.voiceTarget !== target;
 
   if (isRevealed) {
-    // #83: nach dem Auflösen die neueste Erklärung offen, frühere Versuche eingeklappt.
-    if (eintraege.length === 0) return "";
+    // #83: nach dem Auflösen die neueste Erklärung offen, frühere Versuche eingeklappt + Rückfrage-Feld für Erklär-Session.
     const [neueste, ...fruehere] = eintraege;
+    const rfEntwurf = (ui.rueckfrage || {})[q.id] || "";
     return `
-    <section id="loesungsweg-panel" class="card loesungsweg-panel" aria-label="Bewertung deines Lösungswegs" style="margin-top:14px;padding:14px;">
-      <h3 style="font-size:15px;margin:0 0 4px;">Dein Lösungsweg</h3>
-      ${renderBewertungEintrag(neueste)}
+    <section id="loesungsweg-panel" class="card loesungsweg-panel" aria-label="Bewertung deines Lösungswegs und Rückfragen" style="margin-top:14px;padding:14px;">
+      <h3 style="font-size:15px;margin:0 0 4px;">Dein Lösungsweg &amp; Erklär-Session</h3>
+      ${neueste ? renderBewertungEintrag(neueste) : `<p class="small muted" style="margin:4px 0 8px;">Noch keine Erklärung eingereicht — stelle unten direkt eine Rückfrage an ${escapeHtml(zielName)}.</p>`}
       ${
         fruehere.length
           ? `<details id="loesungsweg-frueher" style="margin-top:8px;"><summary class="small">Frühere Erklärungen (${fruehere.length})</summary>${fruehere
@@ -1563,6 +1568,19 @@ function renderLoesungswegPanel(q, ui, isRevealed, hatBereitsGewaehlt = false) {
               .join("")}</details>`
           : ""
       }
+      <div style="margin-top:12px;padding-top:10px;border-top:1px solid var(--border);">
+        <label class="small" for="input-rueckfrage" style="font-weight:600;display:block;margin-bottom:4px;">💬 Rückfrage oder Nachbesserung an ${escapeHtml(zielName)}</label>
+        <textarea id="input-rueckfrage" class="input" data-qid="${escapeHtml(q.id)}" rows="2" maxlength="4000" style="width:100%;resize:vertical;" placeholder="Z. B. „Warum scheidet Option C hier genau aus?“ oder deine verbesserte Erklärung für Tiefe 4/4 …" ${sperre ? "disabled" : ""}>${escapeHtml(rfEntwurf)}</textarea>
+        <div class="inline-controls" style="margin-top:8px;">
+          <button id="btn-voice-rueckfrage" class="btn btn-sm ${voiceRecordingRf ? "btn-danger-pulse" : ""}" data-action="toggle-voice" data-voice-target="rueckfrage" type="button" ${sperre || voiceBusyOther("rueckfrage") || voiceTranscribingRf ? "disabled" : ""} title="Rückfrage per Mikrofon einsprechen (typeFREE/Whisper)">
+            ${voiceRecordingRf ? "⏹ Aufnahme stoppen" : voiceTranscribingRf ? "⏳ Transkribiere…" : "🎤 Einsprechen"}
+          </button>
+          <button id="btn-submit-rueckfrage" class="btn btn-primary btn-sm" data-action="submit-rueckfrage" type="button" ${sperre || ui.voiceState !== "idle" ? "disabled" : ""}>
+            ${ui.rueckfrageSending ? "Sende…" : `Rückfrage senden → ${escapeHtml(zielName)}`}
+          </button>
+          <span class="small muted">Enter = senden</span>
+        </div>
+      </div>
     </section>`;
   }
 
@@ -1572,13 +1590,16 @@ function renderLoesungswegPanel(q, ui, isRevealed, hatBereitsGewaehlt = false) {
     <section id="loesungsweg-panel" class="card loesungsweg-panel" aria-label="Lösungsweg erklären" style="margin-top:14px;padding:14px;">
       <h3 style="font-size:15px;margin:0 0 4px;">Dein Lösungsweg</h3>
       <p class="small muted" style="margin:0 0 8px;">
-        Erkläre, welche Antwort du nimmst und warum die anderen nicht passen. Tippen oder mit typeFREE diktieren.
+        Erkläre, welche Antwort du nimmst und warum die anderen nicht passen. Tippen, per 🎤 Mikrofon einsprechen oder mit typeFREE diktieren.
         Beim Einreichen gilt deine angeklickte Auswahl; ohne Klick wird die genannte Antwort erkannt, die Frage aufgelöst und die oben gewählte KI bewertet Richtigkeit und Wissenstiefe.
       </p>
       <textarea id="input-loesungsweg" class="input" data-qid="${escapeHtml(q.id)}" rows="4" maxlength="4000" style="width:100%;resize:vertical;" placeholder="Antwort B – Signalwort … deshalb … Option C scheidet aus, weil …" ${sperre ? "disabled" : ""}>${escapeHtml(entwurf)}</textarea>
       <div id="loesungsweg-erkannt" class="small muted" style="margin-top:4px;min-height:1.2em;" aria-live="polite">${escapeHtml(erkennungsHinweis(q, entwurf, hatBereitsGewaehlt))}</div>
       <div class="inline-controls" style="margin-top:8px;">
-        <button id="btn-submit-loesungsweg" class="btn btn-primary btn-sm" data-action="submit-loesungsweg" type="button" ${sperre ? "disabled" : ""}>
+        <button id="btn-voice-loesungsweg" class="btn btn-sm ${voiceRecordingLw ? "btn-danger-pulse" : ""}" data-action="toggle-voice" data-voice-target="loesungsweg" type="button" ${sperre || voiceBusyOther("loesungsweg") || voiceTranscribingLw ? "disabled" : ""} title="Lösungsweg per Mikrofon einsprechen (typeFREE/Whisper)">
+          ${voiceRecordingLw ? "⏹ Aufnahme stoppen" : voiceTranscribingLw ? "⏳ Transkribiere…" : "🎤 Einsprechen"}
+        </button>
+        <button id="btn-submit-loesungsweg" class="btn btn-primary btn-sm" data-action="submit-loesungsweg" type="button" ${sperre || ui.voiceState !== "idle" ? "disabled" : ""}>
           ${ui.loesungswegSending ? "Sende…" : `Einreichen &amp; auflösen → ${escapeHtml(zielName)}`}
         </button>
         <span class="small muted">Enter = absenden · Shift+Enter = neue Zeile</span>

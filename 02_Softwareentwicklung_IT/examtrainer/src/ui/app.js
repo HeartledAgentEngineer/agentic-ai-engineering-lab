@@ -165,10 +165,17 @@ class ExamTrainerApp {
       anChatStatus: null,
       loesungsweg: {},
       loesungswegSending: false,
+      rueckfrage: {},
+      rueckfrageSending: false,
+      voiceState: "idle", // "idle" | "recording" | "transcribing"
+      voiceTarget: null, // "loesungsweg" | "rueckfrage"
       bewertungen: [],
       autoRevealOnNext: this.storage?.getItem?.("examtrainer_auto_reveal_next") === "1"
     };
 
+    this.mediaRecorder = null;
+    this.mediaStream = null;
+    this.audioChunks = [];
     this.applyTheme();
     this.bindEvents();
     this.render();
@@ -266,6 +273,172 @@ class ExamTrainerApp {
       this.ui.anChatStatus = { ok: false, status: "nicht_bestaetigt", questionId: q.id, text: "Zustellung nicht bestätigt (Verbindungsfehler). Prüfe zuerst den Zielchat." };
     } finally {
       this.ui.loesungswegSending = false;
+      this.render();
+    }
+  }
+
+  async submitRueckfrage() {
+    if (this.ui.rueckfrageSending || this.ui.loesungswegSending || this.ui.anChatSending || !this.session) return;
+    const q = getCurrentQuestion(this.session);
+    if (!q || this.session.modus === "simulation") return;
+    const rueckfrage = String(this.ui.rueckfrage[q.id] || "").trim();
+    if (rueckfrage.length < 5) {
+      this.setFlash("error", "Formuliere deine Rückfrage bitte in mindestens 5 Zeichen.");
+      this.render();
+      return;
+    }
+    const allowedTargets = new Set(["agy", "claude", "codex", "hermes"]);
+    const ziel = allowedTargets.has(this.ui.anChatTarget) ? this.ui.anChatTarget : "agy";
+    this.ui.rueckfrageSending = true;
+    this.ui.anChatStatus = null;
+    this.render();
+    try {
+      const sync = await this.syncAgentContext();
+      if (!sync.ok || !sync.snapshotToken) {
+        this.ui.anChatStatus = {
+          ok: false,
+          status: "fehler",
+          questionId: q.id,
+          text: "Lokaler Server nicht erreichbar oder Origin nicht erlaubt."
+        };
+        return;
+      }
+      const res = await fetch("/api/an-chat", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", "If-Match": sync.snapshotToken },
+        body: JSON.stringify({ ziel, rueckfrage })
+      });
+      const data = await res.json().catch(() => ({}));
+      if (data.ok) {
+        delete this.ui.rueckfrage[q.id];
+        this.setFlash("success", `Rückfrage an ${ziel} gesendet. Die Antwort erscheint hier, sobald die KI sie zurückschreibt.`);
+        await this.loadBewertungen();
+      } else {
+        this.ui.anChatStatus = {
+          ok: false,
+          status: typeof data.status === "string" ? data.status : "fehler",
+          questionId: q.id,
+          text: (typeof data.error === "string" && data.error) || "Rückfrage konnte nicht gesendet werden."
+        };
+      }
+    } catch {
+      this.ui.anChatStatus = {
+        ok: false,
+        status: "nicht_bestaetigt",
+        questionId: q.id,
+        text: "Zustellung der Rückfrage nicht bestätigt (Verbindungsfehler)."
+      };
+    } finally {
+      this.ui.rueckfrageSending = false;
+      this.render();
+    }
+  }
+
+  stopMediaTracks() {
+    if (this.mediaStream) {
+      for (const track of this.mediaStream.getTracks()) {
+        try {
+          track.stop();
+        } catch {
+          // ignore
+        }
+      }
+      this.mediaStream = null;
+    }
+  }
+
+  async toggleVoiceRecording(targetField) {
+    if (!this.session) return;
+    const q = getCurrentQuestion(this.session);
+    if (!q) return;
+
+    // Laufende Aufnahme stoppen -> Transkription starten
+    if (this.ui.voiceState === "recording" && this.mediaRecorder) {
+      try {
+        this.mediaRecorder.stop();
+      } catch {
+        this.stopMediaTracks();
+        this.ui.voiceState = "idle";
+        this.ui.voiceTarget = null;
+        this.render();
+      }
+      return;
+    }
+
+    if (this.ui.voiceState === "transcribing") return;
+
+    if (!navigator.mediaDevices?.getUserMedia || typeof MediaRecorder === "undefined") {
+      this.setFlash("error", "Mikrofon-Aufnahme ist in diesem Browser nicht verfügbar (bitte über https://…ts.net oder 127.0.0.1 öffnen).");
+      this.render();
+      return;
+    }
+
+    const qid = q.id;
+    const field = targetField === "rueckfrage" ? "rueckfrage" : "loesungsweg";
+
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      this.mediaStream = stream;
+      const preferredMimes = ["audio/webm;codecs=opus", "audio/webm", "audio/mp4", "audio/ogg;codecs=opus", "audio/ogg"];
+      const mimeType = preferredMimes.find((m) => MediaRecorder.isTypeSupported(m)) || "";
+      const recorder = mimeType ? new MediaRecorder(stream, { mimeType }) : new MediaRecorder(stream);
+      this.mediaRecorder = recorder;
+      this.audioChunks = [];
+
+      recorder.ondataavailable = (ev) => {
+        if (ev.data && ev.data.size > 0) this.audioChunks.push(ev.data);
+      };
+
+      recorder.onstop = async () => {
+        this.stopMediaTracks();
+        this.mediaRecorder = null;
+        const blobType = recorder.mimeType || mimeType || "audio/webm";
+        const blob = new Blob(this.audioChunks, { type: blobType });
+        this.audioChunks = [];
+        if (blob.size < 100) {
+          this.ui.voiceState = "idle";
+          this.ui.voiceTarget = null;
+          this.setFlash("error", "Aufnahme war zu kurz.");
+          this.render();
+          return;
+        }
+        this.ui.voiceState = "transcribing";
+        this.render();
+        try {
+          const lang = this.state.language === "en" ? "en" : "de";
+          const res = await fetch(`/api/transkribieren?lang=${encodeURIComponent(lang)}`, {
+            method: "POST",
+            headers: { "Content-Type": blobType.split(";")[0] || "audio/webm" },
+            body: blob
+          });
+          const data = await res.json().catch(() => ({}));
+          if (res.ok && data.ok && typeof data.text === "string" && data.text.trim()) {
+            const store = field === "rueckfrage" ? this.ui.rueckfrage : this.ui.loesungsweg;
+            const prev = String(store[qid] || "").trim();
+            store[qid] = prev ? `${prev} ${data.text.trim()}` : data.text.trim();
+            this.ui.flash = null;
+          } else {
+            this.setFlash("error", data.error || "Sprachtranskription fehlgeschlagen.");
+          }
+        } catch {
+          this.setFlash("error", "Transkriptions-Endpunkt nicht erreichbar.");
+        } finally {
+          this.ui.voiceState = "idle";
+          this.ui.voiceTarget = null;
+          this.render();
+        }
+      };
+
+      recorder.start();
+      this.ui.voiceState = "recording";
+      this.ui.voiceTarget = field;
+      this.ui.flash = null;
+      this.render();
+    } catch {
+      this.stopMediaTracks();
+      this.ui.voiceState = "idle";
+      this.ui.voiceTarget = null;
+      this.setFlash("error", "Mikrofonzugriff wurde verweigert oder kein Mikrofon gefunden.");
       this.render();
     }
   }
@@ -688,7 +861,10 @@ class ExamTrainerApp {
             this.lastSummary = null;
             this.state = res.state;
             this.persist();
-            this.applyTheme();
+            this.mediaRecorder = null;
+    this.mediaStream = null;
+    this.audioChunks = [];
+    this.applyTheme();
             this.view = "home";
             this.setFlash("success", "Lernstand-Backup erfolgreich wiederhergestellt.");
           }
@@ -709,18 +885,20 @@ class ExamTrainerApp {
         if (hinweisEl && frage && frage.id === event.target.dataset.qid) {
           hinweisEl.textContent = erkennungsHinweis(frage, event.target.value, hatAntwort(frage, this.session.answers[frage.id]));
         }
+      } else if (event.target.id === "input-rueckfrage" && event.target.dataset.qid) {
+        this.ui.rueckfrage[event.target.dataset.qid] = event.target.value;
       }
     });
 
     this.rootEl.addEventListener("keydown", (event) => {
-      if (
-        event.target.id === "input-loesungsweg" &&
-        event.key === "Enter" &&
-        !event.shiftKey &&
-        !event.isComposing
-      ) {
-        event.preventDefault();
-        this.submitLoesungsweg();
+      if (event.key === "Enter" && !event.shiftKey && !event.isComposing) {
+        if (event.target.id === "input-loesungsweg") {
+          event.preventDefault();
+          this.submitLoesungsweg();
+        } else if (event.target.id === "input-rueckfrage") {
+          event.preventDefault();
+          this.submitRueckfrage();
+        }
       }
     });
 
@@ -871,7 +1049,10 @@ class ExamTrainerApp {
       case "toggle-theme":
         this.state = { ...this.state, theme: this.state.theme === "dark" ? "light" : "dark" };
         this.persist();
-        this.applyTheme();
+        this.mediaRecorder = null;
+    this.mediaStream = null;
+    this.audioChunks = [];
+    this.applyTheme();
         this.render();
         break;
       case "start-simulation": {
@@ -1219,6 +1400,14 @@ class ExamTrainerApp {
       }
       case "submit-loesungsweg": {
         this.submitLoesungsweg();
+        break;
+      }
+      case "submit-rueckfrage": {
+        this.submitRueckfrage();
+        break;
+      }
+      case "toggle-voice": {
+        this.toggleVoiceRecording(el.dataset.voiceTarget || "loesungsweg");
         break;
       }
       case "dismiss-an-chat-status": {
