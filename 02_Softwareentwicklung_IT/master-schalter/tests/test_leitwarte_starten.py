@@ -116,3 +116,35 @@ def test_oberflaeche_hat_start_und_bestaetigung():
     js = leitwarte_ui.render_js()
     for teil in ("/api/orbi/starten", "startLeiste", "🚀 Starten", "✅ Ja, starten", "⚡ Automatisch", "bestaetigen"):
         assert teil in js, teil
+
+
+# --- #107: Seite zeigt den Start nur, wenn dieselbe Regel wie im Server ein Thema findet ------------------
+def _seiten_regel(js: str) -> str:
+    start = js.index("function themaFuer(")
+    ende = js.index("// ende themaFuer", start)
+    return js[start:ende]
+
+
+def test_seitenregel_entspricht_der_serverregel():
+    import shutil
+    import subprocess
+    node = shutil.which("node")
+    if node is None:
+        pytest.skip("node fehlt")
+    themen = ["orbitdesk", "typefree", "typefree-mobile"]
+    faelle = [
+        {"titel": "feat(orbitdesk): Startknopf", "labels": []},
+        {"titel": "typefree-mobile: Diktat", "labels": []},
+        {"titel": "Concertify: Testreste aufräumen", "labels": []},      # Projekt ohne Orbi-Thema
+        {"titel": "Ohne Projekt", "labels": ["typefree"]},
+    ]
+    skript = (_seiten_regel(leitwarte_ui.render_js())
+              + f"\nconsole.log(JSON.stringify({json.dumps(faelle)}.map(function (i) "
+              + f"{{ return themaFuer(i, {json.dumps(themen)}); }})));")
+    seite = json.loads(subprocess.run([node, "-e", skript], capture_output=True, text=True, check=True).stdout)
+    assert seite == [lo.thema_fuer_issue(i, themen) for i in faelle] == ["orbitdesk", "typefree-mobile", "", "typefree"]
+
+
+def test_startleiste_haengt_an_der_themenregel():
+    js = leitwarte_ui.render_js()
+    assert "if (thema) { startLeiste(k, e.i.nummer); }" in js
