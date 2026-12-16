@@ -1663,6 +1663,12 @@ function renderResolutionPanel(q, evalResult, lang, ui) {
         ? "Teil-Treffer — nicht vollständig gelöst"
         : "Falsch / offen";
 
+  const hatKiBewertung = (ui?.bewertungen || []).some((e) => e && e.questionId === q.id);
+  const quelleSuffix =
+    q.loesungQuelle && q.loesungQuelle !== "verified"
+      ? ` (${escapeHtml(q.loesungQuelle === "community" ? "Community-Mehrheit" : q.loesungQuelle)})`
+      : "";
+
   return `
     <section id="resolution-panel" class="stack-sm" style="margin-top:16px;" aria-label="Auflösung und Begründung">
       <div class="callout ${verdictClass}">
@@ -1711,9 +1717,16 @@ function renderResolutionPanel(q, evalResult, lang, ui) {
 
       ${
         q.erklaerungText
-          ? `
+          ? hatKiBewertung
+            ? `
+            <details id="default-erklaerung-details" class="callout">
+              <summary style="cursor:pointer;font-weight:600;">Standard-Erklärung anzeigen${quelleSuffix}</summary>
+              <div class="small" style="margin-top:8px;">${renderStructuredExplanation(q.erklaerungText)}</div>
+            </details>
+          `
+            : `
             <div class="callout">
-              <strong>Erklärung${q.loesungQuelle && q.loesungQuelle !== "verified" ? ` (${escapeHtml(q.loesungQuelle === "community" ? "Community-Mehrheit" : q.loesungQuelle)})` : ""}:</strong>
+              <strong>Erklärung${quelleSuffix}:</strong>
               <div class="small" style="margin-top:6px;">${renderStructuredExplanation(q.erklaerungText)}</div>
             </div>
           `
