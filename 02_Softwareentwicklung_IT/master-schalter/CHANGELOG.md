@@ -5,6 +5,34 @@ Format nach [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), Versionen 
 
 ## [Unveröffentlicht]
 
+## [0.9.2] - 2026-12-16
+
+- **Hangar-Ansicht in OrbitDesk Web (#98, Zielbild aus dem Antigravity-Chat, eigenes Sci-Fi-Design):** Die
+  Seite `/leitwarte` ist neu aufgebaut. Hintergrund (Canvas, gedrosselt auf ~30 Bilder/s, ruht bei verdecktem
+  Fenster) ist eine Hangarhalle aus Sicht des Pults: Decke mit Lichtern, Wände, Boden mit Leitlichtern, hinten
+  das Tor mit Plasma-Schutzfeld und Blick hinaus in den Orbit; unten links die Startrampe, unten rechts das
+  Landedeck, unter der Glasscheibe das Pult. Jeder Worktree ist ein Shuttle (Leuchtstreifen und Triebwerk in der
+  Farbe des Master-Harness seines Themas), eine Bahn je Projekt. Neue Worktrees durchlaufen die Startprozedur
+  (Rampe → durch die Halle → durchs Feld hinaus), ohne PR fliegen sie im Orbit, mit PR am Plasmafeld, das
+  zugleich der CI-Schild ist (CI läuft: wartet davor; rot: dreht eine Runde; grün: frei zur Landung); gemergt
+  folgt die Landeprozedur aufs Landedeck, wo das Shuttle gedimmt parkt (noch aufräumen). Beim Durchflug blitzt
+  das Feld auf, die Leitlichter laufen. Steht sein Harness im Limit, bleibt das Shuttle stehen und blinkt rot.
+  Liegen offene Aufträge bereit, wartet ein graues Shuttle auf der Rampe. Beim ersten Laden steht jedes Shuttle
+  sofort an seinem Ort. `/leitwarte?probeflug` zeigt einen Probeflug in Schleife (Start → Orbit → Schild →
+  Landung), `?probeflug=0.05` hält ihn an einer Stelle an. Vorne die durchscheinende Anzeige: Energieleiste (Kontingente der vier Harnesses mit
+  Prozent und Reset), Flotten-Baum (Filter), unten Mitte die Glasscheibe mit den Spalten Aufträge (nach Projekt
+  gruppiert) → Im Flug → Schildcheck (mit CI-Stand) → Gelandet, rechts der Orbi-Bordcomputer mit Zeitstempeln,
+  Hinweisen, Harness-Wechseln und drei Schnellknöpfen (laufende Missionen, Treibstoff, was wartet). Die
+  Querleiste unten und der 3D-Kosmos entfallen.
+- **Board-Daten dafür:** `leitwarte_daten.kontingente_lesen` (aus `kaskade.alle_verfuegbarkeiten`, Zustand in
+  Großbuchstaben), `gelandet_lesen` (letzte 12 gemergte PRs, eigener Cache-Schlüssel), `ci_zustand` (aus
+  `statusCheckRollup`: rot/laeuft/gruen) im Feld `ci` jedes PR. `board_daten(kontingent_fn=…, gelandet=True)`
+  liefert `kontingente` und `gelandet`; der Webserver nutzt beides, ohne Angabe bleibt das Board wie bisher.
+  Sensible Projekte bleiben auch bei `gelandet` außen vor.
+- **Start nur mit der Weboberfläche:** `orbitdesk.cmd` startet den Tray und `python -m
+  master_schalter.leitwarte_start` (öffnet OrbitDesk Web im App-Fenster) statt des alten Übersichtsfensters; das
+  bleibt per Tray-Rechtsklick „Übersicht …“ erreichbar.
+
 ## [0.9.1] - 2026-12-16
 
 - **Board sofort statt „lädt …“ (#96, 15.12.2026):** Gemessen brauchte jede `/api/board`-Anfrage rund 8 s
