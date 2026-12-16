@@ -5,6 +5,17 @@ Format nach [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), Versionen 
 
 ## [Unveröffentlicht]
 
+## [0.9.3] - 2026-12-16
+
+- **Live-Anruf mit Orbi in OrbitDesk Web (#101):** Der Knopf „📞 Anruf“ im Orbi-Bordcomputer startet und beendet
+  denselben Live-Anruf wie bisher das Übersichtsfenster (`sprach_agent.JarvisLiveSession`): Mikrofon und Lautsprecher
+  des PCs, Telefonmodus unverändert (Orbi hört sich nicht selbst). Eine Zustandszeile zeigt Verbinden, Hört zu,
+  Denkt nach, Spricht; Gesprochenes erscheint als Blase mit Uhrzeit („🎙 gesprochen“ / „🔊 Anruf“). Neues Modul
+  `leitwarte_anruf.Anruf` (eine Sitzung, letzte 40 Zeilen, Aufbau im eigenen Faden) und die Route
+  `GET/POST /api/orbi/anruf` (`?ab=<nr>` holt nur neue Zeilen; `{"aktion": "start"|"ende"}`). Beide Routen
+  verlangen das Token und antworten nur dem PC selbst (Loopback), weil sie dessen Mikrofon schalten; POST prüft
+  zusätzlich Origin/Referer. Kein Browser-Mikrofon, keine neue Cloud-Spracherkennung.
+
 ## [0.9.2] - 2026-12-16
 
 - **Hangar-Ansicht in OrbitDesk Web (#98, Zielbild aus dem Antigravity-Chat, eigenes Sci-Fi-Design):** Die

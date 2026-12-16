@@ -87,6 +87,11 @@ _SEITE = """<!doctype html>
     .gruppe { font-size:.68rem; letter-spacing:.12em; text-transform:uppercase; color:var(--muted); margin-top:4px; }
     #orbi { grid-area:orbi; display:flex; flex-direction:column; padding:12px; min-height:0; }
     #orbi .reiter { display:flex; gap:6px; margin-bottom:8px; }
+    #anruf { margin-left:auto; }
+    #anruf.an { background:rgba(220,60,60,.55); border-color:#ff8a8a; }
+    .anruf-stand { font-size:.76rem; margin:-2px 0 8px; padding:5px 9px; border-radius:8px;
+                   background:rgba(90,200,140,.12); border-left:3px solid #6fdc9c; }
+    .anruf-stand.spricht { background:rgba(95,176,255,.14); border-left-color:#5fb0ff; }
     .schnell { display:flex; gap:5px; flex-wrap:wrap; margin-bottom:8px; }
     .schnell button { font-size:.72rem; padding:4px 8px; }
     button { padding:7px 11px; border-radius:9px; border:1px solid var(--rand); background:rgba(30,70,120,.45);
@@ -146,7 +151,9 @@ _SEITE = """<!doctype html>
       <div class="reiter">
         <button id="reiter-chat" type="button" class="an">Chat</button>
         <button id="reiter-log" type="button">Log (Weg &amp; Werkzeuge)</button>
+        <button id="anruf" type="button" title="Live-Anruf über Mikrofon und Lautsprecher am PC (Telefonmodus)">📞 Anruf</button>
       </div>
+      <div id="anruf-stand" class="anruf-stand hidden" role="status" aria-live="polite"></div>
       <div id="schnell" class="schnell">
         <button type="button" data-frage="Welche Chats arbeiten gerade?">🛸 Welche Missionen laufen?</button>
         <button type="button" data-frage="Wer hat noch Kontingent?">⛽ Wer hat Treibstoff?</button>
@@ -779,8 +786,46 @@ def render_js() -> str:
       })
       .catch(function () { weiter(); });
   }
+  // --- Live-Anruf (#101): Mikrofon und Lautsprecher am PC, Telefonmodus im Sprachagenten ---------------
+  var ANRUF_TEXT = { verbinden: "📞 Verbinde …", verbunden: "🟢 Verbunden", hoeren: "🟢 Orbi hört zu",
+                     denken: "💭 Orbi denkt nach", sprechen: "🔊 Orbi spricht – hört sich dabei nicht selbst",
+                     unterbrochen: "✋ Unterbrochen – Orbi hört zu", aufgelegt: "Anruf beendet", bereit: "" };
+  var anrufAb = 0, anrufTakt = null;
+  function anrufZeigen(d) {
+    var an = !!d.aktiv, st = el("anruf-stand");
+    el("anruf").classList.toggle("an", an);
+    el("anruf").textContent = an ? "🔴 Auflegen" : "📞 Anruf";
+    st.classList.toggle("hidden", !an && d.zustand !== "aufgelegt");
+    st.classList.toggle("spricht", d.zustand === "sprechen");
+    st.textContent = (ANRUF_TEXT[d.zustand] || d.zustand || "") + (d.info && !ANRUF_TEXT[d.zustand] ? " · " + d.info : "");
+    (d.zeilen || []).forEach(function (z) {
+      anrufAb = Math.max(anrufAb, z.nr);
+      blase(z.text, z.wer === "du" ? "ich" : "orbi", z.wer === "du" ? "🎙 gesprochen" : "🔊 Anruf", z.zeit);
+    });
+    if (an && !anrufTakt) { anrufTakt = setInterval(anrufAbholen, 1000); }
+    if (!an && anrufTakt) { clearInterval(anrufTakt); anrufTakt = null; laden(); }
+  }
+  function anrufAbholen() {
+    fetch("/api/orbi/anruf?ab=" + anrufAb, { headers: { Authorization: "Bearer " + token() } })
+      .then(function (r) { return r.ok ? r.json() : null; })
+      .then(function (d) { if (d) { anrufZeigen(d); } })
+      .catch(function () {});
+  }
+  el("anruf").addEventListener("click", function () {
+    reiter(false);
+    var aktion = el("anruf").classList.contains("an") ? "ende" : "start";
+    fetch("/api/orbi/anruf", { method: "POST", body: JSON.stringify({ aktion: aktion }),
+      headers: { Authorization: "Bearer " + token(), "Content-Type": "application/json" } })
+      .then(function (r) { return r.json().then(function (d) { return { ok: r.ok, d: d }; }); })
+      .then(function (x) {
+        if (!x.ok) { blase("Anruf: " + (x.d.fehler || "nicht möglich"), "orbi hinweis"); return; }
+        anrufZeigen(x.d);
+      })
+      .catch(function (err) { blase("Anruf: " + err.message, "orbi hinweis"); });
+  });
+
   energieZeigen([]);
-  anmeldungAusCode(function () { el("anmelden").classList.add("hidden"); laden(); hinweiseLaden(); });
+  anmeldungAusCode(function () { el("anmelden").classList.add("hidden"); laden(); hinweiseLaden(); anrufAbholen(); });
   setInterval(laden, 30000);
   setInterval(hinweiseLaden, 60000);
   requestAnimationFrame(zeichnen);
