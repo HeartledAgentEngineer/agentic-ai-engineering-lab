@@ -311,6 +311,7 @@ class Originalauswahl:
         self._vorherig = None
         self._vorherig_spanne = None
         self._gesetzt_zeit = 0.0
+        self._abbruchgrund = ''
         self._bloecke = ()
         self._stellen = []
         self._zustand = threading.Condition()
@@ -398,7 +399,7 @@ class Originalauswahl:
                     else:
                         continue
                     if not passt:
-                        self._verloren('Fenster oder Auswahl gewechselt, oder das Programm markiert nicht')
+                        self._verloren(self._abbruchgrund or 'auswahl_verloren')
                         with self._zustand:
                             self._zustand.wait_for(lambda: self._geschlossen)
                         break
@@ -432,6 +433,7 @@ class Originalauswahl:
 
     def _auswahl_passt(self, erwartet, spanne=None, erlaube_vorherig=True):
         if not self._ist_fokus():
+            self._abbruchgrund = getattr(self._ist_fokus, 'grund', '') or 'fokus'
             return False
         aktuell = self._muster.GetSelection()
         if not aktuell or aktuell.Length == 0:
@@ -439,6 +441,7 @@ class Originalauswahl:
             # ist. Eine neue Auswahl des Nutzers liefert dagegen einen Bereich (beim Klick angenommen).
             return True
         if aktuell.Length != 1:
+            self._abbruchgrund = f'auswahl_laenge={aktuell.Length}'
             return False
         element = aktuell.GetElement(0)
         if spanne is None:
@@ -455,7 +458,14 @@ class Originalauswahl:
             return True
         if (erlaube_vorherig and self._vorherig is not None
                 and self._uhr() - self._gesetzt_zeit <= SELECT_NACHLAUF):
-            return self._bereich_entspricht(self._vorherig, self._vorherig_spanne, element)
+            if self._bereich_entspricht(self._vorherig, self._vorherig_spanne, element):
+                return True
+        try:
+            sel_len = len(element.GetText(-1))
+        except Exception:
+            sel_len = -1
+        erw_len = (spanne[1] - spanne[0]) if spanne is not None else -1
+        self._abbruchgrund = f'auswahl_anders(erw_len={erw_len},sel_len={sel_len})'
         return False
 
     def _praefix(self, offset):
@@ -478,14 +488,25 @@ class Originalauswahl:
     def _wort_setzen(self, anfang, ende):
         erwartet = self._gesetzt if self._gesetzt is not None else self._bereich
         erwartet_spanne = self._gesetzt_spanne if self._gesetzt is not None else (0, len(self._text))
-        if not self._auswahl_passt(erwartet, erwartet_spanne) or self._bereich.GetText(-1) != self._text:
+        if not self._auswahl_passt(erwartet, erwartet_spanne):
+            return False
+        bereich_text = self._bereich.GetText(-1)
+        if bereich_text != self._text:
+            self._abbruchgrund = f'bereich_geaendert(alt={len(self._text)},neu={len(bereich_text)})'
             return False
         start, wort = self._praefix(anfang), self._praefix(ende)
         if start is None or wort is None:
+            self._abbruchgrund = f'praefix(anfang={anfang},ende={ende},start={start is not None},wort={wort is not None})'
             return False
         wort.MoveEndpointByRange(START, start, ENDE)
-        if (wort.GetText(-1) != self._text[anfang:ende]
-                or self._geschlossen or not self._auswahl_passt(erwartet, erwartet_spanne)):
+        wort_text = wort.GetText(-1)
+        if wort_text != self._text[anfang:ende]:
+            self._abbruchgrund = f'wort_text_anders(erw={ende - anfang},ist={len(wort_text)})'
+            return False
+        if self._geschlossen:
+            self._abbruchgrund = 'geschlossen'
+            return False
+        if not self._auswahl_passt(erwartet, erwartet_spanne):
             return False
         wort.Select()
         with self._zustand:
@@ -518,7 +539,15 @@ def _uia_lesen_roh() -> UiaErgebnis:
             return UiaErgebnis(passwort=True)
 
         def ist_fokus():
-            return hwnd == _vordergrundfenster() and uia.CompareElements(fokus, uia.GetFocusedElement())
+            if hwnd != _vordergrundfenster():
+                ist_fokus.grund = 'fokus_fenster'
+                return False
+            if not uia.CompareElements(fokus, uia.GetFocusedElement()):
+                ist_fokus.grund = 'fokus_element'
+                return False
+            ist_fokus.grund = ''
+            return True
+        ist_fokus.grund = ''
 
         element = fokus
         pruefer = uia.ControlViewWalker

@@ -600,3 +600,24 @@ def test_ist_eigene_auswahl_erkennt_normalisierten_bereich_auf_zeile_2(monkeypat
     assert markierung._wort_setzen(13, 19)
     andere = erfassen.Originalauswahl(app, app.auswahl.Clone(), app.auswahl.GetText(-1), lambda: True)
     assert markierung.ist_eigene_auswahl(andere)
+
+
+def test_abbruchgrund_nennt_technische_ursache_ohne_textinhalt():
+    from erfassen import Originalauswahl
+
+    app = TextApp()
+    app.text = 'GeheimesWort anderes'
+    app.auswahl = Auswahlbereich(app, 0, len(app.text))
+    fokus = [True]
+    markierung = Originalauswahl(app, app.auswahl.Clone(), app.text, lambda: fokus[0])
+    assert markierung._wort_setzen(0, 12)
+
+    app.auswahl = Auswahlbereich(app, 13, 20)
+    assert not markierung._wort_setzen(13, 20)
+    assert markierung._abbruchgrund.startswith('auswahl_anders(')
+    assert 'GeheimesWort' not in markierung._abbruchgrund
+    assert 'anderes' not in markierung._abbruchgrund
+
+    fokus[0] = False
+    assert not markierung._auswahl_passt(markierung._gesetzt)
+    assert markierung._abbruchgrund == 'fokus'
