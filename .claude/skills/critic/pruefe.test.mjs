@@ -7,7 +7,7 @@ import { join } from "node:path";
 const originalFetch = globalThis.fetch;
 let fetchAufrufe = 0;
 globalThis.fetch = () => { fetchAufrufe++; throw new Error("fetch darf in Tests nicht aufgerufen werden"); };
-const { keyHolen, inhaltSammeln, modellPruefen, argumenteTrennen, ergebnisText, zeilenNummerieren, istBinaer, main, modellAuswerten, verbrauchText, endegrund, anbieterName } =
+const { keyHolen, inhaltSammeln, modellPruefen, argumenteTrennen, ergebnisText, zeilenNummerieren, istBinaer, main, modellAuswerten, verbrauchText, endegrund, anbieterName, denkenBudget, anfrageKoerper } =
   await import("./pruefe.mjs");
 
 test.after(() => { globalThis.fetch = originalFetch; });
@@ -220,4 +220,48 @@ test("#35 Abbruch mit finish_reason length zeigt den Anbieter nur als sicheren N
   assert.equal(code, 1);
   assert.match(text, /finish_reason "length", Anbieter \?\)/);
   assert.doesNotMatch(text, /XQZ-MARKE/);
+});
+
+test("#36 denkenBudget begrenzt Denk-Tokens sauber und laesst Antwort-Reserve", () => {
+  assert.equal(denkenBudget(undefined), 16000);
+  assert.equal(denkenBudget(""), 16000);
+  assert.equal(denkenBudget("-5"), 16000);
+  assert.equal(denkenBudget("abc"), 16000);
+  assert.equal(denkenBudget("500"), 1024);
+  assert.equal(denkenBudget("12000"), 12000);
+  assert.equal(denkenBudget("99999"), 28000);
+});
+
+test("#36 anfrageKoerper setzt reasoning.max_tokens und main uebergibt es an fetch", async () => {
+  const koerper = anfrageKoerper({ modell: "deepseek/deepseek-v4.1-flash", inhalt: "const x = 1;", denkenTokens: 12000 });
+  assert.deepEqual(koerper.reasoning, { max_tokens: 12000 });
+  assert.equal(koerper.max_tokens, 32000);
+
+  const tmp = mkdtempSync(join(tmpdir(), "critic-reasoning-"));
+  const datei = join(tmp, "a.js");
+  writeFileSync(datei, "const a = 1;\n");
+  const alterKey = process.env.OPENROUTER_API_KEY;
+  process.env.OPENROUTER_API_KEY = "test-schluessel";
+  let gesendet = null;
+  const alt = { error: console.error, log: console.log };
+  console.error = () => {};
+  console.log = () => {};
+  globalThis.fetch = async (_url, opts) => {
+    gesendet = JSON.parse(opts.body);
+    return json({
+      provider: "Testanbieter",
+      model: "deepseek/deepseek-v4.1-flash",
+      choices: [{ finish_reason: "stop", message: { content: "KEINE BEFUNDE" } }],
+      usage: { total_tokens: 100 },
+    });
+  };
+  try {
+    assert.equal(await main([datei]), 0);
+  } finally {
+    Object.assign(console, alt);
+    globalThis.fetch = () => { fetchAufrufe++; throw new Error("fetch darf in Tests nicht aufgerufen werden"); };
+    if (alterKey === undefined) delete process.env.OPENROUTER_API_KEY; else process.env.OPENROUTER_API_KEY = alterKey;
+    rmSync(tmp, { recursive: true, force: true });
+  }
+  assert.deepEqual(gesendet?.reasoning, { max_tokens: 16000 });
 });
