@@ -5,6 +5,17 @@ Format nach [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), Versionen 
 
 ## [Unveröffentlicht]
 
+## [0.9.15] - 2026-12-16
+
+- **3D-Leitwarte, Projekt-Fokus, Zustandsmaschine & Performance-Guardrails (#153, #154, #160, #164, #168, #169, #176):**
+  - Lokale Three.js-3D-Ebene (`/three.min.js`, MIT, ohne CDN) mit 3D-Orbit-Bahnen und Shuttle-Platzhaltern (`#154`).
+  - Performance-Guardrails (`#169`): `setPixelRatio(Math.min(dpr, 1.5))`, `shadowMap.enabled = false`,
+    adaptives Frame-Pacing (30 FPS ruhig, 60 FPS bei Interaktion oder Landung), Pause bei `document.hidden`
+    und `.dispose()` beim Entfernen von 3D-Meshes.
+  - Projekt-Fokus mit drei Spalten, `Esc` und Zurück (`#160`), deterministische Shuttle-Zustände und FIFO-Rampe (`#168`),
+    Tätigkeits-Symbole mit Klartext & Terminal-Icon (`#153`, `#164`) sowie Ausblenden stehender Projekt-Arbeitsbäume
+    ohne aktiven Feature-Branch (`#176`).
+
 ## [0.9.14] - 2026-12-16
 
 - **Freies Orbit-Panorama, FHD/QHD-Skalierung, Shuttle-Funkspruch & aufgeräumtes Glaspult (#149):**
