@@ -49,6 +49,25 @@ _SEITE = """<!doctype html>
     }
     .hidden { display:none !important; }
     #orbit { position:fixed; inset:0; width:100%; height:100%; z-index:0; }
+    /* Projekt-Fokus (#160): Projekt gross, alles andere tritt zurueck */
+    #fokus { position:fixed; inset:26px 26px 96px; z-index:20; border-radius:22px; padding:20px 26px 26px;
+             display:flex; flex-direction:column; gap:14px; overflow:hidden; }
+    #fokus-kopf { display:flex; justify-content:space-between; align-items:flex-start; gap:16px; }
+    #fokus-name { font-size:1.55rem; font-weight:700; letter-spacing:.02em; }
+    #fokus-unter { color:var(--muted); font-size:.85rem; margin-top:4px; }
+    #fokus-zu { font:inherit; font-size:.78rem; color:var(--text); background:rgba(110,205,255,.14);
+                border:1px solid var(--rand); border-radius:999px; padding:6px 14px; cursor:pointer; }
+    #fokus-inhalt { flex:1; min-height:0; overflow:auto; }
+    .fokus-raster { display:grid; grid-template-columns:repeat(3, minmax(0,1fr)); gap:14px; align-items:start; }
+    .fokus-spalte { display:flex; flex-direction:column; gap:8px; }
+    .fokus-spalte h3 { font-size:.72rem; text-transform:uppercase; letter-spacing:.09em; color:var(--muted); margin:0 0 2px; }
+    .fokus-karte { border:1px solid var(--rand-weich); border-left:3px solid var(--rand); border-radius:12px;
+                   background:var(--glas-karte); padding:9px 11px; }
+    .fokus-karte-titel { font-size:.84rem; font-weight:600; line-height:1.3; }
+    .fokus-karte-text { font-size:.72rem; color:var(--muted); margin-top:3px; }
+    .fokus-leer { color:var(--muted); font-size:.85rem; }
+    #konsole { transition:opacity .25s ease, filter .25s ease, transform .25s ease; }
+    body.fokus #konsole { opacity:.12; filter:blur(3px); transform:scale(.985); pointer-events:none; }
     /* 3D-Ebene (#154): liegt zwischen Hintergrund (#orbit, z 0) und Glas-Pult (z >= 2). */
     #orbit3d { position:fixed; inset:0; width:100%; height:100%; z-index:1; pointer-events:none; }
 
@@ -324,6 +343,16 @@ _SEITE = """<!doctype html>
   <canvas id="orbit3d" aria-hidden="true"></canvas>
   <canvas id="orbit" aria-hidden="true"></canvas>
   <div id="kurzinfo" class="hidden" role="tooltip"></div>
+  <section id="fokus" class="glas hidden" role="dialog" aria-label="Projekt-Fokus">
+    <header id="fokus-kopf">
+      <div>
+        <div id="fokus-name"></div>
+        <div id="fokus-unter"></div>
+      </div>
+      <button id="fokus-zu" type="button">Zurück · Esc</button>
+    </header>
+    <div id="fokus-inhalt"></div>
+  </section>
 
   <div id="ui">
     <div id="hangar-buehne">
@@ -759,6 +788,9 @@ def render_js() -> str:
       });
     }
     if (daten.thema) {
+      var fokusBtn = knoten("button", "Projekt groß anzeigen", akt);
+      fokusBtn.type = "button";
+      fokusBtn.addEventListener("click", function () { detailZeigen(null); fokusZeigen(daten.thema); });
       var chatBtn = knoten("button", "Chat / Status zu " + daten.thema + " abfragen", akt);
       chatBtn.type = "button";
       chatBtn.addEventListener("click", function () { fragen("Wie ist der Stand bei " + daten.thema + "?"); });
@@ -771,7 +803,70 @@ def render_js() -> str:
     el("detailkarte").classList.remove("hidden");
   }
   el("detail-zu").addEventListener("click", function () { detailZeigen(null); });
-  window.addEventListener("keydown", function (e) { if (e.key === "Escape") { detailZeigen(null); } });
+  window.addEventListener("keydown", function (e) {
+    if (e.key !== "Escape") { return; }
+    if (fokusProjekt) { fokusSchliessen(); return; }
+    detailZeigen(null);
+  });
+
+  // --- Projekt-Fokus (#160): Projekt gross auf dem Desk, die Spalten treten zurueck ---------------
+  var fokusProjekt = "";
+  function fokusKarte(eltern, titel, text, randfarbe) {
+    var k = knoten("div", undefined, eltern, "fokus-karte");
+    knoten("div", titel, k, "fokus-karte-titel");
+    if (text) { knoten("div", text, k, "fokus-karte-text"); }
+    if (randfarbe) { k.style.borderLeftColor = randfarbe; }
+    return k;
+  }
+  function fokusBauen(projekt) {
+    if (!board || !projekt) { return; }
+    var thema = themaZu(projekt) || {};
+    el("fokus-name").textContent = projekt;
+    var wt = (board.worktrees || []).filter(function (w) { return w.projekt === projekt; });
+    var prs = (board.prs || []).filter(function (p) { return wt.some(function (w) { return w.branch === p.branch; }); });
+    var unter = [];
+    if (thema.master) { unter.push("Harness: " + (NAME[harnessSchluessel(thema.master)] || thema.master)); }
+    unter.push(wt.length + " Worktree(s)", prs.length + " Pull Request(s)");
+    var offen = (board.issues || []).filter(function (is) { return issueProjekt(is) === projekt; });
+    unter.push(offen.length + " offene(s) Issue(s)");
+    el("fokus-unter").textContent = unter.join(" · ");
+    var kern = el("fokus-inhalt"); leeren(kern);
+    var raster = knoten("div", undefined, kern, "fokus-raster");
+    var sp1 = knoten("section", undefined, raster, "fokus-spalte");
+    knoten("h3", "Offene Issues", sp1);
+    offen.forEach(function (is) {
+      fokusKarte(sp1, "#" + is.nummer + " " + is.titel, (is.labels || []).join(", ") || "offen");
+    });
+    var sp2 = knoten("section", undefined, raster, "fokus-spalte");
+    knoten("h3", "In Arbeit · Worktrees", sp2);
+    wt.forEach(function (w) {
+      var pr = prVon(w);
+      var text = (w.branch || "detached") + (pr ? " · PR #" + pr.nummer + " · " + (CI_TEXT[pr.ci] || "ohne Checks") : " · kein PR");
+      var taetig = taetigkeitVon(w.projekt, w.name);
+      if (taetig) { text += " · " + taetigWort(taetig); }
+      fokusKarte(sp2, w.name, text, farbe(harnessVon(projekt)));
+    });
+    var sp3 = knoten("section", undefined, raster, "fokus-spalte");
+    knoten("h3", "Pull Requests · CI", sp3);
+    prs.forEach(function (p) {
+      fokusKarte(sp3, "#" + p.nummer + " " + p.titel,
+        (p.branch || "") + " · " + (CI_TEXT[p.ci] || "ohne Checks") + (p.entwurf ? " · Draft" : ""));
+    });
+    if (!kern.querySelector(".fokus-karte")) { knoten("div", "Für dieses Projekt liegt gerade nichts vor.", kern, "fokus-leer"); }
+  }
+  function fokusZeigen(projekt) {
+    if (!projekt) { return; }
+    fokusProjekt = projekt;
+    fokusBauen(projekt);
+    el("fokus").classList.remove("hidden");
+    document.body.classList.add("fokus");
+  }
+  function fokusSchliessen() {
+    fokusProjekt = "";
+    el("fokus").classList.add("hidden");
+    document.body.classList.remove("fokus");
+  }
+  el("fokus-zu").addEventListener("click", function () { fokusSchliessen(); });
 
   // --- Steuerung (#111): dieselben Aktionen wie Tk-Übersicht/Tray, erst Rückfrage, dann „Ja“ ----------
   var steuer = null, limitAbgelehnt = {};
@@ -1128,6 +1223,7 @@ def render_js() -> str:
   function zeigen() {
     if (!board) { return; }
     baumZeigen(); dockZeigen(); shuttlesBauen();
+    if (fokusProjekt) { fokusBauen(fokusProjekt); }
   }
   function boardUebernehmen(b) {
     board = b;
