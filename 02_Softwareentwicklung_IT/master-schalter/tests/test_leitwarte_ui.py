@@ -1,6 +1,7 @@
 """Tests für die Kosmos-Seite der Web-Leitwarte (Issue #402, Epic #383)."""
 from __future__ import annotations
 
+import json
 import re
 import shutil
 import subprocess
@@ -118,3 +119,28 @@ def test_panorama_layout_qhd_skalierung_und_funkspruch():
     assert "grayscale(1)" in js
     assert "Manuell übergeben" in js and "Worktree aufräumen & nächste Runde" in js
     assert "kont-balken-grid" in js
+
+
+def test_api_version_und_auto_reload():
+    from master_schalter import __version__
+
+    token = "v" * 40
+    srv = mobile_server.server_erstellen("127.0.0.1", 0, token=token, status_fn=lambda: {}, board_fn=lambda: {},
+                                         zustellen_async=False)
+    thread = threading.Thread(target=srv.serve_forever, daemon=True)
+    thread.start()
+    try:
+        basis = f"http://127.0.0.1:{srv.server_address[1]}"
+        assert _anfrage(basis + "/api/version")[0] == 401
+        status, _kopf, roh = _anfrage(basis + "/api/version", token=token)
+        daten = json.loads(roh.decode("utf-8"))
+        assert status == 200
+        assert daten["version"] == __version__
+        assert len(daten["start_id"]) == 12
+    finally:
+        srv.shutdown()
+        srv.server_close()
+        thread.join(timeout=2)
+
+    js = leitwarte_ui.render_js()
+    assert "versionPruefen" in js and '"/api/version"' in js and "location.reload()" in js

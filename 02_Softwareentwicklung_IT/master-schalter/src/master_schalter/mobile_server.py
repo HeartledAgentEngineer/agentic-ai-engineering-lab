@@ -60,6 +60,7 @@ _CSP_HEADER = (
 )
 
 _MAX_ASSET_BYTES = 5 * 1024 * 1024
+_SERVER_START_ID = secrets.token_hex(6)
 _ERLAUBTE_ASSETS: dict[str, tuple[str, str]] = {
     "/assets/hangar.jpg": ("hangar.jpg", "image/jpeg"),
     "/assets/shuttle.png": ("shuttle.png", "image/png"),
@@ -468,6 +469,13 @@ class _OrbitDeskHandler(BaseHTTPRequestHandler):
             return
         if pfad == "/app.js":
             self._sende_text(HTTPStatus.OK, self.server.js_fn(), "application/javascript; charset=utf-8")
+            return
+        if pfad == "/api/version":
+            if not self._bearer_ok():
+                self._sende_json(HTTPStatus.UNAUTHORIZED, {"fehler": "Nicht autorisiert."})
+                return
+            from . import __version__
+            self._sende_json(HTTPStatus.OK, {"version": __version__, "start_id": _SERVER_START_ID})
             return
         if pfad == "/api/status":
             if not self._bearer_ok():
