@@ -24,6 +24,9 @@ OrbitDesk ist die verlässliche Steuerzentrale für mehrere parallele Coding-Pro
 - **Auftrag starten:** Auf jeder Auftragskarte Treibstoff wählen (automatisch nach Kapazität oder ein Harness) und „🚀 Starten“; Orbi bereitet den Auftrag vor und schickt ihn erst nach „✅ Ja, starten“ an den gebundenen Chat. Sobald der Harness seinen Worktree anlegt, startet das Shuttle aus der Rampe.
 - **Live-Anruf in OrbitDesk Web:** „📞 Anruf“ im Orbi-Bordcomputer schaltet den Sprachanruf über Mikrofon und Lautsprecher des PCs (Telefonmodus: Orbi hört sich nicht selbst); Zustand und gesprochene Sätze erscheinen im Chat. Die Route `/api/orbi/anruf` antwortet nur dem PC selbst.
 - **Hangar-Ansicht:** OrbitDesk Web zeigt oben den Orbit mit einem Shuttle je Worktree (Farbe = Master-Harness, Bahn je Projekt; PR = am CI-Schild, gemergt = Landedeck, Limit = steht und blinkt rot), unten Mitte die Glasscheibe mit Aufträgen (nach Projekt), Im Flug, Schildcheck (CI-Stand) und Gelandet, oben die Energieleiste mit den Kontingenten, rechts Orbi mit Zeitstempeln und Schnellknöpfen. Der Desktop-Start (`orbitdesk.cmd`) öffnet nur noch diese Oberfläche.
+- **Harness-Wechsel sichtbar (#124):** Wechselt ein Thema den Harness, fährt sein Shuttle den Antrieb herunter,
+  nimmt die neue Harness-Farbe an und fährt wieder hoch; ein Ticker oben meldet „Batterie leer → Übergabe an …“.
+  Laufende Übergaben lassen das Shuttle pulsieren.
 - **Landereihe (#121):** Weil `main` strikt geschützt ist, landet immer nur ein PR. Das Pult reiht CI-grüne PRs auf
   („🛬 Landereihe: 1. #… darf landen → 2. #… wartet auf Platz 1; danach main nachziehen“), zeigt `LANDEN n` an
   der Karte und stellt die Shuttles hintereinander vor die Landebucht.

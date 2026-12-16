@@ -5,6 +5,13 @@ Format nach [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), Versionen 
 
 ## [Unveröffentlicht]
 
+- **Harness-Wechsel sichtbar (#124):** Ändert sich der Master eines Themas zwischen zwei Board-Ständen, fährt das
+  Shuttle den Antrieb herunter (1,6 s), wechselt sanft von der alten zur neuen Harness-Farbe (1,4 s) und fährt mit
+  größerem Antriebsleuchten wieder hoch (1,8 s). Ist der letzte Wechsel-Eintrag eines Themas noch offen (`angelegt`,
+  `kaskade_ausgeloest`, `gesendet`), pulsiert das Shuttle. Ein Ticker-Banner oben meldet den Wechsel („⚡ thema:
+  Claude Code im Limit – Batterie leer → Übergabe an Codex …“) bzw. die laufende Übergabe. Reines Frontend aus
+  `/api/board` (`themen`, `wechsel`, `kontingente`); der erste Stand nach dem Laden animiert nicht.
+
 - **Landewarteschlange (#121):** `prs_lesen` holt zusätzlich GitHubs `mergeStateStatus` und liefert ihn als `merge`
   (bereit, nachziehen, blockiert, konflikt, entwurf, unbekannt). `leitwarte_daten.landereihe()` reiht CI-grüne
   PRs ohne Entwurf auf (mergebare zuerst, dann nach Nummer); `/api/board` liefert sie als `landereihe` mit Platz und

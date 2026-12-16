@@ -185,6 +185,12 @@ _SEITE = """<!doctype html>
     .karte a { color:#9fd2ff; font-size:.67rem; display:inline-block; margin-top:3px; text-decoration:none; }
     .karte a:hover { text-decoration:underline; }
     .karte.leuchtet { box-shadow:0 0 0 2px #fff, 0 0 18px rgba(130,210,255,.55); }
+    #ticker { position:fixed; top:0; left:0; right:0; z-index:40; height:24px; overflow:hidden; pointer-events:none;
+              background:linear-gradient(90deg, rgba(10,20,40,.0), rgba(14,30,60,.92) 12%, rgba(14,30,60,.92) 88%,
+              rgba(10,20,40,0)); border-bottom:1px solid rgba(120,170,230,.35); }
+    #ticker span { position:absolute; white-space:nowrap; top:4px; font-size:.78rem; color:#e9f4ff;
+                   animation:ticker-lauf 16s linear 1; }
+    @keyframes ticker-lauf { from { transform:translateX(100vw); } to { transform:translateX(-100%); } }
     .landereihe { font-size:.7rem; color:var(--muted); border:1px dashed rgba(120,170,230,.35); border-radius:6px;
                   padding:4px 6px; margin:0 0 6px; }
     .landereihe b { color:#cfe3ff; }
@@ -324,6 +330,7 @@ _SEITE = """<!doctype html>
           <button id="steuerung-knopf" class="mini-knopf" type="button"
                   title="Automatik, Wechsel-Schwelle, Master je Thema">⚙ Steuerung</button>
           <div id="limit-frage" class="hidden" role="status"></div>
+          <div id="ticker" class="hidden" role="status" aria-live="polite"></div>
         </div>
         <div id="leiste" aria-label="Kontingente (5h / Woche / API-Kosten)"></div>
       </header>
@@ -421,6 +428,62 @@ def render_js() -> str:
   var FARBE = { claude: "#f0905f", codex: "#46d17a", agy: "#5fb0ff", hermes: "#b98cf5" };
   var NAME = { claude: "Claude Code", codex: "Codex", agy: "Antigravity", hermes: "Hermes" };
   var REIHE = ["claude", "codex", "agy", "hermes"];
+  // Sichtbarer Harness-Wechsel (#124): Antrieb runter → Farbwechsel → Antrieb hoch, dazu Ticker
+  var UEBERGABE_MS = { runter: 1600, wechsel: 1400, hoch: 1800 };
+  var LAUFENDE_ENTSCHEIDUNGEN = { angelegt: 1, kaskade_ausgeloest: 1, gesendet: 1 };
+  var masterVorher = {}, uebergaben = {}, wechselLaeuft = {}, tickerUhr = null;
+  function uebergabenErkennen(b, jetzt) {
+    var limit = {};
+    (b.kontingente || []).forEach(function (k) {
+      if (String(k.zustand || "").toUpperCase() === "LIMIT") { limit[harnessSchluessel(k.name || k.harness)] = true; }
+    });
+    var neu = [];
+    (b.themen || []).forEach(function (t) {
+      var nach = harnessSchluessel(t.master), von = masterVorher[t.thema];
+      if (von && nach && von !== nach) {
+        uebergaben[t.thema] = { von: von, nach: nach, start: jetzt };
+        neu.push("⚡ " + t.thema + ": " + NAME[von] + (limit[von] ? " im Limit – Batterie leer" : " gibt ab") +
+          " → Übergabe an " + NAME[nach] + " · neue Energie geladen, Antrieb fährt hoch");
+      }
+      if (nach) { masterVorher[t.thema] = nach; }
+    });
+    var letzte = {};
+    (b.wechsel || []).forEach(function (w) { if (w.thema) { letzte[w.thema] = w.entscheidung; } });
+    var vorher = wechselLaeuft;
+    wechselLaeuft = {};
+    Object.keys(letzte).forEach(function (th) {
+      if (LAUFENDE_ENTSCHEIDUNGEN[letzte[th]]) {
+        wechselLaeuft[th] = true;
+        if (!vorher[th] && !ersterTicker) { neu.push("⏳ " + th + ": Übergabe läuft (" + letzte[th] + ") – Shuttle wartet auf neue Energie"); }
+      }
+    });
+    ersterTicker = false;
+    if (neu.length) { tickerZeigen(neu.join("   ·   ")); }
+  }
+  var ersterTicker = true;
+  function tickerZeigen(text) {
+    var t = el("ticker"); leeren(t); knoten("span", text, t); t.classList.remove("hidden");
+    if (tickerUhr) { clearTimeout(tickerUhr); }
+    tickerUhr = setTimeout(function () { t.classList.add("hidden"); leeren(t); }, 16500);
+  }
+  function mischFarbe(a, b, t) {
+    function teile(h) { return [1, 3, 5].map(function (i) { return parseInt(h.substr(i, 2), 16); }); }
+    var x = teile(a), y = teile(b);
+    return "rgb(" + x.map(function (v, i) { return Math.round(v + (y[i] - v) * t); }).join(",") + ")";
+  }
+  // Liefert {farbe, antrieb (0..1.4)} für ein Shuttle während einer Übergabe, sonst null
+  function uebergabeZustand(projekt, jetzt) {
+    var th = themaZu(projekt), name = th ? th.thema : "", u = uebergaben[name];
+    if (u) {
+      var d = jetzt - u.start, r = UEBERGABE_MS.runter, w = UEBERGABE_MS.wechsel, h = UEBERGABE_MS.hoch;
+      if (d < 0 || d > r + w + h) { delete uebergaben[name]; }
+      else if (d < r) { return { farbe: farbe(u.von), antrieb: 1 - d / r }; }
+      else if (d < r + w) { return { farbe: mischFarbe(farbe(u.von), farbe(u.nach), (d - r) / w), antrieb: 0.05 }; }
+      else { return { farbe: farbe(u.nach), antrieb: 1.4 * Math.min(1, (d - r - w) / h) }; }
+    }
+    if (name && wechselLaeuft[name]) { return { farbe: null, antrieb: 0.25 + 0.6 * Math.abs(Math.sin(jetzt / 260)) }; }
+    return null;
+  }
   var board = null, filter = "", hervor = null, gelandetAus = false;
   var anrufAktiv = false, anrufSpricht = false;
 
@@ -940,6 +1003,7 @@ def render_js() -> str:
       " sensibel ausgeblendet" : "") + alter + " ";
     el("fehler").textContent = (b.fehler || []).length ? "Quelle fehlt: " + b.fehler.join(", ") : "";
     wechselMelden(b.wechsel || []);
+    uebergabenErkennen(b, performance.now());
     zeigen();
     steuerAbrufen();
   }
@@ -1134,14 +1198,17 @@ def render_js() -> str:
     cx.globalAlpha = 1;
   }
   function shuttleZeichnen(p, s, t, dpr, winkel, istHover) {
-    var f = s.bereit ? "#8b97a8" : farbe(s.harness), g = 1.3 * dpr * p.gr;
+    var ue = s.bereit ? null : uebergabeZustand(s.projekt, t);
+    var f = s.bereit ? "#8b97a8" : (ue && ue.farbe) || farbe(s.harness), g = 1.3 * dpr * p.gr;
+    var antrieb = ue ? ue.antrieb : 1;
     cx.save(); cx.translate(p.x, p.y); cx.rotate(winkel);
     var basis = cx.globalAlpha;
     if (!s.bereit) {
-      var glut = cx.createRadialGradient(-18 * g, 0, 0, -18 * g, 0, 18 * g);
+      var gl = 18 * g * (0.6 + 0.4 * antrieb);
+      var glut = cx.createRadialGradient(-18 * g, 0, 0, -18 * g, 0, gl);
       glut.addColorStop(0, f); glut.addColorStop(1, "rgba(0,0,0,0)");
-      cx.globalAlpha = basis * (s.zustand === "gelandet" ? 0.15 : 0.6 + 0.25 * Math.sin(t / 120 + s.phase));
-      cx.fillStyle = glut; cx.beginPath(); cx.arc(-18 * g, 0, 18 * g, 0, 7); cx.fill(); cx.globalAlpha = basis;
+      cx.globalAlpha = basis * Math.min(1, (s.zustand === "gelandet" ? 0.15 : 0.6 + 0.25 * Math.sin(t / 120 + s.phase)) * antrieb);
+      cx.fillStyle = glut; cx.beginPath(); cx.arc(-18 * g, 0, gl, 0, 7); cx.fill(); cx.globalAlpha = basis;
     }
     // Eigenes stromlinienförmiges Sci-Fi-Shuttle (kein Star-Trek-Nachbau, Abschnitt 3)
     cx.fillStyle = "#dce7f5";
