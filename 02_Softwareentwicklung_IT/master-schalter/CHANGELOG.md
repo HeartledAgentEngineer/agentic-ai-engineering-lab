@@ -5,6 +5,19 @@ Format nach [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), Versionen 
 
 ## [Unveröffentlicht]
 
+## [0.9.7] - 2026-12-16
+
+- **Steuerung & Harness-Rotation im Glaspult (#111):** Neues Modul `leitwarte_steuerung.py` bindet die vorhandenen
+  Schaltaktionen aus `uebersicht_modell` (Automatik, Kaskaden-Rückweg, „Alle nach Kontingent / wie vorher“, Master,
+  Ausführer, Prüfer, Auto-Freigabe, Arbeitsweise) sowie `anzeige.schwelle_setzen` ans Web an – ohne eigene
+  Schaltlogik. Ablauf zweistufig wie im Tk-Fenster: Anfrage liefert die Rückfrage, erst `bestaetigt: true` führt aus;
+  Themen mit laufender Übergabe oder unprüfbarem Wechselregister sind gesperrt. Routen `GET /api/steuerung`
+  (vorgehalten, nach jeder Aktion im Hintergrund erneuert) und `POST /api/steuerung` (nur vom PC selbst).
+  Glaspult: Knopf „⚙ Steuerung“ mit Steuerkarte und Limit-Zeile „… im Limit. Automatisch wechseln? Ja / Nein“.
+- **Früh abgewiesene POST-Anfragen sauber beantwortet (#111):** `mobile_server` liest ungelesene Inhalte vor einer
+  Fehlerantwort (401/403/…); vorher setzte Windows die Verbindung gelegentlich zurück und der Aufrufer sah einen
+  Abbruch statt der Antwort.
+
 ## [0.9.6] - 2026-12-16
 
 - **Glaspult in GitHub-Sprache, vollständige 5h-/Wochen-Kontingente & Hermes-Kosten (#109):**

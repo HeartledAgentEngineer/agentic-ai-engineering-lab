@@ -258,6 +258,23 @@ _SEITE = """<!doctype html>
     .detail-zeile { font-size:.74rem; color:var(--muted); margin:4px 0; }
     .detail-aktionen { display:flex; gap:6px; flex-wrap:wrap; margin-top:8px; }
 
+    /* #111: Steuerung (Automatik, Schwelle, Master je Thema) und Limit-Frage */
+    #steuerung-knopf { margin-left:8px; }
+    #limit-frage { display:flex; gap:8px; align-items:center; flex-wrap:wrap; margin-top:4px; padding:5px 9px;
+      border-radius:8px; border:1px solid var(--warn); background:rgba(245,185,66,.10); font-size:.74rem; }
+    #limit-frage.info { border-color:var(--rand); background:rgba(80,160,255,.07); color:var(--muted); }
+    #detailkarte.steuerung { width:min(640px, 94vw); max-height:72vh; overflow:auto; }
+    .steuer-zeile { display:flex; gap:8px; align-items:center; justify-content:space-between; font-size:.76rem;
+      padding:4px 0; border-bottom:1px solid rgba(120,160,220,.12); }
+    .steuer-zeile select, .steuer-thema select { font-size:.7rem; background:#0b1a2e; color:#e6eefc;
+      border:1px solid var(--rand); border-radius:6px; padding:1px 4px; }
+    .steuer-thema { display:grid; grid-template-columns:1.1fr 1fr 1fr 1fr .7fr; gap:6px; align-items:center;
+      font-size:.72rem; padding:4px 0; border-bottom:1px solid rgba(120,160,220,.10); }
+    .steuer-thema.kopf { color:var(--muted); font-size:.66rem; text-transform:uppercase; letter-spacing:.04em; }
+    .steuer-thema .akt { grid-column:1 / -1; color:var(--muted); font-size:.66rem; }
+    #steuer-frage { white-space:pre-line; margin:8px 0; padding:8px; border-radius:8px; border:1px solid var(--warn);
+      background:rgba(245,185,66,.08); font-size:.74rem; }
+
     /* Feste Harness-Legende unten am Pult (Abschnitt 4a) */
     #legende-unten {
       display:flex; justify-content:space-between; align-items:center; gap:12px;
@@ -301,6 +318,9 @@ _SEITE = """<!doctype html>
         <div class="marke">
           <h1>OrbitDesk <span>Kontingente (5h / Woche / API-Kosten)</span></h1>
           <div id="stand">lädt … <span id="fehler"></span></div>
+          <button id="steuerung-knopf" class="mini-knopf" type="button"
+                  title="Automatik, Wechsel-Schwelle, Master je Thema">⚙ Steuerung</button>
+          <div id="limit-frage" class="hidden" role="status"></div>
         </div>
         <div id="leiste" aria-label="Kontingente (5h / Woche / API-Kosten)"></div>
       </header>
@@ -566,6 +586,7 @@ def render_js() -> str:
 
   // --- Schließbare Detailkarte im Pult (Abschnitt 5 / Schritt 2) ---------------------------------
   function detailZeigen(daten) {
+    el("detailkarte").classList.remove("steuerung");
     if (!daten) { el("detailkarte").classList.add("hidden"); return; }
     el("detail-titel").textContent = daten.titel || "";
     var inh = el("detail-inhalt"), akt = el("detail-aktionen");
@@ -585,6 +606,144 @@ def render_js() -> str:
   }
   el("detail-zu").addEventListener("click", function () { detailZeigen(null); });
   window.addEventListener("keydown", function (e) { if (e.key === "Escape") { detailZeigen(null); } });
+
+  // --- Steuerung (#111): dieselben Aktionen wie Tk-Übersicht/Tray, erst Rückfrage, dann „Ja“ ----------
+  var steuer = null, limitAbgelehnt = {};
+  function steuerAbrufen(danach) {
+    fetch("/api/steuerung", { headers: { Authorization: "Bearer " + token() } })
+      .then(function (r) { return r.ok ? r.json() : null; })
+      .then(function (d) {
+        if (d) { steuer = d; limitFrage(); }
+        if (danach) { danach(); }
+      })
+      .catch(function () { /* Steuerung bleibt beim letzten Stand */ });
+  }
+  function steuerPost(daten) {
+    return fetch("/api/steuerung", { method: "POST", body: JSON.stringify(daten),
+      headers: { Authorization: "Bearer " + token(), "Content-Type": "application/json" } })
+      .then(function (r) { return r.json().then(function (d) { return { ok: r.ok, d: d }; }); });
+  }
+  function steuerAktion(art, thema, wert) {
+    var daten = { art: art, thema: thema, wert: wert };
+    steuerPost(daten).then(function (x) {
+      if (!steuerKarteOffen()) { steuerungOeffnen(); }
+      var f = el("steuer-frage");
+      if (!f) { return; }
+      leeren(f); f.classList.remove("hidden");
+      if (!x.ok) { knoten("div", x.d.fehler || "Nicht möglich.", f); steuerKnopf(f, "OK", function () { steuerungOeffnen(); }); return; }
+      knoten("div", x.d.frage || "", f);
+      steuerKnopf(f, "✅ Ja", function () {
+        daten.bestaetigt = true;
+        steuerPost(daten).then(function (y) {
+          var text = y.ok ? y.d.text : (y.d.fehler || "Nicht möglich.");
+          blase("⚙ " + (x.d.titel || "Steuerung") + ": " + text, "orbi hinweis");
+          if (y.ok && y.d.ok) { steuerLokal(art, thema, wert); }   // Server erneuert im Hintergrund
+          if (steuerKarteOffen()) { steuerungOeffnen(); }
+          limitFrage();
+          setTimeout(function () { steuerAbrufen(); }, 15000);
+          laden();
+        });
+      });
+      steuerKnopf(f, "✖ Nein", function () { steuerungOeffnen(); });
+    }).catch(function (err) { blase("Steuerung: " + err.message, "orbi hinweis"); });
+  }
+  function steuerLokal(art, thema, wert) {
+    // bestätigte Änderung sofort zeigen, bis der vorgehaltene Stand im Hintergrund erneuert ist
+    if (!steuer) { return; }
+    if (art === "automatik") { steuer.automatik = wert; }
+    else if (art === "rueckweg") { steuer.kaskade_rueckweg = wert; }
+    else if (art === "schwelle") { steuer.schwelle = wert; }
+    else {
+      var feld = { master: "master_wert", ausfuehrer: "worker_wert", pruefer: "pruefer_wert", auto: "paar_aktiv" }[art];
+      (steuer.themen || []).forEach(function (t) { if (feld && t.thema === thema) { t[feld] = wert; } });
+    }
+  }
+  function steuerKnopf(eltern, text, fn) {
+    var b = knoten("button", text, eltern, "mini-knopf"); b.type = "button"; b.style.marginRight = "6px";
+    b.addEventListener("click", fn);
+    return b;
+  }
+  function steuerKarteOffen() {
+    return el("detailkarte").classList.contains("steuerung") && !el("detailkarte").classList.contains("hidden");
+  }
+  function auswahl(eltern, optionen, aktuell, fn) {
+    var s = knoten("select", undefined, eltern);
+    optionen.forEach(function (o) {
+      var opt = knoten("option", o.text, s); opt.value = String(o.wert);
+      if (String(o.wert) === String(aktuell)) { opt.selected = true; }
+    });
+    s.addEventListener("change", function () { fn(s.value); });
+    return s;
+  }
+  function steuerungOeffnen() {
+    if (!steuer) { steuerAbrufen(steuerungOeffnen); return; }
+    var d = steuer, kartei = el("detailkarte"), inh = el("detail-inhalt"), akt = el("detail-aktionen");
+    el("detail-titel").textContent = "Steuerung · " + (d.lage_text || "");
+    leeren(inh); leeren(akt);
+    kartei.classList.add("steuerung");
+    var frage = knoten("div", undefined, inh); frage.id = "steuer-frage"; frage.classList.add("hidden");
+    if (!d.schreiben) { knoten("div", d.schreib_hinweis || "Nur Anzeige.", inh, "detail-zeile"); }
+
+    var z1 = knoten("div", undefined, inh, "steuer-zeile");
+    knoten("span", "Automatik (bei Limit automatisch wechseln): " + (d.automatik === true ? "an" : d.automatik === false ? "aus" : "?"), z1);
+    if (typeof d.automatik === "boolean") {
+      steuerKnopf(z1, d.automatik ? "Ausschalten" : "Einschalten", function () { steuerAktion("automatik", null, !d.automatik); });
+    }
+    var z2 = knoten("div", undefined, inh, "steuer-zeile");
+    knoten("span", "Wechsel-Schwelle (ab diesem Verbrauch gilt ein Abo als im Limit)", z2);
+    auswahl(z2, (d.schwellen || []).map(function (w) { return { wert: w, text: w + " %" }; }), d.schwelle,
+            function (v) { steuerAktion("schwelle", null, Number(v)); });
+    var z3 = knoten("div", undefined, inh, "steuer-zeile");
+    knoten("span", "Kaskaden-Rückweg (nach Cooldown zurück zum früheren Harness): " +
+           (d.kaskade_rueckweg === true ? "an" : d.kaskade_rueckweg === false ? "aus" : "?"), z3);
+    if (typeof d.kaskade_rueckweg === "boolean") {
+      steuerKnopf(z3, d.kaskade_rueckweg ? "Ausschalten" : "Einschalten",
+                  function () { steuerAktion("rueckweg", null, !d.kaskade_rueckweg); });
+    }
+    var z4 = knoten("div", undefined, inh, "steuer-zeile");
+    knoten("span", "Alle Themen", z4);
+    var z4k = knoten("span", undefined, z4);
+    steuerKnopf(z4k, "nach Kontingent", function () { steuerAktion("alle", null, "kontingent"); });
+    steuerKnopf(z4k, "wie vorher", function () { steuerAktion("alle", null, "zurueck"); });
+
+    var kopf = knoten("div", undefined, inh, "steuer-thema kopf");
+    ["Thema", "Master", "Ausführer", "Prüfer", "Auto"].forEach(function (t) { knoten("span", t, kopf); });
+    var gesperrt = d.wechsel_themen || [];
+    (d.themen || []).forEach(function (t) {
+      var z = knoten("div", undefined, inh, "steuer-thema");
+      knoten("span", t.thema + (gesperrt.indexOf(t.thema) >= 0 ? " · Übergabe läuft" : ""), z);
+      auswahl(z, d.wahl.master, t.master_wert, function (v) { steuerAktion("master", t.thema, v); });
+      auswahl(z, d.wahl.ausfuehrer, t.worker_wert, function (v) { steuerAktion("ausfuehrer", t.thema, v); });
+      auswahl(z, d.wahl.pruefer, t.pruefer_wert, function (v) { steuerAktion("pruefer", t.thema, v); });
+      if (t.paar_aktiv === true || t.paar_aktiv === false) {
+        steuerKnopf(z, t.paar_aktiv ? "an" : "aus", function () { steuerAktion("auto", t.thema, !t.paar_aktiv); });
+      } else { knoten("span", "–", z); }
+      if (t.aktivitaet) { knoten("span", t.aktivitaet, z, "akt"); }
+    });
+    kartei.classList.remove("hidden");
+  }
+  el("steuerung-knopf").addEventListener("click", function () { steuerAbrufen(steuerungOeffnen); });
+
+  function limitFrage() {
+    var z = el("limit-frage");
+    leeren(z); z.classList.add("hidden"); z.classList.remove("info");
+    if (!steuer || !board) { return; }
+    var limit = (board.kontingente || []).filter(function (k) { return k.zustand === "LIMIT"; });
+    if (!limit.length) { return; }
+    var namen = limit.map(function (k) { return (NAME[k.harness] || k.harness) + (k.reset ? " (frei ab " + uhrzeit(k.reset) + ")" : ""); });
+    if (steuer.automatik === true) {
+      z.classList.add("info"); z.classList.remove("hidden");
+      knoten("span", namen.join(", ") + " im Limit · Automatik an: Themen „nach Kontingent“ wechseln ab " +
+             steuer.schwelle + " % automatisch.", z);
+      return;
+    }
+    var schluessel = limit.map(function (k) { return k.harness; }).sort().join(",");
+    if (limitAbgelehnt[schluessel]) { return; }
+    z.classList.remove("hidden");
+    knoten("span", namen.join(", ") + " im Limit. Automatisch wechseln?", z);
+    steuerKnopf(z, "Ja, Automatik an", function () { steuerAktion("automatik", null, true); });
+    steuerKnopf(z, "Nein, selbst wählen", function () { limitAbgelehnt[schluessel] = true; limitFrage(); steuerungOeffnen(); });
+  }
 
   // --- Karten & Spalten in GitHub-Sprache --------------------------------------------------------
   function karte(liste, titel, unter, url, harness, kennung, pillText, pillArt, detailDaten) {
@@ -748,6 +907,7 @@ def render_js() -> str:
     el("fehler").textContent = (b.fehler || []).length ? "Quelle fehlt: " + b.fehler.join(", ") : "";
     wechselMelden(b.wechsel || []);
     zeigen();
+    steuerAbrufen();
   }
 
   function laden() {

@@ -29,7 +29,7 @@ from pathlib import Path
 from typing import Any, Callable
 from urllib.parse import parse_qs, urlparse
 
-from . import chat_inspektor, entscheidungen, kaskade, leitwarte_anruf, leitwarte_daten, leitwarte_orbi, leitwarte_start, leitwarte_ui, mcp_server, orbi_proaktiv, mobile_ui, orbi_sortierer, signale, uebersicht_modell as um, zustand
+from . import chat_inspektor, entscheidungen, kaskade, leitwarte_anruf, leitwarte_daten, leitwarte_orbi, leitwarte_start, leitwarte_steuerung, leitwarte_ui, mcp_server, orbi_proaktiv, mobile_ui, orbi_sortierer, signale, uebersicht_modell as um, zustand
 
 STANDARD_HOST = "127.0.0.1"
 STANDARD_PORT = 8765
@@ -220,6 +220,8 @@ class OrbitDeskWebServer(ThreadingHTTPServer):
         hinweise_fn: Callable[[], dict[str, Any]] | None = None,
         anruf: leitwarte_anruf.Anruf | None = None,
         starten_fn: Callable[..., dict[str, Any]] | None = None,
+        steuerung_stand_fn: Callable[[], dict[str, Any]] | None = None,
+        steuerung_fn: Callable[[dict[str, Any]], dict[str, Any]] | None = None,
     ) -> None:
         sauber_host = host_pruefen(host)
         if isinstance(port, bool) or not isinstance(port, int) or not (0 <= port <= 65535):
@@ -241,6 +243,11 @@ class OrbitDeskWebServer(ThreadingHTTPServer):
         self.hinweise_fn = hinweise_fn or (lambda: orbi_proaktiv.hinweise())
         self.anruf = anruf or leitwarte_anruf.Anruf()   # #101: Live-Anruf mit Orbi (Mikrofon nur am PC)
         self.starten_fn = starten_fn or leitwarte_orbi.starten   # #103: Auftrag aus der Karte (wartet auf „ja“)
+        # #111: Schalter (Automatik, Schwelle, Master je Thema …) – dieselben Aktionen wie Tk/Tray, zweistufig
+        # Aufnahme aller Quellen dauert Sekunden: vorhalten wie das Board, nach jeder Aktion im Hintergrund erneuern
+        self.steuerung_vorhalter = None if steuerung_stand_fn else leitwarte_daten.Vorhalter(leitwarte_steuerung.stand)
+        self.steuerung_stand_fn = steuerung_stand_fn or self.steuerung_vorhalter.holen
+        self.steuerung_fn = steuerung_fn or leitwarte_steuerung.ausfuehren
         self.html_fn = html_fn or mobile_ui.render_html
         self.js_fn = js_fn or mobile_ui.render_js
         self.zustellen_async = zustellen_async
@@ -266,8 +273,28 @@ class _OrbitDeskHandler(BaseHTTPRequestHandler):
         self.send_header("Cache-Control", "no-store")
         self.send_header("Content-Security-Policy", _CSP_HEADER)
 
+    def _inhalt_verwerfen(self) -> None:
+        """Ungelesenen POST-Inhalt lesen und verwerfen, bevor geantwortet wird.
+
+        Antwortet der Server (z. B. 401/403), ohne den angekündigten Inhalt gelesen zu haben, setzt Windows beim
+        Schließen die Verbindung zurück; der Aufrufer sieht dann einen Abbruch statt der Antwort (#111).
+        """
+        if self.command != "POST" or getattr(self, "_inhalt_gelesen", False):
+            return
+        self._inhalt_gelesen = True
+        try:
+            clen = int(self.headers.get("Content-Length") or 0)
+        except ValueError:
+            return
+        if 0 < clen <= MAX_BODY_BYTES:
+            try:
+                self.rfile.read(clen)
+            except OSError:
+                return
+
     def _sende_json(self, status: int, daten: dict[str, Any]) -> None:
         roh = json.dumps(daten, ensure_ascii=False).encode("utf-8")
+        self._inhalt_verwerfen()
         try:
             self.send_response(status)
             self._sicherheits_header()
@@ -346,6 +373,7 @@ class _OrbitDeskHandler(BaseHTTPRequestHandler):
             return None, HTTPStatus.BAD_REQUEST, "Ungültiger Content-Length-Header."
         if clen < 0 or clen > MAX_BODY_BYTES:
             return None, HTTPStatus.REQUEST_ENTITY_TOO_LARGE, f"Body überschreitet {MAX_BODY_BYTES} Bytes."
+        self._inhalt_gelesen = True
         daten = self.rfile.read(clen) if clen > 0 else b"{}"
         if len(daten) > MAX_BODY_BYTES:
             return None, HTTPStatus.REQUEST_ENTITY_TOO_LARGE, f"Body überschreitet {MAX_BODY_BYTES} Bytes."
@@ -403,6 +431,15 @@ class _OrbitDeskHandler(BaseHTTPRequestHandler):
                 self._sende_json(HTTPStatus.OK, self.server.board_fn())
             except Exception:  # noqa: BLE001 - saubere 500-Antwort statt Verbindungsabbruch
                 self._sende_json(HTTPStatus.INTERNAL_SERVER_ERROR, {"fehler": "Board konnte nicht geladen werden."})
+            return
+        if pfad == "/api/steuerung":   # #111: Schaltzustand (nur lesen)
+            if not self._bearer_ok():
+                self._sende_json(HTTPStatus.UNAUTHORIZED, {"fehler": "Nicht autorisiert."})
+                return
+            try:
+                self._sende_json(HTTPStatus.OK, self.server.steuerung_stand_fn())
+            except Exception:  # noqa: BLE001 - saubere 500-Antwort statt Verbindungsabbruch
+                self._sende_json(HTTPStatus.INTERNAL_SERVER_ERROR, {"fehler": "Steuerung konnte nicht gelesen werden."})
             return
         if pfad == "/api/orbi/hinweise":
             if not self._bearer_ok():
@@ -566,6 +603,26 @@ class _OrbitDeskHandler(BaseHTTPRequestHandler):
                 self._sende_json(HTTPStatus.INTERNAL_SERVER_ERROR, {"fehler": "Anruf konnte nicht geschaltet werden."})
                 return
             self._sende_json(HTTPStatus.OK, stand)
+            return
+        if pfad == "/api/steuerung":   # #111: erst Rückfrage, nach „Ja“ (bestaetigt) ausführen – nur am PC selbst
+            if not self._vom_pc():
+                self._sende_json(HTTPStatus.FORBIDDEN, {"fehler": "Steuerung nur am PC selbst."})
+                return
+            body, err_code, err_msg = self._json_body_lesen()
+            if err_code is not None or body is None:
+                self._sende_json(err_code or HTTPStatus.BAD_REQUEST, {"fehler": err_msg})
+                return
+            try:
+                ergebnis = self.server.steuerung_fn(body)
+                if ergebnis.get("wartet") is False and self.server.steuerung_vorhalter is not None:
+                    self.server.steuerung_vorhalter.vorwaermen()   # neuer Stand im Hintergrund
+            except leitwarte_steuerung.SteuerFehler as fehler:
+                self._sende_json(HTTPStatus.BAD_REQUEST, {"fehler": str(fehler)})
+                return
+            except Exception:  # noqa: BLE001 - saubere 500-Antwort statt Verbindungsabbruch
+                self._sende_json(HTTPStatus.INTERNAL_SERVER_ERROR, {"fehler": "Aktion konnte nicht ausgeführt werden."})
+                return
+            self._sende_json(HTTPStatus.OK, ergebnis)
             return
         if pfad == "/api/orbi/starten":   # #103: Issue + Treibstoff -> ausstehender Auftrag, gesendet erst nach „ja“
             body, err_code, err_msg = self._json_body_lesen()
