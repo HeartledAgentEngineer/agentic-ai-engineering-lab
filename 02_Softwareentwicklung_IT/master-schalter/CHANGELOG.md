@@ -5,6 +5,15 @@ Format nach [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), Versionen 
 
 ## [Unveröffentlicht]
 
+## [0.9.5] - 2026-12-16
+
+- **Auftrag vom Handy starten (#105, W7):** Neues MCP-Werkzeug `orbitdesk_auftrag_starten {issue, harness}`
+  (`harness` = `auto` | `claude` | `codex` | `agy` | `hermes`, Standard `auto`; `issue` auch als „#21“). Es nimmt
+  denselben Weg wie „🚀 Starten“ in OrbitDesk Web (`leitwarte_orbi.starten` auf frischen Board-Daten): Orbi legt
+  einen ausstehenden Plan an, gesendet wird erst, wenn danach `orbitdesk_orbi` mit „ja“ kommt. Über HTTP
+  (`/api/mcp`) ist es in der Allowlist `FERN_ERLAUBT`, damit der Personal AI Agent am Handy Aufträge anstoßen
+  kann. README: Die überholte Beschreibung des 3D-Kosmos ist durch die Hangar-Ansicht ersetzt.
+
 ## [0.9.4] - 2026-12-16
 
 - **Auftrag aus der Karte starten (#103):** Jede Auftragskarte mit erkennbarem Thema (Themenname im Issue-Titel

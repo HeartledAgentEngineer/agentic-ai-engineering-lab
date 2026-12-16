@@ -343,6 +343,15 @@ TOOLS.extend([
     },
 ])
 
+def tool_auftrag_starten(args: dict[str, Any]) -> dict[str, Any]:
+    """#105 (W7): wie „🚀 Starten“ in OrbitDesk Web – ausstehender Plan, ausgeführt erst nach `orbitdesk_orbi` „ja“."""
+    from . import leitwarte_orbi
+    nummer = args.get("issue")
+    if isinstance(nummer, str) and nummer.strip().lstrip("#").isdigit():
+        nummer = int(nummer.strip().lstrip("#"))
+    return leitwarte_orbi.starten(nummer, args.get("harness") or "auto", board=tool_board({}))
+
+
 def tool_hinweise(_args: dict[str, Any]) -> dict[str, Any]:
     from . import orbi_proaktiv
     return orbi_proaktiv.hinweise()
@@ -356,16 +365,32 @@ TOOLS.append({
 })
 
 # Fernzugriff über HTTP (#410): nur Lesen und Wege mit Bestätigung durch Sebastian.
+TOOLS.append({
+    "name": "orbitdesk_auftrag_starten",
+    "description": ("Offenes Issue des Boards starten: Orbi bereitet den Auftrag an einen Harness vor "
+                    "(harness 'auto' = nach Kapazität, sonst claude, codex, agy oder hermes). Gesendet wird erst, "
+                    "wenn danach orbitdesk_orbi mit 'ja' kommt; 'nein' verwirft."),
+    "inputSchema": {
+        "type": "object",
+        "properties": {
+            "issue": {"type": "integer", "description": "Issue-Nummer aus orbitdesk_board"},
+            "harness": {"type": "string", "enum": ["auto", "claude", "codex", "agy", "hermes"]},
+        },
+        "required": ["issue"],
+    },
+})
+
 FERN_ERLAUBT = frozenset({
     "orbitdesk_status", "orbitdesk_goal_lesen", "orbitdesk_kosten_status", "orbitdesk_entscheidung_einreichen",
     "orbitdesk_entscheidung_status", "orbitdesk_ansage_sortieren", "orbitdesk_board", "orbitdesk_orbi",
-    "orbitdesk_hinweise",
+    "orbitdesk_hinweise", "orbitdesk_auftrag_starten",
 })
 
 TOOL_ROUTER: dict[str, Callable[[dict[str, Any]], dict[str, Any]]] = {
     "orbitdesk_board": tool_board,
     "orbitdesk_orbi": tool_orbi,
     "orbitdesk_hinweise": tool_hinweise,
+    "orbitdesk_auftrag_starten": tool_auftrag_starten,
     "orbitdesk_status": tool_status,
     "orbitdesk_goal_lesen": tool_goal_lesen,
     "orbitdesk_goal_aktualisieren": tool_goal_aktualisieren,
