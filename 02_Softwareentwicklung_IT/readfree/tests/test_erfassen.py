@@ -779,3 +779,48 @@ def test_elternsuche_findet_textpattern_auch_tief_verschachtelt_und_ueberspringt
     )
     assert ergebnis.text == 'Tief verschachtelter Text'
     assert ergebnis.originalauswahl is not None
+
+
+def test_kleine_dom_aenderung_im_bereich_ordnet_stellen_neu_zu_statt_abzubrechen():
+    """Live-Befund Antigravity: `bereich_geaendert(alt=2028,neu=2024)` bei UI-Nachrendern."""
+    from erfassen import Originalauswahl
+
+    app = TextApp()
+    app.text = '• Erster Satz mit mehreren Woertern zum Testen.\nZweiter Satz mit weiteren Woertern danach.'
+    app.auswahl = Auswahlbereich(app, 0, len(app.text))
+    markierung = Originalauswahl(app, app.auswahl.Clone(), app.text, lambda: True)
+    markierung._bloecke = (
+        'Erster Satz mit mehreren Woertern zum Testen.',
+        'Zweiter Satz mit weiteren Woertern danach.',
+    )
+    markierung._stellen = __import__('erfassen')._originalstellen(markierung._text, markierung._bloecke)
+    assert markierung._wort_setzen(2, 8)   # 'Erster'
+
+    # UI entfernt z. B. das führende '• ' (2 Zeichen weniger -> wie alt=2028, neu=2024):
+    app.text = 'Erster Satz mit mehreren Woertern zum Testen.\nZweiter Satz mit weiteren Woertern danach.'
+    app.auswahl = Auswahlbereich(app, 0, 6)   # 'Erster' liegt nun auf 0..6
+    markierung._bereich = Auswahlbereich(app, 0, len(app.text))
+    assert markierung._wort_setzen(7, 11)   # 'Satz' nach Neu-Zuordnung klappt weiter
+    assert app.auswahl.GetText(-1) == 'Satz'
+
+
+def test_kollabierter_caret_am_eigenen_wortrand_bricht_nicht_ab_aber_fremdklick_schon():
+    """Live-Befund Chrome: `auswahl_anders(erw_len=10,sel_len=0)` bei kurz kollabiertem Range."""
+    from erfassen import Originalauswahl
+
+    zeit = [10.0]
+    app = TextApp()
+    app.text = 'Erste Zeile.\nZweite Zeile.'
+    app.auswahl = Auswahlbereich(app, 0, len(app.text))
+    markierung = Originalauswahl(app, app.auswahl.Clone(), app.text, lambda: True, uhr=lambda: zeit[0])
+    assert markierung._wort_setzen(13, 19)   # 'Zweite'
+
+    # Chrome kollabiert den Range am Start/Ende des eigenen Wortes (sel_len=0):
+    app.auswahl = Auswahlbereich(app, 13, 13)
+    zeit[0] = 10.5
+    assert markierung._auswahl_passt(markierung._gesetzt)
+
+    # Nutzer klickt dagegen an eine ganz andere Stelle (Offset 3, sel_len=0) -> Fremdklick!
+    app.auswahl = Auswahlbereich(app, 3, 3)
+    zeit[0] = 12.0
+    assert not markierung._auswahl_passt(markierung._gesetzt)

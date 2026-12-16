@@ -344,18 +344,24 @@ class Originalauswahl:
                 log.debug('Rückfall ins Fenster fehlgeschlagen: %s', type(fehler).__name__)
 
     def markiere(self, nummer, anteil):
-        if not 1 <= nummer <= len(self._stellen):
+        if not 1 <= nummer <= len(self._bloecke):
             return
+        with self._zustand:
+            if not self._geschlossen:
+                self._naechstes = (nummer, anteil)
+                self._zustand.notify()
+
+    def _wort_spanne(self, nummer, anteil):
+        if not 1 <= nummer <= len(self._stellen):
+            return None
         index = nummer - 1
         anfang, ende = wort_bereich(self._bloecke[index], anteil)
-        if anfang < ende:
-            stellen = [ort for ort in self._stellen[index][anfang:ende] if ort is not None]
-            if not stellen:
-                return
-            with self._zustand:
-                if not self._geschlossen:
-                    self._naechstes = stellen[0], stellen[-1] + 1
-                    self._zustand.notify()
+        if anfang >= ende:
+            return None
+        stellen = [ort for ort in self._stellen[index][anfang:ende] if ort is not None]
+        if not stellen:
+            return None
+        return stellen[0], stellen[-1] + 1
 
     def schliessen(self, warten=False):
         with self._zustand:
@@ -394,11 +400,15 @@ class Originalauswahl:
                         naechstes, self._naechstes = self._naechstes, None
                     if naechstes is None:   # Kein neues Wort, etwa in der Pause
                         passt = self._auswahl_passt(self._gesetzt if self._gesetzt is not None else self._bereich)
-                    elif naechstes != zuletzt:
-                        passt = self._wort_setzen(*naechstes)
-                        zuletzt = naechstes
                     else:
-                        continue
+                        if not self._text_angleichen():
+                            passt = False
+                        else:
+                            spanne = self._wort_spanne(*naechstes)
+                            if spanne is None or spanne == zuletzt:
+                                continue
+                            passt = self._wort_setzen(*spanne)
+                            zuletzt = spanne
                     if not passt:
                         self._verloren(self._abbruchgrund or 'auswahl_verloren')
                         with self._zustand:
@@ -408,18 +418,56 @@ class Originalauswahl:
         except Exception as fehler:
             self._verloren(type(fehler).__name__)
 
+    def _text_angleichen(self) -> bool:
+        """Gleicht kleine DOM-/UI-Änderungen (z. B. ein-/ausgeblendete Badges in Antigravity)
+        durch Neu-Zuordnung ab, solange der Text noch >= 95 % übereinstimmt."""
+        bereich_text = self._bereich.GetText(-1)
+        if bereich_text == self._text:
+            return True
+        if self._bloecke:
+            neue_stellen = _originalstellen(bereich_text, self._bloecke)
+            if neue_stellen:
+                alt_wort = (self._text[self._gesetzt_spanne[0]:self._gesetzt_spanne[1]]
+                            if self._gesetzt_spanne is not None else None)
+                self._text = bereich_text
+                self._stellen = neue_stellen
+                neu_gesetzt = None
+                if alt_wort is not None:
+                    try:
+                        aktuell = self._muster.GetSelection()
+                        if aktuell and aktuell.Length == 1 and aktuell.GetElement(0).GetText(-1) == alt_wort:
+                            neu_gesetzt = aktuell.GetElement(0)
+                    except Exception:
+                        pass
+                with self._zustand:
+                    if neu_gesetzt is not None:
+                        self._gesetzt = neu_gesetzt
+                    self._gesetzt_spanne = None
+                    self._vorherig = None
+                    self._vorherig_spanne = None
+                return True
+        self._abbruchgrund = f'bereich_geaendert(alt={len(self._text)},neu={len(bereich_text)})'
+        return False
+
     def _spanne_passt(self, bereich, spanne) -> bool:
         """Prüft die exakte Textspanne relativ zu `self._bereich` (fängt normalisierte
-        Endpunkte von Chromium am Zeilen- oder Absatzumbruch ab, wo `Compare()` False liefert)."""
+        Endpunkte von Chromium am Zeilen- oder Absatzumbruch sowie kurz am eigenen
+        Wortrand kollabierte Bereiche mit Länge 0 ab, wo `Compare()` False liefert)."""
         if spanne is None:
             return False
         anfang, ende = spanne
         try:
-            if bereich.GetText(-1).replace('\r\n', '\n') != self._text[anfang:ende].replace('\r\n', '\n'):
-                return False
+            ist_text = bereich.GetText(-1).replace('\r\n', '\n')
             vor = self._bereich.Clone()
             vor.MoveEndpointByRange(ENDE, bereich, START)
-            if vor.GetText(-1).replace('\r\n', '\n').rstrip('\n') != self._text[:anfang].replace('\r\n', '\n').rstrip('\n'):
+            vor_norm = vor.GetText(-1).replace('\r\n', '\n').rstrip('\n')
+            anfang_norm = self._text[:anfang].replace('\r\n', '\n').rstrip('\n')
+            if ist_text == '':
+                ende_norm = self._text[:ende].replace('\r\n', '\n').rstrip('\n')
+                return vor_norm == anfang_norm or vor_norm == ende_norm
+            if ist_text != self._text[anfang:ende].replace('\r\n', '\n'):
+                return False
+            if vor_norm != anfang_norm:
                 return False
             bis_ende = self._bereich.Clone()
             bis_ende.MoveEndpointByRange(ENDE, bereich, ENDE)
@@ -517,13 +565,11 @@ class Originalauswahl:
 
     def _wort_setzen(self, anfang, ende):
         erster_aufruf = self._gesetzt is None
+        if not self._text_angleichen():
+            return False
         erwartet = self._gesetzt if self._gesetzt is not None else self._bereich
         erwartet_spanne = self._gesetzt_spanne if self._gesetzt is not None else (0, len(self._text))
         if not self._auswahl_passt(erwartet, erwartet_spanne):
-            return False
-        bereich_text = self._bereich.GetText(-1)
-        if bereich_text != self._text:
-            self._abbruchgrund = f'bereich_geaendert(alt={len(self._text)},neu={len(bereich_text)})'
             return False
         start, wort = self._praefix(anfang), self._praefix(ende)
         if start is None or wort is None:
