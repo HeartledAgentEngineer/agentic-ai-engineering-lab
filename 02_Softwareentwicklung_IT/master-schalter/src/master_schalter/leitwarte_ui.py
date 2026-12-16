@@ -1317,17 +1317,100 @@ def render_js() -> str:
               pr && landePlatz(pr.nummer) ? Math.max(0.8, 0.87 - (landePlatz(pr.nummer).platz - 1) * 0.025) :
               pr && pr.ci === "gruen" ? 0.86 : 0.8,
         bahn: (hash(w.projekt || w.name) + (n - 1) * 0.09) % 1, phase: hash(w.name + "p") * 6.28,
-        state: "", stateSeit: 0
+        state: "", stateSeit: 0, orbit: null
       });
     });
     neu.forEach(function (n) {
       var alt = shuttles.filter(function (sh) { return sh.kennung === n.kennung; })[0];
       n.fort = alt ? alt.fort : ersterBau ? n.ziel : 0;
-      if (alt) { n.state = alt.state; n.stateSeit = alt.stateSeit; }
+      if (alt) { n.state = alt.state; n.stateSeit = alt.stateSeit; n.orbit = alt.orbit; }
+      if (!n.orbit) { n.orbit = orbitNeu(n.bahn, n.fort); }
     });
     shuttles = neu;
     ersterBau = false;
   }
+  // --- Orbit-Physik (#170, Spec Abschnitt 7): Vorwaerts-Heading, Banking, HOLDING_LOOP & REPOSITION_LOOP ---
+  function orbitNeu(laneIndex, progress) {
+    var p = Math.max(0, Math.min(1, progress || 0));
+    return { laneIndex: laneIndex || 0, progress: p, targetProgress: null, maneuver: "CRUISE",
+             loopAngle: 0, loopStart: p, loopZiel: p, holdPause: 9000 + ((laneIndex || 0) * 6000) };
+  }
+  function orbitZielSetzen(s, zielProgress) {
+    if (!s) { return null; }
+    if (!s.orbit) { s.orbit = orbitNeu(s.bahn || 0, s.fort || 0.4); }
+    var ziel = Math.max(0.14, Math.min(0.84, zielProgress));
+    var o = s.orbit;
+    o.targetProgress = ziel;
+    if (ziel < o.progress - 0.015) {
+      // Ziel liegt zurueck -> geschwungene Vorwaerts-Wendeschleife statt Rueckwaertsflug
+      o.maneuver = "REPOSITION_LOOP";
+      o.loopAngle = 0;
+      o.loopStart = o.progress;
+      o.loopZiel = ziel;
+    } else {
+      // Ziel voraus (oder aktiver HOLDING_LOOP abgebrochen) -> sanft vorwaerts beschleunigen
+      o.maneuver = "CRUISE";
+      o.loopAngle = 0;
+    }
+    return o;
+  }
+  function orbitSchritt(s, dtS, imLimit) {
+    if (!s) { return; }
+    if (!s.orbit) { s.orbit = orbitNeu(s.bahn || 0, s.fort || 0); }
+    var o = s.orbit;
+    var dt = Math.max(0.001, Math.min(0.1, dtS || 0.033));
+    // HOLDING_LOOP nur in IN_ORBIT; bricht bei State-Wechsel sofort sauber ab
+    if (s.state !== "IN_ORBIT" && o.maneuver === "HOLDING_LOOP") {
+      o.maneuver = "CRUISE"; o.loopAngle = 0;
+    }
+    if (imLimit) { o.progress = s.fort; return; }
+    if (o.maneuver === "REPOSITION_LOOP") {
+      o.loopAngle += dt * 2.1;
+      var frac = Math.min(1, o.loopAngle / (Math.PI * 2));
+      var sanft = frac * frac * (3 - 2 * frac);
+      o.progress = o.loopStart + (o.loopZiel - o.loopStart) * sanft;
+      s.fort = o.progress; s.ziel = o.loopZiel;
+      if (o.loopAngle >= Math.PI * 2) {
+        o.progress = o.loopZiel; s.fort = o.loopZiel; s.ziel = o.loopZiel;
+        o.targetProgress = null; o.maneuver = "CRUISE"; o.loopAngle = 0;
+      }
+      return;
+    }
+    if (o.maneuver === "HOLDING_LOOP") {
+      o.loopAngle += dt * 1.65;
+      if (o.loopAngle >= Math.PI * 2) {
+        o.maneuver = "CRUISE"; o.loopAngle = 0;
+        o.holdPause = 11000 + ((s.phase || 0) * 1400);
+      }
+      return;
+    }
+    if (o.targetProgress !== null) {
+      var diff = o.targetProgress - o.progress;
+      if (diff <= 0.002) {
+        o.progress = o.targetProgress; s.fort = o.targetProgress; s.ziel = o.targetProgress;
+        o.targetProgress = null;
+      } else {
+        var schritt = Math.min(diff, Math.max(0.06, diff * 1.8) * dt);
+        o.progress += schritt; s.fort = o.progress; s.ziel = o.targetProgress;
+      }
+      return;
+    }
+    o.progress = s.fort;
+    if (s.state === "IN_ORBIT" && s.fort > FELD_AUS + 0.04 && s.fort < FELD_EIN - 0.04 &&
+        Math.abs((s.ziel || s.fort) - s.fort) < 0.012) {
+      o.holdPause -= dt * 1000;
+      if (o.holdPause <= 0) {
+        o.maneuver = "HOLDING_LOOP"; o.loopAngle = 0;
+      }
+    }
+  }
+  function orbitBanking(s, vx, vy) {
+    if (!s || !s.orbit) { return 0; }
+    if (s.orbit.maneuver === "REPOSITION_LOOP") { return Math.sin(s.orbit.loopAngle) * 0.55; }
+    if (s.orbit.maneuver === "HOLDING_LOOP") { return Math.sin(s.orbit.loopAngle) * 0.38; }
+    return Math.max(-0.28, Math.min(0.28, (vy || 0) * 1.6));
+  }
+  // ende orbitPhysik
   function rechteck(id) {
     var r = el(id).getBoundingClientRect(), dpr = window.devicePixelRatio || 1;
     return { x: r.left * dpr, y: r.top * dpr, w: r.width * dpr, h: r.height * dpr };
@@ -1373,8 +1456,8 @@ def render_js() -> str:
   var blitz = 0;
   var probe = /[?&]probeflug\b/.test(location.search) ?
     { kennung: "probe", name: "wt-probeflug", branch: "feat/orbitdesk-probe", projekt: "orbitdesk",
-      harness: "claude", zustand: "orbit", ci: "", fort: 0, bahn: 0.44, phase: 1,
-      taetig: { art: "schreiben", text: "Codet Feature …", harness: "claude" } } : null;
+      harness: "claude", zustand: "orbit", state: "IN_ORBIT", ci: "", fort: 0, bahn: 0.44, phase: 1,
+      orbit: null, taetig: { art: "schreiben", text: "Codet Feature …", harness: "claude" } } : null;
   var probeFest = (/[?&]probeflug=([0-9.]+)/.exec(location.search) || [0, -1])[1] * 1;
   function hallePolygon(punkte, stil) {
     cx.fillStyle = stil; cx.beginPath(); cx.moveTo(punkte[0][0], punkte[0][1]);
@@ -1672,7 +1755,42 @@ def render_js() -> str:
     var sternGeo = new THREE.BufferGeometry();
     sternGeo.setAttribute("position", new THREE.Float32BufferAttribute(punkte, 3));
     szene.add(new THREE.Points(sternGeo, new THREE.PointsMaterial({ color: 0xd9edff, size: 0.028, transparent: true, opacity: 0.8 })));
-    return { renderer: renderer, szene: szene, kamera: kamera, ringe: {}, teile: {} };
+    return {
+      renderer: renderer, szene: szene, kamera: kamera, ringe: {}, kurven: {}, teile: {},
+      raycaster: new THREE.Raycaster(), ebene: new THREE.Plane(new THREE.Vector3(0, 0, 1), 0.65)
+    };
+  }
+  function szene3dBahnKurve(bahn, aspekt) {
+    var schluessel = (bahn || 0).toFixed(2) + ":" + aspekt.toFixed(2);
+    if (szene3d.kurven[schluessel]) { return szene3d.kurven[schluessel]; }
+    var yBasis = (0.5 - (bahn || 0)) * 0.78;
+    var zBasis = -0.35 - (1 - (bahn || 0)) * 0.65;
+    var span = aspekt * 0.94;
+    var pts = [];
+    for (var i = 0; i <= 8; i++) {
+      var u = i / 8;
+      var x = -span + u * span * 2;
+      var bogen = Math.sin(u * Math.PI);
+      pts.push(new THREE.Vector3(x, yBasis + bogen * 0.24, zBasis - (1 - bogen) * 0.35));
+    }
+    var kurve = new THREE.CatmullRomCurve3(pts);
+    szene3d.kurven[schluessel] = kurve;
+    return kurve;
+  }
+  function szene3dWeltPunkt(kurve, s, tOrbit, loopWinkel) {
+    var t = Math.max(0.001, Math.min(0.999, tOrbit));
+    var p = kurve.getPoint(t).clone();
+    var o = s && s.orbit;
+    if (o && (o.maneuver === "HOLDING_LOOP" || o.maneuver === "REPOSITION_LOOP")) {
+      var a = loopWinkel !== undefined ? loopWinkel : (o.loopAngle || 0);
+      var rX = o.maneuver === "REPOSITION_LOOP" ? 0.20 : 0.09;
+      var rY = o.maneuver === "REPOSITION_LOOP" ? 0.14 : 0.065;
+      var rZ = o.maneuver === "REPOSITION_LOOP" ? 0.26 : 0.12;
+      p.x += Math.sin(a) * rX;
+      p.y += (1 - Math.cos(a)) * rY;
+      p.z -= Math.sin(a * 0.5) * rZ;
+    }
+    return p;
   }
   function szene3dFarbwert(schluessel) { return new THREE.Color(farbe(schluessel) || "#8b97a8"); }
   function szene3dTeil(s) {
@@ -1709,22 +1827,29 @@ def render_js() -> str:
       if (!imFenster) { return; }
       var teil = szene3dTeil(s);
       sichtbar[s.kennung] = true;
-      var p = bahnPunkt(fb, s, s.fort), p2 = bahnPunkt(fb, s, Math.min(s.fort + 0.01, 1));
       var imLimit = !s.bereit && ohneTreibstoff(s.harness);
-      var tiefe = -0.25 - (1 - (s.bahn || 0)) * 0.9;
-      var wx = ((p.x - fb.x) / fb.w * 2 - 1) * aspekt;
-      var wy = 1 - (p.y - fb.y) / fb.h * 2 + Math.sin(jetzt / (imLimit ? 1300 : 900) + s.phase) * 0.006;
-      var w2x = ((p2.x - fb.x) / fb.w * 2 - 1) * aspekt, w2y = 1 - (p2.y - fb.y) / fb.h * 2;
-      teil.gruppe.position.set(wx, wy, tiefe);
-      teil.gruppe.rotation.z = Math.atan2(w2y - wy, w2x - wx) || 0;
+      var kurve = szene3dBahnKurve(s.bahn || 0, aspekt);
+      var tOrbit = Math.max(0, Math.min(1, (s.fort - FELD_AUS) / (FELD_EIN - FELD_AUS)));
+      var o = s.orbit;
+      var pNow = szene3dWeltPunkt(kurve, s, tOrbit, o ? o.loopAngle : 0);
+      var pNext = (o && (o.maneuver === "HOLDING_LOOP" || o.maneuver === "REPOSITION_LOOP"))
+        ? szene3dWeltPunkt(kurve, s, tOrbit, (o.loopAngle || 0) + 0.08)
+        : szene3dWeltPunkt(kurve, s, Math.min(0.999, tOrbit + 0.012), 0);
+      pNow.y += Math.sin(jetzt / (imLimit ? 1300 : 900) + s.phase) * 0.008;
+      teil.gruppe.position.copy(pNow);
+      var vx = pNext.x - pNow.x, vy = pNext.y - pNow.y, vz = pNext.z - pNow.z;
+      // Striktes Vorwaerts-Heading entlang der 3D-Bahntangente + Kurvenneigung (Banking)
+      teil.gruppe.rotation.order = "YXZ";
+      teil.gruppe.rotation.y = Math.atan2(-vz, vx) || 0;
+      teil.gruppe.rotation.z = Math.atan2(vy, Math.hypot(vx, vz) || 0.0001) || 0;
+      teil.gruppe.rotation.x = imLimit ? Math.sin(jetzt / 1400 + s.phase) * 0.35 : orbitBanking(s, vx, vy);
       var schimmer = hoverShuttle === s ? 1.5 : (imLimit ? 0.25 : 0.55);
       teil.material.emissiveIntensity = schimmer;
       teil.material.color.copy(imLimit ? new THREE.Color("#7d8794") : teil.farbwert);
       teil.material.emissive.copy(imLimit ? new THREE.Color("#7d8794") : teil.farbwert);
       teil.glut.material.opacity = imLimit ? 0.18 + 0.22 * (0.5 + 0.5 * Math.sin(jetzt / 300))
         : (hoverShuttle === s ? 0.75 : 0.4);
-      if (imLimit) { teil.gruppe.rotation.z += Math.sin(jetzt / 1600 + s.phase) * 0.35; }
-      var ndc = new THREE.Vector3(wx, wy, tiefe).project(szene3d.kamera);
+      var ndc = pNow.clone().project(szene3d.kamera);
       s.px = fb.x + (ndc.x * 0.5 + 0.5) * fb.w;
       s.py = fb.y + (1 - (ndc.y * 0.5 + 0.5)) * fb.h;
     });
@@ -1740,20 +1865,41 @@ def render_js() -> str:
       }
     });
     alle.forEach(function (s) {
-      var schluessel = (s.bahn || 0).toFixed(2);
+      var schluessel = (s.bahn || 0).toFixed(2) + ":" + aspekt.toFixed(2);
       if (szene3d.ringe[schluessel]) { return; }
-      var linienPunkte = [];
-      for (var i = 0; i <= 72; i++) {
-        var winkel = (i / 72) * Math.PI * 2;
-        linienPunkte.push(new THREE.Vector3(Math.cos(winkel) * aspekt * 1.05,
-          Math.sin(winkel) * 0.55 + (s.bahn - 0.5) * 0.5, -0.9));
-      }
-      var linie = new THREE.Line(new THREE.BufferGeometry().setFromPoints(linienPunkte),
-        new THREE.LineBasicMaterial({ color: szene3dFarbwert(s.harness), transparent: true, opacity: 0.22 }));
+      var kurve = szene3dBahnKurve(s.bahn || 0, aspekt);
+      var linie = new THREE.Line(new THREE.BufferGeometry().setFromPoints(kurve.getPoints(64)),
+        new THREE.LineBasicMaterial({ color: szene3dFarbwert(s.harness), transparent: true, opacity: 0.28 }));
       szene3d.szene.add(linie);
       szene3d.ringe[schluessel] = linie;
     });
     szene3d.renderer.render(szene3d.szene, szene3d.kamera);
+  }
+  function orbitRayProgress(clientX, clientY) {
+    if (szene3d && szene3dRect && szene3dRect.w > 10 && szene3dRect.h > 10) {
+      var rx = clientX - szene3dRect.x, ry = clientY - szene3dRect.y;
+      if (rx < 0 || rx > szene3dRect.w || ry < 0 || ry > szene3dRect.h) { return null; }
+      var ndc = new THREE.Vector2((rx / szene3dRect.w) * 2 - 1, -(ry / szene3dRect.h) * 2 + 1);
+      szene3d.raycaster.setFromCamera(ndc, szene3d.kamera);
+      var schnitt = new THREE.Vector3();
+      if (szene3d.raycaster.ray.intersectPlane(szene3d.ebene, schnitt)) {
+        var aspekt = szene3dRect.w / szene3dRect.h;
+        var u = (schnitt.x / (aspekt * 0.94) + 1) * 0.5;
+        return Math.max(0.14, Math.min(0.84, FELD_AUS + Math.max(0, Math.min(1, u)) * (FELD_EIN - FELD_AUS)));
+      }
+    }
+    var r = el("fenster").getBoundingClientRect();
+    if (clientX < r.left || clientX > r.right || clientY < r.top || clientY > r.bottom) { return null; }
+    var f = (clientX - r.left) / Math.max(1, r.width);
+    return Math.max(0.14, Math.min(0.84, FELD_AUS + f * (FELD_EIN - FELD_AUS)));
+  }
+  function orbitZielAuswahl() {
+    var alle = probe ? shuttles.concat([probe]) : shuttles;
+    if (hervor) {
+      var gewaehlt = alle.filter(function (s) { return s.kennung === hervor; })[0];
+      if (gewaehlt) { return gewaehlt; }
+    }
+    return alle.filter(function (s) { return s.state === "IN_ORBIT" || s.kennung === "probe"; })[0] || alle[0] || null;
   }
   szene3d = szene3dBauen();
 
@@ -1764,6 +1910,7 @@ def render_js() -> str:
     var schnell = (jetzt - (maus.bewegt || 0) < 1200) || shuttles.some(function (sh) {
       return sh.state === "APPROACH_RIGHT" || sh.state === "UNLOADING_RIGHT" || sh.state === "CRANE_EXIT";
     });
+    var dtS = Math.min(0.1, Math.max(0.008, (jetzt - (letztes || jetzt)) / 1000));
     if (jetzt - letztes < (schnell ? 16 : 33)) { return; }
     letztes = jetzt;
     wellenformZeichnen(jetzt);
@@ -1775,7 +1922,13 @@ def render_js() -> str:
     var w = cv.width, h = cv.height, b = bereich();
     var betrieb = false, alle = shuttles;
     if (probe) {
-      var vorher = probe.fort; probe.fort = probeFest >= 0 ? probeFest : ((jetzt - start) / 26000) % 1;
+      var vorher = probe.fort;
+      if (probe.orbit && (probe.orbit.targetProgress !== null || probe.orbit.maneuver === "REPOSITION_LOOP")) {
+        orbitSchritt(probe, dtS, false);
+      } else {
+        probe.fort = probeFest >= 0 ? probeFest : ((jetzt - start) / 26000) % 1;
+        orbitSchritt(probe, dtS, false);
+      }
       if (probe.fort < vorher) { vorher = 0; }
       if ((vorher < FELD_AUS) !== (probe.fort < FELD_AUS) || (vorher < FELD_EIN) !== (probe.fort < FELD_EIN)) { blitz = 1; }
       if (probe.fort < FELD_AUS || probe.fort > FELD_EIN) { betrieb = true; }
@@ -1787,7 +1940,12 @@ def render_js() -> str:
       var leer = ohneTreibstoff(sh.harness);
       var ziel = sh.ci === "rot" ? 0.62 + 0.16 * (0.5 + 0.5 * Math.sin(jetzt / 2500 + sh.phase)) : sh.ziel;
       var vorher = sh.fort;
-      if (!leer) { sh.fort += (ziel - sh.fort) * 0.02; if (Math.abs(ziel - sh.fort) < 0.0005) { sh.fort = ziel; } }
+      if (sh.orbit && (sh.orbit.targetProgress !== null || sh.orbit.maneuver === "REPOSITION_LOOP")) {
+        orbitSchritt(sh, dtS, leer);
+      } else {
+        if (!leer) { sh.fort += (ziel - sh.fort) * 0.02; if (Math.abs(ziel - sh.fort) < 0.0005) { sh.fort = ziel; } }
+        orbitSchritt(sh, dtS, leer);
+      }
       if ((vorher < FELD_AUS) !== (sh.fort < FELD_AUS) || (vorher < FELD_EIN) !== (sh.fort < FELD_EIN)) { blitz = 1; }
       if ((sh.fort < FELD_AUS || sh.fort > FELD_EIN) && Math.abs(ziel - sh.fort) > 0.002) { betrieb = true; }
     });
@@ -1887,10 +2045,22 @@ def render_js() -> str:
     s.px = p.x; s.py = p.y;
   }
 
+  var orbitZiehen = false;
+  window.addEventListener("mousedown", function (e) {
+    if (e.target && e.target.closest && e.target.closest("#konsole, #anmelden")) { return; }
+    var p = orbitRayProgress(e.clientX, e.clientY);
+    if (p !== null) { orbitZiehen = true; maus.bewegt = performance.now(); }
+  });
+  window.addEventListener("mouseup", function () { orbitZiehen = false; });
   window.addEventListener("mousemove", function (e) {
     var dpr = window.devicePixelRatio || 1;
     maus.x = e.clientX * dpr; maus.y = e.clientY * dpr; maus.cx = e.clientX; maus.cy = e.clientY;
     maus.bewegt = performance.now();
+    if (orbitZiehen && !(e.target && e.target.closest && e.target.closest("#konsole, #anmelden"))) {
+      var zielDrag = orbitRayProgress(e.clientX, e.clientY);
+      var zielSh = orbitZielAuswahl();
+      if (zielDrag !== null && zielSh) { orbitZielSetzen(zielSh, zielDrag); }
+    }
     if (e.target && e.target.closest && e.target.closest("#konsole, #anmelden")) {
       hoverShuttle = null;
     } else {
@@ -1911,6 +2081,15 @@ def render_js() -> str:
     if (e.target && e.target.closest && e.target.closest("#konsole, #anmelden")) { return; }
     var dpr = window.devicePixelRatio || 1, x = e.clientX * dpr, y = e.clientY * dpr, treffer = null;
     shuttles.forEach(function (sh) { if (Math.hypot((sh.px || 0) - x, (sh.py || 0) - y) < 26 * dpr) { treffer = sh; } });
+    if (!treffer) {
+      var zielP = orbitRayProgress(e.clientX, e.clientY);
+      var zielSh = orbitZielAuswahl();
+      if (zielP !== null && zielSh) {
+        maus.bewegt = performance.now();
+        orbitZielSetzen(zielSh, zielP);
+        return;
+      }
+    }
     hervor = treffer ? treffer.kennung : null;
     dockZeigen();
     if (treffer) {
