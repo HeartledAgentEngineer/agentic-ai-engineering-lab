@@ -185,6 +185,9 @@ _SEITE = """<!doctype html>
     .karte a { color:#9fd2ff; font-size:.67rem; display:inline-block; margin-top:3px; text-decoration:none; }
     .karte a:hover { text-decoration:underline; }
     .karte.leuchtet { box-shadow:0 0 0 2px #fff, 0 0 18px rgba(130,210,255,.55); }
+    .landereihe { font-size:.7rem; color:var(--muted); border:1px dashed rgba(120,170,230,.35); border-radius:6px;
+                  padding:4px 6px; margin:0 0 6px; }
+    .landereihe b { color:#cfe3ff; }
     .leer { color:var(--muted); font-size:.73rem; font-style:italic; padding:4px 2px; }
     .gruppe { font-size:.64rem; letter-spacing:.11em; text-transform:uppercase; color:var(--akzent1); margin-top:3px; font-weight:700; }
 
@@ -837,6 +840,14 @@ def render_js() -> str:
   }
   function sichtbar(projekt) { return !filter || passt(filter, projekt); }
   var CI_TEXT = { gruen: "CI grün · bereit für Merge", rot: "CI rot · Nacharbeit nötig", laeuft: "CI läuft" };
+  // Landewarteschlange (#121): nur einer landet zugleich, weil main strikt geschützt ist
+  var MERGE_TEXT = { bereit: "mergebar", nachziehen: "main fehlt (nachziehen)", blockiert: "Pflicht-Checks fehlen",
+                     konflikt: "Konflikt", entwurf: "Entwurf", unbekannt: "wird geprüft" };
+  function landePlatz(nummer) {
+    var r = (board && board.landereihe) || [];
+    for (var i = 0; i < r.length; i++) { if (r[i].nummer === nummer) { return r[i]; } }
+    return null;
+  }
 
   function dockZeigen() {
     var b = board || {};
@@ -879,15 +890,27 @@ def render_js() -> str:
         });
     }, "kein aktiver Worktree");
     spalte("sp-schild", schild, function (l, p) {
-      var ciArt = p.ci === "gruen" ? "" : p.ci === "rot" ? "rot" : "warn";
-      var ciPill = p.ci === "gruen" ? "CI GRÜN" : p.ci === "rot" ? "CI ROT" : "CI LÄUFT";
+      var lp = landePlatz(p.nummer);
+      var ciArt = lp && lp.platz === 1 ? "blau" : p.ci === "gruen" ? "" : p.ci === "rot" ? "rot" : "warn";
+      var ciPill = lp ? "LANDEN " + lp.platz : p.ci === "gruen" ? "CI GRÜN" : p.ci === "rot" ? "CI ROT" : "CI LÄUFT";
       karte(l, "#" + p.nummer + " " + p.titel, (p.entwurf ? "Draft · " : "") + p.branch +
-        (CI_TEXT[p.ci] ? " · " + CI_TEXT[p.ci] : ""), p.url, harnessVon(p.projekt), "p" + p.nummer, ciPill, ciArt, {
+        (CI_TEXT[p.ci] ? " · " + CI_TEXT[p.ci] : "") + (lp ? " · " + lp.hinweis : ""), p.url, harnessVon(p.projekt),
+        "p" + p.nummer, ciPill, ciArt, {
           titel: "PR #" + p.nummer + " · " + p.titel,
-          zeilen: ["Branch: " + p.branch, "Projekt: " + (p.projekt || "–"), "CI-Stand: " + (CI_TEXT[p.ci] || "unbekannt")],
+          zeilen: ["Branch: " + p.branch, "Projekt: " + (p.projekt || "–"), "CI-Stand: " + (CI_TEXT[p.ci] || "unbekannt"),
+                   "Merge-Zustand: " + (MERGE_TEXT[p.merge] || "wird geprüft"),
+                   lp ? "Landereihe: Platz " + lp.platz + " · " + lp.hinweis : "Landereihe: noch nicht (CI nicht grün)"],
           thema: p.projekt, url: p.url
         });
     }, "kein offener Pull Request");
+    var reihe = ((b.landereihe) || []).filter(function (r) { return sichtbar(r.projekt); });
+    if (reihe.length) {
+      var lr = el("sp-schild"), streifen = knoten("div", undefined, null, "landereihe");
+      knoten("b", "🛬 Landereihe ", streifen);
+      knoten("span", reihe.map(function (r) { return r.platz + ". #" + r.nummer + " " + r.hinweis; }).join(" → ") +
+        " · nacheinander, weil main strikt geschützt ist", streifen);
+      lr.insertBefore(streifen, lr.firstChild);
+    }
     spalte("sp-gelandet", gelandetAus ? [] : gelandet, function (l, p) {
       karte(l, "#" + p.nummer + " " + p.titel, "gemergt " + datum(p.gemergt), p.url, harnessVon(p.projekt),
         "g" + p.nummer, "MERGED", "", {
@@ -956,6 +979,7 @@ def render_js() -> str:
         kennung: "w" + w.name, name: w.name, branch: w.branch || "detached", projekt: w.projekt || "",
         harness: harnessVon(w.projekt), zustand: z, ci: pr ? pr.ci : "", pr: pr || null, taetig: taetigkeitVon(w.projekt),
         ziel: z === "gelandet" ? 1 : z !== "schild" ? 0.25 + ((hash(w.name) + (n - 1) * 0.37) % 1) * 0.5 :
+              pr && landePlatz(pr.nummer) ? Math.max(0.8, 0.87 - (landePlatz(pr.nummer).platz - 1) * 0.025) :
               pr && pr.ci === "gruen" ? 0.86 : 0.8,
         bahn: (hash(w.projekt || w.name) + (n - 1) * 0.09) % 1, phase: hash(w.name + "p") * 6.28
       });
@@ -1176,6 +1200,8 @@ def render_js() -> str:
     if (hoverShuttle.taetig) { knoten("div", "Tätigkeit: " + taetigText(hoverShuttle.taetig), box); }
     if (hoverShuttle.pr) {
       knoten("div", "PR #" + hoverShuttle.pr.nummer + " · " + (CI_TEXT[hoverShuttle.ci] || "ohne Checks"), box);
+      var hl = landePlatz(hoverShuttle.pr.nummer);
+      if (hl) { knoten("div", "🛬 Landereihe Platz " + hl.platz + " · " + hl.hinweis, box); }
     }
     box.style.left = Math.min(innerWidth - 330, maus.cx + 14) + "px";
     box.style.top = Math.max(10, maus.cy - 18) + "px";

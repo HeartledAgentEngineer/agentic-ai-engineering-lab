@@ -123,8 +123,41 @@ def ci_zustand(rollup: Any) -> str:
     return "gruen"
 
 
+_MERGE_ZUSTAND = {"CLEAN": "bereit", "HAS_HOOKS": "bereit", "UNSTABLE": "bereit", "BEHIND": "nachziehen",
+                  "BLOCKED": "blockiert", "DIRTY": "konflikt", "DRAFT": "entwurf"}
+
+
+def merge_zustand(roh: Any) -> str:
+    """GitHub-`mergeStateStatus` → bereit, nachziehen (main fehlt), blockiert, konflikt, entwurf oder unbekannt."""
+    return _MERGE_ZUSTAND.get(str(roh or "").upper(), "unbekannt")
+
+
+def landereihe(prs: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Landewarteschlange (#121): CI-grüne PRs landen nacheinander, weil `main` strikt geschützt ist.
+
+    Platz 1 ist der älteste landefähige PR (bereit vor nachziehen, dann nach Nummer). Nach jeder Landung müssen die
+    übrigen `main` nachziehen, bevor sie landen dürfen – deshalb immer nur einer zugleich.
+    """
+    kandidaten = [p for p in prs if p.get("ci") == "gruen" and not p.get("entwurf")]
+    kandidaten.sort(key=lambda p: (p.get("merge") != "bereit", p.get("nummer") or 0))
+    reihe = []
+    for platz, p in enumerate(kandidaten, start=1):
+        merge = p.get("merge", "unbekannt")
+        if merge == "konflikt":
+            hinweis = "Konflikt lösen, dann wieder einreihen"
+        elif platz == 1:
+            hinweis = {"bereit": "darf landen", "nachziehen": "erst main nachziehen, dann landen",
+                       "blockiert": "wartet auf Pflicht-Checks"}.get(merge, "Landefreigabe wird geprüft")
+        else:
+            hinweis = f"wartet auf Platz {platz - 1}; danach main nachziehen"
+        reihe.append({"nummer": p.get("nummer"), "platz": platz, "merge": merge, "hinweis": hinweis,
+                      "projekt": p.get("projekt", "")})
+    return reihe
+
+
 def prs_lesen(repo: Path, runner: Runner = _ausfuehren, uhr: Callable[[], float] = time.monotonic) -> list[dict[str, Any]]:
-    roh = _gh_json("pr", "number,title,headRefName,isDraft,updatedAt,url,statusCheckRollup", repo, runner, uhr)
+    roh = _gh_json("pr", "number,title,headRefName,isDraft,updatedAt,url,statusCheckRollup,mergeStateStatus", repo,
+                   runner, uhr)
     return [{
         "nummer": p.get("number"),
         "titel": p.get("title", ""),
@@ -134,6 +167,7 @@ def prs_lesen(repo: Path, runner: Runner = _ausfuehren, uhr: Callable[[], float]
         "projekt": projekt_aus_branch(p.get("headRefName", "")),
         "url": _github_url(p.get("url")),
         "ci": ci_zustand(p.get("statusCheckRollup")),
+        "merge": merge_zustand(p.get("mergeStateStatus")),
     } for p in roh]
 
 
@@ -339,7 +373,7 @@ def board_daten(
     fehler: list[str] = []
     ergebnis: dict[str, Any] = {"themen": [], "worktrees": [], "prs": [], "issues": [], "wechsel": [],
                                 "gelandet": [], "kontingente": [], "abos": [], "kosten": {}, "sensibel_anzahl": 0,
-                                "aktivitaet": []}
+                                "aktivitaet": [], "landereihe": []}
 
     def quelle(name: str, fn: Callable[[], Any]) -> Any:
         try:
@@ -352,7 +386,8 @@ def board_daten(
     worktrees, w_sensibel = _filtern(quelle("worktrees", lambda: worktrees_lesen(repo, runner)))
     prs, p_sensibel = _filtern(quelle("prs", lambda: prs_lesen(repo, runner, uhr)))
     issues = quelle("issues", lambda: issues_lesen(repo, runner, uhr))
-    ergebnis.update(worktrees=worktrees, prs=prs, issues=issues, sensibel_anzahl=w_sensibel + p_sensibel)
+    ergebnis.update(worktrees=worktrees, prs=prs, issues=issues, sensibel_anzahl=w_sensibel + p_sensibel,
+                    landereihe=landereihe(prs))
     ergebnis["wechsel"] = quelle("wechsel", wechsel_fn)
     if gelandet:
         ergebnis["gelandet"], g_sensibel = _filtern(quelle("gelandet", lambda: gelandet_lesen(repo, runner, uhr)))
