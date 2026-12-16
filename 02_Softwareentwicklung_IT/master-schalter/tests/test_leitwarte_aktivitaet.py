@@ -116,7 +116,8 @@ def test_ui_zeigt_taetigkeit_an_shuttle_karte_und_kurzinfo():
     for teil in ("function taetigkeitVon", "function taetigWort", "taetig: taetigkeitVon(w.projekt, w.name)",
                  "\"Tätigkeit: \" + taetigText(hoverShuttle.taetig)", "Tätigkeit im Thema: "):
         assert teil in js, teil
-    assert "TAETIG_SYMBOL" not in js and "🧪" not in js
+    assert "TAETIG_ICON" in js and "🧪" in js and "💻" in js
+    assert 'return symbol ? symbol + " " + text : text;' in js
 
 
 def test_arbeitsordner_claude_und_codex(tmp_path):
