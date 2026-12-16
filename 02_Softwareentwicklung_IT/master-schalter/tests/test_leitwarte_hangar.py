@@ -116,6 +116,7 @@ def test_start_skript_oeffnet_nur_die_weboberflaeche():
     assert "-m master_schalter.leitwarte_start" in cmd
     assert "-m master_schalter.uebersicht" not in cmd
     assert "-m master_schalter.leiste" in cmd                     # Tray startet weiter
+    assert r"cli\s+web\b" in cmd                                 # Alt-Webserver beim Neustart mitbeenden (#138)
 
 
 def test_main_meldet_ergebnis(monkeypatch, capsys):

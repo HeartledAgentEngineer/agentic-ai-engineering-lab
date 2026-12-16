@@ -5,6 +5,13 @@ Format nach [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), Versionen 
 
 ## [Unveröffentlicht]
 
+- **Testleck `dummy_key/` behoben & Webserver-Neustart in `orbitdesk.cmd` (#138):**
+  - `tests/test_sprach_agent.py` nutzt jetzt `patch.dict("os.environ", {"OPENROUTER_API_KEY": "dummy_key"})` statt
+    pauschalem `os.environ.get`-Patch, sodass Tests keinen `dummy_key/`-Ordner mehr im Arbeitsverzeichnis anlegen.
+  - `orbitdesk.cmd` beendet beim Neustart jetzt auch laufende `master_schalter.cli web`-Prozesse, damit immer
+    die aktuelle Version auf Port 8765 startet.
+  - `tests/test_mcp_http.py` isoliert `board_fn` und erhöht das HTTP-Timeout auf 15 s (stabil unter Hook-Last).
+
 ## [0.9.12] - 2026-12-16
 
 - **Steuerung Teil 2 im Glaspult (#125):** `/api/steuerung` kennt zusätzlich `weg` (Weg der Limit-Automatik,

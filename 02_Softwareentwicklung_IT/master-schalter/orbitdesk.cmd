@@ -7,7 +7,7 @@ cd /d "%BASE%"
 
 :: 1. Verwaiste Alt-Prozesse beenden
 powershell.exe -NoProfile -ExecutionPolicy Bypass -Command ^
-  "Get-CimInstance Win32_Process | Where-Object { ($_.Name -match 'master-(schalter|leiste)') -or ($_.Name -match 'python' -and $_.CommandLine -match 'master_schalter\.(uebersicht|leiste)') } | ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }" >nul 2>&1
+  "Get-CimInstance Win32_Process | Where-Object { ($_.Name -match 'master-(schalter|leiste)') -or ($_.Name -match 'python' -and $_.CommandLine -match 'master_schalter\.(uebersicht|leiste|cli\s+web\b)') } | ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }" >nul 2>&1
 
 :: 2. Lock-Dateien aufraeumen
 del /F /Q "%USERPROFILE%\.master-schalter\uebersicht.lock" >nul 2>&1
