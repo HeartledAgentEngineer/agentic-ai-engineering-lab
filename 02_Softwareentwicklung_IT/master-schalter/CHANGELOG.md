@@ -5,6 +5,10 @@ Format nach [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), Versionen 
 
 ## [Unveröffentlicht]
 
+- **Startknopf nur bei Issues mit Orbi-Thema (#107):** `themaFuer()` in `leitwarte_ui.py` nutzt jetzt dieselbe
+  Zuordnungsregel wie `leitwarte_orbi.thema_fuer_issue` (Board-Themen in Titel/Labels, längster Name zuerst). Die
+  Startleiste erscheint damit nur bei Issues, die der Server tatsächlich einem gebundenen Thema zuordnen kann.
+
 ## [0.9.5] - 2026-12-16
 
 - **Auftrag vom Handy starten (#105, W7):** Neues MCP-Werkzeug `orbitdesk_auftrag_starten {issue, harness}`

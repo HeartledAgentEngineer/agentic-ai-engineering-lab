@@ -309,6 +309,16 @@ def render_js() -> str:
     if (k.zustand === "LIMIT") { return NAME[h] + " · Limit"; }
     return NAME[h] + (k.prozent !== null && k.prozent !== undefined ? " · " + Math.round(k.prozent) + " %" : "");
   }
+  function themaFuer(issue, themen) {
+    // wie leitwarte_orbi.thema_fuer_issue: Themenname im Titel oder in den Labels, längster Name zuerst
+    var text = (String(issue.titel || "") + " " + (issue.labels || []).join(" ")).toLowerCase();
+    var sortiert = themen.slice().sort(function (a, b) { return b.length - a.length; });
+    for (var i = 0; i < sortiert.length; i++) {
+      if (sortiert[i] && text.indexOf(String(sortiert[i]).toLowerCase()) >= 0) { return sortiert[i]; }
+    }
+    return "";
+  }
+  // ende themaFuer
   function startLeiste(k, nummer) {
     var zeile = knoten("div", undefined, k, "start");
     var wahl = knoten("select", undefined, zeile);
@@ -364,7 +374,9 @@ def render_js() -> str:
       if (e.p !== gruppe) { gruppe = e.p; knoten("div", e.p || "ohne Projekt", l, "gruppe"); }
       var k = karte(l, "#" + e.i.nummer + " " + e.i.titel, (e.i.labels || []).join(", "), e.i.url, harnessVon(e.p),
                     "i" + e.i.nummer);
-      if (e.p) { startLeiste(k, e.i.nummer); }       // ohne erkennbares Thema kein Start (Orbi bräuchte das Thema)
+      // Start nur mit Orbi-Thema – dieselbe Regel wie im Server (leitwarte_orbi.thema_fuer_issue, #107)
+      var thema = themaFuer(e.i, ((b.themen) || []).map(function (t) { return t.thema; }).filter(Boolean));
+      if (thema) { startLeiste(k, e.i.nummer); }
     }, "keine offenen Aufträge");
     spalte("sp-flug", flug, function (l, w) {
       var h = harnessVon(w.projekt), z = zustandVon(w);
