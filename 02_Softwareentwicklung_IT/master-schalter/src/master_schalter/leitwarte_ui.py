@@ -113,7 +113,7 @@ _SEITE = """<!doctype html>
 
     /* Frontales Glaspult („Bildschirm im Bildschirm“) groß & skaliert für FHD und QHD */
     #konsole {
-      pointer-events:auto; position:relative; width:min(2480px, 97vw); margin:0 auto; min-height:0;
+      pointer-events:auto; position:relative; width:100vw; margin:0 auto; min-height:0;
       display:grid; grid-template-rows:auto auto minmax(0,1fr) auto; gap:7px;
       padding:10px 14px 8px; border-radius:16px;
       background:linear-gradient(180deg, rgba(9,24,44,.74) 0%, rgba(5,14,28,.85) 100%);
@@ -2092,6 +2092,10 @@ def render_js() -> str:
       plakettenAuswahl(alle).forEach(function (sh) { funkspruchPlakette(sh, dpr, w, belegtF); });
     } else {
       weltraumZeichnen(b, w, h, dpr, jetzt);
+      // Flugbahnen bleiben im Panoramafenster (#185): Start und Landung an den Fensterkanten,
+      // nicht in der Halle. Die DOM-Buchten bleiben fuer die Beschriftung bestehen.
+      b.start = { x: b.x + b.w * 0.01, y: b.y + b.h * 0.30, w: b.w * 0.12, h: b.h * 0.66 };
+      b.lande = { x: b.x + b.w * 0.87, y: b.y + b.h * 0.30, w: b.w * 0.12, h: b.h * 0.66 };
       cx.save(); cx.beginPath(); cx.rect(b.x, b.y, b.w, b.h); cx.clip();
       alle.forEach(function (sh) { kondensstreifenZeichnen(b, sh, dpr, hoverShuttle === sh); });
       alle.forEach(function (sh) { if (sh.fort > FELD_AUS && sh.fort < FELD_EIN && !szene3d) { shuttleMalen(sh, b, jetzt, dpr); } });
