@@ -66,6 +66,17 @@ _SEITE = """<!doctype html>
     .fokus-karte-titel { font-size:.84rem; font-weight:600; line-height:1.3; }
     .fokus-karte-text { font-size:.72rem; color:var(--muted); margin-top:3px; }
     .fokus-leer { color:var(--muted); font-size:.85rem; }
+    /* Terminal im Projekt-Fokus (#162) */
+    #terminal-bereich { border-top:1px solid var(--rand-weich); padding-top:10px; display:flex; flex-direction:column; gap:8px; }
+    #terminal-kopf { display:flex; align-items:center; gap:10px; font-size:.78rem; }
+    #terminal-kopf select, #terminal-kopf button { font:inherit; color:var(--text); background:rgba(110,205,255,.12);
+      border:1px solid var(--rand); border-radius:8px; padding:4px 8px; }
+    #terminal-status { color:var(--muted); font-size:.72rem; margin-left:auto; }
+    #terminal-ausgabe { margin:0; height:26vh; overflow:auto; background:#04080f; border:1px solid var(--rand-weich);
+      border-radius:10px; padding:10px 12px; font-family:Consolas,"Cascadia Mono",monospace; font-size:12px;
+      line-height:1.45; color:#d7e9ff; white-space:pre-wrap; }
+    #terminal-eingabe { width:100%; font-family:Consolas,"Cascadia Mono",monospace; font-size:13px;
+      background:#04080f; color:#d7e9ff; border:1px solid var(--rand); border-radius:8px; padding:8px 10px; }
     #konsole { transition:opacity .25s ease, filter .25s ease, transform .25s ease; }
     body.fokus #konsole { opacity:.12; filter:blur(3px); transform:scale(.985); pointer-events:none; }
     /* 3D-Ebene (#154): liegt zwischen Hintergrund (#orbit, z 0) und Glas-Pult (z >= 2). */
@@ -352,6 +363,23 @@ _SEITE = """<!doctype html>
       <button id="fokus-zu" type="button">Zurück · Esc</button>
     </header>
     <div id="fokus-inhalt"></div>
+    <div id="terminal-bereich">
+      <div id="terminal-kopf">
+        <select id="terminal-wahl" aria-label="Programm waehlen">
+          <option value="powershell">PowerShell</option>
+          <option value="claude">Claude Code</option>
+          <option value="codex">Codex</option>
+          <option value="agy">Antigravity</option>
+          <option value="hermes">Hermes</option>
+        </select>
+        <button id="terminal-start" type="button">Start</button>
+        <button id="terminal-stop" type="button" disabled>Stop</button>
+        <span id="terminal-status"></span>
+      </div>
+      <pre id="terminal-ausgabe" aria-live="polite"></pre>
+      <input id="terminal-eingabe" type="text" autocomplete="off" spellcheck="false"
+             placeholder="Befehl / Nachricht und Enter" aria-label="Terminal-Eingabe">
+    </div>
   </section>
 
   <div id="ui">
@@ -866,11 +894,79 @@ def render_js() -> str:
     document.body.classList.add("fokus");
   }
   function fokusSchliessen() {
+    terminalStoppen();
     fokusProjekt = "";
     el("fokus").classList.add("hidden");
     document.body.classList.remove("fokus");
   }
   el("fokus-zu").addEventListener("click", function () { fokusSchliessen(); });
+
+  // --- Terminal im Projekt-Fokus (#162): echte CLI im Pult, nur auf Klick -------------------------
+  var terminalId = "", terminalSeit = 0, terminalTakt = null;
+  function terminalStatus(text) { el("terminal-status").textContent = text || ""; }
+  function terminalHolen() {
+    if (!terminalId) { return; }
+    fetch("/api/terminal/" + terminalId + "?seit=" + terminalSeit,
+          { headers: { Authorization: "Bearer " + token() } })
+      .then(function (r) { return r.json(); })
+      .then(function (d) {
+        if (d.zeilen && d.zeilen.length) {
+          var aus = el("terminal-ausgabe");
+          d.zeilen.forEach(function (z) { aus.appendChild(document.createTextNode(z.text + "\n")); });
+          aus.scrollTop = aus.scrollHeight;
+          terminalSeit = d.naechste;
+        }
+        if (d.laeuft === false) { terminalBeenden("beendet"); }
+      })
+      .catch(function () { terminalBeenden("Verbindung weg"); });
+  }
+  function terminalBeenden(grund) {
+    if (terminalTakt) { clearInterval(terminalTakt); terminalTakt = null; }
+    terminalId = ""; terminalSeit = 0;
+    el("terminal-stop").disabled = true; el("terminal-start").disabled = false;
+    terminalStatus(grund || "");
+  }
+  function terminalStarten() {
+    var programm = el("terminal-wahl").value;
+    terminalStatus("startet …");
+    fetch("/api/terminal/start", {
+      method: "POST",
+      headers: { Authorization: "Bearer " + token(), "Content-Type": "application/json" },
+      body: JSON.stringify({ programm: programm })
+    }).then(function (r) { return r.json(); }).then(function (d) {
+      if (!d.id) { terminalStatus(d.fehler || "Start fehlgeschlagen"); return; }
+      terminalId = d.id; terminalSeit = 0;
+      el("terminal-ausgabe").textContent = "";
+      el("terminal-start").disabled = true; el("terminal-stop").disabled = false;
+      terminalStatus(programm + " laeuft");
+      if (!terminalTakt) { terminalTakt = setInterval(terminalHolen, 700); }
+    }).catch(function () { terminalStatus("Start fehlgeschlagen"); });
+  }
+  function terminalSenden() {
+    var feld = el("terminal-eingabe"), text = feld.value;
+    if (!terminalId || !text) { return; }
+    feld.value = "";
+    fetch("/api/terminal/" + terminalId + "/input", {
+      method: "POST",
+      headers: { Authorization: "Bearer " + token(), "Content-Type": "application/json" },
+      body: JSON.stringify({ text: text })
+    }).catch(function () { terminalStatus("Eingabe nicht gesendet"); });
+  }
+  function terminalStoppen() {
+    if (!terminalId) { return; }
+    var id = terminalId;
+    fetch("/api/terminal/" + id + "/stop", {
+      method: "POST",
+      headers: { Authorization: "Bearer " + token(), "Content-Type": "application/json" },
+      body: "{}"
+    }).then(function () { terminalBeenden("beendet"); })
+      .catch(function () { terminalBeenden("beendet"); });
+  }
+  el("terminal-start").addEventListener("click", function () { terminalStarten(); });
+  el("terminal-stop").addEventListener("click", function () { terminalStoppen(); });
+  el("terminal-eingabe").addEventListener("keydown", function (e) {
+    if (e.key === "Enter") { e.preventDefault(); terminalSenden(); }
+  });
 
   // --- Steuerung (#111): dieselben Aktionen wie Tk-Übersicht/Tray, erst Rückfrage, dann „Ja“ ----------
   var steuer = null, limitAbgelehnt = {};
