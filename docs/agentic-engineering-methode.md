@@ -180,7 +180,7 @@ Wer mit einem Werkzeug ohne Claude-Skills und Subagenten weiterarbeitet, verlier
 
 ## Ausführbare Skills statt Prosa-Regeln
 
-Die heikelsten Stellen im Zyklus sind nicht als Merksatz formuliert, sondern als Verfahren mit festem Ablauf, Abbruchkriterium und einer Tabelle typischer Ausreden samt Gegenrede. Fünf Skills liegen im Repository: [`phase`](../.claude/skills/phase/SKILL.md) hält den früheren Ablauf vor und lädt nur auf Aufruf, [`grillAnAgent`](../.claude/skills/grillAnAgent/SKILL.md) grillt den Brainstorm, [`fehlersuche`](../.claude/skills/fehlersuche/SKILL.md) greift bei jedem Fehler von selbst — und die beiden folgenden sind die eigentlichen Qualitätsgrills.
+Die heikelsten Stellen im Zyklus sind nicht als Merksatz formuliert, sondern als Verfahren mit festem Ablauf, Abbruchkriterium und einer Tabelle typischer Ausreden samt Gegenrede. Fünf Skills liegen im Repository: [`debrief`](../.claude/skills/debrief/SKILL.md) sichert vor dem Komprimieren Lehren und Stand, [`grillAnAgent`](../.claude/skills/grillAnAgent/SKILL.md) grillt den Brainstorm, [`fehlersuche`](../.claude/skills/fehlersuche/SKILL.md) greift bei jedem Fehler von selbst — und die beiden folgenden sind die eigentlichen Qualitätsgrills.
 
 **[`fehlersuche`](../.claude/skills/fehlersuche/SKILL.md) — Ursache vor Reparatur.** Vier Phasen mit einer Sperre davor: keine Reparatur ohne benannte Ursache. Der wirksamste Teil ist die Anweisung, bei mehreren beteiligten Bauteilen an *jeder* Grenze auszugeben, was hinein- und was herausgeht, statt am wahrscheinlichsten Verdächtigen herumzuprobieren — danach steht fest, welches Bauteil versagt. Abgebrochen wird nach zwei gescheiterten Versuchen, und dann wird nicht „geht immer noch nicht“ gemeldet, sondern der eigentliche Befund: *Wenn jede Reparatur anderswo ein neues Problem aufdeckt, ist nicht der Fehler das Problem, sondern die Annahme über die Architektur.*
 
@@ -192,6 +192,8 @@ Die heikelsten Stellen im Zyklus sind nicht als Merksatz formuliert, sondern als
 |---|---|---|---|
 | **OpenRouter** (einziger Motor im Skript) | ohne Schalter: DeepSeek V4.1 Flash; `--modell <id>` für ein anderes Modell | API-Kosten | jede Anfrage verlangt Zero Data Retention (`provider.zdr`, `data_collection: deny`); ohne passenden Endpunkt lehnt OpenRouter ab; API-Key per Header; Zeitgrenze 300 s (`CRITIC_ZEITGRENZE_S`), Ausgabebudget 32.000 Tokens |
 | Codex (Sonderfall) | explizit | Monatskontingent | schärfer bei Nebenläufigkeit, nur auf ausdrücklichen Wunsch |
+
+**[`debrief`](../.claude/skills/debrief/SKILL.md) — nichts verlieren beim Komprimieren.** Lange Sitzungen werden komprimiert, und dabei gehen Details schleichend verloren. Vor dem Komprimieren, nach jedem Meilenstein und vor Übergaben schreibt der Agent fünf Punkte fest: 1–3 Lehren, jede mit dem Ort, an dem der nächste Agent sie liest (Skill, Projektregel, Chronik oder Memory), dazu den Stand, frisch per Befehl gelesen statt aus dem Gedächtnis, Blocker mit der wörtlichen Frage an Sebastian, den nächsten Schritt in einem Satz und einen Nachtrag in der laufenden Übergabe. Eine Lehre ohne Ort wird nicht notiert.
 
 ## Subagenten: Wegwerf-Kontext bleibt draußen
 
