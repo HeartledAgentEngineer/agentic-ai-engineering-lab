@@ -470,9 +470,13 @@ def render_js() -> str:
   // Was der Chat am Shuttle gerade tut (#120): nur Werkzeug-Art, nie Inhalte
   var TAETIG_SYMBOL = { suchen: "🔎", schreiben: "⌨", planen: "🗺", testen: "🧪", befehl: "▶", recherche: "🌐",
                         delegieren: "🤝", auswerten: "📥", wartet: "⏸", denkt: "💭", werkzeug: "🛠" };
-  function taetigkeitVon(projekt) {
+  // Mit Worktree-Name: nur der Chat, der genau in diesem Worktree arbeitet; ohne: erster Chat des Themas
+  function taetigkeitVon(projekt, worktree) {
     var liste = (board && board.aktivitaet) || [];
-    for (var i = 0; i < liste.length; i++) { if (passt(projekt, liste[i].thema)) { return liste[i]; } }
+    for (var i = 0; i < liste.length; i++) {
+      var a = liste[i];
+      if (worktree ? a.worktree === worktree : passt(projekt, a.thema)) { return a; }
+    }
     return null;
   }
   function taetigText(a) { return a ? (TAETIG_SYMBOL[a.art] || "•") + " " + a.text + " (" + (NAME[harnessSchluessel(a.harness)] || a.harness) + ")" : ""; }
@@ -861,7 +865,7 @@ def render_js() -> str:
       if (thema) { startLeiste(k, e.i.nummer); }
     }, "keine offenen Issues");
     spalte("sp-flug", flug, function (l, w) {
-      var h = harnessVon(w.projekt), z = zustandVon(w), leer = ohneTreibstoff(h), pr = prVon(w), ta = taetigkeitVon(w.projekt);
+      var h = harnessVon(w.projekt), z = zustandVon(w), leer = ohneTreibstoff(h), pr = prVon(w), ta = taetigkeitVon(w.projekt, w.name);
       var pTxt = leer ? "LIMIT" : z === "schild" ? "PR OFFEN" : z === "gelandet" ? "AUFRÄUMEN" : "AKTIV";
       var pArt = leer ? "rot" : z === "schild" ? "warn" : z === "gelandet" ? "" : "blau";
       karte(l, w.name, (w.branch || "detached") + (h ? " · " + NAME[h] : "") +
@@ -954,7 +958,7 @@ def render_js() -> str:
       var pr = prVon(w);
       neu.push({
         kennung: "w" + w.name, name: w.name, branch: w.branch || "detached", projekt: w.projekt || "",
-        harness: harnessVon(w.projekt), zustand: z, ci: pr ? pr.ci : "", pr: pr || null, taetig: taetigkeitVon(w.projekt),
+        harness: harnessVon(w.projekt), zustand: z, ci: pr ? pr.ci : "", pr: pr || null, taetig: taetigkeitVon(w.projekt, w.name),
         ziel: z === "gelandet" ? 1 : z !== "schild" ? 0.25 + ((hash(w.name) + (n - 1) * 0.37) % 1) * 0.5 :
               pr && pr.ci === "gruen" ? 0.86 : 0.8,
         bahn: (hash(w.projekt || w.name) + (n - 1) * 0.09) % 1, phase: hash(w.name + "p") * 6.28

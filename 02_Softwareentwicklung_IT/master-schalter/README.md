@@ -27,7 +27,8 @@ OrbitDesk ist die verlässliche Steuerzentrale für mehrere parallele Coding-Pro
 - **Tätigkeit je Shuttle (#120):** Am Shuttle, in der Kurzinfo und in Worktree- und Issue-Karte steht, was der
   Chat des Themas gerade tut (🔎 durchsucht Dateien, 🗺 plant, ⌨ schreibt Code, 🧪 testet, ▶ führt Befehl aus,
   🌐 recherchiert, 🤝 delegiert, 📥 wertet aus, ⏸ wartet auf dich). Gelesen wird nur der Werkzeugname am Ende
-  des Sitzungsprotokolls, nie Inhalte; sensible Themen erscheinen nicht.
+  des Sitzungsprotokolls, nie Inhalte; sensible Themen erscheinen nicht. Am Shuttle erscheint sie nur, wenn der Chat
+  in genau diesem Worktree arbeitet (Abgleich über den Arbeitsordner, der Pfad selbst bleibt auf dem PC).
 - **Steuerung im Glaspult (#111):** „⚙ Steuerung“ öffnet im Pult dieselben Schalter wie Tray, Tk-Übersicht und
   CLI: Automatik (bei Limit automatisch wechseln) an/aus, Wechsel-Schwelle, Kaskaden-Rückweg, „Alle nach Kontingent /
   wie vorher“ und je Thema Master, Ausführer, Prüfer und Auto-Freigabe. Jede Änderung läuft wie im Tk-Fenster
