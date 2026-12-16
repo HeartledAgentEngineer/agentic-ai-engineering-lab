@@ -559,8 +559,11 @@ def render_js() -> str:
   }
   function harnessVon(projekt) { var t = themaZu(projekt); return t ? harnessSchluessel(t.master) : ""; }
   // Was der Chat am Shuttle gerade tut (#120): nur Werkzeug-Art, nie Inhalte
-  var TAETIG_SYMBOL = { suchen: "🔎", schreiben: "⌨", planen: "🗺", testen: "🧪", befehl: "▶", recherche: "🌐",
-                        delegieren: "🤝", auswerten: "📥", wartet: "⏸", denkt: "💭", werkzeug: "🛠" };
+  // Klartext statt Symbolen (Issue #153): die Texte aus leitwarte_aktivitaet sind bereits Deutsch.
+  function taetigWort(a) {
+    if (!a || !a.text) { return ""; }
+    return a.text.charAt(0).toUpperCase() + a.text.slice(1);
+  }
   // Mit Worktree-Name: nur der Chat, der genau in diesem Worktree arbeitet; ohne: erster Chat des Themas
   function taetigkeitVon(projekt, worktree) {
     var liste = (board && board.aktivitaet) || [];
@@ -570,7 +573,7 @@ def render_js() -> str:
     }
     return null;
   }
-  function taetigText(a) { return a ? (TAETIG_SYMBOL[a.art] || "•") + " " + a.text + " (" + (NAME[harnessSchluessel(a.harness)] || a.harness) + ")" : ""; }
+  function taetigText(a) { return a ? taetigWort(a) + " (" + (NAME[harnessSchluessel(a.harness)] || a.harness) + ")" : ""; }
   function ohneTreibstoff(harness) {
     return ((board && board.kontingente) || []).some(function (k) { return k.harness === harness && k.zustand === "LIMIT"; });
   }
@@ -1335,7 +1338,7 @@ def render_js() -> str:
   }
   function shuttleFunkspruch(s, imLimit) {
     if (imLimit) { return "⚠ " + (NAME[s.harness] || "Harness") + " im Limit · Klick für Übergabe"; }
-    if (s.taetig && s.fort < 0.999) { return (TAETIG_SYMBOL[s.taetig.art] || "•") + " " + s.taetig.text; }
+    if (s.taetig && s.fort < 0.999) { return taetigWort(s.taetig); }
     if (s.zustand === "gelandet" || s.fort >= 0.999) { return "✓ Gelandet · Worktree aufräumen"; }
     if (s.pr) {
       var ciText = s.ci === "gruen" ? "CI grün · bereit" : s.ci === "rot" ? "CI rot · Nachrunde" : "CI läuft …";
