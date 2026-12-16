@@ -5,6 +5,15 @@ Format nach [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), Versionen 
 
 ## [Unveröffentlicht]
 
+- **Steuerung Teil 2 im Glaspult (#125):** `/api/steuerung` kennt zusätzlich `weg` (Weg der Limit-Automatik,
+  `anzeige.automatik_weg_setzen`), `modell` (Ausführermodell je Thema über `uebersicht_modell.modell_aktion`, Liste
+  aus `modell_liste`), `uebergabe` (öffnet den Wechselassistenten am PC über `uebersicht_modell.uebergabe_starten`),
+  `fortsetzen` (offene Wechselvorgänge weiterführen wie `masterwechsel fortsetzen`) und `thema_anlegen`
+  (`modi.thema_anlegen`, Namensregel aus `paare.THEMA_MUSTER`). Alles zweistufig und nur vom PC. Der Stand liefert
+  `automatik_weg`, `wege`, die offenen Vorgänge (ID, Thema, Phase; sensible Themen ausgelassen) und je Thema die
+  wählbaren Modelle. Die Steuerungskarte zeigt dafür Weg-Auswahl, „Wechselassistent öffnen“, „▶ fortsetzen“ je
+  offenem Vorgang, „Neues Thema“ und eine Modell-Auswahl je Thema.
+
 - **Harness-Wechsel sichtbar (#124):** Ändert sich der Master eines Themas zwischen zwei Board-Ständen, fährt das
   Shuttle den Antrieb herunter (1,6 s), wechselt sanft von der alten zur neuen Harness-Farbe (1,4 s) und fährt mit
   größerem Antriebsleuchten wieder hoch (1,8 s). Ist der letzte Wechsel-Eintrag eines Themas noch offen (`angelegt`,

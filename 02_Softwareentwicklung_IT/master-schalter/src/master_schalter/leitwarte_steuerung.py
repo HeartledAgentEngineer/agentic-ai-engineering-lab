@@ -14,11 +14,12 @@ from __future__ import annotations
 
 from typing import Any, Callable
 
-from . import anzeige
+from . import anzeige, assistent, assistent_vorgaenge, chat_inspektor, modelle, modi, paare
 from . import uebersicht_modell as um
 
-ARTEN = ("automatik", "rueckweg", "schwelle", "alle", "master", "ausfuehrer", "pruefer", "auto", "arbeitsweise")
-THEMEN_ARTEN = ("master", "ausfuehrer", "pruefer", "auto", "arbeitsweise")
+ARTEN = ("automatik", "rueckweg", "schwelle", "alle", "master", "ausfuehrer", "pruefer", "auto", "arbeitsweise",
+         "weg", "modell", "uebergabe", "fortsetzen", "thema_anlegen")
+THEMEN_ARTEN = ("master", "ausfuehrer", "pruefer", "auto", "arbeitsweise", "modell")
 ALLE_WERTE = ("kontingent", "zurueck")
 
 
@@ -30,10 +31,36 @@ def _wahl(werte, texte) -> list[dict[str, str]]:
     return [{"wert": str(w), "text": str(texte.get(w, w))} for w in werte]
 
 
-def stand(aufnehmen: Callable[[], um.Uebersicht] = um.aufnehmen) -> dict[str, Any]:
+def offene_vorgaenge() -> list[dict[str, str]]:
+    """Nicht abgeschlossene Wechselvorgänge (ID, Thema, Phase) ohne sensible Themen; unlesbar = leer."""
+    try:
+        vorgaenge = assistent_vorgaenge.lesen()
+    except OSError:
+        return []
+    return [{"id": v.id, "thema": v.thema, "phase": v.phase} for v in vorgaenge
+            if v.phase not in assistent_vorgaenge.ENDGUELTIG and not chat_inspektor.ist_sensibles_thema(v.thema)]
+
+
+def _modelle(t: um.ThemaZeile, snap: um.Uebersicht) -> dict[str, Any]:
+    """Wählbare Ausführermodelle eines Themas (nur Claude/Codex/Antigravity), sonst leer."""
+    if t.worker_wert not in (*modelle.PROVIDER, "agy"):
+        return {"modelle": [], "modell_wert": None, "modell_text": ""}
+    try:
+        liste = um.modell_liste(t, snap.kataloge)
+    except Exception:  # noqa: BLE001 - ein kaputter Katalog darf die Steuerung nicht leeren
+        return {"modelle": [], "modell_wert": None, "modell_text": ""}
+    return {"modelle": [{"text": text, "wert": wert} for text, wert in liste.eintraege],
+            "modell_wert": t.modell_wert, "modell_text": liste.aktuell}
+
+
+def stand(aufnehmen: Callable[[], um.Uebersicht] = um.aufnehmen,
+          vorgaenge_fn: Callable[[], list[dict[str, str]]] = offene_vorgaenge) -> dict[str, Any]:
     """Schaltzustand für das Glaspult (nur lesen)."""
     snap = aufnehmen()
     return {
+        "automatik_weg": anzeige.automatik_weg(),
+        "wege": _wahl(anzeige.AUTOMATIK_WEGE, anzeige.WEG_NAMEN),
+        "vorgaenge": vorgaenge_fn(),
         "automatik": snap.automatik,
         "kaskade_rueckweg": snap.kaskade_rueckweg,
         "schwelle": snap.schwelle,
@@ -56,6 +83,7 @@ def stand(aufnehmen: Callable[[], um.Uebersicht] = um.aufnehmen) -> dict[str, An
             "pruefer": t.pruefer, "pruefer_wert": t.pruefer_wert, "pruefer_warnung": t.pruefer_warnung,
             "auto": t.auto, "auto_zustand": t.auto_zustand, "paar_aktiv": t.paar_aktiv,
             "arbeitsweise": t.arbeitsweise, "wartet_auf": t.wartet_auf, "aktivitaet": t.aktivitaet,
+            **_modelle(t, snap),
         } for t in snap.themen],
     }
 
@@ -90,6 +118,82 @@ def _schwelle_aktion(snap: um.Uebersicht, wert: Any) -> um.Aktion:
     return um.Aktion("Wechsel-Schwelle", frage, lauf)
 
 
+def _weg_aktion(wert: Any) -> um.Aktion:
+    if wert not in anzeige.AUTOMATIK_WEGE:
+        raise SteuerFehler(f"Automatik-Weg muss einer von {', '.join(anzeige.AUTOMATIK_WEGE)} sein.")
+    alt = anzeige.automatik_weg()
+    if wert == alt:
+        raise SteuerFehler(f"Automatik-Weg ist schon „{anzeige.WEG_NAMEN[wert]}“.")
+    frage = (f"Weg der Limit-Automatik von „{anzeige.WEG_NAMEN[alt]}“ auf „{anzeige.WEG_NAMEN[wert]}“ stellen?\n\n"
+             "Gilt für die nächste automatische Übergabe; laufende Vorgänge bleiben unverändert.")
+
+    def lauf() -> um.Ergebnis:
+        try:
+            anzeige.automatik_weg_setzen(wert)
+        except Exception as fehler:  # noqa: BLE001
+            return um.Ergebnis(False, f"Weg nicht geändert – {str(fehler)[:400]}")
+        return um.Ergebnis(True, f"Automatik-Weg: {anzeige.WEG_NAMEN[wert]}.")
+
+    return um.Aktion("Automatik-Weg", frage, lauf)
+
+
+def _uebergabe_aktion() -> um.Aktion:
+    frage = ("Wechselassistent am PC öffnen?\n\nDort wählst du Thema, neuen Master und Art (sofort, warten, nur Rolle); "
+             "bis dahin wird nichts geändert.")
+    return um.Aktion("Wechselassistent", frage, um.uebergabe_starten)
+
+
+def _fortsetzen_aktion(wert: Any) -> um.Aktion:
+    offen = {v["id"]: v for v in offene_vorgaenge()}
+    if wert is None:
+        ids = list(offen)
+        if not ids:
+            raise SteuerFehler("Kein offener Wechselvorgang.")
+    elif isinstance(wert, str) and wert in offen:
+        ids = [wert]
+    else:
+        raise SteuerFehler("Unbekannter oder abgeschlossener Wechselvorgang.")
+    namen = ", ".join(f"{offen[i]['thema']} ({offen[i]['phase']})" for i in ids)
+    frage = (f"Wechselvorgang weiterführen: {namen}?\n\nDer Assistent setzt jeden Vorgang an seiner Phase fort "
+             "(wie „masterwechsel fortsetzen“); bereits erledigte Schritte werden nicht wiederholt.")
+
+    def lauf() -> um.Ergebnis:
+        zeilen, ok = [], True
+        for ident in ids:
+            try:
+                v = assistent.fortsetzen(ident)
+                zeilen.append(f"{v.thema}: {v.phase}")
+            except (assistent_vorgaenge.AssistentFehler, OSError) as fehler:
+                ok = False
+                zeilen.append(f"{offen[ident]['thema']}: nicht fortgesetzt – {str(fehler)[:200]}")
+        return um.Ergebnis(ok, "; ".join(zeilen))
+
+    return um.Aktion("Übergabe fortsetzen", frage, lauf)
+
+
+def _thema_anlegen_aktion(snap: um.Uebersicht, wert: Any) -> um.Aktion:
+    if not isinstance(wert, dict):
+        raise SteuerFehler("Thema anlegen: {thema, master} erforderlich.")
+    thema, master = wert.get("thema"), wert.get("master", "claude")
+    if not isinstance(thema, str) or paare.THEMA_MUSTER.fullmatch(thema) is None:
+        raise SteuerFehler("Themenname: Kleinbuchstaben, Ziffern und Bindestrich, höchstens 80 Zeichen.")
+    if master not in modi.MASTER_WERTE:
+        raise SteuerFehler(f"Masterrolle muss einer von {', '.join(modi.MASTER_WERTE)} sein.")
+    if any(t.thema == thema for t in snap.themen):
+        raise SteuerFehler(f"{thema}: Thema gibt es schon.")
+    frage = (f"Thema „{thema}“ mit Master {anzeige.ROLLEN_NAMEN[master]} anlegen?\n\nAngelegt werden Profil und "
+             "Besitzdatei (ohne Codex-Paar); es wird keine Sitzung gestartet.")
+
+    def lauf() -> um.Ergebnis:
+        try:
+            modi.thema_anlegen(thema, master)
+        except (modi.ModusFehler, OSError) as fehler:
+            return um.Ergebnis(False, f"Thema nicht angelegt – {str(fehler)[:400]}")
+        return um.Ergebnis(True, f"{thema}: angelegt – Master {anzeige.ROLLEN_NAMEN[master]}.")
+
+    return um.Aktion("Thema anlegen", frage, lauf)
+
+
 def _aktion(snap: um.Uebersicht, art: Any, thema: Any, wert: Any) -> um.Aktion:
     if art not in ARTEN:
         raise SteuerFehler(f"Unbekannte Aktion: {art!r}")
@@ -105,6 +209,18 @@ def _aktion(snap: um.Uebersicht, art: Any, thema: Any, wert: Any) -> um.Aktion:
             return _schalter_aktion(snap, art, wert)
         if art == "schwelle":
             return _schwelle_aktion(snap, wert)
+        if art == "weg":
+            return _weg_aktion(wert)
+        if art == "uebergabe":
+            return _uebergabe_aktion()
+        if art == "fortsetzen":
+            return _fortsetzen_aktion(wert)
+        if art == "thema_anlegen":
+            return _thema_anlegen_aktion(snap, wert)
+        if art == "modell":
+            if wert is not None and not isinstance(wert, str):
+                raise SteuerFehler("Modell: Text oder null (Standard) erforderlich.")
+            return um.modell_aktion(snap, thema, wert)
         if art == "alle":
             if wert not in ALLE_WERTE:
                 raise SteuerFehler("Sammelaktion: 'kontingent' oder 'zurueck'.")
