@@ -143,7 +143,8 @@ def test_os_sperre_in_zweitprozess_uebersetzt_fehler_und_laesst_daten_unveraende
     leser = threading.Thread(target=bereit_lesen, daemon=True)
     leser.start()
     try:
-        assert bereit.wait(timeout=5), f"Kindprozess meldete READY nicht; exit={halter.poll()}"
+        # Start + Import dauern im Leerlauf ~2 s, unter Last (volle Suite, Dienste) > 5 s (#112)
+        assert bereit.wait(timeout=30), f"Kindprozess meldete READY nicht; exit={halter.poll()}"
         assert bereit_zeile == ["READY\n"], f"unerwartete Kindprozessmeldung: {bereit_zeile!r}"
         code = f"""from master_schalter import paare
 try:

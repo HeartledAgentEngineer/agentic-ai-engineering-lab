@@ -13,6 +13,8 @@
   Suchtreffer und Logs nicht im Hauptkontext landen.
 - Fehler, fehlgeschlagene Tests und unerwartetes Verhalten laufen über den Skill
   `fehlersuche` — Ursache vor Reparatur. Er lädt von selbst, ohne Aufruf.
+- Vor dem Komprimieren oder `/clear`, nach Meilensteinen und vor Übergaben läuft der
+  Skill `debrief`: Lehren mit Zielort, frisch belegter Stand, Blocker, nächster Schritt.
 - Fremdprüfung (andere Modellfamilie, siehe `AGENTS.md`) läuft über den
   Prüfkreis nach der Matrix: Hermes (`pruefkreis.py`), Codex oder Antigravity.
   Der critic (`node .claude/skills/critic/pruefe.mjs`) ist nur Ersatzweg, wenn

@@ -35,7 +35,7 @@ def offene_vorgaenge() -> list[dict[str, str]]:
     """Nicht abgeschlossene Wechselvorgänge (ID, Thema, Phase) ohne sensible Themen; unlesbar = leer."""
     try:
         vorgaenge = assistent_vorgaenge.lesen()
-    except OSError:
+    except Exception:  # noqa: BLE001 - unlesbares/korruptes Register darf stand() nicht abbrechen
         return []
     return [{"id": v.id, "thema": v.thema, "phase": v.phase} for v in vorgaenge
             if v.phase not in assistent_vorgaenge.ENDGUELTIG and not chat_inspektor.ist_sensibles_thema(v.thema)]
@@ -124,7 +124,7 @@ def _weg_aktion(wert: Any) -> um.Aktion:
     alt = anzeige.automatik_weg()
     if wert == alt:
         raise SteuerFehler(f"Automatik-Weg ist schon „{anzeige.WEG_NAMEN[wert]}“.")
-    frage = (f"Weg der Limit-Automatik von „{anzeige.WEG_NAMEN[alt]}“ auf „{anzeige.WEG_NAMEN[wert]}“ stellen?\n\n"
+    frage = (f"Weg der Limit-Automatik von „{anzeige.WEG_NAMEN.get(alt, alt)}“ auf „{anzeige.WEG_NAMEN[wert]}“ stellen?\n\n"
              "Gilt für die nächste automatische Übergabe; laufende Vorgänge bleiben unverändert.")
 
     def lauf() -> um.Ergebnis:

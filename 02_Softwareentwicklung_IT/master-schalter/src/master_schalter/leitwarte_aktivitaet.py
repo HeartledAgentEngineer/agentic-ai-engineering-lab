@@ -123,6 +123,27 @@ def letzte_taetigkeit(datei: Path) -> dict[str, str] | None:
     return None
 
 
+def arbeitsordner(datei: Path) -> str:
+    """Arbeitsordner der Sitzung (nur intern zur Worktree-Zuordnung; verlässt das Board nie).
+
+    Claude Code vermerkt `cwd` in jeder Zeile (letzte gewinnt), Codex nur in `session_meta` der ersten Zeile.
+    """
+    try:
+        for roh in reversed(_ende_lesen(datei)):
+            try:
+                obj = json.loads(roh)
+            except ValueError:
+                continue
+            if isinstance(obj, dict) and isinstance(obj.get("cwd"), str):
+                return obj["cwd"]
+        with datei.open("r", encoding="utf-8", errors="ignore") as f:
+            obj = json.loads(f.readline() or "{}")
+    except (OSError, ValueError):
+        return ""
+    nutz = obj.get("payload") if isinstance(obj, dict) else None
+    return str(nutz.get("cwd") or "") if isinstance(nutz, dict) else ""
+
+
 def protokoll_finden(harness: str, session_id: str) -> Path | None:
     """Sitzungsprotokoll zu einer Kennung (Claude Code: ~/.claude/projects, Codex: ~/.codex/sessions)."""
     if not re.fullmatch(r"[0-9A-Za-z-]{8,80}", str(session_id or "")):
@@ -157,13 +178,25 @@ def aktivitaeten(
         if not thema or chat_inspektor.ist_sensibles_thema(thema):
             continue
         harness = str(r.get("harness") or "")
-        taetigkeit = None
+        taetigkeit, ordner = None, ""
         datei = finden_fn(harness, str(r.get("session_id") or ""))
         if datei is not None:
             taetigkeit = letzte_taetigkeit(datei)
+            ordner = arbeitsordner(datei)
         if taetigkeit is None:
             treffer = _DETAIL_WERKZEUG.match(str(r.get("detail") or ""))
             taetigkeit = einordnen(treffer.group(1)) if treffer else {"art": "denkt", "text": TEXTE["denkt"]}
         ergebnis.append({"thema": thema, "harness": harness, "art": taetigkeit["art"], "text": taetigkeit["text"],
-                         "zeit": str(r.get("zeit") or "")})
+                         "zeit": str(r.get("zeit") or ""), "cwd": ordner})
+    return ergebnis
+
+
+def worktree_zuordnen(aktivitaeten_liste: list[dict[str, Any]], worktree_namen: set[str]) -> list[dict[str, Any]]:
+    """Ersetzt den internen Arbeitsordner durch den Namen des passenden Worktrees (oder "")."""
+    ergebnis = []
+    for a in aktivitaeten_liste:
+        a = dict(a)
+        teile = Path(str(a.pop("cwd", "") or "")).parts
+        a["worktree"] = next((t for t in reversed(teile) if t in worktree_namen), "")
+        ergebnis.append(a)
     return ergebnis

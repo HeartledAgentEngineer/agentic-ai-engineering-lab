@@ -22,3 +22,5 @@ warum es eine Regel gibt.
 | 11.–14.12.2026 | Lokaler Prüfbefehl ersetzte die CI, weil die private Werkstatt wegen des Abrechnungslimits keine Actions startete. | erledigt (15.12.) |
 | 14.12.2026 | PII-Schranke im pre-commit und in der CI; LAB-AHNEN-SCHRANKE im pre-push. | `AGENTS.md` Schranken |
 | 15.12.2026 | PII-Schranke erkennt auch Namensteile ab 4 Zeichen. Umzug ins öffentliche Lab: CI wieder Merge-Gate, Branch-Schutz mit 10 Pflicht-Checks aktiv, Playground privat archiviert, alte Worktrees nutzen die Hooks des Hauptordners. Regeldateien aufgeräumt: Kern in `AGENTS.md`, Langfassungen in `docs/regeln/`. Lab deutsch, Schaufensterrepo englisch. | `AGENTS.md` Sprache und Repos |
+| 16.12.2026 | `Personal AI Agent ok` wird elfter Pflicht-Check für `main` (volle Backend-Suite unter Linux bei jedem betroffenen PR). Verifier-Gate prüft in Arbeitsbäumen mit dem venv des Hauptordners (#58). | `AGENTS.md` Git und Arbeitsablauf |
+| 16.12.2026 | Bibliotheks-Check vor Eigenbau: Infrastruktur aus gepflegten Bibliotheken, Fachlogik selbst, Wahl im PR begründen (#60, aus Playground #416). | `AGENTS.md` Bibliotheks-Check |

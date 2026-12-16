@@ -295,3 +295,11 @@ def test_cli_einreichen_liste_und_tty_schutz(
     capsys.readouterr()
     assert entscheidungen.finden(karte_id).status == "entschieden"
     assert entscheidungen.finden(karte_id).entscheidung == "ja"
+
+
+def test_gleicher_zeitstempel_behaelt_einreichungsreihenfolge(daten_ordner: Path) -> None:
+    # #112: zwei Karten in derselben Uhr-Auflösung – Reihenfolge darf nicht von der zufälligen karte_id abhängen
+    from datetime import datetime, timezone
+    gleich = datetime(2026, 12, 16, 12, 0, 0, tzinfo=timezone.utc)
+    ids = [_standard_karte(was=f"Karte {i}", jetzt=gleich)[0].karte_id for i in range(6)]
+    assert [k.karte_id for k in entscheidungen.offene_lesen()] == ids
