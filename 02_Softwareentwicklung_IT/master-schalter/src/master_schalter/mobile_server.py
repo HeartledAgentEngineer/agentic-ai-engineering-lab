@@ -6,7 +6,7 @@ Sicherheits- und Datenschutzgrenzen (fail-closed, Plan M4 Fassung 3):
   (`127.0.0.1`, `::1`, `localhost`) oder eine explizite private/VPN-Einzel-IP (RFC 1918,
   Tailscale `100.64.0.0/10`, IPv6 ULA).
 - Kein Dateisystem-Serving: ausschließlich fest verdrahtete Routen (`/`, `/app.js`, `/leitwarte`, `/leitwarte.js`, `/api/status`,
-  `/api/board`, `/api/mcp` (POST, MCP-Allowlist), `/api/orbi/frage` (POST), `/api/orbi/verlauf`, `/api/orbi/hinweise`, `/api/entscheidungen`, `/api/entscheidungen/<id>/antworten`, `/api/entscheidungen/<id>/spaeter`).
+  `/api/board`, `/api/mcp` (POST, MCP-Allowlist), `/api/orbi/frage` (POST), `/api/anmelden` (POST, Einmal-Code, nur Loopback), `/api/orbi/verlauf`, `/api/orbi/hinweise`, `/api/entscheidungen`, `/api/entscheidungen/<id>/antworten`, `/api/entscheidungen/<id>/spaeter`).
 - Alle `/api/*`-Endpunkte verlangen `Authorization: Bearer <token>` mit konstantzeitigem Vergleich
   (`hmac.compare_digest`), `Host`-Header-Allowlist (DNS-Rebinding-Schutz) und auf `POST` zusätzlich
   `Origin`/`Referer`-Prüfung, `Content-Type: application/json` sowie hartes 8-KB-Body-Limit (`413`).
@@ -29,7 +29,7 @@ from pathlib import Path
 from typing import Any, Callable
 from urllib.parse import urlparse
 
-from . import chat_inspektor, entscheidungen, kaskade, leitwarte_daten, leitwarte_orbi, leitwarte_ui, mcp_server, orbi_proaktiv, mobile_ui, orbi_sortierer, signale, uebersicht_modell as um, zustand
+from . import chat_inspektor, entscheidungen, kaskade, leitwarte_daten, leitwarte_orbi, leitwarte_start, leitwarte_ui, mcp_server, orbi_proaktiv, mobile_ui, orbi_sortierer, signale, uebersicht_modell as um, zustand
 
 STANDARD_HOST = "127.0.0.1"
 STANDARD_PORT = 8765
@@ -295,6 +295,19 @@ class _OrbitDeskHandler(BaseHTTPRequestHandler):
         geliefert = auth[7:]
         return hmac.compare_digest(geliefert, self.server.token)
 
+    def _anmelden(self) -> None:
+        if str(self.client_address[0]) not in ("127.0.0.1", "::1") or not self._origin_ok():
+            self._sende_json(HTTPStatus.FORBIDDEN, {"fehler": "Anmeldung nur am PC selbst."})
+            return
+        body, err_code, err_msg = self._json_body_lesen()
+        if err_code is not None or body is None:
+            self._sende_json(err_code or HTTPStatus.BAD_REQUEST, {"fehler": err_msg})
+            return
+        if not leitwarte_start.code_einloesen(body.get("code")):
+            self._sende_json(HTTPStatus.UNAUTHORIZED, {"fehler": "Code ungültig oder abgelaufen."})
+            return
+        self._sende_json(HTTPStatus.OK, {"token": self.server.token})
+
     def _origin_ok(self) -> bool:
         host_hdr = (self.headers.get("Host") or "").strip().lower()
         for hdr_name in ("Origin", "Referer"):
@@ -422,6 +435,10 @@ class _OrbitDeskHandler(BaseHTTPRequestHandler):
         if not self._host_erlaubt():
             self._sende_json(HTTPStatus.FORBIDDEN, {"fehler": "Host nicht erlaubt."})
             return
+        pfad = urlparse(self.path).path
+        if pfad == "/api/anmelden":   # #440: Einmal-Code gegen Token, nur vom PC selbst (Loopback)
+            self._anmelden()
+            return
         if not self._bearer_ok():
             self._sende_json(HTTPStatus.UNAUTHORIZED, {"fehler": "Nicht autorisiert."})
             return
@@ -429,7 +446,6 @@ class _OrbitDeskHandler(BaseHTTPRequestHandler):
             self._sende_json(HTTPStatus.FORBIDDEN, {"fehler": "Origin/Referer nicht erlaubt."})
             return
 
-        pfad = urlparse(self.path).path
         m_antw = _ANTWORT_PFAD_RE.match(pfad)
         if m_antw:
             karte_id = m_antw.group(1)

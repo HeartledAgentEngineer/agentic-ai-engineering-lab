@@ -1,7 +1,8 @@
 """Taskleisten-Symbol: zeigt Lage und die Kontingente von Claude Code und Codex.
 
 * Mauszeiger darüber: kurze Zeile „Lage 1 · Claude 62 % · Codex 1 % verbraucht" (5-Stunden-Fenster).
-* Linksklick (Menüeintrag „Übersicht …" mit `default=True`): öffnet das Übersichtsfenster
+* Linksklick (Menüeintrag „🌐 OrbitDesk Web …" mit `default=True`, #440): öffnet OrbitDesk Web im eigenen
+  App-Fenster; „Übersicht …" (altes Fenster) bleibt im Rechtsklick-Menü
   (`uebersicht.py`) als eigenen Prozess; eine zweite Instanz beendet sich still.
 * Rechtsklick: Menü nach Plan E9. Oben die Stand-Zeilen (Themenzahl je Masterart, Lage, Kontingente),
   „Übersicht …", „Übergabe starten …"
@@ -153,7 +154,8 @@ class Leiste:
         for zeile in self._automatik_staende_zeilen():
             yield pystray.MenuItem(zeile, None, enabled=False)
         yield pystray.Menu.SEPARATOR
-        yield pystray.MenuItem("Übersicht …", self._uebersicht_aktion, default=True)   # Linksklick
+        yield pystray.MenuItem("🌐 OrbitDesk Web …", self._web_aktion, default=True)   # Linksklick (#440)
+        yield pystray.MenuItem("Übersicht …", self._uebersicht_aktion)
         yield pystray.MenuItem("📞 Live-Anruf mit Orbi …", self._live_anruf_aktion)
         yield pystray.MenuItem("Anmelden bei Claude …", self._claude_anmelden_aktion)
         yield pystray.MenuItem("Übergabe starten …", self._fenster_aktion)
@@ -225,6 +227,21 @@ class Leiste:
     def _uebersicht_aktion(self, *_args) -> None:
         """Linksklick bzw. Menüpunkt „Übersicht …“: das Übersichtsfenster in einem eigenen Faden starten."""
         threading.Thread(target=self._fenster_oeffnen, args=("uebersicht",), daemon=True).start()
+
+    def _web_aktion(self, *_args) -> None:
+        """Menüpunkt „🌐 OrbitDesk Web …“ (#440): Webserver bei Bedarf starten, Leitwarte angemeldet öffnen."""
+        threading.Thread(target=self._web_oeffnen, daemon=True).start()
+
+    def _web_oeffnen(self) -> None:
+        try:
+            from . import leitwarte_start
+            erg = leitwarte_start.oeffnen()
+        except Exception as fehler:  # noqa: BLE001 - ein Startfehler darf die Leiste nicht beenden
+            _protokoll(f"OrbitDesk Web konnte nicht geöffnet werden ({type(fehler).__name__})")
+            self._melden("OrbitDesk Web konnte nicht geöffnet werden")
+            return
+        if not erg.ok:
+            self._melden(erg.text)
 
     def _live_anruf_aktion(self, *_args) -> None:
         """Menüpunkt „📞 Live-Anruf mit Orbi …“: Übersichtsfenster mit Sofortanruf starten."""

@@ -5,12 +5,26 @@ Format nach [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), Versionen 
 
 ## [Unveröffentlicht]
 
+## [0.9.1] - 2026-12-16
+
 - **Board sofort statt „lädt …“ (#96, 15.12.2026):** Gemessen brauchte jede `/api/board`-Anfrage rund 8 s
   (Themen-Status 5,7 s, `gh pr`/`gh issue` je ~1,4 s). Neu: `leitwarte_daten.Vorhalter` hält den letzten
   Datensatz im Server vor; jede Anfrage bekommt ihn sofort (Feld `stand_alter_s`), ein Stand älter als 20 s
   wird in einem Hintergrund-Faden erneuert (nie zwei Läufe zugleich, ein Fehler lässt den alten Stand stehen).
   `masterwechsel web` wärmt beim Start vor; nur der allererste Abruf wartet. Gilt nur für das echte Board —
   ein übergebenes `board_fn` (Tests) bleibt unverändert.
+
+## [0.9.0] - 2026-12-15
+
+- **OrbitDesk Web per Klick, im eigenen App-Fenster (15.12.2026, Übernahme aus dem Antigravity-Chat):** Neuer Knopf
+  „🌐 OrbitDesk Web“ in der Übersicht; im Tray ist „🌐 OrbitDesk Web …“ jetzt der **Linksklick**, „Übersicht …“
+  (altes Fenster) bleibt im Rechtsklick-Menü. `leitwarte_start.oeffnen` startet bei Bedarf den Webserver
+  (`masterwechsel web`, Port 8765, Loopback) und öffnet `/leitwarte` in Edge oder Chrome mit `--app=` (eigenes
+  Fenster ohne Adresszeile; sonst Standardbrowser). Anmeldung ohne Token-Abtippen: ein Einmal-Code (nur
+  SHA-256-Hash im Datenordner, 60 s, jeder Einlöseversuch verbraucht ihn; das Einlösen beansprucht die Datei
+  per atomarer Umbenennung, sodass gleichzeitige Anfragen ihn höchstens einmal einlösen) steht im Fragment `#code=…`; die Seite
+  tauscht ihn per `POST /api/anmelden` (nur von 127.0.0.1/::1, Origin-Prüfung) gegen das Token und entfernt das
+  Fragment sofort aus der Adresszeile. Die Seite heißt jetzt „OrbitDesk <Version>“.
 
 - **Sichtbare Texte heißen OrbitDesk statt „Master-Schalter“ (15.12.2026):** Hook-Einleitung in Claude- und
   Antigravity-Chats jetzt „Nachricht von OrbitDesk:“ (`claude_hook.EINLEITUNG`, `agy_hook.EINLEITUNG`,
