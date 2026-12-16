@@ -5,6 +5,53 @@ Format nach [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), Versionen 
 
 ## [Unveröffentlicht]
 
+## [0.9.13] - 2026-12-16
+
+- **Fotorealistischer Hangar-Hintergrund & Shuttle-Sprites lokal (#140):**
+  - `mobile_server.py`: Zwei fest verdrahtete Asset-Routen (`/assets/hangar.jpg`, `/assets/shuttle.png`,
+    CSP `img-src 'self'`, 5-MB-Grenze, kein freies Dateisystem-Serving) laden optionale lokale Bilder aus
+    `~/.master-schalter/assets/`. Das öffentliche Repo bleibt frei von lizenzkritischen Binärdateien.
+  - `leitwarte_ui.py`: Zeichnet die fotorealistische Hangarhalle (mit trapezförmigem Orbit-Ausschnitt,
+    Sternen, CI-Plasmafeld und Kondensstreifen) sowie freigestellte Shuttle-Sprites inkl. Harness-Leuchtstreifen,
+    Antriebs-Glow und Hover-Umrandung; fehlen die lokalen Bilder, greift automatisch die 2D-Hangar-Zeichnung.
+
+- **Testleck `dummy_key/` behoben & Webserver-Neustart in `orbitdesk.cmd` (#138):**
+  - `tests/test_sprach_agent.py` nutzt jetzt `patch.dict("os.environ", {"OPENROUTER_API_KEY": "dummy_key"})` statt
+    pauschalem `os.environ.get`-Patch, sodass Tests keinen `dummy_key/`-Ordner mehr im Arbeitsverzeichnis anlegen.
+  - `orbitdesk.cmd` beendet beim Neustart jetzt auch laufende `master_schalter.cli web`-Prozesse, damit immer
+    die aktuelle Version auf Port 8765 startet.
+  - `tests/test_mcp_http.py` isoliert `board_fn` und erhöht das HTTP-Timeout auf 15 s (stabil unter Hook-Last).
+
+## [0.9.12] - 2026-12-16
+
+- **Steuerung Teil 2 im Glaspult (#125):** `/api/steuerung` kennt zusätzlich `weg` (Weg der Limit-Automatik,
+  `anzeige.automatik_weg_setzen`), `modell` (Ausführermodell je Thema über `uebersicht_modell.modell_aktion`, Liste
+  aus `modell_liste`), `uebergabe` (öffnet den Wechselassistenten am PC über `uebersicht_modell.uebergabe_starten`),
+  `fortsetzen` (offene Wechselvorgänge weiterführen wie `masterwechsel fortsetzen`) und `thema_anlegen`
+  (`modi.thema_anlegen`, Namensregel aus `paare.THEMA_MUSTER`). Alles zweistufig und nur vom PC. Der Stand liefert
+  `automatik_weg`, `wege`, die offenen Vorgänge (ID, Thema, Phase; sensible Themen ausgelassen) und je Thema die
+  wählbaren Modelle. Die Steuerungskarte zeigt dafür Weg-Auswahl, „Wechselassistent öffnen“, „▶ fortsetzen“ je
+  offenem Vorgang, „Neues Thema“ und eine Modell-Auswahl je Thema.
+
+## [0.9.11] - 2026-12-16
+
+- **Harness-Wechsel sichtbar (#124):** Ändert sich der Master eines Themas zwischen zwei Board-Ständen, fährt das
+  Shuttle den Antrieb herunter (1,6 s), wechselt sanft von der alten zur neuen Harness-Farbe (1,4 s) und fährt mit
+  größerem Antriebsleuchten wieder hoch (1,8 s). Ist der letzte Wechsel-Eintrag eines Themas noch offen (`angelegt`,
+  `kaskade_ausgeloest`, `gesendet`), pulsiert das Shuttle. Ein Ticker-Banner oben meldet den Wechsel („⚡ thema:
+  Claude Code im Limit – Batterie leer → Übergabe an Codex …“) bzw. die laufende Übergabe. Reines Frontend aus
+  `/api/board` (`themen`, `wechsel`, `kontingente`); der erste Stand nach dem Laden animiert nicht.
+
+## [0.9.10] - 2026-12-16
+
+- **Einmal-Code-Anmeldung wirklich exklusiv (#134):** `leitwarte_start.code_einloesen` beanspruchte den Code per
+  Umbenennung. Unter Windows benennt ein Faden, der `code.json` schon geöffnet hatte, dieselbe Datei nach einer
+  fremden Umbenennung erneut um – sie wanderte von Name zu Name, und der letzte Halter konnte sie nicht lesen (0 statt
+  1 erfolgreiche Anmeldung, gemessen in 10 von 300 Runden; „höchstens einmal“ war nicht garantiert). Jetzt läuft das
+  Einlösen im Prozess unter einer Sperre nacheinander; die Umbenennung bleibt als Schutz gegen einen zweiten Prozess,
+  und bei `PermissionError` (z. B. Virenscanner) wird kurz wiederholt. Neuer Test: 200 Runden × 8 Fäden, genau ein
+  Gewinner je Runde (vorher rot).
+
 ## [0.9.9] - 2026-12-16
 
 - **Landewarteschlange (#121):** `prs_lesen` holt zusätzlich GitHubs `mergeStateStatus` und liefert ihn als `merge`

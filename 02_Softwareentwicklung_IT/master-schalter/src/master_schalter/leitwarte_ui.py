@@ -185,6 +185,12 @@ _SEITE = """<!doctype html>
     .karte a { color:#9fd2ff; font-size:.67rem; display:inline-block; margin-top:3px; text-decoration:none; }
     .karte a:hover { text-decoration:underline; }
     .karte.leuchtet { box-shadow:0 0 0 2px #fff, 0 0 18px rgba(130,210,255,.55); }
+    #ticker { position:fixed; top:0; left:0; right:0; z-index:40; height:24px; overflow:hidden; pointer-events:none;
+              background:linear-gradient(90deg, rgba(10,20,40,.0), rgba(14,30,60,.92) 12%, rgba(14,30,60,.92) 88%,
+              rgba(10,20,40,0)); border-bottom:1px solid rgba(120,170,230,.35); }
+    #ticker span { position:absolute; white-space:nowrap; top:4px; font-size:.78rem; color:#e9f4ff;
+                   animation:ticker-lauf 16s linear 1; }
+    @keyframes ticker-lauf { from { transform:translateX(100vw); } to { transform:translateX(-100%); } }
     .landereihe { font-size:.7rem; color:var(--muted); border:1px dashed rgba(120,170,230,.35); border-radius:6px;
                   padding:4px 6px; margin:0 0 6px; }
     .landereihe b { color:#cfe3ff; }
@@ -324,6 +330,7 @@ _SEITE = """<!doctype html>
           <button id="steuerung-knopf" class="mini-knopf" type="button"
                   title="Automatik, Wechsel-Schwelle, Master je Thema">⚙ Steuerung</button>
           <div id="limit-frage" class="hidden" role="status"></div>
+          <div id="ticker" class="hidden" role="status" aria-live="polite"></div>
         </div>
         <div id="leiste" aria-label="Kontingente (5h / Woche / API-Kosten)"></div>
       </header>
@@ -421,6 +428,62 @@ def render_js() -> str:
   var FARBE = { claude: "#f0905f", codex: "#46d17a", agy: "#5fb0ff", hermes: "#b98cf5" };
   var NAME = { claude: "Claude Code", codex: "Codex", agy: "Antigravity", hermes: "Hermes" };
   var REIHE = ["claude", "codex", "agy", "hermes"];
+  // Sichtbarer Harness-Wechsel (#124): Antrieb runter → Farbwechsel → Antrieb hoch, dazu Ticker
+  var UEBERGABE_MS = { runter: 1600, wechsel: 1400, hoch: 1800 };
+  var LAUFENDE_ENTSCHEIDUNGEN = { angelegt: 1, kaskade_ausgeloest: 1, gesendet: 1 };
+  var masterVorher = {}, uebergaben = {}, wechselLaeuft = {}, tickerUhr = null;
+  function uebergabenErkennen(b, jetzt) {
+    var limit = {};
+    (b.kontingente || []).forEach(function (k) {
+      if (String(k.zustand || "").toUpperCase() === "LIMIT") { limit[harnessSchluessel(k.name || k.harness)] = true; }
+    });
+    var neu = [];
+    (b.themen || []).forEach(function (t) {
+      var nach = harnessSchluessel(t.master), von = masterVorher[t.thema];
+      if (von && nach && von !== nach) {
+        uebergaben[t.thema] = { von: von, nach: nach, start: jetzt };
+        neu.push("⚡ " + t.thema + ": " + NAME[von] + (limit[von] ? " im Limit – Batterie leer" : " gibt ab") +
+          " → Übergabe an " + NAME[nach] + " · neue Energie geladen, Antrieb fährt hoch");
+      }
+      if (nach) { masterVorher[t.thema] = nach; }
+    });
+    var letzte = {};
+    (b.wechsel || []).forEach(function (w) { if (w.thema) { letzte[w.thema] = w.entscheidung; } });
+    var vorher = wechselLaeuft;
+    wechselLaeuft = {};
+    Object.keys(letzte).forEach(function (th) {
+      if (LAUFENDE_ENTSCHEIDUNGEN[letzte[th]]) {
+        wechselLaeuft[th] = true;
+        if (!vorher[th] && !ersterTicker) { neu.push("⏳ " + th + ": Übergabe läuft (" + letzte[th] + ") – Shuttle wartet auf neue Energie"); }
+      }
+    });
+    ersterTicker = false;
+    if (neu.length) { tickerZeigen(neu.join("   ·   ")); }
+  }
+  var ersterTicker = true;
+  function tickerZeigen(text) {
+    var t = el("ticker"); leeren(t); knoten("span", text, t); t.classList.remove("hidden");
+    if (tickerUhr) { clearTimeout(tickerUhr); }
+    tickerUhr = setTimeout(function () { t.classList.add("hidden"); leeren(t); }, 16500);
+  }
+  function mischFarbe(a, b, t) {
+    function teile(h) { return [1, 3, 5].map(function (i) { return parseInt(h.substr(i, 2), 16); }); }
+    var x = teile(a), y = teile(b);
+    return "rgb(" + x.map(function (v, i) { return Math.round(v + (y[i] - v) * t); }).join(",") + ")";
+  }
+  // Liefert {farbe, antrieb (0..1.4)} für ein Shuttle während einer Übergabe, sonst null
+  function uebergabeZustand(projekt, jetzt) {
+    var th = themaZu(projekt), name = th ? th.thema : "", u = uebergaben[name];
+    if (u) {
+      var d = jetzt - u.start, r = UEBERGABE_MS.runter, w = UEBERGABE_MS.wechsel, h = UEBERGABE_MS.hoch;
+      if (d < 0 || d > r + w + h) { delete uebergaben[name]; }
+      else if (d < r) { return { farbe: farbe(u.von), antrieb: 1 - d / r }; }
+      else if (d < r + w) { return { farbe: mischFarbe(farbe(u.von), farbe(u.nach), (d - r) / w), antrieb: 0.05 }; }
+      else { return { farbe: farbe(u.nach), antrieb: 1.4 * Math.min(1, (d - r - w) / h) }; }
+    }
+    if (name && wechselLaeuft[name]) { return { farbe: null, antrieb: 0.25 + 0.6 * Math.abs(Math.sin(jetzt / 260)) }; }
+    return null;
+  }
   var board = null, filter = "", hervor = null, gelandetAus = false;
   var anrufAktiv = false, anrufSpricht = false;
 
@@ -669,6 +732,10 @@ def render_js() -> str:
     if (art === "automatik") { steuer.automatik = wert; }
     else if (art === "rueckweg") { steuer.kaskade_rueckweg = wert; }
     else if (art === "schwelle") { steuer.schwelle = wert; }
+    else if (art === "weg") { steuer.automatik_weg = wert; }
+    else if (art === "modell") {
+      (steuer.themen || []).forEach(function (t) { if (t.thema === thema) { t.modell_wert = wert; } });
+    }
     else {
       var feld = { master: "master_wert", ausfuehrer: "worker_wert", pruefer: "pruefer_wert", auto: "paar_aktiv" }[art];
       (steuer.themen || []).forEach(function (t) { if (feld && t.thema === thema) { t[feld] = wert; } });
@@ -705,6 +772,11 @@ def render_js() -> str:
     if (typeof d.automatik === "boolean") {
       steuerKnopf(z1, d.automatik ? "Ausschalten" : "Einschalten", function () { steuerAktion("automatik", null, !d.automatik); });
     }
+    if ((d.wege || []).length) {
+      var zw = knoten("div", undefined, inh, "steuer-zeile");
+      knoten("span", "Weg der Automatik", zw);
+      auswahl(zw, d.wege, d.automatik_weg, function (v) { steuerAktion("weg", null, v); });
+    }
     var z2 = knoten("div", undefined, inh, "steuer-zeile");
     knoten("span", "Wechsel-Schwelle (ab diesem Verbrauch gilt ein Abo als im Limit)", z2);
     auswahl(z2, (d.schwellen || []).map(function (w) { return { wert: w, text: w + " %" }; }), d.schwelle,
@@ -721,6 +793,29 @@ def render_js() -> str:
     var z4k = knoten("span", undefined, z4);
     steuerKnopf(z4k, "nach Kontingent", function () { steuerAktion("alle", null, "kontingent"); });
     steuerKnopf(z4k, "wie vorher", function () { steuerAktion("alle", null, "zurueck"); });
+    // #125: Wechselassistent, offene Übergaben, Thema anlegen – dieselben Wege wie Tray und CLI
+    var z5 = knoten("div", undefined, inh, "steuer-zeile");
+    knoten("span", "Übergabe von Hand (Thema, neuer Master, sofort / warten / nur Rolle)", z5);
+    steuerKnopf(z5, "Wechselassistent öffnen", function () { steuerAktion("uebergabe", null, null); });
+    var offen = d.vorgaenge || [];
+    var z6 = knoten("div", undefined, inh, "steuer-zeile");
+    knoten("span", "Offene Übergaben: " + (offen.length ? offen.map(function (v) { return v.thema + " (" + v.phase + ")"; })
+      .join(", ") : "keine"), z6);
+    if (offen.length) {
+      var z6k = knoten("span", undefined, z6);
+      offen.forEach(function (v) {
+        steuerKnopf(z6k, "▶ " + v.thema + " fortsetzen", function () { steuerAktion("fortsetzen", null, v.id); });
+      });
+    }
+    var z7 = knoten("div", undefined, inh, "steuer-zeile");
+    knoten("span", "Neues Thema", z7);
+    var z7k = knoten("span", undefined, z7);
+    var neuName = knoten("input", undefined, z7k); neuName.id = "thema-neu"; neuName.placeholder = "name-mit-bindestrich";
+    neuName.maxLength = 80;
+    var neuMaster = auswahl(z7k, d.wahl.master, "claude", function () {});
+    steuerKnopf(z7k, "Anlegen", function () {
+      steuerAktion("thema_anlegen", null, { thema: neuName.value.trim(), master: neuMaster.value });
+    });
 
     var kopf = knoten("div", undefined, inh, "steuer-thema kopf");
     ["Thema", "Master", "Ausführer", "Prüfer", "Auto"].forEach(function (t) { knoten("span", t, kopf); });
@@ -734,6 +829,12 @@ def render_js() -> str:
       if (t.paar_aktiv === true || t.paar_aktiv === false) {
         steuerKnopf(z, t.paar_aktiv ? "an" : "aus", function () { steuerAktion("auto", t.thema, !t.paar_aktiv); });
       } else { knoten("span", "–", z); }
+      if ((t.modelle || []).length) {
+        var zm = knoten("span", "Modell ", z, "akt");
+        auswahl(zm, t.modelle.map(function (m) { return { wert: m.wert === null ? "" : m.wert, text: m.text }; }),
+                t.modell_wert === null ? "" : t.modell_wert,
+                function (v) { steuerAktion("modell", t.thema, v === "" ? null : v); });
+      }
       if (t.aktivitaet) { knoten("span", t.aktivitaet, z, "akt"); }
     });
     kartei.classList.remove("hidden");
@@ -944,6 +1045,7 @@ def render_js() -> str:
       " sensibel ausgeblendet" : "") + alter + " ";
     el("fehler").textContent = (b.fehler || []).length ? "Quelle fehlt: " + b.fehler.join(", ") : "";
     wechselMelden(b.wechsel || []);
+    uebergabenErkennen(b, performance.now());
     zeigen();
     steuerAbrufen();
   }
@@ -961,6 +1063,12 @@ def render_js() -> str:
 
   // --- Hangar- & Orbit-Darstellung im Hintergrund (mit Kondensstreifen & Hover-Kurzinfo) ---------
   var cv = el("orbit"), cx = cv.getContext("2d"), sterne = [], shuttles = [], letztes = 0, start = performance.now();
+  var hangarBild = new Image(), shuttleBild = new Image();
+  var hangarFotoBereit = false, shuttleFotoBereit = false;
+  hangarBild.onload = function () { hangarFotoBereit = hangarBild.naturalWidth > 0; };
+  shuttleBild.onload = function () { shuttleFotoBereit = shuttleBild.naturalWidth > 0; };
+  hangarBild.src = "/assets/hangar.jpg";
+  shuttleBild.src = "/assets/shuttle.png";
   var wfCv = el("wellenform"), wfCx = wfCv.getContext("2d");
   var maus = { x: -1, y: -1, cx: 0, cy: 0 }, ersterBau = true;
   for (var s = 0; s < 220; s++) {
@@ -1138,30 +1246,46 @@ def render_js() -> str:
     cx.globalAlpha = 1;
   }
   function shuttleZeichnen(p, s, t, dpr, winkel, istHover) {
-    var f = s.bereit ? "#8b97a8" : farbe(s.harness), g = 1.3 * dpr * p.gr;
+    var ue = s.bereit ? null : uebergabeZustand(s.projekt, t);
+    var f = s.bereit ? "#8b97a8" : (ue && ue.farbe) || farbe(s.harness), g = 1.3 * dpr * p.gr;
+    var antrieb = ue ? ue.antrieb : 1;
     cx.save(); cx.translate(p.x, p.y); cx.rotate(winkel);
     var basis = cx.globalAlpha;
     if (!s.bereit) {
-      var glut = cx.createRadialGradient(-18 * g, 0, 0, -18 * g, 0, 18 * g);
+      var gl = 18 * g * (0.6 + 0.4 * antrieb);
+      var glut = cx.createRadialGradient(-18 * g, 0, 0, -18 * g, 0, gl);
       glut.addColorStop(0, f); glut.addColorStop(1, "rgba(0,0,0,0)");
-      cx.globalAlpha = basis * (s.zustand === "gelandet" ? 0.15 : 0.6 + 0.25 * Math.sin(t / 120 + s.phase));
-      cx.fillStyle = glut; cx.beginPath(); cx.arc(-18 * g, 0, 18 * g, 0, 7); cx.fill(); cx.globalAlpha = basis;
+      cx.globalAlpha = basis * Math.min(1, (s.zustand === "gelandet" ? 0.15 : 0.6 + 0.25 * Math.sin(t / 120 + s.phase)) * antrieb);
+      cx.fillStyle = glut; cx.beginPath(); cx.arc(-18 * g, 0, gl, 0, 7); cx.fill(); cx.globalAlpha = basis;
     }
-    // Eigenes stromlinienförmiges Sci-Fi-Shuttle (kein Star-Trek-Nachbau, Abschnitt 3)
-    cx.fillStyle = "#dce7f5";
-    cx.beginPath();
-    cx.moveTo(16 * g, 0); cx.lineTo(9 * g, -5.5 * g); cx.lineTo(-12 * g, -6.5 * g);
-    cx.lineTo(-15 * g, -3.5 * g); cx.lineTo(-15 * g, 3.5 * g); cx.lineTo(-12 * g, 6.5 * g);
-    cx.lineTo(9 * g, 5.5 * g); cx.closePath(); cx.fill();
-    if (istHover || hervor === s.kennung) {
-      cx.strokeStyle = f; cx.lineWidth = 2.2 * dpr; cx.stroke();
+    if (shuttleFotoBereit) {
+      var sw = 62 * g, sh = 24 * g;
+      cx.drawImage(shuttleBild, -sw * 0.52, -sh * 0.5, sw, sh);
+      cx.fillStyle = f;
+      cx.globalAlpha = basis * 0.88;
+      cx.fillRect(-sw * 0.28, sh * 0.14, sw * 0.34, 2.1 * g);
+      cx.globalAlpha = basis;
+      if (istHover || hervor === s.kennung) {
+        cx.strokeStyle = f; cx.lineWidth = 2.0 * dpr;
+        cx.beginPath(); cx.ellipse(0, 0, sw * 0.54, sh * 0.58, 0, 0, 7); cx.stroke();
+      }
+    } else {
+      // Eigenes stromlinienförmiges Sci-Fi-Shuttle (kein Star-Trek-Nachbau, Abschnitt 3)
+      cx.fillStyle = "#dce7f5";
+      cx.beginPath();
+      cx.moveTo(16 * g, 0); cx.lineTo(9 * g, -5.5 * g); cx.lineTo(-12 * g, -6.5 * g);
+      cx.lineTo(-15 * g, -3.5 * g); cx.lineTo(-15 * g, 3.5 * g); cx.lineTo(-12 * g, 6.5 * g);
+      cx.lineTo(9 * g, 5.5 * g); cx.closePath(); cx.fill();
+      if (istHover || hervor === s.kennung) {
+        cx.strokeStyle = f; cx.lineWidth = 2.2 * dpr; cx.stroke();
+      }
+      cx.fillStyle = "#b5c4d8";
+      cx.fillRect(-13 * g, -9.8 * g, 15 * g, 3.0 * g); cx.fillRect(-13 * g, 6.8 * g, 15 * g, 3.0 * g);
+      cx.fillStyle = f;
+      cx.fillRect(-13 * g, -9.1 * g, 13 * g, 1.6 * g); cx.fillRect(-13 * g, 7.5 * g, 13 * g, 1.6 * g);
+      cx.fillStyle = "rgba(18,36,68,.95)";
+      cx.beginPath(); cx.moveTo(13 * g, 0); cx.lineTo(7 * g, -3.6 * g); cx.lineTo(7 * g, 3.6 * g); cx.closePath(); cx.fill();
     }
-    cx.fillStyle = "#b5c4d8";
-    cx.fillRect(-13 * g, -9.8 * g, 15 * g, 3.0 * g); cx.fillRect(-13 * g, 6.8 * g, 15 * g, 3.0 * g);
-    cx.fillStyle = f;
-    cx.fillRect(-13 * g, -9.1 * g, 13 * g, 1.6 * g); cx.fillRect(-13 * g, 7.5 * g, 13 * g, 1.6 * g);
-    cx.fillStyle = "rgba(18,36,68,.95)";
-    cx.beginPath(); cx.moveTo(13 * g, 0); cx.lineTo(7 * g, -3.6 * g); cx.lineTo(7 * g, 3.6 * g); cx.closePath(); cx.fill();
     cx.restore();
 
     // Kennung am Shuttle = echter Worktree-Name (Abschnitt 2)
@@ -1240,24 +1364,62 @@ def render_js() -> str:
       if ((sh.fort < FELD_AUS || sh.fort > FELD_EIN) && Math.abs(ziel - sh.fort) > 0.002) { betrieb = true; }
     });
 
-    weltraumZeichnen(b, w, h, dpr, jetzt);
-    cx.save(); cx.beginPath(); cx.rect(b.x, b.y, b.w, b.h); cx.clip();
-    alle.forEach(function (sh) { kondensstreifenZeichnen(b, sh, dpr, hoverShuttle === sh); });
-    alle.forEach(function (sh) { if (sh.fort > FELD_AUS && sh.fort < FELD_EIN) { shuttleMalen(sh, b, jetzt, dpr); } });
-    cx.restore();
-    halleZeichnen(b, w, h, dpr, jetzt, betrieb);
-    feldZeichnen(b, dpr, jetzt);
-    if (((board && board.issues) || []).length && !alle.some(function (sh) { return sh.fort < FELD_AUS; })) {
-      shuttleZeichnen(bahnPunkt(b, { bahn: 0 }, 0), { bereit: true, kennung: "bereit", phase: 0 }, jetzt, dpr, -0.35, false);
-    }
-    var gelandetN = 0;
-    alle.forEach(function (sh) {
-      if (sh.fort <= FELD_AUS || sh.fort >= FELD_EIN) {
-        if (sh.fort >= 0.999) { sh.platz = gelandetN++; }
-        shuttleMalen(sh, b, jetzt, dpr);
+    if (hangarFotoBereit) {
+      var sk = Math.max(w / hangarBild.naturalWidth, h / hangarBild.naturalHeight);
+      var dw = hangarBild.naturalWidth * sk, dh = hangarBild.naturalHeight * sk;
+      var gx = (w - dw) * 0.5, gy = (h - dh) * 0.30;
+      cx.drawImage(hangarBild, gx, gy, dw, dh);
+      var fb = {
+        x: gx + dw * 0.255, y: gy + dh * 0.31, w: dw * 0.49, h: dh * 0.27,
+        start: { x: gx + dw * 0.14, y: gy + dh * 0.52, w: dw * 0.14, h: dh * 0.12 },
+        lande: { x: gx + dw * 0.72, y: gy + dh * 0.52, w: dw * 0.14, h: dh * 0.12 },
+        dock: b.dock
+      };
+      var ein = fb.w * 0.07;
+      cx.save();
+      cx.beginPath();
+      cx.moveTo(fb.x + ein, fb.y); cx.lineTo(fb.x + fb.w - ein, fb.y);
+      cx.lineTo(fb.x + fb.w, fb.y + fb.h * 0.78); cx.lineTo(fb.x + fb.w - ein * 0.45, fb.y + fb.h);
+      cx.lineTo(fb.x + ein * 0.45, fb.y + fb.h); cx.lineTo(fb.x, fb.y + fb.h * 0.78);
+      cx.closePath(); cx.clip();
+      sterne.forEach(function (st) {
+        var sx = fb.x + (((st.x * fb.w - (jetzt - start) * 0.0022 * st.t * dpr) % fb.w + fb.w) % fb.w);
+        cx.fillStyle = "rgba(225,240,255," + (st.h * 0.55) + ")";
+        cx.fillRect(sx, fb.y + st.y * fb.h * 0.78, st.t * 0.65 * dpr, st.t * 0.65 * dpr);
+      });
+      var sa = 0.03 + 0.02 * Math.sin(jetzt / 800) + blitz * 0.22;
+      cx.fillStyle = "rgba(105,195,255," + sa.toFixed(3) + ")"; cx.fillRect(fb.x, fb.y, fb.w, fb.h);
+      alle.forEach(function (sh) { kondensstreifenZeichnen(fb, sh, dpr, hoverShuttle === sh); });
+      alle.forEach(function (sh) { if (sh.fort > FELD_AUS && sh.fort < FELD_EIN) { shuttleMalen(sh, fb, jetzt, dpr); } });
+      cx.restore();
+      blitz *= 0.91;
+      var gelandetF = 0;
+      alle.forEach(function (sh) {
+        if (sh.fort <= FELD_AUS || sh.fort >= FELD_EIN) {
+          if (sh.fort >= 0.999) { sh.platz = gelandetF++; }
+          shuttleMalen(sh, fb, jetzt, dpr);
+        }
+      });
+    } else {
+      weltraumZeichnen(b, w, h, dpr, jetzt);
+      cx.save(); cx.beginPath(); cx.rect(b.x, b.y, b.w, b.h); cx.clip();
+      alle.forEach(function (sh) { kondensstreifenZeichnen(b, sh, dpr, hoverShuttle === sh); });
+      alle.forEach(function (sh) { if (sh.fort > FELD_AUS && sh.fort < FELD_EIN) { shuttleMalen(sh, b, jetzt, dpr); } });
+      cx.restore();
+      halleZeichnen(b, w, h, dpr, jetzt, betrieb);
+      feldZeichnen(b, dpr, jetzt);
+      if (((board && board.issues) || []).length && !alle.some(function (sh) { return sh.fort < FELD_AUS; })) {
+        shuttleZeichnen(bahnPunkt(b, { bahn: 0 }, 0), { bereit: true, kennung: "bereit", phase: 0 }, jetzt, dpr, -0.35, false);
       }
-    });
-    pultZeichnen(b, h, dpr);
+      var gelandetN = 0;
+      alle.forEach(function (sh) {
+        if (sh.fort <= FELD_AUS || sh.fort >= FELD_EIN) {
+          if (sh.fort >= 0.999) { sh.platz = gelandetN++; }
+          shuttleMalen(sh, b, jetzt, dpr);
+        }
+      });
+      pultZeichnen(b, h, dpr);
+    }
   }
   function shuttleMalen(s, b, jetzt, dpr) {
     var p = bahnPunkt(b, s, s.fort), p2 = bahnPunkt(b, s, Math.min(s.fort + 0.01, 1));

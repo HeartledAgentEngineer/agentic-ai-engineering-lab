@@ -490,7 +490,7 @@ def test_create_no_window_und_reasoning_deaktiviert(tmp_path):
         def __exit__(self, *args):
             pass
 
-    with patch("os.environ.get", return_value="dummy_key"), \
+    with patch.dict("os.environ", {"OPENROUTER_API_KEY": "dummy_key"}, clear=False), \
          patch.object(sprach_agent, "httpx", MagicMock(Client=DummyClient)):
         antwort = sprach_agent.stream_openrouter_antwort("Wie schätzt du das Ganze ein?", _on_satz)
         assert len(erhaltene_saetze) > 0

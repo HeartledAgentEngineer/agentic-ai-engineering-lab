@@ -11,11 +11,12 @@ import hashlib
 import hmac
 import json
 import socket
+import threading
 import time
 import webbrowser
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Callable
+from typing import Any, Callable
 
 from . import signale
 
@@ -52,26 +53,46 @@ def code_erzeugen(*, datei: Path | None = None, uhr: Callable[[], float] = time.
     return code
 
 
+_EINLOESEN_SPERRE = threading.Lock()
+_BELEGT_VERSUCHE = 5            # kurz wiederholen, wenn z. B. der Virenscanner die frische Datei noch offen hält
+_BELEGT_PAUSE_S = 0.02
+
+
+def _bei_belegt_wiederholen(fn: Callable[[], Any]) -> Any:
+    for versuch in range(_BELEGT_VERSUCHE):
+        try:
+            return fn()
+        except PermissionError:
+            if versuch == _BELEGT_VERSUCHE - 1:
+                raise
+            time.sleep(_BELEGT_PAUSE_S)
+    return None
+
+
 def code_einloesen(code: object, *, datei: Path | None = None, uhr: Callable[[], float] = time.time) -> bool:
-    """True genau einmal für den gültigen, nicht abgelaufenen Code; jeder Versuch verbraucht ihn."""
+    """True genau einmal für den gültigen, nicht abgelaufenen Code; jeder Versuch verbraucht ihn.
+
+    Im Prozess nacheinander (#134): Unter Windows benennt ein Faden, der `code.json` schon geöffnet hatte, dieselbe
+    Datei nach einer fremden Umbenennung erneut um – sie wanderte von Name zu Name, und niemand konnte sie lesen. Die
+    Umbenennung bleibt als Schutz gegen einen zweiten Prozess.
+    """
     import secrets
     pfad = datei or _code_datei()
-    # Atomar beanspruchen: nur ein Aufrufer gewinnt die Umbenennung, alle anderen finden keine Datei mehr
-    # (sonst könnten zwei gleichzeitige Anfragen denselben Code lesen, bevor einer löscht).
-    beansprucht = pfad.with_name(f"{pfad.name}.{secrets.token_hex(8)}.eingeloest")
-    try:
-        pfad.replace(beansprucht)
-    except OSError:
-        return False
-    try:
-        daten = json.loads(beansprucht.read_text(encoding="utf-8"))
-    except (OSError, ValueError):
-        return False
-    finally:
+    with _EINLOESEN_SPERRE:
+        beansprucht = pfad.with_name(f"{pfad.name}.{secrets.token_hex(8)}.eingeloest")
         try:
-            beansprucht.unlink()
+            _bei_belegt_wiederholen(lambda: pfad.replace(beansprucht))
         except OSError:
-            pass
+            return False
+        try:
+            daten = json.loads(_bei_belegt_wiederholen(lambda: beansprucht.read_text(encoding="utf-8")))
+        except (OSError, ValueError):
+            return False
+        finally:
+            try:
+                _bei_belegt_wiederholen(beansprucht.unlink)
+            except OSError:
+                pass
     if not isinstance(daten, dict) or not isinstance(code, str) or not code:
         return False
     try:

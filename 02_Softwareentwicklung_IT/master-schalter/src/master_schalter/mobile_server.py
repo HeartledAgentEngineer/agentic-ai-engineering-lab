@@ -52,11 +52,18 @@ _ERLAUBTE_IPV6_NETZE = (
 
 _CSP_HEADER = (
     "default-src 'self'; "
+    "img-src 'self'; "
     "style-src 'unsafe-inline'; "
     "script-src 'self'; "
     "connect-src 'self'; "
     "frame-ancestors 'none'"
 )
+
+_MAX_ASSET_BYTES = 5 * 1024 * 1024
+_ERLAUBTE_ASSETS: dict[str, tuple[str, str]] = {
+    "/assets/hangar.jpg": ("hangar.jpg", "image/jpeg"),
+    "/assets/shuttle.png": ("shuttle.png", "image/png"),
+}
 
 
 class MobileServerFehler(Exception):
@@ -305,6 +312,20 @@ class _OrbitDeskHandler(BaseHTTPRequestHandler):
         except (BrokenPipeError, ConnectionResetError, OSError):
             return
 
+    def _sende_bytes(self, status: int, roh: bytes, content_type: str, *, cache: str = "no-store") -> None:
+        try:
+            self.send_response(status)
+            self.send_header("X-Content-Type-Options", "nosniff")
+            self.send_header("X-Frame-Options", "DENY")
+            self.send_header("Cache-Control", cache)
+            self.send_header("Content-Security-Policy", _CSP_HEADER)
+            self.send_header("Content-Type", content_type)
+            self.send_header("Content-Length", str(len(roh)))
+            self.end_headers()
+            self.wfile.write(roh)
+        except (BrokenPipeError, ConnectionResetError, OSError):
+            return
+
     def _sende_text(self, status: int, text: str, content_type: str) -> None:
         roh = text.encode("utf-8")
         try:
@@ -410,6 +431,23 @@ class _OrbitDeskHandler(BaseHTTPRequestHandler):
             return
         if pfad == "/leitwarte.js":
             self._sende_text(HTTPStatus.OK, leitwarte_ui.render_js(), "application/javascript; charset=utf-8")
+            return
+        if pfad in _ERLAUBTE_ASSETS:
+            datei_name, mime = _ERLAUBTE_ASSETS[pfad]
+            try:
+                assets_ordner = (signale.daten_ordner() / "assets").resolve()
+                datei_pfad = (assets_ordner / datei_name).resolve()
+                if datei_pfad.parent != assets_ordner or not datei_pfad.is_file():
+                    self._sende_json(HTTPStatus.NOT_FOUND, {"fehler": "Asset nicht vorhanden."})
+                    return
+                if datei_pfad.stat().st_size > _MAX_ASSET_BYTES:
+                    self._sende_json(HTTPStatus.REQUEST_ENTITY_TOO_LARGE, {"fehler": "Asset zu groß."})
+                    return
+                roh = datei_pfad.read_bytes()
+            except OSError:
+                self._sende_json(HTTPStatus.NOT_FOUND, {"fehler": "Asset nicht lesbar."})
+                return
+            self._sende_bytes(HTTPStatus.OK, roh, mime, cache="private, max-age=3600")
             return
         if pfad == "/app.js":
             self._sende_text(HTTPStatus.OK, self.server.js_fn(), "application/javascript; charset=utf-8")
