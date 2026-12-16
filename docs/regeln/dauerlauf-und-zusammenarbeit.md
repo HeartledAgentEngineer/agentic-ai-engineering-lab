@@ -104,8 +104,9 @@ mehr benutzt; Hermes-Arbeit läuft über eigene Hermes-Sitzungen
 - Leitplanke auf GitHub: Branch Protection für `main`, im öffentlichen Lab seit
   15.12.2026 aktiv: Pull Request Pflicht (0 Freigaben nötig), gilt auch für
   Admins, kein Force-Push, kein Löschen, der Branch muss aktuell sein (strict),
-  und diese 10 Pflicht-Checks müssen grün sein: `PII-Schranke ok`, `OrbitDesk ok`,
+  und diese 11 Pflicht-Checks müssen grün sein: `PII-Schranke ok`, `OrbitDesk ok`,
   `document_automation ok`, `concertify ok`, `githooks ok`, `typeFREE ok`,
-  `readFREE ok`, `examtrainer ok`, `Azure Free ok`, `Abnahme-Waechter ok`.
+  `readFREE ok`, `examtrainer ok`, `Azure Free ok`, `Abnahme-Waechter ok`,
+  `Personal AI Agent ok` (der elfte seit 16.12.2026).
   Vorher war die Werkstatt privat im Free-Plan; Branch-Schutz antwortete dort
   mit HTTP 403.
