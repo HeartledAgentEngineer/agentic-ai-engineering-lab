@@ -732,6 +732,10 @@ def render_js() -> str:
     if (art === "automatik") { steuer.automatik = wert; }
     else if (art === "rueckweg") { steuer.kaskade_rueckweg = wert; }
     else if (art === "schwelle") { steuer.schwelle = wert; }
+    else if (art === "weg") { steuer.automatik_weg = wert; }
+    else if (art === "modell") {
+      (steuer.themen || []).forEach(function (t) { if (t.thema === thema) { t.modell_wert = wert; } });
+    }
     else {
       var feld = { master: "master_wert", ausfuehrer: "worker_wert", pruefer: "pruefer_wert", auto: "paar_aktiv" }[art];
       (steuer.themen || []).forEach(function (t) { if (feld && t.thema === thema) { t[feld] = wert; } });
@@ -768,6 +772,11 @@ def render_js() -> str:
     if (typeof d.automatik === "boolean") {
       steuerKnopf(z1, d.automatik ? "Ausschalten" : "Einschalten", function () { steuerAktion("automatik", null, !d.automatik); });
     }
+    if ((d.wege || []).length) {
+      var zw = knoten("div", undefined, inh, "steuer-zeile");
+      knoten("span", "Weg der Automatik", zw);
+      auswahl(zw, d.wege, d.automatik_weg, function (v) { steuerAktion("weg", null, v); });
+    }
     var z2 = knoten("div", undefined, inh, "steuer-zeile");
     knoten("span", "Wechsel-Schwelle (ab diesem Verbrauch gilt ein Abo als im Limit)", z2);
     auswahl(z2, (d.schwellen || []).map(function (w) { return { wert: w, text: w + " %" }; }), d.schwelle,
@@ -784,6 +793,29 @@ def render_js() -> str:
     var z4k = knoten("span", undefined, z4);
     steuerKnopf(z4k, "nach Kontingent", function () { steuerAktion("alle", null, "kontingent"); });
     steuerKnopf(z4k, "wie vorher", function () { steuerAktion("alle", null, "zurueck"); });
+    // #125: Wechselassistent, offene Übergaben, Thema anlegen – dieselben Wege wie Tray und CLI
+    var z5 = knoten("div", undefined, inh, "steuer-zeile");
+    knoten("span", "Übergabe von Hand (Thema, neuer Master, sofort / warten / nur Rolle)", z5);
+    steuerKnopf(z5, "Wechselassistent öffnen", function () { steuerAktion("uebergabe", null, null); });
+    var offen = d.vorgaenge || [];
+    var z6 = knoten("div", undefined, inh, "steuer-zeile");
+    knoten("span", "Offene Übergaben: " + (offen.length ? offen.map(function (v) { return v.thema + " (" + v.phase + ")"; })
+      .join(", ") : "keine"), z6);
+    if (offen.length) {
+      var z6k = knoten("span", undefined, z6);
+      offen.forEach(function (v) {
+        steuerKnopf(z6k, "▶ " + v.thema + " fortsetzen", function () { steuerAktion("fortsetzen", null, v.id); });
+      });
+    }
+    var z7 = knoten("div", undefined, inh, "steuer-zeile");
+    knoten("span", "Neues Thema", z7);
+    var z7k = knoten("span", undefined, z7);
+    var neuName = knoten("input", undefined, z7k); neuName.id = "thema-neu"; neuName.placeholder = "name-mit-bindestrich";
+    neuName.maxLength = 80;
+    var neuMaster = auswahl(z7k, d.wahl.master, "claude", function () {});
+    steuerKnopf(z7k, "Anlegen", function () {
+      steuerAktion("thema_anlegen", null, { thema: neuName.value.trim(), master: neuMaster.value });
+    });
 
     var kopf = knoten("div", undefined, inh, "steuer-thema kopf");
     ["Thema", "Master", "Ausführer", "Prüfer", "Auto"].forEach(function (t) { knoten("span", t, kopf); });
@@ -797,6 +829,12 @@ def render_js() -> str:
       if (t.paar_aktiv === true || t.paar_aktiv === false) {
         steuerKnopf(z, t.paar_aktiv ? "an" : "aus", function () { steuerAktion("auto", t.thema, !t.paar_aktiv); });
       } else { knoten("span", "–", z); }
+      if ((t.modelle || []).length) {
+        var zm = knoten("span", "Modell ", z, "akt");
+        auswahl(zm, t.modelle.map(function (m) { return { wert: m.wert === null ? "" : m.wert, text: m.text }; }),
+                t.modell_wert === null ? "" : t.modell_wert,
+                function (v) { steuerAktion("modell", t.thema, v === "" ? null : v); });
+      }
       if (t.aktivitaet) { knoten("span", t.aktivitaet, z, "akt"); }
     });
     kartei.classList.remove("hidden");
