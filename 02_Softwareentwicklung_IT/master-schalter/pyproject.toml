@@ -28,7 +28,7 @@ master-leiste-gui = "master_schalter.leiste:main"
 where = ["src"]
 
 [tool.setuptools.package-data]
-master_schalter = ["prompts/*.md"]
+master_schalter = ["prompts/*.md", "vendor/*.js"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

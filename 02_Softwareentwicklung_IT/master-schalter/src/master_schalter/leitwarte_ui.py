@@ -49,6 +49,8 @@ _SEITE = """<!doctype html>
     }
     .hidden { display:none !important; }
     #orbit { position:fixed; inset:0; width:100%; height:100%; z-index:0; }
+    /* 3D-Ebene (#154): liegt zwischen Hintergrund (#orbit, z 0) und Glas-Pult (z >= 2). */
+    #orbit3d { position:fixed; inset:0; width:100%; height:100%; z-index:1; pointer-events:none; }
 
     /* Schwebende Hover-Kurzinfo am Mauszeiger (Shuttle / Kondensstreifen) */
     #kurzinfo {
@@ -319,6 +321,7 @@ _SEITE = """<!doctype html>
   </style>
 </head>
 <body>
+  <canvas id="orbit3d" aria-hidden="true"></canvas>
   <canvas id="orbit" aria-hidden="true"></canvas>
   <div id="kurzinfo" class="hidden" role="tooltip"></div>
 
@@ -440,6 +443,7 @@ _SEITE = """<!doctype html>
     <input id="token" type="password" autocomplete="off">
     <button id="token-ok" type="button">Verbinden</button>
   </div>
+  <script src="/three.min.js"></script>
   <script src="/leitwarte.js"></script>
 </body>
 </html>
@@ -1510,6 +1514,107 @@ def render_js() -> str:
     box.classList.remove("hidden");
   }
 
+  // --- 3D-Ebene (#154, Schritt 5): Three.js lokal; ohne WebGL bleibt die 2D-Szene unveraendert ---
+  var szene3d = null, szene3dRect = null;
+  function szene3dBauen() {
+    if (!window.THREE || !window.WebGLRenderingContext) { return null; }
+    var cv3 = el("orbit3d");
+    if (!cv3) { return null; }
+    var renderer;
+    try {
+      renderer = new THREE.WebGLRenderer({ canvas: cv3, alpha: true, antialias: true });
+    } catch (e) { return null; }
+    renderer.setClearColor(0x000000, 0);
+    var szene = new THREE.Scene();
+    var kamera = new THREE.PerspectiveCamera(38, 1, 0.1, 50);
+    kamera.position.z = 2.9;
+    szene.add(new THREE.AmbientLight(0x93b7d6, 0.85));
+    var licht = new THREE.DirectionalLight(0xdcefff, 1.15);
+    licht.position.set(-1.5, 2.5, 3); szene.add(licht);
+    var punkte = [];
+    for (var i = 0; i < 240; i++) {
+      punkte.push((hash("3dx" + i) - 0.5) * 8, (hash("3dy" + i) - 0.5) * 4, -1.6 - hash("3dz" + i) * 2.4);
+    }
+    var sternGeo = new THREE.BufferGeometry();
+    sternGeo.setAttribute("position", new THREE.Float32BufferAttribute(punkte, 3));
+    szene.add(new THREE.Points(sternGeo, new THREE.PointsMaterial({ color: 0xd9edff, size: 0.028, transparent: true, opacity: 0.8 })));
+    return { renderer: renderer, szene: szene, kamera: kamera, ringe: {}, teile: {} };
+  }
+  function szene3dFarbwert(schluessel) { return new THREE.Color(farbe(schluessel) || "#8b97a8"); }
+  function szene3dTeil(s) {
+    var teil = szene3d.teile[s.kennung];
+    if (teil) { return teil; }
+    var gruppe = new THREE.Group();
+    var farbwert = szene3dFarbwert(s.harness);
+    var material = new THREE.MeshStandardMaterial({ color: farbwert, emissive: farbwert, emissiveIntensity: 0.55, metalness: 0.35, roughness: 0.4 });
+    var rumpf = new THREE.Mesh(new THREE.ConeGeometry(0.05, 0.16, 5), material);
+    rumpf.rotation.z = -Math.PI / 2; gruppe.add(rumpf);
+    var fluegel = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.10, 0.02), material);
+    fluegel.position.set(-0.02, 0, 0); gruppe.add(fluegel);
+    var glut = new THREE.Sprite(new THREE.SpriteMaterial({ color: farbwert, transparent: true, opacity: 0.5, blending: THREE.AdditiveBlending }));
+    glut.scale.set(0.28, 0.28, 1); gruppe.add(glut);
+    szene3d.szene.add(gruppe);
+    teil = { gruppe: gruppe, material: material, glut: glut, farbwert: farbwert };
+    szene3d.teile[s.kennung] = teil;
+    return teil;
+  }
+  function szene3dZeichnen(jetzt, fb, alle, dpr) {
+    var cv3 = el("orbit3d");
+    var breite = Math.max(1, Math.round(fb.w / dpr)), hoehe = Math.max(1, Math.round(fb.h / dpr));
+    var links = Math.round(fb.x / dpr), oben = Math.round(fb.y / dpr);
+    if (!szene3dRect || szene3dRect.w !== breite || szene3dRect.h !== hoehe || szene3dRect.x !== links || szene3dRect.y !== oben) {
+      cv3.style.left = links + "px"; cv3.style.top = oben + "px";
+      cv3.style.width = breite + "px"; cv3.style.height = hoehe + "px";
+      szene3d.renderer.setPixelRatio(Math.min(dpr, 2)); szene3d.renderer.setSize(breite, hoehe, false);
+      szene3d.kamera.aspect = breite / hoehe; szene3d.kamera.updateProjectionMatrix();
+      szene3dRect = { x: links, y: oben, w: breite, h: hoehe };
+    }
+    var aspekt = breite / hoehe, sichtbar = {};
+    alle.forEach(function (s) {
+      var imFenster = s.fort > FELD_AUS && s.fort < FELD_EIN;
+      if (!imFenster) { return; }
+      var teil = szene3dTeil(s);
+      sichtbar[s.kennung] = true;
+      var p = bahnPunkt(fb, s, s.fort), p2 = bahnPunkt(fb, s, Math.min(s.fort + 0.01, 1));
+      var imLimit = !s.bereit && ohneTreibstoff(s.harness);
+      var tiefe = -0.25 - (1 - (s.bahn || 0)) * 0.9;
+      var wx = ((p.x - fb.x) / fb.w * 2 - 1) * aspekt;
+      var wy = 1 - (p.y - fb.y) / fb.h * 2 + Math.sin(jetzt / (imLimit ? 1300 : 900) + s.phase) * 0.006;
+      var w2x = ((p2.x - fb.x) / fb.w * 2 - 1) * aspekt, w2y = 1 - (p2.y - fb.y) / fb.h * 2;
+      teil.gruppe.position.set(wx, wy, tiefe);
+      teil.gruppe.rotation.z = Math.atan2(w2y - wy, w2x - wx) || 0;
+      var schimmer = hoverShuttle === s ? 1.5 : (imLimit ? 0.25 : 0.55);
+      teil.material.emissiveIntensity = schimmer;
+      teil.material.color.copy(imLimit ? new THREE.Color("#7d8794") : teil.farbwert);
+      teil.material.emissive.copy(imLimit ? new THREE.Color("#7d8794") : teil.farbwert);
+      teil.glut.material.opacity = imLimit ? 0.18 + 0.22 * (0.5 + 0.5 * Math.sin(jetzt / 300))
+        : (hoverShuttle === s ? 0.75 : 0.4);
+      if (imLimit) { teil.gruppe.rotation.z += Math.sin(jetzt / 1600 + s.phase) * 0.35; }
+      var ndc = new THREE.Vector3(wx, wy, tiefe).project(szene3d.kamera);
+      s.px = fb.x + (ndc.x * 0.5 + 0.5) * fb.w;
+      s.py = fb.y + (1 - (ndc.y * 0.5 + 0.5)) * fb.h;
+    });
+    Object.keys(szene3d.teile).forEach(function (k) {
+      if (!sichtbar[k]) { szene3d.szene.remove(szene3d.teile[k].gruppe); delete szene3d.teile[k]; }
+    });
+    alle.forEach(function (s) {
+      var schluessel = (s.bahn || 0).toFixed(2);
+      if (szene3d.ringe[schluessel]) { return; }
+      var linienPunkte = [];
+      for (var i = 0; i <= 72; i++) {
+        var winkel = (i / 72) * Math.PI * 2;
+        linienPunkte.push(new THREE.Vector3(Math.cos(winkel) * aspekt * 1.05,
+          Math.sin(winkel) * 0.55 + (s.bahn - 0.5) * 0.5, -0.9));
+      }
+      var linie = new THREE.Line(new THREE.BufferGeometry().setFromPoints(linienPunkte),
+        new THREE.LineBasicMaterial({ color: szene3dFarbwert(s.harness), transparent: true, opacity: 0.22 }));
+      szene3d.szene.add(linie);
+      szene3d.ringe[schluessel] = linie;
+    });
+    szene3d.renderer.render(szene3d.szene, szene3d.kamera);
+  }
+  szene3d = szene3dBauen();
+
   function zeichnen(jetzt) {
     requestAnimationFrame(zeichnen);
     if (document.hidden || jetzt - letztes < 33) { return; }
@@ -1567,7 +1672,7 @@ def render_js() -> str:
       var sa = 0.025 + 0.018 * Math.sin(jetzt / 800) + blitz * 0.22;
       cx.fillStyle = "rgba(105,195,255," + sa.toFixed(3) + ")"; cx.fillRect(fb.x, fb.y, fb.w, fb.h);
       alle.forEach(function (sh) { kondensstreifenZeichnen(fb, sh, dpr, hoverShuttle === sh); });
-      alle.forEach(function (sh) { if (sh.fort > FELD_AUS && sh.fort < FELD_EIN) { shuttleMalen(sh, fb, jetzt, dpr); } });
+      alle.forEach(function (sh) { if (sh.fort > FELD_AUS && sh.fort < FELD_EIN && !szene3d) { shuttleMalen(sh, fb, jetzt, dpr); } });
       cx.restore();
       blitz *= 0.91;
       if (((board && board.issues) || []).length && !alle.some(function (sh) { return sh.fort < FELD_AUS; })) {
@@ -1586,7 +1691,7 @@ def render_js() -> str:
       weltraumZeichnen(b, w, h, dpr, jetzt);
       cx.save(); cx.beginPath(); cx.rect(b.x, b.y, b.w, b.h); cx.clip();
       alle.forEach(function (sh) { kondensstreifenZeichnen(b, sh, dpr, hoverShuttle === sh); });
-      alle.forEach(function (sh) { if (sh.fort > FELD_AUS && sh.fort < FELD_EIN) { shuttleMalen(sh, b, jetzt, dpr); } });
+      alle.forEach(function (sh) { if (sh.fort > FELD_AUS && sh.fort < FELD_EIN && !szene3d) { shuttleMalen(sh, b, jetzt, dpr); } });
       cx.restore();
       halleZeichnen(b, w, h, dpr, jetzt, betrieb);
       feldZeichnen(b, dpr, jetzt);
@@ -1604,6 +1709,7 @@ def render_js() -> str:
       var belegtN = [];
       plakettenAuswahl(alle).forEach(function (sh) { funkspruchPlakette(sh, dpr, w, belegtN); });
     }
+    if (szene3d) { szene3dZeichnen(jetzt, fb || b, alle, dpr); }
   }
   function shuttleMalen(s, b, jetzt, dpr) {
     var p = bahnPunkt(b, s, s.fort), p2 = bahnPunkt(b, s, Math.min(s.fort + 0.01, 1));
