@@ -1,6 +1,6 @@
 # Dependabot für das Lab (Issue #23): wöchentliche Update-Vorschläge als Pull Request.
 # Jeder Vorschlag durchläuft dieselben elf Pflicht-Checks wie jeder andere PR; gemergt wird von Hand.
-# Kleine Updates (minor, patch) kommen je Bereich gebündelt, Major-Sprünge einzeln.
+# Actions-Updates kommen in einem PR zusammen; bei den Python-Paketen kommen minor und patch je Projekt gebündelt, Major-Sprünge einzeln.
 # OT-Code (01_IT-OT_Integration) bleibt bewusst draußen: Änderungen dort laufen nur von Hand.
 # OrbitDesk fehlt vorerst bewusst: laufende Entwicklung (Stand 16.12.2026); später ergänzen.
 version: 2
