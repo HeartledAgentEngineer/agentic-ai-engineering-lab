@@ -1658,6 +1658,7 @@ def render_js() -> str:
       renderer = new THREE.WebGLRenderer({ canvas: cv3, alpha: true, antialias: true });
     } catch (e) { return null; }
     renderer.setClearColor(0x000000, 0);
+    renderer.shadowMap.enabled = false;
     var szene = new THREE.Scene();
     var kamera = new THREE.PerspectiveCamera(38, 1, 0.1, 50);
     kamera.position.z = 2.9;
@@ -1698,7 +1699,7 @@ def render_js() -> str:
     if (!szene3dRect || szene3dRect.w !== breite || szene3dRect.h !== hoehe || szene3dRect.x !== links || szene3dRect.y !== oben) {
       cv3.style.left = links + "px"; cv3.style.top = oben + "px";
       cv3.style.width = breite + "px"; cv3.style.height = hoehe + "px";
-      szene3d.renderer.setPixelRatio(Math.min(dpr, 2)); szene3d.renderer.setSize(breite, hoehe, false);
+      szene3d.renderer.setPixelRatio(Math.min(dpr, 1.5)); szene3d.renderer.setSize(breite, hoehe, false);
       szene3d.kamera.aspect = breite / hoehe; szene3d.kamera.updateProjectionMatrix();
       szene3dRect = { x: links, y: oben, w: breite, h: hoehe };
     }
@@ -1728,7 +1729,15 @@ def render_js() -> str:
       s.py = fb.y + (1 - (ndc.y * 0.5 + 0.5)) * fb.h;
     });
     Object.keys(szene3d.teile).forEach(function (k) {
-      if (!sichtbar[k]) { szene3d.szene.remove(szene3d.teile[k].gruppe); delete szene3d.teile[k]; }
+      if (!sichtbar[k]) {
+        var weg = szene3d.teile[k];
+        szene3d.szene.remove(weg.gruppe);
+        weg.gruppe.traverse(function (o) {
+          if (o.geometry) { o.geometry.dispose(); }
+          if (o.material) { o.material.dispose(); }
+        });
+        delete szene3d.teile[k];
+      }
     });
     alle.forEach(function (s) {
       var schluessel = (s.bahn || 0).toFixed(2);
@@ -1750,7 +1759,12 @@ def render_js() -> str:
 
   function zeichnen(jetzt) {
     requestAnimationFrame(zeichnen);
-    if (document.hidden || jetzt - letztes < 33) { return; }
+    if (document.hidden) { return; }
+    // Adaptives Frame-Pacing (#169): ruhig 30 FPS, bei Interaktion oder Landung 60 FPS.
+    var schnell = (jetzt - (maus.bewegt || 0) < 1200) || shuttles.some(function (sh) {
+      return sh.state === "APPROACH_RIGHT" || sh.state === "UNLOADING_RIGHT" || sh.state === "CRANE_EXIT";
+    });
+    if (jetzt - letztes < (schnell ? 16 : 33)) { return; }
     letztes = jetzt;
     wellenformZeichnen(jetzt);
 
@@ -1876,6 +1890,7 @@ def render_js() -> str:
   window.addEventListener("mousemove", function (e) {
     var dpr = window.devicePixelRatio || 1;
     maus.x = e.clientX * dpr; maus.y = e.clientY * dpr; maus.cx = e.clientX; maus.cy = e.clientY;
+    maus.bewegt = performance.now();
     if (e.target && e.target.closest && e.target.closest("#konsole, #anmelden")) {
       hoverShuttle = null;
     } else {
