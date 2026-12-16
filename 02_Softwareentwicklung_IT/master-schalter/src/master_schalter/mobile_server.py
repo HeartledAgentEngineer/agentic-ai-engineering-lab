@@ -29,7 +29,7 @@ from pathlib import Path
 from typing import Any, Callable
 from urllib.parse import parse_qs, urlparse
 
-from . import chat_inspektor, entscheidungen, kaskade, leitwarte_aktivitaet, leitwarte_anruf, leitwarte_daten, leitwarte_orbi, leitwarte_start, leitwarte_steuerung, leitwarte_ui, mcp_server, orbi_proaktiv, mobile_ui, orbi_sortierer, signale, uebersicht_modell as um, zustand
+from . import chat_inspektor, entscheidungen, kaskade, leitwarte_aktivitaet, leitwarte_anruf, leitwarte_daten, leitwarte_orbi, leitwarte_start, leitwarte_steuerung, leitwarte_ui, mcp_server, orbi_proaktiv, mobile_ui, orbi_sortierer, signale, terminal_backend, uebersicht_modell as um, zustand
 
 STANDARD_HOST = "127.0.0.1"
 STANDARD_PORT = 8765
@@ -37,6 +37,7 @@ MAX_BODY_BYTES = 8192
 
 _KARTE_ID_RE = re.compile(r"^[a-f0-9]{32}$")
 _ANTWORT_PFAD_RE = re.compile(r"^/api/entscheidungen/([^/]+)/antworten$")
+_TERMINAL_RE = re.compile(r"^/api/terminal/([0-9a-f]{12})(?:/(input|stop))?$")
 _SPAETER_PFAD_RE = re.compile(r"^/api/entscheidungen/([^/]+)/spaeter$")
 _ERLAUBTE_IPV4_NETZE = (
     ipaddress.ip_network("127.0.0.0/8"),
@@ -477,6 +478,20 @@ class _OrbitDeskHandler(BaseHTTPRequestHandler):
             from . import __version__
             self._sende_json(HTTPStatus.OK, {"version": __version__, "start_id": _SERVER_START_ID})
             return
+        m_terminal = _TERMINAL_RE.match(pfad)
+        if m_terminal:
+            if not self._bearer_ok():
+                self._sende_json(HTTPStatus.UNAUTHORIZED, {"fehler": "Nicht autorisiert."})
+                return
+            try:
+                seit = int(parse_qs(urlparse(self.path).query).get("seit", ["0"])[0])
+            except ValueError:
+                seit = 0
+            try:
+                self._sende_json(HTTPStatus.OK, terminal_backend.lies(m_terminal.group(1), seit))
+            except terminal_backend.TerminalFehler as fehler:
+                self._sende_json(HTTPStatus.NOT_FOUND, {"fehler": str(fehler)})
+            return
         if pfad == "/api/status":
             if not self._bearer_ok():
                 self._sende_json(HTTPStatus.UNAUTHORIZED, {"fehler": "Nicht autorisiert."})
@@ -566,6 +581,40 @@ class _OrbitDeskHandler(BaseHTTPRequestHandler):
             return
         if not self._origin_ok():
             self._sende_json(HTTPStatus.FORBIDDEN, {"fehler": "Origin/Referer nicht erlaubt."})
+            return
+
+        if pfad == "/api/terminal/start":
+            body, err_code, err_msg = self._json_body_lesen()
+            if err_code is not None or body is None:
+                self._sende_json(err_code or HTTPStatus.BAD_REQUEST, {"fehler": err_msg})
+                return
+            try:
+                sitzung_id = terminal_backend.starte(str(body.get("programm", "")), umgebung=dict(os.environ))
+            except terminal_backend.TerminalFehler as fehler:
+                self._sende_json(HTTPStatus.BAD_REQUEST, {"fehler": str(fehler)})
+                return
+            self._sende_json(HTTPStatus.OK, {"id": sitzung_id,
+                                             "programme": sorted(terminal_backend.ERLAUBTE_PROGRAMME)})
+            return
+        m_terminal = _TERMINAL_RE.match(pfad)
+        if m_terminal:
+            aktion = m_terminal.group(2)
+            body, err_code, err_msg = self._json_body_lesen()
+            if err_code is not None or body is None:
+                self._sende_json(err_code or HTTPStatus.BAD_REQUEST, {"fehler": err_msg})
+                return
+            try:
+                if aktion == "input":
+                    antwort = terminal_backend.schreibe(m_terminal.group(1), str(body.get("text", "")))
+                elif aktion == "stop":
+                    antwort = terminal_backend.stoppe(m_terminal.group(1))
+                else:
+                    self._sende_json(HTTPStatus.NOT_FOUND, {"fehler": "Unbekannte Aktion."})
+                    return
+            except terminal_backend.TerminalFehler as fehler:
+                self._sende_json(HTTPStatus.BAD_REQUEST, {"fehler": str(fehler)})
+                return
+            self._sende_json(HTTPStatus.OK, antwort)
             return
 
         m_antw = _ANTWORT_PFAD_RE.match(pfad)
