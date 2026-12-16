@@ -77,3 +77,33 @@ def test_lokales_stdio_behaelt_alle_werkzeuge():
     antwort = mcp_server.handle_rpc_anfrage({"jsonrpc": "2.0", "id": 1, "method": "tools/list"})
     namen = {t["name"] for t in antwort["result"]["tools"]}
     assert {"orbitdesk_chat_wecken", "orbitdesk_board", "orbitdesk_orbi"} <= namen
+
+
+# --- #105 (W7): Auftrag vom Handy starten -----------------------------------------------------------
+BOARD_START = {"themen": [{"thema": "orbitdesk"}],
+               "issues": [{"nummer": 21, "titel": "feat(orbitdesk): Probe", "labels": [], "url": ""}]}
+
+
+def test_auftrag_starten_ueber_http_legt_nur_einen_plan_an(server, monkeypatch):
+    vorschlaege = []
+
+    def vorschlagen(aeusserung, roh, on_sentence):
+        vorschlaege.append(roh)
+        return {"antwort": "Ich würde starten. Soll ich?", "wartet": True, "schritte": []}
+    monkeypatch.setattr(mcp_server, "tool_board", lambda _a: BOARD_START)
+    echt = leitwarte_orbi.starten
+    monkeypatch.setattr(leitwarte_orbi, "starten",
+                        lambda n, h, board: echt(n, h, board=board, vorschlagen_fn=vorschlagen))
+    status, antwort = _rpc(server, {"jsonrpc": "2.0", "id": 7, "method": "tools/call", "params": {
+        "name": "orbitdesk_auftrag_starten", "arguments": {"issue": "#21", "harness": "codex"}}})
+    assert status == 200 and "error" not in antwort
+    ergebnis = json.loads(antwort["result"]["content"][0]["text"])
+    assert ergebnis["wartet"] is True and ergebnis["thema"] == "orbitdesk"
+    assert vorschlaege[0][0]["werkzeug"] == "chat_anweisen" and vorschlaege[0][0]["args"]["harness"] == "codex"
+
+
+def test_auftrag_starten_fehler_kommt_als_rpc_fehler(server, monkeypatch):
+    monkeypatch.setattr(mcp_server, "tool_board", lambda _a: BOARD_START)
+    status, antwort = _rpc(server, {"jsonrpc": "2.0", "id": 8, "method": "tools/call", "params": {
+        "name": "orbitdesk_auftrag_starten", "arguments": {"issue": 99}}})
+    assert status == 200 and "nicht auf dem Board" in antwort["error"]["message"]
