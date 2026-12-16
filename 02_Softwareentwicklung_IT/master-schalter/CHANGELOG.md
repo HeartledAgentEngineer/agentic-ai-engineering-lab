@@ -11,6 +11,8 @@ Format nach [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), Versionen 
 - **Backend:** Kindprozesse nur aus fester Allowlist, frische Umgebung ohne Schlüssel der Eltern, höchstens
   drei Sitzungen, 200 KB Puffer je Sitzung, Leerlauf-Abbau nach fünf Minuten; alle Routen hinter Bearer
   und Loopback.
+- **Layout und Flugbahnen (#185):** Das Pult ist so breit wie der Hangar; Start und Landung liegen an den
+  Fensterkanten, sodass Shuttle und Kondensstreifen im Panoramafenster bleiben und nicht durch die Halle fliegen.
 
 ## [Unveröffentlicht]
 
