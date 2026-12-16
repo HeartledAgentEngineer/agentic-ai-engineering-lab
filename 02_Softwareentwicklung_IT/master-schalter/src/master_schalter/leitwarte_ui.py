@@ -1274,10 +1274,40 @@ def render_js() -> str:
     if (prVon(w)) { return "schild"; }
     return "orbit";
   }
+  // --- Zustandsmaschine (#168, Spec Abschnitt 5): deterministisch, nur vorwaerts ------------------
+  var KRAN_MS = 6000, KRAN_DAUER = 1500, kranFertig = {};
+  var ZUSTAND_TEXT = { LOADING_LEFT: "Startet · Beladen", IN_ORBIT: "Im Orbit · arbeitet",
+                       APPROACH_RIGHT: "Anflug · PR/CI", UNLOADING_RIGHT: "Gelandet · entlaedt",
+                       CRANE_EXIT: "Kran · raeumt ab" };
+  function zustandWeiter(s, jetzt) {
+    var vorher = s.state;
+    if (s.zustand === "gelandet") {
+      if (s.state !== "UNLOADING_RIGHT" && s.state !== "CRANE_EXIT") { s.state = "UNLOADING_RIGHT"; s.stateSeit = jetzt; }
+      if (s.state === "UNLOADING_RIGHT" && jetzt - s.stateSeit >= KRAN_MS) { s.state = "CRANE_EXIT"; s.stateSeit = jetzt; }
+    } else if (s.pr) {
+      if (s.state !== "APPROACH_RIGHT") { s.state = "APPROACH_RIGHT"; s.stateSeit = jetzt; }
+    } else if (s.fort < FELD_AUS) {
+      if (s.state !== "LOADING_LEFT") { s.state = "LOADING_LEFT"; s.stateSeit = jetzt; }
+    } else if (s.state !== "IN_ORBIT") {
+      s.state = "IN_ORBIT"; s.stateSeit = jetzt;
+    }
+    return s.state;
+  }
+  function rampeRegeln(alle, jetzt) {
+    var rampe = alle.filter(function (sh) { return sh.state === "UNLOADING_RIGHT"; })[0] || null;
+    alle.forEach(function (sh) {
+      if (sh.state === "APPROACH_RIGHT" && sh.pr && sh.pr.ci === "gruen") {
+        sh.ziel = (!rampe || rampe === sh) ? 1 : 0.86;
+      }
+      if (sh.state === "CRANE_EXIT" && jetzt - sh.stateSeit >= KRAN_DAUER) { kranFertig[sh.name] = true; }
+    });
+  }
   function shuttlesBauen() {
-    var neu = [], jeProjekt = {};
+    var neu = [], jeProjekt = {}, namen = {};
+    ((board && board.worktrees) || []).forEach(function (w) { namen[w.name] = true; });
+    Object.keys(kranFertig).forEach(function (k) { if (!namen[k]) { delete kranFertig[k]; } });
     ((board && board.worktrees) || []).forEach(function (w) {
-      if (w.branch === "main" || !sichtbar(w.projekt)) { return; }
+      if (w.branch === "main" || !sichtbar(w.projekt) || kranFertig[w.name]) { return; }
       var z = zustandVon(w), n = jeProjekt[w.projekt] = (jeProjekt[w.projekt] || 0) + 1;
       var pr = prVon(w);
       neu.push({
@@ -1286,12 +1316,14 @@ def render_js() -> str:
         ziel: z === "gelandet" ? 1 : z !== "schild" ? 0.25 + ((hash(w.name) + (n - 1) * 0.37) % 1) * 0.5 :
               pr && landePlatz(pr.nummer) ? Math.max(0.8, 0.87 - (landePlatz(pr.nummer).platz - 1) * 0.025) :
               pr && pr.ci === "gruen" ? 0.86 : 0.8,
-        bahn: (hash(w.projekt || w.name) + (n - 1) * 0.09) % 1, phase: hash(w.name + "p") * 6.28
+        bahn: (hash(w.projekt || w.name) + (n - 1) * 0.09) % 1, phase: hash(w.name + "p") * 6.28,
+        state: "", stateSeit: 0
       });
     });
     neu.forEach(function (n) {
       var alt = shuttles.filter(function (sh) { return sh.kennung === n.kennung; })[0];
       n.fort = alt ? alt.fort : ersterBau ? n.ziel : 0;
+      if (alt) { n.state = alt.state; n.stateSeit = alt.stateSeit; }
     });
     shuttles = neu;
     ersterBau = false;
@@ -1735,6 +1767,8 @@ def render_js() -> str:
       if (probe.fort < FELD_AUS || probe.fort > FELD_EIN) { betrieb = true; }
       alle = shuttles.concat([probe]);
     }
+    alle.forEach(function (sh) { if (sh.kennung !== "probe") { zustandWeiter(sh, jetzt); } });
+    rampeRegeln(alle, jetzt);
     shuttles.forEach(function (sh) {
       var leer = ohneTreibstoff(sh.harness);
       var ziel = sh.ci === "rot" ? 0.62 + 0.16 * (0.5 + 0.5 * Math.sin(jetzt / 2500 + sh.phase)) : sh.ziel;
@@ -1815,6 +1849,14 @@ def render_js() -> str:
   function shuttleMalen(s, b, jetzt, dpr) {
     var p = bahnPunkt(b, s, s.fort), p2 = bahnPunkt(b, s, Math.min(s.fort + 0.01, 1));
     var imLimit = !s.bereit && ohneTreibstoff(s.harness);
+    if (s.state === "CRANE_EXIT") {
+      var kranT = Math.min(1, Math.max(0, (jetzt - s.stateSeit) / KRAN_DAUER));
+      cx.globalAlpha = 1 - kranT;
+      p.y -= kranT * 110 * dpr;
+      shuttleZeichnen(p, s, jetzt, dpr, -Math.PI / 2, hoverShuttle === s);
+      cx.globalAlpha = 1; s.px = p.x; s.py = p.y;
+      return;
+    }
     if (s.fort >= 0.999) {
       var pl = s.platz || 0, q = b.lande;
       p.gr = 0.85; p.x = q.x + q.w * (0.25 + 0.26 * (pl % 3)); p.y = q.y + q.h * (0.35 + 0.24 * Math.floor(pl / 3));
@@ -1865,7 +1907,8 @@ def render_js() -> str:
           "Thema / Projekt: " + (treffer.projekt || "unbekannt"),
           "Harness: " + (NAME[treffer.harness] || "nicht gebunden") + (trefferLimit ? " (⚠ im Limit)" : ""),
           treffer.pr ? ("PR #" + treffer.pr.nummer + " · " + (CI_TEXT[treffer.ci] || "ohne Checks")) : "Kein offener PR",
-          "Tätigkeit: " + (treffer.taetig ? taetigText(treffer.taetig) : "kein Chat rechnet gerade")
+          "Tätigkeit: " + (treffer.taetig ? taetigText(treffer.taetig) : "kein Chat rechnet gerade"),
+          "Zustand: " + (ZUSTAND_TEXT[treffer.state] || "-")
         ],
         thema: treffer.projekt, worktree: treffer.name, imLimit: trefferLimit,
         gelandet: treffer.zustand === "gelandet" || treffer.fort >= 0.999,
