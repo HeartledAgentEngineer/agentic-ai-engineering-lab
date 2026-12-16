@@ -3,6 +3,15 @@
 Format nach [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), Versionen nach
 [SemVer](https://semver.org/lang/de/).
 
+## [0.9.18] - 2026-12-16
+
+- **Terminal im Projekt-Fokus (#161, #162):** Im großen Projektbild sitzt ein echtes Terminal mit Auswahl
+  PowerShell, Claude Code, Codex, Antigravity oder Hermes; Start und Stop nur per Klick, Ausgabe wird
+  gepoltt, Eingabe per Enter. Esc oder „Zurück" beendet die Sitzung.
+- **Backend:** Kindprozesse nur aus fester Allowlist, frische Umgebung ohne Schlüssel der Eltern, höchstens
+  drei Sitzungen, 200 KB Puffer je Sitzung, Leerlauf-Abbau nach fünf Minuten; alle Routen hinter Bearer
+  und Loopback.
+
 ## [Unveröffentlicht]
 
 ## [0.9.17] - 2026-12-16
