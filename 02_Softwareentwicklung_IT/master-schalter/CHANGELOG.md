@@ -5,6 +5,15 @@ Format nach [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), Versionen 
 
 ## [Unveröffentlicht]
 
+## [0.9.9] - 2026-12-16
+
+- **Landewarteschlange (#121):** `prs_lesen` holt zusätzlich GitHubs `mergeStateStatus` und liefert ihn als `merge`
+  (bereit, nachziehen, blockiert, konflikt, entwurf, unbekannt). `leitwarte_daten.landereihe()` reiht CI-grüne
+  PRs ohne Entwurf auf (mergebare zuerst, dann nach Nummer); `/api/board` liefert sie als `landereihe` mit Platz und
+  Hinweis („darf landen“, „erst main nachziehen“, „wartet auf Platz 1; danach main nachziehen“ …). Das Glaspult
+  zeigt den Streifen „🛬 Landereihe“ über den Pull Requests, die Plakette `LANDEN n`, Merge-Zustand und Platz in
+  Detailkarte und Kurzinfo; die Shuttles stehen hintereinander vor der Landebucht.
+
 ## [0.9.8] - 2026-12-16
 
 - **Agenten-Tätigkeit je Shuttle (#120):** Neues Modul `leitwarte_aktivitaet.py` liest für jeden rechnenden Chat
