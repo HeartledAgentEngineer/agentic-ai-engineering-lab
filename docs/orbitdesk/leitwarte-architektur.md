@@ -179,8 +179,10 @@ Verbindlich, weil es der Ablauf ist, den Sebastian auch im Bild wiederfindet:
    `Closes #<nr>`. Kein Direkt-Commit auf `main`.
 4. **Landung:** CI grün (alle Pflicht-Checks) plus Gegenprüfung nach Risikostufe, dann Merge.
    Das Issue schließt mit dem Merge.
-5. **Abräumen:** `git worktree remove`, `git branch -d`, `git push origin --delete`, im
-   Hauptordner `git pull --ff-only`. Erst danach wird das nächste Issue geladen.
+5. **Abräumen:** Branch löschen (lokal und remote), Arbeitsbaum auf `main` zurücksetzen und
+   sauber stehen lassen (Flottenmodell, ein Schreibtisch je Projekt); nur überzählige oder alte
+   Bäume werden entfernt — bei offenen Änderungen erst als Patch sichern. Danach im Hauptordner
+   `git pull --ff-only`. Erst dann wird das nächste Issue geladen.
 6. **Pause statt Abbruch:** Wird ein Issue gestoppt, bleibt der Baum stehen; die Fortsetzung
    passiert in genau diesem Baum — auch wenn der Harness wechselt.
 7. **Warteschlange:** Weitere Issues warten, bis das laufende abgeräumt ist. Es gibt keine
