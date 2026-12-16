@@ -337,6 +337,9 @@ class Auswahlbereich:
     def Select(self):
         self.app.auswahl = self.Clone()
 
+    def GetBoundingRectangles(self):
+        return ()
+
 
 class TextApp:
     text = 'Eins zwei Eins drei'
@@ -621,3 +624,158 @@ def test_abbruchgrund_nennt_technische_ursache_ohne_textinhalt():
     fokus[0] = False
     assert not markierung._auswahl_passt(markierung._gesetzt)
     assert markierung._abbruchgrund == 'fokus'
+
+
+def test_scroll_into_view_beim_ersten_wort_und_ausserhalb_sichtbereich():
+    """Beim Start (nach langem Runterscrollen) wird zum ersten Wort hochgescrollt;
+    sichtbare Folgewörter springen nicht; Wörter außerhalb des Sichtbereichs scrollen nach."""
+    from erfassen import Originalauswahl
+
+    scrolls = []
+
+    class ScrollBereich(Auswahlbereich):
+        def __init__(self, app, start, ende, rechtecke=None):
+            super().__init__(app, start, ende)
+            self._rechtecke = rechtecke
+
+        def Clone(self):
+            return ScrollBereich(self.app, self.start, self.ende, self._rechtecke)
+
+        def GetBoundingRectangles(self):
+            return self.app.wort_rechteck(self.start, self.ende)
+
+        def ScrollIntoView(self, oben):
+            scrolls.append((self.start, self.ende, bool(oben)))
+
+    class ScrollApp(TextApp):
+        text = 'Eins zwei drei vier'
+
+        def __init__(self):
+            self.auswahl = ScrollBereich(self, 0, len(self.text))
+
+        def wort_rechteck(self, start, ende):
+            if start == 0:
+                return (10, -200, 40, 20)   # oberhalb (Nutzer hat beim Markieren runtergescrollt)
+            if start == 5:
+                return (10, 50, 40, 20)     # sichtbar im Fenster [0..300]
+            if start == 10:
+                return (10, 340, 40, 20)    # unterhalb des Sichtbereichs
+            return ()                       # gar nicht sichtbar (off-screen)
+
+    app = ScrollApp()
+    markierung = Originalauswahl(
+        app, app.auswahl.Clone(), app.text, lambda: True,
+        sichtbereich=lambda: (0, 0, 500, 300),
+    )
+    assert markierung._wort_setzen(0, 4)    # erstes Wort -> immer nach oben scrollen
+    assert scrolls == [(0, 4, True)]
+    assert markierung._wort_setzen(5, 9)    # sichtbar -> kein unnötiges Springen
+    assert scrolls == [(0, 4, True)]
+    assert markierung._wort_setzen(10, 14)  # unterhalb -> nachscrollen
+    assert scrolls == [(0, 4, True), (10, 14, True)]
+    assert markierung._wort_setzen(15, 19)  # leeres Rechteck (off-screen) -> nachscrollen
+    assert scrolls == [(0, 4, True), (10, 14, True), (15, 19, True)]
+
+
+def test_scroll_into_view_fehler_bricht_markierung_nicht_ab():
+    from erfassen import Originalauswahl
+
+    class KaputterScrollBereich(Auswahlbereich):
+        def Clone(self):
+            return KaputterScrollBereich(self.app, self.start, self.ende)
+
+        def ScrollIntoView(self, _oben):
+            raise OSError('E_NOTIMPL')
+
+    app = TextApp()
+    app.auswahl = KaputterScrollBereich(app, 0, len(app.text))
+    markierung = Originalauswahl(app, app.auswahl.Clone(), app.text, lambda: True)
+    assert markierung._wort_setzen(0, 4)
+    assert (app.auswahl.start, app.auswahl.ende) == (0, 4)
+
+
+def test_spanne_passt_auch_wenn_zeilenumbruch_im_praefix_wegfaellt():
+    """Zwischen zwei HTML-Blöcken (<p>) liefert Chromium im Präfix bis START teils kein \\n."""
+    from erfassen import Originalauswahl
+
+    class BlockUmbruchBereich(Auswahlbereich):
+        def __init__(self, app, start, ende, kanonisch=False):
+            super().__init__(app, start, ende)
+            self.kanonisch = kanonisch
+
+        def Clone(self):
+            return BlockUmbruchBereich(self.app, self.start, self.ende, self.kanonisch)
+
+        def GetText(self, grenze):
+            text = super().GetText(grenze)
+            # Simuliert Chromium: Präfix bis Block-Start (0..13) verliert das abschließende \n.
+            if self.start == 0 and self.ende == 13 and text.endswith('\n'):
+                return text[:-1]
+            return text
+
+        def Compare(self, anderer):
+            return super().Compare(anderer) and self.kanonisch == getattr(anderer, 'kanonisch', False)
+
+        def Select(self):
+            self.app.auswahl = BlockUmbruchBereich(
+                self.app, self.start, self.ende, kanonisch=self.start >= 13)
+
+    class BlockApp(TextApp):
+        text = 'Erste Zeile.\nZweite Zeile.'
+
+        def __init__(self):
+            self.auswahl = BlockUmbruchBereich(self, 0, len(self.text), kanonisch=False)
+
+    app = BlockApp()
+    markierung = Originalauswahl(app, app.auswahl.Clone(), app.text, lambda: True)
+    assert markierung._wort_setzen(13, 19)   # 'Zweite' auf Zeile 2
+    assert markierung._auswahl_passt(markierung._gesetzt)
+    assert markierung._wort_setzen(20, 26)   # 'Zeile.' auf Zeile 2 klappt weiter
+
+
+def test_elternsuche_findet_textpattern_auch_tief_verschachtelt_und_ueberspringt_leeres():
+    """Electron/Antigravity verschachtelt Elemente > 5 Ebenen tief; leere Kind-Patterns werden übersprungen."""
+    import erfassen
+
+    class FakeElement:
+        def __init__(self, elter=None, muster=None):
+            self.elter = elter
+            self._muster = muster
+
+        def GetCurrentPattern(self, pattern_id):
+            return self._muster if pattern_id == erfassen.UIA_TEXT_PATTERN else None
+
+    class FakeMuster:
+        def __init__(self, text):
+            self._text = text
+            self.SupportedTextSelection = 1
+
+        def QueryInterface(self, _iface):
+            return self
+
+        def GetSelection(self):
+            if not self._text:
+                return type('Leer', (), {'Length': 0})()
+            app = TextApp()
+            app.text = self._text
+            app.auswahl = Auswahlbereich(app, 0, len(self._text))
+            return app
+
+    class FakePruefer:
+        def GetParentElement(self, el):
+            return el.elter
+
+    dokument = FakeElement(elter=None, muster=FakeMuster('Tief verschachtelter Text'))
+    # 9 Zwischenebenen (> altes ELTERN_STUFEN=5), plus ein Kind mit leerem TextPattern
+    aktuell = dokument
+    for _ in range(9):
+        aktuell = FakeElement(elter=aktuell)
+    kind_mit_leerem_pattern = FakeElement(elter=aktuell, muster=FakeMuster(''))
+
+    ergebnis = erfassen._suche_textauswahl(
+        kind_mit_leerem_pattern, FakePruefer(), text_interface=object(),
+        ist_fokus_fabrik=lambda _el: (lambda: True),
+        sichtbereich_fabrik=lambda _el: (lambda: None),
+    )
+    assert ergebnis.text == 'Tief verschachtelter Text'
+    assert ergebnis.originalauswahl is not None

@@ -56,11 +56,14 @@ der Pull-Request-Nummer oder, wenn keine genannt ist, dem Kurz-SHA; immer mit Da
 
 ### Behoben
 
-- Die Wortmarkierung im Originalprogramm (Chrome/Chromium) bricht nach dem ersten Wort
+- Die Wortmarkierung im Originalprogramm (Chrome/Chromium/Electron) bricht nach dem ersten Wort
   der zweiten Zeile nicht mehr ab: `Originalauswahl` prüft die exakte Textspanne auch bei
-  normalisierten Zeilenumbruch-Endpunkten (`Compare() == False`), toleriert kurzzeitig
-  die direkt vorige eigene Auswahl bei asynchronem `Select()` und protokolliert bei
-  Rückfall den konkreten technischen Grund ohne Textinhalt (2026-12-15).
+  normalisierten Zeilenumbruch-Endpunkten (`Compare() == False`) und fehlendem Block-Umbruch
+  im Präfix, toleriert kurzzeitig die direkt vorige eigene Auswahl bei asynchronem `Select()`,
+  sucht `TextPattern` bis 20 Ebenen tief (überspringt leere Kind-Patterns), akzeptiert
+  Elementfokus-Wechsel innerhalb desselben Dokumentcontainers, scrollt beim Start und bei
+  Wörtern außerhalb des Sichtbereichs automatisch per `ScrollIntoView` zum markierten Wort
+  und protokolliert bei Rückfall den konkreten technischen Grund ohne Textinhalt (2026-12-16).
 
 - Der Rauchtest meldet außerhalb von Windows die fremde Plattform und endet
   sauber; außerdem setzt er die Windows-Funktionstypen vor dem Aufruf

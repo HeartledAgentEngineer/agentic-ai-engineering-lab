@@ -32,7 +32,7 @@ log = logging.getLogger('readfree')
 
 CF_UNICODETEXT = 13
 UIA_ZEITGRENZE = 0.8
-ELTERN_STUFEN = 5
+ELTERN_STUFEN = 20
 
 # Dort bricht Strg+C ohne Auswahl ein laufendes Programm ab; Strg+Einfg kopiert nur.
 TERMINAL_KLASSEN = frozenset({
@@ -300,12 +300,13 @@ class Originalauswahl:
     sie einmal `bei_verlust` auf; readFREE zeigt den Text dann in der eigenen Leiste.
     """
 
-    def __init__(self, muster, bereich, text, ist_fokus, uhr=time.monotonic):
+    def __init__(self, muster, bereich, text, ist_fokus, uhr=time.monotonic, sichtbereich=None):
         self._muster = muster
         self._bereich = bereich
         self._text = text
         self._ist_fokus = ist_fokus
         self._uhr = uhr
+        self._sichtbereich = sichtbereich
         self._gesetzt = None
         self._gesetzt_spanne = None
         self._vorherig = None
@@ -414,15 +415,15 @@ class Originalauswahl:
             return False
         anfang, ende = spanne
         try:
-            if bereich.GetText(-1) != self._text[anfang:ende]:
+            if bereich.GetText(-1).replace('\r\n', '\n') != self._text[anfang:ende].replace('\r\n', '\n'):
                 return False
             vor = self._bereich.Clone()
             vor.MoveEndpointByRange(ENDE, bereich, START)
-            if vor.GetText(-1) != self._text[:anfang]:
+            if vor.GetText(-1).replace('\r\n', '\n').rstrip('\n') != self._text[:anfang].replace('\r\n', '\n').rstrip('\n'):
                 return False
             bis_ende = self._bereich.Clone()
             bis_ende.MoveEndpointByRange(ENDE, bereich, ENDE)
-            return bis_ende.GetText(-1) == self._text[:ende]
+            return bis_ende.GetText(-1).replace('\r\n', '\n') == self._text[:ende].replace('\r\n', '\n')
         except Exception:
             return False
 
@@ -472,6 +473,8 @@ class Originalauswahl:
         bereich = self._bereich.Clone()
         bereich.MoveEndpointByRange(ENDE, bereich, START)
         erwartet = self._text[:offset]
+        erwartet_ohne_umbruch = erwartet.rstrip('\r\n') if erwartet.endswith(('\n', '\r')) else None
+        rand_treffer = None
         schritt = offset
         gesehen = set()
         while schritt:
@@ -479,13 +482,41 @@ class Originalauswahl:
             text = bereich.GetText(-1)
             if text == erwartet:
                 return bereich
+            if erwartet_ohne_umbruch is not None and text == erwartet_ohne_umbruch:
+                rand_treffer = bereich.Clone()
             if text in gesehen or not (erwartet.startswith(text) or text.startswith(erwartet)):
-                return None
+                return rand_treffer
             gesehen.add(text)
             schritt = offset - len(text)
         return bereich
 
+    def _sichtbar_machen(self, wort, erster_aufruf: bool) -> None:
+        """Scrollt beim ersten Wort zurück an den Markierungsanfang und sonst nur, wenn das Wort
+        außerhalb des sichtbaren Textbereichs liegt."""
+        if not hasattr(wort, 'ScrollIntoView'):
+            return
+        muss_scrollen = erster_aufruf
+        if not muss_scrollen:
+            try:
+                rechteck = rechteck_aus(wort.GetBoundingRectangles() or ()) if hasattr(wort, 'GetBoundingRectangles') else None
+                if rechteck is None:
+                    muss_scrollen = hasattr(wort, 'GetBoundingRectangles')
+                elif self._sichtbereich is not None:
+                    beh = self._sichtbereich()
+                    if beh is not None:
+                        _, bt, _, bb = beh
+                        _, wy, _, wh = rechteck
+                        muss_scrollen = wy < bt or wy + wh > bb
+            except Exception:
+                muss_scrollen = False
+        if muss_scrollen:
+            try:
+                wort.ScrollIntoView(True)
+            except Exception:
+                pass
+
     def _wort_setzen(self, anfang, ende):
+        erster_aufruf = self._gesetzt is None
         erwartet = self._gesetzt if self._gesetzt is not None else self._bereich
         erwartet_spanne = self._gesetzt_spanne if self._gesetzt is not None else (0, len(self._text))
         if not self._auswahl_passt(erwartet, erwartet_spanne):
@@ -508,6 +539,7 @@ class Originalauswahl:
             return False
         if not self._auswahl_passt(erwartet, erwartet_spanne):
             return False
+        self._sichtbar_machen(wort, erster_aufruf)
         wort.Select()
         with self._zustand:
             self._vorherig = erwartet
@@ -525,6 +557,26 @@ class Originalauswahl:
             leer.Select()
 
 
+def _suche_textauswahl(fokus, pruefer, text_interface, ist_fokus_fabrik, sichtbereich_fabrik=None) -> UiaErgebnis:
+    """Sucht ausgehend vom Fokuselement nach oben ein TextPattern mit nicht-leerer Auswahl."""
+    element = fokus
+    for _ in range(ELTERN_STUFEN + 1):
+        muster = element.GetCurrentPattern(UIA_TEXT_PATTERN)
+        if muster:
+            sichtbereich = sichtbereich_fabrik(element) if sichtbereich_fabrik is not None else None
+            ergebnis = _auswahl_lesen(
+                muster.QueryInterface(text_interface),
+                ist_fokus_fabrik(element),
+                sichtbereich=sichtbereich,
+            )
+            if ergebnis.text.strip():
+                return ergebnis
+        element = pruefer.GetParentElement(element)
+        if not element:
+            break
+    return UiaErgebnis()
+
+
 def _uia_lesen_roh() -> UiaErgebnis:
     import comtypes.client
     from comtypes.gen import UIAutomationClient as uiac
@@ -538,30 +590,50 @@ def _uia_lesen_roh() -> UiaErgebnis:
         if fokus.CurrentIsPassword:
             return UiaErgebnis(passwort=True)
 
-        def ist_fokus():
-            if hwnd != _vordergrundfenster():
-                ist_fokus.grund = 'fokus_fenster'
-                return False
-            if not uia.CompareElements(fokus, uia.GetFocusedElement()):
+        pruefer = uia.ControlViewWalker
+
+        def ist_fokus_fuer(text_element):
+            def ist_fokus():
+                if hwnd != _vordergrundfenster():
+                    ist_fokus.grund = 'fokus_fenster'
+                    return False
+                aktuell = uia.GetFocusedElement()
+                if not aktuell:
+                    ist_fokus.grund = 'fokus_element'
+                    return False
+                if uia.CompareElements(fokus, aktuell) or uia.CompareElements(text_element, aktuell):
+                    ist_fokus.grund = ''
+                    return True
+                # In Browser-/Electron-Dokumenten wandert der Elementfokus beim Markieren teils
+                # zwischen Kindknoten desselben TextPattern-Containers.
+                knoten = aktuell
+                for _ in range(ELTERN_STUFEN):
+                    knoten = pruefer.GetParentElement(knoten)
+                    if not knoten:
+                        break
+                    if uia.CompareElements(text_element, knoten):
+                        ist_fokus.grund = ''
+                        return True
                 ist_fokus.grund = 'fokus_element'
                 return False
             ist_fokus.grund = ''
-            return True
-        ist_fokus.grund = ''
+            return ist_fokus
 
-        element = fokus
-        pruefer = uia.ControlViewWalker
-        for _ in range(ELTERN_STUFEN + 1):
-            muster = element.GetCurrentPattern(UIA_TEXT_PATTERN)
-            if muster:
-                return _auswahl_lesen(muster.QueryInterface(uiac.IUIAutomationTextPattern), ist_fokus)
-            element = pruefer.GetParentElement(element)
-            if not element:
-                break
-        return UiaErgebnis()
+        def sichtbereich_fuer(text_element):
+            def sichtbereich():
+                try:
+                    r = text_element.CurrentBoundingRectangle
+                    if r.right > r.left and r.bottom > r.top:
+                        return (r.left, r.top, r.right, r.bottom)
+                except Exception:
+                    return None
+                return None
+            return sichtbereich
+
+        return _suche_textauswahl(fokus, pruefer, uiac.IUIAutomationTextPattern, ist_fokus_fuer, sichtbereich_fuer)
 
 
-def _auswahl_lesen(muster, ist_fokus=None) -> UiaErgebnis:
+def _auswahl_lesen(muster, ist_fokus=None, sichtbereich=None) -> UiaErgebnis:
     bereiche = muster.GetSelection()
     if not bereiche:
         return UiaErgebnis()
@@ -575,7 +647,7 @@ def _auswahl_lesen(muster, ist_fokus=None) -> UiaErgebnis:
     if text.strip() and ist_fokus is not None and bereiche.Length == 1:
         try:
             if muster.SupportedTextSelection:
-                originalauswahl = Originalauswahl(muster, bereich, text, ist_fokus)
+                originalauswahl = Originalauswahl(muster, bereich, text, ist_fokus, sichtbereich=sichtbereich)
         except Exception as fehler:
             log.debug('Originalauswahl nicht verfügbar: %s', type(fehler).__name__)
     return UiaErgebnis(text=text, rechteck=rechteck_aus(rechtecke), originalauswahl=originalauswahl)
