@@ -24,7 +24,7 @@ import time
 from pathlib import Path
 from typing import Any, Callable
 
-from . import chat_inspektor, protokoll
+from . import chat_inspektor, leitwarte_aktivitaet, protokoll
 
 Runner = Callable[[list[str], Path], str]
 GH_CACHE_SEKUNDEN = 60.0
@@ -403,7 +403,9 @@ def board_daten(
             fehler.append(f"kosten: {type(exc).__name__}")
             ergebnis["kosten"] = {}
     if aktivitaet_fn is not None:
-        ergebnis["aktivitaet"] = quelle("aktivitaet", aktivitaet_fn)
+        # Pfad nie ins Board: der Arbeitsordner wird hier auf den Worktree-Namen abgebildet und entfernt
+        ergebnis["aktivitaet"] = leitwarte_aktivitaet.worktree_zuordnen(
+            quelle("aktivitaet", aktivitaet_fn), {str(w.get("name", "")) for w in worktrees if w.get("name")})
     ergebnis["fehler"] = fehler
     return ergebnis
 

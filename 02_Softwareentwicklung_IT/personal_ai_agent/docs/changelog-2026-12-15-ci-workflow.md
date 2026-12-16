@@ -10,7 +10,8 @@ laufen. Andere Pull Requests melden nach wenigen Sekunden `Personal AI Agent ok`
 - Testbericht mit Abdeckung von `app/` im Job-Summary, Berichte 14 Tage als Artefakt.
 - Hinterlässt ein Test Dateien im Projektordner (z. B. in `chroma_data/` oder `data/`), wird der Job rot.
 
-Der Check ist noch kein Pflicht-Check für `main`; das entscheidet Sebastian nach den ersten grünen Läufen.
+Seit 16.12.2026 ist `Personal AI Agent ok` Pflicht-Check für `main` (der elfte), freigegeben von Sebastian
+nach den ersten grünen Läufen.
 Der lokale Prüfbefehl bleibt `python -m pytest -q tests` im Ordner `backend`.
 
 ## Tests laufen jetzt auch unter Linux

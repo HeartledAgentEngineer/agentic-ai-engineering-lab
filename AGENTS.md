@@ -62,10 +62,10 @@ Aufgaben-Branch nach grünem Prüfbefehl pushen — sofort, ohne Nachfrage (ein 
 - `main` ist der Stand, der auf dem Handy läuft, und bleibt grün. Änderungen erreichen `main` nur
   per Pull Request. Gilt für alle Werkzeuge und alle Projekte.
 - **CI ist Merge-Gate.** Branch-Schutz für `main`: Pull Request Pflicht (0 Freigaben nötig), gilt
-  auch für Admins, kein Force-Push, kein Löschen, Branch muss aktuell sein (strict), 10
+  auch für Admins, kein Force-Push, kein Löschen, Branch muss aktuell sein (strict), 11
   Pflicht-Checks: `PII-Schranke ok`, `OrbitDesk ok`, `document_automation ok`, `concertify ok`,
   `githooks ok`, `typeFREE ok`, `readFREE ok`, `examtrainer ok`, `Azure Free ok`,
-  `Abnahme-Waechter ok`. Die projektbezogenen Workflows testen nur, wenn ihr Projekt betroffen
+  `Abnahme-Waechter ok`, `Personal AI Agent ok`. Die projektbezogenen Workflows testen nur, wenn ihr Projekt betroffen
   ist; `pii-schranke.yml` und `abnahme-waechter.yml` prüfen jeden Pull Request vollständig. Der
   lokale Prüfbefehl bleibt vor dem Push Pflicht.
 - Nie `git add -A`, nie `git commit -a` in einem geteilten Arbeitsbaum; nie `--force`. Nach dem
