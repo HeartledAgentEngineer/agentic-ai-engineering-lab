@@ -5,6 +5,19 @@ Format nach [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), Versionen 
 
 ## [Unveröffentlicht]
 
+## [0.9.4] - 2026-12-16
+
+- **Auftrag aus der Karte starten (#103):** Jede Auftragskarte mit erkennbarem Thema (Themenname im Issue-Titel
+  oder in den Labels, längster Name zuerst – wie auf der Seite) hat eine Treibstoffwahl (⚡ Automatisch oder
+  Claude Code/Codex/Antigravity/Hermes, jeweils mit Kontingent bzw. „Limit“) und „🚀 Starten“. Die neue Route
+  `POST /api/orbi/starten {"issue": <nr>, "harness": "auto"|"claude"|"codex"|"agy"|"hermes"}` baut daraus mit
+  `leitwarte_orbi.starten` einen festen Schritt – `auftrag_delegieren` (Superagent-Router nach Kapazität) oder
+  `chat_anweisen` an den gewählten Harness – und legt ihn über `orbi_sitzung.plan_vorschlagen` als ausstehenden
+  Plan an (geprüft mit `orbi_planer.validieren`, kein Modellaufruf). Orbi liest den Plan vor; erst „✅ Ja,
+  starten“ (= „ja“ im bestehenden Bestätigungsweg) schickt den Auftrag an den gebundenen Chat, „✖ Nein“
+  verwirft ihn. Der Text an den Harness entsteht nur aus Board-Daten (Nummer, Titel, Link), nie aus Eingaben der
+  Seite; Token und Origin werden geprüft, sensible Themen bleiben durch die bestehende Sperre bei Hermes.
+
 ## [0.9.3] - 2026-12-16
 
 - **Live-Anruf mit Orbi in OrbitDesk Web (#101):** Der Knopf „📞 Anruf“ im Orbi-Bordcomputer startet und beendet

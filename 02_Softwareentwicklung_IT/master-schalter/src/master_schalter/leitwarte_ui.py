@@ -93,6 +93,10 @@ _SEITE = """<!doctype html>
                    background:rgba(90,200,140,.12); border-left:3px solid #6fdc9c; }
     .anruf-stand.spricht { background:rgba(95,176,255,.14); border-left-color:#5fb0ff; }
     .schnell { display:flex; gap:5px; flex-wrap:wrap; margin-bottom:8px; }
+    .start { display:flex; gap:5px; margin-top:6px; flex-wrap:wrap; }
+    .start select { flex:1; min-width:0; font-size:.72rem; padding:3px 4px; border-radius:7px; color:inherit;
+                    background:rgba(4,14,30,.8); border:1px solid var(--rand); }
+    .start button { font-size:.72rem; padding:3px 8px; }
     .schnell button { font-size:.72rem; padding:4px 8px; }
     button { padding:7px 11px; border-radius:9px; border:1px solid var(--rand); background:rgba(30,70,120,.45);
              color:var(--text); cursor:pointer; font:inherit; font-size:.82rem; }
@@ -297,6 +301,49 @@ def render_js() -> str:
     if (kennung) { k.dataset.kennung = kennung; if (hervor === kennung) { k.classList.add("leuchtet"); } }
     return k;
   }
+  // --- #103: Auftrag starten – Treibstoff wählen, Orbi bereitet vor, „ja“ schickt ab -----------------------
+  var startWahl = {};
+  function treibstoffText(h) {
+    var k = ((board && board.kontingente) || []).filter(function (x) { return x.harness === h; })[0];
+    if (!k) { return NAME[h]; }
+    if (k.zustand === "LIMIT") { return NAME[h] + " · Limit"; }
+    return NAME[h] + (k.prozent !== null && k.prozent !== undefined ? " · " + Math.round(k.prozent) + " %" : "");
+  }
+  function startLeiste(k, nummer) {
+    var zeile = knoten("div", undefined, k, "start");
+    var wahl = knoten("select", undefined, zeile);
+    wahl.setAttribute("aria-label", "Treibstoff für #" + nummer);
+    var auto = knoten("option", "⚡ Automatisch (Kapazität)", wahl); auto.value = "auto";
+    REIHE.forEach(function (h) { var o = knoten("option", treibstoffText(h), wahl); o.value = h; });
+    wahl.value = startWahl[nummer] || "auto";
+    wahl.addEventListener("change", function () { startWahl[nummer] = wahl.value; });
+    var los = knoten("button", "🚀 Starten", zeile); los.type = "button";
+    los.addEventListener("click", function () { auftragStarten(nummer, wahl.value); });
+  }
+  function auftragStarten(nummer, harness) {
+    reiter(false);
+    blase("🚀 Starte #" + nummer + " · " + (harness === "auto" ? "automatisch" : NAME[harness]), "ich");
+    var warte = blase("…", "orbi");
+    fetch("/api/orbi/starten", { method: "POST", body: JSON.stringify({ issue: nummer, harness: harness }),
+      headers: { Authorization: "Bearer " + token(), "Content-Type": "application/json" } })
+      .then(function (r) { return r.json().then(function (d) { return { ok: r.ok, d: d }; }); })
+      .then(function (x) {
+        el("orbi-liste").removeChild(warte);
+        if (!x.ok) { blase("Start: " + (x.d.fehler || "nicht möglich"), "orbi hinweis"); return; }
+        var b = blase(x.d.antwort || "(keine Antwort)", "orbi", "Auftrag · " + (x.d.thema || ""));
+        if (x.d.wartet) { bestaetigen(b); }
+      })
+      .catch(function (err) { warte.lastChild.textContent = "Fehler: " + err.message; });
+  }
+  function bestaetigen(b) {
+    // Erst „ja“ schickt den Auftrag ab (bestehender Bestätigungsweg der Orbi-Sitzung)
+    var zeile = knoten("div", undefined, b, "start");
+    var ja = knoten("button", "✅ Ja, starten", zeile), nein = knoten("button", "✖ Nein", zeile);
+    ja.type = nein.type = "button";
+    function weg(text) { b.removeChild(zeile); fragen(text); }
+    ja.addEventListener("click", function () { weg("ja"); });
+    nein.addEventListener("click", function () { weg("nein"); });
+  }
   function spalte(id, eintraege, bauen, leerText) {
     var l = el(id); leeren(l);
     if (!eintraege.length) { knoten("div", leerText, l, "leer"); return; }
@@ -315,8 +362,9 @@ def render_js() -> str:
     var gruppe = null;
     spalte("sp-auftraege", issues, function (l, e) {
       if (e.p !== gruppe) { gruppe = e.p; knoten("div", e.p || "ohne Projekt", l, "gruppe"); }
-      karte(l, "#" + e.i.nummer + " " + e.i.titel, (e.i.labels || []).join(", "), e.i.url, harnessVon(e.p),
-            "i" + e.i.nummer);
+      var k = karte(l, "#" + e.i.nummer + " " + e.i.titel, (e.i.labels || []).join(", "), e.i.url, harnessVon(e.p),
+                    "i" + e.i.nummer);
+      if (e.p) { startLeiste(k, e.i.nummer); }       // ohne erkennbares Thema kein Start (Orbi bräuchte das Thema)
     }, "keine offenen Aufträge");
     spalte("sp-flug", flug, function (l, w) {
       var h = harnessVon(w.projekt), z = zustandVon(w);

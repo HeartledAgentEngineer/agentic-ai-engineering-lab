@@ -25,6 +25,69 @@ class FrageFehler(ValueError):
     """Leere oder zu lange Eingabe."""
 
 
+# --- #103: Auftrag aus einer Karte starten -------------------------------------------------------------
+HARNESS_WAHL = ("auto", "claude", "codex", "agy", "hermes")
+HARNESS_NAME = {"claude": "Claude", "codex": "Codex", "agy": "Antigravity", "hermes": "Hermes"}
+
+
+def thema_fuer_issue(issue: dict[str, Any], themen: list[str]) -> str:
+    """Wie die Seite (`issueProjekt`): das Thema, dessen Name im Titel oder in den Labels steht (längster zuerst)."""
+    text = (str(issue.get("titel") or "") + " " + " ".join(str(l) for l in issue.get("labels") or [])).lower()
+    for name in sorted(themen, key=len, reverse=True):
+        if name and name.lower() in text:
+            return name
+    return ""
+
+
+def starten(
+    nummer: Any,
+    harness: Any,
+    *,
+    board: dict[str, Any],
+    vorschlagen_fn: Callable[..., dict[str, Any]] | None = None,
+) -> dict[str, Any]:
+    """Baut aus einem Issue des Boards einen ausstehenden Auftrag für Orbi. Gesendet wird erst nach „ja“.
+
+    Der Text an den Harness entsteht nur aus Board-Daten (Nummer, Titel, Link), nie aus Eingaben der Seite.
+    `auto` lässt den Superagent-Router wählen (`auftrag_delegieren`), sonst geht er an den gewählten Harness
+    (`chat_anweisen`)."""
+    if harness not in HARNESS_WAHL:
+        raise FrageFehler("Unbekannter Treibstoff.")
+    if isinstance(nummer, bool) or not isinstance(nummer, int):
+        raise FrageFehler("Issue-Nummer fehlt.")
+    issue = next((i for i in board.get("issues") or [] if isinstance(i, dict) and i.get("nummer") == nummer), None)
+    if issue is None:
+        raise FrageFehler(f"Issue #{nummer} steht nicht auf dem Board.")
+    themen = [str(t.get("thema")) for t in board.get("themen") or [] if isinstance(t, dict) and t.get("thema")]
+    thema = thema_fuer_issue(issue, themen)
+    if not thema:
+        raise FrageFehler(f"Zu Issue #{nummer} finde ich kein Thema: Der Projektname steht nicht im Titel.")
+    titel = str(issue.get("titel") or "")[:200]
+    url = str(issue.get("url") or "")
+    nachricht = (f"Bitte übernimm Issue #{nummer} „{titel}“ nach AGENTS.md: Issue mit deinem Label belegen, "
+                 f"eigener Worktree ab origin/main, Prüfbefehl grün, Pull Request mit Closes #{nummer}."
+                 + (f" {url}" if url else ""))
+    if harness == "auto":
+        aeusserung = f"Starte Issue #{nummer} in {thema} mit dem Harness, der Kapazität hat."
+        roh = [{"werkzeug": "auftrag_delegieren", "args": {"thema": thema, "nachricht": nachricht}}]
+    else:
+        aeusserung = f"Starte Issue #{nummer} in {thema} mit {HARNESS_NAME[harness]}."
+        roh = [{"werkzeug": "chat_anweisen", "args": {"thema": thema, "nachricht": nachricht, "harness": harness}}]
+    if vorschlagen_fn is None:
+        from . import orbi_sitzung   # spät: lädt den Sprachagenten erst beim ersten Start
+        vorschlagen_fn = orbi_sitzung.plan_vorschlagen
+    saetze: list[str] = []
+    erg = vorschlagen_fn(aeusserung, roh, saetze.append)
+    return {
+        "antwort": str(erg.get("antwort") or " ".join(saetze)).strip(),
+        "weg": "karte",
+        "intent": "starten",
+        "wartet": bool(erg.get("wartet")),
+        "thema": thema,
+        "schritte": _schritte(erg.get("schritte")),
+    }
+
+
 def _schritte(roh: Any) -> list[dict[str, str]]:
     if not isinstance(roh, list):
         return []

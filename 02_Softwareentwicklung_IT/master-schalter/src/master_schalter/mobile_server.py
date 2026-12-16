@@ -219,6 +219,7 @@ class OrbitDeskWebServer(ThreadingHTTPServer):
         orbi_verlauf_fn: Callable[[], dict[str, Any]] | None = None,
         hinweise_fn: Callable[[], dict[str, Any]] | None = None,
         anruf: leitwarte_anruf.Anruf | None = None,
+        starten_fn: Callable[..., dict[str, Any]] | None = None,
     ) -> None:
         sauber_host = host_pruefen(host)
         if isinstance(port, bool) or not isinstance(port, int) or not (0 <= port <= 65535):
@@ -238,6 +239,7 @@ class OrbitDeskWebServer(ThreadingHTTPServer):
         self.orbi_verlauf_fn = orbi_verlauf_fn or leitwarte_orbi.verlauf
         self.hinweise_fn = hinweise_fn or (lambda: orbi_proaktiv.hinweise())
         self.anruf = anruf or leitwarte_anruf.Anruf()   # #101: Live-Anruf mit Orbi (Mikrofon nur am PC)
+        self.starten_fn = starten_fn or leitwarte_orbi.starten   # #103: Auftrag aus der Karte (wartet auf „ja“)
         self.html_fn = html_fn or mobile_ui.render_html
         self.js_fn = js_fn or mobile_ui.render_js
         self.zustellen_async = zustellen_async
@@ -563,6 +565,21 @@ class _OrbitDeskHandler(BaseHTTPRequestHandler):
                 self._sende_json(HTTPStatus.INTERNAL_SERVER_ERROR, {"fehler": "Anruf konnte nicht geschaltet werden."})
                 return
             self._sende_json(HTTPStatus.OK, stand)
+            return
+        if pfad == "/api/orbi/starten":   # #103: Issue + Treibstoff -> ausstehender Auftrag, gesendet erst nach „ja“
+            body, err_code, err_msg = self._json_body_lesen()
+            if err_code is not None or body is None:
+                self._sende_json(err_code or HTTPStatus.BAD_REQUEST, {"fehler": err_msg})
+                return
+            try:
+                ergebnis = self.server.starten_fn(body.get("issue"), body.get("harness"), board=self.server.board_fn())
+            except leitwarte_orbi.FrageFehler as fehler:
+                self._sende_json(HTTPStatus.BAD_REQUEST, {"fehler": str(fehler)})
+                return
+            except Exception:  # noqa: BLE001 - saubere 500-Antwort statt Verbindungsabbruch
+                self._sende_json(HTTPStatus.INTERNAL_SERVER_ERROR, {"fehler": "Auftrag konnte nicht vorbereitet werden."})
+                return
+            self._sende_json(HTTPStatus.OK, ergebnis)
             return
         if pfad == "/api/orbi/frage":
             body, err_code, err_msg = self._json_body_lesen()
