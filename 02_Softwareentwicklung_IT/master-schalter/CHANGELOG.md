@@ -5,6 +5,17 @@ Format nach [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), Versionen 
 
 ## [Unveröffentlicht]
 
+## [0.9.17] - 2026-12-16
+
+- **3D-Orbit-Physik & Raycaster-Interaktion (#170, Spec Abschnitt 7):**
+  - Elliptische 3D-Orbit-Bahnen über `THREE.CatmullRomCurve3` (`progress` 0 links bis 1 rechts), striktes
+    Vorwärts-Heading entlang der 3D-Bahntangente sowie Kurvenneigung (Banking).
+  - Interaktives Entzerren per `THREE.Raycaster`-Klick oder Ziehen im Orbit (`targetProgress`): Ziel voraus
+    beschleunigt sanft vorwärts (`CRUISE`), Ziel zurück fliegt eine geschwungene Vorwärts-Wendeschleife
+    (`REPOSITION_LOOP`).
+  - Ruhige autonome Warteschleifen (`HOLDING_LOOP`) nur in `IN_ORBIT`, brechen bei Klick oder Zustandswechsel
+    sofort sauber ab. Verhaltens-Tests über Node.js in `tests/test_leitwarte_orbit_physik.py`.
+
 ## [0.9.16] - 2026-12-16
 
 - **Auto-Update nach `git pull` auf `main` (#179):**
