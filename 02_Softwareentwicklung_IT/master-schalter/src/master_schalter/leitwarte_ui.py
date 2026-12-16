@@ -49,6 +49,15 @@ _SEITE = """<!doctype html>
     }
     .hidden { display:none !important; }
     #orbit { position:fixed; inset:0; width:100%; height:100%; z-index:0; }
+    /* Kontingente in den oberen Ecken ueber der Hallendecke (#186) */
+    #leiste-links, #leiste-rechts { position:fixed; top:8px; z-index:6; width:min(420px, 28vw);
+      display:flex; flex-direction:column; gap:6px; pointer-events:none; }
+    #leiste-links { left:12px; }
+    #leiste-rechts { right:12px; align-items:flex-end; }
+    /* Schmale Leiste: Projektzeile und Reiter entfallen (#186) */
+    #baum { display:none; }
+    .reiter { display:none; }
+    #orbi-log { display:none !important; }
     /* Projekt-Fokus (#160): Projekt gross, alles andere tritt zurueck */
     #fokus { position:fixed; inset:26px 26px 96px; z-index:20; border-radius:22px; padding:20px 26px 26px;
              display:flex; flex-direction:column; gap:14px; overflow:hidden; }
@@ -353,6 +362,8 @@ _SEITE = """<!doctype html>
 <body>
   <canvas id="orbit3d" aria-hidden="true"></canvas>
   <canvas id="orbit" aria-hidden="true"></canvas>
+  <div id="leiste-links" aria-label="Kontingente links oben"></div>
+  <div id="leiste-rechts" aria-label="Kontingente rechts oben"></div>
   <div id="kurzinfo" class="hidden" role="tooltip"></div>
   <section id="fokus" class="glas hidden" role="dialog" aria-label="Projekt-Fokus">
     <header id="fokus-kopf">
@@ -400,7 +411,7 @@ _SEITE = """<!doctype html>
           <div id="stand">lädt … <span id="fehler"></span></div>
           <div id="ticker" class="hidden" role="status" aria-live="polite"></div>
         </div>
-        <div id="leiste" aria-label="Kontingente (5h / Woche / API-Kosten)"></div>
+        <div id="leiste-hidden" class="hidden" aria-hidden="true"></div>
       </header>
 
       <nav id="baum" aria-label="Projekte">
@@ -718,14 +729,22 @@ def render_js() -> str:
   }
 
   function energieZeigen(kontingente, abos, kosten) {
-    var l = el("leiste"); leeren(l);
+    // #186: Kontingente stehen in den oberen Ecken - links Claude/Codex, rechts Antigravity/Hermes.
+    var links = el("leiste-links"), rechts = el("leiste-rechts");
+    if (links) { leeren(links); }
+    if (rechts) { leeren(rechts); }
+    function zielFuer(name) {
+      var s = String(name || "").toLowerCase();
+      return (s.indexOf("agy") >= 0 || s.indexOf("antigravity") >= 0 || s.indexOf("hermes") >= 0) ? rechts : links;
+    }
     var nach = {}; (kontingente || []).forEach(function (k) { nach[k.harness] = k; });
     if (abos && abos.length) {
-      abos.forEach(function (abo) { aboKarteZeichnen(l, abo); });
-      kostenKarteZeichnen(l, kosten || {}, nach.hermes);
+      abos.forEach(function (abo) { var ziel = zielFuer(abo.master); if (ziel) { aboKarteZeichnen(ziel, abo); } });
+      if (rechts) { kostenKarteZeichnen(rechts, kosten || {}, nach.hermes); }
       return;
     }
     REIHE.forEach(function (h) {
+      var l = zielFuer(h); if (!l) { return; }
       var k = nach[h] || { zustand: "UNBEKANNT" }, box = knoten("div", undefined, l, "kont");
       box.style.borderLeft = "3px solid " + farbe(h);
       var kopf = knoten("div", undefined, box, "kont-titel");
