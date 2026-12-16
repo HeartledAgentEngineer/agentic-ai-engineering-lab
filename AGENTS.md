@@ -143,6 +143,20 @@ Meldungen und Ausnahmen: `docs/regeln/git-und-schranken.md`.
 - **Kontext-Hygiene:** Ab etwa 60 % Kontextnutzung den Zwischenstand in die Plandatei schreiben
   und `/clear` vorschlagen.
 
+## Bibliotheks-Check vor Eigenbau
+
+Gilt in allen Bereichen (auch IT-OT) und für alle Werkzeuge. Bevor ein Agent eine Funktion neu
+baut, prüft er, ob es dafür eine etablierte, gepflegte Bibliothek gibt.
+
+- **Kriterien:** Pflege (letzte Releases, offene Sicherheitsmeldungen), Lizenz (zum Repo passend,
+  im Lab öffentlich), Größe und Abhängigkeiten, Sicherheit, Passgenauigkeit zur Aufgabe.
+- **Faustregel:** Infrastruktur (Parser, Protokolle, Datum/Zeit, Krypto, Visualisierung)
+  kommt aus einer Bibliothek; das Herzstück des Projekts, also die eigene Fachlogik, wird selbst
+  gebaut. Im OT-Bereich gelten die Bibliotheken des Steuerungsherstellers als erste Wahl.
+- **Begründung im PR:** Der Pull Request nennt die geprüfte Bibliothek und den Grund für die
+  Wahl oder den Eigenbau, in ein bis zwei Sätzen. Eine neue Abhängigkeit braucht dazu die
+  Änderungsnotiz im selben Commit.
+
 ## Ziele und Definition of Done (5-Satz-Vertrag)
 
 Jeder Auftrag an einen Worker beginnt mit fünf Sätzen — egal welches Werkzeug ihn übernimmt:
