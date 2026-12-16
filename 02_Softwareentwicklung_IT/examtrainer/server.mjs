@@ -265,37 +265,65 @@ function resolveMainRepoRoot() {
   return repoRoot;
 }
 
-function resolveSttCredentials() {
+function resolveSttChain() {
   const mainRoot = resolveMainRepoRoot();
   const envFile = parseDotEnvFile(path.join(mainRoot, "02_Softwareentwicklung_IT/typeFREE/.env"));
+  const chain = [];
+
+  // 1. Standard wie in typeFREE (eu): OpenRouter mit mai-transcribe-1.5 -> Fallback whisper-large-v3-turbo
+  const openrouterKey = (process.env.OPENROUTER_API_KEY || envFile.OPENROUTER_API_KEY || "").trim();
+  if (openrouterKey) {
+    const orHeaders = {
+      Authorization: `Bearer ${openrouterKey}`,
+      "HTTP-Referer": "https://examtrainer.local",
+      "X-Title": "ExamTrainer",
+      "X-OpenRouter-App-Visibility": "hidden"
+    };
+    chain.push(
+      {
+        provider: "openrouter:mai-1.5",
+        url: "https://openrouter.ai/api/v1/audio/transcriptions",
+        model: "microsoft/mai-transcribe-1.5",
+        headers: orHeaders
+      },
+      {
+        provider: "openrouter:turbo",
+        url: "https://openrouter.ai/api/v1/audio/transcriptions",
+        model: "openai/whisper-large-v3-turbo",
+        headers: orHeaders
+      }
+    );
+  }
+
+  // 2. Fallback: Groq direkt -> OpenAI direkt
   const groqKey = (process.env.GROQ_API_KEY || envFile.GROQ_API_KEY || "").trim();
   if (groqKey) {
-    return {
+    chain.push({
       provider: "groq",
       url: "https://api.groq.com/openai/v1/audio/transcriptions",
       model: "whisper-large-v3",
-      apiKey: groqKey
-    };
+      headers: { Authorization: `Bearer ${groqKey}` }
+    });
   }
   const openaiKey = (process.env.OPENAI_API_KEY || envFile.OPENAI_API_KEY || "").trim();
   if (openaiKey) {
-    return {
+    chain.push({
       provider: "openai",
       url: "https://api.openai.com/v1/audio/transcriptions",
       model: "whisper-1",
-      apiKey: openaiKey
-    };
+      headers: { Authorization: `Bearer ${openaiKey}` }
+    });
   }
-  return null;
+  return chain;
 }
 
 async function defaultTranscribeAudio(buffer, mimeType = "audio/webm", language = "de") {
-  const creds = resolveSttCredentials();
-  if (!creds) {
+  const chain = resolveSttChain();
+  if (chain.length === 0) {
     return {
       ok: false,
       statusCode: 503,
-      error: "Kein STT-API-Key (GROQ_API_KEY / OPENAI_API_KEY) gefunden. Nutze alternativ Browser-Diktat."
+      error: "Kein STT-API-Key (OPENROUTER_API_KEY / GROQ_API_KEY / OPENAI_API_KEY) gefunden."
     };
   }
   const cleanMime = String(mimeType || "audio/webm").split(";")[0].trim().toLowerCase();
@@ -309,35 +337,40 @@ async function defaultTranscribeAudio(buffer, mimeType = "audio/webm", language 
           ? "mp3"
           : "webm";
 
-  const form = new FormData();
-  form.append("file", new Blob([buffer], { type: cleanMime || "audio/webm" }), `aufnahme.${ext}`);
-  form.append("model", creds.model);
-  form.append("language", language === "en" ? "en" : "de");
-  form.append("response_format", "json");
+  let lastError = "Transkriptionsdienst nicht erreichbar.";
+  for (const step of chain) {
+    const form = new FormData();
+    form.append("file", new Blob([buffer], { type: cleanMime || "audio/webm" }), `aufnahme.${ext}`);
+    form.append("model", step.model);
+    form.append("language", language === "en" ? "en" : "de");
+    form.append("response_format", "json");
 
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), 30_000);
-  try {
-    const resp = await fetch(creds.url, {
-      method: "POST",
-      headers: { Authorization: `Bearer ${creds.apiKey}` },
-      body: form,
-      signal: controller.signal
-    });
-    if (!resp.ok) {
-      return { ok: false, statusCode: 502, error: `Transkriptionsdienst meldete HTTP ${resp.status}.` };
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 25_000);
+    try {
+      const resp = await fetch(step.url, {
+        method: "POST",
+        headers: step.headers,
+        body: form,
+        signal: controller.signal
+      });
+      if (!resp.ok) {
+        lastError = `Transkription (${step.provider}) meldete HTTP ${resp.status}.`;
+        continue;
+      }
+      const data = await resp.json();
+      const text = typeof data?.text === "string" ? data.text.trim() : "";
+      if (text) {
+        return { ok: true, text, provider: step.provider };
+      }
+      lastError = "Keine Sprache in der Aufnahme erkannt.";
+    } catch {
+      lastError = `Transkription (${step.provider}) nicht erreichbar oder Timeout.`;
+    } finally {
+      clearTimeout(timer);
     }
-    const data = await resp.json();
-    const text = typeof data?.text === "string" ? data.text.trim() : "";
-    if (!text) {
-      return { ok: false, statusCode: 422, error: "Keine Sprache in der Aufnahme erkannt." };
-    }
-    return { ok: true, text, provider: creds.provider };
-  } catch {
-    return { ok: false, statusCode: 502, error: "Transkriptionsdienst nicht erreichbar oder Timeout." };
-  } finally {
-    clearTimeout(timer);
   }
+  return { ok: false, statusCode: 502, error: lastError };
 }
 
 function safeString(value, maxLength = 12_000) {
