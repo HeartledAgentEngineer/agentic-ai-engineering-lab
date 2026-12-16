@@ -82,6 +82,9 @@ def _age_platzhalter(tmp_path: Path) -> Path:
         'if [ -d "$L/containers/$2/rootfs" ]; then tar -C "$L/containers/$2" -cf - rootfs\n'
         'else tar -C "$L/installed-rootfs" -cf - "$2"; fi\n',
         encoding="utf-8", newline="\n")
+    # Linux sucht im PATH nur ausfuehrbare Dateien (sonst "Permission denied").
+    for werkzeug in (datei, ordner / "proot-distro"):
+        werkzeug.chmod(0o755)
     return ordner
 
 

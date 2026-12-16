@@ -126,7 +126,7 @@ Ein Schritt gilt als fertig, wenn der Prüfbefehl des Projekts **Exit-Code 0** l
 | **readFREE** | `pytest` + Abnahmetests (`tests/abnahme/`) | [readfree.yml](../.github/workflows/readfree.yml) (`readFREE ok`) |
 | **Concertify** | `pytest tests` | [concertify.yml](../.github/workflows/concertify.yml) (`concertify ok`) |
 | **Document Automation** | Node.js-Prüfung / Smoke-Checks | [document-automation.yml](../.github/workflows/document-automation.yml) (`document_automation ok`) |
-| **Personal AI Agent** | `pytest tests/` im `backend/` + Frontend-Node-Tests (siehe [Projekt-CLAUDE.md](../02_Softwareentwicklung_IT/personal_ai_agent/CLAUDE.md)) | lokaler Prüfbefehl (CI-Ausbau in Arbeit) |
+| **Personal AI Agent** | `pytest tests/` im `backend/` + Frontend-Node-Tests (siehe [Projekt-CLAUDE.md](../02_Softwareentwicklung_IT/personal_ai_agent/CLAUDE.md)) | [personal-ai-agent.yml](../.github/workflows/personal-ai-agent.yml) (`Personal AI Agent ok`, Backend-Suite auf Linux) |
 | **Git-Hooks & Abnahmetests** | `.githooks/test-pre-commit.sh` & `.github/scripts/test_abnahme_waechter.py` | [githooks.yml](../.github/workflows/githooks.yml) · [abnahme-waechter.yml](../.github/workflows/abnahme-waechter.yml) |
 | **ShotReader, RAG-Systeme** | Projekt-Tests lokal (ShotReader) bzw. noch kein CI-Gate (RAG-Systeme) | noch kein eigener CI-Workflow |
 
