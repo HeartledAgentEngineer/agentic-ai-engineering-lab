@@ -316,13 +316,16 @@ class Sitzung:
 
     def __init__(self, bloecke, erzeuge, spieler_fabrik, ordner, melde=None,
                  vorlauf=2, takt=0.05, von_aussen_gestoppt=None, endung='mp3',
-                 absaetze=None, uhr=time.monotonic, zurueck_frist=ZURUECK_FRIST):
+                 absaetze=None, uhr=time.monotonic, zurueck_frist=ZURUECK_FRIST,
+                 tts_quelle=None):
         self.bloecke = list(bloecke)
         self.absaetze = list(absaetze) if absaetze is not None else list(range(len(self.bloecke)))
         if len(self.absaetze) != len(self.bloecke):
             raise ValueError('absaetze braucht je Block einen Eintrag.')
         self.endung = endung   # Klaus liefert MP3, die Google-Stimmen WAV
         self._erzeuge = erzeuge
+        self._tts_quelle = tts_quelle   # optional: liefert je neuem Absatz (erzeuge, endung)
+        self._absatz_tts: dict[int, tuple] = {}
         self._spieler_fabrik = spieler_fabrik
         self._ordner = Path(ordner)
         self._melde = melde or (lambda *_: None)
@@ -412,10 +415,18 @@ class Sitzung:
                         if index is not None:
                             break
                         self._zustand.wait(self._takt)
-                daten = self._erzeuge(self.bloecke[index])
+                absatz = self.absaetze[index]
+                if self._tts_quelle is not None:
+                    erzeuge_fn, endung = self._absatz_tts.get(absatz, (None, None))
+                    if erzeuge_fn is None:
+                        erzeuge_fn, endung = self._tts_quelle()
+                        self._absatz_tts[absatz] = (erzeuge_fn, endung)
+                else:
+                    erzeuge_fn, endung = self._erzeuge, self.endung
+                daten = erzeuge_fn(self.bloecke[index])
                 if self._stopp.is_set():
                     return
-                pfad = self._ordner / f'{self._kennung}_{index + 1:04d}.{self.endung}'
+                pfad = self._ordner / f'{self._kennung}_{index + 1:04d}.{endung}'
                 pfad.write_bytes(daten)
                 with self._zustand:
                     self._audio[index] = pfad
@@ -524,7 +535,7 @@ class Sitzung:
             spieler.schliessen()
 
     def _aufraeumen(self) -> None:
-        for pfad in self._ordner.glob(f'{self._kennung}_*.{self.endung}'):
+        for pfad in self._ordner.glob(f'{self._kennung}_*.*'):
             try:
                 pfad.unlink(missing_ok=True)
             except OSError:

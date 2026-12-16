@@ -128,3 +128,205 @@ def test_aufraeumen_loescht_auch_wav_bloecke_bei_stopp(tmp_path):
     block.write_bytes(b'RIFF')
     sitzung._aufraeumen()
     assert not block.exists()
+
+
+def test_stimmenwechsel_greift_ab_naechstem_ungepufferten_absatz_ohne_doppelte_erzeugung(tmp_path):
+    import threading
+    import kern
+
+    erzeugt = []
+    block_gespielt = []
+    weiter_block0 = threading.Event()
+    gepuffert = threading.Event()
+
+    class WahlBauer:
+        def __call__(self, name):
+            endung = 'mp3' if name == 'klaus' else 'wav'
+
+            def erzeuge(block):
+                erzeugt.append((name, block))
+                if len(erzeugt) == 2:
+                    gepuffert.set()
+                return f'{name}:{block}'.encode('utf-8')
+
+            return types.SimpleNamespace(name=name, erzeuge=erzeuge, dateiendung=endung)
+
+    wahl = mv.TtsWahl(WahlBauer())
+
+    class FakeSpieler:
+        def oeffnen(self, pfad):
+            self._pfad = pfad
+            block_gespielt.append(pfad.name)
+
+        def spielen(self):
+            pass
+
+        def laeuft(self):
+            if len(block_gespielt) == 1:
+                return not weiter_block0.is_set()
+            return False
+
+        def stoppen(self):
+            pass
+
+        def schliessen(self):
+            pass
+
+    def tts_fuer_absatz():
+        aktuell = wahl.holen()
+        return aktuell.erzeuge, aktuell.dateiendung
+
+    bloecke = ['Absatz eins.', 'Absatz zwei.', 'Absatz drei.', 'Absatz vier.']
+    absaetze = [0, 1, 2, 3]
+    sitzung = kern.Sitzung(
+        bloecke,
+        wahl.holen().erzeuge,
+        FakeSpieler,
+        tmp_path,
+        vorlauf=1,
+        takt=0.01,
+        endung=wahl.holen().dateiendung,
+        absaetze=absaetze,
+        tts_quelle=tts_fuer_absatz,
+    )
+    sitzung.starten()
+    assert gepuffert.wait(2.0)
+    # Blöcke 0 und 1 (Absatz 0 und 1) sind bereits mit Klaus gepuffert.
+    # Jetzt wechseln wir auf Erinome: kein Block darf doppelt erzeugt werden,
+    # und Absatz 2 & 3 kommen dann mit Erinome (.wav).
+    wahl.waehlen('erinome')
+    weiter_block0.set()
+    assert sitzung.warten(5.0)
+
+    assert erzeugt == [
+        ('klaus', 'Absatz eins.'),
+        ('klaus', 'Absatz zwei.'),
+        ('erinome', 'Absatz drei.'),
+        ('erinome', 'Absatz vier.'),
+    ]
+    assert [name.rsplit('.', 1)[1] for name in block_gespielt] == ['mp3', 'mp3', 'wav', 'wav']
+    # Nach Sitzungsende müssen sowohl .mp3 als auch .wav aufgeräumt sein.
+    assert list(tmp_path.glob(f'{sitzung._kennung}_*.*')) == []
+
+
+def test_stimmenwechsel_trennt_keinen_laufenden_mehrblock_absatz(tmp_path):
+    import threading
+    import kern
+
+    erzeugt = []
+    block0_fertig = threading.Event()
+    freigabe_block1 = threading.Event()
+
+    class WahlBauer:
+        def __call__(self, name):
+            endung = 'mp3' if name == 'klaus' else 'wav'
+
+            def erzeuge(block):
+                erzeugt.append((name, block))
+                if block == 'Absatz eins Teil eins.':
+                    block0_fertig.set()
+                    freigabe_block1.wait(2.0)
+                return b'audio'
+
+            return types.SimpleNamespace(name=name, erzeuge=erzeuge, dateiendung=endung)
+
+    wahl = mv.TtsWahl(WahlBauer())
+
+    class SofortSpieler:
+        def oeffnen(self, pfad):
+            pass
+
+        def spielen(self):
+            pass
+
+        def laeuft(self):
+            return False
+
+        def stoppen(self):
+            pass
+
+        def schliessen(self):
+            pass
+
+    def tts_fuer_absatz():
+        aktuell = wahl.holen()
+        return aktuell.erzeuge, aktuell.dateiendung
+
+    sitzung = kern.Sitzung(
+        ['Absatz eins Teil eins.', 'Absatz eins Teil zwei.', 'Absatz zwei.'],
+        wahl.holen().erzeuge,
+        SofortSpieler,
+        tmp_path,
+        vorlauf=2,
+        takt=0.01,
+        endung=wahl.holen().dateiendung,
+        absaetze=[0, 0, 1],
+        tts_quelle=tts_fuer_absatz,
+    )
+    sitzung.starten()
+    assert block0_fertig.wait(2.0)
+    wahl.waehlen('sadaltager')
+    freigabe_block1.set()
+    assert sitzung.warten(5.0)
+
+    # Absatz 0 bleibt durchgehend bei Klaus, erst Absatz 1 wechselt zu Sadaltager.
+    assert erzeugt == [
+        ('klaus', 'Absatz eins Teil eins.'),
+        ('klaus', 'Absatz eins Teil zwei.'),
+        ('sadaltager', 'Absatz zwei.'),
+    ]
+
+
+def test_anzeige_stimmen_dropdown_ersetzt_liest_text_und_synchronisiert():
+    import fenster
+
+    gewaehlt = []
+    optionen = [(name, s.anzeige, mv.menue_text(name)) for name, s in ausgabe.STIMMEN.items()]
+    anzeige = fenster.Anzeige(
+        lambda: None,
+        lambda: None,
+        stimmen=optionen,
+        bei_stimme=gewaehlt.append,
+    )
+
+    class FakeWidget:
+        def __init__(self):
+            self.cfg = {}
+
+        def configure(self, **kw):
+            self.cfg.update(kw)
+
+    anzeige._knopf_stimme = FakeWidget()
+    anzeige._status = FakeWidget()
+    anzeige._knopf_pause = FakeWidget()
+    anzeige._knoepfe_alle = ()
+    anzeige._knoepfe = lambda _s: None
+    anzeige._textfeld = lambda _s: None
+    anzeige._hinweis_abbrechen = lambda: None
+    anzeige._zeigen = lambda _r: None
+
+    anzeige._start(None)
+    assert anzeige._status_text == 'Setzt an …'
+    assert 'liest' not in anzeige._status_text
+
+    anzeige._text_setzen(['Eins.', 'Zwei.'], [0, 1])
+    anzeige._fortschritt(1, 2)
+    assert anzeige._status_text == 'Absatz 1 von 2'
+    assert 'Klaus liest' not in anzeige._status_text
+
+    anzeige._pause(True)
+    assert anzeige._status_text == 'Pausiert · Absatz 1 von 2'
+    anzeige._pause(False)
+    assert anzeige._status_text == 'Absatz 1 von 2'
+
+    anzeige._stimme_waehlen('erinome', 'Erinome')
+    assert gewaehlt == ['erinome']
+    assert anzeige.sprecher == 'Erinome'
+    assert anzeige._stimme_kennung == 'erinome'
+    assert anzeige._knopf_stimme.cfg['text'] == 'Erinome ▾'
+
+    # Synchronisation bei Wechsel über das Tray-Menü
+    anzeige._stimme_setzen('Sadaltager', 'sadaltager')
+    assert anzeige.sprecher == 'Sadaltager'
+    assert anzeige._stimme_kennung == 'sadaltager'
+    assert anzeige._knopf_stimme.cfg['text'] == 'Sadaltager ▾'
