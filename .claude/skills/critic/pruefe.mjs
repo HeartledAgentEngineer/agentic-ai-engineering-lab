@@ -82,6 +82,15 @@ export function ergebnisText(content) {
 }
 
 // OpenRouter-Kennungen haben die Form anbieter/modell; so landet ein Dateipfad nicht als Modell im Aufruf.
+// Verbrauch einer Antwort, nur Zahlen und nie Antworttext (Playground #257). Bei finish_reason "length"
+// zeigt das, ob das Denken das Budget aufgebraucht hat oder der Anbieter vorher kappt (Issue #36).
+export function verbrauchText(usage) {
+  const zahl = (wert) => (Number.isFinite(wert) ? String(wert) : "?");
+  const denken = usage?.completion_tokens_details?.reasoning_tokens;
+  return `Eingabe ${zahl(usage?.prompt_tokens)}, Ausgabe ${zahl(usage?.completion_tokens)} ` +
+    `(davon Denken ${zahl(denken)}), Budget ${MAX_AUSGABE_TOKENS}`;
+}
+
 export function modellPruefen(wert) {
   return Boolean(wert && !wert.startsWith("--") && /^[\w.-]+\/[\w.:-]+$/.test(wert) &&
     !/\.(md|mjs|js|ts|py|json|txt|html|css|yml|yaml)$/i.test(wert) && !existsSync(wert));
@@ -169,6 +178,7 @@ async function pruefen({ key, modell, inhalt }) {
         "vor der Antwort aufgebraucht. Erneut versuchen (OpenRouter waehlt dann oft einen anderen Anbieter) " +
         "oder weniger Code schicken (einzelne Dateien statt --diff).",
     );
+    console.error(`Verbrauch: ${verbrauchText(daten?.usage)}`);
     return 1;
   }
 
@@ -184,6 +194,7 @@ async function pruefen({ key, modell, inhalt }) {
       `\nWARNUNG: Antwort abgeschnitten (finish_reason "length", Anbieter ${anbieter}). Die Befundliste ist ` +
         "unvollstaendig; erneut pruefen oder weniger Code schicken.",
     );
+  if (abgeschnitten) console.error(`Verbrauch: ${verbrauchText(daten?.usage)}`);
   // Beleg fuer die Familienregel: das Modell, das OpenRouter gemeldet hat, nicht nur das angefragte.
   console.error(
     `\n[Modell angefragt: ${modell} | geantwortet: ${daten?.model ?? "?"} | Anbieter: ${anbieter}` +

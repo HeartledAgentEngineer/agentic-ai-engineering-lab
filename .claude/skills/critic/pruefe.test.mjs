@@ -7,7 +7,7 @@ import { join } from "node:path";
 const originalFetch = globalThis.fetch;
 let fetchAufrufe = 0;
 globalThis.fetch = () => { fetchAufrufe++; throw new Error("fetch darf in Tests nicht aufgerufen werden"); };
-const { keyHolen, inhaltSammeln, modellPruefen, argumenteTrennen, ergebnisText, zeilenNummerieren, istBinaer, main, modellAuswerten } =
+const { keyHolen, inhaltSammeln, modellPruefen, argumenteTrennen, ergebnisText, zeilenNummerieren, istBinaer, main, modellAuswerten, verbrauchText } =
   await import("./pruefe.mjs");
 
 test.after(() => { globalThis.fetch = originalFetch; });
@@ -97,4 +97,44 @@ test("Modellkennung lehnt existierende Pfade und Dateiendungen ab", () => {
     assert.equal(modellPruefen("docs/file.md"), false);
     assert.equal(modellPruefen("anthropic/claude-haiku-5.5"), true);
   } finally { rmSync(tmp, { recursive: true, force: true }); }
+});
+
+test("verbrauchText gibt nur Zahlen aus, fehlende oder fremde Werte als ?", () => {
+  assert.equal(
+    verbrauchText({ prompt_tokens: 3500, completion_tokens: 32000, completion_tokens_details: { reasoning_tokens: 31990 } }),
+    "Eingabe 3500, Ausgabe 32000 (davon Denken 31990), Budget 32000",
+  );
+  assert.equal(verbrauchText(undefined), "Eingabe ?, Ausgabe ? (davon Denken ?), Budget 32000");
+  assert.equal(verbrauchText({ prompt_tokens: "Text statt Zahl" }), "Eingabe ?, Ausgabe ? (davon Denken ?), Budget 32000");
+});
+
+test("Abbruch mit finish_reason length nennt den Verbrauch, aber keinen Antworttext (#36)", async () => {
+  const tmp = mkdtempSync(join(tmpdir(), "critic-laenge-"));
+  const datei = join(tmp, "a.js");
+  writeFileSync(datei, "const a = 1;\n");
+  const alterKey = process.env.OPENROUTER_API_KEY;
+  process.env.OPENROUTER_API_KEY = "test-schluessel";
+  const meldungen = [];
+  const altesError = console.error;
+  console.error = (...teile) => meldungen.push(teile.join(" "));
+  globalThis.fetch = async () => new Response(JSON.stringify({
+    provider: "Testanbieter",
+    choices: [{ finish_reason: "length", message: { content: "", reasoning: "INTERNER DENKTEXT" } }],
+    usage: { prompt_tokens: 3500, completion_tokens: 32000, total_tokens: 35500,
+             completion_tokens_details: { reasoning_tokens: 31990 } },
+  }), { status: 200, headers: { "Content-Type": "application/json" } });
+  let code;
+  try {
+    code = await main([datei]);
+  } finally {
+    console.error = altesError;
+    globalThis.fetch = () => { fetchAufrufe++; throw new Error("fetch darf in Tests nicht aufgerufen werden"); };
+    if (alterKey === undefined) delete process.env.OPENROUTER_API_KEY; else process.env.OPENROUTER_API_KEY = alterKey;
+    rmSync(tmp, { recursive: true, force: true });
+  }
+  assert.equal(code, 1);
+  const text = meldungen.join("\n");
+  assert.match(text, /finish_reason "length", Anbieter Testanbieter/);
+  assert.match(text, /Verbrauch: Eingabe 3500, Ausgabe 32000 \(davon Denken 31990\), Budget 32000/);
+  assert.doesNotMatch(text, /INTERNER DENKTEXT/);
 });
