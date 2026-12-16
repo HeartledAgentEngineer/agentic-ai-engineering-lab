@@ -2,6 +2,36 @@
 
 Kleine Helfer für Sebastians Windows-PC. Sie gehören zu keinem Projekt.
 
+## `wissen_db.py` — Lehren, Entscheidungen und Prüfurteile wiederfinden (16.12.2026)
+
+Anlass: Unter `.hermes/plans/` und `.hermes/pruefkreis/` liegen Hunderte Markdown-Protokolle.
+Wer eine frühere Lehre sucht, liest viel und verbraucht Kontext. `wissen_db.py` hält kurze
+Einträge in einer lokalen SQLite-Datenbank mit Volltextsuche (FTS5). Ein Agent findet so mit
+einem Befehl die drei passenden Zeilen. Der Skill `debrief` ist der Anlass, Einträge zu schreiben.
+
+```powershell
+python werkzeuge/wissen_db.py add --art lehre --thema portfolio-optimierung --projekt githooks --quelle "Lab #99" "Hook findet im Worktree kein venv"
+python werkzeuge/wissen_db.py suche "worktree venv" --thema portfolio-optimierung --limit 5
+python werkzeuge/wissen_db.py suche --art pruefung --json
+```
+
+- **Arten:** `lehre`, `entscheidung`, `pruefung`. Dazu kommen Thema (Pflicht), Projekt und Quelle
+  (Commit, PR, Protokolldatei).
+- **Suche:** Jedes Wort zählt als Wortanfang, und alle Wörter müssen vorkommen: `worktree`
+  findet auch „Worktrees“. Groß- und Kleinschreibung sowie Umlaute sind egal (`pruftor` findet
+  „Prüftor“). Die besten Treffer stehen oben. Ohne Suchtext erscheinen die neuesten Einträge.
+- **Ort:** `.hermes/wissen.db` im Hauptordner, auch beim Aufruf aus einem Arbeitsbaum. Der Ordner
+  ist gitignored. Einen anderen Ort setzt `--db` oder die Umgebungsvariable `WISSEN_DB`. Der
+  WAL-Modus erlaubt mehreren Agenten gleichzeitig zu lesen und zu schreiben.
+- **Datenschutz:** Vor dem Speichern prüft das Werkzeug jedes Feld wie die PII-Schranke im
+  pre-commit-Hook: Benutzerpfade, fremde Mailadressen, Schlüssel, Mobilnummern und die lokale
+  Namensliste. Bei einem Fund wird nichts gespeichert (Exit 1). Sensibles gehört zu Hermes.
+- **Grenzen:** Einträge lassen sich nur anhängen, ein Lösch- oder Änderungsbefehl fehlt. Die
+  vorhandenen Markdown-Protokolle übernimmt das Werkzeug nicht. Es nutzt nur die
+  Python-Standardbibliothek.
+- **Test:** `python -m pytest werkzeuge/tests/test_wissen_db.py -q` (6 Tests). In der CI laufen sie
+  im Pflicht-Check `PII-Schranke ok` mit.
+
 ## `programme_aufraeumen.ps1` — Programme kontrolliert deinstallieren (08.10.2026)
 
 Anlass: Laufwerk C: war voll (238 von 238 GB). Viele Programme sind installiert, die

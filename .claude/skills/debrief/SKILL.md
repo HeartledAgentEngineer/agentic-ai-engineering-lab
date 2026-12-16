@@ -41,6 +41,10 @@ an den Ort, an dem der nächste Agent es findet. Er ist kurz und kein Bericht.
    `Übergabebereit: ja|nein · <ISO-Zeit> · <HEAD-Kurzform>` erneuern und die
    Punkte 2–4 als datierten Nachtrag oben einfügen. Im Dauerlauf zusätzlich
    eine Zeile ins Planjournal `.hermes/plans/<thema>.md`.
+   Jede Lehre aus Punkt 1 und jede Entscheidung zusätzlich als eine Zeile in
+   die Wissens-DB: `python werkzeuge/wissen_db.py add --art lehre --thema <thema>
+   --quelle <Commit oder PR> "<Lehre>"`. Vor dem Start einer neuen Aufgabe
+   findet `python werkzeuge/wissen_db.py suche "<Stichwort>"` frühere Lehren.
 
 ## Grenzen
 
