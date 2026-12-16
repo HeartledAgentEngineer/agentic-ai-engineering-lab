@@ -7,7 +7,7 @@ import { join } from "node:path";
 const originalFetch = globalThis.fetch;
 let fetchAufrufe = 0;
 globalThis.fetch = () => { fetchAufrufe++; throw new Error("fetch darf in Tests nicht aufgerufen werden"); };
-const { keyHolen, inhaltSammeln, modellPruefen, argumenteTrennen, ergebnisText, zeilenNummerieren, istBinaer, main, modellAuswerten, verbrauchText } =
+const { keyHolen, inhaltSammeln, modellPruefen, argumenteTrennen, ergebnisText, zeilenNummerieren, istBinaer, main, modellAuswerten, verbrauchText, endegrund, anbieterName } =
   await import("./pruefe.mjs");
 
 test.after(() => { globalThis.fetch = originalFetch; });
@@ -137,4 +137,87 @@ test("Abbruch mit finish_reason length nennt den Verbrauch, aber keinen Antwortt
   assert.match(text, /finish_reason "length", Anbieter Testanbieter/);
   assert.match(text, /Verbrauch: Eingabe 3500, Ausgabe 32000 \(davon Denken 31990\), Budget 32000/);
   assert.doesNotMatch(text, /INTERNER DENKTEXT/);
+});
+
+// --- #35: Fehlerpfade geben nur feste Texte und Zahlen aus. Die Marke steht fuer eingesandten Code. ---
+const MARKE = 'XQZ-MARKE"); rm -rf /; <code>';
+
+async function lauf(antwort) {
+  const tmp = mkdtempSync(join(tmpdir(), "critic-marke-"));
+  const datei = join(tmp, "a.js");
+  writeFileSync(datei, "const a = 1;\n");
+  const alterKey = process.env.OPENROUTER_API_KEY;
+  process.env.OPENROUTER_API_KEY = "test-schluessel";
+  const ausgaben = [];
+  const alt = { error: console.error, log: console.log };
+  console.error = (...teile) => ausgaben.push(teile.join(" "));
+  console.log = (...teile) => ausgaben.push(teile.join(" "));
+  globalThis.fetch = async () => antwort();
+  try {
+    return { code: await main([datei]), text: ausgaben.join("\n") };
+  } finally {
+    Object.assign(console, alt);
+    globalThis.fetch = () => { fetchAufrufe++; throw new Error("fetch darf in Tests nicht aufgerufen werden"); };
+    if (alterKey === undefined) delete process.env.OPENROUTER_API_KEY; else process.env.OPENROUTER_API_KEY = alterKey;
+    rmSync(tmp, { recursive: true, force: true });
+  }
+}
+
+const json = (daten, status = 200) =>
+  new Response(JSON.stringify(daten), { status, headers: { "Content-Type": "application/json" } });
+
+test("#35 endegrund und anbieterName lassen nur bekannte oder einfache Werte durch", () => {
+  assert.equal(endegrund("length"), "length");
+  assert.equal(endegrund(MARKE), "?");
+  assert.equal(anbieterName("Ionstream"), "Ionstream");
+  assert.equal(anbieterName("Google AI Studio"), "Google AI Studio");
+  assert.equal(anbieterName(MARKE), "?");
+  assert.equal(anbieterName("x".repeat(41)), "?");
+  assert.equal(anbieterName(42), "?");
+});
+
+test("#35 git-Fehler nennt nur Befehl und Exit-Code, nie die git-Meldung", () => {
+  const optionen = [];
+  const ausfuehren = (befehl, opts) => {
+    optionen.push(opts);
+    const fehler = new Error(`fatal: ${MARKE}`);
+    fehler.status = 128;
+    fehler.stderr = MARKE;
+    throw fehler;
+  };
+  assert.throws(() => inhaltSammeln(["--diff"], { ausfuehren }), (fehler) => {
+    assert.doesNotMatch(fehler.message, /XQZ-MARKE/);
+    assert.match(fehler.message, /git diff HEAD ist fehlgeschlagen \(Exit 128\)/);
+    return true;
+  });
+  assert.equal(optionen[0].stdio, "pipe");
+});
+
+test("#35 HTTP-Fehler gibt den Antworttext nicht aus", async () => {
+  const { code, text } = await lauf(() => new Response(`Fehlerseite ${MARKE}`, { status: 500 }));
+  assert.equal(code, 1);
+  assert.match(text, /OpenRouter HTTP 500/);
+  assert.doesNotMatch(text, /XQZ-MARKE/);
+});
+
+test("#35 leere Antwort gibt weder JSON noch fremde Felder aus", async () => {
+  const { code, text } = await lauf(() => json({
+    provider: MARKE, model: MARKE, error: { code: MARKE },
+    choices: [{ finish_reason: MARKE, message: { content: "", reasoning: MARKE } }],
+  }));
+  assert.equal(code, 1);
+  assert.match(text, /Leere Antwort/);
+  assert.match(text, /Endegrund: \?, Anbieter: \?/);
+  assert.doesNotMatch(text, /XQZ-MARKE/);
+});
+
+test("#35 Abbruch mit finish_reason length zeigt den Anbieter nur als sicheren Namen", async () => {
+  const { code, text } = await lauf(() => json({
+    provider: MARKE,
+    choices: [{ finish_reason: "length", message: { content: "", reasoning: MARKE } }],
+    usage: { prompt_tokens: 10, completion_tokens: 32000 },
+  }));
+  assert.equal(code, 1);
+  assert.match(text, /finish_reason "length", Anbieter \?\)/);
+  assert.doesNotMatch(text, /XQZ-MARKE/);
 });
