@@ -22,8 +22,7 @@ def test_kontingente_stehen_in_den_oberen_ecken():
 
 def test_projektzeile_und_reiter_sind_ausgeblendet():
     html = _html()
-    assert "#baum { display:none; }" in html
-    assert ".reiter { display:none; }" in html
+    assert "#baum, #orbi .reiter { display:none !important; }" in html
     assert "#orbi-log { display:none !important; }" in html
 
 

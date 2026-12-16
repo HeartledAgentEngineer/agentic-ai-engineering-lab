@@ -55,8 +55,7 @@ _SEITE = """<!doctype html>
     #leiste-links { left:12px; }
     #leiste-rechts { right:12px; align-items:flex-end; }
     /* Schmale Leiste: Projektzeile und Reiter entfallen (#186) */
-    #baum { display:none; }
-    .reiter { display:none; }
+    #baum, #orbi .reiter { display:none !important; }
     #orbi-log { display:none !important; }
     /* Projekt-Fokus (#160): Projekt gross, alles andere tritt zurueck */
     #fokus { position:fixed; inset:26px 26px 96px; z-index:20; border-radius:22px; padding:20px 26px 26px;
