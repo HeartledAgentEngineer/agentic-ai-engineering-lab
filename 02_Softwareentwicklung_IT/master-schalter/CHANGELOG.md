@@ -5,6 +5,8 @@ Format nach [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), Versionen 
 
 ## [Unveröffentlicht]
 
+## [0.9.6] - 2026-12-16
+
 - **Glaspult in GitHub-Sprache, vollständige 5h-/Wochen-Kontingente & Hermes-Kosten (#109):**
   - `leitwarte_daten.py` & `mobile_server.py`: `/api/board` liefert jetzt über `abos_lesen()` 1:1 alle Zeitfenster
     je Abo-Harness aus `uebersicht_modell.aufnehmen()` (`5h` + `Woche` bei Claude und Codex; `Gemini 5h`,
