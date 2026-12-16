@@ -59,6 +59,13 @@ Aufgaben-Branch nach grünem Prüfbefehl pushen — sofort, ohne Nachfrage (ein 
 
 - Der Hauptordner bleibt dauerhaft auf `main`: dort nur `git pull --ff-only` und Lesen von
   `.hermes/`, keine Commits, kein Branch-Wechsel.
+- **Branch und Arbeitsbaum (16.12.2026):** Der Branch ist der Ast (Geschichte, keine Dateien),
+  der Arbeitsbaum der Ordner, in dem genau ein Branch ausgecheckt ist. Es gibt so viele
+  Arbeitsbäume wie **Issues in Arbeit**, nicht wie Projekte. Pausiert heißt: Der Baum bleibt
+  stehen, die Wiederaufnahme passiert in genau diesem Baum — auch wenn der Harness wechselt.
+  Nach dem Merge werden Baum und Branch abgebaut; der nächste Auftrag startet in einem neuen
+  Baum ab `origin/main`. Verbindung zum gemeinsamen Stand ist der Remote (`fetch`/`push`);
+  `main` ändert sich nur per Pull Request.
 - `main` ist der Stand, der auf dem Handy läuft, und bleibt grün. Änderungen erreichen `main` nur
   per Pull Request. Gilt für alle Werkzeuge und alle Projekte.
 - **CI ist Merge-Gate.** Branch-Schutz für `main`: Pull Request Pflicht (0 Freigaben nötig), gilt
