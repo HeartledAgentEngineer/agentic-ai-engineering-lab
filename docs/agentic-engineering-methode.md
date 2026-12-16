@@ -228,17 +228,15 @@ Ein zentrales Merkmal der aktuellen Architektur: **OpenRouter dient als DSGVO-ko
 
 ## Grenze der Fremdprüfung: was das Repository nicht verlässt
 
-Im kostenlosen Tier nutzt ein Anbieter übermittelte Inhalte zur Produktverbesserung. Die Grenze verläuft deshalb **nicht** zwischen den beiden Domänen, sondern zwischen den Motoren und den Inhalten:
+Die Grenze verläuft nach **Inhalt**, nicht nach Ordnername:
 
-| | IT-Code (`02_…`) | OT-Code (`01_…`) | Prozess-Know-how, Kundenlogik, NDA |
-|---|---|---|---|
-| **OpenRouter mit ZDR, Haiku** (Critic mit `--modell anthropic/claude-haiku-5.5`) | erlaubt | nur nach Rückfrage bei Sebastian: `CLAUDE.md` erlaubt für OT nur diesen Weg, die Critic-`SKILL.md` schließt OT-Code aus (Klärung offen, #138) | **nie** |
-| **OpenRouter mit ZDR, DeepSeek** (Critic-Standard) | erlaubt | gesperrt | **nie** |
-| **Gemini-API direkt, Antigravity** (seit 23.11.2026 nicht mehr im Critic-Skript, gilt weiter für andere Werkzeuge) | erlaubt | gesperrt | **nie** |
+| Inhalt | Prüfkreis / Ersatzweg `critic` (OpenRouter ZDR) | Regel |
+|---|---|---|
+| Eigener öffentlicher Lern-/Demo-Code (`02_…` und `01_…`, z. B. Aufzugs-Demo) | erlaubt (andere Modellfamilie als Urheber) | normale Fremdprüfung |
+| Persönliche Inhalte, Namen, private Archive | **nie** über `critic`/Cloud-Coding-Agenten | bleibt ausschließlich bei Hermes (ZDR) |
+| Verfahrenstechnisches Prozess-Know-how, kundenspezifische Anlagenlogik, produktive SPSen, NDA | **nie** — auch nicht über OpenRouter | verlässt den Rechner nicht; produktive SPS-Änderungen bleiben manuell |
 
-Der Grund für die mittlere Spalte: OpenRouter verarbeitet als Gateway DSGVO-konform und schließt die Nutzung zum Modell-Training aus — die Direktverbindungen tun das im kostenlosen Tier nicht. Die rechte Spalte kennt dagegen keine Ausnahme, unabhängig vom Motor: **DSGVO-konform heißt nicht automatisch „darf den Rechner verlassen“.** Verfahrenstechnisches Wissen und alles unter NDA bleiben lokal.
-
-Festgehalten ist das als Bereichsdirektive in [01_IT-OT_Integration/CLAUDE_EXTENDS.md](../01_IT-OT_Integration/CLAUDE_EXTENDS.md) und in der [CLAUDE.md](../CLAUDE.md) der Wurzel — an einer Stelle entschieden, nicht als guter Vorsatz.
+Festgehalten ist das einheitlich in [CLAUDE.md](../CLAUDE.md), [critic/SKILL.md](../.claude/skills/critic/SKILL.md) und [01_IT-OT_Integration/CLAUDE_EXTENDS.md](../01_IT-OT_Integration/CLAUDE_EXTENDS.md).
 
 ## Qualitäts-Gates: Architekt & Wächter
 
