@@ -592,10 +592,14 @@ def render_js() -> str:
   }
   function harnessVon(projekt) { var t = themaZu(projekt); return t ? harnessSchluessel(t.master) : ""; }
   // Was der Chat am Shuttle gerade tut (#120): nur Werkzeug-Art, nie Inhalte
-  // Klartext statt Symbolen (Issue #153): die Texte aus leitwarte_aktivitaet sind bereits Deutsch.
+  // Symbol + Klartext (#153/#164): Emoji nur, wo es eines gibt; sonst nur der Text.
+  var TAETIG_ICON = { suchen: "🔎", schreiben: "⌨", planen: "🗺", testen: "🧪", befehl: "💻",
+                      recherche: "🌐", delegieren: "🤝", auswerten: "📥", wartet: "⏸", denkt: "💭", werkzeug: "🛠" };
   function taetigWort(a) {
     if (!a || !a.text) { return ""; }
-    return a.text.charAt(0).toUpperCase() + a.text.slice(1);
+    var text = a.text.charAt(0).toUpperCase() + a.text.slice(1);
+    var symbol = TAETIG_ICON[a.art];
+    return symbol ? symbol + " " + text : text;
   }
   // Mit Worktree-Name: nur der Chat, der genau in diesem Worktree arbeitet; ohne: erster Chat des Themas
   function taetigkeitVon(projekt, worktree) {
@@ -1484,6 +1488,7 @@ def render_js() -> str:
       by = Math.max(8 * dpr, by - (bh + 5 * dpr));
     }
     belegt.push({ x: bx, y: by, w: bw, h: bh });
+    s.plakette = { x: bx, y: by, w: bw, h: bh };  // fuer Hover: Plakette zeigen, was das Symbol bedeutet
     // Feine Funk-Linie von Plakette zum Shuttle
     cx.save();
     cx.strokeStyle = farbeRand; cx.globalAlpha = imLimit ? 0.8 : 0.6; cx.lineWidth = 1.2 * dpr;
@@ -1834,6 +1839,13 @@ def render_js() -> str:
     } else {
       var treffer = null;
       shuttles.forEach(function (sh) { if (Math.hypot((sh.px || 0) - maus.x, (sh.py || 0) - maus.y) < 26 * dpr) { treffer = sh; } });
+      if (!treffer) {
+        shuttles.forEach(function (sh) {
+          var p = sh.plakette;
+          if (!p) { return; }
+          if (maus.x >= p.x && maus.x <= p.x + p.w && maus.y >= p.y && maus.y <= p.y + p.h) { treffer = sh; }
+        });
+      }
       hoverShuttle = treffer;
     }
     kurzinfoAktualisieren();
