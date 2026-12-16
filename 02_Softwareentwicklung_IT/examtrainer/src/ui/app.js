@@ -596,7 +596,7 @@ class ExamTrainerApp {
           (p.learningRuns || []).length > 0 ||
           (p.simulationRuns || []).length > 0 ||
           Object.keys(p.trainerNotes || {}).length > 0 ||
-          Boolean(p.savedSession))
+          Boolean(p.activeSession))
     );
   }
 
