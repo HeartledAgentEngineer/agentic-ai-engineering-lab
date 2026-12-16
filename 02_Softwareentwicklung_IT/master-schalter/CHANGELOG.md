@@ -5,6 +5,19 @@ Format nach [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), Versionen 
 
 ## [Unveröffentlicht]
 
+## [0.9.8] - 2026-12-16
+
+- **Agenten-Tätigkeit je Shuttle (#120):** Neues Modul `leitwarte_aktivitaet.py` liest für jeden rechnenden Chat
+  (`chat_inspektor.wer_rechnet_gerade`) das Ende seines Sitzungsprotokolls (Claude Code, Codex; höchstens 256 KiB)
+  und ordnet **nur den Werkzeugnamen** einer Tätigkeit zu: durchsucht Dateien, plant, schreibt Code, testet,
+  führt Befehl aus, recherchiert, delegiert an Subagent, wertet Ergebnis aus, wartet auf dich. Bei Shell-Befehlen
+  wird nur erkannt, ob es ein Testlauf ist; Befehlstexte und Inhalte werden nie ausgegeben, sensible Themen
+  ausgelassen. `/api/board` liefert die Liste als `aktivitaet` (eigene Quelle, scheitert einzeln). Der
+  Arbeitsordner der Sitzung (`cwd`, bei Codex aus `session_meta`) wird nur serverseitig genutzt, um den passenden
+  Worktree zu bestimmen (`worktree`), und nie ausgeliefert. Das Glaspult zeigt die Tätigkeit am Shuttle genau dieses
+  Worktrees (Symbol + Text unter dem Namen), in Kurzinfo und Worktree-Karte; die Issue-Detailkarte zeigt die
+  Tätigkeit im Thema.
+
 ## [0.9.7] - 2026-12-16
 
 - **Steuerung & Harness-Rotation im Glaspult (#111):** Neues Modul `leitwarte_steuerung.py` bindet die vorhandenen
