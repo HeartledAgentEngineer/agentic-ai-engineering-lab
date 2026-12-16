@@ -612,6 +612,28 @@ class Sitzung:
         schritte = [{**s.zusammenfassung(), "ok": None} for s in plan.schritte]
         return self._abschliessen(ausgabe, plan.vorlesen(), schritte)
 
+    def plan_vorschlagen(self, aeusserung: str, roh: list[dict[str, Any]],
+                         on_sentence: Callable[[str], None]) -> dict[str, Any]:
+        """#103: Ein fester Auftrag (Start aus einer Auftragskarte) wird wie ein Modellplan geprüft
+        (`orbi_planer.validieren`) und wartet dann auf „ja“. Nur ändernde Pläne; ausgeführt wird erst nach „ja“."""
+        lauf = Lauf(stt_ms=0)
+        lauf.weg = ("karte", "-")
+        eintrag: dict[str, Any] = {"aeusserung": aeusserung, "antwort": "", "schritte": []}
+        ausgabe = _Ausgabe(on_sentence, None, eintrag, lauf)
+        with self._sperre:
+            lauf.gestartet = True
+            ergebnis = orbi_planer.validieren(roh, self._themen(), aeusserung)
+            if not isinstance(ergebnis, orbi_planer.Plan):
+                text = ergebnis.text if isinstance(ergebnis, orbi_planer.Rueckfrage) else str(ergebnis)
+                return {"antwort": self._abschliessen(ausgabe, text), "wartet": False, "schritte": []}
+            if ergebnis.nur_lesend:
+                return {"antwort": self._abschliessen(ausgabe, "Da gibt es nichts zu bestätigen."), "wartet": False,
+                        "schritte": []}
+            self._setze_ausstehend((ergebnis, _uhr(), aeusserung), lauf)
+            schritte = [{**s.zusammenfassung(), "ok": None} for s in ergebnis.schritte]
+            antwort = self._abschliessen(ausgabe, ergebnis.vorlesen(), schritte)
+            return {"antwort": antwort, "wartet": True, "schritte": schritte}
+
     @staticmethod
     def _ohne_behauptung(text: str) -> str:
         """Das Modell hat in diesem Zug nichts ausgeführt: Erledigt-Behauptungen werden nicht gesprochen."""
@@ -769,6 +791,11 @@ def antworten(text: str, on_sentence: Callable[[str], None], cancel: Any = None,
     Ohne `lauf=` legt `antworten` intern ein Lauf-Objekt an (Textfeld und `eingabe_senden` bleiben unverändert).
     """
     return _SITZUNG.antworten(text, on_sentence, cancel, lauf=lauf, ersetzt=ersetzt, fokus_thema=fokus_thema)
+
+
+def plan_vorschlagen(aeusserung: str, roh: list[dict[str, Any]], on_sentence: Callable[[str], None]) -> dict[str, Any]:
+    """#103: fester Auftrag als ausstehender Plan (siehe `Sitzung.plan_vorschlagen`)."""
+    return _SITZUNG.plan_vorschlagen(aeusserung, roh, on_sentence)
 
 
 def anruf_beenden() -> None:

@@ -5,6 +5,80 @@ Format nach [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), Versionen 
 
 ## [Unveröffentlicht]
 
+- **Startknopf nur bei Issues mit Orbi-Thema (#107):** `themaFuer()` in `leitwarte_ui.py` nutzt jetzt dieselbe
+  Zuordnungsregel wie `leitwarte_orbi.thema_fuer_issue` (Board-Themen in Titel/Labels, längster Name zuerst). Die
+  Startleiste erscheint damit nur bei Issues, die der Server tatsächlich einem gebundenen Thema zuordnen kann.
+
+## [0.9.5] - 2026-12-16
+
+- **Auftrag vom Handy starten (#105, W7):** Neues MCP-Werkzeug `orbitdesk_auftrag_starten {issue, harness}`
+  (`harness` = `auto` | `claude` | `codex` | `agy` | `hermes`, Standard `auto`; `issue` auch als „#21“). Es nimmt
+  denselben Weg wie „🚀 Starten“ in OrbitDesk Web (`leitwarte_orbi.starten` auf frischen Board-Daten): Orbi legt
+  einen ausstehenden Plan an, gesendet wird erst, wenn danach `orbitdesk_orbi` mit „ja“ kommt. Über HTTP
+  (`/api/mcp`) ist es in der Allowlist `FERN_ERLAUBT`, damit der Personal AI Agent am Handy Aufträge anstoßen
+  kann. README: Die überholte Beschreibung des 3D-Kosmos ist durch die Hangar-Ansicht ersetzt.
+
+## [0.9.4] - 2026-12-16
+
+- **Auftrag aus der Karte starten (#103):** Jede Auftragskarte mit erkennbarem Thema (Themenname im Issue-Titel
+  oder in den Labels, längster Name zuerst – wie auf der Seite) hat eine Treibstoffwahl (⚡ Automatisch oder
+  Claude Code/Codex/Antigravity/Hermes, jeweils mit Kontingent bzw. „Limit“) und „🚀 Starten“. Die neue Route
+  `POST /api/orbi/starten {"issue": <nr>, "harness": "auto"|"claude"|"codex"|"agy"|"hermes"}` baut daraus mit
+  `leitwarte_orbi.starten` einen festen Schritt – `auftrag_delegieren` (Superagent-Router nach Kapazität) oder
+  `chat_anweisen` an den gewählten Harness – und legt ihn über `orbi_sitzung.plan_vorschlagen` als ausstehenden
+  Plan an (geprüft mit `orbi_planer.validieren`, kein Modellaufruf). Orbi liest den Plan vor; erst „✅ Ja,
+  starten“ (= „ja“ im bestehenden Bestätigungsweg) schickt den Auftrag an den gebundenen Chat, „✖ Nein“
+  verwirft ihn. Der Text an den Harness entsteht nur aus Board-Daten (Nummer, Titel, Link), nie aus Eingaben der
+  Seite; Token und Origin werden geprüft, sensible Themen bleiben durch die bestehende Sperre bei Hermes.
+
+## [0.9.3] - 2026-12-16
+
+- **Live-Anruf mit Orbi in OrbitDesk Web (#101):** Der Knopf „📞 Anruf“ im Orbi-Bordcomputer startet und beendet
+  denselben Live-Anruf wie bisher das Übersichtsfenster (`sprach_agent.JarvisLiveSession`): Mikrofon und Lautsprecher
+  des PCs, Telefonmodus unverändert (Orbi hört sich nicht selbst). Eine Zustandszeile zeigt Verbinden, Hört zu,
+  Denkt nach, Spricht; Gesprochenes erscheint als Blase mit Uhrzeit („🎙 gesprochen“ / „🔊 Anruf“). Neues Modul
+  `leitwarte_anruf.Anruf` (eine Sitzung, letzte 40 Zeilen, Aufbau im eigenen Faden) und die Route
+  `GET/POST /api/orbi/anruf` (`?ab=<nr>` holt nur neue Zeilen; `{"aktion": "start"|"ende"}`). Beide Routen
+  verlangen das Token und antworten nur dem PC selbst (Loopback), weil sie dessen Mikrofon schalten; POST prüft
+  zusätzlich Origin/Referer. Kein Browser-Mikrofon, keine neue Cloud-Spracherkennung.
+
+## [0.9.2] - 2026-12-16
+
+- **Hangar-Ansicht in OrbitDesk Web (#98, Zielbild aus dem Antigravity-Chat, eigenes Sci-Fi-Design):** Die
+  Seite `/leitwarte` ist neu aufgebaut. Hintergrund (Canvas, gedrosselt auf ~30 Bilder/s, ruht bei verdecktem
+  Fenster) ist eine Hangarhalle aus Sicht des Pults: Decke mit Lichtern, Wände, Boden mit Leitlichtern, hinten
+  das Tor mit Plasma-Schutzfeld und Blick hinaus in den Orbit; unten links die Startrampe, unten rechts das
+  Landedeck, unter der Glasscheibe das Pult. Jeder Worktree ist ein Shuttle (Leuchtstreifen und Triebwerk in der
+  Farbe des Master-Harness seines Themas), eine Bahn je Projekt. Neue Worktrees durchlaufen die Startprozedur
+  (Rampe → durch die Halle → durchs Feld hinaus), ohne PR fliegen sie im Orbit, mit PR am Plasmafeld, das
+  zugleich der CI-Schild ist (CI läuft: wartet davor; rot: dreht eine Runde; grün: frei zur Landung); gemergt
+  folgt die Landeprozedur aufs Landedeck, wo das Shuttle gedimmt parkt (noch aufräumen). Beim Durchflug blitzt
+  das Feld auf, die Leitlichter laufen. Steht sein Harness im Limit, bleibt das Shuttle stehen und blinkt rot.
+  Liegen offene Aufträge bereit, wartet ein graues Shuttle auf der Rampe. Beim ersten Laden steht jedes Shuttle
+  sofort an seinem Ort. `/leitwarte?probeflug` zeigt einen Probeflug in Schleife (Start → Orbit → Schild →
+  Landung), `?probeflug=0.05` hält ihn an einer Stelle an. Vorne die durchscheinende Anzeige: Energieleiste (Kontingente der vier Harnesses mit
+  Prozent und Reset), Flotten-Baum (Filter), unten Mitte die Glasscheibe mit den Spalten Aufträge (nach Projekt
+  gruppiert) → Im Flug → Schildcheck (mit CI-Stand) → Gelandet, rechts der Orbi-Bordcomputer mit Zeitstempeln,
+  Hinweisen, Harness-Wechseln und drei Schnellknöpfen (laufende Missionen, Treibstoff, was wartet). Die
+  Querleiste unten und der 3D-Kosmos entfallen.
+- **Board-Daten dafür:** `leitwarte_daten.kontingente_lesen` (aus `kaskade.alle_verfuegbarkeiten`, Zustand in
+  Großbuchstaben), `gelandet_lesen` (letzte 12 gemergte PRs, eigener Cache-Schlüssel), `ci_zustand` (aus
+  `statusCheckRollup`: rot/laeuft/gruen) im Feld `ci` jedes PR. `board_daten(kontingent_fn=…, gelandet=True)`
+  liefert `kontingente` und `gelandet`; der Webserver nutzt beides, ohne Angabe bleibt das Board wie bisher.
+  Sensible Projekte bleiben auch bei `gelandet` außen vor.
+- **Start nur mit der Weboberfläche:** `orbitdesk.cmd` startet den Tray und `python -m
+  master_schalter.leitwarte_start` (öffnet OrbitDesk Web im App-Fenster) statt des alten Übersichtsfensters; das
+  bleibt per Tray-Rechtsklick „Übersicht …“ erreichbar.
+
+## [0.9.1] - 2026-12-16
+
+- **Board sofort statt „lädt …“ (#96, 15.12.2026):** Gemessen brauchte jede `/api/board`-Anfrage rund 8 s
+  (Themen-Status 5,7 s, `gh pr`/`gh issue` je ~1,4 s). Neu: `leitwarte_daten.Vorhalter` hält den letzten
+  Datensatz im Server vor; jede Anfrage bekommt ihn sofort (Feld `stand_alter_s`), ein Stand älter als 20 s
+  wird in einem Hintergrund-Faden erneuert (nie zwei Läufe zugleich, ein Fehler lässt den alten Stand stehen).
+  `masterwechsel web` wärmt beim Start vor; nur der allererste Abruf wartet. Gilt nur für das echte Board —
+  ein übergebenes `board_fn` (Tests) bleibt unverändert.
+
 ## [0.9.0] - 2026-12-15
 
 - **OrbitDesk Web per Klick, im eigenen App-Fenster (15.12.2026, Übernahme aus dem Antigravity-Chat):** Neuer Knopf
