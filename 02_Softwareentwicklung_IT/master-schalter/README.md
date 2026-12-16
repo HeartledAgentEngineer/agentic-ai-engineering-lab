@@ -24,6 +24,13 @@ OrbitDesk ist die verlässliche Steuerzentrale für mehrere parallele Coding-Pro
 - **Auftrag starten:** Auf jeder Auftragskarte Treibstoff wählen (automatisch nach Kapazität oder ein Harness) und „🚀 Starten“; Orbi bereitet den Auftrag vor und schickt ihn erst nach „✅ Ja, starten“ an den gebundenen Chat. Sobald der Harness seinen Worktree anlegt, startet das Shuttle aus der Rampe.
 - **Live-Anruf in OrbitDesk Web:** „📞 Anruf“ im Orbi-Bordcomputer schaltet den Sprachanruf über Mikrofon und Lautsprecher des PCs (Telefonmodus: Orbi hört sich nicht selbst); Zustand und gesprochene Sätze erscheinen im Chat. Die Route `/api/orbi/anruf` antwortet nur dem PC selbst.
 - **Hangar-Ansicht:** OrbitDesk Web zeigt oben den Orbit mit einem Shuttle je Worktree (Farbe = Master-Harness, Bahn je Projekt; PR = am CI-Schild, gemergt = Landedeck, Limit = steht und blinkt rot), unten Mitte die Glasscheibe mit Aufträgen (nach Projekt), Im Flug, Schildcheck (CI-Stand) und Gelandet, oben die Energieleiste mit den Kontingenten, rechts Orbi mit Zeitstempeln und Schnellknöpfen. Der Desktop-Start (`orbitdesk.cmd`) öffnet nur noch diese Oberfläche.
+- **Steuerung im Glaspult (#111):** „⚙ Steuerung“ öffnet im Pult dieselben Schalter wie Tray, Tk-Übersicht und
+  CLI: Automatik (bei Limit automatisch wechseln) an/aus, Wechsel-Schwelle, Kaskaden-Rückweg, „Alle nach Kontingent /
+  wie vorher“ und je Thema Master, Ausführer, Prüfer und Auto-Freigabe. Jede Änderung läuft wie im Tk-Fenster
+  zweistufig (Rückfrage, dann „Ja“) über `uebersicht_modell.*_aktion` (`leitwarte_steuerung.py`); Themen mit laufender
+  Übergabe sind gesperrt. Ist ein Harness im Limit und die Automatik aus, fragt die Kopfzeile „Automatisch wechseln?“
+  (Ja = Automatik an, Nein = selbst wählen in der Steuerung). `GET /api/steuerung` liest (vorgehalten wie das Board),
+  `POST /api/steuerung` schaltet und antwortet nur dem PC selbst.
 - **Board ohne Wartezeit:** Der Webserver hält die Board-Daten vor und erneuert sie im Hintergrund (älter als 20 s); `/api/board` antwortet sofort und nennt das Alter des Stands (`stand_alter_s`).
 - **OrbitDesk Web per Klick:** Linksklick aufs Tray-Symbol (oder „🌐 OrbitDesk Web“ in der Übersicht) startet bei Bedarf den Webserver und öffnet OrbitDesk Web im eigenen App-Fenster (Edge/Chrome `--app=`), angemeldet über einen Einmal-Code (60 s, einmal einlösbar, nur vom PC selbst); das alte Fenster bleibt als „Übersicht …“ im Rechtsklick-Menü.
 

@@ -959,9 +959,10 @@ def _web_cli(args: argparse.Namespace) -> int:
         print(f"Webserver nicht gestartet: {fehler}", file=sys.stderr)
         return 1
     host, port = server.server_address[:2]
-    vorhalter = getattr(server, "board_vorhalter", None)
-    if vorhalter is not None:
-        vorhalter.vorwaermen()                  # #96: Board-Daten schon vor dem ersten Seitenaufruf laden
+    for name in ("board_vorhalter", "steuerung_vorhalter"):   # #96/#111: vor dem ersten Seitenaufruf laden
+        vorhalter = getattr(server, name, None)
+        if vorhalter is not None:
+            vorhalter.vorwaermen()
     url_host = f"[{host}]" if ":" in str(host) else str(host)
     print(f"OrbitDesk Mobile-Server läuft auf http://{url_host}:{port}/ (Beenden mit Strg+C)")
     if args.token_anzeigen:
