@@ -2,6 +2,7 @@ import { STARTER_PACKS_BY_EXAM } from "../data/ai103-starter.js";
 import {
   loadState,
   saveState,
+  normalizeState,
   getQuestionsForProfile,
   getAvailablePacksForProfile,
   getCaseStudiesForProfile,
@@ -176,12 +177,15 @@ class ExamTrainerApp {
     this.mediaRecorder = null;
     this.mediaStream = null;
     this.audioChunks = [];
+    this.serverStateReady = false;
+    this.statePushTimer = null;
     this.applyTheme();
     this.bindEvents();
     this.render();
     this.loadServerPacks();
     this.bewertungsPoll = null;
     this.loadBewertungen();
+    this.syncServerState();
   }
 
   /** Holt die Lösungsweg-Bewertungen (#9) und fragt nach, solange eine offen ist. */
@@ -583,11 +587,95 @@ class ExamTrainerApp {
     document.documentElement.setAttribute("data-theme", this.state.theme);
   }
 
+  stateHasProgress(st) {
+    if (!st || typeof st !== "object" || !st.profiles) return false;
+    return Object.values(st.profiles).some(
+      (p) =>
+        p &&
+        (Object.keys(p.questionHistory || {}).length > 0 ||
+          (p.learningRuns || []).length > 0 ||
+          (p.simulationRuns || []).length > 0 ||
+          Object.keys(p.trainerNotes || {}).length > 0 ||
+          Boolean(p.savedSession))
+    );
+  }
+
+  async pushServerState() {
+    try {
+      const res = await fetch("/api/state", {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ state: this.state })
+      });
+      if (res.ok) {
+        const data = await res.json().catch(() => ({}));
+        if (data?.updatedAt) {
+          try {
+            this.storage?.setItem?.("examtrainer_state_synced_at", data.updatedAt);
+          } catch {
+            // ignore
+          }
+        }
+      }
+    } catch {
+      // Offline / ohne lokalen Server
+    }
+  }
+
+  scheduleServerStatePush() {
+    if (!this.serverStateReady && !this.stateHasProgress(this.state)) return;
+    if (this.statePushTimer) clearTimeout(this.statePushTimer);
+    this.statePushTimer = setTimeout(() => {
+      this.statePushTimer = null;
+      this.pushServerState();
+    }, 300);
+  }
+
+  async syncServerState() {
+    try {
+      const res = await fetch("/api/state");
+      if (!res.ok) {
+        this.serverStateReady = true;
+        return;
+      }
+      const data = await res.json();
+      const serverState = data?.ok && data.state && typeof data.state === "object" ? data.state : null;
+      const serverUpdatedAt = typeof data?.updatedAt === "string" ? data.updatedAt : "";
+      const localSyncedAt = this.storage?.getItem?.("examtrainer_state_synced_at") || "";
+      const localHas = this.stateHasProgress(this.state);
+      const serverHas = this.stateHasProgress(serverState);
+
+      if (serverHas && (!localHas || (serverUpdatedAt && (!localSyncedAt || serverUpdatedAt > localSyncedAt)))) {
+        this.state = normalizeState(serverState);
+        saveState(this.storage, this.state);
+        if (serverUpdatedAt) {
+          try {
+            this.storage?.setItem?.("examtrainer_state_synced_at", serverUpdatedAt);
+          } catch {
+            // ignore
+          }
+        }
+        this.applyTheme();
+        this.serverStateReady = true;
+        this.render();
+        return;
+      }
+
+      this.serverStateReady = true;
+      if (localHas && (!serverHas || !serverUpdatedAt)) {
+        await this.pushServerState();
+      }
+    } catch {
+      this.serverStateReady = true;
+    }
+  }
+
   persist() {
     const ok = saveState(this.storage, this.state);
     if (!ok) {
       this.setFlash("error", "Lernstand konnte nicht im Browser gespeichert werden (localStorage voll oder gesperrt).");
     }
+    this.scheduleServerStatePush();
     return ok;
   }
 

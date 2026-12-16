@@ -955,6 +955,53 @@ export function createStaticServer(rootDir = __dirname, {
         return;
       }
 
+      if (pathname === "/api/state" && method === "GET") {
+        if (!isLocalAgentRequest(req, server)) {
+          sendJson(res, 403, { ok: false, error: "Nur lokal oder über Tailscale erreichbar." });
+          return;
+        }
+        const statePath = path.join(dataDir, "state.json");
+        if (!fs.existsSync(statePath)) {
+          sendJson(res, 200, { ok: true, state: null, updatedAt: null });
+          return;
+        }
+        try {
+          const parsed = JSON.parse(fs.readFileSync(statePath, "utf-8"));
+          sendJson(res, 200, {
+            ok: true,
+            state: parsed?.state && typeof parsed.state === "object" ? parsed.state : null,
+            updatedAt: typeof parsed?.updatedAt === "string" ? parsed.updatedAt : null
+          });
+        } catch {
+          sendJson(res, 200, { ok: true, state: null, updatedAt: null });
+        }
+        return;
+      }
+
+      if (pathname === "/api/state" && method === "PUT") {
+        if (!isTrustedLocalBrowserRequest(req, server)) {
+          sendJson(res, 403, { ok: false, error: "Nur eine Anfrage vom lokalen oder Tailscale-ExamTrainer-Origin ist erlaubt." });
+          return;
+        }
+        try {
+          const body = await readJsonBody(req, 4 * 1024 * 1024);
+          if (!body || typeof body !== "object" || !body.state || typeof body.state !== "object" || !body.state.profiles) {
+            sendJson(res, 400, { ok: false, error: "Ungültiger Lernstand (Feld 'state.profiles' fehlt)." });
+            return;
+          }
+          fs.mkdirSync(dataDir, { recursive: true });
+          const updatedAt = new Date().toISOString();
+          const statePath = path.join(dataDir, "state.json");
+          const tmpPath = `${statePath}.${process.pid}.${Date.now()}.tmp`;
+          fs.writeFileSync(tmpPath, JSON.stringify({ updatedAt, state: body.state }, null, 2), "utf-8");
+          fs.renameSync(tmpPath, statePath);
+          sendJson(res, 200, { ok: true, updatedAt });
+        } catch (err) {
+          sendJson(res, err.statusCode || 400, { ok: false, error: err.message });
+        }
+        return;
+      }
+
       if (pathname === "/api/bewertungen" && method === "GET") {
         if (!isLocalAgentRequest(req, server)) {
           sendJson(res, 403, { ok: false, error: "Nur lokal erreichbar." });

@@ -500,3 +500,62 @@ test("Lösungsweg-Panel rendert Mikrofon-Button und nach Auflösen das Rückfrag
   assert.match(revealedHtml, /id="btn-voice-rueckfrage"/);
   assert.match(revealedHtml, /id="btn-submit-rueckfrage"/);
 });
+
+test("Server-State-Sync (/api/state) speichert Lernstand atomar und liefert ihn über Tailscale HTTPS aus", async () => {
+  const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), "examtrainer-state-sync-"));
+  const server = createStaticServer(undefined, { dataDir });
+  await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
+  const port = server.address().port;
+  const tsHost = "laptop-lenovo-yoga-530.tailba05b5.ts.net";
+
+  const httpReq = (method, reqPath, headers, bodyBuf = null) =>
+    new Promise((resolve, reject) => {
+      import("node:http").then(({ default: http }) => {
+        const req = http.request({ host: "127.0.0.1", port, method, path: reqPath, headers }, (res) => {
+          const chunks = [];
+          res.on("data", (c) => chunks.push(c));
+          res.on("end", () => resolve({ status: res.statusCode, body: Buffer.concat(chunks).toString("utf-8") }));
+        });
+        req.on("error", reject);
+        if (bodyBuf) req.write(bodyBuf);
+        req.end();
+      });
+    });
+
+  try {
+    // 1. Anfangs leer
+    const init = await httpReq("GET", "/api/state", { Host: `127.0.0.1:${port}` });
+    assert.equal(init.status, 200);
+    assert.equal(JSON.parse(init.body).state, null);
+
+    // 2. PC speichert Stand via PUT /api/state
+    const pcState = createInitialState();
+    pcState.profiles["AI-103"].savedSession = { modus: "lernmodus", currentIndex: 57 };
+    const putRes = await httpReq(
+      "PUT",
+      "/api/state",
+      { Host: `127.0.0.1:${port}`, Origin: `http://127.0.0.1:${port}`, "Content-Type": "application/json" },
+      Buffer.from(JSON.stringify({ state: pcState }))
+    );
+    assert.equal(putRes.status, 200);
+    assert.equal(JSON.parse(putRes.body).ok, true);
+
+    // 3. Tablet holt denselben Stand über Tailscale HTTPS ab
+    const tabletGet = await httpReq("GET", "/api/state", { Host: tsHost, Origin: `https://${tsHost}` });
+    assert.equal(tabletGet.status, 200);
+    const parsed = JSON.parse(tabletGet.body);
+    assert.equal(parsed.state.profiles["AI-103"].savedSession.currentIndex, 57);
+
+    // 4. Fremd-Origin wird bei PUT abgewiesen
+    const foreignPut = await httpReq(
+      "PUT",
+      "/api/state",
+      { Host: `127.0.0.1:${port}`, Origin: "https://evil.example", "Content-Type": "application/json" },
+      Buffer.from(JSON.stringify({ state: pcState }))
+    );
+    assert.equal(foreignPut.status, 403);
+  } finally {
+    await new Promise((resolve) => server.close(resolve));
+    fs.rmSync(dataDir, { recursive: true, force: true });
+  }
+});
