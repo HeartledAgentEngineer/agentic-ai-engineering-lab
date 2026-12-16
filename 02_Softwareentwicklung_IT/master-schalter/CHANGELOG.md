@@ -5,6 +5,17 @@ Format nach [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), Versionen 
 
 ## [Unveröffentlicht]
 
+## [0.9.16] - 2026-12-16
+
+- **Auto-Update nach `git pull` auf `main` (#179):**
+  - `mobile_server.py`: Neuer Bearer-geschützter Endpunkt `GET /api/version` liefert `{"version", "start_id"}`
+    (eindeutige `start_id` pro Serverstart).
+  - `leitwarte_ui.py`: Pollt `/api/version` im 15-s-Takt und lädt offene OrbitDesk-Fenster bei neuem Serverstart
+    automatisch neu (unterbricht keinen aktiven Live-Anruf).
+  - `.githooks/post-merge`: Startet nach `git pull` auf `main` im Hauptarbeitsbaum bei Änderungen unter
+    `master-schalter/` den laufenden `cli web`-Server automatisch im Hintergrund neu (non-blocking, Exit 0).
+  - Projektregel in `02_Softwareentwicklung_IT/master-schalter/CLAUDE_EXTENDS.md` + `CLAUDE.md` ergänzt.
+
 ## [0.9.15] - 2026-12-16
 
 - **3D-Leitwarte, Projekt-Fokus, Zustandsmaschine & Performance-Guardrails (#153, #154, #160, #164, #168, #169, #176):**
