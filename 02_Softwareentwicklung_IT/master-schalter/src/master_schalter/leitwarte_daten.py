@@ -30,6 +30,7 @@ from . import chat_inspektor, leitwarte_aktivitaet, protokoll
 Runner = Callable[[list[str], Path], str]
 GH_CACHE_SEKUNDEN = 60.0
 GH_LIMIT = 60
+GH_FRIST_SEKUNDEN = 12.0
 
 _cache: dict[tuple[str, ...], tuple[float, Any]] = {}
 _cache_sperre = threading.Lock()
@@ -38,9 +39,11 @@ _BRANCH_MUSTER = re.compile(r"^(?:[a-z]+/)?([a-z0-9]+(?:-ai)?)(?:-|$)")
 
 
 def _ausfuehren(befehl: list[str], cwd: Path) -> str:
+    # #191: kein Konsolenfenster bei jedem Board-Takt (Windows), kurze Frist statt 30 s Haenger.
     return subprocess.run(
         befehl, cwd=cwd, capture_output=True, text=True, encoding="utf-8", errors="replace",
-        timeout=30, check=True,
+        timeout=GH_FRIST_SEKUNDEN, check=True,
+        creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
     ).stdout
 
 
@@ -89,8 +92,15 @@ def _gh_json(art: str, felder: str, repo: Path, runner: Runner, uhr: Callable[[]
         treffer = _cache.get(schluessel)
         if treffer is not None and jetzt - treffer[0] < GH_CACHE_SEKUNDEN:
             return treffer[1]
-    daten = json.loads(runner(["gh", art, "list", "--state", zustand, "--limit", str(limit),
-                               "--json", felder], repo) or "[]")
+    try:
+        daten = json.loads(runner(["gh", art, "list", "--state", zustand, "--limit", str(limit),
+                                   "--json", felder], repo) or "[]")
+    except Exception:  # noqa: BLE001 - gh haengt/kaputt: alten Stand behalten, sonst Fehler melden
+        with _cache_sperre:
+            alt = _cache.get(schluessel)
+        if alt:
+            return alt[1]
+        raise
     with _cache_sperre:
         _cache[schluessel] = (jetzt, daten)
     return daten
