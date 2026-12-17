@@ -161,7 +161,14 @@ class ExamTrainerApp {
       importErrors: [],
       hermesDirPath: "C:\\Users\\<user>\\ai-103-lernen\\paket",
       importingDir: false,
-      anChatTarget: "agy",
+      // Zuletzt gewaehltes Ziel merken: nach einem Neustart nicht auf Antigravity zurueckspringen.
+      anChatTarget: (() => {
+        try {
+          return localStorage.getItem("examtrainer_an_chat_target") || "agy";
+        } catch {
+          return "agy";
+        }
+      })(),
       anChatSending: false,
       anChatStatus: null,
       loesungsweg: {},
@@ -919,6 +926,12 @@ class ExamTrainerApp {
         const val = String(el.value || "").toLowerCase();
         if (val === "agy" || val === "claude" || val === "codex" || val === "hermes") {
           this.ui.anChatTarget = val;
+          // Auswahl merken, damit ein Neustart nicht wieder auf Antigravity springt.
+          try {
+            localStorage.setItem("examtrainer_an_chat_target", val);
+          } catch {
+            // Speichern nicht möglich (privater Modus): Auswahl gilt nur für diese Sitzung.
+          }
         }
       } else if (el.id === "chk-auto-reveal-next") {
         this.ui.autoRevealOnNext = Boolean(el.checked);
@@ -1189,8 +1202,14 @@ class ExamTrainerApp {
         const cur = Array.isArray(this.session.answers[q.id]) ? [...this.session.answers[q.id]] : [];
         const key = el.dataset.key;
         const idx = cur.indexOf(key);
+        // Wie im Testcenter: die Zahl der Ankreuzungen ist begrenzt ("Wählen Sie zwei").
+        // Dadurch ist Alles-Ankreuzen nicht möglich und es braucht keinen Punktabzug.
+        const grenze = Number.isInteger(q.auswahlAnzahl)
+          ? q.auswahlAnzahl
+          : (q.optionen || []).filter((o) => o && o.richtig).length;
         if (idx >= 0) cur.splice(idx, 1);
-        else cur.push(key);
+        else if (cur.length < grenze) cur.push(key);
+        else break; // Grenze erreicht: weitere Auswahl wird nicht übernommen
         this.session = recordAnswer(this.session, q.id, cur).session;
         this.render();
         break;

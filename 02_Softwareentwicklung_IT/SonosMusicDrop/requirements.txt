@@ -1,0 +1,8 @@
+soco
+pycaw
+comtypes
+pyaudiowpatch
+customtkinter==5.2.2
+aiohttp
+pystray
+pillow

@@ -1,0 +1,121 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="UTF-8">
+<meta name="color-scheme" content="light dark">
+<title>Datenkontrolle bei KI-Anbietern — drei Währungen</title>
+<style>
+  :root {
+    --fg: var(--foreground, #1a1a1a);
+    --mut: var(--muted-foreground, #5c5c66);
+    --bor: var(--border, #dde5ed);
+    --card: var(--card, #f1f5f9);
+    --acc: var(--accent, #2563eb);
+    --g1: #2563eb; --g2: #b45309; --g3: #7c3aed;
+  }
+  @media (prefers-color-scheme: dark) { :root { --g1:#7FB2E8; --g2:#fbbf24; --g3:#c4b5fd; } }
+  .b { width: min(940px, 100%); color: var(--fg); font-size: 13.5px; line-height: 1.5; }
+  .b h1 { font-size: 19px; margin: 0 0 2px; }
+  .b .kicker { color: var(--mut); font-size: 12px; margin-bottom: 14px; }
+  .b h2 { font-size: 13.5px; margin: 22px 0 8px; color: var(--acc); text-transform: uppercase; letter-spacing: .8px; }
+  .lead { border-left: 3px solid var(--acc); padding: 2px 0 2px 12px; margin-bottom: 4px; }
+  .waehrung { display: grid; grid-template-columns: repeat(auto-fit, minmax(285px, 1fr)); gap: 10px; }
+  .w { border: 1px solid var(--bor); background: var(--card); border-radius: 10px; padding: 10px 12px; border-top-width: 3px; }
+  .w.d { border-top-color: var(--g1); } .w.g { border-top-color: var(--g2); } .w.f { border-top-color: var(--g3); }
+  .w .t { font-weight: 700; margin-bottom: 6px; }
+  .w .t span { color: var(--mut); font-weight: 400; font-size: 12px; }
+  .w ul { margin: 0; padding-left: 16px; } .w li { margin-bottom: 4px; }
+  .rows { display: grid; grid-template-columns: 1.05fr 1.15fr 1.5fr; gap: 0; border: 1px solid var(--bor); border-radius: 10px; overflow: hidden; }
+  .rows > div { padding: 7px 10px; border-bottom: 1px solid var(--bor); }
+  .rows .hd { font-weight: 700; background: var(--card); font-size: 12.5px; }
+  .rows .p { font-weight: 600; }
+  .rows .k { color: var(--mut); }
+  .rows > div:nth-last-child(-n+3) { border-bottom: none; }
+  .merksatz { border: 1px solid var(--acc); border-radius: 10px; padding: 10px 12px; margin-top: 12px; }
+  .merksatz b { color: var(--acc); }
+  .fuss { color: var(--mut); font-size: 11.5px; margin-top: 14px; border-top: 1px solid var(--bor); padding-top: 8px; }
+  code { font-size: 12px; }
+</style>
+</head>
+<body>
+<div class="b">
+
+  <h1>Datenkontrolle bei KI-Anbietern — drei Währungen</h1>
+  <div class="kicker">Stand 25.09.2026 · Quellen unten · Schalterstände können sich ändern — vor dem Verlassen darauf verlassen: die Anbieter-Doku</div>
+
+  <div class="lead">
+    <b>Die drei Schalter sind nicht dasselbe:</b> <b>Training</b> (darf mit meinen Inhalten geübt werden?) ·
+    <b>Aufbewahrung</b> (wie lange liegt es beim Anbieter?) · <b>Personalisierung</b> (Memory, Historie).
+    Fast alles, worüber geredet wird, schaltet nur den ersten. Bezahlt wird aber mit drei verschiedenen Währungen.
+  </div>
+
+  <h2>Die drei Währungen</h2>
+  <div class="waehrung">
+    <div class="w d">
+      <div class="t">1 · Daten <span>— der Consumer-Tarif</span></div>
+      <ul>
+        <li>Standard: Training <b>an</b> (ChatGPT Free/Plus/Pro, Claude Free/Pro/Max, Gemini Apps).</li>
+        <li>Abschalten: <b>gratis</b>, per Häkchen in den Einstellungen.</li>
+        <li>Was bleibt: schon Trainiertes bleibt; Sicherheits-Klassifikate und Abuse-Logs bleiben möglich.</li>
+      </ul>
+    </div>
+    <div class="w g">
+      <div class="t">2 · Geld <span>— Business, Enterprise, API</span></div>
+      <ul>
+        <li>Standard: Training <b>aus</b> (OpenAI API seit 01.03.2023; Business/Enterprise/Edu).</li>
+        <li>„Nicht trainiert" ≠ „nicht gespeichert": Abuse-Monitoring-Logs mit Prompts bis zu <b>30 Tage</b>.</li>
+        <li>Der Tarif ist die Währung: man zahlt, statt Daten zu geben.</li>
+      </ul>
+    </div>
+    <div class="w f">
+      <div class="t">3 · Funktionen <span>— Zero Data Retention</span></div>
+      <ul>
+        <li>Kein Häkchen im Privattarif: <b>Vertragsprodukt</b>, separate Freigabe, nicht im Standard-Enterprise-Plan.</li>
+        <li>Kostet Funktionen: speicherhungrige Features fallen aus ZDR heraus (Feature-Tabelle), Session-Download/Forking entfallen.</li>
+        <li>Bleibt trotzdem: gesetzliche Ausnahmen (CSAM), Sicherheitsmodelle, „Covered Models" mit 30 Tagen.</li>
+      </ul>
+    </div>
+  </div>
+
+  <h2>Stand pro Anbieter</h2>
+  <div class="rows">
+    <div class="hd p">ChatGPT Free/Plus/Pro</div>
+    <div class="hd k">Training: an (Standard)</div>
+    <div class="hd">Abschalten → kostenlos. Verlauf und Memory bleiben (eigene Schalter).</div>
+
+    <div class="p">ChatGPT Business/Enterprise/Edu, OpenAI API</div>
+    <div class="k">Training: aus, seit 03/2023</div>
+    <div>ZDR nur per Freigabe · sonst Abuse-Logs bis 30 Tage · mit ZDR: keine Session-Aufzeichnung/Forking.</div>
+
+    <div class="p">Claude Free/Pro/Max</div>
+    <div class="k">Training: an (Standard)</div>
+    <div>Toggle „Help improve our AI models" → aus wirkt nur nach vorn; Safety-Flags bleiben möglich.</div>
+
+    <div class="p">Claude API / Enterprise</div>
+    <div class="k">Speicherung: standardmäßig keine — außer „Covered Models" (30 Tage)</div>
+    <div>ZDR nur für qualifizierte Enterprise-Konten, separate Freischaltung; einzelne Features nicht ZDR-fähig; claude.ai-Chats nie ZDR.</div>
+
+    <div class="p">Google Gemini Apps</div>
+    <div class="k">„Keep Activity": an (Verlauf + Review)</div>
+    <div>Aus = neue Chats werden nicht gespeichert; Workspace-Konten: Admin entscheidet.</div>
+
+    <div class="p">OpenRouter (eigenes Routing)</div>
+    <div class="k">OpenRouter loggt standardmäßig nichts</div>
+    <div>ZDR-Filter global / pro Modellgruppe / pro Request → nur Endpunkte, deren Provider nichts speichern (und damit auch nicht trainieren). Preis: weniger Endpunkte; unbekannte Policy = konservativ „speichert + trainiert".</div>
+  </div>
+
+  <div class="merksatz">
+    <b>Merksatz:</b> Opt-out (Training) ist gratis und lässt Funktionen. Retention-off (ZDR) ist ein Vertrag
+    und kostet Funktionen. Und die wirklich privaten Modi (Temporary/Incognito) opfern genau die Kontinuität —
+    Memory, Historie, Personalisierung. Privatsphäre kommt bei den Großen fast immer im Paket mit Verzicht.
+  </div>
+
+  <div class="fuss">
+    Quellen: openai.com/index/offering-zero-data-retention-for-frontier-models · platform.openai.com/docs/models/default-usage-policies-by-endpoint ·
+    help.openai.com (Data Controls) · platform.claude.com/docs/api-and-data-retention · code.claude.com/docs/zero-data-retention ·
+    privacy.claude.com · support.google.com/gemini · openrouter.ai/docs/features/zdr. Keine Rechtsberatung.
+  </div>
+
+</div>
+</body>
+</html>
