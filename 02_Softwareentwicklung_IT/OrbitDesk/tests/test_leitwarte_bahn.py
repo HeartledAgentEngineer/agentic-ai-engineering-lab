@@ -11,7 +11,7 @@ def _js():
 def test_bahn_ist_eine_catmull_rom_kurve():
     js = _js()
     assert "Catmull-Rom durch alle Wegpunkte" in js
-    assert "var P = [A, B, L0, L1, C, D];" in js
+    assert "var P = [A, B1, B2, L0, L1, C1, C2, C3, D];" in js
 
 
 def test_keine_stueckel_geraden_mehr():

@@ -3,6 +3,11 @@
   (aus der Aktivitaet), nicht die Rolle des Projekts - Hermes-Arbeit ist damit lila statt Claude-orange.
 - **Keine Bahnlinien im Bild (#194):** Die gestrichelte Gesamtbahn erscheint nur noch beim Ueberfahren eines Shuttles.
 - **Pult groesser ziehbar (#194):** Grenze von Fensterhoehe minus 80 px auf 94 Prozent der Fensterhoehe angehoben.
+## [0.10.9] - 2026-12-17
+
+- **Bahn nach Sebastians Beschreibung (#194):** Start links im Hangar, links aus dem Fenster, Linkskurve,
+  schmale Rechtskurve, fast gerade ueber das Fenster, am rechten Rand leicht hinaus, Rechts- dann Linkskurve
+  in die Landebucht. Neun Kontrollpunkte, gemessener groesster Richtungswechsel unter 12 Grad.
 
 ## [0.10.6] - 2026-12-17
 
