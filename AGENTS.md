@@ -210,6 +210,11 @@ Details je App: Skill `app-neustart-nach-update`. Nicht nötig bei reinen Doku-/
 Regeländerungen ohne Laufzeitbezug. Laufende Aufnahmen/Gespräche (typeFREE-Diktat,
 OrbitDesk-Live-Anruf) nicht mitten drin abschießen — kurz warten, dann neu starten.
 
+- **Sebastian testet vom Hauptordner** (17.12.2026): Die Worktree-Ordner sind für ihn
+  nicht sichtbar. Start-, Test- und Dateipfade nennen wir in Berichten deshalb immer
+  aus dem Hauptordner; von dort startet Sebastian auch Tests. Agenten testen in ihren
+  Worktrees so viel sie wollen — der sichtbare Weg bleibt der Hauptordner.
+
 ## Workflow-Kontrakt (17.12.2026)
 
 Technischer Ablauf und Zuordnung stehen verbindlich in `docs/agentic-workflow.md` (gilt für
