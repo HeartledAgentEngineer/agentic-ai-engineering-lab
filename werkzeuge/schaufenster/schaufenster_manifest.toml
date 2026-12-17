@@ -36,8 +36,9 @@ treffer = [
 
 # Beim Kopieren umschreiben (nur im Schaufenster, die Werkstatt bleibt gleich).
 [[ersetzen]]
-# Windows-Nutzername in Pfaden: C:\Users\sebas\…, /c/Users/sebas/…, c:\\Users\\SEBAS  # pii-schranke: erlaubt
-muster = "(?im)(users[\\\\/]+)sebas(?=[\\\\/\"']|$)"
+# Windows-Nutzername in Pfaden (C:\Users\<name>\..., /c/Users/<name>/...) — jeder
+# Benutzername wird zu <user>, unabhaengig vom konkreten Namen.
+muster = "(?im)(users[\\\\/]+)[^\\\\/\"'\\s]+(?=[\\\\/\"']|$)"
 durch = '\1<user>'
 
 # Personennamen in Beispielen und Tests des Personal AI Agent: vorsorglich durch

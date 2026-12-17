@@ -139,4 +139,5 @@ REISSLEINE_AUSGELOEST.txt
 *.pem
 *.key
 credentials*.json
+pii_erlaubt.local.txt
 

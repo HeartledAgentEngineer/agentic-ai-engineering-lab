@@ -4,7 +4,9 @@ Aufruf:  python pii_scan.py <ordner> [--json ausgabe.json]
 Ausgabe je Fund: Datei:Zeile, Art, Maske (erster Buchstabe + Laenge) — nie der Klartext.
 Exit 0 = keine Funde, 1 = Funde, 2 = Aufruffehler.
 
-Erlaubt (kein Fund): der Eigentuemer (Sebastian Wenck) und offensichtliche Platzhalter.
+Erlaubt (kein Fund): offensichtliche Platzhalter sowie der Name des Eigentuemers.
+Der eigene Name steht in pii_erlaubt.local.txt neben diesem Skript (gitignoriert,
+nie im Repo) — so bleibt der Scanner wirksam, ohne Personendaten zu versionieren.
 Die Vornamensliste ist bewusst breit; Fehlalarme sind billiger als ein durchgerutschter Name.
 """
 import argparse
@@ -13,8 +15,12 @@ import re
 import sys
 from pathlib import Path
 
-ERLAUBT = {"sebastian wenck", "sebastian", "wenck", "max mustermann", "erika mustermann",
-           "maria musterfrau", "john doe", "jane doe", "alice", "bob"}
+# Platzhalter und Beispielnamen sind immer erlaubt; eigene Namen kommen aus der lokalen Datei.
+ERLAUBT = {"max mustermann", "erika mustermann", "maria musterfrau", "john doe", "jane doe",
+           "alice", "bob"}
+_lokal = Path(__file__).with_name("pii_erlaubt.local.txt")
+if _lokal.is_file():
+    ERLAUBT |= {z.strip().lower() for z in _lokal.read_text(encoding="utf-8").splitlines() if z.strip()}
 
 VORNAMEN = set("""
 alexander andreas anna anja annika anton ben benjamin bernd birgit carina carsten christian christina  # pii-schranke: erlaubt
