@@ -20,5 +20,5 @@ def test_schaufenster_ist_kompakt():
 
 def test_orbi_ueberschriften_kleiner():
     html = _html()
-    assert "#orbi .kappe { font-size:.78rem; }" in html
-    assert "#orbi .schnell button { font-size:.72rem" in html
+    assert "#orbi .kappe { font-size:.72rem; }" in html
+    assert "#orbi .schnell button { font-size:.66rem" in html
