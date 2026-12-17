@@ -208,10 +208,10 @@ _SEITE = """<!doctype html>
     }
     #dock-laufend { display:grid; grid-template-columns:1fr 1fr; gap:8px; max-height:42%; min-height:0; }
     #schaufenster-box {
-      padding:9px 11px; border-radius:10px; background:rgba(12,32,58,.68);
-      border:1px solid rgba(95,176,255,.32); display:flex; flex-direction:column; gap:6px;
+      padding:6px 8px; border-radius:9px; background:rgba(12,32,58,.68);
+      border:1px solid rgba(95,176,255,.32); display:flex; flex-direction:column; gap:4px;
     }
-    #schaufenster-box .sf-titel { font-size:.84rem; font-weight:700; color:#d7eeff; display:flex; justify-content:space-between; gap:6px; }
+    #schaufenster-box .sf-titel { font-size:.74rem; font-weight:700; color:#d7eeff; display:flex; justify-content:space-between; gap:6px; }
     #schaufenster-box .sf-text { font-size:.78rem; color:var(--muted); line-height:1.35; }
     .spalte { display:flex; flex-direction:column; min-height:0; flex:1; resize:horizontal; overflow:auto; }
     .liste { overflow:auto; display:flex; flex-direction:column; gap:7px; padding-right:3px; flex:1; min-height:0; }
@@ -267,7 +267,10 @@ _SEITE = """<!doctype html>
       display:flex; align-items:center; gap:8px; padding:5px 8px; border-radius:9px;
       background:rgba(8,18,34,.72); border:1px solid rgba(242,166,90,.32);
     }
-    #wellenform { flex:1; height:26px; display:block; min-width:80px; }
+    #wellenform { flex:0 0 120px; width:120px; height:18px; display:block; }
+    #orbi .kappe { font-size:.78rem; }
+    #orbi .kappe-links { font-size:.78rem; letter-spacing:.05em; }
+    #orbi .schnell button { font-size:.72rem; padding:3px 7px; }
     #anruf {
       font-weight:700; letter-spacing:.04em; font-size:.84rem; white-space:nowrap;
       background:linear-gradient(90deg, rgba(226,138,52,.88), rgba(245,175,78,.88));
@@ -435,7 +438,7 @@ _SEITE = """<!doctype html>
         <aside id="orbi" class="glas" aria-label="Orbi (Superagent)">
           <div class="kappe b"><span class="kappe-links">Orbi (Superagent)</span></div>
           <div class="voice-box">
-            <canvas id="wellenform" width="220" height="24" aria-hidden="true"></canvas>
+            <canvas id="wellenform" width="240" height="36" aria-hidden="true"></canvas>
             <button id="anruf" type="button" title="Live-Anruf über Mikrofon und Lautsprecher am PC (Telefonmodus)">📞 Anruf</button>
           </div>
           <div id="anruf-stand" class="anruf-stand hidden" role="status" aria-live="polite"></div>
