@@ -1579,9 +1579,10 @@ def render_js() -> str:
   }
   // #194: Ladeshuttle auf dem Hangarboden (Seitenansicht) - steht links an der Rampe und wird beladen.
   function ladeshuttleZeichnen(b, dpr, jetzt) {
-    var a = rechteck("bucht-start") || { x: b.x, y: b.y, w: 140, h: 110 };
-    var cx0 = a.x + a.w * 0.5, cy0 = a.y + a.h * 0.80;
-    var g = 1.05 * dpr * Math.max(0.75, Math.min(1.5, b.h / 900));
+    // Im freien Streifen links neben dem Pult (dort ist der Hangarboden sichtbar), auf der Bodenlinie.
+    var k = rechteck("konsole") || { x: b.x, y: b.y + b.h * 0.80 };
+    var cx0 = Math.max(48, k.x * 0.5), cy0 = Math.max(120, k.y - 6);
+    var g = 0.60 * dpr * Math.max(0.9, Math.min(1.4, b.h / 900)) * 1.6;
     cx.save();
     cx.translate(cx0, cy0);
     // Landefeld-Schatten
@@ -2475,9 +2476,7 @@ def render_js() -> str:
       cx.restore();
       halleZeichnen(b, w, h, dpr, jetzt, betrieb);
       feldZeichnen(b, dpr, jetzt);
-      if (((board && board.issues) || []).length && !alle.some(function (sh) { return sh.fort < FELD_AUS; })) {
-        ladeshuttleZeichnen(b, dpr, jetzt);
-      }
+      if (((board && board.issues) || []).length) { ladeshuttleZeichnen(b, dpr, jetzt); }
       var gelandetN = 0;
       alle.forEach(function (sh) {
         if (sh.fort <= FELD_AUS || sh.fort >= FELD_EIN) {
