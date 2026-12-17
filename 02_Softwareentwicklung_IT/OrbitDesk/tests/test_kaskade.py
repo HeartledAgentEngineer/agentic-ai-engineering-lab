@@ -1117,7 +1117,7 @@ def test_kaskade_uebergabe_bleibt_gueltig_nach_fremdem_monorepo_commit(tmp_path,
         "@projektgebunden feat fix\n"
         "@uebergreifend docs\n"
         "@immer AGENTS.md\n"
-        "orbitdesk 02_Softwareentwicklung_IT/master-schalter/\n"
+        "orbitdesk 02_Softwareentwicklung_IT/OrbitDesk/\n"
         "typefree 02_Softwareentwicklung_IT/typeFREE/\n",
         encoding="utf-8",
     )
@@ -1143,7 +1143,7 @@ def test_kaskade_uebergabe_bleibt_gueltig_nach_fremdem_monorepo_commit(tmp_path,
 
     # Fremder Commit in orbitdesk schiebt HEAD weiter
     (repo / "02_Softwareentwicklung_IT" / "master-schalter" / "m.py").write_text("m = 2\n", encoding="utf-8")
-    _g("add", "02_Softwareentwicklung_IT/master-schalter/m.py")
+    _g("add", "02_Softwareentwicklung_IT/OrbitDesk/m.py")
     _g("commit", "-m", "feat(orbitdesk): anderer projektcommit")
 
     fortgesetzt: list[str] = []

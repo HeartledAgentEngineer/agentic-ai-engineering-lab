@@ -166,12 +166,12 @@ import subprocess
 
 THEMEN_ORDNER = {
     "personal-ai-agent": "02_Softwareentwicklung_IT/personal_ai_agent",
-    "master-schalter": "02_Softwareentwicklung_IT/master-schalter",
-    "orbitdesk": "02_Softwareentwicklung_IT/master-schalter",
+    "master-schalter": "02_Softwareentwicklung_IT/OrbitDesk",
+    "orbitdesk": "02_Softwareentwicklung_IT/OrbitDesk",
     "typefree": "02_Softwareentwicklung_IT/typeFREE",
     "concertify": "02_Softwareentwicklung_IT/concertify",
     "portfolio-optimierung": "02_Softwareentwicklung_IT",
-    "kosten-management": "02_Softwareentwicklung_IT/master-schalter",
+    "kosten-management": "02_Softwareentwicklung_IT/OrbitDesk",
     "weiterbildung": "02_Softwareentwicklung_IT",
 }
 

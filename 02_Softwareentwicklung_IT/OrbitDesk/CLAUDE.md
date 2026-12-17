@@ -1,4 +1,15 @@
-# OrbitDesk (`02_Softwareentwicklung_IT/master-schalter`) — Projektregeln
+﻿<!--
+  DIESE DATEI WURDE AUTOMATISCH GENERIERT (sync-rules.ps1)
+  AENDERUNGEN IN DIESER DATEI WERDEN BEIM NAECHSTEN RUN UEBERSCHRIEBEN!
+  Bitte aendere die globale AGENTS.md im Hauptverzeichnis oder die lokale CLAUDE_EXTENDS.md.
+-->
+
+> **Basis-Regelwerk:** Es gelten weiterhin die Kernregeln aus `../../AGENTS.md` (Workspace-Wurzel).
+> Sie sind hier bewusst nicht kopiert, damit es nur eine Quelle gibt. Claude Code zieht sie ueber die Wurzel-CLAUDE.md mit herein, Cline liest sie nativ.
+
+<!-- LOKALE PROJEKT-ERWEITERUNGEN (EXTENDS) -->
+
+# OrbitDesk (`02_Softwareentwicklung_IT/OrbitDesk`) — Projektregeln
 
 Ergänzt die globalen Kernregeln (`AGENTS.md`) und den IT-Bereich (`02_Softwareentwicklung_IT/CLAUDE_EXTENDS.md`)
 verbindlich für alle Werkzeuge (Claude Code, Codex, Antigravity, Hermes).
@@ -23,3 +34,4 @@ Damit Sebastian jede Änderung an OrbitDesk sofort live sieht und prüfen kann, 
   deterministische Zustandsmaschine, FIFO-Landung, Shuttle-Zyklus).
 - Bei jedem Versionssprung gemeinsam anheben: `pyproject.toml`, `src/master_schalter/__init__.py`, `CHANGELOG.md`,
   `tests/test_cli.py`, `tests/test_orbi_sprachfluss.py`.
+

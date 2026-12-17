@@ -275,13 +275,13 @@ if hat_code "$P_CONCERTIFY"; then
     fi
 fi
 
-P_SCHALTER="02_Softwareentwicklung_IT/master-schalter"
+P_SCHALTER="02_Softwareentwicklung_IT/OrbitDesk"
 if hat_code "$P_SCHALTER"; then
     PY="$(venv_python "$P_SCHALTER/.venv")"
     if [[ -n "$PY" ]]; then
-        run_gate "master-schalter" "$P_SCHALTER" "\"$PY\" -m pytest -q"
+        run_gate "orbitdesk" "$P_SCHALTER" "\"$PY\" -m pytest -q"
     else
-        nicht_geprueft "master-schalter" "$P_SCHALTER/.venv/Scripts/python.exe"
+        nicht_geprueft "orbitdesk" "$P_SCHALTER/.venv/Scripts/python.exe"
     fi
 fi
 

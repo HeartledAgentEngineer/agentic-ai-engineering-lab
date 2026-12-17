@@ -230,7 +230,7 @@ pruefe_fall "F9-detached-head" 0 ""
 # ==============================================================================
 # PROJEKT-SCHRANKE (branch-projekt.sh + branch-projekte.txt), Ende zu Ende
 # ==============================================================================
-P_MS="02_Softwareentwicklung_IT/master-schalter"
+P_MS="02_Softwareentwicklung_IT/OrbitDesk"
 P_CO="02_Softwareentwicklung_IT/concertify"
 
 pruefe_ohne_text() {  # $1 = Name, $2 = Text, der NICHT in der letzten Ausgabe stehen darf
@@ -441,7 +441,7 @@ pruefe_skript() {  # $1 = Name, $2 = Branch, $3 = erwarteter Exit, $4 = erwartet
 }
 
 P_PA="02_Softwareentwicklung_IT/personal_ai_agent"
-pruefe_skript "E1-kuerzel-master-schalter" feat/master-schalter-x 0 "" "$P_MS/a.py"
+pruefe_skript "E1-kuerzel-orbitdesk" feat/orbitdesk-x 0 "" "$P_MS/a.py"
 pruefe_skript "E2a-laengstes-kuerzel" feat/personal-ai-agent-x 0 "" "$P_PA/a.py"
 pruefe_skript "E2b-kurzes-kuerzel" feat/personal-ai-x 0 "" "$P_PA/a.py"
 pruefe_skript "E3a-main-zwei-projekte" main 1 "höchstens ein Projekt" "$P_MS/a.py" "$P_CO/a.py"

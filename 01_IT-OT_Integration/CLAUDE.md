@@ -1,4 +1,4 @@
-<!--
+﻿<!--
   DIESE DATEI WURDE AUTOMATISCH GENERIERT (sync-rules.ps1)
   AENDERUNGEN IN DIESER DATEI WERDEN BEIM NAECHSTEN RUN UEBERSCHRIEBEN!
   Bitte aendere die globale AGENTS.md im Hauptverzeichnis oder die lokale CLAUDE_EXTENDS.md.

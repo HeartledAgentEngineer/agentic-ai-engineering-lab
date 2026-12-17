@@ -42,7 +42,7 @@ def test_vier_ecken_terminals_befehlsbau():
     """Prüft, dass der Windows Terminal Befehl mit Split-Panes korrekt zusammengesetzt wird."""
     themen = ["master-schalter", "personal-ai-agent", "typefree"]
     sessions = {
-        "master-schalter": ("agy", "conv-123", "02_Softwareentwicklung_IT/master-schalter"),
+        "master-schalter": ("agy", "conv-123", "02_Softwareentwicklung_IT/OrbitDesk"),
         "personal-ai-agent": ("hermes", "sess-456", "02_Softwareentwicklung_IT/personal_ai_agent"),
         "typefree": ("claude", "sess-789", "02_Softwareentwicklung_IT/typeFREE"),
     }

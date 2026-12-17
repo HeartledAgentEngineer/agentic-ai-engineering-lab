@@ -925,7 +925,7 @@ def _mini_monorepo(tmp_path):
         "@projektgebunden feat fix\n"
         "@uebergreifend docs chore\n"
         "@immer AGENTS.md CLAUDE.md\n"
-        "orbitdesk|master-schalter 02_Softwareentwicklung_IT/master-schalter/\n"
+        "orbitdesk|master-schalter 02_Softwareentwicklung_IT/OrbitDesk/\n"
         "typefree 02_Softwareentwicklung_IT/typeFREE/\n",
         encoding="utf-8",
     )
@@ -950,12 +950,12 @@ def test_thema_pfade_parser_gueltig_und_fail_closed(tmp_path):
         "@projektgebunden feat fix\n"
         "@uebergreifend docs\n"
         "@immer AGENTS.md AGENTS.md CLAUDE.md\n"
-        "orbitdesk|master-schalter 02_Softwareentwicklung_IT/master-schalter/ .github/workflows/orbitdesk.yml\n"
+        "orbitdesk|master-schalter 02_Softwareentwicklung_IT/OrbitDesk/ .github/workflows/orbitdesk.yml\n"
         "typefree 02_Softwareentwicklung_IT/typeFREE/\n",
         encoding="utf-8",
     )
     erwartet = (
-        "02_Softwareentwicklung_IT/master-schalter/",
+        "02_Softwareentwicklung_IT/OrbitDesk/",
         ".github/workflows/orbitdesk.yml",
         "AGENTS.md",
         "CLAUDE.md",
@@ -1006,7 +1006,7 @@ def test_monorepo_uebergabepunkt_und_abgabe_nachweis_echtes_git_repo(tmp_path, m
 
     # Fremdes Projekt committet -> typefree bleibt gültig, Nachweis speichert c1
     (repo / "02_Softwareentwicklung_IT" / "master-schalter" / "a.py").write_text("x = 2\n", encoding="utf-8")
-    _git_echt(repo, "add", "02_Softwareentwicklung_IT/master-schalter/a.py")
+    _git_echt(repo, "add", "02_Softwareentwicklung_IT/OrbitDesk/a.py")
     _git_echt(repo, "commit", "-m", "feat(orbitdesk): fremder commit")
     c2 = _git_echt(repo, "rev-parse", "HEAD")
 
@@ -1017,7 +1017,7 @@ def test_monorepo_uebergabepunkt_und_abgabe_nachweis_echtes_git_repo(tmp_path, m
 
     # Weiterer fremder Commit -> abgabe_nachweis.passt() bleibt True
     (repo / "02_Softwareentwicklung_IT" / "master-schalter" / "b.py").write_text("y = 1\n", encoding="utf-8")
-    _git_echt(repo, "add", "02_Softwareentwicklung_IT/master-schalter/b.py")
+    _git_echt(repo, "add", "02_Softwareentwicklung_IT/OrbitDesk/b.py")
     _git_echt(repo, "commit", "-m", "feat(orbitdesk): zweiter fremder commit")
     n2 = abgabe_nachweis.pruefen("typefree", None, repo, JETZT, vorab=True, ohne_paar=True)
     assert abgabe_nachweis.passt(SimpleNamespace(abgabe_nachweis=n1.als_dict()), n2) is True
@@ -1060,7 +1060,7 @@ def test_monorepo_uebergabepunkt_und_abgabe_nachweis_echtes_git_repo(tmp_path, m
     # Nicht-Vorfahre (Seitenzweig) -> sofort ungültig
     _git_echt(repo, "checkout", "-b", "seite", c4)
     (repo / "02_Softwareentwicklung_IT" / "master-schalter" / "s.py").write_text("s = 1\n", encoding="utf-8")
-    _git_echt(repo, "add", "02_Softwareentwicklung_IT/master-schalter/s.py")
+    _git_echt(repo, "add", "02_Softwareentwicklung_IT/OrbitDesk/s.py")
     _git_echt(repo, "commit", "-m", "feat(orbitdesk): seitenzweig")
     c_seite = _git_echt(repo, "rev-parse", "HEAD")
     _git_echt(repo, "checkout", "-")
