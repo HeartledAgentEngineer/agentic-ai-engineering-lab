@@ -12,6 +12,8 @@ from __future__ import annotations
 
 from typing import Any, Callable
 
+from . import issue_thema
+
 from . import orbi_trace
 
 TEXT_MAX = 2000
@@ -31,7 +33,13 @@ HARNESS_NAME = {"claude": "Claude", "codex": "Codex", "agy": "Antigravity", "her
 
 
 def thema_fuer_issue(issue: dict[str, Any], themen: list[str]) -> str:
-    """Wie die Seite (`issueProjekt`): das Thema, dessen Name im Titel oder in den Labels steht (längster zuerst)."""
+    """Erst die gespeicherte Zuordnung (#235), dann wie die Seite: Name im Titel oder in den Labels."""
+    try:
+        aus_zuordnung = issue_thema.laden().get(int(issue.get("nummer") or 0), "")
+    except (TypeError, ValueError):
+        aus_zuordnung = ""
+    if aus_zuordnung:
+        return aus_zuordnung
     text = (str(issue.get("titel") or "") + " " + " ".join(str(l) for l in issue.get("labels") or [])).lower()
     for name in sorted(themen, key=len, reverse=True):
         if name and name.lower() in text:
