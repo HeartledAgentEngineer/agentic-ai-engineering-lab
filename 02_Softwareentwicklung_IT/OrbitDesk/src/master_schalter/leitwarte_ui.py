@@ -1577,6 +1577,44 @@ def render_js() -> str:
     var geparkt = Math.max(0, alle - arbeit);
     ziel.textContent = "Hangar · " + alle + " Arbeitsbäume · " + arbeit + " in Arbeit · " + geparkt + " geparkt";
   }
+  // #194: Ladeshuttle auf dem Hangarboden (Seitenansicht) - steht links an der Rampe und wird beladen.
+  function ladeshuttleZeichnen(b, dpr, jetzt) {
+    var a = rechteck("bucht-start") || { x: b.x, y: b.y, w: 140, h: 110 };
+    var cx0 = a.x + a.w * 0.5, cy0 = a.y + a.h * 0.80;
+    var g = 1.05 * dpr * Math.max(0.75, Math.min(1.5, b.h / 900));
+    cx.save();
+    cx.translate(cx0, cy0);
+    // Landefeld-Schatten
+    cx.fillStyle = "rgba(0,0,0,.35)";
+    cx.beginPath(); cx.ellipse(0, 3 * g, 46 * g, 7 * g, 0, 0, 7); cx.fill();
+    // Rumpf (Seitenansicht, Nase rechts)
+    var rumpf = cx.createLinearGradient(0, -20 * g, 0, 8 * g);
+    rumpf.addColorStop(0, "#dfe9f4"); rumpf.addColorStop(1, "#9fb0c2");
+    cx.fillStyle = rumpf;
+    cx.beginPath(); cx.ellipse(0, -10 * g, 40 * g, 10 * g, -0.03, 0, 7); cx.fill();
+    // Nase/Cockpit
+    cx.fillStyle = "#1e2c3a";
+    cx.beginPath(); cx.ellipse(23 * g, -13 * g, 9 * g, 4 * g, -0.18, 0, 7); cx.fill();
+    // Heckklappe offen
+    cx.fillStyle = "#b9c7d6";
+    cx.beginPath(); cx.moveTo(-38 * g, -12 * g); cx.lineTo(-54 * g, 4 * g);
+    cx.lineTo(-47 * g, 7 * g); cx.lineTo(-32 * g, -6 * g); cx.closePath(); cx.fill();
+    // Laderaum + zwei Container
+    cx.fillStyle = "#0f1b28";
+    cx.beginPath(); cx.ellipse(-26 * g, -9 * g, 9 * g, 6 * g, 0, 0, 7); cx.fill();
+    cx.fillStyle = "#c98b3c"; cx.fillRect(-32 * g, -14 * g, 8 * g, 7 * g);
+    cx.fillStyle = "#b5762c"; cx.fillRect(-23 * g, -13 * g, 7 * g, 6 * g);
+    // Fahrwerk
+    cx.strokeStyle = "#7f8fa1"; cx.lineWidth = 2.4 * g;
+    cx.beginPath(); cx.moveTo(-16 * g, 0); cx.lineTo(-18 * g, 6 * g);
+    cx.moveTo(14 * g, 0); cx.lineTo(16 * g, 6 * g); cx.stroke();
+    // Belade-Leuchte (pulsiert)
+    var puls = 0.45 + 0.35 * Math.sin(jetzt / 420);
+    cx.fillStyle = "rgba(255,190,90," + puls.toFixed(3) + ")";
+    cx.beginPath(); cx.ellipse(-30 * g, -2 * g, 3.2 * g, 3.2 * g, 0, 0, 7); cx.fill();
+    cx.restore();
+  }
+
   function shuttlesBauen() {
     var neu = [], jeProjekt = {}, namen = {};
     ((board && board.worktrees) || []).forEach(function (w) { namen[w.name] = true; });
@@ -2438,7 +2476,7 @@ def render_js() -> str:
       halleZeichnen(b, w, h, dpr, jetzt, betrieb);
       feldZeichnen(b, dpr, jetzt);
       if (((board && board.issues) || []).length && !alle.some(function (sh) { return sh.fort < FELD_AUS; })) {
-        shuttleZeichnen(bahnPunkt(b, { bahn: 0 }, 0), { bereit: true, kennung: "bereit", phase: 0 }, jetzt, dpr, -0.35, false);
+        ladeshuttleZeichnen(b, dpr, jetzt);
       }
       var gelandetN = 0;
       alle.forEach(function (sh) {

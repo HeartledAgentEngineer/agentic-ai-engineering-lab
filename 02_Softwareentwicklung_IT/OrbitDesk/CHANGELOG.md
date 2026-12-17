@@ -1,3 +1,9 @@
+## [0.10.30] - 2026-12-17
+
+- **Ladeshuttle auf dem Hangarboden (#194):** Das geparkte Schiff am Worktree-Start ist ersetzt durch ein
+  Ladeshuttle in Seitenansicht: Rumpf mit Cockpit, offene Heckklappe, zwei Container, Fahrwerk, pulsierende
+  Belade-Leuchte. Es steht links auf dem Boden, solange kein Shuttle im Hangar ist.
+
 ## [0.10.29] - 2026-12-17
 
 - **Antigravity nach rechts (#194):** Die Abo-Karten trugen kein `master`-Feld, deshalb landeten alle drei links.
