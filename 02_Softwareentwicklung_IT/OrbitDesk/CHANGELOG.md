@@ -3,6 +3,12 @@
   (aus der Aktivitaet), nicht die Rolle des Projekts - Hermes-Arbeit ist damit lila statt Claude-orange.
 - **Keine Bahnlinien im Bild (#194):** Die gestrichelte Gesamtbahn erscheint nur noch beim Ueberfahren eines Shuttles.
 - **Pult groesser ziehbar (#194):** Grenze von Fensterhoehe minus 80 px auf 94 Prozent der Fensterhoehe angehoben.
+## [0.10.12] - 2026-12-17
+
+- **Starter oeffnet die Web-Leitwarte (#208):** `orbitdesk.exe` und `--uebersicht` starten nicht mehr die alte
+  Tk-Uebersicht, sondern die Web-Leitwarte (Server bei Bedarf, Fenster mit frischem Einmal-Code). Die Tk-Module
+  bleiben vorerst im Baum, werden aber von keinem Startweg mehr geoeffnet.
+
 ## [0.10.11] - 2026-12-17
 
 - **Orbi-Gehrin waehlbar (#198):** Im Orbi-Kasten gibt es eine Auswahl `Automatik / Gemini (Free) / Codex Luna /

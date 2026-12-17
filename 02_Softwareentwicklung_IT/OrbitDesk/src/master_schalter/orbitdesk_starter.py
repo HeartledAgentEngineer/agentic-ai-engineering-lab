@@ -14,8 +14,11 @@ import sys
 
 
 def _gui_starter() -> None:
-    from master_schalter import uebersicht
-    uebersicht.main()
+    # #208: Das Standardfenster ist die Web-Leitwarte - die alte Tk-Uebersicht wird nicht mehr geoeffnet.
+    from master_schalter import leitwarte_start
+    ergebnis = leitwarte_start.oeffnen()
+    if not ergebnis.ok:
+        print(ergebnis.text)
 
 
 def _leiste_starter() -> None:
