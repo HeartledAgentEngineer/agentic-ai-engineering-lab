@@ -2013,7 +2013,8 @@ def render_js() -> str:
         cx.fillStyle = imLimit ? "#5f6977" : "#c3d2e6";
         cx.beginPath(); cx.ellipse(-7 * g, gy * g, 7.4 * g, 2.4 * g, 0, 0, 7); cx.fill();
         cx.fillStyle = f;
-        cx.beginPath(); cx.ellipse(0.4 * g, gy * g, 2.1 * g, 2.1 * g, 0, 0, 7); cx.fill();
+        // Triebwerksaustritt zeigt nach HINTEN (-x) - das Shuttle fliegt nach rechts.
+        cx.beginPath(); cx.ellipse(-13.2 * g, gy * g, 2.2 * g, 2.2 * g, 0, 0, 7); cx.fill();
       });
       if (istHover || hervor === s.kennung) {
         cx.strokeStyle = imLimit ? "#f5b942" : f; cx.lineWidth = 2.2 * dpr;
@@ -2141,7 +2142,8 @@ def render_js() -> str:
       gondel.rotation.z = Math.PI / 2; gondel.position.set(-0.03, gy, 0); gruppe.add(gondel);
       var spitze = new THREE.Mesh(new THREE.SphereGeometry(0.016, 8, 8),
         new THREE.MeshStandardMaterial({ color: farbwert, emissive: farbwert, emissiveIntensity: 1.4 }));
-      spitze.position.set(0.045, gy, 0); gruppe.add(spitze);
+      // Triebwerksaustritt hinten (-x), Flugrichtung ist +x.
+      spitze.position.set(-0.105, gy, 0); gruppe.add(spitze);
     });
     var glut = new THREE.Sprite(new THREE.SpriteMaterial({ color: farbwert, transparent: true, opacity: 0.5, blending: THREE.AdditiveBlending }));
     glut.scale.set(0.28, 0.28, 1); gruppe.add(glut);

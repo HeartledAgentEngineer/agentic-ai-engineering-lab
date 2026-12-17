@@ -1,3 +1,9 @@
+## [0.10.16] - 2026-12-17
+
+- **Shuttle fliegt vorwaerts (#194):** Die leuchtenden Gondelspitzen sassen vorne und liessen das Shuttle rueckwaerts
+  wirken. Sie sitzen jetzt hinten (2D bei -13,2 g, 3D bei -0,105), der Rumpf zeigt mit der Nase in Flugrichtung,
+  der Kondensstreifen bleibt hinter dem Shuttle.
+
 ## [0.10.15] - 2026-12-17
 
 - **Hermes-Aktivitaet (#232):** Eine frische Kostenzeile (\`%LOCALAPPDATA%/hermes/kosten/api_calls.jsonl\`, juenger als
