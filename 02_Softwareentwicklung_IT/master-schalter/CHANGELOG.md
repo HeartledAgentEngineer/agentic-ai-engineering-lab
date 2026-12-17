@@ -3,6 +3,13 @@
 Format nach [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), Versionen nach
 [SemVer](https://semver.org/lang/de/).
 
+## [0.9.19] - 2026-12-17
+
+- **Keine Konsolenfenster mehr (#195):** gh und git starten mit CREATE_NO_WINDOW; Frist je Aufruf 12 s statt 30 s.
+  Antwortet GitHub nicht, bleibt der zuletzt gecachte Stand stehen (ohne Stand wird der Fehler gemeldet).
+- **Pult auf Fensterkante (#194):** Pultbreite 92 vw, das startende und landende Shuttle bleibt links und rechts sichtbar.
+- **Hermes-Karte (#194):** zeigt zusaetzlich die Kosten der letzten 7 Tage aus der Kostenhistorie.
+
 ## [0.9.18] - 2026-12-16
 
 - **Terminal im Projekt-Fokus (#161, #162):** Im großen Projektbild sitzt ein echtes Terminal mit Auswahl
