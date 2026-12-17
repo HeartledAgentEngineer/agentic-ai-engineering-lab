@@ -31,7 +31,24 @@ function Read-Image($image,$language) {
     $engine=[Windows.Media.Ocr.OcrEngine]::TryCreateFromLanguage([Windows.Globalization.Language]::new($language))
     if(-not $engine) { throw "OCR-Sprache $language nicht installiert." }
     $result=Await ($engine.RecognizeAsync($bitmap)) ([Windows.Media.Ocr.OcrResult])
-    return $result.Text
+    # Text und Wortrahmen aus DEMSELBEN Lauf: die Zeichenposition jedes Wortes bezieht sich
+    # auf den hier gebauten Text (Zeilen mit Zeilenumbruch, Woerter mit Leerzeichen - so wie
+    # Windows OCR seinen Text ohnehin zusammensetzt). Damit laesst sich spaeter der gerade
+    # gesprochene Abschnitt auf die Woerter im Bild abbilden.
+    $zeilen=New-Object System.Collections.Generic.List[string]
+    $woerter=New-Object System.Collections.Generic.List[object]
+    $versatz=0
+    foreach ($zeile in $result.Lines) {
+      $zeilen.Add($zeile.Text)
+      $stelle=$versatz
+      foreach ($wort in $zeile.Words) {
+        $rahmen=$wort.BoundingRect
+        $woerter.Add([pscustomobject]@{Text=$wort.Text;Start=$stelle;X=$rahmen.X;Y=$rahmen.Y;W=$rahmen.Width;H=$rahmen.Height})
+        $stelle+=$wort.Text.Length+1
+      }
+      $versatz+=$zeile.Text.Length+1
+    }
+    return [pscustomobject]@{Text=($zeilen -join "`n"); Woerter=$woerter}
   } finally { $memory.Dispose() }
 }
 # Fingerabdruck des Bildinhalts: gleiche Pixel ergeben dieselbe Kennung. Damit
@@ -92,6 +109,60 @@ function Write-Protokoll([string]$zeile) {
     }
   } catch {}
 }
+# Wortmarkierung im Screenshot: Windows-OCR liefert zu jedem Wort einen Rahmen. Gesprochen wird
+# in Abschnitten; welches Wort gerade dran ist, wird aus dem Fortschritt der Wiedergabe
+# geschaetzt (Laenge des Wortes plus Pause nach Satz- und Komma-Zeichen) - Sprechzeiten liefert
+# die Synthese nicht. Dasselbe Schaetzverfahren nutzt readFREE.
+function Get-WortNorm([string]$text) { return ($text -replace '^[^\w]+','' -replace '[^\w]+$','').ToLowerInvariant() }
+function Get-WortGewicht([string]$text) {
+  $pause=if ($text -match '[.!?]$') { 4 } elseif ($text -match '[,;:]$') { 2 } else { 0 }
+  return $text.Length+1+$pause
+}
+# Sucht die OCR-Woerter eines Abschnitts ab Position $ab; Wortlaut wird ohne Satzzeichen
+# verglichen, damit OCR-Reste (|, *, Anfuehrungszeichen aus Markdown) nicht stoeren.
+function Finde-WortBereich([string]$abschnitt,[object[]]$woerter,[int]$ab) {
+  $indizes=New-Object System.Collections.Generic.List[int]
+  $zeiger=$ab
+  if ($abschnitt -and $woerter -and $woerter.Count -gt 0) {
+    foreach ($treffer in [regex]::Matches($abschnitt,'\S+')) {
+      $norm=Get-WortNorm $treffer.Value
+      if (-not $norm) { continue }
+      $gefunden=-1
+      $grenze=[Math]::Min($woerter.Count,$zeiger+5)
+      for ($i=$zeiger; $i -lt $grenze; $i++) {
+        if ((Get-WortNorm ([string]$woerter[$i].Text)) -eq $norm) { $gefunden=$i; break }
+      }
+      if ($gefunden -ge 0) { $indizes.Add($gefunden); $zeiger=$gefunden+1 }
+    }
+  }
+  return [pscustomobject]@{ Indizes=$indizes.ToArray(); Zeiger=$zeiger }
+}
+# Welches Wort des Abschnitts laeuft bei diesem Anteil (0 bis 1) gerade?
+function Get-WortBeiAnteil([object[]]$indizes,[object[]]$woerter,[double]$anteil) {
+  if (-not $indizes -or $indizes.Count -eq 0) { return $null }
+  $gewichte=@()
+  $summe=0.0
+  foreach ($i in $indizes) {
+    $g=Get-WortGewicht ([string]$woerter[$i].Text)
+    $gewichte+=$g
+    $summe+=$g
+  }
+  if ($summe -le 0) { return $indizes[0] }
+  $ziel=$anteil*$summe
+  $lauf=0.0
+  for ($k=0; $k -lt $indizes.Count; $k++) {
+    $lauf+=$gewichte[$k]
+    if ($lauf -ge $ziel) { return $indizes[$k] }
+  }
+  return $indizes[$indizes.Count-1]
+}
+# Der Plan haelt je erzeugter Audiodatei die Wortnummern. Aktiv ist der Eintrag der Datei, die
+# der Player gerade spielt - die Abschnitte entstehen schneller als sie gesprochen werden.
+function Finde-PlanEintrag([object[]]$plan,[string]$titel) {
+  if (-not $plan -or -not $titel) { return $null }
+  foreach ($eintrag in $plan) { if ($eintrag.Name -eq $titel) { return $eintrag } }
+  return $null
+}
 if ($Test) {
   foreach ($fall in @(@(1.0,1.0,1.0),@(1.25,1.0,1.25),@(2.0,1.0,2.0),@(2.25,1.5,1.5),@(3.0,1.5,2.0))) {
     $f=Get-FileFactor $fall[0]; $r=Get-PlayerRate $fall[0] $f
@@ -151,18 +222,47 @@ if ($Test) {
   $font=[System.Drawing.Font]::new('Arial',32); $g.DrawString('This is a screenshot reading test.',$font,[System.Drawing.Brushes]::Black,10,30); $g.Dispose(); $font.Dispose()
   $result=Read-Image $bmp 'en-US'; $bmp.Dispose()
   $speech=[System.Speech.Synthesis.SpeechSynthesizer]::new(); $out=[System.IO.MemoryStream]::new(); $speech.SetOutputToWaveStream($out); $speech.Speak('Test.'); $size=$out.Length; $speech.Dispose(); $out.Dispose()
-  Write-Output "OCR: $result"; Write-Output "Audio bytes: $size"; if ($result -notmatch 'screenshot reading test' -or $size -lt 1000) { exit 1 }; exit 0
+  Write-Output "OCR: $($result.Text)"; Write-Output "Woerter: $($result.Woerter.Count)"; Write-Output "Audio bytes: $size"
+  if ($result.Text -notmatch 'screenshot reading test' -or $result.Woerter.Count -lt 4 -or $size -lt 1000) { exit 1 }
+  # Wortmarkierung: Abschnitt den Woertern im Bild zuordnen, Anteil dem gerade gesprochenen Wort
+  $probeWoerter=@(
+    [pscustomobject]@{Text='Which';Start=0;X=0;Y=0;W=10;H=10},
+    [pscustomobject]@{Text='service';Start=6;X=10;Y=0;W=10;H=10},
+    [pscustomobject]@{Text='should';Start=14;X=20;Y=0;W=10;H=10},
+    [pscustomobject]@{Text='be';Start=21;X=30;Y=0;W=10;H=10},
+    [pscustomobject]@{Text='used?';Start=24;X=40;Y=0;W=10;H=10}
+  )
+  $bereich=Finde-WortBereich 'service should be' ([object[]]$probeWoerter) 0
+  if (($bereich.Indizes -join ',') -ne '1,2,3' -or $bereich.Zeiger -ne 4) { Write-Output 'Wortzuordnung falsch'; exit 1 }
+  $danach=Finde-WortBereich 'used' ([object[]]$probeWoerter) $bereich.Zeiger
+  if (($danach.Indizes -join ',') -ne '4') { Write-Output 'Wortzuordnung nach Abschnitt falsch'; exit 1 }
+  if ((Get-WortBeiAnteil ([object[]]@(1,2,3)) ([object[]]$probeWoerter) 0.0) -ne 1) { Write-Output 'Wortanteil Anfang falsch'; exit 1 }
+  if ((Get-WortBeiAnteil ([object[]]@(1,2,3)) ([object[]]$probeWoerter) 0.99) -ne 3) { Write-Output 'Wortanteil Ende falsch'; exit 1 }
+  # Der Plan darf nur den Eintrag der gerade gespielten Datei liefern.
+  $probePlan=@(
+    [pscustomobject]@{Name='0000.mp3';Woerter=@(1,2)},
+    [pscustomobject]@{Name='0001.mp3';Woerter=@(3,4)}
+  )
+  $eintrag=Finde-PlanEintrag $probePlan '0001.mp3'
+  if (-not $eintrag -or ($eintrag.Woerter -join ',') -ne '3,4') { Write-Output 'Planzuordnung falsch'; exit 1 }
+  if ($null -ne (Finde-PlanEintrag $probePlan '0002.mp3')) { Write-Output 'Planzuordnung erfindet Eintraege'; exit 1 }
+  if ($null -ne (Finde-PlanEintrag $probePlan '')) { Write-Output 'Planzuordnung ohne Titel'; exit 1 }
+  Write-Output 'Wortmarke: ok'
+  exit 0
 }
-$form=New-Object System.Windows.Forms.Form; $form.Text='ShotReader'; $form.Width=660; $form.Height=542; $form.StartPosition='CenterScreen'
+$form=New-Object System.Windows.Forms.Form; $form.Text='ShotReader'; $form.Width=1120; $form.Height=700; $form.MinimumSize=New-Object System.Drawing.Size(900,560); $form.StartPosition='CenterScreen'
 $form.BackColor=[System.Drawing.Color]::FromArgb(30,31,36); $form.ForeColor=[System.Drawing.Color]::White
-$tip=New-Object System.Windows.Forms.Label; $tip.Text='Screenshot kopieren und hier mit Strg+V einfuegen. Text pruefen, dann vorlesen.'; $tip.SetBounds(15,12,610,30); $form.Controls.Add($tip)
-$tempoLabel=New-Object System.Windows.Forms.Label; $tempoLabel.Text=('Tempo: {0:N2}x' -f 1.0); $tempoLabel.SetBounds(15,50,110,26); $form.Controls.Add($tempoLabel)
-$tempo=New-Object System.Windows.Forms.TrackBar; $tempo.Minimum=4; $tempo.Maximum=12; $tempo.Value=4; $tempo.TickFrequency=1; $tempo.SmallChange=1; $tempo.LargeChange=1; $tempo.BackColor=$form.BackColor; $tempo.SetBounds(130,44,495,45); $tempo.Anchor='Top,Left,Right'; $form.Controls.Add($tempo)
-$lang=New-Object System.Windows.Forms.ComboBox; $lang.DropDownStyle='DropDownList'; $lang.Items.AddRange(@('Deutsch','English')); $lang.SelectedIndex=0; $lang.SetBounds(15,92,110,32); $form.Controls.Add($lang)
-$paste=New-Object System.Windows.Forms.Button; $paste.Text='Einfuegen (Strg+V)'; $paste.SetBounds(135,92,140,32); $form.Controls.Add($paste)
-$read=New-Object System.Windows.Forms.Button; $read.Text='Klaus vorlesen'; $read.SetBounds(285,92,130,32); $form.Controls.Add($read)
-$pause=New-Object System.Windows.Forms.Button; $pause.Text='Pause'; $pause.SetBounds(425,92,95,32); $pause.Enabled=$false; $form.Controls.Add($pause)
-$stop=New-Object System.Windows.Forms.Button; $stop.Text='Stopp'; $stop.SetBounds(530,92,95,32); $form.Controls.Add($stop)
+# Links der Screenshot mit Wortmarkierung, rechts die Bedienung.
+$bildLabel=New-Object System.Windows.Forms.Label; $bildLabel.Text='Screenshot'; $bildLabel.SetBounds(15,12,200,20); $bildLabel.ForeColor=[System.Drawing.Color]::White; $form.Controls.Add($bildLabel)
+$bildPanel=New-Object System.Windows.Forms.Panel; $bildPanel.SetBounds(15,34,430,606); $bildPanel.BackColor=[System.Drawing.Color]::FromArgb(20,21,25); $bildPanel.BorderStyle='FixedSingle'; $bildPanel.Anchor='Top,Bottom,Left'; $form.Controls.Add($bildPanel)
+$tip=New-Object System.Windows.Forms.Label; $tip.Text='Screenshot kopieren und hier mit Strg+V einfuegen. Text pruefen, dann vorlesen - die Markierung im Bild folgt der Stimme.'; $tip.SetBounds(460,12,645,30); $form.Controls.Add($tip)
+$tempoLabel=New-Object System.Windows.Forms.Label; $tempoLabel.Text=('Tempo: {0:N2}x' -f 1.0); $tempoLabel.SetBounds(460,50,110,26); $form.Controls.Add($tempoLabel)
+$tempo=New-Object System.Windows.Forms.TrackBar; $tempo.Minimum=4; $tempo.Maximum=12; $tempo.Value=4; $tempo.TickFrequency=1; $tempo.SmallChange=1; $tempo.LargeChange=1; $tempo.BackColor=$form.BackColor; $tempo.SetBounds(575,44,530,45); $tempo.Anchor='Top,Left,Right'; $form.Controls.Add($tempo)
+$lang=New-Object System.Windows.Forms.ComboBox; $lang.DropDownStyle='DropDownList'; $lang.Items.AddRange(@('Deutsch','English')); $lang.SelectedIndex=0; $lang.SetBounds(460,92,100,32); $form.Controls.Add($lang)
+$paste=New-Object System.Windows.Forms.Button; $paste.Text='Einfuegen (Strg+V)'; $paste.SetBounds(565,92,140,32); $form.Controls.Add($paste)
+$read=New-Object System.Windows.Forms.Button; $read.Text='Klaus vorlesen'; $read.SetBounds(710,92,130,32); $form.Controls.Add($read)
+$pause=New-Object System.Windows.Forms.Button; $pause.Text='Pause'; $pause.SetBounds(845,92,95,32); $pause.Enabled=$false; $form.Controls.Add($pause)
+$stop=New-Object System.Windows.Forms.Button; $stop.Text='Stopp'; $stop.SetBounds(945,92,95,32); $form.Controls.Add($stop)
 
 foreach ($button in @($paste, $read, $pause, $stop)) {
   $button.UseVisualStyleBackColor=$false
@@ -175,18 +275,48 @@ foreach ($button in @($paste, $read, $pause, $stop)) {
   $button.Font=New-Object System.Drawing.Font('Segoe UI',9,[System.Drawing.FontStyle]::Bold)
 }
 $lang.BackColor=[System.Drawing.Color]::FromArgb(235,239,245); $lang.ForeColor=[System.Drawing.Color]::FromArgb(19,26,38)
-$status=New-Object System.Windows.Forms.Label; $status.Text='OCR lokal. Vorlesen: Text gestreamt ueber OpenRouter / Microsoft.'; $status.SetBounds(15,134,610,28); $form.Controls.Add($status)
-$auto=New-Object System.Windows.Forms.CheckBox; $auto.Text='Automatisch vorlesen (neue Screenshots)'; $auto.SetBounds(15,162,380,26); $auto.ForeColor=[System.Drawing.Color]::White; $auto.BackColor=$form.BackColor; $auto.Checked=$false; $form.Controls.Add($auto)
+$status=New-Object System.Windows.Forms.Label; $status.Text='OCR lokal. Vorlesen: Text gestreamt ueber OpenRouter / Microsoft.'; $status.SetBounds(460,134,645,28); $form.Controls.Add($status)
+$auto=New-Object System.Windows.Forms.CheckBox; $auto.Text='Automatisch vorlesen (neue Screenshots)'; $auto.SetBounds(460,162,400,26); $auto.ForeColor=[System.Drawing.Color]::White; $auto.BackColor=$form.BackColor; $auto.Checked=$false; $form.Controls.Add($auto)
 # Stimmenwahl wie in readFREE: Klaus bleibt Standard; die Google-Stimmen sind fuer Kursstoff
 # und Oeffentliches gedacht (Google darf markierte Texte bis 90 Tage aufbewahren, kein Training).
-$voiceLabel=New-Object System.Windows.Forms.Label; $voiceLabel.Text='Stimme'; $voiceLabel.SetBounds(400,166,50,22); $voiceLabel.ForeColor=[System.Drawing.Color]::White; $voiceLabel.BackColor=$form.BackColor; $form.Controls.Add($voiceLabel)
-$voice=New-Object System.Windows.Forms.ComboBox; $voice.DropDownStyle='DropDownList'; $voice.Items.AddRange(@('Klaus','Sadaltager (Google)','Erinome (Google)')); $voice.SelectedIndex=0; $voice.SetBounds(452,162,173,26); $voice.BackColor=[System.Drawing.Color]::FromArgb(235,239,245); $voice.ForeColor=[System.Drawing.Color]::FromArgb(19,26,38); $form.Controls.Add($voice)
+$voiceLabel=New-Object System.Windows.Forms.Label; $voiceLabel.Text='Stimme'; $voiceLabel.SetBounds(870,166,50,22); $voiceLabel.ForeColor=[System.Drawing.Color]::White; $voiceLabel.BackColor=$form.BackColor; $form.Controls.Add($voiceLabel)
+$voice=New-Object System.Windows.Forms.ComboBox; $voice.DropDownStyle='DropDownList'; $voice.Items.AddRange(@('Klaus','Sadaltager (Google)','Erinome (Google)')); $voice.SelectedIndex=0; $voice.SetBounds(925,162,180,26); $voice.BackColor=[System.Drawing.Color]::FromArgb(235,239,245); $voice.ForeColor=[System.Drawing.Color]::FromArgb(19,26,38); $form.Controls.Add($voice)
 $hilfe=New-Object System.Windows.Forms.ToolTip
 $hilfe.SetToolTip($voice,'Stimme fuer das Vorlesen. Sadaltager und Erinome sind Google-Stimmen: nur fuer Kursstoff und Oeffentliches.')
 $hilfe.SetToolTip($read,'Startet das Vorlesen mit der gewaehlten Stimme.')
+$hilfe.SetToolTip($bildPanel,'Der eingefuegte Screenshot. Die Markierung zeigt das Wort, das gerade gesprochen wird.')
+# Flimmerfreies Neuzeichnen der Bildflaeche (DoubleBuffered ist geschuetzt und wird per Reflection gesetzt).
+$panelEigenschaft=[System.Windows.Forms.Panel].GetProperty('DoubleBuffered',[System.Reflection.BindingFlags]'Instance,NonPublic')
+$panelEigenschaft.SetValue($bildPanel,$true)
+$bildPanel.Add_Paint({
+  param($sender,$e)
+  $g=$e.Graphics
+  if (-not $script:bild) {
+    $pinsel=New-Object System.Drawing.SolidBrush([System.Drawing.Color]::FromArgb(115,125,140))
+    $schrift=New-Object System.Drawing.Font('Segoe UI',10)
+    $g.DrawString('Screenshot mit Strg+V einfuegen', $schrift, $pinsel, 12, 12)
+    $schrift.Dispose(); $pinsel.Dispose()
+    return
+  }
+  $iw=$script:bild.Width; $ih=$script:bild.Height
+  if ($iw -le 0 -or $ih -le 0) { return }
+  $sk=[Math]::Min($sender.ClientSize.Width/$iw, $sender.ClientSize.Height/$ih)
+  $bw=[int]($iw*$sk); $bh=[int]($ih*$sk)
+  $ox=[int](($sender.ClientSize.Width-$bw)/2); $oy=[int](($sender.ClientSize.Height-$bh)/2)
+  $g.InterpolationMode=[System.Drawing.Drawing2D.InterpolationMode]::HighQualityBicubic
+  $g.DrawImage($script:bild,$ox,$oy,$bw,$bh)
+  if ($script:markWort) {
+    $w=$script:markWort
+    $x=[int]($ox+$w.X*$sk)-1; $y=[int]($oy+$w.Y*$sk)-1
+    $breite=[Math]::Max(3,[int]($w.W*$sk)+2); $hoehe=[Math]::Max(3,[int]($w.H*$sk)+2)
+    $pinsel=New-Object System.Drawing.SolidBrush([System.Drawing.Color]::FromArgb(150,255,196,0))
+    $g.FillRectangle($pinsel,$x,$y,$breite,$hoehe)
+    $pinsel.Dispose()
+  }
+})
 $script:StimmSchluessel=@('klaus','sadaltager','erinome')
 $script:StimmAnzeige=@('Klaus','Sadaltager','Erinome')
-$text=New-Object System.Windows.Forms.TextBox; $text.Multiline=$true; $text.ScrollBars='Vertical'; $text.SetBounds(15,192,610,292); $text.Anchor='Top,Bottom,Left,Right'; $text.BackColor=[System.Drawing.Color]::FromArgb(45,46,52); $text.ForeColor=[System.Drawing.Color]::White; $text.Font=New-Object System.Drawing.Font('Segoe UI',11); $form.Controls.Add($text)
+$text=New-Object System.Windows.Forms.TextBox; $text.Multiline=$true; $text.ScrollBars='Vertical'; $text.SetBounds(460,192,645,470); $text.Anchor='Top,Bottom,Left,Right'; $text.BackColor=[System.Drawing.Color]::FromArgb(45,46,52); $text.ForeColor=[System.Drawing.Color]::White; $text.Font=New-Object System.Drawing.Font('Segoe UI',11); $form.Controls.Add($text)
 $form.KeyPreview=$true
 
 if (-not ('ScreenshotClipboard.Sequence' -as [type])) {
@@ -204,6 +334,17 @@ $script:chunkCount=0
 $script:jobFinished=$false
 $script:stimme='klaus'
 $script:stimmeAnzeige='Klaus'
+# Markierung im Screenshot: OCR-Woerter mit Rahmen, der gerade gesprochene Abschnitt und das
+# aktuell markierte Wort.
+$script:vorbereitet=''
+$script:ocrWoerter=@()
+$script:bild=$null
+$script:markWort=$null
+$script:letzterMarkStart=-1
+$script:abschnittWoerter=@()
+$script:suchZeiger=0
+$script:wortPlan=New-Object System.Collections.Generic.List[object]
+$script:letzterTitel=''
 function Stop-Playback {
   if ($script:job -and -not $script:job.HasExited) {
     try { $script:job.Kill() } catch {}
@@ -217,6 +358,12 @@ function Stop-Playback {
   $read.Enabled=$true
   $pause.Text='Pause'
   $pause.Enabled=$false
+  $script:markWort=$null
+  $script:letzterMarkStart=-1
+  $script:abschnittWoerter=@()
+  $script:wortPlan.Clear()
+  $script:letzterTitel=''
+  try { $bildPanel.Invalidate() } catch {}
   try {
     $script:player.controls.stop()
     $script:player.currentPlaylist.clear()
@@ -242,9 +389,26 @@ $timer.Add_Tick({
     $line=$script:stdoutTask.Result
     if ($line -eq $null) { break }
     if ($line.StartsWith('CHUNK:')) {
-      $chunkPath=$line.Substring(6).Trim()
+      $feld=$line.Substring(6).Trim().Split('|')
+      $chunkPath=$feld[0]
+      $anfang=-1; $laenge=-1
+      if ($feld.Count -ge 3) { $anfang=[int]$feld[1]; $laenge=[int]$feld[2] }
       if (Test-Path $chunkPath) {
         $script:chunkCount++
+        # Den gesprochenen Abschnitt den OCR-Woertern zuordnen (Text steht in vorbereitet.txt).
+        if (-not $script:vorbereitet -and $script:sessionDir) {
+          $vf=Join-Path $script:sessionDir 'vorbereitet.txt'
+          if (Test-Path -LiteralPath $vf) { $script:vorbereitet=[System.IO.File]::ReadAllText($vf,[System.Text.Encoding]::UTF8) }
+        }
+        $script:abschnittWoerter=@()
+        if ($anfang -ge 0 -and $script:vorbereitet -and $script:ocrWoerter.Count -gt 0 -and ($anfang+$laenge) -le $script:vorbereitet.Length) {
+          $abschnitt=$script:vorbereitet.Substring($anfang,$laenge)
+          $zuordnung=Finde-WortBereich $abschnitt $script:ocrWoerter $script:suchZeiger
+          $script:suchZeiger=$zuordnung.Zeiger
+          # Noch NICHT anzeigen: die Abschnitte werden schneller erzeugt als gesprochen.
+          # Die Zuordnung wartet im Plan, bis der Player diese Datei wirklich spielt.
+          $script:wortPlan.Add([pscustomobject]@{ Name=[System.IO.Path]::GetFileName($chunkPath); Woerter=@($zuordnung.Indizes) })
+        }
         $media=$script:player.newMedia($chunkPath)
         $script:player.currentPlaylist.appendItem($media)
         Apply-Tempo
@@ -255,6 +419,40 @@ $timer.Add_Tick({
       }
     }
     $script:stdoutTask=$script:job.StandardOutput.ReadLineAsync()
+  }
+
+  # Wortmarkierung: der Plan haelt je Audiodatei die Wortnummern; aktiv wird der Eintrag des
+  # Stuecks, das der Player gerade spielt. Innerhalb des Stuecks bestimmt der Anteil das Wort
+  # (Schaetzung wie readFREE - Sprechzeiten je Wort liefert die Synthese nicht).
+  if ($script:wortPlan.Count -gt 0 -and ($script:player.playState -eq 3 -or $script:player.playState -eq 6 -or $script:player.playState -eq 9)) {
+    $titel=''
+    try { $titel=[System.IO.Path]::GetFileName([string]$script:player.currentMedia.sourceURL) } catch {}
+    if ($titel -and $titel -ne $script:letzterTitel) {
+      $script:letzterTitel=$titel
+      $eintrag=Finde-PlanEintrag $script:wortPlan $titel
+      $script:abschnittWoerter=if ($eintrag) { @($eintrag.Woerter) } else { @() }
+      $script:markWort=$null
+      $script:letzterMarkStart=-1
+      $bildPanel.Invalidate()
+    }
+  }
+  if ($script:abschnittWoerter.Count -gt 0 -and $script:player.playState -eq 3) {
+    $dauer=0.0
+    try { $dauer=[double]$script:player.currentMedia.duration } catch {}
+    if ($dauer -gt 0) {
+      $pos=0.0
+      try { $pos=[double]$script:player.controls.currentPosition } catch {}
+      $anteil=[Math]::Min(1.0,[Math]::Max(0.0,$pos/$dauer))
+      $index=Get-WortBeiAnteil $script:abschnittWoerter $script:ocrWoerter $anteil
+      if ($null -ne $index) {
+        $wort=$script:ocrWoerter[$index]
+        if ([int]$wort.Start -ne $script:letzterMarkStart) {
+          $script:markWort=$wort
+          $script:letzterMarkStart=[int]$wort.Start
+          $bildPanel.Invalidate()
+        }
+      }
+    }
   }
 
   if ($script:job -and $script:job.HasExited) {
@@ -287,14 +485,33 @@ $timer.Add_Tick({
 
 function Paste-Content {
   try {
+    $neuesBild=$null
+    $neueWoerter=@()
     if ([System.Windows.Forms.Clipboard]::ContainsImage()) {
       $status.Text='Erkenne Screenshot lokal ...'; $form.Refresh()
       $image=[System.Windows.Forms.Clipboard]::GetImage()
-      try { Add-BekanntesBild (Get-BildKennung $image); $value=Read-Image $image $(if($lang.SelectedIndex -eq 0){'de-DE'}else{'en-US'}) } finally { $image.Dispose() }
+      try {
+        Add-BekanntesBild (Get-BildKennung $image)
+        $erkannt=Read-Image $image $(if($lang.SelectedIndex -eq 0){'de-DE'}else{'en-US'})
+        $value=$erkannt.Text
+        $neueWoerter=@($erkannt.Woerter)
+        $neuesBild=$image.Clone()
+      } finally { $image.Dispose() }
     } elseif ([System.Windows.Forms.Clipboard]::ContainsText()) { $value=[System.Windows.Forms.Clipboard]::GetText() }
     else { throw 'Kein Bild oder Text in der Zwischenablage.' }
     if ([string]::IsNullOrWhiteSpace($value)) { throw 'Kein Text erkannt. Ausschnitt erneut aufnehmen.' }
-    $text.Text=$value; $status.Text='Eingefuegt. Text pruefen und auf Klaus vorlesen klicken.'
+    # Erst nach erfolgreicher Erkennung umschalten: ein Fehlschlag laesst Bild und Markierung stehen.
+    if ($script:bild) { $script:bild.Dispose() }
+    $script:bild=$neuesBild
+    $script:ocrWoerter=$neueWoerter
+    $script:markWort=$null
+    $script:letzterMarkStart=-1
+    $script:suchZeiger=0
+    $script:abschnittWoerter=@()
+    $script:wortPlan.Clear()
+    $script:letzterTitel=''
+    $bildPanel.Invalidate()
+    $text.Text=$value; $status.Text='Eingefuegt. Text pruefen und auf Vorlesen klicken.'
     return $true
   } catch { $status.Text='Einfuegen fehlgeschlagen: '+$_.Exception.Message; return $false }
 }
@@ -323,6 +540,8 @@ $read.Add_Click({
     Cleanup-Audio
     $script:fileFactor=Get-FileFactor (Get-Speed)
     Apply-Tempo
+    $script:vorbereitet=''
+    $script:suchZeiger=0
     $script:stimme=$script:StimmSchluessel[$voice.SelectedIndex]
     $script:stimmeAnzeige=$script:StimmAnzeige[$voice.SelectedIndex]
     $endung=if ($script:stimme -eq 'klaus') { 'mp3' } else { 'wav' }
@@ -452,6 +671,7 @@ $watch.Add_Tick({
 $form.Add_FormClosed({
   $watch.Stop()
   Cleanup-Audio
+  if ($script:bild) { $script:bild.Dispose(); $script:bild=$null }
 })
 
 # -AutoStart startet mit sofort aktiver Automatik (fuer Prueflaeufe).
