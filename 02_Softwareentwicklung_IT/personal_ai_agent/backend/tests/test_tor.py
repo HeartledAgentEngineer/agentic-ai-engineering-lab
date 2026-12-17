@@ -86,3 +86,14 @@ def test_finde_relevante_tests_unbekannt_faellt_auf_alles_zurueck():
 def test_xdist_verfuegbarkeit():
     # pytest-xdist wurde installiert
     assert tor.hat_xdist() is True
+
+
+def test_msys_pfad_wird_zu_windows_pfad():
+    """Issue #251: Der pre-commit-Hook (Git-Shell) setzt TOR_PYTHON im MSYS-Format."""
+    import os
+
+    if os.name != "nt":
+        return
+    assert tor.windows_pfad("/c/Beispiel/python.exe") == "C:/Beispiel/python.exe"
+    assert tor.windows_pfad("/d/data/python.exe") == "D:/data/python.exe"
+    assert tor.windows_pfad("C:/Beispiel/python.exe") == "C:/Beispiel/python.exe"
