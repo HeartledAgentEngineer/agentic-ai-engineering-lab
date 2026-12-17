@@ -1,3 +1,8 @@
+## [0.10.31] - 2026-12-17
+
+- **Startanimation (#194):** Entsteht ein neues Shuttle, waechst das Ladeshuttle auf dem Boden um 45 Prozent,
+  hebt 46 px ab und loest sich in 1,6 s auf - danach fliegt das Shuttle im Fenster.
+
 ## [0.10.30] - 2026-12-17
 
 - **Ladeshuttle auf dem Hangarboden (#194):** Das geparkte Schiff am Worktree-Start ist ersetzt durch ein
