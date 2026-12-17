@@ -3,6 +3,13 @@
   (aus der Aktivitaet), nicht die Rolle des Projekts - Hermes-Arbeit ist damit lila statt Claude-orange.
 - **Keine Bahnlinien im Bild (#194):** Die gestrichelte Gesamtbahn erscheint nur noch beim Ueberfahren eines Shuttles.
 - **Pult groesser ziehbar (#194):** Grenze von Fensterhoehe minus 80 px auf 94 Prozent der Fensterhoehe angehoben.
+## [0.10.11] - 2026-12-17
+
+- **Orbi-Gehrin waehlbar (#198):** Im Orbi-Kasten gibt es eine Auswahl `Automatik / Gemini (Free) / Codex Luna /
+  DeepSeek (OpenRouter)`; sie setzt `orbi_brain_modus` ueber die bestehende Einstellung.
+- **Neue Route:** `GET/POST /api/orbi/brain` liefert bzw. setzt das Profil (Bearer geschuetzt); die Antwort nennt
+  die verfuegbaren Profile.
+
 ## [0.10.10] - 2026-12-17
 
 - **Spalten wie Tabellenspalten ziehen (#194):** Die drei Bloecke im Pult haben jetzt Trenner zum Ziehen mit der
