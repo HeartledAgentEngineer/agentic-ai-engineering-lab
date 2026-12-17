@@ -42,8 +42,9 @@ export function evaluateAnswer(question, userAnswer) {
     }
     const verpasst = [...correctKeys].filter((k) => !chosenSet.has(k));
     const maxPunkte = correctKeys.size;
-    // Abzug für falsche Zusatz-Auswahl verhindert Punktesammeln durch „alles ankreuzen“
-    const erreichtePunkte = Math.max(0, richtigGewaehlt - falschGewaehlt);
+    // Jede richtige Auswahl zählt einen Punkt, falsche Zusatzauswahl zieht nichts ab.
+    // Das entspricht der Formulierung der Prüfung („Jede richtige Auswahl ist einen Punkt wert“).
+    const erreichtePunkte = richtigGewaehlt;
     const vollstaendigRichtig = richtigGewaehlt === maxPunkte && falschGewaehlt === 0;
     const unbeantwortet = chosenArr.length === 0;
     const teilweiseRichtig = !vollstaendigRichtig && !unbeantwortet && richtigGewaehlt > 0;

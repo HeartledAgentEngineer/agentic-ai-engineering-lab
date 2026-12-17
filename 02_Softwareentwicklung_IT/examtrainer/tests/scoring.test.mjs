@@ -16,7 +16,7 @@ test("Einzelauswahl bewertet richtig, falsch und unbeantwortet korrekt", () => {
   assert.equal(evaluateAnswer(q, null).unbeantwortet, true);
 });
 
-test("Mehrfachauswahl erkennt Teil-Treffer und verhindert Punktesammeln durch Alles-Ankreuzen", () => {
+test("Mehrfachauswahl gibt je richtiger Auswahl einen Punkt und zieht für Fehlgriffe nichts ab", () => {
   const q = byId["ai103-agents-0001"]; // richtig: A, B, C
 
   const full = evaluateAnswer(q, ["A", "B", "C"]);
@@ -32,9 +32,15 @@ test("Mehrfachauswahl erkennt Teil-Treffer und verhindert Punktesammeln durch Al
   assert.equal(partial.erreichtePunkte, 2);
   assert.ok(partial.zusammenfassung.includes("Nicht vollständig gelöst"));
 
+  // Zwei richtig, einer falsch: 2 Punkte. Kein Abzug (Formulierung der Prüfung:
+  // "Jede richtige Auswahl ist einen Punkt wert"). Vollständig gelöst ist es trotzdem nicht.
+  const zwei_und_ein_falscher = evaluateAnswer(q, ["A", "B", "D"]);
+  assert.equal(zwei_und_ein_falscher.erreichtePunkte, 2);
+  assert.equal(zwei_und_ein_falscher.vollstaendigRichtig, false);
+
   const allPicked = evaluateAnswer(q, ["A", "B", "C", "D", "E"]);
   assert.equal(allPicked.vollstaendigRichtig, false);
-  assert.equal(allPicked.erreichtePunkte, 1); // 3 richtig - 2 falsch = 1
+  assert.equal(allPicked.erreichtePunkte, 3); // alle Treffer, Fehlgriffe ohne Abzug
 });
 
 test("Ja/Nein-Raster wertet jede Zeile einzeln", () => {
