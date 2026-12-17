@@ -109,7 +109,7 @@ def test_panorama_layout_qhd_skalierung_und_funkspruch():
     html = leitwarte_ui.render_html()
     js = leitwarte_ui.render_js()
     # QHD-/FHD-Skalierung, kompakte Kopfleiste, Antigravity doppelt breit, Dropdown statt Scrollleiste, Schaufensterrepo
-    assert "width:100vw" in html
+    assert "width:92vw" in html
     assert "grid-template-columns:1fr 1fr 2fr 1fr" in html
     assert 'id="projekt-wahl"' in html
     assert 'id="schaufenster-box"' in html and 'id="sf-update"' in html

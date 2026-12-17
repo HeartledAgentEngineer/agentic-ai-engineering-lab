@@ -21,6 +21,7 @@ import re
 import subprocess
 import threading
 import time
+from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Callable
 
@@ -284,9 +285,19 @@ def kosten_lesen(basis: Path | None = None) -> dict[str, Any]:
     gesamt_usd = 0.0
     gesamt_tokens = 0
     sensibel_usd = 0.0
+    woche_usd = 0.0
+    woche_tokens = 0
+    jetzt = datetime.now(timezone.utc)
+
+    def _frisch(zeit: str) -> bool:
+        try:
+            return (jetzt - datetime.fromisoformat(zeit)).days < 7
+        except (TypeError, ValueError):
+            return False
 
     if not ordner.is_dir():
-        return {"gesamt_usd": 0.0, "gesamt_tokens": 0, "je_projekt": [], "je_modell": {}, "sensibel_usd": 0.0}
+        return {"gesamt_usd": 0.0, "gesamt_tokens": 0, "woche_usd": 0.0, "woche_tokens": 0,
+                "je_projekt": [], "je_modell": {}, "sensibel_usd": 0.0}
 
     for pfad in sorted(ordner.glob("*.json")):
         if pfad.name.endswith("_historie.json"):
@@ -315,6 +326,9 @@ def kosten_lesen(basis: Path | None = None) -> dict[str, Any]:
                             ziel = je_modell.setdefault(mod, {"kosten_usd": 0.0, "tokens": 0})
                             ziel["kosten_usd"] = round(ziel["kosten_usd"] + max(0.0, k_usd), 6)
                             ziel["tokens"] += max(0, toks)
+                            if _frisch(str(eintrag.get("zeit") or "")):
+                                woche_usd += max(0.0, k_usd)
+                                woche_tokens += max(0, toks)
                         except (ValueError, TypeError, AttributeError):
                             continue
             except OSError:
@@ -340,6 +354,8 @@ def kosten_lesen(basis: Path | None = None) -> dict[str, Any]:
     return {
         "gesamt_usd": round(gesamt_usd, 4),
         "gesamt_tokens": gesamt_tokens,
+        "woche_usd": round(woche_usd, 4),
+        "woche_tokens": woche_tokens,
         "je_projekt": je_projekt,
         "je_modell": je_modell,
         "sensibel_usd": round(sensibel_usd, 4),
