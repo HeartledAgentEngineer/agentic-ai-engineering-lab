@@ -1347,7 +1347,8 @@ def render_js() -> str:
             .concat(thema && taetigkeitVon(thema) ? ["Tätigkeit im Thema: " + taetigText(taetigkeitVon(thema))] : []),
           thema: thema, url: e.i.url
         });
-      if (thema) { startLeiste(k, e.i.nummer); }
+      // #235: Starten geht auch fuer Issues ohne zugeordnetes Thema - das Backend waehlt dann das Harness.
+      startLeiste(k, e.i.nummer);
     }, "keine offenen Issues");
     spalte("sp-flug", flug, function (l, w) {
       var h = harnessVon(w.projekt), z = zustandVon(w), leer = ohneTreibstoff(h), pr = prVon(w), ta = taetigkeitVon(w.projekt, w.name);

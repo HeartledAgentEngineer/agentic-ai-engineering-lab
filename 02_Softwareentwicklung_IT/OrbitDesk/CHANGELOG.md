@@ -1,3 +1,9 @@
+## [0.10.18] - 2026-12-17
+
+- **Start-Knopf fuer jedes Issue (#235):** Die Start-Leiste (Harness-Wahl + "Starten") haengt jetzt an jeder
+  offenen Issue-Karte, nicht nur an Issues mit zugeordnetem Thema. Damit lassen sich Projekte auch dann starten,
+  wenn das Issue noch keinem Thema zugeordnet ist.
+
 ## [0.10.17] - 2026-12-17
 
 - **Chat aus dem Shuttle fortsetzen (#232):** Detailkarte eines Shuttles hat bei belegter Sitzung den Knopf
