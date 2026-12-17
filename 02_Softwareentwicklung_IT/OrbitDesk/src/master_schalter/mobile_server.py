@@ -29,7 +29,7 @@ from pathlib import Path
 from typing import Any, Callable
 from urllib.parse import parse_qs, urlparse
 
-from . import anzeige, chat_inspektor, entscheidungen, kaskade, leitwarte_aktivitaet, leitwarte_anruf, leitwarte_daten, leitwarte_orbi, leitwarte_start, leitwarte_steuerung, leitwarte_ui, mcp_server, orbi_brain, orbi_proaktiv, mobile_ui, orbi_sortierer, signale, terminal_backend, uebersicht_modell as um, zustand
+from . import anzeige, chat_inspektor, entscheidungen, issue_aktionen, kaskade, leitwarte_aktivitaet, leitwarte_anruf, leitwarte_daten, leitwarte_orbi, leitwarte_start, leitwarte_steuerung, leitwarte_ui, mcp_server, orbi_brain, orbi_proaktiv, mobile_ui, orbi_sortierer, signale, terminal_backend, uebersicht_modell as um, zustand
 
 STANDARD_HOST = "127.0.0.1"
 STANDARD_PORT = 8765
@@ -760,6 +760,25 @@ class _OrbitDeskHandler(BaseHTTPRequestHandler):
             except Exception:  # noqa: BLE001 - saubere 500-Antwort statt Verbindungsabbruch
                 self._sende_json(HTTPStatus.INTERNAL_SERVER_ERROR, {"fehler": "Auftrag konnte nicht vorbereitet werden."})
                 return
+            self._sende_json(HTTPStatus.OK, ergebnis)
+            return
+        if pfad == "/api/issue/aktion":   # #235: Issue schliessen oder umbenennen
+            body, err_code, err_msg = self._json_body_lesen()
+            if err_code is not None or body is None:
+                self._sende_json(err_code or HTTPStatus.BAD_REQUEST, {"fehler": err_msg})
+                return
+            try:
+                ergebnis = issue_aktionen.ausfuehren(
+                    str(body.get("aktion") or ""), int(body.get("nummer") or 0),
+                    wert=str(body.get("wert") or ""), repo=leitwarte_daten.repo_wurzel())
+            except issue_aktionen.AktionsFehler as fehler:
+                self._sende_json(HTTPStatus.BAD_REQUEST, {"fehler": str(fehler)})
+                return
+            except Exception:  # noqa: BLE001
+                self._sende_json(HTTPStatus.INTERNAL_SERVER_ERROR, {"fehler": "Aktion fehlgeschlagen."})
+                return
+            if self.server.board_vorhalter is not None:
+                self.server.board_vorhalter.vorwaermen()
             self._sende_json(HTTPStatus.OK, ergebnis)
             return
         if pfad == "/api/orbi/brain":   # #198: Profil setzen
