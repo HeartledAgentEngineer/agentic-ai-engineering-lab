@@ -1,3 +1,12 @@
+## [0.10.29] - 2026-12-17
+
+- **Antigravity nach rechts (#194):** Die Abo-Karten trugen kein `master`-Feld, deshalb landeten alle drei links.
+  `zielFuer` nimmt jetzt `master || harness || name` - Antigravity steht rechts ueber den Hermes-Kosten.
+- **Spalten ohne Ueberlauf (#194):** Die Trenner (14 px) liegen im selben Flex-Fluss; jede Spalte bekommt ihren
+  Abzug, sonst lief die rechte Spalte ueber den Pultrand ("nur der Vordergrund bewegt sich").
+- **Kein Shuttle im Hangar (#194):** Sichtbarkeit beginnt knapp hinter der Fensterkante - das geparkte Schiff am
+  Worktree-Start ist weg.
+
 ## [0.10.28] - 2026-12-17
 
 - **Orbi-Gehrin nach Harness (#198):** Die Auswahl nennt jetzt die Harness-Routen statt Modellnamen:
