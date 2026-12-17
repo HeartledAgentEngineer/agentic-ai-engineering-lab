@@ -9,8 +9,10 @@ import subprocess
 from pathlib import Path
 from typing import Callable
 
+from . import issue_thema
+
 FRIST_SEKUNDEN = 20.0
-AKTIONEN = ("schliessen", "titel")
+AKTIONEN = ("schliessen", "titel", "thema", "thema_weg")
 TITEL_MIN, TITEL_MAX = 3, 200
 
 
@@ -43,6 +45,16 @@ def ausfuehren(aktion: str, nummer: int, *, wert: str | None = None, repo: Path 
         raise AktionsFehler("Ungueltige Issue-Nummer.")
     lauf = runner or _ausfuehren
     ordner = repo or Path.cwd()
+    if aktion == "thema":
+        thema = str(wert or "").strip()
+        try:
+            issue_thema.setzen(nr, thema)
+        except ValueError as fehler:
+            raise AktionsFehler(str(fehler)) from None
+        return {"ok": True, "text": f"#{nr} dem Projekt {thema} zugeordnet"}
+    if aktion == "thema_weg":
+        issue_thema.entfernen(nr)
+        return {"ok": True, "text": f"Zuordnung von #{nr} entfernt"}
     if aktion == "schliessen":
         lauf(["gh", "issue", "close", str(nr)], ordner)
         return {"ok": True, "text": f"#{nr} geschlossen"}

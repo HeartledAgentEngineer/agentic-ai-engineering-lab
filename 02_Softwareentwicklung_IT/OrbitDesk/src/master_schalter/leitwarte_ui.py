@@ -549,6 +549,7 @@ _SEITE = """<!doctype html>
 def render_js() -> str:
     return r"""(function () {
   "use strict";
+  var themenListe = [];
   var TOKEN_KEY = "orbitdesk_mobile_token";
   var FARBE = { claude: "#f0905f", codex: "#46d17a", agy: "#5fb0ff", hermes: "#b98cf5" };
   var NAME = { claude: "Claude Code", codex: "Codex", agy: "Antigravity", hermes: "Hermes" };
@@ -923,6 +924,14 @@ def render_js() -> str:
       umbenennen.addEventListener("click", function () {
         var neu = window.prompt("Neuer Titel für #" + daten.nummer, daten.titel || "");
         if (neu && neu.trim().length >= 3) { detailZeigen(null); issueAktion(daten.nummer, "titel", neu.trim()); }
+      });
+      var zuordnen = knoten("button", "Projekt zuordnen", akt);
+      zuordnen.type = "button";
+      zuordnen.addEventListener("click", function () {
+        var vorschlag = (typeof themenListe !== "undefined" && themenListe.length) ?
+          " (bekannt: " + themenListe.join(", ") + ")" : "";
+        var neu = window.prompt("Projekt/Thema für #" + daten.nummer + vorschlag, daten.thema || "");
+        if (neu && neu.trim()) { detailZeigen(null); issueAktion(daten.nummer, "thema", neu.trim()); }
       });
     }
     if (daten.sessionId && daten.harness) {
@@ -1464,6 +1473,8 @@ def render_js() -> str:
   }
   function boardUebernehmen(b) {
     board = b;
+    // #235: bekannte Projekte fuer die Zuordnung im Detail
+    themenListe = (b.themen || []).map(function (t) { return t.thema || t.name || String(t); }).filter(Boolean);
     energieZeigen(b.kontingente || [], b.abos || [], b.kosten || {});
     var alter = typeof b.stand_alter_s === "number" ? " · Stand vor " + Math.round(b.stand_alter_s) + " s" : "";
     el("stand").firstChild.textContent = (b.worktrees || []).length + " Worktrees · " + (b.prs || []).length +

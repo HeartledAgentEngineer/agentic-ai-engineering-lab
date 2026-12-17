@@ -30,3 +30,9 @@ def test_server_hat_die_route_und_die_aktionen():
     text = Path(ms.__file__).read_text(encoding="utf-8")
     assert '"/api/issue/aktion"' in text
     assert "issue_aktionen.ausfuehren" in text
+
+
+def test_knopf_projekt_zuordnen():
+    js = _js()
+    assert "Projekt zuordnen" in js
+    assert 'issueAktion(daten.nummer, "thema", neu.trim())' in js
