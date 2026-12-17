@@ -284,6 +284,8 @@ def test_gleiche_auch_fuer_typefree_verlauf_mit_ergebnis_in_den_messages(welt, m
 
 
 def test_verlauf_hoechstens_zehn_wechsel(welt, monkeypatch):
+    from master_schalter import orbi_sitzung
+    orbi_sitzung.fakten_setzen(None)          # dieser Test zaehlt nur den Verlauf, nicht den Faktensatz
     mit_schluessel(monkeypatch)
     for i in range(12):
         welt.modell.antworten.append(json.dumps({"art": "antwort", "text": f"Frage {i}?"}))

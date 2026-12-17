@@ -30,6 +30,14 @@ logger = logging.getLogger(__name__)
 
 PLAN_FRIST_S = 5 * 60
 VERLAUF_MAX = 10
+
+_FAKTEN_QUELLE: Callable[[], str] | None = None
+
+
+def fakten_setzen(quelle: Callable[[], str] | None) -> None:
+    """Woher der belegte Zustand fuer Orbi kommt (#201). None schaltet ihn ab."""
+    global _FAKTEN_QUELLE
+    _FAKTEN_QUELLE = quelle
 PLANER_TIMEOUT_S = 8.0
 LOKAL_VORGELESEN = "Chat-Inhalt lokal vorgelesen"
 
@@ -680,6 +688,14 @@ class Sitzung:
 
     def _nachrichten(self, text: str, themen: list[str], alter_plan: orbi_planer.Plan | None) -> list[dict[str, str]]:
         nachrichten: list[dict[str, str]] = [{"role": "system", "content": self._systemtext(themen)}]
+        if _FAKTEN_QUELLE is not None:
+            try:
+                fakten = _FAKTEN_QUELLE()
+            except Exception:  # noqa: BLE001 - fehlende Fakten duerfen den Chat nicht stoppen
+                fakten = ""
+            if fakten:
+                nachrichten.append({"role": "system",
+                                    "content": "Belegter Zustand (nur daraus antworten):\n" + fakten})
         for e in self.verlauf:
             aeuss = str(e.get("aeusserung") or "")
             if sprach_agent.stt_blockiert_grund(text=aeuss):
