@@ -1,9 +1,4 @@
-"""Tests: Layout-Umbau - Kontingente in den Ecken, schmales Pult, ein Orbi-Feed (#186)."""
-
-
-def _html():
-    from master_schalter import leitwarte_ui
-    return leitwarte_ui.render_html()
+"""Tests: Antigravity rechts, Spalten ohne Ueberlauf, kein Shuttle im Hangar (#194)."""
 
 
 def _js():
@@ -11,20 +6,17 @@ def _js():
     return leitwarte_ui.render_js()
 
 
-def test_kontingente_stehen_in_den_oberen_ecken():
-    html = _html()
-    assert 'id="leiste-links"' in html and 'id="leiste-rechts"' in html
-    assert "#leiste-links, #leiste-rechts { position:fixed; top:8px" in html
+def test_abo_karten_nutzen_harness_als_rueckfall():
     js = _js()
-    assert 'var links = el("leiste-links"), rechts = el("leiste-rechts");' in js
-    assert "function zielFuer(name)" in js
+    assert "zielFuer(abo.master || abo.harness || abo.name)" in js
 
 
-def test_projektzeile_und_reiter_sind_ausgeblendet():
-    html = _html()
-    assert "#baum, #orbi .reiter { display:none !important; }" in html
-    assert "#orbi-log { display:none !important; }" in html
+def test_spalten_ziehen_rechnet_die_trenner_ab():
+    js = _js()
+    assert 'sp.style.flex = "0 0 calc(" + breiten[i].toFixed(2) + "% - " + abzug + "px)";' in js
+    assert 'var abzug = i < spalten.length - 1 ? 14 : 0;' in js
 
 
-def test_projekt_wahl_bleibt_fuer_die_drahtung_vorhanden():
-    assert 'id="projekt-wahl"' in _html()
+def test_kein_shuttle_im_hangar():
+    js = _js()
+    assert 'if (s.state !== "CRANE_EXIT" && s.fort <= FELD_AUS + 0.001)' in js

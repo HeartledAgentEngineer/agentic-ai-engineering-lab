@@ -812,7 +812,12 @@ def render_js() -> str:
     }
     var nach = {}; (kontingente || []).forEach(function (k) { nach[k.harness] = k; });
     if (abos && abos.length) {
-      abos.forEach(function (abo) { var ziel = zielFuer(abo.master); if (ziel) { aboKarteZeichnen(ziel, abo); } });
+      // #194: Die Abo-Karten tragen je nach Quelle `master` oder `harness`/`name` - sonst landeten
+      // alle drei links und Antigravity stand weiter in der linken Ecke.
+      abos.forEach(function (abo) {
+        var ziel = zielFuer(abo.master || abo.harness || abo.name);
+        if (ziel) { aboKarteZeichnen(ziel, abo); }
+      });
       if (rechts) { kostenKarteZeichnen(rechts, kosten || {}, nach.hermes); }
       return;
     }
@@ -1675,7 +1680,12 @@ def render_js() -> str:
     } catch (e) {}
     if (!breiten.length) { breiten = spalten.map(function () { return 100 / spalten.length; }); }
     function anwenden() {
-      spalten.forEach(function (sp, i) { sp.style.flex = "0 0 " + breiten[i].toFixed(2) + "%"; });
+      // #194: Trenner (je 14 px) liegen im selben Flex-Fluss - ohne Abzug laeuft die letzte Spalte
+      // ueber den Pultrand hinaus ("nur der Vordergrund bewegt sich").
+      spalten.forEach(function (sp, i) {
+        var abzug = i < spalten.length - 1 ? 14 : 0;
+        sp.style.flex = "0 0 calc(" + breiten[i].toFixed(2) + "% - " + abzug + "px)";
+      });
       try { localStorage.setItem("orbitdesk_spalten", JSON.stringify(breiten)); } catch (e2) {}
     }
     function trennerNach(i) {
@@ -2446,8 +2456,8 @@ def render_js() -> str:
   function shuttleMalen(s, b, jetzt, dpr) {
     var p = bahnPunkt(b, s, s.fort), p2 = bahnPunkt(b, s, Math.min(s.fort + 0.01, 1));
     var imLimit = !s.bereit && ohneTreibstoff(s.harness);
-    // #194: im Hangar steht kein Shuttle mehr - sichtbar erst ab der Fensterkante.
-    if (s.state !== "CRANE_EXIT" && s.fort <= FELD_AUS - 0.001) { s.px = -9999; s.py = -9999; return; }
+    // #194: im Hangar steht kein Shuttle - sichtbar erst knapp hinter der Fensterkante.
+    if (s.state !== "CRANE_EXIT" && s.fort <= FELD_AUS + 0.001) { s.px = -9999; s.py = -9999; return; }
     if (s.state === "CRANE_EXIT") {
       var kranT = Math.min(1, Math.max(0, (jetzt - s.stateSeit) / KRAN_DAUER));
       cx.globalAlpha = 1 - kranT;
