@@ -3,6 +3,11 @@
 Format nach [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), Versionen nach
 [SemVer](https://semver.org/lang/de/).
 
+## [0.9.21] - 2026-12-17
+
+- **Token bleibt gemerkt (#209):** Die Leitwarte legt den Bearer-Token in `localStorage` ab (sessionStorage bleibt als
+  Rueckfall). Ein neu geoeffnetes App-Fenster fragt nicht mehr nach dem Token, sondern laedt direkt.
+
 ## [0.9.20] - 2026-12-17
 
 - **Orbi antwortet nur aus dem Faktensatz (#201):** Der Chat bekommt vor jeder Antwort den belegten Zustand

@@ -584,7 +584,8 @@ def render_js() -> str:
   var anrufAktiv = false, anrufSpricht = false;
 
   function el(id) { return document.getElementById(id); }
-  function token() { try { return sessionStorage.getItem(TOKEN_KEY) || ""; } catch (e) { return ""; } }
+  function token() { try { return localStorage.getItem(TOKEN_KEY) || sessionStorage.getItem(TOKEN_KEY) || ""; } catch (e) { return ""; } }
+  function tokenMerken(wert) { try { localStorage.setItem(TOKEN_KEY, wert); } catch (e) {} try { sessionStorage.setItem(TOKEN_KEY, wert); } catch (e2) {} }
   function knoten(tag, text, eltern, klasse) {
     var n = document.createElement(tag);
     if (text !== undefined && text !== null) { n.textContent = text; }
@@ -2331,7 +2332,7 @@ def render_js() -> str:
       .catch(function (err) { warte.lastChild.textContent = "Fehler: " + err.message; });
   }
   el("token-ok").addEventListener("click", function () {
-    try { sessionStorage.setItem(TOKEN_KEY, el("token").value.trim()); } catch (e2) {}
+    tokenMerken(el("token").value.trim());
     el("anmelden").classList.add("hidden"); laden(); hinweiseLaden();
   });
 
@@ -2344,7 +2345,7 @@ def render_js() -> str:
       headers: { "Content-Type": "application/json" } })
       .then(function (r) { return r.ok ? r.json() : {}; })
       .then(function (d) {
-        if (d.token) { try { sessionStorage.setItem(TOKEN_KEY, d.token); } catch (e2) {} }
+        if (d.token) { tokenMerken(d.token); }
         weiter();
       })
       .catch(function () { weiter(); });
