@@ -120,11 +120,13 @@ _SEITE = """<!doctype html>
     }
 
     /* Frontales Glaspult („Bildschirm im Bildschirm“) groß & skaliert für FHD und QHD */
+    #pult-griff { height:8px; margin:-6px auto 2px; width:min(320px, 40%); cursor:ns-resize; border-radius:6px;
+      background:linear-gradient(90deg, transparent, rgba(140,220,255,.45), transparent); }
     #konsole {
       pointer-events:auto; position:relative; width:92vw; margin:0 auto; min-height:0;
       display:grid; grid-template-rows:auto auto minmax(0,1fr) auto; gap:7px;
       padding:10px 14px 8px; border-radius:16px;
-      background:linear-gradient(180deg, rgba(9,24,44,.74) 0%, rgba(5,14,28,.85) 100%);
+      background:linear-gradient(180deg, rgba(9,24,44,.60) 0%, rgba(5,14,28,.72) 100%);
       border:1px solid var(--rand);
       box-shadow:0 -2px 30px var(--glanz), 0 18px 44px rgba(0,0,0,.78), inset 0 1px 0 rgba(205,240,255,.30);
       backdrop-filter:blur(11px);
@@ -211,7 +213,7 @@ _SEITE = """<!doctype html>
     }
     #schaufenster-box .sf-titel { font-size:.84rem; font-weight:700; color:#d7eeff; display:flex; justify-content:space-between; gap:6px; }
     #schaufenster-box .sf-text { font-size:.78rem; color:var(--muted); line-height:1.35; }
-    .spalte { display:flex; flex-direction:column; min-height:0; flex:1; }
+    .spalte { display:flex; flex-direction:column; min-height:0; flex:1; resize:horizontal; overflow:auto; }
     .liste { overflow:auto; display:flex; flex-direction:column; gap:7px; padding-right:3px; flex:1; min-height:0; }
     .karte {
       padding:8px 10px; border-radius:9px; background:var(--glas-karte); cursor:pointer;
@@ -400,6 +402,8 @@ _SEITE = """<!doctype html>
     </div>
 
     <div id="konsole">
+      <div id="pult-griff" role="separator" aria-label="Pultgroesse ziehen"
+           title="Ziehen aendert die Hoehe, Doppelklick setzt zurueck"></div>
       <header id="energie">
         <div class="marke">
           <div class="marke-kopf">
@@ -586,6 +590,34 @@ def render_js() -> str:
   function el(id) { return document.getElementById(id); }
   function token() { try { return localStorage.getItem(TOKEN_KEY) || sessionStorage.getItem(TOKEN_KEY) || ""; } catch (e) { return ""; } }
   function tokenMerken(wert) { try { localStorage.setItem(TOKEN_KEY, wert); } catch (e) {} try { sessionStorage.setItem(TOKEN_KEY, wert); } catch (e2) {} }
+  // #199: Pultgroesse ziehen, Doppelklick setzt zurueck
+  function pultHoeheSetzen(px) {
+    var k = el("konsole");
+    if (!k) { return; }
+    var hoehe = Math.max(160, Math.min(window.innerHeight - 80, px));
+    k.style.height = hoehe + "px";
+    try { localStorage.setItem("orbitdesk_pult_hoehe", String(hoehe)); } catch (e) {}
+  }
+  (function pultGriffDrahten() {
+    var griff = el("pult-griff"), k = el("konsole");
+    if (!griff || !k) { return; }
+    try {
+      var alt = parseInt(localStorage.getItem("orbitdesk_pult_hoehe") || "", 10);
+      if (alt > 120) { k.style.height = alt + "px"; }
+    } catch (e) {}
+    var zieht = false, startY = 0, startH = 0;
+    griff.addEventListener("mousedown", function (ev) {
+      zieht = true; startY = ev.clientY; startH = k.getBoundingClientRect().height; ev.preventDefault();
+    });
+    window.addEventListener("mousemove", function (ev) {
+      if (zieht) { pultHoeheSetzen(startH - (ev.clientY - startY)); }
+    });
+    window.addEventListener("mouseup", function () { zieht = false; });
+    griff.addEventListener("dblclick", function () {
+      k.style.height = "";
+      try { localStorage.removeItem("orbitdesk_pult_hoehe"); } catch (e) {}
+    });
+  })();
   function knoten(tag, text, eltern, klasse) {
     var n = document.createElement(tag);
     if (text !== undefined && text !== null) { n.textContent = text; }
