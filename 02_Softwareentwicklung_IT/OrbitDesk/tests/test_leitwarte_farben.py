@@ -9,7 +9,8 @@ def _js():
 def test_shuttle_farbe_kommt_vom_aktiven_harness():
     js = _js()
     assert "var taet = taetigkeitVon(w.projekt, w.name) || taetigkeitVon(w.projekt, null);" in js
-    assert "var aktiverHarness = (taet && harnessSchluessel(taet.harness)) || harnessVon(w.projekt);" in js
+    assert "var aktiverHarness = (taet && harnessSchluessel(taet.harness)) || \"\";" in js
+    assert "harnessVon(w.projekt);" not in js
     assert "harness: aktiverHarness" in js
 
 

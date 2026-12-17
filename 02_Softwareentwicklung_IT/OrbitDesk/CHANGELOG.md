@@ -1,3 +1,9 @@
+## [0.10.14] - 2026-12-17
+
+- **Kein falsches Claude mehr (#194):** Ein Shuttle bekommt nur dann eine Harness-Farbe und ein Label, wenn eine
+  Aktivitaet belegt ist. Ohne Beleg bleibt es neutral grau und heisst "Harness unbekannt" - statt die Projektrolle
+  (Claude) zu behaupten, obwohl Hermes arbeitet.
+
 
 - **Shuttle-Farbe folgt der Arbeit (#194):** Das Shuttle traegt die Farbe des Harness, der gerade wirklich arbeitet
   (aus der Aktivitaet), nicht die Rolle des Projekts - Hermes-Arbeit ist damit lila statt Claude-orange.
