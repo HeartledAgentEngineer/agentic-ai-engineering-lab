@@ -145,6 +145,7 @@ def test_seitenregel_entspricht_der_serverregel():
     assert seite == [lo.thema_fuer_issue(i, themen) for i in faelle] == ["orbitdesk", "typefree-mobile", "", "typefree"]
 
 
-def test_startleiste_haengt_an_der_themenregel():
+def test_startleiste_haengt_an_jeder_karte():
     js = leitwarte_ui.render_js()
-    assert "if (thema) { startLeiste(k, e.i.nummer); }" in js
+    assert "startLeiste(k, e.i.nummer);" in js
+    assert "if (thema) { startLeiste(k, e.i.nummer); }" not in js
