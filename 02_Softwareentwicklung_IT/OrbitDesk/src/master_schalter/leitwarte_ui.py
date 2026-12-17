@@ -1787,6 +1787,21 @@ def render_js() -> str:
   function weich(t) { t = Math.max(0, Math.min(1, t)); return t * t * (3 - 2 * t); }
   function mische(p, q, t) { return { x: p.x + (q.x - p.x) * t, y: p.y + (q.y - p.y) * t }; }
   var FELD_AUS = 0.12, FELD_EIN = 0.88;
+  function catmullPunkt(P, t) {
+    // Catmull-Rom durch alle Wegpunkte; t in [0,1] ueber die ganze Punktkette.
+    var nSeg = P.length - 1;
+    var u = Math.max(0, Math.min(0.9999, t)) * nSeg;
+    var iSeg = Math.floor(u), tK = u - iSeg;
+    var q0 = P[Math.max(0, iSeg - 1)], q1 = P[iSeg],
+        q2 = P[Math.min(nSeg, iSeg + 1)], q3 = P[Math.min(nSeg, iSeg + 2)];
+    var t2 = tK * tK, t3 = t2 * tK;
+    return {
+      x: 0.5 * ((2 * q1.x) + (-q0.x + q2.x) * tK + (2 * q0.x - 5 * q1.x + 4 * q2.x - q3.x) * t2 +
+                (-q0.x + 3 * q1.x - 3 * q2.x + q3.x) * t3),
+      y: 0.5 * ((2 * q1.y) + (-q0.y + q2.y) * tK + (2 * q0.y - 5 * q1.y + 4 * q2.y - q3.y) * t2 +
+                (-q0.y + 3 * q1.y - 3 * q2.y + q3.y) * t3)
+    };
+  }
   function bahnPunkt(b, s, fort) {
     var A = { x: b.start.x + b.start.w * 0.5, y: b.start.y + b.start.h * 0.68 };
     var D = { x: b.lande.x + b.lande.w * 0.5, y: b.lande.y + b.lande.h * 0.68 };
@@ -1806,18 +1821,16 @@ def render_js() -> str:
     var C2 = { x: b.x + b.w * 0.94, y: laneY + b.h * 0.19 };
     var C3 = { x: b.x + b.w * 0.97, y: laneY + b.h * 0.36 };
     var P = [A, B1, B2, L0, L1, C1, C2, C3, D];
-    var nSeg = P.length - 1;
-    var u = Math.max(0, Math.min(0.9999, fort)) * nSeg;
-    var iSeg = Math.floor(u), tK = u - iSeg;
-    var q0 = P[Math.max(0, iSeg - 1)], q1 = P[iSeg],
-        q2 = P[Math.min(nSeg, iSeg + 1)], q3 = P[Math.min(nSeg, iSeg + 2)];
-    var t2 = tK * tK, t3 = t2 * tK;
-    var p = {
-      x: 0.5 * ((2 * q1.x) + (-q0.x + q2.x) * tK + (2 * q0.x - 5 * q1.x + 4 * q2.x - q3.x) * t2 +
-                (-q0.x + 3 * q1.x - 3 * q2.x + q3.x) * t3),
-      y: 0.5 * ((2 * q1.y) + (-q0.y + q2.y) * tK + (2 * q0.y - 5 * q1.y + 4 * q2.y - q3.y) * t2 +
-                (-q0.y + 3 * q1.y - 3 * q2.y + q3.y) * t3)
-    };
+    // #240: Rueckweg - im Kreis am Ziel vorbei, unten nach links, links wieder hoch zum Start.
+    if (fort > 1) {
+      var R0 = { x: b.x + b.w * 0.88, y: b.y + b.h * 1.04 };
+      var R1 = { x: b.x + b.w * 0.55, y: b.y + b.h * 1.02 };
+      var R2 = { x: b.x + b.w * 0.10, y: b.y + b.h * 0.985 };
+      var pr = catmullPunkt([D, R0, R1, R2, A], Math.min(fort, 2) - 1);
+      pr.gr = 0.56; pr.draussen = true;
+      return pr;
+    }
+    var p = catmullPunkt(P, fort);
     var gr = 0.64;
     if (fort <= FELD_AUS) { gr = 1.6 - 0.8 * (fort / FELD_AUS); }
     else if (fort > FELD_EIN) { gr = 0.86 + 0.7 * ((fort - FELD_EIN) / (1 - FELD_EIN)); }
@@ -2331,7 +2344,12 @@ def render_js() -> str:
       if (sh.orbit && (sh.orbit.targetProgress !== null || sh.orbit.maneuver === "REPOSITION_LOOP")) {
         orbitSchritt(sh, dtS, leer);
       } else {
-        if (!leer) { sh.fort += (ziel - sh.fort) * 0.02; if (Math.abs(ziel - sh.fort) < 0.0005) { sh.fort = ziel; } }
+        // #240: laufende Arbeit kreist weiter - am Ziel in den Kreis, unten zurueck nach links, wieder hoch.
+        var kreist = !sh.bereit && sh.zustand !== "gelandet" && sh.ci !== "rot" && !leer;
+        if (kreist && sh.fort > 0.999) {
+          sh.fort += dtS * 0.18 * bewegungFaktor();
+          if (sh.fort >= 2) { sh.fort = 0.01; }
+        } else if (!leer) { sh.fort += (ziel - sh.fort) * 0.02; if (Math.abs(ziel - sh.fort) < 0.0005) { sh.fort = ziel; } }
         orbitSchritt(sh, dtS, leer);
       }
       if ((vorher < FELD_AUS) !== (sh.fort < FELD_AUS) || (vorher < FELD_EIN) !== (sh.fort < FELD_EIN)) { blitz = 1; }

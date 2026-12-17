@@ -22,7 +22,7 @@ def test_keine_stueckel_geraden_mehr():
 
 def test_bahn_hat_keine_knicke():
     js = _js()
-    block = js[js.index("function bahnPunkt"):js.index("var blitz = 0;")]
+    block = js[js.index("function catmullPunkt"):js.index("var blitz = 0;")]
     messung = """
 var FELD_AUS = 0.12, FELD_EIN = 0.88;
 """ + block + """
