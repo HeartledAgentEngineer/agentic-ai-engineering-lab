@@ -29,6 +29,7 @@ WORT_HINTERGRUND = '#f5c542'
 WORT_VORDERGRUND = '#16171b'
 KNOPF = '#3a3c44'
 KNOPF_HOVER = '#555863'
+POPUP_RAHMEN = '#4b4e5a'
 
 
 def position(rechteck, maus, breite, hoehe, bereich) -> tuple[int, int]:
@@ -76,14 +77,20 @@ def _arbeitsbereich(x: int, y: int) -> tuple[int, int, int, int]:
 class Anzeige:
     """Fadensicher: alle öffentlichen Methoden stellen nur Aufträge ein."""
 
-    sprecher = 'Klaus'   # Name der aktiven Stimme; die Stimmenwahl im Tray setzt ihn um.
+    sprecher = 'Klaus'   # Name der aktiven Stimme; Tray und Leisten-Dropdown halten ihn synchron.
 
-    def __init__(self, bei_pause, bei_stopp, bei_zurueck=None, bei_vor=None):
+    def __init__(self, bei_pause, bei_stopp, bei_zurueck=None, bei_vor=None,
+                 stimmen=None, bei_stimme=None):
         self._auftraege: queue.Queue = queue.Queue()
         self._bei_pause = bei_pause
         self._bei_stopp = bei_stopp
         self._bei_zurueck = bei_zurueck or (lambda: None)
         self._bei_vor = bei_vor or (lambda: None)
+        self._stimmen = list(stimmen) if stimmen else []   # [(kennung, anzeige, beschriftung), ...]
+        self._bei_stimme = bei_stimme or (lambda _kennung: None)
+        self._stimme_kennung = self._stimmen[0][0] if self._stimmen else 'klaus'
+        self._stimmen_popup = None
+        self._knopf_stimme = None
         self._hinweis_timer = None
         self._rechteck = None
         self._verschoben = None        # (x, y) nach dem Ziehen; gilt bis zum Neustart
@@ -101,6 +108,11 @@ class Anzeige:
         self._status_text = ''
 
     # Von beliebigen Fäden aufrufbar
+    def stimme_setzen(self, anzeige: str, kennung: str | None = None):
+        """Aktualisiert die angezeigte Stimme (z. B. nach Wechsel über das Tray-Menü)."""
+        self.sprecher = anzeige
+        self._auftraege.put(('stimme_setzen', anzeige, kennung))
+
     def start(self, rechteck):
         self._auftraege.put(('start', rechteck))
 
@@ -148,8 +160,17 @@ class Anzeige:
         self._rahmen.pack()
         self._zeile = tk.Frame(self._rahmen, bg=HINTERGRUND)
         self._zeile.pack(fill='x')
+        if self._stimmen:
+            self._knopf_stimme = tk.Label(
+                self._zeile, text=f'{self.sprecher} ▾', bg=KNOPF, fg=TEXTFARBE,
+                padx=9, pady=3, font=('Segoe UI', 9, 'bold'), cursor='hand2')
+            self._knopf_stimme.bind('<Button-1>', self._stimmen_menue_umschalten)
+            self._knopf_stimme.bind('<Enter>', lambda _e: self._knopf_stimme.configure(bg=KNOPF_HOVER))
+            self._knopf_stimme.bind('<Leave>', lambda _e: self._knopf_stimme.configure(bg=KNOPF))
+            self._knopf_stimme.pack(side='left', padx=(0, 8))
+        status_breite = 18 if self._stimmen else 26
         self._status = tk.Label(self._zeile, text='', bg=HINTERGRUND, fg=TEXTFARBE,
-                                font=('Segoe UI', 10), anchor='w', width=26)
+                                font=('Segoe UI', 10), anchor='w', width=status_breite)
         self._status.pack(side='left', padx=(0, 10))
         self._knopf_zurueck = self._knopf('⏮', self._bei_zurueck, symbol=True)
         self._knopf_pause = self._knopf('Pause', self._bei_pause)
@@ -174,8 +195,73 @@ class Anzeige:
         griff.bind('<ButtonRelease-1>', self._ziehen_ende)
 
     def _ziehen_beginn(self, ereignis):
+        self._stimmen_menue_schliessen()
         self._ziehen = ((self.root.winfo_x(), self.root.winfo_y()), (ereignis.x_root, ereignis.y_root))
         return 'break'
+
+    def _stimmen_menue_schliessen(self):
+        if self._stimmen_popup is not None:
+            try:
+                self._stimmen_popup.destroy()
+            except Exception:
+                pass
+            self._stimmen_popup = None
+
+    def _stimmen_menue_umschalten(self, _ereignis=None):
+        if self._stimmen_popup is not None:
+            self._stimmen_menue_schliessen()
+            return 'break'
+        if not self._stimmen or self._knopf_stimme is None:
+            return 'break'
+        import tkinter as tk
+
+        popup = tk.Toplevel(self.root)
+        popup.withdraw()
+        popup.overrideredirect(True)
+        popup.attributes('-topmost', True)
+        popup.configure(bg=POPUP_RAHMEN, padx=1, pady=1)
+        innen = tk.Frame(popup, bg=HINTERGRUND, padx=4, pady=4)
+        innen.pack()
+        for kennung, anzeige, beschriftung in self._stimmen:
+            aktiv = kennung == self._stimme_kennung
+            text = f'● {beschriftung}' if aktiv else f'   {beschriftung}'
+            eintrag = tk.Label(
+                innen, text=text, bg=HINTERGRUND, fg=TEXTFARBE, anchor='w',
+                padx=8, pady=4, font=('Segoe UI', 9, 'bold' if aktiv else 'normal'), cursor='hand2')
+            eintrag.bind('<Enter>', lambda _e, w=eintrag: w.configure(bg=KNOPF_HOVER))
+            eintrag.bind('<Leave>', lambda _e, w=eintrag: w.configure(bg=HINTERGRUND))
+            eintrag.bind('<Button-1>', lambda _e, k=kennung, a=anzeige: self._stimme_waehlen(k, a))
+            eintrag.pack(fill='x')
+        popup.update_idletasks()
+        bx = self._knopf_stimme.winfo_rootx()
+        by = self._knopf_stimme.winfo_rooty()
+        bh = self._knopf_stimme.winfo_height()
+        pw, ph = popup.winfo_reqwidth(), popup.winfo_reqheight()
+        links, oben, rechts, unten = _arbeitsbereich(bx, by)
+        px = max(links, min(bx, rechts - pw))
+        py = by + bh + 4
+        if py + ph > unten:
+            py = max(oben, by - ph - 4)
+        popup.geometry(f'+{int(px)}+{int(py)}')
+        popup.deiconify()
+        popup.attributes('-topmost', True)
+        self._nicht_aktivierbar(popup)
+        self._stimmen_popup = popup
+        return 'break'
+
+    def _stimme_waehlen(self, kennung: str, anzeige: str):
+        self._stimmen_menue_schliessen()
+        self._stimme_setzen(anzeige, kennung)
+        self._bei_stimme(kennung)
+        return 'break'
+
+    def _stimme_setzen(self, anzeige: str, kennung: str | None = None):
+        self._stimmen_menue_schliessen()
+        self.sprecher = anzeige
+        if kennung is not None:
+            self._stimme_kennung = kennung
+        if self._knopf_stimme is not None:
+            self._knopf_stimme.configure(text=f'{anzeige} ▾')
 
     def _ziehen_ende(self, _ereignis):
         self._ziehen = None
@@ -198,17 +284,18 @@ class Anzeige:
         schrift = ('Segoe UI Symbol', 10) if symbol else ('Segoe UI', 9, 'bold')
         knopf = tk.Label(self._zeile, text=text, bg=KNOPF, fg=TEXTFARBE, padx=10 if not symbol else 8,
                          pady=3, font=schrift, cursor='hand2')
-        knopf.bind('<Button-1>', lambda _ereignis: aktion())
+        knopf.bind('<Button-1>', lambda _ereignis: (self._stimmen_menue_schliessen(), aktion()))
         knopf.bind('<Enter>', lambda _ereignis: knopf.configure(bg=KNOPF_HOVER))
         knopf.bind('<Leave>', lambda _ereignis: knopf.configure(bg=KNOPF))
         knopf.pack(side='left', padx=(4, 0))
         return knopf
 
-    def _nicht_aktivierbar(self):
+    def _nicht_aktivierbar(self, fenster=None):
         from ctypes import wintypes
 
         GWL_EXSTYLE = -20
         WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW = 0x08000000, 0x00000080
+        ziel = fenster or self.root
         user32 = ctypes.WinDLL('user32')
         user32.GetParent.argtypes = [wintypes.HWND]
         user32.GetParent.restype = wintypes.HWND
@@ -216,7 +303,7 @@ class Anzeige:
         user32.GetWindowLongPtrW.restype = ctypes.c_ssize_t
         user32.SetWindowLongPtrW.argtypes = [wintypes.HWND, ctypes.c_int, ctypes.c_ssize_t]
         user32.SetWindowLongPtrW.restype = ctypes.c_ssize_t
-        hwnd = user32.GetParent(self.root.winfo_id()) or self.root.winfo_id()
+        hwnd = user32.GetParent(ziel.winfo_id()) or ziel.winfo_id()
         stil = user32.GetWindowLongPtrW(hwnd, GWL_EXSTYLE)
         user32.SetWindowLongPtrW(hwnd, GWL_EXSTYLE, stil | WS_EX_NOACTIVATE | WS_EX_TOOLWINDOW)
 
@@ -225,6 +312,7 @@ class Anzeige:
             while True:
                 auftrag = self._auftraege.get_nowait()
                 if auftrag[0] == 'beenden':
+                    self._stimmen_menue_schliessen()
                     self.root.destroy()
                     return
                 getattr(self, '_' + auftrag[0])(*auftrag[1:])
@@ -238,6 +326,11 @@ class Anzeige:
             self._hinweis_timer = None
 
     def _knoepfe(self, sichtbar):
+        if self._knopf_stimme is not None:
+            if sichtbar:
+                self._knopf_stimme.pack(side='left', before=self._status, padx=(0, 8))
+            else:
+                self._knopf_stimme.pack_forget()
         for knopf in self._knoepfe_alle:
             if sichtbar:
                 knopf.pack(side='left', padx=(4, 0))
@@ -269,6 +362,7 @@ class Anzeige:
 
     def _start(self, rechteck):
         self._hinweis_abbrechen()
+        self._stimmen_menue_schliessen()
         self._rechteck = rechteck
         self._texte, self._bloecke, self._absaetze = [], [], []
         self._absatz_aktuell = None
@@ -279,8 +373,8 @@ class Anzeige:
         self._knoepfe(True)
         self._textfeld(False)
         self._knopf_pause.configure(text='Pause')
-        self._status.configure(width=26)
-        self._setze_status(f'{self.sprecher} setzt an …')
+        self._status.configure(width=18 if self._stimmen else 26)
+        self._setze_status('Setzt an …' if self._stimmen else f'{self.sprecher} setzt an …')
         self._zeigen(rechteck)
 
     def _text_setzen(self, bloecke, absaetze):
@@ -350,9 +444,10 @@ class Anzeige:
         if self._bloecke and 0 <= index < len(self._absaetze):
             self._absatz_aktuell = self._absaetze[index]
             self._feld_nachziehen()
-            self._setze_status(f'{self.sprecher} liest · {self._absatz_zeile()}')
+            zeile = self._absatz_zeile()
+            self._setze_status(zeile if self._stimmen else f'{self.sprecher} liest · {zeile}')
         else:
-            self._setze_status(f'{self.sprecher} liest: Block {nummer} von {gesamt}')
+            self._setze_status(f'Block {nummer} von {gesamt}' if self._stimmen else f'{self.sprecher} liest: Block {nummer} von {gesamt}')
 
     def _position(self, nummer, anteil):
         if nummer - 1 == self._block_aktuell:
@@ -366,14 +461,17 @@ class Anzeige:
             zeile = self._absatz_zeile()
             self._setze_status(f'Pausiert · {zeile}' if zeile else 'Pausiert')
         elif self._bloecke:
-            self._setze_status(f'{self.sprecher} liest · {self._absatz_zeile()}')
+            zeile = self._absatz_zeile()
+            self._setze_status(zeile if self._stimmen else f'{self.sprecher} liest · {zeile}')
 
     def _verbergen(self):
         self._hinweis_abbrechen()
+        self._stimmen_menue_schliessen()
         self.root.withdraw()
 
     def _hinweis(self, text, rechteck):
         self._hinweis_abbrechen()
+        self._stimmen_menue_schliessen()
         self._knoepfe(False)
         self._textmodus = False
         self._textfeld(False)

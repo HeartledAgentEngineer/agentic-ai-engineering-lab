@@ -12,6 +12,12 @@ der Pull-Request-Nummer oder, wenn keine genannt ist, dem Kurz-SHA; immer mit Da
 
 ### Hinzugefügt
 
+- Die schwebende Bedienleiste enthält jetzt ein fokusfreies Stimmen-Dropdown
+  (`Klaus ▾`, `Sadaltager`, `Erinome`) anstelle des statischen „… liest“-Textes.
+  Ein Stimmenwechsel während einer laufenden Sitzung greift ab dem nächsten noch
+  nicht vorgepufferten Absatz, ohne bereits gepufferte Blöcke doppelt zu erzeugen
+  (feat/readfree-leiste-stimmenwahl, 2026-12-16).
+
 - Das Vorlesefenster hat Knöpfe ⏮ und ⏭ zum Springen zwischen Absätzen, zeigt
   den laufenden Absatz mit mitwandernder Wortmarkierung (geschätzt aus der
   Abspielposition) und lässt sich mit der Maus verschieben; das Audio der
