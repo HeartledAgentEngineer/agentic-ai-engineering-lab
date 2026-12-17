@@ -851,3 +851,39 @@ def test_nach_barge_in_schreibt_der_laufende_lauf_nichts_mehr(welt, monkeypatch)
     antwort, saetze = _antworten("Wie schätzt du das Ganze ein", cancel=cancel)
     assert saetze == ["Eins."]
     assert sitzung.verlauf[-1]["antwort"] == "Eins."
+
+
+# --- #103: Auftrag aus einer Karte als ausstehender Plan ------------------------------------------------
+def _karte_plan(harness="codex", thema="typefree"):
+    return [{"werkzeug": "chat_anweisen", "args": {"thema": thema, "nachricht": "Bitte übernimm Issue #7.",
+                                                   "harness": harness}}]
+
+
+def test_karte_plan_wartet_auf_ja_und_sendet_erst_dann(welt, monkeypatch):
+    from master_schalter import chat_nachricht
+    gesendet = []
+    monkeypatch.setattr(chat_inspektor, "ist_sensibles_thema", lambda t: False)
+    monkeypatch.setattr(chat_inspektor, "gebundene_sitzung", lambda thema, harness=None: (harness, "s-1"))
+    monkeypatch.setattr(chat_nachricht, "senden", lambda h, s, t, n: gesendet.append((h, s, t, n))
+                        or SimpleNamespace(ok=True, meldung="zugestellt"))
+    saetze: list[str] = []
+    erg = orbi_sitzung.plan_vorschlagen("Starte Issue #7 in typefree mit Codex.", _karte_plan(), saetze.append)
+    assert erg["wartet"] is True and gesendet == []                 # nichts geht ohne „ja“ raus
+    assert erg["schritte"][0]["werkzeug"] == "chat_anweisen" and saetze
+    assert welt.modell.payloads == []                                # kein Modellaufruf für den Kartenstart
+    welt.sag("ja")
+    assert gesendet == [("codex", "s-1", "typefree", "Bitte übernimm Issue #7.")]
+
+
+def test_karte_plan_nein_verwirft(welt, monkeypatch):
+    from master_schalter import chat_nachricht
+    monkeypatch.setattr(chat_nachricht, "senden", lambda *a: pytest.fail("darf nicht senden"))
+    assert orbi_sitzung.plan_vorschlagen("Starte Issue #7.", _karte_plan(), lambda s: None)["wartet"] is True
+    antwort, _ = welt.sag("nein")
+    assert "verworfen" in antwort
+    assert orbi_sitzung.sitzung().ausstehend is None
+
+
+def test_karte_plan_unbekanntes_thema_wartet_nicht(welt):
+    erg = orbi_sitzung.plan_vorschlagen("Starte Issue #7.", _karte_plan(thema="gibtsnicht"), lambda s: None)
+    assert erg["wartet"] is False and orbi_sitzung.sitzung().ausstehend is None

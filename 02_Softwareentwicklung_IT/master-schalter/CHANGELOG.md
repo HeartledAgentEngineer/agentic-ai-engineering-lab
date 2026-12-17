@@ -3,7 +3,249 @@
 Format nach [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), Versionen nach
 [SemVer](https://semver.org/lang/de/).
 
+## [0.9.18] - 2026-12-16
+
+- **Terminal im Projekt-Fokus (#161, #162):** Im großen Projektbild sitzt ein echtes Terminal mit Auswahl
+  PowerShell, Claude Code, Codex, Antigravity oder Hermes; Start und Stop nur per Klick, Ausgabe wird
+  gepoltt, Eingabe per Enter. Esc oder „Zurück" beendet die Sitzung.
+- **Backend:** Kindprozesse nur aus fester Allowlist, frische Umgebung ohne Schlüssel der Eltern, höchstens
+  drei Sitzungen, 200 KB Puffer je Sitzung, Leerlauf-Abbau nach fünf Minuten; alle Routen hinter Bearer
+  und Loopback.
+- **Layout und Flugbahnen (#185):** Das Pult ist so breit wie der Hangar; Start und Landung liegen an den
+  Fensterkanten, sodass Shuttle und Kondensstreifen im Panoramafenster bleiben und nicht durch die Halle fliegen.
+
 ## [Unveröffentlicht]
+
+## [0.9.17] - 2026-12-16
+
+- **3D-Orbit-Physik & Raycaster-Interaktion (#170, Spec Abschnitt 7):**
+  - Elliptische 3D-Orbit-Bahnen über `THREE.CatmullRomCurve3` (`progress` 0 links bis 1 rechts), striktes
+    Vorwärts-Heading entlang der 3D-Bahntangente sowie Kurvenneigung (Banking).
+  - Interaktives Entzerren per `THREE.Raycaster`-Klick oder Ziehen im Orbit (`targetProgress`): Ziel voraus
+    beschleunigt sanft vorwärts (`CRUISE`), Ziel zurück fliegt eine geschwungene Vorwärts-Wendeschleife
+    (`REPOSITION_LOOP`).
+  - Ruhige autonome Warteschleifen (`HOLDING_LOOP`) nur in `IN_ORBIT`, brechen bei Klick oder Zustandswechsel
+    sofort sauber ab. Verhaltens-Tests über Node.js in `tests/test_leitwarte_orbit_physik.py`.
+
+## [0.9.16] - 2026-12-16
+
+- **Auto-Update nach `git pull` auf `main` (#179):**
+  - `mobile_server.py`: Neuer Bearer-geschützter Endpunkt `GET /api/version` liefert `{"version", "start_id"}`
+    (eindeutige `start_id` pro Serverstart).
+  - `leitwarte_ui.py`: Pollt `/api/version` im 15-s-Takt und lädt offene OrbitDesk-Fenster bei neuem Serverstart
+    automatisch neu (unterbricht keinen aktiven Live-Anruf).
+  - `.githooks/post-merge`: Startet nach `git pull` auf `main` im Hauptarbeitsbaum bei Änderungen unter
+    `master-schalter/` den laufenden `cli web`-Server automatisch im Hintergrund neu (non-blocking, Exit 0).
+  - Projektregel in `02_Softwareentwicklung_IT/master-schalter/CLAUDE_EXTENDS.md` + `CLAUDE.md` ergänzt.
+
+## [0.9.15] - 2026-12-16
+
+- **3D-Leitwarte, Projekt-Fokus, Zustandsmaschine & Performance-Guardrails (#153, #154, #160, #164, #168, #169, #176):**
+  - Lokale Three.js-3D-Ebene (`/three.min.js`, MIT, ohne CDN) mit 3D-Orbit-Bahnen und Shuttle-Platzhaltern (`#154`).
+  - Performance-Guardrails (`#169`): `setPixelRatio(Math.min(dpr, 1.5))`, `shadowMap.enabled = false`,
+    adaptives Frame-Pacing (30 FPS ruhig, 60 FPS bei Interaktion oder Landung), Pause bei `document.hidden`
+    und `.dispose()` beim Entfernen von 3D-Meshes.
+  - Projekt-Fokus mit drei Spalten, `Esc` und Zurück (`#160`), deterministische Shuttle-Zustände und FIFO-Rampe (`#168`),
+    Tätigkeits-Symbole mit Klartext & Terminal-Icon (`#153`, `#164`) sowie Ausblenden stehender Projekt-Arbeitsbäume
+    ohne aktiven Feature-Branch (`#176`).
+
+## [0.9.14] - 2026-12-16
+
+- **Freies Orbit-Panorama, FHD/QHD-Skalierung, Shuttle-Funkspruch & aufgeräumtes Glaspult (#149):**
+  - **Freies Orbit-Panorama:** Obere Bühne auf `45vh` mit bündigem Panoramafenster (`gy = 0`) über dem Glaspult,
+    Startbucht links und Landebucht rechts, Richtungskorrektur der Shuttles (nie auf dem Kopf).
+  - **FHD/QHD-Skalierung:** Glaspult bis `min(2480px, 97vw)` mit größerer, responsiver Schrift (`clamp(14px, 0.55vw + 6.8px, 18.5px)`).
+  - **Status-Plaketten & Limit-Treiben:** Priorisierte Funkspruch-Plaketten direkt über Shuttles im Orbit (Projekt, Harness,
+    Live-Tätigkeit); Shuttles im Harness-Limit treiben farblos/entsättigt mit direktem Übergabe- und Automatik-Knopf in der Detailkarte.
+  - **Aufgeräumte Kopfleiste & Pult:** Schlanker linker Kopf, Antigravity doppelt breit im 2×2-Raster (Gemini/Argon links,
+    GPT/Claude rechts), Projekt-Dropdown statt horizontaler Scrollleiste, rechter Bereich auf „Angekommen · Gemergt & Aufräumen“
+    plus Schaufensterrepo-Update-Box fokussiert (laufende Worktrees/PRs bei Bedarf aufklappbar).
+
+## [0.9.13] - 2026-12-16
+
+- **Fotorealistischer Hangar-Hintergrund & Shuttle-Sprites lokal (#140):**
+  - `mobile_server.py`: Zwei fest verdrahtete Asset-Routen (`/assets/hangar.jpg`, `/assets/shuttle.png`,
+    CSP `img-src 'self'`, 5-MB-Grenze, kein freies Dateisystem-Serving) laden optionale lokale Bilder aus
+    `~/.master-schalter/assets/`. Das öffentliche Repo bleibt frei von lizenzkritischen Binärdateien.
+  - `leitwarte_ui.py`: Zeichnet die fotorealistische Hangarhalle (mit trapezförmigem Orbit-Ausschnitt,
+    Sternen, CI-Plasmafeld und Kondensstreifen) sowie freigestellte Shuttle-Sprites inkl. Harness-Leuchtstreifen,
+    Antriebs-Glow und Hover-Umrandung; fehlen die lokalen Bilder, greift automatisch die 2D-Hangar-Zeichnung.
+
+- **Testleck `dummy_key/` behoben & Webserver-Neustart in `orbitdesk.cmd` (#138):**
+  - `tests/test_sprach_agent.py` nutzt jetzt `patch.dict("os.environ", {"OPENROUTER_API_KEY": "dummy_key"})` statt
+    pauschalem `os.environ.get`-Patch, sodass Tests keinen `dummy_key/`-Ordner mehr im Arbeitsverzeichnis anlegen.
+  - `orbitdesk.cmd` beendet beim Neustart jetzt auch laufende `master_schalter.cli web`-Prozesse, damit immer
+    die aktuelle Version auf Port 8765 startet.
+  - `tests/test_mcp_http.py` isoliert `board_fn` und erhöht das HTTP-Timeout auf 15 s (stabil unter Hook-Last).
+
+## [0.9.12] - 2026-12-16
+
+- **Steuerung Teil 2 im Glaspult (#125):** `/api/steuerung` kennt zusätzlich `weg` (Weg der Limit-Automatik,
+  `anzeige.automatik_weg_setzen`), `modell` (Ausführermodell je Thema über `uebersicht_modell.modell_aktion`, Liste
+  aus `modell_liste`), `uebergabe` (öffnet den Wechselassistenten am PC über `uebersicht_modell.uebergabe_starten`),
+  `fortsetzen` (offene Wechselvorgänge weiterführen wie `masterwechsel fortsetzen`) und `thema_anlegen`
+  (`modi.thema_anlegen`, Namensregel aus `paare.THEMA_MUSTER`). Alles zweistufig und nur vom PC. Der Stand liefert
+  `automatik_weg`, `wege`, die offenen Vorgänge (ID, Thema, Phase; sensible Themen ausgelassen) und je Thema die
+  wählbaren Modelle. Die Steuerungskarte zeigt dafür Weg-Auswahl, „Wechselassistent öffnen“, „▶ fortsetzen“ je
+  offenem Vorgang, „Neues Thema“ und eine Modell-Auswahl je Thema.
+
+## [0.9.11] - 2026-12-16
+
+- **Harness-Wechsel sichtbar (#124):** Ändert sich der Master eines Themas zwischen zwei Board-Ständen, fährt das
+  Shuttle den Antrieb herunter (1,6 s), wechselt sanft von der alten zur neuen Harness-Farbe (1,4 s) und fährt mit
+  größerem Antriebsleuchten wieder hoch (1,8 s). Ist der letzte Wechsel-Eintrag eines Themas noch offen (`angelegt`,
+  `kaskade_ausgeloest`, `gesendet`), pulsiert das Shuttle. Ein Ticker-Banner oben meldet den Wechsel („⚡ thema:
+  Claude Code im Limit – Batterie leer → Übergabe an Codex …“) bzw. die laufende Übergabe. Reines Frontend aus
+  `/api/board` (`themen`, `wechsel`, `kontingente`); der erste Stand nach dem Laden animiert nicht.
+
+## [0.9.10] - 2026-12-16
+
+- **Einmal-Code-Anmeldung wirklich exklusiv (#134):** `leitwarte_start.code_einloesen` beanspruchte den Code per
+  Umbenennung. Unter Windows benennt ein Faden, der `code.json` schon geöffnet hatte, dieselbe Datei nach einer
+  fremden Umbenennung erneut um – sie wanderte von Name zu Name, und der letzte Halter konnte sie nicht lesen (0 statt
+  1 erfolgreiche Anmeldung, gemessen in 10 von 300 Runden; „höchstens einmal“ war nicht garantiert). Jetzt läuft das
+  Einlösen im Prozess unter einer Sperre nacheinander; die Umbenennung bleibt als Schutz gegen einen zweiten Prozess,
+  und bei `PermissionError` (z. B. Virenscanner) wird kurz wiederholt. Neuer Test: 200 Runden × 8 Fäden, genau ein
+  Gewinner je Runde (vorher rot).
+
+## [0.9.9] - 2026-12-16
+
+- **Landewarteschlange (#121):** `prs_lesen` holt zusätzlich GitHubs `mergeStateStatus` und liefert ihn als `merge`
+  (bereit, nachziehen, blockiert, konflikt, entwurf, unbekannt). `leitwarte_daten.landereihe()` reiht CI-grüne
+  PRs ohne Entwurf auf (mergebare zuerst, dann nach Nummer); `/api/board` liefert sie als `landereihe` mit Platz und
+  Hinweis („darf landen“, „erst main nachziehen“, „wartet auf Platz 1; danach main nachziehen“ …). Das Glaspult
+  zeigt den Streifen „🛬 Landereihe“ über den Pull Requests, die Plakette `LANDEN n`, Merge-Zustand und Platz in
+  Detailkarte und Kurzinfo; die Shuttles stehen hintereinander vor der Landebucht.
+
+## [0.9.8] - 2026-12-16
+
+- **Agenten-Tätigkeit je Shuttle (#120):** Neues Modul `leitwarte_aktivitaet.py` liest für jeden rechnenden Chat
+  (`chat_inspektor.wer_rechnet_gerade`) das Ende seines Sitzungsprotokolls (Claude Code, Codex; höchstens 256 KiB)
+  und ordnet **nur den Werkzeugnamen** einer Tätigkeit zu: durchsucht Dateien, plant, schreibt Code, testet,
+  führt Befehl aus, recherchiert, delegiert an Subagent, wertet Ergebnis aus, wartet auf dich. Bei Shell-Befehlen
+  wird nur erkannt, ob es ein Testlauf ist; Befehlstexte und Inhalte werden nie ausgegeben, sensible Themen
+  ausgelassen. `/api/board` liefert die Liste als `aktivitaet` (eigene Quelle, scheitert einzeln). Der
+  Arbeitsordner der Sitzung (`cwd`, bei Codex aus `session_meta`) wird nur serverseitig genutzt, um den passenden
+  Worktree zu bestimmen (`worktree`), und nie ausgeliefert. Das Glaspult zeigt die Tätigkeit am Shuttle genau dieses
+  Worktrees (Symbol + Text unter dem Namen), in Kurzinfo und Worktree-Karte; die Issue-Detailkarte zeigt die
+  Tätigkeit im Thema.
+
+## [0.9.7] - 2026-12-16
+
+- **Steuerung & Harness-Rotation im Glaspult (#111):** Neues Modul `leitwarte_steuerung.py` bindet die vorhandenen
+  Schaltaktionen aus `uebersicht_modell` (Automatik, Kaskaden-Rückweg, „Alle nach Kontingent / wie vorher“, Master,
+  Ausführer, Prüfer, Auto-Freigabe, Arbeitsweise) sowie `anzeige.schwelle_setzen` ans Web an – ohne eigene
+  Schaltlogik. Ablauf zweistufig wie im Tk-Fenster: Anfrage liefert die Rückfrage, erst `bestaetigt: true` führt aus;
+  Themen mit laufender Übergabe oder unprüfbarem Wechselregister sind gesperrt. Routen `GET /api/steuerung`
+  (vorgehalten, nach jeder Aktion im Hintergrund erneuert) und `POST /api/steuerung` (nur vom PC selbst).
+  Glaspult: Knopf „⚙ Steuerung“ mit Steuerkarte und Limit-Zeile „… im Limit. Automatisch wechseln? Ja / Nein“.
+- **Früh abgewiesene POST-Anfragen sauber beantwortet (#111):** `mobile_server` liest ungelesene Inhalte vor einer
+  Fehlerantwort (401/403/…); vorher setzte Windows die Verbindung gelegentlich zurück und der Aufrufer sah einen
+  Abbruch statt der Antwort.
+
+## [0.9.6] - 2026-12-16
+
+- **Glaspult in GitHub-Sprache, vollständige 5h-/Wochen-Kontingente & Hermes-Kosten (#109):**
+  - `leitwarte_daten.py` & `mobile_server.py`: `/api/board` liefert jetzt über `abos_lesen()` 1:1 alle Zeitfenster
+    je Abo-Harness aus `uebersicht_modell.aufnehmen()` (`5h` + `Woche` bei Claude und Codex; `Gemini 5h`,
+    `Argon Woche`, `GPT/Claude 5h` usw. bei Antigravity) sowie über `kosten_lesen()` die API-/Hermes-Kosten je
+    Projekt und je Modell aus `kosten_budget` (sensible Themen aggregiert in `sensibel_usd`).
+  - `leitwarte_ui.py`: Frontales Glaspult nach Zielbild-Plan vom 16.12.2026 mit reiner GitHub-Sprache
+    (`Kontingente (5h / Woche / API-Kosten)`, `In Arbeit · Worktrees`, `Pull Requests · CI-Pipeline`,
+    `Gemergt · Worktree aufräumen`, `Orbi (Superagent)`), Aufteilung Links Issues / Mitte Orbi mit Sprach-
+    Wellenform & Logs / Rechts Worktrees-PRs-Gemergt, leuchtenden Kondensstreifen, Hover-Kurzinfo, schließbarer
+    Detailkarte (`✕` / `Esc`) und fester Harness-Legende.
+- **Entscheidungskarten in fester Reihenfolge (#112):** `entscheidungen.einreichen()` vergibt bei gleichem
+  Zeitstempel (Uhr-Auflösung) wie `spaeter()` einen streng größeren Sortierschlüssel; vorher entschied die
+  zufällige `karte_id`, der Test `test_spaeter_schiebt_ans_ende_und_bleibt_offen` flackerte.
+- **Konkurrenztest ohne zu knappes Zeitlimit (#112):** `test_paare_konkurrenz` wartet bis zu 30 s statt 5 s auf
+  den Kindprozess mit der Sperre; dessen Start mit Import braucht im Leerlauf ~2 s, unter Last mehr.
+
+- **Startknopf nur bei Issues mit Orbi-Thema (#107):** `themaFuer()` in `leitwarte_ui.py` nutzt jetzt dieselbe
+  Zuordnungsregel wie `leitwarte_orbi.thema_fuer_issue` (Board-Themen in Titel/Labels, längster Name zuerst). Die
+  Startleiste erscheint damit nur bei Issues, die der Server tatsächlich einem gebundenen Thema zuordnen kann.
+
+## [0.9.5] - 2026-12-16
+
+- **Auftrag vom Handy starten (#105, W7):** Neues MCP-Werkzeug `orbitdesk_auftrag_starten {issue, harness}`
+  (`harness` = `auto` | `claude` | `codex` | `agy` | `hermes`, Standard `auto`; `issue` auch als „#21“). Es nimmt
+  denselben Weg wie „🚀 Starten“ in OrbitDesk Web (`leitwarte_orbi.starten` auf frischen Board-Daten): Orbi legt
+  einen ausstehenden Plan an, gesendet wird erst, wenn danach `orbitdesk_orbi` mit „ja“ kommt. Über HTTP
+  (`/api/mcp`) ist es in der Allowlist `FERN_ERLAUBT`, damit der Personal AI Agent am Handy Aufträge anstoßen
+  kann. README: Die überholte Beschreibung des 3D-Kosmos ist durch die Hangar-Ansicht ersetzt.
+
+## [0.9.4] - 2026-12-16
+
+- **Auftrag aus der Karte starten (#103):** Jede Auftragskarte mit erkennbarem Thema (Themenname im Issue-Titel
+  oder in den Labels, längster Name zuerst – wie auf der Seite) hat eine Treibstoffwahl (⚡ Automatisch oder
+  Claude Code/Codex/Antigravity/Hermes, jeweils mit Kontingent bzw. „Limit“) und „🚀 Starten“. Die neue Route
+  `POST /api/orbi/starten {"issue": <nr>, "harness": "auto"|"claude"|"codex"|"agy"|"hermes"}` baut daraus mit
+  `leitwarte_orbi.starten` einen festen Schritt – `auftrag_delegieren` (Superagent-Router nach Kapazität) oder
+  `chat_anweisen` an den gewählten Harness – und legt ihn über `orbi_sitzung.plan_vorschlagen` als ausstehenden
+  Plan an (geprüft mit `orbi_planer.validieren`, kein Modellaufruf). Orbi liest den Plan vor; erst „✅ Ja,
+  starten“ (= „ja“ im bestehenden Bestätigungsweg) schickt den Auftrag an den gebundenen Chat, „✖ Nein“
+  verwirft ihn. Der Text an den Harness entsteht nur aus Board-Daten (Nummer, Titel, Link), nie aus Eingaben der
+  Seite; Token und Origin werden geprüft, sensible Themen bleiben durch die bestehende Sperre bei Hermes.
+
+## [0.9.3] - 2026-12-16
+
+- **Live-Anruf mit Orbi in OrbitDesk Web (#101):** Der Knopf „📞 Anruf“ im Orbi-Bordcomputer startet und beendet
+  denselben Live-Anruf wie bisher das Übersichtsfenster (`sprach_agent.JarvisLiveSession`): Mikrofon und Lautsprecher
+  des PCs, Telefonmodus unverändert (Orbi hört sich nicht selbst). Eine Zustandszeile zeigt Verbinden, Hört zu,
+  Denkt nach, Spricht; Gesprochenes erscheint als Blase mit Uhrzeit („🎙 gesprochen“ / „🔊 Anruf“). Neues Modul
+  `leitwarte_anruf.Anruf` (eine Sitzung, letzte 40 Zeilen, Aufbau im eigenen Faden) und die Route
+  `GET/POST /api/orbi/anruf` (`?ab=<nr>` holt nur neue Zeilen; `{"aktion": "start"|"ende"}`). Beide Routen
+  verlangen das Token und antworten nur dem PC selbst (Loopback), weil sie dessen Mikrofon schalten; POST prüft
+  zusätzlich Origin/Referer. Kein Browser-Mikrofon, keine neue Cloud-Spracherkennung.
+
+## [0.9.2] - 2026-12-16
+
+- **Hangar-Ansicht in OrbitDesk Web (#98, Zielbild aus dem Antigravity-Chat, eigenes Sci-Fi-Design):** Die
+  Seite `/leitwarte` ist neu aufgebaut. Hintergrund (Canvas, gedrosselt auf ~30 Bilder/s, ruht bei verdecktem
+  Fenster) ist eine Hangarhalle aus Sicht des Pults: Decke mit Lichtern, Wände, Boden mit Leitlichtern, hinten
+  das Tor mit Plasma-Schutzfeld und Blick hinaus in den Orbit; unten links die Startrampe, unten rechts das
+  Landedeck, unter der Glasscheibe das Pult. Jeder Worktree ist ein Shuttle (Leuchtstreifen und Triebwerk in der
+  Farbe des Master-Harness seines Themas), eine Bahn je Projekt. Neue Worktrees durchlaufen die Startprozedur
+  (Rampe → durch die Halle → durchs Feld hinaus), ohne PR fliegen sie im Orbit, mit PR am Plasmafeld, das
+  zugleich der CI-Schild ist (CI läuft: wartet davor; rot: dreht eine Runde; grün: frei zur Landung); gemergt
+  folgt die Landeprozedur aufs Landedeck, wo das Shuttle gedimmt parkt (noch aufräumen). Beim Durchflug blitzt
+  das Feld auf, die Leitlichter laufen. Steht sein Harness im Limit, bleibt das Shuttle stehen und blinkt rot.
+  Liegen offene Aufträge bereit, wartet ein graues Shuttle auf der Rampe. Beim ersten Laden steht jedes Shuttle
+  sofort an seinem Ort. `/leitwarte?probeflug` zeigt einen Probeflug in Schleife (Start → Orbit → Schild →
+  Landung), `?probeflug=0.05` hält ihn an einer Stelle an. Vorne die durchscheinende Anzeige: Energieleiste (Kontingente der vier Harnesses mit
+  Prozent und Reset), Flotten-Baum (Filter), unten Mitte die Glasscheibe mit den Spalten Aufträge (nach Projekt
+  gruppiert) → Im Flug → Schildcheck (mit CI-Stand) → Gelandet, rechts der Orbi-Bordcomputer mit Zeitstempeln,
+  Hinweisen, Harness-Wechseln und drei Schnellknöpfen (laufende Missionen, Treibstoff, was wartet). Die
+  Querleiste unten und der 3D-Kosmos entfallen.
+- **Board-Daten dafür:** `leitwarte_daten.kontingente_lesen` (aus `kaskade.alle_verfuegbarkeiten`, Zustand in
+  Großbuchstaben), `gelandet_lesen` (letzte 12 gemergte PRs, eigener Cache-Schlüssel), `ci_zustand` (aus
+  `statusCheckRollup`: rot/laeuft/gruen) im Feld `ci` jedes PR. `board_daten(kontingent_fn=…, gelandet=True)`
+  liefert `kontingente` und `gelandet`; der Webserver nutzt beides, ohne Angabe bleibt das Board wie bisher.
+  Sensible Projekte bleiben auch bei `gelandet` außen vor.
+- **Start nur mit der Weboberfläche:** `orbitdesk.cmd` startet den Tray und `python -m
+  master_schalter.leitwarte_start` (öffnet OrbitDesk Web im App-Fenster) statt des alten Übersichtsfensters; das
+  bleibt per Tray-Rechtsklick „Übersicht …“ erreichbar.
+
+## [0.9.1] - 2026-12-16
+
+- **Board sofort statt „lädt …“ (#96, 15.12.2026):** Gemessen brauchte jede `/api/board`-Anfrage rund 8 s
+  (Themen-Status 5,7 s, `gh pr`/`gh issue` je ~1,4 s). Neu: `leitwarte_daten.Vorhalter` hält den letzten
+  Datensatz im Server vor; jede Anfrage bekommt ihn sofort (Feld `stand_alter_s`), ein Stand älter als 20 s
+  wird in einem Hintergrund-Faden erneuert (nie zwei Läufe zugleich, ein Fehler lässt den alten Stand stehen).
+  `masterwechsel web` wärmt beim Start vor; nur der allererste Abruf wartet. Gilt nur für das echte Board —
+  ein übergebenes `board_fn` (Tests) bleibt unverändert.
+
+## [0.9.0] - 2026-12-15
+
+- **OrbitDesk Web per Klick, im eigenen App-Fenster (15.12.2026, Übernahme aus dem Antigravity-Chat):** Neuer Knopf
+  „🌐 OrbitDesk Web“ in der Übersicht; im Tray ist „🌐 OrbitDesk Web …“ jetzt der **Linksklick**, „Übersicht …“
+  (altes Fenster) bleibt im Rechtsklick-Menü. `leitwarte_start.oeffnen` startet bei Bedarf den Webserver
+  (`masterwechsel web`, Port 8765, Loopback) und öffnet `/leitwarte` in Edge oder Chrome mit `--app=` (eigenes
+  Fenster ohne Adresszeile; sonst Standardbrowser). Anmeldung ohne Token-Abtippen: ein Einmal-Code (nur
+  SHA-256-Hash im Datenordner, 60 s, jeder Einlöseversuch verbraucht ihn; das Einlösen beansprucht die Datei
+  per atomarer Umbenennung, sodass gleichzeitige Anfragen ihn höchstens einmal einlösen) steht im Fragment `#code=…`; die Seite
+  tauscht ihn per `POST /api/anmelden` (nur von 127.0.0.1/::1, Origin-Prüfung) gegen das Token und entfernt das
+  Fragment sofort aus der Adresszeile. Die Seite heißt jetzt „OrbitDesk <Version>“.
 
 - **Sichtbare Texte heißen OrbitDesk statt „Master-Schalter“ (15.12.2026):** Hook-Einleitung in Claude- und
   Antigravity-Chats jetzt „Nachricht von OrbitDesk:“ (`claude_hook.EINLEITUNG`, `agy_hook.EINLEITUNG`,

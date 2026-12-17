@@ -347,6 +347,11 @@ def einreichen(
             raise EntscheidungFehler(
                 f"Limit erreicht: höchstens {MAX_OFFEN_JE_THEMA} offene Karten für '{thema_sauber}' erlaubt."
             )
+        # Gleicher Zeitstempel (Uhr-Auflösung): streng größerer Schlüssel wie in spaeter(), sonst entschiede die
+        # zufällige karte_id über die Stapelreihenfolge (#112).
+        max_sort = max((k.sortier_schluessel for k in offene), default="")
+        if karte.sortier_schluessel <= max_sort:
+            karte = replace(karte, sortier_schluessel=max_sort + "~")
         karten.append(karte)
         _alle_schreiben_roh(karten, pfad)
 

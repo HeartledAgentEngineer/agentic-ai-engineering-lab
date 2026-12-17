@@ -244,6 +244,20 @@ def test_mit_erledigt_meldung_kein_ersatz(tmp_path, monkeypatch):
     assert [m for m in a.nachrichten() if m["typ"] == "blockiert"] == []
 
 
+def test_erledigt_in_derselben_millisekunde_zaehlt(tmp_path, monkeypatch):
+    """Auftrag, Startmarke und Antwort in derselben Millisekunde: Der Bus haengt der
+    Antwort einen Kollisionszaehler an (Kennung m<ms>-1). Sie muss trotzdem als
+    frische Erledigt-Meldung zaehlen. Gefunden 16.12.2026 als roter Linux-CI-Lauf."""
+    a = Aufbau(tmp_path, monkeypatch, antwort_senden=True)
+    fest = time.time()
+    monkeypatch.setattr(time, "time", lambda: fest)
+    a.bus.send(tmp_path, "claude", "hermes", "task", "x", step="N30")
+    _lauf(a)
+    antwort = [m for m in a.nachrichten() if m["typ"] == "erledigt"]
+    assert antwort and "-" in antwort[0]["id"]
+    assert [m for m in a.nachrichten() if m["typ"] == "blockiert"] == []
+
+
 def test_alte_erledigt_meldung_zum_selben_step_zaehlt_nicht(tmp_path, monkeypatch):
     a = Aufbau(tmp_path, monkeypatch, antwort_senden=False)
     a.bus.send(tmp_path, "hermes", "claude", "erledigt", "alt", step="N30")

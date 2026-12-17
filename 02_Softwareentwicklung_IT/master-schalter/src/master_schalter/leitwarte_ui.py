@@ -1,109 +1,516 @@
-"""Web-Leitwarte: 3D-Kosmos aus Themen, Worktrees, PRs und Issues (Epic #383, Schritt W2 / Issue #402).
+"""OrbitDesk Web: Glaspult im Vordergrund vor Hangar & Orbit (#109, Plan vom 16.12.2026).
 
 `/leitwarte` liefert das HTML-Gerüst, `/leitwarte.js` das Skript (CSP `script-src 'self'`, keine
-Inline-Skripte, kein CDN). Daten kommen aus `/api/board` (Bearer-Token aus dem `sessionStorage`,
-derselbe Schlüssel wie die Mobile-Ansicht). Alle Texte werden per `textContent` gesetzt, Links nur
-mit `https://github.com/`-Adressen (prüft schon `leitwarte_daten`).
+Inline-Skripte, kein CDN). Daten kommen aus `/api/board` (Bearer-Token aus `sessionStorage`).
+Alle Texte werden per `textContent` gesetzt, Links nur mit `https://github.com/`-Adressen.
 
-Darstellung: eigene Canvas-3D-Projektion. Themen und Projekte sind Planeten (Farbe = Master-Harness),
-Worktrees und PRs ihre Monde, offene Issues ein Asteroidengürtel. Ziehen dreht, Mausrad zoomt,
-Klick fliegt zum Objekt und zeigt Details samt Harness-Wechseln des Themas.
+Umsetzung nach `.hermes/plans/2026-12-16_orbitdesk-zielbild-fotorealistisch.md`:
+* **Leitregel (Abschnitt 2):** Reine Software-Engineering-/GitHub-Sprache in allen Beschriftungen:
+  `Kontingente (5h / Woche / API-Kosten)`, `Offene Issues`, `Harness`, `Orbi (Superagent)`,
+  `In Arbeit · Worktrees`, `Pull Requests · CI-Pipeline`, `Gemergt · Worktree aufräumen`.
+* **Kontingente 1:1 aus der alten App (Abschnitt 7):** Alle Fenster je Abo-Harness (`5h` + `Woche`
+  bei Claude Code und Codex; `Gemini 5h`, `Argon Woche`, `GPT/Claude 5h` usw. bei Antigravity)
+  sowie `Hermes · API-Kosten` (USD, Budget, Tokens, Warnung/Stopp je Projekt & Modell aus `kosten_budget`).
+* **Pult-Aufteilung frontal mittig unten (Abschnitt 5, 5a, 6):**
+  Links `Projekte & Offene Issues`, Mitte `Orbi (Superagent)` mit Sprach-Wellenform, Live-Anruf und
+  Logs, rechts `In Arbeit · Worktrees`, `Pull Requests · CI-Pipeline` und `Gemergt · Worktree aufräumen`,
+  dazu Hover-Kurzinfo, Kondensstreifen und schließbare Detailkarte (`✕` / `Esc`) sowie feste Legende.
 """
 from __future__ import annotations
 
 
 def render_html() -> str:
-    return """<!doctype html>
+    """Seite mit Namen „OrbitDesk <Version>“ (die Weboberfläche heißt wie das Programm)."""
+    from . import __version__
+    return _SEITE.replace("__VERSION__", __version__)
+
+
+_SEITE = """<!doctype html>
 <html lang="de">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
-  <title>OrbitDesk · Leitwarte</title>
+  <title>OrbitDesk __VERSION__</title>
   <style>
-    :root { --bg:#05070d; --panel:rgba(18,22,34,.86); --line:#2a3148; --text:#e8ecf6; --muted:#8d96ad;
-            --claude:#e8875b; --codex:#3fb950; --agy:#58a6ff; --hermes:#b083f0; --andere:#8b949e; }
+    :root {
+      --text:#e9f4ff; --muted:#8eb4d6;
+      --glas:rgba(8,22,38,.74); --glas-karte:rgba(6,17,31,.70);
+      --rand:rgba(110,205,255,.42); --rand-weich:rgba(110,205,255,.20);
+      --glanz:rgba(90,195,255,.22);
+      --claude:#f0905f; --codex:#46d17a; --agy:#5fb0ff; --hermes:#b98cf5;
+      --andere:#8b97a8; --warn:#f5b942; --rot:#ff6b6b;
+      --akzent1:#f2a65a; --akzent2:#9f8cf0; --akzent3:#5fb0ff;
+    }
     * { box-sizing:border-box; }
-    html, body { margin:0; height:100%; background:var(--bg); color:var(--text);
-                 font-family:"Segoe UI", system-ui, sans-serif; overflow:hidden; }
-    #kosmos { position:fixed; inset:0; width:100%; height:100%; cursor:grab; }
-    #kosmos.zieht { cursor:grabbing; }
-    .glas { position:fixed; background:var(--panel); border:1px solid var(--line); border-radius:14px;
-            backdrop-filter:blur(8px); }
-    #kopf { top:14px; left:14px; padding:10px 14px; display:flex; gap:14px; align-items:center; }
-    #kopf h1 { margin:0; font-size:1rem; letter-spacing:.04em; }
-    #kopf .zahl { font-size:.82rem; color:var(--muted); }
-    #legende { bottom:64px; right:14px; padding:8px 12px; font-size:.78rem; display:flex; gap:10px; }
-    .punkt { display:inline-block; width:9px; height:9px; border-radius:50%; margin-right:4px; }
-    #details { top:14px; right:14px; width:340px; max-height:calc(100% - 140px); overflow:auto; padding:14px; }
-    #details h2 { margin:0 0 6px; font-size:1rem; }
-    #details .unter { color:var(--muted); font-size:.82rem; margin-bottom:10px; }
-    #details h3 { margin:12px 0 4px; font-size:.8rem; color:var(--muted); text-transform:uppercase; }
-    #details ul { margin:0; padding-left:16px; font-size:.85rem; }
-    #details li { margin:3px 0; }
-    #details a { color:#79c0ff; }
-    #zeitachse { left:14px; right:14px; bottom:14px; padding:8px 12px; display:flex; gap:8px;
-                 overflow-x:auto; font-size:.78rem; white-space:nowrap; }
-    .wechsel { padding:4px 8px; border-radius:8px; background:rgba(255,255,255,.06); }
-    #hinweis { top:70px; left:14px; padding:8px 12px; font-size:.78rem; color:var(--muted); }
-    #fehler { color:#f85149; }
-    #anmelden { inset:0; margin:auto; width:340px; height:190px; padding:18px; }
-    #anmelden input { width:100%; padding:9px; margin:10px 0; border-radius:8px; border:1px solid var(--line);
-                      background:#0d1120; color:var(--text); }
-    button { padding:8px 12px; border-radius:8px; border:1px solid var(--line); background:#1b2338;
-             color:var(--text); cursor:pointer; font:inherit; }
+    html, body {
+      margin:0; height:100%; color:var(--text); background:#030711;
+      font-family:"Segoe UI", system-ui, sans-serif; overflow:hidden;
+      font-size:clamp(14px, 0.55vw + 6.8px, 18.5px);
+    }
     .hidden { display:none !important; }
-    #orbi { left:14px; top:110px; bottom:70px; width:360px; display:flex; flex-direction:column; padding:10px; }
-    #orbi .reiter { display:flex; gap:6px; margin-bottom:8px; }
-    #orbi .reiter button.an { background:#2b3a63; }
-    #orbi-liste, #orbi-log { flex:1; overflow:auto; font-size:.86rem; display:flex; flex-direction:column; gap:6px; }
-    .blase { padding:7px 10px; border-radius:10px; max-width:92%; white-space:pre-wrap; }
-    .blase.ich { align-self:flex-end; background:#1f3a66; }
-    .blase.orbi { align-self:flex-start; background:rgba(255,255,255,.07); }
-    .blase.hinweis { border-left:3px solid #f5b942; }
-    .blase a { display:block; margin-top:4px; color:#8ecbff; }
-    .weg { font-size:.72rem; color:var(--muted); margin-top:3px; }
-    .trace { font-size:.74rem; color:var(--muted); border-bottom:1px solid var(--line); padding:3px 0; }
+    #orbit { position:fixed; inset:0; width:100%; height:100%; z-index:0; }
+    /* Kontingente in den oberen Ecken ueber der Hallendecke (#186) */
+    #leiste-links, #leiste-rechts { position:fixed; top:8px; z-index:6; width:min(420px, 28vw);
+      display:flex; flex-direction:column; gap:6px; pointer-events:none; }
+    #leiste-links { left:12px; }
+    #leiste-rechts { right:12px; align-items:flex-end; }
+    /* Schmale Leiste: Projektzeile und Reiter entfallen (#186) */
+    #baum, #orbi .reiter { display:none !important; }
+    #orbi-log { display:none !important; }
+    /* Projekt-Fokus (#160): Projekt gross, alles andere tritt zurueck */
+    #fokus { position:fixed; inset:26px 26px 96px; z-index:20; border-radius:22px; padding:20px 26px 26px;
+             display:flex; flex-direction:column; gap:14px; overflow:hidden; }
+    #fokus-kopf { display:flex; justify-content:space-between; align-items:flex-start; gap:16px; }
+    #fokus-name { font-size:1.55rem; font-weight:700; letter-spacing:.02em; }
+    #fokus-unter { color:var(--muted); font-size:.85rem; margin-top:4px; }
+    #fokus-zu { font:inherit; font-size:.78rem; color:var(--text); background:rgba(110,205,255,.14);
+                border:1px solid var(--rand); border-radius:999px; padding:6px 14px; cursor:pointer; }
+    #fokus-inhalt { flex:1; min-height:0; overflow:auto; }
+    .fokus-raster { display:grid; grid-template-columns:repeat(3, minmax(0,1fr)); gap:14px; align-items:start; }
+    .fokus-spalte { display:flex; flex-direction:column; gap:8px; }
+    .fokus-spalte h3 { font-size:.72rem; text-transform:uppercase; letter-spacing:.09em; color:var(--muted); margin:0 0 2px; }
+    .fokus-karte { border:1px solid var(--rand-weich); border-left:3px solid var(--rand); border-radius:12px;
+                   background:var(--glas-karte); padding:9px 11px; }
+    .fokus-karte-titel { font-size:.84rem; font-weight:600; line-height:1.3; }
+    .fokus-karte-text { font-size:.72rem; color:var(--muted); margin-top:3px; }
+    .fokus-leer { color:var(--muted); font-size:.85rem; }
+    /* Terminal im Projekt-Fokus (#162) */
+    #terminal-bereich { border-top:1px solid var(--rand-weich); padding-top:10px; display:flex; flex-direction:column; gap:8px; }
+    #terminal-kopf { display:flex; align-items:center; gap:10px; font-size:.78rem; }
+    #terminal-kopf select, #terminal-kopf button { font:inherit; color:var(--text); background:rgba(110,205,255,.12);
+      border:1px solid var(--rand); border-radius:8px; padding:4px 8px; }
+    #terminal-status { color:var(--muted); font-size:.72rem; margin-left:auto; }
+    #terminal-ausgabe { margin:0; height:26vh; overflow:auto; background:#04080f; border:1px solid var(--rand-weich);
+      border-radius:10px; padding:10px 12px; font-family:Consolas,"Cascadia Mono",monospace; font-size:12px;
+      line-height:1.45; color:#d7e9ff; white-space:pre-wrap; }
+    #terminal-eingabe { width:100%; font-family:Consolas,"Cascadia Mono",monospace; font-size:13px;
+      background:#04080f; color:#d7e9ff; border:1px solid var(--rand); border-radius:8px; padding:8px 10px; }
+    #konsole { transition:opacity .25s ease, filter .25s ease, transform .25s ease; }
+    body.fokus #konsole { opacity:.12; filter:blur(3px); transform:scale(.985); pointer-events:none; }
+    /* 3D-Ebene (#154): liegt zwischen Hintergrund (#orbit, z 0) und Glas-Pult (z >= 2). */
+    #orbit3d { position:fixed; inset:0; width:100%; height:100%; z-index:1; pointer-events:none; }
+
+    /* Schwebende Hover-Kurzinfo am Mauszeiger (Shuttle / Kondensstreifen) */
+    #kurzinfo {
+      position:fixed; z-index:8; pointer-events:none; max-width:320px;
+      padding:7px 10px; border-radius:9px; background:rgba(5,15,28,.92);
+      border:1px solid var(--rand); box-shadow:0 8px 24px rgba(0,0,0,.65);
+      font-size:.73rem; line-height:1.38;
+    }
+    #kurzinfo b { color:#fff; display:block; margin-bottom:2px; }
+
+    /* Bühne oben (freies Orbit-Panorama + Start-/Landebucht), großes Glaspult unten */
+    #ui {
+      position:fixed; inset:0; z-index:1; pointer-events:none;
+      display:grid; grid-template-rows:clamp(290px, 45vh, 560px) 1fr; padding:6px 1.2vw 8px;
+    }
+    #hangar-buehne {
+      position:relative; width:100%; height:100%; pointer-events:none;
+      display:grid; grid-template-columns:16% 68% 16%;
+    }
+    .bucht {
+      display:flex; align-items:flex-end; justify-content:center; padding:6px;
+      font-size:.66rem; letter-spacing:.16em; text-transform:uppercase;
+      color:rgba(175,220,255,.45);
+    }
+    #fenster {
+      display:flex; align-items:flex-start; justify-content:space-between;
+      padding:6px 14px; font-size:.67rem; letter-spacing:.18em; text-transform:uppercase;
+      color:rgba(180,225,255,.52);
+    }
+
+    /* Frontales Glaspult („Bildschirm im Bildschirm“) groß & skaliert für FHD und QHD */
+    #konsole {
+      pointer-events:auto; position:relative; width:100vw; margin:0 auto; min-height:0;
+      display:grid; grid-template-rows:auto auto minmax(0,1fr) auto; gap:7px;
+      padding:10px 14px 8px; border-radius:16px;
+      background:linear-gradient(180deg, rgba(9,24,44,.74) 0%, rgba(5,14,28,.85) 100%);
+      border:1px solid var(--rand);
+      box-shadow:0 -2px 30px var(--glanz), 0 18px 44px rgba(0,0,0,.78), inset 0 1px 0 rgba(205,240,255,.30);
+      backdrop-filter:blur(11px);
+    }
+    .glas { background:var(--glas); border:1px solid var(--rand-weich); border-radius:11px; }
+
+    /* Kontingente (5h / Woche / API-Kosten) kompakt: schlanke Marke + Antigravity 2x breit im 2x2-Raster */
+    #energie {
+      display:flex; align-items:stretch; gap:8px; padding:5px 8px;
+      background:rgba(5,15,28,.64); border:1px solid var(--rand-weich); border-radius:11px;
+    }
+    .marke {
+      display:flex; flex-direction:column; justify-content:center; gap:3px; padding-right:8px;
+      border-right:1px solid var(--rand-weich); flex:0 0 185px; max-width:195px;
+    }
+    .marke-kopf { display:flex; align-items:center; justify-content:space-between; gap:6px; }
+    .marke h1 { margin:0; font-size:1.0rem; letter-spacing:.04em; color:#d7eeff; }
+    .marke h1 span { display:none; }
+    #stand { font-size:.76rem; color:var(--muted); line-height:1.25; }
+    #fehler { color:var(--rot); display:block; }
+
+    #leiste { display:grid; grid-template-columns:1fr 1fr 2fr 1fr; gap:8px; flex:1; min-width:0; }
+    .kont {
+      padding:5px 9px; border-radius:9px; background:rgba(8,24,44,.68);
+      border:1px solid rgba(110,195,255,.22); display:flex; flex-direction:column; gap:3px; min-width:0;
+    }
+    .kont-balken-grid { display:grid; grid-template-columns:1fr 1fr; gap:4px 12px; }
+    .kont-spalte { display:flex; flex-direction:column; gap:3px; min-width:0; }
+    .kont-titel {
+      display:flex; justify-content:space-between; align-items:center; gap:6px;
+      font-size:.86rem; font-weight:700;
+    }
+    .kont-zeit { font-size:.72rem; color:var(--muted); font-weight:400; white-space:nowrap; }
+    .fenster-zeile { display:flex; flex-direction:column; gap:2px; margin-top:1px; }
+    .fenster-kopf { display:flex; justify-content:space-between; gap:6px; font-size:.78rem; }
+    .fenster-name { color:#c9e4ff; font-weight:600; }
+    .fenster-wert { color:var(--muted); font-variant-numeric:tabular-nums; }
+    .balken { height:6px; border-radius:4px; background:rgba(255,255,255,.10); overflow:hidden; }
+    .fuellung { height:100%; border-radius:4px; }
+    .fenster-reset { font-size:.71rem; color:var(--muted); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+    .kosten-projekte {
+      max-height:54px; overflow:auto; display:flex; flex-direction:column; gap:2px;
+      font-size:.75rem; color:var(--muted); border-top:1px solid rgba(120,190,255,.14); padding-top:3px;
+    }
+    .kosten-zeile { display:flex; justify-content:space-between; gap:6px; }
+    .kosten-zeile.warn { color:var(--warn); font-weight:600; }
+    .kosten-zeile.stopp { color:var(--rot); font-weight:700; }
+
+    /* Kompakte Projekt-Auswahl als Dropdown (keine Scrollleiste mehr) + Limit-Status daneben */
+    #baum {
+      display:flex; align-items:center; justify-content:space-between; gap:10px; padding:4px 10px;
+      background:rgba(5,15,28,.52); border-radius:9px; border:1px solid rgba(110,195,255,.16);
+    }
+    .baum-links { display:flex; align-items:center; gap:8px; min-width:0; }
+    .baum-label { font-size:.78rem; letter-spacing:.10em; text-transform:uppercase; color:var(--muted); font-weight:700; white-space:nowrap; }
+    #projekt-wahl {
+      min-width:250px; max-width:440px; padding:4px 10px; border-radius:8px; font:inherit; font-size:.84rem;
+      background:rgba(10,28,50,.92); color:var(--text); border:1px solid var(--rand); cursor:pointer;
+    }
+    #aeste { display:none; }
+
+    /* Pult-Aufteilung (3 luftige Spalten): Links Offene Issues | Mitte Orbi (extra breit) | Rechts Angekommen & Schaufensterrepo */
+    #konsole-kern {
+      display:grid; grid-template-columns:1.05fr 1.45fr 1.05fr; gap:10px; min-height:0;
+    }
+    .kappe {
+      display:flex; align-items:center; justify-content:space-between; gap:8px;
+      margin:0 0 6px; padding-bottom:5px; border-bottom:1px solid rgba(120,190,255,.22);
+      font-size:.80rem; letter-spacing:.08em; text-transform:uppercase; color:#c8e6ff; font-weight:700;
+    }
+    .kappe-links { display:flex; align-items:center; gap:7px; }
+    .kappe-links::before { content:""; width:16px; height:6px; border-radius:3px; background:var(--akzent1); display:inline-block; }
+    .kappe.b .kappe-links::before { background:var(--akzent2); }
+    .kappe.c .kappe-links::before { background:var(--akzent3); }
+
+    #auftraege-panel { padding:9px 10px; display:flex; flex-direction:column; min-height:0; }
+    #dock {
+      padding:9px 10px; display:flex; flex-direction:column; gap:8px; min-height:0;
+    }
+    #dock-laufend { display:grid; grid-template-columns:1fr 1fr; gap:8px; max-height:42%; min-height:0; }
+    #schaufenster-box {
+      padding:9px 11px; border-radius:10px; background:rgba(12,32,58,.68);
+      border:1px solid rgba(95,176,255,.32); display:flex; flex-direction:column; gap:6px;
+    }
+    #schaufenster-box .sf-titel { font-size:.84rem; font-weight:700; color:#d7eeff; display:flex; justify-content:space-between; gap:6px; }
+    #schaufenster-box .sf-text { font-size:.78rem; color:var(--muted); line-height:1.35; }
+    .spalte { display:flex; flex-direction:column; min-height:0; flex:1; }
+    .liste { overflow:auto; display:flex; flex-direction:column; gap:7px; padding-right:3px; flex:1; min-height:0; }
+    .karte {
+      padding:8px 10px; border-radius:9px; background:var(--glas-karte); cursor:pointer;
+      border:1px solid rgba(115,195,255,.22); border-left:3px solid var(--andere); font-size:.86rem;
+    }
+    .karte:hover { border-color:rgba(140,215,255,.48); }
+    .karte-kopf { display:flex; justify-content:space-between; align-items:flex-start; gap:6px; }
+    .karte .titel { font-weight:600; color:#eef7ff; line-height:1.32; }
+    .pill {
+      font-size:.68rem; padding:2px 7px; border-radius:999px; letter-spacing:.04em;
+      text-transform:uppercase; font-weight:700; white-space:nowrap;
+      background:rgba(70,209,122,.18); color:#7ef0a9; border:1px solid rgba(70,209,122,.45);
+    }
+    .pill.warn { background:rgba(245,185,66,.18); color:#ffd275; border-color:rgba(245,185,66,.45); }
+    .pill.rot { background:rgba(255,107,107,.2); color:#ff9e9e; border-color:rgba(255,107,107,.5); }
+    .pill.blau { background:rgba(95,176,255,.18); color:#9fd2ff; border-color:rgba(95,176,255,.45); }
+    .karte .unter { color:var(--muted); font-size:.78rem; margin-top:3px; }
+    .karte a { color:#9fd2ff; font-size:.78rem; display:inline-block; margin-top:3px; text-decoration:none; }
+    .karte a:hover { text-decoration:underline; }
+    .karte.leuchtet { box-shadow:0 0 0 2px #fff, 0 0 18px rgba(130,210,255,.55); }
+    #ticker { position:fixed; top:0; left:0; right:0; z-index:40; height:28px; overflow:hidden; pointer-events:none;
+              background:linear-gradient(90deg, rgba(10,20,40,.0), rgba(14,30,60,.92) 12%, rgba(14,30,60,.92) 88%,
+              rgba(10,20,40,0)); border-bottom:1px solid rgba(120,170,230,.35); }
+    #ticker span { position:absolute; white-space:nowrap; top:4px; font-size:.86rem; color:#e9f4ff;
+                   animation:ticker-lauf 16s linear 1; }
+    @keyframes ticker-lauf { from { transform:translateX(100vw); } to { transform:translateX(-100%); } }
+    .landereihe { font-size:.78rem; color:var(--muted); border:1px dashed rgba(120,170,230,.35); border-radius:6px;
+                  padding:5px 7px; margin:0 0 6px; }
+    .landereihe b { color:#cfe3ff; }
+    .leer { color:var(--muted); font-size:.84rem; font-style:italic; padding:4px 2px; }
+    .gruppe { font-size:.76rem; letter-spacing:.09em; text-transform:uppercase; color:var(--akzent1); margin-top:4px; font-weight:700; }
+
+    /* Startleiste & Knöpfe */
+    .start { display:flex; gap:6px; margin-top:6px; flex-wrap:wrap; }
+    .start select {
+      flex:1; min-width:0; font-size:.80rem; padding:4px 6px; border-radius:6px; color:inherit;
+      background:rgba(4,14,28,.88); border:1px solid var(--rand);
+    }
+    .start button { font-size:.80rem; padding:4px 10px; }
+    button {
+      padding:6px 11px; border-radius:8px; border:1px solid var(--rand);
+      background:rgba(24,62,108,.52); color:var(--text); cursor:pointer; font:inherit; font-size:.84rem;
+    }
+    button:hover { background:rgba(45,102,168,.65); }
+    button.an { background:rgba(95,176,255,.35); }
+    .mini-knopf { padding:3px 8px; font-size:.76rem; border-radius:6px; }
+
+    /* Mitte: Orbi (Superagent) mit Sprach-Wellenform, Live-Anruf, Chat & Logs */
+    #orbi { padding:9px 10px; display:flex; flex-direction:column; min-height:0; gap:6px; }
+    .voice-box {
+      display:flex; align-items:center; gap:8px; padding:5px 8px; border-radius:9px;
+      background:rgba(8,18,34,.72); border:1px solid rgba(242,166,90,.32);
+    }
+    #wellenform { flex:1; height:26px; display:block; min-width:80px; }
+    #anruf {
+      font-weight:700; letter-spacing:.04em; font-size:.84rem; white-space:nowrap;
+      background:linear-gradient(90deg, rgba(226,138,52,.88), rgba(245,175,78,.88));
+      color:#0c1320; border:1px solid rgba(255,210,130,.75);
+    }
+    #anruf.an {
+      background:linear-gradient(90deg, rgba(215,58,58,.9), rgba(245,98,98,.9));
+      color:#fff; border-color:#ffb0b0;
+    }
+    .anruf-stand {
+      font-size:.82rem; padding:5px 9px; border-radius:7px;
+      background:rgba(90,200,140,.14); border-left:3px solid #6fdc9c;
+    }
+    .anruf-stand.spricht { background:rgba(95,176,255,.16); border-left-color:#5fb0ff; }
+    #orbi .reiter { display:flex; gap:6px; }
+    #orbi .reiter button { flex:1; padding:4px 9px; font-size:.82rem; }
+    .schnell { display:flex; gap:5px; flex-wrap:wrap; }
+    .schnell button { font-size:.77rem; padding:3px 9px; }
+    #orbi-liste, #orbi-log {
+      flex:1; overflow:auto; font-size:.88rem; display:flex; flex-direction:column; gap:6px; min-height:0;
+    }
+    .blase { padding:7px 10px; border-radius:9px; max-width:96%; white-space:pre-wrap; word-break:break-word; line-height:1.38; }
+    .blase .zeit { display:block; font-size:.73rem; color:var(--muted); margin-bottom:2px; }
+    .blase.ich { align-self:flex-end; background:rgba(40,100,180,.58); }
+    .blase.orbi { align-self:flex-start; background:rgba(255,255,255,.08); border:1px solid rgba(120,190,255,.16); }
+    .blase.hinweis { border-left:3px solid var(--warn); }
+    .blase.wechsel { border-left:3px solid var(--akzent2); background:rgba(159,140,240,.13); font-size:.83rem; }
+    .blase a { display:block; margin-top:4px; color:#9fd2ff; }
+    .weg { font-size:.75rem; color:var(--muted); margin-top:3px; }
+    .trace { font-size:.78rem; color:var(--muted); border-bottom:1px solid rgba(120,190,255,.16); padding:4px 0; }
     .trace b { color:var(--text); font-weight:600; }
-    #orbi form { display:flex; gap:6px; margin-top:8px; }
-    #orbi-text { flex:1; padding:8px; border-radius:8px; border:1px solid var(--line); background:#0d1120;
-                 color:var(--text); font:inherit; }
-    @media (max-width: 1000px) { #details { width:min(340px, 92vw); } #orbi { width:min(360px, 92vw); } }
+    #orbi form { display:flex; gap:6px; }
+    #orbi-text {
+      flex:1; padding:7px 10px; border-radius:8px; border:1px solid var(--rand);
+      background:rgba(4,14,28,.82); color:var(--text); font:inherit; font-size:.88rem; min-width:0;
+    }
+
+    /* Schließbare Detailkarte im Pult (Abschnitt 5 / Schritt 2: Klick auf Shuttle oder Karte, ✕ / Esc) */
+    #detailkarte {
+      position:absolute; right:16px; top:56px; z-index:6; width:min(460px, 90vw);
+      padding:14px 16px; border-radius:12px; background:rgba(6,18,34,.96);
+      border:1px solid var(--rand); box-shadow:0 14px 36px rgba(0,0,0,.78);
+    }
+    .detail-kopf { display:flex; justify-content:space-between; align-items:flex-start; gap:8px; margin-bottom:6px; }
+    .detail-titel { font-weight:700; font-size:.98rem; color:#fff; }
+    .detail-zeile { font-size:.86rem; color:var(--muted); margin:5px 0; line-height:1.38; }
+    .detail-aktionen { display:flex; gap:7px; flex-wrap:wrap; margin-top:10px; }
+
+    /* #111: Steuerung (Automatik, Schwelle, Master je Thema) und Limit-Frage */
+    #steuerung-knopf { margin-left:0; }
+    #limit-frage { display:flex; gap:8px; align-items:center; flex-wrap:wrap; margin:0; padding:3px 9px;
+      border-radius:8px; border:1px solid var(--warn); background:rgba(245,185,66,.12); font-size:.79rem; }
+    #limit-frage.info { border-color:var(--rand); background:rgba(80,160,255,.08); color:var(--muted); }
+    #detailkarte.steuerung { width:min(740px, 94vw); max-height:72vh; overflow:auto; }
+    .steuer-zeile { display:flex; gap:8px; align-items:center; justify-content:space-between; font-size:.86rem;
+      padding:5px 0; border-bottom:1px solid rgba(120,160,220,.12); }
+    .steuer-zeile select, .steuer-thema select { font-size:.82rem; background:#0b1a2e; color:#e6eefc;
+      border:1px solid var(--rand); border-radius:6px; padding:2px 6px; }
+    .steuer-thema { display:grid; grid-template-columns:1.1fr 1fr 1fr 1fr .7fr; gap:6px; align-items:center;
+      font-size:.84rem; padding:5px 0; border-bottom:1px solid rgba(120,160,220,.10); }
+    .steuer-thema.kopf { color:var(--muted); font-size:.76rem; text-transform:uppercase; letter-spacing:.04em; }
+    .steuer-thema .akt { grid-column:1 / -1; color:var(--muted); font-size:.76rem; }
+    #steuer-frage { white-space:pre-line; margin:8px 0; padding:9px; border-radius:8px; border:1px solid var(--warn);
+      background:rgba(245,185,66,.08); font-size:.85rem; }
+
+    /* Feste Harness-Legende unten am Pult (Abschnitt 4a) */
+    #legende-unten {
+      display:flex; justify-content:space-between; align-items:center; gap:12px;
+      padding:2px 6px 0; font-size:.78rem; color:var(--muted);
+    }
+    .leg-punkte { display:flex; gap:14px; flex-wrap:wrap; }
+    .leg-punkt { display:inline-flex; align-items:center; gap:5px; }
+    .leg-punkt i { width:8px; height:8px; border-radius:50%; display:inline-block; }
+
+    #anmelden {
+      position:fixed; z-index:10; inset:0; margin:auto; width:350px; height:190px; padding:18px;
+      background:rgba(8,22,40,.94);
+    }
+    #anmelden input {
+      width:100%; padding:9px; margin:10px 0; border-radius:8px; border:1px solid var(--rand);
+      background:rgba(4,14,30,.9); color:var(--text);
+    }
+
+    @media (max-width: 1180px) {
+      #ui { grid-template-rows:24vh 1fr; overflow:auto; }
+      #leiste { grid-template-columns:repeat(2, minmax(150px, 1fr)); }
+      #konsole-kern { grid-template-columns:1fr; overflow:auto; }
+      #dock { grid-template-columns:1fr; }
+      #orbi { min-height:320px; }
+    }
   </style>
 </head>
 <body>
-  <canvas id="kosmos" aria-label="3D-Kosmos der Projekte"></canvas>
-  <div id="kopf" class="glas">
-    <h1>🪐 OrbitDesk · Leitwarte</h1>
-    <span id="zaehler" class="zahl">lädt …</span>
-    <button id="uebersicht" type="button">Übersicht</button>
-    <button id="orbi-knopf" type="button">💬 Orbi</button>
-  </div>
-  <div id="legende" class="glas">
-    <span><span class="punkt" style="background:var(--claude)"></span>Claude Code</span>
-    <span><span class="punkt" style="background:var(--codex)"></span>Codex</span>
-    <span><span class="punkt" style="background:var(--agy)"></span>Antigravity</span>
-    <span><span class="punkt" style="background:var(--hermes)"></span>Hermes</span>
-  </div>
-  <div id="hinweis" class="glas">Ziehen dreht · Mausrad zoomt · Klick fliegt hin <span id="fehler"></span></div>
-  <aside id="details" class="glas hidden"></aside>
-  <section id="orbi" class="glas hidden" aria-label="Orbi-Chat">
-    <div class="reiter">
-      <button id="reiter-chat" type="button" class="an">Chat</button>
-      <button id="reiter-log" type="button">Log (Weg &amp; Werkzeuge)</button>
+  <canvas id="orbit3d" aria-hidden="true"></canvas>
+  <canvas id="orbit" aria-hidden="true"></canvas>
+  <div id="leiste-links" aria-label="Kontingente links oben"></div>
+  <div id="leiste-rechts" aria-label="Kontingente rechts oben"></div>
+  <div id="kurzinfo" class="hidden" role="tooltip"></div>
+  <section id="fokus" class="glas hidden" role="dialog" aria-label="Projekt-Fokus">
+    <header id="fokus-kopf">
+      <div>
+        <div id="fokus-name"></div>
+        <div id="fokus-unter"></div>
+      </div>
+      <button id="fokus-zu" type="button">Zurück · Esc</button>
+    </header>
+    <div id="fokus-inhalt"></div>
+    <div id="terminal-bereich">
+      <div id="terminal-kopf">
+        <select id="terminal-wahl" aria-label="Programm waehlen">
+          <option value="powershell">PowerShell</option>
+          <option value="claude">Claude Code</option>
+          <option value="codex">Codex</option>
+          <option value="agy">Antigravity</option>
+          <option value="hermes">Hermes</option>
+        </select>
+        <button id="terminal-start" type="button">Start</button>
+        <button id="terminal-stop" type="button" disabled>Stop</button>
+        <span id="terminal-status"></span>
+      </div>
+      <pre id="terminal-ausgabe" aria-live="polite"></pre>
+      <input id="terminal-eingabe" type="text" autocomplete="off" spellcheck="false"
+             placeholder="Befehl / Nachricht und Enter" aria-label="Terminal-Eingabe">
     </div>
-    <div id="orbi-liste"></div>
-    <div id="orbi-log" class="hidden"></div>
-    <form id="orbi-form">
-      <input id="orbi-text" autocomplete="off" maxlength="2000" placeholder="Orbi fragen oder beauftragen …">
-      <button type="submit">Senden</button>
-    </form>
   </section>
-  <div id="zeitachse" class="glas"></div>
+
+  <div id="ui">
+    <div id="hangar-buehne">
+      <div id="bucht-start" class="bucht">Worktree-Start</div>
+      <div id="fenster"><span>Branches in Arbeit</span><span>Pull Requests · CI-Pipeline</span></div>
+      <div id="bucht-lande" class="bucht">Merge · main</div>
+    </div>
+
+    <div id="konsole">
+      <header id="energie">
+        <div class="marke">
+          <div class="marke-kopf">
+            <h1>OrbitDesk <span>Kontingente (5h / Woche / API-Kosten)</span></h1>
+            <button id="steuerung-knopf" class="mini-knopf" type="button"
+                    title="Automatik, Wechsel-Schwelle, Master je Thema">⚙ Steuerung</button>
+          </div>
+          <div id="stand">lädt … <span id="fehler"></span></div>
+          <div id="ticker" class="hidden" role="status" aria-live="polite"></div>
+        </div>
+        <div id="leiste-hidden" class="hidden" aria-hidden="true"></div>
+      </header>
+
+      <nav id="baum" aria-label="Projekte">
+        <div class="baum-links">
+          <span class="baum-label">Projekt</span>
+          <select id="projekt-wahl" aria-label="Projekt auswählen"></select>
+          <div id="aeste"></div>
+        </div>
+        <div id="limit-frage" class="hidden" role="status"></div>
+      </nav>
+
+      <div id="konsole-kern">
+        <section id="auftraege-panel" class="glas">
+          <div class="kappe"><span class="kappe-links">Projekte &amp; Offene Issues</span></div>
+          <div id="sp-auftraege" class="liste"></div>
+        </section>
+
+        <aside id="orbi" class="glas" aria-label="Orbi (Superagent)">
+          <div class="kappe b"><span class="kappe-links">Orbi (Superagent)</span></div>
+          <div class="voice-box">
+            <canvas id="wellenform" width="220" height="24" aria-hidden="true"></canvas>
+            <button id="anruf" type="button" title="Live-Anruf über Mikrofon und Lautsprecher am PC (Telefonmodus)">📞 Anruf</button>
+          </div>
+          <div id="anruf-stand" class="anruf-stand hidden" role="status" aria-live="polite"></div>
+          <div class="reiter">
+            <button id="reiter-chat" type="button" class="an">Chat &amp; Meldungen</button>
+            <button id="reiter-log" type="button">Flug- &amp; Werkzeug-Log</button>
+          </div>
+          <div id="schnell" class="schnell">
+            <button type="button" data-frage="Welche Chats arbeiten gerade?">Welche Arbeiten laufen?</button>
+            <button type="button" data-frage="Wer hat noch Kontingent?">Wer hat Kontingent?</button>
+            <button type="button" data-frage="Welche Chats warten auf mich?">Was wartet auf mich?</button>
+          </div>
+          <div id="orbi-liste"></div>
+          <div id="orbi-log" class="hidden"></div>
+          <form id="orbi-form">
+            <input id="orbi-text" autocomplete="off" maxlength="2000" placeholder="Orbi fragen oder beauftragen …">
+            <button type="submit">Senden</button>
+          </form>
+        </aside>
+
+        <main id="dock" class="glas">
+          <section id="spalte-gelandet" class="spalte">
+            <div class="kappe">
+              <span class="kappe-links">Angekommen · Gemergt · Worktree aufräumen</span>
+              <span>
+                <button id="laufend-toggle" class="mini-knopf" type="button" title="Laufende Worktrees &amp; PRs im Pult ein-/ausblenden">Orbit-Listen (0)</button>
+                <button id="gelandet-toggle" class="mini-knopf" type="button" title="Gemergte Einträge ein-/ausblenden">Ausblenden</button>
+              </span>
+            </div>
+            <div id="sp-gelandet" class="liste"></div>
+          </section>
+          <div id="dock-laufend" class="hidden">
+            <section class="spalte">
+              <div class="kappe b"><span class="kappe-links">In Arbeit · Worktrees</span></div>
+              <div id="sp-flug" class="liste"></div>
+            </section>
+            <section class="spalte">
+              <div class="kappe c"><span class="kappe-links">Pull Requests · CI-Pipeline</span></div>
+              <div id="sp-schild" class="liste"></div>
+            </section>
+          </div>
+          <section id="schaufenster-box" aria-label="Schaufensterrepo">
+            <div class="sf-titel">
+              <span>📦 Schaufensterrepo</span>
+              <span id="sf-stand" class="pill blau">bereit</span>
+            </div>
+            <div id="sf-text" class="sf-text">Geprüfte Änderungen aus dem Lab für das englische Schaufensterrepo (agentic-ai-software-engineering) übernehmen.</div>
+            <button id="sf-update" type="button">🚀 Schaufensterrepo-Update vorbereiten</button>
+          </section>
+        </main>
+      </div>
+
+      <div id="detailkarte" class="hidden" role="dialog" aria-label="Details">
+        <div class="detail-kopf">
+          <div id="detail-titel" class="detail-titel"></div>
+          <button id="detail-zu" class="mini-knopf" type="button" title="Schließen (Esc)">✕</button>
+        </div>
+        <div id="detail-inhalt"></div>
+        <div id="detail-aktionen" class="detail-aktionen"></div>
+      </div>
+
+      <footer id="legende-unten">
+        <div class="leg-punkte">
+          <span class="leg-punkt"><i style="background:var(--claude)"></i>Claude Code</span>
+          <span class="leg-punkt"><i style="background:var(--codex)"></i>Codex</span>
+          <span class="leg-punkt"><i style="background:var(--agy)"></i>Antigravity</span>
+          <span class="leg-punkt"><i style="background:var(--hermes)"></i>Hermes (API)</span>
+        </div>
+        <span>Hover auf Shuttle/Flugbahn = Kurzinfo · Klick = Detailkarte (Esc schließt)</span>
+      </footer>
+    </div>
+  </div>
+
   <div id="anmelden" class="glas hidden">
     <div>Bearer-Token (aus <code>masterwechsel web --token-anzeigen</code>):</div>
     <input id="token" type="password" autocomplete="off">
     <button id="token-ok" type="button">Verbinden</button>
   </div>
+  <script src="/three.min.js"></script>
   <script src="/leitwarte.js"></script>
 </body>
 </html>
@@ -114,300 +521,841 @@ def render_js() -> str:
     return r"""(function () {
   "use strict";
   var TOKEN_KEY = "orbitdesk_mobile_token";
-  var FARBE = { claude: "#e8875b", codex: "#3fb950", agy: "#58a6ff", antigravity: "#58a6ff",
-                hermes: "#b083f0" };
+  var FARBE = { claude: "#f0905f", codex: "#46d17a", agy: "#5fb0ff", hermes: "#b98cf5" };
   var NAME = { claude: "Claude Code", codex: "Codex", agy: "Antigravity", hermes: "Hermes" };
-  var cv = document.getElementById("kosmos");
-  var cx = cv.getContext("2d");
-  var kam = { yaw: 0.6, pitch: 0.42, dist: 900, ziel: [0, 0, 0], sollZiel: [0, 0, 0], sollDist: 900 };
-  var welt = { objekte: [], sterne: [], board: null, gewaehlt: null };
-  var ziehen = null, getroffen = [], uhr = 0, letzterTakt = null, schwebtBis = 0;
+  var REIHE = ["claude", "codex", "agy", "hermes"];
+  // Sichtbarer Harness-Wechsel (#124): Antrieb runter → Farbwechsel → Antrieb hoch, dazu Ticker
+  var UEBERGABE_MS = { runter: 1600, wechsel: 1400, hoch: 1800 };
+  var LAUFENDE_ENTSCHEIDUNGEN = { angelegt: 1, kaskade_ausgeloest: 1, gesendet: 1 };
+  var masterVorher = {}, uebergaben = {}, wechselLaeuft = {}, tickerUhr = null;
+  function uebergabenErkennen(b, jetzt) {
+    var limit = {};
+    (b.kontingente || []).forEach(function (k) {
+      if (String(k.zustand || "").toUpperCase() === "LIMIT") { limit[harnessSchluessel(k.name || k.harness)] = true; }
+    });
+    var neu = [];
+    (b.themen || []).forEach(function (t) {
+      var nach = harnessSchluessel(t.master), von = masterVorher[t.thema];
+      if (von && nach && von !== nach) {
+        uebergaben[t.thema] = { von: von, nach: nach, start: jetzt };
+        neu.push("⚡ " + t.thema + ": " + NAME[von] + (limit[von] ? " im Limit – Batterie leer" : " gibt ab") +
+          " → Übergabe an " + NAME[nach] + " · neue Energie geladen, Antrieb fährt hoch");
+      }
+      if (nach) { masterVorher[t.thema] = nach; }
+    });
+    var letzte = {};
+    (b.wechsel || []).forEach(function (w) { if (w.thema) { letzte[w.thema] = w.entscheidung; } });
+    var vorher = wechselLaeuft;
+    wechselLaeuft = {};
+    Object.keys(letzte).forEach(function (th) {
+      if (LAUFENDE_ENTSCHEIDUNGEN[letzte[th]]) {
+        wechselLaeuft[th] = true;
+        if (!vorher[th] && !ersterTicker) { neu.push("⏳ " + th + ": Übergabe läuft (" + letzte[th] + ") – Shuttle wartet auf neue Energie"); }
+      }
+    });
+    ersterTicker = false;
+    if (neu.length) { tickerZeigen(neu.join("   ·   ")); }
+  }
+  var ersterTicker = true;
+  function tickerZeigen(text) {
+    var t = el("ticker"); leeren(t); knoten("span", text, t); t.classList.remove("hidden");
+    if (tickerUhr) { clearTimeout(tickerUhr); }
+    tickerUhr = setTimeout(function () { t.classList.add("hidden"); leeren(t); }, 16500);
+  }
+  function mischFarbe(a, b, t) {
+    function teile(h) { return [1, 3, 5].map(function (i) { return parseInt(h.substr(i, 2), 16); }); }
+    var x = teile(a), y = teile(b);
+    return "rgb(" + x.map(function (v, i) { return Math.round(v + (y[i] - v) * t); }).join(",") + ")";
+  }
+  // Liefert {farbe, antrieb (0..1.4)} für ein Shuttle während einer Übergabe, sonst null
+  function uebergabeZustand(projekt, jetzt) {
+    var th = themaZu(projekt), name = th ? th.thema : "", u = uebergaben[name];
+    if (u) {
+      var d = jetzt - u.start, r = UEBERGABE_MS.runter, w = UEBERGABE_MS.wechsel, h = UEBERGABE_MS.hoch;
+      if (d < 0 || d > r + w + h) { delete uebergaben[name]; }
+      else if (d < r) { return { farbe: farbe(u.von), antrieb: 1 - d / r }; }
+      else if (d < r + w) { return { farbe: mischFarbe(farbe(u.von), farbe(u.nach), (d - r) / w), antrieb: 0.05 }; }
+      else { return { farbe: farbe(u.nach), antrieb: 1.4 * Math.min(1, (d - r - w) / h) }; }
+    }
+    if (name && wechselLaeuft[name]) { return { farbe: null, antrieb: 0.25 + 0.6 * Math.abs(Math.sin(jetzt / 260)) }; }
+    return null;
+  }
+  var board = null, filter = "", hervor = null, gelandetAus = false;
+  var anrufAktiv = false, anrufSpricht = false;
 
   function el(id) { return document.getElementById(id); }
   function token() { try { return sessionStorage.getItem(TOKEN_KEY) || ""; } catch (e) { return ""; } }
-  function harnessSchluessel(master) {
-    // Master-Text wie „Claude (fest)“ oder „Hermes · DeepSeek … · Besitz Claude“: der zuerst genannte Harness zählt.
-    var m = String(master || "").toLowerCase(), best = "", pos = 1e9;
-    [["claude", "claude"], ["codex", "codex"], ["antigravity", "agy"], ["agy", "agy"], ["hermes", "hermes"]]
-      .forEach(function (p) { var i = m.indexOf(p[0]); if (i >= 0 && i < pos) { pos = i; best = p[1]; } });
-    return best;
+  function knoten(tag, text, eltern, klasse) {
+    var n = document.createElement(tag);
+    if (text !== undefined && text !== null) { n.textContent = text; }
+    if (klasse) { n.className = klasse; }
+    if (eltern) { eltern.appendChild(n); }
+    return n;
   }
-  function farbe(master) { return FARBE[harnessSchluessel(master)] || "#8b949e"; }
-  function harness(master) { return String(master || "") || NAME[harnessSchluessel(master)] || "—"; }
+  function leeren(n) { while (n.firstChild) { n.removeChild(n.firstChild); } }
   function hash(text) {
     var h = 2166136261; text = String(text);
     for (var i = 0; i < text.length; i++) { h ^= text.charCodeAt(i); h = Math.imul(h, 16777619); }
     return (h >>> 0) / 4294967295;
   }
-
-  // --- Welt aus /api/board bauen --------------------------------------------------------------
-  function weltBauen(board) {
-    var planeten = {}, liste = [];
-    function planet(name, thema) {
-      if (!name) { name = "sonstige"; }
-      if (!planeten[name]) {
-        planeten[name] = { art: "planet", name: name, thema: thema || null, monde: [], winkel: 0, r: 16 };
-        liste.push(planeten[name]);
-      }
-      if (thema && !planeten[name].thema) { planeten[name].thema = thema; }
-      return planeten[name];
-    }
-    (board.themen || []).forEach(function (t) { planet(t.thema, t); });
-    (board.worktrees || []).forEach(function (w) {
-      if (w.branch === "main" || !w.projekt) { return; }
-      planet(passend(w.projekt)).monde.push({ art: "worktree", name: w.name, daten: w });
-    });
-    (board.prs || []).forEach(function (p) {
-      planet(passend(p.projekt)).monde.push({ art: "pr", name: "#" + p.nummer, daten: p });
-    });
-    function passend(projekt) {
-      for (var k in planeten) {
-        if (k === projekt || k.indexOf(projekt) === 0 || projekt.indexOf(k) === 0) { return k; }
-      }
-      return projekt;
-    }
-    var n = Math.max(liste.length, 1);
-    liste.forEach(function (p, i) {
-      p.bahn = 260 + 70 * (i % 3);
-      p.winkel = (i / n) * Math.PI * 2;
-      p.hoehe = (hash(p.name) - 0.5) * 90;
-      p.r = 14 + Math.min(p.monde.length, 8) * 2.5;
-      p.monde.forEach(function (m, j) {
-        m.bahn = p.r + 22 + j * 9;
-        m.winkel = hash(m.name) * Math.PI * 2;
-        m.neigung = (hash(m.name + "n") - 0.5) * 1.4;
-      });
-    });
-    var issues = (board.issues || []).map(function (is) {
-      return { art: "issue", name: "#" + is.nummer, daten: is, bahn: 560 + hash(is.nummer) * 80,
-               winkel: hash("w" + is.nummer) * Math.PI * 2, hoehe: (hash("h" + is.nummer) - 0.5) * 50 };
-    });
-    welt.objekte = liste.concat(issues);
-    welt.board = board;
-    el("zaehler").textContent = liste.length + " Themen · " + (board.worktrees || []).length + " Worktrees · " +
-      (board.prs || []).length + " PRs · " + issues.length + " Issues" +
-      (board.sensibel_anzahl ? " · " + board.sensibel_anzahl + " sensibel (ausgeblendet)" : "");
-    el("fehler").textContent = (board.fehler || []).length ? " · Quelle fehlt: " + board.fehler.join(", ") : "";
-    zeitachseZeigen(board.wechsel || []);
-    if (welt.gewaehlt) { detailsZeigen(welt.gewaehlt); }
+  function harnessSchluessel(master) {
+    var m = String(master || "").toLowerCase(), best = "", pos = 1e9;
+    [["claude", "claude"], ["codex", "codex"], ["antigravity", "agy"], ["agy", "agy"], ["hermes", "hermes"]]
+      .forEach(function (p) { var i = m.indexOf(p[0]); if (i >= 0 && i < pos) { pos = i; best = p[1]; } });
+    return best;
   }
-
-  // --- 3D-Projektion ----------------------------------------------------------------------------
-  function projizieren(x, y, z) {
-    x -= kam.ziel[0]; y -= kam.ziel[1]; z -= kam.ziel[2];
-    var cy = Math.cos(kam.yaw), sy = Math.sin(kam.yaw), cp = Math.cos(kam.pitch), sp = Math.sin(kam.pitch);
-    var x1 = cy * x - sy * z, z1 = sy * x + cy * z;
-    var y1 = cp * y - sp * z1, z2 = sp * y + cp * z1 + kam.dist;
-    if (z2 < 20) { return null; }
-    var f = Math.min(cv.width, cv.height) * 0.9 / z2;
-    return { x: cv.width / 2 + x1 * f, y: cv.height / 2 + y1 * f, s: f, z: z2 };
+  function farbe(schluessel) { return FARBE[schluessel] || "#8b97a8"; }
+  function uhrzeit(iso) {
+    var t = iso ? new Date(iso) : new Date();
+    return isNaN(t) ? "" : t.toLocaleTimeString("de-DE", { hour: "2-digit", minute: "2-digit" });
   }
-  function position(o, t) {
-    if (o.art === "planet") {
-      var w = o.winkel + t * 0.00004 * (300 / o.bahn);
-      o.pos = [Math.cos(w) * o.bahn, o.hoehe, Math.sin(w) * o.bahn];
-    } else if (o.art === "issue") {
-      var wi = o.winkel + t * 0.00001;
-      o.pos = [Math.cos(wi) * o.bahn, o.hoehe, Math.sin(wi) * o.bahn];
-    }
-    return o.pos;
-  }
-
-  function zeichnen(jetzt) {
-    var dpr = window.devicePixelRatio || 1;
-    // Eigene Uhr: steht still, solange die Maus über dem Kosmos ruht oder gezogen wird (Klicken trifft dann).
-    var ruhig = ziehen || Date.now() < schwebtBis;
-    if (letzterTakt !== null && !ruhig) { uhr += Math.min(jetzt - letzterTakt, 100); }
-    letzterTakt = jetzt;
-    var t = uhr;
-    if (welt.gewaehlt && welt.gewaehlt.pos) { kam.sollZiel = welt.gewaehlt.pos.slice(); }
-    if (cv.width !== innerWidth * dpr) { cv.width = innerWidth * dpr; cv.height = innerHeight * dpr; }
-    for (var i = 0; i < 3; i++) { kam.ziel[i] += (kam.sollZiel[i] - kam.ziel[i]) * 0.06; }
-    kam.dist += (kam.sollDist - kam.dist) * 0.06;
-    if (!ruhig) { kam.yaw += 0.0006; }
-    cx.fillStyle = "#05070d"; cx.fillRect(0, 0, cv.width, cv.height);
-    welt.sterne.forEach(function (s) {
-      var p = projizieren(s[0], s[1], s[2]);
-      if (p) { cx.fillStyle = "rgba(255,255,255," + s[3] + ")"; cx.fillRect(p.x, p.y, 1.4 * dpr, 1.4 * dpr); }
-    });
-    var sonne = projizieren(0, 0, 0);
-    if (sonne) {
-      var g = cx.createRadialGradient(sonne.x, sonne.y, 0, sonne.x, sonne.y, 60 * sonne.s);
-      g.addColorStop(0, "rgba(255,214,140,.95)"); g.addColorStop(1, "rgba(255,170,60,0)");
-      cx.fillStyle = g; cx.beginPath(); cx.arc(sonne.x, sonne.y, 60 * sonne.s, 0, 7); cx.fill();
-    }
-    var zeichenListe = [];
-    getroffen = [];
-    welt.objekte.forEach(function (o) {
-      var p = position(o, t);
-      if (o.art === "planet") {
-        bahnZeichnen(o.bahn, o.hoehe, "rgba(120,140,190,.10)");
-        var pp = projizieren(p[0], p[1], p[2]);
-        if (pp) { zeichenListe.push({ o: o, p: pp }); }
-        o.monde.forEach(function (m) {
-          var w = m.winkel + t * 0.0004 * (40 / m.bahn);
-          var mx = p[0] + Math.cos(w) * m.bahn, mz = p[2] + Math.sin(w) * m.bahn;
-          var my = p[1] + Math.sin(w) * m.bahn * m.neigung * 0.5;
-          m.pos = [mx, my, mz];
-          var mp = projizieren(mx, my, mz);
-          if (mp) { zeichenListe.push({ o: m, p: mp, eltern: o }); }
-        });
-      } else {
-        var ip = projizieren(p[0], p[1], p[2]);
-        if (ip) { zeichenListe.push({ o: o, p: ip }); }
-      }
-    });
-    zeichenListe.sort(function (a, b) { return b.p.z - a.p.z; });
-    zeichenListe.forEach(objektZeichnen);
-    requestAnimationFrame(zeichnen);
-  }
-
-  function bahnZeichnen(r, h, stil) {
-    cx.strokeStyle = stil; cx.lineWidth = 1; cx.beginPath();
-    for (var i = 0; i <= 64; i++) {
-      var w = i / 64 * Math.PI * 2, p = projizieren(Math.cos(w) * r, h, Math.sin(w) * r);
-      if (!p) { continue; }
-      if (i === 0) { cx.moveTo(p.x, p.y); } else { cx.lineTo(p.x, p.y); }
-    }
-    cx.stroke();
-  }
-
-  function objektZeichnen(e) {
-    var o = e.o, p = e.p, dpr = window.devicePixelRatio || 1, r;
-    var gewaehlt = welt.gewaehlt === o;
-    if (o.art === "planet") {
-      var master = o.thema ? o.thema.master : "";
-      r = o.r * p.s;
-      var g = cx.createRadialGradient(p.x - r * 0.35, p.y - r * 0.35, r * 0.1, p.x, p.y, r);
-      g.addColorStop(0, "#ffffff"); g.addColorStop(0.25, farbe(master)); g.addColorStop(1, "#0b0f1a");
-      cx.fillStyle = g; cx.beginPath(); cx.arc(p.x, p.y, r, 0, 7); cx.fill();
-      var aktiv = o.thema && /aktiv|läuft|arbeitet/i.test(String(o.thema.aktivitaet || ""));
-      if (aktiv) {
-        cx.strokeStyle = farbe(master); cx.globalAlpha = 0.35 + 0.35 * Math.sin(performance.now() / 300);
-        cx.lineWidth = 2 * dpr; cx.beginPath(); cx.arc(p.x, p.y, r * 1.5, 0, 7); cx.stroke(); cx.globalAlpha = 1;
-      }
-      cx.fillStyle = "#e8ecf6"; cx.font = Math.round(12 * dpr) + "px Segoe UI";
-      cx.fillText(o.name, p.x + r + 4, p.y + 4);
-    } else if (o.art === "worktree") {
-      r = Math.max(3, 6 * p.s);
-      cx.fillStyle = "#c9d1d9"; cx.fillRect(p.x - r, p.y - r, 2 * r, 2 * r);
-    } else if (o.art === "pr") {
-      r = Math.max(3.5, 7 * p.s);
-      cx.fillStyle = o.daten.entwurf ? "#6e7681" : "#f0b72f";
-      cx.beginPath(); cx.moveTo(p.x, p.y - r); cx.lineTo(p.x + r, p.y); cx.lineTo(p.x, p.y + r);
-      cx.lineTo(p.x - r, p.y); cx.closePath(); cx.fill();
-    } else {
-      r = Math.max(2, 4 * p.s);
-      cx.fillStyle = "rgba(160,170,200,.75)"; cx.beginPath(); cx.arc(p.x, p.y, r, 0, 7); cx.fill();
-    }
-    if (gewaehlt) {
-      cx.strokeStyle = "#ffffff"; cx.lineWidth = 1.5 * dpr; cx.beginPath();
-      cx.arc(p.x, p.y, r + 6 * dpr, 0, 7); cx.stroke();
-    }
-    getroffen.push({ o: o, x: p.x, y: p.y, r: Math.max(r + 4 * dpr, 12 * dpr), z: p.z });
-  }
-
-  // --- Details und Zeitachse --------------------------------------------------------------------
-  function knoten(tag, text, eltern) {
-    var n = document.createElement(tag);
-    if (text !== undefined) { n.textContent = text; }
-    if (eltern) { eltern.appendChild(n); }
-    return n;
-  }
-  function link(eltern, text, url) {
-    var li = knoten("li", undefined, eltern);
-    if (url) { var a = knoten("a", text, li); a.href = url; a.target = "_blank"; a.rel = "noopener"; }
-    else { li.textContent = text; }
-  }
-  function detailsZeigen(o) {
-    var d = el("details");
-    while (d.firstChild) { d.removeChild(d.firstChild); }
-    d.classList.remove("hidden");
-    if (o.art === "planet") {
-      var th = o.thema || {};
-      knoten("h2", o.name, d);
-      knoten("div", "Master: " + harness(th.master) + " · " + (th.aktivitaet || "keine Aktivität") +
-        (th.auto ? " · Automatik an" : ""), d).className = "unter";
-      var wt = o.monde.filter(function (m) { return m.art === "worktree"; });
-      var pr = o.monde.filter(function (m) { return m.art === "pr"; });
-      knoten("h3", "Worktrees (" + wt.length + ")", d);
-      var ul = knoten("ul", undefined, d);
-      wt.forEach(function (m) { link(ul, m.name + " · " + m.daten.branch); });
-      knoten("h3", "Pull Requests (" + pr.length + ")", d);
-      ul = knoten("ul", undefined, d);
-      pr.forEach(function (m) { link(ul, "#" + m.daten.nummer + (m.daten.entwurf ? " (Entwurf) " : " ") +
-        m.daten.titel, m.daten.url); });
-      var wechsel = ((welt.board || {}).wechsel || []).filter(function (w) { return w.thema === o.name; });
-      knoten("h3", "Harness-Wechsel (" + wechsel.length + ")", d);
-      ul = knoten("ul", undefined, d);
-      wechsel.slice(-12).reverse().forEach(function (w) {
-        link(ul, zeit(w.zeit) + " · " + w.entscheidung + (w.grund ? " · " + w.grund : ""));
-      });
-    } else {
-      var dat = o.daten || {};
-      knoten("h2", (o.art === "issue" ? "Issue " : o.art === "pr" ? "Pull Request " : "Worktree ") + o.name, d);
-      knoten("div", dat.titel || dat.branch || "", d).className = "unter";
-      var u = knoten("ul", undefined, d);
-      if (dat.branch) { link(u, "Branch: " + dat.branch); }
-      if (dat.labels && dat.labels.length) { link(u, "Labels: " + dat.labels.join(", ")); }
-      if (dat.aktualisiert) { link(u, "Aktualisiert: " + zeit(dat.aktualisiert)); }
-      if (dat.url) { link(u, "Auf GitHub öffnen", dat.url); }
-    }
-  }
-  function zeit(iso) {
+  function datum(iso) {
     var t = new Date(iso);
     return isNaN(t) ? String(iso || "") : t.toLocaleString("de-DE", { day: "2-digit", month: "2-digit",
       hour: "2-digit", minute: "2-digit" });
   }
-  function zeitachseZeigen(wechsel) {
-    var z = el("zeitachse");
-    while (z.firstChild) { z.removeChild(z.firstChild); }
-    knoten("span", "Harness-Wechsel:", z);
-    if (!wechsel.length) { knoten("span", "noch keine", z); return; }
-    wechsel.slice(-25).reverse().forEach(function (w) {
-      knoten("span", zeit(w.zeit) + " · " + w.thema + " · " + w.entscheidung, z).className = "wechsel";
+  function usd(wert) {
+    var z = typeof wert === "number" && isFinite(wert) ? wert : 0;
+    return "$" + z.toFixed(2);
+  }
+  function passt(projekt, kandidat) {
+    projekt = String(projekt || ""); kandidat = String(kandidat || "");
+    return !!projekt && !!kandidat && (projekt === kandidat || projekt.indexOf(kandidat) === 0 ||
+      kandidat.indexOf(projekt) === 0);
+  }
+  function themaZu(projekt) {
+    var themen = (board && board.themen) || [];
+    for (var i = 0; i < themen.length; i++) { if (passt(projekt, themen[i].thema)) { return themen[i]; } }
+    return null;
+  }
+  function harnessVon(projekt) { var t = themaZu(projekt); return t ? harnessSchluessel(t.master) : ""; }
+  // Was der Chat am Shuttle gerade tut (#120): nur Werkzeug-Art, nie Inhalte
+  // Symbol + Klartext (#153/#164): Emoji nur, wo es eines gibt; sonst nur der Text.
+  var TAETIG_ICON = { suchen: "🔎", schreiben: "⌨", planen: "🗺", testen: "🧪", befehl: "💻",
+                      recherche: "🌐", delegieren: "🤝", auswerten: "📥", wartet: "⏸", denkt: "💭", werkzeug: "🛠" };
+  function taetigWort(a) {
+    if (!a || !a.text) { return ""; }
+    var text = a.text.charAt(0).toUpperCase() + a.text.slice(1);
+    var symbol = TAETIG_ICON[a.art];
+    return symbol ? symbol + " " + text : text;
+  }
+  // Mit Worktree-Name: nur der Chat, der genau in diesem Worktree arbeitet; ohne: erster Chat des Themas
+  function taetigkeitVon(projekt, worktree) {
+    var liste = (board && board.aktivitaet) || [];
+    for (var i = 0; i < liste.length; i++) {
+      var a = liste[i];
+      if (worktree ? a.worktree === worktree : passt(projekt, a.thema)) { return a; }
+    }
+    return null;
+  }
+  function taetigText(a) { return a ? taetigWort(a) + " (" + (NAME[harnessSchluessel(a.harness)] || a.harness) + ")" : ""; }
+  function ohneTreibstoff(harness) {
+    return ((board && board.kontingente) || []).some(function (k) { return k.harness === harness && k.zustand === "LIMIT"; });
+  }
+  function issueProjekt(is) {
+    var text = (String(is.titel || "") + " " + (is.labels || []).join(" ")).toLowerCase();
+    var namen = projekte().map(function (p) { return p.name; });
+    for (var i = 0; i < namen.length; i++) { if (text.indexOf(namen[i].toLowerCase()) >= 0) { return namen[i]; } }
+    return "";
+  }
+
+  // --- Kontingente (5h / Woche / API-Kosten): 1:1 aus der alten App (Abschnitt 7) ----------------
+  function aboKarteZeichnen(eltern, abo) {
+    var box = knoten("div", undefined, eltern, "kont");
+    box.style.borderLeft = "3px solid " + farbe(abo.harness);
+    var kopf = knoten("div", undefined, box, "kont-titel");
+    knoten("span", abo.name || NAME[abo.harness] || abo.harness, kopf);
+    knoten("span", abo.fehler ? "Hinweis" : (abo.gemessen || ""), kopf, "kont-zeit");
+    if (abo.fehler) {
+      knoten("div", abo.fehler, box, "fenster-reset");
+      return;
+    }
+    function balkenZeile(ziel, b) {
+      var z = knoten("div", undefined, ziel, "fenster-zeile");
+      var fk = knoten("div", undefined, z, "fenster-kopf");
+      knoten("span", b.fenster, fk, "fenster-name");
+      knoten("span", b.text || (b.bekannt ? b.prozent + " %" : "unbekannt"), fk, "fenster-wert");
+      var bar = knoten("div", undefined, z, "balken");
+      var fill = knoten("div", undefined, bar, "fuellung");
+      var pct = typeof b.prozent === "number" ? Math.max(0, Math.min(100, b.prozent)) : 0;
+      fill.style.width = (b.bekannt ? Math.max(pct, 2) : 0) + "%";
+      fill.style.background = b.farbe || farbe(abo.harness);
+      if (b.reset) { knoten("div", b.reset, z, "fenster-reset"); }
+    }
+    var alleBalken = abo.balken || [];
+    if (abo.harness === "agy" || alleBalken.length > 2) {
+      // Antigravity doppelt breit: links Gemini/Argon (2 Balken), rechts GPT/Claude 5h & Woche (2 Balken)
+      var grid = knoten("div", undefined, box, "kont-balken-grid");
+      var links = knoten("div", undefined, grid, "kont-spalte");
+      var rechts = knoten("div", undefined, grid, "kont-spalte");
+      alleBalken.forEach(function (b, idx) {
+        var istRechts = /gpt|claude/i.test(String(b.fenster || "")) || idx >= Math.ceil(alleBalken.length / 2);
+        balkenZeile(istRechts ? rechts : links, b);
+      });
+    } else {
+      alleBalken.forEach(function (b) { balkenZeile(box, b); });
+    }
+    if (abo.messfehler) {
+      var mf = knoten("div", abo.messfehler, box, "fenster-reset");
+      mf.style.color = "var(--warn)";
+    }
+  }
+
+  function kostenKarteZeichnen(eltern, kosten, hermesStand) {
+    var box = knoten("div", undefined, eltern, "kont");
+    box.style.borderLeft = "3px solid " + farbe("hermes");
+    var kopf = knoten("div", undefined, box, "kont-titel");
+    knoten("span", "Hermes · API-Kosten", kopf);
+    var gesamt = kosten && typeof kosten.gesamt_usd === "number" ? kosten.gesamt_usd : 0;
+    var toks = kosten && typeof kosten.gesamt_tokens === "number" ? kosten.gesamt_tokens : 0;
+    knoten("span", usd(gesamt) + (toks ? " · " + Math.round(toks / 1000) + "k Tok" : ""), kopf, "kont-zeit");
+
+    var proj = (kosten && kosten.je_projekt) || [];
+    var pBox = knoten("div", undefined, box, "kosten-projekte");
+    if (!proj.length) {
+      var stTxt = hermesStand && hermesStand.zustand === "FREI"
+        ? "Hermes bereit · noch keine API-Kosten gebucht"
+        : "Keine Projektdaten in kosten_budget";
+      knoten("div", stTxt, pBox);
+      return;
+    }
+    proj.forEach(function (pr) {
+      var cls = "kosten-zeile" + (pr.stopp ? " stopp" : pr.warnung ? " warn" : "");
+      var z = knoten("div", undefined, pBox, cls);
+      knoten("span", pr.thema, z);
+      knoten("span", usd(pr.kosten_usd) + " / " + usd(pr.budget_usd), z);
     });
   }
 
-  // --- Bedienung --------------------------------------------------------------------------------
-  function waehlen(o) {
-    welt.gewaehlt = o;
-    if (o && o.pos) { kam.sollZiel = o.pos.slice(); kam.sollDist = o.art === "planet" ? 330 : 200; }
-    if (o) { detailsZeigen(o); }
-  }
-  cv.addEventListener("pointerdown", function (e) {
-    ziehen = { x: e.clientX, y: e.clientY, bewegt: 0 }; cv.classList.add("zieht"); cv.setPointerCapture(e.pointerId);
-  });
-  cv.addEventListener("pointermove", function (e) {
-    schwebtBis = Date.now() + 2500;
-    if (!ziehen) { return; }
-    var dx = e.clientX - ziehen.x, dy = e.clientY - ziehen.y;
-    ziehen.bewegt += Math.abs(dx) + Math.abs(dy); ziehen.x = e.clientX; ziehen.y = e.clientY;
-    kam.yaw += dx * 0.005; kam.pitch = Math.max(-1.4, Math.min(1.4, kam.pitch + dy * 0.004));
-  });
-  cv.addEventListener("pointerup", function (e) {
-    var klick = ziehen && ziehen.bewegt < 6;
-    ziehen = null; cv.classList.remove("zieht");
-    if (!klick) { return; }
-    var dpr = window.devicePixelRatio || 1, x = e.clientX * dpr, y = e.clientY * dpr, best = null;
-    getroffen.forEach(function (h) {
-      var d = Math.hypot(h.x - x, h.y - y);
-      if (d <= h.r && (!best || h.z < best.z)) { best = h; }
+  function energieZeigen(kontingente, abos, kosten) {
+    // #186: Kontingente stehen in den oberen Ecken - links Claude/Codex, rechts Antigravity/Hermes.
+    var links = el("leiste-links"), rechts = el("leiste-rechts");
+    if (links) { leeren(links); }
+    if (rechts) { leeren(rechts); }
+    function zielFuer(name) {
+      var s = String(name || "").toLowerCase();
+      return (s.indexOf("agy") >= 0 || s.indexOf("antigravity") >= 0 || s.indexOf("hermes") >= 0) ? rechts : links;
+    }
+    var nach = {}; (kontingente || []).forEach(function (k) { nach[k.harness] = k; });
+    if (abos && abos.length) {
+      abos.forEach(function (abo) { var ziel = zielFuer(abo.master); if (ziel) { aboKarteZeichnen(ziel, abo); } });
+      if (rechts) { kostenKarteZeichnen(rechts, kosten || {}, nach.hermes); }
+      return;
+    }
+    REIHE.forEach(function (h) {
+      var l = zielFuer(h); if (!l) { return; }
+      var k = nach[h] || { zustand: "UNBEKANNT" }, box = knoten("div", undefined, l, "kont");
+      box.style.borderLeft = "3px solid " + farbe(h);
+      var kopf = knoten("div", undefined, box, "kont-titel");
+      knoten("b", NAME[h], kopf);
+      var prozent = typeof k.prozent === "number" ? Math.round(k.prozent) : null;
+      knoten("span", prozent === null ? "?" : prozent + " %", kopf, "kont-zeit");
+      var balken = knoten("div", undefined, box, "balken"), f = knoten("div", undefined, balken, "fuellung");
+      f.style.width = (prozent === null ? 100 : Math.max(3, Math.min(100, prozent))) + "%";
+      f.style.background = k.zustand === "LIMIT" ? "var(--rot)" : prozent === null ? "rgba(255,255,255,.18)" :
+        prozent >= 80 ? "var(--warn)" : farbe(h);
+      var unter = k.zustand === "LIMIT" ? "Limit" : k.zustand === "FREI" ? "frei" : "Messung fehlt";
+      if (k.reset) { unter += " · Reset " + datum(k.reset); }
+      knoten("div", unter, box, "fenster-reset").title = k.grund || "";
     });
-    if (best) { waehlen(best.o); }
+  }
+
+  // --- Projekte-Filterleiste ---------------------------------------------------------------------
+  function projekte() {
+    var p = {}, liste = [];
+    function dazu(name, art) {
+      if (!name) { return; }
+      if (!p[name]) { p[name] = { name: name, wt: 0, pr: 0 }; liste.push(p[name]); }
+      if (art) { p[name][art] += 1; }
+    }
+    ((board && board.themen) || []).forEach(function (t) { dazu(t.thema); });
+    ((board && board.worktrees) || []).forEach(function (w) { if (w.branch !== "main") { dazu(w.projekt, "wt"); } });
+    ((board && board.prs) || []).forEach(function (pr) { dazu(pr.projekt, "pr"); });
+    return liste;
+  }
+  function baumZeigen() {
+    var wahl = el("projekt-wahl");
+    if (wahl) {
+      leeren(wahl);
+      var liste = projekte();
+      var optAlle = knoten("option", "Alle Projekte (" + liste.length + ")", wahl);
+      optAlle.value = "";
+      liste.forEach(function (p) {
+        var h = harnessVon(p.name);
+        var txt = p.name + " · " + p.wt + " WT · " + p.pr + " PR" + (h ? " · " + NAME[h] : "");
+        var opt = knoten("option", txt, wahl);
+        opt.value = p.name;
+      });
+      wahl.value = filter || "";
+    }
+    var a = el("aeste");
+    if (a) { leeren(a); }
+  }
+  if (el("projekt-wahl")) {
+    el("projekt-wahl").addEventListener("change", function (ev) {
+      filter = ev.target.value || "";
+      zeigen();
+    });
+  }
+  if (el("laufend-toggle")) {
+    el("laufend-toggle").addEventListener("click", function () {
+      var dl = el("dock-laufend");
+      if (dl) { dl.classList.toggle("hidden"); }
+    });
+  }
+  if (el("sf-update")) {
+    el("sf-update").addEventListener("click", function () {
+      var ziel = filter ? " für das Projekt " + filter : "";
+      fragen("Bitte prüfe, welche gemergten Lab-Änderungen" + ziel + " bereit für das Schaufensterrepo (agentic-ai-software-engineering) sind, und erstelle einen kurzen Plan vor der Übernahme.");
+    });
+  }
+
+  // --- Schließbare Detailkarte im Pult (Abschnitt 5 / Schritt 2) ---------------------------------
+  function detailZeigen(daten) {
+    el("detailkarte").classList.remove("steuerung");
+    if (!daten) { el("detailkarte").classList.add("hidden"); return; }
+    el("detail-titel").textContent = daten.titel || "";
+    var inh = el("detail-inhalt"), akt = el("detail-aktionen");
+    leeren(inh); leeren(akt);
+    (daten.zeilen || []).forEach(function (z) { if (z) { knoten("div", z, inh, "detail-zeile"); } });
+    if (daten.imLimit) {
+      var warn = knoten("div", "⚠ Harness im Limit – das Shuttle treibt farblos im Orbit. Du kannst sofort ein anderes Harness übernehmen lassen oder die Automatik aktivieren.", inh, "detail-zeile");
+      warn.style.color = "var(--warn)";
+      warn.style.fontWeight = "600";
+      var ueBtn = knoten("button", "⇄ Manuell übergeben", akt);
+      ueBtn.type = "button";
+      ueBtn.addEventListener("click", function () { steuerAktion("uebergabe", null, null); });
+      var autoBtn = knoten("button", "⚙ Automatik bei Limit einstellen", akt);
+      autoBtn.type = "button";
+      autoBtn.addEventListener("click", function () { steuerungOeffnen(); });
+    }
+    if (daten.gelandet && daten.worktree) {
+      var aufBtn = knoten("button", "🧹 Worktree aufräumen & nächste Runde", akt);
+      aufBtn.type = "button";
+      aufBtn.addEventListener("click", function () {
+        detailZeigen(null);
+        fragen("Bitte prüfe und räume den gemergten Worktree " + daten.worktree + " auf und zeige das nächste offene Issue für " + (daten.thema || "das Projekt") + ".");
+      });
+    }
+    if (daten.thema) {
+      var fokusBtn = knoten("button", "Projekt groß anzeigen", akt);
+      fokusBtn.type = "button";
+      fokusBtn.addEventListener("click", function () { detailZeigen(null); fokusZeigen(daten.thema); });
+      var chatBtn = knoten("button", "Chat / Status zu " + daten.thema + " abfragen", akt);
+      chatBtn.type = "button";
+      chatBtn.addEventListener("click", function () { fragen("Wie ist der Stand bei " + daten.thema + "?"); });
+    }
+    if (daten.url) {
+      var a = knoten("a", "Auf GitHub öffnen ↗", akt);
+      a.href = daten.url; a.target = "_blank"; a.rel = "noopener";
+      a.style.color = "#9fd2ff"; a.style.fontSize = ".74rem"; a.style.alignSelf = "center";
+    }
+    el("detailkarte").classList.remove("hidden");
+  }
+  el("detail-zu").addEventListener("click", function () { detailZeigen(null); });
+  window.addEventListener("keydown", function (e) {
+    if (e.key !== "Escape") { return; }
+    if (fokusProjekt) { fokusSchliessen(); return; }
+    detailZeigen(null);
   });
-  cv.addEventListener("wheel", function (e) {
-    e.preventDefault();
-    kam.sollDist = Math.max(120, Math.min(2400, kam.sollDist * (e.deltaY > 0 ? 1.12 : 0.89)));
-  }, { passive: false });
-  el("uebersicht").addEventListener("click", function () {
-    welt.gewaehlt = null; kam.sollZiel = [0, 0, 0]; kam.sollDist = 900; el("details").classList.add("hidden");
+
+  // --- Projekt-Fokus (#160): Projekt gross auf dem Desk, die Spalten treten zurueck ---------------
+  var fokusProjekt = "";
+  function fokusKarte(eltern, titel, text, randfarbe) {
+    var k = knoten("div", undefined, eltern, "fokus-karte");
+    knoten("div", titel, k, "fokus-karte-titel");
+    if (text) { knoten("div", text, k, "fokus-karte-text"); }
+    if (randfarbe) { k.style.borderLeftColor = randfarbe; }
+    return k;
+  }
+  function fokusBauen(projekt) {
+    if (!board || !projekt) { return; }
+    var thema = themaZu(projekt) || {};
+    el("fokus-name").textContent = projekt;
+    var wt = (board.worktrees || []).filter(function (w) { return w.projekt === projekt; });
+    var prs = (board.prs || []).filter(function (p) { return wt.some(function (w) { return w.branch === p.branch; }); });
+    var unter = [];
+    if (thema.master) { unter.push("Harness: " + (NAME[harnessSchluessel(thema.master)] || thema.master)); }
+    unter.push(wt.length + " Worktree(s)", prs.length + " Pull Request(s)");
+    var offen = (board.issues || []).filter(function (is) { return issueProjekt(is) === projekt; });
+    unter.push(offen.length + " offene(s) Issue(s)");
+    el("fokus-unter").textContent = unter.join(" · ");
+    var kern = el("fokus-inhalt"); leeren(kern);
+    var raster = knoten("div", undefined, kern, "fokus-raster");
+    var sp1 = knoten("section", undefined, raster, "fokus-spalte");
+    knoten("h3", "Offene Issues", sp1);
+    offen.forEach(function (is) {
+      fokusKarte(sp1, "#" + is.nummer + " " + is.titel, (is.labels || []).join(", ") || "offen");
+    });
+    var sp2 = knoten("section", undefined, raster, "fokus-spalte");
+    knoten("h3", "In Arbeit · Worktrees", sp2);
+    wt.forEach(function (w) {
+      var pr = prVon(w);
+      var text = (w.branch || "detached") + (pr ? " · PR #" + pr.nummer + " · " + (CI_TEXT[pr.ci] || "ohne Checks") : " · kein PR");
+      var taetig = taetigkeitVon(w.projekt, w.name);
+      if (taetig) { text += " · " + taetigWort(taetig); }
+      fokusKarte(sp2, w.name, text, farbe(harnessVon(projekt)));
+    });
+    var sp3 = knoten("section", undefined, raster, "fokus-spalte");
+    knoten("h3", "Pull Requests · CI", sp3);
+    prs.forEach(function (p) {
+      fokusKarte(sp3, "#" + p.nummer + " " + p.titel,
+        (p.branch || "") + " · " + (CI_TEXT[p.ci] || "ohne Checks") + (p.entwurf ? " · Draft" : ""));
+    });
+    if (!kern.querySelector(".fokus-karte")) { knoten("div", "Für dieses Projekt liegt gerade nichts vor.", kern, "fokus-leer"); }
+  }
+  function fokusZeigen(projekt) {
+    if (!projekt) { return; }
+    fokusProjekt = projekt;
+    fokusBauen(projekt);
+    el("fokus").classList.remove("hidden");
+    document.body.classList.add("fokus");
+  }
+  function fokusSchliessen() {
+    terminalStoppen();
+    fokusProjekt = "";
+    el("fokus").classList.add("hidden");
+    document.body.classList.remove("fokus");
+  }
+  el("fokus-zu").addEventListener("click", function () { fokusSchliessen(); });
+
+  // --- Terminal im Projekt-Fokus (#162): echte CLI im Pult, nur auf Klick -------------------------
+  var terminalId = "", terminalSeit = 0, terminalTakt = null;
+  function terminalStatus(text) { el("terminal-status").textContent = text || ""; }
+  function terminalHolen() {
+    if (!terminalId) { return; }
+    fetch("/api/terminal/" + terminalId + "?seit=" + terminalSeit,
+          { headers: { Authorization: "Bearer " + token() } })
+      .then(function (r) { return r.json(); })
+      .then(function (d) {
+        if (d.zeilen && d.zeilen.length) {
+          var aus = el("terminal-ausgabe");
+          d.zeilen.forEach(function (z) { aus.appendChild(document.createTextNode(z.text + "\n")); });
+          aus.scrollTop = aus.scrollHeight;
+          terminalSeit = d.naechste;
+        }
+        if (d.laeuft === false) { terminalBeenden("beendet"); }
+      })
+      .catch(function () { terminalBeenden("Verbindung weg"); });
+  }
+  function terminalBeenden(grund) {
+    if (terminalTakt) { clearInterval(terminalTakt); terminalTakt = null; }
+    terminalId = ""; terminalSeit = 0;
+    el("terminal-stop").disabled = true; el("terminal-start").disabled = false;
+    terminalStatus(grund || "");
+  }
+  function terminalStarten() {
+    var programm = el("terminal-wahl").value;
+    terminalStatus("startet …");
+    fetch("/api/terminal/start", {
+      method: "POST",
+      headers: { Authorization: "Bearer " + token(), "Content-Type": "application/json" },
+      body: JSON.stringify({ programm: programm })
+    }).then(function (r) { return r.json(); }).then(function (d) {
+      if (!d.id) { terminalStatus(d.fehler || "Start fehlgeschlagen"); return; }
+      terminalId = d.id; terminalSeit = 0;
+      el("terminal-ausgabe").textContent = "";
+      el("terminal-start").disabled = true; el("terminal-stop").disabled = false;
+      terminalStatus(programm + " laeuft");
+      if (!terminalTakt) { terminalTakt = setInterval(terminalHolen, 700); }
+    }).catch(function () { terminalStatus("Start fehlgeschlagen"); });
+  }
+  function terminalSenden() {
+    var feld = el("terminal-eingabe"), text = feld.value;
+    if (!terminalId || !text) { return; }
+    feld.value = "";
+    fetch("/api/terminal/" + terminalId + "/input", {
+      method: "POST",
+      headers: { Authorization: "Bearer " + token(), "Content-Type": "application/json" },
+      body: JSON.stringify({ text: text })
+    }).catch(function () { terminalStatus("Eingabe nicht gesendet"); });
+  }
+  function terminalStoppen() {
+    if (!terminalId) { return; }
+    var id = terminalId;
+    fetch("/api/terminal/" + id + "/stop", {
+      method: "POST",
+      headers: { Authorization: "Bearer " + token(), "Content-Type": "application/json" },
+      body: "{}"
+    }).then(function () { terminalBeenden("beendet"); })
+      .catch(function () { terminalBeenden("beendet"); });
+  }
+  el("terminal-start").addEventListener("click", function () { terminalStarten(); });
+  el("terminal-stop").addEventListener("click", function () { terminalStoppen(); });
+  el("terminal-eingabe").addEventListener("keydown", function (e) {
+    if (e.key === "Enter") { e.preventDefault(); terminalSenden(); }
   });
-  document.addEventListener("keydown", function (e) { if (e.key === "Escape") { el("uebersicht").click(); } });
-  el("token-ok").addEventListener("click", function () {
-    try { sessionStorage.setItem(TOKEN_KEY, el("token").value.trim()); } catch (e2) {}
-    el("anmelden").classList.add("hidden"); laden();
+
+  // --- Steuerung (#111): dieselben Aktionen wie Tk-Übersicht/Tray, erst Rückfrage, dann „Ja“ ----------
+  var steuer = null, limitAbgelehnt = {};
+  function steuerAbrufen(danach) {
+    fetch("/api/steuerung", { headers: { Authorization: "Bearer " + token() } })
+      .then(function (r) { return r.ok ? r.json() : null; })
+      .then(function (d) {
+        if (d) { steuer = d; limitFrage(); }
+        if (danach) { danach(); }
+      })
+      .catch(function () { /* Steuerung bleibt beim letzten Stand */ });
+  }
+  function steuerPost(daten) {
+    return fetch("/api/steuerung", { method: "POST", body: JSON.stringify(daten),
+      headers: { Authorization: "Bearer " + token(), "Content-Type": "application/json" } })
+      .then(function (r) { return r.json().then(function (d) { return { ok: r.ok, d: d }; }); });
+  }
+  function steuerAktion(art, thema, wert) {
+    var daten = { art: art, thema: thema, wert: wert };
+    steuerPost(daten).then(function (x) {
+      if (!steuerKarteOffen()) { steuerungOeffnen(); }
+      var f = el("steuer-frage");
+      if (!f) { return; }
+      leeren(f); f.classList.remove("hidden");
+      if (!x.ok) { knoten("div", x.d.fehler || "Nicht möglich.", f); steuerKnopf(f, "OK", function () { steuerungOeffnen(); }); return; }
+      knoten("div", x.d.frage || "", f);
+      steuerKnopf(f, "✅ Ja", function () {
+        daten.bestaetigt = true;
+        steuerPost(daten).then(function (y) {
+          var text = y.ok ? y.d.text : (y.d.fehler || "Nicht möglich.");
+          blase("⚙ " + (x.d.titel || "Steuerung") + ": " + text, "orbi hinweis");
+          if (y.ok && y.d.ok) { steuerLokal(art, thema, wert); }   // Server erneuert im Hintergrund
+          if (steuerKarteOffen()) { steuerungOeffnen(); }
+          limitFrage();
+          setTimeout(function () { steuerAbrufen(); }, 15000);
+          laden();
+        });
+      });
+      steuerKnopf(f, "✖ Nein", function () { steuerungOeffnen(); });
+    }).catch(function (err) { blase("Steuerung: " + err.message, "orbi hinweis"); });
+  }
+  function steuerLokal(art, thema, wert) {
+    // bestätigte Änderung sofort zeigen, bis der vorgehaltene Stand im Hintergrund erneuert ist
+    if (!steuer) { return; }
+    if (art === "automatik") { steuer.automatik = wert; }
+    else if (art === "rueckweg") { steuer.kaskade_rueckweg = wert; }
+    else if (art === "schwelle") { steuer.schwelle = wert; }
+    else if (art === "weg") { steuer.automatik_weg = wert; }
+    else if (art === "modell") {
+      (steuer.themen || []).forEach(function (t) { if (t.thema === thema) { t.modell_wert = wert; } });
+    }
+    else {
+      var feld = { master: "master_wert", ausfuehrer: "worker_wert", pruefer: "pruefer_wert", auto: "paar_aktiv" }[art];
+      (steuer.themen || []).forEach(function (t) { if (feld && t.thema === thema) { t[feld] = wert; } });
+    }
+  }
+  function steuerKnopf(eltern, text, fn) {
+    var b = knoten("button", text, eltern, "mini-knopf"); b.type = "button"; b.style.marginRight = "6px";
+    b.addEventListener("click", fn);
+    return b;
+  }
+  function steuerKarteOffen() {
+    return el("detailkarte").classList.contains("steuerung") && !el("detailkarte").classList.contains("hidden");
+  }
+  function auswahl(eltern, optionen, aktuell, fn) {
+    var s = knoten("select", undefined, eltern);
+    optionen.forEach(function (o) {
+      var opt = knoten("option", o.text, s); opt.value = String(o.wert);
+      if (String(o.wert) === String(aktuell)) { opt.selected = true; }
+    });
+    s.addEventListener("change", function () { fn(s.value); });
+    return s;
+  }
+  function steuerungOeffnen() {
+    if (!steuer) { steuerAbrufen(steuerungOeffnen); return; }
+    var d = steuer, kartei = el("detailkarte"), inh = el("detail-inhalt"), akt = el("detail-aktionen");
+    el("detail-titel").textContent = "Steuerung · " + (d.lage_text || "");
+    leeren(inh); leeren(akt);
+    kartei.classList.add("steuerung");
+    var frage = knoten("div", undefined, inh); frage.id = "steuer-frage"; frage.classList.add("hidden");
+    if (!d.schreiben) { knoten("div", d.schreib_hinweis || "Nur Anzeige.", inh, "detail-zeile"); }
+
+    var z1 = knoten("div", undefined, inh, "steuer-zeile");
+    knoten("span", "Automatik (bei Limit automatisch wechseln): " + (d.automatik === true ? "an" : d.automatik === false ? "aus" : "?"), z1);
+    if (typeof d.automatik === "boolean") {
+      steuerKnopf(z1, d.automatik ? "Ausschalten" : "Einschalten", function () { steuerAktion("automatik", null, !d.automatik); });
+    }
+    if ((d.wege || []).length) {
+      var zw = knoten("div", undefined, inh, "steuer-zeile");
+      knoten("span", "Weg der Automatik", zw);
+      auswahl(zw, d.wege, d.automatik_weg, function (v) { steuerAktion("weg", null, v); });
+    }
+    var z2 = knoten("div", undefined, inh, "steuer-zeile");
+    knoten("span", "Wechsel-Schwelle (ab diesem Verbrauch gilt ein Abo als im Limit)", z2);
+    auswahl(z2, (d.schwellen || []).map(function (w) { return { wert: w, text: w + " %" }; }), d.schwelle,
+            function (v) { steuerAktion("schwelle", null, Number(v)); });
+    var z3 = knoten("div", undefined, inh, "steuer-zeile");
+    knoten("span", "Kaskaden-Rückweg (nach Cooldown zurück zum früheren Harness): " +
+           (d.kaskade_rueckweg === true ? "an" : d.kaskade_rueckweg === false ? "aus" : "?"), z3);
+    if (typeof d.kaskade_rueckweg === "boolean") {
+      steuerKnopf(z3, d.kaskade_rueckweg ? "Ausschalten" : "Einschalten",
+                  function () { steuerAktion("rueckweg", null, !d.kaskade_rueckweg); });
+    }
+    var z4 = knoten("div", undefined, inh, "steuer-zeile");
+    knoten("span", "Alle Themen", z4);
+    var z4k = knoten("span", undefined, z4);
+    steuerKnopf(z4k, "nach Kontingent", function () { steuerAktion("alle", null, "kontingent"); });
+    steuerKnopf(z4k, "wie vorher", function () { steuerAktion("alle", null, "zurueck"); });
+    // #125: Wechselassistent, offene Übergaben, Thema anlegen – dieselben Wege wie Tray und CLI
+    var z5 = knoten("div", undefined, inh, "steuer-zeile");
+    knoten("span", "Übergabe von Hand (Thema, neuer Master, sofort / warten / nur Rolle)", z5);
+    steuerKnopf(z5, "Wechselassistent öffnen", function () { steuerAktion("uebergabe", null, null); });
+    var offen = d.vorgaenge || [];
+    var z6 = knoten("div", undefined, inh, "steuer-zeile");
+    knoten("span", "Offene Übergaben: " + (offen.length ? offen.map(function (v) { return v.thema + " (" + v.phase + ")"; })
+      .join(", ") : "keine"), z6);
+    if (offen.length) {
+      var z6k = knoten("span", undefined, z6);
+      offen.forEach(function (v) {
+        steuerKnopf(z6k, "▶ " + v.thema + " fortsetzen", function () { steuerAktion("fortsetzen", null, v.id); });
+      });
+    }
+    var z7 = knoten("div", undefined, inh, "steuer-zeile");
+    knoten("span", "Neues Thema", z7);
+    var z7k = knoten("span", undefined, z7);
+    var neuName = knoten("input", undefined, z7k); neuName.id = "thema-neu"; neuName.placeholder = "name-mit-bindestrich";
+    neuName.maxLength = 80;
+    var neuMaster = auswahl(z7k, d.wahl.master, "claude", function () {});
+    steuerKnopf(z7k, "Anlegen", function () {
+      steuerAktion("thema_anlegen", null, { thema: neuName.value.trim(), master: neuMaster.value });
+    });
+
+    var kopf = knoten("div", undefined, inh, "steuer-thema kopf");
+    ["Thema", "Master", "Ausführer", "Prüfer", "Auto"].forEach(function (t) { knoten("span", t, kopf); });
+    var gesperrt = d.wechsel_themen || [];
+    (d.themen || []).forEach(function (t) {
+      var z = knoten("div", undefined, inh, "steuer-thema");
+      knoten("span", t.thema + (gesperrt.indexOf(t.thema) >= 0 ? " · Übergabe läuft" : ""), z);
+      auswahl(z, d.wahl.master, t.master_wert, function (v) { steuerAktion("master", t.thema, v); });
+      auswahl(z, d.wahl.ausfuehrer, t.worker_wert, function (v) { steuerAktion("ausfuehrer", t.thema, v); });
+      auswahl(z, d.wahl.pruefer, t.pruefer_wert, function (v) { steuerAktion("pruefer", t.thema, v); });
+      if (t.paar_aktiv === true || t.paar_aktiv === false) {
+        steuerKnopf(z, t.paar_aktiv ? "an" : "aus", function () { steuerAktion("auto", t.thema, !t.paar_aktiv); });
+      } else { knoten("span", "–", z); }
+      if ((t.modelle || []).length) {
+        var zm = knoten("span", "Modell ", z, "akt");
+        auswahl(zm, t.modelle.map(function (m) { return { wert: m.wert === null ? "" : m.wert, text: m.text }; }),
+                t.modell_wert === null ? "" : t.modell_wert,
+                function (v) { steuerAktion("modell", t.thema, v === "" ? null : v); });
+      }
+      if (t.aktivitaet) { knoten("span", t.aktivitaet, z, "akt"); }
+    });
+    kartei.classList.remove("hidden");
+  }
+  el("steuerung-knopf").addEventListener("click", function () { steuerAbrufen(steuerungOeffnen); });
+
+  function limitFrage() {
+    var z = el("limit-frage");
+    leeren(z); z.classList.add("hidden"); z.classList.remove("info");
+    if (!steuer || !board) { return; }
+    var limit = (board.kontingente || []).filter(function (k) { return k.zustand === "LIMIT"; });
+    if (!limit.length) { return; }
+    var namen = limit.map(function (k) { return (NAME[k.harness] || k.harness) + (k.reset ? " (frei ab " + uhrzeit(k.reset) + ")" : ""); });
+    if (steuer.automatik === true) {
+      z.classList.add("info"); z.classList.remove("hidden");
+      knoten("span", namen.join(", ") + " im Limit · Automatik an: Themen „nach Kontingent“ wechseln ab " +
+             steuer.schwelle + " % automatisch.", z);
+      return;
+    }
+    var schluessel = limit.map(function (k) { return k.harness; }).sort().join(",");
+    if (limitAbgelehnt[schluessel]) { return; }
+    z.classList.remove("hidden");
+    knoten("span", namen.join(", ") + " im Limit. Automatisch wechseln?", z);
+    steuerKnopf(z, "Ja, Automatik an", function () { steuerAktion("automatik", null, true); });
+    steuerKnopf(z, "Nein, selbst wählen", function () { limitAbgelehnt[schluessel] = true; limitFrage(); steuerungOeffnen(); });
+  }
+
+  // --- Karten & Spalten in GitHub-Sprache --------------------------------------------------------
+  function karte(liste, titel, unter, url, harness, kennung, pillText, pillArt, detailDaten) {
+    var k = knoten("div", undefined, liste, "karte");
+    if (harness !== undefined) { k.style.borderLeftColor = farbe(harness); }
+    var kopf = knoten("div", undefined, k, "karte-kopf");
+    knoten("div", titel, kopf, "titel");
+    if (pillText) { knoten("span", pillText, kopf, "pill" + (pillArt ? " " + pillArt : "")); }
+    if (unter) { knoten("div", unter, k, "unter"); }
+    if (url) {
+      var a = knoten("a", "auf GitHub öffnen ↗", k);
+      a.href = url; a.target = "_blank"; a.rel = "noopener";
+      a.addEventListener("click", function (ev) { ev.stopPropagation(); });
+    }
+    if (kennung) { k.dataset.kennung = kennung; if (hervor === kennung) { k.classList.add("leuchtet"); } }
+    if (detailDaten) {
+      k.addEventListener("click", function (ev) {
+        if (ev.target && ev.target.closest && ev.target.closest(".start, a, button, select")) { return; }
+        hervor = kennung || null;
+        detailZeigen(detailDaten);
+      });
+    }
+    return k;
+  }
+
+  // --- #103 / #107: Issue starten – Harness wählen, Orbi bereitet vor, „ja“ schickt ab -----------
+  var startWahl = {};
+  function treibstoffText(h) {
+    var k = ((board && board.kontingente) || []).filter(function (x) { return x.harness === h; })[0];
+    if (!k) { return NAME[h]; }
+    if (k.zustand === "LIMIT") { return NAME[h] + " · Limit"; }
+    return NAME[h] + (k.prozent !== null && k.prozent !== undefined ? " · " + Math.round(k.prozent) + " %" : "");
+  }
+  function themaFuer(issue, themen) {
+    // wie leitwarte_orbi.thema_fuer_issue: Themenname im Titel oder in den Labels, längster Name zuerst
+    var text = (String(issue.titel || "") + " " + (issue.labels || []).join(" ")).toLowerCase();
+    var sortiert = themen.slice().sort(function (a, b) { return b.length - a.length; });
+    for (var i = 0; i < sortiert.length; i++) {
+      if (sortiert[i] && text.indexOf(String(sortiert[i]).toLowerCase()) >= 0) { return sortiert[i]; }
+    }
+    return "";
+  }
+  // ende themaFuer
+  function startLeiste(k, nummer) {
+    var zeile = knoten("div", undefined, k, "start");
+    var wahl = knoten("select", undefined, zeile);
+    wahl.setAttribute("aria-label", "Harness für #" + nummer);
+    var auto = knoten("option", "⚡ Automatisch (Kapazität)", wahl); auto.value = "auto";
+    REIHE.forEach(function (h) { var o = knoten("option", treibstoffText(h), wahl); o.value = h; });
+    wahl.value = startWahl[nummer] || "auto";
+    wahl.addEventListener("change", function () { startWahl[nummer] = wahl.value; });
+    var los = knoten("button", "🚀 Starten", zeile); los.type = "button";
+    los.addEventListener("click", function () { auftragStarten(nummer, wahl.value); });
+  }
+  function auftragStarten(nummer, harness) {
+    reiter(false);
+    blase("🚀 Starte Issue #" + nummer + " · " + (harness === "auto" ? "automatisch" : NAME[harness]), "ich");
+    var warte = blase("…", "orbi");
+    fetch("/api/orbi/starten", { method: "POST", body: JSON.stringify({ issue: nummer, harness: harness }),
+      headers: { Authorization: "Bearer " + token(), "Content-Type": "application/json" } })
+      .then(function (r) { return r.json().then(function (d) { return { ok: r.ok, d: d }; }); })
+      .then(function (x) {
+        el("orbi-liste").removeChild(warte);
+        if (!x.ok) { blase("Start: " + (x.d.fehler || "nicht möglich"), "orbi hinweis"); return; }
+        var b = blase(x.d.antwort || "(keine Antwort)", "orbi", "Issue · " + (x.d.thema || ""));
+        if (x.d.wartet) { bestaetigen(b); }
+      })
+      .catch(function (err) { warte.lastChild.textContent = "Fehler: " + err.message; });
+  }
+  function bestaetigen(b) {
+    var zeile = knoten("div", undefined, b, "start");
+    var ja = knoten("button", "✅ Ja, starten", zeile), nein = knoten("button", "✖ Nein", zeile);
+    ja.type = nein.type = "button";
+    function weg(text) { b.removeChild(zeile); fragen(text); }
+    ja.addEventListener("click", function () { weg("ja"); });
+    nein.addEventListener("click", function () { weg("nein"); });
+  }
+  function spalte(id, eintraege, bauen, leerText) {
+    var l = el(id); leeren(l);
+    if (!eintraege.length) { knoten("div", leerText, l, "leer"); return; }
+    eintraege.forEach(function (e) { bauen(l, e); });
+  }
+  function sichtbar(projekt) { return !filter || passt(filter, projekt); }
+  var CI_TEXT = { gruen: "CI grün · bereit für Merge", rot: "CI rot · Nacharbeit nötig", laeuft: "CI läuft" };
+  // Landewarteschlange (#121): nur einer landet zugleich, weil main strikt geschützt ist
+  var MERGE_TEXT = { bereit: "mergebar", nachziehen: "main fehlt (nachziehen)", blockiert: "Pflicht-Checks fehlen",
+                     konflikt: "Konflikt", entwurf: "Entwurf", unbekannt: "wird geprüft" };
+  function landePlatz(nummer) {
+    var r = (board && board.landereihe) || [];
+    for (var i = 0; i < r.length; i++) { if (r[i].nummer === nummer) { return r[i]; } }
+    return null;
+  }
+
+  function dockZeigen() {
+    var b = board || {};
+    var alleThemen = ((b.themen) || []).map(function (t) { return t.thema; }).filter(Boolean);
+    var issues = (b.issues || []).filter(function (i) { return !filter || issueProjekt(i) === filter; });
+    var flug = (b.worktrees || []).filter(function (w) { return w.branch !== "main" && sichtbar(w.projekt); });
+    var schild = (b.prs || []).filter(function (p) { return sichtbar(p.projekt); });
+    var gelandet = (b.gelandet || []).filter(function (p) { return sichtbar(p.projekt); });
+    issues = issues.map(function (i) { return { i: i, p: issueProjekt(i) }; })
+      .sort(function (a, b) { return (a.p || "~").localeCompare(b.p || "~") || a.i.nummer - b.i.nummer; });
+    var gruppe = null;
+    spalte("sp-auftraege", issues, function (l, e) {
+      if (e.p !== gruppe) { gruppe = e.p; knoten("div", e.p || "ohne Projekt", l, "gruppe"); }
+      var thema = themaFuer(e.i, alleThemen);
+      var k = karte(l, "#" + e.i.nummer + " " + e.i.titel, (e.i.labels || []).join(", "), e.i.url, harnessVon(e.p),
+        "i" + e.i.nummer, thema ? "BEREIT" : "OFFEN", thema ? "blau" : "warn", {
+          titel: "Issue #" + e.i.nummer + " · " + e.i.titel,
+          zeilen: ["Projekt: " + (e.p || "nicht zugeordnet"), "Labels: " + ((e.i.labels || []).join(", ") || "keine")]
+            .concat(thema && taetigkeitVon(thema) ? ["Tätigkeit im Thema: " + taetigText(taetigkeitVon(thema))] : []),
+          thema: thema, url: e.i.url
+        });
+      if (thema) { startLeiste(k, e.i.nummer); }
+    }, "keine offenen Issues");
+    spalte("sp-flug", flug, function (l, w) {
+      var h = harnessVon(w.projekt), z = zustandVon(w), leer = ohneTreibstoff(h), pr = prVon(w), ta = taetigkeitVon(w.projekt, w.name);
+      var pTxt = leer ? "LIMIT" : z === "schild" ? "PR OFFEN" : z === "gelandet" ? "AUFRÄUMEN" : "AKTIV";
+      var pArt = leer ? "rot" : z === "schild" ? "warn" : z === "gelandet" ? "" : "blau";
+      karte(l, w.name, (w.branch || "detached") + (h ? " · " + NAME[h] : "") +
+        (z === "gelandet" ? " · gemergt, Worktree aufräumen" : z === "schild" ? " · PR #" + pr.nummer : "") +
+        (leer ? " · Harness im Limit" : "") + (ta ? " · " + taetigText(ta) : ""), pr ? pr.url : "", h, "w" + w.name, pTxt, pArt, {
+          titel: "Worktree " + w.name,
+          zeilen: [
+            "Branch: " + (w.branch || "detached"),
+            "Thema / Projekt: " + (w.projekt || "unbekannt"),
+            "Harness: " + (NAME[h] || "nicht gebunden"),
+            pr ? ("Pull Request: #" + pr.nummer + " · " + (CI_TEXT[pr.ci] || "ohne CI-Checks")) : "Pull Request: noch keiner offen",
+            "Tätigkeit: " + (ta ? taetigText(ta) : "kein Chat rechnet gerade")
+          ],
+          thema: w.projekt, worktree: w.name, imLimit: leer, gelandet: z === "gelandet", url: pr ? pr.url : ""
+        });
+    }, "kein aktiver Worktree");
+    if (el("laufend-toggle")) {
+      el("laufend-toggle").textContent = "Orbit-Listen (" + flug.length + " WT · " + schild.length + " PR)";
+    }
+    if (el("sf-stand")) {
+      el("sf-stand").textContent = gelandet.length + " gemergt";
+    }
+    spalte("sp-schild", schild, function (l, p) {
+      var lp = landePlatz(p.nummer);
+      var ciArt = lp && lp.platz === 1 ? "blau" : p.ci === "gruen" ? "" : p.ci === "rot" ? "rot" : "warn";
+      var ciPill = lp ? "LANDEN " + lp.platz : p.ci === "gruen" ? "CI GRÜN" : p.ci === "rot" ? "CI ROT" : "CI LÄUFT";
+      karte(l, "#" + p.nummer + " " + p.titel, (p.entwurf ? "Draft · " : "") + p.branch +
+        (CI_TEXT[p.ci] ? " · " + CI_TEXT[p.ci] : "") + (lp ? " · " + lp.hinweis : ""), p.url, harnessVon(p.projekt),
+        "p" + p.nummer, ciPill, ciArt, {
+          titel: "PR #" + p.nummer + " · " + p.titel,
+          zeilen: ["Branch: " + p.branch, "Projekt: " + (p.projekt || "–"), "CI-Stand: " + (CI_TEXT[p.ci] || "unbekannt"),
+                   "Merge-Zustand: " + (MERGE_TEXT[p.merge] || "wird geprüft"),
+                   lp ? "Landereihe: Platz " + lp.platz + " · " + lp.hinweis : "Landereihe: noch nicht (CI nicht grün)"],
+          thema: p.projekt, url: p.url
+        });
+    }, "kein offener Pull Request");
+    var reihe = ((b.landereihe) || []).filter(function (r) { return sichtbar(r.projekt); });
+    if (reihe.length) {
+      var lr = el("sp-schild"), streifen = knoten("div", undefined, null, "landereihe");
+      knoten("b", "🛬 Landereihe ", streifen);
+      knoten("span", reihe.map(function (r) { return r.platz + ". #" + r.nummer + " " + r.hinweis; }).join(" → ") +
+        " · nacheinander, weil main strikt geschützt ist", streifen);
+      lr.insertBefore(streifen, lr.firstChild);
+    }
+    spalte("sp-gelandet", gelandetAus ? [] : gelandet, function (l, p) {
+      karte(l, "#" + p.nummer + " " + p.titel, "gemergt " + datum(p.gemergt), p.url, harnessVon(p.projekt),
+        "g" + p.nummer, "MERGED", "", {
+          titel: "Gemergt: PR #" + p.nummer + " · " + p.titel,
+          zeilen: ["Branch: " + p.branch, "Gemergt am: " + datum(p.gemergt)],
+          thema: p.projekt, worktree: p.branch, gelandet: true, url: p.url
+        });
+    }, gelandetAus ? "ausgeblendet" : "noch keine gemergten PRs");
+  }
+
+  el("gelandet-toggle").addEventListener("click", function () {
+    gelandetAus = !gelandetAus;
+    el("gelandet-toggle").textContent = gelandetAus ? "Einblenden" : "Ausblenden";
+    dockZeigen();
   });
+
+  function zeigen() {
+    if (!board) { return; }
+    baumZeigen(); dockZeigen(); shuttlesBauen();
+    if (fokusProjekt) { fokusBauen(fokusProjekt); }
+  }
+  function boardUebernehmen(b) {
+    board = b;
+    energieZeigen(b.kontingente || [], b.abos || [], b.kosten || {});
+    var alter = typeof b.stand_alter_s === "number" ? " · Stand vor " + Math.round(b.stand_alter_s) + " s" : "";
+    el("stand").firstChild.textContent = (b.worktrees || []).length + " Worktrees · " + (b.prs || []).length +
+      " PRs · " + (b.issues || []).length + " Issues" + (b.sensibel_anzahl ? " · " + b.sensibel_anzahl +
+      " sensibel ausgeblendet" : "") + alter + " ";
+    el("fehler").textContent = (b.fehler || []).length ? "Quelle fehlt: " + b.fehler.join(", ") : "";
+    wechselMelden(b.wechsel || []);
+    uebergabenErkennen(b, performance.now());
+    zeigen();
+    steuerAbrufen();
+  }
 
   function laden() {
     if (!token()) { el("anmelden").classList.remove("hidden"); return; }
@@ -416,22 +1364,881 @@ def render_js() -> str:
         if (r.status === 401) { el("anmelden").classList.remove("hidden"); throw new Error("401"); }
         return r.json();
       })
-      .then(weltBauen)
-      .catch(function (err) { el("fehler").textContent = " · Laden fehlgeschlagen (" + err.message + ")"; });
+      .then(boardUebernehmen)
+      .catch(function (err) { el("fehler").textContent = "Laden fehlgeschlagen (" + err.message + ")"; });
   }
 
-  for (var i = 0; i < 420; i++) {
-    var w = hash("s" + i) * Math.PI * 2, v = (hash("v" + i) - 0.5) * Math.PI, r = 2600 + hash("r" + i) * 1800;
-    welt.sterne.push([Math.cos(w) * Math.cos(v) * r, Math.sin(v) * r, Math.sin(w) * Math.cos(v) * r,
-                      0.25 + hash("a" + i) * 0.6]);
+  // --- Hangar- & Orbit-Darstellung im Hintergrund (mit Kondensstreifen & Hover-Kurzinfo) ---------
+  var cv = el("orbit"), cx = cv.getContext("2d"), sterne = [], shuttles = [], letztes = 0, start = performance.now();
+  var hangarBild = new Image(), shuttleBild = new Image();
+  var hangarFotoBereit = false, shuttleFotoBereit = false;
+  hangarBild.onload = function () { hangarFotoBereit = hangarBild.naturalWidth > 0; };
+  shuttleBild.onload = function () { shuttleFotoBereit = shuttleBild.naturalWidth > 0; };
+  hangarBild.src = "/assets/hangar.jpg";
+  shuttleBild.src = "/assets/shuttle.png";
+  var wfCv = el("wellenform"), wfCx = wfCv.getContext("2d");
+  var maus = { x: -1, y: -1, cx: 0, cy: 0 }, ersterBau = true;
+  for (var s = 0; s < 220; s++) {
+    sterne.push({ x: hash("x" + s), y: hash("y" + s), t: 1 + Math.floor(hash("t" + s) * 3), h: 0.3 + hash("h" + s) * 0.7 });
   }
-  // --- Orbi-Seitenchat (W3) ---------------------------------------------------------------------
+  function prVon(w) { return ((board && board.prs) || []).filter(function (p) { return p.branch === w.branch; })[0]; }
+  function zustandVon(w) {
+    var b = board || {};
+    if ((b.gelandet || []).some(function (p) { return p.branch === w.branch; })) { return "gelandet"; }
+    if (prVon(w)) { return "schild"; }
+    return "orbit";
+  }
+  // --- Zustandsmaschine (#168, Spec Abschnitt 5): deterministisch, nur vorwaerts ------------------
+  var KRAN_MS = 6000, KRAN_DAUER = 1500, kranFertig = {};
+  var ZUSTAND_TEXT = { LOADING_LEFT: "Startet · Beladen", IN_ORBIT: "Im Orbit · arbeitet",
+                       APPROACH_RIGHT: "Anflug · PR/CI", UNLOADING_RIGHT: "Gelandet · entlaedt",
+                       CRANE_EXIT: "Kran · raeumt ab" };
+  function zustandWeiter(s, jetzt) {
+    var vorher = s.state;
+    if (s.zustand === "gelandet") {
+      if (s.state !== "UNLOADING_RIGHT" && s.state !== "CRANE_EXIT") { s.state = "UNLOADING_RIGHT"; s.stateSeit = jetzt; }
+      if (s.state === "UNLOADING_RIGHT" && jetzt - s.stateSeit >= KRAN_MS) { s.state = "CRANE_EXIT"; s.stateSeit = jetzt; }
+    } else if (s.pr) {
+      if (s.state !== "APPROACH_RIGHT") { s.state = "APPROACH_RIGHT"; s.stateSeit = jetzt; }
+    } else if (s.fort < FELD_AUS) {
+      if (s.state !== "LOADING_LEFT") { s.state = "LOADING_LEFT"; s.stateSeit = jetzt; }
+    } else if (s.state !== "IN_ORBIT") {
+      s.state = "IN_ORBIT"; s.stateSeit = jetzt;
+    }
+    return s.state;
+  }
+  function rampeRegeln(alle, jetzt) {
+    var rampe = alle.filter(function (sh) { return sh.state === "UNLOADING_RIGHT"; })[0] || null;
+    alle.forEach(function (sh) {
+      if (sh.state === "APPROACH_RIGHT" && sh.pr && sh.pr.ci === "gruen") {
+        sh.ziel = (!rampe || rampe === sh) ? 1 : 0.86;
+      }
+      if (sh.state === "CRANE_EXIT" && jetzt - sh.stateSeit >= KRAN_DAUER) { kranFertig[sh.name] = true; }
+    });
+  }
+  function shuttlesBauen() {
+    var neu = [], jeProjekt = {}, namen = {};
+    ((board && board.worktrees) || []).forEach(function (w) { namen[w.name] = true; });
+    Object.keys(kranFertig).forEach(function (k) { if (!namen[k]) { delete kranFertig[k]; } });
+    ((board && board.worktrees) || []).forEach(function (w) {
+      if (w.branch === "main" || w.branch === "detached" || !sichtbar(w.projekt) || kranFertig[w.name]) { return; }
+      var z = zustandVon(w), n = jeProjekt[w.projekt] = (jeProjekt[w.projekt] || 0) + 1;
+      var pr = prVon(w);
+      neu.push({
+        kennung: "w" + w.name, name: w.name, branch: w.branch || "detached", projekt: w.projekt || "",
+        harness: harnessVon(w.projekt), zustand: z, ci: pr ? pr.ci : "", pr: pr || null, taetig: taetigkeitVon(w.projekt, w.name),
+        ziel: z === "gelandet" ? 1 : z !== "schild" ? 0.25 + ((hash(w.name) + (n - 1) * 0.37) % 1) * 0.5 :
+              pr && landePlatz(pr.nummer) ? Math.max(0.8, 0.87 - (landePlatz(pr.nummer).platz - 1) * 0.025) :
+              pr && pr.ci === "gruen" ? 0.86 : 0.8,
+        bahn: (hash(w.projekt || w.name) + (n - 1) * 0.09) % 1, phase: hash(w.name + "p") * 6.28,
+        state: "", stateSeit: 0, orbit: null
+      });
+    });
+    neu.forEach(function (n) {
+      var alt = shuttles.filter(function (sh) { return sh.kennung === n.kennung; })[0];
+      n.fort = alt ? alt.fort : ersterBau ? n.ziel : 0;
+      if (alt) { n.state = alt.state; n.stateSeit = alt.stateSeit; n.orbit = alt.orbit; }
+      if (!n.orbit) { n.orbit = orbitNeu(n.bahn, n.fort); }
+    });
+    shuttles = neu;
+    ersterBau = false;
+  }
+  // --- Orbit-Physik (#170, Spec Abschnitt 7): Vorwaerts-Heading, Banking, HOLDING_LOOP & REPOSITION_LOOP ---
+  function orbitNeu(laneIndex, progress) {
+    var p = Math.max(0, Math.min(1, progress || 0));
+    return { laneIndex: laneIndex || 0, progress: p, targetProgress: null, maneuver: "CRUISE",
+             loopAngle: 0, loopStart: p, loopZiel: p, holdPause: 9000 + ((laneIndex || 0) * 6000) };
+  }
+  function orbitZielSetzen(s, zielProgress) {
+    if (!s) { return null; }
+    if (!s.orbit) { s.orbit = orbitNeu(s.bahn || 0, s.fort || 0.4); }
+    var ziel = Math.max(0.14, Math.min(0.84, zielProgress));
+    var o = s.orbit;
+    o.targetProgress = ziel;
+    if (ziel < o.progress - 0.015) {
+      // Ziel liegt zurueck -> geschwungene Vorwaerts-Wendeschleife statt Rueckwaertsflug
+      o.maneuver = "REPOSITION_LOOP";
+      o.loopAngle = 0;
+      o.loopStart = o.progress;
+      o.loopZiel = ziel;
+    } else {
+      // Ziel voraus (oder aktiver HOLDING_LOOP abgebrochen) -> sanft vorwaerts beschleunigen
+      o.maneuver = "CRUISE";
+      o.loopAngle = 0;
+    }
+    return o;
+  }
+  function orbitSchritt(s, dtS, imLimit) {
+    if (!s) { return; }
+    if (!s.orbit) { s.orbit = orbitNeu(s.bahn || 0, s.fort || 0); }
+    var o = s.orbit;
+    var dt = Math.max(0.001, Math.min(0.1, dtS || 0.033));
+    // HOLDING_LOOP nur in IN_ORBIT; bricht bei State-Wechsel sofort sauber ab
+    if (s.state !== "IN_ORBIT" && o.maneuver === "HOLDING_LOOP") {
+      o.maneuver = "CRUISE"; o.loopAngle = 0;
+    }
+    if (imLimit) { o.progress = s.fort; return; }
+    if (o.maneuver === "REPOSITION_LOOP") {
+      o.loopAngle += dt * 2.1;
+      var frac = Math.min(1, o.loopAngle / (Math.PI * 2));
+      var sanft = frac * frac * (3 - 2 * frac);
+      o.progress = o.loopStart + (o.loopZiel - o.loopStart) * sanft;
+      s.fort = o.progress; s.ziel = o.loopZiel;
+      if (o.loopAngle >= Math.PI * 2) {
+        o.progress = o.loopZiel; s.fort = o.loopZiel; s.ziel = o.loopZiel;
+        o.targetProgress = null; o.maneuver = "CRUISE"; o.loopAngle = 0;
+      }
+      return;
+    }
+    if (o.maneuver === "HOLDING_LOOP") {
+      o.loopAngle += dt * 1.65;
+      if (o.loopAngle >= Math.PI * 2) {
+        o.maneuver = "CRUISE"; o.loopAngle = 0;
+        o.holdPause = 11000 + ((s.phase || 0) * 1400);
+      }
+      return;
+    }
+    if (o.targetProgress !== null) {
+      var diff = o.targetProgress - o.progress;
+      if (diff <= 0.002) {
+        o.progress = o.targetProgress; s.fort = o.targetProgress; s.ziel = o.targetProgress;
+        o.targetProgress = null;
+      } else {
+        var schritt = Math.min(diff, Math.max(0.06, diff * 1.8) * dt);
+        o.progress += schritt; s.fort = o.progress; s.ziel = o.targetProgress;
+      }
+      return;
+    }
+    o.progress = s.fort;
+    if (s.state === "IN_ORBIT" && s.fort > FELD_AUS + 0.04 && s.fort < FELD_EIN - 0.04 &&
+        Math.abs((s.ziel || s.fort) - s.fort) < 0.012) {
+      o.holdPause -= dt * 1000;
+      if (o.holdPause <= 0) {
+        o.maneuver = "HOLDING_LOOP"; o.loopAngle = 0;
+      }
+    }
+  }
+  function orbitBanking(s, vx, vy) {
+    if (!s || !s.orbit) { return 0; }
+    if (s.orbit.maneuver === "REPOSITION_LOOP") { return Math.sin(s.orbit.loopAngle) * 0.55; }
+    if (s.orbit.maneuver === "HOLDING_LOOP") { return Math.sin(s.orbit.loopAngle) * 0.38; }
+    return Math.max(-0.28, Math.min(0.28, (vy || 0) * 1.6));
+  }
+  // ende orbitPhysik
+  function rechteck(id) {
+    var r = el(id).getBoundingClientRect(), dpr = window.devicePixelRatio || 1;
+    return { x: r.left * dpr, y: r.top * dpr, w: r.width * dpr, h: r.height * dpr };
+  }
+  function bereich() {
+    var o = rechteck("fenster"), a = rechteck("bucht-start"), z = rechteck("bucht-lande"), d = rechteck("konsole");
+    if (o.w < 50 || a.w < 10) {
+      a = { x: 0, y: o.y + o.h * 0.7, w: o.w * 0.15, h: o.h * 0.3 }; z = { x: o.x + o.w * 0.85, y: a.y, w: a.w, h: a.h };
+    }
+    return { x: o.x, y: o.y, w: o.w, h: o.h, start: a, lande: z, dock: d };
+  }
+  function weich(t) { t = Math.max(0, Math.min(1, t)); return t * t * (3 - 2 * t); }
+  function mische(p, q, t) { return { x: p.x + (q.x - p.x) * t, y: p.y + (q.y - p.y) * t }; }
+  var FELD_AUS = 0.12, FELD_EIN = 0.88;
+  function bahnPunkt(b, s, fort) {
+    var A = { x: b.start.x + b.start.w * 0.5, y: b.start.y + b.start.h * 0.68 };
+    var D = { x: b.lande.x + b.lande.w * 0.5, y: b.lande.y + b.lande.h * 0.68 };
+    var B = { x: b.x + b.w * 0.14, y: b.y + b.h * 0.88 }, C = { x: b.x + b.w * 0.86, y: b.y + b.h * 0.88 };
+    var hoehe = b.y + b.h * (0.16 + 0.54 * s.bahn);
+    var L0 = { x: b.x + b.w * 0.08, y: hoehe }, L1 = { x: b.x + b.w * 0.92, y: hoehe };
+    var p, gr;
+    if (fort <= FELD_AUS) {
+      var t = weich(fort / FELD_AUS);
+      p = { x: A.x + (B.x - A.x) * t, y: A.y + (B.y - A.y) * t - Math.sin(t * Math.PI) * b.h * 0.06 };
+      gr = 1.6 - 0.8 * t;
+    } else if (fort <= 0.2) {
+      var u = weich((fort - FELD_AUS) / (0.2 - FELD_AUS)); p = mische(B, L0, u); gr = 0.8 - 0.18 * u;
+    } else if (fort <= 0.8) {
+      var v = (fort - 0.2) / 0.6;
+      p = { x: L0.x + (L1.x - L0.x) * v, y: hoehe - Math.sin(v * Math.PI) * b.h * 0.12 };
+      gr = 0.64;
+    } else if (fort <= FELD_EIN) {
+      var x = weich((fort - 0.8) / (FELD_EIN - 0.8)); p = mische(L1, C, x); gr = 0.64 + 0.22 * x;
+    } else {
+      var y = weich((fort - FELD_EIN) / (1 - FELD_EIN));
+      p = { x: C.x + (D.x - C.x) * y, y: C.y + (D.y - C.y) * y - Math.sin(y * Math.PI) * b.h * 0.05 };
+      gr = 0.86 + 0.7 * y;
+    }
+    p.gr = gr; p.draussen = fort > FELD_AUS && fort < FELD_EIN;
+    return p;
+  }
+
+  var blitz = 0;
+  var probe = /[?&]probeflug\b/.test(location.search) ?
+    { kennung: "probe", name: "wt-probeflug", branch: "feat/orbitdesk-probe", projekt: "orbitdesk",
+      harness: "claude", zustand: "orbit", state: "IN_ORBIT", ci: "", fort: 0, bahn: 0.44, phase: 1,
+      orbit: null, taetig: { art: "schreiben", text: "Codet Feature …", harness: "claude" } } : null;
+  var probeFest = (/[?&]probeflug=([0-9.]+)/.exec(location.search) || [0, -1])[1] * 1;
+  function hallePolygon(punkte, stil) {
+    cx.fillStyle = stil; cx.beginPath(); cx.moveTo(punkte[0][0], punkte[0][1]);
+    for (var i = 1; i < punkte.length; i++) { cx.lineTo(punkte[i][0], punkte[i][1]); }
+    cx.closePath(); cx.fill();
+  }
+  function weltraumZeichnen(b, w, h, dpr, jetzt) {
+    cx.fillStyle = "#02050c"; cx.fillRect(0, 0, w, h);
+    sterne.forEach(function (st) {
+      var x = ((st.x * w - (jetzt - start) * 0.002 * st.t * dpr) % w + w) % w;
+      cx.fillStyle = "rgba(220,235,255," + (st.h * 0.85) + ")";
+      cx.fillRect(x, st.y * h * 0.55, st.t * 0.7 * dpr, st.t * 0.7 * dpr);
+    });
+    var px = b.x + b.w * 0.55, py = b.y + b.h * 2.35, pr = b.h * 1.75;
+    var atm = cx.createRadialGradient(px, py, pr * 0.96, px, py, pr * 1.12);
+    atm.addColorStop(0, "rgba(100,185,255,.68)"); atm.addColorStop(1, "rgba(90,170,255,0)");
+    cx.fillStyle = atm; cx.beginPath(); cx.arc(px, py, pr * 1.12, 0, 7); cx.fill();
+    var pl = cx.createRadialGradient(px - pr * 0.25, py - pr * 0.55, pr * 0.2, px, py, pr);
+    pl.addColorStop(0, "#316da3"); pl.addColorStop(0.6, "#133252"); pl.addColorStop(1, "#050d18");
+    cx.fillStyle = pl; cx.beginPath(); cx.arc(px, py, pr, 0, 7); cx.fill();
+  }
+  function halleZeichnen(b, w, h, dpr, jetzt, betrieb) {
+    var o = { l: b.x, r: b.x + b.w, o: b.y, u: b.y + b.h };
+    var decke = cx.createLinearGradient(0, 0, 0, o.o);
+    decke.addColorStop(0, "#0b1322"); decke.addColorStop(1, "#162338");
+    hallePolygon([[0, 0], [w, 0], [o.r, o.o], [o.l, o.o]], decke);
+    var wandL = cx.createLinearGradient(0, 0, o.l, 0);
+    wandL.addColorStop(0, "#070c17"); wandL.addColorStop(1, "#182640");
+    hallePolygon([[0, 0], [o.l, o.o], [o.l, o.u], [0, h]], wandL);
+    var wandR = cx.createLinearGradient(w, 0, o.r, 0);
+    wandR.addColorStop(0, "#070c17"); wandR.addColorStop(1, "#182640");
+    hallePolygon([[w, 0], [o.r, o.o], [o.r, o.u], [w, h]], wandR);
+    var boden = cx.createLinearGradient(0, o.u, 0, h);
+    boden.addColorStop(0, "#1b2a44"); boden.addColorStop(1, "#0a1220");
+    hallePolygon([[o.l, o.u], [o.r, o.u], [w, h], [0, h]], boden);
+    cx.strokeStyle = "rgba(130,180,240,.13)"; cx.lineWidth = 1.5 * dpr;
+    [0.22, 0.48, 0.74].forEach(function (f) {
+      var xl = o.l * f, xr = w - (w - o.r) * f, yo = o.o * f, yu = h - (h - o.u) * f;
+      cx.beginPath(); cx.moveTo(xl, yo); cx.lineTo(xl, yu); cx.lineTo(xr, yu); cx.lineTo(xr, yo); cx.lineTo(xl, yo); cx.stroke();
+    });
+    var mitte = (o.l + o.r) / 2;
+    [-1, 1].forEach(function (seite) {
+      for (var n = 0; n < 12; n++) {
+        var f = n / 12, x = w / 2 + seite * w * 0.34 * (1 - f) + (mitte - w / 2) * f + seite * (o.r - o.l) * 0.34 * f;
+        var y = h - (h - o.u) * f;
+        var an = betrieb ? Math.max(0, Math.sin((f * 12 - jetzt / 90) * 0.7)) : 0.28;
+        cx.fillStyle = "rgba(95,180,255," + (0.16 + 0.72 * an) + ")";
+        cx.beginPath(); cx.arc(x, y, (2.4 - 1.4 * f) * dpr, 0, 7); cx.fill();
+      }
+    });
+  }
+  function feldZeichnen(b, dpr, jetzt) {
+    var a = 0.05 + 0.025 * Math.sin(jetzt / 700) + blitz * 0.24;
+    cx.fillStyle = "rgba(110,185,255," + a + ")"; cx.fillRect(b.x, b.y, b.w, b.h);
+    var rand = cx.createLinearGradient(b.x, 0, b.x + b.w, 0);
+    rand.addColorStop(0, "rgba(140,205,255,.82)"); rand.addColorStop(0.5, "rgba(140,205,255,.22)");
+    rand.addColorStop(1, "rgba(140,205,255,.82)");
+    cx.strokeStyle = rand; cx.lineWidth = 2.5 * dpr; cx.strokeRect(b.x, b.y, b.w, b.h);
+    blitz *= 0.92;
+  }
+  function pultZeichnen(b, h, dpr) {
+    var d = b.dock; if (!d || d.w < 10) { return; }
+    var oben = d.y + d.h - 6 * dpr;
+    var g = cx.createLinearGradient(0, oben, 0, h);
+    g.addColorStop(0, "#182742"); g.addColorStop(1, "#050a14");
+    hallePolygon([[d.x - 28 * dpr, oben], [d.x + d.w + 28 * dpr, oben], [d.x + d.w + 96 * dpr, h], [d.x - 96 * dpr, h]], g);
+    cx.strokeStyle = "rgba(110,205,255,.45)"; cx.lineWidth = 1.8 * dpr;
+    cx.beginPath(); cx.moveTo(d.x - 28 * dpr, oben); cx.lineTo(d.x + d.w + 28 * dpr, oben); cx.stroke();
+  }
+  function kondensstreifenZeichnen(b, s, dpr, istHover) {
+    var imLimit = !s.bereit && ohneTreibstoff(s.harness);
+    var f = imLimit ? "#7b8798" : farbe(s.harness);
+    cx.strokeStyle = f;
+    cx.globalAlpha = imLimit ? (istHover ? 0.34 : 0.12) : (istHover ? 0.56 : 0.24);
+    cx.lineWidth = (istHover ? 2.4 : 1.2) * dpr;
+    cx.setLineDash([4 * dpr, 6 * dpr]);
+    cx.beginPath();
+    for (var k = 0; k <= 30; k++) {
+      var q = bahnPunkt(b, s, 0.12 + 0.76 * k / 30);
+      if (k === 0) { cx.moveTo(q.x, q.y); } else { cx.lineTo(q.x, q.y); }
+    }
+    cx.stroke();
+    cx.setLineDash([]);
+    // Leuchtender Kondensstreifen vom Torstart bis zum Shuttle (bei Limit erloschen/grau)
+    if (s.fort > 0.13) {
+      var bis = Math.min(s.fort, 0.88), von = Math.max(0.12, bis - 0.30);
+      for (var seg = 0; seg < 16; seg++) {
+        var t0 = von + (bis - von) * (seg / 16), t1 = von + (bis - von) * ((seg + 1) / 16);
+        var p0 = bahnPunkt(b, s, t0), p1 = bahnPunkt(b, s, t1);
+        cx.strokeStyle = f;
+        cx.globalAlpha = (seg / 16) * (imLimit ? 0.22 : (istHover ? 0.90 : 0.66));
+        cx.lineWidth = (1.2 + (seg / 16) * (imLimit ? 1.6 : 3.2)) * dpr;
+        cx.beginPath(); cx.moveTo(p0.x, p0.y); cx.lineTo(p1.x, p1.y); cx.stroke();
+      }
+    }
+    cx.globalAlpha = 1;
+  }
+  function shuttleFunkspruch(s, imLimit) {
+    if (imLimit) { return "⚠ " + (NAME[s.harness] || "Harness") + " im Limit · Klick für Übergabe"; }
+    if (s.taetig && s.fort < 0.999) { return taetigWort(s.taetig); }
+    if (s.zustand === "gelandet" || s.fort >= 0.999) { return "✓ Gelandet · Worktree aufräumen"; }
+    if (s.pr) {
+      var ciText = s.ci === "gruen" ? "CI grün · bereit" : s.ci === "rot" ? "CI rot · Nachrunde" : "CI läuft …";
+      return "PR #" + s.pr.nummer + " · " + ciText;
+    }
+    return "Im Orbit · " + s.name;
+  }
+  function plakettenAuswahl(alle) {
+    var kandidaten = alle.filter(function (s) { return !s.bereit && s.px != null && s.py != null; });
+    kandidaten.sort(function (a, b) {
+      function rang(s) {
+        var r = 0;
+        if (hoverShuttle === s || hervor === s.kennung) { r += 1000; }
+        if (s.taetig && s.fort < 0.999) { r += 300; }
+        if (ohneTreibstoff(s.harness)) { r += 200; }
+        if (s.pr) { r += 120; }
+        if (s.fort > FELD_AUS && s.fort < FELD_EIN) { r += 60; }
+        return r;
+      }
+      return rang(b) - rang(a);
+    });
+    return kandidaten.slice(0, 8);
+  }
+  function funkspruchPlakette(s, dpr, w, belegt) {
+    var imLimit = !s.bereit && ohneTreibstoff(s.harness);
+    var farbeRand = imLimit ? "#f5b942" : farbe(s.harness);
+    var kopf = (s.projekt || s.name) + " · " + (NAME[s.harness] || "ungebunden");
+    var zeile = shuttleFunkspruch(s, imLimit);
+    var f1 = Math.round(11 * dpr), f2 = Math.round(10 * dpr);
+    cx.font = "700 " + f1 + "px Segoe UI, sans-serif";
+    var w1 = cx.measureText(kopf).width;
+    cx.font = "500 " + f2 + "px Segoe UI, sans-serif";
+    var w2 = cx.measureText(zeile).width;
+    var padX = 9 * dpr, bw = Math.min(250 * dpr, Math.max(w1, w2) + padX * 2 + 10 * dpr);
+    var bh = 32 * dpr;
+    var bx = Math.max(8 * dpr, Math.min(w - bw - 8 * dpr, s.px - bw * 0.5));
+    var by = Math.max(8 * dpr, s.py - 56 * dpr);
+    for (var versuch = 0; versuch < 4; versuch++) {
+      var koll = belegt.some(function (r) {
+        return !(bx + bw < r.x || bx > r.x + r.w || by + bh < r.y || by > r.y + r.h);
+      });
+      if (!koll) { break; }
+      by = Math.max(8 * dpr, by - (bh + 5 * dpr));
+    }
+    belegt.push({ x: bx, y: by, w: bw, h: bh });
+    s.plakette = { x: bx, y: by, w: bw, h: bh };  // fuer Hover: Plakette zeigen, was das Symbol bedeutet
+    // Feine Funk-Linie von Plakette zum Shuttle
+    cx.save();
+    cx.strokeStyle = farbeRand; cx.globalAlpha = imLimit ? 0.8 : 0.6; cx.lineWidth = 1.2 * dpr;
+    cx.beginPath(); cx.moveTo(bx + bw * 0.5, by + bh); cx.lineTo(s.px, s.py - 12 * dpr); cx.stroke();
+    // Abgerundete halbtransparente Plakette
+    var rad = 7 * dpr;
+    cx.globalAlpha = 0.90;
+    cx.fillStyle = imLimit ? "rgba(28, 22, 12, 0.90)" : "rgba(6, 17, 32, 0.86)";
+    cx.beginPath();
+    cx.moveTo(bx + rad, by); cx.lineTo(bx + bw - rad, by); cx.quadraticCurveTo(bx + bw, by, bx + bw, by + rad);
+    cx.lineTo(bx + bw, by + bh - rad); cx.quadraticCurveTo(bx + bw, by + bh, bx + bw - rad, by + bh);
+    cx.lineTo(bx + rad, by + bh); cx.quadraticCurveTo(bx, by + bh, bx, by + bh - rad);
+    cx.lineTo(bx, by + rad); cx.quadraticCurveTo(bx, by, bx + rad, by);
+    cx.closePath(); cx.fill();
+    cx.strokeStyle = farbeRand; cx.lineWidth = (hoverShuttle === s ? 2.0 : 1.2) * dpr; cx.stroke();
+    // Farbiger Harness-Leuchtpunkt links
+    cx.globalAlpha = 1;
+    cx.fillStyle = farbeRand;
+    cx.beginPath(); cx.arc(bx + 8 * dpr, by + 10.5 * dpr, 3.2 * dpr, 0, 7); cx.fill();
+    cx.fillStyle = "#eef7ff"; cx.font = "700 " + f1 + "px Segoe UI, sans-serif";
+    cx.fillText(kopf.slice(0, 32), bx + 15 * dpr, by + 13.5 * dpr);
+    cx.fillStyle = imLimit ? "#ffd275" : "#b8d9f8"; cx.font = "500 " + f2 + "px Segoe UI, sans-serif";
+    cx.fillText(zeile.slice(0, 38), bx + 8 * dpr, by + 26.5 * dpr);
+    cx.restore();
+  }
+  function shuttleZeichnen(p, s, t, dpr, winkel, istHover) {
+    var ue = s.bereit ? null : uebergabeZustand(s.projekt, t);
+    var imLimit = !s.bereit && ohneTreibstoff(s.harness);
+    var f = s.bereit ? "#8b97a8" : imLimit ? "#94a3b8" : (ue && ue.farbe) || farbe(s.harness);
+    var skal = Math.max(1.0, Math.min(cv.width, cv.height) / (860 * dpr));
+    var g = 1.45 * dpr * p.gr * skal;
+    var antrieb = imLimit ? 0 : (ue ? ue.antrieb : 1);
+    cx.save(); cx.translate(p.x, p.y);
+    // Richtungskorrektur: Sprite zeigt nach rechts (+x) -> bei Flug/Parken nach links nie auf dem Kopf stehen!
+    var rueckwaerts = Math.abs(winkel) > Math.PI * 0.5;
+    if (rueckwaerts) {
+      cx.rotate(winkel - Math.PI);
+      cx.scale(-1, 1);
+    } else {
+      cx.rotate(winkel);
+    }
+    var basis = cx.globalAlpha;
+    if (!s.bereit && !imLimit) {
+      // Harness-Aura + Antriebsglühen (leuchtet in Harness-Farbe)
+      var aura = cx.createRadialGradient(0, 0, 4 * g, 0, 0, 36 * g);
+      aura.addColorStop(0, f); aura.addColorStop(1, "rgba(0,0,0,0)");
+      cx.globalAlpha = basis * (istHover ? 0.42 : 0.22) * Math.max(0.25, antrieb);
+      cx.fillStyle = aura; cx.beginPath(); cx.arc(0, 0, 36 * g, 0, 7); cx.fill();
+      var gl = 22 * g * (0.6 + 0.4 * antrieb);
+      var glut = cx.createRadialGradient(-20 * g, 0, 0, -20 * g, 0, gl);
+      glut.addColorStop(0, f); glut.addColorStop(1, "rgba(0,0,0,0)");
+      cx.globalAlpha = basis * Math.min(1, (s.zustand === "gelandet" ? 0.18 : 0.72 + 0.25 * Math.sin(t / 120 + s.phase)) * antrieb);
+      cx.fillStyle = glut; cx.beginPath(); cx.arc(-20 * g, 0, gl, 0, 7); cx.fill(); cx.globalAlpha = basis;
+    }
+    if (shuttleFotoBereit) {
+      var sw = 68 * g, sh = 26 * g;
+      if (imLimit) { cx.filter = "grayscale(1) brightness(0.74)"; }
+      cx.drawImage(shuttleBild, -sw * 0.52, -sh * 0.5, sw, sh);
+      if (imLimit) { cx.filter = "none"; }
+      cx.fillStyle = f;
+      cx.globalAlpha = basis * (imLimit ? 0.45 : 0.92);
+      cx.fillRect(-sw * 0.28, sh * 0.13, sw * 0.36, 2.4 * g);
+      cx.globalAlpha = basis;
+      if (istHover || hervor === s.kennung) {
+        cx.strokeStyle = imLimit ? "#f5b942" : f; cx.lineWidth = 2.2 * dpr;
+        cx.beginPath(); cx.ellipse(0, 0, sw * 0.55, sh * 0.60, 0, 0, 7); cx.stroke();
+      }
+    } else {
+      // Eigenes stromlinienförmiges Sci-Fi-Shuttle (kein Star-Trek-Nachbau, Abschnitt 3)
+      cx.fillStyle = imLimit ? "#7c8796" : "#dce7f5";
+      cx.beginPath();
+      cx.moveTo(16 * g, 0); cx.lineTo(9 * g, -5.5 * g); cx.lineTo(-12 * g, -6.5 * g);
+      cx.lineTo(-15 * g, -3.5 * g); cx.lineTo(-15 * g, 3.5 * g); cx.lineTo(-12 * g, 6.5 * g);
+      cx.lineTo(9 * g, 5.5 * g); cx.closePath(); cx.fill();
+      if (istHover || hervor === s.kennung) {
+        cx.strokeStyle = imLimit ? "#f5b942" : f; cx.lineWidth = 2.2 * dpr; cx.stroke();
+      }
+      cx.fillStyle = imLimit ? "#5f6977" : "#b5c4d8";
+      cx.fillRect(-13 * g, -9.8 * g, 15 * g, 3.0 * g); cx.fillRect(-13 * g, 6.8 * g, 15 * g, 3.0 * g);
+      cx.fillStyle = f;
+      cx.fillRect(-13 * g, -9.1 * g, 13 * g, 1.6 * g); cx.fillRect(-13 * g, 7.5 * g, 13 * g, 1.6 * g);
+      cx.fillStyle = "rgba(18,36,68,.95)";
+      cx.beginPath(); cx.moveTo(13 * g, 0); cx.lineTo(7 * g, -3.6 * g); cx.lineTo(7 * g, 3.6 * g); cx.closePath(); cx.fill();
+    }
+    cx.restore();
+    if (imLimit && Math.sin(t / 320) > 0) {
+      cx.strokeStyle = "rgba(245,185,66,.85)"; cx.lineWidth = 1.6 * dpr;
+      cx.setLineDash([4 * dpr, 4 * dpr]);
+      cx.beginPath(); cx.arc(p.x, p.y, 24 * dpr * p.gr, 0, 7); cx.stroke();
+      cx.setLineDash([]);
+    }
+  }
+  function wellenformZeichnen(jetzt) {
+    var w = wfCv.width, h = wfCv.height, mitte = h * 0.5;
+    wfCx.clearRect(0, 0, w, h);
+    var n = 32, st = w / n;
+    for (var i = 0; i < n; i++) {
+      var fenster = Math.sin((i / n) * Math.PI);
+      var amp = anrufAktiv
+        ? (0.24 + 0.72 * Math.abs(Math.sin(jetzt / (anrufSpricht ? 85 : 170) + i * 0.55))) * fenster
+        : (0.10 + 0.13 * Math.sin(jetzt / 520 + i * 0.4)) * fenster;
+      var bh = Math.max(2, amp * h * 0.88);
+      wfCx.fillStyle = anrufSpricht ? "rgba(95,190,255,0.9)" : "rgba(245,172,72,0.88)";
+      wfCx.fillRect(i * st + 1, mitte - bh * 0.5, Math.max(2, st - 2.5), bh);
+    }
+  }
+
+  var hoverShuttle = null;
+  function kurzinfoAktualisieren() {
+    var box = el("kurzinfo");
+    if (!hoverShuttle) { box.classList.add("hidden"); return; }
+    leeren(box);
+    knoten("b", hoverShuttle.name + " (" + (NAME[hoverShuttle.harness] || "ungebunden") + ")", box);
+    knoten("div", "Branch: " + hoverShuttle.branch, box);
+    if (hoverShuttle.projekt) { knoten("div", "Thema: " + hoverShuttle.projekt, box); }
+    if (hoverShuttle.taetig) { knoten("div", "Tätigkeit: " + taetigText(hoverShuttle.taetig), box); }
+    if (hoverShuttle.pr) {
+      knoten("div", "PR #" + hoverShuttle.pr.nummer + " · " + (CI_TEXT[hoverShuttle.ci] || "ohne Checks"), box);
+      var hl = landePlatz(hoverShuttle.pr.nummer);
+      if (hl) { knoten("div", "🛬 Landereihe Platz " + hl.platz + " · " + hl.hinweis, box); }
+    }
+    box.style.left = Math.min(innerWidth - 330, maus.cx + 14) + "px";
+    box.style.top = Math.max(10, maus.cy - 18) + "px";
+    box.classList.remove("hidden");
+  }
+
+  // --- 3D-Ebene (#154, Schritt 5): Three.js lokal; ohne WebGL bleibt die 2D-Szene unveraendert ---
+  var szene3d = null, szene3dRect = null;
+  function szene3dBauen() {
+    if (!window.THREE || !window.WebGLRenderingContext) { return null; }
+    var cv3 = el("orbit3d");
+    if (!cv3) { return null; }
+    var renderer;
+    try {
+      renderer = new THREE.WebGLRenderer({ canvas: cv3, alpha: true, antialias: true });
+    } catch (e) { return null; }
+    renderer.setClearColor(0x000000, 0);
+    renderer.shadowMap.enabled = false;
+    var szene = new THREE.Scene();
+    var kamera = new THREE.PerspectiveCamera(38, 1, 0.1, 50);
+    kamera.position.z = 2.9;
+    szene.add(new THREE.AmbientLight(0x93b7d6, 0.85));
+    var licht = new THREE.DirectionalLight(0xdcefff, 1.15);
+    licht.position.set(-1.5, 2.5, 3); szene.add(licht);
+    var punkte = [];
+    for (var i = 0; i < 240; i++) {
+      punkte.push((hash("3dx" + i) - 0.5) * 8, (hash("3dy" + i) - 0.5) * 4, -1.6 - hash("3dz" + i) * 2.4);
+    }
+    var sternGeo = new THREE.BufferGeometry();
+    sternGeo.setAttribute("position", new THREE.Float32BufferAttribute(punkte, 3));
+    szene.add(new THREE.Points(sternGeo, new THREE.PointsMaterial({ color: 0xd9edff, size: 0.028, transparent: true, opacity: 0.8 })));
+    return {
+      renderer: renderer, szene: szene, kamera: kamera, ringe: {}, kurven: {}, teile: {},
+      raycaster: new THREE.Raycaster(), ebene: new THREE.Plane(new THREE.Vector3(0, 0, 1), 0.65)
+    };
+  }
+  function szene3dBahnKurve(bahn, aspekt) {
+    var schluessel = (bahn || 0).toFixed(2) + ":" + aspekt.toFixed(2);
+    if (szene3d.kurven[schluessel]) { return szene3d.kurven[schluessel]; }
+    var yBasis = (0.5 - (bahn || 0)) * 0.78;
+    var zBasis = -0.35 - (1 - (bahn || 0)) * 0.65;
+    var span = aspekt * 0.94;
+    var pts = [];
+    for (var i = 0; i <= 8; i++) {
+      var u = i / 8;
+      var x = -span + u * span * 2;
+      var bogen = Math.sin(u * Math.PI);
+      pts.push(new THREE.Vector3(x, yBasis + bogen * 0.24, zBasis - (1 - bogen) * 0.35));
+    }
+    var kurve = new THREE.CatmullRomCurve3(pts);
+    szene3d.kurven[schluessel] = kurve;
+    return kurve;
+  }
+  function szene3dWeltPunkt(kurve, s, tOrbit, loopWinkel) {
+    var t = Math.max(0.001, Math.min(0.999, tOrbit));
+    var p = kurve.getPoint(t).clone();
+    var o = s && s.orbit;
+    if (o && (o.maneuver === "HOLDING_LOOP" || o.maneuver === "REPOSITION_LOOP")) {
+      var a = loopWinkel !== undefined ? loopWinkel : (o.loopAngle || 0);
+      var rX = o.maneuver === "REPOSITION_LOOP" ? 0.20 : 0.09;
+      var rY = o.maneuver === "REPOSITION_LOOP" ? 0.14 : 0.065;
+      var rZ = o.maneuver === "REPOSITION_LOOP" ? 0.26 : 0.12;
+      p.x += Math.sin(a) * rX;
+      p.y += (1 - Math.cos(a)) * rY;
+      p.z -= Math.sin(a * 0.5) * rZ;
+    }
+    return p;
+  }
+  function szene3dFarbwert(schluessel) { return new THREE.Color(farbe(schluessel) || "#8b97a8"); }
+  function szene3dTeil(s) {
+    var teil = szene3d.teile[s.kennung];
+    if (teil) { return teil; }
+    var gruppe = new THREE.Group();
+    var farbwert = szene3dFarbwert(s.harness);
+    var material = new THREE.MeshStandardMaterial({ color: farbwert, emissive: farbwert, emissiveIntensity: 0.55, metalness: 0.35, roughness: 0.4 });
+    var rumpf = new THREE.Mesh(new THREE.ConeGeometry(0.05, 0.16, 5), material);
+    rumpf.rotation.z = -Math.PI / 2; gruppe.add(rumpf);
+    var fluegel = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.10, 0.02), material);
+    fluegel.position.set(-0.02, 0, 0); gruppe.add(fluegel);
+    var glut = new THREE.Sprite(new THREE.SpriteMaterial({ color: farbwert, transparent: true, opacity: 0.5, blending: THREE.AdditiveBlending }));
+    glut.scale.set(0.28, 0.28, 1); gruppe.add(glut);
+    szene3d.szene.add(gruppe);
+    teil = { gruppe: gruppe, material: material, glut: glut, farbwert: farbwert };
+    szene3d.teile[s.kennung] = teil;
+    return teil;
+  }
+  function szene3dZeichnen(jetzt, fb, alle, dpr) {
+    var cv3 = el("orbit3d");
+    var breite = Math.max(1, Math.round(fb.w / dpr)), hoehe = Math.max(1, Math.round(fb.h / dpr));
+    var links = Math.round(fb.x / dpr), oben = Math.round(fb.y / dpr);
+    if (!szene3dRect || szene3dRect.w !== breite || szene3dRect.h !== hoehe || szene3dRect.x !== links || szene3dRect.y !== oben) {
+      cv3.style.left = links + "px"; cv3.style.top = oben + "px";
+      cv3.style.width = breite + "px"; cv3.style.height = hoehe + "px";
+      szene3d.renderer.setPixelRatio(Math.min(dpr, 1.5)); szene3d.renderer.setSize(breite, hoehe, false);
+      szene3d.kamera.aspect = breite / hoehe; szene3d.kamera.updateProjectionMatrix();
+      szene3dRect = { x: links, y: oben, w: breite, h: hoehe };
+    }
+    var aspekt = breite / hoehe, sichtbar = {};
+    alle.forEach(function (s) {
+      var imFenster = s.fort > FELD_AUS && s.fort < FELD_EIN;
+      if (!imFenster) { return; }
+      var teil = szene3dTeil(s);
+      sichtbar[s.kennung] = true;
+      var imLimit = !s.bereit && ohneTreibstoff(s.harness);
+      var kurve = szene3dBahnKurve(s.bahn || 0, aspekt);
+      var tOrbit = Math.max(0, Math.min(1, (s.fort - FELD_AUS) / (FELD_EIN - FELD_AUS)));
+      var o = s.orbit;
+      var pNow = szene3dWeltPunkt(kurve, s, tOrbit, o ? o.loopAngle : 0);
+      var pNext = (o && (o.maneuver === "HOLDING_LOOP" || o.maneuver === "REPOSITION_LOOP"))
+        ? szene3dWeltPunkt(kurve, s, tOrbit, (o.loopAngle || 0) + 0.08)
+        : szene3dWeltPunkt(kurve, s, Math.min(0.999, tOrbit + 0.012), 0);
+      pNow.y += Math.sin(jetzt / (imLimit ? 1300 : 900) + s.phase) * 0.008;
+      teil.gruppe.position.copy(pNow);
+      var vx = pNext.x - pNow.x, vy = pNext.y - pNow.y, vz = pNext.z - pNow.z;
+      // Striktes Vorwaerts-Heading entlang der 3D-Bahntangente + Kurvenneigung (Banking)
+      teil.gruppe.rotation.order = "YXZ";
+      teil.gruppe.rotation.y = Math.atan2(-vz, vx) || 0;
+      teil.gruppe.rotation.z = Math.atan2(vy, Math.hypot(vx, vz) || 0.0001) || 0;
+      teil.gruppe.rotation.x = imLimit ? Math.sin(jetzt / 1400 + s.phase) * 0.35 : orbitBanking(s, vx, vy);
+      var schimmer = hoverShuttle === s ? 1.5 : (imLimit ? 0.25 : 0.55);
+      teil.material.emissiveIntensity = schimmer;
+      teil.material.color.copy(imLimit ? new THREE.Color("#7d8794") : teil.farbwert);
+      teil.material.emissive.copy(imLimit ? new THREE.Color("#7d8794") : teil.farbwert);
+      teil.glut.material.opacity = imLimit ? 0.18 + 0.22 * (0.5 + 0.5 * Math.sin(jetzt / 300))
+        : (hoverShuttle === s ? 0.75 : 0.4);
+      var ndc = pNow.clone().project(szene3d.kamera);
+      s.px = fb.x + (ndc.x * 0.5 + 0.5) * fb.w;
+      s.py = fb.y + (1 - (ndc.y * 0.5 + 0.5)) * fb.h;
+    });
+    Object.keys(szene3d.teile).forEach(function (k) {
+      if (!sichtbar[k]) {
+        var weg = szene3d.teile[k];
+        szene3d.szene.remove(weg.gruppe);
+        weg.gruppe.traverse(function (o) {
+          if (o.geometry) { o.geometry.dispose(); }
+          if (o.material) { o.material.dispose(); }
+        });
+        delete szene3d.teile[k];
+      }
+    });
+    alle.forEach(function (s) {
+      var schluessel = (s.bahn || 0).toFixed(2) + ":" + aspekt.toFixed(2);
+      if (szene3d.ringe[schluessel]) { return; }
+      var kurve = szene3dBahnKurve(s.bahn || 0, aspekt);
+      var linie = new THREE.Line(new THREE.BufferGeometry().setFromPoints(kurve.getPoints(64)),
+        new THREE.LineBasicMaterial({ color: szene3dFarbwert(s.harness), transparent: true, opacity: 0.28 }));
+      szene3d.szene.add(linie);
+      szene3d.ringe[schluessel] = linie;
+    });
+    szene3d.renderer.render(szene3d.szene, szene3d.kamera);
+  }
+  function orbitRayProgress(clientX, clientY) {
+    if (szene3d && szene3dRect && szene3dRect.w > 10 && szene3dRect.h > 10) {
+      var rx = clientX - szene3dRect.x, ry = clientY - szene3dRect.y;
+      if (rx < 0 || rx > szene3dRect.w || ry < 0 || ry > szene3dRect.h) { return null; }
+      var ndc = new THREE.Vector2((rx / szene3dRect.w) * 2 - 1, -(ry / szene3dRect.h) * 2 + 1);
+      szene3d.raycaster.setFromCamera(ndc, szene3d.kamera);
+      var schnitt = new THREE.Vector3();
+      if (szene3d.raycaster.ray.intersectPlane(szene3d.ebene, schnitt)) {
+        var aspekt = szene3dRect.w / szene3dRect.h;
+        var u = (schnitt.x / (aspekt * 0.94) + 1) * 0.5;
+        return Math.max(0.14, Math.min(0.84, FELD_AUS + Math.max(0, Math.min(1, u)) * (FELD_EIN - FELD_AUS)));
+      }
+    }
+    var r = el("fenster").getBoundingClientRect();
+    if (clientX < r.left || clientX > r.right || clientY < r.top || clientY > r.bottom) { return null; }
+    var f = (clientX - r.left) / Math.max(1, r.width);
+    return Math.max(0.14, Math.min(0.84, FELD_AUS + f * (FELD_EIN - FELD_AUS)));
+  }
+  function orbitZielAuswahl() {
+    var alle = probe ? shuttles.concat([probe]) : shuttles;
+    if (hervor) {
+      var gewaehlt = alle.filter(function (s) { return s.kennung === hervor; })[0];
+      if (gewaehlt) { return gewaehlt; }
+    }
+    return alle.filter(function (s) { return s.state === "IN_ORBIT" || s.kennung === "probe"; })[0] || alle[0] || null;
+  }
+  szene3d = szene3dBauen();
+
+  function zeichnen(jetzt) {
+    requestAnimationFrame(zeichnen);
+    if (document.hidden) { return; }
+    // Adaptives Frame-Pacing (#169): ruhig 30 FPS, bei Interaktion oder Landung 60 FPS.
+    var schnell = (jetzt - (maus.bewegt || 0) < 1200) || shuttles.some(function (sh) {
+      return sh.state === "APPROACH_RIGHT" || sh.state === "UNLOADING_RIGHT" || sh.state === "CRANE_EXIT";
+    });
+    var dtS = Math.min(0.1, Math.max(0.008, (jetzt - (letztes || jetzt)) / 1000));
+    if (jetzt - letztes < (schnell ? 16 : 33)) { return; }
+    letztes = jetzt;
+    wellenformZeichnen(jetzt);
+
+    var dpr = window.devicePixelRatio || 1;
+    if (cv.width !== Math.round(innerWidth * dpr) || cv.height !== Math.round(innerHeight * dpr)) {
+      cv.width = Math.round(innerWidth * dpr); cv.height = Math.round(innerHeight * dpr);
+    }
+    var w = cv.width, h = cv.height, b = bereich();
+    var betrieb = false, alle = shuttles;
+    if (probe) {
+      var vorher = probe.fort;
+      if (probe.orbit && (probe.orbit.targetProgress !== null || probe.orbit.maneuver === "REPOSITION_LOOP")) {
+        orbitSchritt(probe, dtS, false);
+      } else {
+        probe.fort = probeFest >= 0 ? probeFest : ((jetzt - start) / 26000) % 1;
+        orbitSchritt(probe, dtS, false);
+      }
+      if (probe.fort < vorher) { vorher = 0; }
+      if ((vorher < FELD_AUS) !== (probe.fort < FELD_AUS) || (vorher < FELD_EIN) !== (probe.fort < FELD_EIN)) { blitz = 1; }
+      if (probe.fort < FELD_AUS || probe.fort > FELD_EIN) { betrieb = true; }
+      alle = shuttles.concat([probe]);
+    }
+    alle.forEach(function (sh) { if (sh.kennung !== "probe") { zustandWeiter(sh, jetzt); } });
+    rampeRegeln(alle, jetzt);
+    shuttles.forEach(function (sh) {
+      var leer = ohneTreibstoff(sh.harness);
+      var ziel = sh.ci === "rot" ? 0.62 + 0.16 * (0.5 + 0.5 * Math.sin(jetzt / 2500 + sh.phase)) : sh.ziel;
+      var vorher = sh.fort;
+      if (sh.orbit && (sh.orbit.targetProgress !== null || sh.orbit.maneuver === "REPOSITION_LOOP")) {
+        orbitSchritt(sh, dtS, leer);
+      } else {
+        if (!leer) { sh.fort += (ziel - sh.fort) * 0.02; if (Math.abs(ziel - sh.fort) < 0.0005) { sh.fort = ziel; } }
+        orbitSchritt(sh, dtS, leer);
+      }
+      if ((vorher < FELD_AUS) !== (sh.fort < FELD_AUS) || (vorher < FELD_EIN) !== (sh.fort < FELD_EIN)) { blitz = 1; }
+      if ((sh.fort < FELD_AUS || sh.fort > FELD_EIN) && Math.abs(ziel - sh.fort) > 0.002) { betrieb = true; }
+    });
+
+    if (hangarFotoBereit) {
+      var sk = Math.max(w / hangarBild.naturalWidth, h / hangarBild.naturalHeight);
+      var dw = hangarBild.naturalWidth * sk, dh = hangarBild.naturalHeight * sk;
+      var gx = (w - dw) * 0.5, gy = 0;
+      cx.drawImage(hangarBild, gx, gy, dw, dh);
+      var maxUnten = b.dock && b.dock.y > 120 * dpr ? b.dock.y - 6 * dpr : h * 0.45;
+      var fbY = Math.max(10 * dpr, gy + dh * 0.08);
+      var fbH = Math.max(110 * dpr, Math.min(dh * 0.39, maxUnten - fbY));
+      var fb = {
+        x: gx + dw * 0.16, y: fbY, w: dw * 0.68, h: fbH,
+        start: { x: Math.max(8 * dpr, gx + dw * 0.015), y: fbY + fbH * 0.42, w: dw * 0.135, h: fbH * 0.54 },
+        lande: { x: Math.min(w - dw * 0.145, gx + dw * 0.85), y: fbY + fbH * 0.42, w: dw * 0.135, h: fbH * 0.54 },
+        dock: b.dock
+      };
+      var ein = fb.w * 0.07;
+      cx.save();
+      cx.beginPath();
+      cx.moveTo(fb.x + ein, fb.y); cx.lineTo(fb.x + fb.w - ein, fb.y);
+      cx.lineTo(fb.x + fb.w, fb.y + fb.h * 0.72); cx.lineTo(fb.x + fb.w - ein * 0.45, fb.y + fb.h);
+      cx.lineTo(fb.x + ein * 0.45, fb.y + fb.h); cx.lineTo(fb.x, fb.y + fb.h * 0.72);
+      cx.closePath(); cx.clip();
+      sterne.forEach(function (st) {
+        var sx = fb.x + (((st.x * fb.w - (jetzt - start) * 0.0022 * st.t * dpr) % fb.w + fb.w) % fb.w);
+        cx.fillStyle = "rgba(225,240,255," + (st.h * 0.55) + ")";
+        cx.fillRect(sx, fb.y + st.y * fb.h * 0.75, st.t * 0.65 * dpr, st.t * 0.65 * dpr);
+      });
+      var sa = 0.025 + 0.018 * Math.sin(jetzt / 800) + blitz * 0.22;
+      cx.fillStyle = "rgba(105,195,255," + sa.toFixed(3) + ")"; cx.fillRect(fb.x, fb.y, fb.w, fb.h);
+      alle.forEach(function (sh) { kondensstreifenZeichnen(fb, sh, dpr, hoverShuttle === sh); });
+      alle.forEach(function (sh) { if (sh.fort > FELD_AUS && sh.fort < FELD_EIN && !szene3d) { shuttleMalen(sh, fb, jetzt, dpr); } });
+      cx.restore();
+      blitz *= 0.91;
+      if (((board && board.issues) || []).length && !alle.some(function (sh) { return sh.fort < FELD_AUS; })) {
+        shuttleZeichnen(bahnPunkt(fb, { bahn: 0 }, 0), { bereit: true, kennung: "bereit", phase: 0 }, jetzt, dpr, -0.32, false);
+      }
+      var gelandetF = 0;
+      alle.forEach(function (sh) {
+        if (sh.fort <= FELD_AUS || sh.fort >= FELD_EIN) {
+          if (sh.fort >= 0.999) { sh.platz = gelandetF++; }
+          shuttleMalen(sh, fb, jetzt, dpr);
+        }
+      });
+      var belegtF = [];
+      plakettenAuswahl(alle).forEach(function (sh) { funkspruchPlakette(sh, dpr, w, belegtF); });
+    } else {
+      weltraumZeichnen(b, w, h, dpr, jetzt);
+      // Flugbahnen bleiben im Panoramafenster (#185): Start und Landung an den Fensterkanten,
+      // nicht in der Halle. Die DOM-Buchten bleiben fuer die Beschriftung bestehen.
+      b.start = { x: b.x + b.w * 0.01, y: b.y + b.h * 0.30, w: b.w * 0.12, h: b.h * 0.66 };
+      b.lande = { x: b.x + b.w * 0.87, y: b.y + b.h * 0.30, w: b.w * 0.12, h: b.h * 0.66 };
+      cx.save(); cx.beginPath(); cx.rect(b.x, b.y, b.w, b.h); cx.clip();
+      alle.forEach(function (sh) { kondensstreifenZeichnen(b, sh, dpr, hoverShuttle === sh); });
+      alle.forEach(function (sh) { if (sh.fort > FELD_AUS && sh.fort < FELD_EIN && !szene3d) { shuttleMalen(sh, b, jetzt, dpr); } });
+      cx.restore();
+      halleZeichnen(b, w, h, dpr, jetzt, betrieb);
+      feldZeichnen(b, dpr, jetzt);
+      if (((board && board.issues) || []).length && !alle.some(function (sh) { return sh.fort < FELD_AUS; })) {
+        shuttleZeichnen(bahnPunkt(b, { bahn: 0 }, 0), { bereit: true, kennung: "bereit", phase: 0 }, jetzt, dpr, -0.35, false);
+      }
+      var gelandetN = 0;
+      alle.forEach(function (sh) {
+        if (sh.fort <= FELD_AUS || sh.fort >= FELD_EIN) {
+          if (sh.fort >= 0.999) { sh.platz = gelandetN++; }
+          shuttleMalen(sh, b, jetzt, dpr);
+        }
+      });
+      pultZeichnen(b, h, dpr);
+      var belegtN = [];
+      plakettenAuswahl(alle).forEach(function (sh) { funkspruchPlakette(sh, dpr, w, belegtN); });
+    }
+    if (szene3d) { szene3dZeichnen(jetzt, fb || b, alle, dpr); }
+  }
+  function shuttleMalen(s, b, jetzt, dpr) {
+    var p = bahnPunkt(b, s, s.fort), p2 = bahnPunkt(b, s, Math.min(s.fort + 0.01, 1));
+    var imLimit = !s.bereit && ohneTreibstoff(s.harness);
+    if (s.state === "CRANE_EXIT") {
+      var kranT = Math.min(1, Math.max(0, (jetzt - s.stateSeit) / KRAN_DAUER));
+      cx.globalAlpha = 1 - kranT;
+      p.y -= kranT * 110 * dpr;
+      shuttleZeichnen(p, s, jetzt, dpr, -Math.PI / 2, hoverShuttle === s);
+      cx.globalAlpha = 1; s.px = p.x; s.py = p.y;
+      return;
+    }
+    if (s.fort >= 0.999) {
+      var pl = s.platz || 0, q = b.lande;
+      p.gr = 0.85; p.x = q.x + q.w * (0.25 + 0.26 * (pl % 3)); p.y = q.y + q.h * (0.35 + 0.24 * Math.floor(pl / 3));
+      cx.globalAlpha = 0.65;
+    } else if (s.fort > FELD_AUS && s.fort < FELD_EIN) {
+      p.y += Math.sin(jetzt / (imLimit ? 1350 : 700) + s.phase) * (imLimit ? 5.0 : 2.5) * dpr;
+    }
+    var winkel = s.fort >= 0.999 ? Math.PI : Math.atan2(p2.y - p.y, p2.x - p.x);
+    if (imLimit && s.fort > FELD_AUS && s.fort < FELD_EIN) {
+      winkel += Math.sin(jetzt / 1600 + s.phase) * 0.14;
+    }
+    shuttleZeichnen(p, s, jetzt, dpr, winkel, hoverShuttle === s);
+    cx.globalAlpha = 1;
+    s.px = p.x; s.py = p.y;
+  }
+
+  var orbitZiehen = false;
+  window.addEventListener("mousedown", function (e) {
+    if (e.target && e.target.closest && e.target.closest("#konsole, #anmelden")) { return; }
+    var p = orbitRayProgress(e.clientX, e.clientY);
+    if (p !== null) { orbitZiehen = true; maus.bewegt = performance.now(); }
+  });
+  window.addEventListener("mouseup", function () { orbitZiehen = false; });
+  window.addEventListener("mousemove", function (e) {
+    var dpr = window.devicePixelRatio || 1;
+    maus.x = e.clientX * dpr; maus.y = e.clientY * dpr; maus.cx = e.clientX; maus.cy = e.clientY;
+    maus.bewegt = performance.now();
+    if (orbitZiehen && !(e.target && e.target.closest && e.target.closest("#konsole, #anmelden"))) {
+      var zielDrag = orbitRayProgress(e.clientX, e.clientY);
+      var zielSh = orbitZielAuswahl();
+      if (zielDrag !== null && zielSh) { orbitZielSetzen(zielSh, zielDrag); }
+    }
+    if (e.target && e.target.closest && e.target.closest("#konsole, #anmelden")) {
+      hoverShuttle = null;
+    } else {
+      var treffer = null;
+      shuttles.forEach(function (sh) { if (Math.hypot((sh.px || 0) - maus.x, (sh.py || 0) - maus.y) < 26 * dpr) { treffer = sh; } });
+      if (!treffer) {
+        shuttles.forEach(function (sh) {
+          var p = sh.plakette;
+          if (!p) { return; }
+          if (maus.x >= p.x && maus.x <= p.x + p.w && maus.y >= p.y && maus.y <= p.y + p.h) { treffer = sh; }
+        });
+      }
+      hoverShuttle = treffer;
+    }
+    kurzinfoAktualisieren();
+  });
+  window.addEventListener("click", function (e) {
+    if (e.target && e.target.closest && e.target.closest("#konsole, #anmelden")) { return; }
+    var dpr = window.devicePixelRatio || 1, x = e.clientX * dpr, y = e.clientY * dpr, treffer = null;
+    shuttles.forEach(function (sh) { if (Math.hypot((sh.px || 0) - x, (sh.py || 0) - y) < 26 * dpr) { treffer = sh; } });
+    if (!treffer) {
+      var zielP = orbitRayProgress(e.clientX, e.clientY);
+      var zielSh = orbitZielAuswahl();
+      if (zielP !== null && zielSh) {
+        maus.bewegt = performance.now();
+        orbitZielSetzen(zielSh, zielP);
+        return;
+      }
+    }
+    hervor = treffer ? treffer.kennung : null;
+    dockZeigen();
+    if (treffer) {
+      var trefferLimit = ohneTreibstoff(treffer.harness);
+      detailZeigen({
+        titel: "Worktree " + treffer.name,
+        zeilen: [
+          "Branch: " + treffer.branch,
+          "Thema / Projekt: " + (treffer.projekt || "unbekannt"),
+          "Harness: " + (NAME[treffer.harness] || "nicht gebunden") + (trefferLimit ? " (⚠ im Limit)" : ""),
+          treffer.pr ? ("PR #" + treffer.pr.nummer + " · " + (CI_TEXT[treffer.ci] || "ohne Checks")) : "Kein offener PR",
+          "Tätigkeit: " + (treffer.taetig ? taetigText(treffer.taetig) : "kein Chat rechnet gerade"),
+          "Zustand: " + (ZUSTAND_TEXT[treffer.state] || "-")
+        ],
+        thema: treffer.projekt, worktree: treffer.name, imLimit: trefferLimit,
+        gelandet: treffer.zustand === "gelandet" || treffer.fort >= 0.999,
+        url: treffer.pr ? treffer.pr.url : ""
+      });
+      var k = document.querySelector('[data-kennung="' + treffer.kennung.replace(/"/g, "") + '"]');
+      if (k) { k.scrollIntoView({ block: "nearest", behavior: "smooth" }); }
+    }
+  });
+
+  // --- Orbi (Superagent) -------------------------------------------------------------------------
   var WEG_TEXT = { lokal: "lokal gelesen", planer: "Planer", bestaetigung: "Bestätigung", sperre: "Datenschutz-Sperre",
                    llm: "Sprachmodell" };
-  function blase(text, wer, info) {
-    var b = knoten("div", text, el("orbi-liste"));
-    b.className = "blase " + wer;
-    if (info) { knoten("div", info, b).className = "weg"; }
+  function blase(text, wer, info, zeitIso) {
+    var b = knoten("div", undefined, el("orbi-liste"), "blase " + wer);
+    knoten("span", uhrzeit(zeitIso), b, "zeit");
+    b.appendChild(document.createTextNode(text));
+    if (info) { knoten("div", info, b, "weg"); }
     el("orbi-liste").scrollTop = el("orbi-liste").scrollHeight;
     return b;
   }
@@ -440,15 +2247,26 @@ def render_js() -> str:
     (d.schritte || []).forEach(function (s) { teile.push("Werkzeug " + s.werkzeug + (s.ergebnis ? ": " + s.ergebnis : "")); });
     return teile.join(" · ");
   }
+  var wechselGesehen = {}, ersterWechsel = true;
+  function wechselMelden(liste) {
+    var neu = liste.filter(function (w) {
+      var k = w.zeit + "|" + w.thema + "|" + w.entscheidung + "|" + w.vorgang;
+      if (wechselGesehen[k]) { return false; }
+      wechselGesehen[k] = true; return true;
+    });
+    if (ersterWechsel) { neu = neu.slice(-5); ersterWechsel = false; }
+    neu.forEach(function (w) {
+      blase("⇄ " + w.thema + " · " + w.entscheidung + (w.grund ? " · " + w.grund : ""), "orbi wechsel", "", w.zeit);
+    });
+  }
   function logLaden() {
     fetch("/api/orbi/verlauf", { headers: { Authorization: "Bearer " + token() } })
       .then(function (r) { return r.json(); })
       .then(function (d) {
-        var log = el("orbi-log");
-        while (log.firstChild) { log.removeChild(log.firstChild); }
+        var log = el("orbi-log"); leeren(log);
         (d.traces || []).slice().reverse().forEach(function (t) {
-          var z = knoten("div", undefined, log); z.className = "trace";
-          knoten("b", zeit(t.zeit) + " ", z);
+          var z = knoten("div", undefined, log, "trace");
+          knoten("b", datum(t.zeit) + " ", z);
           z.appendChild(document.createTextNode([t.quelle, (t.brain_provider || "-") + "/" + (t.brain_modell || "-"),
             "Ergebnis " + (t.ergebnis || "-"), t.erkanntes_werkzeug ? "Werkzeug " + t.erkanntes_werkzeug : "",
             t.brain_ms != null ? "Denken " + t.brain_ms + " ms" : "", "Zeichen " + (t.zeichen_eingabe || 0) + "→" +
@@ -463,9 +2281,7 @@ def render_js() -> str:
     el("reiter-chat").classList.toggle("an", !log); el("reiter-log").classList.toggle("an", log);
     if (log) { logLaden(); }
   }
-  // --- Proaktive Hinweise (W6, #421): Neues erscheint als Orbi-Blase und als Zähler am Knopf ------------
-  var gesehen = {}, ungelesen = 0;
-  function zaehler() { el("orbi-knopf").textContent = "💬 Orbi" + (ungelesen ? " (" + ungelesen + ")" : ""); }
+  var gesehen = {};
   function hinweiseLaden() {
     if (!token()) { return; }
     fetch("/api/orbi/hinweise", { headers: { Authorization: "Bearer " + token() } })
@@ -475,27 +2291,27 @@ def render_js() -> str:
           if (gesehen[h.kennung]) { return; }
           gesehen[h.kennung] = true;
           var b = blase(h.text, "orbi hinweis", "Hinweis · " + h.art);
-          if (h.link) {   // nur GitHub-Links, geprüft im Server (orbi_proaktiv)
+          if (h.link) {
             var a = knoten("a", "auf GitHub öffnen", b); a.href = h.link; a.target = "_blank"; a.rel = "noopener";
           }
-          if (el("orbi").classList.contains("hidden")) { ungelesen += 1; }
         });
-        zaehler();
       })
       .catch(function () {});
   }
-  el("orbi-knopf").addEventListener("click", function () {
-    ungelesen = 0; zaehler();
-    el("orbi").classList.toggle("hidden");
-    if (!el("orbi").classList.contains("hidden")) { el("orbi-text").focus(); }
-  });
   el("reiter-chat").addEventListener("click", function () { reiter(false); });
   el("reiter-log").addEventListener("click", function () { reiter(true); });
+  Array.prototype.forEach.call(document.querySelectorAll("#schnell button"), function (k) {
+    k.addEventListener("click", function () { fragen(k.dataset.frage); });
+  });
   el("orbi-form").addEventListener("submit", function (e) {
     e.preventDefault();
     var text = el("orbi-text").value.trim();
     if (!text) { return; }
     el("orbi-text").value = "";
+    fragen(text);
+  });
+  function fragen(text) {
+    reiter(false);
     blase(text, "ich");
     var warte = blase("…", "orbi");
     fetch("/api/orbi/frage", { method: "POST", body: JSON.stringify({ text: text }),
@@ -506,14 +2322,89 @@ def render_js() -> str:
         if (!x.ok) { blase("Fehler: " + (x.d.fehler || "unbekannt"), "orbi"); return; }
         blase(x.d.antwort || "(keine Antwort)", "orbi", wegInfo(x.d));
         if (!el("orbi-log").classList.contains("hidden")) { logLaden(); }
+        laden();
       })
-      .catch(function (err) { warte.textContent = "Fehler: " + err.message; });
+      .catch(function (err) { warte.lastChild.textContent = "Fehler: " + err.message; });
+  }
+  el("token-ok").addEventListener("click", function () {
+    try { sessionStorage.setItem(TOKEN_KEY, el("token").value.trim()); } catch (e2) {}
+    el("anmelden").classList.add("hidden"); laden(); hinweiseLaden();
   });
 
-  laden();
-  hinweiseLaden();
+  // Einmal-Code aus dem Fragment gegen das Token tauschen (#94), Fragment sofort weg
+  function anmeldungAusCode(weiter) {
+    var m = /[#&]code=([0-9a-f]{32})/.exec(location.hash || "");
+    if (!m) { weiter(); return; }
+    try { history.replaceState(null, "", location.pathname); } catch (e) {}
+    fetch("/api/anmelden", { method: "POST", body: JSON.stringify({ code: m[1] }),
+      headers: { "Content-Type": "application/json" } })
+      .then(function (r) { return r.ok ? r.json() : {}; })
+      .then(function (d) {
+        if (d.token) { try { sessionStorage.setItem(TOKEN_KEY, d.token); } catch (e2) {} }
+        weiter();
+      })
+      .catch(function () { weiter(); });
+  }
+
+  // --- Live-Anruf (#101): Mikrofon und Lautsprecher am PC, Telefonmodus im Sprachagenten --------
+  var ANRUF_TEXT = { verbinden: "📞 Verbinde …", verbunden: "🟢 Verbunden", hoeren: "🟢 Orbi hört zu",
+                     denken: "💭 Orbi denkt nach", sprechen: "🔊 Orbi spricht – hört sich dabei nicht selbst",
+                     unterbrochen: "✋ Unterbrochen – Orbi hört zu", aufgelegt: "Anruf beendet", bereit: "" };
+  var anrufAb = 0, anrufTakt = null;
+  function anrufZeigen(d) {
+    var an = !!d.aktiv, st = el("anruf-stand");
+    anrufAktiv = an;
+    anrufSpricht = d.zustand === "sprechen";
+    el("anruf").classList.toggle("an", an);
+    el("anruf").textContent = an ? "🔴 Auflegen" : "📞 Anruf";
+    st.classList.toggle("hidden", !an && d.zustand !== "aufgelegt");
+    st.classList.toggle("spricht", d.zustand === "sprechen");
+    st.textContent = (ANRUF_TEXT[d.zustand] || d.zustand || "") + (d.info && !ANRUF_TEXT[d.zustand] ? " · " + d.info : "");
+    (d.zeilen || []).forEach(function (z) {
+      anrufAb = Math.max(anrufAb, z.nr);
+      blase(z.text, z.wer === "du" ? "ich" : "orbi", z.wer === "du" ? "🎙 gesprochen" : "🔊 Anruf", z.zeit);
+    });
+    if (an && !anrufTakt) { anrufTakt = setInterval(anrufAbholen, 1000); }
+    if (!an && anrufTakt) { clearInterval(anrufTakt); anrufTakt = null; laden(); }
+  }
+  function anrufAbholen() {
+    fetch("/api/orbi/anruf?ab=" + anrufAb, { headers: { Authorization: "Bearer " + token() } })
+      .then(function (r) { return r.ok ? r.json() : null; })
+      .then(function (d) { if (d) { anrufZeigen(d); } })
+      .catch(function () {});
+  }
+  el("anruf").addEventListener("click", function () {
+    reiter(false);
+    var aktion = el("anruf").classList.contains("an") ? "ende" : "start";
+    fetch("/api/orbi/anruf", { method: "POST", body: JSON.stringify({ aktion: aktion }),
+      headers: { Authorization: "Bearer " + token(), "Content-Type": "application/json" } })
+      .then(function (r) { return r.json().then(function (d) { return { ok: r.ok, d: d }; }); })
+      .then(function (x) {
+        if (!x.ok) { blase("Anruf: " + (x.d.fehler || "nicht möglich"), "orbi hinweis"); return; }
+        anrufZeigen(x.d);
+      })
+      .catch(function (err) { blase("Anruf: " + err.message, "orbi hinweis"); });
+  });
+
+  // Auto-Reload nach Server-Neustart (#179): prüft start_id über /api/version, unterbricht nie laufenden Anruf
+  var serverStartId = "";
+  function versionPruefen() {
+    if (!token()) { return; }
+    fetch("/api/version", { headers: { Authorization: "Bearer " + token() } })
+      .then(function (r) { return r.ok ? r.json() : null; })
+      .then(function (d) {
+        if (!d || !d.start_id) { return; }
+        if (!serverStartId) { serverStartId = d.start_id; return; }
+        if (d.start_id !== serverStartId && !anrufAktiv) { location.reload(); }
+      })
+      .catch(function () {});
+  }
+
+  energieZeigen([], [], {});
+  anmeldungAusCode(function () { el("anmelden").classList.add("hidden"); laden(); hinweiseLaden(); anrufAbholen(); versionPruefen(); });
   setInterval(laden, 30000);
   setInterval(hinweiseLaden, 60000);
+  setInterval(versionPruefen, 15000);
   requestAnimationFrame(zeichnen);
 })();
 """

@@ -20,6 +20,7 @@ import importlib.util
 import io
 import json
 import re
+import sys
 from pathlib import Path
 
 import pytest
@@ -975,6 +976,8 @@ def test_ausgabe_im_repo_bricht_ab_und_schreibt_nichts(tmp_path, capsys):
     assert not ziel.exists(), "im Repo wurde trotz Abbruch etwas angelegt"
 
 
+@pytest.mark.skipif(sys.platform != "win32", reason="Gross-/Kleinschreibung und \\ als Trenner "
+                    "sind nur unter Windows derselbe Pfad (os.path.normcase); die Fotowerkzeuge laufen am PC.")
 def test_ausgabe_im_repo_auch_bei_strich_mix_und_gross_klein(capsys):
     """Vertauschte Trenner und andere Schreibweise werden trotzdem erkannt."""
     verdreht = str(REPO).upper() + "\\tools/foto_sortierung\\TMP-AUSGABE"
@@ -1148,6 +1151,8 @@ def test_csv_ziel_gleich_eingabe_exit_2_und_original_unveraendert(tmp_path, caps
     assert not (tmp_path / "themen").exists()
 
 
+@pytest.mark.skipif(sys.platform != "win32", reason="Gross-/Kleinschreibung und \\ als Trenner "
+                    "sind nur unter Windows derselbe Pfad (os.path.normcase); die Fotowerkzeuge laufen am PC.")
 def test_csv_kollision_erkennt_schreibweise_und_striche(tmp_path):
     """Gleiche Datei trotz Gross-/Klein und /- statt \\ gilt als Kollision."""
     ziel = tmp_path / "sortierschluessel_themen.csv"

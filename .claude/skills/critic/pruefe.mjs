@@ -82,6 +82,28 @@ export function ergebnisText(content) {
 }
 
 // OpenRouter-Kennungen haben die Form anbieter/modell; so landet ein Dateipfad nicht als Modell im Aufruf.
+// Fehlerpfade geben nur feste Texte und Zahlen aus, nie Werte aus git-Ausgaben oder der API-Antwort:
+// Beides kann eingesandten Code enthalten (#35). Endegruende kommen nur aus einer festen Liste.
+const BEKANNTE_ENDEGRUENDE = new Set(["stop", "length", "content_filter", "tool_calls", "error"]);
+export function endegrund(wert) {
+  return BEKANNTE_ENDEGRUENDE.has(wert) ? wert : "?";
+}
+
+// Der Anbietername bleibt fuer die Diagnose sichtbar (#36), aber nur als kurzer Name aus Buchstaben,
+// Ziffern, Leerzeichen, Punkt und Bindestrich; alles andere wird "?".
+export function anbieterName(wert) {
+  return typeof wert === "string" && /^[A-Za-z0-9][A-Za-z0-9 .-]{0,39}$/.test(wert) ? wert : "?";
+}
+
+// Verbrauch einer Antwort, nur Zahlen und nie Antworttext (Playground #257). Bei finish_reason "length"
+// zeigt das, ob das Denken das Budget aufgebraucht hat oder der Anbieter vorher kappt (Issue #36).
+export function verbrauchText(usage) {
+  const zahl = (wert) => (Number.isFinite(wert) ? String(wert) : "?");
+  const denken = usage?.completion_tokens_details?.reasoning_tokens;
+  return `Eingabe ${zahl(usage?.prompt_tokens)}, Ausgabe ${zahl(usage?.completion_tokens)} ` +
+    `(davon Denken ${zahl(denken)}), Budget ${MAX_AUSGABE_TOKENS}`;
+}
+
 export function modellPruefen(wert) {
   return Boolean(wert && !wert.startsWith("--") && /^[\w.-]+\/[\w.:-]+$/.test(wert) &&
     !/\.(md|mjs|js|ts|py|json|txt|html|css|yml|yaml)$/i.test(wert) && !existsSync(wert));
@@ -89,10 +111,19 @@ export function modellPruefen(wert) {
 
 export function inhaltSammeln(argumente, { ausfuehren = execSync, lesen = readFileSync } = {}) {
   const { schalter, dateien } = argumenteTrennen(argumente);
+  // stdio "pipe" haelt die rohe git-Meldung vom Terminal fern; der Fehler nennt nur Befehl und Exit-Code.
+  const git = (befehl) => {
+    try {
+      return ausfuehren(befehl, { encoding: "utf8", maxBuffer: 20e6, stdio: "pipe" });
+    } catch (fehler) {
+      const exit = Number.isInteger(fehler?.status) ? fehler.status : "?";
+      throw new Error(`${befehl} ist fehlgeschlagen (Exit ${exit}). Laeuft der Aufruf in einem Git-Repository mit mindestens einem Commit?`);
+    }
+  };
   if (schalter.includes("--diff")) {
-    const diff = ausfuehren("git diff HEAD", { encoding: "utf8", maxBuffer: 20e6 });
+    const diff = git("git diff HEAD");
     // git diff kennt neue Dateien nicht. Ohne sie bliebe der frischeste Code ungeprueft.
-    const neue = ausfuehren("git ls-files --others --exclude-standard", { encoding: "utf8", maxBuffer: 20e6 })
+    const neue = git("git ls-files --others --exclude-standard")
       .split(/\r?\n/).filter((p) => p.trim() && !/\.(png|jpg|jpeg|gif|pdf|zip|exe|dll|ico|woff2?)$/i.test(p));
     const neuerInhalt = neue.map((pfad) => {
       try {
@@ -139,7 +170,6 @@ async function pruefen({ key, modell, inhalt }) {
   }
 
   if (!antwort.ok) {
-    const text = await antwort.text().catch(() => "");
     if (antwort.status === 429) console.error("FEHLER: OpenRouter Kontingent erschoepft (HTTP 429).");
     else if (antwort.status === 401) console.error("FEHLER: OpenRouter Key abgelehnt (HTTP 401).");
     else if (antwort.status === 404)
@@ -147,7 +177,6 @@ async function pruefen({ key, modell, inhalt }) {
         `FEHLER: Fuer "${modell}" gibt es keinen Endpunkt ohne Datenspeicherung (ZDR), oder das Modell existiert nicht (HTTP 404).`,
       );
     else console.error(`FEHLER: OpenRouter HTTP ${antwort.status}`);
-    console.error(text.slice(0, 400));
     return 1;
   }
 
@@ -162,28 +191,31 @@ async function pruefen({ key, modell, inhalt }) {
   const ergebnis = ergebnisText(daten?.choices?.[0]?.message?.content);
   const abgeschnitten = daten?.choices?.[0]?.finish_reason === "length";
   const anbieter = daten?.provider ?? "?";
+  const anbieterSicher = anbieterName(daten?.provider);
 
   if (!ergebnis.trim() && abgeschnitten) {
     console.error(
-      `FEHLER: Antwort abgeschnitten (finish_reason "length", Anbieter ${anbieter}): Das Modell hat sein Ausgabebudget ` +
+      `FEHLER: Antwort abgeschnitten (finish_reason "length", Anbieter ${anbieterSicher}): Das Modell hat sein Ausgabebudget ` +
         "vor der Antwort aufgebraucht. Erneut versuchen (OpenRouter waehlt dann oft einen anderen Anbieter) " +
         "oder weniger Code schicken (einzelne Dateien statt --diff).",
     );
+    console.error(`Verbrauch: ${verbrauchText(daten?.usage)}`);
     return 1;
   }
 
   if (!ergebnis.trim()) {
     console.error("FEHLER: Leere Antwort vom OpenRouter Modell.");
-    console.error(JSON.stringify(daten).slice(0, 400));
+    console.error(`Endegrund: ${endegrund(daten?.choices?.[0]?.finish_reason)}, Anbieter: ${anbieterSicher}`);
     return 1;
   }
 
   console.log(ergebnis.trim());
   if (abgeschnitten)
     console.error(
-      `\nWARNUNG: Antwort abgeschnitten (finish_reason "length", Anbieter ${anbieter}). Die Befundliste ist ` +
+      `\nWARNUNG: Antwort abgeschnitten (finish_reason "length", Anbieter ${anbieterSicher}). Die Befundliste ist ` +
         "unvollstaendig; erneut pruefen oder weniger Code schicken.",
     );
+  if (abgeschnitten) console.error(`Verbrauch: ${verbrauchText(daten?.usage)}`);
   // Beleg fuer die Familienregel: das Modell, das OpenRouter gemeldet hat, nicht nur das angefragte.
   console.error(
     `\n[Modell angefragt: ${modell} | geantwortet: ${daten?.model ?? "?"} | Anbieter: ${anbieter}` +
