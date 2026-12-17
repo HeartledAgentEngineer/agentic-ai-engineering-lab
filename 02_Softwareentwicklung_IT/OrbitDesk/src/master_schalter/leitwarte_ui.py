@@ -1494,12 +1494,14 @@ def render_js() -> str:
     ersterBau = false;
   }
   // --- Orbit-Physik (#170, Spec Abschnitt 7): Vorwaerts-Heading, Banking, HOLDING_LOOP & REPOSITION_LOOP ---
+  function bewegungWahl() {
+    try { return localStorage.getItem("orbitdesk_bewegung") || "langsam"; }
+    catch (e) { return (typeof window === "undefined") ? "normal" : "langsam"; }
+  }
   function bewegungFaktor() {
     // #194: Shuttles stehen still, ausser Sebastian laesst sie bewegen.
-    try {
-      var w = localStorage.getItem("orbitdesk_bewegung") || "langsam";
-      return w === "aus" ? 0 : (w === "langsam" ? 0.3 : 1);
-    } catch (e) { return 0.3; }
+    var w = bewegungWahl();
+    return w === "aus" ? 0 : (w === "langsam" ? 0.3 : 1);
   }
   function bewegungWaehlen() {
     var regler = document.createElement("select");
@@ -1519,7 +1521,7 @@ def render_js() -> str:
     var ziel = document.querySelector("#energie .marke-kopf") || el("energie");
     if (ziel) { ziel.appendChild(regler); }
   }
-  bewegungWaehlen();
+  if (typeof document !== "undefined") { bewegungWaehlen(); }
   function orbitNeu(laneIndex, progress) {
     var p = Math.max(0, Math.min(1, progress || 0));
     return { laneIndex: laneIndex || 0, progress: p, targetProgress: null, maneuver: "CRUISE",
