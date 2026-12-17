@@ -48,7 +48,7 @@ function Read-Image($image,$language) {
       }
       $versatz+=$zeile.Text.Length+1
     }
-    return [pscustomobject]@{Text=($zeilen -join "`n"); Woerter=$woerter}
+    return [pscustomobject]@{Text=($zeilen -join "`n"); Woerter=$woerter.ToArray()}
   } finally { $memory.Dispose() }
 }
 # Fingerabdruck des Bildinhalts: gleiche Pixel ergeben dieselbe Kennung. Damit
@@ -224,6 +224,10 @@ if ($Test) {
   $speech=[System.Speech.Synthesis.SpeechSynthesizer]::new(); $out=[System.IO.MemoryStream]::new(); $speech.SetOutputToWaveStream($out); $speech.Speak('Test.'); $size=$out.Length; $speech.Dispose(); $out.Dispose()
   Write-Output "OCR: $($result.Text)"; Write-Output "Woerter: $($result.Woerter.Count)"; Write-Output "Audio bytes: $size"
   if ($result.Text -notmatch 'screenshot reading test' -or $result.Woerter.Count -lt 4 -or $size -lt 1000) { exit 1 }
+  # Woerter muessen ein echtes Array sein: @() um eine generische Liste wirft in PowerShell 5.1
+  # "Die Argumenttypen stimmen nicht ueberein" (belegt 17.12.2026, Einfuegen scheiterte daran).
+  if ($result.Woerter -isnot [array]) { Write-Output 'Woerter sind kein Array'; exit 1 }
+  if (@($result.Woerter).Count -ne $result.Woerter.Count) { Write-Output 'Woerter nicht als Array nutzbar'; exit 1 }
   # Wortmarkierung: Abschnitt den Woertern im Bild zuordnen, Anteil dem gerade gesprochenen Wort
   $probeWoerter=@(
     [pscustomobject]@{Text='Which';Start=0;X=0;Y=0;W=10;H=10},

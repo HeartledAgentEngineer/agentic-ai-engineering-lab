@@ -10,6 +10,12 @@ der Pull-Request-Nummer oder, wenn keine genannt ist, dem Kurz-SHA; immer mit Da
 
 ## [Unveröffentlicht]
 
+### Behoben
+
+- Einfügen scheiterte nach dem ersten Wortmarken-Build mit „Die Argumenttypen stimmen nicht
+  überein“ (PowerShell 5.1 wirft das bei `@()` um eine generische Liste); die OCR-Wörter kommen
+  jetzt als echtes Array, und der Selbsttest prüft genau das (#261, 2026-12-17).
+
 ### Hinzugefügt
 
 - Der Screenshot bleibt im Fenster sichtbar (Bildfläche links, Bedienung rechts) und wird beim
