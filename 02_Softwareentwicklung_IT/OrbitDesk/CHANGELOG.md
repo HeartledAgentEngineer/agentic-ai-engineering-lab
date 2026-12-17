@@ -1,3 +1,9 @@
+## [0.10.17] - 2026-12-17
+
+- **Chat aus dem Shuttle fortsetzen (#232):** Detailkarte eines Shuttles hat bei belegter Sitzung den Knopf
+  "Chat fortsetzen (Terminal)"; er startet die CLI des Harness mit `--resume <kennung>` (Codex: `resume`).
+- **Terminal-Backend:** geprueft Kennung `[A-Za-z0-9_.:-]{4,64}`, sonst Ablehnung.
+
 ## [0.10.16] - 2026-12-17
 
 - **Shuttle fliegt vorwaerts (#194):** Die leuchtenden Gondelspitzen sassen vorne und liessen das Shuttle rueckwaerts
