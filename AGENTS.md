@@ -191,6 +191,25 @@ Jede Änderung an Code, Werkzeugen oder Konfiguration wird in der zugehörigen D
 der Bewerbungsmappe und muss codegenau sein: Sie behauptet nichts, was der Code nicht tut, und
 beschreibt immer den neuen Stand — nie „später“.
 
+## Neustart nach jeder Änderung (Routine, 15.12.2026)
+
+Sebastian muss jede neue Version **sehen und testen können**, ohne zu raten, ob es
+sie schon gibt. Deshalb gehört zum Abschluss jeder Änderung, die Laufzeitcode
+erreicht (fertiger PR, geschlossenes Issue, gemergter Branch/Worktree, Änderung im
+Hauptarbeitsbaum):
+
+1. Betroffene App **ohne Rückfrage neu starten** — alte Instanz gezielt beenden
+   (PID über Port/Kommandozeile), aus dem **aktuellen** Stand starten; lief sie
+   vorher nicht, jetzt starten.
+2. **Belegen, dass die neue Version läuft** (Versionsnummer, neue Route, Logzeile,
+   Fenstertitel — nicht nur „Port offen").
+3. Im Bericht eine Pflichtzeile: App, Quellordner, Stand (Commit/Version), PID,
+   und was zu tun ist (Fenster offen / Seite neu laden).
+
+Details je App: Skill `app-neustart-nach-update`. Nicht nötig bei reinen Doku-/
+Regeländerungen ohne Laufzeitbezug. Laufende Aufnahmen/Gespräche (typeFREE-Diktat,
+OrbitDesk-Live-Anruf) nicht mitten drin abschießen — kurz warten, dann neu starten.
+
 ## Fertig ist, was verifiziert ist
 
 Ein Schritt gilt als fertig, wenn der Prüfbefehl des Projekts Exit-Code 0 liefert. Ohne
