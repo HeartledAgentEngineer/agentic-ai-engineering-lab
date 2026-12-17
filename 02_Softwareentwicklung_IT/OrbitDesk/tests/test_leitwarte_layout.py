@@ -12,7 +12,7 @@ def _js():
 
 
 def test_pult_ist_so_breit_wie_das_hangarfenster():
-    assert "width:92vw" in _html()
+    assert "width:min(1560px, calc(100vw - 300px))" in _html()
 
 
 def test_pult_laesst_sich_ziehen_und_ist_durchsichtig():
