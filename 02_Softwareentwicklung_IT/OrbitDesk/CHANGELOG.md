@@ -1,8 +1,14 @@
+
+- **Shuttle-Farbe folgt der Arbeit (#194):** Das Shuttle traegt die Farbe des Harness, der gerade wirklich arbeitet
+  (aus der Aktivitaet), nicht die Rolle des Projekts - Hermes-Arbeit ist damit lila statt Claude-orange.
+- **Keine Bahnlinien im Bild (#194):** Die gestrichelte Gesamtbahn erscheint nur noch beim Ueberfahren eines Shuttles.
+- **Pult groesser ziehbar (#194):** Grenze von Fensterhoehe minus 80 px auf 94 Prozent der Fensterhoehe angehoben.
+
 ## [0.10.6] - 2026-12-17
 
 - **Shuttle im Star-Trek-Stil (#194):** Runder Rumpf mit Heck, zwei Plasma-Gondeln an Pylonen und leuchtender
   Spitze in Harness-Farbe - in der 2D-Ebene gezeichnet und als 3D-Modell (Kugel-Rumpf, zwei Zylinder-Gondeln).
-## [0.10.7] - 2026-12-17
+## [0.10.8] - 2026-12-17
 
 - **Pult aufgeraeumt (#194):** Die Kopfbar mit Steuerung, Bewegung und dem Stand-Text ist weg; der Steuerungsknopf
   sitzt klein in der Ecke des Pults.
