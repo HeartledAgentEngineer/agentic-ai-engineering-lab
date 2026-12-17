@@ -771,7 +771,8 @@ def render_js() -> str:
     if (rechts) { leeren(rechts); }
     function zielFuer(name) {
       var s = String(name || "").toLowerCase();
-      return (s.indexOf("agy") >= 0 || s.indexOf("antigravity") >= 0 || s.indexOf("hermes") >= 0) ? rechts : links;
+      // #194: links Claude, Codex, Antigravity - rechts nur Hermes (Kosten).
+      return (s.indexOf("hermes") >= 0) ? rechts : links;
     }
     var nach = {}; (kontingente || []).forEach(function (k) { nach[k.harness] = k; });
     if (abos && abos.length) {
@@ -1493,6 +1494,32 @@ def render_js() -> str:
     ersterBau = false;
   }
   // --- Orbit-Physik (#170, Spec Abschnitt 7): Vorwaerts-Heading, Banking, HOLDING_LOOP & REPOSITION_LOOP ---
+  function bewegungFaktor() {
+    // #194: Shuttles stehen still, ausser Sebastian laesst sie bewegen.
+    try {
+      var w = localStorage.getItem("orbitdesk_bewegung") || "langsam";
+      return w === "aus" ? 0 : (w === "langsam" ? 0.3 : 1);
+    } catch (e) { return 0.3; }
+  }
+  function bewegungWaehlen() {
+    var regler = document.createElement("select");
+    regler.id = "bewegung";
+    regler.title = "Bewegung der Shuttles";
+    regler.setAttribute("aria-label", "Bewegung der Shuttles");
+    [["aus", "Bewegung: aus"], ["langsam", "Bewegung: langsam"], ["normal", "Bewegung: normal"]]
+      .forEach(function (paar) {
+        var opt = document.createElement("option");
+        opt.value = paar[0]; opt.textContent = paar[1];
+        regler.appendChild(opt);
+      });
+    try { regler.value = localStorage.getItem("orbitdesk_bewegung") || "langsam"; } catch (e) { regler.value = "langsam"; }
+    regler.addEventListener("change", function () {
+      try { localStorage.setItem("orbitdesk_bewegung", regler.value); } catch (e) {}
+    });
+    var ziel = document.querySelector("#energie .marke-kopf") || el("energie");
+    if (ziel) { ziel.appendChild(regler); }
+  }
+  bewegungWaehlen();
   function orbitNeu(laneIndex, progress) {
     var p = Math.max(0, Math.min(1, progress || 0));
     return { laneIndex: laneIndex || 0, progress: p, targetProgress: null, maneuver: "CRUISE",
@@ -1521,7 +1548,7 @@ def render_js() -> str:
     if (!s) { return; }
     if (!s.orbit) { s.orbit = orbitNeu(s.bahn || 0, s.fort || 0); }
     var o = s.orbit;
-    var dt = Math.max(0.001, Math.min(0.1, dtS || 0.033));
+    var dt = Math.max(0.001, Math.min(0.1, dtS || 0.033)) * bewegungFaktor();
     // HOLDING_LOOP nur in IN_ORBIT; bricht bei State-Wechsel sofort sauber ab
     if (s.state !== "IN_ORBIT" && o.maneuver === "HOLDING_LOOP") {
       o.maneuver = "CRUISE"; o.loopAngle = 0;
@@ -1562,7 +1589,7 @@ def render_js() -> str:
     if (s.state === "IN_ORBIT" && s.fort > FELD_AUS + 0.04 && s.fort < FELD_EIN - 0.04 &&
         Math.abs((s.ziel || s.fort) - s.fort) < 0.012) {
       o.holdPause -= dt * 1000;
-      if (o.holdPause <= 0) {
+      if (o.holdPause <= 0 && bewegungFaktor() > 0.4) {
         o.maneuver = "HOLDING_LOOP"; o.loopAngle = 0;
       }
     }

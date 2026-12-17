@@ -1,0 +1,25 @@
+"""Tests: Bewegungsschalter und Kartenverteilung (#194)."""
+
+
+def _js():
+    from master_schalter import leitwarte_ui
+    return leitwarte_ui.render_js()
+
+
+def test_bewegungsschalter_mit_drei_stufen():
+    js = _js()
+    assert "function bewegungFaktor()" in js
+    assert '"orbitdesk_bewegung"' in js
+    for stufe in ('["aus", "Bewegung: aus"]', '["langsam", "Bewegung: langsam"]', '["normal", "Bewegung: normal"]'):
+        assert stufe in js, stufe
+
+
+def test_standard_ist_langsam_und_kleine_kreise_nur_bei_normal():
+    js = _js()
+    assert '|| "langsam"' in js
+    assert "if (o.holdPause <= 0 && bewegungFaktor() > 0.4) {" in js
+
+
+def test_antigravity_steht_links_hermes_rechts():
+    js = _js()
+    assert 'return (s.indexOf("hermes") >= 0) ? rechts : links;' in js

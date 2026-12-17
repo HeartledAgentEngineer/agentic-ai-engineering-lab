@@ -1,3 +1,9 @@
+## [0.10.2] - 2026-12-17
+
+- **Bewegungsschalter (#194):** Auswahl `Bewegung: aus / langsam / normal` im Kopf der Leitwarte. Standard ist
+  `langsam`; bei `aus` stehen die Shuttles still, und die kleinen Warteschleifen (HOLDING_LOOP) laufen nur bei `normal`.
+- **Kartenverteilung (#194):** Claude, Codex und Antigravity stehen links oben, rechts oben nur noch Hermes (Kosten).
+
 ## [0.10.1] - 2026-12-17
 
 - **Shuttle fliegt nur bei echter Arbeit (#197):** Ein Worktree erscheint nur dann als Shuttle im Orbit,
