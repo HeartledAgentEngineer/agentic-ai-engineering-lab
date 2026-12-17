@@ -9,11 +9,17 @@ ausgelassen (wie im Board).
 from __future__ import annotations
 
 import json
+import os
 import re
+import time
+from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Callable
 
 from . import chat_inspektor
+
+HERMES_KOSTEN = Path(os.environ.get("LOCALAPPDATA", str(Path.home()))) / "hermes" / "kosten" / "api_calls.jsonl"
+HERMES_FRISCH_S = 900.0        # 15 Minuten: lange Werkzeuglaeufe nicht als "fertig" werten
 
 ENDE_BYTES = 262_144          # nur das Ende des Protokolls lesen
 TEST_MUSTER = re.compile(r"\b(pytest|unittest|vitest|jest|node\s+--test|npm\s+(run\s+)?test|cargo\s+test|go\s+test)\b",
@@ -188,7 +194,22 @@ def aktivitaeten(
             taetigkeit = einordnen(treffer.group(1)) if treffer else {"art": "denkt", "text": TEXTE["denkt"]}
         ergebnis.append({"thema": thema, "harness": harness, "art": taetigkeit["art"], "text": taetigkeit["text"],
                          "zeit": str(r.get("zeit") or ""), "cwd": ordner})
+    ergebnis.extend(hermes_aktivitaet())
     return ergebnis
+
+
+def hermes_aktivitaet(pfad: Path | None = None, jetzt: float | None = None) -> list[dict[str, str]]:
+    """Hermes selbst (#232): eine frische Kostenzeile heisst, dass hier gerade gerechnet wird."""
+    datei = pfad or HERMES_KOSTEN
+    try:
+        mtime = datei.stat().st_mtime
+    except OSError:
+        return []
+    jetzt = time.time() if jetzt is None else jetzt
+    if jetzt - mtime > HERMES_FRISCH_S:
+        return []
+    return [{"thema": "", "harness": "hermes", "art": "arbeitet", "text": "Hermes arbeitet",
+             "zeit": datetime.fromtimestamp(mtime, tz=timezone.utc).isoformat(), "cwd": ""}]
 
 
 def worktree_zuordnen(aktivitaeten_liste: list[dict[str, Any]], worktree_namen: set[str]) -> list[dict[str, Any]]:
