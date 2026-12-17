@@ -1,3 +1,9 @@
+## [0.10.22] - 2026-12-17
+
+- **Issue einem Projekt zuordnen (#235):** Die Detailkarte hat "Projekt zuordnen". Die Zuordnung liegt in
+  `~/.master-schalter/issue-thema.json` (`issue_thema.py`) und hat Vorrang vor der Titel-/Label-Erkennung;
+  `thema_weg` loescht sie wieder. Ein Issue ohne sprechenden Titel landet damit im richtigen Projekt.
+
 ## [0.10.21] - 2026-12-17
 
 - **Dauerschleife (#240):** Laufende Arbeit kreist weiter - nach der Landung geht es im Kreis am Ziel vorbei, unten
