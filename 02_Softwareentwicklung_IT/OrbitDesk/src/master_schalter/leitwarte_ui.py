@@ -283,6 +283,9 @@ _SEITE = """<!doctype html>
       background:rgba(8,18,34,.72); border:1px solid rgba(242,166,90,.32);
     }
     #wellenform { flex:0 0 120px; width:120px; height:18px; display:block; }
+    #orbi-gehirn { display:flex; align-items:center; gap:6px; font-size:.72rem; color:var(--muted); }
+    #orbi-brain { flex:1; font:inherit; font-size:.72rem; background:rgba(8,18,34,.72); color:var(--text);
+      border:1px solid var(--rand-weich); border-radius:7px; padding:3px 6px; }
     #orbi .kappe { font-size:.78rem; }
     #orbi .kappe-links { font-size:.78rem; letter-spacing:.05em; }
     #orbi .schnell button { font-size:.72rem; padding:3px 7px; }
@@ -455,6 +458,10 @@ _SEITE = """<!doctype html>
           <div class="voice-box">
             <canvas id="wellenform" width="240" height="36" aria-hidden="true"></canvas>
             <button id="anruf" type="button" title="Live-Anruf über Mikrofon und Lautsprecher am PC (Telefonmodus)">📞 Anruf</button>
+          </div>
+          <div id="orbi-gehirn">
+            <label for="orbi-brain">Gehirn</label>
+            <select id="orbi-brain" aria-label="Harness fuer Orbi"></select>
           </div>
           <div id="anruf-stand" class="anruf-stand hidden" role="status" aria-live="polite"></div>
           <div class="reiter">
@@ -1557,6 +1564,30 @@ def render_js() -> str:
     if (ziel) { ziel.appendChild(regler); }
   }
   if (typeof document !== "undefined") { layoutRegler(); }
+  if (typeof document !== "undefined") { orbiBrainLaden(); }
+  function orbiBrainLaden() {
+    // #198: Auswahl, welcher Harness Orbis Gehirn ist
+    var wahl = el("orbi-brain");
+    if (!wahl) { return; }
+    var namen = { "": "Automatik", gemini_fast: "Gemini (Free)", openai_luna: "Codex Luna",
+                  openrouter_deepseek: "DeepSeek (OpenRouter)" };
+    Object.keys(namen).forEach(function (schluessel) {
+      var opt = document.createElement("option");
+      opt.value = schluessel; opt.textContent = namen[schluessel];
+      wahl.appendChild(opt);
+    });
+    fetch("/api/orbi/brain", { headers: { Authorization: "Bearer " + token() } })
+      .then(function (r) { return r.json(); })
+      .then(function (d) { wahl.value = (d && d.modus && d.modus !== "auto") ? d.modus : ""; })
+      .catch(function () {});
+    wahl.addEventListener("change", function () {
+      fetch("/api/orbi/brain", {
+        method: "POST",
+        headers: { Authorization: "Bearer " + token(), "Content-Type": "application/json" },
+        body: JSON.stringify({ modus: wahl.value || "auto" })
+      }).catch(function () {});
+    });
+  }
   function layoutRegler() {
     var kern = el("konsole-kern");
     if (!kern) { return; }

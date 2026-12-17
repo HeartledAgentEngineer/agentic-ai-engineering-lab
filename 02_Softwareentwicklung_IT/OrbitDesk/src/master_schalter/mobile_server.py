@@ -29,7 +29,7 @@ from pathlib import Path
 from typing import Any, Callable
 from urllib.parse import parse_qs, urlparse
 
-from . import chat_inspektor, entscheidungen, kaskade, leitwarte_aktivitaet, leitwarte_anruf, leitwarte_daten, leitwarte_orbi, leitwarte_start, leitwarte_steuerung, leitwarte_ui, mcp_server, orbi_proaktiv, mobile_ui, orbi_sortierer, signale, terminal_backend, uebersicht_modell as um, zustand
+from . import anzeige, chat_inspektor, entscheidungen, kaskade, leitwarte_aktivitaet, leitwarte_anruf, leitwarte_daten, leitwarte_orbi, leitwarte_start, leitwarte_steuerung, leitwarte_ui, mcp_server, orbi_brain, orbi_proaktiv, mobile_ui, orbi_sortierer, signale, terminal_backend, uebersicht_modell as um, zustand
 
 STANDARD_HOST = "127.0.0.1"
 STANDARD_PORT = 8765
@@ -532,6 +532,13 @@ class _OrbitDeskHandler(BaseHTTPRequestHandler):
             except Exception:  # noqa: BLE001
                 self._sende_json(HTTPStatus.INTERNAL_SERVER_ERROR, {"fehler": "Hinweise konnten nicht geladen werden."})
             return
+        if pfad == "/api/orbi/brain":   # #198: welcher Harness ist Orbis Gehirn
+            if not self._bearer_ok():
+                self._sende_json(HTTPStatus.UNAUTHORIZED, {"fehler": "Nicht autorisiert."})
+                return
+            self._sende_json(HTTPStatus.OK, {"modus": anzeige.brain_modus_lesen(),
+                                             "profile": list(orbi_brain.BRAIN_PROFILE)})
+            return
         if pfad == "/api/orbi/verlauf":
             if not self._bearer_ok():
                 self._sende_json(HTTPStatus.UNAUTHORIZED, {"fehler": "Nicht autorisiert."})
@@ -754,6 +761,19 @@ class _OrbitDeskHandler(BaseHTTPRequestHandler):
                 self._sende_json(HTTPStatus.INTERNAL_SERVER_ERROR, {"fehler": "Auftrag konnte nicht vorbereitet werden."})
                 return
             self._sende_json(HTTPStatus.OK, ergebnis)
+            return
+        if pfad == "/api/orbi/brain":   # #198: Profil setzen
+            body, err_code, err_msg = self._json_body_lesen()
+            if err_code is not None or body is None:
+                self._sende_json(err_code or HTTPStatus.BAD_REQUEST, {"fehler": err_msg})
+                return
+            try:
+                anzeige.brain_modus_setzen(str(body.get("modus") or "auto"))
+            except ValueError as fehler:
+                self._sende_json(HTTPStatus.BAD_REQUEST, {"fehler": str(fehler)})
+                return
+            self._sende_json(HTTPStatus.OK, {"modus": anzeige.brain_modus_lesen(),
+                                             "profile": list(orbi_brain.BRAIN_PROFILE)})
             return
         if pfad == "/api/orbi/frage":
             body, err_code, err_msg = self._json_body_lesen()
