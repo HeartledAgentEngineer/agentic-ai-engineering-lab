@@ -18,7 +18,7 @@ def test_kopfbar_ist_weg():
 def test_spalten_werden_am_trenner_gezogen():
     html = _html()
     js = _js()
-    assert ".trenner { flex:0 0 10px; cursor:col-resize" in html
+    assert ".trenner { flex:0 0 14px; cursor:col-resize" in html
     assert '#konsole-kern { display:flex; gap:0; min-height:0; }' in html
     assert "function trennerNach(i)" in js
     assert "orbitdesk_spalten" in js

@@ -198,10 +198,11 @@ _SEITE = """<!doctype html>
     /* #194: Spalten wie Tabellenspalten am Trenner ziehen (Fenster im Fenster) */
     #konsole-kern { display:flex; gap:0; min-height:0; }
     #konsole-kern > .glas, #konsole-kern > .spalte { flex:1 1 0; min-width:0; }
-    .trenner { flex:0 0 10px; cursor:col-resize; position:relative; }
-    .trenner::after { content:""; position:absolute; left:4px; top:6%; bottom:6%; width:2px;
-      background:rgba(140,220,255,.22); border-radius:2px; }
-    .trenner:hover::after { background:rgba(160,230,255,.55); }
+    .trenner { flex:0 0 14px; cursor:col-resize; position:relative; align-self:stretch; z-index:5;
+      touch-action:none; }
+    .trenner::after { content:""; position:absolute; left:5px; top:4%; bottom:4%; width:3px;
+      background:rgba(140,220,255,.30); border-radius:3px; }
+    .trenner:hover::after, .trenner:active::after { background:rgba(160,230,255,.75); width:4px; left:4px; }
     #energie { display:none !important; }
     .mini-ecke { position:absolute; top:8px; right:12px; z-index:6; pointer-events:auto; }
     *::-webkit-scrollbar { width:8px; height:8px; }
@@ -501,7 +502,7 @@ _SEITE = """<!doctype html>
               <div id="sp-schild" class="liste"></div>
             </section>
           </div>
-          <section id="schaufenster-box" aria-label="Schaufensterrepo">
+          <section id="schaufenster-box" aria-label="Schaufensterrepo" class="hidden">
             <div class="sf-titel">
               <span>📦 Schaufensterrepo</span>
               <span id="sf-stand" class="pill blau">bereit</span>
@@ -2460,7 +2461,11 @@ def render_js() -> str:
     } else if (s.fort > FELD_AUS && s.fort < FELD_EIN) {
       p.y += Math.sin(jetzt / (imLimit ? 1350 : 700) + s.phase) * (imLimit ? 5.0 : 2.5) * dpr;
     }
-    var winkel = s.fort >= 0.999 ? Math.PI : Math.atan2(p2.y - p.y, p2.x - p.x);
+    // #194: Flugrichtung aus dem Unterschied zweier Bahnpunkte - gilt auch auf dem Rueckweg (fort 1..2).
+    var vorne = bahnPunkt(b, s, Math.min(s.fort + 0.01, 2));
+    var hinten = bahnPunkt(b, s, Math.max(0, s.fort - 0.01));
+    var ddx = vorne.x - hinten.x, ddy = vorne.y - hinten.y;
+    var winkel = (Math.abs(ddx) + Math.abs(ddy) < 0.001) ? 0 : Math.atan2(ddy, ddx);
     if (imLimit && s.fort > FELD_AUS && s.fort < FELD_EIN) {
       winkel += Math.sin(jetzt / 1600 + s.phase) * 0.14;
     }

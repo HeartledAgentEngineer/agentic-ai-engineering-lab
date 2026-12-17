@@ -1,3 +1,12 @@
+## [0.10.27] - 2026-12-17
+
+- **Flugrichtung (#194):** Die Richtung kam am Leg-Ende aus einem festen `Math.PI`; auf dem Rueckweg zeigte das
+  Shuttle dadurch falsch. Jetzt wird sie aus zwei Bahnpunkten (`fort-0,01` und `fort+0,01`) berechnet - auf dem
+  Hin- und Rueckweg korrekt, der Schweif liegt damit hinter dem Shuttle.
+- **Schaufenster-Kasten (#193):** Der Kasten im Pult ist ausgeblendet; der Export sitzt jetzt im Projekt-Fokus.
+- **Spalten ziehen (#194):** Der Trenner ist 14 px breit, durchgehend hoch, mit sichtbarem Griff und
+  `touch-action:none` - damit er mit der Maus sicher zu fassen ist.
+
 ## [0.10.25] - 2026-12-17
 
 - **Pult mittig und schmaler (#194):** Das Pult ist `min(1560px, 100vw - 300px)` breit und bleibt zentriert; links und
