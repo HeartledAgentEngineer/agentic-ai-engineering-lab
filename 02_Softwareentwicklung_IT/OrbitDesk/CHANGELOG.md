@@ -1,3 +1,9 @@
+## [0.10.23] - 2026-12-17
+
+- **Kanban + Terminal aus dem Shuttle (#232):** Die Detailkarte hat "Kanban + Terminal oeffnen". Der Fokus zeigt
+  offene Issues, Worktrees und PRs des Projekts, darunter das Terminal - bei belegter Sitzung startet es sofort mit
+  \`--resume\`, sonst mit der CLI des Harness.
+
 ## [0.10.22] - 2026-12-17
 
 - **Issue einem Projekt zuordnen (#235):** Die Detailkarte hat "Projekt zuordnen". Die Zuordnung liegt in
