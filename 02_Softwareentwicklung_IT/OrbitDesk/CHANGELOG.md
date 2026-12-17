@@ -13,6 +13,12 @@
 Format nach [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), Versionen nach
 [SemVer](https://semver.org/lang/de/).
 
+## [0.9.20] - 2026-12-17
+
+- **Orbi antwortet nur aus dem Faktensatz (#201):** Der Chat bekommt vor jeder Antwort den belegten Zustand
+  als Systemzeile - Kontingente mit Alter, Zahlen aus dem Board, Landereihe, nicht lesbare Quellen, und die
+  Anweisung, nichts zu erfinden. Lock-Dateien werden nur genannt, wenn sie live gezaehlt wurden.
+
 ## [0.9.19] - 2026-12-17
 
 - **Keine Konsolenfenster mehr (#195):** gh und git starten mit CREATE_NO_WINDOW; Frist je Aufruf 12 s statt 30 s.

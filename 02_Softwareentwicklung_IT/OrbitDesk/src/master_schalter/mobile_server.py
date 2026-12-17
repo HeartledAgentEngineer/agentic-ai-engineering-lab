@@ -256,6 +256,10 @@ class OrbitDeskWebServer(ThreadingHTTPServer):
             kosten_fn=leitwarte_daten.kosten_lesen, aktivitaet_fn=leitwarte_aktivitaet.aktivitaeten, gelandet=True))
         self.board_fn = board_fn or self.board_vorhalter.holen
         self.orbi_frage_fn = orbi_frage_fn or leitwarte_orbi.frage
+        if orbi_frage_fn is None:
+            # #201: Orbi bekommt den belegten Zustand aus dem vorgehaltenen Board.
+            from . import orbi_fakten, orbi_sitzung as _orbi_sitzung
+            _orbi_sitzung.fakten_setzen(lambda: orbi_fakten.fakten_text(self.board_fn()))
         self.orbi_verlauf_fn = orbi_verlauf_fn or leitwarte_orbi.verlauf
         self.hinweise_fn = hinweise_fn or (lambda: orbi_proaktiv.hinweise())
         self.anruf = anruf or leitwarte_anruf.Anruf()   # #101: Live-Anruf mit Orbi (Mikrofon nur am PC)
