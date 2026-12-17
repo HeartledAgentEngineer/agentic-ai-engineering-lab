@@ -985,6 +985,10 @@ def render_js() -> str:
     unter.push(offen.length + " offene(s) Issue(s)");
     el("fokus-unter").textContent = unter.join(" · ");
     var kern = el("fokus-inhalt"); leeren(kern);
+    var werkzeuge = knoten("div", undefined, kern, "fokus-werkzeuge");
+    var sfBtn = knoten("button", "Ins Schaufenster (Trockenlauf)", werkzeuge);
+    sfBtn.type = "button";
+    sfBtn.addEventListener("click", function () { schaufensterTrockenlauf(); });
     var raster = knoten("div", undefined, kern, "fokus-raster");
     var sp1 = knoten("section", undefined, raster, "fokus-spalte");
     knoten("h3", "Offene Issues", sp1);
@@ -1342,6 +1346,22 @@ def render_js() -> str:
         if (warte && warte.parentNode) { warte.parentNode.removeChild(warte); }
         blase("Fehler: " + err.message, "orbi");
       });
+  }
+  function schaufensterTrockenlauf() {
+    // #193: der Export laeuft im Werkzeug, die Leitwarte zeigt nur seine Ausgabe
+    var warte = blase("… Schaufenster-Trockenlauf laeuft", "orbi");
+    fetch("/api/schaufenster", {
+      method: "POST",
+      headers: { Authorization: "Bearer " + token(), "Content-Type": "application/json" },
+      body: JSON.stringify({ aktion: "trockenlauf" })
+    }).then(function (r) { return r.json(); }).then(function (d) {
+      if (warte && warte.parentNode) { warte.parentNode.removeChild(warte); }
+      var text = d && d.ok ? String(d.ausgabe || "").slice(0, 1200) : ("Fehler: " + ((d && d.fehler) || "unbekannt"));
+      blase(text || "Keine Ausgabe.", "orbi");
+    }).catch(function (err) {
+      if (warte && warte.parentNode) { warte.parentNode.removeChild(warte); }
+      blase("Fehler: " + err.message, "orbi");
+    });
   }
   function auftragStarten(nummer, harness) {
     reiter(false);
