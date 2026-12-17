@@ -155,7 +155,7 @@ if ($Test) {
 }
 $form=New-Object System.Windows.Forms.Form; $form.Text='ShotReader'; $form.Width=660; $form.Height=542; $form.StartPosition='CenterScreen'
 $form.BackColor=[System.Drawing.Color]::FromArgb(30,31,36); $form.ForeColor=[System.Drawing.Color]::White
-$tip=New-Object System.Windows.Forms.Label; $tip.Text='Screenshot kopieren und hier mit Strg+V einfuegen. Text pruefen, dann Klaus starten.'; $tip.SetBounds(15,12,610,30); $form.Controls.Add($tip)
+$tip=New-Object System.Windows.Forms.Label; $tip.Text='Screenshot kopieren und hier mit Strg+V einfuegen. Text pruefen, dann vorlesen.'; $tip.SetBounds(15,12,610,30); $form.Controls.Add($tip)
 $tempoLabel=New-Object System.Windows.Forms.Label; $tempoLabel.Text=('Tempo: {0:N2}x' -f 1.0); $tempoLabel.SetBounds(15,50,110,26); $form.Controls.Add($tempoLabel)
 $tempo=New-Object System.Windows.Forms.TrackBar; $tempo.Minimum=4; $tempo.Maximum=12; $tempo.Value=4; $tempo.TickFrequency=1; $tempo.SmallChange=1; $tempo.LargeChange=1; $tempo.BackColor=$form.BackColor; $tempo.SetBounds(130,44,495,45); $tempo.Anchor='Top,Left,Right'; $form.Controls.Add($tempo)
 $lang=New-Object System.Windows.Forms.ComboBox; $lang.DropDownStyle='DropDownList'; $lang.Items.AddRange(@('Deutsch','English')); $lang.SelectedIndex=0; $lang.SetBounds(15,92,110,32); $form.Controls.Add($lang)
@@ -176,7 +176,16 @@ foreach ($button in @($paste, $read, $pause, $stop)) {
 }
 $lang.BackColor=[System.Drawing.Color]::FromArgb(235,239,245); $lang.ForeColor=[System.Drawing.Color]::FromArgb(19,26,38)
 $status=New-Object System.Windows.Forms.Label; $status.Text='OCR lokal. Vorlesen: Text gestreamt ueber OpenRouter / Microsoft.'; $status.SetBounds(15,134,610,28); $form.Controls.Add($status)
-$auto=New-Object System.Windows.Forms.CheckBox; $auto.Text='Automatisch vorlesen (neue Screenshots)'; $auto.SetBounds(15,162,420,26); $auto.ForeColor=[System.Drawing.Color]::White; $auto.BackColor=$form.BackColor; $auto.Checked=$false; $form.Controls.Add($auto)
+$auto=New-Object System.Windows.Forms.CheckBox; $auto.Text='Automatisch vorlesen (neue Screenshots)'; $auto.SetBounds(15,162,380,26); $auto.ForeColor=[System.Drawing.Color]::White; $auto.BackColor=$form.BackColor; $auto.Checked=$false; $form.Controls.Add($auto)
+# Stimmenwahl wie in readFREE: Klaus bleibt Standard; die Google-Stimmen sind fuer Kursstoff
+# und Oeffentliches gedacht (Google darf markierte Texte bis 90 Tage aufbewahren, kein Training).
+$voiceLabel=New-Object System.Windows.Forms.Label; $voiceLabel.Text='Stimme'; $voiceLabel.SetBounds(400,166,50,22); $voiceLabel.ForeColor=[System.Drawing.Color]::White; $voiceLabel.BackColor=$form.BackColor; $form.Controls.Add($voiceLabel)
+$voice=New-Object System.Windows.Forms.ComboBox; $voice.DropDownStyle='DropDownList'; $voice.Items.AddRange(@('Klaus','Sadaltager (Google)','Erinome (Google)')); $voice.SelectedIndex=0; $voice.SetBounds(452,162,173,26); $voice.BackColor=[System.Drawing.Color]::FromArgb(235,239,245); $voice.ForeColor=[System.Drawing.Color]::FromArgb(19,26,38); $form.Controls.Add($voice)
+$hilfe=New-Object System.Windows.Forms.ToolTip
+$hilfe.SetToolTip($voice,'Stimme fuer das Vorlesen. Sadaltager und Erinome sind Google-Stimmen: nur fuer Kursstoff und Oeffentliches.')
+$hilfe.SetToolTip($read,'Startet das Vorlesen mit der gewaehlten Stimme.')
+$script:StimmSchluessel=@('klaus','sadaltager','erinome')
+$script:StimmAnzeige=@('Klaus','Sadaltager','Erinome')
 $text=New-Object System.Windows.Forms.TextBox; $text.Multiline=$true; $text.ScrollBars='Vertical'; $text.SetBounds(15,192,610,292); $text.Anchor='Top,Bottom,Left,Right'; $text.BackColor=[System.Drawing.Color]::FromArgb(45,46,52); $text.ForeColor=[System.Drawing.Color]::White; $text.Font=New-Object System.Drawing.Font('Segoe UI',11); $form.Controls.Add($text)
 $form.KeyPreview=$true
 
@@ -193,7 +202,8 @@ $script:sessionDir=$null
 $script:stdoutTask=$null
 $script:chunkCount=0
 $script:jobFinished=$false
-
+$script:stimme='klaus'
+$script:stimmeAnzeige='Klaus'
 function Stop-Playback {
   if ($script:job -and -not $script:job.HasExited) {
     try { $script:job.Kill() } catch {}
@@ -241,7 +251,7 @@ $timer.Add_Tick({
         if ($script:player.playState -ne 3 -and $script:player.playState -ne 6 -and $script:player.playState -ne 2) {
           $script:player.controls.play()
         }
-        $status.Text="Klaus liest vor (Abschnitt $($script:chunkCount)) ..."
+        $status.Text="$($script:stimmeAnzeige) liest vor (Abschnitt $($script:chunkCount)) ..."
       }
     }
     $script:stdoutTask=$script:job.StandardOutput.ReadLineAsync()
@@ -313,16 +323,19 @@ $read.Add_Click({
     Cleanup-Audio
     $script:fileFactor=Get-FileFactor (Get-Speed)
     Apply-Tempo
+    $script:stimme=$script:StimmSchluessel[$voice.SelectedIndex]
+    $script:stimmeAnzeige=$script:StimmAnzeige[$voice.SelectedIndex]
+    $endung=if ($script:stimme -eq 'klaus') { 'mp3' } else { 'wav' }
     $stem='klaus-'+[guid]::NewGuid().ToString()
     $scratchDir=Join-Path $env:LOCALAPPDATA 'hermes\cache\scratch'
     if (-not (Test-Path $scratchDir)) { [void](New-Item -ItemType Directory -Path $scratchDir -Force) }
-    $script:audio=Join-Path $scratchDir ($stem+'.mp3')
+    $script:audio=Join-Path $scratchDir ($stem+'.'+$endung)
     $script:sessionDir=Join-Path $scratchDir ('session_'+$stem)
 
     $psi=New-Object System.Diagnostics.ProcessStartInfo
     $psi.FileName=Join-Path $env:LOCALAPPDATA 'Programs\Python\Python312\python.exe'
     $helper=Join-Path $env:LOCALAPPDATA 'hermes\werkzeuge\shotreader_tts.py'
-    $psi.Arguments='"'+$helper+'" "'+$script:audio+'"'
+    $psi.Arguments='"' + $helper + '" "' + $script:audio + '" --stimme ' + $script:stimme
     if ($script:fileFactor -ne 1.0) { $psi.Arguments+=' --tempo 1.5' }
     $psi.UseShellExecute=$false
     $psi.CreateNoWindow=$true
@@ -343,13 +356,23 @@ $read.Add_Click({
     $read.Enabled=$false
     $pause.Enabled=$true
     $pause.Text='Pause'
-    $status.Text='Klaus generiert Sprache (Abschnitte werden sofort gestreamt) ...'
+    $status.Text="$($script:stimmeAnzeige) generiert Sprache (Abschnitte werden sofort gestreamt) ..."
     $timer.Interval=100
     $timer.Start()
   } catch {
     $read.Enabled=$true
     $pause.Enabled=$false
     $status.Text='Vorlesen fehlgeschlagen: '+$_.Exception.Message
+  }
+})
+
+$voice.Add_SelectedIndexChanged({
+  if ($script:StimmSchluessel[$voice.SelectedIndex] -eq 'klaus') {
+    $read.Text='Klaus vorlesen'
+    if (-not $script:job) { $status.Text='OCR lokal. Vorlesen: Text gestreamt ueber OpenRouter / Microsoft.' }
+  } else {
+    $read.Text='Vorlesen'
+    if (-not $script:job) { $status.Text='Google-Stimme: nur fuer Kursstoff/Oeffentliches (Text an Google).' }
   }
 })
 
@@ -361,7 +384,7 @@ $pause.Add_Click({
   } elseif ($script:player.playState -eq 2) {
     $script:player.controls.play()
     $pause.Text='Pause'
-    $status.Text="Klaus liest vor (Abschnitt $($script:chunkCount)) ..."
+    $status.Text="$($script:stimmeAnzeige) liest vor (Abschnitt $($script:chunkCount)) ..."
   }
 })
 

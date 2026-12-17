@@ -322,3 +322,122 @@ def test_main_nichtnumerisches_tempo_bricht_sauber_ab(tmp_path, monkeypatch):
 def test_main_ohne_argumente_bricht_ab():
     with pytest.raises(SystemExit):
         stt.main([])
+
+
+# ── Stimmenwahl (wie readFREE: Klaus, Sadaltager, Erinome) ───────────────────
+
+def test_stimmen_sind_klaus_sadaltager_erinome():
+    assert set(stt.STIMMEN) == {'klaus', 'sadaltager', 'erinome'}
+    assert stt.STIMMEN['klaus'].google is False
+    assert stt.STIMMEN['sadaltager'].google and stt.STIMMEN['erinome'].google
+    assert stt.STIMMEN['klaus'].endung == 'mp3'
+    assert stt.STIMMEN['sadaltager'].endung == 'wav'
+
+
+def test_unbekannte_stimme_bricht_ab_ohne_stillen_rueckfall():
+    with pytest.raises(SystemExit) as fehler:
+        stt.lese_argumente(['ziel.mp3', '--stimme', 'klaus2'])
+    assert 'klaus2' in str(fehler.value)
+
+
+def test_stimme_und_tempo_in_beliebiger_reihenfolge():
+    ziel, tempo, stimme = stt.lese_argumente(['--stimme', 'erinome', '--tempo', '1.25', 'out.wav'])
+    assert (ziel.name, tempo, stimme.kennung) == ('out.wav', 1.25, 'Erinome')
+
+
+def test_stimme_ohne_wert_bricht_ab():
+    with pytest.raises(SystemExit):
+        stt.lese_argumente(['out.wav', '--stimme'])
+
+
+def sende_attrappe(pcm=b'PCMDATEN', fehler=None, aufrufe=None):
+    def senden(adresse, nutzlast, schluessel):
+        if aufrufe is not None:
+            aufrufe.append((adresse, nutzlast, schluessel))
+        if fehler is not None:
+            raise fehler
+        return pcm
+    return senden
+
+
+def test_google_nutzlast_pcm_mit_zdr():
+    aufrufe = []
+    stt.sprechen_google('Ein Satz.', 'k', 'Sadaltager', senden=sende_attrappe(aufrufe=aufrufe))
+    adresse, nutzlast, schluessel = aufrufe[0]
+    assert adresse == stt.OPENROUTER_SPRACHE
+    assert nutzlast == {'model': 'google/gemini-3.8-flash-lite-tts', 'voice': 'Sadaltager',
+                        'input': 'Ein Satz.', 'response_format': 'pcm', 'provider': {'zdr': True}}
+    assert schluessel == 'k'
+
+
+def test_google_antwort_wird_als_wav_verpackt():
+    daten = stt.sprechen_google('Ein Satz.', 'k', 'Erinome', senden=sende_attrappe(b'PCMDATEN'))
+    assert daten[:4] == b'RIFF'
+    assert daten[8:12] == b'WAVE'
+
+
+def test_google_leere_antwort_ist_ein_fehler():
+    with pytest.raises(SystemExit) as fehler:
+        stt.sprechen_google('Ein Satz.', 'k', 'Erinome', senden=sende_attrappe(b''))
+    assert 'Audiodaten' in str(fehler.value)
+
+
+def test_google_fremder_fehler_nennt_keinen_inhalt():
+    with pytest.raises(SystemExit) as fehler:
+        stt.sprechen_google('Erfundener Inhalt ABC', 'k', 'Erinome',
+                            senden=sende_attrappe(fehler=RuntimeError('kaputt: Erfundener Inhalt ABC')))
+    assert 'Erfundener Inhalt ABC' not in str(fehler.value)
+
+
+def test_pcm_als_wav_laesst_fertige_wav_unveraendert():
+    fertig = stt.pcm_als_wav(b'\x00\x01')
+    assert stt.pcm_als_wav(fertig) == fertig
+
+
+def test_pcm_als_wav_schneidet_ungerades_byte_ab():
+    daten = stt.pcm_als_wav(b'\x00\x01\x02')
+    assert daten[4:8] != b'' and len(daten) % 2 == 0   # 44-Byte-Kopf plus gerader PCM-Teil
+
+
+def test_main_google_schreibt_wav_chunks(tmp_path, monkeypatch, capsys):
+    client = mache_client(tmp_path)
+    monkeypatch.setattr(stt, 'sprechen_google', lambda block, schluessel, kennung: b'RIFF....WAVE')
+    ziel = tmp_path / 'out.wav'
+    starte_main(monkeypatch, client, 'Ein Satz.', [str(ziel), '--stimme', 'sadaltager'])
+    session = tmp_path / 'session_out'
+    assert (session / '0000.wav').read_bytes() == b'RIFF....WAVE'
+    assert ziel.read_bytes() == b'RIFF....WAVE'
+    assert client.aufrufe == []
+    assert 'OK' in capsys.readouterr().out
+
+
+def test_main_google_tempo_nutzt_pcm_codec(tmp_path, monkeypatch):
+    client = mache_client(tmp_path)
+    monkeypatch.setattr(stt, 'sprechen_google', lambda block, schluessel, kennung: b'RIFF....WAVE')
+    aufrufe = []
+
+    def fake_run(befehl, **kwargs):
+        aufrufe.append(befehl)
+        pathlib.Path(befehl[-1]).write_bytes(b'KONKAT')
+        return types.SimpleNamespace(returncode=0)
+
+    monkeypatch.setattr(stt.subprocess, 'run', fake_run)
+    starte_main(monkeypatch, client, 'Ein Satz.', [str(tmp_path / 'out.wav'), '--stimme', 'erinome', '--tempo', '1.25'])
+    session = tmp_path / 'session_out'
+    assert not (session / '0000.roh.wav').exists()
+    assert 'atempo=1.25' in aufrufe[0] and 'pcm_s16le' in aufrufe[0]
+
+
+def test_zusammenfuegen_kopiert_mp3_und_schreibt_wav_neu(tmp_path, monkeypatch):
+    aufrufe = []
+
+    def fake_run(befehl, **kwargs):
+        aufrufe.append(befehl)
+        return types.SimpleNamespace(returncode=0)
+
+    monkeypatch.setattr(stt.subprocess, 'run', fake_run)
+    listing = tmp_path / 'list.txt'
+    stt.zusammenfuegen('ffmpeg', listing, tmp_path / 'a.mp3', 'mp3')
+    stt.zusammenfuegen('ffmpeg', listing, tmp_path / 'b.wav', 'wav')
+    assert '-c' in aufrufe[0] and 'copy' in aufrufe[0]
+    assert '-c:a' in aufrufe[1] and 'pcm_s16le' in aufrufe[1]

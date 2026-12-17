@@ -1,6 +1,6 @@
 # ShotReader (vormals Screenshot-Vorleser)
 
-Windows-Desktop-Werkzeug für schnelles OCR von Screenshots und sofortiges Vorlesen mit Klaus (`microsoft/mai-voice-2-flash`, Stimme `de-DE-Klaus:MAI-Voice-2` über OpenRouter).
+Windows-Desktop-Werkzeug für schnelles OCR von Screenshots und sofortiges Vorlesen. Standardstimme ist Klaus (`microsoft/mai-voice-2-flash`, Stimme `de-DE-Klaus:MAI-Voice-2` über OpenRouter); im Stimmen-Dropdown lassen sich wie in readFREE auch die Google-Stimmen **Sadaltager** und **Erinome** wählen.
 
 Entwickelt für Prüfungsvorbereitungen (MeasureUp, Zertifizierungen), um lange Fragen und Erklärungstexte aus Screenshots ohne Lesemüdigkeit anzuhören.
 
@@ -16,10 +16,27 @@ Entwickelt für Prüfungsvorbereitungen (MeasureUp, Zertifizierungen), um lange 
 - **Tempo-Schieberegler**: 1× bis 3× in 25-%-Schritten, Tonhöhe bleibt gleich. Bis 2× regelt der Windows-Player live. Er gibt über 2× keinen Ton mehr aus (gemessen 09.11.2026). Steht der Regler beim Start von `Klaus vorlesen` über 2×, werden die Audiostücke deshalb zusätzlich mit ffmpeg um 1,5× beschleunigt, und der ganze Bereich bleibt während des Vorlesens regelbar. Wurde bei bis zu 2× gestartet, wirkt ein Wert über 2× erst beim nächsten Start.
 - **Bedienelemente**:
   - `Einfügen (Strg+V)`: Nimmt das Bild (oder Text) aus der Zwischenablage, führt OCR aus und zeigt den erkannten Text zur Prüfung an.
-  - `Klaus vorlesen`: Startet die Sprachsynthese mit sofortigem Streaming.
+  - `Vorlesen` (bei Klaus: `Klaus vorlesen`): Startet die Sprachsynthese mit der im Dropdown **Stimme** gewählten Stimme — Abschnitte werden sofort gestreamt.
   - `Pause / Weiter`: Hält die Wiedergabe an oder setzt sie fort.
   - `Stopp`: Bricht Vorlesen und Hintergrundprozess sofort ab.
   - `Automatisch vorlesen`: Überwacht die Zwischenablage über `GetClipboardSequenceNumber` und liest **nur echte Screenshots** (`Win + Shift + S`, Druck-Taste, Snipping Tool): Liegen neben dem Bild auch Text, HTML, Dateien oder ein Programmformat in der Zwischenablage — so kopieren Excel, Word, OneNote, Teams und Browser —, bleibt ShotReader still (`Test-NurBild`). Ebenso bei allem, was typeFREE gerade einfügt (Marke `typeFREE.*`). **Vorgelesen wird nur ein wirklich neuer Bildinhalt:** ShotReader merkt sich die Kennungen der letzten 30 Bilder (vorgelesen oder beim Einschalten schon vorhanden). Kommt eines davon zurück — etwa weil typeFREE nach dem Einfügen den Vorinhalt zurückstellt oder über den Zwischenablage-Verlauf (`Win + V`) —, bleibt er still und unterbricht kein laufendes Vorlesen. Die Kennung zählt nur die Farbwerte, nicht den Alphakanal: dasselbe Bild in einem anderen Zwischenablage-Format gilt als dasselbe. Jede Entscheidung steht ohne Inhalte in `%LOCALAPPDATA%\hermes\werkzeuge\shotreader.log` (Zeit, Entscheidung, Formatnamen, Kennungsanfang; die letzten 1000 Zeilen). Was beim Einschalten der Automatik bereits in der Zwischenablage liegt, gilt als alt.
+
+---
+
+## Stimmen (wie readFREE)
+
+Im Dropdown **Stimme** (rechts neben dem Automatik-Haken) stehen drei Stimmen; **Klaus** bleibt Standard.
+
+| Stimme | Modell und Stimme | Weg | Audio |
+|---|---|---|---|
+| **Klaus** | `microsoft/mai-voice-2-flash`, `de-DE-Klaus:MAI-Voice-2` | OpenRouter → Azure, ZDR ohne Aufbewahrung | MP3 |
+| **Sadaltager** | `google/gemini-3.8-flash-lite-tts`, Stimme `Sadaltager` | OpenRouter → Google Vertex | rohes PCM (16 Bit, mono, 24 kHz), als WAV verpackt |
+| **Erinome** | wie Sadaltager, Stimme `Erinome` | wie Sadaltager | wie Sadaltager |
+
+- Die Google-Einträge tragen den Zusatz „(Google)“. Sie sind für Kursstoff und Öffentliches gedacht, **nicht für persönliche Texte**: Die Anfrage verlangt `provider: {"zdr": true}`; laut der ZDR-Liste von OpenRouter erfüllt das für dieses Modell nur Google Vertex, dort mit **Safety Retention** — Google darf markierte Anfragen bis zu 90 Tage aufbewahren, ohne damit zu trainieren (Stand 24.11.2026, wie readFREE).
+- Alle drei Stimmen nutzen denselben `OPENROUTER_TTS_KEY`. Die Auswahl gilt ab dem nächsten Start von `Vorlesen`; ein laufendes Vorlesen wird nicht umgeschaltet.
+- **Kein stiller Rückfall:** Scheitert eine Google-Stimme (HTTP-Fehler, keine Verbindung, leere Antwort), nennt die Statuszeile den Fehler — es wird nicht heimlich mit Klaus weitergesprochen. Wiederholt wird nur bei HTTP 429, 500, 502, 503, 504 und Netzfehlern (nach 2 s und 4 s).
+- Der Kommandozeilen-Helfer kennt die Wahl als `--stimme klaus|sadaltager|erinome`; eine unbekannte Stimme bricht mit Meldung ab.
 
 ---
 
@@ -70,6 +87,7 @@ Der Sammelcheck akzeptiert nur eine ausdrückliche Entscheidung für oder gegen 
 
 ## Grenzen (ehrlich)
 
-- Vorlesen braucht den OpenRouter-Zugang der Installation (`tts\openrouter_mai.py`).
+- Vorlesen braucht den OpenRouter-Zugang der Installation (`tts\openrouter_mai.py`) und den Vorlese-Schlüssel `OPENROUTER_TTS_KEY`.
+- Die Google-Stimmen sind erst mit einem unkritischen Satz live zu hören; die PCM-Rate (24 kHz) ist aus readFREE übernommen und dort noch nicht endgültig bestätigt. Klingt eine Google-Stimme zu hoch oder zu tief, ist die Rate die erste Stelle zum Prüfen.
 - OCR hängt von den installierten Windows-Sprachpaketen ab (Deutsch/English).
 - Geschützte Fenster liefern keinen Screenshot — dann erkennt die Automatik kein Bild.
