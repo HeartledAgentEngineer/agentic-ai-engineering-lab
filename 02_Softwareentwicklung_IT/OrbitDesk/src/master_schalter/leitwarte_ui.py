@@ -1639,7 +1639,9 @@ def render_js() -> str:
     // #198: Auswahl, welcher Harness Orbis Gehirn ist
     var wahl = el("orbi-brain");
     if (!wahl) { return; }
-    var namen = { "": "Automatik", gemini_fast: "Gemini (Free)", openai_luna: "Codex Luna",
+    var namen = { "": "Automatik (stärkstes frei)", antigravity: "Antigravity · Gemini",
+                  codex: "Codex · gpt-6-sol", hermes: "Hermes · DeepSeek",
+                  gemini_fast: "Gemini Free", openai_luna: "Codex Luna",
                   openrouter_deepseek: "DeepSeek (OpenRouter)" };
     Object.keys(namen).forEach(function (schluessel) {
       var opt = document.createElement("option");
