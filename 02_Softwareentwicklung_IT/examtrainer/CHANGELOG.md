@@ -20,6 +20,9 @@
 - **Tests:** `tests/fallstudien_abschnitte.test.mjs` (11 synthetische Tests).
 
 ### Behoben
+- **Punktabzug bei Mehrfachauswahl entfernt, Auswahl begrenzt:** Jede richtige Auswahl zählt einen Punkt; falsche Zusatzauswahl zieht keinen Punkt mehr ab. Damit „alles ankreuzen“ trotzdem nicht die volle Punktzahl bringt, ist die Zahl der Ankreuzungen jetzt auf die geforderte Anzahl begrenzt (wie im Testcenter, „Wählen Sie zwei“). Der Hinweistext unter den Optionen nennt nur noch die Formulierung der Prüfung; der selbst erfundene Zusatz „falsche Zusatzauswahl mindert die Punktzahl“ ist entfernt. Tests: `tests/scoring.test.mjs` angepasst und um den Fall „zwei richtig, einer falsch“ erweitert.
+- **Aufblitzende Konsolenfenster beim Senden behoben:** Der Hermes-Auftrag wurde mit `DETACHED_PROCESS | CREATE_NO_WINDOW` gestartet. `DETACHED_PROCESS` hebt `CREATE_NO_WINDOW` auf, deshalb öffnete Windows für das Konsolenprogramm jedes Mal ein sichtbares Fenster. Jetzt wird nur `CREATE_NO_WINDOW` (plus eigene Prozessgruppe) gesetzt; das Kind bekommt eine versteckte Konsole. Tests: `tests/py/test_chat_bruecke.py` (10 grün).
+- **„Frage an KI“ meldete fälschlich einen fehlenden Python-Interpreter:** Die Brücke wurde mit dem Arbeitsordner `../master-schalter` gestartet. Existiert der Ordner nicht, scheitert der Start mit `ENOENT`, was als „Interpreter nicht gefunden“ angezeigt wurde. Der Arbeitsordner fällt jetzt auf den Projektordner zurück, und die Meldung prüft zusätzlich, ob der Interpreter wirklich fehlt.
 - **„Frage an KI“ sperrte dauerhaft:** Nach einer nicht bestätigten Zustellung blieb der Knopf bis zum Serverneustart gesperrt. Eine erfolgreiche Zustellung hebt die Sperre jetzt selbst auf; zusätzlich gibt es `POST /api/an-chat/freigeben`, das die Oberfläche beim Schließen der Fehlermeldung aufruft (nur vom lokalen Origin). Tests: `tests/an_chat_freigabe.test.mjs`.
 
 ### Verbessert

@@ -659,6 +659,10 @@ export function createStaticServer(rootDir = __dirname, {
   const packStore = new LocalPackStore(dataDir);
   const bewertungen = new BewertungsStore(dataDir);
   const masterSchalterDir = path.resolve(__dirname, "../master-schalter");
+  // Arbeitsordner fuer die Bruecke: master-schalter gibt es nicht mehr in jedem Stand.
+  // Ein nicht vorhandener cwd laesst execFile mit ENOENT scheitern — das wurde bisher
+  // faelschlich als "Python-Interpreter nicht gefunden" gemeldet.
+  const bridgeCwd = fs.existsSync(masterSchalterDir) ? masterSchalterDir : __dirname;
   let contextRevision = 0;
   let snapshotProof = null;
   let anChatInFlight = false;
@@ -879,7 +883,9 @@ export function createStaticServer(rootDir = __dirname, {
             };
             const callback = (error, stdout) => {
               if (error) {
-                const missingInterpreter = error.code === "ENOENT";
+                // ENOENT heisst nicht automatisch "kein Python": auch ein fehlender
+                // Arbeitsordner (cwd) loest ihn aus. Nur melden, wenn der Pfad wirklich fehlt.
+                const missingInterpreter = error.code === "ENOENT" && !fs.existsSync(pythonPath);
                 const timeout = error.code === "ETIMEDOUT" || error.killed;
                 finish({
                   ok: false,
@@ -911,7 +917,7 @@ export function createStaticServer(rootDir = __dirname, {
             };
             try {
               child = execFileImpl(pythonPath, [bridgePath, body.ziel], {
-                cwd: masterSchalterDir,
+                cwd: bridgeCwd,
                 env: { ...process.env, PYTHONUTF8: "1", PYTHONIOENCODING: "utf-8" },
                 timeout: bridgeTimeoutMs,
                 maxBuffer: 8 * 1024,
