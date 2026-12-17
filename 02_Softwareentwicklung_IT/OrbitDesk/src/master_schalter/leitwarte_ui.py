@@ -910,6 +910,29 @@ def render_js() -> str:
         fragen("Bitte prüfe und räume den gemergten Worktree " + daten.worktree + " auf und zeige das nächste offene Issue für " + (daten.thema || "das Projekt") + ".");
       });
     }
+    if (daten.nummer) {
+      var schliessen = knoten("button", "Issue schließen", akt);
+      schliessen.type = "button";
+      schliessen.addEventListener("click", function () {
+        if (window.confirm("Issue #" + daten.nummer + " wirklich schließen?")) {
+          detailZeigen(null); issueAktion(daten.nummer, "schliessen");
+        }
+      });
+      var umbenennen = knoten("button", "Umbenennen", akt);
+      umbenennen.type = "button";
+      umbenennen.addEventListener("click", function () {
+        var neu = window.prompt("Neuer Titel für #" + daten.nummer, daten.titel || "");
+        if (neu && neu.trim().length >= 3) { detailZeigen(null); issueAktion(daten.nummer, "titel", neu.trim()); }
+      });
+    }
+    if (daten.sessionId && daten.harness) {
+      var chatRun = knoten("button", "Chat fortsetzen (Terminal)", akt);
+      chatRun.type = "button";
+      chatRun.addEventListener("click", function () {
+        detailZeigen(null);
+        terminalMitResume(daten.harness, daten.sessionId);
+      });
+    }
     if (daten.thema) {
       var fokusBtn = knoten("button", "Projekt groß anzeigen", akt);
       fokusBtn.type = "button";
@@ -1017,13 +1040,20 @@ def render_js() -> str:
     el("terminal-stop").disabled = true; el("terminal-start").disabled = false;
     terminalStatus(grund || "");
   }
-  function terminalStarten() {
+  function terminalMitResume(harness, id) {
+    var wahl = el("terminal-wahl");
+    if (wahl) { wahl.value = harness; }
+    var bereich = el("terminal-bereich");
+    if (bereich && bereich.scrollIntoView) { bereich.scrollIntoView({ block: "nearest", behavior: "smooth" }); }
+    terminalStarten(id);
+  }
+  function terminalStarten(resumeId) {
     var programm = el("terminal-wahl").value;
     terminalStatus("startet …");
     fetch("/api/terminal/start", {
       method: "POST",
       headers: { Authorization: "Bearer " + token(), "Content-Type": "application/json" },
-      body: JSON.stringify({ programm: programm })
+      body: JSON.stringify(resumeId ? { programm: programm, resume: resumeId } : { programm: programm })
     }).then(function (r) { return r.json(); }).then(function (d) {
       if (!d.id) { terminalStatus(d.fehler || "Start fehlgeschlagen"); return; }
       terminalId = d.id; terminalSeit = 0;
@@ -1288,6 +1318,21 @@ def render_js() -> str:
     var los = knoten("button", "🚀 Starten", zeile); los.type = "button";
     los.addEventListener("click", function () { auftragStarten(nummer, wahl.value); });
   }
+  function issueAktion(nummer, aktion, wert) {
+    var warte = blase("…", "orbi");
+    fetch("/api/issue/aktion", { method: "POST", body: JSON.stringify({ nummer: nummer, aktion: aktion, wert: wert || "" }),
+      headers: { Authorization: "Bearer " + token(), "Content-Type": "application/json" } })
+      .then(function (r) { return r.json(); })
+      .then(function (d) {
+        if (warte && warte.parentNode) { warte.parentNode.removeChild(warte); }
+        blase(d && d.ok ? ("✓ " + d.text) : ("Fehler: " + ((d && d.fehler) || "unbekannt")), "orbi");
+        laden();
+      })
+      .catch(function (err) {
+        if (warte && warte.parentNode) { warte.parentNode.removeChild(warte); }
+        blase("Fehler: " + err.message, "orbi");
+      });
+  }
   function auftragStarten(nummer, harness) {
     reiter(false);
     blase("🚀 Starte Issue #" + nummer + " · " + (harness === "auto" ? "automatisch" : NAME[harness]), "ich");
@@ -1345,7 +1390,7 @@ def render_js() -> str:
           titel: "Issue #" + e.i.nummer + " · " + e.i.titel,
           zeilen: ["Projekt: " + (e.p || "nicht zugeordnet"), "Labels: " + ((e.i.labels || []).join(", ") || "keine")]
             .concat(thema && taetigkeitVon(thema) ? ["Tätigkeit im Thema: " + taetigText(taetigkeitVon(thema))] : []),
-          thema: thema, url: e.i.url
+          thema: thema, url: e.i.url, nummer: e.i.nummer
         });
       // #235: Starten geht auch fuer Issues ohne zugeordnetes Thema - das Backend waehlt dann das Harness.
       startLeiste(k, e.i.nummer);
@@ -2455,7 +2500,9 @@ def render_js() -> str:
         ],
         thema: treffer.projekt, worktree: treffer.name, imLimit: trefferLimit,
         gelandet: treffer.zustand === "gelandet" || treffer.fort >= 0.999,
-        url: treffer.pr ? treffer.pr.url : ""
+        url: treffer.pr ? treffer.pr.url : "",
+        harness: treffer.harness,
+        sessionId: (treffer.taetig && treffer.taetig.session_id) || ""
       });
       var k = document.querySelector('[data-kennung="' + treffer.kennung.replace(/"/g, "") + '"]');
       if (k) { k.scrollIntoView({ block: "nearest", behavior: "smooth" }); }
