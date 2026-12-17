@@ -12,6 +12,7 @@ Schutzgrenzen:
 """
 from __future__ import annotations
 
+import re
 import subprocess
 import threading
 import time
@@ -29,6 +30,15 @@ ERLAUBTE_PROGRAMME: dict[str, list[str]] = {
     "agy": ["agy"],
     "hermes": ["hermes"],
 }
+
+# #232: einen bestehenden Chat im Terminal fortsetzen (nur mit gepruefter Kennung)
+RESUME_ARGUMENTE: dict[str, list[str]] = {
+    "claude": ["--resume"],
+    "codex": ["resume"],
+    "hermes": ["--resume"],
+    "agy": ["--resume"],
+}
+_SITZUNGS_ID = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.:-]{3,63}$")
 
 # Nur diese Variablen erreichen das Kind; alles andere (Schluessel, Tokens) faellt weg.
 _ERLAUBTE_UMGEBUNG = (
@@ -80,12 +90,18 @@ def _leser(sitzung: Sitzung, strom) -> None:
 
 
 def starte(programm: str, programme: dict[str, list[str]] | None = None,
-           umgebung: dict[str, str] | None = None) -> str:
+           umgebung: dict[str, str] | None = None, resume: str | None = None) -> str:
     """Startet ein erlaubtes Programm und liefert die Sitzungs-ID."""
     tabelle = programme or ERLAUBTE_PROGRAMME
     befehl = tabelle.get(programm)
     if not befehl:
         raise TerminalFehler(f"Programm nicht erlaubt (erlaubt: {', '.join(sorted(tabelle))}).")
+    befehl = list(befehl)
+    if resume:
+        argumente = RESUME_ARGUMENTE.get(programm)
+        if not argumente or not _SITZUNGS_ID.match(str(resume)):
+            raise TerminalFehler("Fortsetzen ist fuer dieses Programm nicht erlaubt.")
+        befehl.extend(argumente + [str(resume)])
     _leerlauf_abbuen()
     with _verwaltung:
         if len(_sitzungen) >= MAX_SITZUNGEN:

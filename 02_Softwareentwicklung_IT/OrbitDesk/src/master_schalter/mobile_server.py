@@ -600,7 +600,8 @@ class _OrbitDeskHandler(BaseHTTPRequestHandler):
                 self._sende_json(err_code or HTTPStatus.BAD_REQUEST, {"fehler": err_msg})
                 return
             try:
-                sitzung_id = terminal_backend.starte(str(body.get("programm", "")), umgebung=dict(os.environ))
+                sitzung_id = terminal_backend.starte(str(body.get("programm", "")), umgebung=dict(os.environ),
+                                                     resume=(str(body.get("resume") or "") or None))
             except terminal_backend.TerminalFehler as fehler:
                 self._sende_json(HTTPStatus.BAD_REQUEST, {"fehler": str(fehler)})
                 return

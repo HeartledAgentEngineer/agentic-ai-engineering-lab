@@ -1,3 +1,10 @@
+## [0.10.19] - 2026-12-17
+
+- **Issue-Aktionen im Pult (#235):** Die Detailkarte eines Issues hat "Issue schließen" (mit Rueckfrage) und
+  "Umbenennen"; ausgefuehrt ueber \`POST /api/issue/aktion\` (gh ohne Konsolenfenster, Board wird danach erneuert).
+- **Chat fortsetzen (#232, nachgezogen):** Der Sprung ins Terminal mit \`--resume\` war beim Merge 0.10.17 nicht
+  mitgekommen; er ist hier wieder drin (terminal_backend.resume, Knopf in der Detailkarte).
+
 ## [0.10.18] - 2026-12-17
 
 - **Start-Knopf fuer jedes Issue (#235):** Die Start-Leiste (Harness-Wahl + "Starten") haengt jetzt an jeder

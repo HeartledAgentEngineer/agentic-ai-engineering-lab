@@ -1040,13 +1040,20 @@ def render_js() -> str:
     el("terminal-stop").disabled = true; el("terminal-start").disabled = false;
     terminalStatus(grund || "");
   }
-  function terminalStarten() {
+  function terminalMitResume(harness, id) {
+    var wahl = el("terminal-wahl");
+    if (wahl) { wahl.value = harness; }
+    var bereich = el("terminal-bereich");
+    if (bereich && bereich.scrollIntoView) { bereich.scrollIntoView({ block: "nearest", behavior: "smooth" }); }
+    terminalStarten(id);
+  }
+  function terminalStarten(resumeId) {
     var programm = el("terminal-wahl").value;
     terminalStatus("startet …");
     fetch("/api/terminal/start", {
       method: "POST",
       headers: { Authorization: "Bearer " + token(), "Content-Type": "application/json" },
-      body: JSON.stringify({ programm: programm })
+      body: JSON.stringify(resumeId ? { programm: programm, resume: resumeId } : { programm: programm })
     }).then(function (r) { return r.json(); }).then(function (d) {
       if (!d.id) { terminalStatus(d.fehler || "Start fehlgeschlagen"); return; }
       terminalId = d.id; terminalSeit = 0;
@@ -2493,7 +2500,9 @@ def render_js() -> str:
         ],
         thema: treffer.projekt, worktree: treffer.name, imLimit: trefferLimit,
         gelandet: treffer.zustand === "gelandet" || treffer.fort >= 0.999,
-        url: treffer.pr ? treffer.pr.url : ""
+        url: treffer.pr ? treffer.pr.url : "",
+        harness: treffer.harness,
+        sessionId: (treffer.taetig && treffer.taetig.session_id) || ""
       });
       var k = document.querySelector('[data-kennung="' + treffer.kennung.replace(/"/g, "") + '"]');
       if (k) { k.scrollIntoView({ block: "nearest", behavior: "smooth" }); }
