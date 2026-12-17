@@ -283,12 +283,11 @@ _SEITE = """<!doctype html>
       background:rgba(8,18,34,.72); border:1px solid rgba(242,166,90,.32);
     }
     #wellenform { flex:0 0 120px; width:120px; height:18px; display:block; }
-    #orbi-gehirn { display:flex; align-items:center; gap:6px; font-size:.72rem; color:var(--muted); }
-    #orbi-brain { flex:1; font:inherit; font-size:.72rem; background:rgba(8,18,34,.72); color:var(--text);
-      border:1px solid var(--rand-weich); border-radius:7px; padding:3px 6px; }
-    #orbi .kappe { font-size:.78rem; }
-    #orbi .kappe-links { font-size:.78rem; letter-spacing:.05em; }
-    #orbi .schnell button { font-size:.72rem; padding:3px 7px; }
+    #orbi-brain { flex:0 1 42%; min-width:0; font:inherit; font-size:.68rem; background:rgba(8,18,34,.72);
+      color:var(--text); border:1px solid var(--rand-weich); border-radius:7px; padding:2px 5px; }
+    #orbi .kappe { font-size:.72rem; }
+    #orbi .kappe-links { font-size:.72rem; letter-spacing:.05em; }
+    #orbi .schnell button { font-size:.66rem; padding:2px 6px; }
     #anruf {
       font-weight:700; letter-spacing:.04em; font-size:.84rem; white-space:nowrap;
       background:linear-gradient(90deg, rgba(226,138,52,.88), rgba(245,175,78,.88));
@@ -454,13 +453,11 @@ _SEITE = """<!doctype html>
         </section>
 
         <aside id="orbi" class="glas" aria-label="Orbi (Superagent)">
-          <div class="kappe b"><span class="kappe-links">Orbi (Superagent)</span></div>
+          <div class="kappe b"><span class="kappe-links">Orbi</span></div>
           <div class="voice-box">
             <canvas id="wellenform" width="240" height="36" aria-hidden="true"></canvas>
             <button id="anruf" type="button" title="Live-Anruf über Mikrofon und Lautsprecher am PC (Telefonmodus)">📞 Anruf</button>
-          </div>
-          <div id="orbi-gehirn">
-            <label for="orbi-brain">Gehirn</label>
+            <label class="hidden" for="orbi-brain">Gehirn</label>
             <select id="orbi-brain" aria-label="Harness fuer Orbi"></select>
           </div>
           <div id="anruf-stand" class="anruf-stand hidden" role="status" aria-live="polite"></div>
