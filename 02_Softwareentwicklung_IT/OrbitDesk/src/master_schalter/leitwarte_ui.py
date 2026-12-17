@@ -1584,7 +1584,13 @@ def render_js() -> str:
     var cx0 = Math.max(48, k.x * 0.5), cy0 = Math.max(120, k.y - 6);
     var g = 0.60 * dpr * Math.max(0.9, Math.min(1.4, b.h / 900)) * 1.6;
     cx.save();
-    cx.translate(cx0, cy0);
+    // #194: Startanimation - das Ladeshuttle waechst, hebt ab und loest sich auf.
+    var ladep = ladestart ? Math.max(0, Math.min(1, (jetzt - ladestart) / 1600)) : 0;
+    if (ladep >= 1) { ladestart = 0; ladep = 0; }
+    var sk = 1 + 0.45 * ladep, lift = 46 * ladep * ladep;
+    cx.globalAlpha = 1 - 0.9 * ladep;
+    cx.translate(cx0, cy0 - lift);
+    cx.scale(sk, sk);
     // Landefeld-Schatten
     cx.fillStyle = "rgba(0,0,0,.35)";
     cx.beginPath(); cx.ellipse(0, 3 * g, 46 * g, 7 * g, 0, 0, 7); cx.fill();
@@ -1642,6 +1648,7 @@ def render_js() -> str:
     neu.forEach(function (n) {
       var alt = shuttles.filter(function (sh) { return sh.kennung === n.kennung; })[0];
       n.fort = alt ? alt.fort : ersterBau ? n.ziel : 0;
+      if (!alt && !ersterBau) { ladestart = (typeof performance !== "undefined" ? performance.now() : 0); }
       if (alt) { n.state = alt.state; n.stateSeit = alt.stateSeit; n.orbit = alt.orbit; }
       if (!n.orbit) { n.orbit = orbitNeu(n.bahn, n.fort); }
     });
@@ -1903,6 +1910,7 @@ def render_js() -> str:
   }
 
   var blitz = 0;
+  var ladestart = 0;      // #194: Zeitpunkt, an dem ein neues Shuttle entsteht - das Ladeshuttle hebt ab
   var probe = /[?&]probeflug\b/.test(location.search) ?
     { kennung: "probe", name: "wt-probeflug", branch: "feat/orbitdesk-probe", projekt: "orbitdesk",
       harness: "claude", zustand: "orbit", state: "IN_ORBIT", ci: "", fort: 0, bahn: 0.44, phase: 1,
