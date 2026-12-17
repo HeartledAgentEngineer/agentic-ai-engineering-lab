@@ -2,6 +2,14 @@
 
 - **Shuttle im Star-Trek-Stil (#194):** Runder Rumpf mit Heck, zwei Plasma-Gondeln an Pylonen und leuchtender
   Spitze in Harness-Farbe - in der 2D-Ebene gezeichnet und als 3D-Modell (Kugel-Rumpf, zwei Zylinder-Gondeln).
+## [0.10.7] - 2026-12-17
+
+- **Pult aufgeraeumt (#194):** Die Kopfbar mit Steuerung, Bewegung und dem Stand-Text ist weg; der Steuerungsknopf
+  sitzt klein in der Ecke des Pults.
+- **Spaltenregler:** Drei Schieberegler (Links / Mitte / Rechts) stellen das Breitenverhaeltnis der drei Bereiche
+  ein; der Stand bleibt gespeichert.
+- **Scrollbalken** im Superagent-Look (schmal, blaeulich, runde Ecken).
+- **Reihenfolge rechts:** Antigravity oben, darunter Hermes (API-Kosten).
 
 ## [0.10.5] - 2026-12-17
 

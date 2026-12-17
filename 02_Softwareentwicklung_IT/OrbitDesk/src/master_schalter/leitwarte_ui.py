@@ -192,6 +192,17 @@ _SEITE = """<!doctype html>
     #konsole-kern {
       display:grid; grid-template-columns:1.05fr 1.45fr 1.05fr; gap:10px; min-height:0;
     }
+    /* #194: Regler fuer das Spaltenverhaeltnis + schlanke Scrollbalken im Superagent-Look */
+    #spalten-regler { grid-column:1 / -1; display:flex; align-items:center; gap:10px; font-size:.68rem; color:var(--muted); }
+    #spalten-regler label { display:flex; align-items:center; gap:5px; flex:1; min-width:0; }
+    #spalten-regler input[type=range] { flex:1; min-width:40px; accent-color:#7fd0ff; height:14px; }
+    #energie { display:none !important; }
+    .mini-ecke { position:absolute; top:8px; right:12px; z-index:6; pointer-events:auto; }
+    *::-webkit-scrollbar { width:8px; height:8px; }
+    *::-webkit-scrollbar-track { background:rgba(10,24,44,.5); border-radius:6px; }
+    *::-webkit-scrollbar-thumb { background:linear-gradient(180deg, rgba(120,200,255,.55), rgba(90,160,220,.35));
+      border-radius:6px; border:1px solid rgba(140,220,255,.25); }
+    *::-webkit-scrollbar-thumb:hover { background:rgba(150,220,255,.7); }
     .kappe {
       display:flex; align-items:center; justify-content:space-between; gap:8px;
       margin:0 0 6px; padding-bottom:5px; border-bottom:1px solid rgba(120,190,255,.22);
@@ -430,6 +441,11 @@ _SEITE = """<!doctype html>
       </nav>
 
       <div id="konsole-kern">
+        <div id="spalten-regler" aria-label="Spaltenbreiten">
+          <label>Links <input id="regler-links" type="range" min="15" max="60" step="1" value="28"></label>
+          <label>Mitte <input id="regler-mitte" type="range" min="20" max="70" step="1" value="44"></label>
+          <label>Rechts <input id="regler-rechts" type="range" min="15" max="60" step="1" value="28"></label>
+        </div>
         <section id="auftraege-panel" class="glas">
           <div class="kappe"><span class="kappe-links">Projekte &amp; Offene Issues</span></div>
           <div id="sp-auftraege" class="liste"></div>
@@ -774,8 +790,8 @@ def render_js() -> str:
     if (rechts) { leeren(rechts); }
     function zielFuer(name) {
       var s = String(name || "").toLowerCase();
-      // #194: links Claude, Codex, Antigravity - rechts nur Hermes (Kosten).
-      return (s.indexOf("hermes") >= 0) ? rechts : links;
+      // #194: rechts oben Antigravity, darunter Hermes (Kosten).
+      return (s.indexOf("hermes") >= 0 || s.indexOf("agy") >= 0 || s.indexOf("antigravity") >= 0) ? rechts : links;
     }
     var nach = {}; (kontingente || []).forEach(function (k) { nach[k.harness] = k; });
     if (abos && abos.length) {
@@ -1538,7 +1554,29 @@ def render_js() -> str:
     var ziel = document.querySelector("#energie .marke-kopf") || el("energie");
     if (ziel) { ziel.appendChild(regler); }
   }
-  if (typeof document !== "undefined") { bewegungWaehlen(); }
+  if (typeof document !== "undefined") { layoutRegler(); }
+  function layoutRegler() {
+    var kern = el("konsole-kern");
+    if (!kern) { return; }
+    var ids = ["regler-links", "regler-mitte", "regler-rechts"];
+    var werte = [28, 44, 28];
+    try {
+      var gespeichert = JSON.parse(localStorage.getItem("orbitdesk_spalten") || "null");
+      if (gespeichert && gespeichert.length === 3) { werte = gespeichert; }
+    } catch (e) {}
+    function anwenden() {
+      kern.style.gridTemplateColumns = werte[0] + "fr " + werte[1] + "fr " + werte[2] + "fr";
+      ids.forEach(function (id, i) { var r = el(id); if (r) { r.value = werte[i]; } });
+      try { localStorage.setItem("orbitdesk_spalten", JSON.stringify(werte)); } catch (e2) {}
+    }
+    ids.forEach(function (id, i) {
+      var r = el(id);
+      if (r) { r.addEventListener("input", function () { werte[i] = parseInt(r.value, 10) || werte[i]; anwenden(); }); }
+    });
+    anwenden();
+    var st = el("steuerung-knopf");
+    if (st && el("konsole")) { st.classList.add("mini-ecke"); el("konsole").appendChild(st); }
+  }
   function orbitNeu(laneIndex, progress) {
     var p = Math.max(0, Math.min(1, progress || 0));
     return { laneIndex: laneIndex || 0, progress: p, targetProgress: null, maneuver: "CRUISE",

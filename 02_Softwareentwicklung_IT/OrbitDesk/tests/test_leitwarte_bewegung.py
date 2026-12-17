@@ -20,6 +20,7 @@ def test_standard_ist_langsam_und_kleine_kreise_nur_bei_normal():
     assert "if (o.holdPause <= 0 && bewegungFaktor() > 0.4) {" in js
 
 
-def test_antigravity_steht_links_hermes_rechts():
+def test_antigravity_steht_rechts_ueber_hermes():
     js = _js()
-    assert 'return (s.indexOf("hermes") >= 0) ? rechts : links;' in js
+    assert '|| s.indexOf("agy") >= 0' in js
+    assert 'return (s.indexOf("hermes") >= 0 || s.indexOf("agy") >= 0' in js
