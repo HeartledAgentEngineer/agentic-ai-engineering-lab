@@ -263,16 +263,25 @@ def main(argv=None) -> None:
         raise SystemExit('Kein Text zum Vorlesen')
     client = lade_client()
     schluessel = tts_schluessel(client.ENV)   # Never silently fall back to the general chat key.
-    chunks = stueckeln_fein(client.vorbereiten(text))
+    vorbereitet = client.vorbereiten(text)
+    chunks = stueckeln_fein(vorbereitet)
     if not chunks:
         raise SystemExit('Kein Text zum Vorlesen')
 
     # Session directory for streaming audio parts
     session_dir = output.parent / f'session_{output.stem}'
     session_dir.mkdir(parents=True, exist_ok=True)
+    # Der gesprochene Text bleibt lesbar: das Fenster schneidet daraus je Abschnitt den
+    # Charakterbereich heraus und markiert die passenden Woerter im Screenshot.
+    (session_dir / 'vorbereitet.txt').write_text(vorbereitet, encoding='utf-8')
 
     pieces = []
+    suchpos = 0
     for index, chunk in enumerate(chunks):
+        anfang = vorbereitet.find(chunk, suchpos)
+        if anfang < 0:
+            anfang = suchpos
+        suchpos = anfang + len(chunk)
         part = session_dir / f'{index:04d}.{stimme.endung}'
         if stimme.google:
             audio = sprechen_google(chunk, schluessel, stimme.kennung)
@@ -289,7 +298,7 @@ def main(argv=None) -> None:
                 roh.unlink(missing_ok=True)
         pieces.append(part)
         # Flush immediately so the player can start playing Chunk 0 in < 1.5s
-        print(f'CHUNK:{part.resolve()}', flush=True)
+        print(f'CHUNK:{part.resolve()}|{anfang}|{len(chunk)}', flush=True)
 
     # Produce the concatenated single audio file as well
     if len(pieces) == 1:

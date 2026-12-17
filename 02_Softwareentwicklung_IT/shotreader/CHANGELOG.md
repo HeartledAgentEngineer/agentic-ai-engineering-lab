@@ -12,6 +12,10 @@ der Pull-Request-Nummer oder, wenn keine genannt ist, dem Kurz-SHA; immer mit Da
 
 ### Hinzugefügt
 
+- Der Screenshot bleibt im Fenster sichtbar (Bildfläche links, Bedienung rechts) und wird beim
+  Vorlesen **Wort für Wort markiert**: OCR-Wortrahmen, Abschnittsversatz aus dem Helfer und eine
+  Schätzung aus dem Wiedergabefortschritt; der Helfer meldet je Abschnitt Anfang und Länge und legt
+  `vorbereitet.txt` ab (#259, 2026-12-17).
 - Stimmenwahl wie in readFREE: Klaus bleibt Standard, dazu **Sadaltager** und **Erinome**
   (Google `gemini-3.8-flash-lite-tts`, PCM als WAV, `provider.zdr`), im Dropdown „Stimme“
   und als `--stimme` im Helfer; ohne stillen Rückfall (#253, 2026-12-17).

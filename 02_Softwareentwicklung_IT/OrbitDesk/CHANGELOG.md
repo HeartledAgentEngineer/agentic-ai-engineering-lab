@@ -1,3 +1,4 @@
+<<<<<<< HEAD
 ## [0.10.26] - 2026-12-17
 
 - **Schaufenster aus dem Pult (#193):** Im Projekt-Fokus sitzt "Ins Schaufenster (Trockenlauf)". Er startet
@@ -5,6 +6,8 @@
   Orbi-Feed und schreibt selbst nichts. Das Ziel (Pfad des Schaufenster-Repos) kommt aus
   `~/.master-schalter/schaufenster.json`; ist es nicht gesetzt, laeuft nur der Scan.
 
+=======
+>>>>>>> origin/main
 ## [0.10.25] - 2026-12-17
 
 - **Pult mittig und schmaler (#194):** Das Pult ist `min(1560px, 100vw - 300px)` breit und bleibt zentriert; links und
