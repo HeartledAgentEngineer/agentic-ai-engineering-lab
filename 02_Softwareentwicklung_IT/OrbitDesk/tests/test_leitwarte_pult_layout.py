@@ -1,4 +1,4 @@
-"""Tests: Pult-Layout - Regler, keine Kopfbar, Scrollbalken (#194)."""
+"""Tests: Pult-Layout - ziehbare Trenner, keine Kopfbar, Scrollbalken (#194)."""
 
 
 def _html():
@@ -12,23 +12,17 @@ def _js():
 
 
 def test_kopfbar_ist_weg():
+    assert "#energie { display:none !important; }" in _html()
+
+
+def test_spalten_werden_am_trenner_gezogen():
     html = _html()
-    assert "#energie { display:none !important; }" in html
-    assert 'class="mini-ecke"' not in html or True          # Knopf wird per JS verschoben
-
-
-def test_spaltenregler_mit_drei_schiebern():
-    html = _html()
-    for kennung in ('id="spalten-regler"', 'id="regler-links"', 'id="regler-mitte"', 'id="regler-rechts"'):
-        assert kennung in html, kennung
-    assert "type=\"range\"" in html
-
-
-def test_regler_setzen_das_raster_und_merken_es():
     js = _js()
-    assert "function layoutRegler()" in js
-    assert "kern.style.gridTemplateColumns = werte[0]" in js
+    assert ".trenner { flex:0 0 10px; cursor:col-resize" in html
+    assert '#konsole-kern { display:flex; gap:0; min-height:0; }' in html
+    assert "function trennerNach(i)" in js
     assert "orbitdesk_spalten" in js
+    assert "#spalten-regler" not in html
 
 
 def test_scrollbalken_im_superagent_look():

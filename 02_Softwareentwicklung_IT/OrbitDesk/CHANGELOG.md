@@ -3,6 +3,14 @@
   (aus der Aktivitaet), nicht die Rolle des Projekts - Hermes-Arbeit ist damit lila statt Claude-orange.
 - **Keine Bahnlinien im Bild (#194):** Die gestrichelte Gesamtbahn erscheint nur noch beim Ueberfahren eines Shuttles.
 - **Pult groesser ziehbar (#194):** Grenze von Fensterhoehe minus 80 px auf 94 Prozent der Fensterhoehe angehoben.
+## [0.10.10] - 2026-12-17
+
+- **Spalten wie Tabellenspalten ziehen (#194):** Die drei Bloecke im Pult haben jetzt Trenner zum Ziehen mit der
+  Maus (Fenster im Fenster); die Schieberegler-Zeile ist weg, der Stand bleibt gespeichert.
+- **Orbit-Ringe dezenter (#194):** Die technischen Bahnlinien der 3D-Ebene sind grau und fast unsichtbar
+  (Deckkraft 0,10 statt 0,28 in Harness-Farbe).
+- **Farbe nach Arbeit:** Wenn keine Worktree-Aktivitaet vorliegt, wird die Projekt-Aktivitaet genommen.
+
 ## [0.10.9] - 2026-12-17
 
 - **Bahn nach Sebastians Beschreibung (#194):** Start links im Hangar, links aus dem Fenster, Linkskurve,

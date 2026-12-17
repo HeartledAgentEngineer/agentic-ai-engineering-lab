@@ -193,9 +193,13 @@ _SEITE = """<!doctype html>
       display:grid; grid-template-columns:1.05fr 1.45fr 1.05fr; gap:10px; min-height:0;
     }
     /* #194: Regler fuer das Spaltenverhaeltnis + schlanke Scrollbalken im Superagent-Look */
-    #spalten-regler { grid-column:1 / -1; display:flex; align-items:center; gap:10px; font-size:.68rem; color:var(--muted); }
-    #spalten-regler label { display:flex; align-items:center; gap:5px; flex:1; min-width:0; }
-    #spalten-regler input[type=range] { flex:1; min-width:40px; accent-color:#7fd0ff; height:14px; }
+    /* #194: Spalten wie Tabellenspalten am Trenner ziehen (Fenster im Fenster) */
+    #konsole-kern { display:flex; gap:0; min-height:0; }
+    #konsole-kern > .glas, #konsole-kern > .spalte { flex:1 1 0; min-width:0; }
+    .trenner { flex:0 0 10px; cursor:col-resize; position:relative; }
+    .trenner::after { content:""; position:absolute; left:4px; top:6%; bottom:6%; width:2px;
+      background:rgba(140,220,255,.22); border-radius:2px; }
+    .trenner:hover::after { background:rgba(160,230,255,.55); }
     #energie { display:none !important; }
     .mini-ecke { position:absolute; top:8px; right:12px; z-index:6; pointer-events:auto; }
     *::-webkit-scrollbar { width:8px; height:8px; }
@@ -441,11 +445,6 @@ _SEITE = """<!doctype html>
       </nav>
 
       <div id="konsole-kern">
-        <div id="spalten-regler" aria-label="Spaltenbreiten">
-          <label>Links <input id="regler-links" type="range" min="15" max="60" step="1" value="28"></label>
-          <label>Mitte <input id="regler-mitte" type="range" min="20" max="70" step="1" value="44"></label>
-          <label>Rechts <input id="regler-rechts" type="range" min="15" max="60" step="1" value="28"></label>
-        </div>
         <section id="auftraege-panel" class="glas">
           <div class="kappe"><span class="kappe-links">Projekte &amp; Offene Issues</span></div>
           <div id="sp-auftraege" class="liste"></div>
@@ -1506,7 +1505,7 @@ def render_js() -> str:
       var pr = prVon(w);
       if (!pr && !issueVon(w)) { return; }        // geparkt: kein Issue, kein PR -> bleibt im Hangar
       var z = zustandVon(w), n = jeProjekt[w.projekt] = (jeProjekt[w.projekt] || 0) + 1;
-      var taet = taetigkeitVon(w.projekt, w.name);
+      var taet = taetigkeitVon(w.projekt, w.name) || taetigkeitVon(w.projekt, null);
       // #194: wer wirklich arbeitet, faerbt das Shuttle - nicht die Rolle des Projekts.
       var aktiverHarness = (taet && harnessSchluessel(taet.harness)) || harnessVon(w.projekt);
       neu.push({
@@ -1561,24 +1560,49 @@ def render_js() -> str:
   function layoutRegler() {
     var kern = el("konsole-kern");
     if (!kern) { return; }
-    var ids = ["regler-links", "regler-mitte", "regler-rechts"];
-    var werte = [28, 44, 28];
+    var spalten = [];
+    Array.prototype.forEach.call(kern.children, function (k) {
+      if (String(k.className || "").indexOf("trenner") < 0) { spalten.push(k); }
+    });
+    if (spalten.length < 2) { return; }
+    var breiten = [];
     try {
       var gespeichert = JSON.parse(localStorage.getItem("orbitdesk_spalten") || "null");
-      if (gespeichert && gespeichert.length === 3) { werte = gespeichert; }
+      if (gespeichert && gespeichert.length === spalten.length) { breiten = gespeichert; }
     } catch (e) {}
+    if (!breiten.length) { breiten = spalten.map(function () { return 100 / spalten.length; }); }
     function anwenden() {
-      kern.style.gridTemplateColumns = werte[0] + "fr " + werte[1] + "fr " + werte[2] + "fr";
-      ids.forEach(function (id, i) { var r = el(id); if (r) { r.value = werte[i]; } });
-      try { localStorage.setItem("orbitdesk_spalten", JSON.stringify(werte)); } catch (e2) {}
+      spalten.forEach(function (sp, i) { sp.style.flex = "0 0 " + breiten[i].toFixed(2) + "%"; });
+      try { localStorage.setItem("orbitdesk_spalten", JSON.stringify(breiten)); } catch (e2) {}
     }
-    ids.forEach(function (id, i) {
-      var r = el(id);
-      if (r) { r.addEventListener("input", function () { werte[i] = parseInt(r.value, 10) || werte[i]; anwenden(); }); }
-    });
-    anwenden();
+    function trennerNach(i) {
+      var griff = document.createElement("div");
+      griff.className = "trenner";
+      griff.setAttribute("role", "separator");
+      griff.title = "Ziehen: Breite aendern";
+      griff.addEventListener("mousedown", function (ev) {
+        ev.preventDefault();
+        var startX = ev.clientX, start = breiten.slice(), gesamt = kern.getBoundingClientRect().width || 1;
+        function bewegen(e2) {
+          var d = (e2.clientX - startX) / gesamt * 100;
+          var a = start[i] + d, b = start[i + 1] - d, summe = start[i] + start[i + 1];
+          if (a < 10) { a = 10; b = summe - 10; }
+          if (b < 10) { b = 10; a = summe - 10; }
+          breiten[i] = a; breiten[i + 1] = b; anwenden();
+        }
+        function los() {
+          window.removeEventListener("mousemove", bewegen);
+          window.removeEventListener("mouseup", los);
+        }
+        window.addEventListener("mousemove", bewegen);
+        window.addEventListener("mouseup", los);
+      });
+      kern.insertBefore(griff, spalten[i + 1]);
+    }
     var st = el("steuerung-knopf");
     if (st && el("konsole")) { st.classList.add("mini-ecke"); el("konsole").appendChild(st); }
+    anwenden();
+    for (var i = spalten.length - 2; i >= 0; i--) { trennerNach(i); }
   }
   function orbitNeu(laneIndex, progress) {
     var p = Math.max(0, Math.min(1, progress || 0));
@@ -2143,7 +2167,7 @@ def render_js() -> str:
       if (szene3d.ringe[schluessel]) { return; }
       var kurve = szene3dBahnKurve(s.bahn || 0, aspekt);
       var linie = new THREE.Line(new THREE.BufferGeometry().setFromPoints(kurve.getPoints(64)),
-        new THREE.LineBasicMaterial({ color: szene3dFarbwert(s.harness), transparent: true, opacity: 0.28 }));
+        new THREE.LineBasicMaterial({ color: 0x5a7288, transparent: true, opacity: 0.10 }));
       szene3d.szene.add(linie);
       szene3d.ringe[schluessel] = linie;
     });
