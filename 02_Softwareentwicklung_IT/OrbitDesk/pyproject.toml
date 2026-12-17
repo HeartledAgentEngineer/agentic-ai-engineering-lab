@@ -3,7 +3,7 @@ requires = ["setuptools>=68"]
 build-backend = "setuptools.build_meta"
 
 [project]
-name = "master-schalter"
+name = "orbitdesk"
 version = "0.10.0"
 description = "Zeigt Kontingente und aktiven Master von Claude Code und Codex in der Windows-Taskleiste und wechselt den Master per Klick."
 readme = "README.md"

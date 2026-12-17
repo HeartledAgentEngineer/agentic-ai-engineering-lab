@@ -932,8 +932,8 @@ def _mini_monorepo(tmp_path):
     (repo / "AGENTS.md").write_text("# Regeln\n", encoding="utf-8")
     (repo / "02_Softwareentwicklung_IT" / "typeFREE").mkdir(parents=True)
     (repo / "02_Softwareentwicklung_IT" / "typeFREE" / "app.py").write_text("v = 1\n", encoding="utf-8")
-    (repo / "02_Softwareentwicklung_IT" / "master-schalter").mkdir(parents=True)
-    (repo / "02_Softwareentwicklung_IT" / "master-schalter" / "a.py").write_text("x = 1\n", encoding="utf-8")
+    (repo / "02_Softwareentwicklung_IT" / "OrbitDesk").mkdir(parents=True)
+    (repo / "02_Softwareentwicklung_IT" / "OrbitDesk" / "a.py").write_text("x = 1\n", encoding="utf-8")
     _git_echt(repo, "add", ".")
     _git_echt(repo, "commit", "-m", "init")
     return repo, _git_echt(repo, "rev-parse", "HEAD")
@@ -1005,7 +1005,7 @@ def test_monorepo_uebergabepunkt_und_abgabe_nachweis_echtes_git_repo(tmp_path, m
     laufend.write_text(f"Übergabebereit: ja · {kopfzeit} · {c1[:8]}\nStand\n", encoding="utf-8")
 
     # Fremdes Projekt committet -> typefree bleibt gültig, Nachweis speichert c1
-    (repo / "02_Softwareentwicklung_IT" / "master-schalter" / "a.py").write_text("x = 2\n", encoding="utf-8")
+    (repo / "02_Softwareentwicklung_IT" / "OrbitDesk" / "a.py").write_text("x = 2\n", encoding="utf-8")
     _git_echt(repo, "add", "02_Softwareentwicklung_IT/OrbitDesk/a.py")
     _git_echt(repo, "commit", "-m", "feat(orbitdesk): fremder commit")
     c2 = _git_echt(repo, "rev-parse", "HEAD")
@@ -1016,7 +1016,7 @@ def test_monorepo_uebergabepunkt_und_abgabe_nachweis_echtes_git_repo(tmp_path, m
     assert n1.head == c1
 
     # Weiterer fremder Commit -> abgabe_nachweis.passt() bleibt True
-    (repo / "02_Softwareentwicklung_IT" / "master-schalter" / "b.py").write_text("y = 1\n", encoding="utf-8")
+    (repo / "02_Softwareentwicklung_IT" / "OrbitDesk" / "b.py").write_text("y = 1\n", encoding="utf-8")
     _git_echt(repo, "add", "02_Softwareentwicklung_IT/OrbitDesk/b.py")
     _git_echt(repo, "commit", "-m", "feat(orbitdesk): zweiter fremder commit")
     n2 = abgabe_nachweis.pruefen("typefree", None, repo, JETZT, vorab=True, ohne_paar=True)
@@ -1059,7 +1059,7 @@ def test_monorepo_uebergabepunkt_und_abgabe_nachweis_echtes_git_repo(tmp_path, m
 
     # Nicht-Vorfahre (Seitenzweig) -> sofort ungültig
     _git_echt(repo, "checkout", "-b", "seite", c4)
-    (repo / "02_Softwareentwicklung_IT" / "master-schalter" / "s.py").write_text("s = 1\n", encoding="utf-8")
+    (repo / "02_Softwareentwicklung_IT" / "OrbitDesk" / "s.py").write_text("s = 1\n", encoding="utf-8")
     _git_echt(repo, "add", "02_Softwareentwicklung_IT/OrbitDesk/s.py")
     _git_echt(repo, "commit", "-m", "feat(orbitdesk): seitenzweig")
     c_seite = _git_echt(repo, "rev-parse", "HEAD")

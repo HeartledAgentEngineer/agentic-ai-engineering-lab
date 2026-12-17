@@ -1124,8 +1124,8 @@ def test_kaskade_uebergabe_bleibt_gueltig_nach_fremdem_monorepo_commit(tmp_path,
     (repo / "AGENTS.md").write_text("# Regeln\n", encoding="utf-8")
     (repo / "02_Softwareentwicklung_IT" / "typeFREE").mkdir(parents=True)
     (repo / "02_Softwareentwicklung_IT" / "typeFREE" / "app.py").write_text("v = 1\n", encoding="utf-8")
-    (repo / "02_Softwareentwicklung_IT" / "master-schalter").mkdir(parents=True)
-    (repo / "02_Softwareentwicklung_IT" / "master-schalter" / "m.py").write_text("m = 1\n", encoding="utf-8")
+    (repo / "02_Softwareentwicklung_IT" / "OrbitDesk").mkdir(parents=True)
+    (repo / "02_Softwareentwicklung_IT" / "OrbitDesk" / "m.py").write_text("m = 1\n", encoding="utf-8")
     _g("add", ".")
     _g("commit", "-m", "init")
     c1 = _g("rev-parse", "HEAD")
@@ -1142,7 +1142,7 @@ def test_kaskade_uebergabe_bleibt_gueltig_nach_fremdem_monorepo_commit(tmp_path,
     chat_zuordnung.bestaetigen("agy", AGY_CHAT, thema)
 
     # Fremder Commit in orbitdesk schiebt HEAD weiter
-    (repo / "02_Softwareentwicklung_IT" / "master-schalter" / "m.py").write_text("m = 2\n", encoding="utf-8")
+    (repo / "02_Softwareentwicklung_IT" / "OrbitDesk" / "m.py").write_text("m = 2\n", encoding="utf-8")
     _g("add", "02_Softwareentwicklung_IT/OrbitDesk/m.py")
     _g("commit", "-m", "feat(orbitdesk): anderer projektcommit")
 
