@@ -26,7 +26,7 @@ jobs:
     outputs:
       relevant: ${{ steps.pruefen.outputs.relevant }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         if: github.event_name == 'pull_request'
         with:
           fetch-depth: 0
@@ -64,8 +64,8 @@ jobs:
       run:
         working-directory: 02_Softwareentwicklung_IT/OrbitDesk
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
         with:
           python-version: "3.12"
           cache: pip
@@ -89,8 +89,8 @@ jobs:
       run:
         working-directory: 02_Softwareentwicklung_IT/OrbitDesk
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
         with:
           python-version: "3.12"
       # Extra `leiste` (Pillow, pystray): ohne sie baut PyInstaller trotzdem mit Exit 0, der EXE fehlen dann Symbol und Tray.
@@ -103,7 +103,7 @@ jobs:
           $fehlt = Select-String -Path build/orbitdesk/warn-orbitdesk.txt -Pattern "missing module named '?(PIL|pystray)\b"
           if ($fehlt) { $fehlt | ForEach-Object { $_.Line }; exit 1 }
       - name: Create Release
-        uses: softprops/action-gh-release@v2
+        uses: softprops/action-gh-release@v3
         with:
           files: 02_Softwareentwicklung_IT/OrbitDesk/dist/orbitdesk.exe
           name: OrbitDesk ${{ github.ref_name }}
