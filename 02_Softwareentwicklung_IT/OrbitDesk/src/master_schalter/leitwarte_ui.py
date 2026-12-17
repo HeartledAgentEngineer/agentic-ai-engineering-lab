@@ -613,7 +613,7 @@ def render_js() -> str:
   function pultHoeheSetzen(px) {
     var k = el("konsole");
     if (!k) { return; }
-    var hoehe = Math.max(160, Math.min(window.innerHeight - 80, px));
+    var hoehe = Math.max(120, Math.min(window.innerHeight * 0.94, px));
     k.style.height = hoehe + "px";
     try { localStorage.setItem("orbitdesk_pult_hoehe", String(hoehe)); } catch (e) {}
   }
@@ -1506,9 +1506,12 @@ def render_js() -> str:
       var pr = prVon(w);
       if (!pr && !issueVon(w)) { return; }        // geparkt: kein Issue, kein PR -> bleibt im Hangar
       var z = zustandVon(w), n = jeProjekt[w.projekt] = (jeProjekt[w.projekt] || 0) + 1;
+      var taet = taetigkeitVon(w.projekt, w.name);
+      // #194: wer wirklich arbeitet, faerbt das Shuttle - nicht die Rolle des Projekts.
+      var aktiverHarness = (taet && harnessSchluessel(taet.harness)) || harnessVon(w.projekt);
       neu.push({
         kennung: "w" + w.name, name: w.name, branch: w.branch || "detached", projekt: w.projekt || "",
-        harness: harnessVon(w.projekt), zustand: z, ci: pr ? pr.ci : "", pr: pr || null, taetig: taetigkeitVon(w.projekt, w.name),
+        harness: aktiverHarness, zustand: z, ci: pr ? pr.ci : "", pr: pr || null, taetig: taet,
         ziel: z === "gelandet" ? 1 : z !== "schild" ? 0.25 + ((hash(w.name) + (n - 1) * 0.37) % 1) * 0.5 :
               pr && landePlatz(pr.nummer) ? Math.max(0.8, 0.87 - (landePlatz(pr.nummer).platz - 1) * 0.025) :
               pr && pr.ci === "gruen" ? 0.86 : 0.8,
@@ -1779,14 +1782,17 @@ def render_js() -> str:
     cx.strokeStyle = f;
     cx.globalAlpha = imLimit ? (istHover ? 0.34 : 0.12) : (istHover ? 0.56 : 0.24);
     cx.lineWidth = (istHover ? 2.4 : 1.2) * dpr;
-    cx.setLineDash([4 * dpr, 6 * dpr]);
-    cx.beginPath();
-    for (var k = 0; k <= 30; k++) {
-      var q = bahnPunkt(b, s, 0.12 + 0.76 * k / 30);
-      if (k === 0) { cx.moveTo(q.x, q.y); } else { cx.lineTo(q.x, q.y); }
+    // #194: gestrichelte Gesamtbahn nur bei Hover zeigen - sonst liegen lauter Linien im Bild.
+    if (istHover) {
+      cx.setLineDash([4 * dpr, 6 * dpr]);
+      cx.beginPath();
+      for (var k = 0; k <= 30; k++) {
+        var q = bahnPunkt(b, s, 0.12 + 0.76 * k / 30);
+        if (k === 0) { cx.moveTo(q.x, q.y); } else { cx.lineTo(q.x, q.y); }
+      }
+      cx.stroke();
+      cx.setLineDash([]);
     }
-    cx.stroke();
-    cx.setLineDash([]);
     // Leuchtender Kondensstreifen vom Torstart bis zum Shuttle (bei Limit erloschen/grau)
     if (s.fort > 0.13) {
       var bis = Math.min(s.fort, 0.88), von = Math.max(0.12, bis - 0.30);
