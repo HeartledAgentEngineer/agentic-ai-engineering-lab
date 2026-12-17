@@ -1640,24 +1640,23 @@ def render_js() -> str:
     var B = { x: b.x + b.w * 0.14, y: b.y + b.h * 0.88 }, C = { x: b.x + b.w * 0.86, y: b.y + b.h * 0.88 };
     var hoehe = b.y + b.h * (0.16 + 0.54 * s.bahn);
     var L0 = { x: b.x + b.w * 0.08, y: hoehe }, L1 = { x: b.x + b.w * 0.92, y: hoehe };
-    var p, gr;
-    if (fort <= FELD_AUS) {
-      var t = weich(fort / FELD_AUS);
-      p = { x: A.x + (B.x - A.x) * t, y: A.y + (B.y - A.y) * t - Math.sin(t * Math.PI) * b.h * 0.06 };
-      gr = 1.6 - 0.8 * t;
-    } else if (fort <= 0.2) {
-      var u = weich((fort - FELD_AUS) / (0.2 - FELD_AUS)); p = mische(B, L0, u); gr = 0.8 - 0.18 * u;
-    } else if (fort <= 0.8) {
-      var v = (fort - 0.2) / 0.6;
-      p = { x: L0.x + (L1.x - L0.x) * v, y: hoehe - Math.sin(v * Math.PI) * b.h * 0.12 };
-      gr = 0.64;
-    } else if (fort <= FELD_EIN) {
-      var x = weich((fort - 0.8) / (FELD_EIN - 0.8)); p = mische(L1, C, x); gr = 0.64 + 0.22 * x;
-    } else {
-      var y = weich((fort - FELD_EIN) / (1 - FELD_EIN));
-      p = { x: C.x + (D.x - C.x) * y, y: C.y + (D.y - C.y) * y - Math.sin(y * Math.PI) * b.h * 0.05 };
-      gr = 0.86 + 0.7 * y;
-    }
+    // #194: durchgehend gerundete Bahn (Catmull-Rom durch alle Wegpunkte) - keine Ecken mehr.
+    var P = [A, B, L0, L1, C, D];
+    var nSeg = P.length - 1;
+    var u = Math.max(0, Math.min(0.9999, fort)) * nSeg;
+    var iSeg = Math.floor(u), tK = u - iSeg;
+    var q0 = P[Math.max(0, iSeg - 1)], q1 = P[iSeg],
+        q2 = P[Math.min(nSeg, iSeg + 1)], q3 = P[Math.min(nSeg, iSeg + 2)];
+    var t2 = tK * tK, t3 = t2 * tK;
+    var p = {
+      x: 0.5 * ((2 * q1.x) + (-q0.x + q2.x) * tK + (2 * q0.x - 5 * q1.x + 4 * q2.x - q3.x) * t2 +
+                (-q0.x + 3 * q1.x - 3 * q2.x + q3.x) * t3),
+      y: 0.5 * ((2 * q1.y) + (-q0.y + q2.y) * tK + (2 * q0.y - 5 * q1.y + 4 * q2.y - q3.y) * t2 +
+                (-q0.y + 3 * q1.y - 3 * q2.y + q3.y) * t3)
+    };
+    var gr = 0.64;
+    if (fort <= FELD_AUS) { gr = 1.6 - 0.8 * (fort / FELD_AUS); }
+    else if (fort > FELD_EIN) { gr = 0.86 + 0.7 * ((fort - FELD_EIN) / (1 - FELD_EIN)); }
     p.gr = gr; p.draussen = fort > FELD_AUS && fort < FELD_EIN;
     return p;
   }
