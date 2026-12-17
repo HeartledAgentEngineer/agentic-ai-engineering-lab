@@ -1,3 +1,9 @@
+## [0.10.25] - 2026-12-17
+
+- **Pult mittig und schmaler (#194):** Das Pult ist `min(1560px, 100vw - 300px)` breit und bleibt zentriert; links und
+  rechts bleibt Platz, sodass das startende/parkende Shuttle und die Landung am Kran sichtbar bleiben, auch wenn das
+  Fenster schmaler wird. Unter 980 px Breite nimmt das Pult wieder 96 vw, sonst bliebe keine Spalte uebrig.
+
 ## [0.10.24] - 2026-12-17
 
 - **Orbi-Bereich kompakt (#186):** Gehirn-Auswahl und Anruf sitzen in einer Zeile, der eigene Gehirn-Kasten ist weg,

@@ -27,9 +27,24 @@ HIER = Path(__file__).resolve().parent
 REPO = HIER.parents[1]                      # .../personal_ai_agent
 BACKEND = REPO / "backend"
 TESTS_DIR = BACKEND / "tests"
+
+
+def windows_pfad(text: str) -> str:
+    """MSYS-Pfade (/c/Users/...) in Windows-Pfade (C:/Users/...) uebersetzen.
+
+    Der pre-commit-Hook laeuft in der Git-Shell und setzt TOR_PYTHON im
+    MSYS-Format. Path('/c/...') deutet das unter Windows als Laufwerkspfad
+    '\\c\\...' — das venv wirkt dann nicht vorhanden (Issue #251).
+    """
+    if os.name == "nt" and re.match(r"^/[A-Za-z]/", text):
+        return text[1].upper() + ":" + text[2:]
+    return text
+
+
 # Projekt-venv. In einem Arbeitsbaum (git worktree) ohne eigenes venv setzt der pre-commit-Hook
 # TOR_PYTHON auf das venv des Hauptordners (Issue #58); sonst bliebe das Tor dort ungeprueft.
-PYTHON = Path(os.environ.get("TOR_PYTHON") or BACKEND / ".venv" / "Scripts" / "python.exe")
+PYTHON = Path(windows_pfad(os.environ.get("TOR_PYTHON")
+                           or str(BACKEND / ".venv" / "Scripts" / "python.exe")))
 WORKSPACE_ROOT = REPO.parents[1]
 
 
