@@ -1,6 +1,6 @@
 """Eigenständige Chat-Zustellung des ExamTrainers (#426) – nur Standardbibliothek.
 
-Die Mechanik ist aus OrbitDesk (`master-schalter`) übernommen, aber KOPIERT statt importiert:
+Die Mechanik ist aus OrbitDesk (`orbitdesk`) übernommen, aber KOPIERT statt importiert:
 der ExamTrainer läuft ohne OrbitDesk-Code. Gelesen (nie geschrieben) wird nur die vorhandene
 Chat-Zuordnung (`zuordnung.json`, `paare.json`) im OrbitDesk-Datenordner.
 
@@ -40,9 +40,9 @@ Transport = Callable[[list[str], int], int]
 # ---------------------------------------------------------------- Ordner
 
 def orbitdesk_daten() -> Path:
-    """OrbitDesk-Datenordner (nur lesend): `MASTER_SCHALTER_DATEN` oder `~/.master-schalter`."""
-    eigen = os.environ.get("MASTER_SCHALTER_DATEN")
-    return Path(eigen) if eigen else Path.home() / ".master-schalter"
+    """OrbitDesk-Datenordner (nur lesend): `ORBITDESK_DATEN` oder `~/.orbitdesk`."""
+    eigen = os.environ.get("ORBITDESK_DATEN")
+    return Path(eigen) if eigen else Path.home() / ".orbitdesk"
 
 
 def examtrainer_chat() -> Path:

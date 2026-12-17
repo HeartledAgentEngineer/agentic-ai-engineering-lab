@@ -10,7 +10,7 @@ from pathlib import Path
 
 import pytest
 
-from master_schalter import chat_register
+from orbitdesk import chat_register
 
 JETZT = datetime(2026, 10, 22, 12, 0, 0, tzinfo=timezone.utc)
 UUID_A = "11111111-1111-4111-8111-111111111111"
@@ -31,7 +31,7 @@ def _vor(**kwargs) -> datetime:
 def desktop(tmp_path, monkeypatch) -> Path:
     wurzel = tmp_path / "desktop"
     wurzel.mkdir()
-    monkeypatch.setenv("MASTER_SCHALTER_CLAUDE_DESKTOP", str(wurzel))
+    monkeypatch.setenv("ORBITDESK_CLAUDE_DESKTOP", str(wurzel))
     return wurzel
 
 
@@ -39,21 +39,21 @@ def desktop(tmp_path, monkeypatch) -> Path:
 def projekte(tmp_path, monkeypatch) -> Path:
     wurzel = tmp_path / "projekte"
     wurzel.mkdir()
-    monkeypatch.setenv("MASTER_SCHALTER_CLAUDE_PROJEKTE", str(wurzel))
+    monkeypatch.setenv("ORBITDESK_CLAUDE_PROJEKTE", str(wurzel))
     return wurzel
 
 
 @pytest.fixture
 def codex_pfad(tmp_path, monkeypatch) -> Path:
     pfad = tmp_path / "codex.sqlite"
-    monkeypatch.setenv("MASTER_SCHALTER_CODEX_STATE", str(pfad))
+    monkeypatch.setenv("ORBITDESK_CODEX_STATE", str(pfad))
     return pfad
 
 
 @pytest.fixture
 def hermes_pfad(tmp_path, monkeypatch) -> Path:
     pfad = tmp_path / "hermes.db"
-    monkeypatch.setenv("MASTER_SCHALTER_HERMES_STATE", str(pfad))
+    monkeypatch.setenv("ORBITDESK_HERMES_STATE", str(pfad))
     return pfad
 
 
@@ -446,7 +446,7 @@ def test_hermes_kaputte_datei_ist_nicht_lesbar(hermes_pfad):
 
 
 def test_hermes_home_bestimmt_standardpfad(tmp_path, monkeypatch):
-    monkeypatch.delenv("MASTER_SCHALTER_HERMES_STATE")
+    monkeypatch.delenv("ORBITDESK_HERMES_STATE")
     monkeypatch.setenv("HERMES_HOME", str(tmp_path / "hh"))
     assert chat_register._hermes_pfad() == tmp_path / "hh" / "state.db"
     monkeypatch.delenv("HERMES_HOME")
@@ -461,7 +461,7 @@ def test_hermes_home_bestimmt_standardpfad(tmp_path, monkeypatch):
 @pytest.fixture
 def agy_heim(tmp_path, monkeypatch) -> Path:
     heim = tmp_path / "gemini"
-    monkeypatch.setenv("MASTER_SCHALTER_AGY_HEIM", str(heim))
+    monkeypatch.setenv("ORBITDESK_AGY_HEIM", str(heim))
     return heim
 
 
@@ -479,7 +479,7 @@ def _agy_db(heim: Path, auspraegung: str, zeilen: list[tuple], spalten: str | No
         db.commit()
 
 
-def _agy_zeile(kennung: str = UUID_A, titel: str = "Master Schalter", zeit: datetime | None = None,
+def _agy_zeile(kennung: str = UUID_A, titel: str = "OrbitDesk", zeit: datetime | None = None,
                arbeit: str = ARBEIT) -> tuple:
     """Zeile wie Antigravity sie schreibt: Zeit als ISO-Text mit Leerzeichen statt `T`."""
     zeit = zeit or _vor(hours=1)
@@ -494,7 +494,7 @@ def test_agy_findet_titel_zeit_und_arbeitsordner(agy_heim):
     (chat,) = erg.chats
     assert chat.werkzeug == "agy" and chat.quelle == "agy"
     assert chat.kennung == UUID_A
-    assert chat.titel == "Master Schalter"
+    assert chat.titel == "OrbitDesk"
     assert chat.ordner == "C:\\Users\\testnutzer\\Desktop\\workspace agentic engineering"
     assert chat.zuletzt == _vor(hours=1)
 
@@ -656,7 +656,7 @@ def test_sonderzeichen_im_pfad_werden_kodiert(tmp_path, monkeypatch):
     ordner = tmp_path / "ä b#c"
     ordner.mkdir()
     pfad = ordner / "codex.sqlite"
-    monkeypatch.setenv("MASTER_SCHALTER_CODEX_STATE", str(pfad))
+    monkeypatch.setenv("ORBITDESK_CODEX_STATE", str(pfad))
     codex_db(pfad, [(UUID_A, "", "t", _ms(_vor(hours=1)), 0)])
     erg = chat_register.lesen(JETZT)
     assert erg.quellen["codex"] == "ok"

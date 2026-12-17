@@ -117,7 +117,7 @@ def _orbitdesk_daten_ordner() -> Optional[Path]:
     if env_dir:
         kandidat = Path(env_dir)
         return kandidat if kandidat.is_dir() else None
-    standard = Path.home() / ".master-schalter"
+    standard = Path.home() / ".orbitdesk"
     return standard if standard.is_dir() else None
 
 

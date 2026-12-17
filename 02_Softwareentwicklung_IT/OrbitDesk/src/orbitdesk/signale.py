@@ -22,6 +22,7 @@ from __future__ import annotations
 import json
 import math
 import os
+import shutil
 import tempfile
 import time
 import urllib.error
@@ -119,22 +120,29 @@ def _fenster(name: str, roh: Any, prozent_feld: str, jetzt: datetime) -> Fenster
 def daten_ordner() -> Path:
     """Datenordner festlegen.
 
-    Liegt standardmäßig unter `%USERPROFILE%/.master-schalter/`. Bewusst **nicht** unter
+    Liegt standardmäßig unter `%USERPROFILE%/.orbitdesk/`. Bewusst **nicht** unter
     `%LOCALAPPDATA%`: Claude- und Codex-App sind MSIX-Pakete, ihre Kindprozesse werden von
     Windows in `AppData/Local/Packages/<App>/LocalCache/…` umgeleitet. Dort läse jeder
-    Starter einen anderen Zustand (Autostart, Codex-Start, Claude-CLI). `MASTER_SCHALTER_DATEN`
+    Starter einen anderen Zustand (Autostart, Codex-Start, Claude-CLI). `ORBITDESK_DATEN`
     hat weiterhin Vorrang (Tests, Umlenkung).
     """
-    eigen = os.environ.get("MASTER_SCHALTER_DATEN")
+    eigen = os.environ.get("ORBITDESK_DATEN") or os.environ.get("ORBITDESK_DATEN")
     if eigen:
         return Path(eigen)
-    return Path.home() / ".master-schalter"
+    neu = Path.home() / ".orbitdesk"
+    alt = Path.home() / ".master-schalter"
+    if not neu.exists() and alt.is_dir():
+        try:
+            shutil.copytree(alt, neu)  # einmalige Kopie; der alte Ordner bleibt als Sicherung
+        except OSError:
+            return alt  # Kopie fehlgeschlagen: mit dem alten Ordner weiterarbeiten
+    return neu
 
 
 # --- Codex -------------------------------------------------------------------
 
 def codex_ordner() -> Path:
-    eigen = os.environ.get("MASTER_SCHALTER_CODEX_SESSIONS")
+    eigen = os.environ.get("ORBITDESK_CODEX_SESSIONS")
     return Path(eigen) if eigen else Path.home() / ".codex" / "sessions"
 
 
@@ -523,7 +531,7 @@ def _antigravity_server_kandidaten(
     """Findet lokale Antigravity-Language-Server-Kandidaten `(adresse, csrf)` ohne Token/Pfade zu loggen."""
     kandidaten: list[tuple[str, str]] = []
     gesehen: set[tuple[str, str]] = set()
-    isoliert = bool(os.environ.get("MASTER_SCHALTER_DATEN"))
+    isoliert = bool(os.environ.get("ORBITDESK_DATEN"))
 
     def _hinzufuegen(adresse: object, csrf: object) -> None:
         if not isinstance(adresse, str) or not isinstance(csrf, str):

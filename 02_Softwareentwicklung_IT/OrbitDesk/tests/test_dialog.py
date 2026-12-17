@@ -1,5 +1,5 @@
 """Tests für den Bestätigungsdialog: nur Verdrahtung und Flag-Werte – nie ein echter Dialog."""
-from master_schalter import dialog
+from orbitdesk import dialog
 
 
 def test_flags_sind_fail_closed():

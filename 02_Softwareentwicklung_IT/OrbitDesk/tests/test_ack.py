@@ -5,7 +5,7 @@ from hashlib import sha256
 
 import pytest
 
-from master_schalter import ack
+from orbitdesk import ack
 
 THREAD = "016bccde-1234-7000-8000-000000000001"
 ANDERER = "016accde-1234-7000-8000-000000000001"
@@ -15,7 +15,7 @@ SENDUNG = datetime(2026, 10, 15, 12, 0, tzinfo=timezone.utc)
 
 @pytest.fixture
 def ordner(tmp_path, monkeypatch):
-    monkeypatch.setenv("MASTER_SCHALTER_CODEX_SESSIONS", str(tmp_path / "codex"))
+    monkeypatch.setenv("ORBITDESK_CODEX_SESSIONS", str(tmp_path / "codex"))
     return tmp_path / "codex"
 
 

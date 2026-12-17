@@ -7,14 +7,14 @@ from pathlib import Path
 
 import pytest
 
-from master_schalter import chat_nachricht, claude_hook, claude_vorlauf, orbi_planer, paare, postfach
+from orbitdesk import chat_nachricht, claude_hook, claude_vorlauf, orbi_planer, paare, postfach
 
 
 @pytest.fixture
 def daten_env(tmp_path: Path, monkeypatch):
     daten = tmp_path / "daten"
     daten.mkdir()
-    monkeypatch.setenv("MASTER_SCHALTER_DATEN", str(daten))
+    monkeypatch.setenv("ORBITDESK_DATEN", str(daten))
     return daten
 
 

@@ -11,7 +11,7 @@
 Die OrbitDesk-Erweiterung baut die schlanke Leitwarte zur autonomen Steuerzentrale für parallele Coding-Projekte und Agenten (**Antigravity**, **Hermes**, **Codex**, **Claude Code**) aus:
 
 * **Versionierte Projekt-Goals & Fortschritt (`ziele.py`):**
-  * Datenklasse `Goal` mit Optimistic Locking (CAS / Versionsprüfung) unter `~/.master-schalter/ziele/<thema>.json`.
+  * Datenklasse `Goal` mit Optimistic Locking (CAS / Versionsprüfung) unter `~/.orbitdesk/ziele/<thema>.json`.
   * Felder: `titel`, `ziel_text`, `abnahmekriterien`, `entscheidungen`, `offene_aufgaben`, `fortschritt`, `naechster_schritt`, `gewuenschte_rolle`, `tatsaechliche_zustaendigkeit`, `wartegrund`, `status`.
   * Getrennte Nachweise: `zustellung_belegen` (`zustellungs_nachweis` / delivered) und `annahme_quittieren` (`annahme_ack` / accepted) zur Verhinderung doppelter Ausführung.
 * **Hermes- & Budgetschutz („Hamster-Einstellungen“, `kosten_budget.py`):**
@@ -59,8 +59,8 @@ Gemessene Werte im Produktivbetrieb (Windows 11):
 
 | Komponente | Executable | RAM-Verbrauch | CPU-Last (Idle) | Status |
 |---|---|---|---|---|
-| **Haupt-Dashboard** | `master-schalter-gui.exe` | **~3,15 MB** | **0,00 %** | Aktiv (`Responding: True`) |
-| **Taskleisten-Tray** | `master-leiste-gui.exe` | **~3,56 MB** | **0,00 %** | Aktiv (`Responding: True`) |
+| **Haupt-Dashboard** | `orbitdesk-gui.exe` | **~3,15 MB** | **0,00 %** | Aktiv (`Responding: True`) |
+| **Taskleisten-Tray** | `orbitdesk-leiste-gui.exe` | **~3,56 MB** | **0,00 %** | Aktiv (`Responding: True`) |
 
 * Keine blockierenden Event-Loops: Hintergrundaktualisierungen laufen entkoppelt in Worker-Threads (`uebersicht_modell.py`).
 * Instanz-Sperren (`uebersicht.lock`, `leiste.lock`) verhindern Doppelstarts zuverlässig.
@@ -70,28 +70,28 @@ Gemessene Werte im Produktivbetrieb (Windows 11):
 ## 3. Bedienung & Start-Wege
 
 ### A. Per Doppelklick (Desktop)
-Auf dem Windows-Desktop liegt die Verknüpfung **`Master-Schalter.lnk`**:
-* Führt `masterschalter.cmd` aus, räumt alte Locks auf und startet Leiste & Dashboard frisch.
+Auf dem Windows-Desktop liegt die Verknüpfung **`OrbitDesk.lnk`**:
+* Führt `orbitdesk.cmd` aus, räumt alte Locks auf und startet Leiste & Dashboard frisch.
 
-### B. In der PowerShell (`masterschalter.ps1`)
+### B. In der PowerShell (`orbitdesk.ps1`)
 ```powershell
 # Standard: Startet bzw. startet sauber neu
-.\masterschalter.ps1
+.\orbitdesk.ps1
 
 # Nur Status abfragen (zeigt PIDs und Befehle)
-.\masterschalter.ps1 -Status
+.\orbitdesk.ps1 -Status
 
 # Nur Leiste oder nur Übersicht starten
-.\masterschalter.ps1 -NurLeiste
-.\masterschalter.ps1 -NurUebersicht
+.\orbitdesk.ps1 -NurLeiste
+.\orbitdesk.ps1 -NurUebersicht
 
 # Beenden ohne Neustart
-.\masterschalter.ps1 -Stop
+.\orbitdesk.ps1 -Stop
 ```
 
 ### C. Im Windows-Autostart (`shell:startup`)
-* `Master-Schalter.lnk` -> Startet das Dashboard beim Windows-Login.
-* `Master-Schalter-Leiste.lnk` -> Startet das Tray-Symbol beim Windows-Login.
+* `OrbitDesk.lnk` -> Startet das Dashboard beim Windows-Login.
+* `OrbitDesk-Leiste.lnk` -> Startet das Tray-Symbol beim Windows-Login.
 
 ### D. Kommandozeile (`masterwechsel`)
 ```powershell
@@ -107,7 +107,7 @@ masterwechsel mcp               # OrbitDesk MCP-Server über stdio starten
 
 ---
 
-## 4. Modul-Integrität (`src/master_schalter/`)
+## 4. Modul-Integrität (`src/orbitdesk/`)
 
 Alle 52 Module sind aktiv, syntaktisch fehlerfrei und importierbar:
 * **Kern:** `zustand.py`, `modi.py`, `matrix_konfiguration.py`

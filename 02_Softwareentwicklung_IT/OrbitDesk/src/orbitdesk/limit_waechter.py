@@ -11,7 +11,7 @@ from typing import Any
 
 from . import agy_senden, codex_senden, signale
 
-logger = logging.getLogger("master_schalter.limit_waechter")
+logger = logging.getLogger("orbitdesk.limit_waechter")
 
 DATEI_NAME = "wartende_tasks.json"
 MINDEST_SPERRFRIST_MINUTEN = 30

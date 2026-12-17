@@ -29,15 +29,15 @@ Aufruf::
 (AGENTS.md: Pruefer aus einer anderen Modellfamilie als der Master): ohne ``--pruefer`` wird dann Hermes
 gewaehlt, ``--pruefer codex`` wird abgelehnt. Fehlt ``--master``, liest das Werkzeug den Besitzer aus der
 Besitzdatei von OrbitDesk ``.hermes/uebergabe/laufend/<name>.master``; ``<name>`` ist das Thema selbst
-oder der laengste Anfang des Themas vor einem Bindestrich (``master-schalter-kurz`` -> ``master-schalter``).
+oder der laengste Anfang des Themas vor einem Bindestrich (``orbitdesk-kurz`` -> ``orbitdesk``).
 Leere Datei = claude (wie ``besitz.py``). Unlesbar, unbekannter Besitzer oder keine Datei => Abbruch (Exit 2),
 bis ``--master`` angegeben ist - sonst koennte Codex unbemerkt einen Codex-Master pruefen. Ausnahme ``--sensibel``
 (Hermes ohnehin). Aus einem Git-Worktree heraus gelten Besitzdateien und Protokolle des Hauptarbeitsbaums.
 Die Quelle steht im Protokoll.
 
 Ohne ``--pruefer`` und ohne ``--sensibel`` liest das Werkzeug ausserdem die Prueferwahl des Themas aus
-``pruefer.json`` von OrbitDesk (``masterwechsel pruefer-setzen``; Datenordner ``MASTER_SCHALTER_DATEN`` oder
-``~/.master-schalter``; Name wie bei der Besitzdatei: Thema oder laengster Anfang vor einem Bindestrich). Eine Wahl gilt
+``pruefer.json`` von OrbitDesk (``masterwechsel pruefer-setzen``; Datenordner ``ORBITDESK_DATEN`` oder
+``~/.orbitdesk``; Name wie bei der Besitzdatei: Thema oder laengster Anfang vor einem Bindestrich). Eine Wahl gilt
 **frei**, auch fuer die Familie des Masters (Sebastian, 28.10.2026); das Protokoll vermerkt dann ``Prueferwahl: ...``
 und bei gleicher Familie, dass das von AGENTS.md abweicht. Gesperrtes Codex weicht weiter auf Hermes aus. Unlesbare oder
 ungueltige Datei => Regel plus Vermerk. Ein unklarer Besitz bricht weiter ab (auch mit Wahl).
@@ -139,7 +139,7 @@ WAHL_WERTE = ("codex", "hermes")
 
 def pruefer_datei() -> Path:
     """Prueferwahl je Thema in OrbitDesk (`masterwechsel pruefer-setzen`, `pruefer.json`)."""
-    basis = os.environ.get("MASTER_SCHALTER_DATEN") or str(Path.home() / ".master-schalter")
+    basis = os.environ.get("ORBITDESK_DATEN") or str(Path.home() / ".orbitdesk")
     return Path(basis) / "pruefer.json"
 
 
@@ -319,7 +319,7 @@ def _nutzung_lesen(datei: Path) -> dict:
 
 def kontingent_datei() -> Path:
     """Codex-Messung von OrbitDesk (`masterwechsel codex-messen`, Leiste alle 5 min)."""
-    basis = os.environ.get("MASTER_SCHALTER_DATEN") or str(Path.home() / ".master-schalter")
+    basis = os.environ.get("ORBITDESK_DATEN") or str(Path.home() / ".orbitdesk")
     return Path(basis) / "codex-kontingent.json"
 
 
@@ -430,7 +430,7 @@ def protokoll_block(ergebnis: dict) -> str:
 
 def wartet_datei(name: str) -> Path:
     """„Wartet worauf“-Datei von OrbitDesk (`masterwechsel warte`, angezeigt von `kurz`)."""
-    basis = os.environ.get("MASTER_SCHALTER_DATEN") or str(Path.home() / ".master-schalter")
+    basis = os.environ.get("ORBITDESK_DATEN") or str(Path.home() / ".orbitdesk")
     return Path(basis) / "wartet" / f"{name}.json"
 
 

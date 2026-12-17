@@ -2,7 +2,7 @@
 from datetime import datetime, timedelta, timezone
 import json
 
-from master_schalter import github_workflow as wf
+from orbitdesk import github_workflow as wf
 
 JETZT = datetime(2026, 11, 26, 13, tzinfo=timezone.utc)
 

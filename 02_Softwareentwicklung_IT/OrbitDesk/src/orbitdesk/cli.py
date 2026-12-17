@@ -1152,7 +1152,7 @@ def _claude_sitzungen_cli(_args: argparse.Namespace) -> int:
 
 def _parser() -> argparse.ArgumentParser:
     p = argparse.ArgumentParser(prog="masterwechsel", description="Befehlszeile von OrbitDesk")
-    p.add_argument("--version", action="version", version=f"master-schalter {__version__}")
+    p.add_argument("--version", action="version", version=f"orbitdesk {__version__}")
     unter = p.add_subparsers(dest="befehl", required=True)
     unter.add_parser("status", help="Master-Status: Verbrauch, Lage, Themen, Sitzungen (nur lesend)")
     warte = unter.add_parser("warte", help="„Wartet worauf“ eines Themas melden oder entfernen")

@@ -5,7 +5,7 @@ from unittest.mock import MagicMock, patch
 
 import pytest
 
-from master_schalter import desktop_steuerung
+from orbitdesk import desktop_steuerung
 
 
 def test_monitore_ermitteln():
@@ -40,9 +40,9 @@ def test_berechne_quadranten():
 
 def test_vier_ecken_terminals_befehlsbau():
     """Prüft, dass der Windows Terminal Befehl mit Split-Panes korrekt zusammengesetzt wird."""
-    themen = ["master-schalter", "personal-ai-agent", "typefree"]
+    themen = ["orbitdesk", "personal-ai-agent", "typefree"]
     sessions = {
-        "master-schalter": ("agy", "conv-123", "02_Softwareentwicklung_IT/OrbitDesk"),
+        "orbitdesk": ("agy", "conv-123", "02_Softwareentwicklung_IT/OrbitDesk"),
         "personal-ai-agent": ("hermes", "sess-456", "02_Softwareentwicklung_IT/personal_ai_agent"),
         "typefree": ("claude", "sess-789", "02_Softwareentwicklung_IT/typeFREE"),
     }
@@ -63,7 +63,7 @@ def test_vier_ecken_terminals_befehlsbau():
 def test_vier_ecken_terminals_starten():
     """Prüft, dass vier_ecken_terminals_starten subprocess.Popen aufruft."""
     with patch("subprocess.Popen", return_value=MagicMock()) as mock_popen:
-        ok = desktop_steuerung.vier_ecken_terminals_starten(["master-schalter"])
+        ok = desktop_steuerung.vier_ecken_terminals_starten(["orbitdesk"])
         assert ok is True
         mock_popen.assert_called_once()
 

@@ -1,7 +1,7 @@
 """Tests für die Orbi-Sitzung (Gedächtnis, Bestätigung, Handlungsweiche, Datenschutz) mit Attrappen.
 
 Kein Test berührt echte Chats, Transporte, OpenRouter oder die Sprachausgabe: Modellaufruf, HTTP-Client, Aktionen und
-`klaus_engine.sprechen` sind ersetzt; `MASTER_SCHALTER_DATEN` zeigt (conftest) auf einen leeren Temp-Ordner.
+`klaus_engine.sprechen` sind ersetzt; `ORBITDESK_DATEN` zeigt (conftest) auf einen leeren Temp-Ordner.
 """
 from __future__ import annotations
 
@@ -15,16 +15,16 @@ from unittest.mock import MagicMock, patch
 
 import pytest
 
-from master_schalter import (alle, assistent, chat_inspektor, chat_register, chat_zuordnung, modi, orbi_planer,
+from orbitdesk import (alle, assistent, chat_inspektor, chat_register, chat_zuordnung, modi, orbi_planer,
                              orbi_sitzung, paare, pruefer_wahl, sprach_agent, sprach_zentrale, ziele)
 
-THEMEN = ["master-schalter", "personal-ai-agent", "portfolio-optimierung", "typefree"]
+THEMEN = ["orbitdesk", "personal-ai-agent", "portfolio-optimierung", "typefree"]
 GEHEIMTITEL = "GEHEIMTITEL-XYZ"
 GEHEIMKENNUNG = "KENNUNG-123"
 
 SCHREIBSAETZE = {
-    "umbenennen": "Benenne das Thema master-schalter auf orbitdesk um",
-    "uebergeben": "Übergebe master-schalter an hermes",
+    "umbenennen": "Benenne das Thema orbitdesk auf orbitdesk um",
+    "uebergeben": "Übergebe orbitdesk an hermes",
     "uebergabe_machen": "Mache die Übergabe an antigravity",
     "neues_thema": "Lege ein neues Thema an foo",
     "loeschen": "Lösche das Thema typefree",
@@ -194,7 +194,7 @@ def test_sebastians_satz_fuenf_schritte_erst_nach_ja(welt, monkeypatch):
     ueb = dict(ziel="Anti-Gravity", anstossen=True, von="Hermes")
     welt.modell.antworten.append(plan_json(
         schritt("thema_umbenennen", alt="Master Schalter", neu="orbitdesk"),
-        schritt("master_setzen", thema="master-schalter", rolle="Claude"),          # altes Thema A: läuft auf B
+        schritt("master_setzen", thema="orbitdesk", rolle="Claude"),          # altes Thema A: läuft auf B
         schritt("thema_uebergeben", thema="Master Schalter", **ueb),
         schritt("thema_uebergeben", thema="Typefree", **ueb),
         schritt("thema_uebergeben", thema="Portfolio Optimierung", **ueb)))
@@ -205,7 +205,7 @@ def test_sebastians_satz_fuenf_schritte_erst_nach_ja(welt, monkeypatch):
     assert welt.modell.payloads[0]["provider"] == {"data_collection": "deny"}
 
     welt.sag("Ja")
-    assert welt.log[0] == ("umbenennen", "master-schalter", "orbitdesk")
+    assert welt.log[0] == ("umbenennen", "orbitdesk", "orbitdesk")
     assert welt.log[1] == ("master", "orbitdesk", "claude")
     uebergaben = welt.aufrufe("uebergeben")
     assert [(e[1], e[2]) for e in uebergaben] == [
@@ -215,12 +215,12 @@ def test_sebastians_satz_fuenf_schritte_erst_nach_ja(welt, monkeypatch):
 
 
 def test_uebergebe_an_antigravity_ist_agy_nie_hermes(welt):
-    antwort, _ = welt.sag("übergebe master-schalter an antigravity")      # kein Schlüssel: Regex-Ausweichweg
+    antwort, _ = welt.sag("übergebe orbitdesk an antigravity")      # kein Schlüssel: Regex-Ausweichweg
     assert "Antigravity" in antwort and "Passt das?" in antwort
     assert welt.log == []
     welt.sag("ja")
     (aufruf,) = welt.aufrufe("uebergeben")
-    assert (aufruf[1], aufruf[2]) == ("master-schalter", "agy")
+    assert (aufruf[1], aufruf[2]) == ("orbitdesk", "agy")
     assert all(e[2] != "hermes" for e in welt.aufrufe("uebergeben"))
 
 
@@ -268,23 +268,23 @@ def test_ja_loeschen_ohne_komma_genuegt_und_nein_verwirft_beide(welt):
 
 def test_gleiche_auch_fuer_typefree_verlauf_mit_ergebnis_in_den_messages(welt, monkeypatch):
     mit_schluessel(monkeypatch)
-    welt.modell.antworten.append(plan_json(schritt("master_setzen", thema="master-schalter", rolle="codex")))
-    welt.sag("setze den master für master-schalter auf codex")
+    welt.modell.antworten.append(plan_json(schritt("master_setzen", thema="orbitdesk", rolle="codex")))
+    welt.sag("setze den master für orbitdesk auf codex")
     welt.sag("ja")
-    assert welt.log == [("master", "master-schalter", "codex")]
+    assert welt.log == [("master", "orbitdesk", "codex")]
     welt.modell.antworten.append(plan_json(schritt("master_setzen", thema="typefree", rolle="codex")))
     welt.sag("und das gleiche auch für typefree")
     messages = welt.modell.payloads[-1]["messages"]
     assert len(messages) > 2 and messages[0]["role"] == "system" and messages[-1]["content"] == "und das gleiche auch für typefree"
     inhalt = json.dumps(messages, ensure_ascii=False)
-    assert "setze den master für master-schalter auf codex" in inhalt
+    assert "setze den master für orbitdesk auf codex" in inhalt
     schritte = [s for m in messages if m["role"] == "assistant" for s in json.loads(m["content"])["schritte"]]
-    assert {"werkzeug": "master_setzen", "thema": "master-schalter", "rolle": "codex", "ok": True} in schritte
-    assert welt.log == [("master", "master-schalter", "codex")]    # der zweite Plan wartet noch auf Ja
+    assert {"werkzeug": "master_setzen", "thema": "orbitdesk", "rolle": "codex", "ok": True} in schritte
+    assert welt.log == [("master", "orbitdesk", "codex")]    # der zweite Plan wartet noch auf Ja
 
 
 def test_verlauf_hoechstens_zehn_wechsel(welt, monkeypatch):
-    from master_schalter import orbi_sitzung
+    from orbitdesk import orbi_sitzung
     orbi_sitzung.fakten_setzen(None)          # dieser Test zaehlt nur den Verlauf, nicht den Faktensatz
     mit_schluessel(monkeypatch)
     for i in range(12):
@@ -384,14 +384,14 @@ def test_plan_ohne_loeschen_laeuft_bei_ja(welt, ja):
 
 def test_ja_aber_nur_typefree_plant_neu_mit_altem_plan_im_kontext(welt, monkeypatch):
     mit_schluessel(monkeypatch)
-    welt.modell.antworten.append(plan_json(schritt("master_setzen", thema="master-schalter", rolle="codex"),
+    welt.modell.antworten.append(plan_json(schritt("master_setzen", thema="orbitdesk", rolle="codex"),
                                            schritt("master_setzen", thema="typefree", rolle="codex")))
     welt.sag("setze beide master auf codex")
     welt.modell.antworten.append(plan_json(schritt("master_setzen", thema="typefree", rolle="codex")))
     antwort, _ = welt.sag("ja, aber nur typefree")
     assert "Passt das?" in antwort and welt.log == []
     zweiter = welt.modell.payloads[1]["messages"]
-    assert any(m["role"] == "system" and "Ausstehender Plan" in m["content"] and "master-schalter" in m["content"] for m in zweiter)
+    assert any(m["role"] == "system" and "Ausstehender Plan" in m["content"] and "orbitdesk" in m["content"] for m in zweiter)
     welt.sag("ja")
     assert welt.log == [("master", "typefree", "codex")]
 
@@ -531,10 +531,10 @@ def test_befehl_verarbeiten_ruft_nie_eine_schreibende_funktion(welt):
         antwort = sprach_agent.befehl_verarbeiten(satz)
         assert antwort == sprach_agent.BESTAETIGUNG_NOETIG, satz
     for satz in FRAGEN + ["hallo orbi", "Hol ChatGPT nach vorne ", "stand von typefree"]:
-        with patch("master_schalter.sprach_zentrale.fenster_nach_vorne_holen", return_value="x"), \
-             patch("master_schalter.sprach_zentrale.projekt_aktivitaet_und_stand", return_value="x"), \
-             patch("master_schalter.sprach_zentrale.limit_reset_bericht", return_value="x"), \
-             patch("master_schalter.signale.alle_limits_lesen", return_value=[]):
+        with patch("orbitdesk.sprach_zentrale.fenster_nach_vorne_holen", return_value="x"), \
+             patch("orbitdesk.sprach_zentrale.projekt_aktivitaet_und_stand", return_value="x"), \
+             patch("orbitdesk.sprach_zentrale.limit_reset_bericht", return_value="x"), \
+             patch("orbitdesk.signale.alle_limits_lesen", return_value=[]):
             sprach_agent.befehl_verarbeiten(satz)
     assert welt.log == []
 
@@ -632,7 +632,7 @@ def test_text_input_loop_ruft_orbi_sitzung_antworten():
             await pipeline.text_input_queue.put("hallo orbi")
             await asyncio.wait_for(pipeline._text_input_loop(), timeout=5)
 
-        with patch("master_schalter.orbi_sitzung.antworten", antworten):
+        with patch("orbitdesk.orbi_sitzung.antworten", antworten):
             loop.run_until_complete(ablauf())
         assert aufrufe == [("hallo orbi", True)]
     finally:
@@ -640,7 +640,7 @@ def test_text_input_loop_ruft_orbi_sitzung_antworten():
 
 
 def test_textfeld_der_uebersicht_nutzt_die_sitzung():
-    from master_schalter import uebersicht
+    from orbitdesk import uebersicht
 
     dummy = MagicMock()
     dummy.sprach_eingabe_var.get.return_value = "Wie ist die Lage?"
@@ -658,16 +658,16 @@ def test_textfeld_der_uebersicht_nutzt_die_sitzung():
         on_sentence("Satz eins.")
         return "Satz eins."
 
-    with patch("master_schalter.uebersicht.threading.Thread", SofortThread), \
-         patch("master_schalter.orbi_sitzung.antworten", antworten), \
+    with patch("orbitdesk.uebersicht.threading.Thread", SofortThread), \
+         patch("orbitdesk.orbi_sitzung.antworten", antworten), \
          patch.object(sprach_agent.klaus_engine, "sprechen", lambda t, async_play=True: gesprochen.append(t) or True), \
-         patch("master_schalter.sprach_agent.befehl_verarbeiten", lambda *a, **k: pytest.fail("direkter Aufruf")):
+         patch("orbitdesk.sprach_agent.befehl_verarbeiten", lambda *a, **k: pytest.fail("direkter Aufruf")):
         uebersicht.Fenster.live_sprachbefehl_senden(dummy)
     assert gesprochen == ["Satz eins."]
 
 
 def test_werkzeug_budgets_liest_die_kostenuebersicht(welt, monkeypatch):
-    from master_schalter import kosten_budget
+    from orbitdesk import kosten_budget
     monkeypatch.setattr(kosten_budget, "kosten_uebersicht", lambda *a, **k: "Gesamtkosten: 0.0000 $")
     lauf = orbi_planer.ausfuehren(orbi_planer.validieren([schritt("budgets")], THEMEN, "budgets"))
     assert lauf.ok and "Gesamtkosten" in lauf.text()
@@ -702,7 +702,7 @@ def test_zusammenfuehren_leseweg_laesst_nur_den_zusammengefuehrten_eintrag(welt,
 
 
 def test_zusammenfuehren_lesender_plan_wird_zurueckgenommen(welt, monkeypatch):
-    from master_schalter import kosten_budget
+    from orbitdesk import kosten_budget
     mit_schluessel(monkeypatch)
     monkeypatch.setattr(kosten_budget, "kosten_uebersicht", lambda *a, **k: "Gesamtkosten: 0.0000 $")
     welt.modell.antworten += [plan_json(schritt("budgets")), plan_json(schritt("budgets"))]
@@ -817,7 +817,7 @@ def test_planer_prueft_cancel_nach_der_modellantwort(welt, monkeypatch):
 
 
 def test_geaenderter_plan_stoesst_den_kontext_neu_an(welt, monkeypatch):
-    from master_schalter import kosten_budget
+    from orbitdesk import kosten_budget
     aufrufe = []
     monkeypatch.setattr(sprach_agent, "kontext_neu_anstossen", lambda: aufrufe.append(1))
     _antworten("Setze den Master für typefree auf codex")
@@ -862,7 +862,7 @@ def _karte_plan(harness="codex", thema="typefree"):
 
 
 def test_karte_plan_wartet_auf_ja_und_sendet_erst_dann(welt, monkeypatch):
-    from master_schalter import chat_nachricht
+    from orbitdesk import chat_nachricht
     gesendet = []
     monkeypatch.setattr(chat_inspektor, "ist_sensibles_thema", lambda t: False)
     monkeypatch.setattr(chat_inspektor, "gebundene_sitzung", lambda thema, harness=None: (harness, "s-1"))
@@ -878,7 +878,7 @@ def test_karte_plan_wartet_auf_ja_und_sendet_erst_dann(welt, monkeypatch):
 
 
 def test_karte_plan_nein_verwirft(welt, monkeypatch):
-    from master_schalter import chat_nachricht
+    from orbitdesk import chat_nachricht
     monkeypatch.setattr(chat_nachricht, "senden", lambda *a: pytest.fail("darf nicht senden"))
     assert orbi_sitzung.plan_vorschlagen("Starte Issue #7.", _karte_plan(), lambda s: None)["wartet"] is True
     antwort, _ = welt.sag("nein")

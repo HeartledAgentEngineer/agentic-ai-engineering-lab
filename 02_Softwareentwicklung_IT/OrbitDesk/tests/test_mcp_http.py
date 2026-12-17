@@ -9,14 +9,14 @@ from pathlib import Path
 
 import pytest
 
-from master_schalter import leitwarte_orbi, mcp_server, mobile_server
+from orbitdesk import leitwarte_orbi, mcp_server, mobile_server
 
 TOKEN = "m" * 40
 
 
 @pytest.fixture()
 def server(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
-    monkeypatch.setattr("master_schalter.signale.daten_ordner", lambda: tmp_path)
+    monkeypatch.setattr("orbitdesk.signale.daten_ordner", lambda: tmp_path)
     srv = mobile_server.server_erstellen(
         "127.0.0.1", 0, token=TOKEN, status_fn=lambda: {}, board_fn=lambda: {}, zustellen_async=False
     )

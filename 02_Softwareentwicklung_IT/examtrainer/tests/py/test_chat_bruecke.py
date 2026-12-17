@@ -33,7 +33,7 @@ class Umgebung(unittest.TestCase):
             json.dumps([{"thema": "weiterbildung", "codex_thread": CODEX_THREAD, "laufend": "x", "aktiv": True}]),
             encoding="utf-8",
         )
-        self.env = mock.patch.dict(os.environ, {"MASTER_SCHALTER_DATEN": str(self.orbit), "EXAMTRAINER_CHAT_DATEN": str(self.chat)})
+        self.env = mock.patch.dict(os.environ, {"ORBITDESK_DATEN": str(self.orbit), "EXAMTRAINER_CHAT_DATEN": str(self.chat)})
         self.env.start()
 
     def tearDown(self) -> None:
@@ -57,7 +57,8 @@ class ZuordnungTest(Umgebung):
 
     def test_kein_orbitdesk_import(self) -> None:
         quelle = (SERVER / "chat_bruecke.py").read_text(encoding="utf-8") + (SERVER / "claude_hook.py").read_text(encoding="utf-8")
-        self.assertNotIn("master_schalter", quelle)
+        self.assertNotIn("import orbitdesk", quelle)
+        self.assertNotIn("from orbitdesk", quelle)
 
 
 class ClaudeZustellungTest(Umgebung):

@@ -4,10 +4,10 @@ from __future__ import annotations
 import tkinter as tk
 import pytest
 
-from master_schalter import cli, kurz, modi, pruefer_wahl, rollen_anzeige
-from master_schalter import uebersicht_modell as um
-from master_schalter.uebersicht import Fenster
-from master_schalter.uebersicht_tabelle import SPALTEN
+from orbitdesk import cli, kurz, modi, pruefer_wahl, rollen_anzeige
+from orbitdesk import uebersicht_modell as um
+from orbitdesk.uebersicht import Fenster
+from orbitdesk.uebersicht_tabelle import SPALTEN
 
 
 THEMA = "engineering"

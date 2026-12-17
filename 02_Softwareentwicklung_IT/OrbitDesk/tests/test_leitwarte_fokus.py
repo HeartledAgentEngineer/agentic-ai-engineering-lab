@@ -2,7 +2,7 @@
 
 
 def test_html_hat_fokus_bereich():
-    from master_schalter import leitwarte_ui
+    from orbitdesk import leitwarte_ui
     html = leitwarte_ui.render_html()
     assert 'id="fokus"' in html
     assert 'id="fokus-zu"' in html
@@ -10,7 +10,7 @@ def test_html_hat_fokus_bereich():
 
 
 def test_fokus_js_baut_drei_spalten_und_schliesst():
-    from master_schalter import leitwarte_ui
+    from orbitdesk import leitwarte_ui
     js = leitwarte_ui.render_js()
     for teil in ("function fokusBauen", "function fokusZeigen", "function fokusSchliessen",
                  "document.body.classList.add(\"fokus\")", "document.body.classList.remove(\"fokus\")",
@@ -20,7 +20,7 @@ def test_fokus_js_baut_drei_spalten_und_schliesst():
 
 
 def test_fokus_wird_von_detailkarte_und_esc_bedient():
-    from master_schalter import leitwarte_ui
+    from orbitdesk import leitwarte_ui
     js = leitwarte_ui.render_js()
     assert "Projekt groß anzeigen" in js
     assert "fokusZeigen(daten.thema)" in js
@@ -29,6 +29,6 @@ def test_fokus_wird_von_detailkarte_und_esc_bedient():
 
 
 def test_fokus_blendet_die_spalten_zurueck():
-    from master_schalter import leitwarte_ui
+    from orbitdesk import leitwarte_ui
     html = leitwarte_ui.render_html()
     assert "body.fokus #konsole" in html

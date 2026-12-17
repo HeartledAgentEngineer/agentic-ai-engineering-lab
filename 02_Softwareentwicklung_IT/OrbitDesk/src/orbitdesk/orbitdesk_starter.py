@@ -14,12 +14,12 @@ import sys
 
 
 def _gui_starter() -> None:
-    from master_schalter import uebersicht
+    from orbitdesk import uebersicht
     uebersicht.main()
 
 
 def _leiste_starter() -> None:
-    from master_schalter import leiste
+    from orbitdesk import leiste
     leiste.main()
 
 
@@ -43,7 +43,7 @@ def main(argv: list[str] | None = None) -> int:
         return 0
 
     # Alle anderen Argumente gehen an das CLI (masterwechsel)
-    from master_schalter import cli
+    from orbitdesk import cli
     return cli.main(argumente)
 
 

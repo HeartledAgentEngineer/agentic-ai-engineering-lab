@@ -1,6 +1,6 @@
 """Der Master-Zustand: wer ist Master, seit wann, welches Übergabepaket zuletzt.
 
-Die Datei `master.json` liegt im Datenordner (`%USERPROFILE%/.master-schalter/`), nicht im Repo.
+Die Datei `master.json` liegt im Datenordner (`%USERPROFILE%/.orbitdesk/`), nicht im Repo.
 Jede Änderung läuft über `aendern(funktion)`: Die Funktion hält für den gesamten
 Lese-Änderungs-Schreib-Vorgang eine exklusive Betriebssystem-Sperre auf der dauerhaft liegenden
 Datei `master.json.lock`. Stirbt der Halter, gibt das Betriebssystem die Sperre frei – es gibt

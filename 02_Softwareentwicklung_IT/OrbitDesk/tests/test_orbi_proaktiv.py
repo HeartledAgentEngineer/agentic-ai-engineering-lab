@@ -10,8 +10,8 @@ from pathlib import Path
 
 import pytest
 
-from master_schalter import mcp_server, mobile_server, orbi_proaktiv
-from master_schalter.kaskade import HarnessStand
+from orbitdesk import mcp_server, mobile_server, orbi_proaktiv
+from orbitdesk.kaskade import HarnessStand
 
 TOKEN = "p" * 40
 
@@ -57,7 +57,7 @@ def test_scheiternde_quelle_verdeckt_die_anderen_nicht():
 
 
 def test_route_und_mcp(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
-    monkeypatch.setattr("master_schalter.signale.daten_ordner", lambda: tmp_path)
+    monkeypatch.setattr("orbitdesk.signale.daten_ordner", lambda: tmp_path)
     fest = {"hinweise": [{"art": "pr", "stufe": 1, "text": "PR #7", "kennung": "k1"}], "fehler": {}}
     srv = mobile_server.server_erstellen("127.0.0.1", 0, token=TOKEN, status_fn=lambda: {}, zustellen_async=False,
                                          hinweise_fn=lambda: fest)

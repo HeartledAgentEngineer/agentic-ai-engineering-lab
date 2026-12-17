@@ -44,17 +44,17 @@ python tools/pruefkreis/pruefkreis.py pruefen --vorlage <datei> --thema <kennung
   Codex - Master ist Codex …`); `--pruefer codex --master codex` wird mit Exit 2 abgelehnt, ohne dass ein Prüfer
   startet. Ohne `--master` liest das Werkzeug den Besitzer aus der Besitzdatei von OrbitDesk
   `.hermes/uebergabe/laufend/<name>.master` (Umgebungsvariable `PRUEFKREIS_BESITZ_DIR` für Tests). `<name>` ist das
-  Thema selbst oder der längste Anfang vor einem Bindestrich: `--thema master-schalter-kurz` nimmt
-  `master-schalter.master`, `master-schalterx` nimmt sie nicht. Leere Datei = `claude` (wie `besitz.py` im Schalter).
+  Thema selbst oder der längste Anfang vor einem Bindestrich: `--thema orbitdesk-kurz` nimmt
+  `orbitdesk.master`, `orbitdeskx` nimmt sie nicht. Leere Datei = `claude` (wie `besitz.py` im Schalter).
   Unlesbare Datei, unbekannter Besitzer oder keine Datei ⇒ **Abbruch mit Exit 2**, ohne dass ein Prüfer startet,
   bis `--master` angegeben ist (sonst könnte Codex unbemerkt einen Codex-Master prüfen; Codex-Einwand R1,
   27.10.2026). Ausnahme `--sensibel`: dort prüft ohnehin Hermes. Aus einem Git-Worktree heraus gelten
   Besitzdateien und Protokolle des **Hauptarbeitsbaums** (`.hermes/` ist gitignored und liegt nur dort; aufgelöst
   über `.git` → `gitdir` → `commondir`, ohne Git-Aufruf). Das Protokoll nennt in jeder Runde die Quelle, z. B.
-  `Master: codex (master-schalter.master)`; ein ausdrückliches `--master` steht als `(angegeben)` darin und geht
+  `Master: codex (orbitdesk.master)`; ein ausdrückliches `--master` steht als `(angegeben)` darin und geht
   der Datei vor.
 - **Codex laut Messung im Limit ⇒ gleich Hermes** (kein Fehlversuch): Ohne `--pruefer` liest das Werkzeug die
-  Codex-Messung von OrbitDesk (`~/.master-schalter/codex-kontingent.json`, `MASTER_SCHALTER_DATEN` hat
+  Codex-Messung von OrbitDesk (`~/.orbitdesk/codex-kontingent.json`, `ORBITDESK_DATEN` hat
   Vorrang). Nur wenn sie höchstens 15 min alt ist und ein Fenster (5h oder Woche) bei 100 % (gültig sind nur 0–100) mit Reset in der
   Zukunft steht, prüft sofort Hermes; Protokoll: `Ersatzpruefer: Hermes statt Codex - Codex 5h 100 % laut Messung
   HH:MM, Reset … (kein Fehlversuch)`. Fehlende, alte oder kaputte Messung (z. B. Prozent außerhalb 0–100, nicht darstellbarer Reset) ⇒ wie bisher Codex mit Ersatz bei

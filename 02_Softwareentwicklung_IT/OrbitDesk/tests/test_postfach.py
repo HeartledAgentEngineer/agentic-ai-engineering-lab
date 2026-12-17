@@ -7,8 +7,8 @@ import os
 
 import pytest
 
-from master_schalter import assistent_vorgaenge as av
-from master_schalter import modi, paare, postfach, zustand
+from orbitdesk import assistent_vorgaenge as av
+from orbitdesk import modi, paare, postfach, zustand
 
 THEMA = "engineering"
 LAUFEND = paare.laufend_bilden(THEMA)

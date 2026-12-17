@@ -63,13 +63,13 @@ def wurzel() -> Path:
 def basis() -> Path:
     """Hauptarbeitsbaum des Repos, auf den sich Auftrags- und Ergebnisdateien beziehen.
 
-    `MASTER_SCHALTER_REPO`, wenn gesetzt; sonst der Elternordner des gemeinsamen git-Ordners
+    `ORBITDESK_REPO`, wenn gesetzt; sonst der Elternordner des gemeinsamen git-Ordners
     (`git rev-parse --git-common-dir`) – so finden Aufrufe aus einem Worktree dasselbe `.hermes/` wie der Hook;
     sonst `uebergabe.repo_wurzel()`.
     """
     from . import uebergabe
 
-    if os.environ.get("MASTER_SCHALTER_REPO"):
+    if os.environ.get("ORBITDESK_REPO"):
         return uebergabe.repo_wurzel()
     try:
         lauf = subprocess.run(["git", "rev-parse", "--path-format=absolute", "--git-common-dir"],

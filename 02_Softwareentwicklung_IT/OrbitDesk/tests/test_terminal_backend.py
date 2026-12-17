@@ -4,7 +4,7 @@ import time
 
 import pytest
 
-from master_schalter import terminal_backend as tb
+from orbitdesk import terminal_backend as tb
 
 ECHO = {"echo": [sys.executable, "-u", "-c",
                  "import sys\nfor zeile in sys.stdin:\n    print('A:' + zeile.strip(), flush=True)\n"]}

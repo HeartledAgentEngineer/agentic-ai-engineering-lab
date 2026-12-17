@@ -122,7 +122,7 @@ ausgeführt. Ein früherer Lauf, die Erfolgsmeldung eines Subagenten und
 
 Festgelegt 02.11.2026 (Sebastian): Auch Privatprojekte werden professionell
 ausgeliefert — leicht, nicht schwerfällig. Gilt für Projekte **im täglichen
-Einsatz** (typeFREE, Master-Schalter, Personal AI Agent, Concertify);
+Einsatz** (typeFREE, OrbitDesk, Personal AI Agent, Concertify);
 Prototypen sind ausgenommen, bis sie dort ankommen.
 
 1. **Die Maschine baut, nicht die Hand.** Ein Versions-Tag (`<projekt>-vX.Y.Z`)

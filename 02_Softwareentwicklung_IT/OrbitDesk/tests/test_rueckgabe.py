@@ -5,7 +5,7 @@ from datetime import datetime, timedelta, timezone
 
 import pytest
 
-from master_schalter import automatik, besitz, codex_senden, modi, paare, rueckgabe, vorgaenge, zustand
+from orbitdesk import automatik, besitz, codex_senden, modi, paare, rueckgabe, vorgaenge, zustand
 
 THREAD = "016bccde-1234-7000-8000-000000000001"
 THREAD2 = "016accde-1234-7000-8000-000000000001"
@@ -19,10 +19,10 @@ LAUFEND = ".hermes/uebergabe/laufend/engineering.md"
 def umgebung(tmp_path, monkeypatch):
     repo = tmp_path / "repo"
     (repo / ".git").mkdir(parents=True)
-    monkeypatch.setenv("MASTER_SCHALTER_DATEN", str(tmp_path / "daten"))
-    monkeypatch.setenv("MASTER_SCHALTER_CODEX_SESSIONS", str(tmp_path / "codex"))
-    monkeypatch.setenv("MASTER_SCHALTER_REPO", str(repo))
-    monkeypatch.setenv("MASTER_SCHALTER_CODEX", "C:/werkzeuge/codex.exe")
+    monkeypatch.setenv("ORBITDESK_DATEN", str(tmp_path / "daten"))
+    monkeypatch.setenv("ORBITDESK_CODEX_SESSIONS", str(tmp_path / "codex"))
+    monkeypatch.setenv("ORBITDESK_REPO", str(repo))
+    monkeypatch.setenv("ORBITDESK_CODEX", "C:/werkzeuge/codex.exe")
     return repo
 
 
@@ -115,7 +115,7 @@ def test_nein_beim_zweiten_blick_wird_nie_ueberstimmt(umgebung, transport):
     _master_setzen()
     _paar()
     datei = _laufend(umgebung)
-    import master_schalter.automatik as am
+    import orbitdesk.automatik as am
     from unittest import mock
     with mock.patch.object(am, "uebergabepunkt",
                            return_value=(False, am.STATUS_UEBERGABEPUNKT)):
@@ -126,7 +126,7 @@ def test_nein_beim_zweiten_blick_wird_nie_ueberstimmt(umgebung, transport):
 
 
 def test_kopfzeile_ziehen_verweigert_nein_und_kaputte_zeilen(umgebung):
-    from master_schalter import rueckgabe as rk
+    from orbitdesk import rueckgabe as rk
     datei = _laufend(umgebung, bereit="nein")
     vorher = datei.read_text(encoding="utf-8")
     assert rk.kopfzeile_ziehen(datei, "abcdef1", JETZT) is False

@@ -10,23 +10,23 @@ from datetime import datetime, timedelta, timezone
 
 import pytest
 
-from master_schalter import cli, kurz, wartet
-from master_schalter.signale import Fenster, Kontingent
+from orbitdesk import cli, kurz, wartet
+from orbitdesk.signale import Fenster, Kontingent
 
 JETZT = datetime(2026, 10, 28, 12, 0, tzinfo=timezone.utc)
 
 
 @pytest.fixture
 def daten(tmp_path, monkeypatch):
-    monkeypatch.setenv("MASTER_SCHALTER_DATEN", str(tmp_path / "daten"))
+    monkeypatch.setenv("ORBITDESK_DATEN", str(tmp_path / "daten"))
     return tmp_path / "daten"
 
 
 def test_setzen_und_lesen(daten):
-    wartet.setzen("master-schalter", "Freigabe Vibe-Modus", jetzt=JETZT)
+    wartet.setzen("orbitdesk", "Freigabe Vibe-Modus", jetzt=JETZT)
     [m] = wartet.alle_lesen()
-    assert (m.thema, m.text, m.zeit) == ("master-schalter", "Freigabe Vibe-Modus", JETZT)
-    assert (daten / "wartet" / "master-schalter.json").is_file()
+    assert (m.thema, m.text, m.zeit) == ("orbitdesk", "Freigabe Vibe-Modus", JETZT)
+    assert (daten / "wartet" / "orbitdesk.json").is_file()
 
 
 def test_text_wird_eine_zeile_und_begrenzt():
@@ -38,7 +38,7 @@ def test_text_wird_eine_zeile_und_begrenzt():
 @pytest.mark.parametrize("text", ["", "   ", "\n\t"])
 def test_leerer_text_ist_fehler(daten, text):
     with pytest.raises(wartet.WartetFehler):
-        wartet.setzen("master-schalter", text)
+        wartet.setzen("orbitdesk", text)
     assert wartet.alle_lesen() == []
 
 
@@ -70,19 +70,19 @@ def test_alle_lesen_ohne_ordner_ist_leer(daten):
 
 
 def test_cli_warte_setzen_und_fertig(daten, capsys):
-    assert cli.main(["warte", "master-schalter", "Freigabe", "Vibe-Modus"]) == 0
+    assert cli.main(["warte", "orbitdesk", "Freigabe", "Vibe-Modus"]) == 0
     assert "wartet auf „Freigabe Vibe-Modus“" in capsys.readouterr().out
-    assert cli.main(["warte", "master-schalter", "--fertig"]) == 0
+    assert cli.main(["warte", "orbitdesk", "--fertig"]) == 0
     assert "entfernt" in capsys.readouterr().out
-    assert cli.main(["warte", "master-schalter", "--fertig"]) == 0
+    assert cli.main(["warte", "orbitdesk", "--fertig"]) == 0
     assert "keine Wartemeldung" in capsys.readouterr().out
 
 
 def test_cli_warte_fehler_ohne_nebenwirkung(daten, capsys):
-    assert cli.main(["warte", "master-schalter"]) == 1
+    assert cli.main(["warte", "orbitdesk"]) == 1
     assert "Text ist leer" in capsys.readouterr().err
     assert cli.main(["warte", "../x", "Text"]) == 1
-    assert cli.main(["warte", "master-schalter", "Text", "--fertig"]) == 1
+    assert cli.main(["warte", "orbitdesk", "Text", "--fertig"]) == 1
     assert "nimmt keinen Text" in capsys.readouterr().err
     assert wartet.alle_lesen() == []
 
@@ -111,9 +111,9 @@ def test_kurz_ohne_meldung():
 def test_sammeln_liest_wartemeldungen(daten, monkeypatch, tmp_path):
     repo = tmp_path / "repo"
     (repo / ".git").mkdir(parents=True)
-    monkeypatch.setenv("MASTER_SCHALTER_REPO", str(repo))
-    wartet.setzen("master-schalter", "Freigabe Vibe-Modus")
-    assert any(z.startswith("Wartet worauf: master-schalter: Freigabe Vibe-Modus") for z in kurz.sammeln())
+    monkeypatch.setenv("ORBITDESK_REPO", str(repo))
+    wartet.setzen("orbitdesk", "Freigabe Vibe-Modus")
+    assert any(z.startswith("Wartet worauf: orbitdesk: Freigabe Vibe-Modus") for z in kurz.sammeln())
 
 
 # --- verwaiste Meldung per pid erkennen (pruefkreis schreibt "pid") ------------------------------------------------
@@ -137,8 +137,8 @@ def _beendete_kind_pid():
 
 
 def test_setzen_schreibt_keine_pid(daten):
-    wartet.setzen("master-schalter", "Freigabe Vibe-Modus", jetzt=JETZT)
-    roh = json.loads((daten / "wartet" / "master-schalter.json").read_text(encoding="utf-8"))
+    wartet.setzen("orbitdesk", "Freigabe Vibe-Modus", jetzt=JETZT)
+    roh = json.loads((daten / "wartet" / "orbitdesk.json").read_text(encoding="utf-8"))
     assert sorted(roh) == ["text", "zeit"]
     assert wartet.alle_lesen()[0].pid is None
 
@@ -268,7 +268,7 @@ def test_startzeit_unbekannt_ausserhalb_windows_und_bei_fehlern(monkeypatch):
 
 
 def _meldung(pid, zeit=JETZT):
-    return wartet.Meldung("master-schalter", "Prüfung R1 läuft", zeit, pid)
+    return wartet.Meldung("orbitdesk", "Prüfung R1 läuft", zeit, pid)
 
 
 def test_verwaist_ohne_pid_ist_nie_verwaist_und_fragt_den_prozess_nicht(monkeypatch):
@@ -291,26 +291,26 @@ def test_verwaist_entscheidung(monkeypatch, leben, start, erwartet):
 
 
 def test_anzeige_pid_lebt_ist_normale_zeile(daten):
-    _schreibe(daten, "master-schalter", pid=os.getpid(), zeit=datetime.now(timezone.utc))
+    _schreibe(daten, "orbitdesk", pid=os.getpid(), zeit=datetime.now(timezone.utc))
     zeile = [z for z in kurz.sammeln() if z.startswith("Wartet worauf:")]
     assert len(zeile) == 1 and "verwaist" not in zeile[0]
 
 
 def test_anzeige_pid_tot_ist_verwaist_in_status_und_uebersicht(daten, monkeypatch, tmp_path):
-    from master_schalter import paare, uebersicht_modell
+    from orbitdesk import paare, uebersicht_modell
     repo = tmp_path / "repo"
     (repo / ".git").mkdir(parents=True)
-    monkeypatch.setenv("MASTER_SCHALTER_REPO", str(repo))
-    paare.setzen("master-schalter", "00000000-0000-4000-8000-0000000000a1",
-                 paare.laufend_bilden("master-schalter"), aktiv=True)
-    _schreibe(daten, "master-schalter", pid=_beendete_kind_pid(), zeit=datetime.now(timezone.utc))
+    monkeypatch.setenv("ORBITDESK_REPO", str(repo))
+    paare.setzen("orbitdesk", "00000000-0000-4000-8000-0000000000a1",
+                 paare.laufend_bilden("orbitdesk"), aktiv=True)
+    _schreibe(daten, "orbitdesk", pid=_beendete_kind_pid(), zeit=datetime.now(timezone.utc))
 
-    erwartet = "(verwaist – Prozess beendet; `warte master-schalter --fertig` räumt auf)"
+    erwartet = "(verwaist – Prozess beendet; `warte orbitdesk --fertig` räumt auf)"
     status = [z for z in kurz.sammeln() if z.startswith("Wartet worauf:")]
     assert len(status) == 1 and status[0].endswith(erwartet)
     snap = uebersicht_modell.aufnehmen(datetime.now(timezone.utc), timezone.utc)
     assert len(snap.wartet) == 1 and snap.wartet[0].endswith(erwartet)
-    assert (daten / "wartet" / "master-schalter.json").is_file()       # nur Anzeige, nichts wird gelöscht
+    assert (daten / "wartet" / "orbitdesk.json").is_file()       # nur Anzeige, nichts wird gelöscht
 
 
 def test_anzeige_wiederverwendete_pid_ist_verwaist(monkeypatch):
@@ -318,11 +318,11 @@ def test_anzeige_wiederverwendete_pid_ist_verwaist(monkeypatch):
     monkeypatch.setattr(wartet, "lebt", lambda pid: True)
     monkeypatch.setattr(wartet, "startzeit", lambda pid: JETZT + timedelta(minutes=30))
     zeile = kurz._wartet_zeile(_meldung(4242, JETZT - timedelta(minutes=5)), JETZT + timedelta(hours=1), timezone.utc)
-    assert zeile.endswith("(verwaist – Prozess beendet; `warte master-schalter --fertig` räumt auf)")
+    assert zeile.endswith("(verwaist – Prozess beendet; `warte orbitdesk --fertig` räumt auf)")
 
 
 def test_anzeige_ohne_pid_wie_bisher(daten):
-    wartet.setzen("master-schalter", "Freigabe Vibe-Modus")
+    wartet.setzen("orbitdesk", "Freigabe Vibe-Modus")
     [zeile] = [z for z in kurz.sammeln() if z.startswith("Wartet worauf:")]
-    assert zeile.startswith("Wartet worauf: master-schalter: Freigabe Vibe-Modus (seit ")
+    assert zeile.startswith("Wartet worauf: orbitdesk: Freigabe Vibe-Modus (seit ")
     assert "verwaist" not in zeile

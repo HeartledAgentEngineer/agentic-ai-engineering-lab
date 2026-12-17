@@ -24,7 +24,7 @@ BACKUPS = 3
 _sperre = threading.Lock()
 _handler: logging.handlers.RotatingFileHandler | None = None
 _handler_pfad: Path | None = None
-_logger = logging.getLogger("master_schalter.orbi_log")
+_logger = logging.getLogger("orbitdesk.orbi_log")
 _logger.setLevel(logging.INFO)
 _logger.propagate = False
 
@@ -32,7 +32,7 @@ _KENNWORT = re.compile(r"[A-Za-z0-9_.:+-]{1,40}")
 
 
 def pfad() -> Path:
-    """Pfad der Logdatei (folgt `MASTER_SCHALTER_DATEN` über `signale.daten_ordner`)."""
+    """Pfad der Logdatei (folgt `ORBITDESK_DATEN` über `signale.daten_ordner`)."""
     return signale.daten_ordner() / LOG_NAME
 
 

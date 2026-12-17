@@ -14,7 +14,7 @@ from pathlib import Path
 
 import pytest
 
-from master_schalter import automatik, codex_messen, signale
+from orbitdesk import automatik, codex_messen, signale
 
 JETZT = datetime(2026, 10, 26, 14, 0, tzinfo=timezone.utc)
 RESET_5H = int((JETZT + timedelta(hours=3)).timestamp())
@@ -238,7 +238,7 @@ def test_protokoll_initialize_initialized_dann_ratelimits(attrappe):
 
     nachrichten = attrappe.empfangen()
     assert [n.get("method") for n in nachrichten] == ["initialize", "initialized", "account/rateLimits/read"]
-    assert nachrichten[0]["id"] == 1 and nachrichten[0]["params"]["clientInfo"]["name"] == "master-schalter"
+    assert nachrichten[0]["id"] == 1 and nachrichten[0]["params"]["clientInfo"]["name"] == "orbitdesk"
     assert "version" in nachrichten[0]["params"]["clientInfo"]
     assert "id" not in nachrichten[1]            # Benachrichtigung ohne Kennung
     assert nachrichten[2]["id"] == 2

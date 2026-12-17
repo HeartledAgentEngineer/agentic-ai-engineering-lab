@@ -13,9 +13,9 @@ Dieser Text lag früher komplett in der [Root-README](../README.md) des Dev-Work
 | **August 2026** | **Hermes** (Agent auf Termux/Handy + PC) + **OpenRouter** + Multi-Modell | Claude-Code-Limits verschärft; DSGVO-konforme, kosteneffiziente Alternative gefunden; Hermes hat sich als Arbeits-Werkzeug durchgesetzt (VS Code + Cline nicht) |
 | **August 2026** | Regelumbau: Kernregeln nach `AGENTS.md`, Workflow als Skill, Permission-Riegel, Subagenten | Erkenntnis: nicht die Regelgröße kostet das Kontingent, sondern die **Anzahl der Turns** — jede Phasengrenze verlangte eine Freigabe, ohne ein einziges maschinelles Prüf-Gate |
 | **Ende September 2026** | **Planner–Worker mit Agentenbus:** Claude Code (Opus) plant und prüft, günstigere Modelle bauen, Hermes verarbeitet private Daten — abgestimmt über eine dateibasierte Mailbox | Starkes Modell nur dort, wo Denken zählt; Datenschutz als harte Rollengrenze statt als Bitte (siehe [historisches Kapitel unten](#historisch-plannerworker-mit-agentenbus-290914102026-abgelöst)) |
-| **Oktober–November 2026** | **Kaskaden-Matrix, OrbitDesk & CI-Raum:** Ablösung des Agentenbus (14.10.2026) durch `pruefkreis.py`; feste Rollen-Kaskade in [AGENTS.md](../AGENTS.md) (Opus 5.5 / Sonnet 5.5, Codex GPT-6 Sol / Luna, Hermes DeepSeek V4.1 Flash sowie erneute Integration von Antigravity/Gemini); **OrbitDesk** (`master-schalter`) als Steuerzentrale; technische Worktree-/Branch-Schranke (`.githooks/pre-commit`), 7 GitHub-Actions-Workflows und Trennung von Dev-Playground und kuratiertem Schaufenster | Kontingente über mehrere Abos ausbalancieren, familienfremde Plan- und Ergebnisprüfung erzwingen, `main` per PR & CI dauerhaft grün halten und Experimentier-Werkstatt sauber vom Bewerbungs-Portfolio trennen |
+| **Oktober–November 2026** | **Kaskaden-Matrix, OrbitDesk & CI-Raum:** Ablösung des Agentenbus (14.10.2026) durch `pruefkreis.py`; feste Rollen-Kaskade in [AGENTS.md](../AGENTS.md) (Opus 5.5 / Sonnet 5.5, Codex GPT-6 Sol / Luna, Hermes DeepSeek V4.1 Flash sowie erneute Integration von Antigravity/Gemini); **OrbitDesk** (`orbitdesk`) als Steuerzentrale; technische Worktree-/Branch-Schranke (`.githooks/pre-commit`), 7 GitHub-Actions-Workflows und Trennung von Dev-Playground und kuratiertem Schaufenster | Kontingente über mehrere Abos ausbalancieren, familienfremde Plan- und Ergebnisprüfung erzwingen, `main` per PR & CI dauerhaft grün halten und Experimentier-Werkstatt sauber vom Bewerbungs-Portfolio trennen |
 
-**Das heutige Setup:** Nicht *ein* Tool, sondern ein über **OrbitDesk** ([master-schalter](../02_Softwareentwicklung_IT/OrbitDesk/README.md)) und [AGENTS.md](../AGENTS.md) orchestriertes System aus Plattformen und Modellfamilien:
+**Das heutige Setup:** Nicht *ein* Tool, sondern ein über **OrbitDesk** ([orbitdesk](../02_Softwareentwicklung_IT/OrbitDesk/README.md)) und [AGENTS.md](../AGENTS.md) orchestriertes System aus Plattformen und Modellfamilien:
 
 | Rolle / Aufgabe | Werkzeug & Route | Aktuelle Modelle (Kaskaden-Matrix in `AGENTS.md`) |
 |---|---|---|
@@ -121,7 +121,7 @@ Ein Schritt gilt als fertig, wenn der Prüfbefehl des Projekts **Exit-Code 0** l
 
 | Projekt / Bereich | Automatisches Gate / Prüfbefehl | CI-Workflow |
 |---|---|---|
-| **OrbitDesk** (`master-schalter`) | `pytest` (Bereichs- & Vollsuite unter Windows) | [orbitdesk.yml](../.github/workflows/orbitdesk.yml) (`OrbitDesk ok`) |
+| **OrbitDesk** (`orbitdesk`) | `pytest` (Bereichs- & Vollsuite unter Windows) | [orbitdesk.yml](../.github/workflows/orbitdesk.yml) (`OrbitDesk ok`) |
 | **typeFREE** | `pytest windows/tests` + Coverage/Testbericht | [typefree.yml](../.github/workflows/typefree.yml) (`typeFREE ok`) |
 | **readFREE** | `pytest` + Abnahmetests (`tests/abnahme/`) | [readfree.yml](../.github/workflows/readfree.yml) (`readFREE ok`) |
 | **Concertify** | `pytest tests` | [concertify.yml](../.github/workflows/concertify.yml) (`concertify ok`) |

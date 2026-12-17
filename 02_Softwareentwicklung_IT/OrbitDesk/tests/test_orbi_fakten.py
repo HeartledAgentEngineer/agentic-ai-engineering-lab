@@ -1,5 +1,5 @@
 """Tests fuer den Orbi-Faktensatz (#201)."""
-from master_schalter.orbi_fakten import ANWEISUNG, fakten_text
+from orbitdesk.orbi_fakten import ANWEISUNG, fakten_text
 
 DATEN = {
     "kontingente": [

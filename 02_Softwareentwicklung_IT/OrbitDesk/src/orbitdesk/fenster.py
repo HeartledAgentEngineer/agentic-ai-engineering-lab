@@ -1,6 +1,6 @@
 """Wechselfenster (Baustein P7a, Plan E7): Themen, „Übergabe starten“, Vorgänge und Protokoll in einem Fenster.
 
-Start: `python -m master_schalter.fenster` (ohne Konsole: `pythonw.exe -m master_schalter.fenster`) oder
+Start: `python -m orbitdesk.fenster` (ohne Konsole: `pythonw.exe -m orbitdesk.fenster`) oder
 `masterwechsel fenster`; die Leiste öffnet es als eigenen Prozess („Übergabe starten …“).
 
 * **Nur eine Instanz:** eine nicht blockierende Sperre `fenster.lock` im Datenordner (`zustand.instanz_sperre`).

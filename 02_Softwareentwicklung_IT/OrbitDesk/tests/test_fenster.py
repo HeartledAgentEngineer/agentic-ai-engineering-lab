@@ -14,8 +14,8 @@ import pytest
 
 tk = pytest.importorskip("tkinter")
 
-from master_schalter import chat_register, cli, fenster, zustand  # noqa: E402
-from master_schalter import fenster_modell as fm  # noqa: E402
+from orbitdesk import chat_register, cli, fenster, zustand  # noqa: E402
+from orbitdesk import fenster_modell as fm  # noqa: E402
 
 JETZT = datetime(2026, 10, 25, 12, 0, 0, tzinfo=timezone.utc)
 THEMA = "engineering"
@@ -23,7 +23,7 @@ THEMA = "engineering"
 
 @pytest.fixture(autouse=True)
 def _daten(tmp_path, monkeypatch):
-    monkeypatch.setenv("MASTER_SCHALTER_DATEN", str(tmp_path / "daten"))
+    monkeypatch.setenv("ORBITDESK_DATEN", str(tmp_path / "daten"))
 
 
 # --- Einzelinstanz und Start ------------------------------------------------------------------

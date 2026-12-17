@@ -12,8 +12,8 @@ from urllib.request import HTTPRedirectHandler, Request, build_opener
 
 import pytest
 
-from master_schalter import claude_messen, signale, zustand
-from master_schalter.claude_messen import token_erneuern as token_erneuern_echt   # echte Implementierung (die conftest-Attrappe ersetzt nur das Modul-Attribut)
+from orbitdesk import claude_messen, signale, zustand
+from orbitdesk.claude_messen import token_erneuern as token_erneuern_echt   # echte Implementierung (die conftest-Attrappe ersetzt nur das Modul-Attribut)
 
 
 JETZT = datetime(2026, 10, 14, 22, 0, tzinfo=timezone.utc)
@@ -653,7 +653,7 @@ def test_erneuerung_die_wirft_stoert_die_messung_nicht(tmp_path, monkeypatch):
 _PARALLEL_SKRIPT = """
 import sys, time
 from pathlib import Path
-from master_schalter import claude_messen
+from orbitdesk import claude_messen
 
 zaehler, credentials, start = sys.argv[1:4]
 
@@ -679,7 +679,7 @@ def test_zwei_prozesse_gleichzeitig_erneuern_genau_einmal(tmp_path):
     credentials = _abgelaufene_credentials(tmp_path)
     zaehler = tmp_path / "erneuerungen.txt"
     daten = tmp_path / "parallel-daten"
-    umgebung = {**os.environ, "MASTER_SCHALTER_DATEN": str(daten),
+    umgebung = {**os.environ, "ORBITDESK_DATEN": str(daten),
                 "PYTHONPATH": str(Path(claude_messen.__file__).resolve().parent.parent)}
     start = time.time() + 1.5
     prozesse = [subprocess.Popen([sys.executable, "-c", _PARALLEL_SKRIPT, str(zaehler), str(credentials), str(start)],
@@ -695,7 +695,7 @@ def test_zwei_prozesse_gleichzeitig_erneuern_genau_einmal(tmp_path):
 def test_alle_messwege_laufen_durch_messen_cli_erneuert_beim_abgelaufenen_zugang(tmp_path, monkeypatch, erneuerungen,
                                                                                   capsys):
     """`claude-messen` ruft ohne Umweg `claude_messen.messen()`: abgelaufener Zugang ⇒ ein Erneuerungsversuch."""
-    from master_schalter import cli
+    from orbitdesk import cli
 
     konfig = tmp_path / "claude-konfiguration"
     _credentials(konfig / ".credentials.json", expires_at=ABGELAUFEN)

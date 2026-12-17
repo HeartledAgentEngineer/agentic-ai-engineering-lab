@@ -9,8 +9,8 @@ Thema vorhanden". Das Goal war unsichtbar.
 
 Setzer und Leser führten **zwei verschiedene** Statuslisten:
 
-- Setzer: `src/master_schalter/cli.py` — `choices=("aktiv", "pausiert", "fertig", "blockiert")`
-- Leser: `src/master_schalter/ziele.py` — `ERLAUBTE_STATUS = ("offen", "in_arbeit", "abgenommen", "blockiert", "pausiert")`
+- Setzer: `src/orbitdesk/cli.py` — `choices=("aktiv", "pausiert", "fertig", "blockiert")`
+- Leser: `src/orbitdesk/ziele.py` — `ERLAUBTE_STATUS = ("offen", "in_arbeit", "abgenommen", "blockiert", "pausiert")`
 
 `Goal.aus_dict` wirft bei unbekanntem Status `ZielFehler`, `goal_lesen` fing
 den Fehler still ab und meldete „Kein Goal". Nur die Schnittmenge

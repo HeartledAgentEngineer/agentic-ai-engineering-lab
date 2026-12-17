@@ -1,4 +1,4 @@
-"""Antigravity-Empfang per Hook (v0.6.0): `python -m master_schalter.agy_hook EREIGNIS`.
+"""Antigravity-Empfang per Hook (v0.6.0): `python -m orbitdesk.agy_hook EREIGNIS`.
 
 Antigravity (agy) ruft das Modul als Command-Hook auf und gibt das Ereignis als JSON auf stdin
 (höchstens 1 MB werden gelesen). **Den Ereignisnamen liefert Antigravity nicht auf stdin** – er steht

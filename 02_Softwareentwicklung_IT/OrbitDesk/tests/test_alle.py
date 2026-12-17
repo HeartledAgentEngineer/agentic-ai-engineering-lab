@@ -6,7 +6,7 @@ from pathlib import Path
 
 import pytest
 
-from master_schalter import alle, besitz, modi, paare, zustand
+from orbitdesk import alle, besitz, modi, paare, zustand
 
 A, B, C = "thema-a", "thema-b", "thema-c"
 
@@ -14,7 +14,7 @@ A, B, C = "thema-a", "thema-b", "thema-c"
 def _umgebung(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, themen=(A, B, C)) -> Path:
     daten = tmp_path / "daten"
     daten.mkdir()
-    monkeypatch.setenv("MASTER_SCHALTER_DATEN", str(daten))
+    monkeypatch.setenv("ORBITDESK_DATEN", str(daten))
     repo = tmp_path / "repo"
     repo.mkdir()
     (repo / ".git").mkdir()
@@ -226,9 +226,9 @@ def test_belegte_sperre_aendert_nichts(tmp_path, monkeypatch):
 # --- Anbindung: CLI und `kurz` ------------------------------------------------------------
 
 def test_cli_alle_rundreise_und_kurz_zeile(tmp_path, monkeypatch, capsys):
-    from master_schalter import cli, kurz
+    from orbitdesk import cli, kurz
     repo = _umgebung(tmp_path, monkeypatch, themen=(A, B))
-    monkeypatch.setenv("MASTER_SCHALTER_REPO", str(repo))
+    monkeypatch.setenv("ORBITDESK_REPO", str(repo))
     modi.master_setzen(A, "claude", repo=repo)
     modi.master_setzen(B, "hermes", repo=repo)
 
@@ -244,9 +244,9 @@ def test_cli_alle_rundreise_und_kurz_zeile(tmp_path, monkeypatch, capsys):
 
 
 def test_cli_alle_exitcodes(tmp_path, monkeypatch, capsys):
-    from master_schalter import cli, kurz
+    from orbitdesk import cli, kurz
     repo = _umgebung(tmp_path, monkeypatch, themen=(A,))
-    monkeypatch.setenv("MASTER_SCHALTER_REPO", str(repo))
+    monkeypatch.setenv("ORBITDESK_REPO", str(repo))
     alle.merkdatei().write_text("kaputt", encoding="utf-8")
     assert cli.main(["alle", "zurueck"]) == 2
     assert "Nicht geändert" in capsys.readouterr().err
@@ -258,9 +258,9 @@ def test_cli_alle_exitcodes(tmp_path, monkeypatch, capsys):
 
 
 def test_merkdatei_mit_kaputter_kodierung_ist_ungueltig_statt_absturz(tmp_path, monkeypatch, capsys):
-    from master_schalter import cli, kurz
+    from orbitdesk import cli, kurz
     repo = _umgebung(tmp_path, monkeypatch, themen=(A,))
-    monkeypatch.setenv("MASTER_SCHALTER_REPO", str(repo))
+    monkeypatch.setenv("ORBITDESK_REPO", str(repo))
     alle.merkdatei().write_bytes(b'{"version": 1, "themen": {"thema-a": "\xff"}}')
     with pytest.raises(alle.MerkFehler, match="unlesbar"):
         alle.gemerkt()
@@ -269,7 +269,7 @@ def test_merkdatei_mit_kaputter_kodierung_ist_ungueltig_statt_absturz(tmp_path, 
 
 
 def test_kurz_gemerkt_zeile():
-    from master_schalter import kurz
+    from orbitdesk import kurz
     assert kurz.gemerkt_zeile(None) is None and kurz.gemerkt_zeile({}) is None
     assert kurz.gemerkt_zeile({"b": "codex", "a": "claude"}) == "Gemerkt für „alle zurueck“: a claude, b codex"
 

@@ -6,9 +6,9 @@ from dataclasses import replace
 
 import pytest
 
-from master_schalter import uebersicht_modell as um, uebersicht_stil as st
-from master_schalter.uebersicht_tabelle import FELDER
-from master_schalter.uebersicht import Fenster
+from orbitdesk import uebersicht_modell as um, uebersicht_stil as st
+from orbitdesk.uebersicht_tabelle import FELDER
+from orbitdesk.uebersicht import Fenster
 
 
 @pytest.fixture(scope="module")
@@ -207,7 +207,7 @@ def test_statusuebersicht_zeigt_besitz_und_oeffnet_nur_einen_editor(wurzel):
     assert tafel.uebersicht.set("alpha", "pruefer") == "Hermes"
     assert tafel.uebersicht.set("alpha", "ausfuehrer") == "Codex"
     assert tafel.uebersicht.set("beta", "besitz") == "Nicht bestätigt"
-    from master_schalter.github_workflow import IssueBezug
+    from orbitdesk.github_workflow import IssueBezug
 
     tafel.issue_zuordnungen_anwenden({"alpha": IssueBezug("team/projekt", 12, "CLOSED")})
     assert tafel.uebersicht.set("alpha", "issue") == "#12 · Geschlossen"

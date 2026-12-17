@@ -6,7 +6,7 @@ keine zusätzliche Regel.
 
 
 Im Thema `personal-ai-agent` bleibt Hermes der Master für sensible Inhalte, Planung und
-Rollenentscheidung, solange im Master-Schalter keine andere Rolle gewählt ist. Seit v0.4.0 sind
+Rollenentscheidung, solange im OrbitDesk keine andere Rolle gewählt ist. Seit v0.4.0 sind
 **Master, Ausführer und Ausführermodell je Thema** getrennt wählbar (Profil v2,
 `masterwechsel profil THEMA [--json]`); die Wahl ist eine gespeicherte Rollen-/Ausführervorgabe —
 sie startet keine Sitzung und erzeugt kein Empfangs-ACK. Freie Codex-Quota ändert die

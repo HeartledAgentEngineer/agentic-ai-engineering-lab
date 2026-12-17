@@ -1,7 +1,7 @@
 """Tests für automatische Erkennung aktiver Chats (Antigravity, Codex etc.)."""
 import json
 import sqlite3
-from master_schalter import chat_discovery as cd
+from orbitdesk import chat_discovery as cd
 
 
 def test_codex_chats_finden_liest_verschachtelte_rollouts(tmp_path):

@@ -4,9 +4,9 @@ from dataclasses import replace
 
 import pytest
 
-from master_schalter import arbeitsweise, modi
-from master_schalter import uebersicht_modell as um
-from master_schalter.uebersicht_entwurf import EntwurfsVerwaltung, EntwurfFehler
+from orbitdesk import arbeitsweise, modi
+from orbitdesk import uebersicht_modell as um
+from orbitdesk.uebersicht_entwurf import EntwurfsVerwaltung, EntwurfFehler
 
 
 def _zeile(thema: str, *, worker: str = "claude", modell: str | None = "claude-a",

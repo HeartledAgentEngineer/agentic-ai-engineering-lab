@@ -29,7 +29,7 @@ def pk(tmp_path, monkeypatch):
     monkeypatch.setenv("PRUEFKREIS_CODEX", "codex-attrappe")
     monkeypatch.setenv("PRUEFKREIS_HERMES", "hermes-attrappe")
     monkeypatch.setenv("PRUEFKREIS_BESITZ_DIR", str(tmp_path / "besitz"))
-    monkeypatch.setenv("MASTER_SCHALTER_DATEN", str(tmp_path / "schalter"))   # nie die echte Codex-Messung
+    monkeypatch.setenv("ORBITDESK_DATEN", str(tmp_path / "schalter"))   # nie die echte Codex-Messung
     # Standardthema "probe" gehoert Claude - ohne bekannten Master bricht pruefen ab.
     (tmp_path / "besitz").mkdir()
     (tmp_path / "besitz" / "probe.master").write_text("claude 2026-10-27T00:00:00+00:00 modus probe", encoding="utf-8")
@@ -324,11 +324,11 @@ def _besitz(tmp_path, name, inhalt):
 
 def test_master_aus_besitzdatei_codex_wird_von_hermes_geprueft(pk, vorlage, monkeypatch, tmp_path):
     _attrappe(pk, monkeypatch)
-    _besitz(tmp_path, "master-schalter", "codex 2026-10-27T19:48:37+00:00 modus master-schalter\n")
-    erg = pk.pruefen(vorlage, "master-schalter-kurz")
+    _besitz(tmp_path, "orbitdesk", "codex 2026-10-27T19:48:37+00:00 modus orbitdesk\n")
+    erg = pk.pruefen(vorlage, "orbitdesk-kurz")
     assert erg["pruefer"] == "hermes" and erg["master"] == "codex"
     text = Path(erg["protokoll"]).read_text(encoding="utf-8")
-    assert "Master: codex (master-schalter.master)" in text and "Master ist Codex" in text
+    assert "Master: codex (orbitdesk.master)" in text and "Master ist Codex" in text
 
 
 def test_besitzdatei_codex_lehnt_codex_als_pruefer_ab(pk, vorlage, monkeypatch, tmp_path):
@@ -341,14 +341,14 @@ def test_besitzdatei_codex_lehnt_codex_als_pruefer_ab(pk, vorlage, monkeypatch, 
 
 def test_laengster_passender_name_gewinnt(pk, tmp_path):
     _besitz(tmp_path, "master", "claude x modus master")
-    _besitz(tmp_path, "master-schalter", "codex x modus master-schalter")
-    assert pk.master_ermitteln("master-schalter-kurz-r2", None) == ("codex", "master-schalter.master")
+    _besitz(tmp_path, "orbitdesk", "codex x modus orbitdesk")
+    assert pk.master_ermitteln("orbitdesk-kurz-r2", None) == ("codex", "orbitdesk.master")
     assert pk.master_ermitteln("master-anderes", None) == ("claude", "master.master")
 
 
 def test_name_passt_nur_an_bindestrich_grenze(pk, tmp_path):
-    _besitz(tmp_path, "master-schalter", "codex x modus master-schalter")
-    assert pk.master_ermitteln("master-schalterx", None) == (None, "unbekannt (keine Besitzdatei)")
+    _besitz(tmp_path, "orbitdesk", "codex x modus orbitdesk")
+    assert pk.master_ermitteln("orbitdeskx", None) == (None, "unbekannt (keine Besitzdatei)")
 
 
 def test_leere_besitzdatei_heisst_claude(pk, vorlage, monkeypatch, tmp_path):
@@ -538,17 +538,17 @@ def _wartet(tmp_path, name="probe"):
 
 
 def test_laufende_pruefung_steht_als_wartemeldung_und_verschwindet(pk, vorlage, monkeypatch, tmp_path):
-    _besitz(tmp_path, "master-schalter", "claude x modus master-schalter")
+    _besitz(tmp_path, "orbitdesk", "claude x modus orbitdesk")
     gesehen = []
 
     def starte(befehl, zeitgrenze):
-        gesehen.append(json.loads(_wartet(tmp_path, "master-schalter").read_text(encoding="utf-8"))["text"])
+        gesehen.append(json.loads(_wartet(tmp_path, "orbitdesk").read_text(encoding="utf-8"))["text"])
         Path(befehl[befehl.index("-o") + 1]).write_text("ok\nURTEIL: FREI", encoding="utf-8")
         return 0, "", ""
     monkeypatch.setattr(pk, "starte", starte)
-    pk.pruefen(vorlage, "master-schalter-kurz")
-    assert gesehen == ["Prüfung R1 läuft (pruefkreis, master-schalter-kurz)"]
-    assert not _wartet(tmp_path, "master-schalter").exists()
+    pk.pruefen(vorlage, "orbitdesk-kurz")
+    assert gesehen == ["Prüfung R1 läuft (pruefkreis, orbitdesk-kurz)"]
+    assert not _wartet(tmp_path, "orbitdesk").exists()
 
 
 def test_fremde_wartemeldung_bleibt_unberuehrt(pk, vorlage, monkeypatch, tmp_path):
@@ -612,24 +612,24 @@ def test_verschachtelte_wartemeldung_ueberschreibt_die_erste_nie(pk, monkeypatch
 
 
 def test_wartemeldung_enthaelt_die_pid_des_pruefprozesses_und_raeumt_weiter_auf(pk, vorlage, monkeypatch, tmp_path):
-    _besitz(tmp_path, "master-schalter", "claude x modus master-schalter")
+    _besitz(tmp_path, "orbitdesk", "claude x modus orbitdesk")
     gesehen = []
 
     def starte(befehl, zeitgrenze):
-        gesehen.append(json.loads(_wartet(tmp_path, "master-schalter").read_text(encoding="utf-8")))
+        gesehen.append(json.loads(_wartet(tmp_path, "orbitdesk").read_text(encoding="utf-8")))
         Path(befehl[befehl.index("-o") + 1]).write_text("ok\nURTEIL: FREI", encoding="utf-8")
         return 0, "", ""
     monkeypatch.setattr(pk, "starte", starte)
-    pk.pruefen(vorlage, "master-schalter-kurz")
+    pk.pruefen(vorlage, "orbitdesk-kurz")
     assert len(gesehen) == 1
     assert gesehen[0]["pid"] == pk.os.getpid()
     assert sorted(gesehen[0]) == ["pid", "text", "zeit"]          # Format sonst unveraendert
-    assert not _wartet(tmp_path, "master-schalter").exists()       # Aufraeumen wie bisher
+    assert not _wartet(tmp_path, "orbitdesk").exists()       # Aufraeumen wie bisher
 
 # --- Prueferwahl je Thema (OrbitDesk, Stufe 4, 28.10.2026) ---------------------------------------------------------
 
 def _wahl(tmp_path, themen=None, roh=None):
-    """`pruefer.json` im (per MASTER_SCHALTER_DATEN umgeleiteten) Datenordner des Schalters schreiben."""
+    """`pruefer.json` im (per ORBITDESK_DATEN umgeleiteten) Datenordner des Schalters schreiben."""
     ordner = tmp_path / "schalter"
     ordner.mkdir(exist_ok=True)
     (ordner / "pruefer.json").write_text(
@@ -730,8 +730,8 @@ def test_nicht_utf8_datei_ist_unlesbar(pk, tmp_path):
 
 
 def test_wahl_wird_wie_die_besitzdatei_nach_dem_laengsten_namen_gesucht(pk, tmp_path):
-    _wahl(tmp_path, {"master": "codex", "master-schalter": "hermes"})
-    assert pk.pruefer_wahl_lesen("master-schalter-kurz-r2") == ("hermes", "pruefer.json, Thema master-schalter")
+    _wahl(tmp_path, {"master": "codex", "orbitdesk": "hermes"})
+    assert pk.pruefer_wahl_lesen("orbitdesk-kurz-r2") == ("hermes", "pruefer.json, Thema orbitdesk")
     assert pk.pruefer_wahl_lesen("master-anderes") == ("codex", "pruefer.json, Thema master")
     assert pk.pruefer_wahl_lesen("masterx") == (None, "")              # nur an der Bindestrichgrenze
     assert pk.pruefer_wahl_lesen("ganz-anders") == (None, "")

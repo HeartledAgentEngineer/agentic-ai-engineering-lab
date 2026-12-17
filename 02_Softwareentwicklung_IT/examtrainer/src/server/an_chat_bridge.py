@@ -32,11 +32,11 @@ ANZEIGE = {"agy": "Antigravity (AGY)", "claude": "Claude", "codex": "Codex", "he
 def _orbitdesk_adapter() -> tuple[Any, Any]:
     """Nur noch für AGY (Übergang, #426)."""
     projekt_root = Path(__file__).resolve().parents[3]
-    master_src = projekt_root / "master-schalter" / "src"
+    master_src = projekt_root / "orbitdesk" / "src"
     sys.path.insert(0, str(master_src))
     # Ein Import darf die einzige stdout-Ausgabe, das Ergebnisobjekt, nicht verunreinigen.
     with contextlib.redirect_stdout(sys.stderr):
-        from master_schalter import chat_inspektor, chat_nachricht
+        from orbitdesk import chat_inspektor, chat_nachricht
     return chat_inspektor, chat_nachricht
 
 

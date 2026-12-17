@@ -1,5 +1,5 @@
 """#96: Board-Daten vorhalten und im Hintergrund erneuern."""
-from master_schalter import leitwarte_daten, mobile_server
+from orbitdesk import leitwarte_daten, mobile_server
 
 
 class _Uhr:

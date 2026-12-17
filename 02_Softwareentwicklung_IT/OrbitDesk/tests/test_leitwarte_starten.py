@@ -8,7 +8,7 @@ import urllib.request
 
 import pytest
 
-from master_schalter import leitwarte_orbi as lo, leitwarte_ui, mobile_server
+from orbitdesk import leitwarte_orbi as lo, leitwarte_ui, mobile_server
 
 TOKEN = "t" * 40   # pii-schranke: erlaubt (synthetisches Test-Token)
 BOARD = {

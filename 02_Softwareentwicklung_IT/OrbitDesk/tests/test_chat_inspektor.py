@@ -8,16 +8,16 @@ from unittest.mock import patch
 
 import pytest
 
-from master_schalter import chat_discovery
-from master_schalter import chat_inspektor
+from orbitdesk import chat_discovery
+from orbitdesk import chat_inspektor
 
 
 def test_aktive_chats_chronologisch_sortiert():
     """Prüft, dass Chats aus verschiedenen Quellen sauber nach ISO-Zeit sortiert werden."""
     mock_agy = [
         chat_discovery.ChatVorschlag(
-            thema="master-schalter",
-            titel="Master Schalter Chat",
+            thema="orbitdesk",
+            titel="OrbitDesk Chat",
             quelle="Antigravity",
             sitzung_id="agy-1",
             zeit="2026-11-07 21:58:00",
@@ -57,7 +57,7 @@ def test_aktive_chats_chronologisch_sortiert():
         text = chat_inspektor.aktive_chats_uebersicht(limit=3)
         assert "Antigravity" in text
         assert "Hermes" in text
-        assert "Master Schalter" in text
+        assert "OrbitDesk" in text
 
 
 def test_extrahiere_hermes_gedanken(tmp_path: Path):
@@ -209,7 +209,7 @@ def test_chat_inhalt_zusammenfassung(tmp_path: Path, monkeypatch):
     log_dir.mkdir(parents=True, exist_ok=True)
     t_file = log_dir / "transcript.jsonl"
     lines = [
-        json.dumps({"type": "USER_INPUT", "content": "Bitte benenne das Thema master-schalter auf orbitdesk um."}),
+        json.dumps({"type": "USER_INPUT", "content": "Bitte benenne das Thema orbitdesk auf orbitdesk um."}),
         json.dumps({"type": "PLANNER_RESPONSE", "content": "Ich habe die Umbenennung in allen 16 Bereichen abgeschlossen."}),
     ]
     t_file.write_text("\n".join(lines), encoding="utf-8")
@@ -217,11 +217,11 @@ def test_chat_inhalt_zusammenfassung(tmp_path: Path, monkeypatch):
     daten = tmp_path / "daten"
     daten.mkdir(parents=True, exist_ok=True)
     (daten / "zuordnung.json").write_text(json.dumps({"agy:sess-chat": "orbitdesk"}), encoding="utf-8")
-    monkeypatch.setenv("MASTER_SCHALTER_DATEN", str(daten))
+    monkeypatch.setenv("ORBITDESK_DATEN", str(daten))
     monkeypatch.setattr(Path, "home", lambda: tmp_path)
 
     zusammenfassung = chat_inspektor.chat_inhalt_zusammenfassung("orbitdesk")
     assert "orbitdesk" in zusammenfassung
-    assert "master-schalter auf orbitdesk" in zusammenfassung
+    assert "orbitdesk auf orbitdesk" in zusammenfassung
     assert "Antigravity meldet dazu: Ich habe die Umbenennung in allen 16 Bereichen abgeschlossen." in zusammenfassung
 

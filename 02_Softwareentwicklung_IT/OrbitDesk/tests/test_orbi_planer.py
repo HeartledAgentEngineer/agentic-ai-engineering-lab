@@ -6,9 +6,9 @@ from types import SimpleNamespace
 
 import pytest
 
-from master_schalter import assistent, chat_register, chat_zuordnung, modi, orbi_planer as op
+from orbitdesk import assistent, chat_register, chat_zuordnung, modi, orbi_planer as op
 
-THEMEN = ["master-schalter", "personal-ai-agent", "portfolio-optimierung", "typefree"]
+THEMEN = ["orbitdesk", "personal-ai-agent", "portfolio-optimierung", "typefree"]
 
 
 def roh(werkzeug: str, **args) -> dict:
@@ -54,10 +54,10 @@ def test_validator_lehnt_ab_ohne_auszufuehren(schritte, monkeypatch):
 
 
 def test_thema_nie_raten_exakt_und_aliasse():
-    assert op.thema_aufloesen("Master Schalter", THEMEN) == "master-schalter"
+    assert op.thema_aufloesen("Master Schalter", THEMEN) == "orbitdesk"
     assert op.thema_aufloesen("personal_ai_agent", THEMEN) == "personal-ai-agent"
     assert op.thema_aufloesen("type free", THEMEN) == "typefree"
-    assert op.thema_aufloesen("masterschalter", THEMEN) == "master-schalter"       # fester Alias
+    assert op.thema_aufloesen("orbitdesk", THEMEN) == "orbitdesk"       # fester Alias
     assert op.thema_aufloesen("orbit desk", THEMEN) is None                         # Alias nur, wenn das Zielthema existiert
     assert op.thema_aufloesen("orbit desk", THEMEN + ["orbitdesk"]) == "orbitdesk"
     assert op.thema_aufloesen("master", THEMEN) is None                             # kein Teilstring
@@ -81,7 +81,7 @@ def test_hermes_nur_ausdruecklich_aktuell_oder_vorige_aeusserung():
 
 
 def test_antigravity_wird_agy_nie_hermes():
-    plan = pruefen([roh("thema_uebergeben", thema="master-schalter", ziel="antigravity")], "übergebe an antigravity")
+    plan = pruefen([roh("thema_uebergeben", thema="orbitdesk", ziel="antigravity")], "übergebe an antigravity")
     assert isinstance(plan, op.Plan)
     assert plan.schritte[0].args["ziel"] == "agy"
     assert plan.schritte[0].args["anstossen"] is False
@@ -98,7 +98,7 @@ def test_ziel_setzen_validiert_thema_und_text():
 
 
 def test_master_abgleichen_nennt_und_setzt_nur_abweichungen(monkeypatch):
-    from master_schalter import sprach_zentrale
+    from orbitdesk import sprach_zentrale
 
     monkeypatch.setattr(sprach_zentrale, "master_wirklichkeit", lambda: [
         {"thema": "typefree", "master": "claude", "wirklich": "agy", "wirklich_alter": 600.0, "chats": 1},
@@ -113,7 +113,7 @@ def test_master_abgleichen_nennt_und_setzt_nur_abweichungen(monkeypatch):
     assert "orbitdesk" not in text and "personal-ai-agent" not in text   # passend bzw. „kontingent“ bleibt außen vor
 
     aufrufe = []
-    monkeypatch.setattr("master_schalter.modi.master_setzen",
+    monkeypatch.setattr("orbitdesk.modi.master_setzen",
                         lambda thema, master, **k: aufrufe.append((thema, master)))
     lauf = op.ausfuehren(plan)
     assert aufrufe == [("typefree", "agy")]
@@ -121,7 +121,7 @@ def test_master_abgleichen_nennt_und_setzt_nur_abweichungen(monkeypatch):
 
 
 def test_master_abgleichen_ohne_abweichung_sagt_das_ehrlich(monkeypatch):
-    from master_schalter import sprach_zentrale
+    from orbitdesk import sprach_zentrale
 
     monkeypatch.setattr(sprach_zentrale, "master_wirklichkeit", lambda: [
         {"thema": "orbitdesk", "master": "claude", "wirklich": "claude", "wirklich_alter": 60.0, "chats": 1},
@@ -136,17 +136,17 @@ def test_master_abgleichen_ohne_abweichung_sagt_das_ehrlich(monkeypatch):
 def test_umbenennung_wird_mitgefuehrt():
     plan = pruefen([
         roh("thema_umbenennen", alt="master schalter", neu="Orbit Desk"),
-        roh("master_setzen", thema="master-schalter", rolle="claude"),      # altes Thema A ...
+        roh("master_setzen", thema="orbitdesk", rolle="claude"),      # altes Thema A ...
         roh("goal_schritt_setzen", thema="orbitdesk", text="weiter"),       # ... und neues B gelten, laufen auf B
     ], "benenne um")
     assert isinstance(plan, op.Plan)
-    assert plan.schritte[0].args == {"alt": "master-schalter", "neu": "orbitdesk"}
+    assert plan.schritte[0].args == {"alt": "orbitdesk", "neu": "orbitdesk"}
     assert plan.schritte[1].args["thema"] == "orbitdesk"
     assert plan.schritte[2].args["thema"] == "orbitdesk"
 
 
 def test_umbenennung_auf_vorhandenen_namen_wird_abgelehnt():
-    assert isinstance(pruefen([roh("thema_umbenennen", alt="typefree", neu="master-schalter")], "x"), op.Rueckfrage)
+    assert isinstance(pruefen([roh("thema_umbenennen", alt="typefree", neu="orbitdesk")], "x"), op.Rueckfrage)
     assert isinstance(pruefen([roh("thema_umbenennen", alt="typefree", neu="Ungültig!")], "x"), op.Rueckfrage)
 
 
@@ -289,9 +289,9 @@ def test_uebergeben_ohne_chat_sagt_rolle_gesetzt_chat_nicht_angestossen(monkeypa
 
 def test_ausfuehren_schreibt_aktionen_ins_entscheidungsprotokoll(monkeypatch):
     """Jede bestätigt ausgeführte Orbi-Aktion landet im Entscheidungsprotokoll (feste Begriffe, kein Inhalt)."""
-    from master_schalter import protokoll
+    from orbitdesk import protokoll
 
-    monkeypatch.setattr("master_schalter.modi.master_setzen", lambda thema, master, **k: None)
+    monkeypatch.setattr("orbitdesk.modi.master_setzen", lambda thema, master, **k: None)
     lauf = op.ausfuehren(pruefen([roh("master_setzen", thema="typefree", rolle="claude")], "setze den master auf claude"))
     assert lauf.ok
     eintraege = protokoll.lesen(limit=10)
@@ -303,7 +303,7 @@ def test_ausfuehren_schreibt_aktionen_ins_entscheidungsprotokoll(monkeypatch):
 
 
 def test_ausfuehren_protokolliert_fehler_mit_grund(monkeypatch):
-    from master_schalter import protokoll
+    from orbitdesk import protokoll
 
     def kaputt(*a, **k):
         raise assistent.AssistentFehler("Thema gerade belegt")

@@ -12,8 +12,8 @@ from pathlib import Path
 
 import pytest
 
-from master_schalter import anzeige, leitwarte_steuerung as ls, leitwarte_ui, mobile_server, modi
-from master_schalter import uebersicht_modell as um
+from orbitdesk import anzeige, leitwarte_steuerung as ls, leitwarte_ui, mobile_server, modi
+from orbitdesk import uebersicht_modell as um
 
 TOKEN = "s" * 40   # pii-schranke: erlaubt (synthetisches Test-Token)
 

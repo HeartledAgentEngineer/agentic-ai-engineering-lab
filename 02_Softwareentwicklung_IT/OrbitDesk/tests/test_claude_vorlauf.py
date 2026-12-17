@@ -4,7 +4,7 @@ import json
 import hashlib
 from datetime import datetime, timedelta, timezone
 
-from master_schalter import (anzeige, auftraege, automatik, besitz, chat_register, chat_zuordnung,
+from orbitdesk import (anzeige, auftraege, automatik, besitz, chat_register, chat_zuordnung,
                              claude_vorlauf, claude_vorlauf_registrierung, paare, signale, status)
 
 JETZT = datetime(2026, 11, 20, 10, 0, tzinfo=timezone.utc)
@@ -37,8 +37,8 @@ def _setup(tmp_path, monkeypatch):
     laufend.parent.mkdir(parents=True)
     laufend.write_text("Übergabebereit: nein · 2026-11-20T09:00:00+00:00 · abcdef1\n", encoding="utf-8")
     daten = tmp_path.parent / ("d" + hashlib.sha256(str(tmp_path).encode()).hexdigest()[:6])
-    monkeypatch.setenv("MASTER_SCHALTER_DATEN", str(daten))
-    monkeypatch.setenv("MASTER_SCHALTER_REPO", str(repo))
+    monkeypatch.setenv("ORBITDESK_DATEN", str(daten))
+    monkeypatch.setenv("ORBITDESK_REPO", str(repo))
     paare.setzen("engineering", THREAD, paare.laufend_bilden("engineering"), aktiv=True)
     besitz.schreiben(besitz.pfad(repo, _paar().laufend), f"claude {JETZT.isoformat()}")
     mapping = {f"claude:{SESSION}": "engineering"}

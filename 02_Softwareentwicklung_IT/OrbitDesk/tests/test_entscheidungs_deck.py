@@ -6,7 +6,7 @@ from pathlib import Path
 
 import pytest
 
-from master_schalter import entscheidungen, entscheidungs_deck, uebersicht_stil as st
+from orbitdesk import entscheidungen, entscheidungs_deck, uebersicht_stil as st
 
 
 @pytest.fixture()
@@ -28,7 +28,7 @@ def tk_wurzel():
 def daten_pfad(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     ordner = tmp_path / "daten"
     ordner.mkdir()
-    monkeypatch.setattr("master_schalter.signale.daten_ordner", lambda: ordner)
+    monkeypatch.setattr("orbitdesk.signale.daten_ordner", lambda: ordner)
     return ordner / "entscheidungen.json"
 
 

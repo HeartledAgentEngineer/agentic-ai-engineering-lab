@@ -9,8 +9,8 @@ from pathlib import Path
 
 import pytest
 
-from master_schalter import besitz, cli, kurz, modi, paare, rollen, status, uebergabe
-from master_schalter.signale import Fenster, Kontingent
+from orbitdesk import besitz, cli, kurz, modi, paare, rollen, status, uebergabe
+from orbitdesk.signale import Fenster, Kontingent
 
 UTC = timezone.utc
 JETZT = datetime(2026, 10, 27, 20, 0, tzinfo=UTC)
@@ -130,8 +130,8 @@ def _umgebung(tmp_path: Path, monkeypatch) -> Path:
     daten.mkdir()
     repo = tmp_path / "repo"
     (repo / ".git").mkdir(parents=True)
-    monkeypatch.setenv("MASTER_SCHALTER_DATEN", str(daten))
-    monkeypatch.setenv("MASTER_SCHALTER_REPO", str(repo))
+    monkeypatch.setenv("ORBITDESK_DATEN", str(daten))
+    monkeypatch.setenv("ORBITDESK_REPO", str(repo))
     paare.setzen("thema-a", THREAD, paare.laufend_bilden("thema-a"), aktiv=True)
     besitz.schreiben(besitz.pfad(repo, paare.laufend_bilden("thema-a")), "hermes 2026-10-27T20:00:00+00:00 modus x")
     status.schreiben("claude", "eins-sitzung", status.RUHT, "Stop")
@@ -171,7 +171,7 @@ def test_cli_kurz_schreibt_utf8_ueber_pipe(tmp_path, monkeypatch):
     _umgebung(tmp_path, monkeypatch)
     quelle = Path(cli.__file__).resolve().parents[1]
     lauf = subprocess.run([sys.executable, "-c",
-                           "import sys; from master_schalter import cli; sys.exit(cli.main(['kurz']))"],
+                           "import sys; from orbitdesk import cli; sys.exit(cli.main(['kurz']))"],
                           capture_output=True, timeout=60, cwd=str(quelle),
                           env={**os.environ, "PYTHONIOENCODING": "", "PYTHONUTF8": "0"})
     assert lauf.returncode == 0, lauf.stderr
@@ -190,11 +190,11 @@ def test_pruefer_folgt_dem_besitzer_wie_pruefkreis(besitzer, erwartet):
 
 
 def test_pruefkreis_master_gleiche_namensregel_wie_pruefkreis(tmp_path):
-    (tmp_path / "master-schalter.master").write_text("codex x modus master-schalter", encoding="utf-8")
+    (tmp_path / "orbitdesk.master").write_text("codex x modus orbitdesk", encoding="utf-8")
     (tmp_path / "leer.master").write_text("", encoding="utf-8")
     (tmp_path / "fremd.master").write_text("gpt x", encoding="utf-8")
-    assert kurz.pruefkreis_master(tmp_path, "master-schalter-kurz") == "codex"   # übergeordnetes Thema
-    assert kurz.pruefkreis_master(tmp_path, "master-schalterx") is None          # nur an Bindestrichgrenze
+    assert kurz.pruefkreis_master(tmp_path, "orbitdesk-kurz") == "codex"   # übergeordnetes Thema
+    assert kurz.pruefkreis_master(tmp_path, "orbitdeskx") is None          # nur an Bindestrichgrenze
     assert kurz.pruefkreis_master(tmp_path, "leer") == "claude"
     assert kurz.pruefkreis_master(tmp_path, "fremd") is None
     assert kurz.pruefkreis_master(tmp_path, "gibtsnicht") is None
@@ -228,4 +228,4 @@ def test_kopfzeile_nennt_master_status_und_hauptschalter():
     an, aus = _zeilen(automatik=True)[0], _zeilen(automatik=False)[0]
     assert an.startswith("Master-Status · 20:00 · Lage ")
     assert an.endswith("· Hauptschalter Automatik an") and aus.endswith("· Hauptschalter Automatik aus")
-    assert "Master-Schalter" not in an
+    assert "OrbitDesk" not in an

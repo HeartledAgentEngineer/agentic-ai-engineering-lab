@@ -34,7 +34,7 @@ $ErrorActionPreference = "SilentlyContinue"
 $ProjektDir = $PSScriptRoot
 $ScriptsDir = Join-Path $ProjektDir ".venv\Scripts"
 $PythonExe  = Join-Path $ScriptsDir "pythonw.exe"
-$DatenDir   = Join-Path $env:USERPROFILE ".master-schalter"
+$DatenDir   = Join-Path $env:USERPROFILE ".orbitdesk"
 
 if (-not (Test-Path $DatenDir)) {
     New-Item -ItemType Directory -Path $DatenDir -Force | Out-Null
@@ -43,7 +43,7 @@ if (-not (Test-Path $DatenDir)) {
 function Get-OrbitDeskProzesse {
     Get-CimInstance Win32_Process | Where-Object {
         ($_.Name -match 'master-(schalter|leiste)|orbitdesk') -or
-        ($_.Name -match 'python' -and $_.CommandLine -match 'master_schalter\.(uebersicht|leiste)|orbitdesk')
+        ($_.Name -match 'python' -and $_.CommandLine -match 'orbitdesk\.(uebersicht|leiste)|orbitdesk')
     }
 }
 
@@ -98,14 +98,14 @@ $gestartet = @()
 
 # A) Leiste (Tray)
 if (-not $NurUebersicht) {
-    $pLeiste = Start-Process -FilePath $PythonExe -ArgumentList "-m master_schalter.leiste" -WorkingDirectory $ProjektDir -PassThru
+    $pLeiste = Start-Process -FilePath $PythonExe -ArgumentList "-m orbitdesk.leiste" -WorkingDirectory $ProjektDir -PassThru
     Write-Host "  [OK] OrbitDesk Taskleisten-Symbol gestartet (PID $($pLeiste.Id))" -ForegroundColor Green
     $gestartet += "Taskleisten-Tray (PID $($pLeiste.Id))"
 }
 
 # B) Übersicht (Dashboard)
 if (-not $NurLeiste) {
-    $pSchalter = Start-Process -FilePath $PythonExe -ArgumentList "-m master_schalter.uebersicht" -WorkingDirectory $ProjektDir -PassThru
+    $pSchalter = Start-Process -FilePath $PythonExe -ArgumentList "-m orbitdesk.uebersicht" -WorkingDirectory $ProjektDir -PassThru
     Write-Host "  [OK] OrbitDesk Dashboard gestartet (PID $($pSchalter.Id))" -ForegroundColor Green
     $gestartet += "Dashboard (PID $($pSchalter.Id))"
 }

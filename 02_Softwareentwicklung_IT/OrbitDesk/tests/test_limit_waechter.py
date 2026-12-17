@@ -6,28 +6,28 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 import pytest
 
-from master_schalter import limit_waechter, signale
+from orbitdesk import limit_waechter, signale
 
 
 @pytest.fixture
 def test_umgebung(tmp_path, monkeypatch):
     daten_ordner = tmp_path / "daten"
     daten_ordner.mkdir(parents=True, exist_ok=True)
-    monkeypatch.setenv("MASTER_SCHALTER_DATEN", str(daten_ordner))
+    monkeypatch.setenv("ORBITDESK_DATEN", str(daten_ordner))
     return daten_ordner
 
 
 def test_registriere_limit_pause_und_lesen(test_umgebung):
     jetzt = datetime(2026, 11, 8, 4, 30, tzinfo=timezone.utc)
     res = limit_waechter.registriere_limit_pause(
-        thema="master-schalter",
+        thema="orbitdesk",
         harness="claude",
         session_id="session-1234",
         limit_typ="5h_limit",
         daten_dir=test_umgebung,
         jetzt=jetzt,
     )
-    assert res["thema"] == "master-schalter"
+    assert res["thema"] == "orbitdesk"
     assert res["harness"] == "claude"
     assert res["status"] == "wartet"
 
@@ -101,7 +101,7 @@ def test_pruefe_und_wecke_faellige_tasks_agy_mindestsperrfrist_und_reprobe(test_
 
     # 1. Fall: Mindestsperrfrist (30m) noch NICHT abgelaufen, obwohl Probe frei (<100%)
     t_gesperrt = {
-        "thema": "master-schalter",
+        "thema": "orbitdesk",
         "harness": "agy",
         "session_id": "sid-agy-gesperrt",
         "limit_typ": "429_limit",
@@ -247,12 +247,12 @@ def test_wartende_tasks_bericht(test_umgebung):
     assert "keine Chats" in limit_waechter.wartende_tasks_bericht(test_umgebung)
 
     limit_waechter.registriere_limit_pause(
-        thema="master-schalter",
+        thema="orbitdesk",
         harness="claude",
         session_id="sid-1",
         limit_typ="5h",
         daten_dir=test_umgebung,
     )
     bericht = limit_waechter.wartende_tasks_bericht(test_umgebung)
-    assert "master-schalter" in bericht
+    assert "orbitdesk" in bericht
     assert "claude" in bericht.lower()
