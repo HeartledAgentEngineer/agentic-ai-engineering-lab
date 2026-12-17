@@ -135,4 +135,8 @@ or_eu_models.json
 dummy_key/
 REISSLEINE_AUSGELOEST.txt
 02_Softwareentwicklung_IT/concertify/concert_data.SICHERUNG-*.json
+*.env
+*.pem
+*.key
+credentials*.json
 
