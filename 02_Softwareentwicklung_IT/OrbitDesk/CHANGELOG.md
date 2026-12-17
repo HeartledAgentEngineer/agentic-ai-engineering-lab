@@ -1,3 +1,8 @@
+## [0.10.24] - 2026-12-17
+
+- **Orbi-Bereich kompakt (#186):** Gehirn-Auswahl und Anruf sitzen in einer Zeile, der eigene Gehirn-Kasten ist weg,
+  Ueberschrift nur noch "Orbi", Schnellfragen und Kappe kleiner. Damit bleibt mehr Platz fuer den Chat.
+
 ## [0.10.23] - 2026-12-17
 
 - **Kanban + Terminal aus dem Shuttle (#232):** Die Detailkarte hat "Kanban + Terminal oeffnen". Der Fokus zeigt
