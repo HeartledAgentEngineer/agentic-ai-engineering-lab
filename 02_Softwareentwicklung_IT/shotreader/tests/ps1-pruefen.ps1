@@ -22,7 +22,7 @@ foreach ($erwartet in @('Get-FileFactor', 'Get-PlayerRate', 'Read-Image', 'Get-B
   if ($funktionen -notcontains $erwartet) { Write-Output "Funktion fehlt: $erwartet"; exit 1 }
 }
 $text = Get-Content -LiteralPath $pfad -Raw -Encoding UTF8
-foreach ($erwartet in @('shotreader_tts.py', 'WMPlayer.OCX')) {
+foreach ($erwartet in @('shotreader_tts.py', 'WMPlayer.OCX', '--stimme', 'Sadaltager', 'Erinome')) {
   if ($text -notlike "*$erwartet*") { Write-Output "Verweis fehlt: $erwartet"; exit 1 }
 }
 Write-Output 'PS1 ok'

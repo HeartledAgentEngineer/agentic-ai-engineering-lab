@@ -1101,7 +1101,7 @@ function renderQuestionInput(q, session, lang, isRevealed, evalResult, ui) {
       : q.optionen.filter((o) => o.richtig).length;
     return `
       <div class="small muted" style="margin-top:6px;">
-        <strong>${escapeHtml(selectedArr.length)} von ${escapeHtml(targetCount)} gewählt</strong> · Jede richtige Auswahl zählt; falsche Zusatzauswahl mindert die Punktzahl.
+        <strong>${escapeHtml(selectedArr.length)} von ${escapeHtml(targetCount)} gewählt</strong> · Jede richtige Auswahl ist einen Punkt wert.
       </div>
       <div class="option-list" role="group" aria-label="Mehrfachauswahl">
         ${q.optionen

@@ -200,7 +200,10 @@ def _hermes_abgekoppelt(befehl: list[str]) -> None:
     log.parent.mkdir(parents=True, exist_ok=True)
     zusatz: dict[str, Any] = {}
     if os.name == "nt":
-        zusatz["creationflags"] = subprocess.DETACHED_PROCESS | subprocess.CREATE_NO_WINDOW
+        # Kein DETACHED_PROCESS: das hebt CREATE_NO_WINDOW auf, und Windows oeffnet
+        # fuer das Konsolenprogramm ein neues, sichtbares Fenster. CREATE_NO_WINDOW
+        # allein gibt dem Kind eine versteckte Konsole.
+        zusatz["creationflags"] = subprocess.CREATE_NO_WINDOW | subprocess.CREATE_NEW_PROCESS_GROUP
     else:
         zusatz["start_new_session"] = True
     with open(log, "ab") as ausgabe:

@@ -943,9 +943,9 @@ def render_js() -> str:
       });
     }
     if (daten.thema) {
-      var fokusBtn = knoten("button", "Projekt groß anzeigen", akt);
+      var fokusBtn = knoten("button", "Kanban + Terminal öffnen", akt);
       fokusBtn.type = "button";
-      fokusBtn.addEventListener("click", function () { detailZeigen(null); fokusZeigen(daten.thema); });
+      fokusBtn.addEventListener("click", function () { detailZeigen(null); fokusZeigen(daten.thema, daten.harness, daten.sessionId); });
       var chatBtn = knoten("button", "Chat / Status zu " + daten.thema + " abfragen", akt);
       chatBtn.type = "button";
       chatBtn.addEventListener("click", function () { fragen("Wie ist der Stand bei " + daten.thema + "?"); });
@@ -1009,12 +1009,14 @@ def render_js() -> str:
     });
     if (!kern.querySelector(".fokus-karte")) { knoten("div", "Für dieses Projekt liegt gerade nichts vor.", kern, "fokus-leer"); }
   }
-  function fokusZeigen(projekt) {
+  function fokusZeigen(projekt, harness, sitzung) {
     if (!projekt) { return; }
     fokusProjekt = projekt;
     fokusBauen(projekt);
     el("fokus").classList.remove("hidden");
     document.body.classList.add("fokus");
+    // #232: unten laeuft das Terminal mit - wenn eine Sitzung bekannt ist, gleich mit --resume.
+    if (harness && el("terminal-bereich")) { terminalMitResume(harness, sitzung || ""); }
   }
   function fokusSchliessen() {
     terminalStoppen();
@@ -1054,7 +1056,7 @@ def render_js() -> str:
     if (wahl) { wahl.value = harness; }
     var bereich = el("terminal-bereich");
     if (bereich && bereich.scrollIntoView) { bereich.scrollIntoView({ block: "nearest", behavior: "smooth" }); }
-    terminalStarten(id);
+    terminalStarten(id || "");
   }
   function terminalStarten(resumeId) {
     var programm = el("terminal-wahl").value;
