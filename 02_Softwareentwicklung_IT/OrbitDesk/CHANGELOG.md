@@ -1,3 +1,9 @@
+## [0.10.15] - 2026-12-17
+
+- **Hermes-Aktivitaet (#232):** Eine frische Kostenzeile (\`%LOCALAPPDATA%/hermes/kosten/api_calls.jsonl\`, juenger als
+  15 Minuten) meldet Hermes als arbeitend ins Board. Damit ist sichtbar, dass hier gerechnet wird, auch wenn
+  Claude- und Codex-Protokolle alt sind.
+
 ## [0.10.14] - 2026-12-17
 
 - **Kein falsches Claude mehr (#194):** Ein Shuttle bekommt nur dann eine Harness-Farbe und ein Label, wenn eine
