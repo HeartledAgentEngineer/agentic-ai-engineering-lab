@@ -1,3 +1,8 @@
+## [0.10.4] - 2026-12-17
+
+- **Orbi kompakt (#194):** Wellenform des Anrufs fest auf 120x18 px bei doppelter Zeichenaufloesung (scharf statt
+  gestreckt), Schaufenster-Kasten kleiner, Orbi-Ueberschriften und Schnellfragen kleiner - mehr Platz fuer den Chat.
+
 ## [0.10.3] - 2026-12-17
 
 - **Kopfzeile (#194):** Statt der leeren Ueberschrift steht dort der Hangar-Stand - Arbeitsbaeume gesamt,
