@@ -741,6 +741,16 @@ def render_js() -> str:
       if (b.reset) { knoten("div", b.reset, z, "fenster-reset"); }
     }
     var alleBalken = abo.balken || [];
+    // #194: Ist das Wochenlimit voll, sind die 5h-Balken sinnlos - ausblenden und einmal sagen, warum.
+    var wocheVoll = alleBalken.filter(function (b) {
+      return /woche/i.test(String(b.fenster || "")) && typeof b.prozent === "number" && b.prozent >= 100;
+    });
+    if (wocheVoll.length) {
+      var hw = knoten("div", "Wochenlimit aufgebraucht" + (wocheVoll[0].reset ? " · " + wocheVoll[0].reset : ""),
+                      box, "fenster-reset");
+      hw.style.color = "var(--warn)";
+      alleBalken = alleBalken.filter(function (b) { return !/5\s*h/i.test(String(b.fenster || "")); });
+    }
     if (abo.harness === "agy" || alleBalken.length > 2) {
       // Antigravity doppelt breit: links Gemini/Argon (2 Balken), rechts GPT/Claude 5h & Woche (2 Balken)
       var grid = knoten("div", undefined, box, "kont-balken-grid");
@@ -2354,6 +2364,8 @@ def render_js() -> str:
   function shuttleMalen(s, b, jetzt, dpr) {
     var p = bahnPunkt(b, s, s.fort), p2 = bahnPunkt(b, s, Math.min(s.fort + 0.01, 1));
     var imLimit = !s.bereit && ohneTreibstoff(s.harness);
+    // #194: im Hangar steht kein Shuttle mehr - sichtbar erst ab der Fensterkante.
+    if (s.state !== "CRANE_EXIT" && s.fort <= FELD_AUS - 0.001) { s.px = -9999; s.py = -9999; return; }
     if (s.state === "CRANE_EXIT") {
       var kranT = Math.min(1, Math.max(0, (jetzt - s.stateSeit) / KRAN_DAUER));
       cx.globalAlpha = 1 - kranT;
