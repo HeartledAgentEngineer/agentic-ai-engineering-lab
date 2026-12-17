@@ -1,3 +1,9 @@
+## [0.10.5] - 2026-12-17
+
+- **Gerundete Flugbahn (#194):** Die Bahn ist jetzt eine durchgehende Catmull-Rom-Kurve durch Start, Fensterkante,
+  Orbit links, Orbit rechts, Fensterkante und Landung - keine Geradenstuecke und keine spitzen Winkel mehr.
+  Ein Test misst den groessten Richtungswechsel entlang der Bahn (unter 12 Grad).
+
 ## [0.10.4] - 2026-12-17
 
 - **Orbi kompakt (#194):** Wellenform des Anrufs fest auf 120x18 px bei doppelter Zeichenaufloesung (scharf statt
