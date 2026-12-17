@@ -3,6 +3,12 @@
   (aus der Aktivitaet), nicht die Rolle des Projekts - Hermes-Arbeit ist damit lila statt Claude-orange.
 - **Keine Bahnlinien im Bild (#194):** Die gestrichelte Gesamtbahn erscheint nur noch beim Ueberfahren eines Shuttles.
 - **Pult groesser ziehbar (#194):** Grenze von Fensterhoehe minus 80 px auf 94 Prozent der Fensterhoehe angehoben.
+## [0.10.13] - 2026-12-17
+
+- **Wochenlimit statt 5h-Balken (#194):** Ist das Wochenlimit eines Harness voll, verschwinden die 5h-Balken und
+  die Karte sagt einmal "Wochenlimit aufgebraucht" mit Reset-Zeit.
+- **Kein Shuttle im Hangar (#194):** Shuttles werden erst ab der Fensterkante gezeichnet; im Hangar schwebt keins mehr.
+
 ## [0.10.12] - 2026-12-17
 
 - **Starter oeffnet die Web-Leitwarte (#208):** `orbitdesk.exe` und `--uebersicht` starten nicht mehr die alte
