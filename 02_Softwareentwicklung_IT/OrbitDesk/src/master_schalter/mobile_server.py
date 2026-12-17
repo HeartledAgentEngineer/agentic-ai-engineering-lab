@@ -29,7 +29,7 @@ from pathlib import Path
 from typing import Any, Callable
 from urllib.parse import parse_qs, urlparse
 
-from . import anzeige, chat_inspektor, entscheidungen, issue_aktionen, kaskade, leitwarte_aktivitaet, leitwarte_anruf, leitwarte_daten, leitwarte_orbi, leitwarte_start, leitwarte_steuerung, leitwarte_ui, mcp_server, orbi_brain, orbi_proaktiv, mobile_ui, orbi_sortierer, signale, terminal_backend, uebersicht_modell as um, zustand
+from . import anzeige, chat_inspektor, entscheidungen, issue_aktionen, kaskade, leitwarte_aktivitaet, leitwarte_anruf, leitwarte_daten, leitwarte_orbi, leitwarte_start, leitwarte_steuerung, leitwarte_ui, mcp_server, orbi_brain, orbi_proaktiv, mobile_ui, orbi_sortierer, schaufenster_aktion, signale, terminal_backend, uebersicht_modell as um, zustand
 
 STANDARD_HOST = "127.0.0.1"
 STANDARD_PORT = 8765
@@ -760,6 +760,25 @@ class _OrbitDeskHandler(BaseHTTPRequestHandler):
                 return
             except Exception:  # noqa: BLE001 - saubere 500-Antwort statt Verbindungsabbruch
                 self._sende_json(HTTPStatus.INTERNAL_SERVER_ERROR, {"fehler": "Auftrag konnte nicht vorbereitet werden."})
+                return
+            self._sende_json(HTTPStatus.OK, ergebnis)
+            return
+        if pfad == "/api/schaufenster":   # #193: Export aus der Leitwarte anstossen
+            body, err_code, err_msg = self._json_body_lesen()
+            if err_code is not None or body is None:
+                self._sende_json(err_code or HTTPStatus.BAD_REQUEST, {"fehler": err_msg})
+                return
+            try:
+                if str(body.get("aktion") or "") == "ziel":
+                    ziel = schaufenster_aktion.ziel_setzen(str(body.get("wert") or ""))
+                    self._sende_json(HTTPStatus.OK, {"ok": True, "ziel": ziel, "text": "Ziel gesetzt: " + ziel})
+                    return
+                ergebnis = schaufenster_aktion.trockenlauf(leitwarte_daten.repo_wurzel())
+            except schaufenster_aktion.SchaufensterFehler as fehler:
+                self._sende_json(HTTPStatus.BAD_REQUEST, {"fehler": str(fehler)})
+                return
+            except Exception:  # noqa: BLE001
+                self._sende_json(HTTPStatus.INTERNAL_SERVER_ERROR, {"fehler": "Export fehlgeschlagen."})
                 return
             self._sende_json(HTTPStatus.OK, ergebnis)
             return
