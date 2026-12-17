@@ -1,4 +1,4 @@
-# OrbitDesk – Steuerzentrale (ehemals Master-Schalter)
+# OrbitDesk – Steuerzentrale
 
 OrbitDesk ist die verlässliche Steuerzentrale für mehrere parallele Coding-Projekte in der Windows-Taskleiste und auf dem Desktop. Sie verwaltet Multi-Agenten-Workflows über **Antigravity**, **Codex**, **Claude Code** und **Hermes** hinweg:
 - **Cockpit & Orbi Sprachsteuerung (Ebene 1):** 4-Queue Voll-Duplex Voice Engine mit Orbi (vormals Jarvis, voll abwärtskompatibel, unter Nutzung der MAI-Voice-2-Flash Klaus-Stimme `de-DE-Klaus:MAI-Voice-2` via OpenRouter) und Fast-Brain (`deepseek/deepseek-v4.1-flash` via SSE-Streaming inkl. `EVERLAST_SPEECH_STYLE`, Live-Cockpit-Kontext und deaktiviertem Reasoning für sofortige Antworten). Bietet fensterlose Hintergrundausführung (`CREATE_NO_WINDOW`), Mikrofon-Aufnahme über `sd.RawInputStream` (Zero-Dependency), Zero-CPU VAD mit adaptivem Ruhepegel (siehe „Orbi Sprachfluss (v0.7.1)“), Live-Pegelanzeige (VU-Meter 0–100 % in der GUI), sofortiges lokales Barge-In (< 10 ms Unterbrechung) mit Puffer-Übernahme, zahlenfestes Satz-Chunking und Anti-Deadlock-Absicherung.
@@ -799,16 +799,16 @@ nachgewiesen. Beispiel (Pfad des venv-Pythons anpassen):
   "hooks": {
     "UserPromptSubmit": [
       {"hooks": [{"type": "command",
-                  "command": "\"C:/Pfad/zu/master-schalter/.venv/Scripts/python.exe\" -m master_schalter.claude_hook"}]}
+                  "command": "\"C:/Pfad/zu/OrbitDesk/.venv/Scripts/python.exe\" -m master_schalter.claude_hook"}]}
     ],
     "PostToolUse": [
       {"matcher": "*",
        "hooks": [{"type": "command",
-                  "command": "\"C:/Pfad/zu/master-schalter/.venv/Scripts/python.exe\" -m master_schalter.claude_hook"}]}
+                  "command": "\"C:/Pfad/zu/OrbitDesk/.venv/Scripts/python.exe\" -m master_schalter.claude_hook"}]}
     ],
     "Stop": [
       {"hooks": [{"type": "command",
-                  "command": "\"C:/Pfad/zu/master-schalter/.venv/Scripts/python.exe\" -m master_schalter.claude_hook"}]}
+                  "command": "\"C:/Pfad/zu/OrbitDesk/.venv/Scripts/python.exe\" -m master_schalter.claude_hook"}]}
     ]
   }
 }
@@ -828,12 +828,12 @@ je Ereignis einen eigenen Eintrag:
     "enabled": true,
     "PreInvocation": [
       {"type": "command",
-       "command": "\"C:/Pfad/zu/master-schalter/.venv/Scripts/python.exe\" -m master_schalter.agy_hook PreInvocation",
+       "command": "\"C:/Pfad/zu/OrbitDesk/.venv/Scripts/python.exe\" -m master_schalter.agy_hook PreInvocation",
        "timeout": 30}
     ],
     "Stop": [
       {"type": "command",
-       "command": "\"C:/Pfad/zu/master-schalter/.venv/Scripts/python.exe\" -m master_schalter.agy_hook Stop",
+       "command": "\"C:/Pfad/zu/OrbitDesk/.venv/Scripts/python.exe\" -m master_schalter.agy_hook Stop",
        "timeout": 30}
     ]
   }

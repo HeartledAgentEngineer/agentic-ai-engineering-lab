@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.10.0 – 17.12.2026
+
+- **Projektordner umbenannt:** `02_Softwareentwicklung_IT/master-schalter` → `02_Softwareentwicklung_IT/OrbitDesk`
+  (#205). Pfade in Hooks (`.githooks`), CI (`.github/workflows/orbitdesk.yml`), Regeln, Doku und Tests
+  nachgezogen; Alias-Starter `masterschalter.cmd`/`.ps1` entfernt (es gelten `orbitdesk.cmd`/`.ps1`,
+  `neustart.cmd`/`.ps1`).
+- **Verteilung heißt `orbitdesk`** (pyproject); das Python-Modul `master_schalter` bleibt vorerst —
+  Umbenennung als eigenes Folge-Issue. Datenordner `~/.master-schalter` bleibt (Migration separat).
+
+
 Format nach [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), Versionen nach
 [SemVer](https://semver.org/lang/de/).
 

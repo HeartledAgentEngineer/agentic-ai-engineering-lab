@@ -210,6 +210,19 @@ Details je App: Skill `app-neustart-nach-update`. Nicht nötig bei reinen Doku-/
 Regeländerungen ohne Laufzeitbezug. Laufende Aufnahmen/Gespräche (typeFREE-Diktat,
 OrbitDesk-Live-Anruf) nicht mitten drin abschießen — kurz warten, dann neu starten.
 
+## Workflow-Kontrakt (17.12.2026)
+
+Technischer Ablauf und Zuordnung stehen verbindlich in `docs/agentic-workflow.md` (gilt für
+alle Harnesses). Drei Regeln daraus direkt hier:
+
+- **Projekt = ein stehender Arbeitsbaum** (`~/.cisim/wt-<projekt>`, detached auf `origin/main`);
+  eine Aufgabe bekommt einen Branch darin. Nach dem Merge: Branch löschen, Baum auf
+  `origin/main` zurücksetzen — keine Worktree- oder Branch-Leichen.
+- **Keine Aufgabe ohne Projekt**; jedes Projekt hängt am Workspace (oberste Ebene).
+  GitHub-Issues tragen `projekt:<name>`, Kanban-Aufgaben eine `project_id`.
+- **Issue-Titel:** `<Projekt> v<Zielversion>: <Kurzthema>` — die Nummer bleibt intern und
+  steht nicht im Titel.
+
 ## Fertig ist, was verifiziert ist
 
 Ein Schritt gilt als fertig, wenn der Prüfbefehl des Projekts Exit-Code 0 liefert. Ohne
@@ -251,7 +264,7 @@ OT-/SPS-Code. Ohne Prüfbefehl wird jede Änderung einzeln vorgelegt.
 
 Kaskaden-Matrix (Sebastian, 14.10.2026). Die Lage richtet sich danach, welches
 Abo im Nutzungslimit ist (Anzeige: OrbitDesk in
-`02_Softwareentwicklung_IT/master-schalter`, Taskleisten-Symbol).
+`02_Softwareentwicklung_IT/OrbitDesk`, Taskleisten-Symbol).
 
 | Lage | Thinker (plant, prüft Ergebnisse gegen den Plan) | Reviewer (Plan- und Ergebnisprüfung) | Worker (setzt um) |
 |---|---|---|---|

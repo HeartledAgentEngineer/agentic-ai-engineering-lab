@@ -3,14 +3,14 @@
 # post-merge — OrbitDesk Auto-Neustart nach git pull auf main (#179)
 # ==============================================================================
 # Zweck: Wenn im Hauptarbeitsbaum auf 'main' per git pull neue Aenderungen unter
-# 02_Softwareentwicklung_IT/master-schalter/ eintreffen, wird ein laufender
+# 02_Softwareentwicklung_IT/OrbitDesk/ eintreffen, wird ein laufender
 # OrbitDesk-Webserver (master_schalter.cli web) im Hintergrund auf den neuen
 # Stand neu gestartet. Offene Leitwarte-Fenster laden ueber /api/version neu.
 #
 # Schutz:
 #   * ORBITDESK_KEIN_AUTO_NEUSTART=1 schaltet den Hook ab (Tests / CI).
 #   * Laeuft nur im Hauptarbeitsbaum (.git ist Verzeichnis) und nur auf 'main'.
-#   * Reagiert nur, wenn master-schalter/ im Pull geaendert wurde.
+#   * Reagiert nur, wenn OrbitDesk/ im Pull geaendert wurde.
 #   * Blockiert git pull nie und endet immer mit Exit 0.
 # ==============================================================================
 set -u
@@ -33,11 +33,11 @@ if ! git rev-parse --verify -q ORIG_HEAD >/dev/null 2>&1; then
     exit 0
 fi
 
-if ! git diff --name-only ORIG_HEAD HEAD 2>/dev/null | grep -q '^02_Softwareentwicklung_IT/master-schalter/'; then
+if ! git diff --name-only ORIG_HEAD HEAD 2>/dev/null | grep -q '^02_Softwareentwicklung_IT/OrbitDesk/'; then
     exit 0
 fi
 
-OD_DIR="$REPO_ROOT/02_Softwareentwicklung_IT/master-schalter"
+OD_DIR="$REPO_ROOT/02_Softwareentwicklung_IT/OrbitDesk"
 PYW="$OD_DIR/.venv/Scripts/pythonw.exe"
 if [[ ! -f "$PYW" ]]; then
     exit 0

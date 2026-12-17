@@ -626,8 +626,8 @@ function resolveDefaultPythonPath() {
         const mainGitDir = path.resolve(gitDir, "../..");
         const mainRepoRoot = path.dirname(mainGitDir);
         const mainCandidates = [
-          path.join(mainRepoRoot, "02_Softwareentwicklung_IT/master-schalter/.venv/Scripts/python.exe"),
-          path.join(mainRepoRoot, "02_Softwareentwicklung_IT/master-schalter/.venv/bin/python")
+          path.join(mainRepoRoot, "02_Softwareentwicklung_IT/OrbitDesk/.venv/Scripts/python.exe"),
+          path.join(mainRepoRoot, "02_Softwareentwicklung_IT/OrbitDesk/.venv/bin/python")
         ];
         for (const cand of mainCandidates) {
           if (fs.existsSync(cand)) return cand;

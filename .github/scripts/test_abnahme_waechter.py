@@ -80,7 +80,7 @@ def test_keine_ueberwachten_dateien_erlaubt_exit_0(tmp_path, capsys):
     "pfad",
     [
         "tests/abnahme/README.md",
-        "02_Softwareentwicklung_IT/master-schalter/tests/abnahme/test_orbi.py",
+        "02_Softwareentwicklung_IT/OrbitDesk/tests/abnahme/test_orbi.py",
         "Tests/Abnahme/case.py",
         "proj/tests/abnahme/\u00e4 \u00f6.py",
         r"proj\tests\abnahme\win.py",

@@ -44,7 +44,7 @@ Pfade sind relativ zum Projektverzeichnis.
 |---|---|---|
 | `personal_ai_agent` | `backend/.venv/Scripts/python.exe -m pytest tests/ -q` | **6464 grün, 3 skipped**, Exit 0 (03.11.2026); Alltag-Reihe S1–S14 vollständig |
 | `concertify` | `.venv/Scripts/python.exe -m pytest tests -q` | **180 grün**, Exit 0 (15.09.2026) |
-| `master-schalter` | `.venv/Scripts/python.exe -m pytest -q` | **2092 grün**, Exit 0 (07.11.2026) |
+| `OrbitDesk` | `.venv/Scripts/python.exe -m pytest -q` | **2092 grün**, Exit 0 (07.11.2026) |
 | `typeFREE` | `PYTHONPATH=. py -3.12 -m pytest windows/tests -q` | **657 grün**, Exit 0 (05.12.2026); läuft auch in GitHub Actions (`.github/workflows/typefree.yml`) |
 | `RAG-Systeme` | `python -m pytest -q tests` (offline: Chunking + Abfrage mit Attrappen; braucht `requirements.txt`) | **13 grün**, Exit 0 (03.11.2026) |
 | `document_automation` | `npm run check` (ESLint + `node --test`) | **0 Lint-Befunde, 10 grün**, Exit 0 (03.11.2026) |
@@ -58,7 +58,7 @@ kein Projektfehler, sondern ein Aufruf-Fehler.
 
 **Was daraus folgt:**
 
-* Projekte **mit** grünem Prüfbefehl (`personal_ai_agent`, `concertify`, `master-schalter`, `typeFREE`) dürfen
+* Projekte **mit** grünem Prüfbefehl (`personal_ai_agent`, `concertify`, `OrbitDesk`, `typeFREE`) dürfen
   im Hybrid-Workflow autonom weiterarbeiten: Änderung → Prüfbefehl (Exit 0) →
   „code + docs" in einem Commit.
 * Projekte **ohne** funktionierenden Prüfbefehl (`RAG-Systeme`,
@@ -122,7 +122,7 @@ git config core.hooksPath .githooks   # einmalig pro Klon!
 - Hook: `.githooks/pre-commit` — testet nur das Projekt, dessen **Code** staged
   ist; rote Tests brechen den Commit ab.
 - Der Hook kennt vier Projekte: `personal_ai_agent`, `concertify`,
-  `master-schalter` (OrbitDesk) und `03_Azure_Projects`. `typeFREE`, `readfree`,
+  `OrbitDesk` und `03_Azure_Projects`. `typeFREE`, `readfree`,
   `examtrainer` und `document_automation` prüft er nicht; sie werden nur in der
   CI geprüft, dort aber mit Pflicht-Check vor dem Merge. `shotreader` hat einen
   Workflow ohne Pflicht-Check.
