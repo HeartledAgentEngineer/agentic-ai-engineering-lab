@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">readFREE Mobile</string>
+    <string name="hinweis_start">Öffne ein PDF lokal vom Gerät oder aus einem Cloud-Anbieter. Text bleibt privat auf dem Gerät.</string>
+    <string name="btn_pdf_oeffnen">PDF öffnen</string>
+    <string name="btn_andere_datei">Andere Datei öffnen</string>
+    <string name="lade_text">PDF wird lokal gelesen …</string>
+    <string name="grosse_datei_hinweis">Große Datei (&gt; 50 MB) wurde lokal verarbeitet.</string>
+    <string name="seite_format">Seite %1$d</string>
+    <string name="standard_dateiname">Dokument.pdf</string>
+</resources>
