@@ -24,7 +24,9 @@
 #     der beiden Dateien oder endet die Prüfung unerwartet, bricht der Commit ab.
 #   * Getestet wird nur, wenn im Projekt CODE-Dateien geändert wurden
 #     (.py/.js/.ts/.tsx) — reine Doku-Commits laufen ohne Test.
-#   * Fehlt ein Projekt-venv, wird gewarnt und durchgelassen (sonst wäre
+#   * Arbeitsbäume (git worktree) haben kein eigenes Projekt-venv. Dann prüft
+#     das Tor mit dem venv desselben Projekts im Hauptordner (Issue #58).
+#   * Fehlt das Projekt-venv auch dort, wird gewarnt und durchgelassen (sonst wäre
 #     das Repo nicht mehr committbar). Der Commit bekommt dann den Trailer
 #     „Prueftor-uebersprungen: <Projekt> (venv fehlt)“ (.githooks/commit-msg),
 #     damit Verlauf und PR zeigen, was hier nicht geprüft wurde.
@@ -216,6 +218,22 @@ nicht_geprueft() {  # $1 = Anzeigename, $2 = erwarteter venv-Pfad
 unset GIT_INDEX_FILE GIT_DIR GIT_WORK_TREE GIT_COMMON_DIR GIT_PREFIX GIT_OBJECT_DIRECTORY \
       GIT_ALTERNATE_OBJECT_DIRECTORIES
 
+# Hauptordner = Arbeitsbaum, zu dem das gemeinsame .git gehört. In einem verknüpften Worktree
+# zeigt --git-common-dir auf <Hauptordner>/.git, im Hauptordner selbst auf .git.
+HAUPT_ORDNER="$(cd "$(git rev-parse --git-common-dir)/.." && pwd)"
+
+venv_python() {  # $1 = venv-Ordner relativ zur Wurzel -> absoluter Interpreterpfad oder leer
+    # Erst das venv im eigenen Arbeitsbaum, sonst das desselben Projekts im Hauptordner
+    # (Issue #58: in Worktrees blieb das Tor sonst immer ungeprüft, nur der Trailer kam).
+    local lokal="$1/Scripts/python.exe" haupt="$HAUPT_ORDNER/$1/Scripts/python.exe"
+    if [[ -x "$lokal" ]]; then
+        echo "$(pwd)/$lokal"
+    elif [[ -x "$haupt" ]]; then
+        echo "  ↪ venv aus dem Hauptordner: $haupt" >&2
+        echo "$haupt"
+    fi
+}
+
 run_gate() {  # $1 = Anzeigename, $2 = Verzeichnis, $3 = Befehl
     local name="$1" dir="$2" cmd="$3"
     echo "  ▶ $name: $cmd"
@@ -231,51 +249,49 @@ P_AGENT="02_Softwareentwicklung_IT/personal_ai_agent"
 P_CONCERTIFY="02_Softwareentwicklung_IT/concertify"
 
 if hat_code "$P_AGENT"; then
-    PY="$P_AGENT/backend/.venv/Scripts/python.exe"
-    if [[ -x "$PY" ]]; then
+    PY="$(venv_python "$P_AGENT/backend/.venv")"
+    if [[ -n "$PY" ]]; then
         # Tor mit Sperre: mehrere Agenten teilen sich einen Arbeitsbaum, zwei
         # gleichzeitige Testlaeufe machen das Tor faelschlich rot.
+        # TOR_PYTHON: tor.py startet pytest mit genau diesem Interpreter.
         if [[ -f "$P_AGENT/tools/gate/tor.py" ]]; then
             run_gate "personal_ai_agent" "$P_AGENT/backend" \
-                "./.venv/Scripts/python.exe ../tools/gate/tor.py --wartezeit 600"
+                "TOR_PYTHON=\"$PY\" \"$PY\" ../tools/gate/tor.py --wartezeit 600"
         else
             run_gate "personal_ai_agent" "$P_AGENT/backend" \
-                "./.venv/Scripts/python.exe -m pytest tests/ -q"
+                "\"$PY\" -m pytest tests/ -q"
         fi
     else
-        nicht_geprueft "personal_ai_agent" "$PY"
+        nicht_geprueft "personal_ai_agent" "$P_AGENT/backend/.venv/Scripts/python.exe"
     fi
 fi
 
 if hat_code "$P_CONCERTIFY"; then
-    PY="$P_CONCERTIFY/.venv/Scripts/python.exe"
-    if [[ -x "$PY" ]]; then
-        run_gate "concertify" "$P_CONCERTIFY" \
-            "./.venv/Scripts/python.exe -m pytest tests -q"
+    PY="$(venv_python "$P_CONCERTIFY/.venv")"
+    if [[ -n "$PY" ]]; then
+        run_gate "concertify" "$P_CONCERTIFY" "\"$PY\" -m pytest tests -q"
     else
-        nicht_geprueft "concertify" "$PY"
+        nicht_geprueft "concertify" "$P_CONCERTIFY/.venv/Scripts/python.exe"
     fi
 fi
 
-P_SCHALTER="02_Softwareentwicklung_IT/master-schalter"
+P_SCHALTER="02_Softwareentwicklung_IT/OrbitDesk"
 if hat_code "$P_SCHALTER"; then
-    PY="$P_SCHALTER/.venv/Scripts/python.exe"
-    if [[ -x "$PY" ]]; then
-        run_gate "master-schalter" "$P_SCHALTER" \
-            "./.venv/Scripts/python.exe -m pytest -q"
+    PY="$(venv_python "$P_SCHALTER/.venv")"
+    if [[ -n "$PY" ]]; then
+        run_gate "orbitdesk" "$P_SCHALTER" "\"$PY\" -m pytest -q"
     else
-        nicht_geprueft "master-schalter" "$PY"
+        nicht_geprueft "orbitdesk" "$P_SCHALTER/.venv/Scripts/python.exe"
     fi
 fi
 
 P_AZURE="03_Azure_Projects"
 if hat_code "$P_AZURE"; then
-    PY="$P_AZURE/.venv/Scripts/python.exe"
-    if [[ -x "$PY" ]]; then
-        run_gate "azure-projects" "$P_AZURE" \
-            "./.venv/Scripts/python.exe -m pytest tests -q"
+    PY="$(venv_python "$P_AZURE/.venv")"
+    if [[ -n "$PY" ]]; then
+        run_gate "azure-projects" "$P_AZURE" "\"$PY\" -m pytest tests -q"
     else
-        echo "  ⚠ azure-projects: venv fehlt ($PY) — kein Gate möglich"
+        echo "  ⚠ azure-projects: venv fehlt ($P_AZURE/.venv/Scripts/python.exe) — kein Gate möglich"
     fi
 fi
 

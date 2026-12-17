@@ -27,7 +27,9 @@ HIER = Path(__file__).resolve().parent
 REPO = HIER.parents[1]                      # .../personal_ai_agent
 BACKEND = REPO / "backend"
 TESTS_DIR = BACKEND / "tests"
-PYTHON = BACKEND / ".venv" / "Scripts" / "python.exe"
+# Projekt-venv. In einem Arbeitsbaum (git worktree) ohne eigenes venv setzt der pre-commit-Hook
+# TOR_PYTHON auf das venv des Hauptordners (Issue #58); sonst bliebe das Tor dort ungeprueft.
+PYTHON = Path(os.environ.get("TOR_PYTHON") or BACKEND / ".venv" / "Scripts" / "python.exe")
 WORKSPACE_ROOT = REPO.parents[1]
 
 

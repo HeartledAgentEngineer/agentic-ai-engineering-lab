@@ -20,7 +20,7 @@
 # Alles andere (main, unbekannter Typ wie claude/… oder pr/…, unbekanntes Kürzel):
 # höchstens EIN Projekt je Commit. Dateien ohne Projekt zählen dabei nicht.
 #
-# Bewusst KEIN Kürzel: „orbi“ — Orbi gibt es in OrbitDesk (master-schalter) UND im
+# Bewusst KEIN Kürzel: „orbi“ — Orbi gibt es in OrbitDesk UND im
 # personal_ai_agent (belegt an PR #166 gegenüber #149/#156).
 # ==============================================================================
 
@@ -28,7 +28,7 @@
 @uebergreifend    docs chore ci build
 @immer            AGENTS.md CLAUDE.md 01_IT-OT_Integration/CLAUDE.md 01_IT-OT_Integration/CLAUDE_EXTENDS.md 02_Softwareentwicklung_IT/CLAUDE.md 02_Softwareentwicklung_IT/CLAUDE_EXTENDS.md
 
-orbitdesk|master-schalter       02_Softwareentwicklung_IT/master-schalter/          .github/workflows/orbitdesk.yml
+orbitdesk                     02_Softwareentwicklung_IT/OrbitDesk/          .github/workflows/orbitdesk.yml
 concertify                      02_Softwareentwicklung_IT/concertify/               .github/workflows/concertify.yml
 typefree                        02_Softwareentwicklung_IT/typeFREE/                 .github/workflows/typefree.yml
 readfree                        02_Softwareentwicklung_IT/readfree/                 .github/workflows/readfree.yml

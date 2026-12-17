@@ -15,7 +15,7 @@ Dieser Text lag früher komplett in der [Root-README](../README.md) des Dev-Work
 | **Ende September 2026** | **Planner–Worker mit Agentenbus:** Claude Code (Opus) plant und prüft, günstigere Modelle bauen, Hermes verarbeitet private Daten — abgestimmt über eine dateibasierte Mailbox | Starkes Modell nur dort, wo Denken zählt; Datenschutz als harte Rollengrenze statt als Bitte (siehe [historisches Kapitel unten](#historisch-plannerworker-mit-agentenbus-290914102026-abgelöst)) |
 | **Oktober–November 2026** | **Kaskaden-Matrix, OrbitDesk & CI-Raum:** Ablösung des Agentenbus (14.10.2026) durch `pruefkreis.py`; feste Rollen-Kaskade in [AGENTS.md](../AGENTS.md) (Opus 5.5 / Sonnet 5.5, Codex GPT-6 Sol / Luna, Hermes DeepSeek V4.1 Flash sowie erneute Integration von Antigravity/Gemini); **OrbitDesk** (`master-schalter`) als Steuerzentrale; technische Worktree-/Branch-Schranke (`.githooks/pre-commit`), 7 GitHub-Actions-Workflows und Trennung von Dev-Playground und kuratiertem Schaufenster | Kontingente über mehrere Abos ausbalancieren, familienfremde Plan- und Ergebnisprüfung erzwingen, `main` per PR & CI dauerhaft grün halten und Experimentier-Werkstatt sauber vom Bewerbungs-Portfolio trennen |
 
-**Das heutige Setup:** Nicht *ein* Tool, sondern ein über **OrbitDesk** ([master-schalter](../02_Softwareentwicklung_IT/master-schalter/README.md)) und [AGENTS.md](../AGENTS.md) orchestriertes System aus Plattformen und Modellfamilien:
+**Das heutige Setup:** Nicht *ein* Tool, sondern ein über **OrbitDesk** ([master-schalter](../02_Softwareentwicklung_IT/OrbitDesk/README.md)) und [AGENTS.md](../AGENTS.md) orchestriertes System aus Plattformen und Modellfamilien:
 
 | Rolle / Aufgabe | Werkzeug & Route | Aktuelle Modelle (Kaskaden-Matrix in `AGENTS.md`) |
 |---|---|---|
@@ -126,7 +126,7 @@ Ein Schritt gilt als fertig, wenn der Prüfbefehl des Projekts **Exit-Code 0** l
 | **readFREE** | `pytest` + Abnahmetests (`tests/abnahme/`) | [readfree.yml](../.github/workflows/readfree.yml) (`readFREE ok`) |
 | **Concertify** | `pytest tests` | [concertify.yml](../.github/workflows/concertify.yml) (`concertify ok`) |
 | **Document Automation** | Node.js-Prüfung / Smoke-Checks | [document-automation.yml](../.github/workflows/document-automation.yml) (`document_automation ok`) |
-| **Personal AI Agent** | `pytest tests/` im `backend/` + Frontend-Node-Tests (siehe [Projekt-CLAUDE.md](../02_Softwareentwicklung_IT/personal_ai_agent/CLAUDE.md)) | lokaler Prüfbefehl (CI-Ausbau in Arbeit) |
+| **Personal AI Agent** | `pytest tests/` im `backend/` + Frontend-Node-Tests (siehe [Projekt-CLAUDE.md](../02_Softwareentwicklung_IT/personal_ai_agent/CLAUDE.md)) | [personal-ai-agent.yml](../.github/workflows/personal-ai-agent.yml) (`Personal AI Agent ok`, Backend-Suite auf Linux) |
 | **Git-Hooks & Abnahmetests** | `.githooks/test-pre-commit.sh` & `.github/scripts/test_abnahme_waechter.py` | [githooks.yml](../.github/workflows/githooks.yml) · [abnahme-waechter.yml](../.github/workflows/abnahme-waechter.yml) |
 | **ShotReader, RAG-Systeme** | Projekt-Tests lokal (ShotReader) bzw. noch kein CI-Gate (RAG-Systeme) | noch kein eigener CI-Workflow |
 
@@ -180,7 +180,7 @@ Wer mit einem Werkzeug ohne Claude-Skills und Subagenten weiterarbeitet, verlier
 
 ## Ausführbare Skills statt Prosa-Regeln
 
-Die heikelsten Stellen im Zyklus sind nicht als Merksatz formuliert, sondern als Verfahren mit festem Ablauf, Abbruchkriterium und einer Tabelle typischer Ausreden samt Gegenrede. Fünf Skills liegen im Repository: [`phase`](../.claude/skills/phase/SKILL.md) hält den früheren Ablauf vor und lädt nur auf Aufruf, [`grillAnAgent`](../.claude/skills/grillAnAgent/SKILL.md) grillt den Brainstorm, [`fehlersuche`](../.claude/skills/fehlersuche/SKILL.md) greift bei jedem Fehler von selbst — und die beiden folgenden sind die eigentlichen Qualitätsgrills.
+Die heikelsten Stellen im Zyklus sind nicht als Merksatz formuliert, sondern als Verfahren mit festem Ablauf, Abbruchkriterium und einer Tabelle typischer Ausreden samt Gegenrede. Fünf Skills liegen im Repository: [`debrief`](../.claude/skills/debrief/SKILL.md) sichert vor dem Komprimieren Lehren und Stand, [`grillAnAgent`](../.claude/skills/grillAnAgent/SKILL.md) grillt den Brainstorm, [`fehlersuche`](../.claude/skills/fehlersuche/SKILL.md) greift bei jedem Fehler von selbst — und die beiden folgenden sind die eigentlichen Qualitätsgrills.
 
 **[`fehlersuche`](../.claude/skills/fehlersuche/SKILL.md) — Ursache vor Reparatur.** Vier Phasen mit einer Sperre davor: keine Reparatur ohne benannte Ursache. Der wirksamste Teil ist die Anweisung, bei mehreren beteiligten Bauteilen an *jeder* Grenze auszugeben, was hinein- und was herausgeht, statt am wahrscheinlichsten Verdächtigen herumzuprobieren — danach steht fest, welches Bauteil versagt. Abgebrochen wird nach zwei gescheiterten Versuchen, und dann wird nicht „geht immer noch nicht“ gemeldet, sondern der eigentliche Befund: *Wenn jede Reparatur anderswo ein neues Problem aufdeckt, ist nicht der Fehler das Problem, sondern die Annahme über die Architektur.*
 
@@ -192,6 +192,8 @@ Die heikelsten Stellen im Zyklus sind nicht als Merksatz formuliert, sondern als
 |---|---|---|---|
 | **OpenRouter** (einziger Motor im Skript) | ohne Schalter: DeepSeek V4.1 Flash; `--modell <id>` für ein anderes Modell | API-Kosten | jede Anfrage verlangt Zero Data Retention (`provider.zdr`, `data_collection: deny`); ohne passenden Endpunkt lehnt OpenRouter ab; API-Key per Header; Zeitgrenze 300 s (`CRITIC_ZEITGRENZE_S`), Ausgabebudget 32.000 Tokens |
 | Codex (Sonderfall) | explizit | Monatskontingent | schärfer bei Nebenläufigkeit, nur auf ausdrücklichen Wunsch |
+
+**[`debrief`](../.claude/skills/debrief/SKILL.md) — nichts verlieren beim Komprimieren.** Lange Sitzungen werden komprimiert, und dabei gehen Details schleichend verloren. Vor dem Komprimieren, nach jedem Meilenstein und vor Übergaben schreibt der Agent fünf Punkte fest: 1–3 Lehren, jede mit dem Ort, an dem der nächste Agent sie liest (Skill, Projektregel, Chronik oder Memory), dazu den Stand, frisch per Befehl gelesen statt aus dem Gedächtnis, Blocker mit der wörtlichen Frage an Sebastian, den nächsten Schritt in einem Satz und einen Nachtrag in der laufenden Übergabe. Eine Lehre ohne Ort wird nicht notiert.
 
 ## Subagenten: Wegwerf-Kontext bleibt draußen
 
@@ -226,17 +228,15 @@ Ein zentrales Merkmal der aktuellen Architektur: **OpenRouter dient als DSGVO-ko
 
 ## Grenze der Fremdprüfung: was das Repository nicht verlässt
 
-Im kostenlosen Tier nutzt ein Anbieter übermittelte Inhalte zur Produktverbesserung. Die Grenze verläuft deshalb **nicht** zwischen den beiden Domänen, sondern zwischen den Motoren und den Inhalten:
+Die Grenze verläuft nach **Inhalt**, nicht nach Ordnername:
 
-| | IT-Code (`02_…`) | OT-Code (`01_…`) | Prozess-Know-how, Kundenlogik, NDA |
-|---|---|---|---|
-| **OpenRouter mit ZDR, Haiku** (Critic mit `--modell anthropic/claude-haiku-5.5`) | erlaubt | nur nach Rückfrage bei Sebastian: `CLAUDE.md` erlaubt für OT nur diesen Weg, die Critic-`SKILL.md` schließt OT-Code aus (Klärung offen, #138) | **nie** |
-| **OpenRouter mit ZDR, DeepSeek** (Critic-Standard) | erlaubt | gesperrt | **nie** |
-| **Gemini-API direkt, Antigravity** (seit 23.11.2026 nicht mehr im Critic-Skript, gilt weiter für andere Werkzeuge) | erlaubt | gesperrt | **nie** |
+| Inhalt | Prüfkreis / Ersatzweg `critic` (OpenRouter ZDR) | Regel |
+|---|---|---|
+| Eigener öffentlicher Lern-/Demo-Code (`02_…` und `01_…`, z. B. Aufzugs-Demo) | erlaubt (andere Modellfamilie als Urheber) | normale Fremdprüfung |
+| Persönliche Inhalte, Namen, private Archive | **nie** über `critic`/Cloud-Coding-Agenten | bleibt ausschließlich bei Hermes (ZDR) |
+| Verfahrenstechnisches Prozess-Know-how, kundenspezifische Anlagenlogik, produktive SPSen, NDA | **nie** — auch nicht über OpenRouter | verlässt den Rechner nicht; produktive SPS-Änderungen bleiben manuell |
 
-Der Grund für die mittlere Spalte: OpenRouter verarbeitet als Gateway DSGVO-konform und schließt die Nutzung zum Modell-Training aus — die Direktverbindungen tun das im kostenlosen Tier nicht. Die rechte Spalte kennt dagegen keine Ausnahme, unabhängig vom Motor: **DSGVO-konform heißt nicht automatisch „darf den Rechner verlassen“.** Verfahrenstechnisches Wissen und alles unter NDA bleiben lokal.
-
-Festgehalten ist das als Bereichsdirektive in [01_IT-OT_Integration/CLAUDE_EXTENDS.md](../01_IT-OT_Integration/CLAUDE_EXTENDS.md) und in der [CLAUDE.md](../CLAUDE.md) der Wurzel — an einer Stelle entschieden, nicht als guter Vorsatz.
+Festgehalten ist das einheitlich in [CLAUDE.md](../CLAUDE.md), [critic/SKILL.md](../.claude/skills/critic/SKILL.md) und [01_IT-OT_Integration/CLAUDE_EXTENDS.md](../01_IT-OT_Integration/CLAUDE_EXTENDS.md).
 
 ## Qualitäts-Gates: Architekt & Wächter
 

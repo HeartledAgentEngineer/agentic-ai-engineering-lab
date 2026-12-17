@@ -336,7 +336,9 @@ def _hat_abschluss(d: Path, step: str, ab_ms: int) -> bool:
         if (m.get("von") == "hermes" and m.get("an") in ("claude", "alle")
                 and m.get("typ") in ("erledigt", "blockiert") and m.get("step", "") == step):
             try:
-                if int(str(m["id"]).lstrip("m")) >= ab_ms:
+                # Kennung m<ms> oder bei Kollision in derselben Millisekunde m<ms>-<n>
+                # (agentbus._neue_kennung); verglichen wird nur die Millisekunde.
+                if int(str(m["id"]).lstrip("m").split("-", 1)[0]) >= ab_ms:
                     return True
             except (ValueError, KeyError):
                 continue

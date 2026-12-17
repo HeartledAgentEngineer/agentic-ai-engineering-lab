@@ -17,8 +17,8 @@
 
 ## 🔒 DSGVO & Sicherheit
 
-* **Kein Abfluss von Verfahrenstechnik-Wissen:** Prozess-Know-how, kundenspezifische Algorithmen und Anlagenlogik verlassen niemals das Repository — auch nicht zur Prüfung über OpenRouter. Die Fremdprüfung (`/critic`) ist für OT-Code **nur über das DSGVO-konforme OpenRouter-Gateway erlaubt** (Modell: Haiku via OpenRouter, kein Training). Gemini-API und andere Direktverbindungen sind für OT-Code gesperrt.
-* **Nur DSGVO-konforme Modelle:** Wenn externe Modelle für OT-Code verwendet werden, dann ausschließlich Modelle ohne Datenweitergabe für Training (OpenRouter/Claude/Haiku). OpenAI, Groq etc. sind ausgeschlossen.
+* **Kein Abfluss von Verfahrenstechnik-Wissen:** Verfahrenstechnisches Prozess-Know-how, kundenspezifische Algorithmen, produktive SPS-Logik und alles unter NDA verlassen niemals den Rechner — auch nicht über OpenRouter. Eigener öffentlicher Lern-/Demo-Code (z. B. das Aufzugs-Projekt) darf regulär über den Prüfkreis und im Ersatzfall über `/critic` (OpenRouter mit ZDR, andere Modellfamilie als der Urheber) geprüft werden.
+* **Laufende SPSen bleiben manuell:** Änderungen an einer laufenden Steuerung führt Sebastian immer selbst aus.
 * **Safety bleibt Hardware:** Not-Halt, Feuerwehr-Modus und sicherheitsrelevante Logik werden nie von einem KI-Agenten programmiert oder verändert.
 
 ---
