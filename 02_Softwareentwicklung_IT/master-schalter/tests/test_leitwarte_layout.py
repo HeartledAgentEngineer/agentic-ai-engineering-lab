@@ -15,7 +15,14 @@ def test_pult_ist_so_breit_wie_das_hangarfenster():
     assert "width:92vw" in _html()
 
 
-def test_hermes_karte_zeigt_die_woche():
+def test_pult_laesst_sich_ziehen_und_ist_durchsichtig():
+    html = _html()
+    js = _js()
+    assert 'id="pult-griff"' in html
+    assert "cursor:ns-resize" in html
+    assert "rgba(9,24,44,.60)" in html                      # durchlaessiger als vorher
+    assert "resize:horizontal" in html                      # Spaltenbreite ziehen
+    assert "orbitdesk_pult_hoehe" in js
     assert '"7 Tage "' in _js() or "7 Tage " in _js()
     js = _js()
     assert "b.start = { x: b.x + b.w * 0.01" in js
