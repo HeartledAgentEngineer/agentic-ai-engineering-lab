@@ -1,3 +1,10 @@
+## [0.10.20] - 2026-12-17
+
+- **Nase in Flugrichtung (#194):** Die waagerechte Spiegelung (\`scale(-1, 1)\`) liess das Shuttle rueckwaerts
+  wirken; nach links wird jetzt nur senkrecht gespiegelt, die Nase zeigt immer in Flugrichtung.
+- **Schweif hinter dem Shuttle (#194):** Der Kondensstreifen endet jetzt am Shuttle (bis 0,995 statt 0,88) und
+  liegt damit hinter ihm, nicht davor.
+
 ## [0.10.19] - 2026-12-17
 
 - **Issue-Aktionen im Pult (#235):** Die Detailkarte eines Issues hat "Issue schließen" (mit Rueckfrage) und

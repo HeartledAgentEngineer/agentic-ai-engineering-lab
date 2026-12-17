@@ -1916,9 +1916,9 @@ def render_js() -> str:
       cx.stroke();
       cx.setLineDash([]);
     }
-    // Leuchtender Kondensstreifen vom Torstart bis zum Shuttle (bei Limit erloschen/grau)
+    // Leuchtender Kondensstreifen HINTER dem Shuttle (Parameter kleiner als fort = geflogene Strecke).
     if (s.fort > 0.13) {
-      var bis = Math.min(s.fort, 0.88), von = Math.max(0.12, bis - 0.30);
+      var bis = Math.min(s.fort, 0.995), von = Math.max(0.12, bis - 0.30);
       for (var seg = 0; seg < 16; seg++) {
         var t0 = von + (bis - von) * (seg / 16), t1 = von + (bis - von) * ((seg + 1) / 16);
         var p0 = bahnPunkt(b, s, t0), p1 = bahnPunkt(b, s, t1);
@@ -2012,11 +2012,11 @@ def render_js() -> str:
     var g = 1.45 * dpr * p.gr * skal;
     var antrieb = imLimit ? 0 : (ue ? ue.antrieb : 1);
     cx.save(); cx.translate(p.x, p.y);
-    // Richtungskorrektur: Sprite zeigt nach rechts (+x) -> bei Flug/Parken nach links nie auf dem Kopf stehen!
-    var rueckwaerts = Math.abs(winkel) > Math.PI * 0.5;
-    if (rueckwaerts) {
-      cx.rotate(winkel - Math.PI);
-      cx.scale(-1, 1);
+    // #194: Nase zeigt immer in Flugrichtung; nach links nur senkrecht spiegeln (nie auf dem Kopf,
+    // nie waagerecht gespiegelt - das liess das Shuttle rueckwaerts wirken).
+    if (Math.abs(winkel) > Math.PI * 0.5) {
+      cx.rotate(winkel);
+      cx.scale(1, -1);
     } else {
       cx.rotate(winkel);
     }
