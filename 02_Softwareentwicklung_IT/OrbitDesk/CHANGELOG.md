@@ -1,3 +1,10 @@
+## [0.10.28] - 2026-12-17
+
+- **Orbi-Gehrin nach Harness (#198):** Die Auswahl nennt jetzt die Harness-Routen statt Modellnamen:
+  Antigravity (Gemini), Codex (gpt-6-sol), Hermes (DeepSeek), dazu die alten Profile.
+- **Automatik nimmt das grosse Modell:** `AUTO_REIHENFOLGE` ist `codex, hermes, antigravity` - Orbi ist Master und
+  soll nicht auf dem kostenlosen Gemini-Kontingent haengenbleiben.
+
 ## [0.10.27] - 2026-12-17
 
 - **Flugrichtung (#194):** Die Richtung kam am Leg-Ende aus einem festen `Math.PI`; auf dem Rueckweg zeigte das

@@ -24,7 +24,8 @@ STANDARD_SCHWELLE = 97
 SCHWELLEN = (80, 90, 95, 97, 100)   # Auswahl im Menü „Wechsel-Schwelle"
 PROAKTIV_MODI = ("stumm", "banner", "voice")
 STANDARD_PROAKTIV_MODUS = "banner"
-BRAIN_MODI = ("auto", "gemini_fast", "openai_luna", "openrouter_deepseek")
+BRAIN_MODI = ("auto", "gemini_fast", "openai_luna", "openrouter_deepseek",
+              "antigravity", "codex", "hermes")
 STANDARD_BRAIN_MODUS = "auto"
 SENSIBLE_STANDARD_THEMEN = ("personal-ai-agent",)
 MASTER_NAMEN = {"claude": "Claude Code", "codex": "Codex", "hermes": "Hermes", "agy": "Antigravity"}

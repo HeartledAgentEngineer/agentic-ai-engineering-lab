@@ -41,8 +41,13 @@ BRAIN_PROFILE = {
     "gemini_fast": ("gemini", "gemini-4-hydrogen"),
     "openai_luna": ("openai", "gpt-6-luna"),
     "openrouter_deepseek": ("openrouter", "deepseek/deepseek-v4.1-flash"),
+    # #198: Auswahl nach Harness - Orbi als Master faehrt das starke Modell der jeweiligen Route.
+    "antigravity": ("gemini", "gemini-4-hydrogen"),
+    "codex": ("openai", "gpt-6-sol"),
+    "hermes": ("openrouter", "deepseek/deepseek-v4.1-flash"),
 }
-AUTO_REIHENFOLGE = ("gemini_fast", "openai_luna", "openrouter_deepseek")
+# #198: Orbi ist Master - Automatik nimmt das grosse Modell zuerst, nicht das kostenlose.
+AUTO_REIHENFOLGE = ("codex", "hermes", "antigravity")
 
 BrainTransport = Callable[[dict[str, Any], "BrainWahl", float], str]
 
