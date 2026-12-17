@@ -121,7 +121,7 @@ _SEITE = """<!doctype html>
 
     /* Frontales Glaspult („Bildschirm im Bildschirm“) groß & skaliert für FHD und QHD */
     #konsole {
-      pointer-events:auto; position:relative; width:100vw; margin:0 auto; min-height:0;
+      pointer-events:auto; position:relative; width:92vw; margin:0 auto; min-height:0;
       display:grid; grid-template-rows:auto auto minmax(0,1fr) auto; gap:7px;
       padding:10px 14px 8px; border-radius:16px;
       background:linear-gradient(180deg, rgba(9,24,44,.74) 0%, rgba(5,14,28,.85) 100%);
@@ -709,6 +709,10 @@ def render_js() -> str:
     var gesamt = kosten && typeof kosten.gesamt_usd === "number" ? kosten.gesamt_usd : 0;
     var toks = kosten && typeof kosten.gesamt_tokens === "number" ? kosten.gesamt_tokens : 0;
     knoten("span", usd(gesamt) + (toks ? " · " + Math.round(toks / 1000) + "k Tok" : ""), kopf, "kont-zeit");
+    if (kosten && typeof kosten.woche_usd === "number") {
+      knoten("div", "7 Tage " + usd(kosten.woche_usd) +
+        (kosten.woche_tokens ? " · " + Math.round(kosten.woche_tokens / 1000) + "k Tok" : ""), box, "kont-zeit");
+    }
 
     var proj = (kosten && kosten.je_projekt) || [];
     var pBox = knoten("div", undefined, box, "kosten-projekte");
