@@ -11,6 +11,8 @@ from typing import Any
 from . import ack, anzeige, chat_discovery, chat_zuordnung, modi, paare, signale, ziele
 
 _THEMA_ALIASSE = {
+    "masterschalter": "orbitdesk",
+    "master-schalter": "orbitdesk",
     "orbitdesk": "orbitdesk",
     "orbit-desk": "orbitdesk",
     "personal-agent": "personal-ai-agent",

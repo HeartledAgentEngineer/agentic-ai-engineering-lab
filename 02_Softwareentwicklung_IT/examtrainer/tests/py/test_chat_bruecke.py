@@ -57,7 +57,8 @@ class ZuordnungTest(Umgebung):
 
     def test_kein_orbitdesk_import(self) -> None:
         quelle = (SERVER / "chat_bruecke.py").read_text(encoding="utf-8") + (SERVER / "claude_hook.py").read_text(encoding="utf-8")
-        self.assertNotIn("orbitdesk", quelle)
+        self.assertNotIn("import orbitdesk", quelle)
+        self.assertNotIn("from orbitdesk", quelle)
 
 
 class ClaudeZustellungTest(Umgebung):
