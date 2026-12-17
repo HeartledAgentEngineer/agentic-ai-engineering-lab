@@ -94,10 +94,12 @@ def _gh_json(art: str, felder: str, repo: Path, runner: Runner, uhr: Callable[[]
     try:
         daten = json.loads(runner(["gh", art, "list", "--state", zustand, "--limit", str(limit),
                                    "--json", felder], repo) or "[]")
-    except Exception:  # noqa: BLE001 - gh haengt/kaputt: alten Stand behalten statt Board leer
+    except Exception:  # noqa: BLE001 - gh haengt/kaputt: alten Stand behalten, sonst Fehler melden
         with _cache_sperre:
             alt = _cache.get(schluessel)
-        return alt[1] if alt else []
+        if alt:
+            return alt[1]
+        raise
     with _cache_sperre:
         _cache[schluessel] = (jetzt, daten)
     return daten
