@@ -407,7 +407,7 @@ _SEITE = """<!doctype html>
       <header id="energie">
         <div class="marke">
           <div class="marke-kopf">
-            <h1>OrbitDesk <span>Kontingente (5h / Woche / API-Kosten)</span></h1>
+            <h1><span id="hangar-zahl">Hangar</span> <span class="marke-sub">Kontingente &amp; Kosten</span></h1>
             <button id="steuerung-knopf" class="mini-knopf" type="button"
                     title="Automatik, Wechsel-Schwelle, Master je Thema">⚙ Steuerung</button>
           </div>
@@ -1465,6 +1465,19 @@ def render_js() -> str:
     }
     return null;
   }
+  function hangarZeigen() {
+    // #194: die erste Zeile zeigt den Hangar-Stand statt einer leeren Ueberschrift.
+    var ziel = el("hangar-zahl");
+    if (!ziel) { return; }
+    var alle = 0, arbeit = 0;
+    ((board && board.worktrees) || []).forEach(function (w) {
+      if (w.branch === "main" || w.branch === "detached") { return; }
+      alle += 1;
+    });
+    arbeit = shuttles.length;
+    var geparkt = Math.max(0, alle - arbeit);
+    ziel.textContent = "Hangar · " + alle + " Arbeitsbäume · " + arbeit + " in Arbeit · " + geparkt + " geparkt";
+  }
   function shuttlesBauen() {
     var neu = [], jeProjekt = {}, namen = {};
     ((board && board.worktrees) || []).forEach(function (w) { namen[w.name] = true; });
@@ -1491,6 +1504,7 @@ def render_js() -> str:
       if (!n.orbit) { n.orbit = orbitNeu(n.bahn, n.fort); }
     });
     shuttles = neu;
+    hangarZeigen();
     ersterBau = false;
   }
   // --- Orbit-Physik (#170, Spec Abschnitt 7): Vorwaerts-Heading, Banking, HOLDING_LOOP & REPOSITION_LOOP ---

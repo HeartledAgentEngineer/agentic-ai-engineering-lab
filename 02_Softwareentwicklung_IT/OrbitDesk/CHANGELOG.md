@@ -1,3 +1,8 @@
+## [0.10.3] - 2026-12-17
+
+- **Kopfzeile (#194):** Statt der leeren Ueberschrift steht dort der Hangar-Stand - Arbeitsbaeume gesamt,
+  in Arbeit und geparkt - direkt neben dem Steuerungsknopf.
+
 ## [0.10.2] - 2026-12-17
 
 - **Bewegungsschalter (#194):** Auswahl `Bewegung: aus / langsam / normal` im Kopf der Leitwarte. Standard ist
