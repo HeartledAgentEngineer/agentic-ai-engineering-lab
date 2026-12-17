@@ -1453,14 +1453,26 @@ def render_js() -> str:
       if (sh.state === "CRANE_EXIT" && jetzt - sh.stateSeit >= KRAN_DAUER) { kranFertig[sh.name] = true; }
     });
   }
+  function issueVon(w) {
+    // #197: nur Arbeit mit Issue fliegt - Branch endet auf -<Nummer>, Issue muss offen sein.
+    var m = /-(\d+)$/.exec(String(w.branch || ""));
+    if (!m) { return null; }
+    var nr = parseInt(m[1], 10), liste = (board && board.issues) || [];
+    for (var i = 0; i < liste.length; i++) {
+      var k = liste[i] || {}, wert = k.nummer !== undefined ? k.nummer : k.number;
+      if (parseInt(wert || 0, 10) === nr) { return liste[i]; }
+    }
+    return null;
+  }
   function shuttlesBauen() {
     var neu = [], jeProjekt = {}, namen = {};
     ((board && board.worktrees) || []).forEach(function (w) { namen[w.name] = true; });
     Object.keys(kranFertig).forEach(function (k) { if (!namen[k]) { delete kranFertig[k]; } });
     ((board && board.worktrees) || []).forEach(function (w) {
       if (w.branch === "main" || w.branch === "detached" || !sichtbar(w.projekt) || kranFertig[w.name]) { return; }
-      var z = zustandVon(w), n = jeProjekt[w.projekt] = (jeProjekt[w.projekt] || 0) + 1;
       var pr = prVon(w);
+      if (!pr && !issueVon(w)) { return; }        // geparkt: kein Issue, kein PR -> bleibt im Hangar
+      var z = zustandVon(w), n = jeProjekt[w.projekt] = (jeProjekt[w.projekt] || 0) + 1;
       neu.push({
         kennung: "w" + w.name, name: w.name, branch: w.branch || "detached", projekt: w.projekt || "",
         harness: harnessVon(w.projekt), zustand: z, ci: pr ? pr.ci : "", pr: pr || null, taetig: taetigkeitVon(w.projekt, w.name),

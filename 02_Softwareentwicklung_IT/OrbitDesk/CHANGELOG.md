@@ -1,3 +1,9 @@
+## [0.10.1] - 2026-12-17
+
+- **Shuttle fliegt nur bei echter Arbeit (#197):** Ein Worktree erscheint nur dann als Shuttle im Orbit,
+  wenn ein Pull Request oder ein offenes Issue dazu existiert (Issue-Nummer am Branch-Ende). Arbeitsbaeume
+  ohne beides bleiben im Hangar - kein 'ungebunden im Orbit' mehr.
+
 # Changelog
 
 ## 0.10.0 – 17.12.2026
