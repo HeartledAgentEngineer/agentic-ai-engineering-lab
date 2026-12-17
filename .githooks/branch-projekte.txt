@@ -35,6 +35,7 @@ readfree                        02_Softwareentwicklung_IT/readfree/             
 shotreader                      02_Softwareentwicklung_IT/shotreader/               .github/workflows/shotreader.yml
 docauto|document-automation     02_Softwareentwicklung_IT/document_automation/      .github/workflows/document-automation.yml
 personal-ai-agent|personal-ai   02_Softwareentwicklung_IT/personal_ai_agent/
+examtrainer|examtrainer         02_Softwareentwicklung_IT/examtrainer/
 rag|rag-systeme                 02_Softwareentwicklung_IT/RAG-Systeme/
 eichhoernchen                   02_Softwareentwicklung_IT/eichhoernchen_spiel/
 university                      02_Softwareentwicklung_IT/university_foundations/
