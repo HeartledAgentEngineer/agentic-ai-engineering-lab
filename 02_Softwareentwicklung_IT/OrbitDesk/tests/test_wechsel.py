@@ -5,7 +5,7 @@ from datetime import datetime, timezone
 
 import pytest
 
-from master_schalter import automatik, besitz, cli, modi, paare, uebergabe, vorgaenge, wechsel, zustand
+from orbitdesk import automatik, besitz, cli, modi, paare, uebergabe, vorgaenge, wechsel, zustand
 
 JETZT = datetime(2026, 10, 14, 21, 50, 7, tzinfo=timezone.utc)
 
@@ -14,9 +14,9 @@ JETZT = datetime(2026, 10, 14, 21, 50, 7, tzinfo=timezone.utc)
 def umgebung(tmp_path, monkeypatch):
     repo = tmp_path / "repo"
     (repo / ".git").mkdir(parents=True)
-    monkeypatch.setenv("MASTER_SCHALTER_DATEN", str(tmp_path / "daten"))
-    monkeypatch.setenv("MASTER_SCHALTER_CODEX_SESSIONS", str(tmp_path / "codex"))
-    monkeypatch.setenv("MASTER_SCHALTER_REPO", str(repo))
+    monkeypatch.setenv("ORBITDESK_DATEN", str(tmp_path / "daten"))
+    monkeypatch.setenv("ORBITDESK_CODEX_SESSIONS", str(tmp_path / "codex"))
+    monkeypatch.setenv("ORBITDESK_REPO", str(repo))
     monkeypatch.setattr(uebergabe, "_git", lambda r, args: "abc1234 feat: x\n" if args[0] == "log" else " M a.py\n")
     return repo
 
@@ -92,7 +92,7 @@ def test_paketfehler_laesst_zustand_unveraendert(umgebung, monkeypatch):
 
 def test_ohne_repo_wurzel_kein_wechsel(umgebung, monkeypatch):
     zustand.aendern(lambda z: replace(z, master="claude"))
-    monkeypatch.delenv("MASTER_SCHALTER_REPO")
+    monkeypatch.delenv("ORBITDESK_REPO")
     monkeypatch.setattr(uebergabe, "_hat_git", lambda ordner: False)
     erg = wechsel.wechseln("codex", jetzt=JETZT)
     assert erg.art == "fehler" and "Repo nicht gefunden" in erg.meldung
@@ -110,12 +110,12 @@ THREAD = "016bccde-1234-7000-8000-000000000001"
 
 
 def _paar_setzen(thema="engineering", aktiv=True):
-    from master_schalter import paare
+    from orbitdesk import paare
     paare.setzen(thema, THREAD, paare.laufend_bilden(thema), aktiv=aktiv)
 
 
 def test_rueckwechsel_wartet_hoechstens_und_meldet_die_sperre(umgebung):
-    from master_schalter import paare
+    from orbitdesk import paare
     _paar_setzen()
     zustand.aendern(lambda z: replace(z, master="codex"))
 
@@ -136,7 +136,7 @@ def test_rueckwechsel_ohne_paare_laesst_sich_nicht_aufhalten(umgebung):
 
 
 def test_rueckwechsel_entwertet_offene_vorgaenge(umgebung):
-    from master_schalter import besitz, paare, vorgaenge
+    from orbitdesk import besitz, paare, vorgaenge
     _paar_setzen()
     zustand.aendern(lambda z: replace(z, master="codex"))
     kennung = "engineering@4102444800"
@@ -231,7 +231,7 @@ def test_gespeicherter_hermesmodus_ohne_paar_bleibt_beim_rueckwechsel_geschuetzt
 
 
 def test_wechsel_zu_codex_entwertet_nichts(umgebung):
-    from master_schalter import paare, vorgaenge
+    from orbitdesk import paare, vorgaenge
     _paar_setzen()
     kennung = "engineering@4102444800"
     vorgaenge.aendern(lambda alt: [*alt, vorgaenge.Vorgang(kennung, "engineering", "lauf-1",
@@ -243,7 +243,7 @@ def test_wechsel_zu_codex_entwertet_nichts(umgebung):
 
 def test_rueckwechsel_gibt_auch_einen_bestaetigten_besitz_zurueck(umgebung):
     """Sonst bliebe das Thema für die Automatik dauerhaft „von Codex übernommen"."""
-    from master_schalter import besitz, paare, vorgaenge
+    from orbitdesk import besitz, paare, vorgaenge
     _paar_setzen()
     zustand.aendern(lambda z: replace(z, master="codex"))
     kennung = "engineering@4102444800"
@@ -325,7 +325,7 @@ def test_cli_wechsel_auf_gleichen_master_rc0_hinweis(umgebung, capsys):
 
 
 def test_cli_wechsel_fehler_rc_ungleich_null(umgebung, capsys, monkeypatch):
-    monkeypatch.delenv("MASTER_SCHALTER_REPO")
+    monkeypatch.delenv("ORBITDESK_REPO")
     monkeypatch.setattr(uebergabe, "_hat_git", lambda ordner: False)
     assert cli.main(["wechsel", "codex"]) == 1
     assert "Repo nicht gefunden" in capsys.readouterr().err
@@ -347,7 +347,7 @@ def test_cli_status_hat_kopfzeile_statt_masterzeile(umgebung, capsys):
 
 def test_cli_master_zeigt_besetzung_bei_bekannter_lage(umgebung, capsys):
     ende = 4102444800  # 2100
-    from master_schalter import signale
+    from orbitdesk import signale
     signale.claude_schreiben({"five_hour": {"used_percentage": 10, "resets_at": ende},
                               "seven_day": {"used_percentage": 20, "resets_at": ende}})
     sitz = umgebung.parent / "codex" / "2026" / "10" / "14"

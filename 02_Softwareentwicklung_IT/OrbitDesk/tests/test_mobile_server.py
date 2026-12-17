@@ -9,14 +9,14 @@ from pathlib import Path
 
 import pytest
 
-from master_schalter import entscheidungen, mobile_server, uebersicht_modell as um
+from orbitdesk import entscheidungen, mobile_server, uebersicht_modell as um
 
 
 @pytest.fixture()
 def server_umgebung(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
     ordner = tmp_path / "daten"
     ordner.mkdir()
-    monkeypatch.setattr("master_schalter.signale.daten_ordner", lambda: ordner)
+    monkeypatch.setattr("orbitdesk.signale.daten_ordner", lambda: ordner)
     pfad = ordner / "entscheidungen.json"
     token = mobile_server.token_laden_oder_erzeugen(ordner / "mobile-token.json")
     srv = mobile_server.server_erstellen(
@@ -259,7 +259,7 @@ def test_mobile_ui_html_und_js_sicherheitsvertrag(server_umgebung) -> None:
 
 def test_http_ansage_sortieren_und_sensibel_sperre(server_umgebung, monkeypatch: pytest.MonkeyPatch) -> None:
     basis, token, _pfad = server_umgebung
-    monkeypatch.setattr("master_schalter.orbi_sortierer._bekannte_themen_laden", lambda _b=None: {"orbitdesk", "typefree"})
+    monkeypatch.setattr("orbitdesk.orbi_sortierer._bekannte_themen_laden", lambda _b=None: {"orbitdesk", "typefree"})
 
     # Ohne Token -> 401
     st_unauth, _, _ = _anfrage(

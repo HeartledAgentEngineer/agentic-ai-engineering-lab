@@ -4,7 +4,7 @@ from __future__ import annotations
 import json
 import subprocess
 
-from master_schalter import leitwarte_ui
+from orbitdesk import leitwarte_ui
 
 
 def _orbit_block() -> str:

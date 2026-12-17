@@ -4,7 +4,7 @@
 # ==============================================================================
 # Zweck: Wenn im Hauptarbeitsbaum auf 'main' per git pull neue Aenderungen unter
 # 02_Softwareentwicklung_IT/OrbitDesk/ eintreffen, wird ein laufender
-# OrbitDesk-Webserver (master_schalter.cli web) im Hintergrund auf den neuen
+# OrbitDesk-Webserver (orbitdesk.cli web) im Hintergrund auf den neuen
 # Stand neu gestartet. Offene Leitwarte-Fenster laden ueber /api/version neu.
 #
 # Schutz:
@@ -47,11 +47,11 @@ if command -v powershell.exe >/dev/null 2>&1; then
     WIN_OD="$(cygpath -w "$OD_DIR" 2>/dev/null || printf '%s' "$OD_DIR")"
     WIN_PYW="$(cygpath -w "$PYW" 2>/dev/null || printf '%s' "$PYW")"
     powershell.exe -NoProfile -ExecutionPolicy Bypass -Command "
-        \$alt = Get-CimInstance Win32_Process | Where-Object { \$_.CommandLine -match 'master_schalter\.cli\s+web\b' };
+        \$alt = Get-CimInstance Win32_Process | Where-Object { \$_.CommandLine -match 'orbitdesk\.cli\s+web\b' };
         if (\$alt) {
             foreach (\$p in \$alt) { Stop-Process -Id \$p.ProcessId -Force -ErrorAction SilentlyContinue }
             Start-Sleep -Milliseconds 600;
-            Start-Process -FilePath '$WIN_PYW' -ArgumentList '-m','master_schalter.cli','web' -WorkingDirectory '$WIN_OD' -WindowStyle Hidden
+            Start-Process -FilePath '$WIN_PYW' -ArgumentList '-m','orbitdesk.cli','web' -WorkingDirectory '$WIN_OD' -WindowStyle Hidden
         }
     " >/dev/null 2>&1 || true
     echo "[OrbitDesk] Webserver nach main-Pull automatisch auf neuen Stand aktualisiert."

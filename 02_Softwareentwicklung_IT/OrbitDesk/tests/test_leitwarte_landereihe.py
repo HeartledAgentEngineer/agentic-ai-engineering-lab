@@ -5,8 +5,8 @@ import json
 
 import pytest
 
-from master_schalter import leitwarte_daten as ld
-from master_schalter import leitwarte_ui
+from orbitdesk import leitwarte_daten as ld
+from orbitdesk import leitwarte_ui
 
 
 @pytest.mark.parametrize("roh, erwartet", [

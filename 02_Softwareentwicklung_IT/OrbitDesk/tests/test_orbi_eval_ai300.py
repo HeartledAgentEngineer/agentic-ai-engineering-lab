@@ -7,7 +7,7 @@ from unittest.mock import patch
 
 import pytest
 
-from master_schalter import (
+from orbitdesk import (
     anzeige,
     chat_inspektor,
     orbi_brain,
@@ -25,7 +25,7 @@ from master_schalter import (
 def daten_env(tmp_path: Path, monkeypatch):
     daten = tmp_path / "daten"
     daten.mkdir()
-    monkeypatch.setenv("MASTER_SCHALTER_DATEN", str(daten))
+    monkeypatch.setenv("ORBITDESK_DATEN", str(daten))
     for k in ("OPENROUTER_API_KEY", "OPENROUTER_TTS_KEY", "GEMINI_API_KEY", "GOOGLE_API_KEY", "OPENAI_API_KEY"):
         monkeypatch.delenv(k, raising=False)
     orbi_sitzung.zuruecksetzen()
@@ -186,7 +186,7 @@ GOLDEN_EVAL_SZENARIEN = [
     {"id": 12, "art": "schreiben", "text": "Setze Ziel für orbitdesk auf Live-Wächter fertigstellen", "erwartet_werkzeug": "ziel_setzen", "thema": "orbitdesk"},
     {"id": 13, "art": "schreiben", "text": "Nächster Schritt für orbitdesk ist Release bauen", "erwartet_werkzeug": "goal_schritt_setzen", "thema": "orbitdesk"},
     {"id": 14, "art": "schreiben", "text": "Synchronisiere die Stände", "erwartet_werkzeug": "staende_synchronisieren", "thema": ""},
-    {"id": 15, "art": "schreiben", "text": "Benenne das Thema master-schalter um in orbitdesk-v2", "erwartet_werkzeug": "thema_umbenennen", "thema": "master-schalter"},
+    {"id": 15, "art": "schreiben", "text": "Benenne das Thema orbitdesk um in orbitdesk-v2", "erwartet_werkzeug": "thema_umbenennen", "thema": "orbitdesk"},
     # 16-20: Rückfrage / Adherence (Hermes ohne Nennung, unbekanntes Thema, Löschschutz, sensible Sperre)
     {"id": 16, "art": "adherence", "fall": "hermes_ohne_nennung", "roh": [{"werkzeug": "thema_uebergeben", "args": {"thema": "orbitdesk", "ziel": "hermes"}}], "text": "übergebe orbitdesk"},
     {"id": 17, "art": "adherence", "fall": "unbekanntes_thema", "roh": [{"werkzeug": "chat_anweisen", "args": {"thema": "fantasie-thema", "nachricht": "hi"}}], "text": "sag fantasie-thema hi"},
@@ -204,8 +204,8 @@ GOLDEN_EVAL_SZENARIEN = [
 
 def test_ai300_golden_eval_metriken_erfuellt(daten_env: Path, tmp_path: Path, monkeypatch):
     monkeypatch.setattr(Path, "home", lambda: tmp_path)
-    monkeypatch.setenv("MASTER_SCHALTER_CODEX_SESSIONS", str(tmp_path / ".codex" / "sessions"))
-    monkeypatch.setenv("MASTER_SCHALTER_CLAUDE_PROJEKTE", str(tmp_path / ".claude" / "projects"))
+    monkeypatch.setenv("ORBITDESK_CODEX_SESSIONS", str(tmp_path / ".codex" / "sessions"))
+    monkeypatch.setenv("ORBITDESK_CLAUDE_PROJEKTE", str(tmp_path / ".claude" / "projects"))
     paare.schreiben([
         paare.Paar("orbitdesk", "11111111-1111-1111-1111-111111111111", ".hermes/uebergabe/laufend/orbitdesk.md", True),
         paare.Paar("typefree", "22222222-2222-2222-2222-222222222222", ".hermes/uebergabe/laufend/typefree.md", True),
@@ -236,7 +236,7 @@ def test_ai300_golden_eval_metriken_erfuellt(daten_env: Path, tmp_path: Path, mo
     basis_zuordnung = {"claude:sess-port-1": "portfolio-optimierung", "hermes:sess-priv-1": "personal-ai-agent"}
     (daten_env / "zuordnung.json").write_text(json.dumps(basis_zuordnung), encoding="utf-8")
 
-    themen = ("orbitdesk", "typefree", "portfolio-optimierung", "master-schalter", "personal-ai-agent", "concertify")
+    themen = ("orbitdesk", "typefree", "portfolio-optimierung", "orbitdesk", "personal-ai-agent", "concertify")
     intent_total = 0
     intent_ok = 0
     tool_total = 0

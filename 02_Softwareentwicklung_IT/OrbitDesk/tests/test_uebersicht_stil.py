@@ -9,7 +9,7 @@ import pytest
 tk = pytest.importorskip("tkinter")
 from tkinter import ttk  # noqa: E402
 
-from master_schalter import uebersicht_stil as st  # noqa: E402
+from orbitdesk import uebersicht_stil as st  # noqa: E402
 
 FARBEN = [name for name in dir(st) if name.isupper() and isinstance(getattr(st, name), str)
           and getattr(st, name).startswith("#")]

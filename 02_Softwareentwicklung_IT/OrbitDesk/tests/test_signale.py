@@ -6,7 +6,7 @@ from typing import Any
 
 import pytest
 
-from master_schalter import signale
+from orbitdesk import signale
 
 JETZT = datetime(2026, 10, 14, 18, 0, tzinfo=timezone.utc)
 SPAETER = int((JETZT + timedelta(hours=2)).timestamp())
@@ -205,7 +205,7 @@ def test_codex_ohne_ordner_oder_eintraege_meldet_keine_daten(tmp_path):
 
 
 def test_codex_ordner_aus_umgebung(tmp_path, monkeypatch):
-    monkeypatch.setenv("MASTER_SCHALTER_CODEX_SESSIONS", str(tmp_path))
+    monkeypatch.setenv("ORBITDESK_CODEX_SESSIONS", str(tmp_path))
     assert signale.codex_ordner() == tmp_path
 
 
@@ -362,20 +362,20 @@ def test_claude_abgelaufenes_fenster(tmp_path):
 
 
 def test_daten_ordner_aus_umgebung(tmp_path, monkeypatch):
-    monkeypatch.setenv("MASTER_SCHALTER_DATEN", str(tmp_path))
+    monkeypatch.setenv("ORBITDESK_DATEN", str(tmp_path))
     assert signale.claude_datei() == tmp_path / "kontingent-claude.json"
 
 
 def test_daten_ordner_liegt_unter_home_nicht_unter_localappdata(monkeypatch, tmp_path):
     """Claude und Codex sind MSIX-Pakete – `%LOCALAPPDATA%` wäre je Starter ein anderer Ordner."""
-    monkeypatch.delenv("MASTER_SCHALTER_DATEN", raising=False)
+    monkeypatch.delenv("ORBITDESK_DATEN", raising=False)
     monkeypatch.setenv("LOCALAPPDATA", str(tmp_path / "appdata" / "Local"))
     monkeypatch.setenv("USERPROFILE", str(tmp_path / "profil"))
     monkeypatch.setattr(signale.Path, "home", classmethod(lambda cls: tmp_path / "profil"))
 
     ordner = signale.daten_ordner()
 
-    assert ordner == tmp_path / "profil" / ".master-schalter"
+    assert ordner == tmp_path / "profil" / ".orbitdesk"
     assert str(tmp_path / "appdata") not in str(ordner)   # nicht unter LOCALAPPDATA umgeleitet
     assert signale.claude_datei() == ordner / "kontingent-claude.json"
 

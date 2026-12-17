@@ -15,16 +15,16 @@ import pytest
 
 tk = pytest.importorskip("tkinter")
 
-from master_schalter import uebersicht, zustand  # noqa: E402
-from master_schalter import uebersicht_modell as um
-from master_schalter import uebersicht_stil as st  # noqa: E402
+from orbitdesk import uebersicht, zustand  # noqa: E402
+from orbitdesk import uebersicht_modell as um
+from orbitdesk import uebersicht_stil as st  # noqa: E402
 
 JETZT = datetime(2026, 10, 28, 9, 0, tzinfo=timezone.utc)
 
 
 @pytest.fixture(autouse=True)
 def _daten(tmp_path, monkeypatch):
-    monkeypatch.setenv("MASTER_SCHALTER_DATEN", str(tmp_path / "daten"))
+    monkeypatch.setenv("ORBITDESK_DATEN", str(tmp_path / "daten"))
 
 
 # --- Einzelinstanz und Start -------------------------------------------------------------------------
@@ -342,7 +342,7 @@ def test_masterwechsel_dialog_bietet_nur_rolle_ohne_uebergabe(wurzel, monkeypatc
     f, _ = _fenster(wurzel)
     monkeypatch.setattr(tk.Toplevel, "grab_set", lambda self: None)
     aufrufe = []
-    monkeypatch.setattr("master_schalter.modi.master_setzen",
+    monkeypatch.setattr("orbitdesk.modi.master_setzen",
                         lambda thema, master, **k: aufrufe.append((thema, master)))
     f.uebergabe_dialog_oeffnen("thema-a", "claude", "codex")
 
@@ -721,9 +721,9 @@ def test_frische_messung_anstossen_misst_alle_drei_quellen(monkeypatch):
 
     gerufen: list[str] = []
     monkeypatch.setattr(uebersicht.threading, "Thread", SofortThread)
-    monkeypatch.setattr("master_schalter.signale.gemini_messen", lambda *a, **k: gerufen.append("gemini"))
-    monkeypatch.setattr("master_schalter.claude_messen.messen", lambda *a, **k: gerufen.append("claude"))
-    monkeypatch.setattr("master_schalter.codex_messen.messen", lambda *a, **k: gerufen.append("codex"))
+    monkeypatch.setattr("orbitdesk.signale.gemini_messen", lambda *a, **k: gerufen.append("gemini"))
+    monkeypatch.setattr("orbitdesk.claude_messen.messen", lambda *a, **k: gerufen.append("claude"))
+    monkeypatch.setattr("orbitdesk.codex_messen.messen", lambda *a, **k: gerufen.append("codex"))
 
     f = uebersicht.Fenster.__new__(uebersicht.Fenster)
     monkeypatch.setattr(f, "laden_anstossen", lambda: gerufen.append("laden"), raising=False)
@@ -734,8 +734,8 @@ def test_frische_messung_anstossen_misst_alle_drei_quellen(monkeypatch):
 
 
 def test_github_workflow_knopf_oeffnet_eine_tafel_ohne_doppeltes_fenster(wurzel, monkeypatch):
-    from master_schalter import github_workflow as wf, github_workflow_fenster as ansicht
-    from master_schalter.uebersicht import Fenster
+    from orbitdesk import github_workflow as wf, github_workflow_fenster as ansicht
+    from orbitdesk.uebersicht import Fenster
 
     echte_ansicht = ansicht.WorkflowFenster
     monkeypatch.setattr(ansicht, "WorkflowFenster", lambda eltern, **kw: echte_ansicht(eltern, starten=False, **kw))
@@ -760,7 +760,7 @@ def test_github_workflow_knopf_oeffnet_eine_tafel_ohne_doppeltes_fenster(wurzel,
 
 
 def test_github_dialog_gibt_nach_unerwartetem_ladefehler_frei(wurzel):
-    from master_schalter import github_workflow_fenster as ansicht
+    from orbitdesk import github_workflow_fenster as ansicht
 
     def laden():
         raise RuntimeError("kaputt")
@@ -901,7 +901,7 @@ def test_m2a_werkzeuge_menue_entruempelt_leiste_und_behaelt_befehle(wurzel, monk
 # --- M2b: Haupt-Notebook („Themen & Steuerung“ + „GitHub & Worktrees“) (#298) ---
 
 def test_m2b_haupt_notebook_hat_zwei_reiter_und_laedt_github_asynchron_beim_ersten_oeffnen(wurzel):
-    from master_schalter import github_workflow as wf
+    from orbitdesk import github_workflow as wf
 
     f, _ = _fenster(wurzel)
     reiter_titel = [f.haupt_reiter.tab(t, "text") for t in f.haupt_reiter.tabs()]
@@ -937,7 +937,7 @@ def test_m2b_haupt_notebook_hat_zwei_reiter_und_laedt_github_asynchron_beim_erst
 
 
 def test_m2b_workflow_fenster_bleibt_abwaertskompatibel_mit_panel(wurzel):
-    from master_schalter import github_workflow_fenster as ansicht
+    from orbitdesk import github_workflow_fenster as ansicht
 
     tafel = ansicht.WorkflowFenster(wurzel, starten=False)
     for attr in ("issues", "prs", "git", "aufraeumen", "aktualisieren", "zuweisen",

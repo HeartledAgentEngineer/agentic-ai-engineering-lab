@@ -608,8 +608,8 @@ function resolveDefaultPythonPath() {
     return process.env.EXAMTRAINER_PYTHON;
   }
   const relCandidates = [
-    path.resolve(__dirname, "../master-schalter/.venv/Scripts/python.exe"),
-    path.resolve(__dirname, "../master-schalter/.venv/bin/python")
+    path.resolve(__dirname, "../orbitdesk/.venv/Scripts/python.exe"),
+    path.resolve(__dirname, "../orbitdesk/.venv/bin/python")
   ];
   for (const cand of relCandidates) {
     if (fs.existsSync(cand)) return cand;
@@ -658,7 +658,7 @@ export function createStaticServer(rootDir = __dirname, {
 
   const packStore = new LocalPackStore(dataDir);
   const bewertungen = new BewertungsStore(dataDir);
-  const masterSchalterDir = path.resolve(__dirname, "../master-schalter");
+  const masterSchalterDir = path.resolve(__dirname, "../orbitdesk");
   let contextRevision = 0;
   let snapshotProof = null;
   let anChatInFlight = false;

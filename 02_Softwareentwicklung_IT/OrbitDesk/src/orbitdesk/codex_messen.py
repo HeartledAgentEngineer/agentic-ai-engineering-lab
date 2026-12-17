@@ -403,7 +403,7 @@ def _abfragen(programm: str, frist: float) -> dict[str, dict]:
         faden = lesefaden     # erst nach gelungenem Start: ein nie gestarteter Faden wird nicht eingesammelt
         gespraech = _Gespraech(prozess, zeilen, ende)
         gespraech.senden(_nachricht(id=1, method="initialize",
-                                    params={"clientInfo": {"name": "master-schalter", "version": __version__}}))
+                                    params={"clientInfo": {"name": "orbitdesk", "version": __version__}}))
         gespraech.antwort(1)
         gespraech.senden(_nachricht(method="initialized"))
         gespraech.senden(_nachricht(id=2, method="account/rateLimits/read"))

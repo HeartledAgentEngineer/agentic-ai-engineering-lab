@@ -4,7 +4,7 @@ OrbitDesk ist die verlässliche Steuerzentrale für mehrere parallele Coding-Pro
 - **Cockpit & Orbi Sprachsteuerung (Ebene 1):** 4-Queue Voll-Duplex Voice Engine mit Orbi (vormals Jarvis, voll abwärtskompatibel, unter Nutzung der MAI-Voice-2-Flash Klaus-Stimme `de-DE-Klaus:MAI-Voice-2` via OpenRouter) und Fast-Brain (`deepseek/deepseek-v4.1-flash` via SSE-Streaming inkl. `EVERLAST_SPEECH_STYLE`, Live-Cockpit-Kontext und deaktiviertem Reasoning für sofortige Antworten). Bietet fensterlose Hintergrundausführung (`CREATE_NO_WINDOW`), Mikrofon-Aufnahme über `sd.RawInputStream` (Zero-Dependency), Zero-CPU VAD mit adaptivem Ruhepegel (siehe „Orbi Sprachfluss (v0.7.1)“), Live-Pegelanzeige (VU-Meter 0–100 % in der GUI), sofortiges lokales Barge-In (< 10 ms Unterbrechung) mit Puffer-Übernahme, zahlenfestes Satz-Chunking und Anti-Deadlock-Absicherung.
 - **Orbi-Brain: Gemini-API zuerst, OpenRouter bei Limit (`orbi_brain.py`):** Im Modus `auto` nutzt Orbi zuerst das kostenlose Kontingent der Gemini-API (`GEMINI_API_KEY`). Bei einem `429` (Tages- oder Minutenlimit) oder `402` (Prepay-Guthaben leer) wechselt derselbe Aufruf sofort auf die nächste Route, ohne `OPENAI_API_KEY` ist das OpenRouter mit `data_collection: deny`. Die Sperre liegt in `orbi_gemini_sperre.json` im Datenordner: beim Tageslimit bis Mitternacht Pacific Time (dann setzt Google die Tageslimits zurück), beim Minutenlimit für Googles `retryDelay` bzw. 60 s. Die Antigravity-Abo-Anzeige ist ein anderes Kontingent und spielt für diese Wahl keine Rolle. Das Free Tier kennt laut Google kein Monatslimit, nur Minuten- und Tageslimits.
 - **Orbi Live-Aktivitätswächter & Chat-Inspektion:** Sekundengenaue Erkennung, welche Agenten (`Antigravity`, `Hermes`, `Codex`, `Claude Code`) gerade im Moment aktiv rechnen oder Befehle ausführen (*„Wer rechnet gerade?“*) und präzise Inhaltszusammenfassung der aktuellen Chats (*„Inhalt dieses Chats“*).
-- **Atomare Themen-Umbenennung (16 Speicherbereiche):** Vollständige, rückstandslose Umbenennung von Projekten und Themen (*„Benenne das Thema master-schalter auf orbitdesk um“*) über `paare.json`, `themenmodi.json`, `ziele/`, `projekte.json`, `zuordnung.json`, `arbeitsweise.json`, `pruefer.json`, `wartet/`, `kosten/`, `matrix-konfiguration.json`, `alle-vorher.json`, `auftraege/`, `postfach/`, `wartende_tasks.json`, offene Vorgänge und Übergabe-Dateien inkl. Audit-Trail in `protokoll.jsonl`.
+- **Atomare Themen-Umbenennung (16 Speicherbereiche):** Vollständige, rückstandslose Umbenennung von Projekten und Themen (*„Benenne das Thema orbitdesk auf orbitdesk um“*) über `paare.json`, `themenmodi.json`, `ziele/`, `projekte.json`, `zuordnung.json`, `arbeitsweise.json`, `pruefer.json`, `wartet/`, `kosten/`, `matrix-konfiguration.json`, `alle-vorher.json`, `auftraege/`, `postfach/`, `wartende_tasks.json`, offene Vorgänge und Übergabe-Dateien inkl. Audit-Trail in `protokoll.jsonl`.
 - **Autonome Themen-Delegation & Hermes-Schutzschalter:** Orbi legt bei großen Aufgaben autonom neue Themen an und wählt den besten freien Master nach Kaskade (Claude vor Codex vor Antigravity mit Modellrotation `gemini-3.8-flash`). Sind alle 3 Primär-Harnesse an der 95%-Schwelle, stoppt Orbi und fragt Sebastian ausdrücklich (Human-in-the-Loop; Hermes wird nie ohne Okay Master).
 - **Multi-Monitor-Cockpit & Windows Terminal Kachelung:** Win32-Erkennung von Monitor 1 ($1536 \times 864$) und Monitor 2 ($2048 \times 1152$), gezieltes Holen von Fenstern (Antigravity, Hermes, ChatGPT, Claude) in den Vordergrund (`fenster_nach_vorne`) und Kacheln von bis zu 4 Quadranten via `wt.exe` mit automatischem Session-Resume (`agy --conversation`, `hermes --resume`, `claude --resume`, `codex resume`).
 - **Limit-Timer & Auto-Resume-Wächter:** Überwacht Reset-Uhrzeiten aller Kontingente (Claude, Codex, Gemini/Argon), berechnet verbleibende Restzeiten per Sprache (*„Wann ist das Limit wieder frei?“*) und GUI-Countdown (`uebersicht.py`). Pausierte Aufgaben werden atomar in `wartende_tasks.json` registriert und bei Kontingent-Freigabe im periodischen Minutentakt autonom im Ziel-Harness reaktiviert (`agy_senden.nachricht_senden`, `codex queue`, `claude --resume`, `hermes --resume`).
@@ -124,7 +124,7 @@ auf 80, 90, 95, 97 oder 100 % setzen; sie steuert Lage und rote Anzeige. Die unb
 
 ## Übersichtsfenster (Linksklick)
 
-Ein Linksklick auf das Symbol öffnet `uebersicht.py` als eigenen Prozess (`pythonw.exe -m master_schalter.uebersicht`;
+Ein Linksklick auf das Symbol öffnet `uebersicht.py` als eigenen Prozess (`pythonw.exe -m orbitdesk.uebersicht`;
 auch von Hand startbar). Es läuft **nur einmal** (Sperre `uebersicht.lock`); eine zweite Instanz beendet sich still mit
 Exit 0. Es liest alle 5 Sekunden im Hintergrund-Thread (`uebersicht_modell.aufnehmen`, dieselben Bausteine wie
 `masterwechsel status`; nie Dateizugriff im Tk-Thread) und misst selbst nichts. Inhalt:
@@ -184,7 +184,7 @@ Auswahlpunkte: „Alter Weg (direkt an Codex)" und „Über Wechselassistent", S
 nur Momentaufnahmen; der Fensterstart läuft in einem eigenen Faden (`pythonw.exe` neben dem laufenden Python,
 sonst dieses Python; `PYTHONPATH` zeigt auf das Paket).
 
-**Fenster** (`python -m master_schalter.fenster`, `pythonw.exe -m master_schalter.fenster` oder
+**Fenster** (`python -m orbitdesk.fenster`, `pythonw.exe -m orbitdesk.fenster` oder
 `masterwechsel fenster`). Es läuft **nur einmal**: eine zweite Instanz (Sperrdatei `fenster.lock` im Datenordner)
 beendet sich still mit Exit 0 und holt das erste nicht nach vorn. Es liest alle 3 Sekunden im Hintergrund-Thread
 neu (die Oberfläche bleibt im Tk-Thread; Tk ist in der Standardbibliothek). Vier Bereiche:
@@ -291,7 +291,7 @@ mehr künstlich veraltet (#281).
 zuerst `Übergabebereit: nein`, die Automatik reserviert mit `reserviert <lauf-id> <Zeit>`, wartet
 30 s und prüft **danach** Kopfzeile und HEAD erneut; nur dann wird gesendet. Alle Läufe eines
 Themas laufen unter einer Betriebssystem-Sperre je Thema
-(`~/.master-schalter/automatik-<thema>.lock`); ein belegtes Thema wird übersprungen.
+(`~/.orbitdesk/automatik-<thema>.lock`); ein belegtes Thema wird übersprungen.
 
 **Ein Vorgang je Limitfenster:** Die Kennung ist `<thema>@<Rücksetzzeit>`. Eine bereits
 vorhandene Kennung — in welcher Phase auch immer — wird nie erneut gesendet. Der Eintrag steht
@@ -302,7 +302,7 @@ Transportprozesses gibt den Besitz zurück; alles nach dem Start gilt konservati
 zugestellt sein kann.
 
 **Versand und Bestätigung:** Der Transport ruft die neueste `codex.exe` der Codex-App
-(`%LOCALAPPDATA%\OpenAI\Codex\bin\*\codex.exe`; `MASTER_SCHALTER_CODEX` hat Vorrang) mit
+(`%LOCALAPPDATA%\OpenAI\Codex\bin\*\codex.exe`; `ORBITDESK_CODEX` hat Vorrang) mit
 `queue --thread <UUID> --message <Prompt> --resume` auf (Argumentliste, keine Shell, Zeitgrenze 60 s; Exit 0 heißt nur
 „Queue hat angenommen“). Vorher stellt `codex_daemon.sicherstellen()` den lokalen Codex-Daemon sicher
 (`codex app-server daemon version`, bei Bedarf `… daemon start`; ein Fehlschlag blockiert den Versand nicht, die Leiste
@@ -367,7 +367,7 @@ Im Menü: „Einstellungen ▸ Automatik-Weg". Der Weg wechselt nur per Klick bz
 
 ## Arbeitsmodus je Thema (v0.4.0)
 
-Jedes vorhandene Themenpaar hat ein Rollenprofil (Version 2, `~/.master-schalter/themenmodi.json`):
+Jedes vorhandene Themenpaar hat ein Rollenprofil (Version 2, `~/.orbitdesk/themenmodi.json`):
 **Master** (`kontingent`, `claude`, `codex`, `hermes`), **Ausführer** (`workflow`, `claude`,
 `codex`, `hermes`) und **Ausführermodell** (Kennung oder `Standard des Werkzeugs`; „Nach
 Workflow“ erlaubt kein festes Modell, Hermes genau `deepseek/deepseek-v4.1-flash`). Im
@@ -392,7 +392,7 @@ Fehler werden gemeldet, blockieren aber weder Leiste noch andere Themen.
 ### Ausführermodell und Modellkataloge
 
 Das Ausführermodell wird aus dem regulären Modellangebot der installierten Werkzeuge ermittelt
-(Metadatencache `~/.master-schalter/modelle.json`, TTL 24 h, Hintergrundabgleich bei Leistenstart
+(Metadatencache `~/.orbitdesk/modelle.json`, TTL 24 h, Hintergrundabgleich bei Leistenstart
 und bei abgelaufenem Katalog, zusätzlicher Menüpunkt **Modelle aktualisieren**, Single-Flight):
 
 - **Codex** meldet `models` (`slug`/`display_name`/`visibility`) über den reinen
@@ -720,7 +720,7 @@ Entscheidend für die Übernahme bleiben der geprüfte Fortsetzungspunkt und die
 
 ## Claude-Empfang (Hook, v0.5.0)
 
-`python -m master_schalter.claude_hook` ist ein Command-Hook für Claude Code. Claude Code gibt das Ereignis als
+`python -m orbitdesk.claude_hook` ist ein Command-Hook für Claude Code. Claude Code gibt das Ereignis als
 JSON auf stdin; das Modul liest höchstens 1 MB. Die normalen Postfachereignisse werten nur
 `hook_event_name`, `session_id` und `stop_hook_active` aus.
 
@@ -773,10 +773,10 @@ JSON auf stdin; das Modul liest höchstens 1 MB. Die normalen Postfachereignisse
   Interpreter beim normalen Beenden erneut leeren und mit Meldung auf stderr und Exit 120 enden. Auf
   Modulebene importiert `claude_hook`
   nur die Standardbibliothek; `modi`, `status` und `postfach` werden innerhalb des Fehlerschutzes geladen
-  (`master_schalter/__init__.py` enthält nur Docstring und `__version__`). Fehlt allein das Statusregister,
+  (`orbitdesk/__init__.py` enthält nur Docstring und `__version__`). Fehlt allein das Statusregister,
   wird trotzdem zugestellt. Eine belegte Sperre lässt die Nachricht liegen, sie kommt beim nächsten Ereignis.
   Existiert der Postfachordner der Sitzung nicht, wird nichts weiter gelesen. Das Repo bestimmt wie sonst
-  `MASTER_SCHALTER_REPO` bzw. der Ordner, in dem das Paket liegt (das `cwd` des Ereignisses wird nicht benutzt).
+  `ORBITDESK_REPO` bzw. der Ordner, in dem das Paket liegt (das `cwd` des Ereignisses wird nicht benutzt).
 - **Laufzeit-Obergrenze:** Der Hook wartet auf Sperren (Themensperre, Dateisperre von `assistent.json`) nur
   `SPERRFRIST` = 0,3 s (ohne diese Angabe gelten die bisherigen 1 s bzw. 5 s). Dazu gibt es Zeitbudgets: das
   Vormerken fasst nach `VORMERK_BUDGET` = 0,6 s keine weitere Datei mehr an, das Bestätigen nach
@@ -799,16 +799,16 @@ nachgewiesen. Beispiel (Pfad des venv-Pythons anpassen):
   "hooks": {
     "UserPromptSubmit": [
       {"hooks": [{"type": "command",
-                  "command": "\"C:/Pfad/zu/OrbitDesk/.venv/Scripts/python.exe\" -m master_schalter.claude_hook"}]}
+                  "command": "\"C:/Pfad/zu/OrbitDesk/.venv/Scripts/python.exe\" -m orbitdesk.claude_hook"}]}
     ],
     "PostToolUse": [
       {"matcher": "*",
        "hooks": [{"type": "command",
-                  "command": "\"C:/Pfad/zu/OrbitDesk/.venv/Scripts/python.exe\" -m master_schalter.claude_hook"}]}
+                  "command": "\"C:/Pfad/zu/OrbitDesk/.venv/Scripts/python.exe\" -m orbitdesk.claude_hook"}]}
     ],
     "Stop": [
       {"hooks": [{"type": "command",
-                  "command": "\"C:/Pfad/zu/OrbitDesk/.venv/Scripts/python.exe\" -m master_schalter.claude_hook"}]}
+                  "command": "\"C:/Pfad/zu/OrbitDesk/.venv/Scripts/python.exe\" -m orbitdesk.claude_hook"}]}
     ]
   }
 }
@@ -824,16 +824,16 @@ je Ereignis einen eigenen Eintrag:
 
 ```json
 {
-  "master-schalter": {
+  "orbitdesk": {
     "enabled": true,
     "PreInvocation": [
       {"type": "command",
-       "command": "\"C:/Pfad/zu/OrbitDesk/.venv/Scripts/python.exe\" -m master_schalter.agy_hook PreInvocation",
+       "command": "\"C:/Pfad/zu/OrbitDesk/.venv/Scripts/python.exe\" -m orbitdesk.agy_hook PreInvocation",
        "timeout": 30}
     ],
     "Stop": [
       {"type": "command",
-       "command": "\"C:/Pfad/zu/OrbitDesk/.venv/Scripts/python.exe\" -m master_schalter.agy_hook Stop",
+       "command": "\"C:/Pfad/zu/OrbitDesk/.venv/Scripts/python.exe\" -m orbitdesk.agy_hook Stop",
        "timeout": 30}
     ]
   }
@@ -906,7 +906,7 @@ masterwechsel claude-auftrag --sitzung <kennung> --thema <thema> --datei .hermes
 - **Auftrag als Datei:** Der Inhalt steht in einer Markdown-Datei unter `.hermes/` (repo-relativ, muss existieren,
   kein `..`, kein absoluter Pfad; auch nach dem Auflösen von Verknüpfungen innerhalb von `.hermes/` und des Repos). Ins Postfach `<datenordner>/auftraege/claude/<kennung>/<id>.json` kommt nur
   `{auftrag, thema, von, datei, zeit}` (höchstens 4 KB, atomar, idempotent je ID).
-- **Gemeinsame Dateibasis:** Pfade gelten im Hauptarbeitsbaum des Repos: `MASTER_SCHALTER_REPO`, sonst der
+- **Gemeinsame Dateibasis:** Pfade gelten im Hauptarbeitsbaum des Repos: `ORBITDESK_REPO`, sonst der
   Elternordner von `git rev-parse --git-common-dir`. Ein Aufruf aus einem Worktree findet so dasselbe `.hermes/`.
   `claude-auftrag` nennt den absoluten Pfad der Ergebnisdatei.
 - **Zustellung:** über den Claude-Hook bei `UserPromptSubmit`/`PostToolUse` (Zusatzkontext) und bei `Stop`
@@ -1138,7 +1138,7 @@ Mikrofon stehen noch aus (Live-Test mit Sebastian, Auswertung aus `orbi.log`).
   Sebastian weiterspricht. Sie geht nicht in den Verlauf; während sie spielt, wird das Mikrofon ignoriert.
 - **Anzeige:** Der Klaus-Text (`on_transkript("Klaus", ...)`) erscheint erst, wenn die Wiedergabe des Satzes beginnt. Wird ein Satz per
   Barge-In unterbrochen, kommt derselbe Text mit „(unterbrochen)“; nicht gesprochene Sätze erscheinen nie.
-- **Log:** `orbi.log` im Datenordner (`%USERPROFILE%\.master-schalter\`, oder `MASTER_SCHALTER_DATEN`), Rotation 1 MB x 3. Zeilen wie
+- **Log:** `orbi.log` im Datenordner (`%USERPROFILE%\.orbitdesk\`, oder `ORBITDESK_DATEN`), Rotation 1 MB x 3. Zeilen wie
   `<Zeit> stt_fertig aeusserung=3 dauer_s=1.204 seit_abgabe_s=1.210 zeichen=42 fehler=keiner`. Stufen: `satzende`, `stt_fertig`,
   `erster_satz`, `tts_fertig`, `ton_startet`, `quittung`, `verbinden`, `fehler`, `weg`. Das Ereignis `weg` entsteht je Anfrage in
   `orbi_sitzung.antworten` (`art=lokal|planer|bestaetigung|sperre|llm`, `intent=<Name des Lesebefehls oder ->`, `zeichen=<Länge>`,
@@ -1176,11 +1176,11 @@ Behebt drei Befunde aus Sebastians Alltag mit der Sprachsteuerung (11.11.2026). 
 
 ## Start und Autostart (Taskleiste)
 
-- Start ohne Konsole: `.venv\Scripts\pythonw.exe -m master_schalter.leiste`
+- Start ohne Konsole: `.venv\Scripts\pythonw.exe -m orbitdesk.leiste`
 - Abgekoppelter Starter (empfohlen; überlebt Terminal-Sitzungen, mit Protokoll und
-  Doppelstart-Schutz): `%USERPROFILE%\.master-schalter\leiste_starten.cmd`.
+  Doppelstart-Schutz): `%USERPROFILE%\.orbitdesk\leiste_starten.cmd`.
   Protokolle: `leiste.log` (Fehler, u. a. Messfehler mit Zeitstempel; bei Claude mit Fehlerart `http`/`netz`/`antwort`/`speichern` bzw. `anmeldung_fehlt`/`anmeldung_defekt`/`anmeldung_abgelaufen`/`anmeldung_abgelehnt` und ggf. HTTP-Code) und `leiste-ausgabe.log`.
-- Autostart: Verknüpfung im Startmenü-Startup-Ordner (`Master-Schalter-Leiste.lnk`) startet genau
+- Autostart: Verknüpfung im Startmenü-Startup-Ordner (`OrbitDesk-Leiste.lnk`) startet genau
   eine Leiste bei jeder Anmeldung.
 - Nach tiefem Energiesparen kann das Taskleisten-Symbol verschwinden — Doppelklick auf den Starter
   genügt; die Erholung per Aufwach-Aufgabe ist als nächster Schritt vorgesehen.
@@ -1214,7 +1214,7 @@ Codex wird aus lokalen Sitzungsdateien gelesen und (seit v0.5.1) zusätzlich akt
   Position; Fenster mit anderer Dauer werden ignoriert (ein Ausweichdatensatz `rateLimitsByLimitId["codex"]` muss selbst
   zu `codex` gehören), fehlt eines der beiden oder liegt `usedPercent`
   außerhalb 0–100, ist die Messung ein Fehler und die vorhandene Datei bleibt unverändert. Gespeichert
-  werden **nur** Prozent, Rücksetzzeit und Messzeit in `~/.master-schalter/codex-kontingent.json`
+  werden **nur** Prozent, Rücksetzzeit und Messzeit in `~/.orbitdesk/codex-kontingent.json`
   — keine Kontofelder (Plan, Credits, Namen); Fehlertexte sind feste Texte mit Fehlerklasse
   („Codex-Messung fehlgeschlagen (Zeitüberschreitung)“), nie Text aus der Antwort. Der Takt misst höchstens
   alle 300 s und zusätzlich vor der Automatikprüfung, wenn die frische Claude-Messung die Schwelle
@@ -1226,7 +1226,7 @@ Codex wird aus lokalen Sitzungsdateien gelesen und (seit v0.5.1) zusätzlich akt
   frisch wird.
 - **Claude Code**: `masterwechsel claude-messen` fragt
   `https://api.anthropic.com/api/oauth/usage` ab und speichert nur die beiden geprüften
-  Prozentwerte und Rücksetzzeiten in `~/.master-schalter/kontingent-claude.json`.
+  Prozentwerte und Rücksetzzeiten in `~/.orbitdesk/kontingent-claude.json`.
   Beim Start des Taskleistensymbols, nach „Aktualisieren" und standardmäßig jede Minute wird
   gemessen; `claude_takt_min` in `einstellungen.json` kann auf 1–60 Minuten gesetzt werden.
   HTTP 429 verschiebt weitere Versuche bis zum nächsten Erfolg auf fünf Minuten. Der Access-Token
@@ -1254,12 +1254,12 @@ Codex wird aus lokalen Sitzungsdateien gelesen und (seit v0.5.1) zusätzlich akt
   scheiterte die Messung von 00:03 bis 02:40 mit `anmeldung_abgelaufen` und lief nach einem CLI-Aufruf wieder).
   Beim nächsten Ablauf erkennt man die Wirkung so: bleibt `messfehler.json` ohne Claude-Eintrag, hat die
   Erneuerung gewirkt; steht dort „ohne Erfolg“, hilft nur `claude auth login --claudeai` von Hand. Der
-  Refresh-Token selbst wird von master-schalter weiterhin nicht gelesen.
+  Refresh-Token selbst wird von orbitdesk weiterhin nicht gelesen.
 
 ## Einrichten
 
 ```powershell
-cd "02_Softwareentwicklung_IT\master-schalter"
+cd "02_Softwareentwicklung_IT\orbitdesk"
 python -m venv .venv
 .\.venv\Scripts\python.exe -m pip install -e ".[leiste,dev]"
 ```
@@ -1277,11 +1277,11 @@ Für einen Benutzer-Autostart kann eine eigene Verknüpfung im Windows-Ordner f�
 Benutzer-Startprogramme angelegt werden. `Win+R` drücken, `shell:startup` eingeben und
 im geöffneten Ordner eine Verknüpfung mit diesen Eigenschaften erstellen:
 
-- **Ziel:** `"<Projekt>\.venv\Scripts\pythonw.exe" -m master_schalter.leiste`
+- **Ziel:** `"<Projekt>\.venv\Scripts\pythonw.exe" -m orbitdesk.leiste`
 - **Ausführen in:** `<Projekt>` (der Ordner mit `pyproject.toml`)
 
 `pythonw.exe` startet das Taskleistensymbol ohne Konsolenfenster. Zum Deaktivieren nur
-die eigene Verknüpfung `Master-Schalter.lnk` aus diesem Benutzer-Startordner entfernen.
+die eigene Verknüpfung `OrbitDesk.lnk` aus diesem Benutzer-Startordner entfernen.
 Das Programm bringt dafür kein eigenes Autostart-Menü und kein Einrichtungs-Skript mit;
 die Verknüpfung wird von Windows ausgeführt. Die auf diesem Rechner eingerichtete
 Benutzer-Verknüpfung benötigt keine Administratorrechte.
@@ -1292,14 +1292,14 @@ v0.3.0 führte die automatische Übergabe ein; die Automatik bleibt standardmä�
 
 ```powershell
 # Taskleisten-Symbol ohne Konsolenfenster starten
-.\.venv\Scripts\pythonw.exe -m master_schalter.leiste
+.\.venv\Scripts\pythonw.exe -m orbitdesk.leiste
 
 # Master-Status (Konsole oder Remote-Sitzung): Verbrauch, Lage, Themen, Sitzungen – nur lesend
 .\.venv\Scripts\masterwechsel.exe status
 
 # „Wartet worauf“ melden (erscheint im Master-Status) und wieder entfernen
-.\.venv\Scripts\masterwechsel.exe warte master-schalter Freigabe Vibe-Modus
-.\.venv\Scripts\masterwechsel.exe warte master-schalter --fertig
+.\.venv\Scripts\masterwechsel.exe warte orbitdesk Freigabe Vibe-Modus
+.\.venv\Scripts\masterwechsel.exe warte orbitdesk --fertig
 
 # alle Themen (außer Hermes) nach Kontingent und wieder zurück auf die gemerkten Rollen
 .\.venv\Scripts\masterwechsel.exe alle kontingent
@@ -1368,15 +1368,15 @@ nutzbar; zu alte Stände werden im Menü als **veraltet** markiert. Die bestehen
 bleibt maßgeblich. Die Windows-Autostart-Einrichtung ist von diesem Loginweg unabhängig und bleibt ein eigener
 offener Punkt.
 
-Einstellungen: `~/.master-schalter/einstellungen.json`, z. B.
+Einstellungen: `~/.orbitdesk/einstellungen.json`, z. B.
 `{"schwelle": 90, "claude_takt_min": 5, "automatik": false, "automatik_weg": "alt"}`. Die Schwelle liegt bei 1–100 (im
 Taskleistenmenü 80, 90, 95, 97 oder 100; Standard 97), der Messungstakt bei 1–60 Minuten
 (Standard 1), die Automatik ist ein Wahrheitswert (Standard aus), der Automatik-Weg ist `alt` oder `assistent`
 (Standard `alt`). Die Paare liegen unter
-`~/.master-schalter/paare.json`, die Vorgänge unter `~/.master-schalter/vorgaenge.json`.
+`~/.orbitdesk/paare.json`, die Vorgänge unter `~/.orbitdesk/vorgaenge.json`.
 Für Tests lassen sich die Ordner per Umgebungsvariable umlenken:
-`MASTER_SCHALTER_DATEN`, `MASTER_SCHALTER_CODEX_SESSIONS`, `MASTER_SCHALTER_REPO`,
-`MASTER_SCHALTER_CODEX`.
+`ORBITDESK_DATEN`, `ORBITDESK_CODEX_SESSIONS`, `ORBITDESK_REPO`,
+`ORBITDESK_CODEX`.
 
 Der Datenordner liegt bewusst unter `%USERPROFILE%` und **nicht** unter `%LOCALAPPDATA%`:
 Claude- und Codex-App sind MSIX-Pakete, deren Kindprozesse je Starter in
@@ -1385,7 +1385,7 @@ Claude- und Codex-App sind MSIX-Pakete, deren Kindprozesse je Starter in
 ## Aufbau
 
 ```
-src/master_schalter/
+src/orbitdesk/
   zustand.py   Aktiven Master und letzten Wechsel lokal speichern; Sperren (global und je Thema)
   modi.py      Rollenprofile v2 je Thema (Master, Ausführer, Modell) und fail-closed Themenbesitz
   arbeitsweise.py  Arbeitsweise je Thema (`protokoll`|`vibe`, `arbeitsweise.json`), nur von Hand geschrieben

@@ -12,9 +12,9 @@ from datetime import datetime, timedelta, timezone
 
 import pytest
 
-from master_schalter import assistent, besitz, codex_senden, modi, paare, postfach, protokoll, zustand
-from master_schalter import assistent_vorgaenge as av
-from master_schalter.assistent import ChatRef
+from orbitdesk import assistent, besitz, codex_senden, modi, paare, postfach, protokoll, zustand
+from orbitdesk import assistent_vorgaenge as av
+from orbitdesk.assistent import ChatRef
 
 THEMA = "engineering"
 K_ALT = "GEHEIM-ALT-4711"
@@ -46,7 +46,7 @@ class Attrappe:
 @pytest.fixture(autouse=True)
 def _codex_attrappe(tmp_path, monkeypatch):
     """`programm()` findet nur diese Attrappe; ein echtes `codex.exe` wird nie gesucht oder gestartet."""
-    monkeypatch.setenv("MASTER_SCHALTER_CODEX", str(tmp_path / "codex-attrappe.exe"))
+    monkeypatch.setenv("ORBITDESK_CODEX", str(tmp_path / "codex-attrappe.exe"))
 
 
 def _uebergeben(umgebung, ziel, von=None, nach=None, transport=None, **extra):
@@ -423,7 +423,7 @@ def test_codex_neu_transport_einordnung(umgebung, wirkung, erwartung):
 
 
 def test_fehlendes_programm_ist_nachweislich_nicht_gestartet(umgebung, tmp_path, monkeypatch):
-    monkeypatch.delenv("MASTER_SCHALTER_CODEX")
+    monkeypatch.delenv("ORBITDESK_CODEX")
     monkeypatch.setenv("LOCALAPPDATA", str(tmp_path / "leer"))
     t = Attrappe()
 
@@ -433,7 +433,7 @@ def test_fehlendes_programm_ist_nachweislich_nicht_gestartet(umgebung, tmp_path,
 
 
 def test_fehlendes_programm_bei_neu_ist_fehler(umgebung, tmp_path, monkeypatch):
-    monkeypatch.delenv("MASTER_SCHALTER_CODEX")
+    monkeypatch.delenv("ORBITDESK_CODEX")
     monkeypatch.setenv("LOCALAPPDATA", str(tmp_path / "leer"))
     t = Attrappe()
 
@@ -930,7 +930,7 @@ def test_veraltete_zustellung_nach_ueberholendem_wechsel_sendet_nicht(umgebung):
 # --- R1-Nachbesserung: keine Pfade in Fehlermeldungen --------------------------------------------------
 
 def test_oserror_mit_pfad_beim_lesen_der_besitzdatei_taucht_nirgends_auf(umgebung, capsys, tmp_path):
-    from master_schalter import cli
+    from orbitdesk import cli
 
     umgebung.master_datei().parent.mkdir(parents=True, exist_ok=True)
     umgebung.master_datei().mkdir()                               # Lesen schlägt mit OSError samt Pfad fehl
@@ -1061,7 +1061,7 @@ def test_info_text_verweist_auf_besitzmarke_und_profil(umgebung):
 
 
 def test_oserror_aus_abgabe_ergebnis_wird_bereinigt_phase_bleibt_abgabe_sende(umgebung, monkeypatch, capsys):
-    from master_schalter import cli
+    from orbitdesk import cli
 
     umgebung.marke_setzen(CODEX_MARKE)
     t = Attrappe()
@@ -1089,7 +1089,7 @@ def test_oserror_aus_abgabe_ergebnis_wird_bereinigt_phase_bleibt_abgabe_sende(um
 
 
 def test_cli_gibt_bei_oserror_nach_dem_anlegen_keinen_pfad_aus(umgebung, monkeypatch, capsys):
-    from master_schalter import cli
+    from orbitdesk import cli
 
     monkeypatch.setattr(codex_senden, "_transport", Attrappe())
 
@@ -1126,9 +1126,9 @@ def test_fremder_text_wird_nie_uebernommen(text):
 
 
 def test_uebergeben_nennt_einen_relativen_repo_ordner_nicht(umgebung, monkeypatch):
-    # R3/R4: `MASTER_SCHALTER_REPO` zeigt auf einen fehlenden relativen Ordner; `uebergabe.repo_wurzel`
+    # R3/R4: `ORBITDESK_REPO` zeigt auf einen fehlenden relativen Ordner; `uebergabe.repo_wurzel`
     # zitiert ihn im Fehlertext, `modi._paar_pruefen` reicht ihn weiter.
-    monkeypatch.setenv("MASTER_SCHALTER_REPO", "PRIVAT_geheim_4711")
+    monkeypatch.setenv("ORBITDESK_REPO", "PRIVAT_geheim_4711")
     with pytest.raises(assistent.AssistentFehler) as info:
         assistent.uebergeben(THEMA, "codex")
     assert "PRIVAT_geheim_4711" not in str(info.value)
@@ -1144,7 +1144,7 @@ def test_uebergeben_meldet_unbekanntes_thema_mit_eigenem_text(umgebung):
 
 def test_thema_vollstaendig_loeschen_zyklus(umgebung, monkeypatch):
 
-    from master_schalter import paare, modi, ziele
+    from orbitdesk import paare, modi, ziele
 
     
 
@@ -1212,7 +1212,7 @@ def test_thema_vollstaendig_loeschen_zyklus(umgebung, monkeypatch):
 
 
 def test_thema_umbenennen_vollstaendig(umgebung):
-    from master_schalter import (
+    from orbitdesk import (
         alle,
         arbeitsweise,
         assistent_vorgaenge,

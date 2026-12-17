@@ -100,14 +100,14 @@ def _befehl_und_umgebung(umgebung: Mapping[str, str] | None = None,
     """`(Befehlspräfix, Prozessumgebung)` für `agentapi` oder `None`, wenn nicht verfügbar.
 
     Gelesen wird aus `umgebung` (falls ausdrücklich übergeben) oder aus `agy-server.json` im aktuellen
-    `daten_ordner()`. Dadurch lösen Tests mit eigenem `MASTER_SCHALTER_DATEN` niemals versehentlich echte
+    `daten_ordner()`. Dadurch lösen Tests mit eigenem `ORBITDESK_DATEN` niemals versehentlich echte
     `language_server.exe`-Aufrufe aus der Elternprozess-Umgebung aus.
     """
     gespeichert = dict(umgebung) if umgebung is not None else umgebung_lesen(datei)
     if not (gespeichert.get("ANTIGRAVITY_LS_ADDRESS", "").strip()
             and gespeichert.get("ANTIGRAVITY_CSRF_TOKEN", "").strip()):
         # Automatischer Refresh, falls im laufenden Prozess echte Antigravity-Daten vorliegen
-        if (umgebung is None and not os.environ.get("MASTER_SCHALTER_DATEN")
+        if (umgebung is None and not os.environ.get("ORBITDESK_DATEN")
                 and os.environ.get("ANTIGRAVITY_LS_ADDRESS", "").strip()
                 and os.environ.get("ANTIGRAVITY_CSRF_TOKEN", "").strip()):
             umgebung_merken(os.environ, datei)
@@ -218,7 +218,7 @@ def verbindung_auffrischen(
     """Sucht einen erreichbaren lokalen Antigravity-Language-Server (`127.0.0.1`) und aktualisiert `agy-server.json`.
 
     Prüft die Kandidaten aus `signale._antigravity_server_kandidaten` (Umgebung, gespeicherte Datei,
-    `hub_*.json`) per `GetUserStatus`. Bleibt bei gesetztem `MASTER_SCHALTER_DATEN` ohne explizites
+    `hub_*.json`) per `GetUserStatus`. Bleibt bei gesetztem `ORBITDESK_DATEN` ohne explizites
     `daemon_dir`/`ordner` isoliert (kein Zugriff auf `%USERPROFILE%`). Gibt die bereinigte Umgebung zurück
     oder `None`, wenn kein erreichbarer Server gefunden wurde.
     """

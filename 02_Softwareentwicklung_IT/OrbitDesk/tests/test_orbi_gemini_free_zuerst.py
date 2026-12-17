@@ -11,14 +11,14 @@ from types import SimpleNamespace
 
 import pytest
 
-from master_schalter import orbi_brain, signale, sprach_agent
+from orbitdesk import orbi_brain, signale, sprach_agent
 
 
 @pytest.fixture
 def daten_env(tmp_path: Path, monkeypatch):
     daten = tmp_path / "daten"
     daten.mkdir()
-    monkeypatch.setenv("MASTER_SCHALTER_DATEN", str(daten))
+    monkeypatch.setenv("ORBITDESK_DATEN", str(daten))
     for k in ("OPENROUTER_API_KEY", "OPENROUTER_TTS_KEY", "GEMINI_API_KEY", "GOOGLE_API_KEY", "OPENAI_API_KEY"):
         monkeypatch.delenv(k, raising=False)
     return daten

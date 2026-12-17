@@ -1,6 +1,6 @@
 <#
 .SYNOPSIS
-    Alias für masterschalter.ps1
+    Alias für orbitdesk.ps1
 #>
 [CmdletBinding()]
 param(
@@ -9,4 +9,4 @@ param(
     [switch]$Stop,
     [switch]$Status
 )
-& "$PSScriptRoot\masterschalter.ps1" @PSBoundParameters
+& "$PSScriptRoot\orbitdesk.ps1" @PSBoundParameters

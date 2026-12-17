@@ -47,8 +47,8 @@ class Ergebnis:
 
 
 def programm() -> str | None:
-    """Neuestes `codex.exe` der Codex-App; `MASTER_SCHALTER_CODEX` hat Vorrang (wie `pruefkreis.py`)."""
-    eigen = os.environ.get("MASTER_SCHALTER_CODEX")
+    """Neuestes `codex.exe` der Codex-App; `ORBITDESK_CODEX` hat Vorrang (wie `pruefkreis.py`)."""
+    eigen = os.environ.get("ORBITDESK_CODEX")
     if eigen:
         return eigen
     basis = Path(os.environ.get("LOCALAPPDATA", "")) / "OpenAI" / "Codex" / "bin"

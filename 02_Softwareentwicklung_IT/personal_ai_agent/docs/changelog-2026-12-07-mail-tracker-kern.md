@@ -44,7 +44,7 @@ Runde 16 fand einen Fehler: Eine verspätet abgeholte Rückfrage konnte eine neu
 Prüfer: Codex (`gpt-6-astra`, OpenAI-GPT-Familie); Urteil **EINWAND** mit drei
 P1-Befunden (Protokoll `.hermes/pruefkreis/mail-tracker-pr330.md`). Codex war
 danach im 5-h-Limit; die Fix-Runde führte Hermes aus (Worker laut
-Master-Schalter: `aufgeloester_worker = hermes`, DeepSeek V4.1 Flash).
+OrbitDesk: `aufgeloester_worker = hermes`, DeepSeek V4.1 Flash).
 
 Behebungen:
 1. **Laufsperre atomar** (`lauf.py`): Die Übernahme einer verwaisten Sperre

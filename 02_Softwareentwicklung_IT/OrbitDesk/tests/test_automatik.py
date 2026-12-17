@@ -6,9 +6,9 @@ from datetime import datetime, timedelta, timezone
 
 import pytest
 
-from master_schalter import (automatik, besitz, codex_senden, modi, paare, signale, uebergabe, vorgaenge,
+from orbitdesk import (automatik, besitz, codex_senden, modi, paare, signale, uebergabe, vorgaenge,
                              wechsel, zustand)
-from master_schalter.auftrag import Auftrag
+from orbitdesk.auftrag import Auftrag
 
 THREAD = "016bccde-1234-7000-8000-000000000001"
 JETZT = datetime(2026, 10, 15, 12, 0, tzinfo=timezone.utc)
@@ -22,10 +22,10 @@ SCHWELLE = 90
 def umgebung(tmp_path, monkeypatch):
     repo = tmp_path / "repo"
     (repo / ".git").mkdir(parents=True)
-    monkeypatch.setenv("MASTER_SCHALTER_DATEN", str(tmp_path / "daten"))
-    monkeypatch.setenv("MASTER_SCHALTER_CODEX_SESSIONS", str(tmp_path / "codex"))
-    monkeypatch.setenv("MASTER_SCHALTER_REPO", str(repo))
-    monkeypatch.setenv("MASTER_SCHALTER_CODEX", "C:/werkzeuge/codex.exe")
+    monkeypatch.setenv("ORBITDESK_DATEN", str(tmp_path / "daten"))
+    monkeypatch.setenv("ORBITDESK_CODEX_SESSIONS", str(tmp_path / "codex"))
+    monkeypatch.setenv("ORBITDESK_REPO", str(repo))
+    monkeypatch.setenv("ORBITDESK_CODEX", "C:/werkzeuge/codex.exe")
     return repo
 
 
@@ -925,7 +925,7 @@ def _mini_monorepo(tmp_path):
         "@projektgebunden feat fix\n"
         "@uebergreifend docs chore\n"
         "@immer AGENTS.md CLAUDE.md\n"
-        "orbitdesk|master-schalter 02_Softwareentwicklung_IT/OrbitDesk/\n"
+        "orbitdesk|orbitdesk 02_Softwareentwicklung_IT/OrbitDesk/\n"
         "typefree 02_Softwareentwicklung_IT/typeFREE/\n",
         encoding="utf-8",
     )
@@ -950,7 +950,7 @@ def test_thema_pfade_parser_gueltig_und_fail_closed(tmp_path):
         "@projektgebunden feat fix\n"
         "@uebergreifend docs\n"
         "@immer AGENTS.md AGENTS.md CLAUDE.md\n"
-        "orbitdesk|master-schalter 02_Softwareentwicklung_IT/OrbitDesk/ .github/workflows/orbitdesk.yml\n"
+        "orbitdesk|orbitdesk 02_Softwareentwicklung_IT/OrbitDesk/ .github/workflows/orbitdesk.yml\n"
         "typefree 02_Softwareentwicklung_IT/typeFREE/\n",
         encoding="utf-8",
     )
@@ -961,7 +961,7 @@ def test_thema_pfade_parser_gueltig_und_fail_closed(tmp_path):
         "CLAUDE.md",
     )
     assert automatik.thema_pfade(repo, "orbitdesk") == erwartet
-    assert automatik.thema_pfade(str(repo), "MASTER-SCHALTER") == erwartet
+    assert automatik.thema_pfade(str(repo), "ORBITDESK") == erwartet
     assert automatik.thema_pfade(repo, "unbekannt") is None
     assert automatik.thema_pfade(repo, "   ") is None
 
@@ -993,11 +993,11 @@ def test_thema_pfade_parser_gueltig_und_fail_closed(tmp_path):
 
 def test_monorepo_uebergabepunkt_und_abgabe_nachweis_echtes_git_repo(tmp_path, monkeypatch):
     from types import SimpleNamespace
-    from master_schalter import abgabe_nachweis
+    from orbitdesk import abgabe_nachweis
 
     repo, c1 = _mini_monorepo(tmp_path)
-    monkeypatch.setenv("MASTER_SCHALTER_DATEN", str(tmp_path / "daten"))
-    monkeypatch.setenv("MASTER_SCHALTER_REPO", str(repo))
+    monkeypatch.setenv("ORBITDESK_DATEN", str(tmp_path / "daten"))
+    monkeypatch.setenv("ORBITDESK_REPO", str(repo))
     modi.thema_anlegen("typefree", master="kontingent", repo=repo)
     laufend = repo / ".hermes" / "uebergabe" / "laufend" / "typefree.md"
     laufend.parent.mkdir(parents=True, exist_ok=True)

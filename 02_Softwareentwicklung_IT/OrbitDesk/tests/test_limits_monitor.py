@@ -1,8 +1,8 @@
 """Tests für Multi-Plattform Limits & Verbräuche (Gemini/Argon, ChatGPT, Claude, OpenRouter)."""
 import tkinter as tk
 import pytest
-from master_schalter import signale
-from master_schalter.uebersicht import Fenster
+from orbitdesk import signale
+from orbitdesk.uebersicht import Fenster
 
 
 @pytest.fixture(scope="module")
@@ -67,7 +67,7 @@ def _alle_label_texte(widget) -> list[str]:
 
 def test_offline_und_unbekannte_wochenfenster_in_limitdialog_und_sprachbericht(wurzel, monkeypatch):
     """R123: Offline-Fehler unterdrückt alte Balken im Dialog/Sprachbericht; `prozent=None` zeigt `unbekannt` statt `0 %`."""
-    from master_schalter import sprach_agent
+    from orbitdesk import sprach_agent
 
     gem_offline = signale.AnbieterLimit(
         anbieter="Gemini",
@@ -132,7 +132,7 @@ def test_alle_limits_lesen_offline_reicht_keine_alten_fenster_weiter(tmp_path, m
     """R123: `alle_limits_lesen()` leert `fenster` bei Offline-Fehler und übernimmt keine alten Argon-Daten."""
     from datetime import datetime, timezone
 
-    monkeypatch.setenv("MASTER_SCHALTER_DATEN", str(tmp_path))
+    monkeypatch.setenv("ORBITDESK_DATEN", str(tmp_path))
     jetzt = datetime(2026, 11, 26, 20, 0, tzinfo=timezone.utc)
     signale.gemini_schreiben(
         {
@@ -155,9 +155,9 @@ def test_alle_limits_lesen_offline_reicht_keine_alten_fenster_weiter(tmp_path, m
 def test_r124_chat_discovery_none_fenster_streng_lesend_und_fehlende_argon_quote(tmp_path, monkeypatch):
     """R124: `neue_themen_vorschlaege` crasht nicht bei `None`-Fenstern, schreibt nicht und fehlende Argon-Quote zeigt ehrlich unbekannt."""
     from datetime import datetime, timezone
-    from master_schalter import chat_discovery
+    from orbitdesk import chat_discovery
 
-    monkeypatch.setenv("MASTER_SCHALTER_DATEN", str(tmp_path))
+    monkeypatch.setenv("ORBITDESK_DATEN", str(tmp_path))
     jetzt = datetime.now(timezone.utc)
     # Echte Messung mit Gemini-Quote, aber OHNE Argon-Quote und mit None-Wochenfenster
     signale.gemini_schreiben(

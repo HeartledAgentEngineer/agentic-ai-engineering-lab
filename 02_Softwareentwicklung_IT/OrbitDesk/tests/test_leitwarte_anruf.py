@@ -9,7 +9,7 @@ from datetime import datetime, timezone
 
 import pytest
 
-from master_schalter import leitwarte_anruf, leitwarte_ui, mobile_server
+from orbitdesk import leitwarte_anruf, leitwarte_ui, mobile_server
 
 TOKEN = "t" * 40   # pii-schranke: erlaubt (synthetisches Test-Token)
 

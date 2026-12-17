@@ -5,8 +5,8 @@ from pathlib import Path
 
 import pytest
 
-from master_schalter import chat_nachricht, orbi_planer, superagent
-from master_schalter.kaskade import FREI, LIMIT, UNBEKANNT, HarnessStand
+from orbitdesk import chat_nachricht, orbi_planer, superagent
+from orbitdesk.kaskade import FREI, LIMIT, UNBEKANNT, HarnessStand
 
 KETTE = ("claude", "codex", "agy", "hermes")
 
@@ -15,7 +15,7 @@ KETTE = ("claude", "codex", "agy", "hermes")
 def daten_env(tmp_path: Path, monkeypatch):
     daten = tmp_path / "daten"
     daten.mkdir()
-    monkeypatch.setenv("MASTER_SCHALTER_DATEN", str(daten))
+    monkeypatch.setenv("ORBITDESK_DATEN", str(daten))
     return daten
 
 

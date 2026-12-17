@@ -4,7 +4,7 @@ import json
 from pathlib import Path
 from unittest.mock import patch
 
-from master_schalter import anzeige, chat_discovery, chat_inspektor, orbi_sitzung, sprach_agent
+from orbitdesk import anzeige, chat_discovery, chat_inspektor, orbi_sitzung, sprach_agent
 
 
 def test_leitwarten_modus_ohne_fokus_sperrt_nicht(monkeypatch):
@@ -13,7 +13,7 @@ def test_leitwarten_modus_ohne_fokus_sperrt_nicht(monkeypatch):
         assert sprach_agent.stt_blockiert_grund(audio_upload=True) is None
         assert sprach_agent.stt_blockiert_grund(fokus_thema="(alle)", audio_upload=True) is None
         assert sprach_agent.stt_blockiert_grund(fokus_thema="(alle)") is None
-        assert sprach_agent.stt_blockiert_grund(fokus_thema="master-schalter", audio_upload=True) is None
+        assert sprach_agent.stt_blockiert_grund(fokus_thema="orbitdesk", audio_upload=True) is None
         assert sprach_agent.stt_blockiert_grund(text="Erkläre Python", audio_upload=False) is None
 
 
@@ -82,14 +82,14 @@ def test_blockierter_rohtext_bleibt_auch_ueber_zwei_planungszuege_lokal(monkeypa
     monkeypatch.setenv("OPENROUTER_API_KEY", "test-key")
 
     privat = "Ändere den Master bei personal-ai-agent; Kennwort GEHEIM_R114"
-    sitzung.antworten(privat, lambda _satz: None, lauf=orbi_sitzung.neuer_lauf(fokus_thema="master-schalter"))
+    sitzung.antworten(privat, lambda _satz: None, lauf=orbi_sitzung.neuer_lauf(fokus_thema="orbitdesk"))
     assert not payloads
     assert all("GEHEIM_R114" not in json.dumps(e, ensure_ascii=False) for e in sitzung.verlauf)
 
     sitzung.antworten(
-        "Ändere den Prüfschritt im master-schalter",
+        "Ändere den Prüfschritt im orbitdesk",
         lambda _satz: None,
-        lauf=orbi_sitzung.neuer_lauf(fokus_thema="master-schalter"),
+        lauf=orbi_sitzung.neuer_lauf(fokus_thema="orbitdesk"),
     )
 
     assert len(payloads) == 1

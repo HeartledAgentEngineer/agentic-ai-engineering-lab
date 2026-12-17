@@ -6,7 +6,7 @@ from pathlib import Path
 
 import pytest
 
-from master_schalter import leitwarte_daten as ld
+from orbitdesk import leitwarte_daten as ld
 
 REPO = Path("repo")
 

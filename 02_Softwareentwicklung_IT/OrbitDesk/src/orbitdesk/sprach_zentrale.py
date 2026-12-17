@@ -166,7 +166,7 @@ import subprocess
 
 THEMEN_ORDNER = {
     "personal-ai-agent": "02_Softwareentwicklung_IT/personal_ai_agent",
-    "master-schalter": "02_Softwareentwicklung_IT/OrbitDesk",
+    "orbitdesk": "02_Softwareentwicklung_IT/OrbitDesk",
     "orbitdesk": "02_Softwareentwicklung_IT/OrbitDesk",
     "typefree": "02_Softwareentwicklung_IT/typeFREE",
     "concertify": "02_Softwareentwicklung_IT/concertify",
@@ -213,7 +213,7 @@ def normalisiere_themaname(text: str) -> str:
     if re.search(r"kosten\s*management|kosten", s):
         return "kosten-management"
     if re.search(r"master\s*schalter", s):
-        return "master-schalter"
+        return "orbitdesk"
     if re.search(r"orbit\s*desk", s):
         return "orbitdesk"
     if re.search(r"portfolio|optimierung", s):
@@ -975,7 +975,7 @@ def vier_ecken_terminals_starten(themen_text: str) -> str:
         if clean and clean not in themen_geparst:
             themen_geparst.append(clean)
     if not themen_geparst:
-        themen_geparst = ["master-schalter", "personal-ai-agent", "typefree", "concertify"]
+        themen_geparst = ["orbitdesk", "personal-ai-agent", "typefree", "concertify"]
     ok = desktop_steuerung.vier_ecken_terminals_starten(themen_geparst[:4])
     if ok:
         themen_str = ", ".join(themen_geparst[:4])
@@ -1063,7 +1063,7 @@ def chat_inhalt_bericht(thema: str) -> str:
     th_clean = normalisiere_themaname(thema) if thema else ""
     if not th_clean:
         aktive = paare.lesen()
-        th_clean = aktive[0].thema if aktive else "master-schalter"
+        th_clean = aktive[0].thema if aktive else "orbitdesk"
     return chat_inspektor.chat_inhalt_zusammenfassung(th_clean)
 
 

@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.11.0 – 17.12.2026
+
+- **Modul umbenannt:** `src/master_schalter` → `src/orbitdesk` (alle Importe, Tests, Hooks, Doku).
+- **Entry-Points:** `orbitdesk`, `orbitdesk-leiste`, `orbitdesk-gui`, `orbitdesk-leiste-gui`
+  (vorher `master-schalter`/`master-leiste`). `masterwechsel` bleibt (Rollenwechsel-CLI).
+- **Datenordner:** neu `~/.orbitdesk`; beim ersten Start einmalige Kopie von `~/.master-schalter`
+  (alter Ordner bleibt als Sicherung). Env `ORBITDESK_DATEN` (alt: `MASTER_SCHALTER_DATEN` als Rückfall),
+  weitere `MASTER_SCHALTER_*`-Variablen heißen jetzt `ORBITDESK_*`.
+
 ## 0.10.0 – 17.12.2026
 
 - **Projektordner umbenannt:** `02_Softwareentwicklung_IT/master-schalter` → `02_Softwareentwicklung_IT/OrbitDesk`

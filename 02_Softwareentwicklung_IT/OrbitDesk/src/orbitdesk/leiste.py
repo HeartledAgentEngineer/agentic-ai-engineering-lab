@@ -34,7 +34,7 @@ hat, und es erscheinen Windows-Hinweise – je Vorgang und Ereignis genau einmal
 Vorgänge als `fenster_modell.HINWEIS_ALTER` melden nichts). Beim Start ordnet `wiederaufnehmen()` Absturzreste einmal ein
 (Ergebnis nur als Zähler im Log).
 
-Start ohne Konsolenfenster: `.venv\\Scripts\\pythonw.exe -m master_schalter.leiste`
+Start ohne Konsolenfenster: `.venv\\Scripts\\pythonw.exe -m orbitdesk.leiste`
 """
 from __future__ import annotations
 
@@ -129,7 +129,7 @@ class Leiste:
         self._modelle_sperre = threading.Lock()
         self._modellversuch: float | None = None   # monotone Zeit des letzten Katalogabgleichs
         self._dialog = dialog.frage
-        self.icon = pystray.Icon("master-schalter", symbol.bild(None, None, None, anzeige.STANDARD_SCHWELLE),
+        self.icon = pystray.Icon("orbitdesk", symbol.bild(None, None, None, anzeige.STANDARD_SCHWELLE),
                                  "OrbitDesk", menu=pystray.Menu(self._menue))
 
     # --- Menü ---------------------------------------------------------------

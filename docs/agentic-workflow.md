@@ -23,7 +23,7 @@ den technischen Ablauf und die Zuordnung.
   Ohne Projekt ist ein Datenfehler — nicht „sonstiges".
 - `projectScope` ist der Ordnername im Monorepo; jede Projektfarbe ist fest (Registry unten).
 - GitHub-Issues tragen das Label `projekt:<name>`; Kanban-Aufgaben tragen `project_id`.
-- OrbitDesk ordnet Themen über `~/.master-schalter/github-workflow/themen-issues.json` zu —
+- OrbitDesk ordnet Themen über `~/.orbitdesk/github-workflow/themen-issues.json` zu —
   die Datei muss existieren und gepflegt sein (fehlt sie, ist alles „ohne Projekt").
 
 ## 3. Issue-Titel
@@ -87,8 +87,8 @@ Format: **`<Projekt> v<Zielversion>: <Kurzthema>`**
 
 ## 8. Offene Folgepunkte
 
-1. Python-Modul `master_schalter` umbenennen (eigenes Issue; 151 Dateien).
-2. Datenordner `~/.master-schalter` migrieren (bestehende Daten!).
+1. Python-Modul `orbitdesk` umbenennen (eigenes Issue; 151 Dateien).
+2. Datenordner `~/.orbitdesk` migrieren (bestehende Daten!).
 3. Labels `projekt:*` auf die offenen Issues setzen; Issues nach Titel-Regel umbenennen.
 4. Hermes-Kanban: Projekte anlegen und alle Aufgaben zuordnen (`projects.db` ist leer).
 5. Registry maschinenlesbar machen (OrbitDesk liest Farben/Ordner daraus).

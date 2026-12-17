@@ -10,14 +10,14 @@ from pathlib import Path
 
 import pytest
 
-from master_schalter import __version__, leitwarte_start, leitwarte_ui, mobile_server
+from orbitdesk import __version__, leitwarte_start, leitwarte_ui, mobile_server
 
 TOKEN = "w" * 40
 
 
 @pytest.fixture(autouse=True)
 def daten(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
-    monkeypatch.setattr("master_schalter.signale.daten_ordner", lambda: tmp_path)
+    monkeypatch.setattr("orbitdesk.signale.daten_ordner", lambda: tmp_path)
     return tmp_path
 
 

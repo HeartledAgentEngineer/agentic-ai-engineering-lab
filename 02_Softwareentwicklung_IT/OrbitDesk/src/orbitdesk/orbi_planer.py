@@ -24,7 +24,7 @@ ORDINAL = ("Erstens", "Zweitens", "Drittens", "Viertens", "Fünftens", "Sechsten
 
 # Feste Aliasse (Schlüssel normalisiert: klein, Leerzeichen/_ -> -). Gelten nur, wenn das Zielthema existiert.
 THEMA_ALIASSE = {
-    "masterschalter": "master-schalter",
+    "orbitdesk": "orbitdesk",
     "personal-ai-agent": "personal-ai-agent",
     "personalaiagent": "personal-ai-agent",
     "personal-agent": "personal-ai-agent",

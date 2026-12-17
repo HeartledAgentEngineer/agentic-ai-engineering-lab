@@ -340,7 +340,7 @@ def _claude_nativ_kandidaten() -> tuple[Path, ...]:
 
 
 def _node_programm() -> str | None:
-    eigen = os.environ.get("MASTER_SCHALTER_NODE")
+    eigen = os.environ.get("ORBITDESK_NODE")
     if eigen:
         return eigen
     appdata = os.environ.get("APPDATA")
@@ -356,10 +356,10 @@ def claude_programm() -> tuple[str, ...] | None:
 
     `(node, cli.js)` für ältere npm-Pakete, `(claude.exe,)` für das native Programm.
 
-    `MASTER_SCHALTER_CLAUDE_CLI` (und `MASTER_SCHALTER_NODE`) haben als explizite technische
+    `ORBITDESK_CLAUDE_CLI` (und `ORBITDESK_NODE`) haben als explizite technische
     Umgebungsoption Vorrang; sonst werden bekannte installierte Pfade geprüft.
     """
-    eigen = os.environ.get("MASTER_SCHALTER_CLAUDE_CLI")
+    eigen = os.environ.get("ORBITDESK_CLAUDE_CLI")
     if eigen:
         node = _node_programm()
         return (node, eigen) if node else None
@@ -396,7 +396,7 @@ def _aufruf_claude() -> Aufruf:
     liste = (*praefix, "--bare", "--print", "--input-format", "stream-json", "--output-format", "stream-json",
              "--verbose", "--no-session-persistence", "--disable-slash-commands", "--tools", "",
              "--strict-mcp-config", "--mcp-config", '{"mcpServers":{}}')
-    kennung = f"master-schalter-{uuid.uuid4().hex}"
+    kennung = f"orbitdesk-{uuid.uuid4().hex}"
     anfrage = {"type": "control_request", "request_id": kennung, "request": {"subtype": "initialize"}}
     umgebung = _umgebung()
     umgebung.update({

@@ -17,8 +17,8 @@ Der Sprachassistent in `personal_ai_agent` wurde am Vorbild von Orbi und Jarvis 
 
 - **Neu `backend/app/services/pc_bridge_service.py`:**
   - SSRF-Schutz `_ist_lokale_pc_url()` (erlaubt ausschließlich `http`/`https` ohne Credentials zu `localhost`, Loopback, privaten LAN-IPs oder Tailscale `100.64.0.0/10` / `*.ts.net`).
-  - `_thema_ist_sensibel()` maskiert private Themeninhalte aus `~/.master-schalter` (`ORBITDESK_DATA_DIR`) bzw. Remote-Daten.
-  - `pc_jobs_status()` kombiniert optionales Remote-OrbitDesk (`ORBITDESK_PC_URL`), lokales `~/.master-schalter` (`paare.json`, `themenmodi.json`, `ziele/*.json`), `laufende_arbeiten.alles()` und `auftrag_service.alle()`.
+  - `_thema_ist_sensibel()` maskiert private Themeninhalte aus `~/.orbitdesk` (`ORBITDESK_DATA_DIR`) bzw. Remote-Daten.
+  - `pc_jobs_status()` kombiniert optionales Remote-OrbitDesk (`ORBITDESK_PC_URL`), lokales `~/.orbitdesk` (`paare.json`, `themenmodi.json`, `ziele/*.json`), `laufende_arbeiten.alles()` und `auftrag_service.alle()`.
   - `pc_job_delegieren()` routet nach Priorität an OrbitDesk-PC → PC-Hermes (`hermes_gateway`) → Auftragsbuch (`kategorie="pc_remote"`).
 - **`werkzeuge.py` & `faehigkeiten.py`:** Werkzeuge `pc_jobs_status` und `pc_job_delegieren` registriert (`REGISTER` 25 → 27) inkl. `argument_detail()`.
 

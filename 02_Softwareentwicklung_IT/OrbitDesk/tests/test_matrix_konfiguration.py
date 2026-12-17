@@ -1,6 +1,6 @@
 """Tests für die Matrix-Konfiguration ('Nach Kontingent')."""
 import json
-from master_schalter import matrix_konfiguration as mk
+from orbitdesk import matrix_konfiguration as mk
 
 
 def test_default_matrix_hat_alle_vier_lagen_und_schwellen():

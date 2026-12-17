@@ -1,7 +1,7 @@
 """Tests für Themen ohne Codex-Paar: `thema-anlegen`, `_paar_pruefen(ohne_paar=True)` und die Hauptbaum-Pflicht.
 
 Alles synthetisch: Datenordner, Hauptarbeitsbaum und Worktree-Attrappe liegen unter `tmp_path`; kein Netz, keine
-echten Dateien (`~/.master-schalter`, `.hermes/`).
+echten Dateien (`~/.orbitdesk`, `.hermes/`).
 """
 from __future__ import annotations
 
@@ -10,7 +10,7 @@ from types import SimpleNamespace
 
 import pytest
 
-from master_schalter import (alle, arbeitsweise, assistent, assistent_vorgaenge, automatik, besitz, cli, kurz, modi, paare,
+from orbitdesk import (alle, arbeitsweise, assistent, assistent_vorgaenge, automatik, besitz, cli, kurz, modi, paare,
                              postfach, signale)
 
 THEMA = "neues-thema"
@@ -20,13 +20,13 @@ THREAD = "00000000-0000-4000-8000-0000000000f1"
 
 @pytest.fixture
 def env(tmp_path, monkeypatch):
-    """Datenordner und ein Hauptarbeitsbaum (`.git` ist ein Ordner); `MASTER_SCHALTER_REPO` zeigt darauf."""
+    """Datenordner und ein Hauptarbeitsbaum (`.git` ist ein Ordner); `ORBITDESK_REPO` zeigt darauf."""
     daten = tmp_path / "daten"
     daten.mkdir()
     haupt = tmp_path / "haupt"
     (haupt / ".git").mkdir(parents=True)
-    monkeypatch.setenv("MASTER_SCHALTER_DATEN", str(daten))
-    monkeypatch.setenv("MASTER_SCHALTER_REPO", str(haupt))
+    monkeypatch.setenv("ORBITDESK_DATEN", str(daten))
+    monkeypatch.setenv("ORBITDESK_REPO", str(haupt))
     return SimpleNamespace(daten=daten, haupt=haupt, tmp=tmp_path, monkeypatch=monkeypatch)
 
 
@@ -39,7 +39,7 @@ def _worktree(env, *, commondir_ok=True):
     baum = env.tmp / "baum"
     baum.mkdir(exist_ok=True)
     (baum / ".git").write_text(f"gitdir: {verweis}", encoding="utf-8")
-    env.monkeypatch.setenv("MASTER_SCHALTER_REPO", str(baum))
+    env.monkeypatch.setenv("ORBITDESK_REPO", str(baum))
     return baum
 
 

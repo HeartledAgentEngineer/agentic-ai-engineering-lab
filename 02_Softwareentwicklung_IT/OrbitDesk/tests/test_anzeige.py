@@ -4,8 +4,8 @@ from datetime import datetime, timedelta, timezone
 
 import pytest
 
-from master_schalter import anzeige
-from master_schalter.signale import Fenster, Kontingent
+from orbitdesk import anzeige
+from orbitdesk.signale import Fenster, Kontingent
 
 UTC = timezone.utc
 STAND = datetime(2026, 10, 14, 16, 5, tzinfo=UTC)
@@ -81,7 +81,7 @@ def test_schwelle_standard_und_datei(tmp_path):
 
 # --- v0.2: Master, Lage, Schwelle --------------------------------------------
 
-from master_schalter.zustand import Zustand  # noqa: E402
+from orbitdesk.zustand import Zustand  # noqa: E402
 
 
 def test_tooltip_symbol_nennt_lage_und_verbrauch_beider_abos():
@@ -176,7 +176,7 @@ def test_schwellen_auswahl_wie_im_plan():
 
 
 def test_wechsel_hinweis_texte(tmp_path):
-    from master_schalter.wechsel import Ergebnis
+    from orbitdesk.wechsel import Ergebnis
     paket = tmp_path / "2026-10-14_215007_masterwechsel-claude-codex.md"
     text = anzeige.wechsel_hinweis(Ergebnis("gewechselt", "codex", paket, ""))
     assert text == f"Standard-Master jetzt Codex. Technisches Übergabepaket: {paket.name}. Geschützte Themen (Hermes/Antigravity) bleiben unverändert."
@@ -217,8 +217,8 @@ def test_details_ohne_resetzeit_laesst_reset_text_weg():
 
 # --- Rollen je Thema, Menüeinträge und Katalogstände (v0.4.0) ------------------
 
-from master_schalter import modi  # noqa: E402
-from master_schalter.anzeige import Katalogstand, Rollenstand  # noqa: E402
+from orbitdesk import modi  # noqa: E402
+from orbitdesk.anzeige import Katalogstand, Rollenstand  # noqa: E402
 
 
 def _stand(master="kontingent", worker="workflow", modell=None, kataloge=()):

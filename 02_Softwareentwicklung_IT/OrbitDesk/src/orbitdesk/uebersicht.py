@@ -1,6 +1,6 @@
 """Übersichtsfenster von OrbitDesk mit lokaler Themenvorauswahl.
 
-Start: `python -m master_schalter.uebersicht` (ohne Konsole: `pythonw.exe -m master_schalter.uebersicht`); die Leiste
+Start: `python -m orbitdesk.uebersicht` (ohne Konsole: `pythonw.exe -m orbitdesk.uebersicht`); die Leiste
 öffnet es per Linksklick auf das Taskleistensymbol als eigenen Prozess.
 
 * **Nur eine Instanz:** eine nicht blockierende Sperre `uebersicht.lock` im Datenordner
@@ -1377,7 +1377,7 @@ class Fenster:
 
         themen_namen = [t.thema for t in getattr(self._snap, "themen", ())] if hasattr(self, "_snap") and self._snap else []
         if not themen_namen:
-            themen_namen = ["master-schalter", "personal-ai-agent", "typefree"]
+            themen_namen = ["orbitdesk", "personal-ai-agent", "typefree"]
         th_sel_var = tk.StringVar(value=themen_namen[0])
         th_sel_box = ttk.Combobox(frame, textvariable=th_sel_var, style=st.KOMBI, state="readonly",
                                   values=themen_namen, width=22)
@@ -1630,7 +1630,7 @@ class Fenster:
         from . import ziele
         alle_themen = [t.thema for t in getattr(self._snap, "themen", ())] if self._snap else []
         if not alle_themen:
-            alle_themen = list(ziele.alle_goals().keys()) or ["master-schalter"]
+            alle_themen = list(ziele.alle_goals().keys()) or ["orbitdesk"]
 
         kopf_bar = ttk.Frame(frame, style=st.KARTE)
         kopf_bar.pack(fill="x", pady=(0, 8))
@@ -2116,7 +2116,7 @@ class Fenster:
         ttk.Label(frame, text="🗑 Thema vollständig entfernen", style=st.TITEL).pack(anchor="w", pady=(0, 6))
         ttk.Label(frame, text="Entfernt das Thema aus Paaren, Profil, Besitzdatei und Goals.", style=st.KARTE_GEDAEMPFT).pack(anchor="w", pady=(0, 10))
 
-        themen_liste = sorted(set([p.thema for p in paare.lesen()] + list(modi.lesen().keys()))) or ["master-schalter-test"]
+        themen_liste = sorted(set([p.thema for p in paare.lesen()] + list(modi.lesen().keys()))) or ["orbitdesk-test"]
         w_var = tk.StringVar(value=themen_liste[0])
 
         box = ttk.Combobox(frame, textvariable=w_var, values=themen_liste, state="readonly", width=30)

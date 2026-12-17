@@ -1,5 +1,5 @@
 """Tests: Faktensatz haengt wirklich im Orbi-Chat (#201 Schritt 2)."""
-from master_schalter import orbi_sitzung
+from orbitdesk import orbi_sitzung
 
 
 class _Stub:

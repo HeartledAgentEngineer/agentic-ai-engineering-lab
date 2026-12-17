@@ -3,7 +3,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from master_schalter import agy_senden, chat_nachricht
+from orbitdesk import agy_senden, chat_nachricht
 
 
 def test_herkunft_kopfzeile_praefix_und_mehrfach_hops() -> None:
@@ -49,7 +49,7 @@ def test_herkunft_kopfzeile_praefix_und_mehrfach_hops() -> None:
 
 
 def test_chat_nachricht_senden_mit_herkunft_alle_harnesses(tmp_path: Path, monkeypatch) -> None:
-    monkeypatch.setattr("master_schalter.signale.daten_ordner", lambda: tmp_path)
+    monkeypatch.setattr("orbitdesk.signale.daten_ordner", lambda: tmp_path)
     gesendet_agy: list[tuple[str, str, str, bool]] = []
 
     def fake_agy(sid: str, txt: str, *, titel: str = "", als_user: bool = False) -> str:
