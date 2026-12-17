@@ -441,3 +441,26 @@ def test_zusammenfuegen_kopiert_mp3_und_schreibt_wav_neu(tmp_path, monkeypatch):
     stt.zusammenfuegen('ffmpeg', listing, tmp_path / 'b.wav', 'wav')
     assert '-c' in aufrufe[0] and 'copy' in aufrufe[0]
     assert '-c:a' in aufrufe[1] and 'pcm_s16le' in aufrufe[1]
+
+
+# ── Markierung im Screenshot: gesprochener Text und Abschnittsversatz ────────
+
+def test_main_legt_vorbereitet_und_abschnittsversatz_ab(tmp_path, monkeypatch, capsys):
+    client = mache_client(tmp_path)
+    text = ' '.join('Dies ist Satz Nummer %d.' % i for i in range(1, 16))
+
+    def fake_run(befehl, **kwargs):
+        pathlib.Path(befehl[-1]).write_bytes(b'KONKAT')
+        return types.SimpleNamespace(returncode=0)
+
+    monkeypatch.setattr(stt.subprocess, 'run', fake_run)
+    starte_main(monkeypatch, client, text, [str(tmp_path / 'out.mp3')])
+    session = tmp_path / 'session_out'
+    vorbereitet = (session / 'vorbereitet.txt').read_text(encoding='utf-8')
+    assert vorbereitet == text
+    zeilen = [z for z in capsys.readouterr().out.splitlines() if z.startswith('CHUNK:')]
+    assert len(zeilen) == len(client.aufrufe) >= 2
+    for zeile, aufruf in zip(zeilen, client.aufrufe):
+        pfad, anfang, laenge = zeile[6:].rsplit('|', 2)
+        assert pfad.endswith('.mp3')
+        assert vorbereitet[int(anfang):int(anfang) + int(laenge)] == aufruf[0]

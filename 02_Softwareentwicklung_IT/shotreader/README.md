@@ -15,6 +15,7 @@ Entwickelt für Prüfungsvorbereitungen (MeasureUp, Zertifizierungen), um lange 
   - Folgende Abschnitte werden im Hintergrund weiter generiert und nahtlos an die Wiedergabeliste des Media Players angehängt — ganz ohne Sprechpausen.
 - **Tempo-Schieberegler**: 1× bis 3× in 25-%-Schritten, Tonhöhe bleibt gleich. Bis 2× regelt der Windows-Player live. Er gibt über 2× keinen Ton mehr aus (gemessen 09.11.2026). Steht der Regler beim Start von `Klaus vorlesen` über 2×, werden die Audiostücke deshalb zusätzlich mit ffmpeg um 1,5× beschleunigt, und der ganze Bereich bleibt während des Vorlesens regelbar. Wurde bei bis zu 2× gestartet, wirkt ein Wert über 2× erst beim nächsten Start.
 - **Bedienelemente**:
+  - **Screenshot im Fenster**: Beim Einfügen erscheint der Screenshot links im Fenster; beim Vorlesen wird darin das gerade gesprochene Wort markiert (Abschnitt [Screenshot im Fenster mit Wortmarkierung](#screenshot-im-fenster-mit-wortmarkierung)).
   - `Einfügen (Strg+V)`: Nimmt das Bild (oder Text) aus der Zwischenablage, führt OCR aus und zeigt den erkannten Text zur Prüfung an.
   - `Vorlesen` (bei Klaus: `Klaus vorlesen`): Startet die Sprachsynthese mit der im Dropdown **Stimme** gewählten Stimme — Abschnitte werden sofort gestreamt.
   - `Pause / Weiter`: Hält die Wiedergabe an oder setzt sie fort.
@@ -37,6 +38,15 @@ Im Dropdown **Stimme** (rechts neben dem Automatik-Haken) stehen drei Stimmen; *
 - Alle drei Stimmen nutzen denselben `OPENROUTER_TTS_KEY`. Die Auswahl gilt ab dem nächsten Start von `Vorlesen`; ein laufendes Vorlesen wird nicht umgeschaltet.
 - **Kein stiller Rückfall:** Scheitert eine Google-Stimme (HTTP-Fehler, keine Verbindung, leere Antwort), nennt die Statuszeile den Fehler — es wird nicht heimlich mit Klaus weitergesprochen. Wiederholt wird nur bei HTTP 429, 500, 502, 503, 504 und Netzfehlern (nach 2 s und 4 s).
 - Der Kommandozeilen-Helfer kennt die Wahl als `--stimme klaus|sadaltager|erinome`; eine unbekannte Stimme bricht mit Meldung ab.
+
+---
+
+## Screenshot im Fenster mit Wortmarkierung
+
+- Beim Einfügen zeigt das Fenster links den **Screenshot selbst** (eingepasst, seitenverhältnistreu) und rechts den erkannten, editierbaren Text.
+- Beim Vorlesen markiert ein gelber Balken **Wort für Wort** die Stelle im Bild, die gerade gesprochen wird.
+- So funktioniert es: Windows-OCR liefert zu jedem Wort seinen Rahmen im Bild; der Helfer teilt den Text in Abschnitte und meldet je Abschnitt Anfang und Länge im gesprochenen Text; das Fenster ordnet die Abschnitte den OCR-Wörtern zu und schaltet die Markierung erst um, wenn der Player die zugehörige Audiodatei wirklich spielt. Innerhalb eines Abschnitts wird die Stelle aus dem Wiedergabefortschritt geschätzt (Wortlänge plus Pause nach Satz-/Komma-Zeichen) — Sprechzeiten je Wort liefert die Synthese nicht. Dasselbe Schätzverfahren nutzt readFREE.
+- Grenzen der Markierung: Sie ist eine **Schätzung** und kann bei schnellem Tempo ein Wort vor- oder nachlaufen; bei stark umbrechenden oder mehrspaltigen Screenshots kann die Zuordnung einzelne Wörter auslassen, ohne dass das Vorlesen davon betroffen ist. Der Text selbst wird immer vollständig gesprochen.
 
 ---
 
