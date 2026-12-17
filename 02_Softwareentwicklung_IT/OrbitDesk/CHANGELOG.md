@@ -1,3 +1,8 @@
+## [0.10.6] - 2026-12-17
+
+- **Shuttle im Star-Trek-Stil (#194):** Runder Rumpf mit Heck, zwei Plasma-Gondeln an Pylonen und leuchtender
+  Spitze in Harness-Farbe - in der 2D-Ebene gezeichnet und als 3D-Modell (Kugel-Rumpf, zwei Zylinder-Gondeln).
+
 ## [0.10.5] - 2026-12-17
 
 - **Gerundete Flugbahn (#194):** Die Bahn ist jetzt eine durchgehende Catmull-Rom-Kurve durch Start, Fensterkante,

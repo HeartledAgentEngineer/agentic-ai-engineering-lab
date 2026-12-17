@@ -1880,21 +1880,24 @@ def render_js() -> str:
         cx.beginPath(); cx.ellipse(0, 0, sw * 0.55, sh * 0.60, 0, 0, 7); cx.stroke();
       }
     } else {
-      // Eigenes stromlinienförmiges Sci-Fi-Shuttle (kein Star-Trek-Nachbau, Abschnitt 3)
-      cx.fillStyle = imLimit ? "#7c8796" : "#dce7f5";
-      cx.beginPath();
-      cx.moveTo(16 * g, 0); cx.lineTo(9 * g, -5.5 * g); cx.lineTo(-12 * g, -6.5 * g);
-      cx.lineTo(-15 * g, -3.5 * g); cx.lineTo(-15 * g, 3.5 * g); cx.lineTo(-12 * g, 6.5 * g);
-      cx.lineTo(9 * g, 5.5 * g); cx.closePath(); cx.fill();
+      // Star-Trek-Anmutung (#194): runder Rumpf mit zwei Plasma-Gondeln an Pylonen
+      var rumpf = imLimit ? "#7c8796" : "#dce7f5";
+      cx.fillStyle = rumpf;
+      cx.beginPath(); cx.ellipse(0, 0, 12 * g, 4.6 * g, 0, 0, 7); cx.fill();
+      cx.beginPath(); cx.moveTo(12.5 * g, 0); cx.lineTo(6 * g, -3.4 * g); cx.lineTo(6 * g, 3.4 * g); cx.closePath(); cx.fill();
+      cx.strokeStyle = rumpf; cx.lineWidth = 1.8 * g;
+      cx.beginPath(); cx.moveTo(-2 * g, -2.8 * g); cx.lineTo(-6 * g, -7.4 * g); cx.stroke();
+      cx.beginPath(); cx.moveTo(-2 * g, 2.8 * g); cx.lineTo(-6 * g, 7.4 * g); cx.stroke();
+      [-8.4, 8.4].forEach(function (gy) {
+        cx.fillStyle = imLimit ? "#5f6977" : "#c3d2e6";
+        cx.beginPath(); cx.ellipse(-7 * g, gy * g, 7.4 * g, 2.4 * g, 0, 0, 7); cx.fill();
+        cx.fillStyle = f;
+        cx.beginPath(); cx.ellipse(0.4 * g, gy * g, 2.1 * g, 2.1 * g, 0, 0, 7); cx.fill();
+      });
       if (istHover || hervor === s.kennung) {
-        cx.strokeStyle = imLimit ? "#f5b942" : f; cx.lineWidth = 2.2 * dpr; cx.stroke();
+        cx.strokeStyle = imLimit ? "#f5b942" : f; cx.lineWidth = 2.2 * dpr;
+        cx.beginPath(); cx.ellipse(-1 * g, 0, 13.5 * g, 11 * g, 0, 0, 7); cx.stroke();
       }
-      cx.fillStyle = imLimit ? "#5f6977" : "#b5c4d8";
-      cx.fillRect(-13 * g, -9.8 * g, 15 * g, 3.0 * g); cx.fillRect(-13 * g, 6.8 * g, 15 * g, 3.0 * g);
-      cx.fillStyle = f;
-      cx.fillRect(-13 * g, -9.1 * g, 13 * g, 1.6 * g); cx.fillRect(-13 * g, 7.5 * g, 13 * g, 1.6 * g);
-      cx.fillStyle = "rgba(18,36,68,.95)";
-      cx.beginPath(); cx.moveTo(13 * g, 0); cx.lineTo(7 * g, -3.6 * g); cx.lineTo(7 * g, 3.6 * g); cx.closePath(); cx.fill();
     }
     cx.restore();
     if (imLimit && Math.sin(t / 320) > 0) {
@@ -2007,10 +2010,18 @@ def render_js() -> str:
     var gruppe = new THREE.Group();
     var farbwert = szene3dFarbwert(s.harness);
     var material = new THREE.MeshStandardMaterial({ color: farbwert, emissive: farbwert, emissiveIntensity: 0.55, metalness: 0.35, roughness: 0.4 });
-    var rumpf = new THREE.Mesh(new THREE.ConeGeometry(0.05, 0.16, 5), material);
-    rumpf.rotation.z = -Math.PI / 2; gruppe.add(rumpf);
-    var fluegel = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.10, 0.02), material);
-    fluegel.position.set(-0.02, 0, 0); gruppe.add(fluegel);
+    // Star-Trek-Anmutung (#194): runder Rumpf, zwei Plasma-Gondeln mit leuchtender Spitze
+    var rumpf = new THREE.Mesh(new THREE.SphereGeometry(0.06, 12, 10), material);
+    rumpf.scale.set(1.5, 0.6, 0.7); gruppe.add(rumpf);
+    var heck = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.045, 0.09, 10), material);
+    heck.rotation.z = Math.PI / 2; heck.position.set(-0.075, 0, 0); gruppe.add(heck);
+    [-0.055, 0.055].forEach(function (gy) {
+      var gondel = new THREE.Mesh(new THREE.CylinderGeometry(0.014, 0.014, 0.14, 8), material);
+      gondel.rotation.z = Math.PI / 2; gondel.position.set(-0.03, gy, 0); gruppe.add(gondel);
+      var spitze = new THREE.Mesh(new THREE.SphereGeometry(0.016, 8, 8),
+        new THREE.MeshStandardMaterial({ color: farbwert, emissive: farbwert, emissiveIntensity: 1.4 }));
+      spitze.position.set(0.045, gy, 0); gruppe.add(spitze);
+    });
     var glut = new THREE.Sprite(new THREE.SpriteMaterial({ color: farbwert, transparent: true, opacity: 0.5, blending: THREE.AdditiveBlending }));
     glut.scale.set(0.28, 0.28, 1); gruppe.add(glut);
     szene3d.szene.add(gruppe);
