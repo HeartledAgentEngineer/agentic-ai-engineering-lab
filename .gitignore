@@ -128,3 +128,15 @@ or_eu_models.json
 
 # PII-Schranke: lokale Namensliste (ein Name je Zeile), nie versionieren
 .githooks/pii-namen.local.txt
+
+# Laufzeit, Caches und Sicherungen (nie versionieren)
+*.log
+.pytest_cache/
+dummy_key/
+REISSLEINE_AUSGELOEST.txt
+02_Softwareentwicklung_IT/concertify/concert_data.SICHERUNG-*.json
+*.env
+*.pem
+*.key
+credentials*.json
+

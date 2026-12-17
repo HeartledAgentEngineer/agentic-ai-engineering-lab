@@ -1,0 +1,6 @@
+name: pruefer-nurlesen
+version: 1.0.0
+provides_hooks:
+  - pre_tool_call
+description: "Nur-Lese-Sperre fuer Pruefer-Laeufe des Pruefkreises (tools/pruefkreis/pruefkreis.py im Repo personal_ai_agent). Wirkt NUR, wenn die Umgebungsvariable HERMES_PRUEFER_NURLESEN=1 gesetzt ist - normale Chats bleiben unberuehrt. Dann wird jeder Werkzeugaufruf ausser read_file, search_files und todo_list mit einer Meldung gesperrt (ein block ohne message wuerde Hermes still ignorieren). Grund: hermes -z setzt HERMES_YOLO_MODE=1, und der Werkzeugsatz file enthaelt write_file/patch."
+author: "Claude Code / Sebastian"

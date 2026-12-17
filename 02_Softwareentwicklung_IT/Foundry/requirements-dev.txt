@@ -1,0 +1,2 @@
+# Nur für den Prüfbefehl (pytest) — nicht für den Betrieb nötig.
+pytest>=8.0
