@@ -1523,8 +1523,9 @@ def render_js() -> str:
       if (!pr && !issueVon(w)) { return; }        // geparkt: kein Issue, kein PR -> bleibt im Hangar
       var z = zustandVon(w), n = jeProjekt[w.projekt] = (jeProjekt[w.projekt] || 0) + 1;
       var taet = taetigkeitVon(w.projekt, w.name) || taetigkeitVon(w.projekt, null);
-      // #194: wer wirklich arbeitet, faerbt das Shuttle - nicht die Rolle des Projekts.
-      var aktiverHarness = (taet && harnessSchluessel(taet.harness)) || harnessVon(w.projekt);
+      // #194: nur eine belegte Aktivitaet faerbt das Shuttle. Ohne Beleg bleibt es neutral,
+      // statt die Projektrolle (z. B. Claude) zu behaupten.
+      var aktiverHarness = (taet && harnessSchluessel(taet.harness)) || "";
       neu.push({
         kennung: "w" + w.name, name: w.name, branch: w.branch || "detached", projekt: w.projekt || "",
         harness: aktiverHarness, zustand: z, ci: pr ? pr.ci : "", pr: pr || null, taetig: taet,
@@ -1912,7 +1913,7 @@ def render_js() -> str:
   function funkspruchPlakette(s, dpr, w, belegt) {
     var imLimit = !s.bereit && ohneTreibstoff(s.harness);
     var farbeRand = imLimit ? "#f5b942" : farbe(s.harness);
-    var kopf = (s.projekt || s.name) + " · " + (NAME[s.harness] || "ungebunden");
+    var kopf = (s.projekt || s.name) + " · " + (NAME[s.harness] || "Harness unbekannt");
     var zeile = shuttleFunkspruch(s, imLimit);
     var f1 = Math.round(11 * dpr), f2 = Math.round(10 * dpr);
     cx.font = "700 " + f1 + "px Segoe UI, sans-serif";
@@ -2047,7 +2048,7 @@ def render_js() -> str:
     var box = el("kurzinfo");
     if (!hoverShuttle) { box.classList.add("hidden"); return; }
     leeren(box);
-    knoten("b", hoverShuttle.name + " (" + (NAME[hoverShuttle.harness] || "ungebunden") + ")", box);
+    knoten("b", hoverShuttle.name + " (" + (NAME[hoverShuttle.harness] || "Harness unbekannt") + ")", box);
     knoten("div", "Branch: " + hoverShuttle.branch, box);
     if (hoverShuttle.projekt) { knoten("div", "Thema: " + hoverShuttle.projekt, box); }
     if (hoverShuttle.taetig) { knoten("div", "Tätigkeit: " + taetigText(hoverShuttle.taetig), box); }
