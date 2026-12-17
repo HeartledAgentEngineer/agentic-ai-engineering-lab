@@ -1,3 +1,10 @@
+## [0.10.21] - 2026-12-17
+
+- **Dauerschleife (#240):** Laufende Arbeit kreist weiter - nach der Landung geht es im Kreis am Ziel vorbei, unten
+  nach links und links wieder hoch zum Start; bei `fort` 2 beginnt die naechste Runde. Fertige Arbeit bleibt stehen.
+- **Bahn:** Die Catmull-Rom-Rechnung liegt jetzt in `catmullPunkt`; der Rueckweg ist ein zweiter Bogen (D, R0, R1, R2, A)
+  mit groesstem Richtungswechsel unter 20 Grad.
+
 ## [0.10.20] - 2026-12-17
 
 - **Nase in Flugrichtung (#194):** Die waagerechte Spiegelung (\`scale(-1, 1)\`) liess das Shuttle rueckwaerts
