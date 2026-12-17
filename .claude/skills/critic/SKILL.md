@@ -72,7 +72,7 @@ weiter, die Eingaben weder speichern noch zum Training nutzen. Gibt es für das 
 Lauf mit HTTP 404 und der Meldung „keinen Endpunkt ohne Datenspeicherung (ZDR)“ — das Skript weicht nicht aus.
 Zusätzlich steht das OpenRouter-Konto selbst auf ZDR-only.
 
-**Nicht** über den Critic schicken: SPS-/OT-Code aus `01_IT-OT_Integration`, Kundendaten, Zugangsdaten, alles unter NDA, persönliche Inhalte (die bleiben bei Hermes). Siehe auch den Abschnitt „Fremdprüfung“ in `CLAUDE.md`. Im Zweifel Sebastian fragen, nicht selbst entscheiden.
+**Nicht** über den Critic schicken: verfahrenstechnisches Prozess-Know-how, kundenspezifische Anlagenlogik, produktive SPSen, Kundendaten, Zugangsdaten, alles unter NDA sowie persönliche Inhalte (die bleiben bei Hermes). Eigener öffentlicher Lern-/Demo-Code (inkl. `01_IT-OT_Integration`) darf regulär über den Critic (ZDR, andere Modellfamilie als der Urheber) geprüft werden. Im Zweifel Sebastian fragen, nicht selbst entscheiden.
 
 ## Wann einsetzen
 

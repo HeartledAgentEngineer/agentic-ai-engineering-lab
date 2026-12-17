@@ -192,3 +192,46 @@ test("Oberfläche: Reiter heißt „Fragen & Daten“, Lösungsweg-Feld nur auß
   assert.match(auswertung, /Erklär-Bilanz \(AI-103\)/);
   assert.match(auswertung, /Gezielt nacharbeiten/);
 });
+
+test("Oberfläche: Standard-Erklärung wird eingeklappt sobald eine KI-Bewertung vorliegt", () => {
+  const state = createInitialState();
+  const qMitErklaerung = {
+    ...STARTER_PACKS_BY_EXAM["AI-103"].fragen[0],
+    erklaerungText: "Ausführliche Standard-Erklärung aus dem Paket."
+  };
+  const base = {
+    state,
+    view: "session",
+    allQuestions: [qMitErklaerung],
+    activeQuestions: [qMitErklaerung],
+    availablePacks: [],
+    weakQuestions: [],
+    caseStudiesMap: new Map(),
+    lastSummary: null
+  };
+  let s = createSession({ pruefung: "AI-103", modus: "lernmodus", questions: [qMitErklaerung] });
+  s = recordAnswer(s, qMitErklaerung.id, ["A"]).session;
+  s = revealCurrentAnswer(s).session;
+
+  const uiOhneKi = { flash: null, anChatTarget: "agy", anChatSending: false, anChatStatus: null, loesungsweg: {}, bewertungen: [] };
+  const htmlOhneKi = renderApp({ ...base, session: s, ui: uiOhneKi });
+  assert.doesNotMatch(htmlOhneKi, /id="default-erklaerung-details"/);
+  assert.match(htmlOhneKi, /Ausführliche Standard-Erklärung aus dem Paket\./);
+
+  const uiMitKi = {
+    ...uiOhneKi,
+    bewertungen: [{
+      exam: "AI-103",
+      questionId: qMitErklaerung.id,
+      ziel: "agy",
+      begruendung: "Meine Begründung",
+      erstelltAm: "2026-12-16T20:15:00Z",
+      status: "bewertet",
+      bewertung: { urteil: "richtig", tiefe: 3, thema: "Sonstiges", feedback: "Sehr gut.", luecken: [], bewertetAm: "2026-12-16T20:15:10Z" }
+    }]
+  };
+  const htmlMitKi = renderApp({ ...base, session: s, ui: uiMitKi });
+  assert.match(htmlMitKi, /<details id="default-erklaerung-details" class="callout">/);
+  assert.match(htmlMitKi, /Standard-Erklärung anzeigen/);
+  assert.match(htmlMitKi, /Ausführliche Standard-Erklärung aus dem Paket\./);
+});

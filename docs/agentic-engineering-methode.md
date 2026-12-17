@@ -15,7 +15,7 @@ Dieser Text lag früher komplett in der [Root-README](../README.md) des Dev-Work
 | **Ende September 2026** | **Planner–Worker mit Agentenbus:** Claude Code (Opus) plant und prüft, günstigere Modelle bauen, Hermes verarbeitet private Daten — abgestimmt über eine dateibasierte Mailbox | Starkes Modell nur dort, wo Denken zählt; Datenschutz als harte Rollengrenze statt als Bitte (siehe [historisches Kapitel unten](#historisch-plannerworker-mit-agentenbus-290914102026-abgelöst)) |
 | **Oktober–November 2026** | **Kaskaden-Matrix, OrbitDesk & CI-Raum:** Ablösung des Agentenbus (14.10.2026) durch `pruefkreis.py`; feste Rollen-Kaskade in [AGENTS.md](../AGENTS.md) (Opus 5.5 / Sonnet 5.5, Codex GPT-6 Sol / Luna, Hermes DeepSeek V4.1 Flash sowie erneute Integration von Antigravity/Gemini); **OrbitDesk** (`master-schalter`) als Steuerzentrale; technische Worktree-/Branch-Schranke (`.githooks/pre-commit`), 7 GitHub-Actions-Workflows und Trennung von Dev-Playground und kuratiertem Schaufenster | Kontingente über mehrere Abos ausbalancieren, familienfremde Plan- und Ergebnisprüfung erzwingen, `main` per PR & CI dauerhaft grün halten und Experimentier-Werkstatt sauber vom Bewerbungs-Portfolio trennen |
 
-**Das heutige Setup:** Nicht *ein* Tool, sondern ein über **OrbitDesk** ([master-schalter](../02_Softwareentwicklung_IT/master-schalter/README.md)) und [AGENTS.md](../AGENTS.md) orchestriertes System aus Plattformen und Modellfamilien:
+**Das heutige Setup:** Nicht *ein* Tool, sondern ein über **OrbitDesk** ([master-schalter](../02_Softwareentwicklung_IT/OrbitDesk/README.md)) und [AGENTS.md](../AGENTS.md) orchestriertes System aus Plattformen und Modellfamilien:
 
 | Rolle / Aufgabe | Werkzeug & Route | Aktuelle Modelle (Kaskaden-Matrix in `AGENTS.md`) |
 |---|---|---|
@@ -228,17 +228,15 @@ Ein zentrales Merkmal der aktuellen Architektur: **OpenRouter dient als DSGVO-ko
 
 ## Grenze der Fremdprüfung: was das Repository nicht verlässt
 
-Im kostenlosen Tier nutzt ein Anbieter übermittelte Inhalte zur Produktverbesserung. Die Grenze verläuft deshalb **nicht** zwischen den beiden Domänen, sondern zwischen den Motoren und den Inhalten:
+Die Grenze verläuft nach **Inhalt**, nicht nach Ordnername:
 
-| | IT-Code (`02_…`) | OT-Code (`01_…`) | Prozess-Know-how, Kundenlogik, NDA |
-|---|---|---|---|
-| **OpenRouter mit ZDR, Haiku** (Critic mit `--modell anthropic/claude-haiku-5.5`) | erlaubt | nur nach Rückfrage bei Sebastian: `CLAUDE.md` erlaubt für OT nur diesen Weg, die Critic-`SKILL.md` schließt OT-Code aus (Klärung offen, #138) | **nie** |
-| **OpenRouter mit ZDR, DeepSeek** (Critic-Standard) | erlaubt | gesperrt | **nie** |
-| **Gemini-API direkt, Antigravity** (seit 23.11.2026 nicht mehr im Critic-Skript, gilt weiter für andere Werkzeuge) | erlaubt | gesperrt | **nie** |
+| Inhalt | Prüfkreis / Ersatzweg `critic` (OpenRouter ZDR) | Regel |
+|---|---|---|
+| Eigener öffentlicher Lern-/Demo-Code (`02_…` und `01_…`, z. B. Aufzugs-Demo) | erlaubt (andere Modellfamilie als Urheber) | normale Fremdprüfung |
+| Persönliche Inhalte, Namen, private Archive | **nie** über `critic`/Cloud-Coding-Agenten | bleibt ausschließlich bei Hermes (ZDR) |
+| Verfahrenstechnisches Prozess-Know-how, kundenspezifische Anlagenlogik, produktive SPSen, NDA | **nie** — auch nicht über OpenRouter | verlässt den Rechner nicht; produktive SPS-Änderungen bleiben manuell |
 
-Der Grund für die mittlere Spalte: OpenRouter verarbeitet als Gateway DSGVO-konform und schließt die Nutzung zum Modell-Training aus — die Direktverbindungen tun das im kostenlosen Tier nicht. Die rechte Spalte kennt dagegen keine Ausnahme, unabhängig vom Motor: **DSGVO-konform heißt nicht automatisch „darf den Rechner verlassen“.** Verfahrenstechnisches Wissen und alles unter NDA bleiben lokal.
-
-Festgehalten ist das als Bereichsdirektive in [01_IT-OT_Integration/CLAUDE_EXTENDS.md](../01_IT-OT_Integration/CLAUDE_EXTENDS.md) und in der [CLAUDE.md](../CLAUDE.md) der Wurzel — an einer Stelle entschieden, nicht als guter Vorsatz.
+Festgehalten ist das einheitlich in [CLAUDE.md](../CLAUDE.md), [critic/SKILL.md](../.claude/skills/critic/SKILL.md) und [01_IT-OT_Integration/CLAUDE_EXTENDS.md](../01_IT-OT_Integration/CLAUDE_EXTENDS.md).
 
 ## Qualitäts-Gates: Architekt & Wächter
 

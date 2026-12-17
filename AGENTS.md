@@ -59,6 +59,16 @@ Aufgaben-Branch nach grünem Prüfbefehl pushen — sofort, ohne Nachfrage (ein 
 
 - Der Hauptordner bleibt dauerhaft auf `main`: dort nur `git pull --ff-only` und Lesen von
   `.hermes/`, keine Commits, kein Branch-Wechsel.
+- **Branch und Arbeitsbaum (16.12.2026, Flottenmodell):** Der Branch ist der Ast (Geschichte,
+  keine Dateien), der Arbeitsbaum der Schreibtisch, in dem genau ein Branch ausgecheckt ist.
+  Angestrebt ist **ein stehender Arbeitsbaum je Projekt** (`C:\Users\<user>\.cisim\wt-<projekt>`),
+  der zwischen Aufträgen sauber auf `main` steht; für einen neuen Auftrag wird darin ein neuer
+  Branch geöffnet, nach Merge und Abräumen steht er wieder auf `main`. Nur wenn ein Projekt
+  **zwei Aufträge parallel** hat, kommt vorübergehend ein zweiter Baum dazu. Pausiert heißt: Der
+  Baum bleibt stehen, die Wiederaufnahme passiert in genau diesem Baum — auch wenn der Harness
+  wechselt; ein pausierter Baum blockiert sein Projekt. Alte, fertige Bäume werden stillgelegt
+  (mit Patch-Sicherung, wenn Änderungen offen sind). Verbindung zum gemeinsamen Stand ist der
+  Remote (`fetch`/`push`); `main` ändert sich nur per Pull Request.
 - `main` ist der Stand, der auf dem Handy läuft, und bleibt grün. Änderungen erreichen `main` nur
   per Pull Request. Gilt für alle Werkzeuge und alle Projekte.
 - **CI ist Merge-Gate.** Branch-Schutz für `main`: Pull Request Pflicht (0 Freigaben nötig), gilt
@@ -181,6 +191,38 @@ Jede Änderung an Code, Werkzeugen oder Konfiguration wird in der zugehörigen D
 der Bewerbungsmappe und muss codegenau sein: Sie behauptet nichts, was der Code nicht tut, und
 beschreibt immer den neuen Stand — nie „später“.
 
+## Neustart nach jeder Änderung (Routine, 15.12.2026)
+
+Sebastian muss jede neue Version **sehen und testen können**, ohne zu raten, ob es
+sie schon gibt. Deshalb gehört zum Abschluss jeder Änderung, die Laufzeitcode
+erreicht (fertiger PR, geschlossenes Issue, gemergter Branch/Worktree, Änderung im
+Hauptarbeitsbaum):
+
+1. Betroffene App **ohne Rückfrage neu starten** — alte Instanz gezielt beenden
+   (PID über Port/Kommandozeile), aus dem **aktuellen** Stand starten; lief sie
+   vorher nicht, jetzt starten.
+2. **Belegen, dass die neue Version läuft** (Versionsnummer, neue Route, Logzeile,
+   Fenstertitel — nicht nur „Port offen").
+3. Im Bericht eine Pflichtzeile: App, Quellordner, Stand (Commit/Version), PID,
+   und was zu tun ist (Fenster offen / Seite neu laden).
+
+Details je App: Skill `app-neustart-nach-update`. Nicht nötig bei reinen Doku-/
+Regeländerungen ohne Laufzeitbezug. Laufende Aufnahmen/Gespräche (typeFREE-Diktat,
+OrbitDesk-Live-Anruf) nicht mitten drin abschießen — kurz warten, dann neu starten.
+
+## Workflow-Kontrakt (17.12.2026)
+
+Technischer Ablauf und Zuordnung stehen verbindlich in `docs/agentic-workflow.md` (gilt für
+alle Harnesses). Drei Regeln daraus direkt hier:
+
+- **Projekt = ein stehender Arbeitsbaum** (`~/.cisim/wt-<projekt>`, detached auf `origin/main`);
+  eine Aufgabe bekommt einen Branch darin. Nach dem Merge: Branch löschen, Baum auf
+  `origin/main` zurücksetzen — keine Worktree- oder Branch-Leichen.
+- **Keine Aufgabe ohne Projekt**; jedes Projekt hängt am Workspace (oberste Ebene).
+  GitHub-Issues tragen `projekt:<name>`, Kanban-Aufgaben eine `project_id`.
+- **Issue-Titel:** `<Projekt> v<Zielversion>: <Kurzthema>` — die Nummer bleibt intern und
+  steht nicht im Titel.
+
 ## Fertig ist, was verifiziert ist
 
 Ein Schritt gilt als fertig, wenn der Prüfbefehl des Projekts Exit-Code 0 liefert. Ohne
@@ -222,7 +264,7 @@ OT-/SPS-Code. Ohne Prüfbefehl wird jede Änderung einzeln vorgelegt.
 
 Kaskaden-Matrix (Sebastian, 14.10.2026). Die Lage richtet sich danach, welches
 Abo im Nutzungslimit ist (Anzeige: OrbitDesk in
-`02_Softwareentwicklung_IT/master-schalter`, Taskleisten-Symbol).
+`02_Softwareentwicklung_IT/OrbitDesk`, Taskleisten-Symbol).
 
 | Lage | Thinker (plant, prüft Ergebnisse gegen den Plan) | Reviewer (Plan- und Ergebnisprüfung) | Worker (setzt um) |
 |---|---|---|---|

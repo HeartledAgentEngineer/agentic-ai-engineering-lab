@@ -23,6 +23,6 @@ Die Links führen direkt zur jeweiligen Projektseite im öffentlichen Portfolio.
 
 Eine Aufgabe beginnt als Issue. Auf einem eigenen Branch erarbeite ich mit KI-Agenten eine Lösung, teste sie lokal und lasse sie unabhängig prüfen. Im Pull Request lässt sich nachvollziehen, was sich ändert und welche Prüfungen stattgefunden haben.
 
-Jeder Pull Request durchläuft elf Pflichtprüfungen in GitHub Actions, darunter eine Datenschutz-Schranke gegen persönliche Daten. Erst wenn alle grün sind, kann er nach `main`. Für die Übernahme ins öffentliche Portfolio gibt es eine eigene Freigabe.
+Jeder Pull Request durchläuft elf Pflichtprüfungen in GitHub Actions, darunter eine Datenschutz-Schranke gegen persönliche Daten. Erst wenn alle grün sind, kann er nach `main`. Für die Übernahme ins öffentliche Portfolio gibt es eine eigene Freigabe. Dependabot prüft jeden Montag die GitHub-Actions-Workflows und die Python-Pakete von Concertify und Personal AI Agent und schlägt Updates als Pull Request vor. Auch diese Vorschläge müssen alle Pflichtprüfungen bestehen und werden von Hand gemergt.
 
 [Mehr zur Arbeit mit KI-Agenten](docs/agentic-engineering-methode.md)
