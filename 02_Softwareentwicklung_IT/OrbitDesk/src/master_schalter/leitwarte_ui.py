@@ -1682,7 +1682,18 @@ def render_js() -> str:
     var hoehe = b.y + b.h * (0.16 + 0.54 * s.bahn);
     var L0 = { x: b.x + b.w * 0.08, y: hoehe }, L1 = { x: b.x + b.w * 0.92, y: hoehe };
     // #194: durchgehend gerundete Bahn (Catmull-Rom durch alle Wegpunkte) - keine Ecken mehr.
-    var P = [A, B, L0, L1, C, D];
+    // #194: Bahn nach Sebastians Beschreibung - links aus dem Hangar, Linkskurve, schmale Rechtskurve,
+    // fast gerade ueber das Fenster, am rechten Rand leicht hinaus, Rechts- dann Linkskurve in die Bucht.
+    var laneY = b.y + b.h * (0.30 + 0.22 * s.bahn);
+    var L0 = { x: b.x + b.w * 0.30, y: laneY }, L1 = { x: b.x + b.w * 0.70, y: laneY };
+    // #194: Bahn nach Sebastians Beschreibung - links aus dem Hangar, Linkskurve, schmale Rechtskurve,
+    // fast gerade ueber das Fenster, am rechten Rand leicht hinaus, Rechts- dann Linkskurve in die Bucht.
+    var B1 = { x: b.x + b.w * 0.085, y: b.y + b.h * 0.80 };
+    var B2 = { x: b.x + b.w * 0.13, y: laneY + b.h * 0.10 };
+    var C1 = { x: b.x + b.w * 0.86, y: laneY + b.h * 0.05 };
+    var C2 = { x: b.x + b.w * 0.94, y: laneY + b.h * 0.19 };
+    var C3 = { x: b.x + b.w * 0.97, y: laneY + b.h * 0.36 };
+    var P = [A, B1, B2, L0, L1, C1, C2, C3, D];
     var nSeg = P.length - 1;
     var u = Math.max(0, Math.min(0.9999, fort)) * nSeg;
     var iSeg = Math.floor(u), tK = u - iSeg;
