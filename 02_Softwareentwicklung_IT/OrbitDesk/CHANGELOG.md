@@ -13,6 +13,11 @@
 Format nach [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), Versionen nach
 [SemVer](https://semver.org/lang/de/).
 
+## [0.9.22] - 2026-12-17
+
+- **Pult veraenderbar (#199):** Griff ueber dem Pult zieht die Hoehe (Doppelklick setzt zurueck, Wert bleibt gemerkt),
+  Pult und Spalten sind durchlaessiger, Spaltenbreiten lassen sich am Rand ziehen.
+
 ## [0.9.21] - 2026-12-17
 
 - **Token bleibt gemerkt (#209):** Die Leitwarte legt den Bearer-Token in `localStorage` ab (sessionStorage bleibt als
