@@ -123,7 +123,7 @@ _SEITE = """<!doctype html>
     #pult-griff { height:8px; margin:-6px auto 2px; width:min(320px, 40%); cursor:ns-resize; border-radius:6px;
       background:linear-gradient(90deg, transparent, rgba(140,220,255,.45), transparent); }
     #konsole {
-      pointer-events:auto; position:relative; width:92vw; margin:0 auto; min-height:0;
+      pointer-events:auto; position:relative; width:min(1560px, calc(100vw - 300px)); margin:0 auto; min-height:0;
       display:grid; grid-template-rows:auto auto minmax(0,1fr) auto; gap:7px;
       padding:10px 14px 8px; border-radius:16px;
       background:linear-gradient(180deg, rgba(9,24,44,.60) 0%, rgba(5,14,28,.72) 100%);
@@ -132,6 +132,8 @@ _SEITE = """<!doctype html>
       backdrop-filter:blur(11px);
     }
     .glas { background:var(--glas); border:1px solid var(--rand-weich); border-radius:11px; }
+    /* #194: schmaler Bildschirm - Pult wieder breiter, sonst bleibt keine Spalte uebrig. */
+    @media (max-width: 980px) { #konsole { width:96vw; } }
 
     /* Kontingente (5h / Woche / API-Kosten) kompakt: schlanke Marke + Antigravity 2x breit im 2x2-Raster */
     #energie {
