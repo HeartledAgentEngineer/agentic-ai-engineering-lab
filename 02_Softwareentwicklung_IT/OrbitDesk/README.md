@@ -1486,3 +1486,12 @@ Eine gültige Quittung des registrierten Chats kann ihn bei gültiger Besitzmark
 Beide Lesewege — Statusanzeige und ACK-Suche — lesen das Rollout ohne die Themensperre; unter der Sperre werden
 nur Vorgang, Zielbindung, Besitzmarke und die Übereinstimmung von Thread und Versandzeit geprüft. Bei großen
 Protokollen (gemessen 191 MiB) blockiert die Anzeige damit keine Quittung mehr.
+
+### Wochenkontingente in der Web-Leitwarte
+
+Die Web-Leitwarte ruft im Hintergrund mit `agy usage --json` (Antigravity CLI ab 1.5.22)
+höchstens alle zwei Minuten die Wochenwerte ab. Beim ersten Laden können die Werte
+noch unbekannt sein. Die Karte zeigt die gemeldeten Wochenfenster für Gemini und GPT/Claude
+mit ihrer jeweiligen Rücksetzzeit. Ein zusätzlicher Argon-Eintrag wird ausgeblendet.
+Fehlende Wochenwerte bleiben unbekannt. Die interne Limitentscheidung verwendet
+weiterhin die bisherigen Messdaten.

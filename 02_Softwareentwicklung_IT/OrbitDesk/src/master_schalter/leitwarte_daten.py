@@ -243,15 +243,29 @@ def _abo_harness(name: str) -> str:
 
 def abos_lesen(aufnehmen_fn: Callable[[], Any] | None = None) -> list[dict[str, Any]]:
     """1:1-Übernahme aller 5h- und Wochen-Kontingentbalken aus `uebersicht_modell.aufnehmen()`."""
+    from . import agy_wochen, anzeige, symbol, uebersicht_modell
+
+    wochen = {}
     if aufnehmen_fn is None:
-        from . import uebersicht_modell
+        wochen = agy_wochen.lesen()
         aufnehmen_fn = uebersicht_modell.aufnehmen
     snap = aufnehmen_fn()
     ergebnis: list[dict[str, Any]] = []
     for abo in getattr(snap, "abos", ()):
         harness = _abo_harness(abo.name)
         anzeige_name = "Antigravity" if harness == "agy" else abo.name
-        fenster_namen = {b.fenster for b in abo.balken}
+        zeilen = abo.balken
+        if harness == "agy":
+            vorhanden = {b.fenster: b for b in zeilen}
+            jetzt = datetime.now(timezone.utc)
+            schwelle = anzeige.schwelle()
+            namen = ("Gemini 5h", "Gemini Woche", "GPT/Claude 5h", "GPT/Claude Woche")
+            for name in namen:
+                if name in wochen or name not in vorhanden:
+                    vorhanden[name] = uebersicht_modell._balken(
+                        abo.name, name, wochen.get(name), symbol.GEMINI, schwelle, jetzt, None, True,
+                    )
+            zeilen = [vorhanden[name] for name in namen]
         balken = [
             {
                 "fenster": b.fenster,
@@ -261,9 +275,7 @@ def abos_lesen(aufnehmen_fn: Callable[[], Any] | None = None) -> list[dict[str, 
                 "reset": b.reset,
                 "bekannt": bool(b.bekannt),
             }
-            # Wie in `uebersicht.py:2032`: doppeltes „Gemini Woche“ entfällt, sobald „Argon Woche“ gemeldet wird
-            for b in abo.balken
-            if not (b.fenster == "Gemini Woche" and "Argon Woche" in fenster_namen)
+            for b in zeilen
         ]
         ergebnis.append({
             "harness": harness,

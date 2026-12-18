@@ -9,7 +9,7 @@ Umsetzung nach `.hermes/plans/2026-12-16_orbitdesk-zielbild-fotorealistisch.md`:
   `Kontingente (5h / Woche / API-Kosten)`, `Offene Issues`, `Harness`, `Orbi (Superagent)`,
   `In Arbeit · Worktrees`, `Pull Requests · CI-Pipeline`, `Gemergt · Worktree aufräumen`.
 * **Kontingente 1:1 aus der alten App (Abschnitt 7):** Alle Fenster je Abo-Harness (`5h` + `Woche`
-  bei Claude Code und Codex; `Gemini 5h`, `Argon Woche`, `GPT/Claude 5h` usw. bei Antigravity)
+  bei Claude Code und Codex; `Gemini 5h`, `Gemini Woche`, `GPT/Claude 5h`, `GPT/Claude Woche` bei Antigravity)
   sowie `Hermes · API-Kosten` (USD, Budget, Tokens, Warnung/Stopp je Projekt & Modell aus `kosten_budget`).
 * **Pult-Aufteilung frontal mittig unten (Abschnitt 5, 5a, 6):**
   Links `Projekte & Offene Issues`, Mitte `Orbi (Superagent)` mit Sprach-Wellenform, Live-Anruf und
@@ -727,7 +727,7 @@ def render_js() -> str:
     knoten("span", abo.fehler ? "Hinweis" : (abo.gemessen || ""), kopf, "kont-zeit");
     if (abo.fehler) {
       knoten("div", abo.fehler, box, "fenster-reset");
-      return;
+      if (abo.harness !== "agy") { return; }
     }
     function balkenZeile(ziel, b) {
       var z = knoten("div", undefined, ziel, "fenster-zeile");
@@ -746,14 +746,14 @@ def render_js() -> str:
     var wocheVoll = alleBalken.filter(function (b) {
       return /woche/i.test(String(b.fenster || "")) && typeof b.prozent === "number" && b.prozent >= 100;
     });
-    if (wocheVoll.length) {
+    if (wocheVoll.length && abo.harness !== "agy") {
       var hw = knoten("div", "Wochenlimit aufgebraucht" + (wocheVoll[0].reset ? " · " + wocheVoll[0].reset : ""),
                       box, "fenster-reset");
       hw.style.color = "var(--warn)";
       alleBalken = alleBalken.filter(function (b) { return !/5\s*h/i.test(String(b.fenster || "")); });
     }
     if (abo.harness === "agy" || alleBalken.length > 2) {
-      // Antigravity doppelt breit: links Gemini/Argon (2 Balken), rechts GPT/Claude 5h & Woche (2 Balken)
+      // Antigravity doppelt breit: links Gemini 5h & Woche (2 Balken), rechts GPT/Claude 5h & Woche (2 Balken)
       var grid = knoten("div", undefined, box, "kont-balken-grid");
       var links = knoten("div", undefined, grid, "kont-spalte");
       var rechts = knoten("div", undefined, grid, "kont-spalte");
