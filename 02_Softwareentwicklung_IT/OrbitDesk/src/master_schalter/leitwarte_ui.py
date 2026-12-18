@@ -374,8 +374,18 @@ _SEITE = """<!doctype html>
       background:rgba(4,14,30,.9); color:var(--text);
     }
 
+    /* #274: Die Sprachsteuerung folgt der verstellbaren Spaltenbreite. */
+    #orbi { container-type:inline-size; }
+    #wellenform { flex:1 1 0; min-width:0; }
+    #orbi-brain { flex:0 0 165px; }
+    @container (max-width:330px) {
+      .voice-box { flex-wrap:wrap; }
+      #wellenform { flex:1 1 50px; }
+      #orbi-brain { flex:1 0 100%; }
+    }
     @media (max-width: 1180px) {
-      #ui { grid-template-rows:24vh 1fr; overflow:auto; }
+      #ui { grid-template-rows:max(290px, 24vh) 1fr; overflow:auto; }
+      #konsole { width:96vw; }
       #leiste { grid-template-columns:repeat(2, minmax(150px, 1fr)); }
       #konsole-kern { grid-template-columns:1fr; overflow:auto; }
       #dock { grid-template-columns:1fr; }

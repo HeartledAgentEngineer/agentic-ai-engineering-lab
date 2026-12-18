@@ -1288,6 +1288,11 @@ Benutzer-Verknüpfung benötigt keine Administratorrechte.
 
 v0.3.0 führte die automatische Übergabe ein; die Automatik bleibt standardmäßig aus, bis sie per `masterwechsel automatik an` eingeschaltet wird (der frühere Menühaken ist in v0.3.2 entfallen).
 
+## Sprachsteuerung in schmalen Desktopfenstern
+
+Bei höchstens 1180 Pixeln Fensterbreite bleibt die Bühne mindestens 290 Pixel hoch.
+In Orbi-Spalten bis 330 Pixel Breite steht die Auswahl unter Wellenform und Anrufknopf.
+
 ## Benutzen
 
 ```powershell
