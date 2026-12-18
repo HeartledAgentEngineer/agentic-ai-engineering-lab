@@ -1256,6 +1256,11 @@ Codex wird aus lokalen Sitzungsdateien gelesen und (seit v0.5.1) zusätzlich akt
   Erneuerung gewirkt; steht dort „ohne Erfolg“, hilft nur `claude auth login --claudeai` von Hand. Der
   Refresh-Token selbst wird von master-schalter weiterhin nicht gelesen.
 
+## Beschriftung der Desktop-Leitwarte
+
+Die Überschriften „Branches in Arbeit“ und „Pull Requests · CI-Pipeline“ halten seitlich
+Abstand zu den Kontingentkarten. Der Innenabstand passt sich an die Fensterbreite an.
+
 ## Einrichten
 
 ```powershell

@@ -116,6 +116,8 @@ _SEITE = """<!doctype html>
     #fenster {
       display:flex; align-items:flex-start; justify-content:space-between;
       padding:6px 14px; font-size:.67rem; letter-spacing:.18em; text-transform:uppercase;
+      /* Kartenbreite plus Rand und Abstand, abzüglich Bühnenrand und Startbucht. */
+      padding-inline:max(14px, calc(min(420px, 28vw) + 24px - 16.816vw));
       color:rgba(180,225,255,.52);
     }
 
