@@ -398,7 +398,7 @@ def test_echo_schutz_und_barge_in_puffer_waehrend_klaus_spricht():
         loop.close()
 
 
-def test_create_no_window_und_reasoning_deaktiviert(tmp_path):
+def test_create_no_window_und_reasoning_deaktiviert(tmp_path, monkeypatch):
     """Verifiziert CREATE_NO_WINDOW in sprach_agent, uebergabe, modelle sowie reasoning: disabled und Fallback."""
     import subprocess
     from master_schalter import modelle, uebergabe
@@ -490,8 +490,8 @@ def test_create_no_window_und_reasoning_deaktiviert(tmp_path):
         def __exit__(self, *args):
             pass
 
-    with patch.dict("os.environ", {"OPENROUTER_API_KEY": "dummy_key"}, clear=False), \
-         patch.object(sprach_agent, "httpx", MagicMock(Client=DummyClient)):
+    monkeypatch.setenv("OPENROUTER_API_KEY", "dummy_key")
+    with patch.object(sprach_agent, "httpx", MagicMock(Client=DummyClient)):
         antwort = sprach_agent.stream_openrouter_antwort("Wie schätzt du das Ganze ein?", _on_satz)
         assert len(erhaltene_saetze) > 0
         assert antwort
@@ -1069,3 +1069,31 @@ def test_master_abgleich_befehle_sind_verdrahtet():
         roh = sprach_agent.einzelschritt_erkennen(satz)
         assert isinstance(roh, dict) and roh.get("werkzeug") == "master_abgleichen", satz
     assert sprach_agent.befehl_verarbeiten("gleiche den master ab") == sprach_agent.BESTAETIGUNG_NOETIG
+
+
+def test_sprachtest_erhaelt_leere_git_umgebungswerte():
+    """#275: Ein nachfolgender Git-Prozess muss leere Einträge weiterhin lesen können."""
+    import os
+    import subprocess
+    import sys
+    from pathlib import Path
+
+    env = {k: v for k, v in os.environ.items() if not k.startswith(("GIT_CONFIG_", "PYTEST_"))}
+    env.update(GIT_CONFIG_COUNT="1", GIT_CONFIG_KEY_0="orbitdesk.synthetic", GIT_CONFIG_VALUE_0="")
+    projekt = Path(__file__).resolve().parents[1]
+    env["PYTHONPATH"] = str(projekt / "src")
+    probe = """
+import subprocess
+import pytest
+
+def pruefe_git():
+    wert = subprocess.check_output(["git", "config", "--get", "orbitdesk.synthetic"])
+    assert not wert.strip()
+
+pruefe_git()
+status = pytest.main(["-q", "-p", "no:cacheprovider",
+                      "tests/test_sprach_agent.py::test_create_no_window_und_reasoning_deaktiviert"])
+assert status == 0
+pruefe_git()
+"""
+    subprocess.run([sys.executable, "-B", "-c", probe], cwd=projekt, env=env, check=True, timeout=60)
