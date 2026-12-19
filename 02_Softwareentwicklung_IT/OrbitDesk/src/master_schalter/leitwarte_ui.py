@@ -131,6 +131,9 @@ _SEITE = """<!doctype html>
       box-shadow:0 -2px 30px var(--glanz), 0 18px 44px rgba(0,0,0,.78), inset 0 1px 0 rgba(205,240,255,.30);
       backdrop-filter:blur(11px);
     }
+    @media (min-height: 680px) and (min-width: 981px) {
+      body:not(.fokus) #konsole { max-height: 40vh; align-self: end; }
+    }
     .glas { background:var(--glas); border:1px solid var(--rand-weich); border-radius:11px; }
     /* #194: schmaler Bildschirm - Pult wieder breiter, sonst bleibt keine Spalte uebrig. */
     @media (max-width: 980px) { #konsole { width:96vw; } }
@@ -1671,33 +1674,41 @@ def render_js() -> str:
     return bewegungFaktor() === 0 || (typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches);
   }
 
-  function ladeshuttleZeichnen(b, dpr, jetzt) {
+  function hangarPlatz(b, dpr, rechts) {
     var k = b.dock || rechteck("konsole");
-    var platz = k.x / dpr, seitlich = platz >= 112;
-    var breite = (seitlich ? Math.min(208, platz - 12) : 144) * dpr;
-    var x = seitlich ? k.x / 2 : 88 * dpr;
-    var boden = seitlich ? Math.min(cv.height - 44*dpr, k.y + k.h * 0.43) : k.y - 8*dpr;
-    var y = boden - breite * 0.23;
-    var ruhe = startRuhe(), belegt = false;
-    function schatten(a) {
+    var breite = Math.min(cv.width * 0.335, cv.height * 0.64);
+    var rand = breite * 0.55;
+    var boden = Math.min(cv.height * 0.68, k.y - 5*dpr);
+    return {x: rechts ? cv.width - rand : rand, y: boden - breite * 0.205, boden: boden, breite: breite};
+  }
+  function hangarSchatten(x, boden, breite, a) {
       cx.save(); cx.globalAlpha = a; cx.translate(x,boden); cx.scale(1,0.19);
       var g = cx.createRadialGradient(0,0,0,0,0,breite*0.52);
       g.addColorStop(0,"rgba(0,6,14,.92)"); g.addColorStop(0.65,"rgba(0,6,14,.58)"); g.addColorStop(1,"rgba(0,6,14,0)");
       cx.fillStyle=g; cx.fillRect(-breite,-breite,2*breite,2*breite);
       cx.restore();
     }
+  function orbitUebergang(b, s, fort, dpr) {
+      var ziel = bahnPunkt(b,s,fort);
+      if (szene3d) {
+        var kurve = szene3dBahnKurve(s.bahn, Math.round(b.w/dpr) / Math.max(1,Math.round(b.h/dpr)));
+        var ndc = szene3dWeltPunkt(kurve, s, (fort - FELD_AUS)/(FELD_EIN - FELD_AUS), 0).project(szene3d.kamera);
+        ziel.x = b.x + (ndc.x + 1) * b.w / 2;
+        ziel.y = b.y + (1 - ndc.y) * b.h / 2;
+      }
+      return ziel;
+  }
+  function ladeshuttleZeichnen(b, dpr, jetzt) {
+    var k = b.dock || rechteck("konsole");
+    var {x,y,boden,breite} = hangarPlatz(b,dpr,false);
+    var ruhe = startRuhe(), belegt = false;
+    function schatten(a) { hangarSchatten(x,boden,breite,a); }
     shuttles.forEach(function (s) {
       if (s.abflug == null) { return; }
       var t = s.abflug;
       if (t <= 0) { return; }
       belegt = true;
-      var ziel = bahnPunkt(b,s,0.22);
-      if (szene3d) {
-        var kurve = szene3dBahnKurve(s.bahn, Math.round(b.w/dpr) / Math.max(1,Math.round(b.h/dpr)));
-        var ndc = szene3dWeltPunkt(kurve, s, (0.22 - FELD_AUS)/(FELD_EIN - FELD_AUS), 0).project(szene3d.kamera);
-        ziel.x = b.x + (ndc.x + 1) * b.w / 2;
-        ziel.y = b.y + (1 - ndc.y) * b.h / 2;
-      }
+      var ziel = orbitUebergang(b,s,0.22,dpr);
       var weg = weich((t - 0.38) / 0.62), distanz = weich((t - 0.12) / 0.88);
       var ende = Math.min(breite * 0.45, (szene3d ? 36 : 63) * dpr);
       var groesse = breite / (1 + (breite / ende - 1) * distanz);
@@ -2172,7 +2183,8 @@ def render_js() -> str:
     var padX = 9 * dpr, bw = Math.min(250 * dpr, Math.max(w1, w2) + padX * 2 + 10 * dpr);
     var bh = 32 * dpr;
     var bx = Math.max(8 * dpr, Math.min(w - bw - 8 * dpr, s.px - bw * 0.5));
-    var by = Math.max(8 * dpr, s.py - 56 * dpr);
+    var dach = s.py - (s.heckHoehe || 12 * dpr);
+    var by = Math.max(8 * dpr, dach - 44 * dpr);
     for (var versuch = 0; versuch < 4; versuch++) {
       var koll = belegt.some(function (r) {
         return !(bx + bw < r.x || bx > r.x + r.w || by + bh < r.y || by > r.y + r.h);
@@ -2185,7 +2197,7 @@ def render_js() -> str:
     // Feine Funk-Linie von Plakette zum Shuttle
     cx.save();
     cx.strokeStyle = farbeRand; cx.globalAlpha = imLimit ? 0.8 : 0.6; cx.lineWidth = 1.2 * dpr;
-    cx.beginPath(); cx.moveTo(bx + bw * 0.5, by + bh); cx.lineTo(s.px, s.py - 12 * dpr); cx.stroke();
+    cx.beginPath(); cx.moveTo(bx + bw * 0.5, by + bh); cx.lineTo(s.px, dach); cx.stroke();
     // Abgerundete halbtransparente Plakette
     var rad = 7 * dpr;
     cx.globalAlpha = 0.90;
@@ -2547,7 +2559,7 @@ def render_js() -> str:
       var ziel = sh.zustand === "gelandet" ? 1 : sh.ci === "rot" ? 0.62 + 0.16 * (0.5 + 0.5 * Math.sin(jetzt / 2500 + sh.phase)) : sh.ziel;
       var vorher = sh.fort;
       if (sh.zustand === "gelandet") {
-        sh.fort = startRuhe() ? 1 : Math.min(1, sh.fort + dtS * 0.16);
+        sh.fort = startRuhe() ? 1 : Math.min(1, sh.fort + dtS * (sh.fort < FELD_EIN ? 0.25 : 0.055));
       } else if (sh.orbit && (sh.orbit.targetProgress !== null || sh.orbit.maneuver === "REPOSITION_LOOP")) {
         orbitSchritt(sh, dtS, leer);
       } else {
@@ -2636,23 +2648,26 @@ def render_js() -> str:
     var imLimit = !s.bereit && ohneTreibstoff(s.harness);
     // #194: im Hangar steht kein Shuttle - sichtbar erst knapp hinter der Fensterkante.
     if (s.state !== "CRANE_EXIT" && s.fort <= FELD_AUS + 0.001) { s.px = -9999; s.py = -9999; return; }
-    if (s.state === "CRANE_EXIT") {
-      var kranT = Math.min(1, Math.max(0, (jetzt - s.stateSeit) / KRAN_DAUER));
-      cx.globalAlpha = 1 - kranT;
-      p.y -= kranT * 110 * dpr;
-      shuttleZeichnen(p, s, jetzt, dpr, -Math.PI / 2, hoverShuttle === s);
-      cx.globalAlpha = 1; s.px = p.x; s.py = p.y;
+    if (s.zustand === "gelandet" && s.fort >= FELD_EIN) {
+      var park = hangarPlatz(b,dpr,true);
+      var start = orbitUebergang(b,s,FELD_EIN,dpr);
+      var t = (s.fort - FELD_EIN) / (1 - FELD_EIN);
+      var anflug = weich(t), sichtbar = 1;
+      if (s.state === "CRANE_EXIT") {
+        sichtbar = 1 - weich((jetzt - s.stateSeit) / KRAN_DAUER);
+      }
+      var breite = park.breite, fern = Math.min(breite * 0.45, (szene3d ? 36 : 63) * dpr);
+      var groesse = breite / (1 + (breite / fern - 1) * (1 - anflug));
+      s.heckHoehe = groesse * 0.18;
+      s.px = start.x + (park.x - start.x) * weich(t / 0.72);
+      s.py = start.y + (park.y - start.y) * weich((t - 0.18) / 0.82);
+      hangarSchatten(park.x,park.boden,breite,sichtbar*weich((t-0.7)/0.3));
+      cx.save(); cx.globalAlpha = sichtbar;
+      shuttleHeck(s.px,s.py,groesse,weich((t-0.5)*2),0,0);
+      cx.restore();
       return;
     }
-    var anflug = 0;
-    if (s.zustand === "gelandet" && s.fort >= FELD_EIN) {
-      anflug = weich((s.fort - FELD_EIN) / (1 - FELD_EIN));
-      var pl = s.platz || 0, q = b.lande;
-      p.gr = 0.64 + 0.21 * anflug;
-      p.x += (q.x + q.w * (0.25 + 0.26 * (pl % 3)) - p.x) * anflug;
-      p.y += (q.y + q.h * (0.35 + 0.24 * Math.floor(pl / 3)) - p.y) * anflug;
-      cx.globalAlpha = 1 - 0.35 * anflug;
-    } else if (s.fort > FELD_AUS && s.fort < FELD_EIN) {
+    if (s.fort > FELD_AUS && s.fort < FELD_EIN) {
       p.y += Math.sin(jetzt / (imLimit ? 1350 : 700) + s.phase) * (imLimit ? 5.0 : 2.5) * dpr;
     }
     // #194: Flugrichtung aus dem Unterschied zweier Bahnpunkte - gilt auch auf dem Rueckweg (fort 1..2).
@@ -2664,7 +2679,6 @@ def render_js() -> str:
       winkel += Math.sin(jetzt / 1600 + s.phase) * 0.14;
     }
     if (s.abflug != null) { cx.globalAlpha = s.orbitAnteil; }
-    if (anflug) { winkel *= 1 - anflug; }
     shuttleZeichnen(p, s, jetzt, dpr, winkel, hoverShuttle === s);
     cx.globalAlpha = 1;
     s.px = p.x; s.py = p.y;

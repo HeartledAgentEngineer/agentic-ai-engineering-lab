@@ -21,3 +21,11 @@ def test_heck_schwebt_und_wird_mit_entfernung_kleiner():
     assert "breite / (1 + (breite / ende - 1) * distanz)" in js
     assert "schatten(1 - weich(t * 3))" in js
     assert "1 + 0.45 * ladep" not in js
+
+
+def test_hangar_massstab_und_waagerechte_landung():
+    js = _js()
+    assert "Math.min(cv.width * 0.335, cv.height * 0.64)" in js
+    assert "hangarPlatz(b,dpr,false)" in js
+    assert "hangarPlatz(b,dpr,true)" in js
+    assert "shuttleHeck(s.px,s.py,groesse,weich((t-0.5)*2),0,0)" in js
