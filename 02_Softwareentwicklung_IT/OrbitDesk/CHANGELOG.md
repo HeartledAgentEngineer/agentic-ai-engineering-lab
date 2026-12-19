@@ -1,3 +1,15 @@
+## Unveröffentlicht
+
+- #276: Nur aktive Flüge sind anklickbar. Die Arbeitskopie reicht ihre Sitzung an die Terminalansicht weiter.
+- #276: Frontansicht beim Anflug, nach dem Entladen Abflug am rechten Bildrand vorbei. Die Konsole behält ihre ursprüngliche Höhe.
+- #276: Auf beiden Seiten schwebt das Shuttle waagerecht mit rund einem Drittel der Hangarbreite.
+  Beim Flug ins All schrumpft es perspektivisch.
+- #276: Das Ladeshuttle schwebt links in Heckansicht ohne Fahrwerk. Beim Start
+  verschwinden Nahdetails mit der Entfernung. Bildhangar und Ersatzansicht
+  verwenden dieselbe Animation. Reduzierte Bewegung überspringt den Start.
+- Eine grüne Prüfung allein ist keine Landung. Der bestätigte Merge löst den
+  Anflug auch bei gleichzeitig entferntem Worktree aus.
+
 ## [0.10.31] - 2026-12-17
 
 - **Startanimation (#194):** Entsteht ein neues Shuttle, waechst das Ladeshuttle auf dem Boden um 45 Prozent,

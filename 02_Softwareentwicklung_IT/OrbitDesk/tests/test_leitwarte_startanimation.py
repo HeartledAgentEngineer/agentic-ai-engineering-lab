@@ -8,11 +8,37 @@ def _js():
 
 def test_animation_haengt_an_neuem_shuttle():
     js = _js()
-    assert "var ladestart = 0;" in js
-    assert "if (!alt && !ersterBau) { ladestart =" in js
+    assert "!ersterBau && !bekannt.has(n.name)" in js
+    assert "n.startZeit = alt.startZeit" in js
+    assert "startFrei = n.startZeit + 2200" in js
+    assert "prefers-reduced-motion: reduce" in js
 
 
-def test_ladeshuttle_waechst_und_hebt_ab():
+def test_heck_schwebt_und_wird_mit_entfernung_kleiner():
     js = _js()
-    assert 'var sk = 1 + 0.45 * ladep, lift = 46 * ladep * ladep;' in js
-    assert "cx.globalAlpha = 1 - 0.9 * ladep;" in js
+    assert "function shuttleHeck(" in js
+    assert "heckDetails(cx, nah)" in js
+    assert "breite / (1 + (breite / ende - 1) * distanz)" in js
+    assert "schatten(1 - weich(t * 3))" in js
+    assert "1 + 0.45 * ladep" not in js
+
+
+def test_hangar_massstab_und_waagerechte_landung():
+    js = _js()
+    assert "Math.min(cv.width * 0.335, cv.height * 0.64)" in js
+    assert "hangarPlatz(b,dpr,false)" in js
+    assert "hangarPlatz(b,dpr,true)" in js
+    assert "shuttleRumpf(s.px,s.py,groesse,weich((t-0.5)*2),0,0,true)" in js
+    assert "groesse *= 1 + 1.8 * naehe" in js
+    assert "breite * 2.2 * naehe" in js
+
+
+def test_nur_aktive_fluege_oeffnen_terminal():
+    js = _js()
+    assert "shuttleGetroffen(sh, maus.x, maus.y, dpr)" in js
+    assert "if (shuttleGetroffen(sh, x, y, dpr))" in js
+    assert "fokusZeigen(daten.thema);\n        terminalMitResume(daten.harness, daten.sessionId)" in js
+    assert 'sh.zustand !== "gelandet" && sh.abflug == null' in js
+    assert "sh.fort > FELD_AUS && sh.fort < FELD_EIN;" in js
+    assert "if (!p || !imAktivenOrbit(sh))" in js
+    assert 'sessionId: (ta && ta.session_id) || ""' in js
