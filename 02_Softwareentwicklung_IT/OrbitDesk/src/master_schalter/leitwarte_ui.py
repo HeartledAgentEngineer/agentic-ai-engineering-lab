@@ -131,9 +131,6 @@ _SEITE = """<!doctype html>
       box-shadow:0 -2px 30px var(--glanz), 0 18px 44px rgba(0,0,0,.78), inset 0 1px 0 rgba(205,240,255,.30);
       backdrop-filter:blur(11px);
     }
-    @media (min-height: 680px) and (min-width: 981px) {
-      body:not(.fokus) #konsole { max-height: 40vh; align-self: end; }
-    }
     .glas { background:var(--glas); border:1px solid var(--rand-weich); border-radius:11px; }
     /* #194: schmaler Bildschirm - Pult wieder breiter, sonst bleibt keine Spalte uebrig. */
     @media (max-width: 980px) { #konsole { width:96vw; } }
@@ -947,6 +944,7 @@ def render_js() -> str:
       chatRun.type = "button";
       chatRun.addEventListener("click", function () {
         detailZeigen(null);
+        fokusZeigen(daten.thema);
         terminalMitResume(daten.harness, daten.sessionId);
       });
     }
@@ -1532,7 +1530,7 @@ def render_js() -> str:
   var KRAN_MS = 6000, KRAN_DAUER = 1500, kranFertig = {};
   var ZUSTAND_TEXT = { LOADING_LEFT: "Startet · Beladen", IN_ORBIT: "Im Orbit · arbeitet",
                        APPROACH_RIGHT: "Anflug · PR/CI", UNLOADING_RIGHT: "Gelandet · entlaedt",
-                       CRANE_EXIT: "Kran · raeumt ab" };
+                       CRANE_EXIT: "Abflug nach rechts" };
   function zustandWeiter(s, jetzt) {
     var vorher = s.state;
     if (s.zustand === "gelandet") {
@@ -1604,6 +1602,9 @@ def render_js() -> str:
     cx.restore();
   }
   function shuttleHeck(x, y, breite, nah, schub, neigung) {
+    shuttleRumpf(x,y,breite,nah,schub,neigung,false);
+  }
+  function shuttleRumpf(x, y, breite, nah, schub, neigung, vorne) {
     cx.save();
     cx.translate(x, y); cx.rotate(neigung); cx.scale(breite / 144, breite / 144);
     function metall(y1, y2, farben) {
@@ -1630,6 +1631,12 @@ def render_js() -> str:
       // Zurückgesetzte Gondel mit keramischer Verkleidung und gekühltem Auslass.
       flaeche([39,-11, 45,-19, 61,-22, 69,-14, 71,-4, 66,3, 43,3], weiss, dunkel);
       rund(39,-14,33,18,8,silber); rund(40,-12,31,15,7,dunkel);
+      if (vorne) {
+        rund(41,-11,29,13,6,metall(-11,2,["#f0ffff","#65bada","#153b54","#081625"]));
+        rund(43,-8,25,2,1,"#a3faff");
+        rund(63,-16,3,2,1,seite<0?"#62ffcb":"#ff6746");
+        cx.restore(); return;
+      }
       rund(42,-10,27,11,5,"#11689c");
       cx.shadowColor = "#1cbfff"; cx.shadowBlur = 7 + schub * 10;
       rund(43,-9,25,9,4,"#3ddaff"); rund(44,-7,23,5,2,"#eaffff");
@@ -1644,6 +1651,20 @@ def render_js() -> str:
       cx.restore();
     });
     flaeche([-35,5,-29,-12,-15,-23,15,-23,29,-12,35,5,25,16,-25,16],weiss,dunkel);
+    if (vorne) {
+      flaeche([-31,1,-17,-20,17,-20,31,1,19,6,-19,6],dunkel,"#142639");
+      var glas = metall(-18,3,["#467697","#162f49","#061728","#23779c"]);
+      [-1,1].forEach(function(seite) {
+        cx.save(); cx.scale(seite,1);
+        flaeche([1,-18,16,-18,27,0,1,3],glas,"#649db5");
+        flaeche([4,-17,12,-17,20,0,16,0],"rgba(190,237,255,.15)");
+        flaeche([0,5,31,0,24,15,0,18],silber,dunkel);
+        rund(21,5,6,2,1,"#edffff"); rund(10,12,10,1,0.5,"#22435e");
+        cx.restore();
+      });
+      rund(-7,7,14,4,2,dunkel); rund(-5,8,10,1,0.5,"#7bdcff");
+      cx.restore(); return;
+    }
     flaeche([-23,-14,-13,-21,13,-21,23,-14], "#1d3148");
     rund(-12,-19,24,2,1,"#86deff");
     flaeche([-32,4,-25,-10,25,-10,32,4,23,17,-23,17],silber,"#142639");
@@ -1678,7 +1699,7 @@ def render_js() -> str:
     var k = b.dock || rechteck("konsole");
     var breite = Math.min(cv.width * 0.335, cv.height * 0.64);
     var rand = breite * 0.55;
-    var boden = Math.min(cv.height * 0.68, k.y - 5*dpr);
+    var boden = cv.height * 0.60;
     return {x: rechts ? cv.width - rand : rand, y: boden - breite * 0.205, boden: boden, breite: breite};
   }
   function hangarSchatten(x, boden, breite, a) {
@@ -2171,6 +2192,7 @@ def render_js() -> str:
     return kandidaten.slice(0, 8);
   }
   function funkspruchPlakette(s, dpr, w, belegt) {
+    if (s.state === "CRANE_EXIT") { return; }
     var imLimit = !s.bereit && ohneTreibstoff(s.harness);
     var farbeRand = imLimit ? "#f5b942" : farbe(s.harness);
     var kopf = (s.projekt || s.name) + " · " + (NAME[s.harness] || "Harness unbekannt");
@@ -2643,6 +2665,15 @@ def render_js() -> str:
     if (szene3d) { szene3dZeichnen(jetzt, fb || b, alle, dpr); }
     ladeshuttleZeichnen(fb || b, dpr, jetzt);
   }
+  function shuttleGetroffen(sh, x, y, dpr) {
+    if (sh.state === "CRANE_EXIT" || sh.px == null || sh.py == null) { return false; }
+    var dx = Math.abs(sh.px - x), dy = Math.abs(sh.py - y);
+    if (sh.zustand === "gelandet" && sh.heckHoehe) {
+      var breite = sh.heckHoehe / 0.18;
+      if (dx <= breite * 0.5 && dy <= breite * 0.155) { return true; }
+    }
+    return Math.hypot(dx,dy) < 26 * dpr;
+  }
   function shuttleMalen(s, b, jetzt, dpr) {
     var p = bahnPunkt(b, s, s.fort), p2 = bahnPunkt(b, s, Math.min(s.fort + 0.01, 1));
     var imLimit = !s.bereit && ohneTreibstoff(s.harness);
@@ -2652,19 +2683,19 @@ def render_js() -> str:
       var park = hangarPlatz(b,dpr,true);
       var start = orbitUebergang(b,s,FELD_EIN,dpr);
       var t = (s.fort - FELD_EIN) / (1 - FELD_EIN);
-      var anflug = weich(t), sichtbar = 1;
+      var anflug = weich(t), abfahrt = 0;
       if (s.state === "CRANE_EXIT") {
-        sichtbar = 1 - weich((jetzt - s.stateSeit) / KRAN_DAUER);
+        abfahrt = startRuhe() ? 1 : Math.min(1, Math.max(0, (jetzt - s.stateSeit) / KRAN_DAUER));
       }
       var breite = park.breite, fern = Math.min(breite * 0.45, (szene3d ? 36 : 63) * dpr);
       var groesse = breite / (1 + (breite / fern - 1) * (1 - anflug));
+      var naehe = abfahrt * abfahrt;
+      groesse *= 1 + 1.8 * naehe;
       s.heckHoehe = groesse * 0.18;
-      s.px = start.x + (park.x - start.x) * weich(t / 0.72);
-      s.py = start.y + (park.y - start.y) * weich((t - 0.18) / 0.82);
-      hangarSchatten(park.x,park.boden,breite,sichtbar*weich((t-0.7)/0.3));
-      cx.save(); cx.globalAlpha = sichtbar;
-      shuttleHeck(s.px,s.py,groesse,weich((t-0.5)*2),0,0);
-      cx.restore();
+      s.px = start.x + (park.x - start.x) * weich(t / 0.72) + breite * 2.2 * naehe;
+      s.py = start.y + (park.y - start.y) * weich((t - 0.18) / 0.82) - breite * 0.30 * weich(abfahrt / 0.65);
+      hangarSchatten(s.px,park.boden,groesse,weich((t-0.7)/0.3)*(1-weich(abfahrt)));
+      shuttleRumpf(s.px,s.py,groesse,weich((t-0.5)*2),0,0,true);
       return;
     }
     if (s.fort > FELD_AUS && s.fort < FELD_EIN) {
@@ -2704,7 +2735,7 @@ def render_js() -> str:
       hoverShuttle = null;
     } else {
       var treffer = null;
-      shuttles.forEach(function (sh) { if (Math.hypot((sh.px || 0) - maus.x, (sh.py || 0) - maus.y) < 26 * dpr) { treffer = sh; } });
+      shuttles.forEach(function (sh) { if (shuttleGetroffen(sh, maus.x, maus.y, dpr)) { treffer = sh; } });
       if (!treffer) {
         shuttles.forEach(function (sh) {
           var p = sh.plakette;
@@ -2719,7 +2750,7 @@ def render_js() -> str:
   window.addEventListener("click", function (e) {
     if (e.target && e.target.closest && e.target.closest("#konsole, #anmelden")) { return; }
     var dpr = window.devicePixelRatio || 1, x = e.clientX * dpr, y = e.clientY * dpr, treffer = null;
-    shuttles.forEach(function (sh) { if (Math.hypot((sh.px || 0) - x, (sh.py || 0) - y) < 26 * dpr) { treffer = sh; } });
+    shuttles.forEach(function (sh) { if (shuttleGetroffen(sh, x, y, dpr)) { treffer = sh; } });
     if (!treffer) {
       var zielP = orbitRayProgress(e.clientX, e.clientY);
       var zielSh = orbitZielAuswahl();

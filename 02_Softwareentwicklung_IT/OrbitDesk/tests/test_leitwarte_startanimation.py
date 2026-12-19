@@ -28,4 +28,13 @@ def test_hangar_massstab_und_waagerechte_landung():
     assert "Math.min(cv.width * 0.335, cv.height * 0.64)" in js
     assert "hangarPlatz(b,dpr,false)" in js
     assert "hangarPlatz(b,dpr,true)" in js
-    assert "shuttleHeck(s.px,s.py,groesse,weich((t-0.5)*2),0,0)" in js
+    assert "shuttleRumpf(s.px,s.py,groesse,weich((t-0.5)*2),0,0,true)" in js
+    assert "groesse *= 1 + 1.8 * naehe" in js
+    assert "breite * 2.2 * naehe" in js
+
+
+def test_cockpit_und_terminal_erreichbar():
+    js = _js()
+    assert "shuttleGetroffen(sh, maus.x, maus.y, dpr)" in js
+    assert "if (shuttleGetroffen(sh, x, y, dpr))" in js
+    assert "fokusZeigen(daten.thema);\n        terminalMitResume(daten.harness, daten.sessionId)" in js
