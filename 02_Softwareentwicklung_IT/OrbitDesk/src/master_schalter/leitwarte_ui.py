@@ -1427,6 +1427,8 @@ def render_js() -> str:
             pr ? ("Pull Request: #" + pr.nummer + " · " + (CI_TEXT[pr.ci] || "ohne CI-Checks")) : "Pull Request: noch keiner offen",
             "Tätigkeit: " + (ta ? taetigText(ta) : "kein Chat rechnet gerade")
           ],
+          harness: ta && ta.session_id ? harnessSchluessel(ta.harness) : "",
+          sessionId: (ta && ta.session_id) || "",
           thema: w.projekt, worktree: w.name, imLimit: leer, gelandet: z === "gelandet", url: pr ? pr.url : ""
         });
     }, "kein aktiver Worktree");
@@ -2665,14 +2667,13 @@ def render_js() -> str:
     if (szene3d) { szene3dZeichnen(jetzt, fb || b, alle, dpr); }
     ladeshuttleZeichnen(fb || b, dpr, jetzt);
   }
+  function imAktivenOrbit(sh) {
+    return sh.zustand !== "gelandet" && sh.abflug == null &&
+      sh.fort > FELD_AUS && sh.fort < FELD_EIN;
+  }
   function shuttleGetroffen(sh, x, y, dpr) {
-    if (sh.state === "CRANE_EXIT" || sh.px == null || sh.py == null) { return false; }
-    var dx = Math.abs(sh.px - x), dy = Math.abs(sh.py - y);
-    if (sh.zustand === "gelandet" && sh.heckHoehe) {
-      var breite = sh.heckHoehe / 0.18;
-      if (dx <= breite * 0.5 && dy <= breite * 0.155) { return true; }
-    }
-    return Math.hypot(dx,dy) < 26 * dpr;
+    return imAktivenOrbit(sh) && sh.px != null && sh.py != null &&
+      Math.hypot(sh.px - x, sh.py - y) < 26 * dpr;
   }
   function shuttleMalen(s, b, jetzt, dpr) {
     var p = bahnPunkt(b, s, s.fort), p2 = bahnPunkt(b, s, Math.min(s.fort + 0.01, 1));
@@ -2739,7 +2740,7 @@ def render_js() -> str:
       if (!treffer) {
         shuttles.forEach(function (sh) {
           var p = sh.plakette;
-          if (!p) { return; }
+          if (!p || !imAktivenOrbit(sh)) { return; }
           if (maus.x >= p.x && maus.x <= p.x + p.w && maus.y >= p.y && maus.y <= p.y + p.h) { treffer = sh; }
         });
       }

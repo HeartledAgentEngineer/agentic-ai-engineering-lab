@@ -33,8 +33,12 @@ def test_hangar_massstab_und_waagerechte_landung():
     assert "breite * 2.2 * naehe" in js
 
 
-def test_cockpit_und_terminal_erreichbar():
+def test_nur_aktive_fluege_oeffnen_terminal():
     js = _js()
     assert "shuttleGetroffen(sh, maus.x, maus.y, dpr)" in js
     assert "if (shuttleGetroffen(sh, x, y, dpr))" in js
     assert "fokusZeigen(daten.thema);\n        terminalMitResume(daten.harness, daten.sessionId)" in js
+    assert 'sh.zustand !== "gelandet" && sh.abflug == null' in js
+    assert "sh.fort > FELD_AUS && sh.fort < FELD_EIN;" in js
+    assert "if (!p || !imAktivenOrbit(sh))" in js
+    assert 'sessionId: (ta && ta.session_id) || ""' in js

@@ -1,6 +1,6 @@
 ## Unveröffentlicht
 
-- #276: Das Cockpit ist anklickbar. Chat fortsetzen zeigt das Terminal im Projekt an.
+- #276: Nur aktive Flüge sind anklickbar. Die Arbeitskopie reicht ihre Sitzung an die Terminalansicht weiter.
 - #276: Frontansicht beim Anflug, nach dem Entladen Abflug am rechten Bildrand vorbei. Die Konsole behält ihre ursprüngliche Höhe.
 - #276: Auf beiden Seiten schwebt das Shuttle waagerecht mit rund einem Drittel der Hangarbreite.
   Beim Flug ins All schrumpft es perspektivisch.
