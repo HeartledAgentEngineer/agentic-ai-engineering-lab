@@ -1533,6 +1533,7 @@ def render_js() -> str:
   function zustandWeiter(s, jetzt) {
     var vorher = s.state;
     if (s.zustand === "gelandet") {
+      if (s.fort < 0.999) { s.state = "APPROACH_RIGHT"; return s.state; }
       if (s.state !== "UNLOADING_RIGHT" && s.state !== "CRANE_EXIT") { s.state = "UNLOADING_RIGHT"; s.stateSeit = jetzt; }
       if (s.state === "UNLOADING_RIGHT" && jetzt - s.stateSeit >= KRAN_MS) { s.state = "CRANE_EXIT"; s.stateSeit = jetzt; }
     } else if (s.pr) {
@@ -1547,8 +1548,8 @@ def render_js() -> str:
   function rampeRegeln(alle, jetzt) {
     var rampe = alle.filter(function (sh) { return sh.state === "UNLOADING_RIGHT"; })[0] || null;
     alle.forEach(function (sh) {
-      if (sh.state === "APPROACH_RIGHT" && sh.pr && sh.pr.ci === "gruen") {
-        sh.ziel = (!rampe || rampe === sh) ? 1 : 0.86;
+      if (sh.zustand !== "gelandet" && sh.state === "APPROACH_RIGHT" && sh.pr && sh.pr.ci === "gruen") {
+        sh.ziel = rampe ? 0.80 : 0.86;
       }
       if (sh.state === "CRANE_EXIT" && jetzt - sh.stateSeit >= KRAN_DAUER) { kranFertig[sh.name] = true; }
     });
@@ -1577,65 +1578,172 @@ def render_js() -> str:
     var geparkt = Math.max(0, alle - arbeit);
     ziel.textContent = "Hangar · " + alle + " Arbeitsbäume · " + arbeit + " in Arbeit · " + geparkt + " geparkt";
   }
-  // #194: Ladeshuttle auf dem Hangarboden (Seitenansicht) - steht links an der Rampe und wird beladen.
-  function ladeshuttleZeichnen(b, dpr, jetzt) {
-    // Im freien Streifen links neben dem Pult (dort ist der Hangarboden sichtbar), auf der Bodenlinie.
-    var k = rechteck("konsole") || { x: b.x, y: b.y + b.h * 0.80 };
-    var cx0 = Math.max(48, k.x * 0.5), cy0 = Math.max(120, k.y - 6);
-    var g = 0.60 * dpr * Math.max(0.9, Math.min(1.4, b.h / 900)) * 1.6;
+  // #276: Heckansicht. Die Luke zum Laderaum und die Paneele sind nur aus der Nähe sichtbar.
+  function heckDetails(cx, nah) {
     cx.save();
-    // #194: Startanimation - das Ladeshuttle waechst, hebt ab und loest sich auf.
-    var ladep = ladestart ? Math.max(0, Math.min(1, (jetzt - ladestart) / 1600)) : 0;
-    if (ladep >= 1) { ladestart = 0; ladep = 0; }
-    var sk = 1 + 0.45 * ladep, lift = 46 * ladep * ladep;
-    cx.globalAlpha = 1 - 0.9 * ladep;
-    cx.translate(cx0, cy0 - lift);
-    cx.scale(sk, sk);
-    // Landefeld-Schatten
-    cx.fillStyle = "rgba(0,0,0,.35)";
-    cx.beginPath(); cx.ellipse(0, 3 * g, 46 * g, 7 * g, 0, 0, 7); cx.fill();
-    // Rumpf (Seitenansicht, Nase rechts)
-    var rumpf = cx.createLinearGradient(0, -20 * g, 0, 8 * g);
-    rumpf.addColorStop(0, "#dfe9f4"); rumpf.addColorStop(1, "#9fb0c2");
-    cx.fillStyle = rumpf;
-    cx.beginPath(); cx.ellipse(0, -10 * g, 40 * g, 10 * g, -0.03, 0, 7); cx.fill();
-    // Nase/Cockpit
-    cx.fillStyle = "#1e2c3a";
-    cx.beginPath(); cx.ellipse(23 * g, -13 * g, 9 * g, 4 * g, -0.18, 0, 7); cx.fill();
-    // Heckklappe offen
-    cx.fillStyle = "#b9c7d6";
-    cx.beginPath(); cx.moveTo(-38 * g, -12 * g); cx.lineTo(-54 * g, 4 * g);
-    cx.lineTo(-47 * g, 7 * g); cx.lineTo(-32 * g, -6 * g); cx.closePath(); cx.fill();
-    // Laderaum + zwei Container
-    cx.fillStyle = "#0f1b28";
-    cx.beginPath(); cx.ellipse(-26 * g, -9 * g, 9 * g, 6 * g, 0, 0, 7); cx.fill();
-    cx.fillStyle = "#c98b3c"; cx.fillRect(-32 * g, -14 * g, 8 * g, 7 * g);
-    cx.fillStyle = "#b5762c"; cx.fillRect(-23 * g, -13 * g, 7 * g, 6 * g);
-    // Fahrwerk
-    cx.strokeStyle = "#7f8fa1"; cx.lineWidth = 2.4 * g;
-    cx.beginPath(); cx.moveTo(-16 * g, 0); cx.lineTo(-18 * g, 6 * g);
-    cx.moveTo(14 * g, 0); cx.lineTo(16 * g, 6 * g); cx.stroke();
-    // Belade-Leuchte (pulsiert)
-    var puls = 0.45 + 0.35 * Math.sin(jetzt / 420);
-    cx.fillStyle = "rgba(255,190,90," + puls.toFixed(3) + ")";
-    cx.beginPath(); cx.ellipse(-30 * g, -2 * g, 3.2 * g, 3.2 * g, 0, 0, 7); cx.fill();
+    cx.globalAlpha *= Math.max(0, Math.min(1, nah));
+    cx.strokeStyle = "#18232c";
+    cx.lineWidth = 0.65;
+    cx.beginPath();
+    cx.roundRect(-16, -10, 32, 20, 2);
+    cx.stroke();
+    cx.fillStyle = "#34434d";
+    cx.fillRect(-14, -7, 9, 8);
+    cx.fillStyle = "#111b23";
+    for (let i = 0; i < 4; i++) cx.fillRect(-13, -6 + i * 1.8, 7, 0.8);
+    cx.fillStyle = "#e9a43b";
+    for (let i = 0; i < 7; i++) cx.fillRect(-14 + i * 4, 7, 2.5, 1.5);
+    cx.fillStyle = "#c8d6dc";
+    cx.font = "bold 4px monospace";
+    cx.textAlign = "center";
+    cx.textBaseline = "middle";
+    cx.fillText("OD-07", 5, -2);
+    cx.restore();
+  }
+  function shuttleHeck(x, y, breite, nah, schub, neigung) {
+    cx.save();
+    cx.translate(x, y); cx.rotate(neigung); cx.scale(breite / 144, breite / 144);
+    function metall(y1, y2, farben) {
+      var g = cx.createLinearGradient(0, y1, 0, y2);
+      farben.forEach(function (f, i) { g.addColorStop(i / (farben.length - 1), f); });
+      return g;
+    }
+    function flaeche(p, f, rand) {
+      cx.beginPath(); cx.moveTo(p[0], p[1]);
+      for (var j = 2; j < p.length; j += 2) { cx.lineTo(p[j], p[j+1]); }
+      cx.closePath(); cx.fillStyle = f; cx.fill();
+      if (rand) { cx.strokeStyle = rand; cx.lineWidth = 0.8; cx.stroke(); }
+    }
+    function rund(x, y, w, h, r, f) {
+      cx.fillStyle = f; cx.beginPath(); cx.roundRect(x, y, w, h, r); cx.fill();
+    }
+    var weiss = metall(-22, 16, ["#64849c","#f4fbff","#92abba","#52677c","#19283b"]);
+    var silber = metall(-10, 12, ["#ffffff","#b4c9d6","#516579","#182736"]);
+    var dunkel = "#0a192a";
+    [-1, 1].forEach(function (seite) {
+      cx.save(); cx.scale(seite, 1);
+      flaeche([15,1, 37,2, 55,-13, 61,-7, 44,12, 21,14], silber, dunkel);
+      flaeche([30,5, 39,5, 54,-7, 41,9, 29,10], "#344958");
+      // Zurückgesetzte Gondel mit keramischer Verkleidung und gekühltem Auslass.
+      flaeche([39,-11, 45,-19, 61,-22, 69,-14, 71,-4, 66,3, 43,3], weiss, dunkel);
+      rund(39,-14,33,18,8,silber); rund(40,-12,31,15,7,dunkel);
+      rund(42,-10,27,11,5,"#11689c");
+      cx.shadowColor = "#1cbfff"; cx.shadowBlur = 7 + schub * 10;
+      rund(43,-9,25,9,4,"#3ddaff"); rund(44,-7,23,5,2,"#eaffff");
+      cx.shadowBlur = 0;
+      if (nah > 0) {
+        cx.save(); cx.globalAlpha *= nah;
+        for(var i=0;i<6;i++) { rund(46+i*3.6,-9,0.65,9,0.3,"#1d87b5"); }
+        rund(49,-17,13,1,0.5,"#4f6176");
+        rund(65,-15,3,1.8,0.8,seite<0?"#ff6746":"#62ffcb");
+        cx.restore();
+      }
+      cx.restore();
+    });
+    flaeche([-35,5,-29,-12,-15,-23,15,-23,29,-12,35,5,25,16,-25,16],weiss,dunkel);
+    flaeche([-23,-14,-13,-21,13,-21,23,-14], "#1d3148");
+    rund(-12,-19,24,2,1,"#86deff");
+    flaeche([-32,4,-25,-10,25,-10,32,4,23,17,-23,17],silber,"#142639");
+    rund(-20,-12,40,28,5,dunkel);
+    rund(-18,-10,36,24,3,metall(-10,13,["#899daa","#435768","#293748"]));
+    cx.save(); cx.translate(0,2); heckDetails(cx, nah); cx.restore();
+    [-1,1].forEach(function (seite) {
+      cx.save(); cx.scale(seite,1);
+      rund(22,-5,6,14,2,dunkel);
+      rund(23,-4,4,11,1,"#74eaff");
+      rund(21,10,5,1.5,0.6,"#ffab40");
+      cx.restore();
+    });
+    // Lichtkegel der beiden Impulstriebwerke, ohne Kufen oder Fahrwerk.
+    if (schub > 0) {
+      cx.globalCompositeOperation = "lighter";
+      [-55,55].forEach(function (a) {
+        var g = cx.createRadialGradient(a,-5,0,a,-5,24);
+        g.addColorStop(0,"rgba(145,245,255," + schub + ")");
+        g.addColorStop(1,"rgba(0,90,255,0)");
+        cx.fillStyle=g; cx.fillRect(a-24,-29,48,48);
+      });
+    }
     cx.restore();
   }
 
+  function startRuhe() {
+    return bewegungFaktor() === 0 || (typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches);
+  }
+
+  function ladeshuttleZeichnen(b, dpr, jetzt) {
+    var k = b.dock || rechteck("konsole");
+    var platz = k.x / dpr, seitlich = platz >= 112;
+    var breite = (seitlich ? Math.min(208, platz - 12) : 144) * dpr;
+    var x = seitlich ? k.x / 2 : 88 * dpr;
+    var boden = seitlich ? Math.min(cv.height - 44*dpr, k.y + k.h * 0.43) : k.y - 8*dpr;
+    var y = boden - breite * 0.23;
+    var ruhe = startRuhe(), belegt = false;
+    function schatten(a) {
+      cx.save(); cx.globalAlpha = a; cx.translate(x,boden); cx.scale(1,0.19);
+      var g = cx.createRadialGradient(0,0,0,0,0,breite*0.52);
+      g.addColorStop(0,"rgba(0,6,14,.92)"); g.addColorStop(0.65,"rgba(0,6,14,.58)"); g.addColorStop(1,"rgba(0,6,14,0)");
+      cx.fillStyle=g; cx.fillRect(-breite,-breite,2*breite,2*breite);
+      cx.restore();
+    }
+    shuttles.forEach(function (s) {
+      if (s.abflug == null) { return; }
+      var t = s.abflug;
+      if (t <= 0) { return; }
+      belegt = true;
+      var ziel = bahnPunkt(b,s,0.22);
+      if (szene3d) {
+        var kurve = szene3dBahnKurve(s.bahn, Math.round(b.w/dpr) / Math.max(1,Math.round(b.h/dpr)));
+        var ndc = szene3dWeltPunkt(kurve, s, (0.22 - FELD_AUS)/(FELD_EIN - FELD_AUS), 0).project(szene3d.kamera);
+        ziel.x = b.x + (ndc.x + 1) * b.w / 2;
+        ziel.y = b.y + (1 - ndc.y) * b.h / 2;
+      }
+      var weg = weich((t - 0.38) / 0.62), distanz = weich((t - 0.12) / 0.88);
+      var ende = Math.min(breite * 0.45, (szene3d ? 36 : 63) * dpr);
+      var groesse = breite / (1 + (breite / ende - 1) * distanz);
+      var frei = Math.min(y, k.y - breite * 0.29);
+      var px = x + (ziel.x - x) * weg;
+      var py = y + (frei - y) * weich(t / 0.42) + (ziel.y - frei) * weg;
+      parkSeit = jetzt;
+      schatten(1 - weich(t * 3));
+      cx.save(); cx.globalAlpha = 1 - s.orbitAnteil;
+      shuttleHeck(px,py,groesse,1-weich(t*1.6),Math.sin(Math.PI*t),0.16*Math.sin(Math.PI*weg));
+      cx.restore();
+      s.px = px; s.py = py;
+    });
+    if (!belegt) {
+      cx.save();
+      if (parkSeit && !ruhe) { cx.globalAlpha = weich((jetzt - parkSeit) / 600); }
+      schatten(cx.globalAlpha);
+      shuttleHeck(x,y+(ruhe ? 0 : 1.4*dpr*Math.sin(jetzt/820)),breite,1,0,0);
+      cx.restore();
+    }
+  }
+
   function shuttlesBauen() {
-    var neu = [], jeProjekt = {}, namen = {};
-    ((board && board.worktrees) || []).forEach(function (w) { namen[w.name] = true; });
+    var neu = [], jeProjekt = {}, namen = {}, aktuell = new Set();
+    var fluege = ((board && board.worktrees) || []).slice();
+    fluege.forEach(function (w) { namen[w.name] = true; });
+    // Bei zeitgleichem Aufräumen den laufenden Anflug bis zum Kranende erhalten.
+    shuttles.forEach(function (alt) {
+      if (!namen[alt.name] && !kranFertig[alt.name] && zustandVon(alt) === "gelandet") {
+        fluege.push(alt);
+      }
+    });
     Object.keys(kranFertig).forEach(function (k) { if (!namen[k]) { delete kranFertig[k]; } });
-    ((board && board.worktrees) || []).forEach(function (w) {
-      if (w.branch === "main" || w.branch === "detached" || !sichtbar(w.projekt) || kranFertig[w.name]) { return; }
-      var pr = prVon(w);
-      if (!pr && !issueVon(w)) { return; }        // geparkt: kein Issue, kein PR -> bleibt im Hangar
+    fluege.forEach(function (w) {
+      if (w.branch === "main" || w.branch === "detached" || kranFertig[w.name]) { return; }
+      var pr = prVon(w) || (board.gelandet || []).find(function (eintrag) { return eintrag.branch === w.branch; });
+      if (!pr && !issueVon(w)) { return; }        // Kein belegter Flug.
+      aktuell.add(w.name);
+      if (!sichtbar(w.projekt)) { return; }
       var z = zustandVon(w), n = jeProjekt[w.projekt] = (jeProjekt[w.projekt] || 0) + 1;
       var taet = taetigkeitVon(w.projekt, w.name) || taetigkeitVon(w.projekt, null);
       // #194: nur eine belegte Aktivitaet faerbt das Shuttle. Ohne Beleg bleibt es neutral,
       // statt die Projektrolle (z. B. Claude) zu behaupten.
       var aktiverHarness = (taet && harnessSchluessel(taet.harness)) || "";
       neu.push({
+        worktreeVorhanden: !!namen[w.name],
         kennung: "w" + w.name, name: w.name, branch: w.branch || "detached", projekt: w.projekt || "",
         harness: aktiverHarness, zustand: z, ci: pr ? pr.ci : "", pr: pr || null, taetig: taet,
         ziel: z === "gelandet" ? 1 : z !== "schild" ? 0.25 + ((hash(w.name) + (n - 1) * 0.37) % 1) * 0.5 :
@@ -1647,11 +1755,17 @@ def render_js() -> str:
     });
     neu.forEach(function (n) {
       var alt = shuttles.filter(function (sh) { return sh.kennung === n.kennung; })[0];
-      n.fort = alt ? alt.fort : ersterBau ? n.ziel : 0;
-      if (!alt && !ersterBau) { ladestart = (typeof performance !== "undefined" ? performance.now() : 0); }
+      n.fort = alt ? alt.fort : n.ziel;
+      if (alt) { n.startZeit = alt.startZeit; }
+      else if (!ersterBau && !bekannt.has(n.name) && n.zustand !== "gelandet" && !startRuhe()) {
+        n.startZeit = Math.max(performance.now(), startFrei);
+        startFrei = n.startZeit + 2200;
+        n.fort = 0;
+      }
       if (alt) { n.state = alt.state; n.stateSeit = alt.stateSeit; n.orbit = alt.orbit; }
       if (!n.orbit) { n.orbit = orbitNeu(n.bahn, n.fort); }
     });
+    bekannt = aktuell;
     shuttles = neu;
     hangarZeigen();
     ersterBau = false;
@@ -1910,7 +2024,7 @@ def render_js() -> str:
   }
 
   var blitz = 0;
-  var ladestart = 0;      // #194: Zeitpunkt, an dem ein neues Shuttle entsteht - das Ladeshuttle hebt ab
+  var bekannt = new Set(), startFrei = 0, parkSeit = 0;
   var probe = /[?&]probeflug\b/.test(location.search) ?
     { kennung: "probe", name: "wt-probeflug", branch: "feat/orbitdesk-probe", projekt: "orbitdesk",
       harness: "claude", zustand: "orbit", state: "IN_ORBIT", ci: "", fort: 0, bahn: 0.44, phase: 1,
@@ -1985,6 +2099,7 @@ def render_js() -> str:
     cx.beginPath(); cx.moveTo(d.x - 28 * dpr, oben); cx.lineTo(d.x + d.w + 28 * dpr, oben); cx.stroke();
   }
   function kondensstreifenZeichnen(b, s, dpr, istHover) {
+    if (s.abflug != null) { return; }
     var imLimit = !s.bereit && ohneTreibstoff(s.harness);
     var f = imLimit ? "#7b8798" : farbe(s.harness);
     cx.strokeStyle = f;
@@ -2018,7 +2133,10 @@ def render_js() -> str:
   function shuttleFunkspruch(s, imLimit) {
     if (imLimit) { return "⚠ " + (NAME[s.harness] || "Harness") + " im Limit · Klick für Übergabe"; }
     if (s.taetig && s.fort < 0.999) { return taetigWort(s.taetig); }
-    if (s.zustand === "gelandet" || s.fort >= 0.999) { return "✓ Gelandet · Worktree aufräumen"; }
+    if (s.zustand === "gelandet") {
+      if (s.fort < 0.999) { return "Gemergt · im Landeanflug"; }
+      return s.worktreeVorhanden ? "✓ Gelandet · Worktree aufräumen" : "✓ Gelandet";
+    }
     if (s.pr) {
       var ciText = s.ci === "gruen" ? "CI grün · bereit" : s.ci === "rot" ? "CI rot · Nachrunde" : "CI läuft …";
       return "PR #" + s.pr.nummer + " · " + ciText;
@@ -2026,7 +2144,7 @@ def render_js() -> str:
     return "Im Orbit · " + s.name;
   }
   function plakettenAuswahl(alle) {
-    var kandidaten = alle.filter(function (s) { return !s.bereit && s.px != null && s.py != null; });
+    var kandidaten = alle.filter(function (s) { return s.abflug == null && !s.bereit && s.px != null && s.py != null; });
     kandidaten.sort(function (a, b) {
       function rang(s) {
         var r = 0;
@@ -2299,6 +2417,7 @@ def render_js() -> str:
       var imFenster = s.fort > FELD_AUS && s.fort < FELD_EIN;
       if (!imFenster) { return; }
       var teil = szene3dTeil(s);
+      teil.gruppe.scale.setScalar(s.orbitAnteil == null ? 1 : s.orbitAnteil);
       sichtbar[s.kennung] = true;
       var imLimit = !s.bereit && ohneTreibstoff(s.harness);
       var kurve = szene3dBahnKurve(s.bahn || 0, aspekt);
@@ -2381,7 +2500,7 @@ def render_js() -> str:
     if (document.hidden) { return; }
     // Adaptives Frame-Pacing (#169): ruhig 30 FPS, bei Interaktion oder Landung 60 FPS.
     var schnell = (jetzt - (maus.bewegt || 0) < 1200) || shuttles.some(function (sh) {
-      return sh.state === "APPROACH_RIGHT" || sh.state === "UNLOADING_RIGHT" || sh.state === "CRANE_EXIT";
+      return sh.startZeit != null || sh.state === "APPROACH_RIGHT" || sh.state === "UNLOADING_RIGHT" || sh.state === "CRANE_EXIT";
     });
     var dtS = Math.min(0.1, Math.max(0.008, (jetzt - (letztes || jetzt)) / 1000));
     if (jetzt - letztes < (schnell ? 16 : 33)) { return; }
@@ -2410,10 +2529,26 @@ def render_js() -> str:
     alle.forEach(function (sh) { if (sh.kennung !== "probe") { zustandWeiter(sh, jetzt); } });
     rampeRegeln(alle, jetzt);
     shuttles.forEach(function (sh) {
-      var leer = ohneTreibstoff(sh.harness);
-      var ziel = sh.ci === "rot" ? 0.62 + 0.16 * (0.5 + 0.5 * Math.sin(jetzt / 2500 + sh.phase)) : sh.ziel;
+      var leer = sh.zustand !== "gelandet" && ohneTreibstoff(sh.harness);
+      sh.abflug = null; sh.orbitAnteil = 1;
+      if (sh.startZeit != null) {
+        var t = (jetzt - sh.startZeit) / 2200;
+        if (startRuhe() || leer || sh.zustand === "gelandet" || t >= 1) {
+          sh.fort = (startRuhe() || leer || t > 2) ? sh.ziel : 0.22;
+          sh.startZeit = null;
+        } else {
+          sh.abflug = Math.max(0, t);
+          sh.orbitAnteil = weich((t - 0.78) / 0.22);
+          sh.fort = 0.22 * weich(t / 0.76);
+          sh.orbit.progress = sh.fort;
+          return;
+        }
+      }
+      var ziel = sh.zustand === "gelandet" ? 1 : sh.ci === "rot" ? 0.62 + 0.16 * (0.5 + 0.5 * Math.sin(jetzt / 2500 + sh.phase)) : sh.ziel;
       var vorher = sh.fort;
-      if (sh.orbit && (sh.orbit.targetProgress !== null || sh.orbit.maneuver === "REPOSITION_LOOP")) {
+      if (sh.zustand === "gelandet") {
+        sh.fort = startRuhe() ? 1 : Math.min(1, sh.fort + dtS * 0.16);
+      } else if (sh.orbit && (sh.orbit.targetProgress !== null || sh.orbit.maneuver === "REPOSITION_LOOP")) {
         orbitSchritt(sh, dtS, leer);
       } else {
         // #240: laufende Arbeit kreist weiter - am Ziel in den Kreis, unten zurueck nach links, wieder hoch.
@@ -2460,9 +2595,6 @@ def render_js() -> str:
       alle.forEach(function (sh) { if (sh.fort > FELD_AUS && sh.fort < FELD_EIN && !szene3d) { shuttleMalen(sh, fb, jetzt, dpr); } });
       cx.restore();
       blitz *= 0.91;
-      if (((board && board.issues) || []).length && !alle.some(function (sh) { return sh.fort < FELD_AUS; })) {
-        shuttleZeichnen(bahnPunkt(fb, { bahn: 0 }, 0), { bereit: true, kennung: "bereit", phase: 0 }, jetzt, dpr, -0.32, false);
-      }
       var gelandetF = 0;
       alle.forEach(function (sh) {
         if (sh.fort <= FELD_AUS || sh.fort >= FELD_EIN) {
@@ -2484,7 +2616,7 @@ def render_js() -> str:
       cx.restore();
       halleZeichnen(b, w, h, dpr, jetzt, betrieb);
       feldZeichnen(b, dpr, jetzt);
-      if (((board && board.issues) || []).length) { ladeshuttleZeichnen(b, dpr, jetzt); }
+
       var gelandetN = 0;
       alle.forEach(function (sh) {
         if (sh.fort <= FELD_AUS || sh.fort >= FELD_EIN) {
@@ -2497,6 +2629,7 @@ def render_js() -> str:
       plakettenAuswahl(alle).forEach(function (sh) { funkspruchPlakette(sh, dpr, w, belegtN); });
     }
     if (szene3d) { szene3dZeichnen(jetzt, fb || b, alle, dpr); }
+    ladeshuttleZeichnen(fb || b, dpr, jetzt);
   }
   function shuttleMalen(s, b, jetzt, dpr) {
     var p = bahnPunkt(b, s, s.fort), p2 = bahnPunkt(b, s, Math.min(s.fort + 0.01, 1));
@@ -2511,10 +2644,14 @@ def render_js() -> str:
       cx.globalAlpha = 1; s.px = p.x; s.py = p.y;
       return;
     }
-    if (s.fort >= 0.999) {
+    var anflug = 0;
+    if (s.zustand === "gelandet" && s.fort >= FELD_EIN) {
+      anflug = weich((s.fort - FELD_EIN) / (1 - FELD_EIN));
       var pl = s.platz || 0, q = b.lande;
-      p.gr = 0.85; p.x = q.x + q.w * (0.25 + 0.26 * (pl % 3)); p.y = q.y + q.h * (0.35 + 0.24 * Math.floor(pl / 3));
-      cx.globalAlpha = 0.65;
+      p.gr = 0.64 + 0.21 * anflug;
+      p.x += (q.x + q.w * (0.25 + 0.26 * (pl % 3)) - p.x) * anflug;
+      p.y += (q.y + q.h * (0.35 + 0.24 * Math.floor(pl / 3)) - p.y) * anflug;
+      cx.globalAlpha = 1 - 0.35 * anflug;
     } else if (s.fort > FELD_AUS && s.fort < FELD_EIN) {
       p.y += Math.sin(jetzt / (imLimit ? 1350 : 700) + s.phase) * (imLimit ? 5.0 : 2.5) * dpr;
     }
@@ -2526,6 +2663,8 @@ def render_js() -> str:
     if (imLimit && s.fort > FELD_AUS && s.fort < FELD_EIN) {
       winkel += Math.sin(jetzt / 1600 + s.phase) * 0.14;
     }
+    if (s.abflug != null) { cx.globalAlpha = s.orbitAnteil; }
+    if (anflug) { winkel *= 1 - anflug; }
     shuttleZeichnen(p, s, jetzt, dpr, winkel, hoverShuttle === s);
     cx.globalAlpha = 1;
     s.px = p.x; s.py = p.y;
@@ -2591,7 +2730,7 @@ def render_js() -> str:
           "Zustand: " + (ZUSTAND_TEXT[treffer.state] || "-")
         ],
         thema: treffer.projekt, worktree: treffer.name, imLimit: trefferLimit,
-        gelandet: treffer.zustand === "gelandet" || treffer.fort >= 0.999,
+        gelandet: treffer.zustand === "gelandet" && treffer.fort >= 0.999 && treffer.worktreeVorhanden,
         url: treffer.pr ? treffer.pr.url : "",
         harness: treffer.harness,
         sessionId: (treffer.taetig && treffer.taetig.session_id) || ""

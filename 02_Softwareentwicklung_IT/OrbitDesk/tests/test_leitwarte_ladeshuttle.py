@@ -9,10 +9,10 @@ def _js():
 def test_ladeshuttle_wird_gezeichnet():
     js = _js()
     assert "function ladeshuttleZeichnen(b, dpr, jetzt)" in js
-    assert "ladeshuttleZeichnen(b, dpr, jetzt);" in js
+    assert "ladeshuttleZeichnen(fb || b, dpr, jetzt);" in js
     assert "Laderaum" in js
 
 
 def test_altes_geparktes_schiff_ist_weg():
     js = _js()
-    assert 'shuttleZeichnen(bahnPunkt(b, { bahn: 0 }, 0)' not in js
+    assert 'shuttleZeichnen(bahnPunkt(' not in js

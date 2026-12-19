@@ -1,3 +1,11 @@
+## Unveröffentlicht
+
+- #276: Das Ladeshuttle schwebt links in Heckansicht ohne Fahrwerk. Beim Start
+  verschwinden Nahdetails mit der Entfernung. Bildhangar und Ersatzansicht
+  verwenden dieselbe Animation. Reduzierte Bewegung überspringt den Start.
+- Eine grüne Prüfung allein ist keine Landung. Der bestätigte Merge löst den
+  Anflug auch bei gleichzeitig entferntem Worktree aus.
+
 ## [0.10.31] - 2026-12-17
 
 - **Startanimation (#194):** Entsteht ein neues Shuttle, waechst das Ladeshuttle auf dem Boden um 45 Prozent,

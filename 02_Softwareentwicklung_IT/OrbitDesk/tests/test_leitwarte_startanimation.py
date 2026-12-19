@@ -8,11 +8,16 @@ def _js():
 
 def test_animation_haengt_an_neuem_shuttle():
     js = _js()
-    assert "var ladestart = 0;" in js
-    assert "if (!alt && !ersterBau) { ladestart =" in js
+    assert "!ersterBau && !bekannt.has(n.name)" in js
+    assert "n.startZeit = alt.startZeit" in js
+    assert "startFrei = n.startZeit + 2200" in js
+    assert "prefers-reduced-motion: reduce" in js
 
 
-def test_ladeshuttle_waechst_und_hebt_ab():
+def test_heck_schwebt_und_wird_mit_entfernung_kleiner():
     js = _js()
-    assert 'var sk = 1 + 0.45 * ladep, lift = 46 * ladep * ladep;' in js
-    assert "cx.globalAlpha = 1 - 0.9 * ladep;" in js
+    assert "function shuttleHeck(" in js
+    assert "heckDetails(cx, nah)" in js
+    assert "breite / (1 + (breite / ende - 1) * distanz)" in js
+    assert "schatten(1 - weich(t * 3))" in js
+    assert "1 + 0.45 * ladep" not in js
