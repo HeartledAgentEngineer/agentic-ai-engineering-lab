@@ -79,7 +79,8 @@ def test_nur_ende_der_datei_und_kaputte_zeilen(tmp_path, monkeypatch):
     assert la.letzte_taetigkeit(tmp_path / "fehlt.jsonl") is None
 
 
-def test_aktivitaeten_ohne_sensible_themen_und_mit_rueckfall(tmp_path):
+def test_aktivitaeten_ohne_sensible_themen_und_mit_rueckfall(tmp_path, monkeypatch):
+    monkeypatch.setattr(la, "HERMES_KOSTEN", tmp_path / "kosten.jsonl")
     datei = _schreiben(tmp_path / "s.jsonl", _claude(("assistant", [{"type": "tool_use", "name": "Grep"}])))
     rechnende = [
         {"thema": "orbitdesk", "harness": "Claude", "session_id": "abc", "detail": "Session aktiv", "zeit": "z1"},

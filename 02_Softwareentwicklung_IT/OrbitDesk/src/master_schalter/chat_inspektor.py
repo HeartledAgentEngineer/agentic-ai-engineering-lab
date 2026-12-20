@@ -8,7 +8,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
-from . import ack, anzeige, chat_discovery, chat_zuordnung, modi, paare, signale, ziele
+from . import ack, anzeige, chat_discovery, chat_zuordnung, codex_aktivitaet, modi, paare, signale, ziele
 
 _THEMA_ALIASSE = {
     "masterschalter": "master-schalter",
@@ -253,6 +253,37 @@ def extrahiere_antigravity_stand(session_id: str, ordner: Path | None = None) ->
 def _codex_thread_aufloesen(thread_id: str) -> str:
     m = re.search(r"([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$", thread_id or "", re.IGNORECASE)
     return m.group(1) if m else thread_id
+
+
+def _codex_rollout_status(session_id: str, ordner: Path, jetzt: float) -> dict[str, Any] | None:
+    """Nur eindeutige technische Ereignisse nutzen. None lässt das alte Dateiformat zu."""
+    uuid_muster = r"[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}"
+    kennung = _codex_thread_aufloesen(session_id)
+    if not kennung or not re.fullmatch(uuid_muster, kennung):
+        return None
+    if session_id != kennung and not session_id.startswith("rollout-"):
+        return None
+    dateien = ack.rollout_dateien(kennung, ordner)
+    if session_id.startswith("rollout-"):
+        dateien = [datei for datei in dateien if datei.stem == session_id]
+    if not dateien:
+        return None
+    zustand = codex_aktivitaet.UNBEKANNT
+    zeit = ""
+    if len(dateien) == 1:
+        beobachtung = codex_aktivitaet.letzte_beobachtung(
+            dateien[0], datetime.fromtimestamp(jetzt, timezone.utc)
+        )
+        zustand = beobachtung.zustand
+        if beobachtung.zeit is not None:
+            zeit = beobachtung.zeit.isoformat()
+    status, detail = {
+        codex_aktivitaet.ARBEITET: ("rechnet", "Aktivität beobachtet"),
+        codex_aktivitaet.RUHT: ("bereit", "Ruhezustand beobachtet"),
+    }.get(zustand, ("unbekannt", "Beleg unklar oder mehrdeutig"))
+    return dict(harness="Codex", session_id=session_id,
+                aktiv=zustand == codex_aktivitaet.ARBEITET,
+                status=status, detail=detail, zeit=zeit)
 
 
 def extrahiere_codex_stand(thread_id: str, ordner: Path | None = None) -> dict[str, Any]:
@@ -893,6 +924,10 @@ def agent_ausfuehrungs_status(
     # 4. Codex
     if h_norm in ("codex", "chatgpt", "openai"):
         ordner = basis_ordner or signale.codex_ordner()
+        if not sensibel:
+            beobachtet = _codex_rollout_status(session_id, ordner, jetzt)
+            if beobachtet is not None:
+                return beobachtet
         datei = ordner / f"{session_id}.json"
         if datei.exists():
             mtime = datei.stat().st_mtime
@@ -978,19 +1013,20 @@ def wer_rechnet_gerade(
     except Exception:
         paarliste = []
     for c in chats:
+        thema = _zugeordnetes_thema(c, zmap, paarliste)
         st = agent_ausfuehrungs_status(
             c.quelle,
             c.sitzung_id,
             db_pfad=hermes_db if c.quelle == "Hermes" else db_datei,
             basis_ordner=status_ordner if c.quelle == "Claude" else codex_ordner,
-            thema=c.thema or c.titel,
+            thema=thema or c.thema or c.titel,
         )
         if st.get("aktiv") or st.get("status") == "rechnet":
             key = f"{c.quelle}:{c.sitzung_id}"
             if key not in gesehen:
                 gesehen.add(key)
                 rechnende.append({
-                    "thema": _zugeordnetes_thema(c, zmap, paarliste),
+                    "thema": thema,
                     "titel": c.titel,
                     "harness": c.quelle,
                     "session_id": c.sitzung_id,
