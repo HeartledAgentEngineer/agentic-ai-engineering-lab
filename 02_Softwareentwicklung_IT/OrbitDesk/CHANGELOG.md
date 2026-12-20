@@ -1,5 +1,11 @@
 ## Unveröffentlicht
 
+## [0.10.44] - 2026-12-20
+
+- #277: Interaktive Windows-Konsole für Codex mit Status, Ausgabe und Exitcode.
+  Aktives Shuttle und Arbeitskopie nutzen dieselbe registrierte Sitzung.
+  Fehlt die eindeutige Bindung, öffnet sich kein Ersatzchat.
+
 ## [0.10.43] - 2026-12-20
 
 - #292: Das OD-07 hat eine höhere Kabine, eine breite schräge Front mit

@@ -72,6 +72,52 @@ class MobileServerFehler(Exception):
     """Konfigurations-, Host- oder Token-Fehler des lokalen OrbitDesk-Webservers."""
 
 
+def codex_fortsetzen(board: dict, ziel: dict) -> str:
+    """Nur den registrierten Chat eines eindeutig aktiven Codex-Flugs öffnen."""
+    from . import leitwarte_bindung
+    fehler = terminal_backend.TerminalFehler("Kein eindeutig aktiver Codex-Chat. Bitte Stand aktualisieren.")
+    if not isinstance(ziel, dict) or not isinstance(ziel.get("thema"), str):
+        raise fehler
+    thema = ziel["thema"]
+    platz = leitwarte_bindung.belegungen(board).get(thema)
+    if (not platz or platz["status"] != "aktiv" or platz["harness"].lower() != "codex"
+            or any(not platz[k] or platz[k] != ziel.get(k) for k in ("branch", "worktree"))
+            or chat_inspektor.ist_sensibles_thema(thema)):
+        raise fehler
+    chat = chat_inspektor.gebundene_sitzung(thema, harness="codex")
+    if not chat or chat[0] != "codex" or not re.fullmatch(
+            r"[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}", chat[1], re.I):
+        raise fehler
+    return chat[1]
+
+
+def _terminal_start(body, stand):
+    programm = str(body.get("programm", ""))
+    resume = str(body.get("resume") or "") or None
+    cwd = None
+    if "arbeit" in body:
+        if programm != "codex" or resume:
+            raise terminal_backend.TerminalFehler("Ungültiges Ziel für die Fortsetzung.")
+        try:
+            board = stand()
+        except Exception as exc:
+            raise terminal_backend.TerminalFehler("Arbeitsstand nicht prüfbar.") from exc
+        ziel = body["arbeit"]
+        resume = codex_fortsetzen(board, ziel)
+        try:
+            baeume = leitwarte_daten.worktrees_lesen(leitwarte_daten.repo_wurzel(), lokal=True)
+        except Exception as exc:
+            raise terminal_backend.TerminalFehler("Arbeitskopie nicht prüfbar.") from exc
+        treffer = [w["pfad"] for w in baeume if w["name"] == ziel["worktree"]
+                   and w["branch"] == ziel["branch"] and not w.get("gesperrt")]
+        if len(treffer) != 1 or not Path(treffer[0]).is_dir():
+            raise terminal_backend.TerminalFehler("Arbeitskopie nicht verfügbar.")
+        cwd = treffer[0]
+    elif programm == "codex" and resume:
+        raise terminal_backend.TerminalFehler("Codex bitte über den aktiven Flug fortsetzen.")
+    return terminal_backend.starte(programm, umgebung=dict(os.environ), resume=resume, cwd=cwd)
+
+
 def token_datei() -> Path:
     return signale.daten_ordner() / "mobile-token.json"
 
@@ -627,8 +673,7 @@ class _OrbitDeskHandler(BaseHTTPRequestHandler):
                 self._sende_json(err_code or HTTPStatus.BAD_REQUEST, {"fehler": err_msg})
                 return
             try:
-                sitzung_id = terminal_backend.starte(str(body.get("programm", "")), umgebung=dict(os.environ),
-                                                     resume=(str(body.get("resume") or "") or None))
+                sitzung_id = _terminal_start(body, self._auftragsstand)
             except terminal_backend.TerminalFehler as fehler:
                 self._sende_json(HTTPStatus.BAD_REQUEST, {"fehler": str(fehler)})
                 return
@@ -644,7 +689,8 @@ class _OrbitDeskHandler(BaseHTTPRequestHandler):
                 return
             try:
                 if aktion == "input":
-                    antwort = terminal_backend.schreibe(m_terminal.group(1), str(body.get("text", "")))
+                    antwort = terminal_backend.schreibe(m_terminal.group(1), str(body.get("text", "")),
+                                                        str(body.get("taste") or ""))
                 elif aktion == "stop":
                     antwort = terminal_backend.stoppe(m_terminal.group(1))
                 else:

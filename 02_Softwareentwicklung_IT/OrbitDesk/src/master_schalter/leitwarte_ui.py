@@ -562,7 +562,7 @@ _SEITE = """<!doctype html>
     <form method="dialog"><button>Abbrechen</button><button type="button" id="zuordnen-ok">Speichern</button></form>
   </dialog>
   <script src="/three.min.js"></script>
-  <script src="/leitwarte.js?v=20261220F"></script>
+  <script src="/leitwarte.js?v=20261220G"></script>
 </body>
 </html>
 """
@@ -1067,7 +1067,7 @@ def render_js() -> str:
     el("fokus").classList.remove("hidden");
     document.body.classList.add("fokus");
     // #232: unten laeuft das Terminal mit - wenn eine Sitzung bekannt ist, gleich mit --resume.
-    if (harness && el("terminal-bereich")) { terminalMitResume(harness, sitzung || ""); }
+    if (harness && sitzung && el("terminal-bereich")) { terminalMitResume(harness, sitzung); }
   }
   function fokusSchliessen() {
     terminalStoppen();
@@ -1078,77 +1078,127 @@ def render_js() -> str:
   el("fokus-zu").addEventListener("click", function () { fokusSchliessen(); });
 
   // --- Terminal im Projekt-Fokus (#162): echte CLI im Pult, nur auf Klick -------------------------
-  var terminalId = "", terminalSeit = 0, terminalTakt = null;
+  var terminalId = "", terminalSeit = 0, terminalTakt = null, terminalGeneration = 0, terminalLiest = false;
+  function terminalZiel(ta) {
+    if (!ta) return "";
+    if (harnessSchluessel(ta.harness) !== "codex") return ta.session_id || "";
+    if (ta.status !== "aktiv" || !ta.thema || !ta.worktree || !ta.branch) return "";
+    return { thema: ta.thema, worktree: ta.worktree, branch: ta.branch };
+  }
   function terminalStatus(text) { el("terminal-status").textContent = text || ""; }
-  function terminalHolen() {
-    if (!terminalId) { return; }
-    fetch("/api/terminal/" + terminalId + "?seit=" + terminalSeit,
-          { headers: { Authorization: "Bearer " + token() } })
-      .then(function (r) { return r.json(); })
-      .then(function (d) {
-        if (d.zeilen && d.zeilen.length) {
-          var aus = el("terminal-ausgabe");
-          d.zeilen.forEach(function (z) { aus.appendChild(document.createTextNode(z.text + "\n")); });
-          aus.scrollTop = aus.scrollHeight;
-          terminalSeit = d.naechste;
-        }
-        if (d.laeuft === false) { terminalBeenden("beendet"); }
-      })
-      .catch(function () { terminalBeenden("Verbindung weg"); });
+  function terminalMeldung(programm, daten) {
+    if (daten.fehler) return `${programm}: Fehler – ${daten.fehler}`;
+    if (daten.laeuft) {
+      return `${programm}: ${daten.ausgabe ? "läuft" : "startet"}`;
+    }
+    return `${programm}: beendet${daten.exitcode != null ? ` (Exitcode ${daten.exitcode})` : ""}`;
+  }
+  function terminalPost(url, daten) {
+    return fetch(url, {
+      method: "POST",
+      headers: { Authorization: "Bearer " + token(), "Content-Type": "application/json" },
+      body: JSON.stringify(daten)
+    }).then(function (r) { return r.json(); });
+  }
+  async function terminalHolen() {
+    if (!terminalId || terminalLiest) return;
+    var id = terminalId;
+    terminalLiest = true;
+    try {
+      var r = await fetch("/api/terminal/" + terminalId + "?seit=" + terminalSeit,
+        { headers: { Authorization: "Bearer " + token() } });
+      var d = await r.json();
+      if (terminalId !== id) return;
+      if (d.fehler && !d.id) { terminalBeenden(d.fehler); return; }
+      var aus = el("terminal-ausgabe");
+      if (typeof d.bild === "string" || (d.zeilen && d.zeilen.length)) {
+        if (typeof d.bild === "string") aus.textContent = d.bild;
+        else aus.textContent = (aus.textContent + d.zeilen.map(function (z) { return z.text + "\n"; }).join("")).slice(-200000);
+        aus.scrollTop = aus.scrollHeight;
+        terminalSeit = Math.max(0, d.naechste - 1);
+      }
+      var meldung = terminalMeldung(d.programm, d);
+      if (d.laeuft === false && d.fertig !== false) terminalBeenden(meldung);
+      else terminalStatus(meldung);
+    } catch (e) {
+      if (terminalId === id) terminalStatus("Verbindung unterbrochen – neuer Versuch …");
+    } finally { terminalLiest = false; }
   }
   function terminalBeenden(grund) {
     if (terminalTakt) { clearInterval(terminalTakt); terminalTakt = null; }
     terminalId = ""; terminalSeit = 0;
-    el("terminal-stop").disabled = true; el("terminal-start").disabled = false;
+    el("terminal-stop").disabled = true;
+    el("terminal-wahl").disabled = el("terminal-start").disabled = false;
     terminalStatus(grund || "");
   }
   function terminalMitResume(harness, id) {
+    if (!id || el("terminal-start").disabled) return;
     var wahl = el("terminal-wahl");
-    if (wahl) { wahl.value = harness; }
+    wahl.value = harness;
     var bereich = el("terminal-bereich");
-    if (bereich && bereich.scrollIntoView) { bereich.scrollIntoView({ block: "nearest", behavior: "smooth" }); }
-    terminalStarten(id || "");
+    if (bereich && bereich.scrollIntoView) bereich.scrollIntoView({ block: "nearest", behavior: "smooth" });
+    terminalStarten(id);
   }
-  function terminalStarten(resumeId) {
-    var programm = el("terminal-wahl").value;
-    terminalStatus("startet …");
-    fetch("/api/terminal/start", {
-      method: "POST",
-      headers: { Authorization: "Bearer " + token(), "Content-Type": "application/json" },
-      body: JSON.stringify(resumeId ? { programm: programm, resume: resumeId } : { programm: programm })
-    }).then(function (r) { return r.json(); }).then(function (d) {
-      if (!d.id) { terminalStatus(d.fehler || "Start fehlgeschlagen"); return; }
+  async function terminalStarten(resumeId) {
+    if (el("terminal-start").disabled) return;
+    var programm = el("terminal-wahl").value, generation = ++terminalGeneration;
+    el("terminal-wahl").disabled = el("terminal-start").disabled = true;
+    el("terminal-ausgabe").textContent = "";
+    el("terminal-eingabe").value = "";
+    terminalStatus(programm + ": startet …");
+    var ziel = typeof resumeId === "object" ? { programm: programm, arbeit: resumeId } :
+      resumeId ? { programm: programm, resume: resumeId } : { programm: programm };
+    try {
+      var d = await terminalPost("/api/terminal/start", ziel);
+      if (generation !== terminalGeneration) {
+        if (d.id) await terminalPost("/api/terminal/" + d.id + "/stop", {});
+        return;
+      }
+      if (!d.id) { terminalBeenden(d.fehler || "Start fehlgeschlagen"); return; }
       terminalId = d.id; terminalSeit = 0;
-      el("terminal-ausgabe").textContent = "";
-      el("terminal-start").disabled = true; el("terminal-stop").disabled = false;
-      terminalStatus(programm + " laeuft");
-      if (!terminalTakt) { terminalTakt = setInterval(terminalHolen, 700); }
-    }).catch(function () { terminalStatus("Start fehlgeschlagen"); });
+      el("terminal-stop").disabled = false;
+      terminalTakt = setInterval(terminalHolen, 700);
+      terminalHolen();
+    } catch (e) {
+      if (generation === terminalGeneration) terminalBeenden("Start fehlgeschlagen");
+    }
   }
-  function terminalSenden() {
-    var feld = el("terminal-eingabe"), text = feld.value;
-    if (!terminalId || !text) { return; }
-    feld.value = "";
-    fetch("/api/terminal/" + terminalId + "/input", {
-      method: "POST",
-      headers: { Authorization: "Bearer " + token(), "Content-Type": "application/json" },
-      body: JSON.stringify({ text: text })
-    }).catch(function () { terminalStatus("Eingabe nicht gesendet"); });
+  async function terminalSenden(taste) {
+    var feld = el("terminal-eingabe"), text = taste ? "" : feld.value, id = terminalId;
+    if (!id || (!text && !taste)) return;
+    try {
+      var d = await terminalPost("/api/terminal/" + id + "/input", {text: text, taste: taste || ""});
+      if (id !== terminalId) return;
+      if (!d.ok) { terminalStatus(d.fehler || "Eingabe nicht gesendet"); return; }
+      if (!taste && feld.value === text) feld.value = "";
+      terminalHolen();
+    } catch (e) { if (id === terminalId) terminalStatus("Eingabe nicht gesendet"); }
   }
-  function terminalStoppen() {
-    if (!terminalId) { return; }
+  async function terminalStoppen() {
     var id = terminalId;
-    fetch("/api/terminal/" + id + "/stop", {
-      method: "POST",
-      headers: { Authorization: "Bearer " + token(), "Content-Type": "application/json" },
-      body: "{}"
-    }).then(function () { terminalBeenden("beendet"); })
-      .catch(function () { terminalBeenden("beendet"); });
+    ++terminalGeneration;
+    if (!id) { terminalBeenden(""); return; }
+    try {
+      var d = await terminalPost("/api/terminal/" + id + "/stop", {});
+      if (id !== terminalId) return;
+      if (d.ok) terminalBeenden("beendet");
+      else terminalStatus(d.fehler || "Stop nicht bestätigt");
+    } catch (e) { if (id === terminalId) terminalStatus("Stop nicht bestätigt"); }
   }
   el("terminal-start").addEventListener("click", function () { terminalStarten(); });
   el("terminal-stop").addEventListener("click", function () { terminalStoppen(); });
   el("terminal-eingabe").addEventListener("keydown", function (e) {
-    if (e.key === "Enter") { e.preventDefault(); terminalSenden(); }
+    if (!terminalId || e.isComposing) return;
+    var codex = el("terminal-wahl").value === "codex", taste = "";
+    if (e.key === "Enter") {
+      if (e.repeat) return;
+      if (!this.value && codex) taste = "Enter";
+    } else if (codex && !this.value && ["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "Escape"].includes(e.key)) {
+      taste = e.key;
+    } else if (codex && e.ctrlKey && e.key === "c" && !this.value && !window.getSelection().toString()) {
+      taste = "Ctrl+C";
+    } else return;
+    e.preventDefault(); e.stopPropagation(); terminalSenden(taste);
   });
 
   // --- Steuerung (#111): dieselben Aktionen wie Tk-Übersicht/Tray, erst Rückfrage, dann „Ja“ ----------
@@ -1580,8 +1630,8 @@ def render_js() -> str:
             pr ? ("Pull Request: #" + pr.nummer + " · " + (CI_TEXT[pr.ci] || "ohne CI-Checks")) : "Pull Request: noch keiner offen",
             "Tätigkeit: " + (ta ? taetigText(ta) : "kein aktueller Nachweis")
           ],
-          harness: ta && ta.session_id ? harnessSchluessel(ta.harness) : "",
-          sessionId: (ta && ta.session_id) || "",
+          harness: ta ? harnessSchluessel(ta.harness) : "",
+          sessionId: terminalZiel(ta),
           thema: w.projekt, worktree: w.name, imLimit: leer, gelandet: z === "gelandet", url: pr ? pr.url : ""
         });
     }, "kein aktiver Worktree");
@@ -3178,7 +3228,7 @@ def render_js() -> str:
         gelandet: treffer.zustand === "gelandet" && treffer.fort >= 0.999 && treffer.worktreeVorhanden,
         url: treffer.pr ? treffer.pr.url : "",
         harness: treffer.harness,
-        sessionId: (treffer.taetig && treffer.taetig.session_id) || ""
+        sessionId: terminalZiel(treffer.taetig)
       });
       var k = document.querySelector('[data-kennung="' + treffer.kennung.replace(/"/g, "") + '"]');
       if (k) { k.scrollIntoView({ block: "nearest", behavior: "smooth" }); }

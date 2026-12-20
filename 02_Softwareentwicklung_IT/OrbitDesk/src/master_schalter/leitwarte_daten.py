@@ -63,7 +63,7 @@ def _sensibel(projekt: str) -> bool:
     return bool(projekt) and chat_inspektor.ist_sensibles_thema(_BRANCH_ALIASSE.get(projekt, projekt))
 
 
-def worktrees_lesen(repo: Path, runner: Runner = _ausfuehren) -> list[dict[str, str]]:
+def worktrees_lesen(repo: Path, runner: Runner = _ausfuehren, *, lokal: bool = False) -> list[dict[str, str]]:
     """Worktrees als `{name, branch, projekt}`; `name` ist nur der letzte Ordnername."""
     eintraege: list[dict[str, str]] = []
     aktuell: dict[str, str] = {}
@@ -73,6 +73,7 @@ def worktrees_lesen(repo: Path, runner: Runner = _ausfuehren) -> list[dict[str, 
                 branch = aktuell.get("branch", "")
                 eintraege.append({
                     "name": Path(aktuell["pfad"]).name,
+                    **({"pfad": aktuell["pfad"]} if lokal else {}),
                     "branch": branch,
                     "projekt": projekt_aus_branch(branch),
                     **({"gesperrt": True} if aktuell.get("gesperrt") else {}),

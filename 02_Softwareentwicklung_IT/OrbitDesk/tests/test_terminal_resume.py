@@ -5,6 +5,7 @@ from master_schalter import terminal_backend as tb
 
 
 def test_resume_haengt_die_kennung_an_den_befehl(monkeypatch):
+    monkeypatch.setattr(tb, "_sitzungen", {})
     gesehen = {}
 
     class FakePopen:
