@@ -1,5 +1,11 @@
 ## Unveröffentlicht
 
+## [0.10.41] - 2026-12-20
+
+- #289: Die Leitwarte zeichnet keine zusätzlichen Sternpunkte vor dem Hangar.
+  Das feste Hintergrundbild, die Flugbahnen und der Schub der Shuttles bleiben erhalten.
+  Auch die 2D-Ersatzansicht kommt ohne bewegtes Sternfeld aus.
+
 ## [0.10.40] - 2026-12-20
 
 - #282: Die Leitwarte trennt Codex-Helfer mit belegter Elternsitzung vom Hauptchat.
