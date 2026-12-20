@@ -562,7 +562,7 @@ _SEITE = """<!doctype html>
     <form method="dialog"><button>Abbrechen</button><button type="button" id="zuordnen-ok">Speichern</button></form>
   </dialog>
   <script src="/three.min.js"></script>
-  <script src="/leitwarte.js?v=20261220E"></script>
+  <script src="/leitwarte.js?v=20261220F"></script>
 </body>
 </html>
 """
@@ -1761,141 +1761,202 @@ def render_js() -> str:
     cx.restore();
   }
   function shuttleModell(THREE, nah) {
-      const gruppe = new THREE.Group();
-      const material = (farbe, metall, rauheit, extra = {}) => new THREE.MeshStandardMaterial({
-          color: farbe, metalness: metall, roughness: rauheit, side: THREE.DoubleSide, ...extra
-      });
-      const rumpf = material(0xb6c4ce, 0.47, 0.32);
-      const hell = material(0xa6b6c1, 0.72, 0.32);
-      const dunkel = material(0x25313c, 0.68, 0.48);
-      const metall = material(0x718493, 0.52, 0.31);
-      const glas = material(0x102937, 0.62, 0.18);
-      const licht = material(0x49e9ff, 0.25, 0.22, { emissive: 0x00b8e6, emissiveIntensity: 1.25 });
-      function mesh(geo, mat) {
-          const m = new THREE.Mesh(geo, mat);
-          gruppe.add(m);
-          return m;
+    // +X ist der Bug. Beide Detailstufen teilen die Profile und Düsenachsen.
+    const gruppe = new THREE.Group();
+    const material = (color, metalness, roughness, extra = {}) => new THREE.MeshStandardMaterial({
+      color, metalness, roughness, side: THREE.DoubleSide, ...extra
+    });
+    const lack = material(0xebece7, 0.12, 0.42);
+    const silber = material(0xb4bdc7, 0.35, 0.38);
+    const naht = material(0x303c49, 0.28, 0.42);
+    const glas = material(0x07121e, 0.38, 0.14);
+    const rot = material(0xb13038, 0.16, 0.42);
+    const plasma = material(0x6ce7ff, 0.18, 0.2, { emissive: 0x00b8e6, emissiveIntensity: 1.65 });
+    function mesh(geo, mat, name) {
+      const m = new THREE.Mesh(geo, mat);
+      m.name = name || "";
+      gruppe.add(m);
+      return m;
+    }
+    function box(x, y, z, a, b, c, mat) {
+      const m = mesh(new THREE.BoxGeometry(a, b, c), mat);
+      m.position.set(x, y, z);
+      return m;
+    }
+    function flaechen(punkte, mat, name) {
+      const g = new THREE.BufferGeometry();
+      g.setAttribute("position", new THREE.Float32BufferAttribute(punkte.flat(), 3));
+      g.computeVertexNormals();
+      return mesh(g, mat, name);
+    }
+    function panel(a, b, c, d, mat, name) {
+      return flaechen([a,b,c,a,c,d], mat, name);
+    }
+    function profil(x, oben, unten, halb, fase) {
+      const f = Math.max(0, Math.min(fase, 0.45 * (oben - unten), 0.9 * halb));
+      return [
+        [x, oben, halb-f], [x, oben-f, halb], [x, unten+f, halb], [x, unten, halb-f],
+        [x, unten, -halb+f], [x, unten+f, -halb], [x, oben-f, -halb], [x, oben, -halb+f]
+      ];
+    }
+    function koerper(stationen, mat, name, z = 0) {
+      const r = stationen.map(p => profil(...p)), p = [];
+      for (let i=0; i<r.length-1; i++) {
+        for (let j=0; j<8; j++) {
+          const k=(j+1)%8;
+          p.push(r[i][j],r[i][k],r[i+1][k],r[i][j],r[i+1][k],r[i+1][j]);
+        }
       }
-      function box(x, y, z, a, b, c, mat) {
-          const m = mesh(new THREE.BoxGeometry(a, b, c), mat);
-          m.position.set(x, y, z);
-          return m;
+      const e=r[r.length-1];
+      for (let j=1; j<7; j++) p.push(r[0][0],r[0][j+1],r[0][j],e[0],e[j],e[j+1]);
+      const m= flaechen(p, mat, name);
+      m.position.z=z;
+      return m;
+    }
+    koerper([
+      [-0.94,0.297,-0.25,0.426,0.069], [-0.79,0.36,-0.30,0.49,0.072],
+      [0.18,0.36,-0.30,0.49,0.072], [0.64,0.0748,-0.282,0.49,0.065],
+      [0.90,-0.0864,-0.235,0.412,0.04], [1,-0.1484,-0.198,0.356,0.018]
+    ], lack, "Kabine");
+    koerper([[-0.88,-0.224,-0.28,0.38,0.025], [-0.60,-0.255,-0.35,0.42,0.044],
+      [0.53,-0.25,-0.32,0.395,0.03], [0.94,-0.193,-0.209,0.36,0.007]], naht, "Kiel");
+    koerper([[-0.79,0.371,0.35,0.36,0.01],[-0.67,0.412,0.35,0.355,0.028],
+      [0.14,0.398,0.35,0.37,0.018],[0.20,0.36,0.344,0.36,0.007]], silber, "Dach");
+    function scheibe(a, b, oben, unten, hoehe, mat, name) {
+      const y=x=>0.36-0.62*(x-0.18)+hoehe;
+      return panel([a,y(a),-oben],[a,y(a),oben],[b,y(b),unten],[b,y(b),-unten],mat,name);
+    }
+    scheibe(0.216,0.897,0.391,0.333,0.004,naht);
+    const front = scheibe(0.23,0.88,0.38,0.321,0.008,glas,"Frontglas");
+    for (const s of [-1, 1]) {
+      const z = s * 0.82;
+      const seite = s*0.492;
+      panel([-0.025,0.232,seite],[0.28,0.232,seite],[0.632,0.004,seite],[-0.025,0.025,seite],glas);
+      panel([0.24,0.04,seite],[0.632,0.004,seite],[0.633,-0.069,seite],[0.32,-0.064,seite],glas);
+      box(-0.175,-0.092,s*0.493,1.21,0.015,0.005,rot);
+      // Die Träger gehen vollständig in Rumpf und Gondeln über.
+      koerper([[-0.82,-0.064,-0.20,0.10,0.022],[-0.58,-0.025,-0.21,0.13,0.032],
+        [0.12,-0.108,-0.19,0.13,0.025]],silber,"Traeger",s*0.585);
+      koerper([[-0.998,0.109,-0.179,0.137,0.053],[-0.84,0.128,-0.225,0.166,0.062],
+        [-0.53,0.08,-0.276,0.169,0.062],[0.26,-0.056,-0.295,0.149,0.047],
+        [0.44,-0.147,-0.266,0.115,0.034]],lack,"Gondel",z);
+      koerper([[-1.00,0.085,-0.155,0.115,0.042],[-0.99,0.085,-0.155,0.115,0.042]],naht,"Duese",z);
+      koerper([[-1.004,0.061,-0.131,0.093,0.033],[-1.001,0.061,-0.131,0.093,0.033]],plasma,"Plasmaduese",z);
+    }
+    if (!nah) { return gruppe; }
+
+    const warm = material(0xf4a534,0.18,0.3,{emissive:0xff870f,emissiveIntensity:0.68});
+    const reflex = material(0x28455d,0.18,0.2);
+    scheibe(0.238,0.264,0.372,0.365,0.011,reflex);
+    scheibe(0.141,0.179,0.351,0.34,0.027,naht);
+    scheibe(0.966,0.982,0.34,0.333,0.004,naht);
+    box(-0.95,0.007,0,0.028,0.478,0.574,naht);
+    box(-0.969,0.007,0,0.017,0.436,0.526,silber);
+    box(-0.98,0.011,0,0.009,0.407,0.483,lack);
+    box(-0.987,0.121,0,0.008,0.105,0.395,naht);
+    box(-0.992,0.121,0,0.006,0.088,0.378,glas);
+    box(-0.99,-0.216,0,0.021,0.025,0.524,naht);
+    for(let i=-4;i<=4;i++) box(-1.002,-0.216,i*0.054,0.005,0.012,0.028,warm);
+    for (const s of [-1,1]) {
+      const z=s*0.82;
+      box(-1.006,-0.035,z,0.004,0.015,0.18,naht);
+      for (let j=0;j<4;j++) box(-1.007,-0.102+j*0.045,z,0.005,0.007,0.161,reflex);
+      box(-0.945,0.04,s*0.351,0.021,0.30,0.071,silber);
+      box(-0.957,0.132,s*0.351,0.009,0.046,0.054,plasma);
+      box(-0.959,-0.082,s*0.351,0.009,0.048,0.053,rot);
+      box(-0.983,-0.035,s*0.212,0.012,0.026,0.052,naht);
+      box(-0.991,-0.036,s*0.212,0.008,0.008,0.04,silber);
+      box(-0.965,0.258,s*0.255,0.066,0.027,0.107,warm);
+      box(-0.155,-0.122,s*0.493,1.25,0.007,0.006,rot);
+      box(-0.08,-0.188,s*0.492,1.399,0.009,0.006,naht);
+      box(-0.276,0.036,s*0.494,0.267,0.477,0.008,naht);
+      box(-0.276,0.037,s*0.50,0.25,0.459,0.008,lack);
+      box(-0.276,0.15,s*0.506,0.176,0.158,0.005,glas);
+      box(-0.276,-0.092,s*0.506,0.25,0.015,0.006,rot);
+      box(-0.276,-0.122,s*0.506,0.25,0.007,0.006,rot);
+      for(let j=0;j<6;j++) box(-0.085,0.075+j*0.024,s*0.494,0.071,0.008,0.006,silber);
+      box(-0.375,-0.113,s*0.989,0.429,0.063,0.01,naht);
+      box(-0.38,-0.113,s*0.996,0.379,0.018,0.008,plasma);
+      box(0.436,-0.203,z,0.018,0.055,0.16,naht);
+      box(0.449,-0.203,z,0.014,0.022,0.118,warm);
+      box(0.797,-0.114,s*0.436,0.101,0.033,0.033,warm).rotation.y=s*0.28;
+      for(let j=0;j<6;j++) box(-0.656+j*0.049,0.413,s*0.229,0.025,0.006,0.136,naht);
+    }
+    // Nahansicht mit statischen Kontaktschatten am Rumpf und an den Trägern.
+    for (const m of gruppe.children) {
+      if (!["Kabine","Gondel","Traeger"].includes(m.name)) { continue; }
+      const pos=m.geometry.attributes.position, farben=[];
+      for (let i=0;i<pos.count;i++) {
+        const x=pos.getX(i), y=pos.getY(i), z=Math.abs(pos.getZ(i));
+        const innen=m.name==="Gondel" && pos.getZ(i)*m.position.z<0;
+        const wert=m.name==="Traeger" ? 0.56 : innen ? 0.65 :
+          Math.min(1,0.76+0.85*y) - (z>0.42 && x<0.24 && y<0 ? 0.19 : 0);
+        farben.push(wert,wert,wert);
       }
-      function ring(x, y, z, breite, hoehe) {
-          const b = breite / 2, h = hoehe / 2;
-          return [[h, b * 0.66], [h * 0.62, b], [-h * 0.62, b],
-              [-h, b * 0.66], [-h, -b * 0.66], [-h * 0.62, -b],
-              [h * 0.62, -b], [h, -b * 0.66]].map(([dy, dz]) => [x, y + dy, z + dz]);
+      m.geometry.setAttribute("color",new THREE.Float32BufferAttribute(farben,3));
+      m.material=m.material.clone(); m.material.vertexColors=true;
+    }
+    // Nur statische Details ohne eigenen Namen. Pro Material ein Zeichenauftrag.
+    const pakete = new Map();
+    for (const m of gruppe.children) {
+      if (m.name || m.geometry.type !== "BoxGeometry") { continue; }
+      if (!pakete.has(m.material)) { pakete.set(m.material, []); }
+      pakete.get(m.material).push(m);
+    }
+    for (const [mat, teile] of pakete) {
+      if (teile.length < 2) { continue; }
+      const punkte = [], v = new THREE.Vector3();
+      for (const teil of teile) {
+        teil.updateMatrix();
+        const g = teil.geometry;
+        for (const index of g.index.array) {
+          v.fromBufferAttribute(g.attributes.position,index).applyMatrix4(teil.matrix);
+          punkte.push([v.x,v.y,v.z]);
+        }
+        gruppe.remove(teil);
+        g.dispose();
       }
-      function flaechen(punkte, mat) {
-          const g = new THREE.BufferGeometry();
-          g.setAttribute('position', new THREE.Float32BufferAttribute(punkte.flat(), 3));
-          g.computeVertexNormals();
-          return mesh(g, mat);
+      flaechen(punkte, mat, "Details");
+    }
+    // Einmalige lokale Beschriftung der Kabine, ausschließlich in der Nahansicht.
+    if (typeof document !== "undefined" && document.createElement) {
+      // Einmal gebackene Reflexe und schwache Konsolenlichter auf der Frontscheibe.
+      const spiegel=document.createElement("canvas");
+      spiegel.width=512; spiegel.height=512;
+      const ctx=spiegel.getContext("2d");
+      const licht=ctx.createLinearGradient(0,0,165,512);
+      [[0,"#536a79"],[0.18,"#203345"],[0.48,"#0a111b"],[0.79,"#0b1722"],[1,"#192532"]]
+        .forEach(([t,c])=>licht.addColorStop(t,c));
+      ctx.fillStyle=licht; ctx.fillRect(0,0,512,512);
+      ctx.fillStyle="#040c14"; ctx.fillRect(0,392,512,120);
+      for (let i=0;i<34;i++) {
+        ctx.fillStyle=i%6===0?"#8e6241":"#22455d";
+        ctx.fillRect(20+i*14,403+i%3*8,7,3);
       }
-      function loft(stationen, mat) {
-          const r = stationen.map(s => ring(...s)), p = [];
-          for (let i = 0; i < r.length - 1; i++) {
-              for (let j = 0; j < 8; j++) {
-                  const k = (j + 1) % 8;
-                  p.push(r[i][j], r[i][k], r[i+1][k], r[i][j], r[i+1][k], r[i+1][j]);
-              }
-          }
-          for (let j = 1; j < 7; j++) {
-              p.push(r[0][0], r[0][j+1], r[0][j]);
-              const e = r[r.length-1];
-              p.push(e[0], e[j], e[j+1]);
-          }
-          return flaechen(p, mat);
+      ctx.transform(1,-0.23,-0.72,1,100,90);
+      ctx.fillStyle="rgba(210,240,255,.09)";
+      for (let i=0;i<5;i++) {
+        ctx.fillRect(i*124,45,104,13);
+        ctx.fillRect(i*124,62,104,4);
       }
-      function strebe(a, b, dicke, mat) {
-          const v = new THREE.Vector3(...a), w = new THREE.Vector3(...b);
-          const d = w.clone().sub(v);
-          const m = mesh(new THREE.BoxGeometry(dicke, d.length(), dicke), mat);
-          m.position.copy(v).addScaledVector(d, 0.5);
-          m.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), d.normalize());
+      const map=new THREE.CanvasTexture(spiegel);
+      if (THREE.SRGBColorSpace) { map.colorSpace=THREE.SRGBColorSpace; }
+      front.geometry.setAttribute("uv", new THREE.Float32BufferAttribute([0,1,1,1,1,0,0,1,1,0,0,0],2));
+      front.material=new THREE.MeshBasicMaterial({map,side:THREE.DoubleSide,toneMapped:false});
+      const schild=document.createElement("canvas");
+      schild.width=512; schild.height=128;
+      const st=schild.getContext("2d");
+      st.fillStyle="#182632"; st.font="bold 102px Arial"; st.textAlign="center";
+      st.fillText("OD-07",256,102);
+      const druck=new THREE.MeshBasicMaterial({map:new THREE.CanvasTexture(schild),transparent:true,depthWrite:false});
+      for (const s of [-1,1]) {
+        const m=mesh(new THREE.PlaneGeometry(0.32,0.08),druck);
+        m.rotation.y=s>0 ? 0 : Math.PI; m.position.set(-0.592,0.13,s*0.496);
       }
-      loft([
-          [-0.94, -0.035, 0, 0.77, 0.44],
-          [-0.66, 0, 0, 1.08, 0.66],
-          [-0.12, 0, 0, 1.04, 0.62],
-          [0.40, 0.015, 0, 0.86, 0.55],
-          [0.76, -0.015, 0, 0.55, 0.35],
-          [1.00, -0.07, 0, 0.19, 0.13]
-      ], rumpf);
-      loft([[0.08, 0.248, 0, 0.59, 0.15], [0.34, 0.255, 0, 0.68, 0.20],
-          [0.62, 0.167, 0, 0.48, 0.19], [0.81, 0.057, 0, 0.23, 0.07]], glas);
-      for (const s of [-1, 1]) {
-          loft([[-0.45, -0.07, s * 0.49, 0.16, 0.17],
-              [-0.38, -0.045, s * 0.82, 0.23, 0.18]], metall);
-          const z = s * 0.82;
-          loft([[-0.99, -0.035, z, 0.29, 0.30],
-              [-0.84, -0.035, z, 0.35, 0.36],
-              [-0.35, -0.035, z, 0.32, 0.32],
-              [0.02, -0.045, z, 0.21, 0.23],
-              [0.13, -0.045, z, 0.10, 0.12]], rumpf);
-          loft([[-1.00, -0.035, z, 0.23, 0.24],
-              [-0.985, -0.035, z, 0.23, 0.24]], licht);
-          if (nah) {
-              loft([[-0.91, -0.035, z, 0.355, 0.365],
-                  [-0.88, -0.035, z, 0.355, 0.365]], dunkel);
-              loft([[-0.40, -0.035, z, 0.33, 0.33],
-                  [-0.37, -0.035, z, 0.33, 0.33]], metall);
-              box(-0.61, 0.132, z, 0.32, 0.018, 0.15, metall);
-              box(-0.61, 0.144, z, 0.27, 0.012, 0.11, hell);
-              for (let j = 0; j < 5; j++) {
-                  box(-0.73 + j * 0.056, 0.153, z, 0.017, 0.009, 0.092, dunkel);
-              }
-              box(-0.61, -0.035, z + s * 0.174, 0.30, 0.10, 0.018, dunkel);
-              box(-0.61, -0.035, z + s * 0.184, 0.24, 0.07, 0.012, metall);
-              for (let j = 0; j < 3; j++) {
-                  box(-1.006, -0.10 + j * 0.065, z, 0.015, 0.012, 0.17, dunkel);
-              }
-              strebe([0.13, 0.314, s * 0.22], [0.35, 0.354, s * 0.25], 0.018, metall);
-              strebe([0.35, 0.354, s * 0.25], [0.63, 0.254, s * 0.17], 0.018, metall);
-              strebe([0.63, 0.254, s * 0.17], [0.81, 0.091, s * 0.07], 0.014, metall);
-              strebe([0.36, 0.353, s * 0.25], [0.40, 0.20, s * 0.31], 0.015, metall);
-              for (let j = 0; j < 3; j++) {
-                  const x = -0.58 + j * 0.20;
-                  box(x, -0.015, s * (0.532 - j * 0.007), 0.17, 0.18, 0.022, dunkel);
-                  box(x, -0.015, s * (0.546 - j * 0.007), 0.15, 0.15, 0.014, hell);
-                  box(x + 0.045, 0.025, s * (0.557 - j * 0.007), 0.025, 0.018, 0.009, metall);
-              }
-          }
-      }
-      const rampe = box(-0.948, -0.10, 0, 0.035, 0.28, 0.56, dunkel);
-      rampe.rotation.z = -0.12;
-      box(-0.971, -0.10, 0, 0.012, 0.23, 0.49, metall).rotation.z = -0.12;
-      for (const s of [-1, 1]) {
-          box(-1.006, -0.10, s * 0.235, 0.012, 0.19, 0.014, licht).rotation.z = -0.12;
-      }
-      if (nah) {
-          for (let j = 0; j < 5; j++) {
-              box(-0.983 + (j-2) * 0.003, -0.19 + j * 0.044, 0, 0.012, 0.012, 0.40, dunkel);
-          }
-          strebe([0.35, 0.356, -0.25], [0.35, 0.356, 0.25], 0.016, metall);
-          for (let j = 0; j < 3; j++) {
-              const x = -0.57 + j * 0.18;
-              box(x, 0.321 - j * 0.008, 0, 0.15, 0.018, 0.49, dunkel);
-              box(x, 0.332 - j * 0.008, 0, 0.135, 0.015, 0.45, hell);
-              for (const s of [-1, 1]) {
-                  box(x, 0.343 - j * 0.008, s * 0.19, 0.024, 0.009, 0.025, metall);
-              }
-          }
-          loft([[0.88, -0.075, 0, 0.34, 0.22], [0.91, -0.075, 0, 0.31, 0.20]], metall);
-      }
-      if (nah) {
-          const bernstein = material(0xffb03a, 0.1, 0.2, {emissive:0xff7c14});
-          for (let i=-3;i<=3;i++) box(-0.984,-0.217,i*0.058,0.012,0.018,0.036,bernstein);
-          for (const s of [-1,1]) {
-              box(-0.92,0.118,s*0.82,0.04,0.02,0.065,bernstein);
-              box(-0.905,0.106,s*0.292,0.115,0.022,0.075,licht);
-              strebe([-0.68,0.30,s*0.365],[-0.912,0.18,s*0.247],0.019,hell);
-              strebe([-0.68,0.295,s*0.354],[-0.912,0.174,s*0.236],0.01,dunkel);
-              box(-0.946,0.082,s*0.14,0.015,0.04,0.22,metall);
-          }
-      }
-      return gruppe;
+      const m=mesh(new THREE.PlaneGeometry(0.27,0.0675),druck);
+      m.rotation.y=-Math.PI/2; m.position.set(-0.988,-0.038,0);
+    }
+    return gruppe;
   }
 
   // Eigene Kamera für die Halle. Ruhende Ansichten nur einmal pro Seite rendern.
@@ -1932,6 +1993,9 @@ def render_js() -> str:
     if (distanz === 0 && h.park[index]) { return h.park[index]; }
     h.kamera.position.set(vorne ? 5 : -5, 0.75 + 0.45*distanz, (vorne ? -1 : 1)*(0.55 + 1.8*distanz));
     h.kamera.lookAt(0,0,0);
+    // Bei schräger Sicht bleiben auch die äußeren Gondeln im Bild.
+    h.kamera.zoom = 0.895 - 0.13 * distanz;
+    h.kamera.updateProjectionMatrix();
     h.renderer.render(h.halle,h.kamera);
     if (distanz !== 0) { return h.renderer.domElement; }
     var bild = document.createElement("canvas");
