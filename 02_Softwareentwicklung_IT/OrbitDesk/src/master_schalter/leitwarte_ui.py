@@ -265,6 +265,9 @@ _SEITE = """<!doctype html>
     .gruppe { font-size:.76rem; letter-spacing:.09em; text-transform:uppercase; color:var(--akzent1); margin-top:4px; font-weight:700; }
 
     /* Startleiste & Knöpfe */
+    .folge { display:flex; gap:5px; align-items:center; justify-content:flex-end; color:var(--muted); font-size:.72rem; }
+    .folge button { line-height:1; padding:4px 8px; }
+    .folge button:disabled { opacity:.35; cursor:default; }
     .start { display:flex; gap:6px; margin-top:6px; flex-wrap:wrap; }
     .start select {
       flex:1; min-width:0; font-size:.80rem; padding:4px 6px; border-radius:6px; color:inherit;
@@ -540,7 +543,7 @@ _SEITE = """<!doctype html>
     <button id="token-ok" type="button">Verbinden</button>
   </div>
   <script src="/three.min.js"></script>
-  <script src="/leitwarte.js?v=20261220A"></script>
+  <script src="/leitwarte.js?v=20261220C"></script>
 </body>
 </html>
 """
@@ -698,20 +701,49 @@ def render_js() -> str:
     var symbol = TAETIG_ICON[a.art];
     return symbol ? symbol + " " + text : text;
   }
-  // Mit Worktree-Name: nur der Chat, der genau in diesem Worktree arbeitet; ohne: erster Chat des Themas
-  function taetigkeitVon(projekt, worktree) {
-    var liste = (board && board.aktivitaet) || [];
-    for (var i = 0; i < liste.length; i++) {
-      var a = liste[i];
-      if (worktree ? a.worktree === worktree : passt(projekt, a.thema)) { return a; }
-    }
-    return null;
+  function projektKey(name) {
+    var key = String(name || "").trim().toLowerCase();
+    return key === "personal-ai" ? "personal-ai-agent" : key;
   }
-  function taetigText(a) { return a ? taetigWort(a) + " (" + (NAME[harnessSchluessel(a.harness)] || a.harness) + ")" : ""; }
+  function belegung(projekt) {
+    var liste = (board && board.belegungen) || {};
+    var key = projektKey(projekt);
+    return Object.prototype.hasOwnProperty.call(liste,key) ? liste[key] : null;
+  }
+  function taetigkeitVon(projekt, worktree) {
+    var a = belegung(projekt);
+    if (board && board.stand_alter_s > 60) { return null; }
+    if (a) {
+      return a.status === "aktiv" && (!worktree || a.worktree === worktree) ? a : null;
+    }
+    var treffer = ((board && board.aktivitaet) || []).filter(function(e) {
+      return !e.worker && projektKey(e.thema) === projektKey(projekt) && (!worktree || e.worktree === worktree);
+    });
+    return treffer.length === 1 ? treffer[0] : null;
+  }
+  function signalZeit(a) {
+    var zeit = Date.parse(a && a.zeit);
+    if (!Number.isFinite(zeit)) { return "Zeit unbekannt"; }
+    var d = new Date(zeit);
+    return (d.toDateString() === new Date().toDateString() ? "" : d.toLocaleDateString("de-DE") + " ") +
+      d.toLocaleTimeString("de-DE", {hour:"2-digit", minute:"2-digit", second:"2-digit"});
+  }
+  function taetigText(a) {
+    if (!a) { return ""; }
+    var seit = a.art === "wartet" && a.wartet_seit ? " seit " + signalZeit({zeit:a.wartet_seit}) : "";
+    return taetigWort(a) + seit + " (" + (NAME[harnessSchluessel(a.harness)] || a.harness) + ") · Signal " + signalZeit(a);
+  }
+  function belegungText(a) {
+    if (board.stand_alter_s > 60) { return "Messung veraltet · zuletzt " + signalZeit(a); }
+    if (a.status === "mehrdeutig") { return "Zuordnung mehrdeutig"; }
+    return a.harness ? taetigText(a) : "Arbeitsbaum belegt · Aktivität unbekannt";
+  }
   function ohneTreibstoff(harness) {
     return ((board && board.kontingente) || []).some(function (k) { return k.harness === harness && k.zustand === "LIMIT"; });
   }
   function issueProjekt(is) {
+    var labels = (is.labels || []).filter(function(l) { return /^projekt:/i.test(l); });
+    if (labels.length) { return labels.length === 1 ? projektKey(labels[0].slice(8)) : ""; }
     var text = (String(is.titel || "") + " " + (is.labels || []).join(" ")).toLowerCase();
     var namen = projekte().map(function (p) { return p.name; });
     for (var i = 0; i < namen.length; i++) { if (text.indexOf(namen[i].toLowerCase()) >= 0) { return namen[i]; } }
@@ -1315,7 +1347,11 @@ def render_js() -> str:
     return NAME[h] + (k.prozent !== null && k.prozent !== undefined ? " · " + Math.round(k.prozent) + " %" : "");
   }
   function themaFuer(issue, themen) {
-    // wie leitwarte_orbi.thema_fuer_issue: Themenname im Titel oder in den Labels, längster Name zuerst
+    var labels = (issue.labels || []).filter(function(l) { return /^projekt:/i.test(l); });
+    if (labels.length) {
+      var ziel = labels.length === 1 ? labels[0].slice(8).toLowerCase() : "";
+      return themen.find(function(t) { return t.toLowerCase() === ziel; }) || "";
+    }
     var text = (String(issue.titel || "") + " " + (issue.labels || []).join(" ")).toLowerCase();
     var sortiert = themen.slice().sort(function (a, b) { return b.length - a.length; });
     for (var i = 0; i < sortiert.length; i++) {
@@ -1334,6 +1370,41 @@ def render_js() -> str:
     wahl.addEventListener("change", function () { startWahl[nummer] = wahl.value; });
     var los = knoten("button", "🚀 Starten", zeile); los.type = "button";
     los.addEventListener("click", function () { auftragStarten(nummer, wahl.value); });
+  }
+  function wartend(projekt) {
+    var liste = (board.reihenfolge || {})[projektKey(projekt)];
+    return Array.isArray(liste) ? liste : [];
+  }
+  function position(e) {
+    var aktiv = belegung(e.p);
+    if (aktiv && aktiv.issue === e.i.nummer) { return -1; }
+    var rang = wartend(e.p).indexOf(e.i.nummer);
+    return rang < 0 ? 1000000 + e.i.nummer : rang;
+  }
+  function sortierKnopf(k, projekt, nr) {
+    var liste = wartend(projekt), index = liste.indexOf(nr);
+    if (index < 0 || liste.length < 2) { return; }
+    var zeile = knoten("div", undefined, k, "folge");
+    knoten("span", (index + 1) + " / " + liste.length, zeile);
+    [-1, 1].forEach(function(d) {
+      var btn = knoten("button", d < 0 ? "↑" : "↓", zeile);
+      btn.type = "button";
+      btn.title = "#" + nr + (d < 0 ? " nach oben" : " nach unten");
+      btn.setAttribute("aria-label", btn.title);
+      btn.disabled = index + d < 0 || index + d >= liste.length;
+      btn.addEventListener("click", function() {
+        var i = Math.min(index, index + d);
+        btn.disabled = true;
+        fetch("/api/issue/folge", {method:"POST", headers:{Authorization:"Bearer " + token(),
+          "Content-Type":"application/json"}, body:JSON.stringify({vorher:liste[i], nachher:liste[i+1]})})
+          .then(function(r) { return r.json().then(function(x) {
+            if (!r.ok || !x.reihenfolge) { throw new Error(x.fehler || "Sortierung nicht gespeichert"); }
+            board.reihenfolge = x.reihenfolge;
+            dockZeigen();
+          }); })
+          .catch(function(err) { btn.disabled = false; el("fehler").textContent = err.message; });
+      });
+    });
   }
   function issueAktion(nummer, aktion, wert) {
     var warte = blase("…", "orbi");
@@ -1397,24 +1468,43 @@ def render_js() -> str:
     var schild = (b.prs || []).filter(function (p) { return sichtbar(p.projekt); });
     var gelandet = (b.gelandet || []).filter(function (p) { return sichtbar(p.projekt); });
     issues = issues.map(function (i) { return { i: i, p: issueProjekt(i) }; })
-      .sort(function (a, b) { return (a.p || "~").localeCompare(b.p || "~") || a.i.nummer - b.i.nummer; });
+      .sort(function (a, b) { return (a.p || "~").localeCompare(b.p || "~") || position(a) - position(b); });
     var gruppe = null;
     spalte("sp-auftraege", issues, function (l, e) {
       if (e.p !== gruppe) { gruppe = e.p; knoten("div", e.p || "ohne Projekt", l, "gruppe"); }
       var thema = themaFuer(e.i, alleThemen);
-      var k = karte(l, "#" + e.i.nummer + " " + e.i.titel, (e.i.labels || []).join(", "), e.i.url, harnessVon(e.p),
-        "i" + e.i.nummer, thema ? "BEREIT" : "OFFEN", thema ? "blau" : "warn", {
+      var vorgemerkt = (b.folgestarts || {})[projektKey(thema || e.p)];
+      var platz = belegung(thema || e.p);
+      var eigen = platz && platz.issue === e.i.nummer;
+      var live = eigen && taetigkeitVon(platz.thema, platz.worktree);
+      var badge = eigen ? (live ? (live.art === "wartet" ? "WARTET" : "AKTIV") : "BELEGT") :
+        vorgemerkt && vorgemerkt.ziel === e.i.nummer ? "RESERVIERT" :
+        platz || vorgemerkt ? "WARTESCHLANGE" : thema ? "BEREIT" : "OFFEN";
+      var warteliste = wartend(e.p), rang = warteliste.indexOf(e.i.nummer);
+      var vorgaenger = rang > 0 ? warteliste[rang - 1] : platz && platz.issue;
+      var info = eigen ? belegungText(platz) :
+        platz ? (vorgaenger ? "Nach #" + vorgaenger : "Projekt belegt") : (e.i.labels || []).join(", ");
+      var k = karte(l, "#" + e.i.nummer + " " + e.i.titel, info, e.i.url,
+        live ? harnessSchluessel(live.harness) : "", "i" + e.i.nummer, badge, live ? "blau" : platz ? "warn" : thema ? "blau" : "warn", {
           titel: "Issue #" + e.i.nummer + " · " + e.i.titel,
           zeilen: ["Projekt: " + (e.p || "nicht zugeordnet"), "Labels: " + ((e.i.labels || []).join(", ") || "keine")]
             .concat(thema && taetigkeitVon(thema) ? ["Tätigkeit im Thema: " + taetigText(taetigkeitVon(thema))] : []),
           thema: thema, url: e.i.url, nummer: e.i.nummer
         });
-      // #235: Starten geht auch fuer Issues ohne zugeordnetes Thema - das Backend waehlt dann das Harness.
-      startLeiste(k, e.i.nummer);
+      if (!eigen && !(vorgemerkt && vorgemerkt.ziel)) { sortierKnopf(k, e.p, e.i.nummer); }
+      if (!platz && !vorgemerkt) { startLeiste(k, e.i.nummer); }
+      else if (eigen) {
+        knoten("div", platz.worktree + (platz.pr ? " · PR #" + platz.pr : "") + " · " + platz.branch, k, "unter");
+        (platz.worker || []).forEach(function (w, n) {
+          knoten("div", "↳ Helfer " + (n + 1) + " · " + taetigText(w), k, "unter");
+        });
+        var folge = wartend(e.p);
+        if (folge.length) { knoten("div", "Als Nächstes · #" + folge[0], k, "unter"); }
+      }
     }, "keine offenen Issues");
     spalte("sp-flug", flug, function (l, w) {
-      var h = harnessVon(w.projekt), z = zustandVon(w), leer = ohneTreibstoff(h), pr = prVon(w), ta = taetigkeitVon(w.projekt, w.name);
-      var pTxt = leer ? "LIMIT" : z === "schild" ? "PR OFFEN" : z === "gelandet" ? "AUFRÄUMEN" : "AKTIV";
+      var ta = taetigkeitVon(w.projekt, w.name), h = ta ? harnessSchluessel(ta.harness) : "", z = zustandVon(w), leer = ohneTreibstoff(h), pr = prVon(w);
+      var pTxt = leer ? "LIMIT" : z === "schild" ? "PR OFFEN" : z === "gelandet" ? "AUFRÄUMEN" : ta ? "AKTIV" : "BELEGT";
       var pArt = leer ? "rot" : z === "schild" ? "warn" : z === "gelandet" ? "" : "blau";
       karte(l, w.name, (w.branch || "detached") + (h ? " · " + NAME[h] : "") +
         (z === "gelandet" ? " · gemergt, Worktree aufräumen" : z === "schild" ? " · PR #" + pr.nummer : "") +
@@ -1425,7 +1515,7 @@ def render_js() -> str:
             "Thema / Projekt: " + (w.projekt || "unbekannt"),
             "Harness: " + (NAME[h] || "nicht gebunden"),
             pr ? ("Pull Request: #" + pr.nummer + " · " + (CI_TEXT[pr.ci] || "ohne CI-Checks")) : "Pull Request: noch keiner offen",
-            "Tätigkeit: " + (ta ? taetigText(ta) : "kein Chat rechnet gerade")
+            "Tätigkeit: " + (ta ? taetigText(ta) : "kein aktueller Nachweis")
           ],
           harness: ta && ta.session_id ? harnessSchluessel(ta.harness) : "",
           sessionId: (ta && ta.session_id) || "",
@@ -1468,6 +1558,16 @@ def render_js() -> str:
           thema: p.projekt, worktree: p.branch, gelandet: true, url: p.url
         });
     }, gelandetAus ? "ausgeblendet" : "noch keine gemergten PRs");
+    Object.keys(b.folgestarts || {}).forEach(function (name) {
+      if (!sichtbar(name) || gelandetAus) { return; }
+      var f = b.folgestarts[name], dock = el("sp-gelandet");
+      var leer = dock.querySelector(".leer");
+      if (leer) { leer.remove(); }
+      var zeile = knoten("div", undefined, null, "landereihe");
+      knoten("b", name + " · PR #" + f.pr + (f.ziel ? " → #" + f.ziel : ""), zeile);
+      knoten("div", f.text, zeile, "unter");
+      dock.insertBefore(zeile, dock.firstChild);
+    });
   }
 
   el("gelandet-toggle").addEventListener("click", function () {
@@ -1964,7 +2064,7 @@ def render_js() -> str:
       aktuell.add(w.name);
       if (!sichtbar(w.projekt)) { return; }
       var z = zustandVon(w), n = jeProjekt[w.projekt] = (jeProjekt[w.projekt] || 0) + 1;
-      var taet = taetigkeitVon(w.projekt, w.name) || taetigkeitVon(w.projekt, null);
+      var taet = taetigkeitVon(w.projekt, w.name);
       // #194: nur eine belegte Aktivitaet faerbt das Shuttle. Ohne Beleg bleibt es neutral,
       // statt die Projektrolle (z. B. Claude) zu behaupten.
       var aktiverHarness = (taet && harnessSchluessel(taet.harness)) || "";
@@ -2355,7 +2455,7 @@ def render_js() -> str:
       var ciText = s.ci === "gruen" ? "CI grün · bereit" : s.ci === "rot" ? "CI rot · Nachrunde" : "CI läuft …";
       return "PR #" + s.pr.nummer + " · " + ciText;
     }
-    return "Im Orbit · " + s.name;
+    return "Aktivität unbekannt · " + s.name;
   }
   function plakettenAuswahl(alle) {
     var kandidaten = alle.filter(function (s) { return s.abflug == null && !s.bereit && s.px != null && s.py != null; });
@@ -2377,7 +2477,9 @@ def render_js() -> str:
     if (s.state === "CRANE_EXIT") { return; }
     var imLimit = !s.bereit && ohneTreibstoff(s.harness);
     var farbeRand = imLimit ? "#f5b942" : farbe(s.harness);
-    var kopf = (s.projekt || s.name) + " · " + (NAME[s.harness] || "Harness unbekannt");
+    var gebunden = belegung(s.projekt);
+    var nummer = gebunden && gebunden.branch === s.branch && gebunden.issue;
+    var kopf = (nummer ? "#" + nummer + " " : "") + (s.projekt || s.name) + " · " + (NAME[s.harness] || "nicht bestätigt");
     var zeile = shuttleFunkspruch(s, imLimit);
     var f1 = Math.round(11 * dpr), f2 = Math.round(10 * dpr);
     cx.font = "700 " + f1 + "px Segoe UI, sans-serif";
@@ -2962,7 +3064,7 @@ def render_js() -> str:
           "Thema / Projekt: " + (treffer.projekt || "unbekannt"),
           "Harness: " + (NAME[treffer.harness] || "nicht gebunden") + (trefferLimit ? " (⚠ im Limit)" : ""),
           treffer.pr ? ("PR #" + treffer.pr.nummer + " · " + (CI_TEXT[treffer.ci] || "ohne Checks")) : "Kein offener PR",
-          "Tätigkeit: " + (treffer.taetig ? taetigText(treffer.taetig) : "kein Chat rechnet gerade"),
+          "Tätigkeit: " + (treffer.taetig ? taetigText(treffer.taetig) : "kein aktueller Nachweis"),
           "Zustand: " + (ZUSTAND_TEXT[treffer.state] || "-")
         ],
         thema: treffer.projekt, worktree: treffer.name, imLimit: trefferLimit,

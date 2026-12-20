@@ -510,7 +510,20 @@ class _OrbitDeskHandler(BaseHTTPRequestHandler):
                 self._sende_json(HTTPStatus.UNAUTHORIZED, {"fehler": "Nicht autorisiert."})
                 return
             try:
-                self._sende_json(HTTPStatus.OK, self.server.board_fn())
+                from . import folgestart, issue_reihenfolge
+                board = self.server.board_fn()
+                if (board.get("stand_alter_s") or 0) > 60 and board.get("belegungen"):
+                    from .leitwarte_bindung import belegungen
+                    board = dict(board, belegungen=belegungen(board))
+                try:
+                    if auftraege := folgestart.status():
+                        board = dict(board, folgestarts=auftraege)
+                    folge = issue_reihenfolge.lesen(board)
+                    if folge:
+                        board = dict(board, reihenfolge=folge)
+                except (OSError, issue_reihenfolge.sqlite3.Error):
+                    board = dict(board, fehler=[*(board.get("fehler") or []), "Reihenfolge nicht verfügbar"])
+                self._sende_json(HTTPStatus.OK, board)
             except Exception:  # noqa: BLE001 - saubere 500-Antwort statt Verbindungsabbruch
                 self._sende_json(HTTPStatus.INTERNAL_SERVER_ERROR, {"fehler": "Board konnte nicht geladen werden."})
             return
@@ -578,6 +591,17 @@ class _OrbitDeskHandler(BaseHTTPRequestHandler):
             self._sende_json(HTTPStatus.OK, {"karten": liste})
             return
         self._sende_json(HTTPStatus.NOT_FOUND, {"fehler": "Route nicht gefunden."})
+
+    def _auftragsstand(self) -> dict[str, Any]:
+        """Die reservierten Arbeitskopien für Start und Sortierung frisch prüfen."""
+        from . import folgestart
+        board = dict(self.server.board_fn(), folgestarts=folgestart.status())
+        if self.server.board_vorhalter is None:
+            return board
+        baeume = leitwarte_daten.worktrees_lesen(leitwarte_daten.repo_wurzel())
+        if not baeume:
+            raise RuntimeError("Arbeitsbaum nicht prüfbar")
+        return {**board, "worktrees": baeume}
 
     def do_POST(self) -> None:  # noqa: N802 - BaseHTTPRequestHandler
         if not self._host_erlaubt():
@@ -754,7 +778,7 @@ class _OrbitDeskHandler(BaseHTTPRequestHandler):
                 self._sende_json(err_code or HTTPStatus.BAD_REQUEST, {"fehler": err_msg})
                 return
             try:
-                ergebnis = self.server.starten_fn(body.get("issue"), body.get("harness"), board=self.server.board_fn())
+                ergebnis = self.server.starten_fn(body.get("issue"), body.get("harness"), board=self._auftragsstand())
             except leitwarte_orbi.FrageFehler as fehler:
                 self._sende_json(HTTPStatus.BAD_REQUEST, {"fehler": str(fehler)})
                 return
@@ -762,6 +786,22 @@ class _OrbitDeskHandler(BaseHTTPRequestHandler):
                 self._sende_json(HTTPStatus.INTERNAL_SERVER_ERROR, {"fehler": "Auftrag konnte nicht vorbereitet werden."})
                 return
             self._sende_json(HTTPStatus.OK, ergebnis)
+            return
+        if pfad == "/api/issue/folge":
+            from . import issue_reihenfolge
+            body, err_code, err_msg = self._json_body_lesen()
+            if err_code is not None or body is None:
+                self._sende_json(err_code or HTTPStatus.BAD_REQUEST, {"fehler": err_msg})
+                return
+            try:
+                folge = issue_reihenfolge.tauschen(self._auftragsstand(), body.get("vorher"), body.get("nachher"))
+            except ValueError as fehler:
+                self._sende_json(HTTPStatus.CONFLICT, {"fehler": str(fehler)})
+                return
+            except Exception:
+                self._sende_json(HTTPStatus.INTERNAL_SERVER_ERROR, {"fehler": "Sortierung nicht gespeichert."})
+                return
+            self._sende_json(HTTPStatus.OK, {"reihenfolge": folge})
             return
         if pfad == "/api/issue/aktion":   # #235: Issue schliessen oder umbenennen
             body, err_code, err_msg = self._json_body_lesen()

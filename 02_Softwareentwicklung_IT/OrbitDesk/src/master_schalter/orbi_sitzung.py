@@ -561,6 +561,11 @@ class Sitzung:
         return antwort
 
     def _ausfuehren(self, plan: orbi_planer.Plan, ausgabe: _Ausgabe) -> str:
+        if plan.startprojekt:
+            from .leitwarte_bindung import startsperre
+            grund = startsperre(plan.startprojekt)
+            if grund:
+                return self._abschliessen(ausgabe, grund, ergebnis_status="fehler")
         ergebnis = orbi_planer.ausfuehren(plan)
         if not plan.nur_lesend:
             sprach_agent.kontext_neu_anstossen()   # der Stand hat sich geändert: Kontext-Cache sofort neu
@@ -637,7 +642,13 @@ class Sitzung:
             if ergebnis.nur_lesend:
                 return {"antwort": self._abschliessen(ausgabe, "Da gibt es nichts zu bestätigen."), "wartet": False,
                         "schritte": []}
-            self._setze_ausstehend((ergebnis, _uhr(), aeusserung), lauf)
+            # Nur der feste Kartenplan wird so markiert, nie freie Chatnachrichten.
+            thema = ergebnis.schritte[0].args.get("thema")
+            if not thema or len(ergebnis.schritte) != 1:
+                return {"antwort": self._abschliessen(ausgabe, "Projekt nicht eindeutig."), "wartet": False,
+                        "schritte": []}
+            karte = orbi_planer.Plan(ergebnis.schritte, startprojekt=thema)
+            self._setze_ausstehend((karte, _uhr(), aeusserung), lauf)
             schritte = [{**s.zusammenfassung(), "ok": None} for s in ergebnis.schritte]
             antwort = self._abschliessen(ausgabe, ergebnis.vorlesen(), schritte)
             return {"antwort": antwort, "wartet": True, "schritte": schritte}

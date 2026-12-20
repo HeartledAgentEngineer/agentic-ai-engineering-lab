@@ -30,7 +30,7 @@ SCHREIBEN = {"edit", "write", "multiedit", "notebookedit", "apply_patch", "write
 PLANEN = {"todowrite", "update_plan", "enterplanmode", "exitplanmode", "taskcreate", "taskupdate"}
 RECHERCHE = {"websearch", "webfetch", "web_search", "web_fetch"}
 DELEGIEREN = {"task", "agent"}
-BEFEHL = {"bash", "powershell", "shell", "exec_command", "local_shell", "run_command", "terminal"}
+BEFEHL = {"exec", "bash", "powershell", "shell", "exec_command", "local_shell", "run_command", "terminal"}
 
 TEXTE = {
     "suchen": "durchsucht Dateien", "schreiben": "schreibt Code", "planen": "plant", "testen": "testet",
@@ -86,6 +86,21 @@ def _ende_lesen(datei: Path) -> list[str]:
     return zeilen[1:] if groesse > ENDE_BYTES else zeilen   # erste Zeile ist evtl. abgeschnitten
 
 
+def _rueckfrage(name: object, zeit: object) -> dict[str, str] | None:
+    """Nur blockierende Fragen. Asynchrone Eingaben lassen den Lauf weiterarbeiten."""
+    if not isinstance(name, str) or name.removeprefix("functions.") not in ("request_user_input", "AskUserQuestion"):
+        return None
+    ergebnis = {"art": "wartet", "text": TEXTE["wartet"]}
+    if isinstance(zeit, str):
+        try:
+            datum = datetime.fromisoformat(zeit)
+            if datum.tzinfo is not None:
+                ergebnis["wartet_seit"] = datum.astimezone(timezone.utc).isoformat()
+        except (ValueError, OverflowError):
+            pass
+    return ergebnis
+
+
 def letzte_taetigkeit(datei: Path) -> dict[str, str] | None:
     """Letzte Tätigkeit aus einem Claude-Code- oder Codex-Protokoll (JSONL); None = nichts erkennbar."""
     try:
@@ -107,7 +122,8 @@ def letzte_taetigkeit(datei: Path) -> dict[str, str] | None:
             werkzeuge = [b for b in bloecke if isinstance(b, dict) and b.get("type") == "tool_use"]
             if obj["type"] == "assistant" and werkzeuge:
                 letztes = werkzeuge[-1]
-                return einordnen(letztes.get("name"), _befehl_aus(letztes.get("input")))
+                frage = _rueckfrage(letztes.get("name"), obj.get("timestamp"))
+                return frage or einordnen(letztes.get("name"), _befehl_aus(letztes.get("input")))
             if obj["type"] == "user" and any(isinstance(b, dict) and b.get("type") == "tool_result" for b in bloecke):
                 return {"art": "auswerten", "text": TEXTE["auswerten"]}
             if obj["type"] == "assistant" and any(isinstance(b, dict) and b.get("type") == "text" for b in bloecke):
@@ -115,15 +131,25 @@ def letzte_taetigkeit(datei: Path) -> dict[str, str] | None:
             continue
         # Codex: {"type": "response_item", "payload": {"type": "function_call", "name": …}}
         nutz = obj.get("payload")
+        if obj.get("type") == "event_msg" and isinstance(nutz, dict):
+            if nutz.get("type") in ("task_started", "user_message"):
+                return {"art": "denkt", "text": TEXTE["denkt"]}
+            if nutz.get("type") in ("turn_aborted", "task_complete"):
+                return None
         if obj.get("type") == "response_item" and isinstance(nutz, dict):
             ptyp = nutz.get("type")
             if ptyp in ("function_call", "custom_tool_call", "local_shell_call"):
+                frage = _rueckfrage(nutz.get("name"), obj.get("timestamp"))
+                if frage:
+                    return frage
+                if nutz.get("name") in ("request_user_input_async", "functions.request_user_input_async"):
+                    return {"art": "arbeitet", "text": "arbeitet"}
                 return einordnen(nutz.get("name") or "shell", _befehl_aus(nutz.get("arguments") or nutz.get("input")
                                                                           or nutz.get("action")))
             if ptyp in ("function_call_output", "custom_tool_call_output"):
                 return {"art": "auswerten", "text": TEXTE["auswerten"]}
-            if ptyp == "message" and nutz.get("role") == "assistant":
-                return {"art": "wartet", "text": TEXTE["wartet"]}
+            if ptyp == "message" and nutz.get("role") in ("user", "assistant"):
+                return {"art": "arbeitet", "text": "arbeitet"}
             if ptyp == "reasoning":
                 return {"art": "denkt", "text": TEXTE["denkt"]}
     return None
@@ -181,19 +207,25 @@ def aktivitaeten(
     ergebnis = []
     for r in rechnende_fn():
         thema = str(r.get("thema") or "")
-        if not thema or chat_inspektor.ist_sensibles_thema(thema):
+        if not r.get("bestaetigt", True) or not thema or chat_inspektor.ist_sensibles_thema(thema):
             continue
         harness = str(r.get("harness") or "")
         taetigkeit, ordner = None, ""
         datei = finden_fn(harness, str(r.get("session_id") or ""))
+        zeit = str(r.get("zeit") or "")
         if datei is not None:
+            try:
+                zeit = datetime.fromtimestamp(datei.stat().st_mtime, timezone.utc).isoformat()
+            except OSError:
+                pass
             taetigkeit = letzte_taetigkeit(datei)
             ordner = arbeitsordner(datei)
         if taetigkeit is None:
             treffer = _DETAIL_WERKZEUG.match(str(r.get("detail") or ""))
             taetigkeit = einordnen(treffer.group(1)) if treffer else {"art": "denkt", "text": TEXTE["denkt"]}
-        ergebnis.append({"thema": thema, "harness": harness, "art": taetigkeit["art"], "text": taetigkeit["text"],
-                         "zeit": str(r.get("zeit") or ""), "cwd": ordner})
+        ergebnis.append({"thema": thema, "harness": harness, **taetigkeit,
+                         **({"worker": True} if r.get("worker") else {}),
+                         "zeit": zeit, "cwd": ordner})
     ergebnis.extend(hermes_aktivitaet())
     return ergebnis
 

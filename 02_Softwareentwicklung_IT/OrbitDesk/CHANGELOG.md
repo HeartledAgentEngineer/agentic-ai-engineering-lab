@@ -1,5 +1,24 @@
 ## Unveröffentlicht
 
+## [0.10.40] - 2026-12-20
+
+- #282: Die Leitwarte trennt Codex-Helfer mit belegter Elternsitzung vom Hauptchat.
+  Der lokale Webdienst berücksichtigt explizit vorgemerkte [Folgeaufträge](docs/folgestart.md)
+  nach unabhängiger Freigabe, erfolgreichen Pflichtprüfungen, Merge und sauberer
+  Arbeitskopie. Reservierung, Eingang, Quittung und beobachteter Start sind getrennt.
+  Kurzname und vollständiger Projektname teilen dieselbe Datenschutz- und Startsperre.
+
+- #282: Die Leitwarte verbindet einen aktiven Projektbranch über seine Issue-Nummer und
+  das Projektlabel mit der Aufgabenkarte. Eine eindeutige Chatzuordnung liefert
+  Werkzeugfarbe und letzte Tätigkeit. Bei unklarer Zuordnung bleibt der Arbeitsbaum
+  belegt. Blockierende Rückfragen zeigen den belegten Wartebeginn, Codex-Zwischenstände
+  gelten nicht als Eingabeaufforderung. Die Suche nach dem Codex-Laufbeginn liest
+  frische Protokolle blockweise bis maximal 64 MiB vom Ende.
+- Wartende Issues desselben Projekts lassen sich per Pfeil tauschen. OrbitDesk speichert
+  die Reihenfolge lokal in SQLite. Die aktive Karte bleibt an ihrem Platz. Beim Start
+  aus einer Karte prüft Orbi die Arbeitskopien erneut vor dem Versand nach „Ja“.
+  Das Umsortieren selbst startet keinen Auftrag.
+
 ## [0.10.39] - 2026-12-20
 
 - #281: Ein gemeinsames Three.js-Modell zeigt Heckrampe, Cockpit und zwei seitliche

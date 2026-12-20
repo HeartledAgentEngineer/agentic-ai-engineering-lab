@@ -106,7 +106,8 @@ def _thema_fuer_sitzung(
     h_kan = _HARNESS_KANONISCH.get((harness or "").strip().lower())
     if h_kan == "codex":
         for p in (paarliste if paarliste is not None else paare.lesen()):
-            if p.codex_thread == sitzung_id or sitzung_id.endswith(p.codex_thread):
+            if p.codex_thread and (p.codex_thread == sitzung_id or
+                                  (sitzung_id.startswith("rollout-") and sitzung_id.endswith("-" + p.codex_thread))):
                 return p.thema
     zmap = zuordnung if zuordnung is not None else chat_zuordnung.zuordnung_lesen()
     if h_kan:
@@ -995,6 +996,39 @@ def _zugeordnetes_thema(
     return ""
 
 
+def _elternchat(datei: Path) -> str:
+    """Nur die Metadatenzeile eines von Codex gestarteten Helfers auswerten."""
+    try:
+        with datei.open("rb") as quelle:
+            zeile = quelle.readline(524289)
+        if len(zeile) > 524288:
+            return ""
+        eintrag = json.loads(zeile)
+        if not isinstance(eintrag, dict) or eintrag.get("type") != "session_meta":
+            return ""
+        kennung = eintrag["payload"]["source"]["subagent"]["thread_spawn"]["parent_thread_id"]
+        muster = r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}"
+        return kennung if isinstance(kennung, str) and re.fullmatch(muster, kennung) else ""
+    except (OSError, ValueError, TypeError, KeyError, RecursionError):
+        return ""
+
+
+def _helfer_thema(sitzung: str, ordner: Path | None, paare_liste: list, zuordnung: dict) -> str:
+    kind = _codex_thread_aufloesen(sitzung)
+    if not sitzung.startswith("rollout-") or not re.fullmatch(r"[a-f0-9-]{36}", kind):
+        return ""
+    dateien = ack.rollout_dateien(kind, ordner)
+    if len(dateien) != 1 or dateien[0].stem != sitzung:
+        return ""
+    eltern = _elternchat(dateien[0])
+    if not eltern or eltern == kind:
+        return ""
+    themen = {p.thema for p in paare_liste if p.codex_thread == eltern}
+    if ziel := zuordnung.get("codex:" + eltern):
+        themen.add(ziel)
+    return next(iter(themen)) if len(themen) == 1 else ""
+
+
 def wer_rechnet_gerade(
     db_datei: Path | None = None,
     codex_ordner: Path | None = None,
@@ -1017,6 +1051,7 @@ def wer_rechnet_gerade(
         paarliste = []
     for c in chats:
         thema = _zugeordnetes_thema(c, zmap, paarliste)
+        direkt = _thema_fuer_sitzung(c.quelle, c.sitzung_id, zuordnung=zmap, paarliste=paarliste)
         st = agent_ausfuehrungs_status(
             c.quelle,
             c.sitzung_id,
@@ -1028,8 +1063,15 @@ def wer_rechnet_gerade(
             key = f"{c.quelle}:{c.sitzung_id}"
             if key not in gesehen:
                 gesehen.add(key)
+                helfer = ""
+                if c.quelle == "Codex" and not direkt:
+                    helfer = _helfer_thema(c.sitzung_id, codex_ordner, paarliste, zmap)
+                    if helfer:
+                        thema = direkt = helfer
                 rechnende.append({
+                    **({"worker": True} if helfer else {}),
                     "thema": thema,
+                    "bestaetigt": bool(thema and thema == direkt),
                     "titel": c.titel,
                     "harness": c.quelle,
                     "session_id": c.sitzung_id,

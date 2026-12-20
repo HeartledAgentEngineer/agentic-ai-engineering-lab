@@ -78,6 +78,7 @@ class Rueckfrage:
 @dataclass(frozen=True)
 class Plan:
     schritte: tuple[Schritt, ...]
+    startprojekt: str = ""  # nur intern bei einem geprüften Kartenstart gesetzt
 
     @property
     def nur_lesend(self) -> bool:
