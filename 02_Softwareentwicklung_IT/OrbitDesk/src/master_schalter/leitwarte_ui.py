@@ -757,6 +757,7 @@ def render_js() -> str:
   }
   function belegungText(a) {
     if (board.stand_alter_s > 60) { return "Messung veraltet · zuletzt " + signalZeit(a); }
+    if (a.status === "wechsel") { return "Projektwechsel · neue Karte folgt"; }
     if (a.status === "mehrdeutig") { return "Zuordnung mehrdeutig"; }
     return a.harness ? taetigText(a) : "Arbeitsbaum belegt · Aktivität unbekannt";
   }
@@ -1745,7 +1746,8 @@ def render_js() -> str:
     var feld = el("signal-abruf");
     if (!feld) return;
     var alt = b.stand_alter_s > 60;
-    feld.textContent = b.signal_fehler ? "Aktivität nicht verfügbar" :
+    feld.textContent = b.signal_fehler ? "Abruf unvollständig" :
+      b.signal_wechsel ? "Projektwechsel · Stand folgt" :
       alt ? "Projektstand veraltet" : b.signal_abruf ? "Abruf " + signalZeit({zeit:b.signal_abruf}) : "";
     feld.classList.toggle("warn", !!b.signal_fehler || alt);
     feld.title = "Lokale Aktivität · " + (b.signal_abruf ? signalZeit({zeit:b.signal_abruf}) : "unbekannt") +
@@ -1753,18 +1755,22 @@ def render_js() -> str:
   }
 
   function signaleAnzeigen(d) {
-    var alt = board.belegungen || {}, neu = {}, wechsel = false;
+    var alt = board.belegungen || {}, neu = {};
+    var wechsel = Object.keys(d.belegungen || {}).some(function (name) { return !alt[name]; });
     Object.keys(alt).forEach(function (name) {
       var a = alt[name], b = (d.belegungen || {})[name];
-      if (!b || b.branch !== a.branch || b.worktree !== a.worktree || b.issue !== a.issue || d.signal_fehler) {
-        wechsel = true;
-        b = Object.assign({}, a, {status:"unbekannt", harness:"", art:"", text:"", zeit:"", wartet_seit:"", worker:[]});
+      if (!b || b.branch !== a.branch || b.worktree !== a.worktree || b.issue !== a.issue) {
+        // Nur das vollständige Board enthält die neuen Karten und deren Startberechtigungen.
+        wechsel = !!d.belegungen || wechsel;
+        b = Object.assign({}, a, {status:wechsel ? "wechsel" : "unbekannt", harness:"", art:"",
+          text:"", zeit:"", wartet_seit:"", worker:[]});
       }
       neu[name] = b;
     });
     board.stand_alter_s = Math.max(board.stand_alter_s || 0, d.stand_alter_s || 0);
     board.signal_abruf = d.signal_abruf;
-    board.signal_fehler = !!d.signal_fehler || wechsel;
+    board.signal_fehler = !!d.signal_fehler;
+    board.signal_wechsel = wechsel;
     signalZeitZeigen(board);
     if (JSON.stringify(alt) === JSON.stringify(neu) && board.stand_alter_s <= 60) return;
     board.belegungen = neu;

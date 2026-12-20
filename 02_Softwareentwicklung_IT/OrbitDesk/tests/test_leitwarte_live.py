@@ -147,3 +147,20 @@ def test_kein_wiederverwenden_beim_wechsel_der_belegung(basis):
     werte.clear()
     stand = gesetzt.board()["belegungen"]["alpha"]
     assert stand["issue"] == 93 and stand["status"] == "unbekannt"
+
+
+def test_ausfall_lokal_beruehrt_hermes_und_helfer_nicht(basis):
+    from master_schalter.leitwarte_live import Signale
+    basis["aktivitaet"] = [
+        dict(thema="alpha", worktree="wt-alpha", harness="Hermes", art="testen", zeit="2026-03-15T12:23:34Z"),
+        dict(thema="alpha", worktree="wt-alpha", harness="Codex", art="schreiben", worker=True),
+        dict(thema="beta", worktree="wt-beta", harness="Claude", art="lesen")]
+    basis["belegungen"] = leitwarte_bindung.belegungen(basis)
+    quelle = Signale(lambda: basis, lambda p: 1/0)
+    stand = quelle.board()
+    kurz = quelle.kurz()
+    assert kurz["signal_fehler"] and kurz["belegungen"]["beta"]["status"] == "unbekannt"
+    alpha = kurz["belegungen"]["alpha"]
+    assert alpha["harness"] == "Hermes" and alpha["worker"][0]["art"] == "schreiben"
+    antwort = orbi_status.antwort(stand, 31)
+    assert "Hermes" in antwort and "Ausführer Codex" in antwort and "unvollständig" in antwort

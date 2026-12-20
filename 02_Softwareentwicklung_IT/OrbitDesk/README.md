@@ -1530,4 +1530,7 @@ Der schnelle Weg prüft gebundene Codex-, Claude-Code- und Antigravity-Sitzungen
 lokal. Für Hermes und Helfer gilt der letzte technische Boardstand.
 Die schnelle Abfrage lädt weder GitHub noch Konten oder Sprachmodelle.
 Eine fehlende oder mehrdeutige Zuordnung bleibt erkennbar. Ein neuer lokaler
-Abruf setzt das Alter der Projektdaten nicht zurück.
+Abruf setzt das Alter der Projektdaten nicht zurück. Bei Ausfall der lokalen
+Messung bleiben die separat belegten Hermes- und Helfersignale erhalten.
+Wechselt die Bindung vor der zugehörigen Karte, zeigt die Leitwarte den
+Projektwechsel bis zum nächsten vollständigen Boardstand an.

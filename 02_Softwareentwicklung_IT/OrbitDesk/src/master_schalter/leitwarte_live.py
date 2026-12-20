@@ -110,14 +110,14 @@ class Signale:
             if a.get("harness") not in (*_PROGRAMME.values(), "Claude Code", "Hermes"):
                 continue
             if a.get("worker") or a.get("harness") == "Hermes":
-                if lb.projekt(a.get("thema")) in projekte and not self._fehler:
+                if lb.projekt(a.get("thema")) in projekte:
                     art = a.get("art") if a.get("art") in _TEXTE else "arbeitet"
                     aktiv.append(dict(thema=a["thema"], harness=a["harness"], art=art, text=_TEXTE[art],
                                       zeit=_zeit(a.get("zeit")), wartet_seit=_zeit(a.get("wartet_seit")),
                                       worker=bool(a.get("worker")), worktree=a.get("worktree", "")))
         fehler = [f for f in basis.get("fehler", []) if not str(f).startswith("aktivitaet:")]
         if self._fehler:
-            fehler.append("aktivitaet: lokale Messung fehlt")
+            fehler.append("Lokale Messung unvollständig")
         stand = dict(basis, aktivitaet=aktiv, stand_alter_s=round(alter, 1), signal_abruf=self._abruf,
                      signal_fehler=self._fehler, fehler=fehler)
         stand["belegungen"] = {k: v for k, v in lb.belegungen(stand).items() if k in projekte}
