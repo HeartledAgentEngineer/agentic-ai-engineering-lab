@@ -540,7 +540,7 @@ _SEITE = """<!doctype html>
     <button id="token-ok" type="button">Verbinden</button>
   </div>
   <script src="/three.min.js"></script>
-  <script src="/leitwarte.js"></script>
+  <script src="/leitwarte.js?v=20261220A"></script>
 </body>
 </html>
 """
@@ -1510,12 +1510,9 @@ def render_js() -> str:
 
   // --- Hangar- & Orbit-Darstellung im Hintergrund (mit Kondensstreifen & Hover-Kurzinfo) ---------
   var cv = el("orbit"), cx = cv.getContext("2d"), sterne = [], shuttles = [], letztes = 0, start = performance.now();
-  var hangarBild = new Image(), shuttleBild = new Image();
-  var hangarFotoBereit = false, shuttleFotoBereit = false;
+  var hangarBild = new Image(), hangarFotoBereit = false;
   hangarBild.onload = function () { hangarFotoBereit = hangarBild.naturalWidth > 0; };
-  shuttleBild.onload = function () { shuttleFotoBereit = shuttleBild.naturalWidth > 0; };
   hangarBild.src = "/assets/hangar.jpg";
-  shuttleBild.src = "/assets/shuttle.png";
   var wfCv = el("wellenform"), wfCx = wfCv.getContext("2d");
   var maus = { x: -1, y: -1, cx: 0, cy: 0 }, ersterBau = true;
   for (var s = 0; s < 220; s++) {
@@ -1603,12 +1600,207 @@ def render_js() -> str:
     cx.fillText("OD-07", 5, -2);
     cx.restore();
   }
+  function shuttleModell(THREE, nah) {
+      const gruppe = new THREE.Group();
+      const material = (farbe, metall, rauheit, extra = {}) => new THREE.MeshStandardMaterial({
+          color: farbe, metalness: metall, roughness: rauheit, side: THREE.DoubleSide, ...extra
+      });
+      const rumpf = material(0xb6c4ce, 0.47, 0.32);
+      const hell = material(0xa6b6c1, 0.72, 0.32);
+      const dunkel = material(0x25313c, 0.68, 0.48);
+      const metall = material(0x718493, 0.52, 0.31);
+      const glas = material(0x102937, 0.62, 0.18);
+      const licht = material(0x49e9ff, 0.25, 0.22, { emissive: 0x00b8e6, emissiveIntensity: 1.25 });
+      function mesh(geo, mat) {
+          const m = new THREE.Mesh(geo, mat);
+          gruppe.add(m);
+          return m;
+      }
+      function box(x, y, z, a, b, c, mat) {
+          const m = mesh(new THREE.BoxGeometry(a, b, c), mat);
+          m.position.set(x, y, z);
+          return m;
+      }
+      function ring(x, y, z, breite, hoehe) {
+          const b = breite / 2, h = hoehe / 2;
+          return [[h, b * 0.66], [h * 0.62, b], [-h * 0.62, b],
+              [-h, b * 0.66], [-h, -b * 0.66], [-h * 0.62, -b],
+              [h * 0.62, -b], [h, -b * 0.66]].map(([dy, dz]) => [x, y + dy, z + dz]);
+      }
+      function flaechen(punkte, mat) {
+          const g = new THREE.BufferGeometry();
+          g.setAttribute('position', new THREE.Float32BufferAttribute(punkte.flat(), 3));
+          g.computeVertexNormals();
+          return mesh(g, mat);
+      }
+      function loft(stationen, mat) {
+          const r = stationen.map(s => ring(...s)), p = [];
+          for (let i = 0; i < r.length - 1; i++) {
+              for (let j = 0; j < 8; j++) {
+                  const k = (j + 1) % 8;
+                  p.push(r[i][j], r[i][k], r[i+1][k], r[i][j], r[i+1][k], r[i+1][j]);
+              }
+          }
+          for (let j = 1; j < 7; j++) {
+              p.push(r[0][0], r[0][j+1], r[0][j]);
+              const e = r[r.length-1];
+              p.push(e[0], e[j], e[j+1]);
+          }
+          return flaechen(p, mat);
+      }
+      function strebe(a, b, dicke, mat) {
+          const v = new THREE.Vector3(...a), w = new THREE.Vector3(...b);
+          const d = w.clone().sub(v);
+          const m = mesh(new THREE.BoxGeometry(dicke, d.length(), dicke), mat);
+          m.position.copy(v).addScaledVector(d, 0.5);
+          m.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), d.normalize());
+      }
+      loft([
+          [-0.94, -0.035, 0, 0.77, 0.44],
+          [-0.66, 0, 0, 1.08, 0.66],
+          [-0.12, 0, 0, 1.04, 0.62],
+          [0.40, 0.015, 0, 0.86, 0.55],
+          [0.76, -0.015, 0, 0.55, 0.35],
+          [1.00, -0.07, 0, 0.19, 0.13]
+      ], rumpf);
+      loft([[0.08, 0.248, 0, 0.59, 0.15], [0.34, 0.255, 0, 0.68, 0.20],
+          [0.62, 0.167, 0, 0.48, 0.19], [0.81, 0.057, 0, 0.23, 0.07]], glas);
+      for (const s of [-1, 1]) {
+          loft([[-0.45, -0.07, s * 0.49, 0.16, 0.17],
+              [-0.38, -0.045, s * 0.82, 0.23, 0.18]], metall);
+          const z = s * 0.82;
+          loft([[-0.99, -0.035, z, 0.29, 0.30],
+              [-0.84, -0.035, z, 0.35, 0.36],
+              [-0.35, -0.035, z, 0.32, 0.32],
+              [0.02, -0.045, z, 0.21, 0.23],
+              [0.13, -0.045, z, 0.10, 0.12]], rumpf);
+          loft([[-1.00, -0.035, z, 0.23, 0.24],
+              [-0.985, -0.035, z, 0.23, 0.24]], licht);
+          if (nah) {
+              loft([[-0.91, -0.035, z, 0.355, 0.365],
+                  [-0.88, -0.035, z, 0.355, 0.365]], dunkel);
+              loft([[-0.40, -0.035, z, 0.33, 0.33],
+                  [-0.37, -0.035, z, 0.33, 0.33]], metall);
+              box(-0.61, 0.132, z, 0.32, 0.018, 0.15, metall);
+              box(-0.61, 0.144, z, 0.27, 0.012, 0.11, hell);
+              for (let j = 0; j < 5; j++) {
+                  box(-0.73 + j * 0.056, 0.153, z, 0.017, 0.009, 0.092, dunkel);
+              }
+              box(-0.61, -0.035, z + s * 0.174, 0.30, 0.10, 0.018, dunkel);
+              box(-0.61, -0.035, z + s * 0.184, 0.24, 0.07, 0.012, metall);
+              for (let j = 0; j < 3; j++) {
+                  box(-1.006, -0.10 + j * 0.065, z, 0.015, 0.012, 0.17, dunkel);
+              }
+              strebe([0.13, 0.314, s * 0.22], [0.35, 0.354, s * 0.25], 0.018, metall);
+              strebe([0.35, 0.354, s * 0.25], [0.63, 0.254, s * 0.17], 0.018, metall);
+              strebe([0.63, 0.254, s * 0.17], [0.81, 0.091, s * 0.07], 0.014, metall);
+              strebe([0.36, 0.353, s * 0.25], [0.40, 0.20, s * 0.31], 0.015, metall);
+              for (let j = 0; j < 3; j++) {
+                  const x = -0.58 + j * 0.20;
+                  box(x, -0.015, s * (0.532 - j * 0.007), 0.17, 0.18, 0.022, dunkel);
+                  box(x, -0.015, s * (0.546 - j * 0.007), 0.15, 0.15, 0.014, hell);
+                  box(x + 0.045, 0.025, s * (0.557 - j * 0.007), 0.025, 0.018, 0.009, metall);
+              }
+          }
+      }
+      const rampe = box(-0.948, -0.10, 0, 0.035, 0.28, 0.56, dunkel);
+      rampe.rotation.z = -0.12;
+      box(-0.971, -0.10, 0, 0.012, 0.23, 0.49, metall).rotation.z = -0.12;
+      for (const s of [-1, 1]) {
+          box(-1.006, -0.10, s * 0.235, 0.012, 0.19, 0.014, licht).rotation.z = -0.12;
+      }
+      if (nah) {
+          for (let j = 0; j < 5; j++) {
+              box(-0.983 + (j-2) * 0.003, -0.19 + j * 0.044, 0, 0.012, 0.012, 0.40, dunkel);
+          }
+          strebe([0.35, 0.356, -0.25], [0.35, 0.356, 0.25], 0.016, metall);
+          for (let j = 0; j < 3; j++) {
+              const x = -0.57 + j * 0.18;
+              box(x, 0.321 - j * 0.008, 0, 0.15, 0.018, 0.49, dunkel);
+              box(x, 0.332 - j * 0.008, 0, 0.135, 0.015, 0.45, hell);
+              for (const s of [-1, 1]) {
+                  box(x, 0.343 - j * 0.008, s * 0.19, 0.024, 0.009, 0.025, metall);
+              }
+          }
+          loft([[0.88, -0.075, 0, 0.34, 0.22], [0.91, -0.075, 0, 0.31, 0.20]], metall);
+      }
+      if (nah) {
+          const bernstein = material(0xffb03a, 0.1, 0.2, {emissive:0xff7c14});
+          for (let i=-3;i<=3;i++) box(-0.984,-0.217,i*0.058,0.012,0.018,0.036,bernstein);
+          for (const s of [-1,1]) {
+              box(-0.92,0.118,s*0.82,0.04,0.02,0.065,bernstein);
+              box(-0.905,0.106,s*0.292,0.115,0.022,0.075,licht);
+              strebe([-0.68,0.30,s*0.365],[-0.912,0.18,s*0.247],0.019,hell);
+              strebe([-0.68,0.295,s*0.354],[-0.912,0.174,s*0.236],0.01,dunkel);
+              box(-0.946,0.082,s*0.14,0.015,0.04,0.22,metall);
+          }
+      }
+      return gruppe;
+  }
+
+  // Eigene Kamera für die Halle. Ruhende Ansichten nur einmal pro Seite rendern.
+  var hangarModell = null;
+  function duesenPositionen(kamera, breite) {
+    return [-0.82, 0.82].map(function(z) {
+      var ndc = new THREE.Vector3(-1, -0.035, z).project(kamera);
+      return {x:ndc.x * breite * 0.525, y:-ndc.y * breite * 0.2953};
+    });
+  }
+  function hangarAnsicht(vorne, distanz) {
+    if (!szene3d || hangarModell === false) { return null; }
+    if (!hangarModell) {
+      var renderer;
+      try {
+        renderer = new THREE.WebGLRenderer({ alpha: true, antialias: true });
+      } catch (e) { hangarModell = false; return null; }
+      renderer.toneMapping = THREE.ACESFilmicToneMapping;
+      renderer.toneMappingExposure = 0.68;
+      renderer.setSize(1024, 576, false);
+      var halle = new THREE.Scene(), kamera = new THREE.OrthographicCamera(-1.05,1.05,0.591,-0.591,0.1,20);
+      halle.add(shuttleModell(THREE,true));
+      halle.add(new THREE.HemisphereLight(0xe5f2ff,0x596275,0.64));
+      function strahler(f, staerke, x, y, z) {
+        var l = new THREE.DirectionalLight(f,staerke);
+        l.position.set(x,y,z); halle.add(l);
+      }
+      strahler(0xffedd7,1.05,-3,4,-2);
+      strahler(0xbdeaff,1.45,3,2,1);
+      strahler(0x75baff,0.54,-2,-1,3);
+      hangarModell = {renderer:renderer, halle:halle, kamera:kamera, park:[]};
+    }
+    var h = hangarModell, index = vorne ? 1 : 0;
+    if (distanz === 0 && h.park[index]) { return h.park[index]; }
+    h.kamera.position.set(vorne ? 5 : -5, 0.75 + 0.45*distanz, (vorne ? -1 : 1)*(0.55 + 1.8*distanz));
+    h.kamera.lookAt(0,0,0);
+    h.renderer.render(h.halle,h.kamera);
+    if (distanz !== 0) { return h.renderer.domElement; }
+    var bild = document.createElement("canvas");
+    bild.width=1024; bild.height=576;
+    bild.getContext("2d").drawImage(h.renderer.domElement,0,0);
+    h.park[index]=bild;
+    return bild;
+  }
   function shuttleHeck(x, y, breite, nah, schub, neigung) {
     shuttleRumpf(x,y,breite,nah,schub,neigung,false);
   }
   function shuttleRumpf(x, y, breite, nah, schub, neigung, vorne) {
     cx.save();
-    cx.translate(x, y); cx.rotate(neigung); cx.scale(breite / 144, breite / 144);
+    cx.translate(x, y); cx.rotate(neigung);
+    var ansicht = hangarAnsicht(vorne, 1 - nah);
+    if (ansicht) {
+      cx.drawImage(ansicht,-breite*0.525,-breite*0.2953,breite*1.05,breite*0.5906);
+      if (!vorne && schub > 0) {
+        cx.globalAlpha *= schub;
+        duesenPositionen(hangarModell.kamera, breite).forEach(function (punkt) {
+          var xD = punkt.x, yD = punkt.y;
+          var licht = cx.createRadialGradient(xD,yD,0,xD,yD,breite*0.14);
+          licht.addColorStop(0,"#efffff"); licht.addColorStop(0.35,"#44dfff"); licht.addColorStop(1,"rgba(0,145,255,0)");
+          cx.fillStyle=licht; cx.fillRect(xD-breite*0.15,yD-breite*0.15,breite*0.3,breite*0.3);
+        });
+      }
+      cx.restore(); return;
+    }
+    cx.scale(breite / 144, breite / 144);
     function metall(y1, y2, farben) {
       var g = cx.createLinearGradient(0, y1, 0, y2);
       farben.forEach(function (f, i) { g.addColorStop(i / (farben.length - 1), f); });
@@ -2133,7 +2325,7 @@ def render_js() -> str:
     cx.beginPath(); cx.moveTo(d.x - 28 * dpr, oben); cx.lineTo(d.x + d.w + 28 * dpr, oben); cx.stroke();
   }
   function kondensstreifenZeichnen(b, s, dpr, istHover) {
-    if (s.abflug != null) { return; }
+    if (s.abflug != null || szene3d) { return; }
     var imLimit = !s.bereit && ohneTreibstoff(s.harness);
     var f = imLimit ? "#7b8798" : farbe(s.harness);
     cx.strokeStyle = f;
@@ -2149,18 +2341,6 @@ def render_js() -> str:
       }
       cx.stroke();
       cx.setLineDash([]);
-    }
-    // Leuchtender Kondensstreifen HINTER dem Shuttle (Parameter kleiner als fort = geflogene Strecke).
-    if (s.fort > 0.13) {
-      var bis = Math.min(s.fort, 0.995), von = Math.max(0.12, bis - 0.30);
-      for (var seg = 0; seg < 16; seg++) {
-        var t0 = von + (bis - von) * (seg / 16), t1 = von + (bis - von) * ((seg + 1) / 16);
-        var p0 = bahnPunkt(b, s, t0), p1 = bahnPunkt(b, s, t1);
-        cx.strokeStyle = f;
-        cx.globalAlpha = (seg / 16) * (imLimit ? 0.22 : (istHover ? 0.90 : 0.66));
-        cx.lineWidth = (1.2 + (seg / 16) * (imLimit ? 1.6 : 3.2)) * dpr;
-        cx.beginPath(); cx.moveTo(p0.x, p0.y); cx.lineTo(p1.x, p1.y); cx.stroke();
-      }
     }
     cx.globalAlpha = 1;
   }
@@ -2261,6 +2441,15 @@ def render_js() -> str:
     }
     var basis = cx.globalAlpha;
     if (!s.bereit && !imLimit) {
+      // Rückwärtiger Strahl im lokalen Koordinatensystem, auch auf der Rückbahn.
+      var schweif = cx.createLinearGradient(-57*g,0,-13.2*g,0);
+      schweif.addColorStop(0,"transparent"); schweif.addColorStop(1,f);
+      cx.fillStyle = schweif;
+      [-1,1].forEach(function(seite) {
+        var dy = seite * 8.4*g;
+        cx.beginPath(); cx.moveTo(-57*g,dy); cx.lineTo(-13.2*g,dy-1.6*g);
+        cx.lineTo(-13.2*g,dy+1.6*g); cx.closePath(); cx.fill();
+      });
       // Harness-Aura + Antriebsglühen (leuchtet in Harness-Farbe)
       var aura = cx.createRadialGradient(0, 0, 4 * g, 0, 0, 36 * g);
       aura.addColorStop(0, f); aura.addColorStop(1, "rgba(0,0,0,0)");
@@ -2272,20 +2461,8 @@ def render_js() -> str:
       cx.globalAlpha = basis * Math.min(1, (s.zustand === "gelandet" ? 0.18 : 0.72 + 0.25 * Math.sin(t / 120 + s.phase)) * antrieb);
       cx.fillStyle = glut; cx.beginPath(); cx.arc(-20 * g, 0, gl, 0, 7); cx.fill(); cx.globalAlpha = basis;
     }
-    if (shuttleFotoBereit) {
-      var sw = 68 * g, sh = 26 * g;
+    {
       if (imLimit) { cx.filter = "grayscale(1) brightness(0.74)"; }
-      cx.drawImage(shuttleBild, -sw * 0.52, -sh * 0.5, sw, sh);
-      if (imLimit) { cx.filter = "none"; }
-      cx.fillStyle = f;
-      cx.globalAlpha = basis * (imLimit ? 0.45 : 0.92);
-      cx.fillRect(-sw * 0.28, sh * 0.13, sw * 0.36, 2.4 * g);
-      cx.globalAlpha = basis;
-      if (istHover || hervor === s.kennung) {
-        cx.strokeStyle = imLimit ? "#f5b942" : f; cx.lineWidth = 2.2 * dpr;
-        cx.beginPath(); cx.ellipse(0, 0, sw * 0.55, sh * 0.60, 0, 0, 7); cx.stroke();
-      }
-    } else {
       // Star-Trek-Anmutung (#194): runder Rumpf mit zwei Plasma-Gondeln an Pylonen
       var rumpf = imLimit ? "#7c8796" : "#dce7f5";
       cx.fillStyle = rumpf;
@@ -2416,24 +2593,28 @@ def render_js() -> str:
     if (teil) { return teil; }
     var gruppe = new THREE.Group();
     var farbwert = szene3dFarbwert(s.harness);
-    var material = new THREE.MeshStandardMaterial({ color: farbwert, emissive: farbwert, emissiveIntensity: 0.55, metalness: 0.35, roughness: 0.4 });
-    // Star-Trek-Anmutung (#194): runder Rumpf, zwei Plasma-Gondeln mit leuchtender Spitze
-    var rumpf = new THREE.Mesh(new THREE.SphereGeometry(0.06, 12, 10), material);
-    rumpf.scale.set(1.5, 0.6, 0.7); gruppe.add(rumpf);
-    var heck = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.045, 0.09, 10), material);
-    heck.rotation.z = Math.PI / 2; heck.position.set(-0.075, 0, 0); gruppe.add(heck);
-    [-0.055, 0.055].forEach(function (gy) {
-      var gondel = new THREE.Mesh(new THREE.CylinderGeometry(0.014, 0.014, 0.14, 8), material);
-      gondel.rotation.z = Math.PI / 2; gondel.position.set(-0.03, gy, 0); gruppe.add(gondel);
-      var spitze = new THREE.Mesh(new THREE.SphereGeometry(0.016, 8, 8),
-        new THREE.MeshStandardMaterial({ color: farbwert, emissive: farbwert, emissiveIntensity: 1.4 }));
-      // Triebwerksaustritt hinten (-x), Flugrichtung ist +x.
-      spitze.position.set(-0.105, gy, 0); gruppe.add(spitze);
+    var modell = shuttleModell(THREE,false);
+    gruppe.add(modell);
+    var duese = new THREE.ShaderMaterial({
+      uniforms:{ton:{value:farbwert.clone()},staerke:{value:1}},
+      transparent:true, depthWrite:false, blending:THREE.AdditiveBlending, side:THREE.DoubleSide,
+      vertexShader:"varying float v; void main(){v=uv.y;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}",
+      fragmentShader:"uniform vec3 ton;uniform float staerke;varying float v;void main(){float a=pow(1.-v,2.);gl_FragColor=vec4(mix(ton,vec3(.65,.94,1.),a*.5),a*staerke);}"
     });
-    var glut = new THREE.Sprite(new THREE.SpriteMaterial({ color: farbwert, transparent: true, opacity: 0.5, blending: THREE.AdditiveBlending }));
-    glut.scale.set(0.28, 0.28, 1); gruppe.add(glut);
+    // Die lokale +X-Achse zeigt zur Nase. Die beiden Kegel enden nur hinter dem Heck.
+    [-0.82,0.82].forEach(function(z) {
+      var strahl = new THREE.Mesh(new THREE.ConeGeometry(0.115,1.6,12,1,true),duese);
+      strahl.rotation.z = Math.PI/2;
+      strahl.position.set(-1.8,-0.035,z);
+      gruppe.add(strahl);
+    });
     szene3d.szene.add(gruppe);
-    teil = { gruppe: gruppe, material: material, glut: glut, farbwert: farbwert };
+    var oberflaechen = new Set();
+    modell.traverse(function(m) { if (m.material) { oberflaechen.add(m.material); } });
+    var materialien = Array.from(oberflaechen, function(m) {
+      return {mat:m, farbe:m.color.clone(), leuchten:m.emissiveIntensity};
+    });
+    teil = { gruppe:gruppe, duese:duese, materialien:materialien, grau:false };
     szene3d.teile[s.kennung] = teil;
     return teil;
   }
@@ -2453,7 +2634,7 @@ def render_js() -> str:
       var imFenster = s.fort > FELD_AUS && s.fort < FELD_EIN;
       if (!imFenster) { return; }
       var teil = szene3dTeil(s);
-      teil.gruppe.scale.setScalar(s.orbitAnteil == null ? 1 : s.orbitAnteil);
+      teil.gruppe.scale.setScalar(0.105 * (s.orbitAnteil == null ? 1 : s.orbitAnteil));
       sichtbar[s.kennung] = true;
       var imLimit = !s.bereit && ohneTreibstoff(s.harness);
       var kurve = szene3dBahnKurve(s.bahn || 0, aspekt);
@@ -2464,19 +2645,24 @@ def render_js() -> str:
         ? szene3dWeltPunkt(kurve, s, tOrbit, (o.loopAngle || 0) + 0.08)
         : szene3dWeltPunkt(kurve, s, Math.min(0.999, tOrbit + 0.012), 0);
       pNow.y += Math.sin(jetzt / (imLimit ? 1300 : 900) + s.phase) * 0.008;
+      var v = teil.zuletzt ? pNow.clone().sub(teil.zuletzt) : pNext.clone().sub(pNow);
+      teil.zuletzt = pNow.clone();
       teil.gruppe.position.copy(pNow);
-      var vx = pNext.x - pNow.x, vy = pNext.y - pNow.y, vz = pNext.z - pNow.z;
-      // Striktes Vorwaerts-Heading entlang der 3D-Bahntangente + Kurvenneigung (Banking)
-      teil.gruppe.rotation.order = "YXZ";
-      teil.gruppe.rotation.y = Math.atan2(-vz, vx) || 0;
-      teil.gruppe.rotation.z = Math.atan2(vy, Math.hypot(vx, vz) || 0.0001) || 0;
-      teil.gruppe.rotation.x = imLimit ? Math.sin(jetzt / 1400 + s.phase) * 0.35 : orbitBanking(s, vx, vy);
-      var schimmer = hoverShuttle === s ? 1.5 : (imLimit ? 0.25 : 0.55);
-      teil.material.emissiveIntensity = schimmer;
-      teil.material.color.copy(imLimit ? new THREE.Color("#7d8794") : teil.farbwert);
-      teil.material.emissive.copy(imLimit ? new THREE.Color("#7d8794") : teil.farbwert);
-      teil.glut.material.opacity = imLimit ? 0.18 + 0.22 * (0.5 + 0.5 * Math.sin(jetzt / 300))
-        : (hoverShuttle === s ? 0.75 : 0.4);
+      if (v.lengthSq() > 1e-10) {
+        var richtung = v.clone().normalize();
+        teil.gruppe.quaternion.setFromUnitVectors(new THREE.Vector3(1,0,0),richtung);
+        teil.gruppe.rotateX(1.05 + orbitBanking(s,richtung.x,richtung.y));
+      }
+      if (teil.grau !== imLimit) {
+        teil.grau = imLimit;
+        teil.materialien.forEach(function(m) {
+          m.mat.color.copy(m.farbe);
+          if (imLimit) { m.mat.color.setHSL(0,0,m.mat.color.getHSL({}).l * 0.6); }
+          m.mat.emissiveIntensity = imLimit ? 0 : m.leuchten;
+        });
+      }
+      teil.duese.uniforms.ton.value.set(farbe(s.harness) || "#8b97a8");
+      teil.duese.uniforms.staerke.value = imLimit || v.lengthSq() < 1e-10 ? 0 : (hoverShuttle === s ? 1 : 0.68);
       var ndc = pNow.clone().project(szene3d.kamera);
       s.px = fb.x + (ndc.x * 0.5 + 0.5) * fb.w;
       s.py = fb.y + (1 - (ndc.y * 0.5 + 0.5)) * fb.h;
@@ -2706,6 +2892,10 @@ def render_js() -> str:
     var vorne = bahnPunkt(b, s, Math.min(s.fort + 0.01, 2));
     var hinten = bahnPunkt(b, s, Math.max(0, s.fort - 0.01));
     var ddx = vorne.x - hinten.x, ddy = vorne.y - hinten.y;
+    if (s.letzterPunkt && Math.hypot(p.x-s.letzterPunkt.x,p.y-s.letzterPunkt.y) > 0.01) {
+      ddx = p.x-s.letzterPunkt.x; ddy = p.y-s.letzterPunkt.y;
+    }
+    s.letzterPunkt = {x:p.x,y:p.y};
     var winkel = (Math.abs(ddx) + Math.abs(ddy) < 0.001) ? 0 : Math.atan2(ddy, ddx);
     if (imLimit && s.fort > FELD_AUS && s.fort < FELD_EIN) {
       winkel += Math.sin(jetzt / 1600 + s.phase) * 0.14;

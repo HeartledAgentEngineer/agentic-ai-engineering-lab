@@ -1,5 +1,12 @@
 ## Unveröffentlicht
 
+## [0.10.39] - 2026-12-20
+
+- #281: Ein gemeinsames Three.js-Modell zeigt Heckrampe, Cockpit und zwei seitliche
+  Gondeln im Hangar und im Orbit. Die Nahansicht ergänzt Paneele, Leuchten und Streben.
+  Im Flug zeigen die Düsen entgegen der Bewegung. Ohne WebGL bleibt die
+  zweidimensionale Ansicht mit zwei rückwärtigen Strahlen verfügbar.
+
 - #284: Der Live-Inspektor erkennt laufende Codex-Aufträge in datierten
   Sitzungsdateien über technische Start- und Endereignisse. Mehrdeutige,
   unvollständige oder veraltete Startsignale bleiben unbekannt. Das ältere

@@ -15,4 +15,11 @@ def test_nase_zeigt_in_flugrichtung_ohne_waagerechte_spiegelung():
 
 def test_schweif_reicht_bis_zum_shuttle():
     js = _js()
-    assert "var bis = Math.min(s.fort, 0.995)" in js
+    # Beide Strahlen enden exakt an den in der 2D-Ansicht gezeichneten Düsen.
+    assert "var dy = seite * 8.4*g" in js
+    assert "cx.moveTo(-57*g,dy)" in js
+    assert "cx.lineTo(-13.2*g,dy-1.6*g)" in js
+    assert "cx.lineTo(-13.2*g,dy+1.6*g)" in js
+    assert "ddx = p.x-s.letzterPunkt.x" in js
+    assert "ddy = p.y-s.letzterPunkt.y" in js
+    assert "cx.drawImage(shuttleBild" not in js
