@@ -27,7 +27,8 @@ class Anruf:
     """Ein Anruf zur Zeit. `starten`/`beenden` kehren sofort zurück; der Aufbau läuft im eigenen Faden."""
 
     def __init__(self, fabrik: SitzungFabrik | None = None, *, faden: Callable[..., Any] | None = None,
-                 uhr: Callable[[], datetime] | None = None) -> None:
+                 uhr: Callable[[], datetime] | None = None, board_fn: Callable[[], dict] | None = None) -> None:
+        self._board_fn = board_fn
         self._fabrik = fabrik or _standard_fabrik
         self._faden = faden or (lambda ziel: threading.Thread(target=ziel, daemon=True).start())
         self._uhr = uhr or (lambda: datetime.now(timezone.utc))
@@ -61,6 +62,8 @@ class Anruf:
             if self._sitzung is None:
                 self._sitzung = self._fabrik(callback_zustand=self._bei_zustand,
                                              callback_transkript=self._bei_transkript)
+                if self._board_fn is not None:
+                    self._sitzung.board_fn = self._board_fn
             self._aktiv = True
             self._zustand, self._info = "verbinden", "Verbindung wird aufgebaut …"
             sitzung = self._sitzung

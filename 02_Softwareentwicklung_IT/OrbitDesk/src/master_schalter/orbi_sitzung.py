@@ -100,6 +100,7 @@ class Lauf:
         self.tts_ttft_ms: int | None = None
         self.weg: tuple[str, str] = ("llm", "-")   # (Art, Lesebefehl-Name) für das Ereignis `weg` in orbi.log
         self.ton_bereit: threading.Event | None = None
+        self.board_fn: Callable[[], dict] | None = None
 
 
 def neuer_lauf(*, fokus_thema: str | None = None, stt_ms: int | None = None) -> Lauf:
@@ -302,6 +303,19 @@ class Sitzung:
             lauf.abgelaufen_vorher = self._abgelaufen
             lauf.gestartet = True
             ausstehend = self._ausstehender_plan(lauf)
+            # Reine Boardfragen verändern oder bestätigen keinen wartenden Plan.
+            if lauf.board_fn is not None:
+                from . import orbi_status
+                ziel = orbi_status.statusfrage(text)
+                if ziel is not None:
+                    lauf.weg = ("lokal", "orbitstatus")
+                    eintrag["nur_lokal"] = True
+                    try:
+                        antwort = orbi_status.antwort(lauf.board_fn(), ziel)
+                    except Exception:
+                        antwort = "Die Leitwarte ist nicht erreichbar. Der Status ist unbekannt."
+                    return self._abschliessen(ausgabe, antwort)
+
             abgelaufen, self._abgelaufen = self._abgelaufen, False
             norm = _norm(text)
 
@@ -710,6 +724,8 @@ class Sitzung:
                 nachrichten.append({"role": "system",
                                     "content": "Belegter Zustand (nur daraus antworten):\n" + fakten})
         for e in self.verlauf:
+            if e.get("nur_lokal"):
+                continue
             aeuss = str(e.get("aeusserung") or "")
             if sprach_agent.stt_blockiert_grund(text=aeuss):
                 continue

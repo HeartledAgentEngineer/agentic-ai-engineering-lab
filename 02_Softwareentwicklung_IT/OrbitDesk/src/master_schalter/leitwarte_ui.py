@@ -562,7 +562,7 @@ _SEITE = """<!doctype html>
     <form method="dialog"><button>Abbrechen</button><button type="button" id="zuordnen-ok">Speichern</button></form>
   </dialog>
   <script src="/three.min.js"></script>
-  <script src="/leitwarte.js?v=20261220G"></script>
+  <script src="/leitwarte.js?v=20261220H"></script>
 </body>
 </html>
 """
@@ -965,6 +965,12 @@ def render_js() -> str:
       });
     }
     if (daten.nummer) {
+      var statusBtn = knoten("button", "Orbi nach Status fragen", akt);
+      statusBtn.type = "button";
+      statusBtn.addEventListener("click", function () {
+        detailZeigen(null);
+        fragen("Status #" + daten.nummer);
+      });
       var schliessen = knoten("button", "Issue schließen", akt);
       schliessen.type = "button";
       schliessen.addEventListener("click", function () {
@@ -999,7 +1005,10 @@ def render_js() -> str:
       fokusBtn.addEventListener("click", function () { detailZeigen(null); fokusZeigen(daten.thema, daten.harness, daten.sessionId); });
       var chatBtn = knoten("button", "Chat / Status zu " + daten.thema + " abfragen", akt);
       chatBtn.type = "button";
-      chatBtn.addEventListener("click", function () { fragen("Wie ist der Stand bei " + daten.thema + "?"); });
+      chatBtn.addEventListener("click", function () {
+        detailZeigen(null);
+        fragen("Wie ist der Stand bei " + daten.thema + "?");
+      });
     }
     if (daten.url) {
       var a = knoten("a", "Auf GitHub öffnen ↗", akt);
@@ -3247,6 +3256,7 @@ def render_js() -> str:
     return b;
   }
   function wegInfo(d) {
+    if (d.weg === "lokal" && d.intent === "orbitstatus") return "Direkt aus der Leitwarte";
     var teile = ["Weg: " + (WEG_TEXT[d.weg] || d.weg || "?") + (d.intent && d.intent !== "-" ? " (" + d.intent + ")" : "")];
     (d.schritte || []).forEach(function (s) { teile.push("Werkzeug " + s.werkzeug + (s.ergebnis ? ": " + s.ergebnis : "")); });
     return teile.join(" · ");

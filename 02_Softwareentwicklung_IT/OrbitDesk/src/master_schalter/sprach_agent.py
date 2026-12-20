@@ -1757,6 +1757,7 @@ class FullDuplexVoicePipeline:
         self._setze_zustand(LiveAnrufZustand.DENKEN, "Orbi denkt nach …")
         stt_ms = getattr(abgabe, "stt_ms", None) if abgabe is not None else 0
         lauf_obj = orbi_sitzung.neuer_lauf(fokus_thema=self._aktueller_fokus(), stt_ms=stt_ms)
+        lauf_obj.board_fn = getattr(self, "board_fn", None)
         if self._tasks:
             lauf_obj.ton_bereit = threading.Event()
         handle = _Lauf(text, gen, lauf_obj)
@@ -2715,6 +2716,7 @@ class JarvisLiveSession:
         self._loop: asyncio.AbstractEventLoop | None = None
         self._thread: threading.Thread | None = None
         self.pipeline: FullDuplexVoicePipeline | None = None
+        self.board_fn: Callable[[], dict] | None = None
         self._mic_stream = None
 
     def setze_fokus_thema(self, thema: str | None) -> None:
@@ -2750,6 +2752,7 @@ class JarvisLiveSession:
                 fokus_thema=self.fokus_thema,
                 fokus_provider=self.fokus_provider,
             )
+            self.pipeline.board_fn = self.board_fn
             self.pipeline.start()
             bereit_event.set()
             try:
