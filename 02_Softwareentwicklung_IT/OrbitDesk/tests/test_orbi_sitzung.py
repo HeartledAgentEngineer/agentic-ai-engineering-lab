@@ -861,8 +861,29 @@ def _karte_plan(harness="codex", thema="typefree"):
                                                    "harness": harness}}]
 
 
+@pytest.mark.parametrize("fehler", [False, True])
+def test_karte_plan_prueft_beim_ja_erneut(welt, monkeypatch, fehler):
+    from master_schalter import leitwarte_daten as ld
+    monkeypatch.setattr(ld, "repo_wurzel", lambda: None)
+    baeume = []
+    def lesen(_):
+        if fehler:
+            raise OSError("intern")
+        return list(baeume)
+    monkeypatch.setattr(ld, "worktrees_lesen", lesen)
+    monkeypatch.setattr(orbi_planer, "ausfuehren", lambda *a: pytest.fail("Doppelstart"))
+    assert orbi_sitzung.plan_vorschlagen("Starte Issue #7.", _karte_plan(), lambda s: None)["wartet"]
+    baeume.append(dict(name="wt-typefree", projekt="typefree", branch="fix/typefree-extern-3"))
+    antwort, _ = welt.sag("ja")
+    assert ("nicht prüfbar" if fehler else "belegt") in antwort and "intern" not in antwort
+    assert orbi_sitzung.sitzung().ausstehend is None
+
+
 def test_karte_plan_wartet_auf_ja_und_sendet_erst_dann(welt, monkeypatch):
     from master_schalter import chat_nachricht
+    from master_schalter import leitwarte_daten as ld
+    monkeypatch.setattr(ld, "repo_wurzel", lambda: None)
+    monkeypatch.setattr(ld, "worktrees_lesen", lambda _: [dict(name="wt-anderes", projekt="anderes", branch="fix/anderes-x")])
     gesendet = []
     monkeypatch.setattr(chat_inspektor, "ist_sensibles_thema", lambda t: False)
     monkeypatch.setattr(chat_inspektor, "gebundene_sitzung", lambda thema, harness=None: (harness, "s-1"))

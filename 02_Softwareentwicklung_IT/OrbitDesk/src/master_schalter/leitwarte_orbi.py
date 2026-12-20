@@ -12,7 +12,7 @@ from __future__ import annotations
 
 from typing import Any, Callable
 
-from . import issue_thema
+from . import issue_thema, leitwarte_bindung
 
 from . import orbi_trace
 
@@ -38,6 +38,12 @@ def thema_fuer_issue(issue: dict[str, Any], themen: list[str]) -> str:
         aus_zuordnung = issue_thema.laden().get(int(issue.get("nummer") or 0), "")
     except (TypeError, ValueError):
         aus_zuordnung = ""
+    labels = [l for l in issue.get("labels") or [] if str(l).lower().startswith("projekt:")]
+    if labels:
+        ziel = leitwarte_bindung.etikett(issue)
+        if not ziel or (aus_zuordnung and leitwarte_bindung.projekt(aus_zuordnung) != ziel):
+            return ""
+        return next((t for t in themen if leitwarte_bindung.projekt(t) == ziel), "")
     if aus_zuordnung:
         return aus_zuordnung
     text = (str(issue.get("titel") or "") + " " + " ".join(str(l) for l in issue.get("labels") or [])).lower()
@@ -70,10 +76,16 @@ def starten(
     thema = thema_fuer_issue(issue, themen)
     if not thema:
         raise FrageFehler(f"Zu Issue #{nummer} finde ich kein Thema: Der Projektname steht nicht im Titel.")
+    belegt = leitwarte_bindung.belegungen(board).get(leitwarte_bindung.projekt(thema))
+    if belegt:
+        lauf = f"Issue #{belegt['issue']}" if belegt["issue"] else "Arbeitsbaum"
+        raise FrageFehler(f"{thema} ist belegt · {lauf}. Kein zweiter Start.")
+    if any(str(f).startswith("worktrees:") for f in board.get("fehler") or []):
+        raise FrageFehler("Arbeitsbaum nicht prüfbar. Bitte den Stand aktualisieren.")
     titel = str(issue.get("titel") or "")[:200]
     url = str(issue.get("url") or "")
     nachricht = (f"Bitte übernimm Issue #{nummer} „{titel}“ nach AGENTS.md: Issue mit deinem Label belegen, "
-                 f"eigener Worktree ab origin/main, Prüfbefehl grün, Pull Request mit Closes #{nummer}."
+                 f"bestehenden Projekt-Worktree prüfen, bei belegtem Projekt keinen zweiten Start auslösen, Prüfbefehl grün, Pull Request mit Closes #{nummer}."
                  + (f" {url}" if url else ""))
     if harness == "auto":
         aeusserung = f"Starte Issue #{nummer} in {thema} mit dem Harness, der Kapazität hat."

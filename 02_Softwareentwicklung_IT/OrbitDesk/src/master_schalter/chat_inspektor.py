@@ -106,7 +106,8 @@ def _thema_fuer_sitzung(
     h_kan = _HARNESS_KANONISCH.get((harness or "").strip().lower())
     if h_kan == "codex":
         for p in (paarliste if paarliste is not None else paare.lesen()):
-            if p.codex_thread == sitzung_id or sitzung_id.endswith(p.codex_thread):
+            if p.codex_thread and (p.codex_thread == sitzung_id or
+                                  (sitzung_id.startswith("rollout-") and sitzung_id.endswith("-" + p.codex_thread))):
                 return p.thema
     zmap = zuordnung if zuordnung is not None else chat_zuordnung.zuordnung_lesen()
     if h_kan:
@@ -1017,6 +1018,7 @@ def wer_rechnet_gerade(
         paarliste = []
     for c in chats:
         thema = _zugeordnetes_thema(c, zmap, paarliste)
+        direkt = _thema_fuer_sitzung(c.quelle, c.sitzung_id, zuordnung=zmap, paarliste=paarliste)
         st = agent_ausfuehrungs_status(
             c.quelle,
             c.sitzung_id,
@@ -1030,6 +1032,7 @@ def wer_rechnet_gerade(
                 gesehen.add(key)
                 rechnende.append({
                     "thema": thema,
+                    "bestaetigt": bool(thema and thema == direkt),
                     "titel": c.titel,
                     "harness": c.quelle,
                     "session_id": c.sitzung_id,
