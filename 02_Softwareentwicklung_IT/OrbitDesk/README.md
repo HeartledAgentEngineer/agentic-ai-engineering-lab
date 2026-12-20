@@ -1516,3 +1516,18 @@ Die Spracherkennung und die Sprachausgabe nutzen weiterhin ihre eingestellten Di
 Orbi nennt Zeit und Tätigkeit, soweit belegt. Bei einem über 60 Sekunden alten
 Board meldet Orbi den veralteten Stand. Mehrdeutige Zuordnungen bleiben offen.
 Eine Statusfrage startet keinen Chat und bestätigt keinen wartenden Auftrag.
+
+## Lokale Aktualisierung der Leitwarte
+
+Neben Orbi steht die Uhrzeit des letzten lokalen Abrufs, auf der aktiven
+Issue-Karte die Zeit des letzten Signals. Die sichtbare Leitwarte ruft
+vier Sekunden nach Abschluss der vorherigen Abfrage den geschützten
+Endpunkt `GET /api/aktivitaet` auf. Bei Rückkehr zum Tab prüft sie sofort.
+Gleichzeitige Abrufe teilen sich die Messung. Die Zuordnung von
+Arbeitskopie, Branch und Issue stammt weiterhin aus dem vollständigen Board.
+
+Der schnelle Weg prüft gebundene Codex-, Claude-Code- und Antigravity-Sitzungen
+lokal. Für Hermes und Helfer gilt der letzte technische Boardstand.
+Die schnelle Abfrage lädt weder GitHub noch Konten oder Sprachmodelle.
+Eine fehlende oder mehrdeutige Zuordnung bleibt erkennbar. Ein neuer lokaler
+Abruf setzt das Alter der Projektdaten nicht zurück.

@@ -300,7 +300,9 @@ class OrbitDeskWebServer(ThreadingHTTPServer):
             leitwarte_daten.repo_wurzel(), themen_fn=lambda: self.status_fn().get("themen", []),
             kontingent_fn=leitwarte_daten.kontingente_lesen, abos_fn=leitwarte_daten.abos_lesen,
             kosten_fn=leitwarte_daten.kosten_lesen, aktivitaet_fn=leitwarte_aktivitaet.aktivitaeten, gelandet=True))
+        from .leitwarte_live import Signale
         self.board_fn = board_fn or self.board_vorhalter.holen
+        self.signale = None if board_fn else Signale(self.board_fn)
         self.orbi_frage_fn = orbi_frage_fn or (lambda text: leitwarte_orbi.frage(text, board_fn=self.leitwartenstand))
         if orbi_frage_fn is None:
             # #201: Orbi bekommt den belegten Zustand aus dem vorgehaltenen Board.
@@ -326,7 +328,7 @@ class OrbitDeskWebServer(ThreadingHTTPServer):
     def leitwartenstand(self) -> dict:
         """Ein Lesepfad für Issue-Karten, Chat und Live-Anruf."""
         from . import folgestart, issue_reihenfolge
-        board = self.board_fn()
+        board = self.signale.board() if getattr(self, "signale", None) else self.board_fn()
         if (board.get("stand_alter_s") or 0) > 60 and board.get("belegungen"):
             from .leitwarte_bindung import belegungen
             board = dict(board, belegungen=belegungen(board))
@@ -572,6 +574,19 @@ class _OrbitDeskHandler(BaseHTTPRequestHandler):
             except Exception:  # noqa: BLE001 - saubere 500-Antwort statt Verbindungsabbruch
                 self._sende_json(HTTPStatus.INTERNAL_SERVER_ERROR, {"fehler": "Status konnte nicht geladen werden."})
             return
+        if pfad == "/api/aktivitaet":
+            if not self._bearer_ok():
+                self._sende_json(HTTPStatus.UNAUTHORIZED, {"fehler": "Nicht autorisiert."})
+                return
+            try:
+                daten = self.server.signale.kurz() if self.server.signale else None
+                if daten is None:
+                    self._sende_json(HTTPStatus.SERVICE_UNAVAILABLE, {"fehler": "Board noch nicht geladen."})
+                else:
+                    self._sende_json(HTTPStatus.OK, daten)
+            except Exception:
+                self._sende_json(HTTPStatus.SERVICE_UNAVAILABLE, {"fehler": "Aktivität nicht verfügbar."})
+            return
         if pfad == "/api/board":
             if not self._bearer_ok():
                 self._sende_json(HTTPStatus.UNAUTHORIZED, {"fehler": "Nicht autorisiert."})
@@ -650,7 +665,8 @@ class _OrbitDeskHandler(BaseHTTPRequestHandler):
     def _auftragsstand(self) -> dict[str, Any]:
         """Die reservierten Arbeitskopien für Start und Sortierung frisch prüfen."""
         from . import folgestart
-        board = dict(self.server.board_fn(), folgestarts=folgestart.status())
+        board = dict(self.server.signale.board() if self.server.signale else self.server.board_fn(),
+                     folgestarts=folgestart.status())
         if self.server.board_vorhalter is None:
             return board
         baeume = leitwarte_daten.worktrees_lesen(leitwarte_daten.repo_wurzel())

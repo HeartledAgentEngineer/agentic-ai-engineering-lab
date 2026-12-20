@@ -1,5 +1,12 @@
 ## Unveröffentlicht
 
+## [0.10.46] - 2026-12-20
+
+- #297: Die sichtbare Leitwarte prüft lokale Aktivität vier Sekunden
+  nach dem letzten Abruf. Karten und fliegende Shuttles übernehmen
+  Statusänderungen ohne Neustart. Orbi zeigt die Abrufzeit getrennt
+  von der Ereigniszeit auf der Karte. GitHub behält seinen eigenen Takt.
+
 ## [0.10.45] - 2026-12-20
 
 - #295: Orbi beantwortet die Schnellfragen nach laufenden und wartenden Chats
