@@ -15,10 +15,12 @@ def test_2d_shuttle_hat_rumpf_und_zwei_gondeln():
 
 def test_3d_shuttle_hat_gondeln_mit_leuchtspitze():
     js = _js()
-    assert "two Plasma" not in js
-    assert "zwei Plasma-Gondeln mit leuchtender Spitze" in js
-    assert "new THREE.SphereGeometry(0.06" in js
-    assert "new THREE.CylinderGeometry(0.014, 0.014, 0.14, 8)" in js
+    assert "shuttleModell(THREE,true)" in js
+    assert "shuttleModell(THREE,false)" in js
+    assert "const z = s * 0.82" in js
+    assert "[-1.00, -0.035, z, 0.23, 0.24]" in js
+    assert "duesenPositionen(hangarModell.kamera, breite)" in js
+    assert "emissive: 0x00b8e6" in js
 
 
 def test_kein_flugzeug_mehr():
