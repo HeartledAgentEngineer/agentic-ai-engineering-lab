@@ -543,7 +543,7 @@ _SEITE = """<!doctype html>
     <button id="token-ok" type="button">Verbinden</button>
   </div>
   <script src="/three.min.js"></script>
-  <script src="/leitwarte.js?v=20261220B"></script>
+  <script src="/leitwarte.js?v=20261220C"></script>
 </body>
 </html>
 """
@@ -717,7 +717,7 @@ def render_js() -> str:
       return a.status === "aktiv" && (!worktree || a.worktree === worktree) ? a : null;
     }
     var treffer = ((board && board.aktivitaet) || []).filter(function(e) {
-      return projektKey(e.thema) === projektKey(projekt) && (!worktree || e.worktree === worktree);
+      return !e.worker && projektKey(e.thema) === projektKey(projekt) && (!worktree || e.worktree === worktree);
     });
     return treffer.length === 1 ? treffer[0] : null;
   }
@@ -1473,11 +1473,13 @@ def render_js() -> str:
     spalte("sp-auftraege", issues, function (l, e) {
       if (e.p !== gruppe) { gruppe = e.p; knoten("div", e.p || "ohne Projekt", l, "gruppe"); }
       var thema = themaFuer(e.i, alleThemen);
+      var vorgemerkt = (b.folgestarts || {})[projektKey(thema || e.p)];
       var platz = belegung(thema || e.p);
       var eigen = platz && platz.issue === e.i.nummer;
       var live = eigen && taetigkeitVon(platz.thema, platz.worktree);
       var badge = eigen ? (live ? (live.art === "wartet" ? "WARTET" : "AKTIV") : "BELEGT") :
-        platz ? "WARTESCHLANGE" : thema ? "BEREIT" : "OFFEN";
+        vorgemerkt && vorgemerkt.ziel === e.i.nummer ? "RESERVIERT" :
+        platz || vorgemerkt ? "WARTESCHLANGE" : thema ? "BEREIT" : "OFFEN";
       var warteliste = wartend(e.p), rang = warteliste.indexOf(e.i.nummer);
       var vorgaenger = rang > 0 ? warteliste[rang - 1] : platz && platz.issue;
       var info = eigen ? belegungText(platz) :
@@ -1489,10 +1491,13 @@ def render_js() -> str:
             .concat(thema && taetigkeitVon(thema) ? ["Tätigkeit im Thema: " + taetigText(taetigkeitVon(thema))] : []),
           thema: thema, url: e.i.url, nummer: e.i.nummer
         });
-      if (!eigen) { sortierKnopf(k, e.p, e.i.nummer); }
-      if (!platz) { startLeiste(k, e.i.nummer); }
+      if (!eigen && !(vorgemerkt && vorgemerkt.ziel)) { sortierKnopf(k, e.p, e.i.nummer); }
+      if (!platz && !vorgemerkt) { startLeiste(k, e.i.nummer); }
       else if (eigen) {
         knoten("div", platz.worktree + (platz.pr ? " · PR #" + platz.pr : "") + " · " + platz.branch, k, "unter");
+        (platz.worker || []).forEach(function (w, n) {
+          knoten("div", "↳ Helfer " + (n + 1) + " · " + taetigText(w), k, "unter");
+        });
         var folge = wartend(e.p);
         if (folge.length) { knoten("div", "Als Nächstes · #" + folge[0], k, "unter"); }
       }
@@ -1553,6 +1558,16 @@ def render_js() -> str:
           thema: p.projekt, worktree: p.branch, gelandet: true, url: p.url
         });
     }, gelandetAus ? "ausgeblendet" : "noch keine gemergten PRs");
+    Object.keys(b.folgestarts || {}).forEach(function (name) {
+      if (!sichtbar(name) || gelandetAus) { return; }
+      var f = b.folgestarts[name], dock = el("sp-gelandet");
+      var leer = dock.querySelector(".leer");
+      if (leer) { leer.remove(); }
+      var zeile = knoten("div", undefined, null, "landereihe");
+      knoten("b", name + " · PR #" + f.pr + (f.ziel ? " → #" + f.ziel : ""), zeile);
+      knoten("div", f.text, zeile, "unter");
+      dock.insertBefore(zeile, dock.firstChild);
+    });
   }
 
   el("gelandet-toggle").addEventListener("click", function () {

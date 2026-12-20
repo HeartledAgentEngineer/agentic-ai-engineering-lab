@@ -510,9 +510,14 @@ class _OrbitDeskHandler(BaseHTTPRequestHandler):
                 self._sende_json(HTTPStatus.UNAUTHORIZED, {"fehler": "Nicht autorisiert."})
                 return
             try:
-                from . import issue_reihenfolge
+                from . import folgestart, issue_reihenfolge
                 board = self.server.board_fn()
+                if (board.get("stand_alter_s") or 0) > 60 and board.get("belegungen"):
+                    from .leitwarte_bindung import belegungen
+                    board = dict(board, belegungen=belegungen(board))
                 try:
+                    if auftraege := folgestart.status():
+                        board = dict(board, folgestarts=auftraege)
                     folge = issue_reihenfolge.lesen(board)
                     if folge:
                         board = dict(board, reihenfolge=folge)
@@ -589,7 +594,8 @@ class _OrbitDeskHandler(BaseHTTPRequestHandler):
 
     def _auftragsstand(self) -> dict[str, Any]:
         """Die reservierten Arbeitskopien für Start und Sortierung frisch prüfen."""
-        board = self.server.board_fn()
+        from . import folgestart
+        board = dict(self.server.board_fn(), folgestarts=folgestart.status())
         if self.server.board_vorhalter is None:
             return board
         baeume = leitwarte_daten.worktrees_lesen(leitwarte_daten.repo_wurzel())

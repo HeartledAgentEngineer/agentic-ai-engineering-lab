@@ -224,6 +224,7 @@ def aktivitaeten(
             treffer = _DETAIL_WERKZEUG.match(str(r.get("detail") or ""))
             taetigkeit = einordnen(treffer.group(1)) if treffer else {"art": "denkt", "text": TEXTE["denkt"]}
         ergebnis.append({"thema": thema, "harness": harness, **taetigkeit,
+                         **({"worker": True} if r.get("worker") else {}),
                          "zeit": zeit, "cwd": ordner})
     ergebnis.extend(hermes_aktivitaet())
     return ergebnis

@@ -7,6 +7,7 @@ from pathlib import Path
 
 from .leitwarte_bindung import belegungen, etikett
 
+SCHEMA = "CREATE TABLE IF NOT EXISTS folge (projekt TEXT, nr INTEGER, position INTEGER, PRIMARY KEY(projekt,nr))"
 PFAD = Path.home() / ".master-schalter" / "issue-reihenfolge.sqlite"
 
 
@@ -43,12 +44,16 @@ def tauschen(board: dict, vorher: int, nachher: int, pfad: Path | None = None) -
     datei = pfad or PFAD
     datei.parent.mkdir(parents=True, exist_ok=True)
     with closing(sqlite3.connect(datei)) as db, db:
-        db.execute("CREATE TABLE IF NOT EXISTS folge (projekt TEXT, nr INTEGER, position INTEGER, PRIMARY KEY(projekt,nr))")
+        db.execute(SCHEMA)
         db.execute("BEGIN IMMEDIATE")
         gruppen = _liste(board, db)
         for name, liste in gruppen.items():
             if vorher not in liste:
                 continue
+            if (db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='folgestart'").fetchone()
+                    and db.execute("SELECT 1 FROM folgestart WHERE projekt=? AND phase IN ('versand','quittiert')",
+                                   (name,)).fetchone()):
+                raise ValueError("Folgeauftrag bereits reserviert.")
             index = liste.index(vorher)
             if liste[index:index+2] != [vorher, nachher]:
                 break

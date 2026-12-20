@@ -969,11 +969,16 @@ def _web_cli(args: argparse.Namespace) -> int:
         print(f"Bearer-Token (nicht in Logs speichern): {server.token}")
     else:
         print("Hinweis: Token liegt in mobile-token.json (oder mit --token-anzeigen einmalig ausgeben).")
+    import threading
+    from . import folge_dienst
+    stop = threading.Event()
+    threading.Thread(target=folge_dienst.beobachten, args=(stop,), daemon=True, name="Folgestart").start()
     try:
         server.serve_forever()
     except KeyboardInterrupt:
         print("\nWebserver beendet.")
     finally:
+        stop.set()
         server.server_close()
     return 0
 

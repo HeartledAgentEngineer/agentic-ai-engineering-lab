@@ -1,5 +1,12 @@
 ## Unveröffentlicht
 
+## [0.10.40] - 2026-12-20
+
+- #282: Die Leitwarte trennt Codex-Helfer mit belegter Elternsitzung vom Hauptchat.
+  Der lokale Webdienst berücksichtigt explizit vorgemerkte [Folgeaufträge](docs/folgestart.md)
+  nach unabhängiger Freigabe, erfolgreichen Pflichtprüfungen, Merge und sauberer
+  Arbeitskopie. Reservierung, Eingang, Quittung und beobachteter Start sind getrennt.
+
 - #282: Die Leitwarte verbindet einen aktiven Projektbranch über seine Issue-Nummer und
   das Projektlabel mit der Aufgabenkarte. Eine eindeutige Chatzuordnung liefert
   Werkzeugfarbe und letzte Tätigkeit. Bei unklarer Zuordnung bleibt der Arbeitsbaum

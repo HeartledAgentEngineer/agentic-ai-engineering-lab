@@ -76,6 +76,8 @@ def starten(
     thema = thema_fuer_issue(issue, themen)
     if not thema:
         raise FrageFehler(f"Zu Issue #{nummer} finde ich kein Thema: Der Projektname steht nicht im Titel.")
+    if leitwarte_bindung.projekt(thema) in board.get("folgestarts", {}):
+        raise FrageFehler("Folgeauftrag vorgemerkt. Kein zweiter Start.")
     belegt = leitwarte_bindung.belegungen(board).get(leitwarte_bindung.projekt(thema))
     if belegt:
         lauf = f"Issue #{belegt['issue']}" if belegt["issue"] else "Arbeitsbaum"

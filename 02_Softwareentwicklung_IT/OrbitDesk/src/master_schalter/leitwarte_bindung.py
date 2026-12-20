@@ -34,6 +34,11 @@ def belegungen(board: dict) -> dict[str, dict[str, Any]]:
                    and projekt(p.get("projekt")) == thema]
         kandidaten = [a for a in aktiv if projekt(a.get("thema")) == thema
                       and a.get("bestaetigt", True) and a.get("harness")]
+        veraltet = (board.get("stand_alter_s") or 0) > 60
+        helfer = [{k: a.get(k, "") for k in ("harness", "art", "zeit", "text", "wartet_seit")}
+                  for a in kandidaten if a.get("worker") and issue and not veraltet
+                  and (not a.get("worktree") or a.get("worktree") == name)]
+        kandidaten = [a for a in kandidaten if not a.get("worker")]
         exakt = [a for a in kandidaten if name and a.get("worktree") == name]
         # Hauptordner-Chats nur bei genau einem Projektlauf und einer eindeutigen Issue-Bindung.
         passend = exakt or [a for a in kandidaten if not a.get("worktree") and issue]
@@ -41,17 +46,19 @@ def belegungen(board: dict) -> dict[str, dict[str, Any]]:
         a = passend[0] if len(passend) == 1 and not konflikt and name else {}
         result[thema] = dict(worktree=name, branch=branch, issue=issue["nummer"] if issue else None,
                              pr=treffer[0].get("nummer") if len(treffer) == 1 else None,
-                             status="mehrdeutig" if konflikt else "aktiv" if a else "unbekannt",
-                             harness=a.get("harness", ""), art=a.get("art", ""), zeit=a.get("zeit", ""),
+                             status="mehrdeutig" if konflikt else "veraltet" if veraltet else "aktiv" if a else "unbekannt",
+                             worker=helfer, harness="" if veraltet else a.get("harness", ""), art=a.get("art", ""), zeit=a.get("zeit", ""),
                              text=a.get("text", ""), thema=thema, wartet_seit=a.get("wartet_seit", ""))
     return result
 
 
 def startsperre(thema: str) -> str:
     """Vor dem Versand nach „ja“ Git erneut lesen, unabhängig vom Board-Zwischenspeicher."""
-    from . import leitwarte_daten
+    from . import folgestart, leitwarte_daten
 
     try:
+        if projekt(thema) in folgestart.status():
+            return "Folgeauftrag vorgemerkt. Kein zweiter Start."
         baeume = leitwarte_daten.worktrees_lesen(leitwarte_daten.repo_wurzel())
         if not baeume:
             return "Arbeitsbaum nicht prüfbar. Kein Start."
