@@ -6,6 +6,7 @@
   Der lokale Webdienst berücksichtigt explizit vorgemerkte [Folgeaufträge](docs/folgestart.md)
   nach unabhängiger Freigabe, erfolgreichen Pflichtprüfungen, Merge und sauberer
   Arbeitskopie. Reservierung, Eingang, Quittung und beobachteter Start sind getrennt.
+  Kurzname und vollständiger Projektname teilen dieselbe Datenschutz- und Startsperre.
 
 - #282: Die Leitwarte verbindet einen aktiven Projektbranch über seine Issue-Nummer und
   das Projektlabel mit der Aufgabenkarte. Eine eindeutige Chatzuordnung liefert

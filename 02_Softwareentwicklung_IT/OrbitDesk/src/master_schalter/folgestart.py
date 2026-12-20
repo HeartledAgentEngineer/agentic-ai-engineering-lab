@@ -45,6 +45,7 @@ def _familie(modell: str) -> str:
 def vormerken(*, projekt: str, pr: int, issue: int, stand: str, autoren: list[str], pruefer: str,
               urteil: str, erlaubt: list[int]) -> bool:
     """Lokaler Prüfbeleg des Masters für genau einen PR. Keine browserseitige Freigabe."""
+    projekt = bindung.projekt(projekt)
     if (not re.fullmatch(r"[a-z0-9][a-z0-9-]{0,63}", projekt) or not re.fullmatch("[0-9a-f]{40}", stand)
             or not erlaubt or issue in erlaubt or any(type(i) is not int or i <= 0 for i in [pr, issue, *erlaubt])
             or not autoren or urteil != "FREI" or _familie(pruefer) in {_familie(m) for m in autoren}
@@ -64,7 +65,8 @@ def _offen():
     try:
         if not db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='folgestart'").fetchone():
             return []
-        return [dict(r) for r in db.execute("SELECT * FROM folgestart WHERE phase != 'fertig'")]
+        return [dict(r, projekt=bindung.projekt(r["projekt"]))
+                for r in db.execute("SELECT * FROM folgestart WHERE phase != 'fertig'")]
     finally:
         db.close()
 
@@ -79,12 +81,13 @@ def bindungsbeleg(ziel: tuple[str, str]) -> str:
     return hashlib.sha256(json.dumps(ziel).encode()).hexdigest()
 
 
-def quittieren(projekt: str, pr: int, ziel: int, bindung: tuple[str, str]) -> bool:
+def quittieren(projekt: str, pr: int, ziel: int, empfang: tuple[str, str]) -> bool:
     """Nur die zum Auftrag passende lokale Quittung akzeptieren. Laufbeginn bleibt separat."""
+    projekt = bindung.projekt(projekt)
     with _db() as db:
         return bool(db.execute("""UPDATE folgestart SET phase='quittiert', text='Quittiert · wartet auf Arbeitsbeginn'
                           WHERE projekt=? AND pr=? AND ziel=? AND phase='versand' AND empfang=?""",
-                               (projekt, pr, ziel, bindungsbeleg(bindung))).rowcount)
+                               (projekt, pr, ziel, bindungsbeleg(empfang))).rowcount)
 
 
 def _melden(r, text, phase=None):

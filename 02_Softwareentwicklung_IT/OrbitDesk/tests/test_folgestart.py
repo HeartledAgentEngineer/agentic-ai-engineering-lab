@@ -145,3 +145,24 @@ def test_vom_merge_zum_gebundenen_chat_und_start(welt, monkeypatch, tmp_path):
     ziel[1] = ZIEL[1]
     tick()
     assert not fs.status() and len(sendungen) == 1
+
+
+def test_kurzname_kann_folgestart_nicht_umgehen(welt, monkeypatch):
+    from master_schalter import leitwarte_bindung as lb, leitwarte_orbi as lo
+    monkeypatch.setattr(lo.issue_thema, "laden", lambda: {})
+    assert frei(projekt="personal-ai")
+    assert set(fs.status()) == {"personal-ai-agent"}
+    assert not frei(projekt="personal-ai-agent", pr=9)
+    b = dict(themen=[dict(thema="personal-ai-agent")], folgestarts=fs.status(),
+             issues=[dict(nummer=3, labels=["projekt:personal-ai"])])
+    with pytest.raises(lo.FrageFehler, match="Folgeauftrag"):
+        lo.starten(3, "auto", board=b, vorschlagen_fn=lambda *a: pytest.fail("Doppelstart"))
+    for name in ("personal-ai", "personal-ai-agent"):
+        assert "Folgeauftrag" in lb.startsperre(name)
+
+
+def test_kurzname_vor_sensibilitaet_aufloesen(welt, monkeypatch):
+    monkeypatch.setattr(fs.chat_inspektor, "ist_sensibles_thema", lambda t: t == "personal-ai-agent")
+    with pytest.raises(ValueError):
+        frei(projekt="personal-ai")
+    assert not ir.PFAD.exists()

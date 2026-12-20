@@ -171,10 +171,11 @@ def main():
             p.add_argument("--urteil", choices=["FREI"], required=True)
             p.add_argument("--erlaubt", type=int, nargs="+", required=True)
     args = vars(parser.parse_args())
+    args["projekt"] = bindung.projekt(args["projekt"])
     fn = fs.quittieren if args.pop("aktion") == "quittieren" else fs.vormerken
     try:
         if fn is fs.quittieren:
-            args["bindung"] = _bindung(ld.repo_wurzel(), args["projekt"])
+            args["empfang"] = _bindung(ld.repo_wurzel(), args["projekt"])
         ok = fn(**args)
     except (ValueError, fs.Warten):
         ok = False
