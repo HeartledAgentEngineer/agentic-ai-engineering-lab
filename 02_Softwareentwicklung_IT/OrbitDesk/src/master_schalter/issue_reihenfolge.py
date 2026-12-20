@@ -5,7 +5,8 @@ import sqlite3
 from contextlib import closing
 from pathlib import Path
 
-from .leitwarte_bindung import belegungen, etikett
+from . import issue_thema
+from .leitwarte_bindung import belegungen, zuordnung
 
 SCHEMA = "CREATE TABLE IF NOT EXISTS folge (projekt TEXT, nr INTEGER, position INTEGER, PRIMARY KEY(projekt,nr))"
 PFAD = Path.home() / ".master-schalter" / "issue-reihenfolge.sqlite"
@@ -13,9 +14,10 @@ PFAD = Path.home() / ".master-schalter" / "issue-reihenfolge.sqlite"
 
 def _liste(board: dict, db: sqlite3.Connection | None) -> dict[str, list[int]]:
     belegt = belegungen(board)
+    lokal = issue_thema.laden()
     gruppen: dict[str, set[int]] = {}
     for i in board.get("issues") or []:
-        name, nr = etikett(i), i.get("nummer")
+        name, nr = zuordnung(i, lokal)[0], i.get("nummer")
         if not name or type(nr) is not int or nr <= 0 or belegt.get(name, {}).get("issue") == nr:
             continue
         gruppen.setdefault(name, set()).add(nr)

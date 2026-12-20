@@ -1,23 +1,86 @@
 """#282 · Belegung aus bestätigten, technischen Board-Daten. Keine Chat-Inhalte."""
 from __future__ import annotations
 
+import json
 import re
 from typing import Any
 
 
 def projekt(name: str) -> str:
     name = str(name or "").strip().lower()
-    return "personal-ai-agent" if name == "personal-ai" else name
+    return "personal-ai-agent" if name in {"personal-ai", "personal_ai_agent"} else name
+
+
+def zuordnung(issue: dict, lokal: dict[int, str]) -> tuple[str, str]:
+    """Nur ausdrückliche Angaben. Widersprüche nie durch Priorisierung verdecken."""
+    namen = [projekt(label.split(":", 1)[1]) for label in issue.get("labels") or []
+             if isinstance(label, str) and label.lower().startswith("projekt:")]
+    mehrfach = len(namen) > 1
+    nr = issue.get("nummer")
+    if nr in lokal:
+        namen.append(projekt(lokal[nr]))
+    if not namen:
+        return "", "Ohne Projekt"
+    if mehrfach or len(set(namen)) != 1 or not re.fullmatch(r"[a-z0-9][a-z0-9_-]{0,63}", namen[0]):
+        return "", "Zuordnung prüfen"
+    return namen[0], ""
 
 
 def etikett(issue: dict) -> str:
-    projekte = {projekt(s.split(":", 1)[1]) for s in issue.get("labels") or []
-                if isinstance(s, str) and s.lower().startswith("projekt:")}
-    return next(iter(projekte)) if len(projekte) == 1 else ""
+    return zuordnung(issue, {})[0]
+
+
+def arbeitsplatz(thema: str, baeume: list[dict]) -> str:
+    """Nur ein stehender wt-<projekt> ist eine Startfreigabe. Fremde Belegung zählt mit."""
+    ziel = projekt(thema)
+    def gehoert(w):
+        name = str(w.get("name") or "").lower()
+        return name.startswith("wt-") and projekt(name[3:]) == ziel
+    treffer = [w for w in baeume if gehoert(w) or projekt(w.get("projekt")) == ziel]
+    if len(treffer) > 1:
+        return "Mehrere Arbeitskopien. Zuordnung prüfen."
+    if not treffer or not gehoert(treffer[0]):
+        return "Feste Arbeitskopie fehlt."
+    baum = treffer[0]
+    if baum.get("gesperrt") or baum.get("branch") not in ("", "main", "detached"):
+        return f"{thema} ist belegt oder gesperrt. Kein zweiter Start."
+    return ""
+
+
+def issue_stand(board: dict) -> dict:
+    """Karten, Zahlen und Startfreigabe stammen aus demselben lokalen Stand."""
+    from . import issue_thema
+
+    lokal = issue_thema.laden()
+    themen = [t["thema"] for t in board.get("themen") or [] if isinstance(t, dict) and t.get("thema")]
+    fehler = board.get("fehler") or []
+    unklar = any(str(f).startswith(("worktrees:", "issues:", "Reihenfolge")) for f in fehler)
+    karten, gruppen, ohne = {}, {}, 0
+    for i in board.get("issues") or []:
+        ziel, grund = zuordnung(i, lokal)
+        passend = [t for t in themen if projekt(t) == ziel]
+        thema = passend[0] if len(passend) == 1 else ""
+        if ziel:
+            gruppen[ziel] = gruppen.get(ziel, 0) + 1
+            if ziel in (board.get("folgestarts") or {}):
+                grund = "Folgeauftrag vorgemerkt. Kein zweiter Start."
+            elif unklar or (board.get("stand_alter_s") or 0) > 60:
+                grund = "Stand unvollständig oder veraltet."
+            elif not thema:
+                grund = "Kein eindeutiges Chat-Thema."
+            else:
+                grund = arbeitsplatz(ziel, board.get("worktrees") or [])
+        else:
+            ohne += 1
+        karten[str(i.get("nummer"))] = dict(projekt=ziel, thema=thema, grund=grund, startklar=not grund)
+    return dict(gesamt=sum(gruppen.values()) + ohne, ohne=ohne, projekte=gruppen, karten=karten,
+                verfuegbar=not any(str(f).startswith("issues:") for f in fehler))
 
 
 def belegungen(board: dict) -> dict[str, dict[str, Any]]:
     """Ein Arbeitszweig reserviert das Projekt. Nur eine eindeutige Sitzung liefert Farbe."""
+    from . import issue_thema
+    lokal = issue_thema.laden()
     zweige = [w for w in board.get("worktrees") or [] if w.get("branch") not in
               (None, "", "main", "detached") and w.get("projekt")]
     aktiv = board.get("aktivitaet") or []
@@ -29,7 +92,7 @@ def belegungen(board: dict) -> dict[str, dict[str, Any]]:
         name, branch = w.get("name", ""), w.get("branch", "")
         suffix = re.search(r"-(\d+)$", branch)
         issue = next((i for i in board.get("issues") or []
-                      if suffix and i.get("nummer") == int(suffix[1]) and etikett(i) == thema), None)
+                      if suffix and i.get("nummer") == int(suffix[1]) and zuordnung(i, lokal)[0] == thema), None)
         treffer = [p for p in prs if branch and p.get("branch") == branch
                    and projekt(p.get("projekt")) == thema]
         kandidaten = [a for a in aktiv if projekt(a.get("thema")) == thema
@@ -52,18 +115,24 @@ def belegungen(board: dict) -> dict[str, dict[str, Any]]:
     return result
 
 
-def startsperre(thema: str) -> str:
-    """Vor dem Versand nach „ja“ Git erneut lesen, unabhängig vom Board-Zwischenspeicher."""
-    from . import folgestart, leitwarte_daten
+def startsperre(thema: str, nummer: int | None = None) -> str:
+    """Direkt vor dem Versand ohne Board-Cache die Zuordnung und Git erneut lesen."""
+    from . import folgestart, issue_thema, leitwarte_daten as ld
 
     try:
         if projekt(thema) in folgestart.status():
             return "Folgeauftrag vorgemerkt. Kein zweiter Start."
-        baeume = leitwarte_daten.worktrees_lesen(leitwarte_daten.repo_wurzel())
-        if not baeume:
-            return "Arbeitsbaum nicht prüfbar. Kein Start."
-        if projekt(thema) in belegungen({"worktrees": baeume}):
-            return f"{thema} ist inzwischen belegt. Kein zweiter Start."
-    except Exception:  # Git-Fehler, Timeout oder fehlendes Repo: keine Pfade an den Browser geben.
-        return "Arbeitsbaum nicht prüfbar. Kein Start."
+        repo = ld.repo_wurzel()
+        if grund := arbeitsplatz(thema, ld.worktrees_lesen(repo)):
+            return grund
+        if not nummer:
+            return "Issue-Nummer fehlt. Kein Start."
+        roh = json.loads(ld._ausfuehren(["gh", "issue", "view", str(nummer),
+                                        "--json", "number,state,labels"], repo))
+        issue = dict(nummer=roh["number"], labels=[l["name"] for l in roh["labels"]])
+        if (roh["state"] != "OPEN" or issue["nummer"] != nummer
+                or zuordnung(issue, issue_thema.laden())[0] != projekt(thema)):
+            return "Issue geschlossen oder Projekt geändert. Kein Start."
+    except Exception:  # Keine privaten Pfade oder GitHub-Fehler an den Browser geben.
+        return "Issue oder Arbeitsbaum nicht prüfbar. Kein Start."
     return ""

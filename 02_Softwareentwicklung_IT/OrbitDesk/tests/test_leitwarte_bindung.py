@@ -51,6 +51,7 @@ def test_zwei_chats_und_keine_namensvermutung():
 def test_start_gesperrt_bis_aufraeumen_anderes_projekt_bleibt_frei(monkeypatch):
     monkeypatch.setattr(lo.issue_thema, "laden", lambda: {})
     b = daten()
+    b["worktrees"].append(dict(name="wt-typefree", branch="", projekt=""))
     def vorschlag(*args):
         return {"wartet": True}
     for nummer in [17, 18]:
@@ -60,7 +61,7 @@ def test_start_gesperrt_bis_aufraeumen_anderes_projekt_bleibt_frei(monkeypatch):
     b.update(aktivitaet=[], prs=[], gelandet=b["prs"])
     with pytest.raises(lo.FrageFehler, match="belegt"):
         lo.starten(18, "auto", board=b, vorschlagen_fn=vorschlag)
-    b["worktrees"] = []
+    b["worktrees"] = [dict(name="wt-orbitdesk", branch="", projekt="")]
     assert lo.starten(18, "auto", board=b, vorschlagen_fn=vorschlag)["wartet"]
 
 

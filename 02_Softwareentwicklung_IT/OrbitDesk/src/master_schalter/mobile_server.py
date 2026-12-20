@@ -523,6 +523,9 @@ class _OrbitDeskHandler(BaseHTTPRequestHandler):
                         board = dict(board, reihenfolge=folge)
                 except (OSError, issue_reihenfolge.sqlite3.Error):
                     board = dict(board, fehler=[*(board.get("fehler") or []), "Reihenfolge nicht verfügbar"])
+                if "issues" in board:
+                    from .leitwarte_bindung import issue_stand
+                    board = dict(board, issue_stand=issue_stand(board))
                 self._sende_json(HTTPStatus.OK, board)
             except Exception:  # noqa: BLE001 - saubere 500-Antwort statt Verbindungsabbruch
                 self._sende_json(HTTPStatus.INTERNAL_SERVER_ERROR, {"fehler": "Board konnte nicht geladen werden."})

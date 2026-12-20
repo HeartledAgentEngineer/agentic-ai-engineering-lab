@@ -83,10 +83,13 @@ def test_lokales_stdio_behaelt_alle_werkzeuge():
 
 # --- #105 (W7): Auftrag vom Handy starten -----------------------------------------------------------
 BOARD_START = {"themen": [{"thema": "orbitdesk"}],
-               "issues": [{"nummer": 21, "titel": "feat(orbitdesk): Probe", "labels": [], "url": ""}]}
+               "worktrees": [{"name": "wt-orbitdesk", "branch": "", "projekt": ""}],
+               "issues": [{"nummer": 21, "titel": "Probe", "labels": ["projekt:orbitdesk"], "url": ""},
+                          {"nummer": 22, "titel": "feat(orbitdesk): Probe", "labels": []}]}
 
 
 def test_auftrag_starten_ueber_http_legt_nur_einen_plan_an(server, monkeypatch):
+    monkeypatch.setattr(leitwarte_orbi.issue_thema, "laden", lambda: {})
     vorschlaege = []
 
     def vorschlagen(aeusserung, roh, on_sentence):
@@ -109,3 +112,23 @@ def test_auftrag_starten_fehler_kommt_als_rpc_fehler(server, monkeypatch):
     status, antwort = _rpc(server, {"jsonrpc": "2.0", "id": 8, "method": "tools/call", "params": {
         "name": "orbitdesk_auftrag_starten", "arguments": {"issue": 99}}})
     assert status == 200 and "nicht auf dem Board" in antwort["error"]["message"]
+
+
+def test_handy_titel_allein_erlaubt_keinen_start(server, monkeypatch):
+    monkeypatch.setattr(leitwarte_orbi.issue_thema, "laden", lambda: {})
+    monkeypatch.setattr(mcp_server, "tool_board", lambda _a: BOARD_START)
+    status, antwort = _rpc(server, {"jsonrpc": "2.0", "id": 9, "method": "tools/call", "params": {
+        "name": "orbitdesk_auftrag_starten", "arguments": {"issue": 22, "harness": "codex"}}})
+    assert status == 200 and "Ohne Projekt" in antwort["error"]["message"]
+
+
+def test_mcp_board_meldet_projektzahlen_und_sperre(monkeypatch):
+    from master_schalter import folgestart, leitwarte_daten
+    monkeypatch.setattr(leitwarte_orbi.issue_thema, "laden", lambda: {})
+    monkeypatch.setattr(leitwarte_daten, "repo_wurzel", lambda: None)
+    monkeypatch.setattr(leitwarte_daten, "board_daten", lambda *a, **k: BOARD_START)
+    monkeypatch.setattr(folgestart, "status", lambda: {"orbitdesk": {"phase": "offen"}})
+    stand = mcp_server.tool_board({})["issue_stand"]
+    assert stand["gesamt"] == 2 and stand["ohne"] == 1
+    assert "Folgeauftrag" in stand["karten"]["21"]["grund"]
+    assert not stand["karten"]["22"]["startklar"]

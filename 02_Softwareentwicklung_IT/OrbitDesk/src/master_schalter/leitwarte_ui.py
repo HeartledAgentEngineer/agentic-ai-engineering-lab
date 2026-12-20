@@ -220,6 +220,17 @@ _SEITE = """<!doctype html>
     .kappe.b .kappe-links::before { background:var(--akzent2); }
     .kappe.c .kappe-links::before { background:var(--akzent3); }
 
+    #zuordnen-dialog { color:#e4f2ff; background:#0b1c2f; border:1px solid #488ebc;
+      border-radius:14px; padding:20px; width:min(360px, calc(100vw - 54px)); }
+    #zuordnen-dialog::backdrop { background:rgba(0,6,14,.68); }
+    #zuordnen-dialog p { line-height:1.45; color:#bcd8ef; font-size:.9rem; }
+    #zuordnen-wahl { width:100%; padding:8px; background:#112d48; color:white; border:1px solid #427697; border-radius:6px; }
+    #zuordnen-dialog form { display:flex; gap:8px; justify-content:flex-end; margin-top:16px; }
+    .issue-zahlen { display:flex; gap:8px; align-items:center; justify-content:space-between;
+      color:#bcd8ef; font-size:.8rem; padding:2px 3px 6px; border-bottom:1px solid #224258; }
+    #issue-ohne { font-size:inherit; padding:3px 8px; color:#ffca81; }
+    #issue-ohne[aria-pressed="true"] { background:#64411f; color:white; }
+    .sperrgrund { color:#ffca81; font-size:.8rem; margin-top:5px; }
     #auftraege-panel { padding:9px 10px; display:flex; flex-direction:column; min-height:0; }
     #dock {
       padding:9px 10px; display:flex; flex-direction:column; gap:8px; min-height:0;
@@ -455,6 +466,8 @@ _SEITE = """<!doctype html>
       <div id="konsole-kern">
         <section id="auftraege-panel" class="glas">
           <div class="kappe"><span class="kappe-links">Projekte &amp; Offene Issues</span></div>
+          <div class="issue-zahlen"><span id="issue-gesamt" aria-live="polite">Lade Issues …</span>
+            <button type="button" id="issue-ohne" disabled>Ohne Projekt</button></div>
           <div id="sp-auftraege" class="liste"></div>
         </section>
 
@@ -542,8 +555,14 @@ _SEITE = """<!doctype html>
     <input id="token" type="password" autocomplete="off">
     <button id="token-ok" type="button">Verbinden</button>
   </div>
+  <dialog id="zuordnen-dialog" aria-labelledby="zuordnen-titel">
+    <strong id="zuordnen-titel">Projekt zuordnen</strong>
+    <p id="zuordnen-hinweis"></p>
+    <select id="zuordnen-wahl" aria-label="Projekt wählen"></select>
+    <form method="dialog"><button>Abbrechen</button><button type="button" id="zuordnen-ok">Speichern</button></form>
+  </dialog>
   <script src="/three.min.js"></script>
-  <script src="/leitwarte.js?v=20261220D"></script>
+  <script src="/leitwarte.js?v=20261220E"></script>
 </body>
 </html>
 """
@@ -703,7 +722,7 @@ def render_js() -> str:
   }
   function projektKey(name) {
     var key = String(name || "").trim().toLowerCase();
-    return key === "personal-ai" ? "personal-ai-agent" : key;
+    return key === "personal-ai" || key === "personal_ai_agent" ? "personal-ai-agent" : key;
   }
   function belegung(projekt) {
     var liste = (board && board.belegungen) || {};
@@ -742,12 +761,7 @@ def render_js() -> str:
     return ((board && board.kontingente) || []).some(function (k) { return k.harness === harness && k.zustand === "LIMIT"; });
   }
   function issueProjekt(is) {
-    var labels = (is.labels || []).filter(function(l) { return /^projekt:/i.test(l); });
-    if (labels.length) { return labels.length === 1 ? projektKey(labels[0].slice(8)) : ""; }
-    var text = (String(is.titel || "") + " " + (is.labels || []).join(" ")).toLowerCase();
-    var namen = projekte().map(function (p) { return p.name; });
-    for (var i = 0; i < namen.length; i++) { if (text.indexOf(namen[i].toLowerCase()) >= 0) { return namen[i]; } }
-    return "";
+    return kartenStatus(is, board).projekt;
   }
 
   // --- Kontingente (5h / Woche / API-Kosten): 1:1 aus der alten App (Abschnitt 7) ----------------
@@ -873,15 +887,16 @@ def render_js() -> str:
 
   // --- Projekte-Filterleiste ---------------------------------------------------------------------
   function projekte() {
-    var p = {}, liste = [];
+    var p = Object.create(null), liste = [];
     function dazu(name, art) {
       if (!name) { return; }
       if (!p[name]) { p[name] = { name: name, wt: 0, pr: 0 }; liste.push(p[name]); }
       if (art) { p[name][art] += 1; }
     }
-    ((board && board.themen) || []).forEach(function (t) { dazu(t.thema); });
-    ((board && board.worktrees) || []).forEach(function (w) { if (w.branch !== "main") { dazu(w.projekt, "wt"); } });
-    ((board && board.prs) || []).forEach(function (pr) { dazu(pr.projekt, "pr"); });
+    ((board && board.themen) || []).forEach(function (t) { dazu(projektKey(t.thema)); });
+    Object.keys((board && board.issue_stand && board.issue_stand.projekte) || {}).forEach(function (p) { dazu(p); });
+    ((board && board.worktrees) || []).forEach(function (w) { if (w.branch && w.branch !== "main" && w.branch !== "detached") { dazu(projektKey(w.projekt), "wt"); } });
+    ((board && board.prs) || []).forEach(function (pr) { dazu(projektKey(pr.projekt), "pr"); });
     return liste;
   }
   function baumZeigen() {
@@ -893,7 +908,7 @@ def render_js() -> str:
       optAlle.value = "";
       liste.forEach(function (p) {
         var h = harnessVon(p.name);
-        var txt = p.name + " · " + p.wt + " WT · " + p.pr + " PR" + (h ? " · " + NAME[h] : "");
+        var txt = p.name + " · " + (((board.issue_stand || {}).projekte || {})[p.name] || 0) + " Issues · " + p.wt + " WT · " + p.pr + " PR" + (h ? " · " + NAME[h] : "");
         var opt = knoten("option", txt, wahl);
         opt.value = p.name;
       });
@@ -904,6 +919,7 @@ def render_js() -> str:
   }
   if (el("projekt-wahl")) {
     el("projekt-wahl").addEventListener("change", function (ev) {
+      nurUngeklaert = false;
       filter = ev.target.value || "";
       zeigen();
     });
@@ -965,10 +981,7 @@ def render_js() -> str:
       var zuordnen = knoten("button", "Projekt zuordnen", akt);
       zuordnen.type = "button";
       zuordnen.addEventListener("click", function () {
-        var vorschlag = (typeof themenListe !== "undefined" && themenListe.length) ?
-          " (bekannt: " + themenListe.join(", ") + ")" : "";
-        var neu = window.prompt("Projekt/Thema für #" + daten.nummer + vorschlag, daten.thema || "");
-        if (neu && neu.trim()) { detailZeigen(null); issueAktion(daten.nummer, "thema", neu.trim()); }
+        projektDialog(daten.nummer, daten.thema);
       });
     }
     if (daten.sessionId && daten.harness) {
@@ -1346,20 +1359,47 @@ def render_js() -> str:
     if (k.zustand === "LIMIT") { return NAME[h] + " · Limit"; }
     return NAME[h] + (k.prozent !== null && k.prozent !== undefined ? " · " + Math.round(k.prozent) + " %" : "");
   }
-  function themaFuer(issue, themen) {
-    var labels = (issue.labels || []).filter(function(l) { return /^projekt:/i.test(l); });
-    if (labels.length) {
-      var ziel = labels.length === 1 ? labels[0].slice(8).toLowerCase() : "";
-      return themen.find(function(t) { return t.toLowerCase() === ziel; }) || "";
-    }
-    var text = (String(issue.titel || "") + " " + (issue.labels || []).join(" ")).toLowerCase();
-    var sortiert = themen.slice().sort(function (a, b) { return b.length - a.length; });
-    for (var i = 0; i < sortiert.length; i++) {
-      if (sortiert[i] && text.indexOf(String(sortiert[i]).toLowerCase()) >= 0) { return sortiert[i]; }
-    }
-    return "";
+  function kartenStatus(issue, daten) {
+    var stand = (daten || {}).issue_stand;
+    return (stand && stand.karten && stand.karten[issue.nummer]) ||
+      { projekt: "", thema: "", grund: "Projektstatus fehlt", startklar: false };
   }
-  // ende themaFuer
+  function projektDialog(nummer, thema) {
+    var issue = (board.issues || []).find(function(i) { return i.nummer === nummer; });
+    if (!issue) { return; }
+    var dlg = el("zuordnen-dialog"), wahl = el("zuordnen-wahl"), speichern = el("zuordnen-ok");
+    var labels = (issue.labels || []).filter(function(l) { return /^projekt:/i.test(l); });
+    el("zuordnen-titel").textContent = "#" + nummer + " · Projekt zuordnen";
+    el("zuordnen-hinweis").textContent = labels.length > 1 ?
+      "Mehrere Projekt-Labels auf GitHub. Bitte dort klären." : labels.length ?
+      "GitHub legt das Projekt fest. Die lokale Auswahl kann zurückgesetzt werden." :
+      "Nur in OrbitDesk speichern. Der Auftrag startet erst nach deiner Bestätigung.";
+    leeren(wahl);
+    knoten("option", "Projekt wählen …", wahl).value = "";
+    var namen = new Set(themenListe.map(projektKey));
+    (board.worktrees || []).forEach(function(w) {
+      if (/^wt-[a-z0-9][a-z0-9_-]*$/i.test(w.name) && !w.branch) { namen.add(projektKey(w.name.slice(3))); }
+    });
+    if (!labels.length) {
+      Array.from(namen).sort().forEach(function(name) { knoten("option", name, wahl).value = name; });
+    }
+    knoten("option", "Lokale Zuordnung entfernen", wahl).value = "-";
+    wahl.value = !labels.length && thema ? projektKey(thema) : "";
+    speichern.disabled = !wahl.value;
+    wahl.onchange = function() { speichern.disabled = !wahl.value; };
+    speichern.onclick = function() {
+      if (!wahl.value) { return; }
+      dlg.close(); detailZeigen(null);
+      if (wahl.value === "-") { issueAktion(nummer, "thema_weg"); }
+      else { issueAktion(nummer, "thema", wahl.value); }
+    };
+    dlg.showModal();
+  }
+  var nurUngeklaert = false;
+  el("issue-ohne").addEventListener("click", function () {
+    nurUngeklaert = !nurUngeklaert;
+    filter = ""; zeigen();
+  });
   function startLeiste(k, nummer) {
     var zeile = knoten("div", undefined, k, "start");
     var wahl = knoten("select", undefined, zeile);
@@ -1462,37 +1502,60 @@ def render_js() -> str:
 
   function dockZeigen() {
     var b = board || {};
-    var alleThemen = ((b.themen) || []).map(function (t) { return t.thema; }).filter(Boolean);
-    var issues = (b.issues || []).filter(function (i) { return !filter || issueProjekt(i) === filter; });
-    var flug = (b.worktrees || []).filter(function (w) { return w.branch !== "main" && sichtbar(w.projekt); });
+    var stand = b.issue_stand || {}, zahlen = stand.projekte || {};
+    var ohne = el("issue-ohne");
+    if (!stand.ohne) { nurUngeklaert = false; }
+    el("issue-gesamt").textContent = stand.verfuegbar ?
+      stand.gesamt + " offen" : "Stand unbekannt";
+    ohne.textContent = nurUngeklaert ? "Alle anzeigen" : (stand.ohne || 0) + " ohne Projekt";
+    ohne.title = "Fehlende oder widersprüchliche Projektzuordnungen";
+    ohne.disabled = !stand.ohne;
+    ohne.setAttribute("aria-pressed", String(nurUngeklaert));
+    var issues = (b.issues || []).filter(function (i) {
+      return nurUngeklaert ? !issueProjekt(i) : !filter || issueProjekt(i) === projektKey(filter);
+    });
+    var flug = (b.worktrees || []).filter(function (w) {
+      return w.branch && w.branch !== "main" && w.branch !== "detached" && sichtbar(w.projekt);
+    });
     var schild = (b.prs || []).filter(function (p) { return sichtbar(p.projekt); });
     var gelandet = (b.gelandet || []).filter(function (p) { return sichtbar(p.projekt); });
     issues = issues.map(function (i) { return { i: i, p: issueProjekt(i) }; })
-      .sort(function (a, b) { return (a.p || "~").localeCompare(b.p || "~") || position(a) - position(b); });
+      .sort(function (a, b) { return Number(!a.p) - Number(!b.p) || a.p.localeCompare(b.p) || position(a) - position(b); });
     var gruppe = null;
     spalte("sp-auftraege", issues, function (l, e) {
-      if (e.p !== gruppe) { gruppe = e.p; knoten("div", e.p || "ohne Projekt", l, "gruppe"); }
-      var thema = themaFuer(e.i, alleThemen);
+      if (e.p !== gruppe) {
+        gruppe = e.p;
+        knoten("div", (e.p || "Ohne Projekt") + " · " + (e.p ? zahlen[e.p] : stand.ohne), l, "gruppe");
+      }
+      var status = kartenStatus(e.i, b), thema = status.thema;
       var vorgemerkt = (b.folgestarts || {})[projektKey(thema || e.p)];
       var platz = belegung(thema || e.p);
       var eigen = platz && platz.issue === e.i.nummer;
       var live = eigen && taetigkeitVon(platz.thema, platz.worktree);
       var badge = eigen ? (live ? (live.art === "wartet" ? "WARTET" : "AKTIV") : "BELEGT") :
         vorgemerkt && vorgemerkt.ziel === e.i.nummer ? "RESERVIERT" :
-        platz || vorgemerkt ? "WARTESCHLANGE" : thema ? "BEREIT" : "OFFEN";
+        platz || vorgemerkt ? "WARTESCHLANGE" : status.startklar ? "BEREIT" : e.p ? "GESPERRT" : "ZUORDNEN";
       var warteliste = wartend(e.p), rang = warteliste.indexOf(e.i.nummer);
       var vorgaenger = rang > 0 ? warteliste[rang - 1] : platz && platz.issue;
       var info = eigen ? belegungText(platz) :
         platz ? (vorgaenger ? "Nach #" + vorgaenger : "Projekt belegt") : (e.i.labels || []).join(", ");
       var k = karte(l, "#" + e.i.nummer + " " + e.i.titel, info, e.i.url,
-        live ? harnessSchluessel(live.harness) : "", "i" + e.i.nummer, badge, live ? "blau" : platz ? "warn" : thema ? "blau" : "warn", {
+        live ? harnessSchluessel(live.harness) : "", "i" + e.i.nummer, badge, live || status.startklar ? "blau" : "warn", {
           titel: "Issue #" + e.i.nummer + " · " + e.i.titel,
           zeilen: ["Projekt: " + (e.p || "nicht zugeordnet"), "Labels: " + ((e.i.labels || []).join(", ") || "keine")]
             .concat(thema && taetigkeitVon(thema) ? ["Tätigkeit im Thema: " + taetigText(taetigkeitVon(thema))] : []),
           thema: thema, url: e.i.url, nummer: e.i.nummer
         });
       if (!eigen && !(vorgemerkt && vorgemerkt.ziel)) { sortierKnopf(k, e.p, e.i.nummer); }
-      if (!platz && !vorgemerkt) { startLeiste(k, e.i.nummer); }
+      if (!platz && !vorgemerkt && status.startklar) { startLeiste(k, e.i.nummer); }
+      else if (!platz && !vorgemerkt) {
+        if (status.grund !== "Ohne Projekt") { knoten("div", status.grund, k, "sperrgrund"); }
+        if (!e.p) {
+          var zu = knoten("button", "Projekt zuordnen", k);
+          zu.type = "button";
+          zu.addEventListener("click", function () { projektDialog(e.i.nummer, ""); });
+        }
+      }
       else if (eigen) {
         knoten("div", platz.worktree + (platz.pr ? " · PR #" + platz.pr : "") + " · " + platz.branch, k, "unter");
         (platz.worker || []).forEach(function (w, n) {
@@ -1501,7 +1564,7 @@ def render_js() -> str:
         var folge = wartend(e.p);
         if (folge.length) { knoten("div", "Als Nächstes · #" + folge[0], k, "unter"); }
       }
-    }, "keine offenen Issues");
+    }, stand.verfuegbar ? "Keine offenen Issues" : "Issue-Liste nicht verfügbar");
     spalte("sp-flug", flug, function (l, w) {
       var ta = taetigkeitVon(w.projekt, w.name), h = ta ? harnessSchluessel(ta.harness) : "", z = zustandVon(w), leer = ohneTreibstoff(h), pr = prVon(w);
       var pTxt = leer ? "LIMIT" : z === "schild" ? "PR OFFEN" : z === "gelandet" ? "AUFRÄUMEN" : ta ? "AKTIV" : "BELEGT";
