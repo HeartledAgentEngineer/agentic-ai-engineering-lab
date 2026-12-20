@@ -1,5 +1,13 @@
 ## Unveröffentlicht
 
+## [0.10.43] - 2026-12-20
+
+- #292: Das OD-07 hat eine höhere Kabine, eine breite schräge Front mit
+  dunklem Fensterband, seitliche Plasmagondeln und eine Einstiegsluke am Heck.
+  Die Hangarkamera berücksichtigt die Breite der Gondeln bei schräger Ansicht.
+  Feste Details sind nach Material gebündelt. Die Orbitansicht verwendet die
+  gleichen Rumpfprofile ohne Nahdetails und Beschriftung.
+
 ## [0.10.42] - 2026-12-20
 
 - #288: Die Leitwarte lädt alle offenen Issues. Board, Orbi und MCP nennen Gesamtzahl,
