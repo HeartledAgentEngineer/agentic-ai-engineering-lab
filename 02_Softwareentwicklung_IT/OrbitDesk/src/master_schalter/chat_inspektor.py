@@ -263,7 +263,10 @@ def _codex_rollout_status(session_id: str, ordner: Path, jetzt: float) -> dict[s
         return None
     if session_id != kennung and not session_id.startswith("rollout-"):
         return None
-    dateien = ack.rollout_dateien(kennung, ordner)
+    try:
+        dateien = ack.rollout_dateien(kennung, ordner)
+    except OSError:
+        return None  # Die Ordnerprüfung kann scheitern, das alte Format bleibt nutzbar.
     if session_id.startswith("rollout-"):
         dateien = [datei for datei in dateien if datei.stem == session_id]
     if not dateien:

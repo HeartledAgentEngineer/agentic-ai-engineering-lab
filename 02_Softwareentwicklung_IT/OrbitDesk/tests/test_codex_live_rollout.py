@@ -79,3 +79,12 @@ def test_gebundener_rollout_bis_zum_board(tmp_path, monkeypatch):
     assert not any(w in str(eintrag) for w in (SID, "privat", "nicht-ausgeben", str(tmp_path)))
     rollout(tmp_path, "task_complete")
     assert lesen() == []
+
+
+def test_altformat_trotz_ordnerfehler(tmp_path, monkeypatch):
+    def gesperrt(*args):
+        raise PermissionError
+    monkeypatch.setattr(ci.ack, "rollout_dateien", gesperrt)
+    assert not stand(tmp_path)["aktiv"]
+    (tmp_path / (SID + ".json")).write_text("{}", encoding="utf-8")
+    assert stand(tmp_path)["aktiv"]

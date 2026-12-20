@@ -3,7 +3,7 @@
 - #284: Der Live-Inspektor erkennt laufende Codex-Aufträge in datierten
   Sitzungsdateien über technische Start- und Endereignisse. Mehrdeutige,
   unvollständige oder veraltete Startsignale bleiben unbekannt. Das ältere
-  JSON-Format bleibt nutzbar.
+  JSON-Format bleibt auch bei einer fehlgeschlagenen Rollout-Suche nutzbar.
 
 - #276: Nur aktive Flüge sind anklickbar. Die Arbeitskopie reicht ihre Sitzung an die Terminalansicht weiter.
 - #276: Frontansicht beim Anflug, nach dem Entladen Abflug am rechten Bildrand vorbei. Die Konsole behält ihre ursprüngliche Höhe.
