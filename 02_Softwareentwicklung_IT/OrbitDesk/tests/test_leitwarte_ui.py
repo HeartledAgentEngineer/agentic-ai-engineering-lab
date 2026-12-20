@@ -46,7 +46,7 @@ def test_seite_und_skript_mit_csp_ohne_inline_skript(server):
     status, kopf, roh = _anfrage(url + "/leitwarte")
     html = roh.decode("utf-8")
     assert status == 200 and "script-src 'self'" in kopf["Content-Security-Policy"]
-    assert '<script src="/leitwarte.js?v=20261220C"></script>' in html
+    assert '<script src="/leitwarte.js?v=20261220D"></script>' in html
     assert not re.search(r"<script(?![^>]*\bsrc=)", html)          # kein Inline-Skript
     status, kopf, roh = _anfrage(url + "/leitwarte.js")
     assert status == 200 and kopf["Content-Type"].startswith("application/javascript")
@@ -144,3 +144,13 @@ def test_api_version_und_auto_reload():
 
     js = leitwarte_ui.render_js()
     assert "versionPruefen" in js and '"/api/version"' in js and "location.reload()" in js
+
+
+def test_hangar_ohne_zusaetzliche_sternschicht():
+    from master_schalter import leitwarte_ui
+    js = leitwarte_ui.render_js()
+    assert 'hangarBild.src = "/assets/hangar.jpg"' in js
+    assert "shuttleModell(THREE,true)" in js and "shuttleModell(THREE,false)" in js
+    assert "kondensstreifenZeichnen(" in js and "duesenPositionen(" in js
+    assert "sterne.push(" not in js and "sterne.forEach(" not in js
+    assert "sternGeo" not in js and "new THREE.Points(" not in js

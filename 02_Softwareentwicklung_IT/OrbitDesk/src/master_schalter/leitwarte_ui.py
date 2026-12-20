@@ -543,7 +543,7 @@ _SEITE = """<!doctype html>
     <button id="token-ok" type="button">Verbinden</button>
   </div>
   <script src="/three.min.js"></script>
-  <script src="/leitwarte.js?v=20261220C"></script>
+  <script src="/leitwarte.js?v=20261220D"></script>
 </body>
 </html>
 """
@@ -1609,15 +1609,12 @@ def render_js() -> str:
   }
 
   // --- Hangar- & Orbit-Darstellung im Hintergrund (mit Kondensstreifen & Hover-Kurzinfo) ---------
-  var cv = el("orbit"), cx = cv.getContext("2d"), sterne = [], shuttles = [], letztes = 0, start = performance.now();
+  var cv = el("orbit"), cx = cv.getContext("2d"), shuttles = [], letztes = 0, start = performance.now();
   var hangarBild = new Image(), hangarFotoBereit = false;
   hangarBild.onload = function () { hangarFotoBereit = hangarBild.naturalWidth > 0; };
   hangarBild.src = "/assets/hangar.jpg";
   var wfCv = el("wellenform"), wfCx = wfCv.getContext("2d");
   var maus = { x: -1, y: -1, cx: 0, cy: 0 }, ersterBau = true;
-  for (var s = 0; s < 220; s++) {
-    sterne.push({ x: hash("x" + s), y: hash("y" + s), t: 1 + Math.floor(hash("t" + s) * 3), h: 0.3 + hash("h" + s) * 0.7 });
-  }
   function prVon(w) { return ((board && board.prs) || []).filter(function (p) { return p.branch === w.branch; })[0]; }
   function zustandVon(w) {
     var b = board || {};
@@ -2361,13 +2358,8 @@ def render_js() -> str:
     for (var i = 1; i < punkte.length; i++) { cx.lineTo(punkte[i][0], punkte[i][1]); }
     cx.closePath(); cx.fill();
   }
-  function weltraumZeichnen(b, w, h, dpr, jetzt) {
+  function weltraumZeichnen(b, w, h) {
     cx.fillStyle = "#02050c"; cx.fillRect(0, 0, w, h);
-    sterne.forEach(function (st) {
-      var x = ((st.x * w - (jetzt - start) * 0.002 * st.t * dpr) % w + w) % w;
-      cx.fillStyle = "rgba(220,235,255," + (st.h * 0.85) + ")";
-      cx.fillRect(x, st.y * h * 0.55, st.t * 0.7 * dpr, st.t * 0.7 * dpr);
-    });
     var px = b.x + b.w * 0.55, py = b.y + b.h * 2.35, pr = b.h * 1.75;
     var atm = cx.createRadialGradient(px, py, pr * 0.96, px, py, pr * 1.12);
     atm.addColorStop(0, "rgba(100,185,255,.68)"); atm.addColorStop(1, "rgba(90,170,255,0)");
@@ -2645,13 +2637,6 @@ def render_js() -> str:
     szene.add(new THREE.AmbientLight(0x93b7d6, 0.85));
     var licht = new THREE.DirectionalLight(0xdcefff, 1.15);
     licht.position.set(-1.5, 2.5, 3); szene.add(licht);
-    var punkte = [];
-    for (var i = 0; i < 240; i++) {
-      punkte.push((hash("3dx" + i) - 0.5) * 8, (hash("3dy" + i) - 0.5) * 4, -1.6 - hash("3dz" + i) * 2.4);
-    }
-    var sternGeo = new THREE.BufferGeometry();
-    sternGeo.setAttribute("position", new THREE.Float32BufferAttribute(punkte, 3));
-    szene.add(new THREE.Points(sternGeo, new THREE.PointsMaterial({ color: 0xd9edff, size: 0.028, transparent: true, opacity: 0.8 })));
     return {
       renderer: renderer, szene: szene, kamera: kamera, ringe: {}, kurven: {}, teile: {},
       raycaster: new THREE.Raycaster(), ebene: new THREE.Plane(new THREE.Vector3(0, 0, 1), 0.65)
@@ -2908,11 +2893,6 @@ def render_js() -> str:
       cx.lineTo(fb.x + fb.w, fb.y + fb.h * 0.72); cx.lineTo(fb.x + fb.w - ein * 0.45, fb.y + fb.h);
       cx.lineTo(fb.x + ein * 0.45, fb.y + fb.h); cx.lineTo(fb.x, fb.y + fb.h * 0.72);
       cx.closePath(); cx.clip();
-      sterne.forEach(function (st) {
-        var sx = fb.x + (((st.x * fb.w - (jetzt - start) * 0.0022 * st.t * dpr) % fb.w + fb.w) % fb.w);
-        cx.fillStyle = "rgba(225,240,255," + (st.h * 0.55) + ")";
-        cx.fillRect(sx, fb.y + st.y * fb.h * 0.75, st.t * 0.65 * dpr, st.t * 0.65 * dpr);
-      });
       var sa = 0.025 + 0.018 * Math.sin(jetzt / 800) + blitz * 0.22;
       cx.fillStyle = "rgba(105,195,255," + sa.toFixed(3) + ")"; cx.fillRect(fb.x, fb.y, fb.w, fb.h);
       alle.forEach(function (sh) { kondensstreifenZeichnen(fb, sh, dpr, hoverShuttle === sh); });
@@ -2929,7 +2909,7 @@ def render_js() -> str:
       var belegtF = [];
       plakettenAuswahl(alle).forEach(function (sh) { funkspruchPlakette(sh, dpr, w, belegtF); });
     } else {
-      weltraumZeichnen(b, w, h, dpr, jetzt);
+      weltraumZeichnen(b, w, h);
       // Flugbahnen bleiben im Panoramafenster (#185): Start und Landung an den Fensterkanten,
       // nicht in der Halle. Die DOM-Buchten bleiben fuer die Beschriftung bestehen.
       b.start = { x: b.x + b.w * 0.01, y: b.y + b.h * 0.30, w: b.w * 0.12, h: b.h * 0.66 };
