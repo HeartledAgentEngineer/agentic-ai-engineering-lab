@@ -35,4 +35,5 @@ def test_server_hat_die_route_und_die_aktionen():
 def test_knopf_projekt_zuordnen():
     js = _js()
     assert "Projekt zuordnen" in js
-    assert 'issueAktion(daten.nummer, "thema", neu.trim())' in js
+    assert 'issueAktion(nummer, "thema", wahl.value)' in js
+    assert 'issueAktion(nummer, "thema_weg")' in js

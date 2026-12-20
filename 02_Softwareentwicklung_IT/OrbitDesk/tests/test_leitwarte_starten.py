@@ -13,10 +13,11 @@ from master_schalter import leitwarte_orbi as lo, leitwarte_ui, mobile_server
 TOKEN = "t" * 40   # pii-schranke: erlaubt (synthetisches Test-Token)
 BOARD = {
     "themen": [{"thema": "orbitdesk"}, {"thema": "typefree"}, {"thema": "typefree-mobile"}],
+    "worktrees": [dict(name="wt-" + p, branch="", projekt="") for p in ("orbitdesk", "typefree-mobile")],
     "issues": [
-        {"nummer": 12, "titel": "feat(orbitdesk): Startknopf", "labels": ["claude-pc"],
+        {"nummer": 12, "titel": "feat(orbitdesk): Startknopf", "labels": ["claude-pc", "projekt:orbitdesk"],
          "url": "https://github.com/a/b/issues/12"},
-        {"nummer": 13, "titel": "typefree-mobile: Diktat", "labels": [], "url": ""},
+        {"nummer": 13, "titel": "typefree-mobile: Diktat", "labels": ["projekt:typefree-mobile"], "url": ""},
         {"nummer": 14, "titel": "Ohne Projekt im Titel", "labels": [], "url": ""},
     ],
 }
@@ -33,7 +34,7 @@ class Vorschlag:
                 "schritte": [{"werkzeug": roh[0]["werkzeug"], "thema": roh[0]["args"]["thema"], "ok": None}]}
 
 
-def test_thema_aus_titel_laengster_name_zuerst():
+def test_thema_nur_aus_ausdruecklicher_zuordnung():
     themen = [t["thema"] for t in BOARD["themen"]]
     assert lo.thema_fuer_issue(BOARD["issues"][0], themen) == "orbitdesk"
     assert lo.thema_fuer_issue(BOARD["issues"][1], themen) == "typefree-mobile"
@@ -61,7 +62,7 @@ def test_gewaehlter_harness_geht_an_seinen_chat():
 
 
 @pytest.mark.parametrize("nummer, harness, teil", [
-    (12, "gpt", "Treibstoff"), (99, "auto", "nicht auf dem Board"), (14, "auto", "kein Thema"),
+    (12, "gpt", "Treibstoff"), (99, "auto", "nicht auf dem Board"), (14, "auto", "Ohne Projekt"),
     (True, "auto", "Nummer"), ("12", "auto", "Nummer"),
 ])
 def test_ungueltiges_wird_abgelehnt_ohne_vorschlag(nummer, harness, teil):
@@ -109,6 +110,7 @@ def test_route_schuetzt_token_origin_und_eingaben(server):
     code, erg = _post(url, {"issue": 12, "harness": "gpt"})
     assert code == 400 and "Treibstoff" in erg["fehler"]
     assert _post(url, {"issue": 99, "harness": "auto"})[0] == 400
+    assert _post(url, {"issue": 14, "harness": "auto", "projekt": "orbitdesk"})[0] == 400
     assert v.aufrufe == []
 
 
@@ -118,34 +120,18 @@ def test_oberflaeche_hat_start_und_bestaetigung():
         assert teil in js, teil
 
 
-# --- #107: Seite zeigt den Start nur, wenn dieselbe Regel wie im Server ein Thema findet ------------------
-def _seiten_regel(js: str) -> str:
-    start = js.index("function themaFuer(")
-    ende = js.index("// ende themaFuer", start)
-    return js[start:ende]
-
-
-def test_seitenregel_entspricht_der_serverregel():
+def test_seite_nutzt_ausschliesslich_die_serverentscheidung():
     import shutil
     import subprocess
+    from master_schalter import leitwarte_bindung as lb
+
     node = shutil.which("node")
     if node is None:
         pytest.skip("node fehlt")
-    themen = ["orbitdesk", "typefree", "typefree-mobile"]
-    faelle = [
-        {"titel": "feat(orbitdesk): Startknopf", "labels": []},
-        {"titel": "typefree-mobile: Diktat", "labels": []},
-        {"titel": "Concertify: Testreste aufräumen", "labels": []},      # Projekt ohne Orbi-Thema
-        {"titel": "Ohne Projekt", "labels": ["typefree"]},
-    ]
-    skript = (_seiten_regel(leitwarte_ui.render_js())
-              + f"\nconsole.log(JSON.stringify({json.dumps(faelle)}.map(function (i) "
-              + f"{{ return themaFuer(i, {json.dumps(themen)}); }})));")
-    seite = json.loads(subprocess.run([node, "-e", skript], capture_output=True, text=True, check=True).stdout)
-    assert seite == [lo.thema_fuer_issue(i, themen) for i in faelle] == ["orbitdesk", "typefree-mobile", "", "typefree"]
-
-
-def test_startleiste_haengt_an_jeder_karte():
     js = leitwarte_ui.render_js()
-    assert "startLeiste(k, e.i.nummer);" in js
-    assert "if (thema) { startLeiste(k, e.i.nummer); }" not in js
+    fn = js[js.index("function kartenStatus("):js.index("function projektDialog(")]
+    stand = lb.issue_stand(BOARD)
+    code = fn + "const board = " + json.dumps(dict(BOARD, issue_stand=stand)) + ";"
+    code += "console.log(JSON.stringify(board.issues.map(i=>[kartenStatus(i,board).startklar,kartenStatus(i,{}).startklar])));"
+    seite = json.loads(subprocess.run([node, "-e", code], capture_output=True, text=True, check=True).stdout)
+    assert seite == [[True, False], [True, False], [False, False]]

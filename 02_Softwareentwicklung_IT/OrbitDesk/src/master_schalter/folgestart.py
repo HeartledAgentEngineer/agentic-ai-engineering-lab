@@ -103,7 +103,7 @@ def _reservieren(r, board):
     if not any(p.get("nummer") == r["pr"] and bindung.projekt(p.get("projekt")) == thema
                and p.get("branch", "").endswith(f"-{r['issue']}") for p in board.get("gelandet", [])):
         raise Warten("Wartet auf Merge")
-    if thema in bindung.belegungen(board) or any(
+    if bindung.arbeitsplatz(thema, board.get("worktrees") or []) or any(
             bindung.projekt(a.get("thema")) == thema for a in board.get("aktivitaet", [])):
         raise Warten("Arbeitskopie oder Chat noch belegt")
     with _db() as db:

@@ -563,7 +563,7 @@ class Sitzung:
     def _ausfuehren(self, plan: orbi_planer.Plan, ausgabe: _Ausgabe) -> str:
         if plan.startprojekt:
             from .leitwarte_bindung import startsperre
-            grund = startsperre(plan.startprojekt)
+            grund = startsperre(plan.startprojekt, plan.startnummer)
             if grund:
                 return self._abschliessen(ausgabe, grund, ergebnis_status="fehler")
         ergebnis = orbi_planer.ausfuehren(plan)
@@ -647,7 +647,9 @@ class Sitzung:
             if not thema or len(ergebnis.schritte) != 1:
                 return {"antwort": self._abschliessen(ausgabe, "Projekt nicht eindeutig."), "wartet": False,
                         "schritte": []}
-            karte = orbi_planer.Plan(ergebnis.schritte, startprojekt=thema)
+            nummer = re.match(r"Starte Issue #([1-9][0-9]*)\b", aeusserung)
+            karte = orbi_planer.Plan(ergebnis.schritte, startprojekt=thema,
+                                     startnummer=int(nummer[1]) if nummer else None)
             self._setze_ausstehend((karte, _uhr(), aeusserung), lauf)
             schritte = [{**s.zusammenfassung(), "ok": None} for s in ergebnis.schritte]
             antwort = self._abschliessen(ausgabe, ergebnis.vorlesen(), schritte)

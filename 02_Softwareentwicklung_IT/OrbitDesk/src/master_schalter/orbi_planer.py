@@ -78,6 +78,7 @@ class Rueckfrage:
 @dataclass(frozen=True)
 class Plan:
     schritte: tuple[Schritt, ...]
+    startnummer: int | None = None
     startprojekt: str = ""  # nur intern bei einem geprüften Kartenstart gesetzt
 
     @property

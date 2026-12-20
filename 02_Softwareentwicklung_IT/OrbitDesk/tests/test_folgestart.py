@@ -55,7 +55,7 @@ def test_neustart_und_nur_ein_folgestart(welt):
     welt.update(prs=[], gelandet=[dict(nummer=8, projekt="probe", branch="fix/probe-teil-1")])
     tick()
     assert not gesendet and "Arbeits" in fs.status()["probe"]["text"]
-    welt.update(worktrees=[], aktivitaet=[])
+    welt.update(worktrees=[dict(name="wt-probe", branch="", projekt="")], aktivitaet=[])
     with ThreadPoolExecutor(max_workers=4) as pool:
         list(pool.map(lambda _: tick(), range(4)))
     tick()
@@ -81,7 +81,7 @@ def test_neustart_und_nur_ein_folgestart(welt):
 
 def test_fehler_nach_reservierung_keine_wiederholung(welt):
     frei()
-    welt.update(prs=[], worktrees=[], aktivitaet=[], gelandet=[dict(nummer=8, projekt="probe", branch="fix/probe-teil-1")])
+    welt.update(prs=[], worktrees=[dict(name="wt-probe", branch="", projekt="")], aktivitaet=[], gelandet=[dict(nummer=8, projekt="probe", branch="fix/probe-teil-1")])
     versuche = []
     def unsicher(*args):
         versuche.append(1)
@@ -95,7 +95,7 @@ def test_fehler_nach_reservierung_keine_wiederholung(welt):
 
 def test_keine_automatische_uebernahme_unbekannter_issues(welt):
     frei(erlaubt=[3])
-    welt.update(prs=[], worktrees=[], aktivitaet=[], gelandet=[dict(nummer=8, projekt="probe", branch="fix/probe-teil-1")])
+    welt.update(prs=[], worktrees=[dict(name="wt-probe", branch="", projekt="")], aktivitaet=[], gelandet=[dict(nummer=8, projekt="probe", branch="fix/probe-teil-1")])
     fs.takt(lambda _: welt, lambda *_: pytest.fail("falsche Aufgabe"))
     assert "freigegeben" in fs.status()["probe"]["text"]
 
@@ -114,7 +114,7 @@ def test_vom_merge_zum_gebundenen_chat_und_start(welt, monkeypatch, tmp_path):
     monkeypatch.setattr(fd.chat_inspektor, "agent_ausfuehrungs_status", lambda *a, **k: dict(
         aktiv=bool(welt["aktivitaet"]), status="rechnet" if welt["aktivitaet"] else "bereit"))
     def sauber(*args):
-        welt["worktrees"] = []
+        welt["worktrees"] = [dict(name="wt-probe", branch="", projekt="")]
         return "c"*40
     monkeypatch.setattr(fd, "abraeumen", sauber)
     def run(args, cwd):
@@ -166,3 +166,11 @@ def test_kurzname_vor_sensibilitaet_aufloesen(welt, monkeypatch):
     with pytest.raises(ValueError):
         frei(projekt="personal-ai")
     assert not ir.PFAD.exists()
+
+
+def test_folgestart_ohne_arbeitskopie_bleibt_offen(welt):
+    assert frei()
+    welt.update(prs=[], worktrees=[], aktivitaet=[],
+                gelandet=[dict(nummer=8, projekt="probe", branch="fix/probe-teil-1")])
+    fs.takt(lambda r: _stand(r, welt), lambda *a: pytest.fail("Keine Arbeitskopie"))
+    assert fs.status()["probe"]["phase"] == "offen"

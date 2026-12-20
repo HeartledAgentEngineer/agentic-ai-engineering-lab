@@ -75,17 +75,20 @@ def worktrees_lesen(repo: Path, runner: Runner = _ausfuehren) -> list[dict[str, 
                     "name": Path(aktuell["pfad"]).name,
                     "branch": branch,
                     "projekt": projekt_aus_branch(branch),
+                    **({"gesperrt": True} if aktuell.get("gesperrt") else {}),
                 })
             aktuell = {}
         elif zeile.startswith("worktree "):
             aktuell["pfad"] = zeile[len("worktree "):].strip()
+        elif zeile.split(" ", 1)[0] in ("prunable", "locked"):
+            aktuell["gesperrt"] = "ja"
         elif zeile.startswith("branch "):
             aktuell["branch"] = zeile[len("branch "):].strip().removeprefix("refs/heads/")
     return eintraege
 
 
 def _gh_json(art: str, felder: str, repo: Path, runner: Runner, uhr: Callable[[], float],
-             zustand: str = "open", limit: int = GH_LIMIT) -> list[dict[str, Any]]:
+             zustand: str = "open", limit: int = GH_LIMIT, bei_alt: Callable[[], None] | None = None) -> list[dict[str, Any]]:
     schluessel = (str(repo), art, felder, zustand, str(limit))
     jetzt = uhr()
     with _cache_sperre:
@@ -93,12 +96,19 @@ def _gh_json(art: str, felder: str, repo: Path, runner: Runner, uhr: Callable[[]
         if treffer is not None and jetzt - treffer[0] < GH_CACHE_SEKUNDEN:
             return treffer[1]
     try:
-        daten = json.loads(runner(["gh", art, "list", "--state", zustand, "--limit", str(limit),
-                                   "--json", felder], repo) or "[]")
+        while True:
+            daten = json.loads(runner(["gh", art, "list", "--state", zustand, "--limit", str(limit),
+                                       "--json", felder], repo) or "[]")
+            if art != "issue" or len(daten) < limit:
+                break
+            # gh paginiert intern. Erst eine unvollständige letzte Seite belegt das Ende.
+            limit *= 2
     except Exception:  # noqa: BLE001 - gh haengt/kaputt: alten Stand behalten, sonst Fehler melden
         with _cache_sperre:
             alt = _cache.get(schluessel)
         if alt:
+            if bei_alt:
+                bei_alt()
             return alt[1]
         raise
     with _cache_sperre:
@@ -182,8 +192,9 @@ def prs_lesen(repo: Path, runner: Runner = _ausfuehren, uhr: Callable[[], float]
     } for p in roh]
 
 
-def issues_lesen(repo: Path, runner: Runner = _ausfuehren, uhr: Callable[[], float] = time.monotonic) -> list[dict[str, Any]]:
-    roh = _gh_json("issue", "number,title,labels,updatedAt,url", repo, runner, uhr)
+def issues_lesen(repo: Path, runner: Runner = _ausfuehren, uhr: Callable[[], float] = time.monotonic,
+                 bei_alt: Callable[[], None] | None = None) -> list[dict[str, Any]]:
+    roh = _gh_json("issue", "number,title,labels,updatedAt,url", repo, runner, uhr, limit=100, bei_alt=bei_alt)
     return [{
         "nummer": i.get("number"),
         "titel": i.get("title", ""),
@@ -411,7 +422,8 @@ def board_daten(
     ergebnis["themen"] = quelle("themen", themen_fn)
     worktrees, w_sensibel = _filtern(quelle("worktrees", lambda: worktrees_lesen(repo, runner)))
     prs, p_sensibel = _filtern(quelle("prs", lambda: prs_lesen(repo, runner, uhr)))
-    issues = quelle("issues", lambda: issues_lesen(repo, runner, uhr))
+    issues = quelle("issues", lambda: issues_lesen(repo, runner, uhr,
+                    bei_alt=lambda: fehler.append("issues: letzter bekannter Stand")))
     ergebnis.update(worktrees=worktrees, prs=prs, issues=issues, sensibel_anzahl=w_sensibel + p_sensibel,
                     landereihe=landereihe(prs))
     ergebnis["wechsel"] = quelle("wechsel", wechsel_fn)

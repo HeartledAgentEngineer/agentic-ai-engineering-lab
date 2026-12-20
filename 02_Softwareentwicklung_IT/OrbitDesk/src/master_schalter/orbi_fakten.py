@@ -45,9 +45,20 @@ def fakten_text(daten: dict[str, Any], jetzt: datetime | None = None,
     else:
         zeilen.append("Kontingente: keine Messung vorhanden")
 
+    from .leitwarte_bindung import issue_stand
+    stand = issue_stand(daten)
+    if "issues" in daten:
+        if stand["verfuegbar"]:
+            gruppen = [f"{p}: {n}" for p, n in sorted(stand["projekte"].items())]
+            gruppen.append(f"ohne eindeutiges Projekt: {stand['ohne']}")
+            zeilen.append("Offene Issues je Projekt: " + ", ".join(gruppen))
+        else:
+            zeilen.append("Offene Issues: unbekannt")
     zahlen = []
     for feld, name in (("worktrees", "Worktrees"), ("prs", "offene PRs"),
                        ("issues", "offene Issues"), ("gelandet", "gemergte PRs")):
+        if feld == "issues" and not stand["verfuegbar"]:
+            continue
         wert = daten.get(feld)
         if isinstance(wert, list):
             zahlen.append(f"{len(wert)} {name}")

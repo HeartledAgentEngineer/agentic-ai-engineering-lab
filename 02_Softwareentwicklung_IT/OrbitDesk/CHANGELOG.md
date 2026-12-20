@@ -1,5 +1,15 @@
 ## Unveröffentlicht
 
+## [0.10.42] - 2026-12-20
+
+- #288: Die Leitwarte lädt alle offenen Issues. Board, Orbi und MCP nennen Gesamtzahl,
+  Anzahl je Projekt und ungeklärte Zuordnungen. Die ungeklärten Karten lassen sich
+  filtern und direkt einem Thema zuordnen. Titel ersetzen keine Projektzuordnung.
+- Der Kartenstart benötigt ein eindeutiges Chat-Thema und eine freie, festgelegte
+  Arbeitskopie. Vor dem Versand prüft Orbi den offenen GitHub-Status, die Zuordnung
+  und die Git-Arbeitskopie erneut. Bei einem Ausfall bleibt der letzte bekannte
+  Issue-Stand sichtbar, neue Kartenstarts bleiben gesperrt.
+
 ## [0.10.41] - 2026-12-20
 
 - #289: Die Leitwarte zeichnet keine zusätzlichen Sternpunkte vor dem Hangar.

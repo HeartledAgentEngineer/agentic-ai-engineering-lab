@@ -33,24 +33,9 @@ HARNESS_NAME = {"claude": "Claude", "codex": "Codex", "agy": "Antigravity", "her
 
 
 def thema_fuer_issue(issue: dict[str, Any], themen: list[str]) -> str:
-    """Erst die gespeicherte Zuordnung (#235), dann wie die Seite: Name im Titel oder in den Labels."""
-    try:
-        aus_zuordnung = issue_thema.laden().get(int(issue.get("nummer") or 0), "")
-    except (TypeError, ValueError):
-        aus_zuordnung = ""
-    labels = [l for l in issue.get("labels") or [] if str(l).lower().startswith("projekt:")]
-    if labels:
-        ziel = leitwarte_bindung.etikett(issue)
-        if not ziel or (aus_zuordnung and leitwarte_bindung.projekt(aus_zuordnung) != ziel):
-            return ""
-        return next((t for t in themen if leitwarte_bindung.projekt(t) == ziel), "")
-    if aus_zuordnung:
-        return aus_zuordnung
-    text = (str(issue.get("titel") or "") + " " + " ".join(str(l) for l in issue.get("labels") or [])).lower()
-    for name in sorted(themen, key=len, reverse=True):
-        if name and name.lower() in text:
-            return name
-    return ""
+    ziel = leitwarte_bindung.zuordnung(issue, issue_thema.laden())[0]
+    passend = [t for t in themen if ziel and leitwarte_bindung.projekt(t) == ziel]
+    return passend[0] if len(passend) == 1 else ""
 
 
 def starten(
@@ -72,18 +57,10 @@ def starten(
     issue = next((i for i in board.get("issues") or [] if isinstance(i, dict) and i.get("nummer") == nummer), None)
     if issue is None:
         raise FrageFehler(f"Issue #{nummer} steht nicht auf dem Board.")
-    themen = [str(t.get("thema")) for t in board.get("themen") or [] if isinstance(t, dict) and t.get("thema")]
-    thema = thema_fuer_issue(issue, themen)
-    if not thema:
-        raise FrageFehler(f"Zu Issue #{nummer} finde ich kein Thema: Der Projektname steht nicht im Titel.")
-    if leitwarte_bindung.projekt(thema) in board.get("folgestarts", {}):
-        raise FrageFehler("Folgeauftrag vorgemerkt. Kein zweiter Start.")
-    belegt = leitwarte_bindung.belegungen(board).get(leitwarte_bindung.projekt(thema))
-    if belegt:
-        lauf = f"Issue #{belegt['issue']}" if belegt["issue"] else "Arbeitsbaum"
-        raise FrageFehler(f"{thema} ist belegt · {lauf}. Kein zweiter Start.")
-    if any(str(f).startswith("worktrees:") for f in board.get("fehler") or []):
-        raise FrageFehler("Arbeitsbaum nicht prüfbar. Bitte den Stand aktualisieren.")
+    karte = leitwarte_bindung.issue_stand(board)["karten"][str(nummer)]
+    if not karte["startklar"]:
+        raise FrageFehler(f"Issue #{nummer} · {karte['grund']}")
+    thema = karte["thema"]
     titel = str(issue.get("titel") or "")[:200]
     url = str(issue.get("url") or "")
     nachricht = (f"Bitte übernimm Issue #{nummer} „{titel}“ nach AGENTS.md: Issue mit deinem Label belegen, "

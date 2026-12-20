@@ -1,4 +1,4 @@
-"""Tests: Start-Knopf fuer jedes Issue, nicht nur fuer zugeordnete (#235)."""
+"""Start erst nach Prüfung der Projektzuordnung und Arbeitskopie (#288)."""
 
 
 def _js():
@@ -6,10 +6,10 @@ def _js():
     return leitwarte_ui.render_js()
 
 
-def test_startleiste_haengt_an_jeder_issue_karte():
+def test_startleiste_nur_an_freigegebenen_karten():
     js = _js()
-    assert "startLeiste(k, e.i.nummer);" in js
-    assert "if (thema) { startLeiste(k, e.i.nummer); }" not in js
+    assert "if (!platz && !vorgemerkt && status.startklar) { startLeiste(k, e.i.nummer); }" in js
+    assert "projektDialog(e.i.nummer" in js
 
 
 def test_start_schickt_issue_und_harness():

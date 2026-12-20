@@ -883,7 +883,10 @@ def test_karte_plan_wartet_auf_ja_und_sendet_erst_dann(welt, monkeypatch):
     from master_schalter import chat_nachricht
     from master_schalter import leitwarte_daten as ld
     monkeypatch.setattr(ld, "repo_wurzel", lambda: None)
-    monkeypatch.setattr(ld, "worktrees_lesen", lambda _: [dict(name="wt-anderes", projekt="anderes", branch="fix/anderes-x")])
+    monkeypatch.setattr(ld, "worktrees_lesen", lambda _: [dict(name="wt-typefree", projekt="", branch=""),
+                                                       dict(name="wt-anderes", projekt="anderes", branch="fix/anderes-x")])
+    monkeypatch.setattr(ld, "_ausfuehren", lambda *a:
+                        '{"number":7,"state":"OPEN","labels":[{"name":"projekt:typefree"}]}')
     gesendet = []
     monkeypatch.setattr(chat_inspektor, "ist_sensibles_thema", lambda t: False)
     monkeypatch.setattr(chat_inspektor, "gebundene_sitzung", lambda thema, harness=None: (harness, "s-1"))

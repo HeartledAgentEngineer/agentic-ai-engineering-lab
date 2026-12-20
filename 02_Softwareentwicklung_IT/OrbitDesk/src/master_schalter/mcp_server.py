@@ -313,11 +313,14 @@ def tool_ansage_sortieren(args: dict[str, Any]) -> dict[str, Any]:
 
 
 def tool_board(_args: dict[str, Any]) -> dict[str, Any]:
-    from . import leitwarte_daten, mobile_server   # spät: mobile_server importiert dieses Modul
-    return leitwarte_daten.board_daten(
+    from . import folgestart, leitwarte_bindung, leitwarte_daten, mobile_server
+    board = leitwarte_daten.board_daten(
         leitwarte_daten.repo_wurzel(),
         themen_fn=lambda: mobile_server.status_zusammenfassung().get("themen", []),
     )
+    if auftraege := folgestart.status():
+        board = dict(board, folgestarts=auftraege)
+    return dict(board, issue_stand=leitwarte_bindung.issue_stand(board))
 
 
 def tool_orbi(args: dict[str, Any]) -> dict[str, Any]:

@@ -42,6 +42,6 @@ def test_thema_fuer_issue_nimmt_die_zuordnung_vor_dem_titel(ablage):
     assert thema == "readfree"
 
 
-def test_ohne_zuordnung_greift_der_titel(ablage):
+def test_ohne_zuordnung_ist_der_titel_kein_beleg(ablage):
     thema = leitwarte_orbi.thema_fuer_issue({"nummer": 7, "titel": "orbitdesk: etwas"}, ["orbitdesk"])
-    assert thema == "orbitdesk"
+    assert thema == ""
