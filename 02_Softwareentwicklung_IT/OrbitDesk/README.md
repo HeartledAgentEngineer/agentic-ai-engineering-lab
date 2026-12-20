@@ -1503,3 +1503,16 @@ und Escape die Konsole. Strg+C unterbricht bei leerem Feld ohne Textauswahl.
 **Stop** und das Schließen des Fokus beenden den von OrbitDesk gestarteten
 Prozess. Der Status unterscheidet Start, erste sichtbare Ausgabe und
 Prozessende mit Exitcode. Eine sichtbare Ausgabe kann auch eine Anmeldeaufforderung sein.
+
+## Orbi nach dem Stand fragen
+
+In der Leitwarte zeigen **Welche Arbeiten laufen?** und **Was wartet auf mich?**
+die belegten Zuordnungen der Shuttles. In einer Issue-Karte öffnet
+**Orbi nach Status fragen** die Antwort zur gewählten Aufgabe. Im Chat oder
+im Live-Anruf funktionieren auch „Wie läuft Issue 31?“ und „Wie ist der Stand
+bei OrbitDesk?“. Die Antwort entsteht lokal aus dem letzten Boardstand.
+Die Spracherkennung und die Sprachausgabe nutzen weiterhin ihre eingestellten Dienste.
+
+Orbi nennt Zeit und Tätigkeit, soweit belegt. Bei einem über 60 Sekunden alten
+Board meldet Orbi den veralteten Stand. Mehrdeutige Zuordnungen bleiben offen.
+Eine Statusfrage startet keinen Chat und bestätigt keinen wartenden Auftrag.

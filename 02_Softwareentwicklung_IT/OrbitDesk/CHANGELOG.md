@@ -1,5 +1,12 @@
 ## Unveröffentlicht
 
+## [0.10.45] - 2026-12-20
+
+- #295: Orbi beantwortet die Schnellfragen nach laufenden und wartenden Chats
+  sowie Fragen zum Issue oder Projekt aus dem Board. Das funktioniert in der
+  Leitwarte per Text und im Live-Anruf. Lokale Statusantworten bleiben im Verlauf
+  und werden aus späteren Modellnachrichten herausgehalten.
+
 ## [0.10.44] - 2026-12-20
 
 - #277: Interaktive Windows-Konsole für Codex mit Status, Ausgabe und Exitcode.

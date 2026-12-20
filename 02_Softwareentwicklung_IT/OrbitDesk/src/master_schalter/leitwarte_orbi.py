@@ -99,6 +99,7 @@ def frage(
     *,
     antworten_fn: Callable[..., str] | None = None,
     lauf_fn: Callable[[], Any] | None = None,
+    board_fn: Callable[[], dict] | None = None,
 ) -> dict[str, Any]:
     """Eine Textfrage an Orbi; liefert Antwort, Weg (Art, Lesebefehl) und Werkzeugschritte."""
     if antworten_fn is None or lauf_fn is None:
@@ -112,6 +113,8 @@ def frage(
         raise FrageFehler(f"Frage zu lang (höchstens {TEXT_MAX} Zeichen).")
     saetze: list[str] = []
     lauf = lauf_fn()
+    if board_fn is not None:
+        lauf.board_fn = board_fn
     rueckgabe = antworten_fn(text, saetze.append, None, lauf=lauf)
     art, intent = getattr(lauf, "weg", ("llm", "-"))
     eintrag = getattr(lauf, "eintrag", None) or {}

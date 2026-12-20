@@ -301,14 +301,14 @@ class OrbitDeskWebServer(ThreadingHTTPServer):
             kontingent_fn=leitwarte_daten.kontingente_lesen, abos_fn=leitwarte_daten.abos_lesen,
             kosten_fn=leitwarte_daten.kosten_lesen, aktivitaet_fn=leitwarte_aktivitaet.aktivitaeten, gelandet=True))
         self.board_fn = board_fn or self.board_vorhalter.holen
-        self.orbi_frage_fn = orbi_frage_fn or leitwarte_orbi.frage
+        self.orbi_frage_fn = orbi_frage_fn or (lambda text: leitwarte_orbi.frage(text, board_fn=self.leitwartenstand))
         if orbi_frage_fn is None:
             # #201: Orbi bekommt den belegten Zustand aus dem vorgehaltenen Board.
             from . import orbi_fakten, orbi_sitzung as _orbi_sitzung
             _orbi_sitzung.fakten_setzen(lambda: orbi_fakten.fakten_text(self.board_fn()))
         self.orbi_verlauf_fn = orbi_verlauf_fn or leitwarte_orbi.verlauf
         self.hinweise_fn = hinweise_fn or (lambda: orbi_proaktiv.hinweise())
-        self.anruf = anruf or leitwarte_anruf.Anruf()   # #101: Live-Anruf mit Orbi (Mikrofon nur am PC)
+        self.anruf = anruf or leitwarte_anruf.Anruf(board_fn=self.leitwartenstand)   # #101: Live-Anruf mit Orbi (Mikrofon nur am PC)
         self.starten_fn = starten_fn or leitwarte_orbi.starten   # #103: Auftrag aus der Karte (wartet auf „ja“)
         # #111: Schalter (Automatik, Schwelle, Master je Thema …) – dieselben Aktionen wie Tk/Tray, zweistufig
         # Aufnahme aller Quellen dauert Sekunden: vorhalten wie das Board, nach jeder Aktion im Hintergrund erneuern
@@ -321,6 +321,27 @@ class OrbitDeskWebServer(ThreadingHTTPServer):
         super().__init__((sauber_host, port), _OrbitDeskHandler)
         effektiver_port = int(self.server_address[1])
         self.erlaubte_hosts = _erlaubte_hosts_bauen(sauber_host, effektiver_port)
+
+
+    def leitwartenstand(self) -> dict:
+        """Ein Lesepfad für Issue-Karten, Chat und Live-Anruf."""
+        from . import folgestart, issue_reihenfolge
+        board = self.board_fn()
+        if (board.get("stand_alter_s") or 0) > 60 and board.get("belegungen"):
+            from .leitwarte_bindung import belegungen
+            board = dict(board, belegungen=belegungen(board))
+        try:
+            if auftraege := folgestart.status():
+                board = dict(board, folgestarts=auftraege)
+            folge = issue_reihenfolge.lesen(board)
+            if folge:
+                board = dict(board, reihenfolge=folge)
+        except (OSError, issue_reihenfolge.sqlite3.Error):
+            board = dict(board, fehler=[*(board.get("fehler") or []), "Reihenfolge nicht verfügbar"])
+        if "issues" in board:
+            from .leitwarte_bindung import issue_stand
+            board = dict(board, issue_stand=issue_stand(board))
+        return board
 
 
 class _OrbitDeskHandler(BaseHTTPRequestHandler):
@@ -556,22 +577,7 @@ class _OrbitDeskHandler(BaseHTTPRequestHandler):
                 self._sende_json(HTTPStatus.UNAUTHORIZED, {"fehler": "Nicht autorisiert."})
                 return
             try:
-                from . import folgestart, issue_reihenfolge
-                board = self.server.board_fn()
-                if (board.get("stand_alter_s") or 0) > 60 and board.get("belegungen"):
-                    from .leitwarte_bindung import belegungen
-                    board = dict(board, belegungen=belegungen(board))
-                try:
-                    if auftraege := folgestart.status():
-                        board = dict(board, folgestarts=auftraege)
-                    folge = issue_reihenfolge.lesen(board)
-                    if folge:
-                        board = dict(board, reihenfolge=folge)
-                except (OSError, issue_reihenfolge.sqlite3.Error):
-                    board = dict(board, fehler=[*(board.get("fehler") or []), "Reihenfolge nicht verfügbar"])
-                if "issues" in board:
-                    from .leitwarte_bindung import issue_stand
-                    board = dict(board, issue_stand=issue_stand(board))
+                board = self.server.leitwartenstand()
                 self._sende_json(HTTPStatus.OK, board)
             except Exception:  # noqa: BLE001 - saubere 500-Antwort statt Verbindungsabbruch
                 self._sende_json(HTTPStatus.INTERNAL_SERVER_ERROR, {"fehler": "Board konnte nicht geladen werden."})
