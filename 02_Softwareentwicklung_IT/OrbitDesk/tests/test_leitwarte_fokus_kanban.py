@@ -9,7 +9,7 @@ def _js():
 def test_fokus_kennt_harness_und_sitzung():
     js = _js()
     assert "function fokusZeigen(projekt, harness, sitzung)" in js
-    assert 'if (harness && el("terminal-bereich")) { terminalMitResume(harness, sitzung || ""); }' in js
+    assert 'if (harness && sitzung && el("terminal-bereich")) { terminalMitResume(harness, sitzung); }' in js
 
 
 def test_knopf_oeffnet_kanban_mit_terminal():
@@ -18,6 +18,7 @@ def test_knopf_oeffnet_kanban_mit_terminal():
     assert "fokusZeigen(daten.thema, daten.harness, daten.sessionId)" in js
 
 
-def test_terminal_startet_auch_ohne_sitzung():
+def test_nur_der_startknopf_oeffnet_ohne_sitzung():
     js = _js()
-    assert "terminalStarten(id || \"\")" in js
+    assert 'el("terminal-start").addEventListener("click", function () { terminalStarten(); });' in js
+    assert 'if (!id || el("terminal-start").disabled) return;' in js

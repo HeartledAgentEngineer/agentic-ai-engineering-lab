@@ -1486,3 +1486,20 @@ Eine gültige Quittung des registrierten Chats kann ihn bei gültiger Besitzmark
 Beide Lesewege — Statusanzeige und ACK-Suche — lesen das Rollout ohne die Themensperre; unter der Sperre werden
 nur Vorgang, Zielbindung, Besitzmarke und die Übereinstimmung von Thread und Versandzeit geprüft. Bei großen
 Protokollen (gemessen 191 MiB) blockiert die Anzeige damit keine Quittung mehr.
+
+## Codex im Terminal der Leitwarte (Windows)
+
+Bei einem Update im OrbitDesk-Ordner die Abhängigkeiten über
+`.venv\Scripts\python.exe -m pip install -e ".[leiste]"` aktualisieren.
+Die native Codex-CLI und die Windows-Konsole (pywinpty, Textdarstellung mit
+pyte) ermöglichen interaktive Eingaben. Im aktiven Orbitflug oder in der
+Arbeitskopie **Chat fortsetzen (Terminal)** wählen. Bei unklarer Zuordnung,
+gewechseltem Branch oder veraltetem Stand wird der Start abgelehnt.
+OrbitDesk verschickt beim Öffnen keinen Auftrag. **Start** ohne Fortsetzung
+öffnet das ausgewählte Programm separat.
+
+Enter sendet die Zeile. Im leeren Eingabefeld bedienen Pfeiltasten, Enter
+und Escape die Konsole. Strg+C unterbricht bei leerem Feld ohne Textauswahl.
+**Stop** und das Schließen des Fokus beenden den von OrbitDesk gestarteten
+Prozess. Der Status unterscheidet Start, erste sichtbare Ausgabe und
+Prozessende mit Exitcode. Eine sichtbare Ausgabe kann auch eine Anmeldeaufforderung sein.
