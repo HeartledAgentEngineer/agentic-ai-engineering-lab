@@ -940,6 +940,6 @@ def test_frage_nutzt_den_kontext_cache(kontext, monkeypatch):
 
 def test_version_steht_in_den_fenstertiteln():
     from master_schalter import __version__, uebersicht
-    assert __version__ == "0.10.45"
+    assert __version__ == "0.10.46"
     assert f"OrbitDesk {__version__}" in uebersicht.TITEL
     assert f"OrbitDesk {__version__}" in uebersicht.SPRACHMODUS_TITEL

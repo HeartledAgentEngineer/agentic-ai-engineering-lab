@@ -109,6 +109,8 @@ def antwort(board: dict, ziel: str | int) -> str:
                 return f"{thema} #{ziel} · offen. Kein bestätigter Flug. {grund}"
     if unklar:
         zeilen.append(f"Bei {unklar} weiteren Zuordnungen ist der Wartezustand unbekannt.")
+    if board.get("signal_fehler"):
+        zeilen.append("Die lokale Messung ist unvollständig.")
     if fehler & {"issues", "prs"}:
         zeilen.append("GitHub-Daten sind unvollständig. Bitte den Stand erneut prüfen.")
     if zeilen:

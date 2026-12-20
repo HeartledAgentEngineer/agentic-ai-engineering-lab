@@ -303,6 +303,9 @@ _SEITE = """<!doctype html>
     #orbi-brain { flex:0 1 42%; min-width:0; font:inherit; font-size:.68rem; background:rgba(8,18,34,.72);
       color:var(--text); border:1px solid var(--rand-weich); border-radius:7px; padding:2px 5px; }
     #orbi .kappe { font-size:.72rem; }
+    #signal-abruf { margin-left:auto; color:#98c4da; font-size:.69rem; font-weight:500;
+      letter-spacing:normal; text-transform:none; font-variant-numeric:tabular-nums; }
+    #signal-abruf.warn { color:var(--warn); }
     #orbi .kappe-links { font-size:.72rem; letter-spacing:.05em; }
     #orbi .schnell button { font-size:.66rem; padding:2px 6px; }
     #anruf {
@@ -472,7 +475,7 @@ _SEITE = """<!doctype html>
         </section>
 
         <aside id="orbi" class="glas" aria-label="Orbi (Superagent)">
-          <div class="kappe b"><span class="kappe-links">Orbi</span></div>
+          <div class="kappe b"><span class="kappe-links">Orbi</span><span id="signal-abruf"></span></div>
           <div class="voice-box">
             <canvas id="wellenform" width="240" height="36" aria-hidden="true"></canvas>
             <button id="anruf" type="button" title="Live-Anruf über Mikrofon und Lautsprecher am PC (Telefonmodus)">📞 Anruf</button>
@@ -562,7 +565,7 @@ _SEITE = """<!doctype html>
     <form method="dialog"><button>Abbrechen</button><button type="button" id="zuordnen-ok">Speichern</button></form>
   </dialog>
   <script src="/three.min.js"></script>
-  <script src="/leitwarte.js?v=20261220H"></script>
+  <script src="/leitwarte.js?v=20261220I"></script>
 </body>
 </html>
 """
@@ -754,6 +757,7 @@ def render_js() -> str:
   }
   function belegungText(a) {
     if (board.stand_alter_s > 60) { return "Messung veraltet · zuletzt " + signalZeit(a); }
+    if (a.status === "wechsel") { return "Projektwechsel · neue Karte folgt"; }
     if (a.status === "mehrdeutig") { return "Zuordnung mehrdeutig"; }
     return a.harness ? taetigText(a) : "Arbeitsbaum belegt · Aktivität unbekannt";
   }
@@ -1401,6 +1405,7 @@ def render_js() -> str:
     }
     if (kennung) { k.dataset.kennung = kennung; if (hervor === kennung) { k.classList.add("leuchtet"); } }
     if (detailDaten) {
+      k.detailDaten = detailDaten;
       k.addEventListener("click", function (ev) {
         if (ev.target && ev.target.closest && ev.target.closest(".start, a, button, select")) { return; }
         hervor = kennung || null;
@@ -1616,9 +1621,24 @@ def render_js() -> str:
         }
       }
       else if (eigen) {
+        k.signalZeigen = function () {
+          var neu = belegung(platz.thema);
+          var aktuell = taetigkeitVon(platz.thema, platz.worktree);
+          k.style.borderLeftColor = farbe(aktuell ? harnessSchluessel(aktuell.harness) : "");
+          var pill = k.querySelector(".pill");
+          pill.textContent = aktuell ? (aktuell.art === "wartet" ? "WARTET" : "AKTIV") : "BELEGT";
+          pill.className = "pill " + (aktuell ? "blau" : "warn");
+          k.querySelector(".unter").textContent = belegungText(neu);
+          k.detailDaten.zeilen = k.detailDaten.zeilen.slice(0, 2);
+          if (aktuell) k.detailDaten.zeilen.push("Tätigkeit im Thema: " + taetigText(aktuell));
+          k.querySelectorAll(".helfer").forEach(function (zeile) { zeile.remove(); });
+          (neu.worker || []).forEach(function (w, n) {
+            knoten("div", "↳ Helfer " + (n + 1) + " · " + taetigText(w), k, "unter helfer");
+          });
+        };
         knoten("div", platz.worktree + (platz.pr ? " · PR #" + platz.pr : "") + " · " + platz.branch, k, "unter");
         (platz.worker || []).forEach(function (w, n) {
-          knoten("div", "↳ Helfer " + (n + 1) + " · " + taetigText(w), k, "unter");
+          knoten("div", "↳ Helfer " + (n + 1) + " · " + taetigText(w), k, "unter helfer");
         });
         var folge = wartend(e.p);
         if (folge.length) { knoten("div", "Als Nächstes · #" + folge[0], k, "unter"); }
@@ -1628,7 +1648,7 @@ def render_js() -> str:
       var ta = taetigkeitVon(w.projekt, w.name), h = ta ? harnessSchluessel(ta.harness) : "", z = zustandVon(w), leer = ohneTreibstoff(h), pr = prVon(w);
       var pTxt = leer ? "LIMIT" : z === "schild" ? "PR OFFEN" : z === "gelandet" ? "AUFRÄUMEN" : ta ? "AKTIV" : "BELEGT";
       var pArt = leer ? "rot" : z === "schild" ? "warn" : z === "gelandet" ? "" : "blau";
-      karte(l, w.name, (w.branch || "detached") + (h ? " · " + NAME[h] : "") +
+      var karteWt = karte(l, w.name, (w.branch || "detached") + (h ? " · " + NAME[h] : "") +
         (z === "gelandet" ? " · gemergt, Worktree aufräumen" : z === "schild" ? " · PR #" + pr.nummer : "") +
         (leer ? " · Harness im Limit" : "") + (ta ? " · " + taetigText(ta) : ""), pr ? pr.url : "", h, "w" + w.name, pTxt, pArt, {
           titel: "Worktree " + w.name,
@@ -1643,6 +1663,25 @@ def render_js() -> str:
           sessionId: terminalZiel(ta),
           thema: w.projekt, worktree: w.name, imLimit: leer, gelandet: z === "gelandet", url: pr ? pr.url : ""
         });
+      karteWt.signalZeigen = function () {
+        var jetzt = taetigkeitVon(w.projekt, w.name);
+        var agent = jetzt ? harnessSchluessel(jetzt.harness) : "";
+        karteWt.style.borderLeftColor = farbe(agent);
+        var zeilen = karteWt.detailDaten.zeilen;
+        zeilen[2] = "Harness: " + (NAME[agent] || "nicht gebunden");
+        zeilen[4] = "Tätigkeit: " + (jetzt ? taetigText(jetzt) : "kein aktueller Nachweis");
+        karteWt.detailDaten.harness = agent;
+        karteWt.detailDaten.sessionId = terminalZiel(jetzt);
+        var limit = ohneTreibstoff(agent), pill = karteWt.querySelector(".pill");
+        karteWt.detailDaten.imLimit = limit;
+        pill.textContent = limit ? "LIMIT" : z === "schild" ? "PR OFFEN" : z === "gelandet" ? "AUFRÄUMEN" :
+          jetzt ? "AKTIV" : "BELEGT";
+        pill.className = "pill " + (limit ? "rot" : z === "schild" ? "warn" : z === "gelandet" ? "" : "blau");
+        karteWt.querySelector(".unter").textContent = (w.branch || "detached") +
+          (agent ? " · " + NAME[agent] : "") +
+          (z === "gelandet" ? " · gemergt, Worktree aufräumen" : z === "schild" ? " · PR #" + pr.nummer : "") +
+          (limit ? " · Harness im Limit" : "") + (jetzt ? " · " + taetigText(jetzt) : " · Aktivität unbekannt");
+      };
     }, "kein aktiver Worktree");
     if (el("laufend-toggle")) {
       el("laufend-toggle").textContent = "Orbit-Listen (" + flug.length + " WT · " + schild.length + " PR)";
@@ -1703,8 +1742,90 @@ def render_js() -> str:
     baumZeigen(); dockZeigen(); shuttlesBauen();
     if (fokusProjekt) { fokusBauen(fokusProjekt); }
   }
+  function signalZeitZeigen(b) {
+    var feld = el("signal-abruf");
+    if (!feld) return;
+    var alt = b.stand_alter_s > 60;
+    feld.textContent = b.signal_fehler ? "Abruf unvollständig" :
+      b.signal_wechsel ? "Projektwechsel · Stand folgt" :
+      alt ? "Projektstand veraltet" : b.signal_abruf ? "Abruf " + signalZeit({zeit:b.signal_abruf}) : "";
+    feld.classList.toggle("warn", !!b.signal_fehler || alt);
+    feld.title = "Lokale Aktivität · " + (b.signal_abruf ? signalZeit({zeit:b.signal_abruf}) : "unbekannt") +
+      " · Projektstand vor " + Math.round(b.stand_alter_s || 0) + " s";
+  }
+
+  function signaleAnzeigen(d) {
+    var alt = board.belegungen || {}, neu = {};
+    var wechsel = Object.keys(d.belegungen || {}).some(function (name) { return !alt[name]; });
+    Object.keys(alt).forEach(function (name) {
+      var a = alt[name], b = (d.belegungen || {})[name];
+      if (!b || b.branch !== a.branch || b.worktree !== a.worktree || b.issue !== a.issue) {
+        // Nur das vollständige Board enthält die neuen Karten und deren Startberechtigungen.
+        wechsel = !!d.belegungen || wechsel;
+        b = Object.assign({}, a, {status:wechsel ? "wechsel" : "unbekannt", harness:"", art:"",
+          text:"", zeit:"", wartet_seit:"", worker:[]});
+      }
+      neu[name] = b;
+    });
+    board.stand_alter_s = Math.max(board.stand_alter_s || 0, d.stand_alter_s || 0);
+    board.signal_abruf = d.signal_abruf;
+    board.signal_fehler = !!d.signal_fehler;
+    board.signal_wechsel = wechsel;
+    signalZeitZeigen(board);
+    if (JSON.stringify(alt) === JSON.stringify(neu) && board.stand_alter_s <= 60) return;
+    board.belegungen = neu;
+    board.aktivitaet = [];  // keine Ersatzzuordnung aus dem älteren Board
+    shuttles.forEach(function (sh) {
+      if (!sh.worktreeVorhanden) return;
+      sh.taetig = taetigkeitVon(sh.projekt, sh.name);
+      sh.harness = sh.taetig ? harnessSchluessel(sh.taetig.harness) : "";
+    });
+    document.querySelectorAll(".karte[data-kennung]").forEach(function (k) {
+      if (k.signalZeigen) k.signalZeigen();
+    });
+    if (fokusProjekt) fokusBauen(fokusProjekt);
+  }
+
+  var boardLaedt = false;
+  async function signaleLaden() {
+    var basis = board;
+    if (!basis || !basis.signal_abruf || boardLaedt || !token()) return;
+    var controller = new AbortController(), frist = setTimeout(function () { controller.abort(); }, 6000);
+    try {
+      var r = await fetch("/api/aktivitaet", {headers:{Authorization:"Bearer " + token()},
+        cache:"no-store", signal:controller.signal});
+      if (!r.ok) throw Error("Keine Aktivität");
+      var d = await r.json();
+      if (board === basis && !boardLaedt) signaleAnzeigen(d);
+    } catch (e) {
+      if (board === basis && !boardLaedt) signaleAnzeigen({signal_fehler:true, signal_abruf:basis.signal_abruf});
+    } finally { clearTimeout(frist); }
+  }
+
+  function aktivTakt(abruf, ms) {
+    var timer, aktiv = false, nachholen = false;
+    async function pruefen() {
+      clearTimeout(timer);
+      if (document.hidden) return;
+      if (aktiv) { nachholen = true; return; }
+      aktiv = true;
+      try { await abruf(); }
+      finally {
+        aktiv = false;
+        if (!document.hidden) timer = setTimeout(pruefen, nachholen ? 0 : ms);
+        nachholen = false;
+      }
+    }
+    document.addEventListener("visibilitychange", function () {
+      clearTimeout(timer);
+      if (!document.hidden) pruefen();
+    });
+    pruefen();
+  }
+
   function boardUebernehmen(b) {
     board = b;
+    signalZeitZeigen(b);
     // #235: bekannte Projekte fuer die Zuordnung im Detail
     themenListe = (b.themen || []).map(function (t) { return t.thema || t.name || String(t); }).filter(Boolean);
     energieZeigen(b.kontingente || [], b.abos || [], b.kosten || {});
@@ -1721,13 +1842,16 @@ def render_js() -> str:
 
   function laden() {
     if (!token()) { el("anmelden").classList.remove("hidden"); return; }
+    if (boardLaedt) return;
+    boardLaedt = true;
     fetch("/api/board", { headers: { Authorization: "Bearer " + token() } })
       .then(function (r) {
         if (r.status === 401) { el("anmelden").classList.remove("hidden"); throw new Error("401"); }
         return r.json();
       })
       .then(boardUebernehmen)
-      .catch(function (err) { el("fehler").textContent = "Laden fehlgeschlagen (" + err.message + ")"; });
+      .catch(function (err) { el("fehler").textContent = "Laden fehlgeschlagen (" + err.message + ")"; })
+      .finally(function () { boardLaedt = false; });
   }
 
   // --- Hangar- & Orbit-Darstellung im Hintergrund (mit Kondensstreifen & Hover-Kurzinfo) ---------
@@ -3417,6 +3541,7 @@ def render_js() -> str:
   energieZeigen([], [], {});
   anmeldungAusCode(function () { el("anmelden").classList.add("hidden"); laden(); hinweiseLaden(); anrufAbholen(); versionPruefen(); });
   setInterval(laden, 30000);
+  aktivTakt(signaleLaden, 4000);
   setInterval(hinweiseLaden, 60000);
   setInterval(versionPruefen, 15000);
   requestAnimationFrame(zeichnen);
