@@ -565,7 +565,7 @@ _SEITE = """<!doctype html>
     <form method="dialog"><button>Abbrechen</button><button type="button" id="zuordnen-ok">Speichern</button></form>
   </dialog>
   <script src="/three.min.js"></script>
-  <script src="/leitwarte.js?v=20261220I"></script>
+  <script src="/leitwarte.js?v=20261220J"></script>
 </body>
 </html>
 """
@@ -1869,6 +1869,10 @@ def render_js() -> str:
     return "orbit";
   }
   // --- Zustandsmaschine (#168, Spec Abschnitt 5): deterministisch, nur vorwaerts ------------------
+  // #299: Der Arbeitsbaum bleibt, jeder Aufgabenbranch hat einen eigenen Flug.
+  function flugKennung(w) {
+    return JSON.stringify([w.name, w.branch]);
+  }
   var KRAN_MS = 6000, KRAN_DAUER = 1500, kranFertig = {};
   var ZUSTAND_TEXT = { LOADING_LEFT: "Startet · Beladen", IN_ORBIT: "Im Orbit · arbeitet",
                        APPROACH_RIGHT: "Anflug · PR/CI", UNLOADING_RIGHT: "Gelandet · entlaedt",
@@ -1894,7 +1898,7 @@ def render_js() -> str:
       if (sh.zustand !== "gelandet" && sh.state === "APPROACH_RIGHT" && sh.pr && sh.pr.ci === "gruen") {
         sh.ziel = rampe ? 0.80 : 0.86;
       }
-      if (sh.state === "CRANE_EXIT" && jetzt - sh.stateSeit >= KRAN_DAUER) { kranFertig[sh.name] = true; }
+      if (sh.state === "CRANE_EXIT" && jetzt - sh.stateSeit >= KRAN_DAUER) { kranFertig[flugKennung(sh)] = true; }
     });
   }
   function issueVon(w) {
@@ -2359,16 +2363,17 @@ def render_js() -> str:
     fluege.forEach(function (w) { namen[w.name] = true; });
     // Bei zeitgleichem Aufräumen den laufenden Anflug bis zum Kranende erhalten.
     shuttles.forEach(function (alt) {
-      if (!namen[alt.name] && !kranFertig[alt.name] && zustandVon(alt) === "gelandet") {
+      if (!namen[alt.name] && !kranFertig[flugKennung(alt)] && zustandVon(alt) === "gelandet") {
         fluege.push(alt);
       }
     });
-    Object.keys(kranFertig).forEach(function (k) { if (!namen[k]) { delete kranFertig[k]; } });
+    var vorhanden = new Set(fluege.map(flugKennung));
+    Object.keys(kranFertig).forEach(function (k) { if (!vorhanden.has(k)) { delete kranFertig[k]; } });
     fluege.forEach(function (w) {
-      if (w.branch === "main" || w.branch === "detached" || kranFertig[w.name]) { return; }
+      if (!w.branch || w.branch === "main" || w.branch === "detached" || kranFertig[flugKennung(w)]) { return; }
       var pr = prVon(w) || (board.gelandet || []).find(function (eintrag) { return eintrag.branch === w.branch; });
       if (!pr && !issueVon(w)) { return; }        // Kein belegter Flug.
-      aktuell.add(w.name);
+      aktuell.add(flugKennung(w));
       if (!sichtbar(w.projekt)) { return; }
       var z = zustandVon(w), n = jeProjekt[w.projekt] = (jeProjekt[w.projekt] || 0) + 1;
       var taet = taetigkeitVon(w.projekt, w.name);
@@ -2386,11 +2391,12 @@ def render_js() -> str:
         state: "", stateSeit: 0, orbit: null
       });
     });
+    var vorher = new Map(shuttles.map(function (sh) { return [flugKennung(sh), sh]; }));
     neu.forEach(function (n) {
-      var alt = shuttles.filter(function (sh) { return sh.kennung === n.kennung; })[0];
+      var flug = flugKennung(n), alt = vorher.get(flug);
       n.fort = alt ? alt.fort : n.ziel;
       if (alt) { n.startZeit = alt.startZeit; }
-      else if (!ersterBau && !bekannt.has(n.name) && n.zustand !== "gelandet" && !startRuhe()) {
+      else if (!ersterBau && !bekannt.has(flug) && n.zustand !== "gelandet" && !startRuhe()) {
         n.startZeit = Math.max(performance.now(), startFrei);
         startFrei = n.startZeit + 2200;
         n.fort = 0;
