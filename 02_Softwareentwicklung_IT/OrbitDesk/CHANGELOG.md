@@ -1,5 +1,11 @@
 ## Unveröffentlicht
 
+## [0.10.47] - 2026-12-20
+
+- #299: Im selben Arbeitsbaum startet für den nächsten Aufgabenbranch
+  wieder ein eigenes Shuttle, auch während oder nach der vorigen Landung.
+  Beim Aktualisieren bleiben Position und Flugphase desselben Branches erhalten.
+
 ## [0.10.46] - 2026-12-20
 
 - #297: Die sichtbare Leitwarte prüft lokale Aktivität vier Sekunden

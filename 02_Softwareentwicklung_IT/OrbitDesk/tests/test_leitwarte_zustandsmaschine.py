@@ -30,7 +30,7 @@ def test_fifo_rampe_haelt_weitere_shuttles_zurueck():
 
 def test_kran_raeumt_nach_der_landung_ab():
     js = _js()
-    assert "kranFertig[sh.name] = true" in js
+    assert "kranFertig[flugKennung(sh)] = true" in js
     assert "delete kranFertig[k]" in js
     assert 'if (s.state === "CRANE_EXIT")' in js
 
@@ -47,3 +47,76 @@ def test_merge_landet_auch_wenn_der_worktree_schon_entfernt_wurde():
     assert 'if (s.fort < 0.999) { return "Gemergt · im Landeanflug"; }' in js
     assert 's.worktreeVorhanden ? "✓ Gelandet · Worktree aufräumen" : "✓ Gelandet"' in js
     assert 'sh.zustand !== "gelandet" && sh.state === "APPROACH_RIGHT"' in js
+
+
+def test_neuer_flug_im_selben_arbeitsbaum():
+    """#299: Browserlogik der echten Leitwarte mit synthetischen Borddaten."""
+    import shutil
+    import subprocess
+
+    import pytest
+
+    node = shutil.which("node")
+    if not node:
+        pytest.skip("Für die JavaScript-Zustandsfolge wird Node.js benötigt.")
+    js = _js()
+
+    def funktion(name):
+        start = js.index("  function " + name + "(")
+        return js[start:js.index("\n  }", start) + 4]
+
+    # Gemeinsam mit den echten Zeitkonstanten und der Rampenlogik ausführen.
+    code = js[js.index("  function prVon("):js.index("  function issueVon(")]
+    code += funktion("shuttlesBauen") + funktion("imAktivenOrbit")
+    code += """
+const assert = require("node:assert/strict");
+const sichtbar = () => true, hash = () => 0.5, startRuhe = () => false;
+const hangarZeigen = () => {}, orbitNeu = () => ({}), landePlatz = () => null;
+const taetigkeitVon = () => ({harness:"codex"}), harnessSchluessel = x => x;
+const issueVon = w => w.branch === "fix/projekt-2", FELD_AUS = 0.15, FELD_EIN = 0.88;
+let board, shuttles, bekannt, ersterBau, startFrei;
+function laden(branch, landung=false, mitPr=true) {
+  board = {worktrees:[{name:"wt-x", projekt:"projekt", branch}],
+           gelandet:landung ? [{branch, nummer:3}] : [],
+           prs:!landung && mitPr ? [{branch, nummer:4, ci:"gruen"}] : []};
+  shuttlesBauen();
+}
+for (const pause of [null, "detached", "", "main", "waehrend"]) {
+  shuttles = []; bekannt = new Set(); kranFertig = {}; ersterBau = true; startFrei = 0;
+  laden("feat/projekt-1", true);
+  const a = shuttles[0];
+  zustandWeiter(a, 0);
+  assert.equal(a.state, "UNLOADING_RIGHT");
+  if (pause !== "waehrend") {
+    zustandWeiter(a, 6100);
+    rampeRegeln(shuttles, 7800);
+    laden(a.branch, true);
+    assert.equal(shuttles.length, 0, "Landung darf sich nicht wiederholen");
+    if (pause !== null) {
+      laden(pause, false, false);
+      assert.equal(shuttles.length, 0);
+    }
+  }
+  laden("fix/projekt-2", false, false);
+  assert.equal(shuttles.length, 1, "Neues Issue nach Landung: " + pause);
+  const b = shuttles[0];
+  assert.equal(b.fort, 0);
+  assert.ok(b.startZeit != null);
+  assert.notEqual(b.orbit, a.orbit);
+  laden(b.branch, false, false);
+  assert.equal(shuttles[0].startZeit, b.startZeit);
+  shuttles[0].startZeit = null;
+  shuttles[0].fort = 0.86;
+  laden(b.branch);
+  const c = shuttles[0];
+  assert.equal(shuttles.length, 1);
+  assert.equal(c.startZeit, null);
+  assert.equal(c.orbit, b.orbit);
+  assert.equal(c.harness, "codex");
+  assert.equal(zustandWeiter(c, 9000), "APPROACH_RIGHT");
+  assert.ok(imAktivenOrbit(c));
+}
+"""
+    result = subprocess.run([node, "-"], input=code, capture_output=True,
+                            encoding="utf-8", timeout=10)
+    assert result.returncode == 0, result.stderr
