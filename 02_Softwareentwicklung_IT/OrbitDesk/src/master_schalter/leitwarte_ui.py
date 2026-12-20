@@ -565,7 +565,7 @@ _SEITE = """<!doctype html>
     <form method="dialog"><button>Abbrechen</button><button type="button" id="zuordnen-ok">Speichern</button></form>
   </dialog>
   <script src="/three.min.js"></script>
-  <script src="/leitwarte.js?v=20261220J"></script>
+  <script src="/leitwarte.js?v=20261220K"></script>
 </body>
 </html>
 """
@@ -3466,7 +3466,8 @@ def render_js() -> str:
         if (!x.ok) { blase("Fehler: " + (x.d.fehler || "unbekannt"), "orbi"); return; }
         blase(x.d.antwort || "(keine Antwort)", "orbi", wegInfo(x.d));
         if (!el("orbi-log").classList.contains("hidden")) { logLaden(); }
-        laden();
+        // #301: Bei erfolgloser Erneuerung keinen zweiten externen Abruf auslösen.
+        if (x.d.board_veraltet) { signaleLaden(); } else { laden(); }
       })
       .catch(function (err) { warte.lastChild.textContent = "Fehler: " + err.message; });
   }

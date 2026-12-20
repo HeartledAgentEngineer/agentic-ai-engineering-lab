@@ -122,6 +122,7 @@ def frage(
         "antwort": str(rueckgabe or " ".join(saetze)).strip(),
         "weg": art,
         "intent": intent,
+        **({"board_veraltet": True} if getattr(lauf, "board_veraltet", False) else {}),
         "schritte": _schritte(eintrag.get("schritte")),
     }
 

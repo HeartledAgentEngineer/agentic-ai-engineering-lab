@@ -101,6 +101,7 @@ class Lauf:
         self.weg: tuple[str, str] = ("llm", "-")   # (Art, Lesebefehl-Name) für das Ereignis `weg` in orbi.log
         self.ton_bereit: threading.Event | None = None
         self.board_fn: Callable[[], dict] | None = None
+        self.board_veraltet = False
 
 
 def neuer_lauf(*, fokus_thema: str | None = None, stt_ms: int | None = None) -> Lauf:
@@ -311,7 +312,9 @@ class Sitzung:
                     lauf.weg = ("lokal", "orbitstatus")
                     eintrag["nur_lokal"] = True
                     try:
-                        antwort = orbi_status.antwort(lauf.board_fn(), ziel)
+                        board = lauf.board_fn()
+                        lauf.board_veraltet = (board.get("stand_alter_s") or 0) > orbi_status.MAX_ALTER_S
+                        antwort = orbi_status.antwort(board, ziel)
                     except Exception:
                         antwort = "Die Leitwarte ist nicht erreichbar. Der Status ist unbekannt."
                     return self._abschliessen(ausgabe, antwort)

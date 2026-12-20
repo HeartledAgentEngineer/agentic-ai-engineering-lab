@@ -6,6 +6,7 @@ from datetime import datetime
 
 from . import chat_inspektor, leitwarte_aktivitaet, leitwarte_bindung
 
+MAX_ALTER_S = 60
 _PROGRAMME = {"codex": "Codex", "claude": "Claude Code", "claude code": "Claude Code",
               "agy": "Antigravity", "antigravity": "Antigravity", "hermes": "Hermes"}
 _AKTION = {**leitwarte_aktivitaet.TEXTE, "lesen": "liest Dateien", "review": "prüft",
@@ -63,8 +64,13 @@ def _phase(board: dict, platz: dict) -> str:
 
 
 def antwort(board: dict, ziel: str | int) -> str:
-    if (board.get("stand_alter_s") or 0) > 60:
-        return "Der Boardstand ist veraltet. Bitte nach der Aktualisierung erneut fragen."
+    alter = board.get("stand_alter_s") or 0
+    if alter > MAX_ALTER_S:
+        grund = {"laeuft": "Die Aktualisierung läuft noch.",
+                 "fehlgeschlagen": "Die Aktualisierung ist fehlgeschlagen."}.get(
+                     board.get("aktualisierung"), "Kein neuer Stand verfügbar.")
+        return (f"Der Projektstand ist veraltet. Beim Abruf war er {round(alter)} Sekunden alt. "
+                f"{grund} Die aktuelle Chataktivität kann ich noch nicht bestätigen.")
     fehler = {str(f).partition(":")[0] for f in board.get("fehler", [])}
     if fehler & {"aktivitaet", "worktrees"}:
         return "Aktivität oder Arbeitskopien sind nicht erreichbar. Eine Zuordnung ist gerade nicht möglich."
