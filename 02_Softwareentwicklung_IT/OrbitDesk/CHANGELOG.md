@@ -5,6 +5,15 @@
   neu an. Dafür muss `CwdChanged` in den Claude-Einstellungen
   eingetragen sein (siehe README).
 
+## [0.10.51] - 2026-12-21
+
+- #339: Am PC lässt sich in der Detailkarte eines belegten Issues ohne eindeutiges
+  Signal ein laufender, registrierter Chat mit freiem Projekttisch für die Anzeige
+  auswählen. „Chat anzeigen“ verknüpft nur die Anzeige, ohne Nachrichten oder
+  Terminalrechte. „Zuordnung lösen“ entfernt die Anzeige. Eine Zuordnung endet
+  bei fehlendem Signal, Wechsel, Neustart oder nach spätestens einer Stunde.
+  Der gewählte Chat verschwindet währenddessen aus der Liste freier Chats.
+
 ## [0.10.50] - 2026-12-21
 
 - #331: Große Codex-Kontextverdichtungen verdecken Start und Ende eines Laufs nicht mehr.

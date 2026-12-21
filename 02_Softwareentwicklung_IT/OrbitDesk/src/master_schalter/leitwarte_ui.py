@@ -371,6 +371,10 @@ _SEITE = """<!doctype html>
     .detail-kopf { display:flex; justify-content:space-between; align-items:flex-start; gap:8px; margin-bottom:6px; }
     .detail-titel { font-weight:700; font-size:.98rem; color:#fff; }
     .detail-zeile { font-size:.86rem; color:var(--muted); margin:5px 0; line-height:1.38; }
+    .chatwahl { display:flex; flex-wrap:wrap; gap:7px; align-items:center; padding:10px;
+      margin-top:10px; background:#0b1c2a; border:1px solid #335575; border-radius:9px; }
+    .chatwahl span { width:100%; font-size:.8rem; color:#b8d9f8; }
+    .chatwahl select { max-width:100%; flex:1; padding:6px; background:#142c42; color:#eff6fc; }
     .detail-aktionen { display:flex; gap:7px; flex-wrap:wrap; margin-top:10px; }
 
     /* #111: Steuerung (Automatik, Schwelle, Master je Thema) und Limit-Frage */
@@ -594,7 +598,7 @@ _SEITE = """<!doctype html>
     <form method="dialog"><button>Abbrechen</button><button type="button" id="zuordnen-ok">Speichern</button></form>
   </dialog>
   <script src="/three.min.js"></script>
-  <script src="/leitwarte.js?v=20261221B"></script>
+  <script src="/leitwarte.js?v=20261221C"></script>
 </body>
 </html>
 """
@@ -782,7 +786,7 @@ def render_js() -> str:
   function taetigText(a) {
     if (!a) { return ""; }
     var seit = a.art === "wartet" && a.wartet_seit ? " seit " + signalZeit({zeit:a.wartet_seit}) : "";
-    return taetigWort(a) + seit + " (" + (NAME[harnessSchluessel(a.harness)] || a.harness) + ") · Signal " + signalZeit(a);
+    return (a.quelle ? "Chat " + a.quelle + " · " : "") + taetigWort(a) + seit + " (" + (NAME[harnessSchluessel(a.harness)] || a.harness) + ") · Signal " + signalZeit(a);
   }
   function gitStand(w) {
     if (!w || !Number.isInteger(w.ungesichert) || !Number.isInteger(w.ungepusht)) return "Git-Stand unbekannt";
@@ -1044,6 +1048,47 @@ def render_js() -> str:
     };
     dlg.showModal(); text.focus();
   }
+  function chatWahl(inh, flug) {
+    if (!flug.issue || board.stand_alter_s > 60 || board.signal_fehler ||
+        !["127.0.0.1", "localhost", "[::1]"].includes(location.hostname)) return;
+    var frei = (board.chatstand || []).filter(function (a) { return a.waehlbar; });
+    if (!flug.quelle && (!frei.length || flug.status !== "unbekannt")) return;
+    var box = knoten("div", undefined, inh, "chatwahl");
+    var ziel = {thema:flug.thema, branch:flug.branch, worktree:flug.worktree, issue:flug.issue};
+    knoten("span", flug.quelle ? "Angezeigt · " + flug.quelle + " · " + flug.harness :
+      "Laufenden Chat bei #" + flug.issue + " anzeigen · keine Steuerrechte", box);
+    var wahl, knopf;
+    if (!flug.quelle) {
+      wahl = knoten("select", undefined, box);
+      wahl.setAttribute("aria-label", "Aktiven Chat auswählen");
+      knoten("option", "Chat auswählen …", wahl).value = "";
+      frei.forEach(function (a, i) {
+        knoten("option", a.thema + " · " + a.harness + " · " + signalZeit(a), wahl).value = String(i);
+      });
+      wahl.onchange = function () { knopf.disabled = wahl.value === ""; };
+    }
+    knopf = knoten("button", flug.quelle ? "Zuordnung lösen" : "Chat anzeigen", box);
+    knopf.type = "button"; knopf.disabled = !flug.quelle;
+    var meldung = knoten("span", "Bis zum Laufende, Wechsel oder Neustart · höchstens 1 Stunde", box);
+    knopf.onclick = async function () {
+      var daten = {ziel:ziel};
+      if (flug.quelle) daten.loesen = true;
+      else {
+        var a = frei[wahl.value];
+        if (!a) return;
+        Object.assign(daten, {quelle:a.thema, harness:a.harness, zeit:a.angebot_seit});
+      }
+      knopf.disabled = true;
+      try {
+        var r = await fetch("/api/anzeige/chat", {method:"POST",
+          headers:{Authorization:"Bearer " + token(), "Content-Type":"application/json"},
+          body:JSON.stringify(daten)});
+        if (!r.ok) throw Error();
+        if (box.isConnected) detailZeigen(null);
+        await signaleLaden();
+      } catch (e) { meldung.textContent = "Zuordnung nicht bestätigt. Bitte Karte neu öffnen."; }
+    };
+  }
   function detailZeigen(daten) {
     el("detailkarte").classList.remove("steuerung");
     if (!daten) { el("detailkarte").classList.add("hidden"); return; }
@@ -1097,6 +1142,9 @@ def render_js() -> str:
       });
     }
     var flug = daten.thema && belegung(daten.thema);
+    if (flug && !daten.gelandet && (daten.nummer ? daten.nummer === flug.issue : daten.worktree === flug.worktree)) {
+      chatWahl(inh, flug);
+    }
     if (flug && !flug.nur_anzeige && flug.status === "aktiv" && flug.issue && board.stand_alter_s <= 60 &&
         !daten.gelandet && !daten.imLimit &&
         (daten.nummer ? daten.nummer === flug.issue : daten.worktree === flug.worktree) &&
@@ -1721,7 +1769,7 @@ def render_js() -> str:
           titel: "Issue #" + e.i.nummer + " · " + e.i.titel,
           zeilen: ["Projekt: " + (e.p || "nicht zugeordnet"), "Labels: " + ((e.i.labels || []).join(", ") || "keine")]
             .concat(thema && taetigkeitVon(thema) ? ["Tätigkeit im Thema: " + taetigText(taetigkeitVon(thema))] : []),
-          thema: thema, url: e.i.url, nummer: e.i.nummer
+          thema: thema || (eigen ? platz.thema : ""), url: e.i.url, nummer: e.i.nummer
         });
       if (!eigen && !(vorgemerkt && vorgemerkt.ziel)) { sortierKnopf(k, e.p, e.i.nummer); }
       if (!platz && !vorgemerkt && status.startklar) { startLeiste(k, e.i.nummer); }

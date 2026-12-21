@@ -302,7 +302,9 @@ class OrbitDeskWebServer(ThreadingHTTPServer):
             kosten_fn=leitwarte_daten.kosten_lesen, aktivitaet_fn=leitwarte_aktivitaet.aktivitaeten, gelandet=True))
         from .leitwarte_live import Signale
         self.board_fn = board_fn or self.board_vorhalter.holen
-        self.signale = None if board_fn else Signale(self.board_fn)
+        self.signale = None if board_fn else Signale(
+            self.board_fn, baeume=lambda: leitwarte_daten._filtern(
+                leitwarte_daten.worktrees_lesen(leitwarte_daten.repo_wurzel()))[0])
         self.orbi_frage_fn = orbi_frage_fn or (lambda text: leitwarte_orbi.frage(text, board_fn=self.orbi_stand))
         if orbi_frage_fn is None:
             # #201: Orbi bekommt den belegten Zustand aus dem vorgehaltenen Board.
@@ -703,6 +705,24 @@ class _OrbitDeskHandler(BaseHTTPRequestHandler):
             self._sende_json(HTTPStatus.FORBIDDEN, {"fehler": "Origin/Referer nicht erlaubt."})
             return
 
+        if pfad == "/api/anzeige/chat":
+            if not self._vom_pc():
+                self._sende_json(HTTPStatus.FORBIDDEN, {"fehler": "Zuordnung nur am PC."})
+                return
+            body, err_code, err_msg = self._json_body_lesen()
+            if err_code is not None or not isinstance(body, dict):
+                self._sende_json(err_code or HTTPStatus.BAD_REQUEST, {"fehler": "Ungültige Eingabe."})
+                return
+            try:
+                ok = self.server.signale and self.server.signale.chat_anzeigen(body)
+            except Exception:
+                self._sende_json(HTTPStatus.SERVICE_UNAVAILABLE, {"fehler": "Signal nicht verfügbar."})
+                return
+            if not ok:
+                self._sende_json(HTTPStatus.CONFLICT, {"fehler": "Zuordnung nicht mehr eindeutig. Karte neu öffnen."})
+                return
+            self._sende_json(HTTPStatus.OK, {"ok": True})
+            return
         if pfad == "/api/terminal/start":
             body, err_code, err_msg = self._json_body_lesen()
             if err_code is not None or body is None:
