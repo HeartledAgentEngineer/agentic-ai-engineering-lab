@@ -1534,3 +1534,6 @@ button, input, select, textarea {
 .learn-screenshot figcaption {
   margin-top: 4px;
 }
+
+[data-reader] [hidden] { display: none; }
+[data-reader] [role="status"]:has([data-read-status]:not(:empty)) { padding: 8px; border: 1px solid var(--border); box-shadow: 0 3px 14px #0002; }

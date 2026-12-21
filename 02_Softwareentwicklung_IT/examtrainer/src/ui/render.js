@@ -936,6 +936,7 @@ function renderSessionView(ctx) {
       <article class="card">
         ${cs ? renderCaseStudyPanel(cs, session, lang) : ""}
 
+        ${isSim ? "" : readerBar(q, lang)}
         <div class="question-stem">${renderFormattedStem(
           t(q.text, lang),
           isRevealed ? q.signalwoerter?.[lang] || q.signalwoerter?.de || [] : []
@@ -950,6 +951,7 @@ function renderSessionView(ctx) {
 
         ${isSim ? "" : renderLoesungswegPanel(q, ui, isRevealed, hatAntwort(q, session.answers?.[q.id]))}
 
+        ${isRevealed && !isSim ? readButton("solution", "Lösung") : ""}
         ${isRevealed ? renderResolutionPanel(q, evalResult, lang, ui) : ""}
 
         <div class="session-actions">
@@ -1602,12 +1604,37 @@ function renderIllustrated(text, format = escapeHtml) {
   return html + (cursor < source.length ? format(source.slice(cursor)) : "");
 }
 
+function readButton(mode, label) {
+  return `<button type="button" class="btn btn-sm" data-read="${mode}">▷ ${label} vorlesen</button>`;
+}
+
+function readerBar(q, lang) {
+  return `<div data-reader="${escapeHtml(q.id)}-${lang}" style="margin-bottom:14px">
+    <div class="inline-controls" style="flex-wrap:wrap">
+      ${readButton("task", "Aufgabe")}
+      <label class="small">readFREE · Stimme
+        <select class="input" style="width:auto" aria-label="Vorlesestimme">
+          <option value="klaus">Klaus · MAI</option>
+          <option value="sadaltager">Sadaltager · Gemini</option>
+          <option value="erinome">Erinome · Gemini</option>
+        </select>
+      </label>
+    </div>
+    <div class="small muted">Beim Vorlesen wird der gewählte Text über OpenRouter verarbeitet. Es können Kosten entstehen.</div>
+    <div style="position:fixed;bottom:12px;right:12px;max-width:92vw;z-index:90;background:var(--surface);border-radius:8px" role="status">
+      <span class="small" data-read-status></span>
+      <button class="btn btn-sm" type="button" data-read-pause hidden>Pause</button>
+      <button class="btn btn-sm" type="button" data-read-stop hidden>Stopp</button>
+    </div>
+  </div>`;
+}
+
 function renderBewertungEintrag(e) {
   if (e.status !== "bewertet" || !e.bewertung) {
     return `
       <div class="callout loesungsweg-offen" style="margin-top:8px;">
         ⏳ Wartet auf die Bewertung von ${escapeHtml(ZIEL_NAMEN[e.ziel] || e.ziel)} (eingereicht ${escapeHtml(formatUhrzeit(e.erstelltAm))}).
-        <details style="margin-top:6px;"><summary class="small">Deine Erklärung</summary><div class="small" style="white-space:pre-wrap;">${escapeHtml(e.begruendung)}</div></details>
+        <details style="margin-top:6px;"><summary class="small">Deine Erklärung</summary>${readButton("own", "Eigene Erklärung")}<div class="small" style="white-space:pre-wrap;">${escapeHtml(e.begruendung)}</div></details>
       </div>`;
   }
   const b = e.bewertung;
@@ -1621,13 +1648,14 @@ function renderBewertungEintrag(e) {
         <span class="badge">${escapeHtml(b.thema)}</span>
         <span class="small muted">${escapeHtml(ZIEL_NAMEN[e.ziel] || e.ziel)} · ${escapeHtml(formatUhrzeit(b.bewertetAm))}</span>
       </div>
+      ${readButton("feedback", "KI-Erklärung")}
       <div class="small" style="white-space:pre-wrap;margin-top:6px;">${renderIllustrated(b.feedback)}</div>
       ${
         b.luecken && b.luecken.length
           ? `<div class="small" style="margin-top:6px;"><strong>Nacharbeiten:</strong><ul style="margin:4px 0 0 18px;">${b.luecken.map((l) => `<li>${escapeHtml(l)}</li>`).join("")}</ul></div>`
           : ""
       }
-      <details style="margin-top:6px;"><summary class="small">Deine Erklärung</summary><div class="small" style="white-space:pre-wrap;">${escapeHtml(e.begruendung)}</div></details>
+      <details style="margin-top:6px;"><summary class="small">Deine Erklärung</summary>${readButton("own", "Eigene Erklärung")}<div class="small" style="white-space:pre-wrap;">${escapeHtml(e.begruendung)}</div></details>
     </div>`;
 }
 
@@ -1687,6 +1715,7 @@ function renderLoesungswegPanel(q, ui, isRevealed, hatBereitsGewaehlt = false) {
       <textarea id="input-loesungsweg" class="input" data-qid="${escapeHtml(q.id)}" rows="4" maxlength="4000" style="width:100%;resize:vertical;" placeholder="Antwort B – Signalwort … deshalb … Option C scheidet aus, weil …" ${sperre ? "disabled" : ""}>${escapeHtml(entwurf)}</textarea>
       <div id="loesungsweg-erkannt" class="small muted" style="margin-top:4px;min-height:1.2em;" aria-live="polite">${escapeHtml(erkennungsHinweis(q, entwurf, hatBereitsGewaehlt))}</div>
       <div class="inline-controls" style="margin-top:8px;">
+        ${readButton("draft", "Mein Lösungsweg")}
         <button id="btn-voice-loesungsweg" class="btn btn-sm ${voiceRecordingLw ? "btn-danger-pulse" : ""}" data-action="toggle-voice" data-voice-target="loesungsweg" type="button" ${sperre || voiceBusyOther("loesungsweg") || voiceTranscribingLw ? "disabled" : ""} title="Lösungsweg per Mikrofon einsprechen (typeFREE/Whisper)">
           ${voiceRecordingLw ? "⏹ Aufnahme stoppen" : voiceTranscribingLw ? "⏳ Transkribiere…" : "🎤 Einsprechen"}
         </button>
