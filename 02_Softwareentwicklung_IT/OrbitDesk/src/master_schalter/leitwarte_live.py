@@ -6,6 +6,7 @@ import re
 import threading
 import time
 
+from .chat_anzeige import Anzeigen
 from . import chat_inspektor, leitwarte_aktivitaet as la, leitwarte_bindung as lb
 
 _PROGRAMME = {"codex": "Codex", "claude": "Claude", "agy": "Antigravity"}
@@ -36,6 +37,7 @@ def gebundene_signale(projekte: set[str]) -> list[dict]:
         if datei:
             zeit = datetime.fromtimestamp(datei.stat().st_mtime, timezone.utc).isoformat()
         ergebnis.append(dict(thema=lb.projekt(thema), harness=_PROGRAMME[h], zeit=zeit,
+                             sitzung=sid, lauf=stand.get("zeit") if h == "codex" else None,
                              cwd=la.arbeitsordner(datei) if datei else "",
                              **(art or {"art": "arbeitet"})))
     return ergebnis
@@ -67,7 +69,7 @@ def _technisch(eintraege, projekte, namen):
 class Signale:
     """Nur board() darf die externe Quelle anstoßen. Ein lokaler Leser für alle Clients."""
 
-    def __init__(self, board_fn, messen=gebundene_signale, *, uhr=time.monotonic):
+    def __init__(self, board_fn, messen=gebundene_signale, *, uhr=time.monotonic, baeume=None):
         self._board_fn, self._messen, self._uhr = board_fn, messen, uhr
         self._sperre = threading.Lock()
         self._basis = None
@@ -77,6 +79,14 @@ class Signale:
         self._fehler = False
         self._abruf = ""
         self._zuletzt = {}
+        self._anzeigen = Anzeigen(baeume)
+
+    def chat_anzeigen(self, aktion):
+        with self._sperre:
+            if self._basis is None or not isinstance(aktion, dict):
+                return False
+            self._bindung = None  # Beim Klick neu messen, auch innerhalb des Sekundentakts.
+            return self._stand(aktion)
 
     def board(self) -> dict:
         basis = self._board_fn()
@@ -92,7 +102,7 @@ class Signale:
             stand = self._stand()
             return {k: stand[k] for k in ("belegungen", "chatstand", "stand_alter_s", "signal_abruf", "signal_fehler")}
 
-    def _stand(self) -> dict:
+    def _stand(self, aktion=None) -> dict | bool:
         basis = self._basis
         projekte = {t for t in basis.get("belegungen", {}) if re.fullmatch(r"[a-z0-9][a-z0-9_-]{0,63}", t)
                     and not chat_inspektor.ist_sensibles_thema(t)}
@@ -140,6 +150,9 @@ class Signale:
                      signal_fehler=self._fehler, fehler=fehler)
         stand["belegungen"] = {k: v for k, v in lb.belegungen(stand).items() if k in projekte}
         stand["chatstand"] = chats
+        ok = self._anzeigen.anwenden(stand, messung, self._signale, self._uhr(), aktion)
+        if aktion is not None:
+            return ok
         zuletzt = {}
         for thema, platz in stand["belegungen"].items():
             schluessel = bindung[thema]
