@@ -78,3 +78,8 @@ Führt `node --test tests/*.test.mjs tests/abnahme/*.test.mjs` ohne externe Abh�
 - `src/ui/render.js`, `src/ui/app.js`, `src/styles.css` — Responsive 6-Ansichten-Oberfläche (Hell/Dunkel)
 - `schema/fragenpaket.schema.json`, `docs/hermes-schnittstelle.md` — Dokumentierter Hermes-Dateivertrag
 - `tests/` & `tests/abnahme/` — Automatisierte Testsuite
+
+### Bereichsfortschritt (1.4.0)
+Die Startseite zeigt die letzten vier Gesamtergebnisse sowie den Fragenverlauf über alle Pakete. Ein deaktiviertes Paket bleibt in der Statistik, ohne neue Übungen zu beeinflussen. Die Balken zählen vollständig richtige Versuche je Bereich einschließlich Wiederholungen. Laufpunkte können Teilpunkte enthalten. Für alte Läufe ohne Einzelantworten gibt es keine nachträgliche Aufteilung eines einzelnen Laufs.
+
+Für bekannte deutsche AI-103-Importgruppen und Sammelkategorien schätzt die App den Bereich aus Kompetenz, Signalwörtern, Text und Quellen. Nicht zuordenbare Einträge bleiben separat. Die Gewichte folgen dem [AI-103 Study Guide](https://learn.microsoft.com/en-us/credentials/certifications/resources/study-guides/ai-103). Fehlende Markierungen werden aus dem Aufgabentext abgeleitet. Nach der Auflösung erscheinen vorhandene Learn-Quellen und bei fehlendem Erklärungstext die Begründungen richtiger Optionen oder Lücken. Die App verändert keine Paketdateien.

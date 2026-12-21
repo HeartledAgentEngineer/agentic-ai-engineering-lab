@@ -22,13 +22,13 @@ export const PROFILES = Object.freeze({
       {
         id: "plan-manage",
         name: "Plan and manage an Azure AI solution",
-        gewicht: "15–20 %",
+        gewicht: "25–30 %",
         kurz: "Planen & Verwalten"
       },
       {
         id: "genai-agents",
         name: "Implement generative AI and agentic solutions",
-        gewicht: "25–30 %",
+        gewicht: "30–35 %",
         kurz: "GenAI & Foundry Agents"
       },
       {
@@ -40,13 +40,13 @@ export const PROFILES = Object.freeze({
       {
         id: "text-analysis",
         name: "Implement text analysis solutions",
-        gewicht: "15–20 %",
+        gewicht: "10–15 %",
         kurz: "Language & Speech"
       },
       {
         id: "info-extraction",
         name: "Implement information extraction solutions",
-        gewicht: "15–20 %",
+        gewicht: "10–15 %",
         kurz: "Informationsextraktion"
       }
     ]
