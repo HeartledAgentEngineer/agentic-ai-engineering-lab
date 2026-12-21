@@ -92,6 +92,17 @@ class ClaudeZustellungTest(Umgebung):
         self.assertIn("Frage 22", aus["additionalContext"])
         self.assertEqual(cb.offene_nachrichten(SID), [])
 
+    def test_ordnerwechsel_meldet_weckpfad_neu_an(self) -> None:
+        # Claude Code verwirft die watchPaths bei jedem Ordnerwechsel; ohne Neuanmeldung bleibt der Chat stumm.
+        cb.senden_claude(SID, "weiterbildung", "Frage 23")
+        stdout, stderr, code = self.hook({"hook_event_name": "CwdChanged", "session_id": SID})
+        self.assertEqual((stderr, code), ("", 0))
+        aus = json.loads(stdout)["hookSpecificOutput"]
+        self.assertEqual(aus, {"hookEventName": "CwdChanged", "watchPaths": [str(cb.weckpfad(SID).resolve(strict=False))]})
+        self.assertEqual(len(cb.offene_nachrichten(SID)), 1)  # nur anmelden, nicht abhaken
+        fremd, _, _ = self.hook({"hook_event_name": "CwdChanged", "session_id": "fremd-123"})
+        self.assertEqual(fremd, "")
+
     def test_ohne_offene_nachricht_keine_ausgabe(self) -> None:
         self.assertEqual(self.hook({"hook_event_name": "Stop", "session_id": SID}), ("", "", 0))
         self.assertEqual(
