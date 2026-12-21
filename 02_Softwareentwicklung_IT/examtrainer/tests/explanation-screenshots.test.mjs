@@ -58,3 +58,18 @@ test("laufende Simulation zeigt keinen Screenshot aus der Aufgabenlösung", () =
   assert.doesNotMatch(html, /class="learn-screenshot"|azure-portal-01\.png/);
 });
 
+
+test("Tutor zeigt Studio-Link und Bilder direkt zwischen den Schritten", () => {
+  const { state, question, session } = example("lernmodus");
+  const feedback = `[Studio](https://documentintelligence.ai.azure.com/)\nErster Schritt\n[Bild eins](${createScreenshot})\nZweiter Schritt\n${searchScreenshot}\nEndkontrolle`;
+  const ui = { bewertungen: [{ frageId: question.id, questionId: question.id, status: "bewertet", ziel: "codex",
+    bewertung: { urteil: "richtig", tiefe: 3, feedback } }] };
+  const html = renderApp({ state, view: "session", session: revealCurrentAnswer(session).session, ui });
+  let pos = -1;
+  for (const token of ['href="https://documentintelligence.ai.azure.com/"', "Erster Schritt", 'src="' + createScreenshot, "Zweiter Schritt", 'src="' + searchScreenshot, "Endkontrolle"]) {
+    const next = html.indexOf(token, pos + 1);
+    assert.ok(next > pos, token);
+    pos = next;
+  }
+  assert.ok(!html.includes("[Bild eins]("));
+});

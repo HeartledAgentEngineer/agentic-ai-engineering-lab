@@ -1547,34 +1547,43 @@ function formatUhrzeit(iso) {
   return Number.isNaN(d.getTime()) ? "" : d.toLocaleTimeString("de-DE", { hour: "2-digit", minute: "2-digit" });
 }
 
-function renderLearnScreenshots(text) {
-  const links = new Map();
+function renderIllustrated(text, format = escapeHtml) {
+  const links = new Set();
   const candidates = /(?:!?\[([^\]\n]+)\]\()?(https?:\/\/[^\s<>"'()]+)\)?/gi;
   const officialImage = /^https:\/\/learn\.microsoft\.com\/(?:[a-z0-9_-]+\/)*media\/(?:[a-z0-9_-]+\/)*[a-z0-9_][a-z0-9_.-]*\.(?:png|jpe?g|webp|gif)$/i;
-  for (const [, caption, rawUrl] of String(text ?? "").matchAll(candidates)) {
-    const url = rawUrl.replace(/[.,;:!?]+$/, "");
-    if (officialImage.test(url) && !links.has(url)) links.set(url, caption);
-    if (links.size === 6) break;
-  }
-  if (links.size === 0) return "";
 
-  return `
-    <div class="learn-screenshots" aria-label="Screenshots von Microsoft Learn">
-      ${[...links].map(([url, caption], index) => {
-        const href = escapeHtml(url);
-        const label = escapeHtml(caption || (links.size === 1 ? "Screenshot" : `Screenshot ${index + 1}`));
-        return `
+  const source = String(text ?? "");
+  let html = "", cursor = 0;
+  for (const match of source.matchAll(candidates)) {
+    const [, caption, rawUrl] = match;
+    const url = rawUrl.replace(/[.,;:!?]+$/, "");
+    const image = officialImage.test(url);
+    const page = caption && /^https:\/\/(?:learn\.microsoft\.com|documentintelligence\.ai\.azure\.com|portal\.azure\.com)\//i.test(url);
+    if (!image && !page) continue;
+    if (image && links.size >= 6 && !links.has(url)) continue;
+    const before = source.slice(cursor, match.index);
+    if (before) html += format(before);
+    cursor = match.index + (caption ? match[0].length : url.length);
+    const href = escapeHtml(url);
+    const label = escapeHtml(caption || "Screenshot");
+    if (!image) {
+      html += `<a href="${href}" target="_blank" rel="noopener noreferrer">${label}</a>`;
+    } else if (!links.has(url)) {
+      links.add(url);
+      html += `<div class="learn-screenshots">
           <figure class="learn-screenshot">
             <a href="${href}" target="_blank" rel="noopener noreferrer"
               aria-label="${label} auf Microsoft Learn in voller Größe öffnen">
-              <img src="${href}" alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer">
+              <img src="${href}" alt="${label}" loading="lazy" decoding="async" referrerpolicy="no-referrer">
             </a>
             <figcaption class="small">
               ${label} · <a href="${href}" target="_blank" rel="noopener noreferrer">Original auf Microsoft Learn ↗</a>
             </figcaption>
-          </figure>`;
-      }).join("")}
-    </div>`;
+          </figure>
+        </div>`;
+    }
+  }
+  return html + (cursor < source.length ? format(source.slice(cursor)) : "");
 }
 
 function renderBewertungEintrag(e) {
@@ -1596,8 +1605,7 @@ function renderBewertungEintrag(e) {
         <span class="badge">${escapeHtml(b.thema)}</span>
         <span class="small muted">${escapeHtml(ZIEL_NAMEN[e.ziel] || e.ziel)} · ${escapeHtml(formatUhrzeit(b.bewertetAm))}</span>
       </div>
-      <div class="small" style="white-space:pre-wrap;margin-top:6px;">${escapeHtml(b.feedback)}</div>
-      ${renderLearnScreenshots(b.feedback)}
+      <div class="small" style="white-space:pre-wrap;margin-top:6px;">${renderIllustrated(b.feedback)}</div>
       ${
         b.luecken && b.luecken.length
           ? `<div class="small" style="margin-top:6px;"><strong>Nacharbeiten:</strong><ul style="margin:4px 0 0 18px;">${b.luecken.map((l) => `<li>${escapeHtml(l)}</li>`).join("")}</ul></div>`
@@ -1788,15 +1796,13 @@ function renderResolutionPanel(q, evalResult, lang, ui) {
             ? `
             <details id="default-erklaerung-details" class="callout">
               <summary style="cursor:pointer;font-weight:600;">Standard-Erklärung anzeigen${quelleSuffix}</summary>
-              <div class="small" style="margin-top:8px;">${renderStructuredExplanation(q.erklaerungText)}</div>
-              ${renderLearnScreenshots(q.erklaerungText)}
+              <div class="small" style="margin-top:8px;">${renderIllustrated(q.erklaerungText, renderStructuredExplanation)}</div>
             </details>
           `
             : `
             <div class="callout">
               <strong>Erklärung${quelleSuffix}:</strong>
-              <div class="small" style="margin-top:6px;">${renderStructuredExplanation(q.erklaerungText)}</div>
-              ${renderLearnScreenshots(q.erklaerungText)}
+              <div class="small" style="margin-top:6px;">${renderIllustrated(q.erklaerungText, renderStructuredExplanation)}</div>
             </div>
           `
           : ""
@@ -2169,7 +2175,7 @@ function renderTrainerView(ctx) {
                   }
                   <details style="margin-top:8px;">
                     <summary class="small" style="cursor:pointer;">KI-Feedback &amp; meine Erklärung anzeigen</summary>
-                    <div class="small" style="margin-top:6px;white-space:pre-wrap;">${escapeHtml(b.feedback || "")}</div>
+                    <div class="small" style="margin-top:6px;white-space:pre-wrap;">${renderIllustrated(b.feedback)}</div>
                     ${
                       e.begruendung
                         ? `<div class="small muted" style="margin-top:6px;padding-top:6px;border-top:1px solid var(--border);white-space:pre-wrap;"><strong>Deine Erklärung:</strong>\n${escapeHtml(e.begruendung)}</div>`
