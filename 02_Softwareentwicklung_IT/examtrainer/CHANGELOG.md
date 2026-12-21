@@ -3,6 +3,7 @@
 ## [Unreleased]
 
 ### Neu
+- **Falsche Fragen der letzten Durchläufe trainieren (#333, 1.5.4):** Die Karte „Schwächen-Training“ startet alle Fragen, die in den letzten drei Durchläufen (Simulation oder Lernlauf ab 20 Fragen) zuletzt falsch oder teilweise richtig waren, ohne Obergrenze und auch aus ausgeschalteten Sammlungen. Richtig Beantwortetes fällt heraus. Das bisherige Training heißt „Ähnliche neue Fragen üben“.
 - **Meldungen direkt beim Knopf (#328, 1.5.3):** Fehler und Bestätigungen zu „Rückfrage senden“, „Einreichen & auflösen“, „Einsprechen“ und „Auflösen“ stehen direkt bei diesen Knöpfen statt oben auf der Seite. Liegt die Meldung außerhalb des Bildes, scrollt die Seite nur so weit wie nötig. Das Rückfragefeld behält beim Neuzeichnen den Cursor.
 - **Vorlesetempo per Schieberegler (#326, 1.5.2):** 0,6- bis 2-fach, wirkt sofort und bleibt gespeichert. Das Mitlesefenster über Pause und Stopp entfällt, markiert wird nur noch direkt im Originaltext. Beim Mitscrollen verdeckt die Kopfleiste das gelesene Wort auf schmalen Bildschirmen nicht mehr.
 - **Mitlesen beim Vorlesen (#322, 1.5.1):**

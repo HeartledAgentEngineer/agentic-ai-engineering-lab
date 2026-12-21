@@ -36,7 +36,8 @@ import {
   tickTimer,
   finishSession,
   closeCurrentSection,
-  selectWeaknessQuestions
+  selectWeaknessQuestions,
+  selectWrongFromRecentRuns
 } from "../domain/session.js";
 import { evaluateAnswer } from "../domain/scoring.js";
 import { renderApp } from "./render.js";
@@ -720,6 +721,14 @@ class ExamTrainerApp {
     return this.getAllQuestions(examCode, { respectPortfolio: true }).filter((q) => !history[q.id]?.gemeldetGesperrt);
   }
 
+  /** Falsche Fragen der letzten Durchläufe, auch aus inzwischen ausgeschalteten Sammlungen (#333). */
+  getWrongQuestions(examCode = this.state.activeExam) {
+    return selectWrongFromRecentRuns(
+      this.getAllQuestions(examCode, { respectPortfolio: false }),
+      this.state.profiles[examCode]
+    );
+  }
+
   stopTimer() {
     if (this.timerHandle !== null) {
       clearInterval(this.timerHandle);
@@ -893,6 +902,7 @@ class ExamTrainerApp {
       this.state.profiles[examCode]?.questionHistory || {},
       12
     );
+    const wrongQuestions = this.getWrongQuestions(examCode);
     const caseStudiesMap = this.getCaseStudiesMap(examCode);
 
     const fokus = typeof document !== "undefined" ? document.activeElement : null;
@@ -907,6 +917,7 @@ class ExamTrainerApp {
       activeQuestions,
       availablePacks,
       weakQuestions,
+      wrongQuestions,
       caseStudiesMap,
       lastSummary: this.lastSummary,
       ui: this.ui
@@ -1238,6 +1249,11 @@ class ExamTrainerApp {
       case "start-weakness":
         this.startNewSession("schwaechen");
         break;
+      case "start-wrong": {
+        const falsche = this.getWrongQuestions();
+        if (falsche.length > 0) this.startNewSession("schwaechen", { repeatQuestions: falsche });
+        break;
+      }
       case "practice-form":
         this.startNewSession("lernmodus", { formFilter: el.dataset.form });
         break;

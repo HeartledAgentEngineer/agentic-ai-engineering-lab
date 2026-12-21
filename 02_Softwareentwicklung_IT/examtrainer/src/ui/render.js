@@ -440,7 +440,7 @@ function renderMeldung(ui, ort, questionId) {
 }
 
 function renderHomeView(ctx) {
-  const { state, allQuestions, activeQuestions, weakQuestions, ui } = ctx;
+  const { state, allQuestions, activeQuestions, weakQuestions, wrongQuestions = [], ui } = ctx;
   const examCode = state.activeExam;
   const profileDef = PROFILES[examCode] || PROFILES[VALID_EXAMS[0]];
   const profileState = state.profiles[examCode];
@@ -617,18 +617,23 @@ function renderHomeView(ctx) {
             <div class="mode-icon" aria-hidden="true">↺</div>
             <h3>Schwächen-Training</h3>
             <p class="mode-desc">
-              Gezielte Wiederholung falscher und teilgelöster Lernziele. Bevorzugt neue Varianten
-              derselben Kompetenz statt bloßem Wiedererkennen.
+              Wiederholt alle Fragen, die in den letzten drei Durchläufen (Simulation und Lernläufe) falsch
+              oder nur teilweise richtig waren. Richtig Beantwortetes fällt aus der Liste.
             </p>
             <div style="margin-top:12px;">
-              <span class="badge ${weakQuestions.length > 0 ? "badge-warning" : ""}">
-                ${weakQuestions.length > 0 ? `${weakQuestions.length} fällige Aufgaben / Varianten` : "Noch keine offenen Schwächen"}
+              <span class="badge ${wrongQuestions.length > 0 ? "badge-warning" : ""}">
+                ${wrongQuestions.length === 0 ? "Keine offenen Fehler" : wrongQuestions.length === 1 ? "1 offene Frage" : `${wrongQuestions.length} offene Fragen`}
               </span>
             </div>
           </div>
-          <button id="btn-start-weakness" class="btn" data-action="start-weakness" type="button" ${weakQuestions.length === 0 ? "disabled" : ""}>
-            Schwächen trainieren
-          </button>
+          <div style="display:grid;gap:8px;">
+            <button id="btn-start-wrong" class="btn btn-primary" data-action="start-wrong" type="button" ${wrongQuestions.length === 0 ? "disabled" : ""}>
+              Falsche Fragen trainieren
+            </button>
+            <button id="btn-start-weakness" class="btn" data-action="start-weakness" type="button" ${weakQuestions.length === 0 ? "disabled" : ""}>
+              Ähnliche neue Fragen üben (${weakQuestions.length})
+            </button>
+          </div>
         </article>
 
         <article class="mode-card">
