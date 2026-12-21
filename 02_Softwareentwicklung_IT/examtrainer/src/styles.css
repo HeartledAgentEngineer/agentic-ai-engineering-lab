@@ -1540,10 +1540,6 @@ button, input, select, textarea {
 
 /* Orange, damit sich das gelesene Wort von gelben Signalwörtern abhebt */
 ::highlight(readfree-word) { color: #141622; background-color: #ffa62b; }
-[data-read-along] {
-  position: relative; width: min(620px, 82vw); max-height: min(20vh, 7.5rem);
-  overflow: auto; overflow-wrap: anywhere; font-size: 1.1rem; line-height: 1.65;
-  margin-bottom: 6px; padding: 2px 6px; text-align: left;
-}
-.reading-word { background: #ffa62b; color: #141622; border-radius: 3px; }
-[data-reader] .reading-controls:has([data-read-along]:not([hidden])) { box-shadow: 0 4px 24px #0003; }
+[data-read-speed-box] { white-space: nowrap; }
+[data-read-speed] { width: 110px; vertical-align: middle; accent-color: #ffa62b; }
+[data-read-speed-value] { display: inline-block; min-width: 2.4em; }

@@ -1,7 +1,22 @@
 const preference = "examtrainer.readfree.voice";
+const speedPreference = "examtrainer.readfree.speed";
 let current;
 let lastQuestion;
 let message = "";
+
+export function readSpeed(value) {
+  const speed = Number.parseFloat(value);
+  return Number.isFinite(speed) ? Math.min(2, Math.max(0.6, speed)) : 1;
+}
+
+function savedSpeed() {
+  try { return readSpeed(localStorage.getItem(speedPreference)); } catch { return 1; }
+}
+
+// defaultPlaybackRate gilt auch für den nächsten Abschnitt, playbackRate sofort.
+function applySpeed(audio, speed) {
+  audio.defaultPlaybackRate = audio.playbackRate = speed;
+}
 
 export function chunks(text, limit = 750) {
   const parts = [];
@@ -94,8 +109,6 @@ function sourceRanges(root, job) {
 }
 
 function prepareReading(root, job) {
-  const panel = root.querySelector("[data-read-along]");
-  if (!panel) return;
   const ranges = sourceRanges(root, job);
   let cursor = 0;
   for (const part of job.timelines) {
@@ -110,44 +123,31 @@ function prepareReading(root, job) {
       }
     }
   }
-  job.panel = panel;
+  job.controls = root.querySelector(".reading-controls");
   showPart(job);
 }
 
 function showPart(job) {
-  if (!job.panel) return;
   globalThis.CSS?.highlights?.delete("readfree-word");
   job.index = -1;
-  job.panel.replaceChildren();
-  job.panel.hidden = false;
-  for (const item of job.timelines[job.part]) {
-    const span = document.createElement("span");
-    span.textContent = item.word;
-    job.panel.append(span, " ");
-  }
   follow(job);
 }
 
 function follow(job) {
-  if (current !== job || !job.panel) return;
-  const {audio, panel} = job;
+  if (current !== job) return;
   const words = job.timelines[job.part];
-  const index = wordIndex(words, audio.currentTime / audio.duration);
+  const index = wordIndex(words, job.audio.currentTime / job.audio.duration);
   if (index < 0 || job.index === index) return;
-  panel.children[job.index]?.classList.remove("reading-word");
   job.index = index;
-  const span = panel.children[index];
-  span.classList.add("reading-word");
-  if (span.offsetTop < panel.scrollTop || span.offsetTop + span.offsetHeight > panel.scrollTop + panel.clientHeight)
-    panel.scrollTop = Math.max(0, span.offsetTop - panel.clientHeight / 3);
   const range = words[index].range;
   globalThis.CSS?.highlights?.delete("readfree-word");
   if (range && range.startContainer.isConnected) {
     CSS.highlights.set("readfree-word", new Highlight(range));
     const rect = range.getBoundingClientRect();
-    const bottom = panel.parentElement.getBoundingClientRect().top;
-    if (rect.height && (rect.top < 72 || rect.bottom > bottom - 8))
-      window.scrollBy({top:rect.top - Math.max(90, bottom * 0.4), behavior:"instant"});
+    const top = Math.max(0, document.querySelector("header")?.getBoundingClientRect().bottom || 0);
+    const bottom = job.controls?.getBoundingClientRect().top || window.innerHeight;
+    if (rect.height && (rect.top < top || rect.bottom > bottom - 8))
+      window.scrollBy({top:rect.top - top - (bottom - top) * 0.25, behavior:"instant"});
   }
 }
 
@@ -155,6 +155,7 @@ function status(text) {
   message = text;
   document.querySelectorAll("[data-read-status]").forEach(el => { el.textContent = text; });
   document.querySelectorAll("[data-read-stop]").forEach(el => { el.hidden = !current; });
+  document.querySelectorAll("[data-read-speed-box]").forEach(el => { el.hidden = !current; });
   document.querySelectorAll("[data-read-pause]").forEach(el => {
     el.hidden = !current?.audio.src;
     el.textContent = current?.audio.paused ? "Fortsetzen" : "Pause";
@@ -167,10 +168,6 @@ function stop(text = "") {
   if (job) {
     clearInterval(job.timer);
     globalThis.CSS?.highlights?.delete("readfree-word");
-    if (job.panel) {
-      job.panel.hidden = true;
-      job.panel.replaceChildren();
-    }
     job.controller.abort();
     job.audio.pause();
     job.audio.removeAttribute("src");
@@ -185,6 +182,7 @@ async function start(text, voice, label, root, mode, ordinal) {
   if (!parts.length) return status("Kein Text zum Vorlesen.");
   const job = current = { controller: new AbortController(), audio: new Audio() };
   Object.assign(job, { mode, ordinal, part:0, timelines:parts.map(wordTimeline) });
+  applySpeed(job.audio, savedSpeed());
   prepareReading(root, job);
   job.timer = setInterval(() => { if (!job.audio.paused) follow(job); }, 60);
   const signal = job.controller.signal;
@@ -237,6 +235,18 @@ export function mountReader(root) {
   select.onchange = () => {
     stop();
     try { localStorage.setItem(preference, select.value); } catch {}
+  };
+  const slider = bar.querySelector("[data-read-speed]");
+  const showSpeed = speed => {
+    bar.querySelector("[data-read-speed-value]").textContent = speed.toLocaleString("de-DE", {minimumFractionDigits:1}) + "×";
+  };
+  slider.value = savedSpeed();
+  showSpeed(savedSpeed());
+  slider.oninput = () => {
+    const speed = readSpeed(slider.value);
+    showSpeed(speed);
+    if (current) applySpeed(current.audio, speed);
+    try { localStorage.setItem(speedPreference, speed); } catch {}
   };
   root.querySelectorAll("[data-read]").forEach(button => {
     button.onclick = () => {

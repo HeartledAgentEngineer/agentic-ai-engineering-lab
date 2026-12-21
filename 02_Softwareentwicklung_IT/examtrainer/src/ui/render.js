@@ -1622,8 +1622,11 @@ function readerBar(q, lang) {
     </div>
     <div class="small muted">Beim Vorlesen wird der gewählte Text über OpenRouter verarbeitet. Es können Kosten entstehen.</div>
     <div style="position:fixed;bottom:12px;right:12px;max-width:92vw;z-index:90;background:var(--surface);border-radius:8px" class="reading-controls">
-      <div data-read-along hidden aria-hidden="true"></div>
       <span class="small" role="status" data-read-status></span>
+      <label class="small" data-read-speed-box hidden>Tempo
+        <input type="range" min="0.6" max="2" step="0.1" value="1" aria-label="Vorlesetempo" data-read-speed>
+        <span data-read-speed-value>1,0×</span>
+      </label>
       <button class="btn btn-sm" type="button" data-read-pause hidden>Pause</button>
       <button class="btn btn-sm" type="button" data-read-stop hidden>Stopp</button>
     </div>

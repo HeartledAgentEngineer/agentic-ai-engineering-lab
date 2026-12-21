@@ -84,3 +84,13 @@ test("Mitlesen verbindet Wörter über Textteile, trennt aber Blöcke und Umbrü
   assert.deepEqual(words([{text:"eins", block:p}, {text:" "}, {text:"zwei", block:p}]), ["eins", "zwei"]);
   assert.deepEqual(words([]), []);
 });
+
+test("Vorlesetempo bleibt im Bereich, Regler statt Mitlesefenster", async () => {
+  const { readSpeed } = await import("../src/ui/readfree.js");
+  assert.deepEqual(["1.3", 0.1, 9, null, "", "abc"].map(readSpeed), [1.3, 0.6, 2, 1, 1, 1]);
+  const state = createInitialState();
+  const questions = getQuestionsForProfile(state, "AI-103", STARTER_PACKS_BY_EXAM);
+  const html = renderApp({state, session:createSession({modus:"lernmodus", pruefung:"AI-103", questions}), view:"session", ui:{}});
+  assert.match(html, /<input type="range"[^>]*min="0\.6"[^>]*max="2"[^>]*data-read-speed/);
+  assert.doesNotMatch(html, /data-read-along/);
+});
