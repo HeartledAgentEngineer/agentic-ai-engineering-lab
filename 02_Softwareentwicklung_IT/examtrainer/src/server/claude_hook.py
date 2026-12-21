@@ -6,6 +6,8 @@ ausgegeben wurde:
 - Stop: `{"decision": "block", "reason": …}` – Claude arbeitet mit der Nachricht weiter
 FileChanged (Wecksignal `wake.json`, asyncRewake) weckt nur einen ruhenden Chat (Exit 2 mit kurzem
 Hinweis) und hakt NICHTS ab; die Nachricht selbst folgt spätestens beim Stop des geweckten Zugs.
+CwdChanged meldet das Wecksignal neu an: Claude Code verwirft die `watchPaths` aus SessionStart, sobald
+ein Shell-Befehl das Verzeichnis wechselt (#308).
 
 Der Hook schreibt nie etwas anderes als sein JSON auf stdout und endet bei jedem Fehler still mit 0.
 """
@@ -52,14 +54,14 @@ def verarbeiten(roh: bytes) -> tuple[str, str, int]:
 
     offen = cb.offene_nachrichten(sitzung)
 
-    if art == "SessionStart":
+    if art in ("SessionStart", "CwdChanged"):
         if cb.claude_thema(sitzung) is None:
             return "", "", 0
         weck = cb.weckpfad(sitzung)
         if not weck.exists():
             cb._atomar_schreiben(weck, json.dumps({"sitzung": sitzung, "registriert": True}))
-        ausgabe: dict = {"hookEventName": "SessionStart", "watchPaths": [str(weck.resolve(strict=False))]}
-        if offen:
+        ausgabe: dict = {"hookEventName": art, "watchPaths": [str(weck.resolve(strict=False))]}
+        if offen and art == "SessionStart":  # CwdChanged kennt kein additionalContext
             ausgabe["additionalContext"] = cb.formatieren(offen)
         text = json.dumps({"hookSpecificOutput": ausgabe}, ensure_ascii=False)
         return text, "", 0
