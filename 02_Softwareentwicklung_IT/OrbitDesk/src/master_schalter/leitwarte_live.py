@@ -25,6 +25,10 @@ def gebundene_signale(projekte: set[str]) -> list[dict]:
             continue
         stand = chat_inspektor.agent_ausfuehrungs_status(h, sid, thema=thema)
         if not stand.get("aktiv") and stand.get("status") != "rechnet":
+            if h == "codex" and stand.get("status") == "bereit" and _zeit(stand.get("zeit")):
+                datei = la.protokoll_finden(h, sid)
+                ergebnis.append(dict(thema=lb.projekt(thema), harness=_PROGRAMME[h], zeit=stand["zeit"],
+                                     art="beendet", ruht=True, cwd=la.arbeitsordner(datei) if datei else ""))
             continue
         datei = la.protokoll_finden(h, sid)
         art = la.letzte_taetigkeit(datei) if datei else None
@@ -56,7 +60,7 @@ def _technisch(eintraege, projekte, namen):
         art = a.get("art")
         if art not in _TEXTE:
             art = "arbeitet"
-        yield dict(thema=thema, harness=h, worktree=a["worktree"], art=art, text=_TEXTE[art],
+        yield dict(thema=thema, harness=h, ruht=bool(a.get("ruht")), worktree=a["worktree"], art=art, text=_TEXTE[art],
                    zeit=_zeit(a.get("zeit")), wartet_seit=_zeit(a.get("wartet_seit")))
 
 
@@ -72,6 +76,7 @@ class Signale:
         self._signale = []
         self._fehler = False
         self._abruf = ""
+        self._zuletzt = {}
 
     def board(self) -> dict:
         basis = self._board_fn()
@@ -85,7 +90,7 @@ class Signale:
             if self._basis is None:
                 return None
             stand = self._stand()
-            return {k: stand[k] for k in ("belegungen", "stand_alter_s", "signal_abruf", "signal_fehler")}
+            return {k: stand[k] for k in ("belegungen", "chatstand", "stand_alter_s", "signal_abruf", "signal_fehler")}
 
     def _stand(self) -> dict:
         basis = self._basis
@@ -93,18 +98,31 @@ class Signale:
                     and not chat_inspektor.ist_sensibles_thema(t)}
         bindung = {t: (a.get("worktree"), a.get("branch"), a.get("issue"))
                    for t, a in basis.get("belegungen", {}).items() if t in projekte}
-        if self._bindung != bindung or self._uhr() - self._gemessen >= 1:
+        # Laufende Unterhaltungen auch zwischen zwei Issue-Flügen zeigen.
+        frei = {w["name"][3:] for w in basis.get("worktrees", [])
+                if re.fullmatch(r"wt-[a-z0-9][a-z0-9_-]{0,63}", w.get("name", ""))
+                and not w.get("branch") and not chat_inspektor.ist_sensibles_thema(w["name"][3:])}
+        themen = lb.signal_themen(projekte) | frei
+        if self._bindung != (bindung, themen) or self._uhr() - self._gemessen >= 1:
             try:
-                self._signale = self._messen(projekte)
+                self._signale = self._messen(themen)
                 self._fehler = False
             except Exception:
                 self._signale = []
                 self._fehler = True
-            self._bindung, self._gemessen = bindung, self._uhr()
+            self._bindung, self._gemessen = (bindung, themen), self._uhr()
             self._abruf = datetime.now(timezone.utc).isoformat()
         alter = max(0.0, self._uhr() - self._basiszeit)
-        namen = {w["name"] for w in basis.get("worktrees", []) if w.get("name")}
-        aktiv = list(_technisch(self._signale, projekte, namen))
+        namen = {w["name"] for w in basis.get("worktrees", []) if w.get("name") and w.get("branch") != "main"}
+        messung = list(_technisch(self._signale, themen, namen))
+        aktiv = [a for a in messung if not a["ruht"] and a["thema"] in lb.signal_themen(projekte)]
+        chats = [dict(thema=a["thema"], harness=a["harness"], zeit=a["zeit"], text=a["text"], ruht=a["ruht"])
+                 for a in messung if a["thema"] in frei and a["thema"] not in projekte
+                 and a["worktree"] in ("", "wt-" + a["thema"]) and a["zeit"] and alter <= 60]
+        def standzeit(a):
+            return datetime.fromisoformat(a["zeit"])
+
+        chats.sort(key=standzeit, reverse=True)
         # Die langsamere Quelle liefert nur technische Helfer- und Hermes-Signale mit Originalzeit.
         for a in basis.get("aktivitaet", []):
             if a.get("harness") not in (*_PROGRAMME.values(), "Claude Code", "Hermes"):
@@ -121,4 +139,22 @@ class Signale:
         stand = dict(basis, aktivitaet=aktiv, stand_alter_s=round(alter, 1), signal_abruf=self._abruf,
                      signal_fehler=self._fehler, fehler=fehler)
         stand["belegungen"] = {k: v for k, v in lb.belegungen(stand).items() if k in projekte}
+        stand["chatstand"] = chats
+        zuletzt = {}
+        for thema, platz in stand["belegungen"].items():
+            schluessel = bindung[thema]
+            alt = self._zuletzt.get(schluessel)
+            if platz["status"] == "aktiv" and _zeit(platz.get("zeit")):
+                alt = {"harness": platz["harness"], "zeit": platz["zeit"], "ruht": False}
+            elif platz["status"] == "unbekannt" and alt and platz["worktree"]:
+                ende = [a for a in messung if a["ruht"] and a["zeit"]
+                        and (a["worktree"] == platz["worktree"] or (not a["worktree"] and platz["issue"]))
+                        and (a["thema"] == thema or (lb._CHAT_PROJEKTE.get(a["thema"]) == thema
+                             and a["thema"] not in projekte and platz["issue"]))]
+                if (len(ende) == 1 and ende[0]["harness"] == alt["harness"]
+                        and standzeit(ende[0]) >= standzeit(alt)):
+                    alt = {k: ende[0][k] for k in ("harness", "zeit", "ruht")}
+            if alt and platz["worktree"]:
+                zuletzt[schluessel] = platz["zuletzt"] = alt
+        self._zuletzt = zuletzt
         return stand

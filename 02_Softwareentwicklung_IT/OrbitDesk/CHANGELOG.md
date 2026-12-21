@@ -5,6 +5,17 @@
   neu an. Dafür muss `CwdChanged` in den Claude-Einstellungen
   eingetragen sein (siehe README).
 
+## [0.10.50] - 2026-12-21
+
+- #331: Große Codex-Kontextverdichtungen verdecken Start und Ende eines Laufs nicht mehr.
+  Die Leitwarte zeigt registrierte Chats bei freiem Projekttisch im Orbi-Bereich. Ein beendeter
+  Lauf bleibt dort eine Stunde lang sichtbar. Ein Chat ohne Auftrag löst keinen Shuttle-Flug aus.
+- Arbeitszweige zeigen geänderte und neue Dateien als Anzahl sowie lokale Commits, die
+  im letzten bekannten Stand von origin fehlen. Keine Netzwerkabfrage für diese Zählung.
+  Die letzte eindeutige Beobachtung bleibt pro Flug im laufenden Server sichtbar.
+  Bei eindeutigem ExamTrainer-Auftrag kann die Anzeige das Thema Weiterbildung zuordnen.
+  Eine solche Zuordnung erlaubt weder Nachträge noch Terminalstarts.
+
 ## [0.10.49] - 2026-12-21
 
 - #303: Über „Nachtrag an Hauptchat“ in der Issue- oder Flugkarte lässt sich

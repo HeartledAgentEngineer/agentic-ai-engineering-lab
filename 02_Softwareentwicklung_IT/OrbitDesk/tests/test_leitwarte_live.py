@@ -164,3 +164,47 @@ def test_ausfall_lokal_beruehrt_hermes_und_helfer_nicht(basis):
     assert alpha["harness"] == "Hermes" and alpha["worker"][0]["art"] == "schreiben"
     antwort = orbi_status.antwort(stand, 31)
     assert "Hermes" in antwort and "Ausführer Codex" in antwort and "unvollständig" in antwort
+
+
+def test_examtrainer_aus_weiterbildung_ist_nur_anzeige(basis):
+    from master_schalter import leitwarte_live, mobile_server, terminal_backend
+    w = dict(name="wt-examtrainer", branch="fix/examtrainer-test-19", projekt="examtrainer")
+    basis["worktrees"].extend([w, dict(name="haupt", branch="main", projekt="")])
+    basis["issues"].append(dict(nummer=19, labels=["projekt:examtrainer"]))
+    basis["belegungen"] = leitwarte_bindung.belegungen(basis)
+    sig = dict(signal("weiterbildung"), cwd="/haupt")
+    def messen(p):
+        assert "weiterbildung" in p
+        return [sig]
+    stand = leitwarte_live.Signale(lambda: basis, messen).board()
+    a = stand["belegungen"]["examtrainer"]
+    assert a["harness"] == "Codex" and a["art"] == "testen" and a["nur_anzeige"]
+    assert "INTERN" not in json.dumps(a)
+    with pytest.raises(terminal_backend.TerminalFehler):
+        mobile_server.codex_fortsetzen(stand, a)
+    stand["aktivitaet"].append(dict(signal("examtrainer", "Claude"), worktree=""))
+    assert leitwarte_bindung.belegungen(stand)["examtrainer"]["status"] == "mehrdeutig"
+    sig["cwd"] = "/haupt/wt-alpha"
+    assert not leitwarte_live.Signale(lambda: basis, messen).board()["belegungen"]["examtrainer"]["harness"]
+
+
+def test_laufende_zuletzt_und_freier_tisch(basis):
+    from master_schalter.leitwarte_live import Signale
+    t, daten = [0], [signal()]
+    quelle = Signale(lambda: basis, lambda p: daten, uhr=lambda: t[0])
+    assert quelle.board()["belegungen"]["alpha"]["zuletzt"]["harness"] == "Codex"
+    t[0] += 4
+    daten[0].update(art="beendet", ruht=True, zeit="2026-03-15T12:23:41+00:00")
+    ende = quelle.kurz()["belegungen"]["alpha"]
+    assert not ende["harness"] and ende["zuletzt"]["ruht"] and ende["zuletzt"]["zeit"].endswith("41+00:00")
+    basis["worktrees"][0]["branch"] = "fix/alpha-neu-85"
+    basis["belegungen"] = leitwarte_bindung.belegungen(basis)
+    assert "zuletzt" not in quelle.board()["belegungen"]["alpha"]
+    basis["worktrees"][0].update(branch="", projekt="")
+    basis["belegungen"] = leitwarte_bindung.belegungen(basis)
+    frei = quelle.board()
+    assert "alpha" not in frei["belegungen"] and frei["chatstand"][0]["ruht"]
+    assert "INTERN" not in json.dumps(frei["chatstand"])
+    t[0] += 4
+    daten[0] = signal()
+    assert not quelle.kurz()["chatstand"][0]["ruht"]
