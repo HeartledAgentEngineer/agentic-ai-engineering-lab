@@ -3,6 +3,11 @@
 ## [Unreleased]
 
 ### Neu
+- **Mitlesen beim Vorlesen (#322, 1.5.1):**
+  - Das gerade gelesene Wort ist im Originaltext orange markiert, die Seite scrollt bei Bedarf mit. Ein Mitlesefenster unten rechts zeigt den Text zusätzlich, auch bei Browsern ohne CSS Custom Highlight API.
+  - Pause hält die Position. Stopp und Fragenwechsel entfernen die Anzeige. In der Prüfungssimulation gibt es kein Vorlesen.
+  - Die Wortzeiten sind geschätzt, weil die Sprachanbieter keine liefern.
+  - Behoben: Beim Vorlesen der Lösung klebten Überschrift und Listenpunkt zu einem Wort zusammen.
 - **Einreichen des Lösungswegs löst auf und kreuzt die erkannte Antwort an (#83):**
   - Der Knopf heißt „Einreichen & auflösen“. Die im Text genannte Antwort wird angekreuzt (Buchstaben, eindeutiger Optionstext, Ja/Nein-Folge im Raster). Nach bestätigter Zustellung wird die Frage aufgelöst und als Übungsergebnis gezählt.
   - Ein Live-Hinweis unter dem Feld zeigt die erkannte Antwort. Ohne erkannte oder angeklickte Antwort wird nicht eingereicht.

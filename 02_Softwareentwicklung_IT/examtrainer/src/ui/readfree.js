@@ -18,6 +18,139 @@ export function chunks(text, limit = 750) {
   return parts;
 }
 
+// Wie readFREE/kern.py:wort_bereich. Die Anbieter liefern keine Wortzeiten.
+export function wordTimeline(text) {
+  let total = 0;
+  return Array.from(text.matchAll(/\S+/gu), ([word]) => {
+    total += [...word].length + 1 + (/[.!?]$/.test(word) ? 4 : /[,;:]$/.test(word) ? 2 : 0);
+    return {word, end: total};
+  });
+}
+
+export function wordIndex(words, fraction) {
+  if (!words.length) return -1;
+  const target = Math.max(0, Math.min(1, fraction || 0)) * words.at(-1).end;
+  return words.findIndex(item => item.end >= target);
+}
+
+// Fügt Textteile zu Wörtern zusammen: über Inline-Grenzen (<mark>, <strong>) hinweg, nie über Blöcke.
+export function wordSpans(pieces) {
+  const words = [];
+  let open;
+  pieces.forEach(({text, block}, i) => {
+    for (const m of text.matchAll(/\S+/gu)) {
+      const end = m.index + m[0].length;
+      if (open && m.index === 0 && open.block === block) Object.assign(open, {word:open.word + m[0], to:i, end});
+      else words.push(open = {word:m[0], block, from:i, start:m.index, to:i, end});
+    }
+    if (/\s$/.test(text)) open = undefined;
+  });
+  return words;
+}
+
+function sourceNodes(root, mode, button) {
+  if (mode === "task") return [...root.querySelectorAll(".question-stem,.question-ask,.option-body > span:first-child")];
+  if (mode === "solution") return [root.querySelector("#resolution-panel")];
+  return [button?.nextElementSibling];
+}
+
+function sourceWords(root, mode, button) {
+  const skip = mode === "solution"
+    ? "button,figure,summary,a,details:not(#default-erklaerung-details)"
+    : "figure,summary,button:not(.option-item),details:not([open])";
+  const result = [];
+  let previous;
+  for (const el of sourceNodes(root, mode, button)) {
+    if (!el) continue;
+    if (mode === "task" && el.innerText.trim() === previous) continue;
+    previous = el.innerText.trim();
+    const pieces = [];
+    const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT | NodeFilter.SHOW_ELEMENT);
+    for (let n = walker.nextNode(); n; n = walker.nextNode()) {
+      if (n.nodeType === 1) {
+        if (n.tagName === "BR") pieces.push({text:" "});
+        continue;
+      }
+      let block = n.parentElement;
+      if (block.closest(skip)) { pieces.push({text:" "}); continue; }
+      while (block !== el && getComputedStyle(block).display === "inline") block = block.parentElement;
+      pieces.push({text:n.data, block, node:n});
+    }
+    for (const {word, from, start, to, end} of wordSpans(pieces)) {
+      if (/^https?:\/\//i.test(word)) continue;
+      const range = document.createRange();
+      range.setStart(pieces[from].node, start);
+      range.setEnd(pieces[to].node, end);
+      result.push({word, range});
+    }
+  }
+  return result;
+}
+
+function sourceRanges(root, job) {
+  const button = root.querySelectorAll(`[data-read="${job.mode}"]`)[job.ordinal];
+  if (!button || job.mode === "draft" || !globalThis.CSS?.highlights) return [];
+  return sourceWords(root, job.mode, button);
+}
+
+function prepareReading(root, job) {
+  const panel = root.querySelector("[data-read-along]");
+  if (!panel) return;
+  const ranges = sourceRanges(root, job);
+  let cursor = 0;
+  for (const part of job.timelines) {
+    for (const item of part) {
+      item.range = undefined;
+      for (let j = cursor; j < Math.min(cursor + 6, ranges.length); j++) {
+        if (ranges[j].word === item.word) {
+          item.range = ranges[j].range;
+          cursor = j + 1;
+          break;
+        }
+      }
+    }
+  }
+  job.panel = panel;
+  showPart(job);
+}
+
+function showPart(job) {
+  if (!job.panel) return;
+  globalThis.CSS?.highlights?.delete("readfree-word");
+  job.index = -1;
+  job.panel.replaceChildren();
+  job.panel.hidden = false;
+  for (const item of job.timelines[job.part]) {
+    const span = document.createElement("span");
+    span.textContent = item.word;
+    job.panel.append(span, " ");
+  }
+  follow(job);
+}
+
+function follow(job) {
+  if (current !== job || !job.panel) return;
+  const {audio, panel} = job;
+  const words = job.timelines[job.part];
+  const index = wordIndex(words, audio.currentTime / audio.duration);
+  if (index < 0 || job.index === index) return;
+  panel.children[job.index]?.classList.remove("reading-word");
+  job.index = index;
+  const span = panel.children[index];
+  span.classList.add("reading-word");
+  if (span.offsetTop < panel.scrollTop || span.offsetTop + span.offsetHeight > panel.scrollTop + panel.clientHeight)
+    panel.scrollTop = Math.max(0, span.offsetTop - panel.clientHeight / 3);
+  const range = words[index].range;
+  globalThis.CSS?.highlights?.delete("readfree-word");
+  if (range && range.startContainer.isConnected) {
+    CSS.highlights.set("readfree-word", new Highlight(range));
+    const rect = range.getBoundingClientRect();
+    const bottom = panel.parentElement.getBoundingClientRect().top;
+    if (rect.height && (rect.top < 72 || rect.bottom > bottom - 8))
+      window.scrollBy({top:rect.top - Math.max(90, bottom * 0.4), behavior:"instant"});
+  }
+}
+
 function status(text) {
   message = text;
   document.querySelectorAll("[data-read-status]").forEach(el => { el.textContent = text; });
@@ -32,6 +165,12 @@ function stop(text = "") {
   const job = current;
   current = null;
   if (job) {
+    clearInterval(job.timer);
+    globalThis.CSS?.highlights?.delete("readfree-word");
+    if (job.panel) {
+      job.panel.hidden = true;
+      job.panel.replaceChildren();
+    }
     job.controller.abort();
     job.audio.pause();
     job.audio.removeAttribute("src");
@@ -40,11 +179,14 @@ function stop(text = "") {
   status(text);
 }
 
-async function start(text, voice, label) {
+async function start(text, voice, label, root, mode, ordinal) {
   stop();
   const parts = chunks(text);
   if (!parts.length) return status("Kein Text zum Vorlesen.");
   const job = current = { controller: new AbortController(), audio: new Audio() };
+  Object.assign(job, { mode, ordinal, part:0, timelines:parts.map(wordTimeline) });
+  prepareReading(root, job);
+  job.timer = setInterval(() => { if (!job.audio.paused) follow(job); }, 60);
   const signal = job.controller.signal;
   try {
     for (const [i, part] of parts.entries()) {
@@ -56,6 +198,8 @@ async function start(text, voice, label) {
       if (current !== job) return;
       job.url = URL.createObjectURL(blob);
       job.audio.src = job.url;
+      job.part = i;
+      showPart(job);
       await new Promise((resolve, reject) => {
         const cancel = () => reject(new Error());
         signal.addEventListener("abort", cancel, {once:true});
@@ -86,6 +230,7 @@ export function mountReader(root) {
     lastQuestion = key;
   }
   if (!bar) return;
+  if (current) prepareReading(root, current);
   const select = bar.querySelector("select");
   try { select.value = localStorage.getItem(preference) || "klaus"; } catch {}
   if (!select.value) select.value = "klaus";
@@ -103,13 +248,12 @@ export function mountReader(root) {
       } else if (mode === "draft") {
         text = root.querySelector("#input-loesungsweg").value;
       } else if (mode === "solution") {
-        const copy = root.querySelector("#resolution-panel").cloneNode(true);
-        copy.querySelectorAll("button, figure, summary, a, details:not(#default-erklaerung-details)").forEach(el => el.remove());
-        text = copy.textContent.replace(/\s+/g," ").trim();
+        text = sourceWords(root, mode, button).map(item => item.word).join(" ");
       } else {
         text = button.nextElementSibling.innerText;
       }
-      start(text, select.value, button.textContent.trim());
+      const ordinal = [...root.querySelectorAll(`[data-read="${mode}"]`)].indexOf(button);
+      start(text, select.value, button.textContent.trim(), root, mode, ordinal);
     };
   });
   root.querySelectorAll("[data-read-stop]").forEach(b => { b.onclick = () => stop(); });

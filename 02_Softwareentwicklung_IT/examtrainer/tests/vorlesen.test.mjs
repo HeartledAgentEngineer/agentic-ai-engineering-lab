@@ -58,3 +58,29 @@ test("readFREE prüft Origin, Stimme und Länge, übergibt UTF-8 per stdin", asy
     assert.deepEqual(calls.at(-1),[voice,"Übung",false]);
   }
 });
+
+test("readFREE gewichtet Wortlänge, Satzzeichen und Blockgrenzen", async () => {
+  const { wordTimeline, wordIndex } = await import("../src/ui/readfree.js");
+  const words = wordTimeline("Ein Wort, dann Ende.");
+  assert.deepEqual(words.map(w => w.end), [4, 12, 17, 27]);
+  assert.equal(wordIndex(words, NaN), 0);
+  assert.equal(wordIndex(words, 0.3), 1);
+  assert.equal(wordIndex(words, 0.6), 2);
+  assert.equal(wordIndex(words, 1), 3);
+  assert.equal(wordIndex([], 0), -1);
+});
+
+test("Mitlesen verbindet Wörter über Textteile, trennt aber Blöcke und Umbrüche", async () => {
+  const { wordSpans } = await import("../src/ui/readfree.js");
+  const p = {}, h = {}, li = {};
+  const words = pieces => wordSpans(pieces).map(w => w.word);
+  // <p>mit <mark>Python berechnen</mark>.</p>
+  const spans = wordSpans([{text:"mit ", block:p}, {text:"Python berechnen", block:p}, {text:".", block:p}]);
+  assert.deepEqual(spans.map(w => w.word), ["mit", "Python", "berechnen."]);
+  assert.deepEqual({...spans[2], block:0}, {word:"berechnen.", block:0, from:1, start:7, to:2, end:1});
+  // <h4>Szenario</h4><li>Passende Tools</li>
+  assert.deepEqual(words([{text:"Szenario", block:h}, {text:"Passende Tools", block:li}]), ["Szenario", "Passende", "Tools"]);
+  // Zeile 1<br>Zeile 2 und ausgelassene Elemente kommen als Leerzeichen an
+  assert.deepEqual(words([{text:"eins", block:p}, {text:" "}, {text:"zwei", block:p}]), ["eins", "zwei"]);
+  assert.deepEqual(words([]), []);
+});
