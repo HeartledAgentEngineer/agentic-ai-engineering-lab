@@ -10,6 +10,8 @@ der Pull-Request-Nummer oder, wenn keine genannt ist, dem Kurz-SHA; immer mit Da
 
 ## [Unveröffentlicht]
 
+- Die Originalmarkierung bleibt bei zusätzlichen Browser-Umbrüchen am Absatzrand aktiv (#318).
+
 ### Hinzugefügt
 
 - Die schwebende Bedienleiste enthält jetzt ein fokusfreies Stimmen-Dropdown

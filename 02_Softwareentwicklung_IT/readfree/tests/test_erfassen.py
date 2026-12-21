@@ -824,3 +824,27 @@ def test_kollabierter_caret_am_eigenen_wortrand_bricht_nicht_ab_aber_fremdklick_
     app.auswahl = Auswahlbereich(app, 3, 3)
     zeit[0] = 12.0
     assert not markierung._auswahl_passt(markierung._gesetzt)
+
+
+
+def test_originalauswahl_toleriert_absatzumbruch_vor_dem_wort():
+    from erfassen import Originalauswahl
+
+    class BrowserBereich(Auswahlbereich):
+        def Clone(self):
+            return BrowserBereich(self.app, self.start, self.ende)
+
+        def GetText(self, grenze):
+            text = super().GetText(grenze)
+            if text and self.start and self.app.text[self.start - 1] == '\n':
+                return '\n' + text
+            return text
+
+    app = TextApp()
+    app.text = 'Eins.\n\nA geht weiter.'
+    app.auswahl = BrowserBereich(app, 0, len(app.text))
+    markierung = Originalauswahl(app, app.auswahl.Clone(), app.text, lambda: True)
+    assert markierung._wort_setzen(0, 5)
+    assert markierung._wort_setzen(7, 8)
+    assert (app.auswahl.start, app.auswahl.ende) == (7, 8)
+    assert markierung._wort_setzen(9, 13)
