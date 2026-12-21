@@ -220,6 +220,20 @@ _SEITE = """<!doctype html>
     .kappe.b .kappe-links::before { background:var(--akzent2); }
     .kappe.c .kappe-links::before { background:var(--akzent3); }
 
+    #nachtrag { background:#0b1c2f; color:#e4f2ff; border:1px solid #488ebc; border-radius:14px;
+      padding:20px; width:min(440px, calc(100vw - 54px)); overflow-wrap:anywhere; }
+    #nachtrag::backdrop { background:rgba(0,6,14,.72); }
+    #nachtrag-ziel { margin:16px 0 4px; color:#8dd3ff; font-weight:600; }
+    #nachtrag-branch, #nachtrag-status { color:#bcd8ef; font-size:.86rem; line-height:1.45; }
+    #nachtrag label { display:block; margin:18px 0 6px; font-size:.88rem; }
+    #nachtrag-text { width:100%; box-sizing:border-box; padding:10px; font:inherit; line-height:1.45;
+      resize:vertical; background:#071524; color:white; border:1px solid #427697; border-radius:7px; }
+    #nachtrag-text:read-only { border-color:#4bc69a; }
+    #nachtrag footer { display:flex; flex-wrap:wrap; gap:8px; justify-content:flex-end; }
+    #nachtrag button { font:inherit; font-size:.85rem; padding:8px 12px; color:#e4f2ff;
+      background:#183753; border:1px solid #427697; border-radius:7px; cursor:pointer; }
+    #nachtrag button:disabled { opacity:.55; cursor:default; }
+    #nachtrag-ok:not(:disabled) { background:#12639c; border-color:#62bcff; }
     #zuordnen-dialog { color:#e4f2ff; background:#0b1c2f; border:1px solid #488ebc;
       border-radius:14px; padding:20px; width:min(360px, calc(100vw - 54px)); }
     #zuordnen-dialog::backdrop { background:rgba(0,6,14,.68); }
@@ -558,6 +572,17 @@ _SEITE = """<!doctype html>
     <input id="token" type="password" autocomplete="off">
     <button id="token-ok" type="button">Verbinden</button>
   </div>
+  <dialog id="nachtrag" aria-labelledby="nachtrag-titel">
+    <strong id="nachtrag-titel">Nachtrag über Orbi</strong>
+    <div id="nachtrag-ziel"></div>
+    <div id="nachtrag-branch"></div>
+    <label for="nachtrag-text">Frage oder ergänzendes Kriterium</label>
+    <textarea id="nachtrag-text" rows="5" maxlength="2000" autocomplete="off"></textarea>
+    <p id="nachtrag-status" role="status"></p>
+    <footer><button type="button" id="nachtrag-ende">Abbrechen</button>
+      <button type="button" id="nachtrag-zurueck" hidden>Bearbeiten</button>
+      <button type="button" id="nachtrag-ok">Ziel prüfen</button></footer>
+  </dialog>
   <dialog id="zuordnen-dialog" aria-labelledby="zuordnen-titel">
     <strong id="zuordnen-titel">Projekt zuordnen</strong>
     <p id="zuordnen-hinweis"></p>
@@ -565,7 +590,7 @@ _SEITE = """<!doctype html>
     <form method="dialog"><button>Abbrechen</button><button type="button" id="zuordnen-ok">Speichern</button></form>
   </dialog>
   <script src="/three.min.js"></script>
-  <script src="/leitwarte.js?v=20261220K"></script>
+  <script src="/leitwarte.js?v=20261221A"></script>
 </body>
 </html>
 """
@@ -942,6 +967,68 @@ def render_js() -> str:
   }
 
   // --- Schließbare Detailkarte im Pult (Abschnitt 5 / Schritt 2) ---------------------------------
+  function nachtragOeffnen(ziel) {
+    var dlg = el("nachtrag"), text = el("nachtrag-text"), status = el("nachtrag-status");
+    var weiter = el("nachtrag-ok"), zurueck = el("nachtrag-zurueck"), ende = el("nachtrag-ende");
+    var freigabe = "", fertig = false, wartet = false;
+    function anzeigen(z) {
+      el("nachtrag-ziel").textContent = z.thema + " · #" + z.issue + " · " + NAME[z.harness] + " · Hauptchat";
+      el("nachtrag-branch").textContent = z.branch + " · " + z.worktree;
+    }
+    function eingabe() {
+      freigabe = ""; text.readOnly = false; zurueck.hidden = true;
+      weiter.textContent = "Ziel prüfen"; weiter.disabled = !text.value.trim();
+      status.textContent = "Nur technische Ergänzungen. Bitte keine privaten Daten eingeben.";
+    }
+    function ergebnis(meldung) {
+      fertig = true;
+      status.textContent = meldung + " Bestätigung und Umsetzung sind noch nicht belegt.";
+      ende.textContent = "Schließen"; weiter.hidden = true; zurueck.hidden = true;
+    }
+    anzeigen(ziel);
+    text.value = ""; weiter.hidden = false; ende.textContent = "Abbrechen";
+    eingabe();
+    text.oninput = function () { if (!text.readOnly) weiter.disabled = !text.value.trim(); };
+    zurueck.onclick = function () { eingabe(); text.focus(); };
+    ende.onclick = function () { if (!wartet) dlg.close(); };
+    dlg.oncancel = function (e) { if (wartet) e.preventDefault(); };
+    dlg.onclose = function () {
+      // Ein verzögertes close darf einen inzwischen neu geöffneten Entwurf nicht leeren.
+      if (!dlg.open) { freigabe = ""; text.value = ""; }
+    };
+    weiter.onclick = async function () {
+      if (wartet || fertig || !text.value.trim()) return;
+      var senden = !!freigabe;
+      wartet = true; text.readOnly = true; weiter.disabled = ende.disabled = zurueck.disabled = true;
+      status.textContent = senden ? "Ziel erneut prüfen und senden …" : "Aktiven Hauptchat prüfen …";
+      var body = senden ? {freigabe:freigabe, text:text.value} : {ziel:ziel, text:text.value};
+      try {
+        var r = await fetch("/api/orbi/nachtrag/" + (senden ? "freigeben" : "vorschau"), {
+          method:"POST", headers:{Authorization:"Bearer " + token(), "Content-Type":"application/json"},
+          body:JSON.stringify(body)
+        });
+        var d = await r.json();
+        if (!r.ok) {
+          if (senden && r.status !== 409) throw Error();
+          eingabe(); status.textContent = d.fehler || "Ziel nicht prüfbar.";
+        } else if (senden) {
+          ergebnis(d.meldung || "Zustellung unklar.");
+        } else {
+          if (!d.freigabe || !d.ziel) throw Error();
+          anzeigen(d.ziel); freigabe = d.freigabe;
+          status.textContent = "Ziel geprüft. Freigabe gilt 90 Sekunden für diesen Text.";
+          weiter.textContent = "Einmal senden"; zurueck.hidden = false;
+        }
+      } catch (_) {
+        if (senden) ergebnis("Zustellung unklar. Bitte vor einem neuen Versuch den Zielchat prüfen.");
+        else { eingabe(); status.textContent = "Zielprüfung nicht erreichbar."; }
+      } finally {
+        wartet = false; ende.disabled = zurueck.disabled = false;
+        weiter.disabled = fertig || !text.value.trim();
+      }
+    };
+    dlg.showModal(); text.focus();
+  }
   function detailZeigen(daten) {
     el("detailkarte").classList.remove("steuerung");
     if (!daten) { el("detailkarte").classList.add("hidden"); return; }
@@ -994,6 +1081,17 @@ def render_js() -> str:
         projektDialog(daten.nummer, daten.thema);
       });
     }
+    var flug = daten.thema && belegung(daten.thema);
+    if (flug && flug.status === "aktiv" && flug.issue && board.stand_alter_s <= 60 &&
+        !daten.gelandet && !daten.imLimit &&
+        (daten.nummer ? daten.nummer === flug.issue : daten.worktree === flug.worktree) &&
+        ["codex", "claude", "agy"].includes(harnessSchluessel(flug.harness))) {
+      var ziel = {thema:flug.thema, issue:flug.issue, branch:flug.branch,
+                  worktree:flug.worktree, harness:harnessSchluessel(flug.harness)};
+      var nachtrag = knoten("button", "Nachtrag an Hauptchat", akt);
+      nachtrag.type = "button";
+      nachtrag.addEventListener("click", function () { nachtragOeffnen(ziel); });
+    }
     if (daten.sessionId && daten.harness) {
       var chatRun = knoten("button", "Chat fortsetzen (Terminal)", akt);
       chatRun.type = "button";
@@ -1023,7 +1121,7 @@ def render_js() -> str:
   }
   el("detail-zu").addEventListener("click", function () { detailZeigen(null); });
   window.addEventListener("keydown", function (e) {
-    if (e.key !== "Escape") { return; }
+    if (e.key !== "Escape" || el("nachtrag").open) { return; }
     if (fokusProjekt) { fokusSchliessen(); return; }
     detailZeigen(null);
   });
@@ -3306,7 +3404,7 @@ def render_js() -> str:
 
   var orbitZiehen = false;
   window.addEventListener("mousedown", function (e) {
-    if (e.target && e.target.closest && e.target.closest("#konsole, #anmelden")) { return; }
+    if (e.target && e.target.closest && e.target.closest("#konsole, #anmelden, #nachtrag")) { return; }
     var p = orbitRayProgress(e.clientX, e.clientY);
     if (p !== null) { orbitZiehen = true; maus.bewegt = performance.now(); }
   });
@@ -3315,12 +3413,12 @@ def render_js() -> str:
     var dpr = window.devicePixelRatio || 1;
     maus.x = e.clientX * dpr; maus.y = e.clientY * dpr; maus.cx = e.clientX; maus.cy = e.clientY;
     maus.bewegt = performance.now();
-    if (orbitZiehen && !(e.target && e.target.closest && e.target.closest("#konsole, #anmelden"))) {
+    if (orbitZiehen && !(e.target && e.target.closest && e.target.closest("#konsole, #anmelden, #nachtrag"))) {
       var zielDrag = orbitRayProgress(e.clientX, e.clientY);
       var zielSh = orbitZielAuswahl();
       if (zielDrag !== null && zielSh) { orbitZielSetzen(zielSh, zielDrag); }
     }
-    if (e.target && e.target.closest && e.target.closest("#konsole, #anmelden")) {
+    if (e.target && e.target.closest && e.target.closest("#konsole, #anmelden, #nachtrag")) {
       hoverShuttle = null;
     } else {
       var treffer = null;
@@ -3337,7 +3435,7 @@ def render_js() -> str:
     kurzinfoAktualisieren();
   });
   window.addEventListener("click", function (e) {
-    if (e.target && e.target.closest && e.target.closest("#konsole, #anmelden")) { return; }
+    if (e.target && e.target.closest && e.target.closest("#konsole, #anmelden, #nachtrag")) { return; }
     var dpr = window.devicePixelRatio || 1, x = e.clientX * dpr, y = e.clientY * dpr, treffer = null;
     shuttles.forEach(function (sh) { if (shuttleGetroffen(sh, x, y, dpr)) { treffer = sh; } });
     if (!treffer) {
