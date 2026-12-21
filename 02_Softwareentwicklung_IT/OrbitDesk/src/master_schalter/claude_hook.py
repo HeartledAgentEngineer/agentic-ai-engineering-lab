@@ -13,6 +13,10 @@ werden gelesen; ausgewertet werden nur `hook_event_name`, `session_id` und `stop
   ein **Auftrag** vor und ist `stop_hook_active` nicht `true`, steht auf stdout `{"decision": "block", "reason":
   <Text>}` – Claude arbeitet dann sofort am Auftrag weiter, statt bis zur nächsten Nutzernachricht zu ruhen; der
   Status bleibt `arbeitet`. `stop_hook_active` verhindert eine Schleife.
+* `SessionStart`: den Weckpfad `wake.json` der Sitzung über `watchPaths` anmelden.
+* `CwdChanged`: denselben Weckpfad neu anmelden, nichts zustellen. Claude Code verwirft die `watchPaths` bei jedem
+  Verzeichniswechsel; ohne Neuanmeldung startet `FileChanged` danach nicht mehr (#323).
+* `FileChanged`: eine ruhende Sitzung mit Exit 2 wecken, wenn etwas vorliegt.
 * Alle anderen Ereignisse: nichts tun.
 
 Ausgabe vor Zustellung: Der Hook ruft `postfach.vormerken` auf (prüft, verschiebt nichts), schreibt und leert die
@@ -82,7 +86,7 @@ def _ausgeben(text: str) -> None:
 
 
 def _hook_event(eingabe: bytes) -> str | None:
-    """Hook-Ereignisname für SessionStart/FileChanged; ungültige oder zu große JSON-Daten ablehnen."""
+    """Hook-Ereignisname für SessionStart/CwdChanged/FileChanged; ungültige oder zu große JSON-Daten ablehnen."""
     if len(eingabe) > MAX_EINGABE:
         return None
     roh = json.loads(eingabe.decode("utf-8"))
@@ -101,6 +105,12 @@ def verarbeiten(eingabe: bytes, jetzt: datetime | None = None,
             paket = claude_vorlauf_registrierung.registrieren(eingabe)
             if paket is None:
                 paket = chat_nachricht.claude_watch_registrieren(eingabe)
+            if paket is not None:
+                (ausgabe or _ausgeben)(json.dumps(paket, ensure_ascii=True))
+            return None
+        if event == "CwdChanged":
+            from . import chat_nachricht
+            paket = chat_nachricht.claude_watch_registrieren(eingabe)
             if paket is not None:
                 (ausgabe or _ausgeben)(json.dumps(paket, ensure_ascii=True))
             return None

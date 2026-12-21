@@ -194,12 +194,12 @@ def claude_watch_registrieren(
     *,
     zuordnung: dict[str, str] | None = None,
 ) -> dict[str, Any] | None:
-    """Rollen- und automatik-unabhängige SessionStart-Watch-Registrierung für gebundene Claude-Chats."""
+    """Rollen- und automatik-unabhängige Watch-Registrierung (SessionStart, CwdChanged) für gebundene Claude-Chats."""
     try:
         if len(eingabe) > MAX_EINGABE:
             return None
         ereignis = json.loads(eingabe.decode("utf-8"))
-        if not isinstance(ereignis, dict) or ereignis.get("hook_event_name") != "SessionStart":
+        if not isinstance(ereignis, dict) or ereignis.get("hook_event_name") not in ("SessionStart", "CwdChanged"):
             return None
         sitzung = ereignis.get("session_id")
         if not isinstance(sitzung, str) or modi.VORGANG_ID_MUSTER.fullmatch(sitzung) is None:
@@ -234,7 +234,7 @@ def claude_watch_registrieren(
         )
         return {
             "hookSpecificOutput": {
-                "hookEventName": "SessionStart",
+                "hookEventName": ereignis["hook_event_name"],
                 "watchPaths": [absolut],
             }
         }

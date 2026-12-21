@@ -1,5 +1,10 @@
 ## Unveröffentlicht
 
+- #323: Ein ruhender Claude-Chat wird auch nach einem Verzeichniswechsel
+  wieder geweckt. `claude_hook.py` meldet den Weckpfad bei `CwdChanged`
+  neu an. Dafür muss `CwdChanged` in den Claude-Einstellungen
+  eingetragen sein (siehe README).
+
 ## [0.10.48] - 2026-12-21
 
 - #301: Bei einem über 60 Sekunden alten Board wartet Orbi in Textchat

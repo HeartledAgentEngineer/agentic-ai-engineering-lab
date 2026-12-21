@@ -59,6 +59,17 @@ def test_claude_hook_sessionstart_gibt_nur_gepruefte_registrierung_aus(start, ca
     assert ausgabe["hookSpecificOutput"]["watchPaths"] == [str(signalpfad.resolve())]
 
 
+def test_ordnerwechsel_meldet_denselben_vorlauf_pfad_neu_an(start, capsys):
+    _, signalpfad, payload = start
+    assert claude_hook.main(_json(payload)) == 0
+    capsys.readouterr()
+
+    assert claude_hook.main(_json({**payload, "hook_event_name": "CwdChanged"})) == 0
+
+    ausgabe = json.loads(capsys.readouterr().out)
+    assert ausgabe == {"hookSpecificOutput": {"hookEventName": "CwdChanged", "watchPaths": [str(signalpfad.resolve())]}}
+
+
 def test_bestehendes_signal_bleibt_unveraendert(start):
     _, signalpfad, payload = start
     signalpfad.parent.mkdir(parents=True, exist_ok=True)
