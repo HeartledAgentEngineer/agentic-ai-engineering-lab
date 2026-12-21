@@ -76,6 +76,29 @@ export function selectWeaknessQuestions(allQuestions, questionHistory = {}, limi
 }
 
 /**
+ * Alle Fragen, die seit dem ältesten der letzten Durchläufe zuletzt falsch oder nur teilweise richtig waren.
+ * - Durchlauf: Prüfungssimulation oder Lernlauf ab MIN_FRAGEN_DURCHLAUF Fragen, keine Schwächen-Läufe.
+ * - Keine Obergrenze, neueste zuerst. Was danach richtig beantwortet wurde, fehlt.
+ */
+export const MIN_FRAGEN_DURCHLAUF = 20;
+export function selectWrongFromRecentRuns(allQuestions, profile, anzahlDurchlaeufe = 3) {
+  const history = profile?.questionHistory || {};
+  const zeiten = [...(profile?.simulationRuns || []), ...(profile?.learningRuns || [])]
+    .filter((r) => r?.abgeschlossenAm && r.modus !== "schwaechen" && (r.anzahlFragen || 0) >= MIN_FRAGEN_DURCHLAUF)
+    .map((r) => r.abgeschlossenAm)
+    .sort()
+    .slice(-anzahlDurchlaeufe);
+  if (zeiten.length === 0) return [];
+  const zeit = (q) => history[q.id]?.zuletztGeuebtAm || "";
+  return allQuestions
+    .filter((q) => {
+      const h = history[q.id];
+      return h && !h.gemeldetGesperrt && h.letzterStatus && h.letzterStatus !== "richtig" && zeit(q) >= zeiten[0];
+    })
+    .sort((a, b) => zeit(b).localeCompare(zeit(a)));
+}
+
+/**
  * Sortiert bzw. mischt einen Fragenpool nach gewählter Reihenfolge:
  * - "sammlung": Originalreihenfolge der Sammlung
  * - "zufall": Fisher-Yates-Zufallsmischung
