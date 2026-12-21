@@ -319,6 +319,8 @@ class OrbitDeskWebServer(ThreadingHTTPServer):
         self.steuerung_fn = steuerung_fn or leitwarte_steuerung.ausfuehren
         self.html_fn = html_fn or mobile_ui.render_html
         self.js_fn = js_fn or mobile_ui.render_js
+        from .orbi_nachtrag import Nachtraege
+        self.nachtraege = Nachtraege()
         self.zustellen_async = zustellen_async
         super().__init__((sauber_host, port), _OrbitDeskHandler)
         effektiver_port = int(self.server_address[1])
@@ -918,6 +920,27 @@ class _OrbitDeskHandler(BaseHTTPRequestHandler):
             self._sende_json(HTTPStatus.OK, {"modus": anzeige.brain_modus_lesen(),
                                              "profile": list(orbi_brain.BRAIN_PROFILE)})
             return
+        if pfad in ("/api/orbi/nachtrag/vorschau", "/api/orbi/nachtrag/freigeben"):
+            body, err_code, err_msg = self._json_body_lesen()
+            if err_code is not None or body is None:
+                self._sende_json(err_code or HTTPStatus.BAD_REQUEST, {"fehler": "Ungültige Eingabe."})
+                return
+            from .orbi_nachtrag import Gesperrt
+            try:
+                kanal = self.server.nachtraege
+                if pfad.endswith("/vorschau"):
+                    antwort = kanal.vorschau(self._auftragsstand, body.get("ziel"), body.get("text"))
+                else:
+                    antwort = kanal.freigeben(self._auftragsstand, body.get("freigabe"), body.get("text"))
+            except Gesperrt as exc:
+                self._sende_json(HTTPStatus.CONFLICT, {"fehler": str(exc)})
+                return
+            except Exception:
+                self._sende_json(HTTPStatus.SERVICE_UNAVAILABLE, {"fehler": "Ziel oder Versand nicht prüfbar."})
+                return
+            self._sende_json(HTTPStatus.OK, antwort)
+            return
+
         if pfad == "/api/orbi/frage":
             body, err_code, err_msg = self._json_body_lesen()
             if err_code is not None or body is None:

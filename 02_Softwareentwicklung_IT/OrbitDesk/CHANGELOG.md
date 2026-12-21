@@ -5,6 +5,14 @@
   neu an. Dafür muss `CwdChanged` in den Claude-Einstellungen
   eingetragen sein (siehe README).
 
+## [0.10.49] - 2026-12-21
+
+- #303: Über „Nachtrag an Hauptchat“ in der Issue- oder Flugkarte lässt sich
+  eine technische Ergänzung für den aktiven Hauptchat in Codex, Claude Code
+  oder Antigravity prüfen. „Einmal senden“ gilt für den geprüften Text und das
+  angezeigte Ziel für 90 Sekunden. Bei Wechsel oder unklarer Bindung wird
+  abgebrochen. Der Versandstatus belegt weder Bestätigung noch Umsetzung.
+
 ## [0.10.48] - 2026-12-21
 
 - #301: Bei einem über 60 Sekunden alten Board wartet Orbi in Textchat
