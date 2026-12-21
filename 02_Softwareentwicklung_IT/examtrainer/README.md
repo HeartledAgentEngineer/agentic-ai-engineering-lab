@@ -92,6 +92,9 @@ Erst beim Klick sendet der Browser Text abschnittsweise an POST /api/vorlesen. D
 
 Der ausgewählte Text geht über OpenRouter an den Sprachanbieter. Es können Kosten entstehen. Keine vertraulichen Angaben vorlesen lassen. Zur Speicherung bei den Anbietern siehe [readFREE](../readfree/README.md). Der Trainer legt keine Audiodateien ab. Der Mikrofonknopf verwendet weiterhin die eigene Browseraufnahme und serverseitige Transkription mit der typeFREE-Konfiguration.
 
+### Meldungen beim Knopf (1.5.3)
+Fehler und Bestätigungen zum Senden, Einsprechen und Auflösen stehen im Lernmodus direkt beim auslösenden Knopf der jeweiligen Frage. Liegt eine neue Meldung außerhalb des sichtbaren Bereichs, scrollt die Seite so weit wie nötig. Die Meldungen zu „Frage an KI“ in der oberen Leiste, zum Import und zum Backup bleiben oben.
+
 ### Mitlesen und Tempo (1.5.2)
 Während der Wiedergabe ist das aktuelle Wort direkt im Originaltext orange markiert, die Seite scrollt bei Bedarf mit. Das braucht einen Browser mit CSS Custom Highlight API. Beim Vorlesen des eigenen Entwurfs im Eingabefeld gibt es keine Markierung. Wie readFREE schätzt die App die Wortzeiten je Abschnitt aus der aktuellen Audiozeit, Wortlänge und Satzzeichen. Bei Abkürzungen und Zahlen kann die Anzeige abweichen. Pause hält die Position, Stopp und Fragenwechsel entfernen die Markierung.
 

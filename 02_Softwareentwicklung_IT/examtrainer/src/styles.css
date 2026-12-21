@@ -1148,6 +1148,9 @@ button, input, select, textarea {
   margin-top: 14px;
 }
 
+/* Abstand zu Kopfleiste und Vorleseleiste, wenn eine Meldung ins Bild geholt wird */
+[data-meldung] { scroll-margin: 90px 0 76px; }
+
 .callout-success {
   background: var(--success-soft);
   border-color: var(--success-border);
