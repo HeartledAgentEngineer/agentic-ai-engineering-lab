@@ -888,7 +888,7 @@ class ExamTrainerApp {
       view: this.view,
       session: this.session,
       allQuestions,
-      reviewQuestions: this.view === "auswertung" ? this.getAllQuestions(examCode, { respectPortfolio: false }) : allQuestions,
+      reviewQuestions: ["home", "auswertung"].includes(this.view) ? this.getAllQuestions(examCode, { respectPortfolio: false }) : allQuestions,
       activeQuestions,
       availablePacks,
       weakQuestions,

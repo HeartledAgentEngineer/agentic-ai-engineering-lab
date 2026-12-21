@@ -1,3 +1,4 @@
+import { enrichAI103 } from "./ai103-areas.js";
 import { PROFILES, VALID_EXAMS } from "../data/profiles.js";
 import { validateQuestionPack, filterValidImportedContent } from "./schema.js";
 
@@ -296,7 +297,8 @@ export function getQuestionsForProfile(
         .flatMap((sp) => sp.questions)
     : [];
 
-  const combined = [...starterQuestions, ...imported, ...serverQuestions];
+  const raw = [...starterQuestions, ...imported, ...serverQuestions];
+  const combined = examCode === "AI-103" ? raw.map(enrichAI103) : raw;
   if (!respectPortfolio) return combined;
 
   const disabled = new Set(profileState?.disabledPackIds || []);
@@ -735,9 +737,14 @@ export function computeDomainMastery(state, examCode, allQuestions) {
   const trainerNotes = profile?.trainerNotes || {};
 
   const domainNames = new Set(domains.map((domain) => domain.name));
-  const unassigned = allQuestions.filter((question) => !domainNames.has(question.bereich));
+  const byId = new Map(allQuestions.map(q => [q.id, q]));
+  for (const [id, item] of Object.entries(history)) {
+    if (!byId.has(id) && item.versuche > 0) byId.set(id, { id, bereich: item.bereich, kompetenz: item.kompetenz, historicalOnly: true });
+  }
+  const pool = [...byId.values()].map(q => examCode === "AI-103" ? enrichAI103(q) : q);
+  const unassigned = pool.filter((question) => !domainNames.has(question.bereich));
   const groups = domains.map((domain) => ({
-    ...domain, questions: allQuestions.filter((question) => question.bereich === domain.name)
+    ...domain, questions: pool.filter((question) => question.bereich === domain.name)
   }));
   if (unassigned.length) {
     groups.push({ id: "ohne-bereich", name: "Ohne Bereichszuordnung", gewicht: "", questions: unassigned });
@@ -771,7 +778,7 @@ export function computeDomainMastery(state, examCode, allQuestions) {
 
     return {
       ...dom,
-      fragenImPool: domQuestions.length,
+      fragenImPool: domQuestions.filter(q => !q.historicalOnly).length,
       geuebteFragen,
       versuche,
       richtig,

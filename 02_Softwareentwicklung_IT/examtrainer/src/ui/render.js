@@ -428,7 +428,7 @@ function renderHomeView(ctx) {
   const examCode = state.activeExam;
   const profileDef = PROFILES[examCode] || PROFILES[VALID_EXAMS[0]];
   const profileState = state.profiles[examCode];
-  const mastery = computeDomainMastery(state, examCode, allQuestions);
+  const mastery = computeDomainMastery(state, examCode, ctx.reviewQuestions ?? allQuestions);
   const readiness = computeReadinessSummary(profileState);
   const errorPatterns = aggregateErrorPatterns(profileState);
   const domains = getDomainsForProfile(state, examCode);
@@ -644,10 +644,15 @@ function renderHomeView(ctx) {
         <div class="card-header">
           <div>
             <h2 class="card-title">Prüfungsbereiche und Beherrschung</h2>
-            <p class="card-sub">Gewichte aus dem offiziellen Study Guide</p>
+            <p class="card-sub">Gesamter Verlauf inklusive deaktivierter Pakete · Fehlende Bereiche sind nach Thema geschätzt. Die Balken zählen vollständig richtige Versuche.</p>
             <p class="small">Prüfungssimulationen: ${(profileState.simulationRuns || []).length} · Lernläufe: ${(profileState.learningRuns || []).length}</p>
           </div>
         </div>
+        ${
+          [...(profileState.simulationRuns || []), ...(profileState.learningRuns || [])]
+            .sort((a,b) => String(b.abgeschlossenAm).localeCompare(String(a.abgeschlossenAm)))
+            .slice(0, 4).map(r => `<p class="small">${r.modus === "simulation" ? "Simulation" : "Lernlauf"} · ${Number(r.anzahlFragen)} Fragen · ${Number(r.rohpunkte)}/${Number(r.maxPunkte)} Punkte (${Number(r.prozent)} %)${r.versuchsdaten ? "" : " · nur Gesamtergebnis gespeichert"}</p>`).join("")
+        }
         ${
           mastery.length === 0
             ? `<p class="muted small">Noch keine Bereiche hinterlegt. Importiere ein Fragenpaket für ${escapeHtml(examCode)}.</p>`
@@ -663,7 +668,7 @@ function renderHomeView(ctx) {
                   <div class="bar-fill ${d.quote >= 80 ? "success" : d.quote >= 55 ? "warning" : ""}" style="width:${d.versuche > 0 ? Math.max(4, d.quote) : 0}%"></div>
                 </div>
                 <div class="domain-meta" style="margin-top:4px;">
-                  Pool: ${d.fragenImPool} Fragen · Geübt: ${d.geuebteFragen} · ${escapeHtml(MASTERY_LEVELS[d.level].label)}
+                  Pool: ${d.fragenImPool} Fragen · Geübt: ${d.geuebteFragen} · ${d.richtig}/${d.versuche} richtig · ${escapeHtml(MASTERY_LEVELS[d.level].label)}
                 </div>
               </div>
             `
@@ -938,7 +943,7 @@ function renderSessionView(ctx) {
 
         ${renderQuestionImages(q.bilder)}
 
-        <div class="question-ask">${escapeHtml(t(q.frage, lang))}</div>
+        <div class="question-ask">${highlightSignalWords(t(q.frage, lang), isRevealed ? q.signalwoerter?.[lang] : [])}</div>
         ${q.hinweis ? `<div class="small muted">${escapeHtml(t(q.hinweis, lang))}</div>` : ""}
 
         ${renderQuestionInput(q, session, lang, isRevealed, evalResult, ui)}
@@ -1015,7 +1020,7 @@ function renderRunQuestion({ state, session, caseStudiesMap, ui }, q, evaluation
         ${cs ? renderCaseStudyPanel(cs, session, lang) : ""}
         <div class="question-stem">${renderFormattedStem(t(q.text, lang), q.signalwoerter?.[lang] || [])}</div>
         ${renderQuestionImages(q.bilder)}
-        <div class="question-ask">${escapeHtml(t(q.frage, lang))}</div>
+        <div class="question-ask">${highlightSignalWords(t(q.frage, lang), q.signalwoerter?.[lang])}</div>
         <p class="muted small">Deine damalige Auswahl und die Lösung aus dem aktuellen Fragenpaket.</p>
         ${renderQuestionInput(q, session, lang, true, evaluation, ui)}
         <label for="select-an-chat-target">Tutor</label>
@@ -1547,6 +1552,17 @@ function formatUhrzeit(iso) {
   return Number.isNaN(d.getTime()) ? "" : d.toLocaleTimeString("de-DE", { hour: "2-digit", minute: "2-digit" });
 }
 
+function derivedExplanation(q, lang) {
+  if (q.erklaerungText || !q.lernhilfeAbgeleitet) return "";
+  const parts = [...(q.optionen || []).filter(o => o.richtig), ...(q.luecken || [])];
+  const reasons = [...new Set(parts.map(p => t(p.erklaerung, lang)).filter(Boolean))];
+  if (!reasons.length) return "";
+  const words = q.signalwoerter?.[lang] || [];
+  return `<div class="callout"><strong>Lösungsweg aus den Antwortbegründungen</strong>
+    ${words.length ? `<p>Hinweise im Text · ${words.map(escapeHtml).join(" · ")}</p>` : ""}
+    ${reasons.map(reason => `<p>${renderIllustrated(reason, renderStructuredExplanation)}</p>`).join("")}</div>`;
+}
+
 function renderIllustrated(text, format = escapeHtml) {
   const links = new Set();
   const candidates = /(?:!?\[([^\]\n]+)\]\()?(https?:\/\/[^\s<>"'()]+)\)?/gi;
@@ -1857,8 +1873,11 @@ function renderResolutionPanel(q, evalResult, lang, ui) {
           : ""
       }
 
+      ${derivedExplanation(q, lang)}
       <div class="callout callout-primary">
         <strong>Merksatz:</strong> ${escapeHtml(t(q.merksatz, lang))}
+        ${(q.quellen || []).filter(s => /^https:\/\/learn\.microsoft\.com\//i.test(s?.url)).map(s =>
+          `<div class="small"><a href="${escapeHtml(safeUrl(s.url))}" target="_blank" rel="noopener noreferrer">Microsoft Learn · ${escapeHtml(s.titel || s.url)} ↗</a></div>`).join("")}
       </div>
     </section>
   `;
@@ -2471,7 +2490,9 @@ function renderSummaryReport(summary, qById, lang, ui, hasAttemptDetails) {
                               </div>
                               <p class="small" style="margin:6px 0;">${escapeHtml(t(q.text, lang))}</p>
                               <div class="small"><strong>Bewertung:</strong> ${escapeHtml(item.bewertung.zusammenfassung)}</div>
-                              <div class="small" style="margin-top:6px;"><strong>Merksatz:</strong> ${escapeHtml(t(q.merksatz, lang))}</div>
+                              <div class="small" style="margin-top:6px;"><strong>Merksatz:</strong> ${escapeHtml(t(q.merksatz, lang))}
+        ${(q.quellen || []).filter(s => /^https:\/\/learn\.microsoft\.com\//i.test(s?.url)).map(s =>
+          `<div class="small"><a href="${escapeHtml(safeUrl(s.url))}" target="_blank" rel="noopener noreferrer">Microsoft Learn · ${escapeHtml(s.titel || s.url)} ↗</a></div>`).join("")}</div>
                               ${
                                 q.quellen?.[0]
                                   ? `<div class="small" style="margin-top:4px;">Quelle: <a href="${escapeHtml(safeUrl(q.quellen[0].url))}" target="_blank" rel="noopener noreferrer">${escapeHtml(q.quellen[0].titel)} ↗</a></div>`
