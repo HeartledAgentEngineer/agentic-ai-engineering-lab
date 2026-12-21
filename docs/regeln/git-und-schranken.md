@@ -1,8 +1,7 @@
 # Git, Worktrees und technische Schranken
 
-Langfassung, wörtlich aus der früheren `AGENTS.md` übernommen (Stand 15.12.2026, vor dem Aufräumen). Die geltende
-Kurzregel steht in `AGENTS.md`; bei Widerspruch gilt `AGENTS.md`. Datierte Anlässe sind Verlauf,
-keine zusätzliche Regel.
+Die Kernregeln stehen in `AGENTS.md`. Den Ablauf und die Werkzeugaufrufe erklärt
+[`docs/agentic-workflow.md`](../agentic-workflow.md).
 
 ## Sicherheit: Git (Langfassung)
 
@@ -12,36 +11,30 @@ keine zusätzliche Regel.
   ist autonom erlaubt — ein Push ist jederzeit rücknehmbar (`git revert` /
   Zurücksetzen im Remote). Der Agent pusht **sofort nach** einer verifizierten
   Änderung auf seinen Branch, ohne jedes Mal nachzufragen.
-- **Branches und Worktree-Pflicht (aktualisiert 21.11.2026):**
+- **Branches und Worktree-Pflicht (aktualisiert 21.12.2026):**
   - Der Hauptordner (`workspace agentic engineering`) bleibt dauerhaft auf
     `main` — dort nur `git pull --ff-only` und Lesen von `.hermes/`, **keine
     Commits und kein Branch-Wechsel**.
-  - Jede Aufgabe — auch kleine Fixes — läuft über Issue → eigener Worktree
-    (z. B. `C:\Users\<user>\.cisim\wt-<thema>`) mit eigenem Branch frisch ab
-    `origin/main` → Push des Branches nach grünem Prüfbefehl → Pull Request →
-    grüne CI + Gegenprüfung (andere Modellfamilie) → Merge nach `main` →
-    `git pull --ff-only` im Hauptordner.
-  - **Ein Worktree je Sitzung (25.11.2026):** Jede Sitzung — Chat, Codex-Lauf,
-    Hermes-Auftrag, Cron — arbeitet in ihrem eigenen Worktree auf ihrem eigenen
-    Branch. Zwei Sitzungen teilen nie einen Arbeitsbaum, auch nicht den
-    Hauptordner. Anlass: Am 24.11. arbeiteten mehrere Chats im Hauptordner auf
-    einem OrbitDesk-Branch; Concertify-Commits landeten darauf (getrennt mit
-    PR #145).
-  - **Ein Issue = ein Branch = ein Projekt (25.11.2026):** Branchname
-    `<typ>/<projekt>-<kurzname>`, z. B. `feat/orbitdesk-…`, `fix/concertify-…`.
-    Betrifft eine Aufgabe mehrere Projekte, gibt es mehrere Issues und Branches.
-    Übergreifende Arbeit (Regeln, CI, Doku, Pflege) läuft auf `docs/…`,
-    `chore/…`, `ci/…` oder `build/…`.
+  - Jeder Chat arbeitet in genau einem Projekt. Fremde Aufträge gehen als Issue an dessen Chat.
+    Pro Projekt bleibt ein Arbeitsbaum dauerhaft registriert. Darin arbeitet nur ein Schreiber
+    an einem Issue. Bei Übernahme auf Ansage die Masterrolle wechseln, Besitz prüfen, offene
+    Änderungen sichern und im selben Arbeitsbaum fortsetzen.
+  - Mit `python werkzeuge/auftrag.py stand` prüfen. Für ein offenes, zugeordnetes Issue
+    `python werkzeuge/auftrag.py start <projekt> <nr> <kurzname> --typ <typ>` nutzen.
+    Der neue Branch ab `origin/main` heißt `<typ>/<projekt>-<kurzname>-<nr>`.
+    Für übergreifende Arbeit gibt es `docs`, `chore`, `ci` und `build`.
+  - Die Issue-Schranke in `.githooks/pre-commit` prüft ab dem ersten Commit auf einem benannten
+    Zweig die Endung `-<nr>` mit positiver Zahl ohne führende Null. Bei einem bereits lokal
+    bekannten gleichnamigen Zweig unter `refs/remotes/origin/` erfolgt nur eine Warnung.
+    Der Hook arbeitet offline. Das Werkzeug prüft beim Start das Projektlabel über GitHub.
   - **Kleine Issues (24.11.2026):** ein Issue = eine prüfbare Änderung. Wird
     eine Aufgabe groß, wird sie in mehrere Issues geteilt.
   - **Der PR schließt sein Issue:** Die PR-Beschreibung enthält
     `Closes #<nr>`. Das Issue schließt erst mit dem Merge, nicht vorher.
-  - **Aufräumen nach dem Merge ist Pflicht (24.11.2026):** Wer den PR
-    merged, löscht danach den Worktree (`git worktree remove <pfad>`), den
-    lokalen Branch (`git branch -d <name>`) und den Branch auf GitHub
-    (`git push origin --delete <name>`). Ein Worktree mit ungespeicherten
-    Änderungen wird nicht entfernt, sondern erst gesichert. Grund: Ohne diesen
-    Schritt hatten sich bis 24.11. 99 Worktrees und 164 Branches angesammelt.
+  - Lokale Tests, Push, Pull Request, grüne CI, Gegenprüfung nach Risikostufe, Merge und
+    `git pull --ff-only` im Hauptordner. Dann `python werkzeuge/auftrag.py fertig <projekt> <nr>`.
+    Der Arbeitsbaum bleibt sauber und detached auf `origin/main`. Die Aufgabenbranches
+    werden lokal und auf GitHub entfernt. Bei ungesicherten Änderungen zuerst sichern.
   - Gilt werkzeugübergreifend für alle Harnesses (Claude Code, Codex,
     Antigravity, Hermes) und alle Projekte (inkl. `OrbitDesk`,
     `personal_ai_agent`, `Concertify`, `typeFREE`). `main` ist der Stand, der

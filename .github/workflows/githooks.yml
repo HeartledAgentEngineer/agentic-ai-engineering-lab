@@ -13,6 +13,8 @@ on:
       - ".githooks/**"
       - ".github/workflows/githooks.yml"
       - "werkzeuge/pii_schranke.py"
+      - "werkzeuge/auftrag.py"
+      - "werkzeuge/tests/test_auftrag.py"
   # Jeder PR startet diesen Workflow, damit der Sammel-Check `githooks ok` immer ein Ergebnis meldet
   # und als Pflicht-Check für `main` taugt.
   pull_request:
@@ -48,7 +50,7 @@ jobs:
           fi
           # Schlägt git diff fehl, bricht der Schritt ab (bash -e) und der Sammel-Check wird rot: nie still überspringen.
           git diff --name-only --no-renames -z "$BASIS...$KOPF" > "$RUNNER_TEMP/geaenderte_dateien"
-          if grep -qzE '^(\.githooks/|\.github/workflows/githooks\.yml$|werkzeuge/pii_schranke\.py$)' "$RUNNER_TEMP/geaenderte_dateien"; then
+          if grep -qzE '^(\.githooks/|\.github/workflows/githooks\.yml$|werkzeuge/(pii_schranke|auftrag|tests/test_auftrag)\.py$)' "$RUNNER_TEMP/geaenderte_dateien"; then
             echo "relevant=true" >> "$GITHUB_OUTPUT"
           else
             echo "relevant=false" >> "$GITHUB_OUTPUT"
@@ -70,6 +72,8 @@ jobs:
       - name: Git-Version
         shell: bash
         run: git --version
+      - name: Auftragsablauf mit lokalem Test-Remote
+        run: python -m unittest discover -s werkzeuge/tests -p test_auftrag.py
       - name: Hook-Selbsttest (pre-commit)
         shell: bash
         run: bash .githooks/test-pre-commit.sh

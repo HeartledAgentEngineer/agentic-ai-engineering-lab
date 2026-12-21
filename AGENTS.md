@@ -44,31 +44,29 @@ Aufgaben-Branch nach grünem Prüfbefehl pushen — sofort, ohne Nachfrage (ein 
 2. Offene GitHub-Issues lesen (Labels `claude-pc`, `cloud`, `hermes`). Issue anlegen oder
    übernehmen und mit dem eigenen Label belegen. Ist das Thema belegt: nicht anfangen, im Issue
    nachfragen. Ein Issue = eine prüfbare Änderung; große Aufgaben werden geteilt.
-3. Eigener Worktree (z. B. `C:\Users\<user>\.cisim\wt-<thema>`) mit eigenem Branch frisch ab
-   `origin/main`. Branchname `<typ>/<projekt>-<kurzname>`; ein Issue = ein Branch = ein Projekt.
-   Übergreifendes (Regeln, CI, Doku, Pflege) läuft auf `docs/…`, `chore/…`, `ci/…`, `build/…`.
-4. Ein Worktree je Sitzung (Chat, Codex-Lauf, Hermes-Auftrag, Cron). Zwei Sitzungen teilen nie
-   einen Arbeitsbaum, auch nicht den Hauptordner.
+3. Ein Projekt nutzt genau einen stehenden Arbeitsbaum und bearbeitet darin ein Issue zur Zeit.
+   Mit `python werkzeuge/auftrag.py stand` nachsehen. Nur bei freiem Baum einen neuen Zweig ab
+   `origin/main` mit `python werkzeuge/auftrag.py start <projekt> <nr> <kurzname> --typ <typ>`
+   anlegen. Der Branch heißt `<typ>/<projekt>-<kurzname>-<nr>`. Für Regeln, CI, Doku oder
+   Pflege gelten die Typen `docs`, `chore`, `ci` oder `build`.
+4. **Ein Chat, ein Projekt.** Jeder Chat arbeitet nur an seinem Projekt. Aufgaben für andere
+   Projekte gibt er als Issue an den zuständigen Chat weiter. Nie gleichzeitig in denselben
+   Arbeitsbaum schreiben. Eine Pause reserviert den Arbeitsbaum für das laufende Issue.
 5. Prüfbefehl grün → Push → Pull Request mit `Closes #<nr>` → grüne CI und Gegenprüfung nach
    Risikostufe → Merge → `git pull --ff-only` im Hauptordner. Das Issue schließt erst mit dem Merge.
-6. **Aufräumen nach dem Merge ist Pflicht:** `git worktree remove <pfad>`, `git branch -d <name>`,
-   `git push origin --delete <name>`. Ein Worktree mit ungesicherten Änderungen wird erst
-   gesichert, nie einfach entfernt.
+6. Nach dem Merge `python werkzeuge/auftrag.py fertig <projekt> <nr>` ausführen. Den
+   veröffentlichten und lokalen Aufgabenbranch aufräumen. Der saubere Arbeitsbaum bleibt
+   ohne ausgecheckten Branch (detached) auf `origin/main` stehen. Ungesichertes nie verwerfen.
 
 **Weitere Regeln:**
 
 - Der Hauptordner bleibt dauerhaft auf `main`: dort nur `git pull --ff-only` und Lesen von
   `.hermes/`, keine Commits, kein Branch-Wechsel.
-- **Branch und Arbeitsbaum (16.12.2026, Flottenmodell):** Der Branch ist der Ast (Geschichte,
-  keine Dateien), der Arbeitsbaum der Schreibtisch, in dem genau ein Branch ausgecheckt ist.
-  Angestrebt ist **ein stehender Arbeitsbaum je Projekt** (`C:\Users\<user>\.cisim\wt-<projekt>`),
-  der zwischen Aufträgen sauber auf `main` steht; für einen neuen Auftrag wird darin ein neuer
-  Branch geöffnet, nach Merge und Abräumen steht er wieder auf `main`. Nur wenn ein Projekt
-  **zwei Aufträge parallel** hat, kommt vorübergehend ein zweiter Baum dazu. Pausiert heißt: Der
-  Baum bleibt stehen, die Wiederaufnahme passiert in genau diesem Baum — auch wenn der Harness
-  wechselt; ein pausierter Baum blockiert sein Projekt. Alte, fertige Bäume werden stillgelegt
-  (mit Patch-Sicherung, wenn Änderungen offen sind). Verbindung zum gemeinsamen Stand ist der
-  Remote (`fetch`/`push`); `main` ändert sich nur per Pull Request.
+- **Übernahme auf Ansage.** Sagt Sebastian „übernimm die Aufgabe“, übernimmt der zuständige
+  Chat sofort die Masterrolle über den vorgesehenen Rollenwechsel. Besitz prüfen, den
+  bisherigen Schreiber stoppen lassen, mit `stand` und `git status` offene Änderungen prüfen,
+  lokal sichern und im selben Arbeitsbaum auf demselben Branch weiterarbeiten. Bei unklarer
+  Besitzlage oder möglichem Datenverlust anhalten. Die Datenschutzgrenzen gelten weiterhin.
 - `main` ist der Stand, der auf dem Handy läuft, und bleibt grün. Änderungen erreichen `main` nur
   per Pull Request. Gilt für alle Werkzeuge und alle Projekte.
 - **CI ist Merge-Gate.** Branch-Schutz für `main`: Pull Request Pflicht (0 Freigaben nötig), gilt
@@ -96,6 +94,9 @@ Meldungen und Ausnahmen: `docs/regeln/git-und-schranken.md`.
 
 - **WORKTREE-SCHRANKE:** kein Commit im Hauptordner.
 - **BRANCH-SCHRANKE:** kein Commit auf `main`, auch kein kleiner Fix.
+- **ISSUE-SCHRANKE.** Bereits der erste Commit auf einem neuen Branch braucht eine positive
+  Issue-Nummer am Ende des Branchnamens (`-<nr>`). Für bestehende Zweige mit gleichnamigem
+  lokal bekanntem `origin`-Zweig ohne Nummer gibt der Hook nur einen Hinweis.
 - **PROJEKT-SCHRANKE:** Ein Branch `feat|fix|test|refactor|perf|style|revert/<projekt>-…`
   committet nur Dateien seines Projekts laut `.githooks/branch-projekte.txt` (plus Regeldateien).
   `docs/…`, `chore/…`, `ci/…`, `build/…`, Merge-Abschluss und detached HEAD sind ausgenommen.
@@ -221,8 +222,8 @@ Technischer Ablauf und Zuordnung stehen verbindlich in `docs/agentic-workflow.md
 alle Harnesses). Drei Regeln daraus direkt hier:
 
 - **Projekt = ein stehender Arbeitsbaum** (`~/.cisim/wt-<projekt>`, detached auf `origin/main`);
-  eine Aufgabe bekommt einen Branch darin. Nach dem Merge: Branch löschen, Baum auf
-  `origin/main` zurücksetzen — keine Worktree- oder Branch-Leichen.
+  eine Aufgabe bekommt einen Branch darin. Nach dem Merge den Branch löschen und den Baum ohne
+  ausgecheckten Zweig auf `origin/main` stehen lassen — keine Worktree- oder Branch-Leichen.
 - **Keine Aufgabe ohne Projekt**; jedes Projekt hängt am Workspace (oberste Ebene).
   GitHub-Issues tragen `projekt:<name>`, Kanban-Aufgaben eine `project_id`.
 - **Issue-Titel:** `<Projekt> v<Zielversion>: <Kurzthema>` — die Nummer bleibt intern und

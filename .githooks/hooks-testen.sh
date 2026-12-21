@@ -40,7 +40,7 @@ git commit -q --no-verify -m init
 # wie echte Arbeit in einem verknüpften Worktree auf einem eigenen Branch.
 # Branch-Typ ci/ ist in branch-projekte.txt „übergreifend“: Die Projekt-Schranke prüft ihn nicht,
 # denn einige Fälle hier committen bewusst zwei Projekte auf einmal (Vermerk je Projekt).
-git worktree add -q -b ci/hookfaelle "$REPO-wt" || exit 2
+git worktree add -q -b ci/hookfaelle-42 "$REPO-wt" || exit 2
 cd "$REPO-wt" || exit 2
 echo "Test-Worktree: $REPO-wt"
 C=02_Softwareentwicklung_IT/concertify

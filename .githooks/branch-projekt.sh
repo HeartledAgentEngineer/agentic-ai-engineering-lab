@@ -135,8 +135,8 @@ liste_ausgeben() {  # Zeilen auf stdin, höchstens MAX_ANZEIGE, Rest gezählt
 so_gehts() {
     echo "     So geht es richtig (ein Issue = ein Branch = ein Projekt):"
     echo "       1. Fremde Dateien aus diesem Commit nehmen:  git restore --staged -- <datei>"
-    echo "       2. Für das andere Projekt einen eigenen Worktree mit passendem Branch anlegen:"
-    echo "          git worktree add C:/Users/<user>/.cisim/wt-<thema> -b <typ>/<projekt>-<kurzname> origin/main"
+    echo "       2. Für das andere Projekt dessen stehenden Arbeitsbaum nutzen:"
+    echo "          python werkzeuge/auftrag.py start <projekt> <nr> <kurzname>"
     echo "       Übergreifende Änderungen (mehrere Projekte, Regeln, CI) laufen auf docs/…, chore/… oder ci/…."
     echo "       Zuordnung und Ausnahmen: .githooks/branch-projekte.txt"
     echo "     (Notfall-Bypass für ausdrückliche Ausnahmen: 'git commit --no-verify')"
