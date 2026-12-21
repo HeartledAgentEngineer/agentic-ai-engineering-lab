@@ -832,12 +832,11 @@ function renderSessionView(ctx) {
         </div>
 
         <div class="inline-controls">
+          ${renderLearnButton(session)}
           ${
             isSim
               ? `
-                <button id="btn-toggle-learn" class="btn btn-sm ${session.learnOpen ? "btn-primary" : ""}" data-action="toggle-learn" type="button">
-                  Microsoft Learn (${formatDuration(session.learnDurationSec)})
-                </button>
+                <button id="btn-open-review-top" class="btn btn-sm" data-action="open-review" type="button">Überprüfen</button>
                 <span id="exam-timer" class="timer-pill ${timerClass}" aria-live="polite">
                   ⏱ ${formatDuration(session.remainingSec)}
                 </span>
@@ -995,7 +994,7 @@ function renderSessionView(ctx) {
         </div>
       </article>
 
-      ${session.learnOpen ? renderLearnDrawer(q, session) : ""}
+      ${session.learnOpen ? renderLearnDrawer(session, ui) : ""}
     </div>
   `;
 }
@@ -1004,11 +1003,14 @@ function renderRunQuestion({ state, session, caseStudiesMap, ui }, q, evaluation
   const lang = state.language;
   const cs = caseStudiesMap?.get(q.fallstudieId);
   return `
-    <div class="stack-md">
+    <div class="session-layout ${session.learnOpen ? "with-learn" : ""}">
       <section class="card">
         <div class="card-header">
           <h1 class="card-title">Nachbesprechung</h1>
-          <button class="btn" type="button" data-action="nav" data-view="auswertung">← Zum Versuch</button>
+          <div class="inline-controls">
+            ${renderLearnButton(session)}
+            <button class="btn" type="button" data-action="nav" data-view="auswertung">← Zum Versuch</button>
+          </div>
         </div>
         ${cs ? renderCaseStudyPanel(cs, session, lang) : ""}
         <div class="question-stem">${renderFormattedStem(t(q.text, lang), q.signalwoerter?.[lang] || [])}</div>
@@ -1025,6 +1027,7 @@ function renderRunQuestion({ state, session, caseStudiesMap, ui }, q, evaluation
         ${renderLoesungswegPanel(q, ui, true)}
         ${renderResolutionPanel(q, evaluation, lang, ui)}
       </section>
+      ${session.learnOpen ? renderLearnDrawer(session, ui) : ""}
     </div>
   `;
 }
@@ -1054,33 +1057,34 @@ function renderCaseStudyPanel(cs, session, lang) {
   `;
 }
 
-function renderLearnDrawer(q, session) {
-  const searchQuery = encodeURIComponent(`Azure AI ${q.teilziel}`);
-  const learnSearchUrl = `https://learn.microsoft.com/en-us/search/?terms=${searchQuery}`;
+function renderLearnButton(session) {
+  return `<button id="btn-toggle-learn" class="btn btn-sm ${session.learnOpen ? "btn-primary" : ""}"
+    data-action="toggle-learn" type="button" aria-expanded="${Boolean(session.learnOpen)}" aria-controls="learn-panel">
+    Microsoft Learn
+  </button>`;
+}
+
+function renderLearnDrawer(session, ui) {
+  const isSimulation = session.modus === "simulation";
   return `
-    <aside class="learn-panel" aria-label="Microsoft Learn Nachschlage-Panel">
-      <div class="card-header" style="margin-bottom:8px;">
-        <div>
-          <h3 style="font-size:16px;">Microsoft Learn (Prüfungszugang)</h3>
-          <p class="small muted">Zeit in Learn wird gemessen: <strong>${formatDuration(session.learnDurationSec)}</strong></p>
+    <aside id="learn-panel" class="learn-panel stack-sm" aria-labelledby="learn-title">
+      <div class="card-header">
+        <h3 id="learn-title" class="card-title">Microsoft Learn</h3>
+        <button id="btn-close-learn" class="btn btn-sm" data-action="toggle-learn" type="button">Schließen</button>
+      </div>
+      <form id="learn-search-form" class="stack-sm" role="search" method="get"
+        action="https://learn.microsoft.com/en-us/search/" target="_blank" rel="noopener noreferrer">
+        <label for="input-learn-search">Suchbegriffe</label>
+        <input id="input-learn-search" class="input" type="search" name="terms" maxlength="160" required
+          placeholder="Dienst und Stichwort" value="${escapeHtml(ui.learnSearch || "")}">
+        <div class="inline-controls">
+          <button id="btn-learn-search-window" class="btn btn-primary btn-sm" type="submit">Im Fenster suchen ↗</button>
+          <button id="btn-learn-search-tab" class="btn btn-sm" type="submit">Im Tab suchen ↗</button>
         </div>
-        <button class="btn btn-sm" data-action="toggle-learn" type="button">Schließen</button>
-      </div>
-      <p class="small muted">
-        Wie in der echten Prüfung darfst du in Microsoft Learn nachschlagen — die Prüfungszeit läuft dabei weiter
-        und die genutzte Learn-Zeit wird in der Auswertung separat angezeigt.
-      </p>
-      <div class="stack-sm" style="margin-top:10px;">
-        <a class="btn btn-primary btn-sm" href="${learnSearchUrl}" target="_blank" rel="noopener noreferrer">
-          Suche in Microsoft Learn öffnen ↗
-        </a>
-        <a class="btn btn-sm" href="https://learn.microsoft.com/en-us/azure/ai-foundry/" target="_blank" rel="noopener noreferrer">
-          Azure AI Foundry Doku ↗
-        </a>
-        <a class="btn btn-sm" href="https://learn.microsoft.com/en-us/azure/ai-services/" target="_blank" rel="noopener noreferrer">
-          Azure AI Services Übersicht ↗
-        </a>
-      </div>
+      </form>
+      ${isSimulation ? `
+        <p class="small muted">Die Prüfungszeit läuft weiter. Suchleiste geöffnet: <strong id="learn-elapsed">${session.learnDurationSec} s</strong></p>
+      ` : ""}
     </aside>
   `;
 }

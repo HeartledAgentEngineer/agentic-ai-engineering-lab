@@ -146,6 +146,7 @@ class ExamTrainerApp {
     this.ui = {
       flash: null,
       learnDomain: "",
+      learnSearch: "",
       learnOrder: "sammlung",
       learnCount: 0,
       simMinutes: 35,
@@ -728,28 +729,35 @@ class ExamTrainerApp {
 
   startTimer() {
     this.stopTimer();
-    let ticks = 0;
+    let lastTick = Date.now();
+    let lastSave = lastTick;
     this.timerHandle = setInterval(() => {
       if (!this.session || this.session.finished) {
         this.stopTimer();
         return;
       }
+      const now = Date.now();
+      const elapsed = Math.floor((now - lastTick) / 1000);
+      if (elapsed < 1) return;
+      lastTick += elapsed * 1000;
+      const delta = this.session.remainingSec === null ? elapsed : Math.min(elapsed, this.session.remainingSec);
       const prevSims = this.state.profiles[this.session.pruefung]?.simulationRuns || [];
-      const wasFinished = this.session.finished;
-      this.session = tickTimer(this.session, 1, prevSims);
-      ticks += 1;
+      this.session = tickTimer(this.session, delta, prevSims);
 
-      if (!wasFinished && this.session.finished && this.session.summary) {
+      if (this.session.finished && this.session.summary) {
         this.completeAndPersistSession();
         this.render();
         return;
       }
 
-      if (ticks % 5 === 0) {
+      if (now - lastSave >= 5000) {
         this.persistSessionSnapshot();
+        lastSave = now;
       }
 
       // Leichtgewichtiges Timer-Update ohne Fokusverlust in Formularen
+      const learnEl = document.getElementById("learn-elapsed");
+      if (learnEl) learnEl.textContent = `${this.session.learnDurationSec} s`;
       const timerEl = document.getElementById("exam-timer");
       if (timerEl && this.session.modus === "simulation") {
         const sec = this.session.remainingSec;
@@ -873,7 +881,7 @@ class ExamTrainerApp {
     const caseStudiesMap = this.getCaseStudiesMap(examCode);
 
     const fokus = typeof document !== "undefined" ? document.activeElement : null;
-    const fokusId = fokus && fokus.id === "input-loesungsweg" ? fokus.id : null;
+    const fokusId = ["input-loesungsweg", "input-learn-search"].includes(fokus?.id) ? fokus.id : null;
     const auswahl = fokusId ? [fokus.selectionStart, fokus.selectionEnd, fokus.scrollTop] : null;
     this.rootEl.innerHTML = renderApp({
       state: this.state,
@@ -979,8 +987,29 @@ class ExamTrainerApp {
       }
     });
 
+    this.rootEl.addEventListener("submit", (event) => {
+      const form = event.target;
+      if (form.id !== "learn-search-form") return;
+      const search = form.elements.namedItem("terms");
+      const query = search.value.trim();
+      if (!query) {
+        event.preventDefault();
+        search.focus();
+        return;
+      }
+      search.value = query;
+      this.ui.learnSearch = query;
+      if (event.submitter?.id === "btn-learn-search-tab") return;
+      event.preventDefault();
+      const url = new URL(form.action);
+      url.searchParams.set("terms", query);
+      window.open(url.href, "_blank", "popup,noopener,noreferrer,width=900,height=780");
+    });
+
     this.rootEl.addEventListener("input", (event) => {
-      if (event.target.id === "input-pack-json") {
+      if (event.target.id === "input-learn-search") {
+        this.ui.learnSearch = event.target.value;
+      } else if (event.target.id === "input-pack-json") {
         this.ui.importText = event.target.value;
       } else if (event.target.id === "input-hermes-dir") {
         this.ui.hermesDirPath = event.target.value;
@@ -1265,6 +1294,7 @@ class ExamTrainerApp {
         if (this.session) {
           this.session = { ...this.session, learnOpen: !this.session.learnOpen };
           this.render();
+          if (this.session.learnOpen) this.rootEl.querySelector("#input-learn-search")?.focus();
         }
         break;
       case "toggle-flag":
@@ -1339,14 +1369,14 @@ class ExamTrainerApp {
         const wasLast = this.session.currentIndex === this.session.questions.length - 1;
         this.session = confirmSeriesAndAdvance(this.session);
         if (wasLast) {
-          this.session = { ...this.session, reviewMode: true };
+          this.session = { ...this.session, reviewMode: true, learnOpen: false };
         }
         this.render();
         break;
       }
       case "open-review":
         if (this.session) {
-          this.session = { ...this.session, reviewMode: true };
+          this.session = { ...this.session, reviewMode: true, learnOpen: false };
           this.render();
         }
         break;
