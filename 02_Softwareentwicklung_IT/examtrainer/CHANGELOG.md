@@ -3,6 +3,7 @@
 ## [Unreleased]
 
 ### Neu
+- **Vorlesetempo per Schieberegler (#326, 1.5.2):** 0,6- bis 2-fach, wirkt sofort und bleibt gespeichert. Das Mitlesefenster über Pause und Stopp entfällt, markiert wird nur noch direkt im Originaltext. Beim Mitscrollen verdeckt die Kopfleiste das gelesene Wort auf schmalen Bildschirmen nicht mehr.
 - **Mitlesen beim Vorlesen (#322, 1.5.1):**
   - Das gerade gelesene Wort ist im Originaltext orange markiert, die Seite scrollt bei Bedarf mit. Ein Mitlesefenster unten rechts zeigt den Text zusätzlich, auch bei Browsern ohne CSS Custom Highlight API.
   - Pause hält die Position. Stopp und Fragenwechsel entfernen die Anzeige. In der Prüfungssimulation gibt es kein Vorlesen.
