@@ -36,7 +36,7 @@ import {
   tickTimer,
   finishSession,
   closeCurrentSection,
-  selectWeaknessQuestions
+  selectWrongFromRecentRuns
 } from "../domain/session.js";
 import { evaluateAnswer } from "../domain/scoring.js";
 import { renderApp } from "./render.js";
@@ -720,6 +720,14 @@ class ExamTrainerApp {
     return this.getAllQuestions(examCode, { respectPortfolio: true }).filter((q) => !history[q.id]?.gemeldetGesperrt);
   }
 
+  /** Falsche Fragen der letzten Durchläufe, auch aus inzwischen ausgeschalteten Sammlungen (#333). */
+  getWrongQuestions(examCode = this.state.activeExam) {
+    return selectWrongFromRecentRuns(
+      this.getAllQuestions(examCode, { respectPortfolio: false }),
+      this.state.profiles[examCode]
+    );
+  }
+
   stopTimer() {
     if (this.timerHandle !== null) {
       clearInterval(this.timerHandle);
@@ -805,19 +813,15 @@ class ExamTrainerApp {
     const profileState = this.state.profiles[examCode];
     let pool = this.getActiveQuestions(examCode);
 
-    if (modus === "schwaechen") {
-      pool = selectWeaknessQuestions(this.getActiveQuestions(examCode), profileState.questionHistory, 12);
-    } else {
-      if (modus === "simulation") {
-        // Fragen ohne hinterlegte Lösung oder reine Selbsttest-Bildfragen im Prüfungsmodus nicht automatisch werten
-        pool = pool.filter((q) => q.hatLoesung !== false && q.form !== "selbsttest");
-      }
-      if (domainFilter) pool = pool.filter((q) => q.bereich === domainFilter);
-      if (formFilter) pool = pool.filter((q) => q.form === formFilter);
-      pool = orderQuestions(pool, orderMode, { questionHistory: profileState.questionHistory || {} });
-      if (count && count > 0 && pool.length > count) {
-        pool = pool.slice(0, count);
-      }
+    if (modus === "simulation") {
+      // Fragen ohne hinterlegte Lösung oder reine Selbsttest-Bildfragen im Prüfungsmodus nicht automatisch werten
+      pool = pool.filter((q) => q.hatLoesung !== false && q.form !== "selbsttest");
+    }
+    if (domainFilter) pool = pool.filter((q) => q.bereich === domainFilter);
+    if (formFilter) pool = pool.filter((q) => q.form === formFilter);
+    pool = orderQuestions(pool, orderMode, { questionHistory: profileState.questionHistory || {} });
+    if (count && count > 0 && pool.length > count) {
+      pool = pool.slice(0, count);
     }
 
     if (repeatQuestions) pool = repeatQuestions;
@@ -888,11 +892,7 @@ class ExamTrainerApp {
       STARTER_PACKS_BY_EXAM,
       this.serverPacks
     );
-    const weakQuestions = selectWeaknessQuestions(
-      allQuestions,
-      this.state.profiles[examCode]?.questionHistory || {},
-      12
-    );
+    const wrongQuestions = this.getWrongQuestions(examCode);
     const caseStudiesMap = this.getCaseStudiesMap(examCode);
 
     const fokus = typeof document !== "undefined" ? document.activeElement : null;
@@ -906,7 +906,7 @@ class ExamTrainerApp {
       reviewQuestions: ["home", "auswertung"].includes(this.view) ? this.getAllQuestions(examCode, { respectPortfolio: false }) : allQuestions,
       activeQuestions,
       availablePacks,
-      weakQuestions,
+      wrongQuestions,
       caseStudiesMap,
       lastSummary: this.lastSummary,
       ui: this.ui
@@ -1235,9 +1235,11 @@ class ExamTrainerApp {
         });
         break;
       }
-      case "start-weakness":
-        this.startNewSession("schwaechen");
+      case "start-wrong": {
+        const falsche = this.getWrongQuestions();
+        if (falsche.length > 0) this.startNewSession("schwaechen", { repeatQuestions: falsche });
         break;
+      }
       case "practice-form":
         this.startNewSession("lernmodus", { formFilter: el.dataset.form });
         break;
