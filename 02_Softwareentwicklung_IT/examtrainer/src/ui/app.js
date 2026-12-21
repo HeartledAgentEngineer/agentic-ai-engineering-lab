@@ -1,3 +1,4 @@
+import { mountReader } from "./readfree.js";
 import { STARTER_PACKS_BY_EXAM } from "../data/ai103-starter.js";
 import {
   loadState,
@@ -896,6 +897,7 @@ class ExamTrainerApp {
       lastSummary: this.lastSummary,
       ui: this.ui
     });
+    mountReader(this.rootEl);
     if (fokusId) {
       const el = document.getElementById(fokusId);
       if (el) {
