@@ -339,7 +339,6 @@ export function renderApp(rawCtx) {
     session,
     allQuestions,
     activeQuestions,
-    weakQuestions,
     caseStudiesMap,
     lastSummary,
     ui
@@ -440,7 +439,7 @@ function renderMeldung(ui, ort, questionId) {
 }
 
 function renderHomeView(ctx) {
-  const { state, allQuestions, activeQuestions, weakQuestions, wrongQuestions = [], ui } = ctx;
+  const { state, allQuestions, activeQuestions, wrongQuestions = [], ui } = ctx;
   const examCode = state.activeExam;
   const profileDef = PROFILES[examCode] || PROFILES[VALID_EXAMS[0]];
   const profileState = state.profiles[examCode];
@@ -626,14 +625,9 @@ function renderHomeView(ctx) {
               </span>
             </div>
           </div>
-          <div style="display:grid;gap:8px;">
-            <button id="btn-start-wrong" class="btn btn-primary" data-action="start-wrong" type="button" ${wrongQuestions.length === 0 ? "disabled" : ""}>
-              Falsche Fragen trainieren
-            </button>
-            <button id="btn-start-weakness" class="btn" data-action="start-weakness" type="button" ${weakQuestions.length === 0 ? "disabled" : ""}>
-              Ähnliche neue Fragen üben (${weakQuestions.length})
-            </button>
-          </div>
+          <button id="btn-start-weakness" class="btn btn-primary" data-action="start-wrong" type="button" ${wrongQuestions.length === 0 ? "disabled" : ""}>
+            Falsche Fragen trainieren
+          </button>
         </article>
 
         <article class="mode-card">

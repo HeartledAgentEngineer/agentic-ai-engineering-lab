@@ -36,7 +36,6 @@ import {
   tickTimer,
   finishSession,
   closeCurrentSection,
-  selectWeaknessQuestions,
   selectWrongFromRecentRuns
 } from "../domain/session.js";
 import { evaluateAnswer } from "../domain/scoring.js";
@@ -814,19 +813,15 @@ class ExamTrainerApp {
     const profileState = this.state.profiles[examCode];
     let pool = this.getActiveQuestions(examCode);
 
-    if (modus === "schwaechen") {
-      pool = selectWeaknessQuestions(this.getActiveQuestions(examCode), profileState.questionHistory, 12);
-    } else {
-      if (modus === "simulation") {
-        // Fragen ohne hinterlegte Lösung oder reine Selbsttest-Bildfragen im Prüfungsmodus nicht automatisch werten
-        pool = pool.filter((q) => q.hatLoesung !== false && q.form !== "selbsttest");
-      }
-      if (domainFilter) pool = pool.filter((q) => q.bereich === domainFilter);
-      if (formFilter) pool = pool.filter((q) => q.form === formFilter);
-      pool = orderQuestions(pool, orderMode, { questionHistory: profileState.questionHistory || {} });
-      if (count && count > 0 && pool.length > count) {
-        pool = pool.slice(0, count);
-      }
+    if (modus === "simulation") {
+      // Fragen ohne hinterlegte Lösung oder reine Selbsttest-Bildfragen im Prüfungsmodus nicht automatisch werten
+      pool = pool.filter((q) => q.hatLoesung !== false && q.form !== "selbsttest");
+    }
+    if (domainFilter) pool = pool.filter((q) => q.bereich === domainFilter);
+    if (formFilter) pool = pool.filter((q) => q.form === formFilter);
+    pool = orderQuestions(pool, orderMode, { questionHistory: profileState.questionHistory || {} });
+    if (count && count > 0 && pool.length > count) {
+      pool = pool.slice(0, count);
     }
 
     if (repeatQuestions) pool = repeatQuestions;
@@ -897,11 +892,6 @@ class ExamTrainerApp {
       STARTER_PACKS_BY_EXAM,
       this.serverPacks
     );
-    const weakQuestions = selectWeaknessQuestions(
-      allQuestions,
-      this.state.profiles[examCode]?.questionHistory || {},
-      12
-    );
     const wrongQuestions = this.getWrongQuestions(examCode);
     const caseStudiesMap = this.getCaseStudiesMap(examCode);
 
@@ -916,7 +906,6 @@ class ExamTrainerApp {
       reviewQuestions: ["home", "auswertung"].includes(this.view) ? this.getAllQuestions(examCode, { respectPortfolio: false }) : allQuestions,
       activeQuestions,
       availablePacks,
-      weakQuestions,
       wrongQuestions,
       caseStudiesMap,
       lastSummary: this.lastSummary,
@@ -1246,9 +1235,6 @@ class ExamTrainerApp {
         });
         break;
       }
-      case "start-weakness":
-        this.startNewSession("schwaechen");
-        break;
       case "start-wrong": {
         const falsche = this.getWrongQuestions();
         if (falsche.length > 0) this.startNewSession("schwaechen", { repeatQuestions: falsche });
