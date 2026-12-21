@@ -3,6 +3,7 @@
 ## [Unreleased]
 
 ### Neu
+- **Meldungen direkt beim Knopf (#328, 1.5.3):** Fehler und Bestätigungen zu „Rückfrage senden“, „Einreichen & auflösen“, „Einsprechen“ und „Auflösen“ stehen direkt bei diesen Knöpfen statt oben auf der Seite. Liegt die Meldung außerhalb des Bildes, scrollt die Seite nur so weit wie nötig. Das Rückfragefeld behält beim Neuzeichnen den Cursor.
 - **Vorlesetempo per Schieberegler (#326, 1.5.2):** 0,6- bis 2-fach, wirkt sofort und bleibt gespeichert. Das Mitlesefenster über Pause und Stopp entfällt, markiert wird nur noch direkt im Originaltext. Beim Mitscrollen verdeckt die Kopfleiste das gelesene Wort auf schmalen Bildschirmen nicht mehr.
 - **Mitlesen beim Vorlesen (#322, 1.5.1):**
   - Das gerade gelesene Wort ist im Originaltext orange markiert, die Seite scrollt bei Bedarf mit. Ein Mitlesefenster unten rechts zeigt den Text zusätzlich, auch bei Browsern ohne CSS Custom Highlight API.

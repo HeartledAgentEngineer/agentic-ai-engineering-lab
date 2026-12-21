@@ -395,7 +395,7 @@ export function renderApp(rawCtx) {
     </header>
 
     <main id="main-content" class="main-content">
-      ${ui.flash ? renderFlash(ui.flash) : ""}
+      ${ui.flash && !ui.flash.ort ? renderFlash(ui.flash) : ""}
       ${mainHtml}
     </main>
 
@@ -416,11 +416,27 @@ function renderFlash(flash) {
         ? "callout-success"
         : "callout-primary";
   return `
-    <div id="flash-banner" class="callout ${cls}" role="status" style="margin-top:0;margin-bottom:16px;display:flex;justify-content:space-between;align-items:center;gap:12px;">
+    <div id="flash-banner" class="callout ${cls}" ${flash.ort ? `data-meldung="${escapeHtml(flash.ort)}"` : ""} role="${flash.type === "error" ? "alert" : "status"}" style="${flash.ort ? "margin:10px 0 0" : "margin-top:0;margin-bottom:16px"};display:flex;justify-content:space-between;align-items:center;gap:12px;">
       <div>${escapeHtml(flash.message)}</div>
       <button class="btn btn-sm" data-action="dismiss-flash" type="button">Schließen</button>
     </div>
   `;
+}
+
+function renderAnChatStatus(status) {
+  const cls = status.ok ? "callout-success" : ["nicht_bestaetigt", "gesperrt"].includes(status.status) ? "callout-warning" : "callout-danger";
+  return `
+          <div id="an-chat-status" class="callout ${cls}" ${status.ort ? `data-meldung="${escapeHtml(status.ort)}"` : ""} role="${status.ok ? "status" : "alert"}" style="${status.ort ? "margin:10px 0 0" : "margin-top:0;margin-bottom:12px"};display:flex;justify-content:space-between;align-items:center;gap:12px;">
+            <div><strong>Frage an KI (${escapeHtml(status.status || "Status")}):</strong> ${escapeHtml(status.text || "")}</div>
+            <button class="btn btn-sm" data-action="dismiss-an-chat-status" type="button">Schließen</button>
+          </div>
+        `;
+}
+
+/** Meldung direkt bei dem Knopf, der sie ausgelöst hat (#328). ort: "eingabe" | "aktionen" */
+function renderMeldung(ui, ort, questionId) {
+  const passt = (m) => m?.ort === ort && m.questionId === questionId;
+  return (passt(ui.flash) ? renderFlash(ui.flash) : "") + (passt(ui.anChatStatus) ? renderAnChatStatus(ui.anChatStatus) : "");
 }
 
 function renderHomeView(ctx) {
@@ -905,13 +921,8 @@ function renderSessionView(ctx) {
     ${renderSectionBar(session, caseStudiesMap, lang)}
 
     ${
-      ui.anChatStatus && (!ui.anChatStatus.questionId || ui.anChatStatus.questionId === q.id)
-        ? `
-          <div id="an-chat-status" class="callout ${ui.anChatStatus.ok ? "callout-success" : ui.anChatStatus.status === "nicht_bestaetigt" || ui.anChatStatus.status === "gesperrt" ? "callout-warning" : "callout-danger"}" role="status" style="margin-top:0;margin-bottom:12px;display:flex;justify-content:space-between;align-items:center;gap:12px;">
-            <div><strong>Frage an KI (${escapeHtml(ui.anChatStatus.status || "Status")}):</strong> ${escapeHtml(ui.anChatStatus.text || "")}</div>
-            <button class="btn btn-sm" data-action="dismiss-an-chat-status" type="button">Schließen</button>
-          </div>
-        `
+      ui.anChatStatus && !ui.anChatStatus.ort && (!ui.anChatStatus.questionId || ui.anChatStatus.questionId === q.id)
+        ? renderAnChatStatus(ui.anChatStatus)
         : ""
     }
 
@@ -954,6 +965,7 @@ function renderSessionView(ctx) {
         ${isRevealed && !isSim ? readButton("solution", "Lösung") : ""}
         ${isRevealed ? renderResolutionPanel(q, evalResult, lang, ui) : ""}
 
+        ${renderMeldung(ui, "aktionen", q.id)}
         <div class="session-actions">
           <div class="inline-controls">
             ${
@@ -1030,7 +1042,7 @@ function renderRunQuestion({ state, session, caseStudiesMap, ui }, q, evaluation
           ${["agy", "claude", "codex", "hermes"].map((target) =>
             `<option value="${target}" ${target === ui.anChatTarget ? "selected" : ""}>${target}</option>`).join("")}
         </select>
-        ${ui.anChatStatus ? `<p role="status">${escapeHtml(ui.anChatStatus.text)}</p>` : ""}
+        ${ui.anChatStatus && !ui.anChatStatus.ort ? `<p role="status">${escapeHtml(ui.anChatStatus.text)}</p>` : ""}
         ${renderLoesungswegPanel(q, ui, true)}
         ${renderResolutionPanel(q, evaluation, lang, ui)}
       </section>
@@ -1703,6 +1715,7 @@ function renderLoesungswegPanel(q, ui, isRevealed, hatBereitsGewaehlt = false) {
           </button>
           <span class="small muted">Enter = senden</span>
         </div>
+        ${renderMeldung(ui, "eingabe", q.id)}
       </div>
     </section>`;
   }
@@ -1728,6 +1741,7 @@ function renderLoesungswegPanel(q, ui, isRevealed, hatBereitsGewaehlt = false) {
         </button>
         <span class="small muted">Enter = absenden · Shift+Enter = neue Zeile</span>
       </div>
+      ${renderMeldung(ui, "eingabe", q.id)}
     </section>
   `;
 }
