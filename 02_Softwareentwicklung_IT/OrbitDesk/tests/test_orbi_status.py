@@ -81,6 +81,10 @@ def test_orbi_lokal_auch_bei_offener_bestaetigung(board, monkeypatch):
         assert sitzung.ausstehend is offen
     assert "#31" in sitzung.verlauf[-1]["antwort"]
     assert "#31" not in str(sitzung._nachrichten("Weiter", [], None))
+    alt = fragen("Status #31", lambda: dict(board, stand_alter_s=74, aktualisierung="laeuft"))
+    assert alt["board_veraltet"] and "74 Sekunden" in alt["antwort"]
+    assert "#31" not in alt["antwort"] and not d.get("board_veraltet")
+    assert sitzung.ausstehend is offen
     ausfall = fragen("Status #31", lambda: 1/0)
     assert "nicht erreichbar" in ausfall["antwort"] and ausfall["weg"] == "lokal"
 

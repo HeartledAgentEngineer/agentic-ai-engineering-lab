@@ -1,5 +1,12 @@
 ## Unveröffentlicht
 
+## [0.10.48] - 2026-12-21
+
+- #301: Bei einem über 60 Sekunden alten Board wartet Orbi in Textchat
+  und Live-Anruf bis zu acht Sekunden auf die laufende Aktualisierung und
+  beantwortet die ursprüngliche Statusfrage mit dem neuen Stand. Bei Fehler
+  oder Zeitüberschreitung nennt Orbi das Alter beim Abruf und den Grund.
+
 ## [0.10.47] - 2026-12-20
 
 - #299: Im selben Arbeitsbaum startet für den nächsten Aufgabenbranch

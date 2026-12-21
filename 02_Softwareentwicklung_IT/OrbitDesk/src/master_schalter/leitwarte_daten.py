@@ -461,6 +461,7 @@ class Vorhalter:
         self._uhr = uhr
         self._faden = faden
         self._sperre = threading.Lock()        # schützt Wert, Zeit und Lauf-Merker
+        self._fertig = threading.Condition(self._sperre)
         self._lauf_sperre = threading.Lock()   # höchstens ein Lauf von `fn` zugleich
         self._wert: dict[str, Any] | None = None
         self._zeit = 0.0
@@ -475,8 +476,20 @@ class Vorhalter:
         except Exception:  # noqa: BLE001 - der alte Stand bleibt stehen; der nächste Abruf versucht es erneut
             pass
         finally:
-            with self._sperre:
+            with self._fertig:
                 self._laeuft = False
+                self._fertig.notify_all()
+
+    def aktualisierung(self, timeout_s: float, *, max_alter_s: float) -> str:
+        """Nur einen bereits angestoßenen Abruf abwarten, keine weitere Quelle aufrufen."""
+        with self._fertig:
+            def frisch() -> bool:
+                return self._wert is not None and self._uhr() - self._zeit <= max_alter_s
+
+            self._fertig.wait_for(lambda: frisch() or not self._laeuft, timeout=timeout_s)
+            if frisch():
+                return "frisch"
+            return "laeuft" if self._laeuft else "fehlgeschlagen"
 
     def vorwaermen(self) -> None:
         """Ersten Lauf im Hintergrund anstoßen (z. B. beim Serverstart)."""

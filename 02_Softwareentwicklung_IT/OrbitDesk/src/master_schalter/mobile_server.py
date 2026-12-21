@@ -303,14 +303,14 @@ class OrbitDeskWebServer(ThreadingHTTPServer):
         from .leitwarte_live import Signale
         self.board_fn = board_fn or self.board_vorhalter.holen
         self.signale = None if board_fn else Signale(self.board_fn)
-        self.orbi_frage_fn = orbi_frage_fn or (lambda text: leitwarte_orbi.frage(text, board_fn=self.leitwartenstand))
+        self.orbi_frage_fn = orbi_frage_fn or (lambda text: leitwarte_orbi.frage(text, board_fn=self.orbi_stand))
         if orbi_frage_fn is None:
             # #201: Orbi bekommt den belegten Zustand aus dem vorgehaltenen Board.
             from . import orbi_fakten, orbi_sitzung as _orbi_sitzung
             _orbi_sitzung.fakten_setzen(lambda: orbi_fakten.fakten_text(self.board_fn()))
         self.orbi_verlauf_fn = orbi_verlauf_fn or leitwarte_orbi.verlauf
         self.hinweise_fn = hinweise_fn or (lambda: orbi_proaktiv.hinweise())
-        self.anruf = anruf or leitwarte_anruf.Anruf(board_fn=self.leitwartenstand)   # #101: Live-Anruf mit Orbi (Mikrofon nur am PC)
+        self.anruf = anruf or leitwarte_anruf.Anruf(board_fn=self.orbi_stand)   # #101: Live-Anruf mit Orbi (Mikrofon nur am PC)
         self.starten_fn = starten_fn or leitwarte_orbi.starten   # #103: Auftrag aus der Karte (wartet auf „ja“)
         # #111: Schalter (Automatik, Schwelle, Master je Thema …) – dieselben Aktionen wie Tk/Tray, zweistufig
         # Aufnahme aller Quellen dauert Sekunden: vorhalten wie das Board, nach jeder Aktion im Hintergrund erneuern
@@ -324,6 +324,18 @@ class OrbitDeskWebServer(ThreadingHTTPServer):
         effektiver_port = int(self.server_address[1])
         self.erlaubte_hosts = _erlaubte_hosts_bauen(sauber_host, effektiver_port)
 
+
+    def orbi_stand(self, *, timeout_s: float = 8.0) -> dict:
+        """Statusfragen dürfen auf den Boardabruf warten, Karten bleiben sofort verfügbar."""
+        from .orbi_status import MAX_ALTER_S
+        board = self.leitwartenstand()
+        alter = board.get("stand_alter_s") or 0
+        if alter <= MAX_ALTER_S or self.board_vorhalter is None:
+            return board
+        status = self.board_vorhalter.aktualisierung(timeout_s, max_alter_s=MAX_ALTER_S)
+        if status == "frisch":
+            return self.leitwartenstand()
+        return dict(board, aktualisierung=status)
 
     def leitwartenstand(self) -> dict:
         """Ein Lesepfad für Issue-Karten, Chat und Live-Anruf."""
