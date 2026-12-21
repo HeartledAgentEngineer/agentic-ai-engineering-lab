@@ -1,6 +1,6 @@
 # Agentic Engineering – Workflow-Kontrakt (verbindlich für alle Harnesses)
 
-Stand 17.12.2026. Abgeleitet aus der Hangar-Spec (`docs/orbitdesk/leitwarte-architektur.md`)
+Stand 21.12.2026. Abgeleitet aus der Hangar-Spec (`docs/orbitdesk/leitwarte-architektur.md`)
 und Sebastians Vorgaben vom 17.12.2026 (ein Arbeitsbaum je Projekt; Issue-Titel mit Projekt,
 Zielversion und Kurzthema; jedes Projekt hängt am Workspace). Gilt für Claude Code, Codex,
 Hermes und Antigravity. Die Kernregeln in `AGENTS.md` bleiben unberührt; dieses Dokument regelt
@@ -39,19 +39,38 @@ Format: **`<Projekt> v<Zielversion>: <Kurzthema>`**
 
 ## 4. Ablauf je Aufgabe (Shuttle-Zyklus)
 
-1. **Beladen:** Issue übernehmen, stehenden Baum zurücksetzen
-   (`git fetch origin && git reset --hard origin/main`), Branch anlegen. Erst dann Code.
-2. **Flug:** kleine Scheiben; Prüfbefehl des Projekts grün; Version nach Projektregel anheben.
-3. **Push → PR** mit `Closes #<nr>`; kein Direkt-Commit auf `main` (Ausnahme: bewusster Hotfix,
-   im Commit begründet).
-4. **Landung:** alle Pflicht-Checks grün plus Gegenprüfung nach Risikostufe; Merge-Queue heißt:
-   es landet immer nur ein PR. Meldet GitHub „behind", `gh pr update-branch` — **nie** force-push.
-5. **Abräumen:** Branch löschen (lokal und remote), Arbeitsbaum detached auf `origin/main`
-   zurücksetzen; Hauptordner `git pull --ff-only`; Tag `<projekt>-v<version>`.
-6. **Sichtbar machen:** App-Neustart-Routine aus `AGENTS.md` — betroffene App neu starten,
-   neue Version belegen, im Bericht mit Pflichtzeile nennen.
-7. **Keine Leichen:** keine liegengebliebenen Bäume oder Branches. Einzige Ausnahme: bewusste
-   Pause — dann bleibt der Baum stehen und die Fortsetzung passiert dort, auch über Harness-Wechsel.
+1. Ein Chat bearbeitet nur sein Projekt. Für ein anderes Projekt ein Issue an dessen Chat geben.
+   Pro Projekt ist genau ein Issue aktiv. Bei einer Übernahme auf Ansage erst die Masterrolle
+   wechseln und den Besitz prüfen, offene Änderungen sichern und am selben Tisch fortsetzen.
+2. **Stand prüfen** mit `python werkzeuge/auftrag.py stand [projekt] [--json]`. Der lokale
+   Überblick zählt geänderte und neue Dateien sowie Commits, die in den lokal bekannten
+   Zweigen von `origin` fehlen. Bei unklarem Stand zuerst im Arbeitsbaum nachsehen.
+3. **Starten** mit `python werkzeuge/auftrag.py start <projekt> <nr> <kurzname> --typ <typ>`.
+   Beispiel für den Workspace mit dem stehenden Tisch `wt-agentic-engineering` ist
+   `python werkzeuge/auftrag.py start workspace 330 auftrag --typ chore`. Der Standardtyp ist
+   `feat`. Benötigt werden Git, eine angemeldete GitHub-CLI, ein offenes Issue mit genau einem
+   passenden Projektlabel und ein freier registrierter Tisch. Der neue Branch heißt
+   `<typ>/<projekt>-<kurzname>-<nr>`. Der erste Commit ohne positive Endnummer wird gesperrt.
+   Für bereits gepushte Altzweige mit lokal bekanntem gleichnamigem `origin`-Zweig gibt es
+   nur einen Hinweis. Bei einer Pause im bestehenden Zweig weiterarbeiten.
+4. **Prüfen** mit dem Projektbefehl. Code und Doku zusammen committen, Branch pushen,
+   Pull Request mit `Closes #<nr>` anlegen. Grüne Pflichtprüfungen und Gegenprüfung nach
+   Risikostufe abwarten, dann mergen. Den Hauptordner mit `git pull --ff-only` aktualisieren.
+5. **Abschließen** mit `python werkzeuge/auftrag.py fertig <projekt> <nr>`. Das Werkzeug
+   prüft den gemergten Pull Request für denselben Commit und seine Aufnahme in `origin/main`.
+   Es lässt den Arbeitsbaum dort detached stehen und entfernt den Aufgabenbranch auf
+   GitHub und lokal. Bei ungesicherten Änderungen, abweichendem Remote-Stand oder fehlendem
+   Merge-Nachweis anhalten. Nichts verwerfen. Ein Squash-Merge braucht eine manuelle Prüfung.
+6. Bei Laufzeitänderungen die App aus dem Hauptordner neu starten und Version belegen.
+   Die Regeln zu Tags und Auslieferung in `AGENTS.md` gelten weiter.
+
+**Prüfbefehle für den Ablauf**
+
+```sh
+python -m unittest discover -s werkzeuge/tests -p test_auftrag.py
+bash .githooks/test-pre-commit.sh
+bash .githooks/hooks-testen.sh
+```
 
 ## 5. Anzeige-Vertrag (Hangar)
 
