@@ -37,6 +37,7 @@ import {
   closeCurrentSection,
   selectWeaknessQuestions
 } from "../domain/session.js";
+import { evaluateAnswer } from "../domain/scoring.js";
 import { renderApp } from "./render.js";
 
 const SAMPLE_AI200_PACK = {
@@ -767,15 +768,16 @@ class ExamTrainerApp {
     this.stopTimer();
     if (!this.session || !this.session.summary) return;
     const qById = Object.fromEntries(this.session.questions.map((q) => [q.id, q]));
-    this.state = recordCompletedRun(this.state, this.session.summary, qById);
+    this.state = recordCompletedRun(this.state, this.session.summary, qById, this.session);
     this.state = saveActiveSessionToState(this.state, this.session.pruefung, null);
     this.persist();
     this.lastSummary = this.session.summary;
     this.ui.showWrongReview = false;
+    this.ui.selectedRunId = null;
     this.view = "auswertung";
   }
 
-  startNewSession(modus, { domainFilter = "", formFilter = "", count = null, durationMinutes = 35, orderMode = "sammlung" } = {}) {
+  startNewSession(modus, { domainFilter = "", formFilter = "", count = null, durationMinutes = 35, orderMode = "sammlung", repeatQuestions = null } = {}) {
     const examCode = this.state.activeExam;
     const profileState = this.state.profiles[examCode];
     let pool = this.getActiveQuestions(examCode);
@@ -795,6 +797,7 @@ class ExamTrainerApp {
       }
     }
 
+    if (repeatQuestions) pool = repeatQuestions;
     if (pool.length === 0) {
       this.setFlash("error", "Keine passenden aktiven Fragen für diese Auswahl gefunden.");
       this.render();
@@ -815,7 +818,8 @@ class ExamTrainerApp {
       seenBeforeIds,
       orderMode,
       // Wie im Testcenter liegt die Fallstudie in der Simulation mal vor, mal nach den Einzelfragen (#403)
-      caseStudyPosition: modus === "simulation" && Math.random() < 0.5 ? "anfang" : "ende"
+      caseStudyPosition: (repeatQuestions ? Boolean(pool[0].fallstudieId) : modus === "simulation" && Math.random() < 0.5)
+        ? "anfang" : "ende"
     });
     this.persistSessionSnapshot();
     this.ui.pickedSourceId = null;
@@ -876,6 +880,7 @@ class ExamTrainerApp {
       view: this.view,
       session: this.session,
       allQuestions,
+      reviewQuestions: this.view === "auswertung" ? this.getAllQuestions(examCode, { respectPortfolio: false }) : allQuestions,
       activeQuestions,
       availablePacks,
       weakQuestions,
@@ -1095,6 +1100,7 @@ class ExamTrainerApp {
         if (this.view === "session" && this.session && !this.session.finished) {
           this.pauseCurrentSession();
         }
+        if (this.session?.postExamReview) this.session = null;
         this.view = targetView;
         this.ui.flash = null;
         this.render();
@@ -1378,6 +1384,54 @@ class ExamTrainerApp {
         const prevSims = this.state.profiles[this.session.pruefung]?.simulationRuns || [];
         this.session = finishSession(this.session, { timedOut: false, previousSimulationRuns: prevSims });
         this.completeAndPersistSession();
+        this.render();
+        break;
+      }
+      case "open-run": {
+        this.ui.selectedRunId = el.dataset.run;
+        this.ui.flash = null;
+        this.render();
+        break;
+      }
+      case "review-run-question":
+      case "repeat-run": {
+        if (this.view !== "auswertung" || (this.session && !this.session.finished)) break;
+        const examCode = this.state.activeExam;
+        const profile = this.state.profiles[examCode];
+        const run = [...profile.simulationRuns, ...profile.learningRuns].find((item) => item.id === el.dataset.run);
+        if (!run?.versuchsdaten) break;
+        if (action === "repeat-run") {
+          if (run.modus !== "simulation") break;
+          const questions = new Map(this.getActiveQuestions(examCode)
+            .filter((question) => question.hatLoesung !== false && question.form !== "selbsttest")
+            .map((question) => [question.id, question]));
+          const repeatQuestions = run.versuchsdaten.fragen.map((item) => questions.get(item.id));
+          if (profile.activeSession || repeatQuestions.some((question) => !question)) {
+            this.setFlash("error", profile.activeSession
+              ? "Schließe zuerst die gespeicherte laufende Sitzung ab."
+              : "Mindestens eine Frage dieses Versuchs ist im aktiven Fragenpool nicht verfügbar.");
+            this.render();
+            break;
+          }
+          this.startNewSession("simulation", {
+            repeatQuestions, durationMinutes: run.versuchsdaten.zeitlimitSekunden / 60
+          });
+          break;
+        }
+        const item = run.versuchsdaten.fragen.find((entry) => entry.id === el.dataset.question);
+        const question = this.getAllQuestions(examCode, { respectPortfolio: false }).find((entry) => entry.id === item?.id);
+        if (!question) break;
+        const session = createSession({ modus: "lernmodus", pruefung: examCode, questions: [question] });
+        this.session = {
+          ...session,
+          finished: true,
+          postExamReview: true,
+          answers: { [question.id]: item.antwort },
+          revealed: { [question.id]: evaluateAnswer(question, item.antwort) }
+        };
+        this.ui.selectedRunId = run.id;
+        this.ui.anChatStatus = null;
+        this.view = "session";
         this.render();
         break;
       }

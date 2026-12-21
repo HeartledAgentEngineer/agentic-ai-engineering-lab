@@ -124,6 +124,28 @@ function sanitizeErrorPatternMap(map) {
   return out;
 }
 
+function sanitizeAttempt(attempt) {
+  if (!Array.isArray(attempt?.fragen) || attempt.fragen.length === 0) return null;
+  return {
+    zeitlimitSekunden: Math.max(0, num(attempt.zeitlimitSekunden)),
+    fragen: attempt.fragen.filter((item) => typeof item?.id === "string").map((item) => {
+      const answer = item.antwort;
+      const isScalar = (value) => typeof value === "boolean" || typeof value === "string";
+      return {
+        id: str(item.id, 200),
+        antwort: isScalar(answer) ? answer
+          : Array.isArray(answer) ? answer.filter(isScalar)
+          : answer && typeof answer === "object"
+            ? Object.fromEntries(Object.entries(answer).filter(([, value]) => isScalar(value)))
+            : null,
+        richtig: Boolean(item.richtig),
+        punkte: num(item.punkte),
+        maxPunkte: num(item.maxPunkte)
+      };
+    })
+  };
+}
+
 function sanitizeRunList(list) {
   if (!Array.isArray(list)) return [];
   return list
@@ -142,7 +164,8 @@ function sanitizeRunList(list) {
       qualifiziertFuerReife: Boolean(r.qualifiziertFuerReife),
       gesamtDauerSekunden: num(r.gesamtDauerSekunden),
       learnDauerSekunden: num(r.learnDauerSekunden),
-      fehlermuster: sanitizeErrorPatternMap(r.fehlermuster)
+      fehlermuster: sanitizeErrorPatternMap(r.fehlermuster),
+      versuchsdaten: sanitizeAttempt(r.versuchsdaten)
     }));
 }
 
@@ -539,7 +562,7 @@ export function recordSinglePracticeResult(state, examCode, question, evalResult
 /**
  * Verbucht einen abgeschlossenen Lauf getrennt nach Lernmodus/Schwächen vs. Prüfungssimulation.
  */
-export function recordCompletedRun(state, summary, questionsById = {}) {
+export function recordCompletedRun(state, summary, questionsById = {}, session = null) {
   const examCode = summary.pruefung;
   const profile = state.profiles[examCode];
   if (!profile) return state;
@@ -581,7 +604,17 @@ export function recordCompletedRun(state, summary, questionsById = {}) {
     qualifiziertFuerReife: Boolean(summary.pruefungsreife?.qualifiziertDieserLauf),
     gesamtDauerSekunden: summary.gesamtDauerSekunden,
     learnDauerSekunden: summary.learnDauerSekunden,
-    fehlermuster: summary.fehlermuster
+    fehlermuster: summary.fehlermuster,
+    versuchsdaten: session ? sanitizeAttempt({
+      zeitlimitSekunden: session.modus === "simulation" ? session.totalDurationSec + session.remainingSec : 0,
+      fragen: summary.einzelergebnisse.map(({ frageId, bewertung }) => ({
+        id: frageId,
+        antwort: session.answers[frageId] ?? null,
+        richtig: bewertung.vollstaendigRichtig,
+        punkte: bewertung.erreichtePunkte,
+        maxPunkte: bewertung.maxPunkte
+      }))
+    }) : null
   };
 
   const nextProfile = {
@@ -701,8 +734,15 @@ export function computeDomainMastery(state, examCode, allQuestions) {
   const history = profile?.questionHistory || {};
   const trainerNotes = profile?.trainerNotes || {};
 
-  return domains.map((dom) => {
-    const domQuestions = allQuestions.filter((q) => q.bereich === dom.name);
+  const domainNames = new Set(domains.map((domain) => domain.name));
+  const unassigned = allQuestions.filter((question) => !domainNames.has(question.bereich));
+  const groups = domains.map((domain) => ({
+    ...domain, questions: allQuestions.filter((question) => question.bereich === domain.name)
+  }));
+  if (unassigned.length) {
+    groups.push({ id: "ohne-bereich", name: "Ohne Bereichszuordnung", gewicht: "", questions: unassigned });
+  }
+  return groups.map(({ questions: domQuestions, ...dom }) => {
     let versuche = 0;
     let richtig = 0;
     let geuebteFragen = 0;
