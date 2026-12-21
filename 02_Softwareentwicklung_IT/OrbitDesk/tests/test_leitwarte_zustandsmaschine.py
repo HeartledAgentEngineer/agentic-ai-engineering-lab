@@ -67,7 +67,7 @@ def test_neuer_flug_im_selben_arbeitsbaum():
 
     # Gemeinsam mit den echten Zeitkonstanten und der Rampenlogik ausführen.
     code = js[js.index("  function prVon("):js.index("  function issueVon(")]
-    code += funktion("shuttlesBauen") + funktion("imAktivenOrbit")
+    code += funktion("gitStand") + funktion("shuttlesBauen") + funktion("imAktivenOrbit")
     code += """
 const assert = require("node:assert/strict");
 const sichtbar = () => true, hash = () => 0.5, startRuhe = () => false;
@@ -76,7 +76,7 @@ const taetigkeitVon = () => ({harness:"codex"}), harnessSchluessel = x => x;
 const issueVon = w => w.branch === "fix/projekt-2", FELD_AUS = 0.15, FELD_EIN = 0.88;
 let board, shuttles, bekannt, ersterBau, startFrei;
 function laden(branch, landung=false, mitPr=true) {
-  board = {worktrees:[{name:"wt-x", projekt:"projekt", branch}],
+  board = {worktrees:[{name:"wt-x", projekt:"projekt", branch, ungesichert:landung ? 3 : 0, ungepusht:1}],
            gelandet:landung ? [{branch, nummer:3}] : [],
            prs:!landung && mitPr ? [{branch, nummer:4, ci:"gruen"}] : []};
   shuttlesBauen();
@@ -100,6 +100,8 @@ for (const pause of [null, "detached", "", "main", "waehrend"]) {
   laden("fix/projekt-2", false, false);
   assert.equal(shuttles.length, 1, "Neues Issue nach Landung: " + pause);
   const b = shuttles[0];
+  assert.equal(a.git, "3 ungesichert · 1 ungepusht");
+  assert.equal(b.git, "0 ungesichert · 1 ungepusht");
   assert.equal(b.fort, 0);
   assert.ok(b.startZeit != null);
   assert.notEqual(b.orbit, a.orbit);

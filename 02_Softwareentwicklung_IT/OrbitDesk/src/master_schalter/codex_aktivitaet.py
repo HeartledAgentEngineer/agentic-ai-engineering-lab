@@ -16,6 +16,7 @@ Ruhenachweis.
 from __future__ import annotations
 
 import json
+import re
 from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
@@ -46,6 +47,22 @@ def _zeit(wert: object) -> datetime | None:
     except ValueError:
         return None
     return zeit.astimezone(timezone.utc) if zeit.tzinfo is not None else None
+
+
+# Nur der Kopf eines bekannten Verdichtungsdatensatzes darf übersprungen werden.
+# Text oder eingebettete alte Ereignisse im payload sind keine neuen Signale.
+_VERDICHTUNG = re.compile(
+    rb'^\s*\{\s*(?:"timestamp"\s*:\s*"[0-9T:.+Z-]+"\s*,\s*)?'
+    rb'(?:"ordinal"\s*:\s*\d+\s*,\s*)?"type"\s*:\s*"compacted"\s*,\s*"payload"\s*:'
+)
+
+
+def _zeile(teile, laenge):
+    if laenge > 2 * 1024 * 1024:
+        if not _VERDICHTUNG.match(b"".join(reversed(teile))[:512]):
+            raise ValueError("Unbekannte Großzeile")
+        return b"\n"
+    return b"".join(reversed(teile)) + b"\n"
 
 
 def _rueckwaerts(strom, groesse: int, limit: int):
@@ -81,18 +98,19 @@ def _rueckwaerts(strom, groesse: int, limit: int):
             teil = block[trennung + 1:ende]
             laenge += len(teil)
             if laenge > 2 * 1024 * 1024:
-                raise ValueError("Zeile überschreitet 2 MiB")
+                # Rückwärts gelesen genügen ab jetzt die zwei kopfnächsten Blöcke.
+                teile[:] = teile[-1:]
             if teil:
                 teile.append(teil)
             if trennung < 0:
                 break
-            yield b"".join(reversed(teile)) + b"\n"
+            yield _zeile(teile, laenge)
             teile.clear()
             laenge = 0
             ende = trennung
 
     if anfang == 0:
-        yield b"".join(reversed(teile)) + b"\n"
+        yield _zeile(teile, laenge)
 
 
 _MARKER = tuple(key.encode("ascii") for key in _SIGNAL)

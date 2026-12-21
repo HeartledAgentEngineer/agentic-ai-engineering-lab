@@ -127,3 +127,24 @@ def test_nur_github_links_werden_durchgereicht():
     assert ld._github_url("https://github.com/o/r/pull/1") == "https://github.com/o/r/pull/1"
     assert ld._github_url("javascript:alert(1)") == ""
     assert ld._github_url(None) == ""
+
+
+def test_lokaler_arbeitsstand_ohne_dateinamen(tmp_path):
+    import subprocess
+    def git(*args):
+        subprocess.run(["git", "-c", "core.hooksPath=keine-hooks", "-c", "user.name=Test",
+                        "-c", "user.email=test@example.invalid", "-c", "commit.gpgsign=false",
+                        *args], cwd=tmp_path, check=True, capture_output=True)
+    git("init", "-b", "fix/probe-12")
+    (tmp_path / "alt").write_text("1")
+    git("add", "alt")
+    git("commit", "-m", "probe")
+    git("update-ref", "refs/remotes/origin/main", "HEAD")
+    git("commit", "--allow-empty", "-m", "lokal")
+    git("mv", "alt", "umbenannt")
+    (tmp_path / "neu").write_text("2")
+    assert ld.arbeitsstand(tmp_path, "fix/probe-12") == {"ungesichert": 2, "ungepusht": 1}
+    git("update-ref", "refs/remotes/origin/probe", "HEAD")
+    assert ld.arbeitsstand(tmp_path, "fix/probe-12")["ungepusht"] == 0
+    assert ld.arbeitsstand(tmp_path, "falscher-branch") == {}
+    assert ld.anzahl_dateien(b"R  neu\0alt\0?? mit\nUmbruch\0") == 2

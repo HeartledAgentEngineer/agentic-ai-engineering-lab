@@ -80,7 +80,7 @@ def codex_fortsetzen(board: dict, ziel: dict) -> str:
         raise fehler
     thema = ziel["thema"]
     platz = leitwarte_bindung.belegungen(board).get(thema)
-    if (not platz or platz["status"] != "aktiv" or platz["harness"].lower() != "codex"
+    if (not platz or platz.get("nur_anzeige") or platz["status"] != "aktiv" or platz["harness"].lower() != "codex"
             or any(not platz[k] or platz[k] != ziel.get(k) for k in ("branch", "worktree"))
             or chat_inspektor.ist_sensibles_thema(thema)):
         raise fehler

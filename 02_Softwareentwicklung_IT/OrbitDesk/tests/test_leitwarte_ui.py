@@ -46,7 +46,7 @@ def test_seite_und_skript_mit_csp_ohne_inline_skript(server):
     status, kopf, roh = _anfrage(url + "/leitwarte")
     html = roh.decode("utf-8")
     assert status == 200 and "script-src 'self'" in kopf["Content-Security-Policy"]
-    assert '<script src="/leitwarte.js?v=20261221A"></script>' in html
+    assert '<script src="/leitwarte.js?v=20261221B"></script>' in html
     assert not re.search(r"<script(?![^>]*\bsrc=)", html)          # kein Inline-Skript
     status, kopf, roh = _anfrage(url + "/leitwarte.js")
     assert status == 200 and kopf["Content-Type"].startswith("application/javascript")

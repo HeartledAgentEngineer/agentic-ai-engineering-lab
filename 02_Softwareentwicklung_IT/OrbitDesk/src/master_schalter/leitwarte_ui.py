@@ -319,6 +319,9 @@ _SEITE = """<!doctype html>
     #orbi .kappe { font-size:.72rem; }
     #signal-abruf { margin-left:auto; color:#98c4da; font-size:.69rem; font-weight:500;
       letter-spacing:normal; text-transform:none; font-variant-numeric:tabular-nums; }
+    #chatstand { font-size:.75rem; color:#b8d9f8; padding:4px 9px; max-height:3.6em;
+      overflow:auto; background:#0b1c2a; border-bottom:1px solid #26445c; flex:none; }
+    #chatstand .aktiv { color:#7ee6c3; }
     #signal-abruf.warn { color:var(--warn); }
     #orbi .kappe-links { font-size:.72rem; letter-spacing:.05em; }
     #orbi .schnell button { font-size:.66rem; padding:2px 6px; }
@@ -490,6 +493,7 @@ _SEITE = """<!doctype html>
 
         <aside id="orbi" class="glas" aria-label="Orbi (Superagent)">
           <div class="kappe b"><span class="kappe-links">Orbi</span><span id="signal-abruf"></span></div>
+          <div id="chatstand" class="hidden" aria-label="Chats außerhalb des Orbits"></div>
           <div class="voice-box">
             <canvas id="wellenform" width="240" height="36" aria-hidden="true"></canvas>
             <button id="anruf" type="button" title="Live-Anruf über Mikrofon und Lautsprecher am PC (Telefonmodus)">📞 Anruf</button>
@@ -590,7 +594,7 @@ _SEITE = """<!doctype html>
     <form method="dialog"><button>Abbrechen</button><button type="button" id="zuordnen-ok">Speichern</button></form>
   </dialog>
   <script src="/three.min.js"></script>
-  <script src="/leitwarte.js?v=20261221A"></script>
+  <script src="/leitwarte.js?v=20261221B"></script>
 </body>
 </html>
 """
@@ -780,11 +784,22 @@ def render_js() -> str:
     var seit = a.art === "wartet" && a.wartet_seit ? " seit " + signalZeit({zeit:a.wartet_seit}) : "";
     return taetigWort(a) + seit + " (" + (NAME[harnessSchluessel(a.harness)] || a.harness) + ") · Signal " + signalZeit(a);
   }
+  function gitStand(w) {
+    if (!w || !Number.isInteger(w.ungesichert) || !Number.isInteger(w.ungepusht)) return "Git-Stand unbekannt";
+    return w.ungesichert + " ungesichert · " + w.ungepusht + " ungepusht";
+  }
+  function letzterChat(w) {
+    var a = belegung(w.projekt);
+    var z = a && a.branch === w.branch && a.worktree === w.name && a.zuletzt;
+    if (!z) return "Letzter Chat unbekannt";
+    return (NAME[harnessSchluessel(z.harness)] || z.harness) + (z.ruht ? " · Lauf beendet " : " · zuletzt ") + signalZeit(z);
+  }
   function belegungText(a) {
     if (board.stand_alter_s > 60) { return "Messung veraltet · zuletzt " + signalZeit(a); }
     if (a.status === "wechsel") { return "Projektwechsel · neue Karte folgt"; }
     if (a.status === "mehrdeutig") { return "Zuordnung mehrdeutig"; }
-    return a.harness ? taetigText(a) : "Arbeitsbaum belegt · Aktivität unbekannt";
+    return a.harness ? taetigText(a) : a.zuletzt ?
+      letzterChat({projekt:a.thema, name:a.worktree, branch:a.branch}) : "Arbeitsbaum belegt · Aktivität unbekannt";
   }
   function ohneTreibstoff(harness) {
     return ((board && board.kontingente) || []).some(function (k) { return k.harness === harness && k.zustand === "LIMIT"; });
@@ -1082,7 +1097,7 @@ def render_js() -> str:
       });
     }
     var flug = daten.thema && belegung(daten.thema);
-    if (flug && flug.status === "aktiv" && flug.issue && board.stand_alter_s <= 60 &&
+    if (flug && !flug.nur_anzeige && flug.status === "aktiv" && flug.issue && board.stand_alter_s <= 60 &&
         !daten.gelandet && !daten.imLimit &&
         (daten.nummer ? daten.nummer === flug.issue : daten.worktree === flug.worktree) &&
         ["codex", "claude", "agy"].includes(harnessSchluessel(flug.harness))) {
@@ -1191,7 +1206,7 @@ def render_js() -> str:
   // --- Terminal im Projekt-Fokus (#162): echte CLI im Pult, nur auf Klick -------------------------
   var terminalId = "", terminalSeit = 0, terminalTakt = null, terminalGeneration = 0, terminalLiest = false;
   function terminalZiel(ta) {
-    if (!ta) return "";
+    if (!ta || ta.nur_anzeige) return "";
     if (harnessSchluessel(ta.harness) !== "codex") return ta.session_id || "";
     if (ta.status !== "aktiv" || !ta.thema || !ta.worktree || !ta.branch) return "";
     return { thema: ta.thema, worktree: ta.worktree, branch: ta.branch };
@@ -1755,7 +1770,8 @@ def render_js() -> str:
             "Thema / Projekt: " + (w.projekt || "unbekannt"),
             "Harness: " + (NAME[h] || "nicht gebunden"),
             pr ? ("Pull Request: #" + pr.nummer + " · " + (CI_TEXT[pr.ci] || "ohne CI-Checks")) : "Pull Request: noch keiner offen",
-            "Tätigkeit: " + (ta ? taetigText(ta) : "kein aktueller Nachweis")
+            "Tätigkeit: " + (ta ? taetigText(ta) : "kein aktueller Nachweis"),
+            gitStand(w), letzterChat(w)
           ],
           harness: ta ? harnessSchluessel(ta.harness) : "",
           sessionId: terminalZiel(ta),
@@ -1768,6 +1784,7 @@ def render_js() -> str:
         var zeilen = karteWt.detailDaten.zeilen;
         zeilen[2] = "Harness: " + (NAME[agent] || "nicht gebunden");
         zeilen[4] = "Tätigkeit: " + (jetzt ? taetigText(jetzt) : "kein aktueller Nachweis");
+        zeilen[6] = letzterChat(w);
         karteWt.detailDaten.harness = agent;
         karteWt.detailDaten.sessionId = terminalZiel(jetzt);
         var limit = ohneTreibstoff(agent), pill = karteWt.querySelector(".pill");
@@ -1778,8 +1795,9 @@ def render_js() -> str:
         karteWt.querySelector(".unter").textContent = (w.branch || "detached") +
           (agent ? " · " + NAME[agent] : "") +
           (z === "gelandet" ? " · gemergt, Worktree aufräumen" : z === "schild" ? " · PR #" + pr.nummer : "") +
-          (limit ? " · Harness im Limit" : "") + (jetzt ? " · " + taetigText(jetzt) : " · Aktivität unbekannt");
+          (limit ? " · Harness im Limit" : "") + " · " + (jetzt ? taetigText(jetzt) : letzterChat(w)) + " · " + gitStand(w);
       };
+      karteWt.signalZeigen();
     }, "kein aktiver Worktree");
     if (el("laufend-toggle")) {
       el("laufend-toggle").textContent = "Orbit-Listen (" + flug.length + " WT · " + schild.length + " PR)";
@@ -1841,6 +1859,18 @@ def render_js() -> str:
     if (fokusProjekt) { fokusBauen(fokusProjekt); }
   }
   function signalZeitZeigen(b) {
+    var chats = el("chatstand");
+    if (chats) {
+      leeren(chats);
+      var listen = (b.chatstand || []).filter(function (a) {
+        return !a.ruht || (Date.now() - Date.parse(a.zeit) < 3600000);
+      });
+      listen.forEach(function (a) {
+        knoten("div", a.thema + " · " + a.harness + " · " + (a.ruht ? "Lauf beendet" : a.text)
+          + " · " + signalZeit(a), chats, a.ruht ? "" : "aktiv");
+      });
+      chats.classList.toggle("hidden", !listen.length);
+    }
     var feld = el("signal-abruf");
     if (!feld) return;
     var alt = b.stand_alter_s > 60;
@@ -1866,6 +1896,7 @@ def render_js() -> str:
       neu[name] = b;
     });
     board.stand_alter_s = Math.max(board.stand_alter_s || 0, d.stand_alter_s || 0);
+    board.chatstand = d.chatstand || [];
     board.signal_abruf = d.signal_abruf;
     board.signal_fehler = !!d.signal_fehler;
     board.signal_wechsel = wechsel;
@@ -2479,6 +2510,7 @@ def render_js() -> str:
       // statt die Projektrolle (z. B. Claude) zu behaupten.
       var aktiverHarness = (taet && harnessSchluessel(taet.harness)) || "";
       neu.push({
+        git: gitStand(w),
         worktreeVorhanden: !!namen[w.name],
         kennung: "w" + w.name, name: w.name, branch: w.branch || "detached", projekt: w.projekt || "",
         harness: aktiverHarness, zustand: z, ci: pr ? pr.ci : "", pr: pr || null, taetig: taet,
@@ -2887,16 +2919,20 @@ def render_js() -> str:
     var nummer = gebunden && gebunden.branch === s.branch && gebunden.issue;
     var kopf = (nummer ? "#" + nummer + " " : "") + (s.projekt || s.name) + " · " + (NAME[s.harness] || "nicht bestätigt");
     var zeile = shuttleFunkspruch(s, imLimit);
+    if (!s.taetig && !imLimit && gebunden && gebunden.zuletzt && gebunden.zuletzt.ruht && s.zustand === "orbit") {
+      zeile = letzterChat(s);
+    }
+    var git = s.worktreeVorhanden && s.git;
     var f1 = Math.round(11 * dpr), f2 = Math.round(10 * dpr);
     cx.font = "700 " + f1 + "px Segoe UI, sans-serif";
     var w1 = cx.measureText(kopf).width;
     cx.font = "500 " + f2 + "px Segoe UI, sans-serif";
-    var w2 = cx.measureText(zeile).width;
+    var w2 = Math.max(cx.measureText(zeile).width, git ? cx.measureText(git).width : 0);
     var padX = 9 * dpr, bw = Math.min(250 * dpr, Math.max(w1, w2) + padX * 2 + 10 * dpr);
-    var bh = 32 * dpr;
+    var bh = (git ? 45 : 32) * dpr;
     var bx = Math.max(8 * dpr, Math.min(w - bw - 8 * dpr, s.px - bw * 0.5));
     var dach = s.py - (s.heckHoehe || 12 * dpr);
-    var by = Math.max(8 * dpr, dach - 44 * dpr);
+    var by = Math.max(8 * dpr, dach - bh - 12 * dpr);
     for (var versuch = 0; versuch < 4; versuch++) {
       var koll = belegt.some(function (r) {
         return !(bx + bw < r.x || bx > r.x + r.w || by + bh < r.y || by > r.y + r.h);
@@ -2928,7 +2964,11 @@ def render_js() -> str:
     cx.fillStyle = "#eef7ff"; cx.font = "700 " + f1 + "px Segoe UI, sans-serif";
     cx.fillText(kopf.slice(0, 32), bx + 15 * dpr, by + 13.5 * dpr);
     cx.fillStyle = imLimit ? "#ffd275" : "#b8d9f8"; cx.font = "500 " + f2 + "px Segoe UI, sans-serif";
-    cx.fillText(zeile.slice(0, 38), bx + 8 * dpr, by + 26.5 * dpr);
+    cx.fillText(zeile.slice(0, 38), bx + 8 * dpr, by + 26.5 * dpr, bw - 16 * dpr);
+    if (git) {
+      cx.fillStyle = /^[1-9]|· [1-9]/.test(git) ? "#ffd275" : "#9cb6c7";
+      cx.fillText(git, bx + 8 * dpr, by + 39 * dpr, bw - 16 * dpr);
+    }
     cx.restore();
   }
   function shuttleZeichnen(p, s, t, dpr, winkel, istHover) {
@@ -3459,7 +3499,8 @@ def render_js() -> str:
           "Harness: " + (NAME[treffer.harness] || "nicht gebunden") + (trefferLimit ? " (⚠ im Limit)" : ""),
           treffer.pr ? ("PR #" + treffer.pr.nummer + " · " + (CI_TEXT[treffer.ci] || "ohne Checks")) : "Kein offener PR",
           "Tätigkeit: " + (treffer.taetig ? taetigText(treffer.taetig) : "kein aktueller Nachweis"),
-          "Zustand: " + (ZUSTAND_TEXT[treffer.state] || "-")
+          "Zustand: " + (ZUSTAND_TEXT[treffer.state] || "-"),
+          treffer.git, letzterChat(treffer)
         ],
         thema: treffer.projekt, worktree: treffer.name, imLimit: trefferLimit,
         gelandet: treffer.zustand === "gelandet" && treffer.fort >= 0.999 && treffer.worktreeVorhanden,

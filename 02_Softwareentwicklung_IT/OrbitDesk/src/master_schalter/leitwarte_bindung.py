@@ -77,6 +77,14 @@ def issue_stand(board: dict) -> dict:
                 verfuegbar=not any(str(f).startswith("issues:") for f in fehler))
 
 
+# Nur Anzeige. Ein abweichendes Chat-Thema ist keine Berechtigung zum Versand.
+_CHAT_PROJEKTE = {"weiterbildung": "examtrainer"}
+
+
+def signal_themen(projekte):
+    return projekte | {t for t, ziel in _CHAT_PROJEKTE.items() if ziel in projekte and t not in projekte}
+
+
 def belegungen(board: dict) -> dict[str, dict[str, Any]]:
     """Ein Arbeitszweig reserviert das Projekt. Nur eine eindeutige Sitzung liefert Farbe."""
     from . import issue_thema
@@ -95,8 +103,18 @@ def belegungen(board: dict) -> dict[str, dict[str, Any]]:
                       if suffix and i.get("nummer") == int(suffix[1]) and zuordnung(i, lokal)[0] == thema), None)
         treffer = [p for p in prs if branch and p.get("branch") == branch
                    and projekt(p.get("projekt")) == thema]
-        kandidaten = [a for a in aktiv if projekt(a.get("thema")) == thema
-                      and a.get("bestaetigt", True) and a.get("harness")]
+        kandidaten = []
+        for a in aktiv:
+            quelle = projekt(a.get("thema"))
+            if not a.get("bestaetigt", True) or not a.get("harness") or a.get("ruht"):
+                continue
+            if quelle == thema:
+                kandidaten.append(a)
+            elif (issue and not a.get("worker") and name == "wt-" + thema
+                  and _CHAT_PROJEKTE.get(quelle) == thema
+                  and not any(projekt(b["projekt"]) == quelle for b in zweige)
+                  and a.get("worktree") in (None, "", name)):
+                kandidaten.append(dict(a, nur_anzeige=True))
         veraltet = (board.get("stand_alter_s") or 0) > 60
         helfer = [{k: a.get(k, "") for k in ("harness", "art", "zeit", "text", "wartet_seit")}
                   for a in kandidaten if a.get("worker") and issue and not veraltet
@@ -110,7 +128,7 @@ def belegungen(board: dict) -> dict[str, dict[str, Any]]:
         result[thema] = dict(worktree=name, branch=branch, issue=issue["nummer"] if issue else None,
                              pr=treffer[0].get("nummer") if len(treffer) == 1 else None,
                              status="mehrdeutig" if konflikt else "veraltet" if veraltet else "aktiv" if a else "unbekannt",
-                             worker=helfer, harness="" if veraltet else a.get("harness", ""), art=a.get("art", ""), zeit=a.get("zeit", ""),
+                             worker=helfer, nur_anzeige=bool(a.get("nur_anzeige")), harness="" if veraltet else a.get("harness", ""), art=a.get("art", ""), zeit=a.get("zeit", ""),
                              text=a.get("text", ""), thema=thema, wartet_seit=a.get("wartet_seit", ""))
     return result
 

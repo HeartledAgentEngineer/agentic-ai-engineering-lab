@@ -36,7 +36,7 @@ def _pruefen(stand, ziel: dict) -> tuple[str, str]:
             or any(str(f).split(":")[0] in {"issues", "worktrees", "aktivitaet"} for f in board.get("fehler", []))):
         raise Gesperrt("Der Stand ist unvollständig oder veraltet. Bitte zuerst die Leitwarte aktualisieren.")
     platz = leitwarte_bindung.belegungen(board).get(thema)
-    if (not platz or platz["status"] != "aktiv" or _PROGRAMME.get(platz["harness"]) != h
+    if (not platz or platz.get("nur_anzeige") or platz["status"] != "aktiv" or _PROGRAMME.get(platz["harness"]) != h
             or any(not platz[k] or platz[k] != ziel[k] for k in ("issue", "worktree", "branch"))
             or any(w.get("gesperrt") for w in board["worktrees"] if w["name"] == ziel["worktree"])
             or any(p.get("branch") == ziel["branch"] for p in board.get("gelandet", []))):
