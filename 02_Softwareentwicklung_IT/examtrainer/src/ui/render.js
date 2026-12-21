@@ -644,7 +644,8 @@ function renderHomeView(ctx) {
         <div class="card-header">
           <div>
             <h2 class="card-title">Prüfungsbereiche und Beherrschung</h2>
-            <p class="card-sub">Gewichte aus dem offiziellen Study Guide · Fortschritt ausschließlich aus deinen echten Läufen.</p>
+            <p class="card-sub">Gewichte aus dem offiziellen Study Guide</p>
+            <p class="small">Prüfungssimulationen: ${(profileState.simulationRuns || []).length} · Lernläufe: ${(profileState.learningRuns || []).length}</p>
           </div>
         </div>
         ${
@@ -656,7 +657,7 @@ function renderHomeView(ctx) {
               <div class="domain-row">
                 <div class="domain-head">
                   <span class="domain-name">${escapeHtml(d.name)}</span>
-                  <span class="domain-meta">${escapeHtml(d.gewicht)} · Stufe ${d.level}/4 (${d.versuche > 0 ? `${d.quote} %` : "0 Versuche"})</span>
+                  <span class="domain-meta">${d.gewicht ? `${escapeHtml(d.gewicht)} · ` : ""}Stufe ${d.level}/4 (${d.versuche > 0 ? `${d.quote} %` : "0 Versuche"})</span>
                 </div>
                 <div class="bar-track" aria-label="${escapeHtml(d.name)} ${d.quote} Prozent">
                   <div class="bar-fill ${d.quote >= 80 ? "success" : d.quote >= 55 ? "warning" : ""}" style="width:${d.versuche > 0 ? Math.max(4, d.quote) : 0}%"></div>
@@ -798,6 +799,8 @@ function renderSessionView(ctx) {
       : session.modus === "schwaechen"
         ? "Schwächen-Training"
         : "Lernmodus";
+
+  if (session.postExamReview) return renderRunQuestion(ctx, q, evalResult);
 
   if (session.reviewMode) {
     return renderReviewScreen(ctx, timerClass);
@@ -993,6 +996,35 @@ function renderSessionView(ctx) {
       </article>
 
       ${session.learnOpen ? renderLearnDrawer(q, session) : ""}
+    </div>
+  `;
+}
+
+function renderRunQuestion({ state, session, caseStudiesMap, ui }, q, evaluation) {
+  const lang = state.language;
+  const cs = caseStudiesMap?.get(q.fallstudieId);
+  return `
+    <div class="stack-md">
+      <section class="card">
+        <div class="card-header">
+          <h1 class="card-title">Nachbesprechung</h1>
+          <button class="btn" type="button" data-action="nav" data-view="auswertung">← Zum Versuch</button>
+        </div>
+        ${cs ? renderCaseStudyPanel(cs, session, lang) : ""}
+        <div class="question-stem">${renderFormattedStem(t(q.text, lang), q.signalwoerter?.[lang] || [])}</div>
+        ${renderQuestionImages(q.bilder)}
+        <div class="question-ask">${escapeHtml(t(q.frage, lang))}</div>
+        <p class="muted small">Deine damalige Auswahl und die Lösung aus dem aktuellen Fragenpaket.</p>
+        ${renderQuestionInput(q, session, lang, true, evaluation, ui)}
+        <label for="select-an-chat-target">Tutor</label>
+        <select id="select-an-chat-target" class="pill-select">
+          ${["agy", "claude", "codex", "hermes"].map((target) =>
+            `<option value="${target}" ${target === ui.anChatTarget ? "selected" : ""}>${target}</option>`).join("")}
+        </select>
+        ${ui.anChatStatus ? `<p role="status">${escapeHtml(ui.anChatStatus.text)}</p>` : ""}
+        ${renderLoesungswegPanel(q, ui, true)}
+        ${renderResolutionPanel(q, evaluation, lang, ui)}
+      </section>
     </div>
   `;
 }
@@ -2174,23 +2206,28 @@ function renderFormsView(ctx) {
 }
 
 function renderEvaluationView(ctx) {
-  const { state, allQuestions, lastSummary, ui } = ctx;
+  const { state, allQuestions, reviewQuestions = allQuestions, lastSummary, ui } = ctx;
   const examCode = state.activeExam;
   const profileState = state.profiles[examCode];
   const lang = state.language;
-  const qById = new Map(allQuestions.map((q) => [q.id, q]));
+  const qById = new Map(reviewQuestions.map((q) => [q.id, q]));
 
   const summary = lastSummary && lastSummary.pruefung === examCode ? lastSummary : null;
   const simRuns = profileState.simulationRuns || [];
   const learnRuns = profileState.learningRuns || [];
+  const runs = [...simRuns, ...learnRuns];
+  const selectedRun = runs.find((run) => run.id === ui.selectedRunId);
+  const latestRun = summary && runs.findLast((run) => run.modus === summary.modus && run.abgeschlossenAm === summary.abgeschlossenAm);
+  const detailRun = selectedRun || latestRun;
 
   return `
     <div class="stack-md">
+      ${detailRun ? renderAttemptDetails(detailRun, qById, lang) : ""}
       ${renderErklaerBilanz(ui, examCode)}
       ${
-        summary
-          ? renderSummaryReport(summary, qById, lang, ui)
-          : `
+        summary && !selectedRun
+          ? renderSummaryReport(summary, qById, lang, ui, Boolean(detailRun?.versuchsdaten))
+          : selectedRun ? "" : `
             <section class="card">
               <h1 class="card-title">Auswertung (${escapeHtml(examCode)})</h1>
               <p class="muted" style="margin-top:6px;">
@@ -2229,7 +2266,7 @@ function renderEvaluationView(ctx) {
   `;
 }
 
-function renderSummaryReport(summary, qById, lang, ui) {
+function renderSummaryReport(summary, qById, lang, ui, hasAttemptDetails) {
   const wrongItems = summary.einzelergebnisse.filter((item) => !item.bewertung.vollstaendigRichtig);
   const scoreClass =
     summary.interneSkala1000 >= 850
@@ -2369,7 +2406,7 @@ function renderSummaryReport(summary, qById, lang, ui) {
       }
 
       ${
-        wrongItems.length > 0
+        hasAttemptDetails ? "" : wrongItems.length > 0
           ? `
             <div style="margin-top:18px;padding-top:14px;border-top:1px solid var(--border);">
               <button id="btn-toggle-wrong-review" class="btn btn-primary" data-action="toggle-wrong-review" type="button">
@@ -2413,12 +2450,51 @@ function renderSummaryReport(summary, qById, lang, ui) {
   `;
 }
 
+function renderAttemptDetails(run, questions, lang) {
+  const items = run.versuchsdaten?.fragen;
+  const runId = escapeHtml(run.id);
+  return `
+    <section class="card">
+      <div class="card-header">
+        <div>
+          <h1 class="card-title">Abgeschlossener Versuch</h1>
+          <p class="card-sub">${escapeHtml(new Date(run.abgeschlossenAm).toLocaleString("de-DE"))} · ${n(run.rohpunkte)}/${n(run.maxPunkte)} Punkte</p>
+        </div>
+        ${items?.length && run.modus === "simulation" ? `<button class="btn" type="button" data-action="repeat-run" data-run="${runId}">Prüfung wiederholen</button>` : ""}
+      </div>
+      ${items?.length ? `
+        <details open>
+          <summary>Problemfragen (${items.filter((item) => !item.richtig).length})</summary>
+          ${renderAttemptQuestions(runId, items, questions, lang, true)}
+        </details>
+        <details>
+          <summary>Alle Fragen (${items.length})</summary>
+          ${renderAttemptQuestions(runId, items, questions, lang, false)}
+        </details>`
+        : '<p class="muted">Bei diesem älteren Versuch wurde nur das Gesamtergebnis gespeichert.</p>'}
+    </section>
+  `;
+}
+
+function renderAttemptQuestions(runId, items, questions, lang, onlyProblems) {
+  return `<ol class="stack-sm">${items.map((item, index) => {
+    if (onlyProblems && item.richtig) return "";
+    const question = questions.get(item.id);
+    const label = question ? t(question.frage, lang) : item.id;
+    return `<li value="${index + 1}">
+      ${question ? `<button class="btn" type="button" data-action="review-run-question" data-run="${runId}" data-question="${escapeHtml(item.id)}">${escapeHtml(label)}</button>`
+        : `<span>${escapeHtml(label)} · Frage nicht verfügbar</span>`}
+      <span class="badge">${n(item.punkte)}/${n(item.maxPunkte)} Punkte</span>
+    </li>`;
+  }).join("")}</ol>`;
+}
+
 function renderRunHistoryTable(runs, isSim) {
   const validRuns = Array.isArray(runs) ? runs.filter((r) => r && typeof r === "object") : [];
   if (validRuns.length === 0) {
     return `<p class="muted small">Noch keine ${isSim ? "Prüfungssimulationen" : "Lernläufe"} gespeichert.</p>`;
   }
-  const latest = [...validRuns].reverse().slice(0, 8);
+  const latest = [...validRuns].reverse();
   return `
     <table class="req-table">
       <thead>
@@ -2427,6 +2503,7 @@ function renderRunHistoryTable(runs, isSim) {
           <th>Punkte</th>
           <th>Neu-Anteil</th>
           <th>${isSim ? "Intern" : "Modus"}</th>
+          <th>Details</th>
         </tr>
       </thead>
       <tbody>
@@ -2434,10 +2511,11 @@ function renderRunHistoryTable(runs, isSim) {
           .map(
             (r) => `
             <tr>
-              <td>${escapeHtml(r.abgeschlossenAm ? new Date(r.abgeschlossenAm).toLocaleDateString("de-DE") : "—")}</td>
+              <td>${escapeHtml(r.abgeschlossenAm ? new Date(r.abgeschlossenAm).toLocaleString("de-DE") : "—")}</td>
               <td>${n(r.rohpunkte)}/${n(r.maxPunkte)} (${n(r.prozent)} %)</td>
               <td>${n(r.anteilNeueFragen)} %</td>
               <td>${isSim ? `${n(r.interneSkala1000)}/1000${r.qualifiziertFuerReife ? " ✓" : ""}` : escapeHtml(r.modus)}</td>
+              <td><button class="btn btn-sm" type="button" data-action="open-run" data-run="${escapeHtml(r.id)}">Ansehen</button></td>
             </tr>
           `
           )
