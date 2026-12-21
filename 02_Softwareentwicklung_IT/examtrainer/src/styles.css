@@ -1511,3 +1511,26 @@ button, input, select, textarea {
   0%, 100% { opacity: 1; }
   50% { opacity: 0.72; }
 }
+
+.learn-screenshots {
+  display: grid;
+  gap: 12px;
+  margin-top: 12px;
+}
+
+.learn-screenshot {
+  margin: 0;
+  min-width: 0;
+}
+
+.learn-screenshot img {
+  display: block;
+  max-width: 100%;
+  max-height: 480px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+}
+
+.learn-screenshot figcaption {
+  margin-top: 4px;
+}

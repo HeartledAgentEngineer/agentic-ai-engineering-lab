@@ -1543,6 +1543,36 @@ function formatUhrzeit(iso) {
   return Number.isNaN(d.getTime()) ? "" : d.toLocaleTimeString("de-DE", { hour: "2-digit", minute: "2-digit" });
 }
 
+function renderLearnScreenshots(text) {
+  const links = new Map();
+  const candidates = /(?:!?\[([^\]\n]+)\]\()?(https?:\/\/[^\s<>"'()]+)\)?/gi;
+  const officialImage = /^https:\/\/learn\.microsoft\.com\/(?:[a-z0-9_-]+\/)*media\/(?:[a-z0-9_-]+\/)*[a-z0-9_][a-z0-9_.-]*\.(?:png|jpe?g|webp|gif)$/i;
+  for (const [, caption, rawUrl] of String(text ?? "").matchAll(candidates)) {
+    const url = rawUrl.replace(/[.,;:!?]+$/, "");
+    if (officialImage.test(url) && !links.has(url)) links.set(url, caption);
+    if (links.size === 6) break;
+  }
+  if (links.size === 0) return "";
+
+  return `
+    <div class="learn-screenshots" aria-label="Screenshots von Microsoft Learn">
+      ${[...links].map(([url, caption], index) => {
+        const href = escapeHtml(url);
+        const label = escapeHtml(caption || (links.size === 1 ? "Screenshot" : `Screenshot ${index + 1}`));
+        return `
+          <figure class="learn-screenshot">
+            <a href="${href}" target="_blank" rel="noopener noreferrer"
+              aria-label="${label} auf Microsoft Learn in voller Größe öffnen">
+              <img src="${href}" alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer">
+            </a>
+            <figcaption class="small">
+              ${label} · <a href="${href}" target="_blank" rel="noopener noreferrer">Original auf Microsoft Learn ↗</a>
+            </figcaption>
+          </figure>`;
+      }).join("")}
+    </div>`;
+}
+
 function renderBewertungEintrag(e) {
   if (e.status !== "bewertet" || !e.bewertung) {
     return `
@@ -1563,6 +1593,7 @@ function renderBewertungEintrag(e) {
         <span class="small muted">${escapeHtml(ZIEL_NAMEN[e.ziel] || e.ziel)} · ${escapeHtml(formatUhrzeit(b.bewertetAm))}</span>
       </div>
       <div class="small" style="white-space:pre-wrap;margin-top:6px;">${escapeHtml(b.feedback)}</div>
+      ${renderLearnScreenshots(b.feedback)}
       ${
         b.luecken && b.luecken.length
           ? `<div class="small" style="margin-top:6px;"><strong>Nacharbeiten:</strong><ul style="margin:4px 0 0 18px;">${b.luecken.map((l) => `<li>${escapeHtml(l)}</li>`).join("")}</ul></div>`
@@ -1754,12 +1785,14 @@ function renderResolutionPanel(q, evalResult, lang, ui) {
             <details id="default-erklaerung-details" class="callout">
               <summary style="cursor:pointer;font-weight:600;">Standard-Erklärung anzeigen${quelleSuffix}</summary>
               <div class="small" style="margin-top:8px;">${renderStructuredExplanation(q.erklaerungText)}</div>
+              ${renderLearnScreenshots(q.erklaerungText)}
             </details>
           `
             : `
             <div class="callout">
               <strong>Erklärung${quelleSuffix}:</strong>
               <div class="small" style="margin-top:6px;">${renderStructuredExplanation(q.erklaerungText)}</div>
+              ${renderLearnScreenshots(q.erklaerungText)}
             </div>
           `
           : ""
