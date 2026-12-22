@@ -103,6 +103,7 @@ def test_seite_heisst_orbitdesk_mit_version():
 def test_app_fenster_nutzt_edge_oder_chrome_mit_app_schalter(monkeypatch):
     gestartet = []
     monkeypatch.setattr(leitwarte_start, "_app_browser", lambda: "C:/x/msedge.exe")
+    monkeypatch.setattr(leitwarte_start, "offenes_fenster", lambda: None)      # sonst käme das echte Fenster nach vorn
     monkeypatch.setattr("subprocess.Popen", lambda cmd, **kw: gestartet.append(cmd))
     leitwarte_start.app_fenster_oeffnen("http://127.0.0.1:8765/leitwarte#code=" + "a" * 32)
     assert gestartet == [["C:/x/msedge.exe", "--app=http://127.0.0.1:8765/leitwarte#code=" + "a" * 32]]

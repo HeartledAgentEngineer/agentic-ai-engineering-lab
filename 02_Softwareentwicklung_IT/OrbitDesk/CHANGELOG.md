@@ -5,6 +5,13 @@
   neu an. Dafür muss `CwdChanged` in den Claude-Einstellungen
   eingetragen sein (siehe README).
 
+## [0.10.68] - 2026-12-22
+
+- #372: Ist ein angemeldetes OrbitDesk-Fenster offen, kommt es beim Start nach vorn. Ein zweites entsteht nur noch, wenn
+  das offene Fenster eine Anmeldung braucht.
+- Eigenes Symbol (Planet mit Umlaufbahn) in neun Größen von 16 bis 256 Bildpunkten für Fenster, Taskleiste und
+  Verknüpfung. Bisher hatte die Seite keins.
+
 ## [0.10.67] - 2026-12-22
 
 - #378: Antwortet GitHub nicht, nennt die Landereihe die Uhrzeit des alten Stands statt „darf landen“. Pull Requests, die

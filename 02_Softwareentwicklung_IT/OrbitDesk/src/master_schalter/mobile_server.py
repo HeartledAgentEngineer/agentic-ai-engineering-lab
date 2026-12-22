@@ -29,7 +29,7 @@ from pathlib import Path
 from typing import Any, Callable
 from urllib.parse import parse_qs, urlparse
 
-from . import anzeige, chat_inspektor, chat_mitlesen, entscheidungen, hermes_kosten, issue_aktionen, kaskade, leitwarte_aktivitaet, leitwarte_anruf, leitwarte_daten, leitwarte_orbi, leitwarte_start, leitwarte_steuerung, leitwarte_ui, mcp_server, orbi_brain, orbi_proaktiv, mobile_ui, orbi_sortierer, signale, terminal_backend, uebersicht_modell as um, zustand
+from . import anzeige, chat_inspektor, chat_mitlesen, entscheidungen, hermes_kosten, issue_aktionen, kaskade, leitwarte_aktivitaet, leitwarte_anruf, leitwarte_daten, leitwarte_orbi, leitwarte_start, leitwarte_steuerung, leitwarte_ui, mcp_server, orbi_brain, orbi_proaktiv, mobile_ui, orbi_sortierer, programmsymbol, signale, terminal_backend, uebersicht_modell as um, zustand
 
 STANDARD_HOST = "127.0.0.1"
 STANDARD_PORT = 8765
@@ -548,6 +548,13 @@ class _OrbitDeskHandler(BaseHTTPRequestHandler):
                 return
             self._sende_bytes(HTTPStatus.OK, roh, "application/javascript; charset=utf-8",
                               cache="private, max-age=86400")
+            return
+        if pfad in ("/orbitdesk.ico", "/favicon.ico"):
+            roh = programmsymbol.ico_bytes()
+            if roh is None:
+                self._sende_json(HTTPStatus.NOT_FOUND, {"fehler": "Symbol nicht vorhanden."})
+                return
+            self._sende_bytes(HTTPStatus.OK, roh, "image/x-icon", cache="private, max-age=86400")
             return
         if pfad in _ERLAUBTE_ASSETS:
             datei_name, mime = _ERLAUBTE_ASSETS[pfad]

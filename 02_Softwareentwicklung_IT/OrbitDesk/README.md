@@ -1192,6 +1192,15 @@ Behebt drei Befunde aus Sebastians Alltag mit der Sprachsteuerung (11.11.2026). 
   `::test_zusammenfuehren_stoppt_die_ueberholte_wiedergabe`, `::test_kontext_enthaelt_aktuelle_verbraeuche` und
   `tests/test_orbi_sitzung.py::test_natuerliche_sprechweisen_landen_beim_planer`.
 
+## Ein Fenster, eigenes Symbol (#372)
+
+Der Start sucht zuerst ein offenes, angemeldetes OrbitDesk-Fenster von Edge oder Chrome und holt es nach vorn. Nach
+einem Serverneustart lädt es sich selbst neu. Ein Browser-Tab zählt nicht als Fenster. Verlangt das Fenster eine
+Anmeldung, steht das im Titel, und der Start öffnet ein neues mit frischem Einmal-Code.
+
+Das Symbol liegt in `src/master_schalter/vendor/orbitdesk.ico`; `python -m master_schalter.programmsymbol` zeichnet es
+neu. Für die Desktop-Verknüpfung: Rechtsklick → Eigenschaften → Anderes Symbol → diese Datei wählen.
+
 ## Start und Autostart (Taskleiste)
 
 - Start ohne Konsole: `.venv\Scripts\pythonw.exe -m master_schalter.leiste`
