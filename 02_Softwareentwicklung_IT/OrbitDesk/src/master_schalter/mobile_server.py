@@ -984,6 +984,22 @@ class _OrbitDeskHandler(BaseHTTPRequestHandler):
             self._sende_json(HTTPStatus.OK, antwort)
             return
 
+        if pfad == "/api/chat/senden":   # #371: Nachricht an den gezeigten Chat, nur auf ausdrückliches Absenden
+            body, err_code, err_msg = self._json_body_lesen()
+            if err_code is not None or body is None:
+                self._sende_json(err_code or HTTPStatus.BAD_REQUEST, {"fehler": err_msg})
+                return
+            try:
+                antwort = chat_mitlesen.senden(body.get("thema"), body.get("harness", ""), body.get("sitzung"), body.get("text"))
+            except chat_mitlesen.NichtGesendet as exc:
+                self._sende_json(HTTPStatus.CONFLICT, {"fehler": str(exc)})
+                return
+            except Exception:  # noqa: BLE001 - scheitert nur vor dem Versand
+                self._sende_json(HTTPStatus.INTERNAL_SERVER_ERROR, {"fehler": "Chat nicht prüfbar. Nichts gesendet."})
+                return
+            self._sende_json(HTTPStatus.OK, antwort)
+            return
+
         if pfad == "/api/orbi/frage":
             body, err_code, err_msg = self._json_body_lesen()
             if err_code is not None or body is None:
