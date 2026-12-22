@@ -44,7 +44,7 @@ def test_merge_landet_auch_wenn_der_worktree_schon_entfernt_wurde():
     js = _js()
     assert 'zustandVon(alt) === "gelandet"' in js
     assert "fluege.push(alt)" in js
-    assert 'if (s.fort < 0.999) { return "Gemergt · im Landeanflug"; }' in js
+    assert 'github = s.fort < 0.999 ? "Gemergt · im Landeanflug" :' in js
     assert 's.worktreeVorhanden ? "✓ Gelandet · Worktree aufräumen" : "✓ Gelandet"' in js
     assert 'sh.zustand !== "gelandet" && sh.state === "APPROACH_RIGHT"' in js
 

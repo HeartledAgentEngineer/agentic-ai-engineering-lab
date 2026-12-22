@@ -208,3 +208,29 @@ def test_laufende_zuletzt_und_freier_tisch(basis):
     t[0] += 4
     daten[0] = signal()
     assert not quelle.kurz()["chatstand"][0]["ruht"]
+
+
+def test_letzter_chat_nennt_fremdes_chatthema_ohne_sitzungskennung(basis):
+    """#343: Wird ein Chat eines anderen Themas angezeigt, behält „zuletzt“ dessen technischen Namen."""
+    from master_schalter import leitwarte_live
+    w = dict(name="wt-examtrainer", branch="fix/examtrainer-test-19", projekt="examtrainer")
+    basis["worktrees"].extend([w, dict(name="haupt", branch="main", projekt="")])
+    basis["issues"].append(dict(nummer=19, labels=["projekt:examtrainer"]))
+    basis["belegungen"] = leitwarte_bindung.belegungen(basis)
+    t, daten = [0], [dict(signal("weiterbildung"), cwd="/haupt")]
+    quelle = leitwarte_live.Signale(lambda: basis, lambda p: daten, uhr=lambda: t[0])
+    z = quelle.board()["belegungen"]["examtrainer"]["zuletzt"]
+    assert z == {"harness": "Codex", "zeit": "2026-03-15T12:23:34+00:00", "ruht": False, "quelle": "weiterbildung"}
+    t[0] += 4
+    daten[0].update(art="beendet", ruht=True, zeit="2026-03-15T12:23:41+00:00")
+    z = quelle.kurz()["belegungen"]["examtrainer"]["zuletzt"]
+    assert z["ruht"] and z["quelle"] == "weiterbildung" and "INTERN" not in json.dumps(z)
+    # Endet danach ein eigener Projektchat, darf der Name des alten Chats nicht stehen bleiben
+    t[0] += 4
+    daten[0] = dict(signal("examtrainer"), art="beendet", ruht=True, zeit="2026-03-15T12:25:00+00:00")
+    z = quelle.kurz()["belegungen"]["examtrainer"]["zuletzt"]
+    assert z == {"harness": "Codex", "zeit": "2026-03-15T12:25:00+00:00", "ruht": True}
+    # Eigener Projektchat: kein zusätzlicher Name
+    daten.append(signal("alpha"))
+    t[0] += 4
+    assert "quelle" not in quelle.board()["belegungen"]["alpha"]["zuletzt"]

@@ -211,8 +211,8 @@ def landereihe(prs: list[dict[str, Any]]) -> list[dict[str, Any]]:
 
 
 def prs_lesen(repo: Path, runner: Runner = _ausfuehren, uhr: Callable[[], float] = time.monotonic) -> list[dict[str, Any]]:
-    roh = _gh_json("pr", "number,title,headRefName,isDraft,updatedAt,url,statusCheckRollup,mergeStateStatus", repo,
-                   runner, uhr)
+    roh = _gh_json("pr", "number,title,headRefName,isDraft,updatedAt,url,statusCheckRollup,mergeStateStatus,"
+                   "reviewDecision", repo, runner, uhr)
     return [{
         "nummer": p.get("number"),
         "titel": p.get("title", ""),
@@ -223,6 +223,8 @@ def prs_lesen(repo: Path, runner: Runner = _ausfuehren, uhr: Callable[[], float]
         "url": _github_url(p.get("url")),
         "ci": ci_zustand(p.get("statusCheckRollup")),
         "merge": merge_zustand(p.get("mergeStateStatus")),
+        # #343: BLOCKED allein sagt nicht, warum - eine fehlende Freigabe belegt nur GitHubs Freigabestatus
+        "freigabe_fehlt": p.get("reviewDecision") in ("REVIEW_REQUIRED", "CHANGES_REQUESTED"),
     } for p in roh]
 
 

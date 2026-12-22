@@ -5,6 +5,18 @@
   neu an. Dafür muss `CwdChanged` in den Claude-Einstellungen
   eingetragen sein (siehe README).
 
+## [0.10.56] - 2026-12-22
+
+- #343: Die Plakette am Shuttle trennt Chat und GitHub in eigene Zeilen. „nicht bestätigt · CI grün · bereit“ entfällt.
+- GitHub-Phase nur bei belegtem Zustand: „Wartet auf Merge“, „Branch aktualisieren“, „Konflikt lösen“, „Freigabe
+  fehlt“, „Entwurf“ oder „Eingabe nötig“, sonst „Merge-Status offen“. „Freigabe fehlt“ stützt sich auf GitHubs
+  `reviewDecision`, weil `BLOCKED` auch bei laufenden Checks gemeldet wird.
+- Der letzte eindeutig zugeordnete Hauptchat steht mit Agent und Uhrzeit als „zuletzt …“ da, bei einem Chat aus einem
+  anderen Thema mit dessen Namen. Er gilt nur für denselben Arbeitszweig und verleiht keine Steuerrechte.
+- Ohne Farbe unterscheidbar: aktiv = voller Punkt und durchgezogener Rand, zuletzt = hohler Ring und gestrichelter
+  Rand, keine Zuordnung = „ohne Chat“.
+- Browserprobe mit fünf Schiffen, darunter grüne CI mit veraltetem Branch, laufende Checks sowie Chat- und Issue-Wechsel.
+
 ## [0.10.55] - 2026-12-22
 
 - #342: Shuttles halten im Schweben ihre Lage. Das Auf und Ab zählt nicht mehr als Flugrichtung, deshalb kippt oder
