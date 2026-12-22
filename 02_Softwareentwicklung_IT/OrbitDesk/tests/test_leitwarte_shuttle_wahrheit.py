@@ -1,4 +1,4 @@
-"""Tests: Shuttle fliegt nur mit Issue oder PR (#197)."""
+"""Tests: Alles Angefangene fliegt, sonst nichts (#197, erweitert durch #369)."""
 
 
 def _js():
@@ -6,10 +6,10 @@ def _js():
     return leitwarte_ui.render_js()
 
 
-def test_nur_arbeit_mit_issue_oder_pr_fliegt():
+def test_nur_angefangene_arbeit_fliegt():
     js = _js()
     assert "function issueVon(w)" in js
-    assert "if (!pr && !issueVon(w)) { return; }" in js
+    assert "if (!pr && !angefangen(w)) { return; }" in js
 
 
 def test_issue_wird_aus_dem_branch_ende_gelesen():

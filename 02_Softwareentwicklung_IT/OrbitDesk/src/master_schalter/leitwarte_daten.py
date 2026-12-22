@@ -104,22 +104,37 @@ def anzahl_dateien(roh: bytes) -> int:
     return anzahl
 
 
+GIT_FRIST_SEKUNDEN = 8        # bei ausgelastetem PC dauerten die Abfragen fast 4 s
+_letzter_arbeitsstand: dict[tuple[str, str], tuple[str, dict]] = {}
+
+
 def arbeitsstand(pfad: Path, branch: str) -> dict:
-    """Nur lokale Git-Daten. Keine Dateinamen, kein Fetch, keine Index-Aktualisierung."""
+    """Nur lokale Git-Daten. Keine Dateinamen, kein Fetch, keine Index-Aktualisierung.
+
+    `eigene` zählt Commits, die noch nicht in main sind: Daran erkennt die Leitwarte angefangene Arbeit (#369).
+    Antwortet Git nicht rechtzeitig, gilt der letzte Stand mit seiner Uhrzeit (`git_zeit`).
+    """
     def git(*args):
         return subprocess.run(
             ["git", "--no-optional-locks", *args], cwd=pfad, capture_output=True,
-            check=True, timeout=3, creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
+            check=True, timeout=GIT_FRIST_SEKUNDEN, creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
         ).stdout
 
+    schluessel = (str(pfad), branch)
     try:
         if pfad.drive.lower() == "p:" or pfad.drive.startswith("\\\\") or pfad.is_symlink():
             return {}
         roh = git("status", "--porcelain=v1", "-z", "--untracked-files=all")
         lokal = int(git("rev-list", "--count", "HEAD", "--not", "--remotes=origin"))
+        eigene = int(git("rev-list", "--count", "HEAD", "--not", "refs/remotes/origin/main"))
         if git("branch", "--show-current").decode().strip() != branch:
             return {}
-        return dict(ungesichert=anzahl_dateien(roh), ungepusht=lokal)
+        stand = dict(ungesichert=anzahl_dateien(roh), ungepusht=lokal, eigene=eigene)
+        _letzter_arbeitsstand[schluessel] = (datetime.now(timezone.utc).isoformat(), stand)
+        return dict(stand)
+    except subprocess.TimeoutExpired:
+        zeit, alt = _letzter_arbeitsstand.get(schluessel, ("", {}))
+        return dict(alt, git_zeit=zeit) if alt else {}
     except (OSError, ValueError, subprocess.SubprocessError):
         return {}
 

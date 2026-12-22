@@ -14,7 +14,7 @@ def test_fokus_js_baut_drei_spalten_und_schliesst():
     js = leitwarte_ui.render_js()
     for teil in ("function fokusBauen", "function fokusZeigen", "function fokusSchliessen",
                  "document.body.classList.add(\"fokus\")", "document.body.classList.remove(\"fokus\")",
-                 "knoten(\"h3\", \"Offene Issues\"", "knoten(\"h3\", \"In Arbeit · Worktrees\"",
+                 "knoten(\"h3\", \"Was noch kommt\"", "knoten(\"h3\", \"In Arbeit\"",
                  "knoten(\"h3\", \"Pull Requests · CI\""):
         assert teil in js, teil
 

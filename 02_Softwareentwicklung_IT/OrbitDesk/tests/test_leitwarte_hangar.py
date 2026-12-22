@@ -175,8 +175,8 @@ def test_github_sprache_und_detailkarte_im_glaspult():
     html = leitwarte_ui.render_html()
     for begriff in (
         "Kontingente (5h / Woche / API-Kosten)",
-        "In Arbeit · Worktrees",
-        "Pull Requests · CI-Pipeline",
+        "Angefangen · noch kein Pull Request",
+        "Vor der Landung · Pull Request offen",
         "Gemergt · Worktree aufräumen",
         "Orbi (Superagent)",
         'id="detailkarte"',

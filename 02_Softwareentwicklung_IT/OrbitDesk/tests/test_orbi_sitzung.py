@@ -875,7 +875,7 @@ def test_karte_plan_prueft_beim_ja_erneut(welt, monkeypatch, fehler):
     assert orbi_sitzung.plan_vorschlagen("Starte Issue #7.", _karte_plan(), lambda s: None)["wartet"]
     baeume.append(dict(name="wt-typefree", projekt="typefree", branch="fix/typefree-extern-3"))
     antwort, _ = welt.sag("ja")
-    assert ("nicht prüfbar" if fehler else "belegt") in antwort and "intern" not in antwort
+    assert ("nicht prüfbar" if fehler else "gerade in Arbeit") in antwort and "intern" not in antwort
     assert orbi_sitzung.sitzung().ausstehend is None
 
 
