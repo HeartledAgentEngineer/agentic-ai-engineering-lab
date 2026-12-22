@@ -5,6 +5,17 @@
   neu an. Dafür muss `CwdChanged` in den Claude-Einstellungen
   eingetragen sein (siehe README).
 
+## [0.10.58] - 2026-12-22
+
+- #357: Orbis Fragen bleiben nicht mehr bei „…“ stehen. Ursache: Die Hinweise lasen bei jeder Abfrage ganze
+  Sitzungsdateien (bis 330 MB) ein und stapelten sich, der Webserver lastete einen Prozessorkern aus. Der letzte
+  Chatstand kommt jetzt vom Dateiende (gemessen 14,9 s → 2,3 s Rechenzeit), Hinweise laufen nie doppelt.
+- Dauert eine Antwort länger als zehn Sekunden, steht „Orbi arbeitet noch …“ da.
+- Antwortet GitHub nicht rechtzeitig, zeigt die Leitwarte die zuletzt gelesenen offenen Issues und Pull Requests auch
+  nach einem Neustart, bei Issues mit Uhrzeit. Starten geht daraus nicht. Ohne gesicherten Stand steht der Grund da
+  statt „0 ohne Projekt“.
+- Nicht startbare Issues tragen „OFFEN“ statt „GESPERRT“. Das alte Wort las sich, als wäre die Arbeit erledigt.
+
 ## [0.10.57] - 2026-12-22
 
 - #352: „Minimieren“ verkleinert das Pult auf seine Überschriften und gibt den Hangar frei. Derselbe Knopf stellt die

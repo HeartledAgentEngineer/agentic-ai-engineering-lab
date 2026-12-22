@@ -311,7 +311,7 @@ class OrbitDeskWebServer(ThreadingHTTPServer):
             from . import orbi_fakten, orbi_sitzung as _orbi_sitzung
             _orbi_sitzung.fakten_setzen(lambda: orbi_fakten.fakten_text(self.board_fn()))
         self.orbi_verlauf_fn = orbi_verlauf_fn or leitwarte_orbi.verlauf
-        self.hinweise_fn = hinweise_fn or (lambda: orbi_proaktiv.hinweise())
+        self.hinweise_fn = hinweise_fn or hinweise_vorhalten(lambda: orbi_proaktiv.hinweise())
         self.anruf = anruf or leitwarte_anruf.Anruf(board_fn=self.orbi_stand)   # #101: Live-Anruf mit Orbi (Mikrofon nur am PC)
         self.starten_fn = starten_fn or leitwarte_orbi.starten   # #103: Auftrag aus der Karte (wartet auf „ja“)
         # #111: Schalter (Automatik, Schwelle, Master je Thema …) – dieselben Aktionen wie Tk/Tray, zweistufig
@@ -360,6 +360,14 @@ class OrbitDeskWebServer(ThreadingHTTPServer):
             from .leitwarte_bindung import issue_stand
             board = dict(board, issue_stand=issue_stand(board))
         return board
+
+
+HINWEISE_ALTER_S = 45.0
+
+
+def hinweise_vorhalten(fn: Callable[[], dict[str, Any]]) -> Callable[[], dict[str, Any]]:
+    """Hinweise wie das Board vorhalten: nie zwei Laeufe zugleich, auch nicht bei vielen offenen Fenstern (#357)."""
+    return leitwarte_daten.Vorhalter(fn, max_alter_s=HINWEISE_ALTER_S).holen
 
 
 class _OrbitDeskHandler(BaseHTTPRequestHandler):

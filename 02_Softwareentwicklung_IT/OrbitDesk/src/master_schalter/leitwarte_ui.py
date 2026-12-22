@@ -2041,14 +2041,30 @@ def render_js() -> str:
     return null;
   }
 
+  // #357: Eine Zahl nur nennen, wenn sie bekannt ist. Ein alter Stand trägt seine Uhrzeit, sonst steht der Grund da.
+  function issueKopf(stand, anzahl, jetzt) {
+    if (!stand.verfuegbar && !anzahl) {
+      return { gesamt: "Stand unbekannt", ohne: "", leer: stand.hinweis || "Issue-Liste wird geladen" };
+    }
+    var text = stand.gesamt + " offen", zeit = stand.stand_zeit ? new Date(stand.stand_zeit) : null;
+    if (!stand.verfuegbar) {
+      text += zeit && !isNaN(zeit) ? " · Stand von " +
+        (zeit.toDateString() === jetzt.toDateString() ? "" : zeit.toLocaleDateString("de-DE", { day: "2-digit", month: "2-digit" }) + " ") +
+        zeit.toLocaleTimeString("de-DE", { hour: "2-digit", minute: "2-digit" }) : " · älterer Stand";
+    }
+    return { gesamt: text, ohne: (stand.ohne || 0) + " ohne Projekt", leer: "Keine offenen Issues" };
+  }
+
   function dockZeigen() {
     var b = board || {};
     var stand = b.issue_stand || {}, zahlen = stand.projekte || {};
     var ohne = el("issue-ohne");
     if (!stand.ohne) { nurUngeklaert = false; }
-    el("issue-gesamt").textContent = stand.verfuegbar ?
-      stand.gesamt + " offen" : "Stand unbekannt";
-    ohne.textContent = nurUngeklaert ? "Alle anzeigen" : (stand.ohne || 0) + " ohne Projekt";
+    var kopf = issueKopf(stand, (b.issues || []).length, new Date());
+    el("issue-gesamt").textContent = kopf.gesamt;
+    el("issue-gesamt").title = stand.hinweis || "";
+    ohne.hidden = !kopf.ohne;
+    ohne.textContent = nurUngeklaert ? "Alle anzeigen" : kopf.ohne;
     ohne.title = "Fehlende oder widersprüchliche Projektzuordnungen";
     ohne.disabled = !stand.ohne;
     ohne.setAttribute("aria-pressed", String(nurUngeklaert));
@@ -2075,7 +2091,7 @@ def render_js() -> str:
       var live = eigen && taetigkeitVon(platz.thema, platz.worktree);
       var badge = eigen ? (live ? (live.art === "wartet" ? "WARTET" : "AKTIV") : "BELEGT") :
         vorgemerkt && vorgemerkt.ziel === e.i.nummer ? "RESERVIERT" :
-        platz || vorgemerkt ? "WARTESCHLANGE" : status.startklar ? "BEREIT" : e.p ? "GESPERRT" : "ZUORDNEN";
+        platz || vorgemerkt ? "WARTESCHLANGE" : status.startklar ? "BEREIT" : e.p ? "OFFEN" : "ZUORDNEN";
       var warteliste = wartend(e.p), rang = warteliste.indexOf(e.i.nummer);
       var vorgaenger = rang > 0 ? warteliste[rang - 1] : platz && platz.issue;
       var info = eigen ? belegungText(platz) :
@@ -2120,7 +2136,7 @@ def render_js() -> str:
         var folge = wartend(e.p);
         if (folge.length) { knoten("div", "Als Nächstes · #" + folge[0], k, "unter"); }
       }
-    }, stand.verfuegbar ? "Keine offenen Issues" : "Issue-Liste nicht verfügbar");
+    }, kopf.leer);
     spalte("sp-flug", flug, function (l, w) {
       var ta = taetigkeitVon(w.projekt, w.name), h = ta ? harnessSchluessel(ta.harness) : "", z = zustandVon(w), leer = ohneTreibstoff(h), pr = prVon(w);
       var pTxt = leer ? "LIMIT" : z === "schild" ? "PR OFFEN" : z === "gelandet" ? "AUFRÄUMEN" : ta ? "AKTIV" : "BELEGT";
@@ -2327,7 +2343,9 @@ def render_js() -> str:
     el("stand").firstChild.textContent = (b.worktrees || []).length + " Worktrees · " + (b.prs || []).length +
       " PRs · " + (b.issues || []).length + " Issues" + (b.sensibel_anzahl ? " · " + b.sensibel_anzahl +
       " sensibel ausgeblendet" : "") + alter + " ";
-    el("fehler").textContent = (b.fehler || []).length ? "Quelle fehlt: " + b.fehler.join(", ") : "";
+    var hinweis = (b.issue_stand || {}).hinweis || "";
+    var quellen = (b.fehler || []).filter(function (f) { return !hinweis || !/^(issues|prs):/.test(f); });
+    el("fehler").textContent = [hinweis, quellen.length ? "Quelle fehlt: " + quellen.join(", ") : ""].filter(Boolean).join(" · ");
     wechselMelden(b.wechsel || []);
     uebergabenErkennen(b, performance.now());
     zeigen();
@@ -4014,8 +4032,10 @@ def render_js() -> str:
     if (log) { logLaden(); }
   }
   var gesehen = {};
+  var hinweiseLaeuft = false;
   function hinweiseLaden() {
-    if (!token()) { return; }
+    if (!token() || hinweiseLaeuft) { return; }   // #357: gestapelte Abfragen hielten Orbis Fragen auf
+    hinweiseLaeuft = true;
     fetch("/api/orbi/hinweise", { headers: { Authorization: "Bearer " + token() } })
       .then(function (r) { return r.ok ? r.json() : { hinweise: [] }; })
       .then(function (d) {
@@ -4028,7 +4048,8 @@ def render_js() -> str:
           }
         });
       })
-      .catch(function () {});
+      .catch(function () {})
+      .then(function () { hinweiseLaeuft = false; });
   }
   el("reiter-chat").addEventListener("click", function () { reiter(false); });
   el("reiter-log").addEventListener("click", function () { reiter(true); });
@@ -4046,10 +4067,12 @@ def render_js() -> str:
     reiter(false);
     blase(text, "ich");
     var warte = blase("…", "orbi");
+    var geduld = setTimeout(function () { warte.lastChild.textContent = "Orbi arbeitet noch …"; }, 10000);
     fetch("/api/orbi/frage", { method: "POST", body: JSON.stringify({ text: text }),
       headers: { Authorization: "Bearer " + token(), "Content-Type": "application/json" } })
       .then(function (r) { return r.json().then(function (d) { return { ok: r.ok, d: d }; }); })
       .then(function (x) {
+        clearTimeout(geduld);
         el("orbi-liste").removeChild(warte);
         if (!x.ok) { blase("Fehler: " + (x.d.fehler || "unbekannt"), "orbi"); return; }
         blase(x.d.antwort || "(keine Antwort)", "orbi", wegInfo(x.d));
@@ -4057,7 +4080,7 @@ def render_js() -> str:
         // #301: Bei erfolgloser Erneuerung keinen zweiten externen Abruf auslösen.
         if (x.d.board_veraltet) { signaleLaden(); } else { laden(); }
       })
-      .catch(function (err) { warte.lastChild.textContent = "Fehler: " + err.message; });
+      .catch(function (err) { clearTimeout(geduld); warte.lastChild.textContent = "Fehler: " + err.message; });
   }
   el("token-ok").addEventListener("click", function () {
     tokenMerken(el("token").value.trim());
