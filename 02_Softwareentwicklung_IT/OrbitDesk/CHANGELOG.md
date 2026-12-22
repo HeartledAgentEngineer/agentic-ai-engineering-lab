@@ -5,6 +5,14 @@
   neu an. Dafür muss `CwdChanged` in den Claude-Einstellungen
   eingetragen sein (siehe README).
 
+## [0.10.59] - 2026-12-22
+
+- #273: „Branches in Arbeit“ und „Pull Requests · CI-Pipeline“ stehen frei zwischen den Kontingentkarten,
+  „Worktree-Start“ und „Merge · main“ neben dem Pult statt hinter dem Shuttle. Bleiben neben dem Pult weniger als
+  96 px, entfallen die beiden unteren Texte. Flugbahnen und Bühnenmaße sind unverändert.
+- Das Pult füllt seine Höhe auch mit wenigen Issues. Die Legende steht wieder am unteren Rand.
+- Browserprobe mit gefüllten Karten bei 1006, 1262, 1600 und 1902 px Breite.
+
 ## [0.10.58] - 2026-12-22
 
 - #357: Orbis Fragen bleiben nicht mehr bei „…“ stehen. Ursache: Die Hinweise lasen bei jeder Abfrage ganze

@@ -108,16 +108,21 @@ _SEITE = """<!doctype html>
       position:relative; width:100%; height:100%; pointer-events:none;
       display:grid; grid-template-columns:16% 68% 16%;
     }
-    .bucht {
-      display:flex; align-items:flex-end; justify-content:center; padding:6px;
-      font-size:.66rem; letter-spacing:.16em; text-transform:uppercase;
-      color:rgba(175,220,255,.45);
-    }
+    /* #273: Buchten und Fenster geben nur die Flugbahn vor. Die Texte stehen frei: oben zwischen den
+       Kontingentkarten, unten im Rand neben dem Pult (--pult-rand misst pultRandMessen). */
     #fenster {
-      display:flex; align-items:flex-start; justify-content:space-between;
-      padding:6px 14px; font-size:.67rem; letter-spacing:.18em; text-transform:uppercase;
-      color:rgba(180,225,255,.52);
+      display:flex; align-items:flex-start; justify-content:space-between; gap:12px;
+      padding:6px 20%; font-size:.67rem; letter-spacing:.18em; text-transform:uppercase;
+      color:rgba(200,232,255,.78); text-shadow:0 1px 4px #000; text-align:center;
     }
+    .station {
+      position:fixed; bottom:24vh; width:var(--pult-rand, 0px); padding:0 8px; box-sizing:border-box;
+      font-size:.66rem; letter-spacing:.14em; line-height:1.5; text-transform:uppercase; text-align:center;
+      color:rgba(200,232,255,.78); text-shadow:0 1px 4px #000;
+    }
+    #station-start { left:0; }
+    #station-lande { right:0; }
+    body.pult-breit .station { display:none; }
 
     /* Frontales Glaspult („Bildschirm im Bildschirm“) groß & skaliert für FHD und QHD */
     #pult-griff { height:8px; margin:-6px auto 2px; width:min(320px, 40%); cursor:ns-resize; border-radius:6px;
@@ -220,7 +225,9 @@ _SEITE = """<!doctype html>
     }
     /* #194: Regler fuer das Spaltenverhaeltnis + schlanke Scrollbalken im Superagent-Look */
     /* #194: Spalten wie Tabellenspalten am Trenner ziehen (Fenster im Fenster) */
+    /* Feste Zeile: Die ausgeblendete Kopfzeile verschob den Kern sonst aus der Zeile, die den Platz fuellt (#273). */
     #konsole-kern { display:flex; gap:0; min-height:0; }
+    #konsole-kern { grid-row:3; } #legende-unten { grid-row:4; }
     #konsole-kern > .glas, #konsole-kern > .spalte { flex:1 1 0; min-width:0; }
     .trenner { flex:0 0 14px; cursor:col-resize; position:relative; align-self:stretch; z-index:5;
       touch-action:none; }
@@ -519,10 +526,12 @@ _SEITE = """<!doctype html>
 
   <div id="ui">
     <div id="hangar-buehne">
-      <div id="bucht-start" class="bucht">Worktree-Start</div>
+      <div id="bucht-start"></div>
       <div id="fenster"><span>Branches in Arbeit</span><span>Pull Requests · CI-Pipeline</span></div>
-      <div id="bucht-lande" class="bucht">Merge · main</div>
+      <div id="bucht-lande"></div>
     </div>
+    <div id="station-start" class="station">Worktree-<wbr>Start</div>
+    <div id="station-lande" class="station">Merge · main</div>
 
     <div id="konsole">
       <div id="pult-griff" role="separator" aria-orientation="horizontal" tabindex="0" aria-label="Pulthöhe ziehen"
@@ -3130,6 +3139,17 @@ def render_js() -> str:
     return Math.max(-0.28, Math.min(0.28, (vy || 0) * 1.6));
   }
   // ende orbitPhysik
+  // #273: freier Rand neben dem Pult. Unter 96 px passt kein Text mehr, dann entfällt er.
+  function pultRandMessen() {
+    var rand = Math.max(0, Math.round(el("konsole").getBoundingClientRect().left));
+    document.body.classList.toggle("pult-breit", rand < 96);
+    document.body.style.setProperty("--pult-rand", rand + "px");
+  }
+  if (window.ResizeObserver) {
+    var randWache = new ResizeObserver(pultRandMessen);
+    randWache.observe(el("konsole")); randWache.observe(el("ui"));
+  }
+  pultRandMessen();
   function rechteck(id) {
     var r = el(id).getBoundingClientRect(), dpr = window.devicePixelRatio || 1;
     return { x: r.left * dpr, y: r.top * dpr, w: r.width * dpr, h: r.height * dpr };
