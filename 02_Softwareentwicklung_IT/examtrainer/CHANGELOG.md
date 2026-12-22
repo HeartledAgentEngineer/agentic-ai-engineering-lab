@@ -3,6 +3,7 @@
 ## [Unreleased]
 
 ### Neu
+- **Fortsetzen verliert keine Fragen mehr (#358, 1.6.1):** „Fortsetzen“ wartet nach dem Neuladen auf die lokalen Fragenpakete. Vorher fielen noch nicht geladene Fragen aus der Liste, und die gekürzte Liste wurde gespeichert. Lässt sich ein Paket nicht laden, bleibt der Durchlauf unverändert gespeichert. Test: `tests/fortsetzen.test.mjs`.
 - **Schwächen-Training mit nur einem Knopf (#335, 1.5.5):** Die frühere Auswahl von bis zu 12 Varianten je Kompetenz ist nicht mehr erreichbar. Fast alle Fragen sind geübt, sie brachte deshalb kaum Neues.
 - **Falsche Fragen der letzten Durchläufe trainieren (#333, 1.5.4):** Die Karte „Schwächen-Training“ startet alle Fragen, die in den letzten drei Durchläufen (Simulation oder Lernlauf ab 20 Fragen) zuletzt falsch oder teilweise richtig waren, ohne Obergrenze und auch aus ausgeschalteten Sammlungen. Richtig Beantwortetes fällt heraus.
 - **Meldungen direkt beim Knopf (#328, 1.5.3):** Fehler und Bestätigungen zu „Rückfrage senden“, „Einreichen & auflösen“, „Einsprechen“ und „Auflösen“ stehen direkt bei diesen Knöpfen statt oben auf der Seite. Liegt die Meldung außerhalb des Bildes, scrollt die Seite nur so weit wie nötig. Das Rückfragefeld behält beim Neuzeichnen den Cursor.
