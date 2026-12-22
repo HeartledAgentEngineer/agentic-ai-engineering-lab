@@ -5,6 +5,22 @@
   neu an. Dafür muss `CwdChanged` in den Claude-Einstellungen
   eingetragen sein (siehe README).
 
+## [0.10.53] - 2026-12-22
+
+- #344: „⚙ Steuerung“ und „Orbit-Listen“ sitzen fest in der Mitte der Orbi-Kopfzeile (Raster
+  `1fr auto 1fr`), unabhängig von der Länge der Statusmeldung; ist die Orbi-Spalte schmaler als 330 px,
+  rücken sie in eine eigene mittige Zeile unter Titel und Status. Wellenform, Anruf und Modellwahl bleiben frei.
+- „Orbit-Listen“ öffnet ein großes Fenster über dem Pult: am unteren Pultrand verankert, wächst bis knapp unter
+  die Kontingentleisten. Worktrees und Pull Requests mit CI je in einer breiten, getrennt scrollbaren Spalte;
+  die Trennlinie lässt sich ziehen oder per Pfeiltasten verschieben (20–80 %, gemerkt, Doppelklick = Mitte).
+  Unter 720 px Fensterbreite wechseln Reiter zwischen beiden Listen. Größe ziehen, Maximieren, Schließen und
+  erneutes Öffnen; der Fokus kehrt zum Auslöser zurück. Escape schließt nur die oberste Ebene (Projekt-Fokus,
+  dann Detailkarte, dann das Fenster). Zähler, Aktualisierung und Detailkarte bleiben unverändert.
+- Die Spalte „Angekommen · Gemergt“ hat nur noch ihren eigenen Schalter „Gemergte aus-/einblenden“.
+- Browsermessung mit 3 Worktrees, 11 PRs und langen Zweignamen bei 1006, 1162, 1348 und 1920 px: alle Kriterien
+  erfüllt. Dabei behoben: Titel „Orbi“ wurde bei 1006 px auf 0 px gedrückt; maximiert reichte das Fenster bei
+  1920 px in die Kontingentleisten.
+
 ## [0.10.52] - 2026-12-22
 
 - #341: Bei einem Nachtrag zeigt der Dialog den letzten belegten Stand mit Uhrzeit.
