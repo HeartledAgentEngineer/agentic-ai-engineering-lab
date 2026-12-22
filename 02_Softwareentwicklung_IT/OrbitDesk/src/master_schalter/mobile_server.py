@@ -940,7 +940,7 @@ class _OrbitDeskHandler(BaseHTTPRequestHandler):
             self._sende_json(HTTPStatus.OK, {"modus": anzeige.brain_modus_lesen(),
                                              "profile": list(orbi_brain.BRAIN_PROFILE)})
             return
-        if pfad in ("/api/orbi/nachtrag/vorschau", "/api/orbi/nachtrag/freigeben"):
+        if pfad in ("/api/orbi/nachtrag/vorschau", "/api/orbi/nachtrag/freigeben", "/api/orbi/nachtrag/status"):
             body, err_code, err_msg = self._json_body_lesen()
             if err_code is not None or body is None:
                 self._sende_json(err_code or HTTPStatus.BAD_REQUEST, {"fehler": "Ungültige Eingabe."})
@@ -948,7 +948,9 @@ class _OrbitDeskHandler(BaseHTTPRequestHandler):
             from .orbi_nachtrag import Gesperrt
             try:
                 kanal = self.server.nachtraege
-                if pfad.endswith("/vorschau"):
+                if pfad.endswith("/status"):
+                    antwort = kanal.status(body.get("beleg"))
+                elif pfad.endswith("/vorschau"):
                     antwort = kanal.vorschau(self._auftragsstand, body.get("ziel"), body.get("text"))
                 else:
                     antwort = kanal.freigeben(self._auftragsstand, body.get("freigabe"), body.get("text"))

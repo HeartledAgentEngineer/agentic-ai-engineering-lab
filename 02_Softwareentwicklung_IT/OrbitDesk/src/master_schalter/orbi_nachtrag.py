@@ -7,6 +7,7 @@ import secrets
 import threading
 from time import monotonic
 
+from .nachtrag_beleg import Beleg, zeit
 from . import besitz, chat_inspektor, chat_nachricht, leitwarte_bindung, modi, zustand
 
 _PROGRAMME = {"Codex": "codex", "Claude": "claude", "Claude Code": "claude", "Antigravity": "agy"}
@@ -74,6 +75,7 @@ class Nachtraege:
 
     def __init__(self):
         self._offen = {}
+        self._belege = {}
         self._sperre = threading.Lock()
 
     def vorschau(self, stand, ziel: dict, text: str) -> dict:
@@ -103,10 +105,56 @@ class Nachtraege:
         with zustand.thema_sperre(thema) as frei:
             if not frei or _pruefen(stand, ziel) != bindung or monotonic() >= frist:
                 raise Gesperrt(_GEWECHSELT)
+            kennung = secrets.token_hex(12)
+            code = secrets.token_urlsafe(24)
+            beleg = Beleg(ziel, bindung, kennung, monotonic() + 3600)
+            hinweis = (f"ORBI-REF {kennung}\nNachtrag zu Issue #{ziel['issue']}\n{text}\n\n"
+                       "Rückmeldung für Orbi bei Annahme als erste eigene Antwortzeile "
+                       "(höchstens die gespiegelte Herkunftszeile davor):\n"
+                       f"ORBI-ACK {kennung}\n"
+                       "Erst nach überprüfter Umsetzung in einer weiteren Antwort als erste Zeile:\n"
+                       f"ORBI-DONE {kennung}")
             try:
-                erg = chat_nachricht.senden(ziel["harness"], bindung[0], thema,
-                                            f"Nachtrag zu Issue #{ziel['issue']}\n{text}", praefix="Orbi")
-                return versandstand(erg.ok, erg.status)
+                erg = chat_nachricht.senden(ziel["harness"], bindung[0], thema, hinweis, praefix="Orbi")
+                ergebnis = versandstand(erg.ok, erg.status)
+                beleg.nid = getattr(erg, "nachricht_id", "")
             except Exception:
-                # Ein abgebrochener Aufruf kann den Empfänger bereits erreicht haben.
-                return versandstand(False, "unklar")
+                ergebnis = versandstand(False, "unklar")
+            beleg.status, beleg.zeit = ergebnis["status"], zeit()
+            with self._sperre:
+                self._belege = {k: v for k, v in self._belege.items() if v.bis > monotonic()}
+                if len(self._belege) >= 64:
+                    self._belege.pop(next(iter(self._belege)))
+                self._belege[code] = beleg
+            return dict(ergebnis, beleg=code, zeit=beleg.zeit)
+
+    def status(self, code: str) -> dict:
+        """Beleg bleibt nach Ende der Arbeit abrufbar, aber nie nach einem Rollenwechsel."""
+        with self._sperre:
+            b = self._belege.get(code) if isinstance(code, str) else None
+            if not b or b.bis <= monotonic():
+                raise Gesperrt("Nachweis abgelaufen oder unbekannt.")
+            thema, h = b.ziel["thema"], b.ziel["harness"]
+            sid, marke = b.bindung
+            try:
+                if chat_inspektor.ist_sensibles_thema(thema) or _rolle(thema) != (h, marke):
+                    raise Gesperrt(_GEWECHSELT)
+                chats = chat_inspektor.gebundene_sitzungen()
+                if ([s for t, p, s in chats if t == thema and p == h] != [sid] or
+                        any(t != thema and p == h and s == sid for t, p, s in chats)):
+                    raise Gesperrt(_GEWECHSELT)
+            except Gesperrt:
+                del self._belege[code]
+                raise
+            try:
+                b.lesen()
+            except OSError:
+                raise Gesperrt("Rückmeldung derzeit nicht lesbar.") from None
+            meldung = {
+                "wartet": "Wartet auf den Zielchat.",
+                "unklar": "Zustellung unklar. Zielchat vor erneutem Versand prüfen.",
+                "zugestellt": "Zugestellt. Bestätigung steht aus.",
+                "bestaetigt": "Vom Zielchat bestätigt. Umsetzung steht aus.",
+                "umgesetzt": "Zielchat meldet Umsetzung. Tests und Merge separat prüfen.",
+            }[b.status]
+            return dict(status=b.status, zeit=b.zeit, meldung=meldung)

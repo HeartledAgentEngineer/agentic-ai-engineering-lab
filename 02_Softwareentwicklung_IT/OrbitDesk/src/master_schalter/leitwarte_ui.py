@@ -226,6 +226,7 @@ _SEITE = """<!doctype html>
     #nachtrag-ziel { margin:16px 0 4px; color:#8dd3ff; font-weight:600; }
     #nachtrag-branch, #nachtrag-status { color:#bcd8ef; font-size:.86rem; line-height:1.45; }
     #nachtrag label { display:block; margin:18px 0 6px; font-size:.88rem; }
+    #nachtrag label[hidden] { display:none; }
     #nachtrag-text { width:100%; box-sizing:border-box; padding:10px; font:inherit; line-height:1.45;
       resize:vertical; background:#071524; color:white; border:1px solid #427697; border-radius:7px; }
     #nachtrag-text:read-only { border-color:#4bc69a; }
@@ -598,7 +599,7 @@ _SEITE = """<!doctype html>
     <form method="dialog"><button>Abbrechen</button><button type="button" id="zuordnen-ok">Speichern</button></form>
   </dialog>
   <script src="/three.min.js"></script>
-  <script src="/leitwarte.js?v=20261221C"></script>
+  <script src="/leitwarte.js?v=20261222A"></script>
 </body>
 </html>
 """
@@ -986,7 +987,15 @@ def render_js() -> str:
   }
 
   // --- Schließbare Detailkarte im Pult (Abschnitt 5 / Schritt 2) ---------------------------------
-  function nachtragOeffnen(ziel) {
+  var nachtragLauf = 0;
+  function nachtragSchluessel(z) {
+    return "orbi.beleg." + JSON.stringify([z.thema,z.issue,z.branch,z.worktree,z.harness]);
+  }
+  function belegJetzt(z) {
+    // Erst beim Klick lesen: Die Detailkarte kann vor dem letzten Versand gezeichnet worden sein (#341).
+    try { return sessionStorage.getItem(nachtragSchluessel(z)); } catch (_) { return null; }
+  }
+  function nachtragOeffnen(ziel, beleg) {
     var dlg = el("nachtrag"), text = el("nachtrag-text"), status = el("nachtrag-status");
     var weiter = el("nachtrag-ok"), zurueck = el("nachtrag-zurueck"), ende = el("nachtrag-ende");
     var freigabe = "", fertig = false, wartet = false;
@@ -999,13 +1008,44 @@ def render_js() -> str:
       weiter.textContent = "Ziel prüfen"; weiter.disabled = !text.value.trim();
       status.textContent = "Nur technische Ergänzungen. Bitte keine privaten Daten eingeben.";
     }
-    function ergebnis(meldung) {
+    var lauf = ++nachtragLauf;
+    async function verfolgen(id) {
+      if (!dlg.open || lauf !== nachtragLauf) return;
+      var erneut = true;
+      try {
+        var r = await fetch("/api/orbi/nachtrag/status", {
+          method:"POST", headers:{Authorization:"Bearer " + token(), "Content-Type":"application/json"},
+          body:JSON.stringify({beleg:id})
+        });
+        var d = await r.json();
+        if (!dlg.open || lauf !== nachtragLauf) return;
+        if (r.status === 409) {
+          status.textContent = d.fehler || "Nachweis nicht verfügbar."; return;
+        }
+        if (!r.ok || !d.zeit || !d.meldung) throw Error();
+        var uhr = new Date(d.zeit).toLocaleTimeString("de-DE");
+        var zeile = uhr + " · " + d.meldung;
+        if (status.textContent !== zeile) status.textContent = zeile;
+        erneut = d.status !== "umgesetzt";
+      } catch (_) {
+        if (lauf === nachtragLauf) status.textContent = "Status nicht erreichbar. Kein erneuter Versand.";
+      }
+      if (erneut && dlg.open && lauf === nachtragLauf) setTimeout(function () { verfolgen(id); }, 4000);
+    }
+    function ergebnis(meldung, id) {
       fertig = true;
       status.textContent = meldung + " Bestätigung und Umsetzung sind noch nicht belegt.";
+      if (id) {
+        try { sessionStorage.setItem(nachtragSchluessel(ziel), id); } catch (_) {}
+        verfolgen(id);
+      }
       ende.textContent = "Schließen"; weiter.hidden = true; zurueck.hidden = true;
     }
     anzeigen(ziel);
     text.value = ""; weiter.hidden = false; ende.textContent = "Abbrechen";
+    text.hidden = !!beleg;
+    dlg.querySelector("label").hidden = !!beleg;
+    el("nachtrag-titel").textContent = beleg ? "Letzter Nachtrag" : "Nachtrag über Orbi";
     eingabe();
     text.oninput = function () { if (!text.readOnly) weiter.disabled = !text.value.trim(); };
     zurueck.onclick = function () { eingabe(); text.focus(); };
@@ -1031,7 +1071,7 @@ def render_js() -> str:
           if (senden && r.status !== 409) throw Error();
           eingabe(); status.textContent = d.fehler || "Ziel nicht prüfbar.";
         } else if (senden) {
-          ergebnis(d.meldung || "Zustellung unklar.");
+          ergebnis(d.meldung || "Zustellung unklar.", d.beleg);
         } else {
           if (!d.freigabe || !d.ziel) throw Error();
           anzeigen(d.ziel); freigabe = d.freigabe;
@@ -1046,7 +1086,9 @@ def render_js() -> str:
         weiter.disabled = fertig || !text.value.trim();
       }
     };
-    dlg.showModal(); text.focus();
+    dlg.showModal();
+    if (beleg) { ergebnis("Nachweis wird geprüft.", beleg); ende.focus(); }
+    else text.focus();
   }
   function chatWahl(inh, flug) {
     if (!flug.issue || board.stand_alter_s > 60 || board.signal_fehler ||
@@ -1144,6 +1186,14 @@ def render_js() -> str:
     var flug = daten.thema && belegung(daten.thema);
     if (flug && !daten.gelandet && (daten.nummer ? daten.nummer === flug.issue : daten.worktree === flug.worktree)) {
       chatWahl(inh, flug);
+      ["codex", "claude", "agy"].forEach(function (h) {
+        var z = {thema:flug.thema, issue:flug.issue, branch:flug.branch, worktree:flug.worktree, harness:h};
+        var id = belegJetzt(z);
+        if (!id) return;
+        var ansehen = knoten("button", "Letzter Nachtrag · " + NAME[h], akt);
+        ansehen.type = "button";
+        ansehen.onclick = function () { nachtragOeffnen(z, belegJetzt(z) || id); };
+      });
     }
     if (flug && !flug.nur_anzeige && flug.status === "aktiv" && flug.issue && board.stand_alter_s <= 60 &&
         !daten.gelandet && !daten.imLimit &&
