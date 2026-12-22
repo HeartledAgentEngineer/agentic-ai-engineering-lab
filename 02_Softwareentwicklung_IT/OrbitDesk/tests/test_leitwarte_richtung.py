@@ -23,8 +23,8 @@ def test_3d_triebwerk_leuchtet_hinten():
 
     js = _js()
     assert "strahl.position.set(-1.8,-0.035,z)" in js
-    assert "pNow.clone().sub(teil.zuletzt)" in js
-    assert "teil.gruppe.quaternion.setFromUnitVectors" in js
+    assert "pBasis.clone().sub(teil.zuletzt)" in js            # #342: Kurs ohne Grundschweben
+    assert "teil.gruppe.quaternion.rotateTowards(zielLage" in js  # #342: weich, mit begrenzter Drehrate
     node = shutil.which("node")
     if not node:
         pytest.skip("Für den Geometrietest ist Node.js erforderlich")
@@ -39,20 +39,23 @@ const farbe = () => '#16b777', el = () => ({style:{}}), orbitBanking = () => 0.3
 const szene3d = {szene:new THREE.Scene(), kamera:new THREE.PerspectiveCamera(),
     renderer:{render(){}}, ringe:{'0.00:1.00':true}, teile:{}};
 const szene3dRect={x:0,y:0,w:100,h:100}, hoverShuttle=null;
-const FELD_AUS=0.1, FELD_EIN=0.9, szene3dBahnKurve=()=>null;
+const FELD_AUS=0.1, FELD_EIN=0.9;
+const szene3dBahnKurve=()=>({getTangent:()=>new THREE.Vector3(1,0,0), getPoint:()=>new THREE.Vector3()});
 let punkt, limit=false;
 const szene3dWeltPunkt=()=>punkt.clone(), ohneTreibstoff=()=>limit;
 const s={kennung:'probe',fort:0.5,phase:0}, rect={x:0,y:0,w:100,h:100};
-let alt;
-for(const xyz of [[0,0,0],[1,0,0],[0,0,0],[-1,0.3,0.5],[0,1,-1]]) {
-    punkt=new THREE.Vector3(...xyz);
-    szene3dZeichnen(0,rect,[s],1);
+// #342: Die Lage dreht weich und mit begrenzter Rate - nach kurzer gleichmaessiger Fahrt zeigt sie exakt.
+let jetzt=1000;
+punkt=new THREE.Vector3(0,0,0);
+szene3dZeichnen(jetzt,rect,[s],1);
+for(const xyz of [[1,0,0],[-1,0,0],[-1,0.3,0.5],[1,0.7,-1.5]]) {
+    const v=new THREE.Vector3(...xyz).normalize();
+    for(let i=0;i<90;i++) { punkt=punkt.clone().addScaledVector(v,0.01); jetzt+=33; szene3dZeichnen(jetzt,rect,[s],1); }
     const teil=szene3d.teile.probe, gruppe=teil.gruppe;
     gruppe.updateMatrixWorld(true);
     const jets=gruppe.children.filter(m=>m.material===teil.duese);
     assert.deepEqual(jets.map(m=>m.position.z),[-0.82,0.82]);
-    if(alt) {
-        const v=punkt.clone().sub(alt).normalize();
+    {
         assert.ok(teil.duese.uniforms.staerke.value>0);
         for(const m of jets) {
             const h=m.geometry.parameters.height/2;
@@ -63,7 +66,6 @@ for(const xyz of [[0,0,0],[1,0,0],[0,0,0],[-1,0.3,0.5],[0,1,-1]]) {
             assert.ok(ende.sub(start).normalize().dot(v)<-0.999);
         }
     }
-    alt=punkt;
 }
 limit=true;
 punkt=new THREE.Vector3(1,1,1);

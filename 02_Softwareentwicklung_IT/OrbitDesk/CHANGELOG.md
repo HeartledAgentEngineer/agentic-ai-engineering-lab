@@ -5,6 +5,19 @@
   neu an. Dafür muss `CwdChanged` in den Claude-Einstellungen
   eingetragen sein (siehe README).
 
+## [0.10.55] - 2026-12-22
+
+- #342: Shuttles halten im Schweben ihre Lage. Das Auf und Ab zählt nicht mehr als Flugrichtung, deshalb kippt oder
+  klappt die Nase im Stillstand nicht mehr um. Drehungen sind weich und in ihrer Geschwindigkeit begrenzt.
+- Klick links vom Schiff in die freie Flugfläche: Es fliegt über einen unteren Bogen dorthin, unter den anderen
+  Bahnen und über dem Horizont. Eine gestrichelte Linie zeigt den Weg und verschwindet nach der Ankunft. Anfahren und
+  Abbremsen sind weich, auch bei einem erneuten Klick während des Flugs.
+- Der angeklickte Platz bleibt erhalten. Bisher trieb das Schiff nach spätestens 30 Sekunden zurück, weil das
+  Neuladen des Boards den Platz neu berechnete. Öffnet sich ein Pull Request, übernimmt wie bisher der Anflug.
+- „Bewegung reduzieren“: Das Schiff steht sofort am Ziel, ohne Flug.
+- Browserprobe mit drei Schiffen: Nur das gewählte bewegt sich, der Platz hält über 45 Sekunden. Die Bildrate
+  im Flug ist nur über den Codetest abgesichert, nicht im Browser gemessen.
+
 ## [0.10.54] - 2026-12-22
 
 - #348: Griffe am linken und rechten Rand ziehen das ganze Pult breiter oder schmaler. Es bleibt mittig, die Spalten
