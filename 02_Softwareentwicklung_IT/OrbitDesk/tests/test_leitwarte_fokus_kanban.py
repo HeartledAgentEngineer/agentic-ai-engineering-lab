@@ -8,14 +8,14 @@ def _js():
 
 def test_fokus_kennt_harness_und_sitzung():
     js = _js()
-    assert "function fokusZeigen(projekt, harness, sitzung)" in js
-    assert 'if (harness && sitzung && el("terminal-bereich")) { terminalMitResume(harness, sitzung); }' in js
+    assert "function fokusZeigen(projekt, harness)" in js
+    assert 'mitlesenStart(projekt, harness);' in js
 
 
 def test_knopf_oeffnet_kanban_mit_terminal():
     js = _js()
-    assert "Kanban + Terminal öffnen" in js
-    assert "fokusZeigen(daten.thema, daten.harness, daten.sessionId)" in js
+    assert "Kanban + Chat öffnen" in js
+    assert "fokusZeigen(daten.thema, daten.harness)" in js
 
 
 def test_nur_der_startknopf_oeffnet_ohne_sitzung():

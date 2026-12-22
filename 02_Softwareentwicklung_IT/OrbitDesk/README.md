@@ -1504,6 +1504,14 @@ Beide Lesewege — Statusanzeige und ACK-Suche — lesen das Rollout ohne die Th
 nur Vorgang, Zielbindung, Besitzmarke und die Übereinstimmung von Thread und Versandzeit geprüft. Bei großen
 Protokollen (gemessen 191 MiB) blockiert die Anzeige damit keine Quittung mehr.
 
+## Laufenden Chat am Shuttle mitlesen (#360)
+
+Shuttle anklicken und **Kanban + Chat öffnen** wählen. Unter dem Kanban stehen Harness, Zustand, Sitzungs-ID und die
+letzten 40 Beiträge des Chats, der für das Projekt registriert ist. Sind mehrere registriert, zählt der zuletzt
+geschriebene; ist am Shuttle ein Harness bekannt, nur dessen Chat. Ohne registrierten Chat steht der Grund dort.
+Die Ansicht liest nur (`chat_mitlesen.py`, Route `/api/chat/mitlesen`): kein Prozess, keine Nachricht. Werkzeuge
+erscheinen nur mit Namen. Der Text der Beiträge selbst wird nicht gefiltert. Sensible Themen bleiben ohne Inhalt.
+
 ## Codex im Terminal der Leitwarte (Windows)
 
 Bei einem Update im OrbitDesk-Ordner die Abhängigkeiten über

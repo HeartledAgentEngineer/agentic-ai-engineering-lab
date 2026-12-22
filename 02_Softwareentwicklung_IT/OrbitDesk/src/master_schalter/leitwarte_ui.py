@@ -75,6 +75,19 @@ _SEITE = """<!doctype html>
     .fokus-karte-text { font-size:.72rem; color:var(--muted); margin-top:3px; }
     .fokus-leer { color:var(--muted); font-size:.85rem; }
     /* Terminal im Projekt-Fokus (#162) */
+    /* #360: laufender Chat, nur zum Mitlesen */
+    #mitlesen { flex:0 0 40vh; min-height:0; display:flex; flex-direction:column; gap:6px;
+      border-top:1px solid var(--rand-weich); padding-top:10px; }
+    #mitlesen-kopf { font-size:.78rem; color:var(--muted); overflow-wrap:anywhere; }
+    #mitlesen-kopf b { color:var(--text); }
+    #mitlesen-liste { flex:1; min-height:0; overflow:auto; background:#04080f; border:1px solid var(--rand-weich);
+      border-radius:10px; padding:10px 12px; font-size:.8rem; line-height:1.45; }
+    .ml { white-space:pre-wrap; overflow-wrap:anywhere; margin:0 0 9px; padding-left:10px; border-left:2px solid var(--rand-weich); }
+    .ml.nutzer { border-left-color:#ffca81; }
+    .ml.agent { border-left-color:#6ecdff; }
+    .ml.werkzeug { color:var(--muted); font-size:.72rem; }
+    .ml b { display:block; font-size:.68rem; color:var(--muted); font-weight:600; }
+    #terminal-bereich:not(.offen) #terminal-ausgabe, #terminal-bereich:not(.offen) #terminal-eingabe { display:none; }
     #terminal-bereich { border-top:1px solid var(--rand-weich); padding-top:10px; display:flex; flex-direction:column; gap:8px; }
     #terminal-kopf { display:flex; align-items:center; gap:10px; font-size:.78rem; }
     #terminal-kopf select, #terminal-kopf button { font:inherit; color:var(--text); background:rgba(110,205,255,.12);
@@ -505,6 +518,10 @@ _SEITE = """<!doctype html>
       <button id="fokus-zu" type="button">Zurück · Esc</button>
     </header>
     <div id="fokus-inhalt"></div>
+    <div id="mitlesen" aria-label="Laufender Chat">
+      <div id="mitlesen-kopf" role="status"></div>
+      <div id="mitlesen-liste" tabindex="0"></div>
+    </div>
     <div id="terminal-bereich">
       <div id="terminal-kopf">
         <select id="terminal-wahl" aria-label="Programm waehlen">
@@ -1479,9 +1496,9 @@ def render_js() -> str:
       });
     }
     if (daten.thema) {
-      var fokusBtn = knoten("button", "Kanban + Terminal öffnen", akt);
+      var fokusBtn = knoten("button", "Kanban + Chat öffnen", akt);
       fokusBtn.type = "button";
-      fokusBtn.addEventListener("click", function () { detailZeigen(null); fokusZeigen(daten.thema, daten.harness, daten.sessionId); });
+      fokusBtn.addEventListener("click", function () { detailZeigen(null); fokusZeigen(daten.thema, daten.harness); });
       var chatBtn = knoten("button", "Chat / Status zu " + daten.thema + " abfragen", akt);
       chatBtn.type = "button";
       chatBtn.addEventListener("click", function () {
@@ -1550,17 +1567,67 @@ def render_js() -> str:
     });
     if (!kern.querySelector(".fokus-karte")) { knoten("div", "Für dieses Projekt liegt gerade nichts vor.", kern, "fokus-leer"); }
   }
-  function fokusZeigen(projekt, harness, sitzung) {
+  function fokusZeigen(projekt, harness) {
     if (!projekt) { return; }
     fokusProjekt = projekt;
     fokusBauen(projekt);
     el("fokus").classList.remove("hidden");
     document.body.classList.add("fokus");
-    // #232: unten laeuft das Terminal mit - wenn eine Sitzung bekannt ist, gleich mit --resume.
-    if (harness && sitzung && el("terminal-bereich")) { terminalMitResume(harness, sitzung); }
+    // #360: den laufenden Chat mitlesen. Eine zweite Sitzung oeffnet nur „Chat fortsetzen (Terminal)“.
+    mitlesenStart(projekt, harness);
   }
+  // --- Laufenden Chat mitlesen (#360): nur Lesen, nur solange die Detailansicht offen ist ---------
+  var mitlesenLauf = 0, mitlesenMarke = "";
+  var MITLESEN_ROLLE = { nutzer: "Du", agent: "Agent", werkzeug: "Werkzeuge" };
+  var MITLESEN_STATUS = { rechnet: "arbeitet", bereit: "wartet auf Eingabe", inaktiv: "ruht" };
+  function uhrzeit(wert) {
+    var d = new Date(wert);
+    return !wert || isNaN(d) ? "" : d.toLocaleString("de-DE", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" });
+  }
+  function mitlesenZeigen(d) {
+    var kopf = el("mitlesen-kopf"), liste = el("mitlesen-liste");
+    leeren(kopf);
+    if (!d.sitzung) { kopf.textContent = d.grund || d.fehler || "Kein Chat gefunden."; leeren(liste); return; }
+    knoten("b", (NAME[d.harness] || d.harness) + " · " + (MITLESEN_STATUS[d.status] || "Zustand unbekannt"), kopf);
+    kopf.appendChild(document.createTextNode(" · Sitzung " + d.sitzung + " · zuletzt " + (uhrzeit(d.zeit) || "unbekannt") + " · nur mitlesen"));
+    if (d.unveraendert) { return; }
+    var unten = liste.scrollHeight - liste.scrollTop - liste.clientHeight < 40 || !mitlesenMarke;
+    leeren(liste);
+    d.beitraege.forEach(function (b) {
+      var z = knoten("div", undefined, liste, "ml " + b.rolle);
+      knoten("b", (MITLESEN_ROLLE[b.rolle] || b.rolle) + (uhrzeit(b.zeit) ? " · " + uhrzeit(b.zeit) : ""), z);
+      z.appendChild(document.createTextNode(b.text));
+    });
+    if (!d.beitraege.length) { liste.textContent = "Noch kein lesbarer Beitrag."; }
+    mitlesenMarke = d.marke;
+    if (unten) { liste.scrollTop = liste.scrollHeight; }
+  }
+  async function mitlesenStart(projekt, harness) {
+    var lauf = ++mitlesenLauf;
+    mitlesenMarke = "";
+    el("mitlesen-kopf").textContent = "Chat wird geladen …";
+    leeren(el("mitlesen-liste"));
+    while (lauf === mitlesenLauf) {
+      if (!document.hidden) {
+        try {
+          var r = await fetch("/api/chat/mitlesen?thema=" + encodeURIComponent(projekt) + "&harness=" +
+            encodeURIComponent(harness || "") + "&marke=" + encodeURIComponent(mitlesenMarke),
+            { headers: { Authorization: "Bearer " + token() } });
+          var d = await r.json();
+          if (lauf !== mitlesenLauf) { return; }
+          if (r.ok) { mitlesenZeigen(d); } else { el("mitlesen-kopf").textContent = d.fehler || "Chat nicht lesbar."; }
+        } catch (e) {
+          if (lauf === mitlesenLauf) { el("mitlesen-kopf").textContent = "Verbindung unterbrochen – neuer Versuch …"; }
+        }
+      }
+      await new Promise(function (weiter) { setTimeout(weiter, 4000); });
+    }
+  }
+  function mitlesenStop() { ++mitlesenLauf; }
   function fokusSchliessen() {
     terminalStoppen();
+    mitlesenStop();
+    el("terminal-bereich").classList.remove("offen");
     fokusProjekt = "";
     el("fokus").classList.add("hidden");
     document.body.classList.remove("fokus");
@@ -1632,6 +1699,7 @@ def render_js() -> str:
   async function terminalStarten(resumeId) {
     if (el("terminal-start").disabled) return;
     var programm = el("terminal-wahl").value, generation = ++terminalGeneration;
+    el("terminal-bereich").classList.add("offen");
     el("terminal-wahl").disabled = el("terminal-start").disabled = true;
     el("terminal-ausgabe").textContent = "";
     el("terminal-eingabe").value = "";
