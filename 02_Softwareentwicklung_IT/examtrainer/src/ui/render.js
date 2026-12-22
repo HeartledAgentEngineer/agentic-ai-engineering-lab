@@ -18,6 +18,7 @@ import {
   usesSectionLocks,
   isQuestionAnswered
 } from "../domain/session.js";
+import { getSerienInfo } from "../domain/pruefungsbloecke.js";
 import {
   computeDomainMastery,
   getDomainsForProfile
@@ -475,7 +476,7 @@ function renderHomeView(ctx) {
   const isEmptyPool = activeQuestions.length === 0;
 
   const simDefaultQuestions = Math.min(Math.max(1, ui.simCount || profileDef.defaultExamQuestions), Math.max(1, activeQuestions.length));
-  const simDefaultMinutes = ui.simMinutes || 35;
+  const simDefaultMinutes = ui.simMinutes || profileDef.defaultExamMinutes;
 
   return `
     <section class="hero-card" aria-label="Zertifizierungsübersicht">
@@ -766,6 +767,7 @@ function renderHomeView(ctx) {
 }
 
 function sectionTitle(section, caseStudiesMap, lang) {
+  if (section.typ === "serie") return "Ja/Nein-Fälle";
   if (section.typ !== "fallstudie") return "Eigenständige Fragen";
   const cs = caseStudiesMap?.get?.(section.fallstudieId);
   return cs ? t(cs.titel, lang) || "Fallstudie" : "Fallstudie";
@@ -773,11 +775,11 @@ function sectionTitle(section, caseStudiesMap, lang) {
 
 /**
  * Abschnittsleiste wie im Testcenter (#403): Eigenständige Fragen | Fallstudie … | Überprüfen.
- * Erscheint nur, wenn die Sitzung eine Fallstudie enthält.
+ * Erscheint nur, wenn die Sitzung eine Fallstudie oder Ja/Nein-Fälle enthält.
  */
 function renderSectionBar(session, caseStudiesMap, lang) {
   const sections = getSections(session);
-  if (!sections.some((s) => s.typ === "fallstudie")) return "";
+  if (!sections.some((s) => s.typ !== "einzel")) return "";
   const locks = usesSectionLocks(session);
   const info = getSectionInfo(session);
   const items = sections.map((sec, i) => {
@@ -846,6 +848,10 @@ function renderSessionView(ctx) {
     sectionInfo && sectionInfo.section.typ === "fallstudie"
       ? `<span id="case-progress" class="badge badge-case">${escapeHtml(sectionTitle(sectionInfo.section, caseStudiesMap, lang))} · Frage ${sectionInfo.position} von ${sectionInfo.anzahl}</span>`
       : "";
+  const serienInfo = getSerienInfo(session);
+  const serienText = serienInfo
+    ? `Fall ${serienInfo.fall} von ${serienInfo.faelle} · Lösung ${serienInfo.position} von ${serienInfo.anzahl}`
+    : "";
   const isSeriesSim = isSim && q.form === "serie";
   const seriesAnswered = isSeriesSim && Boolean(session.answers[q.id]);
   const nextLabel = !isSim && ui.autoRevealOnNext && !isRevealed ? "Auflösen →" : "Weiter →";
@@ -857,6 +863,7 @@ function renderSessionView(ctx) {
           <span class="badge badge-primary">${escapeHtml(session.pruefung)} · ${modeTitle}</span>
           <strong id="session-progress">Frage ${session.currentIndex + 1} von ${session.questions.length}</strong>
           ${caseProgress}
+          ${serienText ? `<span id="series-progress" class="badge badge-case">${serienText}</span>` : ""}
           ${isSim ? "" : (ui.bewertungen || []).filter(e => e.status === "offen" && e.questionId === q.id).map(jobBadge).join("")}
           <span class="badge">${escapeHtml(FORM_META[q.form]?.label || q.form)}</span>
         </div>
@@ -866,7 +873,7 @@ function renderSessionView(ctx) {
           ${
             isSim
               ? `
-                <button id="btn-open-review-top" class="btn btn-sm" data-action="open-review" type="button">Überprüfen</button>
+                ${isSeriesSim ? "" : `<button id="btn-open-review-top" class="btn btn-sm" data-action="open-review" type="button">Überprüfen</button>`}
                 <span id="exam-timer" class="timer-pill ${timerClass}" aria-live="polite">
                   ⏱ ${formatDuration(session.remainingSec)}
                 </span>
@@ -878,9 +885,9 @@ function renderSessionView(ctx) {
                 </label>
               `
           }
-          <button id="btn-flag-question" class="btn btn-sm ${isFlagged ? "btn-warning" : ""}" data-action="toggle-flag" type="button">
+          ${isSeriesSim ? "" : `<button id="btn-flag-question" class="btn btn-sm ${isFlagged ? "btn-warning" : ""}" data-action="toggle-flag" type="button">
             ${isFlagged ? "⚑ Markiert" : "⚐ Markieren"}
-          </button>
+          </button>`}
           <button id="btn-pause-session" class="btn btn-sm" data-action="pause-session" type="button" title="Fortschritt speichern, Timer pausieren und zur Startseite zurückkehren">
             ⏸ Pausieren
           </button>
@@ -945,8 +952,8 @@ function renderSessionView(ctx) {
       isSeriesSim
         ? `
           <div class="callout callout-warning" style="margin-top:0;margin-bottom:14px;">
-            <strong>Ja/Nein-Serie (${escapeHtml(q.seriePosition || 1)} von ${escapeHtml(q.serieGesamt || "?")}):</strong>
-            Nach „Bestätigen &amp; Weiter“ können Sie im Prüfungsmodus nicht mehr zu dieser Frage zurückkehren.
+            <strong>Ja/Nein-Fall${serienText ? ` (${serienText})` : ""}:</strong>
+            Gleicher Fall, jedes Mal eine andere Lösung. Nach dem Bestätigen gibt es kein Zurück, und die Frage erscheint nicht auf der Überprüfungsseite.
           </div>
         `
         : ""
@@ -987,7 +994,7 @@ function renderSessionView(ctx) {
                     Neu versuchen
                   </button>
                 `
-                : `
+                : isSeriesSim ? "" : `
                   <button id="btn-open-review" class="btn" data-action="open-review" type="button">
                     Überprüfen (${usesSectionLocks(session) && sectionInfo ? sectionInfo.anzahl : session.questions.length})
                   </button>
@@ -1003,7 +1010,7 @@ function renderSessionView(ctx) {
               isSeriesSim
                 ? `
                   <button id="btn-series-confirm" class="btn btn-primary" data-action="series-confirm" type="button" ${!seriesAnswered ? "disabled" : ""}>
-                    ${isLast ? "Bestätigen & Zur Übersicht" : "Bestätigen & Weiter (kein Zurück)"}
+                    ${isLast && (sectionInfo?.istLetzterAbschnitt ?? true) ? "Bestätigen & Zur Übersicht" : "Bestätigen & Weiter (kein Zurück)"}
                   </button>
                 `
                 : isLast
