@@ -57,6 +57,10 @@ def _listen_hinweis(fehler: list) -> str:
     return grund + ". Neuer Versuch läuft automatisch."
 
 
+STARTHINWEIS = ("Diese Liste ist nicht ganz aktuell. Starten geht trotzdem: "
+                "Der Agent prüft zuerst, was am Issue noch offen ist.")
+
+
 def issue_stand(board: dict) -> dict:
     """Karten, Zahlen und Startfreigabe stammen aus demselben lokalen Stand."""
     from . import issue_thema
@@ -64,7 +68,9 @@ def issue_stand(board: dict) -> dict:
     lokal = issue_thema.laden()
     themen = [t["thema"] for t in board.get("themen") or [] if isinstance(t, dict) and t.get("thema")]
     fehler = board.get("fehler") or []
-    unklar = any(str(f).startswith(("worktrees:", "issues:", "Reihenfolge")) for f in fehler)
+    # #367: Ein alter Stand ist nur ein Hinweis. Gesperrt bleibt, wenn die Belegung nicht prüfbar ist.
+    baum_unklar = any(str(f).startswith("worktrees:") for f in fehler)
+    alt = any(str(f).startswith(("issues:", "Reihenfolge")) for f in fehler) or (board.get("stand_alter_s") or 0) > 60
     karten, gruppen, ohne = {}, {}, 0
     for i in board.get("issues") or []:
         ziel, grund = zuordnung(i, lokal)
@@ -74,15 +80,17 @@ def issue_stand(board: dict) -> dict:
             gruppen[ziel] = gruppen.get(ziel, 0) + 1
             if ziel in (board.get("folgestarts") or {}):
                 grund = "Folgeauftrag vorgemerkt. Kein zweiter Start."
-            elif unklar or (board.get("stand_alter_s") or 0) > 60:
-                grund = "Weiter offen. Start pausiert, weil der Stand unvollständig oder veraltet ist."
+            elif baum_unklar:
+                grund = ("Weiter offen. Ob der Arbeitsplatz frei ist, lässt sich gerade nicht prüfen. "
+                         "Neuer Versuch läuft automatisch.")
             elif not thema:
                 grund = "Kein eindeutiges Chat-Thema."
             else:
                 grund = arbeitsplatz(ziel, board.get("worktrees") or [])
         else:
             ohne += 1
-        karten[str(i.get("nummer"))] = dict(projekt=ziel, thema=thema, grund=grund, startklar=not grund)
+        karten[str(i.get("nummer"))] = dict(projekt=ziel, thema=thema, grund=grund, startklar=not grund,
+                                              hinweis=STARTHINWEIS if alt and not grund else "")
     return dict(gesamt=sum(gruppen.values()) + ohne, ohne=ohne, projekte=gruppen, karten=karten,
                 verfuegbar=not any(str(f).startswith("issues:") for f in fehler),
                 stand_zeit=board.get("issues_zeit") or "", hinweis=_listen_hinweis(fehler))

@@ -64,7 +64,11 @@ def starten(
     titel = str(issue.get("titel") or "")[:200]
     url = str(issue.get("url") or "")
     nachricht = (f"Bitte übernimm Issue #{nummer} „{titel}“ nach AGENTS.md: Issue mit deinem Label belegen, "
-                 f"bestehenden Projekt-Worktree prüfen, bei belegtem Projekt keinen zweiten Start auslösen, Prüfbefehl grün, Pull Request mit Closes #{nummer}."
+                 f"bestehenden Projekt-Worktree prüfen, bei belegtem Projekt keinen zweiten Start auslösen. "
+                 "Prüfe zuerst den Bestand: Ist das Issue auf GitHub noch offen, und was davon ist schon erledigt? "
+                 "Ist alles erledigt, nenne den Beleg im Issue und schlage das Schließen vor. Sonst setze nur die "
+                 "sinnvolle Restarbeit um; was darüber hinausgeht, formuliere als neues Issue. "
+                 f"Prüfbefehl grün, Pull Request mit Closes #{nummer}."
                  + (f" {url}" if url else ""))
     if harness == "auto":
         aeusserung = f"Starte Issue #{nummer} in {thema} mit dem Harness, der Kapazität hat."
@@ -78,7 +82,7 @@ def starten(
     saetze: list[str] = []
     erg = vorschlagen_fn(aeusserung, roh, saetze.append)
     return {
-        "antwort": str(erg.get("antwort") or " ".join(saetze)).strip(),
+        "antwort": " ".join(filter(None, (karte["hinweis"], str(erg.get("antwort") or " ".join(saetze)).strip()))),
         "weg": "karte",
         "intent": "starten",
         "wartet": bool(erg.get("wartet")),

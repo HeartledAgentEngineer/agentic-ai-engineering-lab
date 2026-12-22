@@ -5,6 +5,14 @@
   neu an. Dafür muss `CwdChanged` in den Claude-Einstellungen
   eingetragen sein (siehe README).
 
+## [0.10.61] - 2026-12-22
+
+- #367: Issues lassen sich auch starten, wenn die Liste nicht ganz aktuell ist. An der Karte und vor der Bestätigung
+  steht dann ein Hinweis. Gesperrt bleibt der Start bei belegtem oder nicht prüfbarem Arbeitsplatz.
+- Der Auftrag beginnt mit einer Bestandsprüfung: Ist das Issue noch offen, was ist erledigt? Erledigtes wird mit Beleg
+  zum Schließen vorgeschlagen, sonst folgt nur die Restarbeit; Weitergehendes wird ein neues Issue.
+- Automatische Folgeaufträge verlangen weiter einen frischen Stand.
+
 ## [0.10.60] - 2026-12-22
 
 - #360: Shuttle anklicken, dann „Kanban + Chat öffnen“: Unter dem Kanban läuft der registrierte Chat des Projekts mit,

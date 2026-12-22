@@ -707,7 +707,9 @@ class _OrbitDeskHandler(BaseHTTPRequestHandler):
         baeume = leitwarte_daten.worktrees_lesen(leitwarte_daten.repo_wurzel())
         if not baeume:
             raise RuntimeError("Arbeitsbaum nicht prüfbar")
-        return {**board, "worktrees": baeume}
+        # Die Belegung ist damit frisch belegt; nur dieser eine Fehler ist erledigt (#367).
+        return {**board, "worktrees": baeume,
+                "fehler": [f for f in board.get("fehler") or [] if not str(f).startswith("worktrees:")]}
 
     def do_POST(self) -> None:  # noqa: N802 - BaseHTTPRequestHandler
         if not self._host_erlaubt():

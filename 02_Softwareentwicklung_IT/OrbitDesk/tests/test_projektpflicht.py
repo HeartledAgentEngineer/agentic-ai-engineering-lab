@@ -68,7 +68,8 @@ def test_bestaetigung_nach_umhaengen_oder_schliessen(board, monkeypatch):
     assert lb.startsperre("probe", 1)
 
 
-def test_alter_stand_sichtbar_aber_nicht_startbar(board, tmp_path):
+def test_alter_stand_sichtbar_und_start_mit_bestandspruefung(board, tmp_path):
+    """#367: Ein alter Stand sperrt nicht mehr. Der Auftrag beginnt dafür mit der Prüfung des Issues."""
     def lesen(cmd, repo):
         if cmd[:2] == ["gh", "issue"]:
             if zeit[0]:
@@ -86,8 +87,8 @@ def test_alter_stand_sichtbar_aber_nicht_startbar(board, tmp_path):
     alt = stand()
     assert len(alt["issues"]) == 1
     assert not lb.issue_stand(alt)["verfuegbar"]
-    with pytest.raises(lo.FrageFehler, match="veraltet"):
-        lo.starten(1, "auto", board=alt, vorschlagen_fn=lambda *a: pytest.fail("Start"))
+    karte = lb.issue_stand(alt)["karten"]["1"]
+    assert karte["startklar"] and karte["hinweis"] == lb.STARTHINWEIS
 
 
 def test_lokal_zugeordnet_ist_sortierbar_aber_widerspruch_nicht(board, tmp_path):
