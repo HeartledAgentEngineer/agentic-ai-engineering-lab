@@ -3,6 +3,7 @@
 ## [Unreleased]
 
 ### Neu
+- **Fallstudien farbig sortiert (#362, 1.7.0):** Nach dem Auflösen zeigt der Fallstudientext, welche Zeile zu welchem Projekt gehört (🔵 🟠 ⚪), und hebt die Signalwörter der Frage mit ⭐ hervor. Die Reiter nennen die Zahl dieser Stellen. Die Zuordnung ist automatisch und stützt sich nur auf Namen und Überschriften im Text. Vor dem Auflösen und in der Simulation bleibt der Text unmarkiert. Neue Datei: `src/domain/fallstudien-farben.js`, Test: `tests/fallstudien-farben.test.mjs`.
 - **Fortsetzen verliert keine Fragen mehr (#358, 1.6.1):** „Fortsetzen“ wartet nach dem Neuladen auf die lokalen Fragenpakete. Vorher fielen noch nicht geladene Fragen aus der Liste, und die gekürzte Liste wurde gespeichert. Lässt sich ein Paket nicht laden, bleibt der Durchlauf unverändert gespeichert. Test: `tests/fortsetzen.test.mjs`.
 - **Schwächen-Training mit nur einem Knopf (#335, 1.5.5):** Die frühere Auswahl von bis zu 12 Varianten je Kompetenz ist nicht mehr erreichbar. Fast alle Fragen sind geübt, sie brachte deshalb kaum Neues.
 - **Falsche Fragen der letzten Durchläufe trainieren (#333, 1.5.4):** Die Karte „Schwächen-Training“ startet alle Fragen, die in den letzten drei Durchläufen (Simulation oder Lernlauf ab 20 Fragen) zuletzt falsch oder teilweise richtig waren, ohne Obergrenze und auch aus ausgeschalteten Sammlungen. Richtig Beantwortetes fällt heraus.

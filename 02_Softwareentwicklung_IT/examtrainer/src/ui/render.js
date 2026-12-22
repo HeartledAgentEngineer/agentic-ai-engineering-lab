@@ -1,3 +1,4 @@
+import { ALLGEMEIN, ordneFallstudie, zaehleSignalstellen, zeilenSchluessel } from "../domain/fallstudien-farben.js";
 import { progressText } from "./progress.js";
 import { erkennungsHinweis, hatAntwort } from "../domain/antwort-erkennung.js";
 import { summarizeBewertungen, tiefeLabel } from "../domain/erklaerbilanz.js";
@@ -82,7 +83,12 @@ function highlightSignalWords(rawText, words = []) {
   return out;
 }
 
-function renderFormattedStem(rawText, signalWords = []) {
+// zeilenKlasse färbt nach dem Auflösen die Zeilen einer Fallstudie (#362); ohne sie bleibt alles wie gehabt.
+function renderFormattedStem(rawText, signalWords = [], zeilenKlasse = null) {
+  const klasse = (zeile) => {
+    const name = zeilenKlasse ? zeilenKlasse(zeile) : "";
+    return name ? ` class="${name}"` : "";
+  };
   const source = String(rawText ?? "").replace(/\r\n/g, "\n");
   const lines = source.split("\n");
   const blocks = [];
@@ -119,7 +125,7 @@ function renderFormattedStem(rawText, signalWords = []) {
     const headingMatch = /^(#{1,3})\s+(.+)$/.exec(trimmed);
     if (headingMatch) {
       const level = headingMatch[1].length;
-      blocks.push(`<h${level}>${fmtInline(headingMatch[2])}</h${level}>`);
+      blocks.push(`<h${level}${klasse(headingMatch[2])}>${fmtInline(headingMatch[2])}</h${level}>`);
       i += 1;
       continue;
     }
@@ -156,7 +162,7 @@ function renderFormattedStem(rawText, signalWords = []) {
         items.push(lines[i].trim().replace(/^[-*•]\s+/, ""));
         i += 1;
       }
-      blocks.push(`<ul class="stem-list">${items.map((it) => `<li>${fmtInline(it)}</li>`).join("")}</ul>`);
+      blocks.push(`<ul class="stem-list">${items.map((it) => `<li${klasse(it)}>${fmtInline(it)}</li>`).join("")}</ul>`);
       continue;
     }
 
@@ -167,7 +173,7 @@ function renderFormattedStem(rawText, signalWords = []) {
         items.push(lines[i].trim().replace(/^\d+[.)]\s+/, ""));
         i += 1;
       }
-      blocks.push(`<ol class="stem-list">${items.map((it) => `<li>${fmtInline(it)}</li>`).join("")}</ol>`);
+      blocks.push(`<ol class="stem-list">${items.map((it) => `<li${klasse(it)}>${fmtInline(it)}</li>`).join("")}</ol>`);
       continue;
     }
 
@@ -185,7 +191,9 @@ function renderFormattedStem(rawText, signalWords = []) {
       paraLines.push(lines[i].trim());
       i += 1;
     }
-    blocks.push(`<p class="stem-p">${paraLines.map((pl) => fmtInline(pl)).join("<br>")}</p>`);
+    blocks.push(`<p class="stem-p">${paraLines
+      .map((pl) => (zeilenKlasse ? `<span${klasse(pl)}>${fmtInline(pl)}</span>` : fmtInline(pl)))
+      .join("<br>")}</p>`);
   }
 
   return blocks.join("");
@@ -946,7 +954,7 @@ function renderSessionView(ctx) {
 
     <div class="session-layout ${session.learnOpen ? "with-learn" : ""}">
       <article class="card">
-        ${cs ? renderCaseStudyPanel(cs, session, lang) : ""}
+        ${cs ? renderCaseStudyPanel(cs, session, lang, isRevealed ? q.signalwoerter?.[lang] || q.signalwoerter?.de || [] : null) : ""}
 
         ${isSim ? "" : readerBar(q, lang)}
         <div class="question-stem">${renderFormattedStem(
@@ -1032,7 +1040,7 @@ function renderRunQuestion({ state, session, caseStudiesMap, ui }, q, evaluation
             <button class="btn" type="button" data-action="nav" data-view="auswertung">← Zum Versuch</button>
           </div>
         </div>
-        ${cs ? renderCaseStudyPanel(cs, session, lang) : ""}
+        ${cs ? renderCaseStudyPanel(cs, session, lang, q.signalwoerter?.[lang] || q.signalwoerter?.de || []) : ""}
         <div class="question-stem">${renderFormattedStem(t(q.text, lang), q.signalwoerter?.[lang] || [])}</div>
         ${renderQuestionImages(q.bilder)}
         <div class="question-ask">${highlightSignalWords(t(q.frage, lang), q.signalwoerter?.[lang])}</div>
@@ -1052,7 +1060,30 @@ function renderRunQuestion({ state, session, caseStudiesMap, ui }, q, evaluation
   `;
 }
 
-function renderCaseStudyPanel(cs, session, lang) {
+const CASE_FARBEN = ["🔵", "🟠", "🟣", "🟢"];
+
+function renderCaseStudyPanel(cs, session, lang, signalWords = null) {
+  // signalWords ist nur nach dem Auflösen gesetzt: vorher darf nichts verraten werden.
+  const aufgeloest = Array.isArray(signalWords);
+  const { projekte, gruppen } = aufgeloest ? ordneFallstudie(cs, lang) : { projekte: [], gruppen: new Map() };
+  const stellen = aufgeloest ? zaehleSignalstellen(cs, lang, signalWords) : {};
+  const woerter = (signalWords || []).filter((w) => typeof w === "string" && w.trim()).map((w) => w.toLowerCase());
+  const zeilenKlasse = aufgeloest
+    ? (zeile) => {
+        const gruppe = gruppen.get(zeilenSchluessel(zeile));
+        const namen = [];
+        if (gruppe === ALLGEMEIN) namen.push("case-g", "case-allgemein");
+        else if (gruppe !== undefined) namen.push("case-g", `case-g${gruppe % CASE_FARBEN.length}`);
+        if (woerter.some((w) => String(zeile).toLowerCase().includes(w))) namen.push("case-stern");
+        return namen.join(" ");
+      }
+    : null;
+  const stern = (name) => (stellen[name] ? ` ⭐${stellen[name]}` : "");
+  const legende = [
+    ...projekte.map((name, i) => `${CASE_FARBEN[i % CASE_FARBEN.length]} ${escapeHtml(name)}`),
+    ...(projekte.length ? ["⚪ kein Projekt genannt, gilt meist allgemein"] : []),
+    ...(Object.values(stellen).some(Boolean) ? ["⭐ wichtig für diese Frage"] : [])
+  ];
   const tab = session.activeCaseTab || "uebersicht";
   const body =
     tab === "umgebung"
@@ -1068,11 +1099,12 @@ function renderCaseStudyPanel(cs, session, lang) {
         <span class="badge">Fallstudien-Zeit: ${formatDuration(session.caseStudyDurationSec)}</span>
       </div>
       <div class="case-tabs" role="tablist">
-        <button class="case-tab ${tab === "uebersicht" ? "active" : ""}" data-action="case-tab" data-tab="uebersicht" type="button">Übersicht</button>
-        <button class="case-tab ${tab === "umgebung" ? "active" : ""}" data-action="case-tab" data-tab="umgebung" type="button">Bestehende Umgebung</button>
-        <button class="case-tab ${tab === "anforderungen" ? "active" : ""}" data-action="case-tab" data-tab="anforderungen" type="button">Anforderungen</button>
+        <button class="case-tab ${tab === "uebersicht" ? "active" : ""}" data-action="case-tab" data-tab="uebersicht" type="button">Übersicht${stern("uebersicht")}</button>
+        <button class="case-tab ${tab === "umgebung" ? "active" : ""}" data-action="case-tab" data-tab="umgebung" type="button">Bestehende Umgebung${stern("umgebung")}</button>
+        <button class="case-tab ${tab === "anforderungen" ? "active" : ""}" data-action="case-tab" data-tab="anforderungen" type="button">Anforderungen${stern("anforderungen")}</button>
       </div>
-      <div class="case-body">${renderFormattedStem(body, [], false)}</div>
+      ${legende.length ? `<div class="case-legende small">${legende.map((l) => `<span>${l}</span>`).join("")}<span class="muted">Automatisch zugeordnet</span></div>` : ""}
+      <div class="case-body">${renderFormattedStem(body, signalWords || [], zeilenKlasse)}</div>
     </section>
   `;
 }
