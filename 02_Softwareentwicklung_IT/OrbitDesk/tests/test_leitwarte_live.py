@@ -225,6 +225,11 @@ def test_letzter_chat_nennt_fremdes_chatthema_ohne_sitzungskennung(basis):
     daten[0].update(art="beendet", ruht=True, zeit="2026-03-15T12:23:41+00:00")
     z = quelle.kurz()["belegungen"]["examtrainer"]["zuletzt"]
     assert z["ruht"] and z["quelle"] == "weiterbildung" and "INTERN" not in json.dumps(z)
+    # Endet danach ein eigener Projektchat, darf der Name des alten Chats nicht stehen bleiben
+    t[0] += 4
+    daten[0] = dict(signal("examtrainer"), art="beendet", ruht=True, zeit="2026-03-15T12:25:00+00:00")
+    z = quelle.kurz()["belegungen"]["examtrainer"]["zuletzt"]
+    assert z == {"harness": "Codex", "zeit": "2026-03-15T12:25:00+00:00", "ruht": True}
     # Eigener Projektchat: kein zusätzlicher Name
     daten.append(signal("alpha"))
     t[0] += 4

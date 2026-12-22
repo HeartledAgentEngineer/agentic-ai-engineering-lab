@@ -169,7 +169,7 @@ class Signale:
                 if (len(ende) == 1 and ende[0]["harness"] == alt["harness"]
                         and standzeit(ende[0]) >= standzeit(alt)):
                     alt = dict({k: ende[0][k] for k in ("harness", "zeit", "ruht")},
-                               **({"quelle": alt["quelle"]} if alt.get("quelle") else {}))
+                               **({"quelle": ende[0]["thema"]} if ende[0]["thema"] != thema else {}))
             if alt and platz["worktree"]:
                 zuletzt[schluessel] = platz["zuletzt"] = alt
         self._zuletzt = zuletzt
