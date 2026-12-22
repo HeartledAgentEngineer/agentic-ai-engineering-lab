@@ -22,6 +22,8 @@ import {
   exportHermesFeedbackJson
 } from "../domain/storage.js";
 import { detectPackFormat } from "../domain/hermes-v2.js";
+import { erkenneSerien, waehlePruefungsfragen } from "../domain/pruefungsbloecke.js";
+import { PROFILES } from "../data/profiles.js";
 import { erkenneAntwort, erkennungsHinweis, hatAntwort } from "../domain/antwort-erkennung.js";
 import {
   createSession,
@@ -152,8 +154,8 @@ export class ExamTrainerApp {
       learnSearch: "",
       learnOrder: "sammlung",
       learnCount: 0,
-      simMinutes: 35,
-      simCount: 15,
+      simMinutes: null, // null = Voreinstellung des Prüfungsprofils
+      simCount: null,
       simOrder: "zufall",
       pickedSourceId: null,
       reviewFilter: "all",
@@ -490,7 +492,7 @@ export class ExamTrainerApp {
             meta: d.meta,
             bereiche: d.bereiche || [],
             fallstudien: d.fallstudien || [],
-            questions: d.questions
+            questions: erkenneSerien(d.questions)
           });
         } else {
           vollstaendig = false;
@@ -877,7 +879,9 @@ export class ExamTrainerApp {
     if (domainFilter) pool = pool.filter((q) => q.bereich === domainFilter);
     if (formFilter) pool = pool.filter((q) => q.form === formFilter);
     pool = orderQuestions(pool, orderMode, { questionHistory: profileState.questionHistory || {} });
-    if (count && count > 0 && pool.length > count) {
+    if (modus === "simulation") {
+      pool = waehlePruefungsfragen(pool, count); // Fallstudien und Ja/Nein-Fälle nur vollständig (#366)
+    } else if (count && count > 0 && pool.length > count) {
       pool = pool.slice(0, count);
     }
 
@@ -1001,9 +1005,9 @@ export class ExamTrainerApp {
       } else if (el.id === "select-sim-order") {
         this.ui.simOrder = el.value;
       } else if (el.id === "input-sim-minutes") {
-        this.ui.simMinutes = Math.max(1, Number(el.value) || 35);
+        this.ui.simMinutes = Math.max(1, Number(el.value) || PROFILES[this.state.activeExam].defaultExamMinutes);
       } else if (el.id === "input-sim-count") {
-        this.ui.simCount = Math.max(1, Number(el.value) || 10);
+        this.ui.simCount = Math.max(1, Number(el.value) || PROFILES[this.state.activeExam].defaultExamQuestions);
       } else if (el.id === "select-trainer-question") {
         this.ui.trainerQuestionId = el.value;
         this.render();
@@ -1251,8 +1255,9 @@ export class ExamTrainerApp {
         const minInput = document.getElementById("input-sim-minutes");
         const cntInput = document.getElementById("input-sim-count");
         const ordInput = document.getElementById("select-sim-order");
-        const mins = Math.max(1, Number(minInput?.value || this.ui.simMinutes) || 35);
-        const cnt = Math.max(1, Number(cntInput?.value || this.ui.simCount) || 15);
+        const vorgabe = PROFILES[this.state.activeExam];
+        const mins = Math.max(1, Number(minInput?.value || this.ui.simMinutes) || vorgabe.defaultExamMinutes);
+        const cnt = Math.max(1, Number(cntInput?.value || this.ui.simCount) || vorgabe.defaultExamQuestions);
         const ord = ordInput?.value || this.ui.simOrder || "zufall";
         this.ui.simMinutes = mins;
         this.ui.simCount = cnt;
@@ -1430,11 +1435,14 @@ export class ExamTrainerApp {
         if (wasLast) {
           this.session = { ...this.session, reviewMode: true, learnOpen: false };
         }
+        this.persistSessionSnapshot(); // Sperre sofort sichern, damit Neuladen kein Zurück erlaubt
+        this.ui.reviewFilter = "all";
         this.render();
         break;
       }
       case "open-review":
-        if (this.session) {
+        // Ja/Nein-Fälle haben im Prüfungsmodus wie im Testcenter keine Überprüfungsseite
+        if (this.session && !(this.session.modus === "simulation" && getCurrentQuestion(this.session)?.form === "serie")) {
           this.session = { ...this.session, reviewMode: true, learnOpen: false };
           this.render();
         }

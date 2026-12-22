@@ -3,6 +3,12 @@
 ## [Unreleased]
 
 ### Neu
+- **Ja/Nein-Fälle als Prüfungsblock, Simulation in Prüfungslänge (#366, 1.8.0):**
+  - Fragen nach dem Muster „gleicher Fall, andere Lösung – erfüllt das das Ziel?“ werden beim Laden lokaler Pakete als Serie erkannt und stehen in jeder Sitzung je Fall direkt hintereinander. Die gespeicherten Pakete bleiben unverändert.
+  - In der Simulation bilden sie einen eigenen Abschnitt: nach dem Bestätigen kein Zurück, kein Markieren, keine Überprüfungsseite. Die Sperre wird sofort gesichert und übersteht das Neuladen.
+  - Die Auswahl für die Simulation nimmt Fallstudien und Ja/Nein-Fälle nur vollständig (eine Fallstudie, ab 40 Fragen bis zu zwei; bis zu drei Ja/Nein-Fälle). Dieselbe Frage aus zwei Quellen kommt nur vor, wenn der Vorrat sonst nicht reicht.
+  - Voreinstellung für AI-103: 120 Minuten, 64 Fragen, zufällig. Andere Profile nutzen jetzt ihre eigene Voreinstellung statt fest 35 Minuten und 15 Fragen.
+  - Neue Datei: `src/domain/pruefungsbloecke.js`, Test: `tests/pruefungsbloecke.test.mjs`.
 - **Fallstudien farbig sortiert (#362, 1.7.0):** Nach dem Auflösen zeigt der Fallstudientext, welche Zeile zu welchem Projekt gehört (🔵 🟠 ⚪), und hebt die Signalwörter der Frage mit ⭐ hervor. Die Reiter nennen die Zahl dieser Stellen. Die Zuordnung ist automatisch und stützt sich nur auf Namen und Überschriften im Text. Vor dem Auflösen und in der Simulation bleibt der Text unmarkiert. Neue Datei: `src/domain/fallstudien-farben.js`, Test: `tests/fallstudien-farben.test.mjs`.
 - **Fortsetzen verliert keine Fragen mehr (#358, 1.6.1):** „Fortsetzen“ wartet nach dem Neuladen auf die lokalen Fragenpakete. Vorher fielen noch nicht geladene Fragen aus der Liste, und die gekürzte Liste wurde gespeichert. Lässt sich ein Paket nicht laden, bleibt der Durchlauf unverändert gespeichert. Test: `tests/fortsetzen.test.mjs`.
 - **Schwächen-Training mit nur einem Knopf (#335, 1.5.5):** Die frühere Auswahl von bis zu 12 Varianten je Kompetenz ist nicht mehr erreichbar. Fast alle Fragen sind geübt, sie brachte deshalb kaum Neues.
