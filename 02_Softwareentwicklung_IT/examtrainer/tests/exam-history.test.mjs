@@ -7,6 +7,9 @@ import {
 import { createSession, recordAnswer, finishSession } from "../src/domain/session.js";
 import { renderApp } from "../src/ui/render.js";
 
+globalThis.document ??= { getElementById: () => null };
+const { ExamTrainerApp } = await import("../src/ui/app.js");
+
 test("Prüfungsversuche behalten Antworten nach Wiederholung und Backup", () => {
   let state = createInitialState();
   const questions = getQuestionsForProfile(state, "AI-103", STARTER_PACKS_BY_EXAM);
@@ -38,6 +41,13 @@ test("Prüfungsversuche behalten Antworten nach Wiederholung und Backup", () => 
   assert.match(html, /Problemfragen \(1\)/);
   assert.match(html, /data-action="review-run-question"/);
   assert.match(html, /data-action="repeat-run"/);
+  assert.match(html, /data-action="practice-run-wrong"[^>]*>1 falsche Frage im Lernmodus üben/);
+  const ohneFehler = renderApp({ state: restored, view: "auswertung", allQuestions: questions, ui: { selectedRunId: second.id } });
+  assert.doesNotMatch(ohneFehler, /practice-run-wrong/);
+  const lauf = { ...first, interneSkala1000: 863, qualifiziertFuerReife: false };
+  const start = { ...restored, profiles: { ...restored.profiles, "AI-103": { ...restored.profiles["AI-103"], simulationRuns: [lauf] } } };
+  const startseite = renderApp({ state: start, view: "home", allQuestions: questions, reviewQuestions: questions, activeQuestions: questions, availablePacks: [], wrongQuestions: [], caseStudiesMap: new Map(), ui: {} });
+  assert.match(startseite, /<strong>1 von 2<\/strong>/);
 
   const simulation = renderApp({ state: restored, view: "session", session: original, ui: {} });
   assert.doesNotMatch(simulation, /data-action="submit-rueckfrage"|Nachbesprechung/);
@@ -51,6 +61,29 @@ test("Prüfungsversuche behalten Antworten nach Wiederholung und Backup", () => 
   assert.match(review, /Nachbesprechung/);
   assert.match(review, /data-action="submit-rueckfrage"/);
   assert.doesNotMatch(review, /data-action="retry-question"/);
+});
+
+test("Falsche Fragen eines Versuchs starten als Lernlauf und überschreiben keine laufende Sitzung (#379)", () => {
+  const app = Object.create(ExamTrainerApp.prototype);
+  app.state = createInitialState();
+  app.state.activeExam = "AI-103";
+  const profil = app.state.profiles["AI-103"];
+  profil.simulationRuns = [{ id: "lauf-1", modus: "simulation", versuchsdaten: { zeitlimitSekunden: 6000, fragen: [
+    { id: "a", richtig: true }, { id: "b", richtig: false }, { id: "weg", richtig: false }, { id: "c", richtig: false }
+  ] } }];
+  const meldungen = [];
+  const starts = [];
+  Object.assign(app, {
+    ui: {}, view: "auswertung", session: null, render: () => {}, setFlash: (typ, text) => meldungen.push([typ, text]),
+    getAllQuestions: () => [{ id: "a" }, { id: "b" }, { id: "c" }], startNewSession: (modus, opt) => starts.push([modus, opt.repeatQuestions.map((q) => q.id)])
+  });
+  const knopf = { dataset: { run: "lauf-1" } };
+  app.handleAction("practice-run-wrong", knopf);
+  assert.deepEqual(starts, [["lernmodus", ["b", "c"]]]);
+  profil.activeSession = { id: "offen" };
+  app.handleAction("practice-run-wrong", knopf);
+  assert.equal(starts.length, 1);
+  assert.equal(meldungen.at(-1)[0], "error");
 });
 
 test("Fortschritt aus importierten Fragen ohne Bereich bleibt sichtbar", () => {

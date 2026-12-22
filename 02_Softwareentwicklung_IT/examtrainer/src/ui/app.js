@@ -1492,6 +1492,26 @@ export class ExamTrainerApp {
         this.render();
         break;
       }
+      case "practice-run-wrong": {
+        // Falsche und teilweise richtige Fragen eines Versuchs neu beantworten, mit Auflösung und Rückfragen
+        if (this.view !== "auswertung" || (this.session && !this.session.finished)) break;
+        const profile = this.state.profiles[this.state.activeExam];
+        const run = [...profile.simulationRuns, ...profile.learningRuns].find((item) => item.id === el.dataset.run);
+        const vorhanden = new Map(this.getAllQuestions(this.state.activeExam, { respectPortfolio: false }).map((q) => [q.id, q]));
+        const falsche = (run?.versuchsdaten?.fragen || [])
+          .filter((item) => !item.richtig)
+          .map((item) => vorhanden.get(item.id))
+          .filter(Boolean);
+        if (profile.activeSession || falsche.length === 0) {
+          this.setFlash("error", profile.activeSession
+            ? "Schließe zuerst die gespeicherte laufende Sitzung ab."
+            : "Die falschen Fragen dieses Versuchs sind gerade nicht verfügbar.");
+          this.render();
+          break;
+        }
+        this.startNewSession("lernmodus", { repeatQuestions: falsche });
+        break;
+      }
       case "review-run-question":
       case "repeat-run": {
         if (this.view !== "auswertung" || (this.session && !this.session.finished)) break;

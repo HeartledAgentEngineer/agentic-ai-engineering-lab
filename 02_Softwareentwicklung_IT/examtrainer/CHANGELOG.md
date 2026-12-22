@@ -3,6 +3,9 @@
 ## [Unreleased]
 
 ### Neu
+- **Prüfungsreife mit geübten Fragen, falsche Fragen direkt üben (#379, 1.8.2):**
+  - Für „2 × hintereinander ≥ 850“ zählt jede Simulation ab 850 internen Punkten. Die Bedingung „mindestens 60 % neue Fragen“ entfällt, weil der Fragenvorrat begrenzt ist. Frühere Läufe zählen nach ihrer Punktzahl mit. Der Hinweis nennt weiterhin den Anteil neuer Fragen.
+  - Die Auswertung eines Versuchs hat den Knopf „… falsche Fragen im Lernmodus üben“. Er startet genau diese Fragen neu, mit Auflösung, Lösungsweg und Rückfragen an die KI.
 - **Simulation in Microsoft-Prüfungslänge (#376, 1.8.1):** Voreinstellung sind 100 Minuten. Bleibt das Feld „Fragen“ leer, hat jede Prüfung zufällig 40 bis 60 Fragen. Eine eingetragene Zahl gilt genau. Ersetzt die Voreinstellung von 120 Minuten und 64 Fragen aus 1.8.0.
 - **Ja/Nein-Fälle als Prüfungsblock, Simulation in Prüfungslänge (#366, 1.8.0):**
   - Fragen nach dem Muster „gleicher Fall, andere Lösung – erfüllt das das Ziel?“ werden beim Laden lokaler Pakete als Serie erkannt und stehen in jeder Sitzung je Fall direkt hintereinander. Die gespeicherten Pakete bleiben unverändert.

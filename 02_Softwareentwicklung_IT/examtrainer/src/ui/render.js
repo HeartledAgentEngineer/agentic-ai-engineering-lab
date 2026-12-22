@@ -19,6 +19,7 @@ import {
   isQuestionAnswered
 } from "../domain/session.js";
 import { getSerienInfo } from "../domain/pruefungsbloecke.js";
+import { zaehltFuerReife } from "../domain/scoring.js";
 import {
   computeDomainMastery,
   getDomainsForProfile
@@ -306,7 +307,7 @@ function computeReadinessSummary(profileState) {
   const sims = profileState?.simulationRuns || [];
   let streak = 0;
   for (let i = sims.length - 1; i >= 0; i -= 1) {
-    if (sims[i].qualifiziertFuerReife) streak += 1;
+    if (zaehltFuerReife(sims[i])) streak += 1;
     else break;
   }
   return {
@@ -505,8 +506,8 @@ function renderHomeView(ctx) {
         <div class="goal-kicker">Ziel für den Prüfungstag</div>
         <div class="goal-big">2 × hintereinander ≥ 850</div>
         <div class="goal-meta">
-          Aktuelle Serie: <strong>${readiness.streak} von 2</strong> qualifizierten Simulationen
-          (interne Näherung, nicht offizielle Microsoft-Skala; ≥ 60 % neue Fragen erforderlich).
+          Aktuelle Serie: <strong>${readiness.streak} von 2</strong> Simulationen
+          (interne Näherung, nicht offizielle Microsoft-Skala; geübte Fragen zählen mit).
         </div>
         <div class="inline-controls" style="margin-top:10px;">
           <span class="badge badge-primary">Simulationen: ${readiness.simCount}</span>
@@ -2468,7 +2469,7 @@ function renderSummaryReport(summary, qById, lang, ui, hasAttemptDetails) {
           <div class="callout ${summary.pruefungsreife.status === "reif" ? "callout-success" : "callout-primary"}" style="margin-top:0;">
             <strong>Prüfungsreife: ${
               summary.pruefungsreife.status === "reif"
-                ? "Nachgewiesen"
+                ? "2 × ≥ 850 erreicht"
                 : summary.pruefungsreife.status === "noch_nicht"
                   ? "Noch nicht erreicht"
                   : "Nur über Simulationen"
@@ -2609,6 +2610,7 @@ function renderSummaryReport(summary, qById, lang, ui, hasAttemptDetails) {
 
 function renderAttemptDetails(run, questions, lang) {
   const items = run.versuchsdaten?.fragen;
+  const falsch = (items || []).filter((item) => !item.richtig).length;
   const runId = escapeHtml(run.id);
   return `
     <section class="card">
@@ -2617,11 +2619,14 @@ function renderAttemptDetails(run, questions, lang) {
           <h1 class="card-title">Abgeschlossener Versuch</h1>
           <p class="card-sub">${escapeHtml(new Date(run.abgeschlossenAm).toLocaleString("de-DE"))} · ${n(run.rohpunkte)}/${n(run.maxPunkte)} Punkte</p>
         </div>
-        ${items?.length && run.modus === "simulation" ? `<button class="btn" type="button" data-action="repeat-run" data-run="${runId}">Prüfung wiederholen</button>` : ""}
+        <div class="inline-controls">
+          ${falsch ? `<button class="btn btn-primary" type="button" data-action="practice-run-wrong" data-run="${runId}">${falsch} falsche ${falsch === 1 ? "Frage" : "Fragen"} im Lernmodus üben</button>` : ""}
+          ${items?.length && run.modus === "simulation" ? `<button class="btn" type="button" data-action="repeat-run" data-run="${runId}">Prüfung wiederholen</button>` : ""}
+        </div>
       </div>
       ${items?.length ? `
         <details open>
-          <summary>Problemfragen (${items.filter((item) => !item.richtig).length})</summary>
+          <summary>Problemfragen (${falsch})</summary>
           ${renderAttemptQuestions(runId, items, questions, lang, true)}
         </details>
         <details>
@@ -2671,7 +2676,7 @@ function renderRunHistoryTable(runs, isSim) {
               <td>${escapeHtml(r.abgeschlossenAm ? new Date(r.abgeschlossenAm).toLocaleString("de-DE") : "—")}</td>
               <td>${n(r.rohpunkte)}/${n(r.maxPunkte)} (${n(r.prozent)} %)</td>
               <td>${n(r.anteilNeueFragen)} %</td>
-              <td>${isSim ? `${n(r.interneSkala1000)}/1000${r.qualifiziertFuerReife ? " ✓" : ""}` : escapeHtml(r.modus)}</td>
+              <td>${isSim ? `${n(r.interneSkala1000)}/1000${zaehltFuerReife(r) ? " ✓" : ""}` : escapeHtml(r.modus)}</td>
               <td><button class="btn btn-sm" type="button" data-action="open-run" data-run="${escapeHtml(r.id)}">Ansehen</button></td>
             </tr>
           `
