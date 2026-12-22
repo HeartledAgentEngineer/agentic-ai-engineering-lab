@@ -220,33 +220,60 @@ def merge_zustand(roh: Any) -> str:
     return _MERGE_ZUSTAND.get(str(roh or "").upper(), "unbekannt")
 
 
-def landereihe(prs: list[dict[str, Any]]) -> list[dict[str, Any]]:
+DARF_LANDEN = "darf landen, der zuständige Chat führt zusammen"
+
+
+def in_main_enthalten(repo: Path, oid: Any, runner: Runner = _ausfuehren) -> bool:
+    """Liegt der Commit schon im örtlich bekannten `origin/main`? Im Zweifel nein (#378)."""
+    if not re.fullmatch(r"[0-9a-f]{40}", str(oid or "")):
+        return False
+    try:
+        runner(["git", "merge-base", "--is-ancestor", str(oid), "refs/remotes/origin/main"], repo)
+        return True
+    except Exception:  # noqa: BLE001 - Exit 1 heißt „nicht enthalten“, alles andere ist unbekannt
+        return False
+
+
+def _stand_text(zeit: str) -> str:
+    try:
+        wann = datetime.fromisoformat(zeit).astimezone()
+    except (TypeError, ValueError):
+        return "Alter Stand"
+    heute = wann.date() == datetime.now().astimezone().date()
+    return "Stand von " + wann.strftime("%H:%M" if heute else "%d.%m. %H:%M")
+
+
+def landereihe(prs: list[dict[str, Any]], alt_seit: str | None = None) -> list[dict[str, Any]]:
     """Landewarteschlange (#121): CI-grüne PRs landen nacheinander, weil `main` strikt geschützt ist.
 
     Platz 1 ist der älteste landefähige PR (bereit vor nachziehen, dann nach Nummer). Nach jeder Landung müssen die
     übrigen `main` nachziehen, bevor sie landen dürfen – deshalb immer nur einer zugleich.
+
+    `alt_seit` (#378): GitHub antwortet nicht, die Liste stammt von dieser Zeit. Dann verspricht die Reihe keine Landung.
     """
-    kandidaten = [p for p in prs if p.get("ci") == "gruen" and not p.get("entwurf")]
+    kandidaten = [p for p in prs if p.get("ci") == "gruen" and not p.get("entwurf") and p.get("merge") != "gelandet"]
     kandidaten.sort(key=lambda p: (p.get("merge") != "bereit", p.get("nummer") or 0))
     reihe = []
     for platz, p in enumerate(kandidaten, start=1):
         merge = p.get("merge", "unbekannt")
-        if merge == "konflikt":
+        if alt_seit is not None:
+            hinweis = _stand_text(alt_seit) + ", GitHub antwortet nicht. Freigabe unbekannt"
+        elif merge == "konflikt":
             hinweis = "Konflikt lösen, dann wieder einreihen"
         elif platz == 1:
-            hinweis = {"bereit": "darf landen", "nachziehen": "erst main nachziehen, dann landen",
+            hinweis = {"bereit": DARF_LANDEN, "nachziehen": "erst main nachziehen, dann landen",
                        "blockiert": "wartet auf Pflicht-Checks"}.get(merge, "Landefreigabe wird geprüft")
         else:
             hinweis = f"wartet auf Platz {platz - 1}; danach main nachziehen"
         reihe.append({"nummer": p.get("nummer"), "platz": platz, "merge": merge, "hinweis": hinweis,
-                      "projekt": p.get("projekt", "")})
+                      "projekt": p.get("projekt", ""), "alt": alt_seit is not None})
     return reihe
 
 
 def prs_lesen(repo: Path, runner: Runner = _ausfuehren, uhr: Callable[[], float] = time.monotonic,
               bei_alt: Callable[[str, Exception], None] | None = None) -> list[dict[str, Any]]:
     roh = _gh_json("pr", "number,title,headRefName,isDraft,updatedAt,url,statusCheckRollup,mergeStateStatus,"
-                   "reviewDecision", repo, runner, uhr, bei_alt=bei_alt)
+                   "reviewDecision,headRefOid", repo, runner, uhr, bei_alt=bei_alt)
     return [{
         "nummer": p.get("number"),
         "titel": p.get("title", ""),
@@ -259,6 +286,7 @@ def prs_lesen(repo: Path, runner: Runner = _ausfuehren, uhr: Callable[[], float]
         "merge": merge_zustand(p.get("mergeStateStatus")),
         # #343: BLOCKED allein sagt nicht, warum - eine fehlende Freigabe belegt nur GitHubs Freigabestatus
         "freigabe_fehlt": p.get("reviewDecision") in ("REVIEW_REQUIRED", "CHANGES_REQUESTED"),
+        "oid": p.get("headRefOid", ""),
     } for p in roh]
 
 
@@ -498,8 +526,18 @@ def board_daten(
                 and w.get("branch") not in ("", "main", "detached")
                 and not _sensibel(w["name"].removeprefix("wt-"))):
             w.update(arbeitsstand(Path(pfad), w["branch"]))
-    prs, p_sensibel = _filtern(quelle("prs", lambda: prs_lesen(
-        repo, runner, uhr, bei_alt=lambda zeit, exc: fehler.append(f"prs: {type(exc).__name__}"))))
+    prs_alt: list[str] = []          # Zeit des alten Stands, falls GitHub nicht antwortet
+
+    def prs_veraltet(zeit: str, exc: Exception) -> None:
+        fehler.append(f"prs: {type(exc).__name__}")
+        prs_alt.append(zeit)
+
+    prs, p_sensibel = _filtern(quelle("prs", lambda: prs_lesen(repo, runner, uhr, bei_alt=prs_veraltet)))
+    for p in prs:
+        # Die Liste ist bis zu 60 s alt, bei gestörtem GitHub Stunden: Was schon in main liegt, wartet nicht mehr.
+        oid = p.pop("oid", "")
+        if p["ci"] == "gruen" and not p["entwurf"] and in_main_enthalten(repo, oid, runner):
+            p["merge"] = "gelandet"
 
     def issues_alt(zeit: str, exc: Exception) -> None:
         fehler.append(f"issues: {type(exc).__name__}")   # sperrt Starts, bis die Liste wieder frisch ist
@@ -507,7 +545,7 @@ def board_daten(
 
     issues = quelle("issues", lambda: issues_lesen(repo, runner, uhr, bei_alt=issues_alt))
     ergebnis.update(worktrees=worktrees, prs=prs, issues=issues, sensibel_anzahl=w_sensibel + p_sensibel,
-                    landereihe=landereihe(prs))
+                    landereihe=landereihe(prs, prs_alt[0] if prs_alt else None))
     ergebnis["wechsel"] = quelle("wechsel", wechsel_fn)
     if gelandet:
         ergebnis["gelandet"], g_sensibel = _filtern(quelle("gelandet", lambda: gelandet_lesen(repo, runner, uhr)))

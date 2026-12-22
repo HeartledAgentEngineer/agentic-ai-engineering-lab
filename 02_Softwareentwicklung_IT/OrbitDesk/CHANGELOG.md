@@ -5,6 +5,13 @@
   neu an. Dafür muss `CwdChanged` in den Claude-Einstellungen
   eingetragen sein (siehe README).
 
+## [0.10.67] - 2026-12-22
+
+- #378: Antwortet GitHub nicht, nennt die Landereihe die Uhrzeit des alten Stands statt „darf landen“. Pull Requests, die
+  laut örtlichem `origin/main` schon enthalten sind, verlassen die Reihe und zeigen „GELANDET“.
+- „darf landen“ sagt jetzt, wer zusammenführt: der zuständige Chat, nicht OrbitDesk. Orbi nennt den vordersten Pull
+  Request mit diesem Stand, statt ihn als „zuletzt“ zu bezeichnen.
+
 ## [0.10.66] - 2026-12-22
 
 - #387: Der Limit-Hinweis nennt, wie viele betroffene Themen wechseln und wie viele stehen bleiben. „Selbst wählen“

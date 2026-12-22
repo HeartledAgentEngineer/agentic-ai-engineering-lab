@@ -70,7 +70,7 @@ def fakten_text(daten: dict[str, Any], jetzt: datetime | None = None,
         erster = landereihe[0] if isinstance(landereihe[0], dict) else {}
         nummer = erster.get("nummer") or erster.get("number")
         if nummer:
-            zeilen.append(f"Zuletzt in der Landereihe: PR #{nummer}")
+            zeilen.append(f"Vorn in der Landereihe: PR #{nummer}, {erster.get('hinweis') or 'Freigabe unbekannt'}")
 
     fehler = daten.get("fehler") or []
     if fehler:
