@@ -250,7 +250,33 @@ _SEITE = """<!doctype html>
     #dock {
       padding:9px 10px; display:flex; flex-direction:column; gap:8px; min-height:0;
     }
-    #dock-laufend { display:grid; grid-template-columns:1fr 1fr; gap:8px; max-height:42%; min-height:0; }
+    /* #344: Orbit-Listen als großes Fenster über dem Pult (unter der Detailkarte, z 6). Am unteren Pultrand
+       verankert, wächst nach oben bis knapp unter die Kontingentleisten (enden je nach Breite bei 120–135 px). */
+    #orbitlisten { position:absolute; z-index:5; left:50%; bottom:8px; transform:translateX(-50%);
+      width:min(1180px, calc(100% - 40px)); height:min(720px, calc(100vh - 165px)); min-width:300px; min-height:240px;
+      max-width:calc(100% - 16px); max-height:calc(100vh - 165px); resize:both; overflow:hidden; box-sizing:border-box;
+      display:flex; flex-direction:column; gap:8px; padding:10px 12px; border-radius:14px;
+      background:rgba(6,18,34,.97); border:1px solid var(--rand); box-shadow:0 18px 44px rgba(0,0,0,.8); }
+    #orbitlisten.max { left:8px; transform:none; width:calc(100% - 16px) !important;
+      height:calc(100vh - 165px) !important; resize:none; }
+    .ol-kopf { display:flex; align-items:center; gap:10px; flex-wrap:wrap; }
+    .ol-kopf strong { font-size:.84rem; letter-spacing:.07em; text-transform:uppercase; color:#d7eeff; }
+    .ol-knoepfe { margin-left:auto; display:flex; gap:6px; }
+    .ol-reiter { display:none; gap:4px; }
+    .ol-reiter button[aria-selected="true"] { background:rgba(110,205,255,.24); border-color:var(--rand); }
+    .ol-raster { --ol-links:50%; flex:1; min-height:0; display:grid;
+      grid-template-columns:minmax(180px, var(--ol-links)) 12px minmax(180px, 1fr); }
+    .ol-raster .spalte { resize:none; overflow:hidden; min-width:0; }
+    .ol-raster .liste { flex:1; min-height:0; overflow:auto; }
+    #ol-trenner { cursor:col-resize; position:relative; touch-action:none; }
+    #ol-trenner::after { content:""; position:absolute; top:0; bottom:0; left:5px; width:2px; border-radius:2px;
+      background:rgba(120,190,255,.35); }
+    #ol-trenner:hover::after, #ol-trenner:focus-visible::after { background:rgba(160,230,255,.85); width:4px; left:4px; }
+    #orbitlisten.schmal .ol-reiter { display:flex; }
+    #orbitlisten.schmal .ol-raster { grid-template-columns:minmax(0, 1fr); }
+    #orbitlisten.schmal #ol-trenner { display:none; }
+    #orbitlisten.schmal[data-reiter="flug"] #ol-schild,
+    #orbitlisten.schmal[data-reiter="schild"] #ol-flug { display:none; }
     #schaufenster-box {
       padding:6px 8px; border-radius:9px; background:rgba(12,32,58,.68);
       border:1px solid rgba(95,176,255,.32); display:flex; flex-direction:column; gap:4px;
@@ -318,6 +344,18 @@ _SEITE = """<!doctype html>
     #orbi-brain { flex:0 1 42%; min-width:0; font:inherit; font-size:.68rem; background:rgba(8,18,34,.72);
       color:var(--text); border:1px solid var(--rand-weich); border-radius:7px; padding:2px 5px; }
     #orbi .kappe { font-size:.72rem; }
+    /* #344: Steuerung fest in der Mitte, unabhängig von der Länge der Statusmeldung rechts */
+    #orbi .kappe.orbi-kopf { display:grid; grid-template-columns:minmax(0,1fr) auto minmax(0,1fr); }
+    .orbi-mitte { display:flex; gap:6px; justify-self:center; text-transform:none; letter-spacing:normal; }
+    .orbi-kopf #signal-abruf { justify-self:end; min-width:0; max-width:100%; overflow:hidden;
+      text-overflow:ellipsis; white-space:nowrap; }
+    #orbi { container-type:inline-size; }
+    .orbi-kopf .kappe-links { white-space:nowrap; }
+    /* Schmale Orbi-Spalte: Titel und Status oben, Steuerung mittig in eigener Zeile darunter */
+    @container (max-width: 330px) {
+      #orbi .kappe.orbi-kopf { grid-template-columns:auto minmax(0,1fr); row-gap:5px; }
+      .orbi-mitte { grid-column:1 / -1; grid-row:2; }
+    }
     #signal-abruf { margin-left:auto; color:#98c4da; font-size:.69rem; font-weight:500;
       letter-spacing:normal; text-transform:none; font-variant-numeric:tabular-nums; }
     #chatstand { font-size:.75rem; color:#b8d9f8; padding:4px 9px; max-height:3.6em;
@@ -379,7 +417,6 @@ _SEITE = """<!doctype html>
     .detail-aktionen { display:flex; gap:7px; flex-wrap:wrap; margin-top:10px; }
 
     /* #111: Steuerung (Automatik, Schwelle, Master je Thema) und Limit-Frage */
-    #steuerung-knopf { margin-left:0; }
     #limit-frage { display:flex; gap:8px; align-items:center; flex-wrap:wrap; margin:0; padding:3px 9px;
       border-radius:8px; border:1px solid var(--warn); background:rgba(245,185,66,.12); font-size:.79rem; }
     #limit-frage.info { border-color:var(--rand); background:rgba(80,160,255,.08); color:var(--muted); }
@@ -470,8 +507,6 @@ _SEITE = """<!doctype html>
         <div class="marke">
           <div class="marke-kopf">
             <h1><span id="hangar-zahl">Hangar</span> <span class="marke-sub">Kontingente &amp; Kosten</span></h1>
-            <button id="steuerung-knopf" class="mini-knopf" type="button"
-                    title="Automatik, Wechsel-Schwelle, Master je Thema">⚙ Steuerung</button>
           </div>
           <div id="stand">lädt … <span id="fehler"></span></div>
           <div id="ticker" class="hidden" role="status" aria-live="polite"></div>
@@ -497,7 +532,14 @@ _SEITE = """<!doctype html>
         </section>
 
         <aside id="orbi" class="glas" aria-label="Orbi (Superagent)">
-          <div class="kappe b"><span class="kappe-links">Orbi</span><span id="signal-abruf"></span></div>
+          <div class="kappe b orbi-kopf"><span class="kappe-links">Orbi</span>
+            <span class="orbi-mitte">
+              <button id="steuerung-knopf" class="mini-knopf" type="button"
+                      title="Automatik, Wechsel-Schwelle, Master je Thema">⚙ Steuerung</button>
+              <button id="laufend-toggle" class="mini-knopf" type="button" aria-haspopup="dialog" aria-expanded="false"
+                      aria-controls="orbitlisten" title="Worktrees und Pull Requests groß öffnen">Orbit-Listen (0)</button>
+            </span>
+            <span id="signal-abruf"></span></div>
           <div id="chatstand" class="hidden" aria-label="Chats außerhalb des Orbits"></div>
           <div class="voice-box">
             <canvas id="wellenform" width="240" height="36" aria-hidden="true"></canvas>
@@ -527,23 +569,11 @@ _SEITE = """<!doctype html>
           <section id="spalte-gelandet" class="spalte">
             <div class="kappe">
               <span class="kappe-links">Angekommen · Gemergt · Worktree aufräumen</span>
-              <span>
-                <button id="laufend-toggle" class="mini-knopf" type="button" title="Laufende Worktrees &amp; PRs im Pult ein-/ausblenden">Orbit-Listen (0)</button>
-                <button id="gelandet-toggle" class="mini-knopf" type="button" title="Gemergte Einträge ein-/ausblenden">Ausblenden</button>
-              </span>
+              <button id="gelandet-toggle" class="mini-knopf" type="button" aria-pressed="false"
+                      title="Gemergte Einträge ein-/ausblenden">Gemergte ausblenden</button>
             </div>
             <div id="sp-gelandet" class="liste"></div>
           </section>
-          <div id="dock-laufend" class="hidden">
-            <section class="spalte">
-              <div class="kappe b"><span class="kappe-links">In Arbeit · Worktrees</span></div>
-              <div id="sp-flug" class="liste"></div>
-            </section>
-            <section class="spalte">
-              <div class="kappe c"><span class="kappe-links">Pull Requests · CI-Pipeline</span></div>
-              <div id="sp-schild" class="liste"></div>
-            </section>
-          </div>
           <section id="schaufenster-box" aria-label="Schaufensterrepo" class="hidden">
             <div class="sf-titel">
               <span>📦 Schaufensterrepo</span>
@@ -554,6 +584,36 @@ _SEITE = """<!doctype html>
           </section>
         </main>
       </div>
+
+      <section id="orbitlisten" class="glas hidden" role="dialog" aria-modal="false" aria-labelledby="orbitlisten-titel"
+               data-reiter="flug">
+        <div class="ol-kopf">
+          <strong id="orbitlisten-titel">Orbit-Listen</strong>
+          <span class="ol-reiter" role="tablist" aria-label="Liste wählen">
+            <button type="button" id="ol-reiter-flug" class="mini-knopf" role="tab" aria-selected="true"
+                    aria-controls="ol-flug">Worktrees</button>
+            <button type="button" id="ol-reiter-schild" class="mini-knopf" role="tab" aria-selected="false"
+                    aria-controls="ol-schild">Pull Requests</button>
+          </span>
+          <span class="ol-knoepfe">
+            <button type="button" id="ol-max" class="mini-knopf" aria-pressed="false">Maximieren</button>
+            <button type="button" id="ol-zu" class="mini-knopf" aria-label="Orbit-Listen schließen">✕ Schließen</button>
+          </span>
+        </div>
+        <div id="dock-laufend" class="ol-raster">
+          <section class="spalte" id="ol-flug" role="tabpanel" aria-labelledby="ol-reiter-flug">
+            <div class="kappe b"><span class="kappe-links">In Arbeit · Worktrees</span></div>
+            <div id="sp-flug" class="liste"></div>
+          </section>
+          <div id="ol-trenner" role="separator" aria-orientation="vertical" aria-label="Spaltenbreite ziehen"
+               aria-valuemin="20" aria-valuemax="80" aria-valuenow="50" tabindex="0"
+               title="Ziehen oder Pfeiltasten ändern die Breite, Doppelklick setzt zurück"></div>
+          <section class="spalte" id="ol-schild" role="tabpanel" aria-labelledby="ol-reiter-schild">
+            <div class="kappe c"><span class="kappe-links">Pull Requests · CI-Pipeline</span></div>
+            <div id="sp-schild" class="liste"></div>
+          </section>
+        </div>
+      </section>
 
       <div id="detailkarte" class="hidden" role="dialog" aria-label="Details">
         <div class="detail-kopf">
@@ -973,11 +1033,80 @@ def render_js() -> str:
       zeigen();
     });
   }
-  if (el("laufend-toggle")) {
+  // --- #344: Orbit-Listen als großes Fenster (Worktrees | Pull Requests) ----------------------------
+  var listenAusloeser = null;
+  function listenOffen() { return !el("orbitlisten").classList.contains("hidden"); }
+  function listenSchmal() {
+    var ol = el("orbitlisten");
+    if (ol && listenOffen()) { ol.classList.toggle("schmal", ol.clientWidth < 720); }
+  }
+  function listenReiter(welcher) {
+    el("orbitlisten").setAttribute("data-reiter", welcher);
+    el("ol-reiter-flug").setAttribute("aria-selected", String(welcher === "flug"));
+    el("ol-reiter-schild").setAttribute("aria-selected", String(welcher === "schild"));
+  }
+  function listenBreite(prozent) {
+    var p = Math.max(20, Math.min(80, Math.round(prozent)));
+    el("dock-laufend").style.setProperty("--ol-links", p + "%");
+    el("ol-trenner").setAttribute("aria-valuenow", String(p));
+    try { localStorage.setItem("orbitdesk_ol_links", String(p)); } catch (_) {}
+  }
+  function listenOeffnen() {
+    listenAusloeser = document.activeElement;
+    el("orbitlisten").classList.remove("hidden");
+    el("laufend-toggle").setAttribute("aria-expanded", "true");
+    listenSchmal();
+    el("ol-zu").focus();
+  }
+  function listenSchliessen() {
+    el("orbitlisten").classList.add("hidden");
+    el("laufend-toggle").setAttribute("aria-expanded", "false");
+    var zurueck = listenAusloeser && document.contains(listenAusloeser) ? listenAusloeser : el("laufend-toggle");
+    listenAusloeser = null;
+    if (zurueck && zurueck.focus) { zurueck.focus(); }
+  }
+  if (el("orbitlisten")) {
     el("laufend-toggle").addEventListener("click", function () {
-      var dl = el("dock-laufend");
-      if (dl) { dl.classList.toggle("hidden"); }
+      if (listenOffen()) { listenSchliessen(); } else { listenOeffnen(); }
     });
+    el("ol-zu").addEventListener("click", listenSchliessen);
+    el("ol-max").addEventListener("click", function () {
+      var gross = el("orbitlisten").classList.toggle("max");
+      el("ol-max").setAttribute("aria-pressed", String(gross));
+      el("ol-max").textContent = gross ? "Verkleinern" : "Maximieren";
+      listenSchmal();
+    });
+    el("ol-reiter-flug").addEventListener("click", function () { listenReiter("flug"); });
+    el("ol-reiter-schild").addEventListener("click", function () { listenReiter("schild"); });
+    try {
+      var gemerkt = parseFloat(localStorage.getItem("orbitdesk_ol_links"));
+      if (gemerkt) { listenBreite(gemerkt); }
+    } catch (_) {}
+    var trenner = el("ol-trenner");
+    trenner.addEventListener("pointerdown", function (e) {
+      e.preventDefault();
+      trenner.setPointerCapture(e.pointerId);
+      function ziehen(ev) {
+        var r = el("dock-laufend").getBoundingClientRect();
+        if (r.width > 0) { listenBreite((ev.clientX - r.left) / r.width * 100); }
+      }
+      function los() {
+        trenner.removeEventListener("pointermove", ziehen);
+        trenner.removeEventListener("pointerup", los);
+        trenner.removeEventListener("pointercancel", los);
+      }
+      trenner.addEventListener("pointermove", ziehen);
+      trenner.addEventListener("pointerup", los);
+      trenner.addEventListener("pointercancel", los);
+    });
+    trenner.addEventListener("keydown", function (e) {
+      var jetzt = parseFloat(trenner.getAttribute("aria-valuenow")) || 50;
+      if (e.key === "ArrowLeft") { e.preventDefault(); listenBreite(jetzt - 5); }
+      if (e.key === "ArrowRight") { e.preventDefault(); listenBreite(jetzt + 5); }
+    });
+    trenner.addEventListener("dblclick", function () { listenBreite(50); });
+    if (typeof ResizeObserver !== "undefined") { new ResizeObserver(listenSchmal).observe(el("orbitlisten")); }
+    window.addEventListener("resize", listenSchmal);
   }
   if (el("sf-update")) {
     el("sf-update").addEventListener("click", function () {
@@ -1236,7 +1365,9 @@ def render_js() -> str:
   window.addEventListener("keydown", function (e) {
     if (e.key !== "Escape" || el("nachtrag").open) { return; }
     if (fokusProjekt) { fokusSchliessen(); return; }
-    detailZeigen(null);
+    // #344: nur die oberste Ebene – erst die Detailkarte (z 6), dann die Orbit-Listen (z 5)
+    if (!el("detailkarte").classList.contains("hidden")) { detailZeigen(null); return; }
+    if (listenOffen()) { listenSchliessen(); }
   });
 
   // --- Projekt-Fokus (#160): Projekt gross auf dem Desk, die Spalten treten zurueck ---------------
@@ -1947,7 +2078,8 @@ def render_js() -> str:
 
   el("gelandet-toggle").addEventListener("click", function () {
     gelandetAus = !gelandetAus;
-    el("gelandet-toggle").textContent = gelandetAus ? "Einblenden" : "Ausblenden";
+    el("gelandet-toggle").textContent = gelandetAus ? "Gemergte einblenden" : "Gemergte ausblenden";
+    el("gelandet-toggle").setAttribute("aria-pressed", String(gelandetAus));
     dockZeigen();
   });
 
@@ -2739,8 +2871,6 @@ def render_js() -> str:
       });
       kern.insertBefore(griff, spalten[i + 1]);
     }
-    var st = el("steuerung-knopf");
-    if (st && el("konsole")) { st.classList.add("mini-ecke"); el("konsole").appendChild(st); }
     anwenden();
     for (var i = spalten.length - 2; i >= 0; i--) { trennerNach(i); }
   }
