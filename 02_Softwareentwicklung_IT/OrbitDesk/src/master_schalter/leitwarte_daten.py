@@ -16,6 +16,7 @@ zwei Läufe gleichzeitig. Nur der allererste Abruf wartet auf die Daten.
 """
 from __future__ import annotations
 
+import hashlib
 import json
 import re
 import subprocess
@@ -25,7 +26,8 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Callable
 
-from . import chat_inspektor, leitwarte_aktivitaet, leitwarte_bindung, protokoll
+from . import chat_inspektor, leitwarte_aktivitaet, leitwarte_bindung, protokoll, signale
+from .entscheidungen import atomar_schreiben
 
 Runner = Callable[[list[str], Path], str]
 GH_CACHE_SEKUNDEN = 60.0
@@ -34,6 +36,32 @@ GH_FRIST_SEKUNDEN = 12.0
 
 _cache: dict[tuple[str, ...], tuple[float, Any]] = {}
 _cache_sperre = threading.Lock()
+
+
+def _sicherung(schluessel: tuple[str, ...]) -> Path:
+    """Datei des letzten guten Stands (#357). Andere Felder oder ein anderes Repo ergeben eine andere Datei."""
+    kennung = hashlib.sha256("\0".join(schluessel).encode("utf-8")).hexdigest()[:12]
+    return signale.daten_ordner() / f"leitwarte_gh_{schluessel[1]}_{kennung}.json"
+
+
+def _sichern(schluessel: tuple[str, ...], daten: list[dict[str, Any]]) -> None:
+    try:
+        atomar_schreiben(_sicherung(schluessel), json.dumps(
+            {"zeit": datetime.now(timezone.utc).isoformat(timespec="seconds"), "daten": daten}, ensure_ascii=False))
+    except OSError:
+        pass   # Die Sicherung ist nur ein Rückhalt: Die frische Liste gilt auch ohne sie.
+
+
+def _gesichert(schluessel: tuple[str, ...]) -> tuple[str, list[dict[str, Any]]] | None:
+    try:
+        stand = json.loads(_sicherung(schluessel).read_text(encoding="utf-8"))
+        zeit, daten = stand["zeit"], stand["daten"]
+        datetime.fromisoformat(zeit)
+        if isinstance(daten, list) and all(isinstance(d, dict) for d in daten):
+            return zeit, daten
+    except (OSError, ValueError, KeyError, TypeError):
+        pass
+    return None
 
 _BRANCH_MUSTER = re.compile(r"^(?:[a-z]+/)?([a-z0-9]+(?:-ai)?)(?:-|$)")
 
@@ -122,7 +150,8 @@ def worktrees_lesen(repo: Path, runner: Runner = _ausfuehren, *, lokal: bool = F
 
 
 def _gh_json(art: str, felder: str, repo: Path, runner: Runner, uhr: Callable[[], float],
-             zustand: str = "open", limit: int = GH_LIMIT, bei_alt: Callable[[], None] | None = None) -> list[dict[str, Any]]:
+             zustand: str = "open", limit: int = GH_LIMIT,
+             bei_alt: Callable[[str, Exception], None] | None = None) -> list[dict[str, Any]]:
     schluessel = (str(repo), art, felder, zustand, str(limit))
     jetzt = uhr()
     with _cache_sperre:
@@ -137,16 +166,20 @@ def _gh_json(art: str, felder: str, repo: Path, runner: Runner, uhr: Callable[[]
                 break
             # gh paginiert intern. Erst eine unvollständige letzte Seite belegt das Ende.
             limit *= 2
-    except Exception:  # noqa: BLE001 - gh haengt/kaputt: alten Stand behalten, sonst Fehler melden
+    except Exception as exc:  # noqa: BLE001 - gh haengt/kaputt: alten Stand behalten, sonst Fehler melden
         with _cache_sperre:
             alt = _cache.get(schluessel)
-        if alt:
-            if bei_alt:
-                bei_alt()
-            return alt[1]
-        raise
+        # Nur offene Listen melden ihr Alter und duerfen deshalb nach einem Neustart von der Platte kommen (#357).
+        gesichert = _gesichert(schluessel) if bei_alt else None
+        if alt is None and gesichert is None:
+            raise
+        if bei_alt:
+            bei_alt(gesichert[0] if gesichert else "", exc)
+        return alt[1] if alt else gesichert[1]
     with _cache_sperre:
         _cache[schluessel] = (jetzt, daten)
+    if bei_alt:
+        _sichern(schluessel, daten)
     return daten
 
 
@@ -210,9 +243,10 @@ def landereihe(prs: list[dict[str, Any]]) -> list[dict[str, Any]]:
     return reihe
 
 
-def prs_lesen(repo: Path, runner: Runner = _ausfuehren, uhr: Callable[[], float] = time.monotonic) -> list[dict[str, Any]]:
+def prs_lesen(repo: Path, runner: Runner = _ausfuehren, uhr: Callable[[], float] = time.monotonic,
+              bei_alt: Callable[[str, Exception], None] | None = None) -> list[dict[str, Any]]:
     roh = _gh_json("pr", "number,title,headRefName,isDraft,updatedAt,url,statusCheckRollup,mergeStateStatus,"
-                   "reviewDecision", repo, runner, uhr)
+                   "reviewDecision", repo, runner, uhr, bei_alt=bei_alt)
     return [{
         "nummer": p.get("number"),
         "titel": p.get("title", ""),
@@ -229,7 +263,7 @@ def prs_lesen(repo: Path, runner: Runner = _ausfuehren, uhr: Callable[[], float]
 
 
 def issues_lesen(repo: Path, runner: Runner = _ausfuehren, uhr: Callable[[], float] = time.monotonic,
-                 bei_alt: Callable[[], None] | None = None) -> list[dict[str, Any]]:
+                 bei_alt: Callable[[str, Exception], None] | None = None) -> list[dict[str, Any]]:
     roh = _gh_json("issue", "number,title,labels,updatedAt,url", repo, runner, uhr, limit=100, bei_alt=bei_alt)
     return [{
         "nummer": i.get("number"),
@@ -464,9 +498,14 @@ def board_daten(
                 and w.get("branch") not in ("", "main", "detached")
                 and not _sensibel(w["name"].removeprefix("wt-"))):
             w.update(arbeitsstand(Path(pfad), w["branch"]))
-    prs, p_sensibel = _filtern(quelle("prs", lambda: prs_lesen(repo, runner, uhr)))
-    issues = quelle("issues", lambda: issues_lesen(repo, runner, uhr,
-                    bei_alt=lambda: fehler.append("issues: letzter bekannter Stand")))
+    prs, p_sensibel = _filtern(quelle("prs", lambda: prs_lesen(
+        repo, runner, uhr, bei_alt=lambda zeit, exc: fehler.append(f"prs: {type(exc).__name__}"))))
+
+    def issues_alt(zeit: str, exc: Exception) -> None:
+        fehler.append(f"issues: {type(exc).__name__}")   # sperrt Starts, bis die Liste wieder frisch ist
+        ergebnis["issues_zeit"] = zeit
+
+    issues = quelle("issues", lambda: issues_lesen(repo, runner, uhr, bei_alt=issues_alt))
     ergebnis.update(worktrees=worktrees, prs=prs, issues=issues, sensibel_anzahl=w_sensibel + p_sensibel,
                     landereihe=landereihe(prs))
     ergebnis["wechsel"] = quelle("wechsel", wechsel_fn)

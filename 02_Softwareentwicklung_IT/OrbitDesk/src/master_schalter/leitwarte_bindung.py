@@ -47,6 +47,16 @@ def arbeitsplatz(thema: str, baeume: list[dict]) -> str:
     return ""
 
 
+def _listen_hinweis(fehler: list) -> str:
+    """Verständlicher Grund, warum die Issue-Liste nicht frisch ist (#357)."""
+    art = next((str(f).partition(":")[2].strip() for f in fehler if str(f).startswith("issues:")), None)
+    if art is None:
+        return ""
+    grund = {"TimeoutExpired": "GitHub antwortet nicht rechtzeitig", "TimeoutError": "GitHub antwortet nicht rechtzeitig",
+             "FileNotFoundError": "Das GitHub-Programm gh fehlt"}.get(art, "Die GitHub-Abfrage ist gescheitert")
+    return grund + ". Neuer Versuch läuft automatisch."
+
+
 def issue_stand(board: dict) -> dict:
     """Karten, Zahlen und Startfreigabe stammen aus demselben lokalen Stand."""
     from . import issue_thema
@@ -65,7 +75,7 @@ def issue_stand(board: dict) -> dict:
             if ziel in (board.get("folgestarts") or {}):
                 grund = "Folgeauftrag vorgemerkt. Kein zweiter Start."
             elif unklar or (board.get("stand_alter_s") or 0) > 60:
-                grund = "Stand unvollständig oder veraltet."
+                grund = "Weiter offen. Start pausiert, weil der Stand unvollständig oder veraltet ist."
             elif not thema:
                 grund = "Kein eindeutiges Chat-Thema."
             else:
@@ -74,7 +84,8 @@ def issue_stand(board: dict) -> dict:
             ohne += 1
         karten[str(i.get("nummer"))] = dict(projekt=ziel, thema=thema, grund=grund, startklar=not grund)
     return dict(gesamt=sum(gruppen.values()) + ohne, ohne=ohne, projekte=gruppen, karten=karten,
-                verfuegbar=not any(str(f).startswith("issues:") for f in fehler))
+                verfuegbar=not any(str(f).startswith("issues:") for f in fehler),
+                stand_zeit=board.get("issues_zeit") or "", hinweis=_listen_hinweis(fehler))
 
 
 # Nur Anzeige. Ein abweichendes Chat-Thema ist keine Berechtigung zum Versand.

@@ -4,6 +4,7 @@ from __future__ import annotations
 import json
 import re
 import sqlite3
+from collections.abc import Iterator
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
@@ -213,14 +214,39 @@ def extrahiere_hermes_stand(session_id: str, db_pfad: Path | None = None) -> dic
     return {"gefunden": False, "session_id": session_id, "harness": "Hermes"}
 
 
+def _zeilen_rueckwaerts(datei: Path, block: int = 1 << 18) -> Iterator[str]:
+    """Zeilen vom Dateiende her, ohne die Datei ganz zu laden (#357: Sitzungen sind mehrere hundert MB gross).
+
+    Ist die Datei nicht lesbar, endet die Folge ohne Fehler."""
+    try:
+        with datei.open("rb") as f:
+            pos = f.seek(0, 2)
+            rest: list[bytes] = []   # Anfang einer noch unvollstaendigen Zeile, spaetere Stuecke zuerst
+            while pos > 0:
+                laenge = min(block, pos)
+                pos -= laenge
+                f.seek(pos)
+                teile = f.read(laenge).split(b"\n")
+                rest.append(teile[-1])
+                if len(teile) == 1:
+                    continue
+                yield b"".join(reversed(rest)).decode("utf-8", errors="ignore")
+                for teil in reversed(teile[1:-1]):
+                    yield teil.decode("utf-8", errors="ignore")
+                rest = [teile[0]]
+            if rest:
+                yield b"".join(reversed(rest)).decode("utf-8", errors="ignore")
+    except OSError:
+        return
+
+
 def extrahiere_antigravity_stand_aus_datei(log_pfad: Path) -> dict[str, Any]:
     """Liest den letzten PLANNER_RESPONSE-Schritt aus einer transcript.jsonl Datei."""
     if not log_pfad.exists():
         return {"gefunden": False, "harness": "Antigravity"}
 
     try:
-        lines = log_pfad.read_text(encoding="utf-8", errors="ignore").splitlines()
-        for raw in reversed(lines):
+        for raw in _zeilen_rueckwaerts(log_pfad):
             try:
                 obj = json.loads(raw)
                 if obj.get("type") == "PLANNER_RESPONSE":
@@ -299,14 +325,10 @@ def extrahiere_codex_stand(thread_id: str, ordner: Path | None = None) -> dict[s
         if direkt.is_file():
             dateien = [direkt]
     for datei in reversed(dateien):
-        try:
-            lines = datei.read_text(encoding="utf-8", errors="ignore").splitlines()
-        except OSError:
-            continue
         user_content = ""
         assistent_content = ""
         ts = ""
-        for raw in reversed(lines):
+        for raw in _zeilen_rueckwaerts(datei):
             raw = raw.strip()
             if not raw:
                 continue
@@ -386,15 +408,11 @@ def extrahiere_claude_stand(session_id: str, ordner: Path | None = None) -> dict
         if datei in seen or not datei.is_file():
             continue
         seen.add(datei)
-        try:
-            lines = datei.read_text(encoding="utf-8", errors="ignore").splitlines()
-        except OSError:
-            continue
         assistent_content = ""
         assistent_thinking = ""
         user_content = ""
         ts = ""
-        for raw in reversed(lines):
+        for raw in _zeilen_rueckwaerts(datei):
             raw = raw.strip()
             if not raw:
                 continue
@@ -738,8 +756,7 @@ def agent_ausfuehrungs_status(
 
         # Transkript rückwärts lesen für den letzten Schritt
         try:
-            lines = log_datei.read_text(encoding="utf-8", errors="ignore").splitlines()
-            for raw in reversed(lines):
+            for raw in _zeilen_rueckwaerts(log_datei):
                 raw = raw.strip()
                 if not raw:
                     continue
@@ -1143,8 +1160,7 @@ def chat_inhalt_zusammenfassung(thema: str) -> str:
         log_datei = basis / ".system_generated" / "logs" / "transcript.jsonl"
         if log_datei.exists():
             try:
-                lines = log_datei.read_text(encoding="utf-8", errors="ignore").splitlines()
-                for raw in reversed(lines):
+                for raw in _zeilen_rueckwaerts(log_datei):
                     raw = raw.strip()
                     if not raw:
                         continue

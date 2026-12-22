@@ -45,6 +45,8 @@ OrbitDesk ist die verlässliche Steuerzentrale für mehrere parallele Coding-Pro
   links führt ein unterer Bogen. Das ist reine Darstellung und ändert nichts an Git, Chats oder Status.
 - **Pultbreite (#348):** Am linken oder rechten Rand ziehen ändert die Breite des ganzen Pults, Doppelklick setzt sie
   zurück. Das Spaltenverhältnis ändern die Trennlinien.
+- **GitHub langsam (#357):** Die Leitwarte zeigt dann die zuletzt gelesenen offenen Issues mit „Stand von …“. Die
+  Sicherung liegt nur lokal im Datenordner (`leitwarte_gh_*.json`). Neue Aufträge starten erst mit frischer Liste.
 - **Pulthöhe (#352):** Am oberen Griff ziehen. Ganz nach unten gezogen oder mit „Minimieren“ bleiben nur die
   Überschriften, der Hangar ist frei. „Originalgröße“ setzt Höhe und Breite zurück.
 - **Orbit-Listen (#344):** „⚙ Steuerung“ und „Orbit-Listen“ sitzen mittig in der Orbi-Kopfzeile. „Orbit-Listen“
