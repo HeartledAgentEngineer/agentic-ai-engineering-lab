@@ -102,7 +102,7 @@ _SEITE = """<!doctype html>
     /* Bühne oben (freies Orbit-Panorama + Start-/Landebucht), großes Glaspult unten */
     #ui {
       position:fixed; inset:0; z-index:1; pointer-events:none;
-      display:grid; grid-template-rows:clamp(290px, 45vh, 560px) 1fr; padding:6px 1.2vw 8px;
+      display:grid; grid-template-rows:clamp(290px, 45vh, 560px) minmax(0,1fr); padding:6px 1.2vw 8px;
     }
     #hangar-buehne {
       position:relative; width:100%; height:100%; pointer-events:none;
@@ -135,6 +135,20 @@ _SEITE = """<!doctype html>
     /* #348: Griffe an beiden Raendern ziehen das ganze Pult breiter oder schmaler; es bleibt mittig. */
     #ui { grid-template-columns:minmax(0,1fr); }   /* Spalte waechst nicht mit: gemerkte Breite bleibt im Fenster */
     #konsole { max-width:100%; box-sizing:border-box; }
+    /* #352: Das Pult steht unten fest - Ziehen am oberen Griff gibt den Hangar frei. Minimiert bleiben die Überschriften. */
+    #konsole { align-self:end; height:100%; max-height:94vh; }   /* gemerkte Höhe: Griff bleibt in kleinen Fenstern im Bild */
+    #konsole.klein { height:auto !important; }
+    #konsole.klein #konsole-kern .glas > :not(.kappe):not(.spalte), #konsole.klein #spalte-gelandet > :not(.kappe),
+    #konsole.klein #legende-unten, #konsole.klein .trenner::after { display:none !important; }
+    #konsole.klein .kappe { margin:0; padding:0; border:0; }
+    #konsole.klein #orbi { min-height:0 !important; }        /* sonst 320 px in schmalen Fenstern */
+    #konsole.klein #gelandet-toggle { display:none; }
+    #konsole.klein #detailkarte { top:auto; bottom:calc(100% + 34px); }
+    #pult-griff:hover, #pult-griff:focus-visible { background:rgba(160,230,255,.9); outline:none; }
+    #pult-knoepfe { position:absolute; right:16px; bottom:calc(100% + 1px); display:flex; gap:4px; z-index:4; }
+    #pult-knoepfe button { padding:4px 11px; font-size:.78rem; border-radius:9px 9px 0 0; border:1px solid var(--rand);
+      border-bottom:0; background:rgba(9,24,44,.86); color:#d7eeff; cursor:pointer; }
+    #pult-knoepfe button:hover, #pult-knoepfe button:focus-visible { background:rgba(40,100,160,.95); }
     .pult-rand { position:absolute; top:16px; bottom:16px; width:12px; z-index:6; cursor:ew-resize; touch-action:none; }
     #pult-rand-links { left:-6px; }
     #pult-rand-rechts { right:-6px; }
@@ -461,7 +475,7 @@ _SEITE = """<!doctype html>
     }
 
     @media (max-width: 1180px) {
-      #ui { grid-template-rows:24vh 1fr; overflow:auto; }
+      #ui { grid-template-rows:24vh minmax(0,1fr); overflow:auto; }
       #leiste { grid-template-columns:repeat(2, minmax(150px, 1fr)); }
       #konsole-kern { grid-template-columns:1fr; overflow:auto; }
       #dock { grid-template-columns:1fr; }
@@ -511,8 +525,13 @@ _SEITE = """<!doctype html>
     </div>
 
     <div id="konsole">
-      <div id="pult-griff" role="separator" aria-label="Pultgroesse ziehen"
-           title="Ziehen aendert die Hoehe, Doppelklick setzt zurueck"></div>
+      <div id="pult-griff" role="separator" aria-orientation="horizontal" tabindex="0" aria-label="Pulthöhe ziehen"
+           title="Ziehen ändert die Höhe, ganz nach unten minimiert, Doppelklick setzt zurück"></div>
+      <div id="pult-knoepfe">
+        <button type="button" id="pult-klein" aria-expanded="true" aria-controls="konsole-kern"
+                title="Nur die Überschriften zeigen und den Hangar freigeben">▁ Minimieren</button>
+        <button type="button" id="pult-original" title="Höhe und Breite auf den Standard zurücksetzen">⤢ Originalgröße</button>
+      </div>
       <div id="pult-rand-links" class="pult-rand" role="separator" aria-orientation="vertical" tabindex="0"
            aria-label="Pultbreite am linken Rand ziehen" title="Ziehen ändert die Breite des ganzen Pults, Doppelklick setzt zurück"></div>
       <div id="pult-rand-rechts" class="pult-rand" role="separator" aria-orientation="vertical" tabindex="0"
@@ -749,32 +768,61 @@ def render_js() -> str:
   function el(id) { return document.getElementById(id); }
   function token() { try { return localStorage.getItem(TOKEN_KEY) || sessionStorage.getItem(TOKEN_KEY) || ""; } catch (e) { return ""; } }
   function tokenMerken(wert) { try { localStorage.setItem(TOKEN_KEY, wert); } catch (e) {} try { sessionStorage.setItem(TOKEN_KEY, wert); } catch (e2) {} }
-  // #199: Pultgroesse ziehen, Doppelklick setzt zurueck
-  function pultHoeheSetzen(px) {
+  // #199: Pulthöhe ziehen. #352: unter PULT_KLEIN_AB rastet das Pult auf die Überschriften ein.
+  var PULT_KLEIN_AB = 170, pultBreiteZurueck = null;
+  function pultKleinSetzen(an) {
+    var k = el("konsole"), knopf = el("pult-klein");
+    if (!k || !knopf) { return; }
+    k.classList.toggle("klein", an);
+    knopf.setAttribute("aria-expanded", String(!an));
+    knopf.textContent = an ? "▣ Wiederherstellen" : "▁ Minimieren";
+    try { if (an) { localStorage.setItem("orbitdesk_pult_klein", "1"); } else { localStorage.removeItem("orbitdesk_pult_klein"); } }
+    catch (e) {}
+  }
+  function pultHoeheSetzen(px, vorher) {
     var k = el("konsole");
     if (!k) { return; }
-    var hoehe = Math.max(120, Math.min(window.innerHeight * 0.94, px));
-    k.style.height = hoehe + "px";
-    try { localStorage.setItem("orbitdesk_pult_hoehe", String(hoehe)); } catch (e) {}
+    if (px < PULT_KLEIN_AB) {
+      if (vorher !== undefined) { pultHoeheMerken(vorher); }   // Wiederherstellen führt zur Größe vor dem Zug
+      pultKleinSetzen(true); return;
+    }
+    pultKleinSetzen(false);
+    pultHoeheMerken(Math.round(Math.min(window.innerHeight * 0.94, px)) + "px");
+  }
+  function pultHoeheMerken(wert) {
+    el("konsole").style.height = wert;
+    try { if (wert) { localStorage.setItem("orbitdesk_pult_hoehe", String(parseInt(wert, 10))); }
+          else { localStorage.removeItem("orbitdesk_pult_hoehe"); } } catch (e) {}
   }
   (function pultGriffDrahten() {
     var griff = el("pult-griff"), k = el("konsole");
     if (!griff || !k) { return; }
     try {
       var alt = parseInt(localStorage.getItem("orbitdesk_pult_hoehe") || "", 10);
-      if (alt > 120) { k.style.height = alt + "px"; }
+      if (alt > 0) { k.style.height = Math.max(PULT_KLEIN_AB, alt) + "px"; }
+      if (localStorage.getItem("orbitdesk_pult_klein") === "1") { pultKleinSetzen(true); }
     } catch (e) {}
-    var zieht = false, startY = 0, startH = 0;
+    var zieht = false, startY = 0, startH = 0, vorher = "";
     griff.addEventListener("mousedown", function (ev) {
-      zieht = true; startY = ev.clientY; startH = k.getBoundingClientRect().height; ev.preventDefault();
+      zieht = true; startY = ev.clientY; startH = k.getBoundingClientRect().height; vorher = k.style.height;
+      ev.preventDefault(); griff.focus();
     });
     window.addEventListener("mousemove", function (ev) {
-      if (zieht) { pultHoeheSetzen(startH - (ev.clientY - startY)); }
+      if (zieht) { pultHoeheSetzen(startH - (ev.clientY - startY), vorher); }
     });
     window.addEventListener("mouseup", function () { zieht = false; });
-    griff.addEventListener("dblclick", function () {
-      k.style.height = "";
-      try { localStorage.removeItem("orbitdesk_pult_hoehe"); } catch (e) {}
+    griff.addEventListener("keydown", function (ev) {
+      var schritt = ev.key === "ArrowUp" ? 40 : ev.key === "ArrowDown" ? -40 : 0;
+      if (!schritt) { return; }
+      ev.preventDefault();
+      if (k.classList.contains("klein")) { if (schritt > 0) { pultKleinSetzen(false); } return; }
+      pultHoeheSetzen(k.getBoundingClientRect().height + schritt, k.style.height);
+    });
+    griff.addEventListener("dblclick", function () { pultKleinSetzen(false); pultHoeheMerken(""); });
+    el("pult-klein").addEventListener("click", function () { pultKleinSetzen(!k.classList.contains("klein")); });
+    el("pult-original").addEventListener("click", function () {
+      pultKleinSetzen(false); pultHoeheMerken("");
+      if (pultBreiteZurueck) { pultBreiteZurueck(); }
     });
   })();
   // #348: Breite des ganzen Pults. Es steht mittig, deshalb zaehlt der Zug an einem Rand doppelt.
@@ -807,6 +855,11 @@ def render_js() -> str:
       var alt = parseInt(localStorage.getItem("orbitdesk_pult_breite") || "", 10);
       if (alt > 0) { k.style.width = Math.max(PULT_MIN, alt) + "px"; }   // max-width:100% begrenzt auf kleineren Fenstern
     } catch (e) {}
+    pultBreiteZurueck = function () {
+      k.style.width = "";
+      try { localStorage.removeItem("orbitdesk_pult_breite"); } catch (e) {}
+      melden();
+    };
     raender.forEach(function (r) {
       var griff = r[0], richtung = r[1], startX = null, startB = 0;
       griff.addEventListener("pointerdown", function (ev) {
@@ -826,11 +879,7 @@ def render_js() -> str:
         if (!schritt) { return; }
         ev.preventDefault(); setzen(k.getBoundingClientRect().width + schritt * richtung);
       });
-      griff.addEventListener("dblclick", function () {
-        k.style.width = "";
-        try { localStorage.removeItem("orbitdesk_pult_breite"); } catch (e) {}
-        melden();
-      });
+      griff.addEventListener("dblclick", pultBreiteZurueck);
     });
     window.addEventListener("resize", melden);
     melden();

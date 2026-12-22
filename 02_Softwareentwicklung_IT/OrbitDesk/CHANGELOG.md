@@ -5,6 +5,16 @@
   neu an. Dafür muss `CwdChanged` in den Claude-Einstellungen
   eingetragen sein (siehe README).
 
+## [0.10.57] - 2026-12-22
+
+- #352: „Minimieren“ verkleinert das Pult auf seine Überschriften und gibt den Hangar frei. Derselbe Knopf stellt die
+  vorige Größe wieder her, angefangener Text bei Orbi bleibt erhalten. Der Zustand wird im Browser gemerkt.
+- „Originalgröße“ setzt Höhe und Breite des Pults auf den Standard zurück.
+- Der obere Griff zieht das Pult jetzt von oben: Es steht unten fest. Bisher blieb die Oberkante stehen, und das Pult
+  schrumpfte unten weg oder ragte dort aus dem Fenster. Ganz nach unten gezogen minimiert es sich. Pfeiltasten ändern
+  die Höhe um 40 px.
+- Browserprobe mit Mauszug, Neuladen und Fenstern von 1006 × 860 bis 1920 × 1040 px.
+
 ## [0.10.56] - 2026-12-22
 
 - #343: Die Plakette am Shuttle trennt Chat und GitHub in eigene Zeilen. „nicht bestätigt · CI grün · bereit“ entfällt.
