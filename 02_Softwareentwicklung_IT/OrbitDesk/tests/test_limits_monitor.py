@@ -1,4 +1,4 @@
-"""Tests für Multi-Plattform Limits & Verbräuche (Gemini/Argon, ChatGPT, Claude, OpenRouter)."""
+"""Tests für Multi-Plattform Limits & Verbräuche (Gemini, ChatGPT, Claude, OpenRouter)."""
 import tkinter as tk
 import pytest
 from master_schalter import signale
@@ -33,9 +33,10 @@ def test_alle_limits_lesen_enthaelt_alle_vier_anbieter():
     assert "OpenRouter" in anbieter
 
     gemini = next(l for l in limits if l.anbieter == "Gemini")
-    assert "Argon-Limit" in gemini.details
+    assert "Gemini-Wochenlimit" in gemini.details
     assert "Gemini-Kontingent" in gemini.details
-    assert "Argon-Kontingent" in gemini.details
+    assert "GPT/Claude-Wochenlimit" in gemini.details
+    assert not [k for k in gemini.details if "Argon" in k]
     assert "GPT/Claude-Kontingent" in gemini.details
 
 
@@ -73,7 +74,7 @@ def test_offline_und_unbekannte_wochenfenster_in_limitdialog_und_sprachbericht(w
         anbieter="Gemini",
         titel="Google Antigravity & Gemini",
         fenster=(),
-        details={"Plattform": "Google Antigravity (lokaler Language-Server)", "Argon-Limit": "unbekannt (Antigravity nicht aktiv)"},
+        details={"Plattform": "Google Antigravity (lokaler Language-Server)", "Gemini-Wochenlimit": "unbekannt (Antigravity nicht aktiv)"},
         fehler="Antigravity nicht aktiv – letzter Messwert 26.11. 21:23: Gemini 83 %",
     )
     gem_live_mit_none = signale.AnbieterLimit(
@@ -83,7 +84,7 @@ def test_offline_und_unbekannte_wochenfenster_in_limitdialog_und_sprachbericht(w
             signale.Fenster("Gemini 5h", 19.0, None),
             signale.Fenster("Gemini Woche", None, None),
         ),
-        details={"Argon-Limit": "19 % verbraucht (verfuegbar)"},
+        details={"Gemini-Wochenlimit": "19 % verbraucht (verfuegbar)"},
         fehler=None,
     )
 
@@ -91,7 +92,7 @@ def test_offline_und_unbekannte_wochenfenster_in_limitdialog_und_sprachbericht(w
     monkeypatch.setattr(signale, "alle_limits_lesen", lambda *a, **k: [gem_offline])
     bericht = sprach_agent.kontingente_bericht()
     assert "Antigravity nicht aktiv" in bericht and "letzter Messwert" in bericht
-    assert "Argon-Status" not in bericht
+    assert "Argon" not in bericht
 
     f = Fenster(wurzel, starten=False)
     for oeffnen in (f.limits_dialog_oeffnen, f.kosten_und_limits_dialog_oeffnen):
@@ -108,15 +109,15 @@ def test_offline_und_unbekannte_wochenfenster_in_limitdialog_und_sprachbericht(w
         fenster=(
             signale.Fenster("Gemini 5h", 19.0, None),
             signale.Fenster("GPT/Claude Woche", None, None),
-            signale.Fenster("Argon Woche", 0.0, None, zurueckgesetzt=True),
+            signale.Fenster("Gemini Woche", 0.0, None, zurueckgesetzt=True),
         ),
-        details={"Argon-Limit": "neu, nicht gemessen"},
+        details={"Gemini-Wochenlimit": "neu, nicht gemessen"},
         fehler=None,
     )
     monkeypatch.setattr(signale, "alle_limits_lesen", lambda *a, **k: [gem_live_mit_none])
     bericht_live = sprach_agent.kontingente_bericht()
-    assert "Argon Woche: neu, nicht gemessen" in bericht_live
-    assert "Argon Woche: 0 %" not in bericht_live
+    assert "Gemini Woche: neu, nicht gemessen" in bericht_live
+    assert "Gemini Woche: 0 %" not in bericht_live
 
     f.kosten_und_limits_dialog_oeffnen()
     dlg2 = [w for w in wurzel.winfo_children() if isinstance(w, tk.Toplevel)][-1]
@@ -129,7 +130,7 @@ def test_offline_und_unbekannte_wochenfenster_in_limitdialog_und_sprachbericht(w
 
 
 def test_alle_limits_lesen_offline_reicht_keine_alten_fenster_weiter(tmp_path, monkeypatch):
-    """R123: `alle_limits_lesen()` leert `fenster` bei Offline-Fehler und übernimmt keine alten Argon-Daten."""
+    """R123: `alle_limits_lesen()` leert `fenster` bei Offline-Fehler und übernimmt keine alten Daten."""
     from datetime import datetime, timezone
 
     monkeypatch.setenv("MASTER_SCHALTER_DATEN", str(tmp_path))
@@ -137,7 +138,7 @@ def test_alle_limits_lesen_offline_reicht_keine_alten_fenster_weiter(tmp_path, m
     signale.gemini_schreiben(
         {
             "Gemini 5h": {"used_percent": 83.3, "resets_at": None},
-            "Argon Woche": {"used_percent": 83.3, "resets_at": None, "status": "verfuegbar"},
+            "Gemini Woche": {"used_percent": 83.3, "resets_at": None, "status": "verfuegbar"},
             "argon": {"used_percent": 83.3, "status": "verfuegbar"},
         },
         jetzt=jetzt,
@@ -148,23 +149,22 @@ def test_alle_limits_lesen_offline_reicht_keine_alten_fenster_weiter(tmp_path, m
     gem = next(l for l in limits if l.anbieter == "Gemini")
     assert gem.fehler is not None and "letzter Messwert" in gem.fehler
     assert gem.fenster == ()
-    assert gem.details["Argon-Limit"] == "unbekannt (Antigravity nicht aktiv)"
+    assert gem.details["Gemini-Wochenlimit"] == "unbekannt (Antigravity nicht aktiv)"
     assert gem.details["Status"] == gem.fehler
 
 
-def test_r124_chat_discovery_none_fenster_streng_lesend_und_fehlende_argon_quote(tmp_path, monkeypatch):
-    """R124: `neue_themen_vorschlaege` crasht nicht bei `None`-Fenstern, schreibt nicht und fehlende Argon-Quote zeigt ehrlich unbekannt."""
+def test_r124_chat_discovery_none_fenster_streng_lesend_und_fehlende_wochenquote(tmp_path, monkeypatch):
+    """R124: `neue_themen_vorschlaege` crasht nicht bei `None`-Fenstern, schreibt nicht und fehlende Wochenquote zeigt ehrlich unbekannt."""
     from datetime import datetime, timezone
     from master_schalter import chat_discovery
 
     monkeypatch.setenv("MASTER_SCHALTER_DATEN", str(tmp_path))
     jetzt = datetime.now(timezone.utc)
-    # Echte Messung mit Gemini-Quote, aber OHNE Argon-Quote und mit None-Wochenfenster
+    # Echte Messung mit Gemini-Quote, aber OHNE Wochenquote und mit None-Wochenfenster
     signale.gemini_schreiben(
         {
             "Gemini 5h": {"used_percent": 20.0, "resets_at": None},
             "Gemini Woche": {"used_percent": None, "resets_at": None},
-            "Argon Woche": {"used_percent": None, "resets_at": None, "status": "unbekannt"},
             "GPT/Claude 5h": {"used_percent": None, "resets_at": None},
             "GPT/Claude Woche": {"used_percent": None, "resets_at": None},
         },
@@ -181,10 +181,10 @@ def test_r124_chat_discovery_none_fenster_streng_lesend_und_fehlende_argon_quote
     assert isinstance(vorschlaege, list)
     assert messen_aufrufe == []
 
-    # 2. Fehlende Argon-Quote bei aktiver Gemini-Messung behauptet NICHT „Antigravity nicht aktiv“
+    # 2. Fehlende Wochenquote bei aktiver Gemini-Messung behauptet NICHT „Antigravity nicht aktiv“
     limits = signale.alle_limits_lesen(jetzt=jetzt)
     gem = next(l for l in limits if l.anbieter == "Gemini")
     assert gem.fehler is None
-    assert gem.details["Argon-Limit"] == "unbekannt (keine Argon-Quote gemeldet)"
+    assert gem.details["Gemini-Wochenlimit"] == "unbekannt (keine Wochenquote gemeldet)"
     assert gem.details["Gemini-Kontingent"] == "20 % verbraucht"
-    assert gem.details["Argon-Kontingent"] == "unbekannt"
+    assert gem.details["GPT/Claude-Wochenlimit"] == "unbekannt"

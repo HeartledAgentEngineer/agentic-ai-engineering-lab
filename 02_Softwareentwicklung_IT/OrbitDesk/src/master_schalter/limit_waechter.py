@@ -130,7 +130,7 @@ def naechster_limit_reset(jetzt: datetime | None = None) -> tuple[str, str, floa
             for f in gm.fenster:
                 if f.zurueckgesetzt or f.prozent is None or round(f.prozent) < 100:
                     continue
-                bezeichnung = "Gemini / Argon" if f.name == "Argon Woche" else f"Gemini / {f.name}"
+                bezeichnung = f"Antigravity {f.name}"
                 if f.reset is not None and f.reset > jetzt_dt:
                     diff = (f.reset - jetzt_dt).total_seconds()
                     if min_sek is None or diff < min_sek:
@@ -141,7 +141,7 @@ def naechster_limit_reset(jetzt: datetime | None = None) -> tuple[str, str, floa
                     gem_dynamisch = (bezeichnung, "unbekannt (Re-Probe aktiv)", None)
         if naechste is None:
             if signale.antigravity_probe_429_aktiv(jetzt=jetzt_dt):
-                return ("Gemini / Argon", "unbekannt (Re-Probe aktiv)", None)
+                return ("Antigravity", "unbekannt (Re-Probe aktiv)", None)
             if gem_dynamisch is not None:
                 return gem_dynamisch
     except Exception:
@@ -215,15 +215,15 @@ def pruefe_und_wecke_faellige_tasks(
 
         faellig = False
         if harness == "agy":
-            # Bei Gemini/Argon: Mindestsperrfrist (30 Min) abgelaufen UND bestätigte freie Argon-Quote (< 100 %).
-            # Fail-closed (R126-2): bei Offline-Fehler, veralteter Messung oder fehlender Argon-Quote nie wecken.
+            # Bei Antigravity: Mindestsperrfrist (30 Min) abgelaufen UND bestätigte freie Wochenquote (< 100 %).
+            # Fail-closed (R126-2): bei Offline-Fehler, veralteter Messung oder fehlender Wochenquote nie wecken.
             if frist_abgelaufen:
                 probe_frei = False
                 try:
                     if not signale.antigravity_probe_429_aktiv(jetzt=jetzt_dt):
                         gm = signale.gemini_lesen(jetzt=jetzt_dt, auto_refresh=False)
-                        arg_f = gm.fenster_nach_name("Argon Woche") if not gm.fehler else None
-                        if arg_f is not None and not arg_f.zurueckgesetzt and arg_f.prozent is not None and round(arg_f.prozent) < 100:
+                        woche = gm.fenster_nach_name("Gemini Woche") if not gm.fehler else None
+                        if woche is not None and not woche.zurueckgesetzt and woche.prozent is not None and round(woche.prozent) < 100:
                             probe_frei = True
                 except Exception:
                     pass
@@ -265,10 +265,10 @@ def naechster_limit_reset_bericht(jetzt: datetime | None = None) -> str:
     info = naechster_limit_reset(jetzt=jetzt_dt)
     if not info:
         # Keine pauschale Entwarnung („Alle Kontingente sind frei“), solange Antigravity oder eine seiner
-        # drei Hauptgruppen (`Gemini 5h`, `Argon Woche`, `GPT/Claude 5h`) ungemessen/offline/abgelaufen ist (R130/R131).
+        # drei Hauptgruppen (`Gemini 5h`, `Gemini Woche`, `GPT/Claude 5h`) ungemessen/offline/abgelaufen ist (R130/R131).
         try:
             gm = signale.gemini_lesen(jetzt=jetzt_dt, auto_refresh=False)
-            hauptgruppen = ("Gemini 5h", "Argon Woche", "GPT/Claude 5h")
+            hauptgruppen = ("Gemini 5h", "Gemini Woche", "GPT/Claude 5h")
             fehlend = []
             if gm.fehler:
                 fehlend.append(gm.fehler)

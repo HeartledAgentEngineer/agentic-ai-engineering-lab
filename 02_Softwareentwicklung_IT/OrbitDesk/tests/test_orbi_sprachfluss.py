@@ -849,12 +849,12 @@ def test_kontext_enthaelt_aktuelle_verbraeuche(kontext, monkeypatch):
     monkeypatch.setattr(sprach_agent.signale, "alle_limits_lesen", lambda *a, **k: [
         SimpleNamespace(titel="Antigravity",
                         fenster=[SimpleNamespace(name="Gemini 5h", prozent=19.2),
-                                 SimpleNamespace(name="Argon Woche", prozent=100.0)],
+                                 SimpleNamespace(name="Gemini Woche", prozent=100.0)],
                         details={}),
     ])
     text = sprach_agent.kontext_bauen()
     assert "Gemini 5h 19 %" in text
-    assert "Argon Woche 100 %" in text
+    assert "Gemini Woche 100 %" in text
 
 
 def test_kontext_cache_wird_genutzt_ohne_neuen_aufruf(kontext):
@@ -940,6 +940,6 @@ def test_frage_nutzt_den_kontext_cache(kontext, monkeypatch):
 
 def test_version_steht_in_den_fenstertiteln():
     from master_schalter import __version__, uebersicht
-    assert __version__ == "0.10.68"
+    assert __version__ == "0.10.69"
     assert f"OrbitDesk {__version__}" in uebersicht.TITEL
     assert f"OrbitDesk {__version__}" in uebersicht.SPRACHMODUS_TITEL

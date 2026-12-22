@@ -9,7 +9,7 @@ Umsetzung nach `.hermes/plans/2026-12-16_orbitdesk-zielbild-fotorealistisch.md`:
   `Kontingente (5h / Woche / API-Kosten)`, `Offene Issues`, `Harness`, `Orbi (Superagent)`,
   `In Arbeit · Worktrees`, `Pull Requests · CI-Pipeline`, `Gemergt · Worktree aufräumen`.
 * **Kontingente 1:1 aus der alten App (Abschnitt 7):** Alle Fenster je Abo-Harness (`5h` + `Woche`
-  bei Claude Code und Codex; `Gemini 5h`, `Argon Woche`, `GPT/Claude 5h` usw. bei Antigravity)
+  bei Claude Code und Codex; `Gemini 5h`, `Gemini Woche`, `GPT/Claude 5h` usw. bei Antigravity)
   sowie `Hermes · API-Kosten` (USD, Budget, Tokens, Warnung/Stopp je Projekt & Modell aus `kosten_budget`).
 * **Pult-Aufteilung frontal mittig unten (Abschnitt 5, 5a, 6):**
   Links `Projekte & Offene Issues`, Mitte `Orbi (Superagent)` mit Sprach-Wellenform, Live-Anruf und
@@ -216,6 +216,12 @@ _SEITE = """<!doctype html>
       display:flex; justify-content:space-between; align-items:center; gap:6px;
       font-size:.86rem; font-weight:700;
     }
+    .kont-neu { font:inherit; font-size:.72rem; font-weight:400; color:var(--muted); background:rgba(120,180,240,.08);
+      border:1px solid rgba(120,180,240,.28); padding:1px 8px; border-radius:6px; cursor:pointer; white-space:nowrap;
+      pointer-events:auto; }   /* die Leiste selbst laesst Klicks zur Buehne durch */
+    .kont-neu:hover, .kont-neu:focus-visible { color:var(--text); background:rgba(120,180,240,.16); }
+    .kont-neu.alt { color:var(--warn); }
+    .kont-neu:disabled { cursor:default; opacity:.75; }
     .kont-zeit { font-size:.72rem; color:var(--muted); font-weight:400; white-space:nowrap; }
     .fenster-zeile { display:flex; flex-direction:column; gap:2px; margin-top:1px; }
     .fenster-kopf { display:flex; justify-content:space-between; gap:6px; font-size:.78rem; }
@@ -1080,12 +1086,53 @@ def render_js() -> str:
   }
 
   // --- Kontingente (5h / Woche / API-Kosten): 1:1 aus der alten App (Abschnitt 7) ----------------
+  // #373: Alter der Messung und Knopf in einem - an jeder Karte, gemessen werden immer alle Abos.
+  var messLaeuft = false;
+  function messAlterText(stand) {
+    var s = Math.max(0, (Date.now() - Date.parse(stand)) / 1000);
+    if (!stand || isNaN(s)) { return "ohne Zeit"; }
+    return s < 60 ? "gerade eben" : s < 3600 ? "vor " + Math.floor(s / 60) + " min" : "vor " + Math.floor(s / 3600) + " h";
+  }
+  function messKnopfZeigen(k) {
+    var stand = k.dataset.stand, alt = !!stand && Date.now() - Date.parse(stand) > 5 * 60000;
+    k.textContent = messLaeuft ? "misst …" : messAlterText(stand) + " · ↻ Aktualisieren";
+    k.disabled = messLaeuft;
+    k.classList.toggle("alt", alt && !messLaeuft);
+  }
+  function messKnoepfe() { document.querySelectorAll(".kont-neu").forEach(messKnopfZeigen); }
+  function messKnopf(kopf, abo) {
+    var k = knoten("button", undefined, kopf, "kont-neu");
+    k.type = "button";
+    k.dataset.stand = abo.stand || "";
+    k.title = (abo.gemessen ? abo.gemessen + " · " : "") + "Klick misst alle Kontingente jetzt";
+    k.setAttribute("aria-label", "Kontingente jetzt aktualisieren");
+    k.addEventListener("click", kontingenteMessen);
+    messKnopfZeigen(k);
+  }
+  function kontingenteMessen() {
+    if (messLaeuft) { return; }
+    messLaeuft = true; messKnoepfe();
+    fetch("/api/kontingente/messen", { method: "POST", headers: { Authorization: "Bearer " + token(), "Content-Type": "application/json" }, body: "{}" })
+      .then(function (r) { if (!r.ok) { throw new Error("HTTP " + r.status); } return r.json(); })
+      .then(function (d) {
+        messLaeuft = false;
+        if (board) {
+          board.abos = d.abos; board.kontingente = d.kontingente;
+          energieZeigen(board.kontingente, board.abos, board.kosten);
+        }
+      })
+      .catch(function () {
+        messLaeuft = false; messKnoepfe();
+        tickerZeigen("Messung gerade nicht möglich, die Karten zeigen den letzten Stand.");
+      });
+  }
+  if (typeof document !== "undefined") { setInterval(messKnoepfe, 15000); }
   function aboKarteZeichnen(eltern, abo) {
     var box = knoten("div", undefined, eltern, "kont");
     box.style.borderLeft = "3px solid " + farbe(abo.harness);
     var kopf = knoten("div", undefined, box, "kont-titel");
     knoten("span", abo.name || NAME[abo.harness] || abo.harness, kopf);
-    knoten("span", abo.fehler ? "Hinweis" : (abo.gemessen || ""), kopf, "kont-zeit");
+    messKnopf(kopf, abo);
     if (abo.fehler) {
       knoten("div", abo.fehler, box, "fenster-reset");
       return;
@@ -1102,7 +1149,8 @@ def render_js() -> str:
       fill.style.background = b.farbe || farbe(abo.harness);
       if (b.reset) { knoten("div", b.reset, z, "fenster-reset"); }
     }
-    var alleBalken = abo.balken || [];
+    var alleBalken = (abo.balken || []).filter(function (b) { return b.bekannt !== false; });   // #373: ohne Wert kein Balken
+    if (!alleBalken.length) { knoten("div", "Noch keine Messung", box, "fenster-reset"); }
     // #194: Ist das Wochenlimit voll, sind die 5h-Balken sinnlos - ausblenden und einmal sagen, warum.
     var wocheVoll = alleBalken.filter(function (b) {
       return /woche/i.test(String(b.fenster || "")) && typeof b.prozent === "number" && b.prozent >= 100;
@@ -1114,7 +1162,7 @@ def render_js() -> str:
       alleBalken = alleBalken.filter(function (b) { return !/5\s*h/i.test(String(b.fenster || "")); });
     }
     if (abo.harness === "agy" || alleBalken.length > 2) {
-      // Antigravity doppelt breit: links Gemini/Argon (2 Balken), rechts GPT/Claude 5h & Woche (2 Balken)
+      // Antigravity doppelt breit: links Gemini 5h & Woche (2 Balken), rechts GPT/Claude 5h & Woche (2 Balken)
       var grid = knoten("div", undefined, box, "kont-balken-grid");
       var links = knoten("div", undefined, grid, "kont-spalte");
       var rechts = knoten("div", undefined, grid, "kont-spalte");

@@ -195,10 +195,10 @@ def test_balkenfarben_haengen_am_stil(wurzel):
 
 
 def _gemini_abo(*, argon_reset="Reset in 5 T 2 h (16.11. 23:42)"):
-    fenster = ("Gemini 5h", "Gemini Woche", "Argon Woche", "GPT/Claude 5h", "GPT/Claude Woche")
+    fenster = ("Gemini 5h", "Gemini Woche", "Gemini Woche", "GPT/Claude 5h", "GPT/Claude Woche")
     return um.Abo("Gemini", tuple(
         um.Balken("Gemini", name, 100, "100 % verbraucht", "#ea4335",
-                  argon_reset if name == "Argon Woche" else "", True) for name in fenster),
+                  argon_reset if name == "Gemini Woche" else "", True) for name in fenster),
         "gemessen 20:16", None, None)
 
 
@@ -796,7 +796,7 @@ def test_m2a_gemini_karte_blendet_unbekannte_wochenzeilen_aus_und_wieder_ein(wur
                 (
                     um.Balken("Gemini", "Gemini 5h", 40, "40 % verbraucht", "#22c55e", "", True),
                     um.Balken("Gemini", "Gemini Woche", 0, "unbekannt", um.GRAU, "", False),
-                    um.Balken("Gemini", "Argon Woche", 40, "40 % verbraucht", "#22c55e", "", True),
+                    um.Balken("Gemini", "Gemini Woche", 40, "40 % verbraucht", "#22c55e", "", True),
                     um.Balken("Gemini", "GPT/Claude 5h", 0, "0 % verbraucht", "#22c55e", "", True),
                     um.Balken("Gemini", "GPT/Claude Woche", 0, "unbekannt", um.GRAU, "", False),
                 ),
@@ -810,7 +810,7 @@ def test_m2a_gemini_karte_blendet_unbekannte_wochenzeilen_aus_und_wieder_ein(wur
     # Unbekannte optionale Wochenzeilen sind per grid_remove() ausgeblendet, bekannte bleiben sichtbar
     assert gemini_zeilen["GPT/Claude Woche"][1].grid_info() == {}
     assert gemini_zeilen["Gemini 5h"][1].grid_info() != {}
-    assert gemini_zeilen["Gemini Woche"][1].grid_info() != {}   # zeigt „Argon Woche“ der Messdaten
+    assert gemini_zeilen["Gemini Woche"][1].grid_info() != {}   # zeigt „Gemini Woche“ der Messdaten
     assert gemini_zeilen["GPT/Claude 5h"][1].grid_info() != {}
 
     # Sobald Wochenwerte bekannt werden, wird das Grid-Layout sauber wiederhergestellt
@@ -824,7 +824,7 @@ def test_m2a_gemini_karte_blendet_unbekannte_wochenzeilen_aus_und_wieder_ein(wur
                 (
                     um.Balken("Gemini", "Gemini 5h", 40, "40 % verbraucht", "#22c55e", "", True),
                     um.Balken("Gemini", "Gemini Woche", 25, "25 % verbraucht", "#22c55e", "", True),
-                    um.Balken("Gemini", "Argon Woche", 40, "40 % verbraucht", "#22c55e", "", True),
+                    um.Balken("Gemini", "Gemini Woche", 40, "40 % verbraucht", "#22c55e", "", True),
                     um.Balken("Gemini", "GPT/Claude 5h", 0, "0 % verbraucht", "#22c55e", "", True),
                     um.Balken("Gemini", "GPT/Claude Woche", 12, "12 % verbraucht", "#22c55e", "", True),
                 ),

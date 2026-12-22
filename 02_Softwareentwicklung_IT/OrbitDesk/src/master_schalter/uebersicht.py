@@ -56,17 +56,10 @@ ABOS_DEF = (
     ("Gemini", st.AKZENT_GEMINI, ("Gemini 5h", "Gemini Woche", "GPT/Claude 5h", "GPT/Claude Woche")),
 )
 ABO_ANZEIGENAME = {"Claude": "Claude Code", "Codex": "Codex", "Gemini": "Antigravity"}
-# Angezeigter Fenstername -> Fenstername in den Messdaten (die Datenschlüssel bleiben unverändert)
-_FENSTER_MESSNAME = {"Gemini Woche": "Argon Woche"}
 _OPTIONALE_WOCHEN_FENSTER = frozenset({"GPT/Claude Woche"})
 # Messdaten-Texte, die für die Anzeige umbenannt werden („Argon“ ist kein Anzeigename)
 _ANZEIGE_ERSETZUNGEN = (
-    ("Argon Woche", "Gemini Woche"),
-    ("Argon-Limit", "Gemini-Wochenlimit"),
-    ("Argon-Kontingent", "Gemini-Wochenkontingent"),
-    ("Argon-Status", "Gemini-Wochenstatus"),
     ("Argon (Antigravity)", "Gemini (Antigravity)"),
-    ("Argon", "Gemini Woche"),
 )
 
 
@@ -745,7 +738,7 @@ class Fenster:
             return None
         zeilen = ABOS_DEF[abo_index][2] if abo_index < len(ABOS_DEF) else ()
         if k < len(zeilen):
-            messname = _FENSTER_MESSNAME.get(zeilen[k], zeilen[k])
+            messname = zeilen[k]
             for b in abo.balken:
                 if b.fenster == messname:
                     return b
@@ -782,20 +775,20 @@ class Fenster:
             else:
                 info_text = abo.gemessen
                 if abo.name == "Gemini" and abo.gemessen and "Gemini Woche:" not in info_text:
-                    # Kartenkopf direkt aus dem aufgelösten Wochen-Balken (Messdaten: „Argon Woche“) ableiten
+                    # Kartenkopf direkt aus dem aufgelösten Wochen-Balken ableiten
                     # (nie Rohdatei-Widerspruch bei 429-Probe, R127).
-                    argon_balken = next((b for b in abo.balken if b.fenster == "Argon Woche"), None)
-                    if argon_balken is None or not argon_balken.bekannt:
+                    wochen_balken = next((b for b in abo.balken if b.fenster == "Gemini Woche"), None)
+                    if wochen_balken is None or not wochen_balken.bekannt:
                         info_text = f"{abo.gemessen} · Gemini Woche: unbekannt"
-                    elif argon_balken.text.startswith("neu"):
+                    elif wochen_balken.text.startswith("neu"):
                         info_text = f"{abo.gemessen} · Gemini Woche: neu, nicht gemessen"
-                    elif argon_balken.prozent >= 100:
+                    elif wochen_balken.prozent >= 100:
                         info_text = f"{abo.gemessen} · Gemini Woche: Limit (100 %)"
                     else:
                         info_text = f"{abo.gemessen} · Gemini Woche: OK"
                     # Rücksetzzeit der Gemini-Woche gehört oben rechts in die Karte (Sebastians Wunsch).
-                    if argon_balken is not None and argon_balken.reset:
-                        info_text += f" · {argon_balken.reset}"
+                    if wochen_balken is not None and wochen_balken.reset:
+                        info_text += f" · {wochen_balken.reset}"
                 info.set(info_text)
                 fehler.set("\n".join(um.abo_meldungen(abo)))
             abo_balken_liste = self._abo_balken[index] if index < len(self._abo_balken) else []
@@ -2026,11 +2019,7 @@ class Fenster:
             if lim.fehler:
                 ttk.Label(k, text=f"Hinweis: {anzeige_text(lim.fehler)}", style=st.KARTE_GEDAEMPFT).pack(anchor="w", pady=(0, 4))
             else:
-                fenster_namen = {f.name for f in lim.fenster}
                 for f in lim.fenster:
-                    # Das frühere „Gemini Woche“ entfällt, wenn die Wochenquote als „Argon Woche“ gemeldet wird
-                    if f.name == "Gemini Woche" and "Argon Woche" in fenster_namen:
-                        continue
                     b_row = ttk.Frame(k)
                     b_row.pack(fill="x", pady=2)
                     ttk.Label(b_row, text=anzeige_text(f.name), width=16, style=st.KARTE_LABEL).pack(side="left")

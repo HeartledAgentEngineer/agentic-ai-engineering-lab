@@ -21,7 +21,7 @@ Planer und braucht vorher ein „ja" von Sebastian** — nichts wird ungefragt g
 | „Was ist das Ziel von <Thema>?" | kompakte Zielansage mit Kosten | `thema_ansage` (ziele) |
 | „Inhalt des Chats <Thema>" · „Worum geht es in diesem Chat?" | inhaltlicher Arbeitsstand aus dem Chat (lokal) | `chat_inhalt_bericht` |
 | „Gedanken von <Thema>" | Reasoning/Denkprozess aus dem Chat (lokal) | `chat_gedanken_vorlesen` |
-| „Quoten?" · „Kontingente?" · „Verbrauch?" | Verbräuche aller Plattformen inkl. Antigravity/Argon | `kontingente_bericht` (signale) |
+| „Quoten?" · „Kontingente?" · „Verbrauch?" | Verbräuche aller Plattformen inkl. Antigravity | `kontingente_bericht` (signale) |
 | „Budgets?" · „Kosten?" | lokale Budgets und Ausgaben je Thema | `kosten_budget.kosten_uebersicht` |
 | „Was ist neu?" · „Letzte Commits" | die letzten Commits im Arbeitsbaum mit Alter | `neuigkeiten_bericht` (git) |
 | „Was hast du zuletzt geändert?" · „Was hast du für mich getan?" · „Zeig mir dein Protokoll" · „Änderungsprotokoll" | die jüngsten Einträge des Entscheidungsprotokolls in Klartext (z. B. „Master gesetzt bei orbitdesk"), mit Alter und Grund — eigene Aktionen und Wechselphasen, keine Chat-Inhalte | `protokoll_bericht` (protokoll.jsonl) |

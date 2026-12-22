@@ -110,13 +110,12 @@ def test_harness_verfuegbarkeit_fail_closed_alle_vier(umgebung):
     assert kaskade.harness_verfuegbarkeit("claude", jetzt=JETZT, schwelle=95, claude=cl_limit).zustand == kaskade.LIMIT
     assert kaskade.harness_verfuegbarkeit("claude", jetzt=JETZT, schwelle=95, claude=cl_alt).zustand == kaskade.UNBEKANNT
 
-    # Antigravity (echte #141-Messung mit Gemini Woche = None): frei, Limit, 429-Probe, unkonfiguriert
+    # Antigravity (5h und Woche gemessen): frei, Limit, 429-Probe, unkonfiguriert
     gem_frei = signale.Kontingent(
         "Gemini",
         (
             signale.Fenster("Gemini 5h", 50.0, reset_zukunft),
-            signale.Fenster("Gemini Woche", None, None),
-            signale.Fenster("Argon Woche", 60.0, reset_zukunft),
+            signale.Fenster("Gemini Woche", 60.0, reset_zukunft),
             signale.Fenster("GPT/Claude 5h", 0.0, reset_zukunft),
             signale.Fenster("GPT/Claude Woche", None, None),
         ),
