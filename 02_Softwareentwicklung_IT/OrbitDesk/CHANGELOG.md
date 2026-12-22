@@ -5,6 +5,15 @@
   neu an. Dafür muss `CwdChanged` in den Claude-Einstellungen
   eingetragen sein (siehe README).
 
+## [0.10.65] - 2026-12-22
+
+- #375: Die Hermes-Karte zeigt die API-Kosten für heute, 7 Tage und den laufenden Monat, direkt aus dem Protokoll von
+  Hermes. **Kosten je Chat** öffnet eine Liste mit Zeitraum und Sortierung.
+- Die Beträge sind eine Schätzung: Tokens mal Preisliste. Aufrufe ohne bekannten Preis werden gezählt und genannt.
+- Sensible Chats erscheinen nur als gemeinsame Summe. Ist die Chatliste nicht lesbar, gibt es keine Einzelzeilen.
+- Ist die Preisliste älter als ein Tag, holt der Webserver sie selbst, ohne Schlüssel. Das Hermes-Gateway ist dafür
+  nicht nötig.
+
 ## [0.10.64] - 2026-12-22
 
 - #381: Der Webserver durchsucht nicht mehr fortlaufend alle Chatordner. Er führt ein Verzeichnis und liest nur

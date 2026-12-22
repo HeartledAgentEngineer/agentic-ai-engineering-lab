@@ -970,9 +970,10 @@ def _web_cli(args: argparse.Namespace) -> int:
     else:
         print("Hinweis: Token liegt in mobile-token.json (oder mit --token-anzeigen einmalig ausgeben).")
     import threading
-    from . import folge_dienst
+    from . import folge_dienst, hermes_kosten
     stop = threading.Event()
     threading.Thread(target=folge_dienst.beobachten, args=(stop,), daemon=True, name="Folgestart").start()
+    threading.Thread(target=hermes_kosten.preise_pflegen, args=(stop,), daemon=True, name="Hermes-Preise").start()
     try:
         server.serve_forever()
     except KeyboardInterrupt:

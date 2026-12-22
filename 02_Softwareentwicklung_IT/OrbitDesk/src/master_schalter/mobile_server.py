@@ -29,7 +29,7 @@ from pathlib import Path
 from typing import Any, Callable
 from urllib.parse import parse_qs, urlparse
 
-from . import anzeige, chat_inspektor, chat_mitlesen, entscheidungen, issue_aktionen, kaskade, leitwarte_aktivitaet, leitwarte_anruf, leitwarte_daten, leitwarte_orbi, leitwarte_start, leitwarte_steuerung, leitwarte_ui, mcp_server, orbi_brain, orbi_proaktiv, mobile_ui, orbi_sortierer, signale, terminal_backend, uebersicht_modell as um, zustand
+from . import anzeige, chat_inspektor, chat_mitlesen, entscheidungen, hermes_kosten, issue_aktionen, kaskade, leitwarte_aktivitaet, leitwarte_anruf, leitwarte_daten, leitwarte_orbi, leitwarte_start, leitwarte_steuerung, leitwarte_ui, mcp_server, orbi_brain, orbi_proaktiv, mobile_ui, orbi_sortierer, signale, terminal_backend, uebersicht_modell as um, zustand
 
 STANDARD_HOST = "127.0.0.1"
 STANDARD_PORT = 8765
@@ -299,7 +299,8 @@ class OrbitDeskWebServer(ThreadingHTTPServer):
         self.board_vorhalter = None if board_fn else leitwarte_daten.Vorhalter(lambda: leitwarte_daten.board_daten(
             leitwarte_daten.repo_wurzel(), themen_fn=lambda: self.status_fn().get("themen", []),
             kontingent_fn=leitwarte_daten.kontingente_lesen, abos_fn=leitwarte_daten.abos_lesen,
-            kosten_fn=leitwarte_daten.kosten_lesen, aktivitaet_fn=leitwarte_aktivitaet.aktivitaeten, gelandet=True))
+            kosten_fn=lambda: dict(leitwarte_daten.kosten_lesen(), hermes=hermes_kosten.standard().summen()),
+            aktivitaet_fn=leitwarte_aktivitaet.aktivitaeten, gelandet=True))
         from .leitwarte_live import Signale
         self.board_fn = board_fn or self.board_vorhalter.holen
         self.signale = None if board_fn else Signale(
@@ -640,6 +641,16 @@ class _OrbitDeskHandler(BaseHTTPRequestHandler):
                     frage.get("thema", ""), frage.get("harness", ""), marke=frage.get("marke", "")))
             except Exception:  # noqa: BLE001 - saubere Antwort statt Verbindungsabbruch, ohne Inhalt
                 self._sende_json(HTTPStatus.INTERNAL_SERVER_ERROR, {"fehler": "Chat konnte nicht gelesen werden."})
+            return
+        if pfad == "/api/hermes/kosten":   # #375: Verbrauch je Chat, nur Zahlen und Titel
+            if not self._bearer_ok():
+                self._sende_json(HTTPStatus.UNAUTHORIZED, {"fehler": "Nicht autorisiert."})
+                return
+            zeitraum = parse_qs(urlparse(self.path).query).get("zeitraum", [""])[0][:20]
+            try:
+                self._sende_json(HTTPStatus.OK, hermes_kosten.standard().chats(zeitraum))
+            except Exception:  # noqa: BLE001 - saubere Antwort statt Verbindungsabbruch, ohne Inhalt
+                self._sende_json(HTTPStatus.INTERNAL_SERVER_ERROR, {"fehler": "Kosten konnten nicht gelesen werden."})
             return
         if pfad == "/api/orbi/hinweise":
             if not self._bearer_ok():

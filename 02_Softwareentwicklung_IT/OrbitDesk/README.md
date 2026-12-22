@@ -1507,6 +1507,17 @@ Protokollen (gemessen 191 MiB) blockiert die Anzeige damit keine Quittung mehr.
 Die Protokolldatei selbst findet `pfadsuche.py` (#381): je Wurzelordner ein Verzeichnis im Speicher, neu eingelesen
 werden nur Ordner mit geändertem Änderungszeitpunkt. Das Ergebnis entspricht einer Vollsuche zum selben Zeitpunkt.
 
+## Hermes-Kosten je Chat (#375)
+
+Die Hermes-Karte nennt die Kosten für heute, 7 Tage und den Monat. **Kosten je Chat** öffnet die Liste aller Chats mit
+Aufrufen, Tokens und Betrag, höchstens 500 je Zeitraum. Quelle ist das lokale Protokoll `hermes/kosten/api_calls.jsonl`
+(`hermes_kosten.py`, Route `/api/hermes/kosten`). Gelesen werden Zahlen, Modell, Zeit und Chattitel, keine Inhalte.
+
+- **Schätzung:** Tokens mal Preisliste, keine Abrechnung. Aufrufe ohne bekannten Preis stehen gesondert dabei.
+- **Sensible Chats** und ihre Unterchats erscheinen nur als Summe.
+- **Preise:** die neuere aus der Liste von Hermes und der eigenen (`hermes_preise.json` im Datenordner). Sind beide älter
+  als ein Tag, ruft der Webserver die öffentliche Modellliste von OpenRouter ohne Schlüssel ab.
+
 ## Landungen sehen und erneut abspielen (#382)
 
 Nach dem Merge landet das Shuttle rechts, das Laufband sagt es an. Verpasste Landungen der letzten 12 Stunden holt die
