@@ -1,6 +1,7 @@
 """Lokale Priorität je Projekt. Nur Issue-Nummern, kein Start und keine GitHub-Änderung."""
 from __future__ import annotations
 
+import re
 import sqlite3
 from contextlib import closing
 from pathlib import Path
@@ -12,20 +13,28 @@ SCHEMA = "CREATE TABLE IF NOT EXISTS folge (projekt TEXT, nr INTEGER, position I
 PFAD = Path.home() / ".master-schalter" / "issue-reihenfolge.sqlite"
 
 
+def _version(titel: object) -> tuple[float, ...]:
+    """Geplante Version aus „<Projekt> v0.10.71: …“. Ohne Version ans Ende (#395)."""
+    treffer = re.match(r"[^:]*?\bv(\d+)\.(\d+)(?:\.(\d+))?[^:]*:", str(titel or ""), re.I)
+    return tuple(float(t or 0) for t in treffer.groups()) if treffer else (float("inf"),)
+
+
 def _liste(board: dict, db: sqlite3.Connection | None) -> dict[str, list[int]]:
     belegt = belegungen(board)
     lokal = issue_thema.laden()
     gruppen: dict[str, set[int]] = {}
+    version: dict[int, tuple[float, ...]] = {}
     for i in board.get("issues") or []:
         name, nr = zuordnung(i, lokal)[0], i.get("nummer")
         if not name or type(nr) is not int or nr <= 0 or belegt.get(name, {}).get("issue") == nr:
             continue
         gruppen.setdefault(name, set()).add(nr)
+        version[nr] = _version(i.get("titel"))
     rang = {}
     if db is not None:
         for name, nr, position in db.execute("SELECT projekt,nr,position FROM folge"):
             rang[name, nr] = position
-    return {name: sorted(nummern, key=lambda n: (rang.get((name, n), float("inf")), n))
+    return {name: sorted(nummern, key=lambda n: (rang.get((name, n), float("inf")), version[n], n))
             for name, nummern in gruppen.items()}
 
 

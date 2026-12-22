@@ -487,12 +487,19 @@ _SEITE = """<!doctype html>
 
     /* Schließbare Detailkarte im Pult (Abschnitt 5 / Schritt 2: Klick auf Shuttle oder Karte, ✕ / Esc) */
     #detailkarte {
-      position:absolute; right:16px; top:56px; z-index:6; width:min(460px, 90vw);
+      position:absolute; right:16px; bottom:10px; z-index:6; width:min(460px, 90vw);
+      max-height:calc(100vh - 150px); overflow:auto; overscroll-behavior:contain;
       padding:14px 16px; border-radius:12px; background:rgba(6,18,34,.96);
       border:1px solid var(--rand); box-shadow:0 14px 36px rgba(0,0,0,.78);
     }
     .detail-kopf { display:flex; justify-content:space-between; align-items:flex-start; gap:8px; margin-bottom:6px; }
     .detail-titel { font-weight:700; font-size:.98rem; color:#fff; }
+    #detailkarte > .detail-kopf { position:sticky; top:-14px; z-index:1; margin-top:-14px; padding:14px 0 6px; background:rgb(6,18,34); }
+    .kurz { margin:2px 0 8px; font-size:.88rem; line-height:1.42; }
+    .kurz b { display:block; margin-top:8px; font-size:.74rem; letter-spacing:.04em; color:#8fb8dc; }
+    .kurz ul { list-style:none; margin:2px 0 0; padding:0; }
+    .kurz li.fertig { color:var(--muted); }
+    .worum { margin-top:3px; font-size:.8rem; line-height:1.35; color:#cfe3f5; }
     .detail-zeile { font-size:.86rem; color:var(--muted); margin:5px 0; line-height:1.38; }
     .chatwahl { display:flex; flex-wrap:wrap; gap:7px; align-items:center; padding:10px;
       margin-top:10px; background:#0b1c2a; border:1px solid #335575; border-radius:9px; }
@@ -504,7 +511,7 @@ _SEITE = """<!doctype html>
     #limit-frage { grid-row:1; display:flex; gap:8px; align-items:center; flex-wrap:wrap; margin:0; padding:3px 9px;
       border-radius:8px; border:1px solid var(--warn); background:rgba(245,185,66,.12); font-size:.79rem; }
     #limit-frage.info { border-color:var(--rand); background:rgba(80,160,255,.08); color:var(--muted); }
-    #detailkarte.steuerung { width:min(740px, 94vw); max-height:72vh; overflow:auto; }
+    #detailkarte.steuerung { width:min(740px, 94vw); max-height:72vh; }
     .steuer-zeile { display:flex; gap:8px; align-items:center; justify-content:space-between; font-size:.86rem;
       padding:5px 0; border-bottom:1px solid rgba(120,160,220,.12); }
     .steuer-zeile select, .steuer-thema select { font-size:.82rem; background:#0b1a2e; color:#e6eefc;
@@ -1577,12 +1584,45 @@ def render_js() -> str:
       } catch (e) { meldung.textContent = "Zuordnung nicht bestätigt. Bitte Karte neu öffnen."; }
     };
   }
+  function issueNr(nr) {
+    return ((board && board.issues) || []).filter(function (i) { return i.nummer === nr; })[0] || null;
+  }
+  // #395: Überblick statt Überschrift. Ziel und Plan stehen in der GitHub-Aufgabe, der Stand kommt aus Git und Chat.
+  function danach(projekt, nr) {
+    var liste = wartend(projekt), begonnen = begonneneIssues(board || {});
+    liste = liste.filter(function (n) { return n === nr || !begonnen[n]; });
+    var folge = issueNr(liste[liste.indexOf(nr) + 1]);
+    return folge ? "#" + folge.nummer + " " + kurzTitel(folge.titel) : "";
+  }
+  function kurzZeigen(eltern, issue, projekt, jetzt) {
+    var box = knoten("div", undefined, eltern, "kurz"), k = issue.kurz || {}, plan = k.plan || [];
+    function zeile(frage, text) { if (text) { knoten("b", frage, box); knoten("div", text, box); } }
+    if (!issue.kurz) { knoten("div", "Für diese Aufgabe gibt es noch keine Kurzfassung.", box); }
+    zeile("Worum geht es?", k.worum);
+    zeile("Was hast du davon?", k.davon);
+    if (plan.length) {
+      knoten("b", "Plan · " + plan.filter(function (s) { return s.fertig; }).length + " von " + plan.length + " erledigt", box);
+      var liste = knoten("ul", undefined, box);
+      plan.forEach(function (s) { knoten("li", (s.fertig ? "✓ " : "○ ") + s.text, liste, s.fertig ? "fertig" : ""); });
+    }
+    zeile("Jetzt gerade", jetzt);
+    zeile("Danach", danach(projekt, issue.nummer));
+  }
+  function worumZeigen(k, issue) {
+    if (issue && issue.kurz && issue.kurz.worum) {
+      k.insertBefore(knoten("div", issue.kurz.worum, null, "worum"), k.children[1] || null);
+    }
+  }
   function detailZeigen(daten) {
     el("detailkarte").classList.remove("steuerung");
     if (!daten) { el("detailkarte").classList.add("hidden"); return; }
     el("detail-titel").textContent = daten.titel || "";
     var inh = el("detail-inhalt"), akt = el("detail-aktionen");
     leeren(inh); leeren(akt);
+    if (daten.issue) {
+      kurzZeigen(inh, daten.issue, daten.wartet || daten.thema, typeof daten.jetzt === "function" ? daten.jetzt() : daten.jetzt);
+      if (daten.wartet) { sortierKnopf(inh, daten.wartet, daten.issue.nummer, function () { detailZeigen(daten); }); }
+    }
     (daten.zeilen || []).forEach(function (z) { if (z) { knoten("div", z, inh, "detail-zeile"); } });
     if (daten.imLimit) {
       var warn = knoten("div", "⚠ Harness im Limit – das Shuttle treibt farblos im Orbit. Du kannst sofort ein anderes Harness übernehmen lassen oder die Automatik aktivieren.", inh, "detail-zeile");
@@ -2282,7 +2322,7 @@ def render_js() -> str:
     var rang = wartend(e.p).indexOf(e.i.nummer);
     return rang < 0 ? 1000000 + e.i.nummer : rang;
   }
-  function sortierKnopf(k, projekt, nr) {
+  function sortierKnopf(k, projekt, nr, fertig) {
     var liste = wartend(projekt), index = liste.indexOf(nr);
     if (index < 0 || liste.length < 2) { return; }
     var zeile = knoten("div", undefined, k, "folge");
@@ -2302,6 +2342,7 @@ def render_js() -> str:
             if (!r.ok || !x.reihenfolge) { throw new Error(x.fehler || "Sortierung nicht gespeichert"); }
             board.reihenfolge = x.reihenfolge;
             dockZeigen();
+            if (fertig) { fertig(); }
           }); })
           .catch(function(err) { btn.disabled = false; el("fehler").textContent = err.message; });
       });
@@ -2419,9 +2460,10 @@ def render_js() -> str:
   // Eine Auskunft für Karte und Shuttle: nur Zeilen, die etwas sagen.
   function arbeitDetail(w) {
     var ta = taetigkeitVon(w.projekt, w.name), h = ta ? harnessSchluessel(ta.harness) : "", pr = prVon(w), z = zustandVon(w);
+    var issue = issueVon(w), lage = arbeitsLage(w).text, fehlt = wasFehlt(w);
     return {
-      titel: arbeitName(w),
-      zeilen: ["Lage: " + arbeitsLage(w).text, "Es fehlt: " + wasFehlt(w), "Branch: " + (w.branch || "–")]
+      titel: arbeitName(w), issue: issue, jetzt: lage + " · " + fehlt,
+      zeilen: (issue ? [] : ["Lage: " + lage, "Es fehlt: " + fehlt]).concat("Branch: " + (w.branch || "–"))
         .concat(/^(pr|landung)-\d+$/.test(w.name) ? [] : ["Arbeitsordner: " + w.name]),
       harness: h, sessionId: terminalZiel(ta), thema: w.projekt, worktree: w.name, imLimit: ohneTreibstoff(h),
       gelandet: z === "gelandet", url: pr ? pr.url : ""
@@ -2472,8 +2514,12 @@ def render_js() -> str:
           titel: "Issue #" + e.i.nummer + " · " + e.i.titel,
           zeilen: ["Projekt: " + (e.p || "nicht zugeordnet"), "Labels: " + ((e.i.labels || []).join(", ") || "keine")]
             .concat(thema && taetigkeitVon(thema) ? ["Tätigkeit im Thema: " + taetigText(taetigkeitVon(thema))] : []),
-          thema: thema || "", url: e.i.url, nummer: e.i.nummer
+          thema: thema || "", url: e.i.url, nummer: e.i.nummer, issue: e.i, wartet: e.p, jetzt: function () {
+            var liste = wartend(e.p), stelle = liste.indexOf(e.i.nummer), davor = stelle > 0 ? liste[stelle - 1] : platz && platz.issue;
+            return "Wartet" + (stelle >= 0 ? " auf Platz " + (stelle + 1) + " von " + liste.length : "") + (davor ? ", nach #" + davor : "");
+          }
         });
+      worumZeigen(k, e.i);
       if (!(vorgemerkt && vorgemerkt.ziel)) { sortierKnopf(k, e.p, e.i.nummer); }
       if (!platz && !vorgemerkt && status.hinweis) { knoten("div", status.hinweis, k, "starthinweis"); }
       if (!platz && !vorgemerkt && status.startklar) { startLeiste(k, e.i.nummer); }
@@ -2501,6 +2547,7 @@ def render_js() -> str:
         });
       };
       k.signalZeigen();
+      worumZeigen(k, issueVon(w));
       var folge = wartend(w.projekt);
       if (folge.length) { knoten("div", "Als Nächstes · #" + folge[0], k, "unter"); }
     }, "gerade nichts angefangen");
@@ -2514,15 +2561,19 @@ def render_js() -> str:
       var lp = landePlatz(p.nummer);
       var ciArt = lp && lp.platz === 1 && !lp.alt ? "blau" : p.ci === "gruen" ? "" : p.ci === "rot" ? "rot" : "warn";
       var ciPill = p.merge === "gelandet" ? "GELANDET" : lp && lp.alt ? "STAND ALT" : lp ? "LANDEN " + lp.platz : p.ci === "gruen" ? "CI GRÜN" : p.ci === "rot" ? "CI ROT" : "CI LÄUFT";
-      karte(l, "#" + p.nummer + " " + p.titel, (p.entwurf ? "Draft · " : "") + p.branch +
+      var arbeit = ((b.worktrees || []).filter(function (w) { return w.branch === p.branch; })[0]) ||
+        { name: "pr-" + p.nummer, branch: p.branch, projekt: p.projekt }, zuIssue = issueVon(arbeit);
+      var kp = karte(l, "#" + p.nummer + " " + p.titel, (p.entwurf ? "Draft · " : "") + p.branch +
         (CI_TEXT[p.ci] ? " · " + CI_TEXT[p.ci] : "") + (lp ? " · " + lp.hinweis : ""), p.url, harnessVon(p.projekt),
         prKennung(p), ciPill, ciArt, {
           titel: "PR #" + p.nummer + " · " + p.titel,
           zeilen: ["Branch: " + p.branch, "Projekt: " + (p.projekt || "–"), "CI-Stand: " + (CI_TEXT[p.ci] || "keine Prüfung"),
                    "Merge-Zustand: " + (MERGE_TEXT[p.merge] || "wird geprüft"),
                    lp ? "Landereihe: Platz " + lp.platz + " · " + lp.hinweis : p.merge === "gelandet" ? "Landereihe: schon in main" : "Landereihe: noch nicht (CI nicht grün)"],
-          thema: p.projekt, url: p.url
+          thema: p.projekt, url: p.url, issue: zuIssue,
+          jetzt: function () { return arbeitsLage(arbeit).text + " · " + wasFehlt(arbeit); }
         });
+      worumZeigen(kp, zuIssue);
     }, "kein offener Pull Request");
     var reihe = ((b.landereihe) || []).filter(function (r) { return sichtbar(r.projekt); });
     if (reihe.length) {
@@ -4370,7 +4421,7 @@ def render_js() -> str:
     dockZeigen();
     if (treffer) {
       var daten = arbeitDetail(treffer);
-      if (treffer.zustand === "gelandet") { daten.zeilen = daten.zeilen.slice(2); }
+      if (treffer.zustand === "gelandet") { daten.issue = null; daten.zeilen = daten.zeilen.filter(function (z) { return !/^(Lage|Es fehlt):/.test(z); }); }
       daten.zeilen.push("Zustand: " + (ZUSTAND_TEXT[treffer.state] || "-"));
       daten.gelandet = treffer.zustand === "gelandet" && treffer.fort >= 0.999 && treffer.worktreeVorhanden;
       if (treffer.pr) { daten.url = treffer.pr.url; }

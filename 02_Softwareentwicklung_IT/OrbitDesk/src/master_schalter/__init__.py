@@ -1,3 +1,3 @@
 """OrbitDesk: Kontingent-Anzeige, Master-Anzeige und Masterwechsel per Klick zwischen Claude Code, Codex und Hermes."""
 
-__version__ = "0.10.70"
+__version__ = "0.10.71"
