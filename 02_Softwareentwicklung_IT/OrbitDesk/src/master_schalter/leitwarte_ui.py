@@ -925,11 +925,16 @@ def render_js() -> str:
     if (!w || !Number.isInteger(w.ungesichert) || !Number.isInteger(w.ungepusht)) return "Git-Stand unbekannt";
     return w.ungesichert + " ungesichert · " + w.ungepusht + " ungepusht";
   }
-  function letzterChat(w) {
+  // #343: letzter eindeutig zugeordneter Hauptchat je Projekt, Issue und Arbeitszweig - nie als aktiv
+  function letzterChatBeleg(w) {
     var a = belegung(w.projekt);
-    var z = a && a.branch === w.branch && a.worktree === w.name && a.zuletzt;
+    return (a && a.branch === w.branch && a.worktree === w.name && a.zuletzt) || null;
+  }
+  function letzterChat(w) {
+    var z = letzterChatBeleg(w);
     if (!z) return "Letzter Chat unbekannt";
-    return (NAME[harnessSchluessel(z.harness)] || z.harness) + (z.ruht ? " · Lauf beendet " : " · zuletzt ") + signalZeit(z);
+    return "zuletzt " + (NAME[harnessSchluessel(z.harness)] || z.harness) + (z.quelle ? " · Chat " + z.quelle : "") +
+      (z.ruht ? " · Lauf beendet " : " · ") + signalZeit(z);
   }
   function belegungText(a) {
     if (board.stand_alter_s > 60) { return "Messung veraltet · zuletzt " + signalZeit(a); }
@@ -1483,7 +1488,7 @@ def render_js() -> str:
     knoten("h3", "Pull Requests · CI", sp3);
     prs.forEach(function (p) {
       fokusKarte(sp3, "#" + p.nummer + " " + p.titel,
-        (p.branch || "") + " · " + (CI_TEXT[p.ci] || "ohne Checks") + (p.entwurf ? " · Draft" : ""));
+        (p.branch || "") + " · " + (CI_TEXT[p.ci] || "ohne Checks") + " · " + mergePhase(p));
     });
     if (!kern.querySelector(".fokus-karte")) { knoten("div", "Für dieses Projekt liegt gerade nichts vor.", kern, "fokus-leer"); }
   }
@@ -1968,7 +1973,16 @@ def render_js() -> str:
     eintraege.forEach(function (e) { bauen(l, e); });
   }
   function sichtbar(projekt) { return !filter || passt(filter, projekt); }
-  var CI_TEXT = { gruen: "CI grün · bereit für Merge", rot: "CI rot · Nacharbeit nötig", laeuft: "CI läuft" };
+  var CI_TEXT = { gruen: "CI grün", rot: "CI rot · Nacharbeit nötig", laeuft: "CI läuft" };
+  // #343: GitHub-Phase getrennt von CI und Chat. Nur ein belegter Zustand bekommt einen Namen, sonst „offen“.
+  // Gelandet wird erst nach nachgewiesenem Merge (board.gelandet), nie wegen grüner CI.
+  function mergePhase(pr, taetig) {
+    if (!pr) { return ""; }
+    if (taetig && taetig.art === "wartet") { return "Eingabe nötig"; }
+    if (pr.entwurf || pr.merge === "entwurf") { return "Entwurf"; }
+    return { konflikt: "Konflikt lösen", nachziehen: "Branch aktualisieren" }[pr.merge] ||
+      (pr.freigabe_fehlt ? "Freigabe fehlt" : pr.merge === "bereit" && pr.ci === "gruen" ? "Wartet auf Merge" : "Merge-Status offen");
+  }
   // Landewarteschlange (#121): nur einer landet zugleich, weil main strikt geschützt ist
   var MERGE_TEXT = { bereit: "mergebar", nachziehen: "main fehlt (nachziehen)", blockiert: "Pflicht-Checks fehlen",
                      konflikt: "Konflikt", entwurf: "Entwurf", unbekannt: "wird geprüft" };
@@ -3204,18 +3218,24 @@ def render_js() -> str:
     }
     cx.globalAlpha = 1;
   }
-  function shuttleFunkspruch(s, imLimit) {
-    if (imLimit) { return "⚠ " + (NAME[s.harness] || "Harness") + " im Limit · Klick für Übergabe"; }
-    if (s.taetig && s.fort < 0.999) { return taetigWort(s.taetig); }
+  // #343: Plakette trennt Chat (aktiv / zuletzt / keiner) und GitHub-Phase; auch ohne Farbe eindeutig.
+  function plakettenStand(s, imLimit) {
+    var aktiv = s.taetig && s.fort < 0.999 ? s.taetig : null, z = aktiv ? null : letzterChatBeleg(s);
+    var agent = aktiv ? (NAME[harnessSchluessel(aktiv.harness)] || aktiv.harness) :
+      z ? "zuletzt " + (NAME[harnessSchluessel(z.harness)] || z.harness) : "ohne Chat";
+    var chat = imLimit ? "⚠ " + (NAME[s.harness] || "Harness") + " im Limit · Klick für Übergabe" :
+      aktiv ? taetigWort(aktiv) : z ? letzterChat(s) : "Kein Chat zugeordnet";
+    var github;
     if (s.zustand === "gelandet") {
-      if (s.fort < 0.999) { return "Gemergt · im Landeanflug"; }
-      return s.worktreeVorhanden ? "✓ Gelandet · Worktree aufräumen" : "✓ Gelandet";
+      github = s.fort < 0.999 ? "Gemergt · im Landeanflug" : s.worktreeVorhanden ? "✓ Gelandet · Worktree aufräumen" : "✓ Gelandet";
+    } else if (s.pr) {
+      var ciText = s.ci === "gruen" ? "CI grün" : s.ci === "rot" ? "CI rot" : s.ci === "laeuft" ? "CI läuft" : "ohne CI";
+      github = "PR #" + s.pr.nummer + " · " + ciText + " · " + mergePhase(s.pr, aktiv);
+    } else {
+      github = "Noch kein PR";
     }
-    if (s.pr) {
-      var ciText = s.ci === "gruen" ? "CI grün · bereit" : s.ci === "rot" ? "CI rot · Nachrunde" : "CI läuft …";
-      return "PR #" + s.pr.nummer + " · " + ciText;
-    }
-    return "Aktivität unbekannt · " + s.name;
+    return { agent: agent, chat: chat, github: github, historisch: !!z,
+             randHarness: aktiv ? s.harness : z ? harnessSchluessel(z.harness) : "" };
   }
   function plakettenAuswahl(alle) {
     var kandidaten = alle.filter(function (s) { return s.abflug == null && !s.bereit && s.px != null && s.py != null; });
@@ -3236,22 +3256,21 @@ def render_js() -> str:
   function funkspruchPlakette(s, dpr, w, belegt) {
     if (s.state === "CRANE_EXIT") { return; }
     var imLimit = !s.bereit && ohneTreibstoff(s.harness);
-    var farbeRand = imLimit ? "#f5b942" : farbe(s.harness);
+    var st = plakettenStand(s, imLimit);
+    // Aktiv: volle Harness-Farbe. Historisch: nur dezenter, gestrichelter Rand. Ohne Zuordnung: neutral.
+    var farbeRand = imLimit ? "#f5b942" : st.randHarness ? farbe(st.randHarness) : "#6b7a8c";
     var gebunden = belegung(s.projekt);
     var nummer = gebunden && gebunden.branch === s.branch && gebunden.issue;
-    var kopf = (nummer ? "#" + nummer + " " : "") + (s.projekt || s.name) + " · " + (NAME[s.harness] || "nicht bestätigt");
-    var zeile = shuttleFunkspruch(s, imLimit);
-    if (!s.taetig && !imLimit && gebunden && gebunden.zuletzt && gebunden.zuletzt.ruht && s.zustand === "orbit") {
-      zeile = letzterChat(s);
-    }
+    var kopf = (nummer ? "#" + nummer + " " : "") + (s.projekt || s.name) + " · " + st.agent;
+    var zeile = st.chat, zeile2 = st.github;
     var git = s.worktreeVorhanden && s.git;
     var f1 = Math.round(11 * dpr), f2 = Math.round(10 * dpr);
     cx.font = "700 " + f1 + "px Segoe UI, sans-serif";
     var w1 = cx.measureText(kopf).width;
     cx.font = "500 " + f2 + "px Segoe UI, sans-serif";
-    var w2 = Math.max(cx.measureText(zeile).width, git ? cx.measureText(git).width : 0);
-    var padX = 9 * dpr, bw = Math.min(250 * dpr, Math.max(w1, w2) + padX * 2 + 10 * dpr);
-    var bh = (git ? 45 : 32) * dpr;
+    var w2 = Math.max(cx.measureText(zeile).width, cx.measureText(zeile2).width, git ? cx.measureText(git).width : 0);
+    var padX = 9 * dpr, bw = Math.min(260 * dpr, Math.max(w1, w2) + padX * 2 + 10 * dpr);
+    var bh = (git ? 58 : 45) * dpr;
     var bx = Math.max(8 * dpr, Math.min(w - bw - 8 * dpr, s.px - bw * 0.5));
     var dach = s.py - (s.heckHoehe || 12 * dpr);
     var by = Math.max(8 * dpr, dach - bh - 12 * dpr);
@@ -3278,18 +3297,23 @@ def render_js() -> str:
     cx.lineTo(bx + rad, by + bh); cx.quadraticCurveTo(bx, by + bh, bx, by + bh - rad);
     cx.lineTo(bx, by + rad); cx.quadraticCurveTo(bx, by, bx + rad, by);
     cx.closePath(); cx.fill();
+    if (st.historisch && !imLimit) { cx.setLineDash([3 * dpr, 3 * dpr]); cx.globalAlpha = 0.55; }
     cx.strokeStyle = farbeRand; cx.lineWidth = (hoverShuttle === s ? 2.0 : 1.2) * dpr; cx.stroke();
-    // Farbiger Harness-Leuchtpunkt links
+    cx.setLineDash([]);
+    // Harness-Leuchtpunkt links: voll nur bei belegter Aktivität, sonst hohler Ring
     cx.globalAlpha = 1;
-    cx.fillStyle = farbeRand;
-    cx.beginPath(); cx.arc(bx + 8 * dpr, by + 10.5 * dpr, 3.2 * dpr, 0, 7); cx.fill();
+    cx.beginPath(); cx.arc(bx + 8 * dpr, by + 10.5 * dpr, 3.2 * dpr, 0, 7);
+    if (st.randHarness && !st.historisch) { cx.fillStyle = farbeRand; cx.fill(); }
+    else { cx.strokeStyle = farbeRand; cx.lineWidth = 1.2 * dpr; cx.stroke(); }
     cx.fillStyle = "#eef7ff"; cx.font = "700 " + f1 + "px Segoe UI, sans-serif";
     cx.fillText(kopf.slice(0, 32), bx + 15 * dpr, by + 13.5 * dpr);
     cx.fillStyle = imLimit ? "#ffd275" : "#b8d9f8"; cx.font = "500 " + f2 + "px Segoe UI, sans-serif";
-    cx.fillText(zeile.slice(0, 38), bx + 8 * dpr, by + 26.5 * dpr, bw - 16 * dpr);
+    cx.fillText(zeile.slice(0, 44), bx + 8 * dpr, by + 26.5 * dpr, bw - 16 * dpr);
+    cx.fillStyle = "#cfe3f5";
+    cx.fillText(zeile2.slice(0, 44), bx + 8 * dpr, by + 39 * dpr, bw - 16 * dpr);
     if (git) {
       cx.fillStyle = /^[1-9]|· [1-9]/.test(git) ? "#ffd275" : "#9cb6c7";
-      cx.fillText(git, bx + 8 * dpr, by + 39 * dpr, bw - 16 * dpr);
+      cx.fillText(git, bx + 8 * dpr, by + 52 * dpr, bw - 16 * dpr);
     }
     cx.restore();
   }
@@ -3872,7 +3896,8 @@ def render_js() -> str:
           "Branch: " + treffer.branch,
           "Thema / Projekt: " + (treffer.projekt || "unbekannt"),
           "Harness: " + (NAME[treffer.harness] || "nicht gebunden") + (trefferLimit ? " (⚠ im Limit)" : ""),
-          treffer.pr ? ("PR #" + treffer.pr.nummer + " · " + (CI_TEXT[treffer.ci] || "ohne Checks")) : "Kein offener PR",
+          treffer.pr ? ("PR #" + treffer.pr.nummer + " · " + (CI_TEXT[treffer.ci] || "ohne Checks") +
+            " · GitHub-Phase: " + mergePhase(treffer.pr, treffer.taetig)) : "Kein offener PR",
           "Tätigkeit: " + (treffer.taetig ? taetigText(treffer.taetig) : "kein aktueller Nachweis"),
           "Zustand: " + (ZUSTAND_TEXT[treffer.state] || "-"),
           treffer.git, letzterChat(treffer)

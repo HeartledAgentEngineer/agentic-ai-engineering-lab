@@ -38,6 +38,8 @@ OrbitDesk ist die verlässliche Steuerzentrale für mehrere parallele Coding-Pro
   🌐 recherchiert, 🤝 delegiert, 📥 wertet aus, ⏸ wartet auf dich). Gelesen wird nur der Werkzeugname am Ende
   des Sitzungsprotokolls, nie Inhalte; sensible Themen erscheinen nicht. Am Shuttle erscheint sie nur, wenn der Chat
   in genau diesem Worktree arbeitet (Abgleich über den Arbeitsordner, der Pfad selbst bleibt auf dem PC).
+- **Plakette am Shuttle (#343):** Erste Zeile Issue, Projekt und Agent, darunter der Chat, dann die GitHub-Phase und der
+  Git-Stand. Gestrichelter Rand und „zuletzt“ heißen: Dieser Chat arbeitet gerade nicht.
 - **Shuttle versetzen (#342):** Klick in die freie Flugfläche schickt das gewählte Schiff an diesen Punkt (ohne Auswahl
   das erste im Orbit). Es bleibt dort, bis ein Pull Request den Anflug übernimmt oder die Seite neu geladen wird. Nach
   links führt ein unterer Bogen. Das ist reine Darstellung und ändert nichts an Git, Chats oder Status.

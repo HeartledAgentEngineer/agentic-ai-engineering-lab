@@ -129,7 +129,9 @@ def belegungen(board: dict) -> dict[str, dict[str, Any]]:
                              pr=treffer[0].get("nummer") if len(treffer) == 1 else None,
                              status="mehrdeutig" if konflikt else "veraltet" if veraltet else "aktiv" if a else "unbekannt",
                              worker=helfer, nur_anzeige=bool(a.get("nur_anzeige")), harness="" if veraltet else a.get("harness", ""), art=a.get("art", ""), zeit=a.get("zeit", ""),
-                             text=a.get("text", ""), thema=thema, wartet_seit=a.get("wartet_seit", ""))
+                             text=a.get("text", ""), thema=thema, wartet_seit=a.get("wartet_seit", ""),
+                             # #343: technischer Chatname, wenn ein Chat eines anderen Themas angezeigt wird
+                             **({"quelle": a.get("thema", "")} if a.get("nur_anzeige") else {}))
     return result
 
 

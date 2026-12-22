@@ -158,7 +158,9 @@ class Signale:
             schluessel = bindung[thema]
             alt = self._zuletzt.get(schluessel)
             if platz["status"] == "aktiv" and _zeit(platz.get("zeit")):
-                alt = {"harness": platz["harness"], "zeit": platz["zeit"], "ruht": False}
+                # #343: technischer Chatname (Thema des Chats) nur, wenn er vom Projekt abweicht - keine Sitzungskennung
+                alt = {"harness": platz["harness"], "zeit": platz["zeit"], "ruht": False,
+                       **({"quelle": platz["quelle"]} if platz.get("quelle") and platz["quelle"] != thema else {})}
             elif platz["status"] == "unbekannt" and alt and platz["worktree"]:
                 ende = [a for a in messung if a["ruht"] and a["zeit"]
                         and (a["worktree"] == platz["worktree"] or (not a["worktree"] and platz["issue"]))
@@ -166,7 +168,8 @@ class Signale:
                              and a["thema"] not in projekte and platz["issue"]))]
                 if (len(ende) == 1 and ende[0]["harness"] == alt["harness"]
                         and standzeit(ende[0]) >= standzeit(alt)):
-                    alt = {k: ende[0][k] for k in ("harness", "zeit", "ruht")}
+                    alt = dict({k: ende[0][k] for k in ("harness", "zeit", "ruht")},
+                               **({"quelle": alt["quelle"]} if alt.get("quelle") else {}))
             if alt and platz["worktree"]:
                 zuletzt[schluessel] = platz["zuletzt"] = alt
         self._zuletzt = zuletzt
