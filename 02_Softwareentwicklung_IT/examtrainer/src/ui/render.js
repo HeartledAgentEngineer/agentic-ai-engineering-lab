@@ -475,7 +475,8 @@ function renderHomeView(ctx) {
       : 0;
   const isEmptyPool = activeQuestions.length === 0;
 
-  const simDefaultQuestions = Math.min(Math.max(1, ui.simCount || profileDef.defaultExamQuestions), Math.max(1, activeQuestions.length));
+  const simDefaultQuestions = ui.simCount ? Math.min(Math.max(1, ui.simCount), Math.max(1, activeQuestions.length)) : null;
+  const [fragenMin, fragenMax] = profileDef.examQuestionRange;
   const simDefaultMinutes = ui.simMinutes || profileDef.defaultExamMinutes;
 
   return `
@@ -561,7 +562,7 @@ function renderHomeView(ctx) {
               </label>
               <label class="field-label" style="flex:1 1 80px;">
                 <span>Fragen</span>
-                <input id="input-sim-count" class="input" type="number" min="1" max="${Math.max(1, activeQuestions.length)}" value="${n(simDefaultQuestions)}">
+                <input id="input-sim-count" class="input" type="number" min="1" max="${Math.max(1, activeQuestions.length)}" value="${simDefaultQuestions === null ? "" : n(simDefaultQuestions)}" placeholder="${fragenMin}–${fragenMax}" title="Leer lassen: je Prüfung zufällig ${fragenMin} bis ${fragenMax} Fragen">
               </label>
             </div>
             <label class="field-label" style="margin-top:8px;">

@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { erkenneSerien, waehlePruefungsfragen, getSerienInfo } from "../src/domain/pruefungsbloecke.js";
+import { erkenneSerien, waehlePruefungsfragen, getSerienInfo, zufaelligeFragenzahl } from "../src/domain/pruefungsbloecke.js";
 import {
   createSession, getSections, getCurrentQuestion, canNavigateTo, navigateTo, recordAnswer,
   confirmSeriesAndAdvance, closeCurrentSection, serializeSession, rehydrateSession
@@ -120,18 +120,26 @@ test("Oberfläche: Serienfrage zeigt Fall und Lösung, in der Simulation ohne Ü
   assert.match(seite(lern), /data-action="toggle-flag"/);
 });
 
-test("Voreinstellung AI-103: 120 Minuten, 64 Fragen, zufällig", () => {
+test("Voreinstellung AI-103: 100 Minuten, je Prüfung zufällig 40 bis 60 Fragen", () => {
   const app = Object.create(ExamTrainerApp.prototype);
   const state = createInitialState();
   state.activeExam = "AI-103";
   const qs = Array.from({ length: 80 }, (_, i) => einzel(`e${i}`));
   const html = renderApp({ state, view: "home", session: null, allQuestions: qs, reviewQuestions: qs, activeQuestions: qs, availablePacks: [], wrongQuestions: [], caseStudiesMap: new Map(), ui: {} });
-  assert.match(html, /id="input-sim-minutes"[^>]*value="120"/);
-  assert.match(html, /id="input-sim-count"[^>]*value="64"/);
+  assert.match(html, /id="input-sim-minutes"[^>]*value="100"/);
+  assert.match(html, /id="input-sim-count"[^>]*value="" placeholder="40–60"/);
   assert.match(html, /value="zufall" selected/);
   Object.assign(app, { state, ui: {}, startNewSession: (modus, opt) => { app.start = [modus, opt]; } });
   app.handleAction("start-simulation", { dataset: {} });
-  assert.deepEqual(app.start, ["simulation", { count: 64, durationMinutes: 120, orderMode: "zufall" }]);
+  assert.equal(app.start[1].durationMinutes, 100);
+  assert.equal(app.start[1].orderMode, "zufall");
+  assert.ok(app.start[1].count >= 40 && app.start[1].count <= 60);
+  assert.equal(app.ui.simCount, null); // bleibt zufällig, auch bei der nächsten Prüfung
+  app.ui.simCount = 25;
+  app.handleAction("start-simulation", { dataset: {} });
+  assert.equal(app.start[1].count, 25);
+  assert.equal(zufaelligeFragenzahl([40, 60], () => 0), 40);
+  assert.equal(zufaelligeFragenzahl([40, 60], () => 0.9999), 60);
 });
 
 test("Erkannte Serienfragen erfüllen das Fragenschema für Serien", () => {

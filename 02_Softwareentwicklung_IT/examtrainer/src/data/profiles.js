@@ -11,8 +11,8 @@ export const PROFILES = Object.freeze({
     title: "Designing and Implementing a Microsoft Azure AI Solution",
     subtitle: "Microsoft Certified: Azure AI Engineer Associate (AI-103)",
     status: "Startprofil mit KI-erstellten Übungsfragen",
-    defaultExamMinutes: 120,
-    defaultExamQuestions: 64,
+    defaultExamMinutes: 100, // reine Prüfungszeit laut Microsoft Learn
+    examQuestionRange: [40, 60], // je Simulation zufällig, wenn keine Zahl eingetragen ist
     passScoreApprox: 700,
     readinessTargetScore: 850,
     readinessConsecutiveRuns: 2,
@@ -58,7 +58,7 @@ export const PROFILES = Object.freeze({
     subtitle: "Erweiterungsprofil — bereit für validierte JSON-Fragenpakete",
     status: "Leeres Profil (noch kein Fragenpaket importiert)",
     defaultExamMinutes: 100,
-    defaultExamQuestions: 20,
+    examQuestionRange: [40, 60],
     passScoreApprox: 700,
     readinessTargetScore: 850,
     readinessConsecutiveRuns: 2,
@@ -73,7 +73,7 @@ export const PROFILES = Object.freeze({
     subtitle: "Erweiterungsprofil — bereit für validierte JSON-Fragenpakete",
     status: "Leeres Profil (noch kein Fragenpaket importiert)",
     defaultExamMinutes: 100,
-    defaultExamQuestions: 20,
+    examQuestionRange: [40, 60],
     passScoreApprox: 700,
     readinessTargetScore: 850,
     readinessConsecutiveRuns: 2,

@@ -3,6 +3,7 @@
 ## [Unreleased]
 
 ### Neu
+- **Simulation in Microsoft-Prüfungslänge (#376, 1.8.1):** Voreinstellung sind 100 Minuten. Bleibt das Feld „Fragen“ leer, hat jede Prüfung zufällig 40 bis 60 Fragen. Eine eingetragene Zahl gilt genau. Ersetzt die Voreinstellung von 120 Minuten und 64 Fragen aus 1.8.0.
 - **Ja/Nein-Fälle als Prüfungsblock, Simulation in Prüfungslänge (#366, 1.8.0):**
   - Fragen nach dem Muster „gleicher Fall, andere Lösung – erfüllt das das Ziel?“ werden beim Laden lokaler Pakete als Serie erkannt und stehen in jeder Sitzung je Fall direkt hintereinander. Die gespeicherten Pakete bleiben unverändert.
   - In der Simulation bilden sie einen eigenen Abschnitt: nach dem Bestätigen kein Zurück, kein Markieren, keine Überprüfungsseite. Die Sperre wird sofort gesichert und übersteht das Neuladen.
