@@ -5,6 +5,16 @@
   neu an. Dafür muss `CwdChanged` in den Claude-Einstellungen
   eingetragen sein (siehe README).
 
+## [0.10.69] - 2026-12-22
+
+- #373: Antigravity zeigt jetzt echte Wochenlimits für Gemini und GPT/Claude, gelesen aus derselben Quelle wie die
+  Limit-Anzeige in Antigravity. Das Fenster „Argon Woche“ gibt es nicht mehr. Fenster ohne Messwert zeigen keinen Balken.
+- Behoben: Weil der frühere Wochenwert ausblieb, galt Antigravity der Automatik als unbekannt und wurde bei einem Limit
+  nie gewählt.
+- Codex wird jede Minute gemessen statt alle fünf. Antigravity wartet nicht mehr, wenn Claude gerade pausiert.
+- Jede Karte zeigt das Alter der Messung und misst auf Klick alle Abos neu. Claude bleibt dabei außen vor, solange der
+  Wert frisch ist oder der Server die letzte Abfrage gerade abgelehnt hat.
+
 ## [0.10.68] - 2026-12-22
 
 - #372: Ist ein angemeldetes OrbitDesk-Fenster offen, kommt es beim Start nach vorn. Ein zweites entsteht nur noch, wenn

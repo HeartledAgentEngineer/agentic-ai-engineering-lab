@@ -2131,7 +2131,7 @@ def _kontingent_ergebnis(fehler=None):
 
 
 def test_codex_konstanten_laut_plan():
-    assert leiste.CODEX_TAKT_SEKUNDEN == 300 and leiste.CODEX_VOR_ALTER_SEKUNDEN == 120
+    assert leiste.CODEX_TAKT_SEKUNDEN == 60 and leiste.CODEX_VOR_ALTER_SEKUNDEN == 120
 
 
 def test_codex_messen_ausfuehren_protokolliert_nur_die_feste_fehlerklasse(lst, monkeypatch, capsys):
@@ -2172,20 +2172,23 @@ def test_codex_messung_laeuft_nie_parallel(lst, monkeypatch):
     assert aufrufe == []
 
 
-def test_takt_misst_codex_hoechstens_alle_300_sekunden(lst, monkeypatch):
+def test_takt_misst_codex_hoechstens_jede_minute(lst, monkeypatch):
     zeit = [0.0]
     messungen = []
 
     class Anfrage:
         def wait(self, sekunden):
-            zeit[0] += 60
+            zeit[0] += 30
             return False
 
         def clear(self):
             pass
 
+    daemon, gemini = [], []
     monkeypatch.setattr(leiste.time, "monotonic", lambda: zeit[0])
     monkeypatch.setattr(lst, "aktualisieren", lambda: None)
+    monkeypatch.setattr(lst, "_codex_daemon_pruefen", lambda: daemon.append(zeit[0]))
+    monkeypatch.setattr(leiste.signale, "gemini_messen", lambda **_: gemini.append(zeit[0]))
     monkeypatch.setattr(lst, "_messung_ausfuehren", lambda: None)
     monkeypatch.setattr(lst, "_bestaetigung_anfordern", lambda: None)
     monkeypatch.setattr(leiste.codex_messen, "messen", lambda: messungen.append(zeit[0]) or _kontingent_ergebnis())
@@ -2195,8 +2198,10 @@ def test_takt_misst_codex_hoechstens_alle_300_sekunden(lst, monkeypatch):
 
     lst._takt()
 
-    # Erste Messung im ersten Takt (60 s), danach frühestens 300 s später.
-    assert messungen == [60.0, 360.0, 660.0]
+    # Codex jede Minute, der Daemon weiter nur alle fünf Minuten; Antigravity wartet nicht auf eine Claude-Pause (#373).
+    assert messungen == [30.0, 90.0, 150.0, 210.0, 270.0, 330.0]
+    assert daemon == [30.0, 330.0]
+    assert len(gemini) == 11
 
 
 def test_takt_messfehler_beendet_den_takt_nicht(lst, monkeypatch):

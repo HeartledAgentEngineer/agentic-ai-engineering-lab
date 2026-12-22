@@ -9,7 +9,7 @@ Ermöglicht vollständige bidirektionale Echtzeit-Sprachsteuerung:
   * Navigation & Status: „Was läuft wo?“, „Blocker?“, „Fragen an mich?“, „Quoten?“
   * Rollenverteilung: Master, Prüfer, Ausführer (Worker), Modell, Arbeitsweise je Thema ändern.
   * Versionierte Goals: Ziele abfragen, neues Goal anlegen, nächsten Schritt diktieren.
-  * Verbräuche & Quoten: Claude-, Codex-, Antigravity- (Argon, 5h, Woche) & Multi-Modell-Stand abfragen.
+  * Verbräuche & Quoten: Claude-, Codex-, Antigravity- (5h, Woche) & Multi-Modell-Stand abfragen.
   * Budgets: Budget-Limits und aufgelaufene Kosten prüfen und anpassen.
   * Chat-Erkennung & -Übernahme: Neue Chats erkennen und auf Sprachbefehl direkt in OrbitDesk registrieren.
 """
@@ -2467,7 +2467,7 @@ def lesebefehl_name(text: str) -> str:
 
 
 def kontingente_bericht() -> str:
-    """Sprachbericht über Kontingente und Verbräuche (inkl. Antigravity & Argon)."""
+    """Sprachbericht über Kontingente und Verbräuche (inkl. Antigravity)."""
     limits = signale.alle_limits_lesen()
     texte = []
     for lim in limits:
@@ -2480,8 +2480,6 @@ def kontingente_bericht() -> str:
             for f in lim.fenster if f.prozent is not None
         )
         texte.append(f"{titel}: {fenster_str or 'aktiv'}.")
-        if "Argon-Limit" in lim.details:
-            texte.append(f"Argon-Status: {lim.details['Argon-Limit']}.")
     return "Hier sind deine aktuellen Verbräuche: " + " ".join(texte)
 
 
@@ -2627,7 +2625,7 @@ def befehl_verarbeiten(befehl: str, on_ergebnis: Optional[Callable[[str], None]]
     if re.search(r"\b(welche\s+tasks\s+warten|wartende\s+chats|wer\s+wartet\s+auf\s+limit|wartende\s+tasks)\b", s):
         return sprach_zentrale.wartende_limit_tasks_bericht()
 
-    # 5c. Kontingente & Verbräuche (inkl. Antigravity & Argon!)
+    # 5c. Kontingente & Verbräuche (inkl. Antigravity)
     if re.search(r"\b(kontingent|quoten|verbrauch|verbräuche|limits|wie\s+stehen\s+die\s+abos|antigravity|argon)\b", s):
         return kontingente_bericht()
 

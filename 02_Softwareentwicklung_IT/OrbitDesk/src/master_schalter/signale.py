@@ -22,6 +22,7 @@ from __future__ import annotations
 import json
 import math
 import os
+import socket
 import tempfile
 import time
 import urllib.error
@@ -37,7 +38,7 @@ CODEX_LIMIT_ID = "codex"
 ANFANG_BYTES = 4096  # Dateianfang als Fingerabdruck: erkennt neu geschriebene Sitzungsdateien
 CLAUDE_FENSTER = (("five_hour", "5h"), ("seven_day", "Woche"))
 CODEX_FENSTER = ("5h", "Woche")
-GEMINI_FENSTER = ("Gemini 5h", "Gemini Woche", "Argon Woche", "GPT/Claude 5h", "GPT/Claude Woche")
+GEMINI_FENSTER = ("Gemini 5h", "Gemini Woche", "GPT/Claude 5h", "GPT/Claude Woche")
 MESSUNG_ZUKUNFT = timedelta(minutes=1)  # Messzeit weiter in der Zukunft gilt nicht als „neuer“
 
 
@@ -436,6 +437,10 @@ def claude_lesen(datei: Path | None = None, jetzt: datetime | None = None) -> Ko
 
 GEMINI_QUELLE_LS = "language_server"
 _LS_GET_USER_STATUS_PFAD = "/exa.language_server_pb.LanguageServerService/GetUserStatus"
+_LS_QUOTA_SUMMARY_PFAD = "/exa.language_server_pb.LanguageServerService/RetrieveUserQuotaSummary"
+# #373: `bucketId` der Zusammenfassung → Fenster in OrbitDesk („3p“ = Modelle anderer Anbieter: Claude und GPT)
+_LS_BUCKET_FENSTER = {"gemini-5h": "Gemini 5h", "gemini-weekly": "Gemini Woche",
+                      "3p-5h": "GPT/Claude 5h", "3p-weekly": "GPT/Claude Woche"}
 _LS_TIMEOUT_SEKUNDEN = 2.0
 AntigravityStatusTransport = Callable[[str, str, float], list[dict[str, Any]] | None]
 
@@ -590,6 +595,18 @@ def _antigravity_server_kandidaten(
     return kandidaten
 
 
+def _port_offen(adresse: str, timeout: float = 0.3) -> bool:
+    """Schnelle Vorprüfung: Alte Server-Einträge kosten sonst je rund zwei Sekunden (gemessen: 36 Einträge)."""
+    ziel = _loopback_ziel(adresse)
+    if ziel is None:
+        return False
+    try:
+        with socket.create_connection(("127.0.0.1", int(ziel.rpartition(":")[2])), timeout=timeout):
+            return True
+    except OSError:
+        return False
+
+
 class _KeinRedirect(urllib.request.HTTPRedirectHandler):
     """Blockiert jede HTTP-Weiterleitung, damit CSRF-Token und Anfrage nie `127.0.0.1` verlassen."""
 
@@ -597,13 +614,13 @@ class _KeinRedirect(urllib.request.HTTPRedirectHandler):
         raise urllib.error.HTTPError(req.full_url, code, "Redirect gesperrt", headers, fp)
 
 
-def _antigravity_get_user_status(adresse: str, csrf: str, timeout: float = _LS_TIMEOUT_SEKUNDEN) -> list[dict[str, Any]] | None:
-    """Liest ausschließlich `clientModelConfigs` (`label`, `quotaInfo`) vom lokalen Language-Server (`127.0.0.1`)."""
+def _antigravity_abfrage(adresse: str, csrf: str, pfad: str, timeout: float) -> dict[str, Any] | None:
+    """Eine lesende Anfrage an den lokalen Language-Server (`127.0.0.1`); jeder Fehler ergibt `None`."""
     ziel = _loopback_ziel(adresse)
     if ziel is None or not csrf:
         return None
     req = urllib.request.Request(
-        f"http://{ziel}{_LS_GET_USER_STATUS_PFAD}",
+        f"http://{ziel}{pfad}",
         data=json.dumps({"metadata": {"ideName": "antigravity"}}).encode("utf-8"),
         headers={
             "Content-Type": "application/json",
@@ -621,7 +638,52 @@ def _antigravity_get_user_status(adresse: str, csrf: str, timeout: float = _LS_T
             daten = json.loads(resp.read().decode("utf-8"))
     except (OSError, urllib.error.URLError, ValueError):
         return None
-    if not isinstance(daten, dict):
+    return daten if isinstance(daten, dict) else None
+
+
+def _antigravity_quota_summary(adresse: str, csrf: str, timeout: float = _LS_TIMEOUT_SEKUNDEN) -> dict[str, Any] | None:
+    """5h- und Wochenlimit je Modellgruppe (#373) – dieselbe Quelle wie die Limit-Anzeige in Antigravity.
+
+    Übernommen werden nur bekannte `bucketId` mit Restanteil und Reset-Zeit, nie Texte oder Kontodaten.
+    """
+    daten = _antigravity_abfrage(adresse, csrf, _LS_QUOTA_SUMMARY_PFAD, timeout)
+    antwort = daten.get("response") if daten is not None else None
+    gruppen = antwort.get("groups") if isinstance(antwort, dict) else None
+    if not isinstance(gruppen, list):
+        return None
+    werte: dict[str, tuple[float, str | None]] = {}
+    for gruppe in gruppen:
+        buckets = gruppe.get("buckets") if isinstance(gruppe, dict) else None
+        for b in buckets if isinstance(buckets, list) else ():
+            name = _LS_BUCKET_FENSTER.get(str(b.get("bucketId"))) if isinstance(b, dict) else None
+            if name is None or b.get("disabled"):
+                continue
+            reset_dt = _iso(b.get("resetTime")) if isinstance(b.get("resetTime"), str) else None
+            if "remainingFraction" in b:
+                rest = _zahl(b["remainingFraction"])
+            else:
+                # Protobuf lässt die 0 weg: aufgebraucht ist ein Fenster nur, wenn es auch einen Reset nennt.
+                rest = 0.0 if reset_dt is not None else None
+            if rest is None or not 0.0 <= rest <= 1.0:
+                continue
+            werte[name] = (round((1.0 - rest) * 100.0, 1), reset_dt.isoformat() if reset_dt else None)
+    return _gemini_fenster_daten(werte) if werte else None
+
+
+def _gemini_fenster_daten(werte: Mapping[str, tuple[float, str | None]]) -> dict[str, Any]:
+    """Speicherform aller Fenster; ohne Messwert bleibt ein Fenster ausdrücklich leer."""
+    sauber: dict[str, Any] = {
+        name: {"used_percent": werte.get(name, (None, None))[0], "resets_at": werte.get(name, (None, None))[1]}
+        for name in GEMINI_FENSTER
+    }
+    sauber["5h"], sauber["Woche"] = dict(sauber["Gemini 5h"]), dict(sauber["Gemini Woche"])
+    return sauber
+
+
+def _antigravity_get_user_status(adresse: str, csrf: str, timeout: float = _LS_TIMEOUT_SEKUNDEN) -> list[dict[str, Any]] | None:
+    """Liest ausschließlich `clientModelConfigs` (`label`, `quotaInfo`) – Ersatzweg für ältere Antigravity-Stände."""
+    daten = _antigravity_abfrage(adresse, csrf, _LS_GET_USER_STATUS_PFAD, timeout)
+    if daten is None:
         return None
     us = daten.get("userStatus")
     if not isinstance(us, dict):
@@ -667,7 +729,7 @@ def _antigravity_quoten_auswerten(configs: list[dict[str, Any]]) -> dict[str, An
         label = label_roh.lower()
 
         if "argon" in label:
-            gruppe = "argon"
+            gruppe = "gemini_woche"   # ältere Stände meldeten das Wochenlimit über dieses Modell
         elif "claude" in label or "gpt" in label:
             gruppe = "gpt_claude"
         elif "gemini" in label or "orchestrator" in label:
@@ -697,29 +759,8 @@ def _antigravity_quoten_auswerten(configs: list[dict[str, Any]]) -> dict[str, An
     if not gruppen:
         return None
 
-    gem = gruppen.get("gemini")
-    arg = gruppen.get("argon")
-    gpt = gruppen.get("gpt_claude")
-
-    arg_status = (
-        "Im Nutzungslimit (100 %)" if (arg is not None and arg[0] >= 100.0)
-        else ("verfuegbar" if arg is not None else "unbekannt")
-    )
-    sauber: dict[str, Any] = {
-        "Gemini 5h": {"used_percent": gem[0], "resets_at": gem[1]} if gem is not None else {"used_percent": None, "resets_at": None},
-        "Gemini Woche": {"used_percent": None, "resets_at": None},
-        "Argon Woche": (
-            {"used_percent": arg[0], "resets_at": arg[1], "status": arg_status}
-            if arg is not None else {"used_percent": None, "resets_at": None, "status": "unbekannt"}
-        ),
-        "GPT/Claude 5h": {"used_percent": gpt[0], "resets_at": gpt[1]} if gpt is not None else {"used_percent": None, "resets_at": None},
-        "GPT/Claude Woche": {"used_percent": None, "resets_at": None},
-        "5h": {"used_percent": gem[0], "resets_at": gem[1]} if gem is not None else {"used_percent": None, "resets_at": None},
-        "Woche": {"used_percent": None, "resets_at": None},
-    }
-    if arg is not None:
-        sauber["argon"] = {"used_percent": arg[0], "status": arg_status}
-    return sauber
+    namen = {"gemini": "Gemini 5h", "gemini_woche": "Gemini Woche", "gpt_claude": "GPT/Claude 5h"}
+    return _gemini_fenster_daten({namen[gruppe]: wert for gruppe, wert in gruppen.items()})
 
 
 def _gemini_aus_rohtext(
@@ -766,7 +807,7 @@ def _gemini_aus_rohtext(
 def _letzter_messwert_hinweis(fenster: tuple[Fenster, ...], stand: datetime | None) -> str:
     zeit = stand.astimezone().strftime("%d.%m. %H:%M") if stand is not None else "unbekannt"
     teile: list[str] = []
-    for kurzname, f_name in (("Gemini", "Gemini 5h"), ("Argon", "Argon Woche"), ("GPT/Claude", "GPT/Claude 5h")):
+    for kurzname, f_name in (("Gemini 5h", "Gemini 5h"), ("Gemini Woche", "Gemini Woche"), ("GPT/Claude", "GPT/Claude 5h")):
         f = next((x for x in fenster if x.name == f_name), None)
         if f is not None and f.prozent is not None:
             teile.append(f"{kurzname} {round(f.prozent)} %")
@@ -776,7 +817,7 @@ def _letzter_messwert_hinweis(fenster: tuple[Fenster, ...], stand: datetime | No
 
 
 def _probes_zeitpunkte(probes_pfad: Path, jetzt: datetime) -> tuple[datetime | None, datetime | None]:
-    """Liefert Zeitstempel frischer 429-Probes (TTL 6 h) → `(argon_429_zeit, antigravity_429_zeit)`."""
+    """Liefert Zeitstempel frischer 429-Probes (TTL 6 h) → `(gemini_woche_429_zeit, antigravity_429_zeit)`."""
     if not probes_pfad.is_file():
         return None, None
     probe_ttl = timedelta(hours=6)
@@ -810,8 +851,8 @@ def antigravity_probe_429_aktiv(ordner: Path | None = None, jetzt: datetime | No
     """True, wenn eine frische (<= 6 h) 429-Sperre vorliegt, die neuer als die letzte gültige Servermessung ist."""
     jetzt = jetzt or datetime.now(timezone.utc)
     probes_pfad = (ordner / "antigravity_probes.json") if ordner else (daten_ordner() / "antigravity_probes.json")
-    arg_z, ag_z = _probes_zeitpunkte(probes_pfad, jetzt)
-    if arg_z is None and ag_z is None:
+    woche_z, ag_z = _probes_zeitpunkte(probes_pfad, jetzt)
+    if woche_z is None and ag_z is None:
         return False
     # Nur eine vollständige, gültige Servermessung (inkl. `gelesen_um`) darf eine ältere Probe ablösen (R133-3).
     mess_pfad = (ordner / "gemini-kontingent.json") if ordner else gemini_datei()
@@ -823,7 +864,7 @@ def antigravity_probe_429_aktiv(ordner: Path | None = None, jetzt: datetime | No
             messung_stand = geparst[1]
     except (OSError, ValueError):
         pass
-    return _probe_neuer_als_messung(arg_z, messung_stand) or _probe_neuer_als_messung(ag_z, messung_stand)
+    return _probe_neuer_als_messung(woche_z, messung_stand) or _probe_neuer_als_messung(ag_z, messung_stand)
 
 
 def _probes_anwenden_auf_fenster(
@@ -833,16 +874,16 @@ def _probes_anwenden_auf_fenster(
     messung_stand: datetime | None,
 ) -> tuple[Fenster, ...]:
     """Wendet frische 429-Probes (TTL 6 h, neuer als `messung_stand`) rein im Speicher mit `reset=None` an (R133)."""
-    arg_z, ag_z = _probes_zeitpunkte(probes_pfad, jetzt)
-    argon_aktiv = _probe_neuer_als_messung(arg_z, messung_stand) or _probe_neuer_als_messung(ag_z, messung_stand)
+    woche_z, ag_z = _probes_zeitpunkte(probes_pfad, jetzt)
+    woche_aktiv = _probe_neuer_als_messung(woche_z, messung_stand) or _probe_neuer_als_messung(ag_z, messung_stand)
     ag_aktiv = _probe_neuer_als_messung(ag_z, messung_stand)
-    if not (argon_aktiv or ag_aktiv):
+    if not (woche_aktiv or ag_aktiv):
         return fenster
 
     neu: list[Fenster] = []
     for f in fenster:
-        if f.name == "Argon Woche" and argon_aktiv:
-            neu.append(Fenster("Argon Woche", 100.0, None))
+        if f.name == "Gemini Woche" and woche_aktiv:
+            neu.append(Fenster("Gemini Woche", 100.0, None))
         elif f.name == "GPT/Claude 5h" and ag_aktiv:
             neu.append(Fenster("GPT/Claude 5h", 100.0, None))
         else:
@@ -858,20 +899,31 @@ def gemini_messen(
     daemon_dir: Path | None = None,
     umgebung: Mapping[str, str] | None = None,
     transport: AntigravityStatusTransport | None = None,
+    zusammenfassung: Callable[[str, str, float], dict[str, Any] | None] | None = None,
 ) -> Kontingent:
-    """Misst Antigravity-/Gemini-Kontingente ausschließlich über den lokalen Language-Server (`GetUserStatus`).
+    """Misst Antigravity-/Gemini-Kontingente ausschließlich über den lokalen Language-Server.
+
+    Zuerst `RetrieveUserQuotaSummary` (5h und Woche je Modellgruppe, #373), sonst `GetUserStatus` (nur 5h).
 
     Läuft kein Language-Server oder liefert er keine Quoten, werden **keine** Ersatz- oder Schätzwerte
     erzeugt (#141): OrbitDesk zeigt „unbekannt“ sowie ggf. den letzten echten Messwert mit Zeitstempel.
     """
     jetzt = jetzt or datetime.now(timezone.utc)
     target = datei or gemini_datei()
-    abruf = transport or _antigravity_get_user_status
+    echt = transport is None and zusammenfassung is None   # sonst sprechen Tests nie mit dem echten Server
+    abruf = transport or (_antigravity_get_user_status if echt else (lambda *_: None))
+    summe = zusammenfassung or (_antigravity_quota_summary if echt else (lambda *_: None))
 
     kandidaten = _antigravity_server_kandidaten(ordner=ordner, daemon_dir=daemon_dir, umgebung=umgebung)
     sauber: dict[str, Any] | None = None
     gefundene_verbindung: tuple[str, str] | None = None
     for adresse, csrf in kandidaten:
+        if echt and not _port_offen(adresse):
+            continue
+        sauber = summe(adresse, csrf, _LS_TIMEOUT_SEKUNDEN)
+        if sauber is not None:
+            gefundene_verbindung = (adresse, csrf)
+            break
         configs = abruf(adresse, csrf, _LS_TIMEOUT_SEKUNDEN)
         if configs:
             ausgewertet = _antigravity_quoten_auswerten(configs)
@@ -1135,7 +1187,7 @@ class AnbieterLimit:
 
 
 def alle_limits_lesen(jetzt: datetime | None = None) -> list[AnbieterLimit]:
-    """Liefert aufgeschluesselte Verbrauchs- und Limitdaten fuer alle Plattformen (Gemini/Argon, Codex, Claude, OpenRouter)."""
+    """Liefert aufgeschluesselte Verbrauchs- und Limitdaten fuer alle Plattformen (Gemini, Codex, Claude, OpenRouter)."""
     jetzt = jetzt or datetime.now(timezone.utc)
     ergebnis: list[AnbieterLimit] = []
 
@@ -1176,8 +1228,9 @@ def alle_limits_lesen(jetzt: datetime | None = None) -> list[AnbieterLimit]:
     # 3. Gemini / Antigravity
     gm = gemini_lesen(jetzt=jetzt)
     gem_f = gm.fenster_nach_name("Gemini 5h")
-    arg_f = gm.fenster_nach_name("Argon Woche")
+    woche_f = gm.fenster_nach_name("Gemini Woche")
     gpt_f = gm.fenster_nach_name("GPT/Claude 5h")
+    gpt_woche_f = gm.fenster_nach_name("GPT/Claude Woche")
 
     def _fenster_detail(f: Fenster | None) -> str:
         if gm.fehler or f is None or f.prozent is None:
@@ -1186,23 +1239,23 @@ def alle_limits_lesen(jetzt: datetime | None = None) -> list[AnbieterLimit]:
             return "neu, nicht gemessen"
         return f"{round(f.prozent)} % verbraucht"
 
-    # Argon-Status direkt aus dem aufgelösten Fenster ableiten — einheitlich bei `zurueckgesetzt` und Rundung (R126/R128).
+    # Wochenstatus direkt aus dem aufgelösten Fenster ableiten — einheitlich bei `zurueckgesetzt` und Rundung (R126/R128).
     if gm.fehler:
-        argon_info = "unbekannt (Antigravity nicht aktiv)"
-    elif arg_f is None or arg_f.prozent is None:
-        argon_info = "unbekannt (keine Argon-Quote gemeldet)"
-    elif arg_f.zurueckgesetzt:
-        argon_info = "neu, nicht gemessen"
-    elif round(arg_f.prozent) >= 100:
-        argon_info = "100 % verbraucht (Im Nutzungslimit)"
+        woche_info = "unbekannt (Antigravity nicht aktiv)"
+    elif woche_f is None or woche_f.prozent is None:
+        woche_info = "unbekannt (keine Wochenquote gemeldet)"
+    elif woche_f.zurueckgesetzt:
+        woche_info = "neu, nicht gemessen"
+    elif round(woche_f.prozent) >= 100:
+        woche_info = "100 % verbraucht (Im Nutzungslimit)"
     else:
-        argon_info = f"{round(arg_f.prozent)} % verbraucht (verfuegbar)"
+        woche_info = f"{round(woche_f.prozent)} % verbraucht (verfuegbar)"
     gem_details = {
         "Plattform": "Google Antigravity (lokaler Language-Server)",
-        "Argon-Limit": argon_info,
+        "Gemini-Wochenlimit": woche_info,
         "Gemini-Kontingent": _fenster_detail(gem_f),
-        "Argon-Kontingent": _fenster_detail(arg_f),
         "GPT/Claude-Kontingent": _fenster_detail(gpt_f),
+        "GPT/Claude-Wochenlimit": _fenster_detail(gpt_woche_f),
     }
     if gm.fehler:
         gem_details["Status"] = gm.fehler

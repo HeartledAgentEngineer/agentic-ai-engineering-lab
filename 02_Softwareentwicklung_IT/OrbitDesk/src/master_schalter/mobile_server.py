@@ -320,6 +320,8 @@ class OrbitDeskWebServer(ThreadingHTTPServer):
         self.steuerung_vorhalter = None if steuerung_stand_fn else leitwarte_daten.Vorhalter(leitwarte_steuerung.stand)
         self.steuerung_stand_fn = steuerung_stand_fn or self.steuerung_vorhalter.holen
         self.steuerung_fn = steuerung_fn or leitwarte_steuerung.ausfuehren
+        from .frischmessung import Frischmessung
+        self.frischmessung = Frischmessung()   # #373: Knopf „Aktualisieren“ an den Kontingentkarten
         self.html_fn = html_fn or mobile_ui.render_html
         self.js_fn = js_fn or mobile_ui.render_js
         from .orbi_nachtrag import Nachtraege
@@ -965,6 +967,17 @@ class _OrbitDeskHandler(BaseHTTPRequestHandler):
             if self.server.board_vorhalter is not None:
                 self.server.board_vorhalter.vorwaermen()
             self._sende_json(HTTPStatus.OK, ergebnis)
+            return
+        if pfad == "/api/kontingente/messen":   # #373: jetzt messen, nur Zahlen zurück
+            try:
+                gemessen = self.server.frischmessung.messen()
+                frisch = {"abos": leitwarte_daten.abos_lesen(), "kontingente": leitwarte_daten.kontingente_lesen()}
+            except Exception:  # noqa: BLE001 - saubere Antwort statt Verbindungsabbruch
+                self._sende_json(HTTPStatus.SERVICE_UNAVAILABLE, {"fehler": "Messung nicht möglich."})
+                return
+            if self.server.board_vorhalter is not None:
+                self.server.board_vorhalter.ergaenzen(**frisch)
+            self._sende_json(HTTPStatus.OK, {"gemessen": gemessen, **frisch})
             return
         if pfad == "/api/orbi/brain":   # #198: Profil setzen
             body, err_code, err_msg = self._json_body_lesen()

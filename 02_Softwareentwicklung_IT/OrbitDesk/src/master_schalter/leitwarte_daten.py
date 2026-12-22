@@ -360,7 +360,6 @@ def abos_lesen(aufnehmen_fn: Callable[[], Any] | None = None) -> list[dict[str, 
     for abo in getattr(snap, "abos", ()):
         harness = _abo_harness(abo.name)
         anzeige_name = "Antigravity" if harness == "agy" else abo.name
-        fenster_namen = {b.fenster for b in abo.balken}
         balken = [
             {
                 "fenster": b.fenster,
@@ -370,14 +369,13 @@ def abos_lesen(aufnehmen_fn: Callable[[], Any] | None = None) -> list[dict[str, 
                 "reset": b.reset,
                 "bekannt": bool(b.bekannt),
             }
-            # Wie in `uebersicht.py:2032`: doppeltes „Gemini Woche“ entfällt, sobald „Argon Woche“ gemeldet wird
             for b in abo.balken
-            if not (b.fenster == "Gemini Woche" and "Argon Woche" in fenster_namen)
         ]
         ergebnis.append({
             "harness": harness,
             "name": anzeige_name,
             "gemessen": abo.gemessen or "",
+            "stand": abo.stand.isoformat() if getattr(abo, "stand", None) else "",   # Alter der Messung an der Karte
             "fehler": abo.fehler or "",
             "messfehler": abo.messfehler or "",
             "balken": balken,
@@ -609,6 +607,12 @@ class Vorhalter:
             if frisch():
                 return "frisch"
             return "laeuft" if self._laeuft else "fehlgeschlagen"
+
+    def ergaenzen(self, **felder: Any) -> None:
+        """Frische Teilwerte sofort in den vorgehaltenen Stand übernehmen (#373), ohne den langen Lauf abzuwarten."""
+        with self._sperre:
+            if self._wert is not None:
+                self._wert = {**self._wert, **felder}
 
     def vorwaermen(self) -> None:
         """Ersten Lauf im Hintergrund anstoßen (z. B. beim Serverstart)."""

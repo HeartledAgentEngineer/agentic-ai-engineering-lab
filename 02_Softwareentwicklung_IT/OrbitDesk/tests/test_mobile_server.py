@@ -344,3 +344,17 @@ def test_http_status_liefert_die_echte_dashboard_aufnahme(tmp_path, monkeypatch)
         {"name": "Gemini Woche", "prozent": 100, "bekannt": True, "reset": "Reset am Sonntag"},
         {"name": "GPT/Claude Woche", "prozent": 0, "bekannt": False, "reset": ""},
     ]
+
+
+def test_kontingente_messen_braucht_anmeldung_und_liefert_nur_zahlen(server_umgebung, monkeypatch) -> None:
+    """#373: Der Knopf „Aktualisieren“ misst einmal und gibt die frischen Karten zurück."""
+    basis, token, _ = server_umgebung
+    laeufe: list[int] = []
+    monkeypatch.setattr("master_schalter.frischmessung.Frischmessung.messen", lambda self: laeufe.append(1) or True)
+    monkeypatch.setattr(mobile_server.leitwarte_daten, "abos_lesen", lambda: [{"name": "Claude"}])
+    monkeypatch.setattr(mobile_server.leitwarte_daten, "kontingente_lesen", lambda: [])
+    ziel = f"{basis}/api/kontingente/messen"
+    assert _anfrage(ziel, methode="POST", body=b"{}")[0] == 401 and laeufe == []
+    status, _, rumpf = _anfrage(ziel, methode="POST", token=token, body=b"{}")
+    assert status == 200 and laeufe == [1]
+    assert json.loads(rumpf) == {"gemessen": True, "abos": [{"name": "Claude"}], "kontingente": []}

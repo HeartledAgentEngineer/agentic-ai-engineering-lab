@@ -112,7 +112,7 @@ def test_pruefe_und_wecke_faellige_tasks_agy_mindestsperrfrist_und_reprobe(test_
     }
     limit_waechter.wartende_tasks_schreiben([t_gesperrt], test_umgebung)
     signale.gemini_schreiben(
-        {"Argon Woche": {"used_percent": 50.0, "resets_at": None}, "argon": {"used_percent": 50.0}},
+        {"Gemini Woche": {"used_percent": 50.0, "resets_at": None}},
         jetzt=jetzt, datei=g_datei,
     )
 
@@ -126,7 +126,7 @@ def test_pruefe_und_wecke_faellige_tasks_agy_mindestsperrfrist_und_reprobe(test_
     t_gesperrt["reset_zeit"] = (jetzt - timedelta(minutes=5)).isoformat()
     limit_waechter.wartende_tasks_schreiben([t_gesperrt], test_umgebung)
     signale.gemini_schreiben(
-        {"Argon Woche": {"used_percent": 100.0, "resets_at": None}, "argon": {"used_percent": 100.0}},
+        {"Gemini Woche": {"used_percent": 100.0, "resets_at": None}},
         jetzt=jetzt, datei=g_datei,
     )
 
@@ -135,30 +135,30 @@ def test_pruefe_und_wecke_faellige_tasks_agy_mindestsperrfrist_und_reprobe(test_
     stand = limit_waechter.wartende_tasks_lesen(test_umgebung)
     assert stand[0]["status"] == "wartet"
 
-    # 2b. Fall (R126-2): Fehlende Argon-Quote oder Offline-Fehler darf NICHT wecken (fail-closed)
+    # 2b. Fall (R126-2): Fehlende Wochenquote oder Offline-Fehler darf NICHT wecken (fail-closed)
     signale.gemini_schreiben(
-        {"Gemini 5h": {"used_percent": 20.0, "resets_at": None}, "Argon Woche": {"used_percent": None, "resets_at": None}},
+        {"Gemini 5h": {"used_percent": 20.0, "resets_at": None}, "Gemini Woche": {"used_percent": None, "resets_at": None}},
         jetzt=jetzt, datei=g_datei,
     )
     assert limit_waechter.pruefe_und_wecke_faellige_tasks(jetzt=jetzt, daten_dir=test_umgebung, trockenlauf=True) == []
 
     # Veraltete (> 5 min) / Offline-Messung darf ebenfalls nicht wecken
     signale.gemini_schreiben(
-        {"Argon Woche": {"used_percent": 20.0, "resets_at": None}},
+        {"Gemini Woche": {"used_percent": 20.0, "resets_at": None}},
         jetzt=jetzt - timedelta(minutes=10), datei=g_datei,
     )
     assert limit_waechter.pruefe_und_wecke_faellige_tasks(jetzt=jetzt, daten_dir=test_umgebung, trockenlauf=True) == []
 
     # 2c. Fall (R127-1): Frische 100-%-Messung mit abgelaufener Reset-Zeit (`zurueckgesetzt=True`) ist ungemessen -> NICHT wecken!
     signale.gemini_schreiben(
-        {"Argon Woche": {"used_percent": 100.0, "resets_at": (jetzt - timedelta(seconds=10)).isoformat()}},
+        {"Gemini Woche": {"used_percent": 100.0, "resets_at": (jetzt - timedelta(seconds=10)).isoformat()}},
         jetzt=jetzt - timedelta(seconds=30), datei=g_datei,
     )
     assert limit_waechter.pruefe_und_wecke_faellige_tasks(jetzt=jetzt, daten_dir=test_umgebung, trockenlauf=True) == []
 
     # 2d. Fall (R127-2/R133): Frische 429-Probe (neuer als letzte Servermessung) meldet Limit und blockiert Wecken
     signale.gemini_schreiben(
-        {"Argon Woche": {"used_percent": 20.0, "resets_at": None}},
+        {"Gemini Woche": {"used_percent": 20.0, "resets_at": None}},
         jetzt=jetzt - timedelta(minutes=2), datei=g_datei,
     )
     probes = test_umgebung / "antigravity_probes.json"
@@ -167,18 +167,18 @@ def test_pruefe_und_wecke_faellige_tasks_agy_mindestsperrfrist_und_reprobe(test_
     }), encoding="utf-8")
     assert limit_waechter.pruefe_und_wecke_faellige_tasks(jetzt=jetzt, daten_dir=test_umgebung, trockenlauf=True) == []
     reset_info = limit_waechter.naechster_limit_reset(jetzt=jetzt)
-    assert reset_info is not None and reset_info[0] == "Gemini / Argon"
+    assert reset_info is not None and reset_info[0] == "Antigravity"
 
     # 2e. Fall (R128/R133): Auch bei > 5 min alter Servermessung + neuerer frischer 429-Probe bleibt Limit aktiv (kein „frei“)
     signale.gemini_schreiben(
-        {"Argon Woche": {"used_percent": 20.0, "resets_at": None}},
+        {"Gemini Woche": {"used_percent": 20.0, "resets_at": None}},
         jetzt=jetzt - timedelta(hours=5), datei=g_datei,
     )
     probes.write_text(json.dumps({
         "argon": {"status": "RESOURCE_EXHAUSTED 429", "zeit": (jetzt - timedelta(hours=4)).isoformat()},
     }), encoding="utf-8")
     reset_alt = limit_waechter.naechster_limit_reset(jetzt=jetzt)
-    assert reset_alt is not None and reset_alt[0] == "Gemini / Argon"
+    assert reset_alt is not None and reset_alt[0] == "Antigravity"
     bericht_alt = limit_waechter.naechster_limit_reset_bericht(jetzt=jetzt).lower()
     assert "alle kontingente sind frei" not in bericht_alt
     assert "re-probe" in bericht_alt
@@ -186,15 +186,15 @@ def test_pruefe_und_wecke_faellige_tasks_agy_mindestsperrfrist_und_reprobe(test_
 
     # 2f. Fall (R128): 99.6 % (gerundet 100 % im Kartenkopf) gilt auch im Wächter als voll (konsistente Grenze)
     signale.gemini_schreiben(
-        {"Argon Woche": {"used_percent": 99.6, "resets_at": None}},
+        {"Gemini Woche": {"used_percent": 99.6, "resets_at": None}},
         jetzt=jetzt, datei=g_datei,
     )
     assert limit_waechter.pruefe_und_wecke_faellige_tasks(jetzt=jetzt, daten_dir=test_umgebung, trockenlauf=True) == []
 
-    # 2g. Fall (R129): GPT/Claude 5h bei 100 % (während Argon < 100 %) meldet trotzdem Limit in `naechster_limit_reset`
+    # 2g. Fall (R129): GPT/Claude 5h bei 100 % (während Gemini Woche < 100 %) meldet trotzdem Limit in `naechster_limit_reset`
     signale.gemini_schreiben(
         {
-            "Argon Woche": {"used_percent": 83.3, "resets_at": (jetzt + timedelta(hours=3)).isoformat()},
+            "Gemini Woche": {"used_percent": 83.3, "resets_at": (jetzt + timedelta(hours=3)).isoformat()},
             "GPT/Claude 5h": {"used_percent": 100.0, "resets_at": (jetzt + timedelta(hours=2)).isoformat()},
         },
         jetzt=jetzt, datei=g_datei,
@@ -209,17 +209,17 @@ def test_pruefe_und_wecke_faellige_tasks_agy_mindestsperrfrist_und_reprobe(test_
             signale.Kontingent("Claude", (signale.Fenster("5h", 95.0, reset=jetzt + timedelta(minutes=75)),), stand=jetzt)
         ]
         signale.gemini_schreiben(
-            {"Argon Woche": {"used_percent": 100.0, "resets_at": (jetzt + timedelta(minutes=20)).isoformat()}},
+            {"Gemini Woche": {"used_percent": 100.0, "resets_at": (jetzt + timedelta(minutes=20)).isoformat()}},
             jetzt=jetzt, datei=g_datei,
         )
         reset_frueher = limit_waechter.naechster_limit_reset(jetzt=jetzt)
-        assert reset_frueher is not None and reset_frueher[0] == "Gemini / Argon" and reset_frueher[2] == 20 * 60
+        assert reset_frueher is not None and reset_frueher[0] == "Antigravity Gemini Woche" and reset_frueher[2] == 20 * 60
     finally:
         signale.alle_lesen = orig_alle_lesen
 
-    # 2i. Fall (R130-2/R131-2): Ohne gemessene Argon-Quote (oder offline/veraltet) nie „Alle Kontingente sind frei“ melden
+    # 2i. Fall (R130-2/R131-2): Ohne gemessene Wochenquote (oder offline/veraltet) nie „Alle Kontingente sind frei“ melden
     signale.gemini_schreiben(
-        {"Gemini 5h": {"used_percent": 20.0, "resets_at": None}, "Argon Woche": {"used_percent": None, "resets_at": None}},
+        {"Gemini 5h": {"used_percent": 20.0, "resets_at": None}, "Gemini Woche": {"used_percent": None, "resets_at": None}},
         jetzt=jetzt, datei=g_datei,
     )
     bericht_unbekannt = limit_waechter.naechster_limit_reset_bericht(jetzt=jetzt).lower()
@@ -228,7 +228,7 @@ def test_pruefe_und_wecke_faellige_tasks_agy_mindestsperrfrist_und_reprobe(test_
 
     # 3. Fall: Mindestsperrfrist abgelaufen UND frische Messung zeigt freie Quote (<100%) -> Wecken erlaubt!
     signale.gemini_schreiben(
-        {"Argon Woche": {"used_percent": 65.0, "resets_at": None}, "argon": {"used_percent": 65.0}},
+        {"Gemini Woche": {"used_percent": 65.0, "resets_at": None}},
         jetzt=jetzt, datei=g_datei,
     )
     geweckt = limit_waechter.pruefe_und_wecke_faellige_tasks(jetzt=jetzt, daten_dir=test_umgebung, trockenlauf=True)

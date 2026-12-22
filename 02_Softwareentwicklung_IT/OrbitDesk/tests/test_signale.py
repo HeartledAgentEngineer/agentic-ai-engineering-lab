@@ -501,13 +501,12 @@ def test_gemini_messen_echt_ueber_language_server_und_ohne_pii(tmp_path):
         srv.shutdown()
         srv.server_close()
 
-    assert len(gesehen) == 1
-    assert gesehen[0]["path"] == signale._LS_GET_USER_STATUS_PFAD
+    # Zuerst die Zusammenfassung (#373); ohne brauchbare Antwort der alte Weg
+    assert [g["path"] for g in gesehen] == [signale._LS_QUOTA_SUMMARY_PFAD, signale._LS_GET_USER_STATUS_PFAD]
     assert k.master == "Gemini" and k.fehler is None and k.stand == jetzt
     assert k.fenster_nach_name("Gemini 5h").prozent == 19.0
     assert k.fenster_nach_name("Gemini 5h").reset == datetime(2026, 11, 27, 0, 54, 51, tzinfo=timezone.utc)
-    assert k.fenster_nach_name("Gemini Woche").prozent is None  # kein erfundenes Wochenfenster
-    assert k.fenster_nach_name("Argon Woche").prozent == 25.0
+    assert k.fenster_nach_name("Gemini Woche").prozent == 25.0
     assert k.fenster_nach_name("GPT/Claude 5h").prozent == 100.0  # fehlende remainingFraction -> 100 %
     assert k.fenster_nach_name("GPT/Claude Woche").prozent is None
 
@@ -630,7 +629,7 @@ def test_gemini_loopback_schutz_lehnt_fremde_hosts_ab(tmp_path):
     kaputt = tmp_path / "ohne-zeit.json"
     kaputt.write_text(json.dumps({
         "version": 2, "quelle": signale.GEMINI_QUELLE_LS,
-        "fenster": {"Argon Woche": {"used_percent": 10.0, "resets_at": None}},
+        "fenster": {"Gemini Woche": {"used_percent": 10.0, "resets_at": None}},
     }), encoding="utf-8")
     k_ohne_zeit = signale.gemini_lesen(ordner=tmp_path, jetzt=datetime(2026, 11, 26, 20, 0, tzinfo=timezone.utc), messdatei=kaputt, auto_refresh=False)
     assert k_ohne_zeit.fehler is not None and k_ohne_zeit.fenster == ()
@@ -646,27 +645,27 @@ def test_gemini_probes_429_und_6h_ttl_auf_echter_messung(tmp_path):
     fake_configs = _beispiel_user_status(0.8, 0.8, 0.7)["userStatus"]["cascadeModelConfigData"]["clientModelConfigs"]
     env = {"ANTIGRAVITY_LS_ADDRESS": "127.0.0.1:55555", "ANTIGRAVITY_CSRF_TOKEN": "t"}
 
-    # 1. Servermessung um t0 (20 % Argon), danach frische 429-Probe um t0 + 10 s -> Probe ist neuer und sperrt Argon
+    # 1. Servermessung um t0 (Woche 20 %), danach frische 429-Probe um t0 + 10 s -> Probe ist neuer und sperrt die Woche
     signale.gemini_messen(ordner=tmp_path, jetzt=t0, datei=datei, umgebung=env, transport=lambda *_a: fake_configs)
     probes.write_text(json.dumps({
         "argon": {"status": "RESOURCE_EXHAUSTED 429", "zeit": (t0 + timedelta(seconds=10)).isoformat()},
     }), encoding="utf-8")
     k_429 = signale.gemini_lesen(ordner=tmp_path, jetzt=t0 + timedelta(seconds=20), messdatei=datei, auto_refresh=False)
-    assert k_429.fenster_nach_name("Argon Woche").prozent == 100.0
-    assert k_429.fenster_nach_name("Argon Woche").reset is None
+    assert k_429.fenster_nach_name("Gemini Woche").prozent == 100.0
+    assert k_429.fenster_nach_name("Gemini Woche").reset is None
     assert k_429.fenster_nach_name("Gemini 5h").prozent == 20.0
     assert signale.antigravity_probe_429_aktiv(ordner=tmp_path, jetzt=t0 + timedelta(seconds=20)) is True
 
     # R126-3: Auf Platte blieb die echte Servermessung (20 %) unverfälscht -> Offline-Hinweis nennt 20 % (nicht 100 %)
     k_off_nach_429 = signale.gemini_messen(ordner=tmp_path, jetzt=t0 + timedelta(minutes=2), datei=datei)
-    assert k_off_nach_429.fehler is not None and "Argon 20 %" in k_off_nach_429.fehler
-    assert "Argon 100 %" not in k_off_nach_429.fehler
+    assert k_off_nach_429.fehler is not None and "Gemini Woche 20 %" in k_off_nach_429.fehler
+    assert "Gemini Woche 100 %" not in k_off_nach_429.fehler
 
     # R133-1: Neuere echte Servermessung (t0 + 5 min > Probe t0 + 10 s) löst die ältere 429-Probe dauerhaft ab
     k_neu = signale.gemini_messen(
         ordner=tmp_path, jetzt=t0 + timedelta(minutes=5), datei=datei, umgebung=env, transport=lambda *_a: fake_configs,
     )
-    assert k_neu.fenster_nach_name("Argon Woche").prozent == 20.0
+    assert k_neu.fenster_nach_name("Gemini Woche").prozent == 20.0
     assert signale.antigravity_probe_429_aktiv(ordner=tmp_path, jetzt=t0 + timedelta(minutes=5)) is False
 
     # 2. Veraltete Probe (> 6 h via `mtime`, ohne `zeit`) wird ignoriert
@@ -725,7 +724,7 @@ def test_gemini_r134_haertung_monotonie_leerdatei_ungueltige_quote_und_riesenpor
     # Verspätete ältere Messung (t1 < t_probe < t3) kommt danach an
     k_alt = signale.gemini_messen(ordner=tmp_path, jetzt=t1, datei=datei, umgebung=env, transport=lambda *_a: cfg_t1)
     assert k_alt.stand == t3
-    assert k_alt.fenster_nach_name("Argon Woche").prozent == 20.0
+    assert k_alt.fenster_nach_name("Gemini Woche").prozent == 20.0
     assert signale.antigravity_probe_429_aktiv(ordner=tmp_path, jetzt=t3 + timedelta(seconds=5)) is False
 
     # R134-2: Messdatei mit `fenster: {}` ohne Messwerte wird fail-closed verworfen und hebt 429-Sperre nicht auf
@@ -754,8 +753,7 @@ def test_gemini_r134_haertung_monotonie_leerdatei_ungueltige_quote_und_riesenpor
         {"label": "Gemini 3.1 Pro", "quotaInfo": {"remainingFraction": 0.75}},
     ])
     assert ausgewertet is not None
-    assert ausgewertet["Argon Woche"]["used_percent"] is None
-    assert ausgewertet["Argon Woche"]["status"] == "unbekannt"
+    assert ausgewertet["Gemini Woche"]["used_percent"] is None
     assert ausgewertet["Gemini 5h"]["used_percent"] == 25.0
 
     # R135-2: Neuerer Offline-Befund (`offline_geprueft_um = t4`) darf durch verspäteten älteren Erfolg (`t3_alt`) nicht gelöscht werden

@@ -151,15 +151,13 @@ def test_abos_und_kosten_uebernehmen_1_zu_1_alte_app(tmp_path):
         um.Abo("Gemini", (
             um.Balken("Gemini", "Gemini 5h", 15, "15 % verbraucht", "#5fb0ff", "", True),
             um.Balken("Gemini", "Gemini Woche", 30, "30 % verbraucht", "#5fb0ff", "", True),
-            um.Balken("Gemini", "Argon Woche", 30, "30 % verbraucht", "#5fb0ff", "", True),
             um.Balken("Gemini", "GPT/Claude 5h", 10, "10 % verbraucht", "#5fb0ff", "", True),
         ), "gemessen 05:50", None, None),
     ))
     abos = ld.abos_lesen(lambda: snap)
     assert [a["name"] for a in abos] == ["Claude", "Antigravity"]
     assert [b["fenster"] for b in abos[0]["balken"]] == ["5h", "Woche"]
-    # Doppeltes „Gemini Woche“ entfaellt wie in uebersicht.py:2032, sobald „Argon Woche“ vorhanden ist
-    assert [b["fenster"] for b in abos[1]["balken"]] == ["Gemini 5h", "Argon Woche", "GPT/Claude 5h"]
+    assert [b["fenster"] for b in abos[1]["balken"]] == ["Gemini 5h", "Gemini Woche", "GPT/Claude 5h"]
 
     kosten_budget.verbrauch_buchen(
         "orbitdesk", modell="deepseek-v4.1-flash", input_tokens=100_000, output_tokens=50_000, basis=tmp_path

@@ -268,24 +268,19 @@ def harness_verfuegbarkeit(
         )
         if k.fehler or not automatik._messung_frisch(k.stand, jetzt):
             return HarnessStand("agy", UNBEKANNT, k.fehler or "Antigravity-Messung veraltet/fehlt")
-        # Echte #141-Messung liefert primär `Gemini 5h` und `Argon Woche` (`Gemini Woche` ist oft None).
+        # #373: 5h und Woche der Gemini-Gruppe müssen beide gemessen sein, sonst springt niemand blind um.
         gem_5h = k.fenster_nach_name("Gemini 5h")
-        arg_w = k.fenster_nach_name("Argon Woche")
         gem_w = k.fenster_nach_name("Gemini Woche")
         if (
             gem_5h is None or gem_5h.prozent is None or gem_5h.zurueckgesetzt
-            or arg_w is None or arg_w.prozent is None or arg_w.zurueckgesetzt
+            or gem_w is None or gem_w.prozent is None or gem_w.zurueckgesetzt
         ):
             return HarnessStand("agy", UNBEKANNT, "Antigravity-Quoten unvollständig oder zurückgesetzt")
-        werte = [float(gem_5h.prozent), float(arg_w.prozent)]
-        if gem_w is not None and gem_w.prozent is not None and not gem_w.zurueckgesetzt:
-            werte.append(float(gem_w.prozent))
-        max_p = max(werte)
-        for fenster in (arg_w, gem_5h, gem_w):
-            if fenster is not None and fenster.prozent is not None and not fenster.zurueckgesetzt:
-                if fenster.prozent >= schwelle:
-                    return HarnessStand("agy", LIMIT, f"Antigravity {fenster.name} >= {schwelle} %", max_p, fenster.reset)
-        return HarnessStand("agy", FREI, "frei", max_p, arg_w.reset or gem_5h.reset)
+        max_p = max(float(gem_5h.prozent), float(gem_w.prozent))
+        for fenster in (gem_w, gem_5h):
+            if fenster.prozent >= schwelle:
+                return HarnessStand("agy", LIMIT, f"Antigravity {fenster.name} >= {schwelle} %", max_p, fenster.reset)
+        return HarnessStand("agy", FREI, "frei", max_p, gem_w.reset or gem_5h.reset)
 
     if harness == "hermes":
         if hermes_budget_stopp is not None:

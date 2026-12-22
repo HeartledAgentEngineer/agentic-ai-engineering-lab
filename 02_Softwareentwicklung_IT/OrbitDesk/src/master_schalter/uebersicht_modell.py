@@ -76,6 +76,7 @@ class Abo:
     gemessen: str            # „gemessen 12:03“ / „Messzeit unbekannt“
     fehler: str | None       # Kontingent nicht lesbar (fester Text aus `signale`)
     messfehler: str | None   # „Claude-Messung scheitert seit … (letzter Versuch …): …“ aus `messfehler.json`
+    stand: datetime | None = None   # Zeitpunkt der letzten echten Messung
 
 
 @dataclass(frozen=True)
@@ -199,7 +200,7 @@ def _abo(k: Kontingent, grundfarbe: tuple[int, int, int], schwelle: int, messfeh
     gemessen = f"gemessen {kurz._uhr(k.stand, jetzt, zone)}" if k.stand else "Messzeit unbekannt"
     eintrag = messfehler.get(k.master.lower())
     return Abo(k.master, balken, "" if k.fehler else gemessen, k.fehler,
-               kurz.messfehler_zeile(k.master, eintrag, jetzt, zone) if eintrag else None)
+               kurz.messfehler_zeile(k.master, eintrag, jetzt, zone) if eintrag else None, k.stand)
 
 
 def aufnehmen(jetzt: datetime | None = None, zone: tzinfo | None = None) -> Uebersicht:

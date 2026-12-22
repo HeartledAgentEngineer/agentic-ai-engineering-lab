@@ -22,7 +22,7 @@ Hintergrund mit nichtblockierender Themensperre; der Modellkatalog wird im Hinte
 Single-Flight-Riegel abgeglichen.
 
 **Codex-Messung:** Codex-Sitzungsdateien sind nur frisch, solange Codex arbeitet. Deshalb misst der Takt Codex
-aktiv (`codex_messen`, kein Tokenverbrauch) – höchstens alle `CODEX_TAKT_SEKUNDEN` (300 s) – und zusätzlich vor
+aktiv (`codex_messen`, kein Tokenverbrauch) – höchstens alle `CODEX_TAKT_SEKUNDEN` (60 s) – und zusätzlich vor
 der Automatikprüfung, wenn die frische Claude-Messung die Schwelle erreicht und der Codex-Stand älter als
 `CODEX_VOR_ALTER_SEKUNDEN` (120 s) ist. Das läuft im Messfaden (nie im Menü-/Klickfaden); Fehler erscheinen nur
 mit ihrer Fehlerklasse im Log.
@@ -60,7 +60,8 @@ from . import (anzeige, assistent, assistent_vorgaenge, automatik, claude_anmeld
 TAKT_SEKUNDEN = 60
 ASSISTENT_TAKT_SEKUNDEN = 10   # Wechselassistent: fortsetzen für jeden offenen Vorgang
 MODELLE_TAKT_SEKUNDEN = 1800   # automatischer Katalogabgleich höchstens alle 30 Minuten
-CODEX_TAKT_SEKUNDEN = 300      # aktive Codex-Messung (`codex_messen`) im Messtakt höchstens alle 5 Minuten
+CODEX_TAKT_SEKUNDEN = 60       # aktive Codex-Messung (`codex_messen`, rund 1,5 s, keine Tokens) jede Minute
+CODEX_DAEMON_TAKT_SEKUNDEN = 300   # Codex-Daemon am Leben halten: seltener als messen
 CODEX_VOR_ALTER_SEKUNDEN = 120  # vor der Automatik: Codex-Stand älter als das → vorher frisch messen
 FENSTER_NAMEN = {"fenster": "Wechselfenster", "uebersicht": "Übersicht"}
 HAUPTSCHALTER_AN = "Hauptschalter Automatik: an"
@@ -118,6 +119,7 @@ class Leiste:
         self._codex_sperre = threading.Lock()
         self._codex_daemon_ok: bool | None = None   # letzter Daemon-Zustand (None = noch nie geprüft)
         self._codex_letzte: float | None = None   # monotone Zeit des letzten Codex-Messversuchs
+        self._codex_daemon_geprueft: float | None = None
         self._arbeits_thread = None
         self._assistent_thread = None
         self._assistent_sperre = threading.Lock()
@@ -778,6 +780,8 @@ class Leiste:
                     self._automatik_anfordern()   # eigene Frischegates prüfen auch native Statusline-Werte
                 elif self._messung_fehler is None:
                     self._bestaetigung_anfordern()   # offene Übergaben nach erfolgreicher Messung abhaken
+            else:
+                self._gemini_messen()   # lokal und billig: wartet nicht auf die Claude-Pause (#373)
             self._modellabgleich_pruefen()   # abgelaufener Modellkatalog wird im Hintergrund erneuert
             self._limit_waechter_pruefen()
             self._wirklichkeit_takt_pruefen()
@@ -815,7 +819,10 @@ class Leiste:
         letzte = self._codex_letzte
         if letzte is not None and time.monotonic() - letzte < CODEX_TAKT_SEKUNDEN:
             return
-        self._codex_daemon_pruefen()   # auch beim Start: `_start` setzt die Messanforderung, der erste Takt läuft sofort
+        geprueft = self._codex_daemon_geprueft
+        if geprueft is None or time.monotonic() - geprueft >= CODEX_DAEMON_TAKT_SEKUNDEN:
+            self._codex_daemon_geprueft = time.monotonic()
+            self._codex_daemon_pruefen()   # auch beim Start: der erste Takt läuft sofort
         self._codex_messen_ausfuehren()
 
     def _codex_daemon_pruefen(self) -> None:
@@ -955,14 +962,18 @@ class Leiste:
             _protokoll("Wiederaufnahme der Wechselvorgänge: "
                        + ", ".join(f"{status} {anzahl}" for status, anzahl in sorted(zaehler.items())))
 
+    def _gemini_messen(self) -> None:
+        """Antigravity über den lokalen Language-Server messen. Wirft nie."""
+        try:
+            signale.gemini_messen(jetzt=datetime.now(timezone.utc))
+        except Exception:  # noqa: BLE001 - die Gemini-Messung darf die Claude-Messung nicht stören
+            pass
+
     def _messung_ausfuehren(self) -> None:
         if not self._messung_sperre.acquire(blocking=False):
             return
         try:
-            try:
-                signale.gemini_messen(jetzt=datetime.now(timezone.utc))
-            except Exception:  # noqa: BLE001 - die Gemini-Messung darf die Claude-Messung nicht stören
-                pass
+            self._gemini_messen()
             try:
                 claude_messen.messen()
             except claude_messen.MessFehler as fehler:
