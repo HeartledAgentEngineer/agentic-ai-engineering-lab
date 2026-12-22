@@ -46,7 +46,7 @@ def test_seite_und_skript_mit_csp_ohne_inline_skript(server):
     status, kopf, roh = _anfrage(url + "/leitwarte")
     html = roh.decode("utf-8")
     assert status == 200 and "script-src 'self'" in kopf["Content-Security-Policy"]
-    assert '<script src="/leitwarte.js?v=20261221C"></script>' in html
+    assert '<script src="/leitwarte.js?v=20261222A"></script>' in html
     assert not re.search(r"<script(?![^>]*\bsrc=)", html)          # kein Inline-Skript
     status, kopf, roh = _anfrage(url + "/leitwarte.js")
     assert status == 200 and kopf["Content-Type"].startswith("application/javascript")
@@ -154,3 +154,12 @@ def test_hangar_ohne_zusaetzliche_sternschicht():
     assert "kondensstreifenZeichnen(" in js and "duesenPositionen(" in js
     assert "sterne.push(" not in js and "sterne.forEach(" not in js
     assert "sternGeo" not in js and "new THREE.Points(" not in js
+
+
+def test_letzter_nachtrag_liest_beleg_beim_klick():
+    """Browserprobe #341: Die Detailkarte entsteht vor dem Versand; ein beim Zeichnen gemerkter Beleg ist danach veraltet
+    und überschrieb beim Wiederaufruf den neuen. Der Knopf muss den Beleg erst beim Klick aus sessionStorage lesen."""
+    from master_schalter import leitwarte_ui
+    js = leitwarte_ui.render_js()
+    assert "ansehen.onclick = function () { nachtragOeffnen(z, id); };" not in js
+    assert "nachtragOeffnen(z, belegJetzt(z) || id)" in js

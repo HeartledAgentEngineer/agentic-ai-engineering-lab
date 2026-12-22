@@ -5,6 +5,22 @@
   neu an. Dafür muss `CwdChanged` in den Claude-Einstellungen
   eingetragen sein (siehe README).
 
+## [0.10.52] - 2026-12-22
+
+- #341: Bei einem Nachtrag zeigt der Dialog den letzten belegten Stand mit Uhrzeit.
+  Orbi prüft bei geöffnetem Dialog alle vier Sekunden lokal die Antwort des Zielchats.
+  Nur eine eigene erste Antwortzeile mit passender Kennung bestätigt den Nachtrag.
+  Eine spätere Umsetzungsmeldung ist eine Aussage des Chats, kein Test- oder Mergebeleg.
+  Davor darf genau die gespiegelte Herkunftszeile stehen, um die der Versandkopf bittet
+  (Browserprobe: sonst blieb ein regelkonform antwortender Zielchat dauerhaft unbestätigt).
+  Bei fehlender Kennung bleibt die Rückmeldung offen. Die Detailkarte bietet im selben
+  Browser-Tab den letzten Nachweis je Ziel erneut an. Der Server hält bis zu 64 Belege
+  für höchstens eine Stunde im Speicher, bis zum Neustart oder Bindungswechsel.
+  Kein erneuter Versand und keine Modellabfragen durch die Statusanzeige.
+  Der Knopf „Letzter Nachtrag“ liest den Beleg erst beim Klick (Browserprobe: eine vor dem Versand
+  gezeichnete Detailkarte zeigte sonst den alten Beleg und überschrieb den neuen); im
+  Wiederaufruf ist die Eingabezeile samt Beschriftung ausgeblendet.
+
 ## [0.10.51] - 2026-12-21
 
 - #339: Am PC lässt sich in der Detailkarte eines belegten Issues ohne eindeutiges
