@@ -9,7 +9,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
-from . import ack, anzeige, chat_discovery, chat_zuordnung, codex_aktivitaet, modi, paare, signale, ziele
+from . import ack, anzeige, chat_discovery, chat_zuordnung, codex_aktivitaet, modi, paare, pfadsuche, signale, ziele
 
 _THEMA_ALIASSE = {
     "masterschalter": "master-schalter",
@@ -400,7 +400,7 @@ def extrahiere_claude_stand(session_id: str, ordner: Path | None = None) -> dict
     if direkt.is_file():
         kandidaten.append(direkt)
     try:
-        kandidaten.extend(sorted(basis.rglob(f"{session_id}.jsonl")))
+        kandidaten.extend(pfadsuche.finden(basis, f"{session_id}.jsonl"))
     except OSError:
         pass
     seen: set[Path] = set()

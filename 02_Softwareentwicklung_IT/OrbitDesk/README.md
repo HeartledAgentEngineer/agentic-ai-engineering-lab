@@ -1504,6 +1504,8 @@ Eine gültige Quittung des registrierten Chats kann ihn bei gültiger Besitzmark
 Beide Lesewege — Statusanzeige und ACK-Suche — lesen das Rollout ohne die Themensperre; unter der Sperre werden
 nur Vorgang, Zielbindung, Besitzmarke und die Übereinstimmung von Thread und Versandzeit geprüft. Bei großen
 Protokollen (gemessen 191 MiB) blockiert die Anzeige damit keine Quittung mehr.
+Die Protokolldatei selbst findet `pfadsuche.py` (#381): je Wurzelordner ein Verzeichnis im Speicher, neu eingelesen
+werden nur Ordner mit geändertem Änderungszeitpunkt. Das Ergebnis entspricht einer Vollsuche zum selben Zeitpunkt.
 
 ## Landungen sehen und erneut abspielen (#382)
 

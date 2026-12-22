@@ -16,7 +16,7 @@ from datetime import datetime, timezone
 from hashlib import sha256
 from pathlib import Path
 
-from . import signale
+from . import pfadsuche, signale
 
 BESTAETIGUNG_NACH_MINUTEN = 15
 
@@ -59,7 +59,7 @@ def rollout_dateien(thread: str, ordner: Path | None = None) -> list[Path]:
     if not ordner.is_dir():
         return []
     try:
-        return sorted(ordner.rglob(f"rollout-*-{thread}.jsonl"))
+        return pfadsuche.finden(ordner, f"rollout-*-{thread}.jsonl")
     except OSError:
         return []
 

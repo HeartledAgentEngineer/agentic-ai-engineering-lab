@@ -5,6 +5,12 @@
   neu an. Dafür muss `CwdChanged` in den Claude-Einstellungen
   eingetragen sein (siehe README).
 
+## [0.10.64] - 2026-12-22
+
+- #381: Der Webserver durchsucht nicht mehr fortlaufend alle Chatordner. Er führt ein Verzeichnis und liest nur
+  geänderte Ordner neu ein. Eine Aktivitätsmessung brauchte hier vorher rund 0,8 s Rechenzeit, jetzt rund 0,15 s.
+  Neue Protokolle erscheinen weiterhin sofort.
+
 ## [0.10.63] - 2026-12-22
 
 - #382: Landungen gehen nicht mehr verloren. Ist der Arbeitsplatz schon frei, der Merge aber noch nicht gemeldet,

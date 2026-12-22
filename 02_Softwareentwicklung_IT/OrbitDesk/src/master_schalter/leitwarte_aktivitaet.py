@@ -16,7 +16,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Callable
 
-from . import chat_inspektor
+from . import chat_inspektor, pfadsuche
 
 HERMES_KOSTEN = Path(os.environ.get("LOCALAPPDATA", str(Path.home()))) / "hermes" / "kosten" / "api_calls.jsonl"
 HERMES_FRISCH_S = 900.0        # 15 Minuten: lange Werkzeuglaeufe nicht als "fertig" werten
@@ -190,7 +190,7 @@ def protokoll_finden(harness: str, session_id: str) -> Path | None:
     if not basis.is_dir():
         return None
     try:
-        treffer = sorted(basis.rglob(muster), key=lambda p: p.stat().st_mtime, reverse=True)
+        treffer = sorted(pfadsuche.finden(basis, muster), key=lambda p: p.stat().st_mtime, reverse=True)
     except OSError:
         return None
     return treffer[0] if treffer else None
