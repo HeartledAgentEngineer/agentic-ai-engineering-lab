@@ -10,6 +10,7 @@ from __future__ import annotations
 import hashlib
 import hmac
 import json
+import re
 import socket
 import threading
 import time
@@ -121,12 +122,66 @@ def _app_browser() -> str | None:
     return next((str(k) for k in kandidaten if k.is_file()), None)
 
 
+def ist_app_fenster(titel: str, klasse: str) -> bool:
+    """Angemeldetes OrbitDesk-Fenster von Edge/Chrome. Ein Browser-Tab trägt hinter der Version noch den Browsernamen."""
+    return klasse == "Chrome_WidgetWin_1" and re.fullmatch(r"OrbitDesk \d+\.\d+\.\d+", titel) is not None
+
+
+def offenes_fenster() -> int | None:
+    """Fensterkennung des offenen OrbitDesk-Fensters oder None (nur Windows, nur lesend)."""
+    import ctypes
+    from ctypes import wintypes
+    try:
+        user32 = ctypes.WinDLL("user32")
+        treffer: list[int] = []
+
+        def pruefen(hwnd: int, _: int) -> bool:
+            if user32.IsWindowVisible(wintypes.HWND(hwnd)):
+                titel, klasse = ctypes.create_unicode_buffer(256), ctypes.create_unicode_buffer(256)
+                user32.GetWindowTextW(wintypes.HWND(hwnd), titel, 256)
+                user32.GetClassNameW(wintypes.HWND(hwnd), klasse, 256)
+                if ist_app_fenster(titel.value, klasse.value):
+                    treffer.append(hwnd)
+            return not treffer
+
+        user32.EnumWindows(ctypes.WINFUNCTYPE(wintypes.BOOL, wintypes.HWND, wintypes.LPARAM)(pruefen), 0)
+        return treffer[0] if treffer else None
+    except (AttributeError, OSError):
+        return None
+
+
+def nach_vorn(hwnd: int) -> bool:
+    """Holt das Fenster nach vorn; Größe und Maximierung bleiben. False, wenn es inzwischen geschlossen ist."""
+    import ctypes
+    from ctypes import wintypes
+    minimieren, wiederherstellen = 6, 9
+    user32 = ctypes.WinDLL("user32")
+    user32.GetForegroundWindow.restype = wintypes.HWND
+    h = wintypes.HWND(hwnd)
+    if not user32.IsWindow(h):
+        return False
+    if user32.IsIconic(h):
+        user32.ShowWindow(h, wiederherstellen)
+    user32.SetForegroundWindow(h)
+    if user32.GetForegroundWindow() != hwnd:
+        # Windows verweigert Hintergrundprogrammen den Vordergrund; ein wiederhergestelltes Fenster liegt trotzdem oben.
+        user32.ShowWindow(h, minimieren)
+        user32.ShowWindow(h, wiederherstellen)
+    return True
+
+
 def app_fenster_oeffnen(url: str) -> None:
-    """Eigenes App-Fenster ohne Adresszeile (wie der ExamTrainer); Rückfall: Standardbrowser."""
+    """Eigenes App-Fenster ohne Adresszeile (wie der ExamTrainer); Rückfall: Standardbrowser.
+
+    Ist schon eines offen, kommt es nach vorn (#372). Es lädt sich nach einem Serverneustart selbst neu.
+    """
     import subprocess
     programm = _app_browser()
     if programm is None:
         webbrowser.open(url)
+        return
+    offen = offenes_fenster()
+    if offen is not None and nach_vorn(offen):
         return
     subprocess.Popen([programm, f"--app={url}"], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
                      stderr=subprocess.DEVNULL, close_fds=True)

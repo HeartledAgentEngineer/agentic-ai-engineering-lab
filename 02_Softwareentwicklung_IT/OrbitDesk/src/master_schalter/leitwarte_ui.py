@@ -31,6 +31,7 @@ _SEITE = """<!doctype html>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <title>OrbitDesk __VERSION__</title>
+  <link rel="icon" href="/orbitdesk.ico" sizes="any">
   <style>
     :root {
       --text:#e9f4ff; --muted:#8eb4d6;
@@ -2617,13 +2618,19 @@ def render_js() -> str:
     steuerAbrufen();
   }
 
+  // #372: Der Titel verrät dem Starter, ob dieses Fenster angemeldet ist. Nur dann holt er es nach vorn.
+  var titelAngemeldet = document.title;
+  function anmeldungZeigen(noetig) {
+    if (noetig) { el("anmelden").classList.remove("hidden"); document.title = "OrbitDesk – Anmeldung nötig"; }
+    else { el("anmelden").classList.add("hidden"); document.title = titelAngemeldet; }
+  }
   function laden() {
-    if (!token()) { el("anmelden").classList.remove("hidden"); return; }
+    if (!token()) { anmeldungZeigen(true); return; }
     if (boardLaedt) return;
     boardLaedt = true;
     fetch("/api/board", { headers: { Authorization: "Bearer " + token() } })
       .then(function (r) {
-        if (r.status === 401) { el("anmelden").classList.remove("hidden"); throw new Error("401"); }
+        if (r.status === 401) { anmeldungZeigen(true); throw new Error("401"); }
         return r.json();
       })
       .then(boardUebernehmen)
@@ -4415,7 +4422,7 @@ def render_js() -> str:
   }
   el("token-ok").addEventListener("click", function () {
     tokenMerken(el("token").value.trim());
-    el("anmelden").classList.add("hidden"); laden(); hinweiseLaden();
+    anmeldungZeigen(false); laden(); hinweiseLaden();
   });
 
   // Einmal-Code aus dem Fragment gegen das Token tauschen (#94), Fragment sofort weg
@@ -4488,7 +4495,7 @@ def render_js() -> str:
   }
 
   energieZeigen([], [], {});
-  anmeldungAusCode(function () { el("anmelden").classList.add("hidden"); laden(); hinweiseLaden(); anrufAbholen(); versionPruefen(); });
+  anmeldungAusCode(function () { anmeldungZeigen(false); laden(); hinweiseLaden(); anrufAbholen(); versionPruefen(); });
   setInterval(laden, 30000);
   aktivTakt(signaleLaden, 4000);
   setInterval(hinweiseLaden, 60000);
