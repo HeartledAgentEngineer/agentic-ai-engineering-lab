@@ -2292,12 +2292,13 @@ def render_js() -> str:
     if (!pr) { return ""; }
     if (taetig && taetig.art === "wartet") { return "Eingabe nötig"; }
     if (pr.entwurf || pr.merge === "entwurf") { return "Entwurf"; }
+    if (pr.merge === "gelandet") { return "Schon in main"; }
     return { konflikt: "Konflikt lösen", nachziehen: "Branch aktualisieren" }[pr.merge] ||
       (pr.freigabe_fehlt ? "Freigabe fehlt" : pr.merge === "bereit" && pr.ci === "gruen" ? "Wartet auf Merge" : "Merge-Status offen");
   }
   // Landewarteschlange (#121): nur einer landet zugleich, weil main strikt geschützt ist
   var MERGE_TEXT = { bereit: "mergebar", nachziehen: "main fehlt (nachziehen)", blockiert: "Pflicht-Checks fehlen",
-                     konflikt: "Konflikt", entwurf: "Entwurf", unbekannt: "wird geprüft" };
+                     konflikt: "Konflikt", entwurf: "Entwurf", gelandet: "schon in main", unbekannt: "wird geprüft" };
   function landePlatz(nummer) {
     var r = (board && board.landereihe) || [];
     for (var i = 0; i < r.length; i++) { if (r[i].nummer === nummer) { return r[i]; } }
@@ -2451,15 +2452,15 @@ def render_js() -> str:
     }
     spalte("sp-schild", schild, function (l, p) {
       var lp = landePlatz(p.nummer);
-      var ciArt = lp && lp.platz === 1 ? "blau" : p.ci === "gruen" ? "" : p.ci === "rot" ? "rot" : "warn";
-      var ciPill = lp ? "LANDEN " + lp.platz : p.ci === "gruen" ? "CI GRÜN" : p.ci === "rot" ? "CI ROT" : "CI LÄUFT";
+      var ciArt = lp && lp.platz === 1 && !lp.alt ? "blau" : p.ci === "gruen" ? "" : p.ci === "rot" ? "rot" : "warn";
+      var ciPill = p.merge === "gelandet" ? "GELANDET" : lp && lp.alt ? "STAND ALT" : lp ? "LANDEN " + lp.platz : p.ci === "gruen" ? "CI GRÜN" : p.ci === "rot" ? "CI ROT" : "CI LÄUFT";
       karte(l, "#" + p.nummer + " " + p.titel, (p.entwurf ? "Draft · " : "") + p.branch +
         (CI_TEXT[p.ci] ? " · " + CI_TEXT[p.ci] : "") + (lp ? " · " + lp.hinweis : ""), p.url, harnessVon(p.projekt),
         "p" + p.nummer, ciPill, ciArt, {
           titel: "PR #" + p.nummer + " · " + p.titel,
           zeilen: ["Branch: " + p.branch, "Projekt: " + (p.projekt || "–"), "CI-Stand: " + (CI_TEXT[p.ci] || "unbekannt"),
                    "Merge-Zustand: " + (MERGE_TEXT[p.merge] || "wird geprüft"),
-                   lp ? "Landereihe: Platz " + lp.platz + " · " + lp.hinweis : "Landereihe: noch nicht (CI nicht grün)"],
+                   lp ? "Landereihe: Platz " + lp.platz + " · " + lp.hinweis : p.merge === "gelandet" ? "Landereihe: schon in main" : "Landereihe: noch nicht (CI nicht grün)"],
           thema: p.projekt, url: p.url
         });
     }, "kein offener Pull Request");

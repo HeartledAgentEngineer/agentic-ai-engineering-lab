@@ -31,7 +31,7 @@ OrbitDesk ist die verlässliche Steuerzentrale für mehrere parallele Coding-Pro
   nimmt die neue Harness-Farbe an und fährt wieder hoch; ein Ticker oben meldet „Batterie leer → Übergabe an …“.
   Laufende Übergaben lassen das Shuttle pulsieren.
 - **Landereihe (#121):** Weil `main` strikt geschützt ist, landet immer nur ein PR. Das Pult reiht CI-grüne PRs auf
-  („🛬 Landereihe: 1. #… darf landen → 2. #… wartet auf Platz 1; danach main nachziehen“), zeigt `LANDEN n` an
+  („🛬 Landereihe: 1. #… darf landen, der zuständige Chat führt zusammen → 2. #… wartet auf Platz 1; danach main nachziehen“), zeigt `LANDEN n` an
   der Karte und stellt die Shuttles hintereinander vor die Landebucht.
 - **Tätigkeit je Shuttle (#120):** Am Shuttle, in der Kurzinfo und in Worktree- und Issue-Karte steht, was der
   Chat des Themas gerade tut (🔎 durchsucht Dateien, 🗺 plant, ⌨ schreibt Code, 🧪 testet, ▶ führt Befehl aus,
