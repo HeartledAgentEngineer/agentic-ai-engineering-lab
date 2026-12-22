@@ -75,8 +75,8 @@ _SEITE = """<!doctype html>
     .fokus-karte-text { font-size:.72rem; color:var(--muted); margin-top:3px; }
     .fokus-leer { color:var(--muted); font-size:.85rem; }
     /* Terminal im Projekt-Fokus (#162) */
-    /* #360: laufender Chat, nur zum Mitlesen */
-    #mitlesen { flex:0 0 40vh; min-height:0; display:flex; flex-direction:column; gap:6px;
+    /* #360: laufender Chat, #371: mit Nachrichtenfeld */
+    #mitlesen { flex:0 0 52vh; min-height:0; display:flex; flex-direction:column; gap:6px;
       border-top:1px solid var(--rand-weich); padding-top:10px; }
     #mitlesen-kopf { font-size:.78rem; color:var(--muted); overflow-wrap:anywhere; }
     #mitlesen-kopf b { color:var(--text); }
@@ -87,6 +87,17 @@ _SEITE = """<!doctype html>
     .ml.agent { border-left-color:#6ecdff; }
     .ml.werkzeug { color:var(--muted); font-size:.72rem; }
     .ml b { display:block; font-size:.68rem; color:var(--muted); font-weight:600; }
+    #chat-senden { display:flex; gap:8px; align-items:flex-end; }
+    #chat-text { flex:1; min-width:0; resize:none; font:inherit; font-size:.84rem; line-height:1.4; color:var(--text);
+      background:#04080f; border:1px solid var(--rand); border-radius:10px; padding:8px 11px; }
+    #chat-text:focus-visible { outline:2px solid #6ecdff; outline-offset:1px; }
+    #chat-los, #terminal-auf { font:inherit; font-size:.8rem; color:var(--text); background:rgba(110,205,255,.16);
+      border:1px solid var(--rand); border-radius:10px; padding:9px 16px; cursor:pointer; }
+    #chat-los:disabled { opacity:.5; cursor:default; }
+    #chat-status { min-height:1.2em; font-size:.74rem; color:var(--muted); }
+    #chat-status.warn { color:#ffca81; }
+    #terminal-auf { align-self:flex-start; font-size:.72rem; padding:4px 10px; background:none; color:var(--muted); }
+    #terminal-bereich:not(.auf) { display:none; }
     #terminal-bereich:not(.offen) #terminal-ausgabe, #terminal-bereich:not(.offen) #terminal-eingabe { display:none; }
     #terminal-bereich { border-top:1px solid var(--rand-weich); padding-top:10px; display:flex; flex-direction:column; gap:8px; }
     #terminal-kopf { display:flex; align-items:center; gap:10px; font-size:.78rem; }
@@ -522,7 +533,14 @@ _SEITE = """<!doctype html>
     <div id="mitlesen" aria-label="Laufender Chat">
       <div id="mitlesen-kopf" role="status"></div>
       <div id="mitlesen-liste" tabindex="0"></div>
+      <form id="chat-senden" class="hidden">
+        <textarea id="chat-text" rows="2" maxlength="2000" placeholder="Nachricht an diesen Chat …"
+                  aria-label="Nachricht an diesen Chat" title="Enter sendet, Umschalt+Enter macht eine neue Zeile"></textarea>
+        <button id="chat-los" type="submit" disabled>Senden</button>
+      </form>
+      <div id="chat-status" role="status"></div>
     </div>
+    <button id="terminal-auf" type="button" aria-expanded="false" aria-controls="terminal-bereich">Terminal öffnen</button>
     <div id="terminal-bereich">
       <div id="terminal-kopf">
         <select id="terminal-wahl" aria-label="Programm waehlen">
@@ -1578,33 +1596,76 @@ def render_js() -> str:
     mitlesenStart(projekt, harness);
   }
   // --- Laufenden Chat mitlesen (#360): nur Lesen, nur solange die Detailansicht offen ist ---------
-  var mitlesenLauf = 0, mitlesenMarke = "";
+  var mitlesenLauf = 0, mitlesenMarke = "", mitlesenZiel = null, chatSendet = false;
   var MITLESEN_ROLLE = { nutzer: "Du", agent: "Agent", werkzeug: "Werkzeuge" };
   var MITLESEN_STATUS = { rechnet: "arbeitet", bereit: "wartet auf Eingabe", inaktiv: "ruht" };
-  function uhrzeit(wert) {
+  function chatZeit(wert) {
     var d = new Date(wert);
     return !wert || isNaN(d) ? "" : d.toLocaleString("de-DE", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" });
   }
   function mitlesenZeigen(d) {
     var kopf = el("mitlesen-kopf"), liste = el("mitlesen-liste");
     leeren(kopf);
+    mitlesenZiel = d.sitzung ? { thema: d.thema, harness: d.harness, sitzung: d.sitzung } : null;
+    el("chat-senden").classList.toggle("hidden", !mitlesenZiel);
     if (!d.sitzung) { kopf.textContent = d.grund || d.fehler || "Kein Chat gefunden."; leeren(liste); return; }
     knoten("b", (NAME[d.harness] || d.harness) + " · " + (MITLESEN_STATUS[d.status] || "Zustand unbekannt"), kopf);
-    kopf.appendChild(document.createTextNode(" · Sitzung " + d.sitzung + " · zuletzt " + (uhrzeit(d.zeit) || "unbekannt") + " · nur mitlesen"));
+    kopf.appendChild(document.createTextNode(" · Sitzung " + d.sitzung + " · zuletzt " + (chatZeit(d.zeit) || "unbekannt")));
     if (d.unveraendert) { return; }
     var unten = liste.scrollHeight - liste.scrollTop - liste.clientHeight < 40 || !mitlesenMarke;
     leeren(liste);
     d.beitraege.forEach(function (b) {
       var z = knoten("div", undefined, liste, "ml " + b.rolle);
-      knoten("b", (MITLESEN_ROLLE[b.rolle] || b.rolle) + (uhrzeit(b.zeit) ? " · " + uhrzeit(b.zeit) : ""), z);
+      knoten("b", (MITLESEN_ROLLE[b.rolle] || b.rolle) + (chatZeit(b.zeit) ? " · " + chatZeit(b.zeit) : ""), z);
       z.appendChild(document.createTextNode(b.text));
     });
     if (!d.beitraege.length) { liste.textContent = "Noch kein lesbarer Beitrag."; }
     mitlesenMarke = d.marke;
     if (unten) { liste.scrollTop = liste.scrollHeight; }
   }
+  // #371: Enter sendet an die gezeigte Sitzung; der Server prüft sie erneut. Kein automatischer zweiter Versuch.
+  function chatStatus(text, warn) {
+    el("chat-status").textContent = text;
+    el("chat-status").classList.toggle("warn", !!warn);
+  }
+  function chatKnopf() { el("chat-los").disabled = chatSendet || !el("chat-text").value.trim(); }
+  async function chatSenden() {
+    var feld = el("chat-text"), text = feld.value, ziel = mitlesenZiel, lauf = mitlesenLauf;
+    if (chatSendet || !ziel || !text.trim()) { return; }
+    chatSendet = true; feld.readOnly = true; chatKnopf();
+    chatStatus("Wird gesendet …");
+    var meldung, gut = false;
+    try {
+      var r = await fetch("/api/chat/senden", { method: "POST",
+        headers: { Authorization: "Bearer " + token(), "Content-Type": "application/json" },
+        body: JSON.stringify({ thema: ziel.thema, harness: ziel.harness, sitzung: ziel.sitzung, text: text }) });
+      var d = await r.json();
+      gut = r.ok && d.ok; meldung = d.meldung || d.fehler || "Nicht gesendet.";
+    } catch (e) {
+      meldung = "Verbindung unterbrochen. Bitte im Chat nachsehen, bevor du erneut sendest.";
+    }
+    chatSendet = false; feld.readOnly = false;
+    if (lauf === mitlesenLauf) {
+      if (gut) { feld.value = ""; }
+      chatStatus(meldung, !gut);
+    }
+    chatKnopf();
+  }
+  el("chat-senden").addEventListener("submit", function (e) { e.preventDefault(); chatSenden(); });
+  el("chat-text").addEventListener("input", chatKnopf);
+  el("chat-text").addEventListener("keydown", function (e) {
+    if (e.key === "Enter" && !e.shiftKey && !e.isComposing) { e.preventDefault(); if (!e.repeat) { chatSenden(); } }
+  });
+  function terminalZeigen(auf) {
+    el("terminal-bereich").classList.toggle("auf", auf);
+    el("terminal-auf").textContent = auf ? "Terminal ausblenden" : "Terminal öffnen";
+    el("terminal-auf").setAttribute("aria-expanded", String(auf));
+  }
+  el("terminal-auf").addEventListener("click", function () { terminalZeigen(!el("terminal-bereich").classList.contains("auf")); });
   async function mitlesenStart(projekt, harness) {
     var lauf = ++mitlesenLauf;
+    mitlesenZiel = null; el("chat-text").value = ""; el("chat-senden").classList.add("hidden");
+    chatStatus(""); chatKnopf();
     mitlesenMarke = "";
     el("mitlesen-kopf").textContent = "Chat wird geladen …";
     leeren(el("mitlesen-liste"));
@@ -1629,6 +1690,7 @@ def render_js() -> str:
     terminalStoppen();
     mitlesenStop();
     el("terminal-bereich").classList.remove("offen");
+    terminalZeigen(false);
     fokusProjekt = "";
     el("fokus").classList.add("hidden");
     document.body.classList.remove("fokus");
@@ -1700,6 +1762,7 @@ def render_js() -> str:
   async function terminalStarten(resumeId) {
     if (el("terminal-start").disabled) return;
     var programm = el("terminal-wahl").value, generation = ++terminalGeneration;
+    terminalZeigen(true);
     el("terminal-bereich").classList.add("offen");
     el("terminal-wahl").disabled = el("terminal-start").disabled = true;
     el("terminal-ausgabe").textContent = "";

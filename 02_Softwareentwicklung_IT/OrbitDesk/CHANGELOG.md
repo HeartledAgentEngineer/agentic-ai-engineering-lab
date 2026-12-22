@@ -5,6 +5,15 @@
   neu an. Dafür muss `CwdChanged` in den Claude-Einstellungen
   eingetragen sein (siehe README).
 
+## [0.10.62] - 2026-12-22
+
+- #371: Unter dem mitlaufenden Chat steht ein Nachrichtenfeld. Enter sendet an genau den gezeigten Chat,
+  Umschalt+Enter macht eine neue Zeile. Darunter steht, ob die Nachricht angekommen oder eingereiht ist.
+- Hat der Chat inzwischen gewechselt, wird nichts gesendet. Unklare Zustellung wird so benannt und nicht wiederholt.
+  Sensible Themen haben kein Feld.
+- Das Terminal liegt eingeklappt hinter „Terminal öffnen“.
+- Behoben: Seit 0.10.60 erschien an Orbis Nachrichten Datum und Uhrzeit statt nur der Uhrzeit, ohne Zeitangabe nichts.
+
 ## [0.10.61] - 2026-12-22
 
 - #367: Issues lassen sich auch starten, wenn die Liste nicht ganz aktuell ist. An der Karte und vor der Bestätigung

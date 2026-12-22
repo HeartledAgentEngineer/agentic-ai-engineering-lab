@@ -1,6 +1,7 @@
-"""Laufenden Chat eines Projekts mitlesen (#360).
+"""Laufenden Chat eines Projekts mitlesen (#360) und ihm schreiben (#371).
 
-Nur lesen: kein Prozessstart, kein `--resume`, keine Nachricht. Die Sitzung stammt ausschließlich aus der
+`stand` liest nur. `senden` schickt eine Nachricht über den vorhandenen Weg (`chat_nachricht`) an genau den
+gezeigten Chat, nur auf ausdrückliches Absenden. Die Sitzung stammt ausschließlich aus der
 registrierten Bindung des Themas (`chat_inspektor.gebundene_sitzungen`); der Aufrufer kann keine Sitzungs-ID
 vorgeben. Von Werkzeugen erscheint nur der Name, nie Eingabe oder Ausgabe, denn dort können Schlüssel und
 Pfade stehen. Gedankengänge und eingeschobene Systemtexte fehlen ebenfalls. Sensible Themen liefern keinen Inhalt.
@@ -16,10 +17,11 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
-from . import ack, chat_discovery, chat_inspektor, leitwarte_aktivitaet, leitwarte_bindung
+from . import ack, chat_discovery, chat_inspektor, chat_nachricht, leitwarte_aktivitaet, leitwarte_bindung
 
 BEITRAEGE_MAX = 40
 TEXT_MAX = 4000
+NACHRICHT_MAX = 2000
 ZEILEN_MAX = 3000   # Obergrenze je Abruf, falls eine Sitzung lange nur Werkzeuge benutzt
 
 _SYSTEMTEXT = re.compile(r"<(system-reminder|environment_context|user_instructions|permissions instructions|"
@@ -128,12 +130,15 @@ def _zeit(wert: Any) -> str:
         return str(wert or "")
 
 
-def stand(thema: str, harness: str = "", *, marke: str = "") -> dict[str, Any]:
-    """Letzte Beiträge des gebundenen Chats. Mit unveränderter `marke` kommt kein Inhalt zurück."""
-    leer = {"thema": thema, "harness": "", "sitzung": "", "status": "", "zeit": "", "marke": "", "beitraege": [], "grund": ""}
+class NichtGesendet(Exception):
+    """Feste, für die Anzeige geeignete Meldung; es wurde nichts gesendet."""
+
+
+def _chat_finden(thema: str, harness: str) -> tuple | str:
+    """Zuletzt geschriebener registrierter Chat des Projekts oder der Grund, warum keiner gezeigt wird."""
     ziel = leitwarte_bindung.projekt(thema)
     if not ziel or chat_inspektor.ist_sensibles_thema(thema) or chat_inspektor.ist_sensibles_thema(ziel):
-        return dict(leer, grund="Sensibles Thema. Der Inhalt bleibt bei Hermes.")
+        return "Sensibles Thema. Der Inhalt bleibt bei Hermes."
     kandidaten = []
     for name in sorted({thema} | leitwarte_bindung.signal_themen({ziel})):
         if chat_inspektor.ist_sensibles_thema(name):
@@ -149,8 +154,47 @@ def stand(thema: str, harness: str = "", *, marke: str = "") -> dict[str, Any]:
             if info or h == "hermes":
                 kandidaten.append((info.st_mtime if info else 0.0, h, sid, datei, name, info.st_size if info else 0))
     if not kandidaten:
-        return dict(leer, grund="Kein Chat für dieses Projekt registriert.")
-    mtime, h, sid, datei, name, groesse = max(kandidaten, key=lambda k: k[0])
+        return "Kein Chat für dieses Projekt registriert."
+    return max(kandidaten, key=lambda k: k[0])
+
+
+_VERSAND = {
+    "zugestellt": "Angekommen.",
+    "eingereiht": "Eingereiht. Der Agent liest sie bei seinem nächsten Schritt.",
+    "wartet_auf_sitzungsaktivitaet": "Gespeichert. Der Agent liest sie, sobald in dieser Sitzung wieder etwas passiert.",
+}
+
+
+def senden(thema: Any, harness: Any, sitzung: Any, text: Any) -> dict[str, Any]:
+    """Nachricht an den gezeigten Chat. `sitzung` dient nur dem Abgleich, das Ziel kommt immer aus der Bindung."""
+    if not all(isinstance(w, str) for w in (thema, harness, sitzung, text)):
+        raise NichtGesendet("Ungültige Eingabe.")
+    if not text.strip() or len(text) > NACHRICHT_MAX or "\0" in text:
+        raise NichtGesendet("Bitte eine Nachricht mit höchstens 2.000 Zeichen eingeben.")
+    chat = _chat_finden(thema, harness)
+    if isinstance(chat, str):
+        raise NichtGesendet(chat)
+    _mtime, h, sid, _pfad, name, _groesse = chat
+    if sid != sitzung:
+        raise NichtGesendet("Der Chat hat inzwischen gewechselt. Nichts gesendet. Bitte die neue Anzeige prüfen.")
+    try:
+        # als_user wirkt nur bei Antigravity, hintergrund nur bei Hermes
+        erg = chat_nachricht.senden(h, sid, name, text.strip(), praefix="OrbitDesk", als_user=True, hintergrund=True)
+        ok, status = erg.ok, erg.status
+    except Exception:  # noqa: BLE001 - nach dem Aufruf ist offen, ob etwas ankam
+        ok, status = False, "unklar"
+    if ok and status in _VERSAND:
+        return {"ok": True, "status": status, "meldung": _VERSAND[status]}
+    return {"ok": False, "status": "unklar", "meldung": "Zustellung nicht bestätigt. Bitte im Chat nachsehen, bevor du erneut sendest."}
+
+
+def stand(thema: str, harness: str = "", *, marke: str = "") -> dict[str, Any]:
+    """Letzte Beiträge des gebundenen Chats. Mit unveränderter `marke` kommt kein Inhalt zurück."""
+    chat = _chat_finden(thema, harness)
+    if isinstance(chat, str):
+        return {"thema": thema, "harness": "", "sitzung": "", "status": "", "zeit": "", "marke": "", "beitraege": [],
+                "grund": chat}
+    mtime, h, sid, datei, name, groesse = chat
     status = str(chat_inspektor.agent_ausfuehrungs_status(h, sid, thema=name).get("status") or "")
     if h == "hermes":
         beitraege = _aus_hermes(sid)
