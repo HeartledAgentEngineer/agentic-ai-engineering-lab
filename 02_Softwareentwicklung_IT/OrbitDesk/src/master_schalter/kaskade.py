@@ -675,6 +675,78 @@ def _ziel_grund(ziel: str, stand: HarnessStand | None, chat: dict[str, str] | No
     return f"{ziel} {stand.zustand} ({stand.grund})" if stand.grund else f"{ziel} {stand.zustand}"
 
 
+@dataclass(frozen=True)
+class Aussicht:
+    """Was mit einem Thema geschähe, wenn das Kontingent seines jetzigen Harness ausginge (#387)."""
+
+    von: str
+    wechselt: bool
+    ziel: str = ""
+    grund: str = ""            # warum es nicht wechselt
+
+
+def wechsel_aussicht(
+    *,
+    repo: Path | None = None,
+    jetzt: datetime | None = None,
+    verfuegbarkeiten_fn: Callable[[str], Mapping[str, HarnessStand]] | None = None,
+) -> dict[str, Aussicht]:
+    """Je Thema: wechselte es bei Limit automatisch, wohin, und wenn nein, warum (nur lesend).
+
+    Es entscheidet dieselbe Funktion wie im echten Lauf (`kaskade_faellige`), nur mit der Annahme, der jetzige Besitzer
+    sei im Limit und die Automatik an. Vor dem echten Wechsel braucht es zusätzlich einen frischen Übergabepunkt.
+    """
+    jetzt = jetzt or datetime.now(timezone.utc)
+    repo = uebergabe.haupt_wurzel(uebergabe.repo_wurzel()) if repo is None else repo
+    prof_map, plist, vliste = modi.lesen(), paare.lesen(), av.lesen_geprueft()
+    zmap = chat_zuordnung.zuordnung_lesen()
+    themen = _alle_themen(prof_map, plist)
+    besitzer = {t: _thema_besitzer(t, repo)[0] for t in themen}
+    messen = verfuegbarkeiten_fn or (lambda thema: alle_verfuegbarkeiten(jetzt=jetzt, thema=thema, zuordnung=zmap))
+
+    def angenommen(thema: str) -> Mapping[str, HarnessStand]:
+        von = besitzer[thema]
+        if (modi.als_profil(prof_map.get(thema, modi.Profil())).master != modi.KONTINGENT
+                and not chat_inspektor.ist_sensibles_thema(thema)):
+            return {}                              # wechselt ohnehin nicht, also nicht messen
+        return {**messen(thema), von: HarnessStand(von, LIMIT, "Annahme")}
+
+    faellig = {k.thema: k for k in kaskade_faellige(
+        jetzt=jetzt, repo=repo, an=True, rueckweg_an=False, profile=prof_map, paare_liste=plist, vorgangsliste=vliste,
+        ausgeloest=(), zuordnung=zmap, verfuegbarkeiten_fn=angenommen)}
+    laeuft = {v.thema for v in vliste if v.phase in av.WECHSEL_BLOCKIEREND}
+    inaktiv = {p.thema for p in plist if not p.aktiv}
+    ergebnis: dict[str, Aussicht] = {}
+    for thema in themen:
+        von, k = besitzer[thema], faellig.get(thema)
+        if chat_inspektor.ist_sensibles_thema(thema):      # unabhängig vom Limit: gehört zu Hermes und bleibt dort
+            if k is not None and k.blocker is None:
+                ergebnis[thema] = Aussicht(von, True, k.ziel)
+            elif von == besitz.HERMES:
+                ergebnis[thema] = Aussicht(von, False, grund="sensibel, bleibt immer bei Hermes")
+            else:
+                fehlt = k is not None and k.blocker == "sensibel_verstoss_kein_hermes_chat"
+                ergebnis[thema] = Aussicht(von, False, grund="sensibel, gehört zu Hermes, aber " + (
+                    "dort ist kein Chat verbunden" if fehlt else "der Umzug ist gerade nicht möglich"))
+            continue
+        if k is not None and k.blocker is None and k.ziel:
+            ergebnis[thema] = Aussicht(von, True, k.ziel)
+            continue
+        master, gruende = modi.als_profil(prof_map.get(thema, modi.Profil())).master, []
+        if thema in laeuft:
+            gruende.append("Übergabe läuft schon")
+        if master != modi.KONTINGENT:
+            gruende.append(f"fester Master {anzeige.ROLLEN_NAMEN.get(master, master)}")
+        if thema in inaktiv:
+            gruende.append("Auto-Freigabe aus")
+        if not set(vorhandene_ziele(thema, paare_liste=plist, zuordnung=zmap)) - {von}:
+            gruende.append("kein Chat in einem anderen Programm verbunden")
+        elif k is not None and not gruende:
+            gruende.append("kein anderes verbundenes Programm frei")
+        ergebnis[thema] = Aussicht(von, False, grund=" · ".join(gruende) or "Besitz geschützt oder unklar")
+    return ergebnis
+
+
 def _kaskaden_schutzgrund(kandidat: KaskadeKandidat, besitztext: str) -> str | None:
     """Prüft die aktuelle Wechselregel unter der Themensperre."""
     try:
