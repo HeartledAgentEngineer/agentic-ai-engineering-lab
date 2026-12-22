@@ -668,6 +668,7 @@ export function createStaticServer(rootDir = __dirname, {
   let contextRevision = 0;
   let snapshotProof = null;
   let anChatInFlight = false;
+  let earlySignal = null;
   let anChatBlocked = false;
   let currentContext = {
     updatedAt: null,
@@ -860,11 +861,16 @@ export function createStaticServer(rootDir = __dirname, {
               .filter((e) => e && e.questionId === safeSnapshot.question.id && e.status === "bewertet")
               .sort((a, b) => String(b.erstelltAm || "").localeCompare(String(a.erstelltAm || "")))[0] || null
           : null;
-        const message = begruendung
+        let message = begruendung
           ? formatLoesungswegAuftrag(safeSnapshot, snapshot.question, snapshot.userAnswer ?? null, begruendung, auftrag, server.address().port)
           : rueckfrage
             ? formatRueckfrageAuftrag(safeSnapshot, snapshot.question, snapshot.userAnswer ?? null, rueckfrage, auftrag, server.address().port, letzteBewertung)
             : formatAnChatContext(safeSnapshot);
+        if (auftrag) {
+          const endpoint = `http://127.0.0.1:${server.address().port}/api/fortschritt/${auftrag}/`;
+          message += `\n\nExamTrainer-Status: Melde den Beginn sofort mit curl -s -X POST ${endpoint}arbeitet` +
+            `\nBei längeren Aufgaben ersetze arbeitet je nach tatsächlicher Tätigkeit durch recherchiert, ausfuehrung, wartet oder limit. Bei Abbruch: fehler. Keine Inhalte mitsenden. Bei fehlgeschlagener Meldung trotzdem normal bewerten.`;
+        }
         if (Buffer.byteLength(message, "utf8") > AN_CHAT_MAX_BYTES) {
           sendJson(res, 413, { ok: false, status: "fehler", error: "Der Fragekontext ist zu groß für eine sichere Zustellung." });
           return;
@@ -872,6 +878,7 @@ export function createStaticServer(rootDir = __dirname, {
 
         // Einmalbeleg und Snapshot werden vor dem Start des Unterprozesses gebunden/verbraucht.
         snapshotProof = null;
+        earlySignal = auftrag ? { auftrag } : null;
         anChatInFlight = true;
         let outcome;
         try {
@@ -945,6 +952,8 @@ export function createStaticServer(rootDir = __dirname, {
         } finally {
           anChatInFlight = false;
         }
+        const pending = earlySignal;
+        earlySignal = null;
         if (outcome.blocked) anChatBlocked = true;
         if (outcome.ok) anChatBlocked = false;
         const response = { ok: outcome.ok, status: outcome.status };
@@ -955,6 +964,8 @@ export function createStaticServer(rootDir = __dirname, {
               exam: safeSnapshot.activeExam,
               questionId: safeSnapshot.question.id,
               ziel: body.ziel,
+              versand: outcome.status,
+              ...(pending?.phase ? { phase: pending.phase, signalAm: pending.signalAm } : {}),
               begruendung: begruendung || `[Rückfrage] ${rueckfrage}`,
               erstelltAm: new Date().toISOString()
             });
@@ -1063,6 +1074,23 @@ export function createStaticServer(rootDir = __dirname, {
         const liste = bewertungen.list().filter((e) => !exam || e.exam === exam);
         sendJson(res, 200, { ok: true, bewertungen: liste, themen: THEMEN });
         return;
+      }
+
+      const signal = /^\/api\/fortschritt\/(lw-[\w-]{12})\/(abgeholt|arbeitet|recherchiert|ausfuehrung|wartet|limit|fehler)$/.exec(pathname);
+      if (signal && method === "POST") {
+        if (!isLocalAgentRequest(req, server) || req.headers.origin ||
+            req.headers.host !== `127.0.0.1:${server.address().port}`) {
+          return sendJson(res, 403, { ok: false });
+        }
+        const [, id, phase] = signal;
+        if (earlySignal?.auftrag === id) {
+          if (phase !== "abgeholt" || !earlySignal.phase) {
+            Object.assign(earlySignal, { phase, signalAm: new Date().toISOString() });
+          }
+          return sendJson(res, 202, { ok: true });
+        }
+        const code = bewertungen.fortschritt(id, phase);
+        return sendJson(res, code, { ok: code === 200 });
       }
 
       if (pathname === "/api/bewertung" && method === "POST") {

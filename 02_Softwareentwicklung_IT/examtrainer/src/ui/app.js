@@ -1,3 +1,4 @@
+import { refreshProgress } from "./progress.js";
 import { mountReader } from "./readfree.js";
 import { STARTER_PACKS_BY_EXAM } from "../data/ai103-starter.js";
 import {
@@ -202,15 +203,19 @@ class ExamTrainerApp {
   async loadBewertungen() {
     try {
       const res = await fetch(`/api/bewertungen?exam=${encodeURIComponent(this.state.activeExam)}`);
-      if (!res.ok) return;
+      if (!res.ok) throw new Error("Status nicht verfügbar");
       const data = await res.json();
       const liste = Array.isArray(data.bewertungen) ? data.bewertungen : [];
-      const changed = JSON.stringify(liste) !== JSON.stringify(this.ui.bewertungen);
+      // Statusimpulse dürfen eine laufende Eingabe nicht durch erneutes Rendern unterbrechen.
+      const content = entries => JSON.stringify(entries, (key, value) =>
+        key === "phase" || key === "signalAm" ? undefined : value);
+      const changed = content(liste) !== content(this.ui.bewertungen);
       this.ui.bewertungen = liste;
       // „Gesendet, Antwort erscheint hier“ ist erledigt, sobald die Antwort da ist.
       const flash = this.ui.flash;
       if (changed && flash?.ort && flash.type === "success" && !liste.some((e) => e.questionId === flash.questionId && e.status === "offen")) this.ui.flash = null;
       if (changed) this.render();
+      refreshProgress(this.rootEl, liste);
       const offen = liste.some((e) => e.status === "offen" && Date.now() - Date.parse(e.erstelltAm) < 60 * 60 * 1000);
       if (offen && !this.bewertungsPoll) {
         this.bewertungsPoll = setInterval(() => this.loadBewertungen(), 4000);
@@ -219,7 +224,7 @@ class ExamTrainerApp {
         this.bewertungsPoll = null;
       }
     } catch {
-      // Ohne lokalen Server keine Bewertungen.
+      refreshProgress(this.rootEl, this.ui.bewertungen, true);
     }
   }
 

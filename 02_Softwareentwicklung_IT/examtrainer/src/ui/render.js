@@ -1,3 +1,4 @@
+import { progressText } from "./progress.js";
 import { erkennungsHinweis, hatAntwort } from "../domain/antwort-erkennung.js";
 import { summarizeBewertungen, tiefeLabel } from "../domain/erklaerbilanz.js";
 import {
@@ -848,6 +849,7 @@ function renderSessionView(ctx) {
           <span class="badge badge-primary">${escapeHtml(session.pruefung)} · ${modeTitle}</span>
           <strong id="session-progress">Frage ${session.currentIndex + 1} von ${session.questions.length}</strong>
           ${caseProgress}
+          ${isSim ? "" : (ui.bewertungen || []).filter(e => e.status === "offen" && e.questionId === q.id).map(jobBadge).join("")}
           <span class="badge">${escapeHtml(FORM_META[q.form]?.label || q.form)}</span>
         </div>
 
@@ -1644,11 +1646,15 @@ function readerBar(q, lang) {
   </div>`;
 }
 
+function jobBadge(e) {
+  return `<span class="badge" style="white-space:normal;overflow-wrap:anywhere">${escapeHtml(ZIEL_NAMEN[e.ziel] || e.ziel)} · <span data-job-progress="${escapeHtml(e.auftrag)}">${escapeHtml(progressText(e))}</span></span>`;
+}
+
 function renderBewertungEintrag(e) {
   if (e.status !== "bewertet" || !e.bewertung) {
     return `
       <div class="callout loesungsweg-offen" style="margin-top:8px;">
-        ⏳ Wartet auf die Bewertung von ${escapeHtml(ZIEL_NAMEN[e.ziel] || e.ziel)} (eingereicht ${escapeHtml(formatUhrzeit(e.erstelltAm))}).
+        ${jobBadge(e)}
         <details style="margin-top:6px;"><summary class="small">Deine Erklärung</summary>${readButton("own", "Eigene Erklärung")}<div class="small" style="white-space:pre-wrap;">${escapeHtml(e.begruendung)}</div></details>
       </div>`;
   }
@@ -1659,6 +1665,7 @@ function renderBewertungEintrag(e) {
     <div class="callout ${klasse} loesungsweg-bewertung" style="margin-top:8px;">
       <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;">
         <strong>${urteilText}</strong>
+        <span class="small">✓ Antwort angekommen</span>
         <span class="badge">Tiefe ${escapeHtml(b.tiefe)}/4 · ${escapeHtml(tiefeLabel(b.tiefe))}</span>
         <span class="badge">${escapeHtml(b.thema)}</span>
         <span class="small muted">${escapeHtml(ZIEL_NAMEN[e.ziel] || e.ziel)} · ${escapeHtml(formatUhrzeit(b.bewertetAm))}</span>
