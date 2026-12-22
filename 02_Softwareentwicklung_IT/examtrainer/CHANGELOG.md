@@ -3,6 +3,16 @@
 ## [Unreleased]
 
 ### Neu
+- **Prüfungsreife mit geübten Fragen, falsche Fragen direkt üben (#379, 1.8.2):**
+  - Für „2 × hintereinander ≥ 850“ zählt jede Simulation ab 850 internen Punkten. Die Bedingung „mindestens 60 % neue Fragen“ entfällt, weil der Fragenvorrat begrenzt ist. Frühere Läufe zählen nach ihrer Punktzahl mit. Der Hinweis nennt weiterhin den Anteil neuer Fragen.
+  - Die Auswertung eines Versuchs hat den Knopf „… falsche Fragen im Lernmodus üben“. Er startet genau diese Fragen neu, mit Auflösung, Lösungsweg und Rückfragen an die KI.
+- **Simulation in Microsoft-Prüfungslänge (#376, 1.8.1):** Voreinstellung sind 100 Minuten. Bleibt das Feld „Fragen“ leer, hat jede Prüfung zufällig 40 bis 60 Fragen. Eine eingetragene Zahl gilt genau. Ersetzt die Voreinstellung von 120 Minuten und 64 Fragen aus 1.8.0.
+- **Ja/Nein-Fälle als Prüfungsblock, Simulation in Prüfungslänge (#366, 1.8.0):**
+  - Fragen nach dem Muster „gleicher Fall, andere Lösung – erfüllt das das Ziel?“ werden beim Laden lokaler Pakete als Serie erkannt und stehen in jeder Sitzung je Fall direkt hintereinander. Die gespeicherten Pakete bleiben unverändert.
+  - In der Simulation bilden sie einen eigenen Abschnitt: nach dem Bestätigen kein Zurück, kein Markieren, keine Überprüfungsseite. Die Sperre wird sofort gesichert und übersteht das Neuladen.
+  - Die Auswahl für die Simulation nimmt Fallstudien und Ja/Nein-Fälle nur vollständig (eine Fallstudie, ab 40 Fragen bis zu zwei; bis zu drei Ja/Nein-Fälle). Dieselbe Frage aus zwei Quellen kommt nur vor, wenn der Vorrat sonst nicht reicht.
+  - Voreinstellung für AI-103: 120 Minuten, 64 Fragen, zufällig. Andere Profile nutzen jetzt ihre eigene Voreinstellung statt fest 35 Minuten und 15 Fragen.
+  - Neue Datei: `src/domain/pruefungsbloecke.js`, Test: `tests/pruefungsbloecke.test.mjs`.
 - **Fallstudien farbig sortiert (#362, 1.7.0):** Nach dem Auflösen zeigt der Fallstudientext, welche Zeile zu welchem Projekt gehört (🔵 🟠 ⚪), und hebt die Signalwörter der Frage mit ⭐ hervor. Die Reiter nennen die Zahl dieser Stellen. Die Zuordnung ist automatisch und stützt sich nur auf Namen und Überschriften im Text. Vor dem Auflösen und in der Simulation bleibt der Text unmarkiert. Neue Datei: `src/domain/fallstudien-farben.js`, Test: `tests/fallstudien-farben.test.mjs`.
 - **Fortsetzen verliert keine Fragen mehr (#358, 1.6.1):** „Fortsetzen“ wartet nach dem Neuladen auf die lokalen Fragenpakete. Vorher fielen noch nicht geladene Fragen aus der Liste, und die gekürzte Liste wurde gespeichert. Lässt sich ein Paket nicht laden, bleibt der Durchlauf unverändert gespeichert. Test: `tests/fortsetzen.test.mjs`.
 - **Schwächen-Training mit nur einem Knopf (#335, 1.5.5):** Die frühere Auswahl von bis zu 12 Varianten je Kompetenz ist nicht mehr erreichbar. Fast alle Fragen sind geübt, sie brachte deshalb kaum Neues.
