@@ -277,6 +277,25 @@ _SEITE = """<!doctype html>
 
     #nachtrag { background:#0b1c2f; color:#e4f2ff; border:1px solid #488ebc; border-radius:14px;
       padding:20px; width:min(440px, calc(100vw - 54px)); overflow-wrap:anywhere; }
+    /* #375: Hermes-Kosten je Chat */
+    .kont-knopf { font:inherit; font-size:.72rem; color:var(--text); background:rgba(110,205,255,.12); cursor:pointer;
+      border:1px solid var(--rand); border-radius:8px; padding:3px 9px; align-self:flex-start; }
+    #kosten-fenster { background:#0b1c2f; color:#e4f2ff; border:1px solid #488ebc; border-radius:14px; padding:20px 22px;
+      width:min(980px, 92vw); max-height:86vh; }
+    #kosten-fenster[open] { display:flex; flex-direction:column; gap:12px; }
+    #kosten-fenster::backdrop { background:rgba(0,6,14,.72); }
+    #kosten-kopf { display:flex; flex-wrap:wrap; gap:10px; align-items:center; }
+    #kosten-kopf strong { font-size:1.1rem; margin-right:auto; }
+    #kosten-kopf select, #kosten-kopf button { font:inherit; font-size:.82rem; color:#e4f2ff; background:#12304b;
+      border:1px solid #488ebc; border-radius:9px; padding:7px 11px; }
+    #kosten-kopf option { background:#0b1c2f; }
+    #kosten-summe { font-size:.86rem; color:#bcd8ef; }
+    #kosten-liste { flex:1; min-height:0; overflow:auto; }
+    #kosten-liste table { width:100%; border-collapse:collapse; font-size:.82rem; }
+    #kosten-liste th { position:sticky; top:0; background:#0b1c2f; text-align:left; color:#8dd3ff; font-weight:600; }
+    #kosten-liste th, #kosten-liste td { padding:7px 9px; border-bottom:1px solid rgba(110,195,255,.16); }
+    #kosten-liste td:first-child { overflow-wrap:anywhere; }
+    #kosten-liste .zahl { text-align:right; font-variant-numeric:tabular-nums; white-space:nowrap; }
     #nachtrag::backdrop { background:rgba(0,6,14,.72); }
     #nachtrag-ziel { margin:16px 0 4px; color:#8dd3ff; font-weight:600; }
     #nachtrag-branch, #nachtrag-status { color:#bcd8ef; font-size:.86rem; line-height:1.45; }
@@ -730,6 +749,18 @@ _SEITE = """<!doctype html>
       <button type="button" id="nachtrag-zurueck" hidden>Bearbeiten</button>
       <button type="button" id="nachtrag-ok">Ziel prüfen</button></footer>
   </dialog>
+  <dialog id="kosten-fenster" aria-labelledby="kosten-titel">
+    <div id="kosten-kopf"><strong id="kosten-titel">Hermes-Kosten je Chat</strong>
+      <select id="kosten-zeitraum" aria-label="Zeitraum"><option value="heute">Heute</option>
+        <option value="woche" selected>7 Tage</option><option value="monat">Dieser Monat</option>
+        <option value="gesamt">Gesamt</option></select>
+      <select id="kosten-ordnung" aria-label="Sortierung"><option value="usd">Teuerste zuerst</option>
+        <option value="zuletzt">Neueste zuerst</option></select>
+      <button type="button" id="kosten-zu">Schließen</button></div>
+    <div id="kosten-summe" role="status"></div>
+    <div id="kosten-liste" tabindex="0" aria-label="Kosten je Chat"></div>
+    <small>Schätzung: verbrauchte Tokens mal Preisliste. Sensible Chats stehen nur als Summe da.</small>
+  </dialog>
   <dialog id="zuordnen-dialog" aria-labelledby="zuordnen-titel">
     <strong id="zuordnen-titel">Projekt zuordnen</strong>
     <p id="zuordnen-hinweis"></p>
@@ -1096,17 +1127,62 @@ def render_js() -> str:
     }
   }
 
+  function menge(tokens) {
+    return tokens >= 1e6 ? (tokens / 1e6).toFixed(1).replace(".", ",") + " Mio. Tok" : Math.round(tokens / 1000) + "k Tok";
+  }
+  var kostenStand = null, kostenLauf = 0;
+  function kostenListeZeichnen() {
+    var d = kostenStand, liste = el("kosten-liste");
+    leeren(liste);
+    if (!d || !d.chats.length) { return; }
+    var tab = knoten("table", undefined, liste), zeile = knoten("tr", undefined, knoten("thead", undefined, tab));
+    ["Chat", "Zuletzt", "Aufrufe", "Verbrauch", "Kosten"].forEach(function (t, i) { knoten("th", t, zeile, i > 1 ? "zahl" : ""); });
+    var rumpf = knoten("tbody", undefined, tab), nach = el("kosten-ordnung").value;
+    d.chats.slice().sort(function (a, b) {
+      return nach === "zuletzt" ? new Date(b.zuletzt) - new Date(a.zuletzt) : b.usd - a.usd;
+    }).forEach(function (c) {
+      var z = knoten("tr", undefined, rumpf);
+      z.title = c.modelle.join(", ");
+      knoten("td", c.titel, z); knoten("td", datum(c.zuletzt), z);
+      knoten("td", String(c.aufrufe), z, "zahl"); knoten("td", menge(c.tokens), z, "zahl");
+      knoten("td", c.ohne_preis === c.aufrufe ? "kein Preis" : (c.usd > 0 && c.usd < 0.01 ? "< $0.01" : usd(c.usd)), z, "zahl");
+    });
+  }
+  async function kostenLaden() {
+    var lauf = ++kostenLauf, kopf = el("kosten-summe");
+    kostenStand = null; leeren(el("kosten-liste")); kopf.textContent = "Wird gelesen …";
+    try {
+      var r = await fetch("/api/hermes/kosten?zeitraum=" + el("kosten-zeitraum").value, { headers: { Authorization: "Bearer " + token() } });
+      var d = await r.json();
+      if (lauf !== kostenLauf) { return; }
+      if (!r.ok || !d.summe) { kopf.textContent = d.fehler || d.grund || "Kosten nicht lesbar."; return; }
+      var teile = ["Summe " + usd(d.summe.usd), d.summe.aufrufe + " Aufrufe", menge(d.summe.tokens)];
+      if (d.sensibel && d.sensibel.anzahl) { teile.push("davon sensibel " + usd(d.sensibel.usd) + " in " + d.sensibel.anzahl + " Chats"); }
+      if (d.summe.ohne_preis) { teile.push(d.summe.ohne_preis + " Aufrufe ohne bekannten Preis"); }
+      if (d.weitere) { teile.push(d.weitere + " weitere Chats nicht gezeigt"); }
+      if (d.hinweis) { teile.push(d.hinweis); }
+      kopf.textContent = teile.join(" · ");
+      kostenStand = d; kostenListeZeichnen();
+    } catch (e) { if (lauf === kostenLauf) { kopf.textContent = "Kosten gerade nicht erreichbar."; } }
+  }
+  function kostenOeffnen() { if (!el("kosten-fenster").open) { el("kosten-fenster").showModal(); } kostenLaden(); }
+  el("kosten-zu").addEventListener("click", function () { el("kosten-fenster").close(); });
+  el("kosten-zeitraum").addEventListener("change", kostenLaden);
+  el("kosten-ordnung").addEventListener("change", kostenListeZeichnen);
+
   function kostenKarteZeichnen(eltern, kosten, hermesStand) {
     var box = knoten("div", undefined, eltern, "kont");
     box.style.borderLeft = "3px solid " + farbe("hermes");
     var kopf = knoten("div", undefined, box, "kont-titel");
     knoten("span", "Hermes · API-Kosten", kopf);
-    var gesamt = kosten && typeof kosten.gesamt_usd === "number" ? kosten.gesamt_usd : 0;
-    var toks = kosten && typeof kosten.gesamt_tokens === "number" ? kosten.gesamt_tokens : 0;
-    knoten("span", usd(gesamt) + (toks ? " · " + Math.round(toks / 1000) + "k Tok" : ""), kopf, "kont-zeit");
-    if (kosten && typeof kosten.woche_usd === "number") {
-      knoten("div", "7 Tage " + usd(kosten.woche_usd) +
-        (kosten.woche_tokens ? " · " + Math.round(kosten.woche_tokens / 1000) + "k Tok" : ""), box, "kont-zeit");
+    var h = kosten && kosten.hermes;   // #375: vollständig aus dem Hermes-Protokoll
+    if (h) {
+      knoten("span", "heute " + usd(h.heute.usd), kopf, "kont-zeit");
+      knoten("div", "7 Tage " + usd(h.woche.usd) + " · Monat " + usd(h.monat.usd) + " · " + menge(h.monat.tokens), box, "kont-zeit");
+      var auf = knoten("button", "Kosten je Chat", box, "kont-knopf");
+      auf.type = "button"; auf.addEventListener("click", kostenOeffnen);
+    } else {
+      knoten("div", "Kostenprotokoll von Hermes nicht gefunden", box, "kont-zeit");
     }
 
     var proj = (kosten && kosten.je_projekt) || [];
@@ -1543,7 +1619,7 @@ def render_js() -> str:
   }
   el("detail-zu").addEventListener("click", function () { detailZeigen(null); });
   window.addEventListener("keydown", function (e) {
-    if (e.key !== "Escape" || el("nachtrag").open) { return; }
+    if (e.key !== "Escape" || el("nachtrag").open || el("kosten-fenster").open) { return; }
     if (fokusProjekt) { fokusSchliessen(); return; }
     // #344: nur die oberste Ebene – erst die Detailkarte (z 6), dann die Orbit-Listen (z 5)
     if (!el("detailkarte").classList.contains("hidden")) { detailZeigen(null); return; }
