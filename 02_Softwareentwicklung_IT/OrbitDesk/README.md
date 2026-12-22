@@ -1505,6 +1505,13 @@ Beide Lesewege — Statusanzeige und ACK-Suche — lesen das Rollout ohne die Th
 nur Vorgang, Zielbindung, Besitzmarke und die Übereinstimmung von Thread und Versandzeit geprüft. Bei großen
 Protokollen (gemessen 191 MiB) blockiert die Anzeige damit keine Quittung mehr.
 
+## Landungen sehen und erneut abspielen (#382)
+
+Nach dem Merge landet das Shuttle rechts, das Laufband sagt es an. Verpasste Landungen der letzten 12 Stunden holt die
+Leitwarte nacheinander nach. Welche schon zu sehen waren, merkt sich das Fenster lokal (`orbitdesk_landungen`); verdeckte
+Fenster zählen nicht. Erneut abspielen: MERGED-Karte anklicken, **Landung ansehen**. GitHub meldet Merges bis zu zwei
+Minuten verzögert; so lange wartet das Shuttle vor der Rampe, höchstens drei Minuten.
+
 ## Laufenden Chat am Shuttle mitlesen und schreiben (#360, #371)
 
 Shuttle anklicken und **Kanban + Chat öffnen** wählen. Unter dem Kanban stehen Harness, Zustand, Sitzungs-ID und die

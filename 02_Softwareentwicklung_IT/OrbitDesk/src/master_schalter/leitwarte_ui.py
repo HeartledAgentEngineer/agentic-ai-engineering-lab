@@ -1449,6 +1449,15 @@ def render_js() -> str:
       autoBtn.type = "button";
       autoBtn.addEventListener("click", function () { steuerungOeffnen(); });
     }
+    if (daten.landung) {
+      var ansehen = knoten("button", "▶ Landung ansehen", akt);
+      ansehen.type = "button";
+      ansehen.addEventListener("click", function () {
+        detailZeigen(null);
+        if (startRuhe()) { tickerZeigen("Die Bewegung der Shuttles ist ausgeschaltet"); return; }
+        landungZeigen(daten.landung);
+      });
+    }
     if (daten.gelandet && daten.worktree) {
       var aufBtn = knoten("button", "🧹 Worktree aufräumen & nächste Runde", akt);
       aufBtn.type = "button";
@@ -2354,7 +2363,7 @@ def render_js() -> str:
         "g" + p.nummer, "MERGED", "", {
           titel: "Gemergt: PR #" + p.nummer + " · " + p.titel,
           zeilen: ["Branch: " + p.branch, "Gemergt am: " + datum(p.gemergt)],
-          thema: p.projekt, worktree: p.branch, gelandet: true, url: p.url
+          thema: p.projekt, worktree: p.branch, gelandet: true, url: p.url, landung: p.nummer
         });
     }, gelandetAus ? "ausgeblendet" : "noch keine gemergten PRs");
     Object.keys(b.folgestarts || {}).forEach(function (name) {
@@ -2528,6 +2537,42 @@ def render_js() -> str:
     return JSON.stringify([w.name, w.branch]);
   }
   var KRAN_MS = 6000, KRAN_DAUER = 1500, kranFertig = {};
+  // Eine Landung gilt erst als gezeigt, wenn sie im sichtbaren Fenster bis zum Ende lief. Der Arbeitsplatz ist nach dem
+  // Merge sofort frei, GitHub meldet den Merge aber erst bis zu zwei Minuten später: So lange wartet das Shuttle.
+  var WARTE_AUF_MERGE = 180000, LANDUNG_FRISCH = 12 * 3600000, landungenGesehen = null, landungWunsch = null;
+  function landungenLaden() {
+    if (landungenGesehen) { return; }
+    try { landungenGesehen = JSON.parse(localStorage.getItem("orbitdesk_landungen")); } catch (e) { landungenGesehen = null; }
+    if (Array.isArray(landungenGesehen)) { return; }
+    landungenGesehen = ((board && board.gelandet) || []).map(function (p) { return p.nummer; });   // Altbestand nicht nachspielen
+    landungenSichern();
+  }
+  function landungenSichern() {
+    try { localStorage.setItem("orbitdesk_landungen", JSON.stringify(landungenGesehen.slice(-80))); } catch (e) {}
+  }
+  function landungOffen(p) {
+    landungenLaden();
+    return p.nummer === landungWunsch ||
+      (Date.now() - Date.parse(p.gemergt) < LANDUNG_FRISCH && landungenGesehen.indexOf(p.nummer) < 0);
+  }
+  function landungGezeigt(sh) {
+    if (!sh.pr || !sh.pr.gemergt || (typeof document !== "undefined" && document.hidden)) { return; }
+    landungenLaden();
+    if (landungWunsch === sh.pr.nummer) { landungWunsch = null; }
+    if (landungenGesehen.indexOf(sh.pr.nummer) < 0) { landungenGesehen.push(sh.pr.nummer); landungenSichern(); }
+  }
+  function naechsteLandung(fluege) {
+    if (fluege.some(function (w) { return sichtbar(w.projekt) && zustandVon(w) === "gelandet" && !kranFertig[flugKennung(w)]; })) { return null; }
+    return (board.gelandet || []).filter(function (p) { return sichtbar(p.projekt) && landungOffen(p); }).sort(function (a, b) {
+      return (b.nummer === landungWunsch) - (a.nummer === landungWunsch) || Date.parse(a.gemergt) - Date.parse(b.gemergt);
+    })[0] || null;
+  }
+  function landungZeigen(nummer) {
+    landungWunsch = nummer;
+    shuttles = shuttles.filter(function (sh) { return !(sh.zustand === "gelandet" && sh.pr); });
+    kranFertig = {};
+    shuttlesBauen();
+  }
   var ZUSTAND_TEXT = { LOADING_LEFT: "Startet · Beladen", IN_ORBIT: "Im Orbit · arbeitet",
                        APPROACH_RIGHT: "Anflug · PR/CI", UNLOADING_RIGHT: "Gelandet · entlaedt",
                        CRANE_EXIT: "Abflug nach rechts" };
@@ -2552,7 +2597,10 @@ def render_js() -> str:
       if (sh.zustand !== "gelandet" && sh.state === "APPROACH_RIGHT" && sh.pr && sh.pr.ci === "gruen") {
         sh.ziel = rampe ? 0.80 : 0.86;
       }
-      if (sh.state === "CRANE_EXIT" && jetzt - sh.stateSeit >= KRAN_DAUER) { kranFertig[flugKennung(sh)] = true; }
+      if (sh.state === "CRANE_EXIT" && jetzt - sh.stateSeit >= KRAN_DAUER && !kranFertig[flugKennung(sh)]) {
+        kranFertig[flugKennung(sh)] = true;
+        landungGezeigt(sh);
+      }
     });
   }
   function issueVon(w) {
@@ -3014,19 +3062,32 @@ def render_js() -> str:
   function shuttlesBauen() {
     var neu = [], jeProjekt = {}, namen = {}, aktuell = new Set();
     var fluege = ((board && board.worktrees) || []).slice();
-    fluege.forEach(function (w) { namen[w.name] = true; });
+    fluege.forEach(function (w) { namen[flugKennung(w)] = true; });
     // Bei zeitgleichem Aufräumen den laufenden Anflug bis zum Kranende erhalten.
     shuttles.forEach(function (alt) {
-      if (!namen[alt.name] && !kranFertig[flugKennung(alt)] && zustandVon(alt) === "gelandet") {
-        fluege.push(alt);
-      }
+      if (namen[flugKennung(alt)] || kranFertig[flugKennung(alt)]) { return; }
+      if (zustandVon(alt) === "gelandet") { fluege.push(alt); return; }
+      if (alt.zustand === "gelandet") { return; }
+      alt.vermisst = alt.vermisst || performance.now();
+      if (performance.now() - alt.vermisst < WARTE_AUF_MERGE) { fluege.push(alt); }
     });
+    var landung = ((board && board.gelandet) || []).length ? naechsteLandung(fluege) : null;
+    if (landung) {
+      var flug = { name: "landung-" + landung.nummer, branch: landung.branch, projekt: landung.projekt, landung: landung.nummer };
+      delete kranFertig[flugKennung(flug)];      // Verdeckt gelaufen: noch einmal von vorn
+      shuttles = shuttles.filter(function (sh) { return flugKennung(sh) !== flugKennung(flug); });
+      fluege.push(flug);
+    }
     var vorhanden = new Set(fluege.map(flugKennung));
     Object.keys(kranFertig).forEach(function (k) { if (!vorhanden.has(k)) { delete kranFertig[k]; } });
     fluege.forEach(function (w) {
       if (!w.branch || w.branch === "main" || w.branch === "detached" || kranFertig[flugKennung(w)]) { return; }
-      var pr = prVon(w) || (board.gelandet || []).find(function (eintrag) { return eintrag.branch === w.branch; });
-      if (!pr && !issueVon(w)) { return; }        // Kein belegter Flug.
+      var pr = (!w.landung && prVon(w)) || ((board && board.gelandet) || []).find(function (eintrag) {
+        return w.landung ? eintrag.nummer === w.landung : eintrag.branch === w.branch;
+      });
+      if (!w.vermisst) {                             // Wartet auf die Merge-Meldung: war schon belegt.
+        if (!pr && !issueVon(w)) { return; }        // Kein belegter Flug.
+      }
       aktuell.add(flugKennung(w));
       if (!sichtbar(w.projekt)) { return; }
       var z = zustandVon(w), n = jeProjekt[w.projekt] = (jeProjekt[w.projekt] || 0) + 1;
@@ -3035,11 +3096,11 @@ def render_js() -> str:
       // statt die Projektrolle (z. B. Claude) zu behaupten.
       var aktiverHarness = (taet && harnessSchluessel(taet.harness)) || "";
       neu.push({
-        git: gitStand(w),
-        worktreeVorhanden: !!namen[w.name],
-        kennung: "w" + w.name, name: w.name, branch: w.branch || "detached", projekt: w.projekt || "",
+        git: w.landung ? "" : gitStand(w), vermisst: w.vermisst, landung: w.landung,
+        worktreeVorhanden: !!namen[flugKennung(w)],
+        kennung: (namen[flugKennung(w)] ? "w" + w.name : "l" + w.name + "-" + w.branch).replace(/"/g, ""), name: w.name, branch: w.branch || "detached", projekt: w.projekt || "",
         harness: aktiverHarness, zustand: z, ci: pr ? pr.ci : "", pr: pr || null, taetig: taet,
-        ziel: z === "gelandet" ? 1 : z !== "schild" ? 0.25 + ((hash(w.name) + (n - 1) * 0.37) % 1) * 0.5 :
+        ziel: z === "gelandet" ? 1 : w.vermisst ? w.ziel : z !== "schild" ? 0.25 + ((hash(w.name) + (n - 1) * 0.37) % 1) * 0.5 :
               pr && landePlatz(pr.nummer) ? Math.max(0.8, 0.87 - (landePlatz(pr.nummer).platz - 1) * 0.025) :
               pr && pr.ci === "gruen" ? 0.86 : 0.8,
         bahn: (hash(w.projekt || w.name) + (n - 1) * 0.09) % 1, phase: hash(w.name + "p") * 6.28,
@@ -3049,7 +3110,9 @@ def render_js() -> str:
     var vorher = new Map(shuttles.map(function (sh) { return [flugKennung(sh), sh]; }));
     neu.forEach(function (n) {
       var flug = flugKennung(n), alt = vorher.get(flug);
-      n.fort = alt ? alt.fort : n.ziel;
+      var anflug = !alt && n.zustand === "gelandet" && n.pr && landungOffen(n.pr);
+      n.fort = alt ? alt.fort : anflug ? 0.3 : n.ziel;
+      if (n.pr && n.zustand === "gelandet" && (alt ? alt.zustand !== "gelandet" : anflug)) { tickerZeigen("Landung: #" + n.pr.nummer + " " + n.pr.titel); }
       if (alt) { n.startZeit = alt.startZeit; }
       else if (!ersterBau && !bekannt.has(flug) && n.zustand !== "gelandet" && !startRuhe()) {
         n.startZeit = Math.max(performance.now(), startFrei);
@@ -3452,7 +3515,7 @@ def render_js() -> str:
       var ciText = s.ci === "gruen" ? "CI grün" : s.ci === "rot" ? "CI rot" : s.ci === "laeuft" ? "CI läuft" : "ohne CI";
       github = "PR #" + s.pr.nummer + " · " + ciText + " · " + mergePhase(s.pr, aktiv);
     } else {
-      github = "Noch kein PR";
+      github = s.vermisst ? "Arbeitsplatz frei · Merge wird geprüft" : "Noch kein PR";
     }
     return { agent: agent, chat: chat, github: github, historisch: !!z,
              randHarness: aktiv ? s.harness : z ? harnessSchluessel(z.harness) : "" };
@@ -3885,6 +3948,7 @@ def render_js() -> str:
         orbitAnflugAktiv(sh.orbit);
     }) || (!!probe && orbitAnflugAktiv(probe.orbit));   // #342: Anflug fluessig mit 60 FPS, Ruhe bleibt bei 30
     var dtS = Math.min(0.1, Math.max(0.008, (jetzt - (letztes || jetzt)) / 1000));
+    var echtS = Math.min(1, Math.max(0, (jetzt - (letztes || jetzt)) / 1000));   // Landung in echter Zeit, auch bei wenigen Bildern
     if (jetzt - letztes < (schnell ? 16 : 33)) { return; }
     letztes = jetzt;
     wellenformZeichnen(jetzt);
@@ -3929,7 +3993,7 @@ def render_js() -> str:
       var ziel = sh.zustand === "gelandet" ? 1 : sh.ci === "rot" ? 0.62 + 0.16 * (0.5 + 0.5 * Math.sin(jetzt / 2500 + sh.phase)) : sh.ziel;
       var vorher = sh.fort;
       if (sh.zustand === "gelandet") {
-        sh.fort = startRuhe() ? 1 : Math.min(1, sh.fort + dtS * (sh.fort < FELD_EIN ? 0.25 : 0.055));
+        sh.fort = startRuhe() ? 1 : Math.min(1, sh.fort + echtS * (sh.fort < FELD_EIN ? 0.1 : 0.055));
       } else if (orbitAnflugAktiv(sh.orbit)) {
         orbitSchritt(sh, dtS, leer);
       } else {
