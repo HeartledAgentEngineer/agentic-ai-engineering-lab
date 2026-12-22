@@ -21,5 +21,5 @@ def test_zaehler_wird_aus_dem_board_gefuellt():
     js = _js()
     assert "function hangarZeigen()" in js
     assert "Hangar · " in js
-    assert "in Arbeit" in js and "geparkt" in js
+    assert "in Arbeit" in js and "ohne laufenden Chat" in js and "geparkt" not in js
     assert "hangarZeigen();" in js

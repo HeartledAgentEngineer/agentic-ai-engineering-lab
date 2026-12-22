@@ -18,7 +18,7 @@ def _lauf(code: str):
         'var NAME = { codex: "Codex", claude: "Claude Code" }, board = null;',
         'function harnessSchluessel(m) { m = String(m || "").toLowerCase();'
         ' return m.indexOf("codex") >= 0 ? "codex" : m.indexOf("claude") >= 0 ? "claude" : ""; }',
-        js[js.index("  var TAETIG_ICON"):js.index("  function ohneTreibstoff(")],
+        js[js.index("  var TAETIG_ICON"):js.index("  function issueProjekt(")],
         js[js.index("  var CI_TEXT"):js.index("  function landePlatz(")],
         js[js.index("  function plakettenStand("):js.index("  function plakettenAuswahl(")],
         code,
@@ -64,18 +64,19 @@ def test_plakette_chat_aktiv_zuletzt_oder_offen_und_wechsel():
         console.log(JSON.stringify({ ruht: ruht, aktiv: aktiv, fremd: fremd, neuerZweig: neuerZweig, ohne: ohne, gelandet: gelandet }));
     """)
     r = erg["ruht"]
-    assert r["agent"] == "zuletzt Codex" and r["historisch"] and r["randHarness"] == "codex"
-    assert r["chat"].startswith("zuletzt Codex · Lauf beendet ")
+    assert r["agent"] == "" and r["historisch"] and r["randHarness"] == "codex"
+    assert r["chat"].startswith("treibt · zuletzt Codex · ")
     assert r["github"] == "PR #7 · CI grün · Branch aktualisieren", "grüne CI, aber veralteter Branch ist nicht mergebereit"
     a = erg["aktiv"]
     assert a["agent"] == "Claude Code" and not a["historisch"] and "zuletzt" not in a["chat"] and "chreibt" in a["chat"]
     assert a["randHarness"] == "claude"
     f = erg["fremd"]
-    assert f["chat"].startswith("zuletzt Codex · Chat weiterbildung · ") and f["github"] == "Noch kein PR"
+    assert f["chat"].startswith("treibt · zuletzt Codex · Chat weiterbildung · ") and f["github"] == "Noch kein Pull Request"
     for name in ("neuerZweig", "ohne"):   # Wechsel von Issue/Zweig oder keine Zuordnung: nichts vermuten
         o = erg[name]
-        assert o["agent"] == "ohne Chat" and o["chat"] == "Kein Chat zugeordnet", name
+        assert o["agent"] == "" and o["chat"] == "treibt · niemand arbeitet daran", name
         assert not o["historisch"] and o["randHarness"] == "", name
+    assert erg["gelandet"]["chat"] == ""      # nach dem Merge zählt nur die letzte Station
     assert erg["gelandet"]["github"] == "✓ Gelandet · Worktree aufräumen"
 
 

@@ -11,7 +11,7 @@ const assert = require("node:assert/strict");
 let sichtbar = () => true; const hash = () => 0.5, startRuhe = () => false, ticker = [];
 const hangarZeigen = () => {}, orbitNeu = () => ({}), landePlatz = () => null, tickerZeigen = t => ticker.push(t);
 const taetigkeitVon = () => null, harnessSchluessel = x => x, FELD_AUS = 0.15, FELD_EIN = 0.88;
-const issueVon = w => /-1$/.test(w.branch);
+const angefangen = w => /-1$/.test(w.branch);
 var speicher = {}, localStorage = { getItem: k => k in speicher ? speicher[k] : null, setItem: (k, v) => { speicher[k] = String(v); } };
 var document = { hidden: false }, uhr = 1000, performance = { now: () => uhr };
 let board, shuttles = [], bekannt = new Set(), ersterBau = true, startFrei = 0;
@@ -116,7 +116,7 @@ laden("detached"); assert.equal(shuttles[0].ziel, platz, "treibt nicht zurueck")
 laden("detached", [pr(2, A)]); assert.deepEqual(ticker, ["Landung: #2 T2"]);
 laden("detached", [pr(2, A)]); assert.equal(ticker.length, 1);
 """)
-    assert 's.vermisst ? "Arbeitsplatz frei · Merge wird geprüft" : "Noch kein PR"' in leitwarte_ui.render_js()
+    assert 's.vermisst ? "Arbeitsplatz frei · Merge wird geprüft" :' in leitwarte_ui.render_js()
 
 
 @pytest.mark.parametrize("bilder", [60, 10, 2])

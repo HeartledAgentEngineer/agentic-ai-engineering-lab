@@ -112,11 +112,11 @@ def test_kopfzeile_nennt_nur_bekannte_zahlen():
         issueKopf({verfuegbar: true, gesamt: 0, ohne: 0}, 0, jetzt)]));"""
     frisch, alt, vortag, unbekannt, leer_ = json.loads(
         subprocess.run([node, "-e", code], capture_output=True, encoding="utf-8", check=True).stdout)
-    assert frisch["gesamt"] == "78 offen" and frisch["ohne"] == "3 ohne Projekt"
-    assert alt["gesamt"] == "78 offen · Stand von 11:20"
-    assert vortag["gesamt"].startswith("78 offen · Stand von 21.12") and vortag["gesamt"].endswith("09:05")
+    assert frisch["gesamt"] == "78 kommen noch" and frisch["ohne"] == "3 ohne Projekt"
+    assert alt["gesamt"] == "78 kommen noch · Stand von 11:20"
+    assert vortag["gesamt"].startswith("78 kommen noch · Stand von 21.12") and vortag["gesamt"].endswith("09:05")
     assert unbekannt == {"gesamt": "Stand unbekannt", "ohne": "", "leer": "Grund."}
-    assert leer_["gesamt"] == "0 offen" and leer_["leer"] == "Keine offenen Issues"
+    assert leer_["gesamt"] == "0 kommen noch" and leer_["leer"] == "Nichts in der Warteschlange"
 
 
 def test_nicht_startbare_issues_heissen_offen_und_nicht_gesperrt():

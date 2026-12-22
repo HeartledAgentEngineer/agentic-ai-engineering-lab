@@ -5,6 +5,15 @@
   neu an. Dafür muss `CwdChanged` in den Claude-Einstellungen
   eingetragen sein (siehe README).
 
+## [0.10.70] - 2026-12-22
+
+- #369: Alles Angefangene fliegt: Branch mit offenem Issue, geänderte Dateien, eigene Commits oder offener Pull Request,
+  auch ohne Issue-Nummer oder ohne Arbeitsordner auf diesem PC. Leere und schon gemergte Branches fliegen nicht.
+- Arbeitet niemand daran, steht am Shuttle „treibt“ mit Grund (zuletzt welcher Chat, oder im Limit) und was noch fehlt.
+  „Belegt“, „Git-Stand unbekannt“ und der doppelte Programmname entfallen.
+- Eine Aufgabe steht genau einmal da: links „Was noch kommt“, Angefangenes unter „In Arbeit“ (früher „Orbit-Listen“).
+- Antwortet Git unter Last nicht rechtzeitig, gilt der letzte Stand mit Uhrzeit. Plaketten verdecken sich nicht mehr.
+
 ## [0.10.69] - 2026-12-22
 
 - #373: Antigravity zeigt jetzt echte Wochenlimits für Gemini und GPT/Claude, gelesen aus derselben Quelle wie die

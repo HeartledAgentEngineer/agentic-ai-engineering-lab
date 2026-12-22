@@ -38,8 +38,11 @@ OrbitDesk ist die verlässliche Steuerzentrale für mehrere parallele Coding-Pro
   🌐 recherchiert, 🤝 delegiert, 📥 wertet aus, ⏸ wartet auf dich). Gelesen wird nur der Werkzeugname am Ende
   des Sitzungsprotokolls, nie Inhalte; sensible Themen erscheinen nicht. Am Shuttle erscheint sie nur, wenn der Chat
   in genau diesem Worktree arbeitet (Abgleich über den Arbeitsordner, der Pfad selbst bleibt auf dem PC).
-- **Plakette am Shuttle (#343):** Erste Zeile Issue, Projekt und Agent, darunter der Chat, dann die GitHub-Phase und der
-  Git-Stand. Gestrichelter Rand und „zuletzt“ heißen: Dieser Chat arbeitet gerade nicht.
+- **Was fliegt (#369):** Alles Angefangene, das noch nicht gemergt ist: Branch mit offenem Issue, geänderte Dateien, eigene
+  Commits oder offener Pull Request. Leere und gemergte Branches fliegen nicht. Links steht nur, was noch kommt.
+- **Plakette am Shuttle (#343, #369):** Erste Zeile Issue, Projekt und der gerade arbeitende Agent. Darunter die Lage: die
+  Tätigkeit, „im Limit“ oder „treibt“ mit dem letzten Chat. Dann die GitHub-Phase und, nur wenn etwas offen ist, die
+  ungesicherten Dateien und nicht hochgeladenen Commits. Ein gestrichelter Rand heißt: Der letzte Chat arbeitet nicht mehr.
 - **Shuttle versetzen (#342):** Klick in die freie Flugfläche schickt das gewählte Schiff an diesen Punkt (ohne Auswahl
   das erste im Orbit). Es bleibt dort, bis ein Pull Request den Anflug übernimmt oder die Seite neu geladen wird. Nach
   links führt ein unterer Bogen. Das ist reine Darstellung und ändert nichts an Git, Chats oder Status.
@@ -50,8 +53,8 @@ OrbitDesk ist die verlässliche Steuerzentrale für mehrere parallele Coding-Pro
   dann (#367): Der Agent prüft zuerst, was am Issue noch offen ist. Automatische Folgeaufträge warten auf eine frische Liste.
 - **Pulthöhe (#352):** Am oberen Griff ziehen. Ganz nach unten gezogen oder mit „Minimieren“ bleiben nur die
   Überschriften, der Hangar ist frei. „Originalgröße“ setzt Höhe und Breite zurück.
-- **Orbit-Listen (#344):** „⚙ Steuerung“ und „Orbit-Listen“ sitzen mittig in der Orbi-Kopfzeile. „Orbit-Listen“
-  öffnet ein großes Fenster mit Worktrees und Pull Requests (CI) in zwei getrennt scrollbaren Spalten mit ziehbarer
+- **In Arbeit (#344, #369):** „⚙ Steuerung“ und „In Arbeit“ sitzen mittig in der Orbi-Kopfzeile. „In Arbeit“ öffnet ein
+  großes Fenster mit „Angefangen“ und „Vor der Landung“ (Pull Request offen) in zwei getrennt scrollbaren Spalten mit ziehbarer
   Trennlinie, bei schmaler Fläche als Reiter; Maximieren, Schließen, Escape schließt nur die oberste Ebene.
 - **Steuerung im Glaspult (#111):** „⚙ Steuerung“ öffnet im Pult dieselben Schalter wie Tray, Tk-Übersicht und
   CLI: Automatik (bei Limit automatisch wechseln) an/aus, Wechsel-Schwelle, Kaskaden-Rückweg, „Alle nach Kontingent /

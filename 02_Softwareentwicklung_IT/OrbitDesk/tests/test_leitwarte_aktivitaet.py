@@ -114,8 +114,8 @@ def test_board_liefert_aktivitaet_und_scheitert_einzeln(tmp_path):
 def test_ui_zeigt_taetigkeit_an_shuttle_karte_und_kurzinfo():
     from master_schalter import leitwarte_ui
     js = leitwarte_ui.render_js()
-    for teil in ("function taetigkeitVon", "function taetigWort", "if (!pr && !issueVon(w)) { return; }",
-                 "\"Tätigkeit: \" + taetigText(hoverShuttle.taetig)", "Tätigkeit im Thema: "):
+    for teil in ("function taetigkeitVon", "function taetigWort", "if (!pr && !angefangen(w)) { return; }",
+                 "\"Tätigkeit: \" + taetigText(hoverShuttle.taetig)", "Lage: "):
         assert teil in js, teil
     assert "TAETIG_ICON" in js and "🧪" in js and "💻" in js
     assert 'return symbol ? symbol + " " + text : text;' in js

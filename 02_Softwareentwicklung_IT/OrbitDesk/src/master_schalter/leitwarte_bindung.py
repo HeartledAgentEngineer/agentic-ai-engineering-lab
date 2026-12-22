@@ -43,7 +43,7 @@ def arbeitsplatz(thema: str, baeume: list[dict]) -> str:
         return "Feste Arbeitskopie fehlt."
     baum = treffer[0]
     if baum.get("gesperrt") or baum.get("branch") not in ("", "main", "detached"):
-        return f"{thema} ist belegt oder gesperrt. Kein zweiter Start."
+        return f"{thema} ist gerade in Arbeit oder gesperrt. Kein zweiter Start."
     return ""
 
 
