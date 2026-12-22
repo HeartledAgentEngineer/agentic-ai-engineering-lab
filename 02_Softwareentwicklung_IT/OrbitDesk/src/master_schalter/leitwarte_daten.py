@@ -63,6 +63,39 @@ def _sensibel(projekt: str) -> bool:
     return bool(projekt) and chat_inspektor.ist_sensibles_thema(_BRANCH_ALIASSE.get(projekt, projekt))
 
 
+def anzahl_dateien(roh: bytes) -> int:
+    """Git porcelain -z liefert bei Umbenennung/Kopie einen zweiten Namen."""
+    felder = iter(roh.split(b"\0"))
+    anzahl = 0
+    for feld in felder:
+        if not feld:
+            continue
+        anzahl += 1
+        if b"R" in feld[:2] or b"C" in feld[:2]:
+            next(felder, None)
+    return anzahl
+
+
+def arbeitsstand(pfad: Path, branch: str) -> dict:
+    """Nur lokale Git-Daten. Keine Dateinamen, kein Fetch, keine Index-Aktualisierung."""
+    def git(*args):
+        return subprocess.run(
+            ["git", "--no-optional-locks", *args], cwd=pfad, capture_output=True,
+            check=True, timeout=3, creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
+        ).stdout
+
+    try:
+        if pfad.drive.lower() == "p:" or pfad.drive.startswith("\\\\") or pfad.is_symlink():
+            return {}
+        roh = git("status", "--porcelain=v1", "-z", "--untracked-files=all")
+        lokal = int(git("rev-list", "--count", "HEAD", "--not", "--remotes=origin"))
+        if git("branch", "--show-current").decode().strip() != branch:
+            return {}
+        return dict(ungesichert=anzahl_dateien(roh), ungepusht=lokal)
+    except (OSError, ValueError, subprocess.SubprocessError):
+        return {}
+
+
 def worktrees_lesen(repo: Path, runner: Runner = _ausfuehren, *, lokal: bool = False) -> list[dict[str, str]]:
     """Worktrees als `{name, branch, projekt}`; `name` ist nur der letzte Ordnername."""
     eintraege: list[dict[str, str]] = []
@@ -390,7 +423,8 @@ def wechsel_lesen(lesen_fn: Callable[[], list[dict[str, Any]]] = protokoll.lesen
 
 
 def _filtern(eintraege: list[dict[str, Any]]) -> tuple[list[dict[str, Any]], int]:
-    offen = [e for e in eintraege if not _sensibel(e.get("projekt", ""))]
+    offen = [e for e in eintraege if not _sensibel(e.get("projekt", ""))
+             and not (e.get("name", "").startswith("wt-") and _sensibel(e["name"][3:]))]
     return offen, len(eintraege) - len(offen)
 
 
@@ -421,7 +455,13 @@ def board_daten(
             return []
 
     ergebnis["themen"] = quelle("themen", themen_fn)
-    worktrees, w_sensibel = _filtern(quelle("worktrees", lambda: worktrees_lesen(repo, runner)))
+    worktrees, w_sensibel = _filtern(quelle("worktrees", lambda: worktrees_lesen(repo, runner, lokal=True)))
+    for w in worktrees:
+        pfad = w.pop("pfad", None)
+        if (runner is _ausfuehren and pfad and not w.get("gesperrt")
+                and w.get("branch") not in ("", "main", "detached")
+                and not _sensibel(w["name"].removeprefix("wt-"))):
+            w.update(arbeitsstand(Path(pfad), w["branch"]))
     prs, p_sensibel = _filtern(quelle("prs", lambda: prs_lesen(repo, runner, uhr)))
     issues = quelle("issues", lambda: issues_lesen(repo, runner, uhr,
                     bei_alt=lambda: fehler.append("issues: letzter bekannter Stand")))

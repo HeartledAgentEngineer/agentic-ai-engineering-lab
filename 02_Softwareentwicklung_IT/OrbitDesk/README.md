@@ -739,6 +739,9 @@ JSON auf stdin; das Modul liest höchstens 1 MB. Die normalen Postfachereignisse
 - **`SessionStart`:** Bindet bei Start oder Fortsetzung einer bestätigten lokalen Claude-Sitzung genau
   einen absoluten Watchpfad `wake.json` ein. Der Arbeitskontext nennt den Fortsetzungspunkt des Themas.
   Die Registrierung ist lokal und setzt den Punkt nicht auf `ja`.
+- **`CwdChanged` (#323):** Meldet denselben Weckpfad neu an und stellt nichts zu. Claude Code verwirft die
+  Watchpfade bei jedem Verzeichniswechsel; ohne diese Regel weckt `FileChanged` den Chat danach nicht mehr.
+  Die Regel ruft denselben Befehl wie `SessionStart` auf.
 - **`FileChanged`:** Nur ein aktuell gültiger Auftrag für genau diese registrierte ruhende Sitzung kann das
   Wecksignal einmal beanspruchen. Der Hook schreibt dann einen festen technischen Hinweis auf stderr und
   endet mit Exit 2. Dafür braucht Claude Code in seiner lokalen Hook-Konfiguration eine `FileChanged`-Regel

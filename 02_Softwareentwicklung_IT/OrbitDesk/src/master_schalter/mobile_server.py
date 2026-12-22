@@ -80,7 +80,7 @@ def codex_fortsetzen(board: dict, ziel: dict) -> str:
         raise fehler
     thema = ziel["thema"]
     platz = leitwarte_bindung.belegungen(board).get(thema)
-    if (not platz or platz["status"] != "aktiv" or platz["harness"].lower() != "codex"
+    if (not platz or platz.get("nur_anzeige") or platz["status"] != "aktiv" or platz["harness"].lower() != "codex"
             or any(not platz[k] or platz[k] != ziel.get(k) for k in ("branch", "worktree"))
             or chat_inspektor.ist_sensibles_thema(thema)):
         raise fehler
@@ -302,7 +302,9 @@ class OrbitDeskWebServer(ThreadingHTTPServer):
             kosten_fn=leitwarte_daten.kosten_lesen, aktivitaet_fn=leitwarte_aktivitaet.aktivitaeten, gelandet=True))
         from .leitwarte_live import Signale
         self.board_fn = board_fn or self.board_vorhalter.holen
-        self.signale = None if board_fn else Signale(self.board_fn)
+        self.signale = None if board_fn else Signale(
+            self.board_fn, baeume=lambda: leitwarte_daten._filtern(
+                leitwarte_daten.worktrees_lesen(leitwarte_daten.repo_wurzel()))[0])
         self.orbi_frage_fn = orbi_frage_fn or (lambda text: leitwarte_orbi.frage(text, board_fn=self.orbi_stand))
         if orbi_frage_fn is None:
             # #201: Orbi bekommt den belegten Zustand aus dem vorgehaltenen Board.
@@ -319,6 +321,8 @@ class OrbitDeskWebServer(ThreadingHTTPServer):
         self.steuerung_fn = steuerung_fn or leitwarte_steuerung.ausfuehren
         self.html_fn = html_fn or mobile_ui.render_html
         self.js_fn = js_fn or mobile_ui.render_js
+        from .orbi_nachtrag import Nachtraege
+        self.nachtraege = Nachtraege()
         self.zustellen_async = zustellen_async
         super().__init__((sauber_host, port), _OrbitDeskHandler)
         effektiver_port = int(self.server_address[1])
@@ -701,6 +705,24 @@ class _OrbitDeskHandler(BaseHTTPRequestHandler):
             self._sende_json(HTTPStatus.FORBIDDEN, {"fehler": "Origin/Referer nicht erlaubt."})
             return
 
+        if pfad == "/api/anzeige/chat":
+            if not self._vom_pc():
+                self._sende_json(HTTPStatus.FORBIDDEN, {"fehler": "Zuordnung nur am PC."})
+                return
+            body, err_code, err_msg = self._json_body_lesen()
+            if err_code is not None or not isinstance(body, dict):
+                self._sende_json(err_code or HTTPStatus.BAD_REQUEST, {"fehler": "Ungültige Eingabe."})
+                return
+            try:
+                ok = self.server.signale and self.server.signale.chat_anzeigen(body)
+            except Exception:
+                self._sende_json(HTTPStatus.SERVICE_UNAVAILABLE, {"fehler": "Signal nicht verfügbar."})
+                return
+            if not ok:
+                self._sende_json(HTTPStatus.CONFLICT, {"fehler": "Zuordnung nicht mehr eindeutig. Karte neu öffnen."})
+                return
+            self._sende_json(HTTPStatus.OK, {"ok": True})
+            return
         if pfad == "/api/terminal/start":
             body, err_code, err_msg = self._json_body_lesen()
             if err_code is not None or body is None:
@@ -918,6 +940,27 @@ class _OrbitDeskHandler(BaseHTTPRequestHandler):
             self._sende_json(HTTPStatus.OK, {"modus": anzeige.brain_modus_lesen(),
                                              "profile": list(orbi_brain.BRAIN_PROFILE)})
             return
+        if pfad in ("/api/orbi/nachtrag/vorschau", "/api/orbi/nachtrag/freigeben"):
+            body, err_code, err_msg = self._json_body_lesen()
+            if err_code is not None or body is None:
+                self._sende_json(err_code or HTTPStatus.BAD_REQUEST, {"fehler": "Ungültige Eingabe."})
+                return
+            from .orbi_nachtrag import Gesperrt
+            try:
+                kanal = self.server.nachtraege
+                if pfad.endswith("/vorschau"):
+                    antwort = kanal.vorschau(self._auftragsstand, body.get("ziel"), body.get("text"))
+                else:
+                    antwort = kanal.freigeben(self._auftragsstand, body.get("freigabe"), body.get("text"))
+            except Gesperrt as exc:
+                self._sende_json(HTTPStatus.CONFLICT, {"fehler": str(exc)})
+                return
+            except Exception:
+                self._sende_json(HTTPStatus.SERVICE_UNAVAILABLE, {"fehler": "Ziel oder Versand nicht prüfbar."})
+                return
+            self._sende_json(HTTPStatus.OK, antwort)
+            return
+
         if pfad == "/api/orbi/frage":
             body, err_code, err_msg = self._json_body_lesen()
             if err_code is not None or body is None:

@@ -1,5 +1,38 @@
 ## Unveröffentlicht
 
+- #323: Ein ruhender Claude-Chat wird auch nach einem Verzeichniswechsel
+  wieder geweckt. `claude_hook.py` meldet den Weckpfad bei `CwdChanged`
+  neu an. Dafür muss `CwdChanged` in den Claude-Einstellungen
+  eingetragen sein (siehe README).
+
+## [0.10.51] - 2026-12-21
+
+- #339: Am PC lässt sich in der Detailkarte eines belegten Issues ohne eindeutiges
+  Signal ein laufender, registrierter Chat mit freiem Projekttisch für die Anzeige
+  auswählen. „Chat anzeigen“ verknüpft nur die Anzeige, ohne Nachrichten oder
+  Terminalrechte. „Zuordnung lösen“ entfernt die Anzeige. Eine Zuordnung endet
+  bei fehlendem Signal, Wechsel, Neustart oder nach spätestens einer Stunde.
+  Der gewählte Chat verschwindet währenddessen aus der Liste freier Chats.
+
+## [0.10.50] - 2026-12-21
+
+- #331: Große Codex-Kontextverdichtungen verdecken Start und Ende eines Laufs nicht mehr.
+  Die Leitwarte zeigt registrierte Chats bei freiem Projekttisch im Orbi-Bereich. Ein beendeter
+  Lauf bleibt dort eine Stunde lang sichtbar. Ein Chat ohne Auftrag löst keinen Shuttle-Flug aus.
+- Arbeitszweige zeigen geänderte und neue Dateien als Anzahl sowie lokale Commits, die
+  im letzten bekannten Stand von origin fehlen. Keine Netzwerkabfrage für diese Zählung.
+  Die letzte eindeutige Beobachtung bleibt pro Flug im laufenden Server sichtbar.
+  Bei eindeutigem ExamTrainer-Auftrag kann die Anzeige das Thema Weiterbildung zuordnen.
+  Eine solche Zuordnung erlaubt weder Nachträge noch Terminalstarts.
+
+## [0.10.49] - 2026-12-21
+
+- #303: Über „Nachtrag an Hauptchat“ in der Issue- oder Flugkarte lässt sich
+  eine technische Ergänzung für den aktiven Hauptchat in Codex, Claude Code
+  oder Antigravity prüfen. „Einmal senden“ gilt für den geprüften Text und das
+  angezeigte Ziel für 90 Sekunden. Bei Wechsel oder unklarer Bindung wird
+  abgebrochen. Der Versandstatus belegt weder Bestätigung noch Umsetzung.
+
 ## [0.10.48] - 2026-12-21
 
 - #301: Bei einem über 60 Sekunden alten Board wartet Orbi in Textchat

@@ -55,3 +55,15 @@ def test_stand_liest_den_einen_rollout(tmp_path, monkeypatch):
     monkeypatch.setattr(ca.ack, "rollout_dateien", lambda _kennung: [datei])
     stand = ca.stand("thread-a", datetime.now(timezone.utc))
     assert stand.zustand == ca.ARBEITET and stand.zeit is not None
+
+
+def test_grosse_verdichtung_verschluckt_weder_start_noch_ende(tmp_path):
+    datei = tmp_path / "rollout-gross.jsonl"
+    zeit = datetime.now(timezone.utc) - timedelta(seconds=2)
+    gross = json.dumps({"timestamp": zeit.isoformat(), "ordinal": 8, "type": "compacted",
+                        "payload": {"message": "task_complete" + "x" * (3 * 1024**2)}}).encode() + b"\n"
+    for signal, erwartet in [("task_started", ca.ARBEITET), ("task_complete", ca.RUHT), ("turn_aborted", ca.RUHT)]:
+        datei.write_bytes(_ereignis(signal, zeit) + gross)
+        assert ca.letzte_beobachtung(datei, datetime.now(timezone.utc)) == ca.Beobachtung(erwartet, zeit)
+    datei.write_bytes(_ereignis("task_started", zeit) + gross.replace(b"compacted", b"event_msg"))
+    assert ca.letzte_beobachtung(datei, datetime.now(timezone.utc)).zustand == ca.UNBEKANNT

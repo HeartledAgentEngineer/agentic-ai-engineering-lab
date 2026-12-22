@@ -235,3 +235,28 @@ test("Oberfläche: Standard-Erklärung wird eingeklappt sobald eine KI-Bewertung
   assert.match(htmlMitKi, /Standard-Erklärung anzeigen/);
   assert.match(htmlMitKi, /Ausführliche Standard-Erklärung aus dem Paket\./);
 });
+
+test("Meldungen stehen beim auslösenden Knopf der Frage statt oben auf der Seite (#328)", () => {
+  const state = createInitialState();
+  const questions = STARTER_PACKS_BY_EXAM["AI-103"].fragen.slice(0, 2);
+  const id = questions[0].id;
+  const base = { state, view: "session", allQuestions: questions, activeQuestions: questions, availablePacks: [], weakQuestions: [], caseStudiesMap: new Map(), lastSummary: null };
+  const offen = createSession({ pruefung: "AI-103", modus: "lernmodus", questions });
+  const geloest = revealCurrentAnswer(recordAnswer(offen, id, ["A"]).session).session;
+  const zeige = (session, ui) => renderApp({ ...base, session, ui: { flash: null, anChatStatus: null, loesungsweg: {}, bewertungen: [], ...ui } });
+  const nach = (html, knopf, text) => html.indexOf(text) > html.indexOf(knopf) && html.split(text).length === 2;
+
+  const fehler = { type: "error", message: "MELDUNG", ort: "eingabe", questionId: id };
+  const status = { ok: false, status: "fehler", text: "MELDUNG", ort: "eingabe", questionId: id };
+  for (const ui of [{ flash: fehler }, { anChatStatus: status }]) {
+    assert.ok(nach(zeige(offen, ui), 'id="btn-submit-loesungsweg"', "MELDUNG"));
+    assert.ok(nach(zeige(geloest, ui), 'id="btn-submit-rueckfrage"', "MELDUNG"));
+  }
+  const aufloesen = zeige(offen, { flash: { ...fehler, ort: "aktionen" } });
+  assert.ok(nach(aufloesen, 'id="btn-submit-loesungsweg"', "MELDUNG"));
+  assert.ok(aufloesen.indexOf("MELDUNG") < aufloesen.indexOf('id="btn-reveal"'));
+  // Andere Frage: keine fremde Meldung. Ohne Ort: wie bisher oben.
+  assert.doesNotMatch(zeige(offen, { flash: { ...fehler, questionId: "andere" } }), /MELDUNG/);
+  const oben = zeige(offen, { flash: { type: "success", message: "MELDUNG" } });
+  assert.ok(oben.indexOf("MELDUNG") < oben.indexOf('id="btn-submit-loesungsweg"'));
+});

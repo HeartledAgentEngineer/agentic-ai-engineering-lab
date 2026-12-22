@@ -220,6 +220,20 @@ _SEITE = """<!doctype html>
     .kappe.b .kappe-links::before { background:var(--akzent2); }
     .kappe.c .kappe-links::before { background:var(--akzent3); }
 
+    #nachtrag { background:#0b1c2f; color:#e4f2ff; border:1px solid #488ebc; border-radius:14px;
+      padding:20px; width:min(440px, calc(100vw - 54px)); overflow-wrap:anywhere; }
+    #nachtrag::backdrop { background:rgba(0,6,14,.72); }
+    #nachtrag-ziel { margin:16px 0 4px; color:#8dd3ff; font-weight:600; }
+    #nachtrag-branch, #nachtrag-status { color:#bcd8ef; font-size:.86rem; line-height:1.45; }
+    #nachtrag label { display:block; margin:18px 0 6px; font-size:.88rem; }
+    #nachtrag-text { width:100%; box-sizing:border-box; padding:10px; font:inherit; line-height:1.45;
+      resize:vertical; background:#071524; color:white; border:1px solid #427697; border-radius:7px; }
+    #nachtrag-text:read-only { border-color:#4bc69a; }
+    #nachtrag footer { display:flex; flex-wrap:wrap; gap:8px; justify-content:flex-end; }
+    #nachtrag button { font:inherit; font-size:.85rem; padding:8px 12px; color:#e4f2ff;
+      background:#183753; border:1px solid #427697; border-radius:7px; cursor:pointer; }
+    #nachtrag button:disabled { opacity:.55; cursor:default; }
+    #nachtrag-ok:not(:disabled) { background:#12639c; border-color:#62bcff; }
     #zuordnen-dialog { color:#e4f2ff; background:#0b1c2f; border:1px solid #488ebc;
       border-radius:14px; padding:20px; width:min(360px, calc(100vw - 54px)); }
     #zuordnen-dialog::backdrop { background:rgba(0,6,14,.68); }
@@ -305,6 +319,9 @@ _SEITE = """<!doctype html>
     #orbi .kappe { font-size:.72rem; }
     #signal-abruf { margin-left:auto; color:#98c4da; font-size:.69rem; font-weight:500;
       letter-spacing:normal; text-transform:none; font-variant-numeric:tabular-nums; }
+    #chatstand { font-size:.75rem; color:#b8d9f8; padding:4px 9px; max-height:3.6em;
+      overflow:auto; background:#0b1c2a; border-bottom:1px solid #26445c; flex:none; }
+    #chatstand .aktiv { color:#7ee6c3; }
     #signal-abruf.warn { color:var(--warn); }
     #orbi .kappe-links { font-size:.72rem; letter-spacing:.05em; }
     #orbi .schnell button { font-size:.66rem; padding:2px 6px; }
@@ -354,6 +371,10 @@ _SEITE = """<!doctype html>
     .detail-kopf { display:flex; justify-content:space-between; align-items:flex-start; gap:8px; margin-bottom:6px; }
     .detail-titel { font-weight:700; font-size:.98rem; color:#fff; }
     .detail-zeile { font-size:.86rem; color:var(--muted); margin:5px 0; line-height:1.38; }
+    .chatwahl { display:flex; flex-wrap:wrap; gap:7px; align-items:center; padding:10px;
+      margin-top:10px; background:#0b1c2a; border:1px solid #335575; border-radius:9px; }
+    .chatwahl span { width:100%; font-size:.8rem; color:#b8d9f8; }
+    .chatwahl select { max-width:100%; flex:1; padding:6px; background:#142c42; color:#eff6fc; }
     .detail-aktionen { display:flex; gap:7px; flex-wrap:wrap; margin-top:10px; }
 
     /* #111: Steuerung (Automatik, Schwelle, Master je Thema) und Limit-Frage */
@@ -476,6 +497,7 @@ _SEITE = """<!doctype html>
 
         <aside id="orbi" class="glas" aria-label="Orbi (Superagent)">
           <div class="kappe b"><span class="kappe-links">Orbi</span><span id="signal-abruf"></span></div>
+          <div id="chatstand" class="hidden" aria-label="Chats außerhalb des Orbits"></div>
           <div class="voice-box">
             <canvas id="wellenform" width="240" height="36" aria-hidden="true"></canvas>
             <button id="anruf" type="button" title="Live-Anruf über Mikrofon und Lautsprecher am PC (Telefonmodus)">📞 Anruf</button>
@@ -558,6 +580,17 @@ _SEITE = """<!doctype html>
     <input id="token" type="password" autocomplete="off">
     <button id="token-ok" type="button">Verbinden</button>
   </div>
+  <dialog id="nachtrag" aria-labelledby="nachtrag-titel">
+    <strong id="nachtrag-titel">Nachtrag über Orbi</strong>
+    <div id="nachtrag-ziel"></div>
+    <div id="nachtrag-branch"></div>
+    <label for="nachtrag-text">Frage oder ergänzendes Kriterium</label>
+    <textarea id="nachtrag-text" rows="5" maxlength="2000" autocomplete="off"></textarea>
+    <p id="nachtrag-status" role="status"></p>
+    <footer><button type="button" id="nachtrag-ende">Abbrechen</button>
+      <button type="button" id="nachtrag-zurueck" hidden>Bearbeiten</button>
+      <button type="button" id="nachtrag-ok">Ziel prüfen</button></footer>
+  </dialog>
   <dialog id="zuordnen-dialog" aria-labelledby="zuordnen-titel">
     <strong id="zuordnen-titel">Projekt zuordnen</strong>
     <p id="zuordnen-hinweis"></p>
@@ -565,7 +598,7 @@ _SEITE = """<!doctype html>
     <form method="dialog"><button>Abbrechen</button><button type="button" id="zuordnen-ok">Speichern</button></form>
   </dialog>
   <script src="/three.min.js"></script>
-  <script src="/leitwarte.js?v=20261220K"></script>
+  <script src="/leitwarte.js?v=20261221C"></script>
 </body>
 </html>
 """
@@ -753,13 +786,24 @@ def render_js() -> str:
   function taetigText(a) {
     if (!a) { return ""; }
     var seit = a.art === "wartet" && a.wartet_seit ? " seit " + signalZeit({zeit:a.wartet_seit}) : "";
-    return taetigWort(a) + seit + " (" + (NAME[harnessSchluessel(a.harness)] || a.harness) + ") · Signal " + signalZeit(a);
+    return (a.quelle ? "Chat " + a.quelle + " · " : "") + taetigWort(a) + seit + " (" + (NAME[harnessSchluessel(a.harness)] || a.harness) + ") · Signal " + signalZeit(a);
+  }
+  function gitStand(w) {
+    if (!w || !Number.isInteger(w.ungesichert) || !Number.isInteger(w.ungepusht)) return "Git-Stand unbekannt";
+    return w.ungesichert + " ungesichert · " + w.ungepusht + " ungepusht";
+  }
+  function letzterChat(w) {
+    var a = belegung(w.projekt);
+    var z = a && a.branch === w.branch && a.worktree === w.name && a.zuletzt;
+    if (!z) return "Letzter Chat unbekannt";
+    return (NAME[harnessSchluessel(z.harness)] || z.harness) + (z.ruht ? " · Lauf beendet " : " · zuletzt ") + signalZeit(z);
   }
   function belegungText(a) {
     if (board.stand_alter_s > 60) { return "Messung veraltet · zuletzt " + signalZeit(a); }
     if (a.status === "wechsel") { return "Projektwechsel · neue Karte folgt"; }
     if (a.status === "mehrdeutig") { return "Zuordnung mehrdeutig"; }
-    return a.harness ? taetigText(a) : "Arbeitsbaum belegt · Aktivität unbekannt";
+    return a.harness ? taetigText(a) : a.zuletzt ?
+      letzterChat({projekt:a.thema, name:a.worktree, branch:a.branch}) : "Arbeitsbaum belegt · Aktivität unbekannt";
   }
   function ohneTreibstoff(harness) {
     return ((board && board.kontingente) || []).some(function (k) { return k.harness === harness && k.zustand === "LIMIT"; });
@@ -942,6 +986,109 @@ def render_js() -> str:
   }
 
   // --- Schließbare Detailkarte im Pult (Abschnitt 5 / Schritt 2) ---------------------------------
+  function nachtragOeffnen(ziel) {
+    var dlg = el("nachtrag"), text = el("nachtrag-text"), status = el("nachtrag-status");
+    var weiter = el("nachtrag-ok"), zurueck = el("nachtrag-zurueck"), ende = el("nachtrag-ende");
+    var freigabe = "", fertig = false, wartet = false;
+    function anzeigen(z) {
+      el("nachtrag-ziel").textContent = z.thema + " · #" + z.issue + " · " + NAME[z.harness] + " · Hauptchat";
+      el("nachtrag-branch").textContent = z.branch + " · " + z.worktree;
+    }
+    function eingabe() {
+      freigabe = ""; text.readOnly = false; zurueck.hidden = true;
+      weiter.textContent = "Ziel prüfen"; weiter.disabled = !text.value.trim();
+      status.textContent = "Nur technische Ergänzungen. Bitte keine privaten Daten eingeben.";
+    }
+    function ergebnis(meldung) {
+      fertig = true;
+      status.textContent = meldung + " Bestätigung und Umsetzung sind noch nicht belegt.";
+      ende.textContent = "Schließen"; weiter.hidden = true; zurueck.hidden = true;
+    }
+    anzeigen(ziel);
+    text.value = ""; weiter.hidden = false; ende.textContent = "Abbrechen";
+    eingabe();
+    text.oninput = function () { if (!text.readOnly) weiter.disabled = !text.value.trim(); };
+    zurueck.onclick = function () { eingabe(); text.focus(); };
+    ende.onclick = function () { if (!wartet) dlg.close(); };
+    dlg.oncancel = function (e) { if (wartet) e.preventDefault(); };
+    dlg.onclose = function () {
+      // Ein verzögertes close darf einen inzwischen neu geöffneten Entwurf nicht leeren.
+      if (!dlg.open) { freigabe = ""; text.value = ""; }
+    };
+    weiter.onclick = async function () {
+      if (wartet || fertig || !text.value.trim()) return;
+      var senden = !!freigabe;
+      wartet = true; text.readOnly = true; weiter.disabled = ende.disabled = zurueck.disabled = true;
+      status.textContent = senden ? "Ziel erneut prüfen und senden …" : "Aktiven Hauptchat prüfen …";
+      var body = senden ? {freigabe:freigabe, text:text.value} : {ziel:ziel, text:text.value};
+      try {
+        var r = await fetch("/api/orbi/nachtrag/" + (senden ? "freigeben" : "vorschau"), {
+          method:"POST", headers:{Authorization:"Bearer " + token(), "Content-Type":"application/json"},
+          body:JSON.stringify(body)
+        });
+        var d = await r.json();
+        if (!r.ok) {
+          if (senden && r.status !== 409) throw Error();
+          eingabe(); status.textContent = d.fehler || "Ziel nicht prüfbar.";
+        } else if (senden) {
+          ergebnis(d.meldung || "Zustellung unklar.");
+        } else {
+          if (!d.freigabe || !d.ziel) throw Error();
+          anzeigen(d.ziel); freigabe = d.freigabe;
+          status.textContent = "Ziel geprüft. Freigabe gilt 90 Sekunden für diesen Text.";
+          weiter.textContent = "Einmal senden"; zurueck.hidden = false;
+        }
+      } catch (_) {
+        if (senden) ergebnis("Zustellung unklar. Bitte vor einem neuen Versuch den Zielchat prüfen.");
+        else { eingabe(); status.textContent = "Zielprüfung nicht erreichbar."; }
+      } finally {
+        wartet = false; ende.disabled = zurueck.disabled = false;
+        weiter.disabled = fertig || !text.value.trim();
+      }
+    };
+    dlg.showModal(); text.focus();
+  }
+  function chatWahl(inh, flug) {
+    if (!flug.issue || board.stand_alter_s > 60 || board.signal_fehler ||
+        !["127.0.0.1", "localhost", "[::1]"].includes(location.hostname)) return;
+    var frei = (board.chatstand || []).filter(function (a) { return a.waehlbar; });
+    if (!flug.quelle && (!frei.length || flug.status !== "unbekannt")) return;
+    var box = knoten("div", undefined, inh, "chatwahl");
+    var ziel = {thema:flug.thema, branch:flug.branch, worktree:flug.worktree, issue:flug.issue};
+    knoten("span", flug.quelle ? "Angezeigt · " + flug.quelle + " · " + flug.harness :
+      "Laufenden Chat bei #" + flug.issue + " anzeigen · keine Steuerrechte", box);
+    var wahl, knopf;
+    if (!flug.quelle) {
+      wahl = knoten("select", undefined, box);
+      wahl.setAttribute("aria-label", "Aktiven Chat auswählen");
+      knoten("option", "Chat auswählen …", wahl).value = "";
+      frei.forEach(function (a, i) {
+        knoten("option", a.thema + " · " + a.harness + " · " + signalZeit(a), wahl).value = String(i);
+      });
+      wahl.onchange = function () { knopf.disabled = wahl.value === ""; };
+    }
+    knopf = knoten("button", flug.quelle ? "Zuordnung lösen" : "Chat anzeigen", box);
+    knopf.type = "button"; knopf.disabled = !flug.quelle;
+    var meldung = knoten("span", "Bis zum Laufende, Wechsel oder Neustart · höchstens 1 Stunde", box);
+    knopf.onclick = async function () {
+      var daten = {ziel:ziel};
+      if (flug.quelle) daten.loesen = true;
+      else {
+        var a = frei[wahl.value];
+        if (!a) return;
+        Object.assign(daten, {quelle:a.thema, harness:a.harness, zeit:a.angebot_seit});
+      }
+      knopf.disabled = true;
+      try {
+        var r = await fetch("/api/anzeige/chat", {method:"POST",
+          headers:{Authorization:"Bearer " + token(), "Content-Type":"application/json"},
+          body:JSON.stringify(daten)});
+        if (!r.ok) throw Error();
+        if (box.isConnected) detailZeigen(null);
+        await signaleLaden();
+      } catch (e) { meldung.textContent = "Zuordnung nicht bestätigt. Bitte Karte neu öffnen."; }
+    };
+  }
   function detailZeigen(daten) {
     el("detailkarte").classList.remove("steuerung");
     if (!daten) { el("detailkarte").classList.add("hidden"); return; }
@@ -994,6 +1141,20 @@ def render_js() -> str:
         projektDialog(daten.nummer, daten.thema);
       });
     }
+    var flug = daten.thema && belegung(daten.thema);
+    if (flug && !daten.gelandet && (daten.nummer ? daten.nummer === flug.issue : daten.worktree === flug.worktree)) {
+      chatWahl(inh, flug);
+    }
+    if (flug && !flug.nur_anzeige && flug.status === "aktiv" && flug.issue && board.stand_alter_s <= 60 &&
+        !daten.gelandet && !daten.imLimit &&
+        (daten.nummer ? daten.nummer === flug.issue : daten.worktree === flug.worktree) &&
+        ["codex", "claude", "agy"].includes(harnessSchluessel(flug.harness))) {
+      var ziel = {thema:flug.thema, issue:flug.issue, branch:flug.branch,
+                  worktree:flug.worktree, harness:harnessSchluessel(flug.harness)};
+      var nachtrag = knoten("button", "Nachtrag an Hauptchat", akt);
+      nachtrag.type = "button";
+      nachtrag.addEventListener("click", function () { nachtragOeffnen(ziel); });
+    }
     if (daten.sessionId && daten.harness) {
       var chatRun = knoten("button", "Chat fortsetzen (Terminal)", akt);
       chatRun.type = "button";
@@ -1023,7 +1184,7 @@ def render_js() -> str:
   }
   el("detail-zu").addEventListener("click", function () { detailZeigen(null); });
   window.addEventListener("keydown", function (e) {
-    if (e.key !== "Escape") { return; }
+    if (e.key !== "Escape" || el("nachtrag").open) { return; }
     if (fokusProjekt) { fokusSchliessen(); return; }
     detailZeigen(null);
   });
@@ -1093,7 +1254,7 @@ def render_js() -> str:
   // --- Terminal im Projekt-Fokus (#162): echte CLI im Pult, nur auf Klick -------------------------
   var terminalId = "", terminalSeit = 0, terminalTakt = null, terminalGeneration = 0, terminalLiest = false;
   function terminalZiel(ta) {
-    if (!ta) return "";
+    if (!ta || ta.nur_anzeige) return "";
     if (harnessSchluessel(ta.harness) !== "codex") return ta.session_id || "";
     if (ta.status !== "aktiv" || !ta.thema || !ta.worktree || !ta.branch) return "";
     return { thema: ta.thema, worktree: ta.worktree, branch: ta.branch };
@@ -1608,7 +1769,7 @@ def render_js() -> str:
           titel: "Issue #" + e.i.nummer + " · " + e.i.titel,
           zeilen: ["Projekt: " + (e.p || "nicht zugeordnet"), "Labels: " + ((e.i.labels || []).join(", ") || "keine")]
             .concat(thema && taetigkeitVon(thema) ? ["Tätigkeit im Thema: " + taetigText(taetigkeitVon(thema))] : []),
-          thema: thema, url: e.i.url, nummer: e.i.nummer
+          thema: thema || (eigen ? platz.thema : ""), url: e.i.url, nummer: e.i.nummer
         });
       if (!eigen && !(vorgemerkt && vorgemerkt.ziel)) { sortierKnopf(k, e.p, e.i.nummer); }
       if (!platz && !vorgemerkt && status.startklar) { startLeiste(k, e.i.nummer); }
@@ -1657,7 +1818,8 @@ def render_js() -> str:
             "Thema / Projekt: " + (w.projekt || "unbekannt"),
             "Harness: " + (NAME[h] || "nicht gebunden"),
             pr ? ("Pull Request: #" + pr.nummer + " · " + (CI_TEXT[pr.ci] || "ohne CI-Checks")) : "Pull Request: noch keiner offen",
-            "Tätigkeit: " + (ta ? taetigText(ta) : "kein aktueller Nachweis")
+            "Tätigkeit: " + (ta ? taetigText(ta) : "kein aktueller Nachweis"),
+            gitStand(w), letzterChat(w)
           ],
           harness: ta ? harnessSchluessel(ta.harness) : "",
           sessionId: terminalZiel(ta),
@@ -1670,6 +1832,7 @@ def render_js() -> str:
         var zeilen = karteWt.detailDaten.zeilen;
         zeilen[2] = "Harness: " + (NAME[agent] || "nicht gebunden");
         zeilen[4] = "Tätigkeit: " + (jetzt ? taetigText(jetzt) : "kein aktueller Nachweis");
+        zeilen[6] = letzterChat(w);
         karteWt.detailDaten.harness = agent;
         karteWt.detailDaten.sessionId = terminalZiel(jetzt);
         var limit = ohneTreibstoff(agent), pill = karteWt.querySelector(".pill");
@@ -1680,8 +1843,9 @@ def render_js() -> str:
         karteWt.querySelector(".unter").textContent = (w.branch || "detached") +
           (agent ? " · " + NAME[agent] : "") +
           (z === "gelandet" ? " · gemergt, Worktree aufräumen" : z === "schild" ? " · PR #" + pr.nummer : "") +
-          (limit ? " · Harness im Limit" : "") + (jetzt ? " · " + taetigText(jetzt) : " · Aktivität unbekannt");
+          (limit ? " · Harness im Limit" : "") + " · " + (jetzt ? taetigText(jetzt) : letzterChat(w)) + " · " + gitStand(w);
       };
+      karteWt.signalZeigen();
     }, "kein aktiver Worktree");
     if (el("laufend-toggle")) {
       el("laufend-toggle").textContent = "Orbit-Listen (" + flug.length + " WT · " + schild.length + " PR)";
@@ -1743,6 +1907,18 @@ def render_js() -> str:
     if (fokusProjekt) { fokusBauen(fokusProjekt); }
   }
   function signalZeitZeigen(b) {
+    var chats = el("chatstand");
+    if (chats) {
+      leeren(chats);
+      var listen = (b.chatstand || []).filter(function (a) {
+        return !a.ruht || (Date.now() - Date.parse(a.zeit) < 3600000);
+      });
+      listen.forEach(function (a) {
+        knoten("div", a.thema + " · " + a.harness + " · " + (a.ruht ? "Lauf beendet" : a.text)
+          + " · " + signalZeit(a), chats, a.ruht ? "" : "aktiv");
+      });
+      chats.classList.toggle("hidden", !listen.length);
+    }
     var feld = el("signal-abruf");
     if (!feld) return;
     var alt = b.stand_alter_s > 60;
@@ -1768,6 +1944,7 @@ def render_js() -> str:
       neu[name] = b;
     });
     board.stand_alter_s = Math.max(board.stand_alter_s || 0, d.stand_alter_s || 0);
+    board.chatstand = d.chatstand || [];
     board.signal_abruf = d.signal_abruf;
     board.signal_fehler = !!d.signal_fehler;
     board.signal_wechsel = wechsel;
@@ -2381,6 +2558,7 @@ def render_js() -> str:
       // statt die Projektrolle (z. B. Claude) zu behaupten.
       var aktiverHarness = (taet && harnessSchluessel(taet.harness)) || "";
       neu.push({
+        git: gitStand(w),
         worktreeVorhanden: !!namen[w.name],
         kennung: "w" + w.name, name: w.name, branch: w.branch || "detached", projekt: w.projekt || "",
         harness: aktiverHarness, zustand: z, ci: pr ? pr.ci : "", pr: pr || null, taetig: taet,
@@ -2789,16 +2967,20 @@ def render_js() -> str:
     var nummer = gebunden && gebunden.branch === s.branch && gebunden.issue;
     var kopf = (nummer ? "#" + nummer + " " : "") + (s.projekt || s.name) + " · " + (NAME[s.harness] || "nicht bestätigt");
     var zeile = shuttleFunkspruch(s, imLimit);
+    if (!s.taetig && !imLimit && gebunden && gebunden.zuletzt && gebunden.zuletzt.ruht && s.zustand === "orbit") {
+      zeile = letzterChat(s);
+    }
+    var git = s.worktreeVorhanden && s.git;
     var f1 = Math.round(11 * dpr), f2 = Math.round(10 * dpr);
     cx.font = "700 " + f1 + "px Segoe UI, sans-serif";
     var w1 = cx.measureText(kopf).width;
     cx.font = "500 " + f2 + "px Segoe UI, sans-serif";
-    var w2 = cx.measureText(zeile).width;
+    var w2 = Math.max(cx.measureText(zeile).width, git ? cx.measureText(git).width : 0);
     var padX = 9 * dpr, bw = Math.min(250 * dpr, Math.max(w1, w2) + padX * 2 + 10 * dpr);
-    var bh = 32 * dpr;
+    var bh = (git ? 45 : 32) * dpr;
     var bx = Math.max(8 * dpr, Math.min(w - bw - 8 * dpr, s.px - bw * 0.5));
     var dach = s.py - (s.heckHoehe || 12 * dpr);
-    var by = Math.max(8 * dpr, dach - 44 * dpr);
+    var by = Math.max(8 * dpr, dach - bh - 12 * dpr);
     for (var versuch = 0; versuch < 4; versuch++) {
       var koll = belegt.some(function (r) {
         return !(bx + bw < r.x || bx > r.x + r.w || by + bh < r.y || by > r.y + r.h);
@@ -2830,7 +3012,11 @@ def render_js() -> str:
     cx.fillStyle = "#eef7ff"; cx.font = "700 " + f1 + "px Segoe UI, sans-serif";
     cx.fillText(kopf.slice(0, 32), bx + 15 * dpr, by + 13.5 * dpr);
     cx.fillStyle = imLimit ? "#ffd275" : "#b8d9f8"; cx.font = "500 " + f2 + "px Segoe UI, sans-serif";
-    cx.fillText(zeile.slice(0, 38), bx + 8 * dpr, by + 26.5 * dpr);
+    cx.fillText(zeile.slice(0, 38), bx + 8 * dpr, by + 26.5 * dpr, bw - 16 * dpr);
+    if (git) {
+      cx.fillStyle = /^[1-9]|· [1-9]/.test(git) ? "#ffd275" : "#9cb6c7";
+      cx.fillText(git, bx + 8 * dpr, by + 39 * dpr, bw - 16 * dpr);
+    }
     cx.restore();
   }
   function shuttleZeichnen(p, s, t, dpr, winkel, istHover) {
@@ -3306,7 +3492,7 @@ def render_js() -> str:
 
   var orbitZiehen = false;
   window.addEventListener("mousedown", function (e) {
-    if (e.target && e.target.closest && e.target.closest("#konsole, #anmelden")) { return; }
+    if (e.target && e.target.closest && e.target.closest("#konsole, #anmelden, #nachtrag")) { return; }
     var p = orbitRayProgress(e.clientX, e.clientY);
     if (p !== null) { orbitZiehen = true; maus.bewegt = performance.now(); }
   });
@@ -3315,12 +3501,12 @@ def render_js() -> str:
     var dpr = window.devicePixelRatio || 1;
     maus.x = e.clientX * dpr; maus.y = e.clientY * dpr; maus.cx = e.clientX; maus.cy = e.clientY;
     maus.bewegt = performance.now();
-    if (orbitZiehen && !(e.target && e.target.closest && e.target.closest("#konsole, #anmelden"))) {
+    if (orbitZiehen && !(e.target && e.target.closest && e.target.closest("#konsole, #anmelden, #nachtrag"))) {
       var zielDrag = orbitRayProgress(e.clientX, e.clientY);
       var zielSh = orbitZielAuswahl();
       if (zielDrag !== null && zielSh) { orbitZielSetzen(zielSh, zielDrag); }
     }
-    if (e.target && e.target.closest && e.target.closest("#konsole, #anmelden")) {
+    if (e.target && e.target.closest && e.target.closest("#konsole, #anmelden, #nachtrag")) {
       hoverShuttle = null;
     } else {
       var treffer = null;
@@ -3337,7 +3523,7 @@ def render_js() -> str:
     kurzinfoAktualisieren();
   });
   window.addEventListener("click", function (e) {
-    if (e.target && e.target.closest && e.target.closest("#konsole, #anmelden")) { return; }
+    if (e.target && e.target.closest && e.target.closest("#konsole, #anmelden, #nachtrag")) { return; }
     var dpr = window.devicePixelRatio || 1, x = e.clientX * dpr, y = e.clientY * dpr, treffer = null;
     shuttles.forEach(function (sh) { if (shuttleGetroffen(sh, x, y, dpr)) { treffer = sh; } });
     if (!treffer) {
@@ -3361,7 +3547,8 @@ def render_js() -> str:
           "Harness: " + (NAME[treffer.harness] || "nicht gebunden") + (trefferLimit ? " (⚠ im Limit)" : ""),
           treffer.pr ? ("PR #" + treffer.pr.nummer + " · " + (CI_TEXT[treffer.ci] || "ohne Checks")) : "Kein offener PR",
           "Tätigkeit: " + (treffer.taetig ? taetigText(treffer.taetig) : "kein aktueller Nachweis"),
-          "Zustand: " + (ZUSTAND_TEXT[treffer.state] || "-")
+          "Zustand: " + (ZUSTAND_TEXT[treffer.state] || "-"),
+          treffer.git, letzterChat(treffer)
         ],
         thema: treffer.projekt, worktree: treffer.name, imLimit: trefferLimit,
         gelandet: treffer.zustand === "gelandet" && treffer.fort >= 0.999 && treffer.worktreeVorhanden,

@@ -101,6 +101,29 @@ def test_claude_sessionstart_filechanged_vollkette_rollen_und_automatik_unabhaen
     assert chat_nachricht.vormerken("claude", sid) == []
 
 
+def test_claude_ordnerwechsel_meldet_weckpfad_neu_an_ohne_zuzustellen(daten_env: Path):
+    # Claude Code verwirft die watchPaths bei jedem Verzeichniswechsel (#323); ohne Neuanmeldung kein FileChanged.
+    sid = "sess-claude-cd-1"
+    (daten_env / "zuordnung.json").write_text(json.dumps({f"claude:{sid}": "orbitdesk"}), encoding="utf-8")
+
+    def ereignis(name: str, sitzung: str = sid) -> list[str]:
+        ausgabe: list[str] = []
+        roh = json.dumps({"hook_event_name": name, "session_id": sitzung, "source": "startup"}).encode("utf-8")
+        assert claude_hook.verarbeiten(roh, ausgabe=ausgabe.append) is None
+        return ausgabe
+
+    start = json.loads(ereignis("SessionStart")[0])["hookSpecificOutput"]
+    assert start["hookEventName"] == "SessionStart"
+    erg = chat_nachricht.senden("claude", sid, "orbitdesk", "Liegt noch im Postfach.")
+    signal_vorher = Path(start["watchPaths"][0]).read_bytes()
+
+    gewechselt = json.loads(ereignis("CwdChanged")[0])["hookSpecificOutput"]
+    assert gewechselt == {"hookEventName": "CwdChanged", "watchPaths": start["watchPaths"]}
+    assert Path(start["watchPaths"][0]).read_bytes() == signal_vorher       # Signal bleibt unberührt
+    assert chat_nachricht.ist_zugestellt(sid, erg.nachricht_id) is False    # nur anmelden, nicht zustellen
+    assert ereignis("CwdChanged", "sess-ungebunden") == []
+
+
 def test_claude_stop_und_empfangen_und_alt_sitzung_ehrlicher_status(daten_env: Path):
     sid_alt = "sess-claude-alt-1"
     (daten_env / "zuordnung.json").write_text(json.dumps({f"claude:{sid_alt}": "orbitdesk"}), encoding="utf-8")

@@ -167,14 +167,29 @@ run_commit "$WT_MAIN" -m "F3 Worktree auf main"
 pruefe_fall "F3-worktree-main" 1 "BRANCH-SCHRANKE"
 git -C "$MAIN" worktree remove --force "$WT_MAIN" >/dev/null 2>&1 || true
 
-# F4: Linked Worktree auf Feature-Branch feat/sauber, reine Doku -> Exit 0
-git -C "$MAIN" worktree add -q -b feat/sauber "$WT" main
+# F4: Linked Worktree auf Feature-Branch feat/sauber-42, reine Doku -> Exit 0
+git -C "$MAIN" worktree add -q -b feat/sauber-42 "$WT" main
 echo "f4" >> "$WT/README.md"
 git -C "$WT" add README.md
 run_commit "$WT" -m "F4 Doku im Worktree"
 pruefe_fall "F4-worktree-doku" 0 ""
 
-# F5: Linked Worktree auf feat/sauber, gesperrter Absender -> Exit 1 (ABSENDER GESPERRT)
+# F4a: neue unnummerierte Branches, auch mit Ziffern mitten im Namen, bleiben gesperrt.
+git -C "$WT" branch -m feat/ohne-42-ende
+echo "f4a" >> "$WT/README.md"
+git -C "$WT" add README.md
+run_commit "$WT" -m "F4a ohne Nummer"
+pruefe_fall "F4a-issue-fehlt" 1 "ISSUE-SCHRANKE"
+git -C "$WT" branch -m feat/ungültig-0
+run_commit "$WT" -m "F4b Null"
+pruefe_fall "F4b-null" 1 "ISSUE-SCHRANKE"
+git -C "$WT" branch -m feat/alt
+git -C "$WT" update-ref refs/remotes/origin/feat/alt HEAD
+run_commit "$WT" -m "F4c Altzweig"
+pruefe_fall "F4c-altzweig" 0 "HINWEIS"
+git -C "$WT" branch -m feat/sauber-42
+
+# F5: Linked Worktree auf feat/sauber-42, gesperrter Absender -> Exit 1 (ABSENDER GESPERRT)
 echo "f5" >> "$WT/README.md"
 git -C "$WT" add README.md
 LAST_OUT="$(git -C "$WT" -c user.email=hermes@nousresearch.com commit -m "F5 gesperrter Absender" 2>&1)"
@@ -182,7 +197,7 @@ LAST_EXIT=$?
 pruefe_fall "F5-gesperrter-absender" 1 "ABSENDER GESPERRT"
 git -C "$WT" reset -q --hard HEAD
 
-# F6: Linked Worktree auf feat/sauber, roter Projekt-Test -> Exit 1 (PRÜFBEFEHL ROT)
+# F6: Linked Worktree auf feat/sauber-42, roter Projekt-Test -> Exit 1 (PRÜFBEFEHL ROT)
 mkdir -p "$WT/02_Softwareentwicklung_IT/concertify/.venv/Scripts"
 printf '#!/bin/sh\nexit 1\n' > "$WT/02_Softwareentwicklung_IT/concertify/.venv/Scripts/python.exe"
 chmod +x "$WT/02_Softwareentwicklung_IT/concertify/.venv/Scripts/python.exe"
@@ -207,7 +222,7 @@ git -C "$WT" reset -q --hard HEAD~1
 rm -rf "$WT/02_Softwareentwicklung_IT"
 git -C "$WT" reset -q --hard HEAD
 
-# F7: Linked Worktree auf feat/sauber, git commit --only (ohne venv -> Warnung) -> Exit 0
+# F7: Linked Worktree auf feat/sauber-42, git commit --only (ohne venv -> Warnung) -> Exit 0
 mkdir -p "$WT/02_Softwareentwicklung_IT/concertify"
 echo "y = 2" > "$WT/02_Softwareentwicklung_IT/concertify/ok.py"
 git -C "$WT" add 02_Softwareentwicklung_IT/concertify/ok.py
@@ -244,7 +259,9 @@ pruefe_ohne_text() {  # $1 = Name, $2 = Text, der NICHT in der letzten Ausgabe s
 # Frischer Stand je Fall: Branch neu ab 'basis', Arbeitsbaum sauber (nur im Temp-Repo).
 branch_frisch() {  # $1 = Branchname
     git -C "$WT2" merge --abort >/dev/null 2>&1 || true
-    git -C "$WT2" checkout -q -f -B "$1" basis
+    local name="$1-42"
+    if [[ "$1" == main ]]; then name=main; fi
+    git -C "$WT2" checkout -q -f -B "$name" basis
     git -C "$WT2" clean -q -f -d
 }
 
@@ -268,7 +285,7 @@ datei_neu "$P_CO/neu.md"
 run_commit "$WT2" -m "F10 fremdes Projekt"
 pruefe_fall "F10-fremdes-projekt" 1 "PROJEKT-SCHRANKE"
 pruefe_fall "F10-datei-genannt" 1 "$P_CO/neu.md"
-pruefe_fall "F10-weg-genannt" 1 "git worktree add"
+pruefe_fall "F10-weg-genannt" 1 "auftrag.py start"
 
 # F11: Projekt-Branch orbitdesk, eigene Datei + Regeldatei AGENTS.md -> Exit 0
 branch_frisch feat/orbitdesk-f11
@@ -324,7 +341,7 @@ branch_frisch chore/f17-fremd
 datei_neu "$P_CO/m.md"
 git -C "$WT2" commit -q -m "F17 Vorbereitung fremder Stand"
 branch_frisch feat/orbitdesk-f17
-git -C "$WT2" merge -q --no-ff --no-commit chore/f17-fremd >/dev/null 2>&1
+git -C "$WT2" merge -q --no-ff --no-commit chore/f17-fremd-42 >/dev/null 2>&1
 run_commit "$WT2" -m "F17 Merge-Abschluss"
 pruefe_fall "F17-merge-abschluss" 0 ""
 
@@ -403,11 +420,11 @@ mv "$TMP/skript.bak" "$WT2/.githooks/branch-projekt.sh"
 
 # F25: Ein Tag mit dem Namen des Branches ändert die Zuordnung nicht -> Exit 1
 branch_frisch feat/orbitdesk-f25
-git -C "$WT2" tag feat/orbitdesk-f25
+git -C "$WT2" tag feat/orbitdesk-f25-42
 datei_neu "$P_CO/f25.md"
 run_commit "$WT2" -m "F25 gleichnamiger Tag"
 pruefe_fall "F25-gleichnamiger-tag" 1 "gehört zum Projekt 'orbitdesk'"
-git -C "$WT2" tag -d feat/orbitdesk-f25 >/dev/null
+git -C "$WT2" tag -d feat/orbitdesk-f25-42 >/dev/null
 
 # F26: Ein Tag 'main' hebt die Branch-Schranke nicht auf -> Exit 1
 branch_frisch main

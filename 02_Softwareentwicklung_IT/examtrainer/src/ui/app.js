@@ -1,3 +1,4 @@
+import { mountReader } from "./readfree.js";
 import { STARTER_PACKS_BY_EXAM } from "../data/ai103-starter.js";
 import {
   loadState,
@@ -35,7 +36,7 @@ import {
   tickTimer,
   finishSession,
   closeCurrentSection,
-  selectWeaknessQuestions
+  selectWrongFromRecentRuns
 } from "../domain/session.js";
 import { evaluateAnswer } from "../domain/scoring.js";
 import { renderApp } from "./render.js";
@@ -206,6 +207,9 @@ class ExamTrainerApp {
       const liste = Array.isArray(data.bewertungen) ? data.bewertungen : [];
       const changed = JSON.stringify(liste) !== JSON.stringify(this.ui.bewertungen);
       this.ui.bewertungen = liste;
+      // „Gesendet, Antwort erscheint hier“ ist erledigt, sobald die Antwort da ist.
+      const flash = this.ui.flash;
+      if (changed && flash?.ort && flash.type === "success" && !liste.some((e) => e.questionId === flash.questionId && e.status === "offen")) this.ui.flash = null;
       if (changed) this.render();
       const offen = liste.some((e) => e.status === "offen" && Date.now() - Date.parse(e.erstelltAm) < 60 * 60 * 1000);
       if (offen && !this.bewertungsPoll) {
@@ -225,7 +229,7 @@ class ExamTrainerApp {
     if (!q) return;
     const begruendung = String(this.ui.loesungsweg[q.id] || "").trim();
     if (begruendung.length < 15) {
-      this.setFlash("error", "Erkläre deinen Lösungsweg in mindestens 15 Zeichen.");
+      this.setFlash("error", "Erkläre deinen Lösungsweg in mindestens 15 Zeichen.", "eingabe", q.id);
       this.render();
       return;
     }
@@ -238,7 +242,7 @@ class ExamTrainerApp {
       if (rec.changed !== false) this.session = rec.session;
     }
     if (!hatAntwort(q, this.session.answers[q.id])) {
-      this.setFlash("error", "Keine Antwort erkannt. Nenne sie im Lösungsweg (z. B. „Antwort B“ oder „Ja, Nein, Ja“) oder klicke sie an.");
+      this.setFlash("error", "Keine Antwort erkannt. Nenne sie im Lösungsweg (z. B. „Antwort B“ oder „Ja, Nein, Ja“) oder klicke sie an.", "eingabe", q.id);
       this.render();
       return;
     }
@@ -246,11 +250,12 @@ class ExamTrainerApp {
     const ziel = allowedTargets.has(this.ui.anChatTarget) ? this.ui.anChatTarget : "agy";
     this.ui.loesungswegSending = true;
     this.ui.anChatStatus = null;
+    this.ui.flash = null;
     this.render();
     try {
       const sync = await this.syncAgentContext();
       if (!sync.ok || !sync.snapshotToken) {
-        this.ui.anChatStatus = { ok: false, status: "fehler", questionId: q.id, text: "Lokaler Server nicht erreichbar (ExamTrainer über http://127.0.0.1:4173 öffnen)." };
+        this.ui.anChatStatus = { ok: false, status: "fehler", ort: "eingabe", questionId: q.id, text: "Lokaler Server nicht erreichbar (ExamTrainer über http://127.0.0.1:4173 öffnen)." };
         return;
       }
       const res = await fetch("/api/an-chat", {
@@ -272,18 +277,18 @@ class ExamTrainerApp {
           }
         }
         const erkanntText = erkannt ? `Erkannt: ${erkannt.anzeige}. ` : "";
-        this.setFlash("success", `${erkanntText}Aufgelöst und an ${ziel} gesendet. Die Bewertung erscheint hier, sobald die KI sie zurückschreibt.`);
+        this.setFlash("success", `${erkanntText}Aufgelöst und an ${ziel} gesendet. Die Bewertung erscheint hier, sobald die KI sie zurückschreibt.`, "eingabe", q.id);
         await this.loadBewertungen();
       } else {
         this.ui.anChatStatus = {
           ok: false,
           status: typeof data.status === "string" ? data.status : "fehler",
-          questionId: q.id,
+          ort: "eingabe", questionId: q.id,
           text: (typeof data.error === "string" && data.error) || "Versand fehlgeschlagen."
         };
       }
     } catch {
-      this.ui.anChatStatus = { ok: false, status: "nicht_bestaetigt", questionId: q.id, text: "Zustellung nicht bestätigt (Verbindungsfehler). Prüfe zuerst den Zielchat." };
+      this.ui.anChatStatus = { ok: false, status: "nicht_bestaetigt", ort: "eingabe", questionId: q.id, text: "Zustellung nicht bestätigt (Verbindungsfehler). Prüfe zuerst den Zielchat." };
     } finally {
       this.ui.loesungswegSending = false;
       this.render();
@@ -296,7 +301,7 @@ class ExamTrainerApp {
     if (!q || this.session.modus === "simulation") return;
     const rueckfrage = String(this.ui.rueckfrage[q.id] || "").trim();
     if (rueckfrage.length < 5) {
-      this.setFlash("error", "Formuliere deine Rückfrage bitte in mindestens 5 Zeichen.");
+      this.setFlash("error", "Formuliere deine Rückfrage bitte in mindestens 5 Zeichen.", "eingabe", q.id);
       this.render();
       return;
     }
@@ -304,6 +309,7 @@ class ExamTrainerApp {
     const ziel = allowedTargets.has(this.ui.anChatTarget) ? this.ui.anChatTarget : "agy";
     this.ui.rueckfrageSending = true;
     this.ui.anChatStatus = null;
+    this.ui.flash = null;
     this.render();
     try {
       const sync = await this.syncAgentContext();
@@ -311,7 +317,7 @@ class ExamTrainerApp {
         this.ui.anChatStatus = {
           ok: false,
           status: "fehler",
-          questionId: q.id,
+          ort: "eingabe", questionId: q.id,
           text: "Lokaler Server nicht erreichbar oder Origin nicht erlaubt."
         };
         return;
@@ -324,13 +330,13 @@ class ExamTrainerApp {
       const data = await res.json().catch(() => ({}));
       if (data.ok) {
         delete this.ui.rueckfrage[q.id];
-        this.setFlash("success", `Rückfrage an ${ziel} gesendet. Die Antwort erscheint hier, sobald die KI sie zurückschreibt.`);
+        this.setFlash("success", `Rückfrage an ${ziel} gesendet. Die Antwort erscheint hier, sobald die KI sie zurückschreibt.`, "eingabe", q.id);
         await this.loadBewertungen();
       } else {
         this.ui.anChatStatus = {
           ok: false,
           status: typeof data.status === "string" ? data.status : "fehler",
-          questionId: q.id,
+          ort: "eingabe", questionId: q.id,
           text: (typeof data.error === "string" && data.error) || "Rückfrage konnte nicht gesendet werden."
         };
       }
@@ -338,7 +344,7 @@ class ExamTrainerApp {
       this.ui.anChatStatus = {
         ok: false,
         status: "nicht_bestaetigt",
-        questionId: q.id,
+        ort: "eingabe", questionId: q.id,
         text: "Zustellung der Rückfrage nicht bestätigt (Verbindungsfehler)."
       };
     } finally {
@@ -381,7 +387,7 @@ class ExamTrainerApp {
     if (this.ui.voiceState === "transcribing") return;
 
     if (!navigator.mediaDevices?.getUserMedia || typeof MediaRecorder === "undefined") {
-      this.setFlash("error", "Mikrofon-Aufnahme ist in diesem Browser nicht verfügbar (bitte über https://…ts.net oder 127.0.0.1 öffnen).");
+      this.setFlash("error", "Mikrofon-Aufnahme ist in diesem Browser nicht verfügbar (bitte über https://…ts.net oder 127.0.0.1 öffnen).", "eingabe", q.id);
       this.render();
       return;
     }
@@ -411,7 +417,7 @@ class ExamTrainerApp {
         if (blob.size < 100) {
           this.ui.voiceState = "idle";
           this.ui.voiceTarget = null;
-          this.setFlash("error", "Aufnahme war zu kurz.");
+          this.setFlash("error", "Aufnahme war zu kurz.", "eingabe", q.id);
           this.render();
           return;
         }
@@ -431,10 +437,10 @@ class ExamTrainerApp {
             store[qid] = prev ? `${prev} ${data.text.trim()}` : data.text.trim();
             this.ui.flash = null;
           } else {
-            this.setFlash("error", data.error || "Sprachtranskription fehlgeschlagen.");
+            this.setFlash("error", data.error || "Sprachtranskription fehlgeschlagen.", "eingabe", q.id);
           }
         } catch {
-          this.setFlash("error", "Transkriptions-Endpunkt nicht erreichbar.");
+          this.setFlash("error", "Transkriptions-Endpunkt nicht erreichbar.", "eingabe", q.id);
         } finally {
           this.ui.voiceState = "idle";
           this.ui.voiceTarget = null;
@@ -451,7 +457,7 @@ class ExamTrainerApp {
       this.stopMediaTracks();
       this.ui.voiceState = "idle";
       this.ui.voiceTarget = null;
-      this.setFlash("error", "Mikrofonzugriff wurde verweigert oder kein Mikrofon gefunden.");
+      this.setFlash("error", "Mikrofonzugriff wurde verweigert oder kein Mikrofon gefunden.", "eingabe", q.id);
       this.render();
     }
   }
@@ -688,8 +694,17 @@ class ExamTrainerApp {
     return ok;
   }
 
-  setFlash(type, message) {
-    this.ui.flash = { type, message };
+  /** Ohne ort oben auf der Seite, mit ort beim auslösenden Knopf dieser Frage (#328). */
+  setFlash(type, message, ort = null, questionId = null) {
+    this.ui.flash = { type, message, ort, questionId };
+  }
+
+  /** Neue Meldung am Knopf ins Bild holen, aber nur, wenn sie außerhalb liegt. */
+  zeigeNeueMeldung() {
+    const meldungen = [this.ui.flash, this.ui.anChatStatus].filter((m) => m?.ort);
+    const neu = meldungen.some((m) => !this.gezeigteMeldungen?.includes(m));
+    this.gezeigteMeldungen = meldungen;
+    if (neu) document.querySelector("[data-meldung]")?.scrollIntoView({ block: "nearest" });
   }
 
   getAllQuestions(examCode = this.state.activeExam, { respectPortfolio = true } = {}) {
@@ -703,6 +718,14 @@ class ExamTrainerApp {
     const profile = this.state.profiles[examCode];
     const history = profile?.questionHistory || {};
     return this.getAllQuestions(examCode, { respectPortfolio: true }).filter((q) => !history[q.id]?.gemeldetGesperrt);
+  }
+
+  /** Falsche Fragen der letzten Durchläufe, auch aus inzwischen ausgeschalteten Sammlungen (#333). */
+  getWrongQuestions(examCode = this.state.activeExam) {
+    return selectWrongFromRecentRuns(
+      this.getAllQuestions(examCode, { respectPortfolio: false }),
+      this.state.profiles[examCode]
+    );
   }
 
   stopTimer() {
@@ -790,19 +813,15 @@ class ExamTrainerApp {
     const profileState = this.state.profiles[examCode];
     let pool = this.getActiveQuestions(examCode);
 
-    if (modus === "schwaechen") {
-      pool = selectWeaknessQuestions(this.getActiveQuestions(examCode), profileState.questionHistory, 12);
-    } else {
-      if (modus === "simulation") {
-        // Fragen ohne hinterlegte Lösung oder reine Selbsttest-Bildfragen im Prüfungsmodus nicht automatisch werten
-        pool = pool.filter((q) => q.hatLoesung !== false && q.form !== "selbsttest");
-      }
-      if (domainFilter) pool = pool.filter((q) => q.bereich === domainFilter);
-      if (formFilter) pool = pool.filter((q) => q.form === formFilter);
-      pool = orderQuestions(pool, orderMode, { questionHistory: profileState.questionHistory || {} });
-      if (count && count > 0 && pool.length > count) {
-        pool = pool.slice(0, count);
-      }
+    if (modus === "simulation") {
+      // Fragen ohne hinterlegte Lösung oder reine Selbsttest-Bildfragen im Prüfungsmodus nicht automatisch werten
+      pool = pool.filter((q) => q.hatLoesung !== false && q.form !== "selbsttest");
+    }
+    if (domainFilter) pool = pool.filter((q) => q.bereich === domainFilter);
+    if (formFilter) pool = pool.filter((q) => q.form === formFilter);
+    pool = orderQuestions(pool, orderMode, { questionHistory: profileState.questionHistory || {} });
+    if (count && count > 0 && pool.length > count) {
+      pool = pool.slice(0, count);
     }
 
     if (repeatQuestions) pool = repeatQuestions;
@@ -873,15 +892,11 @@ class ExamTrainerApp {
       STARTER_PACKS_BY_EXAM,
       this.serverPacks
     );
-    const weakQuestions = selectWeaknessQuestions(
-      allQuestions,
-      this.state.profiles[examCode]?.questionHistory || {},
-      12
-    );
+    const wrongQuestions = this.getWrongQuestions(examCode);
     const caseStudiesMap = this.getCaseStudiesMap(examCode);
 
     const fokus = typeof document !== "undefined" ? document.activeElement : null;
-    const fokusId = ["input-loesungsweg", "input-learn-search"].includes(fokus?.id) ? fokus.id : null;
+    const fokusId = ["input-loesungsweg", "input-rueckfrage", "input-learn-search"].includes(fokus?.id) ? fokus.id : null;
     const auswahl = fokusId ? [fokus.selectionStart, fokus.selectionEnd, fokus.scrollTop] : null;
     this.rootEl.innerHTML = renderApp({
       state: this.state,
@@ -891,11 +906,12 @@ class ExamTrainerApp {
       reviewQuestions: ["home", "auswertung"].includes(this.view) ? this.getAllQuestions(examCode, { respectPortfolio: false }) : allQuestions,
       activeQuestions,
       availablePacks,
-      weakQuestions,
+      wrongQuestions,
       caseStudiesMap,
       lastSummary: this.lastSummary,
       ui: this.ui
     });
+    mountReader(this.rootEl);
     if (fokusId) {
       const el = document.getElementById(fokusId);
       if (el) {
@@ -903,6 +919,7 @@ class ExamTrainerApp {
         try { el.setSelectionRange(auswahl[0], auswahl[1]); el.scrollTop = auswahl[2]; } catch { /* kein Textfeld */ }
       }
     }
+    this.zeigeNeueMeldung();
     this.syncAgentContext();
   }
 
@@ -1218,9 +1235,11 @@ class ExamTrainerApp {
         });
         break;
       }
-      case "start-weakness":
-        this.startNewSession("schwaechen");
+      case "start-wrong": {
+        const falsche = this.getWrongQuestions();
+        if (falsche.length > 0) this.startNewSession("schwaechen", { repeatQuestions: falsche });
         break;
+      }
       case "practice-form":
         this.startNewSession("lernmodus", { formFilter: el.dataset.form });
         break;
@@ -1308,7 +1327,7 @@ class ExamTrainerApp {
         if (!this.session) break;
         const res = revealCurrentAnswer(this.session);
         if (res.error) {
-          this.setFlash("error", res.error);
+          this.setFlash("error", res.error, "aktionen", getCurrentQuestion(this.session)?.id);
         } else {
           this.session = res.session;
           const q = getCurrentQuestion(this.session);
@@ -1330,6 +1349,7 @@ class ExamTrainerApp {
         // #83: frischer Versuch – Entwurf und Statusmeldung weg; frühere Bewertungen erst nach dem Auflösen wieder zeigen.
         delete this.ui.loesungsweg[q.id];
         if (this.ui.anChatStatus?.questionId === q.id) this.ui.anChatStatus = null;
+        if (this.ui.flash?.ort) this.ui.flash = null;
         this.render();
         break;
       }

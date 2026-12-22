@@ -1,6 +1,7 @@
 import http from "node:http";
 import fs from "node:fs";
 import path from "node:path";
+import { readFreeHandler } from "./src/server/readfree.mjs";
 import { execFile } from "node:child_process";
 import { randomBytes } from "node:crypto";
 import { fileURLToPath } from "node:url";
@@ -656,6 +657,7 @@ export function createStaticServer(rootDir = __dirname, {
     // Wurzel nicht auflösbar: bei resolvedRoot bleiben, Anfragen liefern dann 404.
   }
 
+  const speak = readFreeHandler(pythonPath, execFileImpl);
   const packStore = new LocalPackStore(dataDir);
   const bewertungen = new BewertungsStore(dataDir);
   const masterSchalterDir = path.resolve(__dirname, "../master-schalter");
@@ -965,6 +967,17 @@ export function createStaticServer(rootDir = __dirname, {
         if (outcome.error) response.error = outcome.error;
         sendJson(res, outcome.ok ? 200 : outcome.status === "gesperrt" ? 403 : 409, response);
         return;
+      }
+
+      if (pathname === "/api/vorlesen" && method === "POST") {
+        if (!isTrustedLocalBrowserRequest(req, server)) return sendJson(res, 403, { ok: false });
+        if (!/^application\/json(?:;|$)/i.test(req.headers["content-type"] || "")) return sendJson(res, 415, { ok: false });
+        try {
+          const body = await readJsonBody(req, 8192);
+          return speak(res, body);
+        } catch (err) {
+          return sendJson(res, err.statusCode || 400, { ok: false });
+        }
       }
 
       if (pathname === "/api/transkribieren" && method === "POST") {

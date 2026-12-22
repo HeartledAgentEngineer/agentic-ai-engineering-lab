@@ -339,7 +339,6 @@ export function renderApp(rawCtx) {
     session,
     allQuestions,
     activeQuestions,
-    weakQuestions,
     caseStudiesMap,
     lastSummary,
     ui
@@ -395,7 +394,7 @@ export function renderApp(rawCtx) {
     </header>
 
     <main id="main-content" class="main-content">
-      ${ui.flash ? renderFlash(ui.flash) : ""}
+      ${ui.flash && !ui.flash.ort ? renderFlash(ui.flash) : ""}
       ${mainHtml}
     </main>
 
@@ -416,15 +415,31 @@ function renderFlash(flash) {
         ? "callout-success"
         : "callout-primary";
   return `
-    <div id="flash-banner" class="callout ${cls}" role="status" style="margin-top:0;margin-bottom:16px;display:flex;justify-content:space-between;align-items:center;gap:12px;">
+    <div id="flash-banner" class="callout ${cls}" ${flash.ort ? `data-meldung="${escapeHtml(flash.ort)}"` : ""} role="${flash.type === "error" ? "alert" : "status"}" style="${flash.ort ? "margin:10px 0 0" : "margin-top:0;margin-bottom:16px"};display:flex;justify-content:space-between;align-items:center;gap:12px;">
       <div>${escapeHtml(flash.message)}</div>
       <button class="btn btn-sm" data-action="dismiss-flash" type="button">Schließen</button>
     </div>
   `;
 }
 
+function renderAnChatStatus(status) {
+  const cls = status.ok ? "callout-success" : ["nicht_bestaetigt", "gesperrt"].includes(status.status) ? "callout-warning" : "callout-danger";
+  return `
+          <div id="an-chat-status" class="callout ${cls}" ${status.ort ? `data-meldung="${escapeHtml(status.ort)}"` : ""} role="${status.ok ? "status" : "alert"}" style="${status.ort ? "margin:10px 0 0" : "margin-top:0;margin-bottom:12px"};display:flex;justify-content:space-between;align-items:center;gap:12px;">
+            <div><strong>Frage an KI (${escapeHtml(status.status || "Status")}):</strong> ${escapeHtml(status.text || "")}</div>
+            <button class="btn btn-sm" data-action="dismiss-an-chat-status" type="button">Schließen</button>
+          </div>
+        `;
+}
+
+/** Meldung direkt bei dem Knopf, der sie ausgelöst hat (#328). ort: "eingabe" | "aktionen" */
+function renderMeldung(ui, ort, questionId) {
+  const passt = (m) => m?.ort === ort && m.questionId === questionId;
+  return (passt(ui.flash) ? renderFlash(ui.flash) : "") + (passt(ui.anChatStatus) ? renderAnChatStatus(ui.anChatStatus) : "");
+}
+
 function renderHomeView(ctx) {
-  const { state, allQuestions, activeQuestions, weakQuestions, ui } = ctx;
+  const { state, allQuestions, activeQuestions, wrongQuestions = [], ui } = ctx;
   const examCode = state.activeExam;
   const profileDef = PROFILES[examCode] || PROFILES[VALID_EXAMS[0]];
   const profileState = state.profiles[examCode];
@@ -601,17 +616,17 @@ function renderHomeView(ctx) {
             <div class="mode-icon" aria-hidden="true">↺</div>
             <h3>Schwächen-Training</h3>
             <p class="mode-desc">
-              Gezielte Wiederholung falscher und teilgelöster Lernziele. Bevorzugt neue Varianten
-              derselben Kompetenz statt bloßem Wiedererkennen.
+              Wiederholt alle Fragen, die in den letzten drei Durchläufen (Simulation und Lernläufe) falsch
+              oder nur teilweise richtig waren. Richtig Beantwortetes fällt aus der Liste.
             </p>
             <div style="margin-top:12px;">
-              <span class="badge ${weakQuestions.length > 0 ? "badge-warning" : ""}">
-                ${weakQuestions.length > 0 ? `${weakQuestions.length} fällige Aufgaben / Varianten` : "Noch keine offenen Schwächen"}
+              <span class="badge ${wrongQuestions.length > 0 ? "badge-warning" : ""}">
+                ${wrongQuestions.length === 0 ? "Keine offenen Fehler" : wrongQuestions.length === 1 ? "1 offene Frage" : `${wrongQuestions.length} offene Fragen`}
               </span>
             </div>
           </div>
-          <button id="btn-start-weakness" class="btn" data-action="start-weakness" type="button" ${weakQuestions.length === 0 ? "disabled" : ""}>
-            Schwächen trainieren
+          <button id="btn-start-weakness" class="btn btn-primary" data-action="start-wrong" type="button" ${wrongQuestions.length === 0 ? "disabled" : ""}>
+            Falsche Fragen trainieren
           </button>
         </article>
 
@@ -905,13 +920,8 @@ function renderSessionView(ctx) {
     ${renderSectionBar(session, caseStudiesMap, lang)}
 
     ${
-      ui.anChatStatus && (!ui.anChatStatus.questionId || ui.anChatStatus.questionId === q.id)
-        ? `
-          <div id="an-chat-status" class="callout ${ui.anChatStatus.ok ? "callout-success" : ui.anChatStatus.status === "nicht_bestaetigt" || ui.anChatStatus.status === "gesperrt" ? "callout-warning" : "callout-danger"}" role="status" style="margin-top:0;margin-bottom:12px;display:flex;justify-content:space-between;align-items:center;gap:12px;">
-            <div><strong>Frage an KI (${escapeHtml(ui.anChatStatus.status || "Status")}):</strong> ${escapeHtml(ui.anChatStatus.text || "")}</div>
-            <button class="btn btn-sm" data-action="dismiss-an-chat-status" type="button">Schließen</button>
-          </div>
-        `
+      ui.anChatStatus && !ui.anChatStatus.ort && (!ui.anChatStatus.questionId || ui.anChatStatus.questionId === q.id)
+        ? renderAnChatStatus(ui.anChatStatus)
         : ""
     }
 
@@ -936,6 +946,7 @@ function renderSessionView(ctx) {
       <article class="card">
         ${cs ? renderCaseStudyPanel(cs, session, lang) : ""}
 
+        ${isSim ? "" : readerBar(q, lang)}
         <div class="question-stem">${renderFormattedStem(
           t(q.text, lang),
           isRevealed ? q.signalwoerter?.[lang] || q.signalwoerter?.de || [] : []
@@ -950,8 +961,10 @@ function renderSessionView(ctx) {
 
         ${isSim ? "" : renderLoesungswegPanel(q, ui, isRevealed, hatAntwort(q, session.answers?.[q.id]))}
 
+        ${isRevealed && !isSim ? readButton("solution", "Lösung") : ""}
         ${isRevealed ? renderResolutionPanel(q, evalResult, lang, ui) : ""}
 
+        ${renderMeldung(ui, "aktionen", q.id)}
         <div class="session-actions">
           <div class="inline-controls">
             ${
@@ -1028,7 +1041,7 @@ function renderRunQuestion({ state, session, caseStudiesMap, ui }, q, evaluation
           ${["agy", "claude", "codex", "hermes"].map((target) =>
             `<option value="${target}" ${target === ui.anChatTarget ? "selected" : ""}>${target}</option>`).join("")}
         </select>
-        ${ui.anChatStatus ? `<p role="status">${escapeHtml(ui.anChatStatus.text)}</p>` : ""}
+        ${ui.anChatStatus && !ui.anChatStatus.ort ? `<p role="status">${escapeHtml(ui.anChatStatus.text)}</p>` : ""}
         ${renderLoesungswegPanel(q, ui, true)}
         ${renderResolutionPanel(q, evaluation, lang, ui)}
       </section>
@@ -1602,12 +1615,41 @@ function renderIllustrated(text, format = escapeHtml) {
   return html + (cursor < source.length ? format(source.slice(cursor)) : "");
 }
 
+function readButton(mode, label) {
+  return `<button type="button" class="btn btn-sm" data-read="${mode}">▷ ${label} vorlesen</button>`;
+}
+
+function readerBar(q, lang) {
+  return `<div data-reader="${escapeHtml(q.id)}-${lang}" style="margin-bottom:14px">
+    <div class="inline-controls" style="flex-wrap:wrap">
+      ${readButton("task", "Aufgabe")}
+      <label class="small">readFREE · Stimme
+        <select class="input" style="width:auto" aria-label="Vorlesestimme">
+          <option value="klaus">Klaus · MAI</option>
+          <option value="sadaltager">Sadaltager · Gemini</option>
+          <option value="erinome">Erinome · Gemini</option>
+        </select>
+      </label>
+    </div>
+    <div class="small muted">Beim Vorlesen wird der gewählte Text über OpenRouter verarbeitet. Es können Kosten entstehen.</div>
+    <div style="position:fixed;bottom:12px;right:12px;max-width:92vw;z-index:90;background:var(--surface);border-radius:8px" class="reading-controls">
+      <span class="small" role="status" data-read-status></span>
+      <label class="small" data-read-speed-box hidden>Tempo
+        <input type="range" min="0.6" max="2" step="0.1" value="1" aria-label="Vorlesetempo" data-read-speed>
+        <span data-read-speed-value>1,0×</span>
+      </label>
+      <button class="btn btn-sm" type="button" data-read-pause hidden>Pause</button>
+      <button class="btn btn-sm" type="button" data-read-stop hidden>Stopp</button>
+    </div>
+  </div>`;
+}
+
 function renderBewertungEintrag(e) {
   if (e.status !== "bewertet" || !e.bewertung) {
     return `
       <div class="callout loesungsweg-offen" style="margin-top:8px;">
         ⏳ Wartet auf die Bewertung von ${escapeHtml(ZIEL_NAMEN[e.ziel] || e.ziel)} (eingereicht ${escapeHtml(formatUhrzeit(e.erstelltAm))}).
-        <details style="margin-top:6px;"><summary class="small">Deine Erklärung</summary><div class="small" style="white-space:pre-wrap;">${escapeHtml(e.begruendung)}</div></details>
+        <details style="margin-top:6px;"><summary class="small">Deine Erklärung</summary>${readButton("own", "Eigene Erklärung")}<div class="small" style="white-space:pre-wrap;">${escapeHtml(e.begruendung)}</div></details>
       </div>`;
   }
   const b = e.bewertung;
@@ -1621,13 +1663,14 @@ function renderBewertungEintrag(e) {
         <span class="badge">${escapeHtml(b.thema)}</span>
         <span class="small muted">${escapeHtml(ZIEL_NAMEN[e.ziel] || e.ziel)} · ${escapeHtml(formatUhrzeit(b.bewertetAm))}</span>
       </div>
+      ${readButton("feedback", "KI-Erklärung")}
       <div class="small" style="white-space:pre-wrap;margin-top:6px;">${renderIllustrated(b.feedback)}</div>
       ${
         b.luecken && b.luecken.length
           ? `<div class="small" style="margin-top:6px;"><strong>Nacharbeiten:</strong><ul style="margin:4px 0 0 18px;">${b.luecken.map((l) => `<li>${escapeHtml(l)}</li>`).join("")}</ul></div>`
           : ""
       }
-      <details style="margin-top:6px;"><summary class="small">Deine Erklärung</summary><div class="small" style="white-space:pre-wrap;">${escapeHtml(e.begruendung)}</div></details>
+      <details style="margin-top:6px;"><summary class="small">Deine Erklärung</summary>${readButton("own", "Eigene Erklärung")}<div class="small" style="white-space:pre-wrap;">${escapeHtml(e.begruendung)}</div></details>
     </div>`;
 }
 
@@ -1671,6 +1714,7 @@ function renderLoesungswegPanel(q, ui, isRevealed, hatBereitsGewaehlt = false) {
           </button>
           <span class="small muted">Enter = senden</span>
         </div>
+        ${renderMeldung(ui, "eingabe", q.id)}
       </div>
     </section>`;
   }
@@ -1687,6 +1731,7 @@ function renderLoesungswegPanel(q, ui, isRevealed, hatBereitsGewaehlt = false) {
       <textarea id="input-loesungsweg" class="input" data-qid="${escapeHtml(q.id)}" rows="4" maxlength="4000" style="width:100%;resize:vertical;" placeholder="Antwort B – Signalwort … deshalb … Option C scheidet aus, weil …" ${sperre ? "disabled" : ""}>${escapeHtml(entwurf)}</textarea>
       <div id="loesungsweg-erkannt" class="small muted" style="margin-top:4px;min-height:1.2em;" aria-live="polite">${escapeHtml(erkennungsHinweis(q, entwurf, hatBereitsGewaehlt))}</div>
       <div class="inline-controls" style="margin-top:8px;">
+        ${readButton("draft", "Mein Lösungsweg")}
         <button id="btn-voice-loesungsweg" class="btn btn-sm ${voiceRecordingLw ? "btn-danger-pulse" : ""}" data-action="toggle-voice" data-voice-target="loesungsweg" type="button" ${sperre || voiceBusyOther("loesungsweg") || voiceTranscribingLw ? "disabled" : ""} title="Lösungsweg per Mikrofon einsprechen (typeFREE/Whisper)">
           ${voiceRecordingLw ? "⏹ Aufnahme stoppen" : voiceTranscribingLw ? "⏳ Transkribiere…" : "🎤 Einsprechen"}
         </button>
@@ -1695,6 +1740,7 @@ function renderLoesungswegPanel(q, ui, isRevealed, hatBereitsGewaehlt = false) {
         </button>
         <span class="small muted">Enter = absenden · Shift+Enter = neue Zeile</span>
       </div>
+      ${renderMeldung(ui, "eingabe", q.id)}
     </section>
   `;
 }

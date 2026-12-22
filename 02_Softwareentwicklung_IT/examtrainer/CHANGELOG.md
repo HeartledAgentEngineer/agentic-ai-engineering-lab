@@ -3,6 +3,15 @@
 ## [Unreleased]
 
 ### Neu
+- **Schwächen-Training mit nur einem Knopf (#335, 1.5.5):** Die frühere Auswahl von bis zu 12 Varianten je Kompetenz ist nicht mehr erreichbar. Fast alle Fragen sind geübt, sie brachte deshalb kaum Neues.
+- **Falsche Fragen der letzten Durchläufe trainieren (#333, 1.5.4):** Die Karte „Schwächen-Training“ startet alle Fragen, die in den letzten drei Durchläufen (Simulation oder Lernlauf ab 20 Fragen) zuletzt falsch oder teilweise richtig waren, ohne Obergrenze und auch aus ausgeschalteten Sammlungen. Richtig Beantwortetes fällt heraus.
+- **Meldungen direkt beim Knopf (#328, 1.5.3):** Fehler und Bestätigungen zu „Rückfrage senden“, „Einreichen & auflösen“, „Einsprechen“ und „Auflösen“ stehen direkt bei diesen Knöpfen statt oben auf der Seite. Liegt die Meldung außerhalb des Bildes, scrollt die Seite nur so weit wie nötig. Das Rückfragefeld behält beim Neuzeichnen den Cursor.
+- **Vorlesetempo per Schieberegler (#326, 1.5.2):** 0,6- bis 2-fach, wirkt sofort und bleibt gespeichert. Das Mitlesefenster über Pause und Stopp entfällt, markiert wird nur noch direkt im Originaltext. Beim Mitscrollen verdeckt die Kopfleiste das gelesene Wort auf schmalen Bildschirmen nicht mehr.
+- **Mitlesen beim Vorlesen (#322, 1.5.1):**
+  - Das gerade gelesene Wort ist im Originaltext orange markiert, die Seite scrollt bei Bedarf mit. Ein Mitlesefenster unten rechts zeigt den Text zusätzlich, auch bei Browsern ohne CSS Custom Highlight API.
+  - Pause hält die Position. Stopp und Fragenwechsel entfernen die Anzeige. In der Prüfungssimulation gibt es kein Vorlesen.
+  - Die Wortzeiten sind geschätzt, weil die Sprachanbieter keine liefern.
+  - Behoben: Beim Vorlesen der Lösung klebten Überschrift und Listenpunkt zu einem Wort zusammen.
 - **Einreichen des Lösungswegs löst auf und kreuzt die erkannte Antwort an (#83):**
   - Der Knopf heißt „Einreichen & auflösen“. Die im Text genannte Antwort wird angekreuzt (Buchstaben, eindeutiger Optionstext, Ja/Nein-Folge im Raster). Nach bestätigter Zustellung wird die Frage aufgelöst und als Übungsergebnis gezählt.
   - Ein Live-Hinweis unter dem Feld zeigt die erkannte Antwort. Ohne erkannte oder angeklickte Antwort wird nicht eingereicht.
