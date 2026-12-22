@@ -289,6 +289,7 @@ _SEITE = """<!doctype html>
       color:#bcd8ef; font-size:.8rem; padding:2px 3px 6px; border-bottom:1px solid #224258; }
     #issue-ohne { font-size:inherit; padding:3px 8px; color:#ffca81; }
     #issue-ohne[aria-pressed="true"] { background:#64411f; color:white; }
+    .starthinweis { color:var(--muted); font-size:.76rem; line-height:1.35; margin-top:5px; }
     .sperrgrund { color:#ffca81; font-size:.8rem; margin-top:5px; }
     #auftraege-panel { padding:9px 10px; display:flex; flex-direction:column; min-height:0; }
     #dock {
@@ -2181,6 +2182,7 @@ def render_js() -> str:
           thema: thema || (eigen ? platz.thema : ""), url: e.i.url, nummer: e.i.nummer
         });
       if (!eigen && !(vorgemerkt && vorgemerkt.ziel)) { sortierKnopf(k, e.p, e.i.nummer); }
+      if (!platz && !vorgemerkt && status.hinweis) { knoten("div", status.hinweis, k, "starthinweis"); }
       if (!platz && !vorgemerkt && status.startklar) { startLeiste(k, e.i.nummer); }
       else if (!platz && !vorgemerkt) {
         if (status.grund !== "Ohne Projekt") { knoten("div", status.grund, k, "sperrgrund"); }

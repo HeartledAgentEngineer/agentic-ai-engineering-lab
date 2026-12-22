@@ -34,14 +34,14 @@ def board(tmp_path, *, gh_fehler=None, issues=ISSUES):
 FRIST = subprocess.TimeoutExpired("gh", 12)
 
 
-def test_nach_neustart_letzter_stand_mit_zeit_und_ohne_start(tmp_path):
+def test_nach_neustart_letzter_stand_mit_zeit_und_hinweis_am_start(tmp_path):
     assert lb.issue_stand(board(tmp_path))["karten"]["1"]["startklar"]
     ld._cache.clear()                                     # Neustart: Arbeitsspeicher leer
     alt = board(tmp_path, gh_fehler=FRIST)
     stand = lb.issue_stand(alt)
     assert [i["titel"] for i in alt["issues"]] == ["Eins"]
     assert not stand["verfuegbar"] and stand["stand_zeit"]
-    assert not stand["karten"]["1"]["startklar"]
+    assert stand["karten"]["1"]["startklar"] and stand["karten"]["1"]["hinweis"]      # #367: Hinweis statt Sperre
     assert "nicht rechtzeitig" in stand["hinweis"]
 
 
@@ -122,6 +122,6 @@ def test_kopfzeile_nennt_nur_bekannte_zahlen():
 def test_nicht_startbare_issues_heissen_offen_und_nicht_gesperrt():
     """„GESPERRT“ wurde als erledigt gelesen. Offene Arbeit muss offen heißen."""
     assert '"GESPERRT"' not in leitwarte_ui.render_js()
-    stand = lb.issue_stand({"themen": [{"thema": "probe"}], "worktrees": [], "fehler": ["issues: TimeoutExpired"],
+    stand = lb.issue_stand({"themen": [{"thema": "probe"}], "worktrees": [], "fehler": ["worktrees: TimeoutExpired"],   # #367: nur das sperrt noch
                             "issues": [{"nummer": 1, "titel": "x", "labels": ["projekt:probe"]}]})
     assert stand["karten"]["1"]["grund"].startswith("Weiter offen.")
