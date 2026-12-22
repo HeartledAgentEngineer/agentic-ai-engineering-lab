@@ -5,6 +5,15 @@
   neu an. Dafür muss `CwdChanged` in den Claude-Einstellungen
   eingetragen sein (siehe README).
 
+## [0.10.63] - 2026-12-22
+
+- #382: Landungen gehen nicht mehr verloren. Ist der Arbeitsplatz schon frei, der Merge aber noch nicht gemeldet,
+  wartet das Shuttle bis zu drei Minuten („Arbeitsplatz frei · Merge wird geprüft“) und landet dann.
+- Verpasste Landungen der letzten 12 Stunden werden nacheinander nachgeholt, auch nach dem Neuladen. Als gezeigt zählt
+  eine Landung erst, wenn sie im sichtbaren Fenster zu Ende lief. Beim allerersten Start gilt der Altbestand als gezeigt.
+- Das Laufband kündigt jede Landung an. An der MERGED-Karte spielt „Landung ansehen“ sie erneut ab.
+- Die Landung läuft in echter Zeit. Auf einem ausgelasteten Rechner wurde sie bisher stark verlangsamt.
+
 ## [0.10.62] - 2026-12-22
 
 - #371: Unter dem mitlaufenden Chat steht ein Nachrichtenfeld. Enter sendet an genau den gezeigten Chat,
