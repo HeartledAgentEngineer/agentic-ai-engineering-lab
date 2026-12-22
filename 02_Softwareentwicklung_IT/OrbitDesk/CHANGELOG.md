@@ -5,6 +5,15 @@
   neu an. Dafür muss `CwdChanged` in den Claude-Einstellungen
   eingetragen sein (siehe README).
 
+## [0.10.60] - 2026-12-22
+
+- #360: Shuttle anklicken, dann „Kanban + Chat öffnen“: Unter dem Kanban läuft der registrierte Chat des Projekts mit,
+  samt Harness, Zustand, Sitzungs-ID und Zeit. Neue Beiträge kommen alle 4 Sekunden dazu. Es wird nur gelesen.
+- Die Detailansicht öffnet keine zweite Sitzung mehr mit `--resume`. Das macht nur noch der eigene Knopf
+  „Chat fortsetzen (Terminal)“. Das Terminal klappt erst beim Start auf.
+- Von Werkzeugen erscheint nur der Name, nie Eingabe oder Ausgabe. Sensible Themen liefern keinen Inhalt.
+- Fremdprüfung des Lesers: Listen oder Objekte statt Text werden nicht mehr angezeigt.
+
 ## [0.10.59] - 2026-12-22
 
 - #273: „Branches in Arbeit“ und „Pull Requests · CI-Pipeline“ stehen frei zwischen den Kontingentkarten,

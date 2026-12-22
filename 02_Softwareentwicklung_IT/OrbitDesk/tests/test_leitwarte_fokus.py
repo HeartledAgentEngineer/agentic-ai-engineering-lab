@@ -22,8 +22,8 @@ def test_fokus_js_baut_drei_spalten_und_schliesst():
 def test_fokus_wird_von_detailkarte_und_esc_bedient():
     from master_schalter import leitwarte_ui
     js = leitwarte_ui.render_js()
-    assert "Kanban + Terminal öffnen" in js
-    assert "fokusZeigen(daten.thema, daten.harness, daten.sessionId)" in js
+    assert "Kanban + Chat öffnen" in js
+    assert "fokusZeigen(daten.thema, daten.harness)" in js
     assert "if (fokusProjekt) { fokusSchliessen(); return; }" in js
     assert "if (fokusProjekt) { fokusBauen(fokusProjekt); }" in js
 
