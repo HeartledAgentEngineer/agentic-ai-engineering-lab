@@ -4,8 +4,7 @@ Das Ziel steht als separates, allowlist-geprüftes Argument; der Nachrichtentext
 kommt ausschließlich als JSON über stdin. Diese Datei legt keine Bindungen an.
 
 Seit #426 eigenständig: Codex, Hermes und Claude laufen über `chat_bruecke.py`
-(kopierte Mechanik, kein OrbitDesk-Import). Nur AGY nutzt übergangsweise noch den
-OrbitDesk-Sender (Folgeschritt in #426).
+(kopierte Mechanik, kein OrbitDesk-Import). AGY kann direkt oder über den bisherigen OrbitDesk-Adapter senden.
 """
 from __future__ import annotations
 
@@ -32,7 +31,9 @@ ANZEIGE = {"agy": "Antigravity (AGY)", "claude": "Claude", "codex": "Codex", "he
 def _orbitdesk_adapter() -> tuple[Any, Any]:
     """Nur noch für AGY (Übergang, #426)."""
     projekt_root = Path(__file__).resolve().parents[3]
-    master_src = projekt_root / "master-schalter" / "src"
+    master_src = projekt_root / "OrbitDesk" / "src"
+    if not master_src.is_dir():
+        master_src = projekt_root / "master-schalter" / "src"
     sys.path.insert(0, str(master_src))
     # Ein Import darf die einzige stdout-Ausgabe, das Ergebnisobjekt, nicht verunreinigen.
     with contextlib.redirect_stdout(sys.stderr):
@@ -62,7 +63,7 @@ def zustellen(ziel: str, nachricht: str, *, inspector: Any = None, sender: Any =
     if not isinstance(nachricht, str) or not nachricht.strip() or len(nachricht) > MAX_NACHRICHT_CHARS:
         return _result(False, "fehler", "Die Nachricht ist leer oder überschreitet das Größenlimit.")
 
-    if ziel != "agy" and inspector is None and sender is None:
+    if inspector is None and sender is None and (ziel != "agy" or chat_bruecke.eigene_bindungen() is not None):
         return _zustellen_eigenstaendig(ziel, nachricht)
 
     if inspector is None or sender is None:
@@ -120,7 +121,9 @@ def _zustellen_eigenstaendig(ziel: str, nachricht: str) -> dict[str, Any]:
         return _result(False, "fehler", f"Für {ANZEIGE[ziel]} ist keine eindeutige Sitzung zum Thema Weiterbildung gebunden.")
     _harness, sitzung_id = binding
     try:
-        if ziel == "codex":
+        if ziel == "agy":
+            ergebnis = chat_bruecke.senden_agy(sitzung_id, nachricht)
+        elif ziel == "codex":
             ergebnis = chat_bruecke.senden_codex(sitzung_id, nachricht)
         elif ziel == "hermes":
             ergebnis = chat_bruecke.senden_hermes(sitzung_id, nachricht)

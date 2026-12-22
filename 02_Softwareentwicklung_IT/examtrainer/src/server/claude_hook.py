@@ -78,6 +78,23 @@ def verarbeiten(roh: bytes) -> tuple[str, str, int]:
     return "", "", 0
 
 
+def melde_abholung(eintrag):
+    import http.client
+    import re
+    port = eintrag.get("status_port")
+    auftrag = eintrag.get("auftrag")
+    if not isinstance(port, int) or not 1 <= port <= 65535 or not re.fullmatch(r"lw-[\w-]{12}", str(auftrag)):
+        return
+    conn = http.client.HTTPConnection("127.0.0.1", port, timeout=0.25)
+    try:
+        conn.request("POST", f"/api/fortschritt/{auftrag}/abgeholt")
+        conn.getresponse().read()
+    except (OSError, http.client.HTTPException):
+        pass
+    finally:
+        conn.close()
+
+
 def main() -> int:
     try:
         roh = sys.stdin.buffer.read(MAX_EINGABE + 1)
@@ -91,6 +108,8 @@ def main() -> int:
             offen = cb.offene_nachrichten(sitzung)
             ausgegeben = [e for e in offen if str(e.get("id")) in stdout]
             cb.abhaken(sitzung, ausgegeben)
+            for eintrag in ausgegeben:
+                melde_abholung(eintrag)
         if stderr:
             sys.stderr.buffer.write(stderr.encode("utf-8"))
             sys.stderr.flush()

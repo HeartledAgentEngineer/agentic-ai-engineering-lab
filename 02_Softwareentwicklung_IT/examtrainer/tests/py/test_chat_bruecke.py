@@ -60,6 +60,27 @@ class ZuordnungTest(Umgebung):
         self.assertNotIn("master_schalter", quelle)
 
 
+class StatusTest(Umgebung):
+    def test_autonom(self):
+        self.chat.mkdir()
+        datei = self.chat / "bindungen.json"
+        datei.write_text(json.dumps({"sensibel": False, "agy": SID, "claude": SID}))
+        with mock.patch.object(cb, "orbitdesk_daten", side_effect=AssertionError):
+            self.assertEqual(cb.claude_thema(SID), "weiterbildung")
+            self.assertIsNone(cb.gebundene_sitzung("weiterbildung", "codex"))
+            with mock.patch.object(cb, "senden_agy", return_value={"ok":True, "status":"eingereiht"}) as send:
+                self.assertTrue(an_chat_bridge.zustellen("agy", "Test")["ok"])
+                send.assert_called_once_with(SID, "Test")
+            datei.write_text("{}")
+            self.assertIsNone(cb.gebundene_sitzung("weiterbildung", "claude"))
+
+    def test_abholung(self):
+        cb.senden_claude(SID, "weiterbildung", "Test\nExamTrainer-Status: Melde den Beginn sofort mit curl -s -X POST http://127.0.0.1:4173/api/fortschritt/lw-123456789012/arbeitet\nNur Status.")
+        with mock.patch("http.client.HTTPConnection") as conn:
+            claude_hook.melde_abholung(cb.offene_nachrichten(SID)[0])
+            conn.return_value.request.assert_called_once_with("POST", "/api/fortschritt/lw-123456789012/abgeholt")
+
+
 class ClaudeZustellungTest(Umgebung):
     def test_wecken_hakt_nicht_ab_ausgabe_hakt_ab(self) -> None:
         erg = cb.senden_claude(SID, "weiterbildung", "Frage 28: Power Fx")
