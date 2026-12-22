@@ -21,7 +21,7 @@ def test_pult_laesst_sich_ziehen_und_ist_durchsichtig():
     assert 'id="pult-griff"' in html
     assert "cursor:ns-resize" in html
     assert "rgba(9,24,44,.60)" in html                      # durchlaessiger als vorher
-    assert "resize:horizontal" in html                      # Spaltenbreite ziehen
+    assert "resize:horizontal" not in html                  # #348: ganzes Pult statt einzelner Spalte ziehen
     assert "orbitdesk_pult_hoehe" in js
     assert '"7 Tage "' in _js() or "7 Tage " in _js()
     js = _js()
