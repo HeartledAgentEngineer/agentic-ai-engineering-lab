@@ -132,6 +132,16 @@ _SEITE = """<!doctype html>
       backdrop-filter:blur(11px);
     }
     .glas { background:var(--glas); border:1px solid var(--rand-weich); border-radius:11px; }
+    /* #348: Griffe an beiden Raendern ziehen das ganze Pult breiter oder schmaler; es bleibt mittig. */
+    #ui { grid-template-columns:minmax(0,1fr); }   /* Spalte waechst nicht mit: gemerkte Breite bleibt im Fenster */
+    #konsole { max-width:100%; box-sizing:border-box; }
+    .pult-rand { position:absolute; top:16px; bottom:16px; width:12px; z-index:6; cursor:ew-resize; touch-action:none; }
+    #pult-rand-links { left:-6px; }
+    #pult-rand-rechts { right:-6px; }
+    .pult-rand::after { content:""; position:absolute; left:4px; top:50%; width:4px; height:84px; transform:translateY(-50%);
+      border-radius:4px; background:rgba(140,220,255,.45); }
+    .pult-rand:hover::after, .pult-rand:active::after, .pult-rand:focus-visible::after { background:rgba(160,230,255,.95); }
+    .pult-rand:focus { outline:none; }
     /* #194: schmaler Bildschirm - Pult wieder breiter, sonst bleibt keine Spalte uebrig. */
     @media (max-width: 980px) { #konsole { width:96vw; } }
 
@@ -283,7 +293,7 @@ _SEITE = """<!doctype html>
     }
     #schaufenster-box .sf-titel { font-size:.74rem; font-weight:700; color:#d7eeff; display:flex; justify-content:space-between; gap:6px; }
     #schaufenster-box .sf-text { font-size:.78rem; color:var(--muted); line-height:1.35; }
-    .spalte { display:flex; flex-direction:column; min-height:0; flex:1; resize:horizontal; overflow:auto; }
+    .spalte { display:flex; flex-direction:column; min-height:0; flex:1; overflow:auto; }
     .liste { overflow:auto; display:flex; flex-direction:column; gap:7px; padding-right:3px; flex:1; min-height:0; }
     .karte {
       padding:8px 10px; border-radius:9px; background:var(--glas-karte); cursor:pointer;
@@ -503,6 +513,10 @@ _SEITE = """<!doctype html>
     <div id="konsole">
       <div id="pult-griff" role="separator" aria-label="Pultgroesse ziehen"
            title="Ziehen aendert die Hoehe, Doppelklick setzt zurueck"></div>
+      <div id="pult-rand-links" class="pult-rand" role="separator" aria-orientation="vertical" tabindex="0"
+           aria-label="Pultbreite am linken Rand ziehen" title="Ziehen ändert die Breite des ganzen Pults, Doppelklick setzt zurück"></div>
+      <div id="pult-rand-rechts" class="pult-rand" role="separator" aria-orientation="vertical" tabindex="0"
+           aria-label="Pultbreite am rechten Rand ziehen" title="Ziehen ändert die Breite des ganzen Pults, Doppelklick setzt zurück"></div>
       <header id="energie">
         <div class="marke">
           <div class="marke-kopf">
@@ -762,6 +776,64 @@ def render_js() -> str:
       k.style.height = "";
       try { localStorage.removeItem("orbitdesk_pult_hoehe"); } catch (e) {}
     });
+  })();
+  // #348: Breite des ganzen Pults. Es steht mittig, deshalb zaehlt der Zug an einem Rand doppelt.
+  var PULT_MIN = 640;
+  function pultBreiteBegrenzen(px, platz) {
+    return Math.round(Math.max(Math.min(PULT_MIN, platz), Math.min(platz, px)));
+  }
+  (function pultBreiteDrahten() {
+    var k = el("konsole"), raender = [[el("pult-rand-links"), -1], [el("pult-rand-rechts"), 1]];
+    if (!k || !raender[0][0] || !raender[1][0]) { return; }
+    function platz() {
+      var stil = getComputedStyle(k.parentElement);
+      return k.parentElement.clientWidth - parseFloat(stil.paddingLeft) - parseFloat(stil.paddingRight);
+    }
+    function melden() {
+      var p = platz();
+      raender.forEach(function (r) {
+        r[0].setAttribute("aria-valuemin", String(Math.round(Math.min(PULT_MIN, p))));
+        r[0].setAttribute("aria-valuemax", String(Math.round(p)));
+        r[0].setAttribute("aria-valuenow", String(Math.round(k.getBoundingClientRect().width)));
+      });
+    }
+    function setzen(px) {
+      var breite = pultBreiteBegrenzen(px, platz());
+      k.style.width = breite + "px";
+      try { localStorage.setItem("orbitdesk_pult_breite", String(breite)); } catch (e) {}
+      melden();
+    }
+    try {
+      var alt = parseInt(localStorage.getItem("orbitdesk_pult_breite") || "", 10);
+      if (alt > 0) { k.style.width = Math.max(PULT_MIN, alt) + "px"; }   // max-width:100% begrenzt auf kleineren Fenstern
+    } catch (e) {}
+    raender.forEach(function (r) {
+      var griff = r[0], richtung = r[1], startX = null, startB = 0;
+      griff.addEventListener("pointerdown", function (ev) {
+        if (ev.button) { return; }
+        startX = ev.clientX; startB = k.getBoundingClientRect().width;
+        try { griff.setPointerCapture(ev.pointerId); } catch (e) {}
+        ev.preventDefault(); griff.focus();
+      });
+      griff.addEventListener("pointermove", function (ev) {
+        if (startX !== null) { setzen(startB + (ev.clientX - startX) * 2 * richtung); }
+      });
+      ["pointerup", "pointercancel", "lostpointercapture"].forEach(function (art) {
+        griff.addEventListener(art, function () { startX = null; });
+      });
+      griff.addEventListener("keydown", function (ev) {
+        var schritt = ev.key === "ArrowRight" ? 40 : ev.key === "ArrowLeft" ? -40 : 0;
+        if (!schritt) { return; }
+        ev.preventDefault(); setzen(k.getBoundingClientRect().width + schritt * richtung);
+      });
+      griff.addEventListener("dblclick", function () {
+        k.style.width = "";
+        try { localStorage.removeItem("orbitdesk_pult_breite"); } catch (e) {}
+        melden();
+      });
+    });
+    window.addEventListener("resize", melden);
+    melden();
   })();
   function knoten(tag, text, eltern, klasse) {
     var n = document.createElement(tag);

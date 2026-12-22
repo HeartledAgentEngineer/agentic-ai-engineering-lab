@@ -38,6 +38,8 @@ OrbitDesk ist die verlässliche Steuerzentrale für mehrere parallele Coding-Pro
   🌐 recherchiert, 🤝 delegiert, 📥 wertet aus, ⏸ wartet auf dich). Gelesen wird nur der Werkzeugname am Ende
   des Sitzungsprotokolls, nie Inhalte; sensible Themen erscheinen nicht. Am Shuttle erscheint sie nur, wenn der Chat
   in genau diesem Worktree arbeitet (Abgleich über den Arbeitsordner, der Pfad selbst bleibt auf dem PC).
+- **Pultbreite (#348):** Am linken oder rechten Rand ziehen ändert die Breite des ganzen Pults, Doppelklick setzt sie
+  zurück. Die Höhe ändert der Griff oben, das Spaltenverhältnis die Trennlinien.
 - **Orbit-Listen (#344):** „⚙ Steuerung“ und „Orbit-Listen“ sitzen mittig in der Orbi-Kopfzeile. „Orbit-Listen“
   öffnet ein großes Fenster mit Worktrees und Pull Requests (CI) in zwei getrennt scrollbaren Spalten mit ziehbarer
   Trennlinie, bei schmaler Fläche als Reiter; Maximieren, Schließen, Escape schließt nur die oberste Ebene.

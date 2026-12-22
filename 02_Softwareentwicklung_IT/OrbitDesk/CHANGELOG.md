@@ -5,6 +5,16 @@
   neu an. Dafür muss `CwdChanged` in den Claude-Einstellungen
   eingetragen sein (siehe README).
 
+## [0.10.54] - 2026-12-22
+
+- #348: Griffe am linken und rechten Rand ziehen das ganze Pult breiter oder schmaler. Es bleibt mittig, die Spalten
+  behalten ihr Verhältnis. Die Breite wird im Browser gemerkt, Doppelklick stellt den Standard her, Pfeiltasten ändern
+  sie um 40 px. Grenzen: mindestens 640 px (sofern das Fenster Platz bietet), höchstens Fensterbreite.
+- Der Größengriff in der Spalte „Angekommen · Gemergt“ entfällt: Er verkleinerte nur die Spalte und ließ im Pult eine
+  leere Fläche. Die Trennlinien zwischen den Spalten bleiben.
+- Browserprobe mit Mauszug an beiden Rändern, Neuladen und Fensterbreiten 1006, 1348, 1600 und 1920 px. Dabei behoben:
+  Eine gemerkte Breite über der Fensterbreite ragte aus dem Bild.
+
 ## [0.10.53] - 2026-12-22
 
 - #344: „⚙ Steuerung“ und „Orbit-Listen“ sitzen fest in der Mitte der Orbi-Kopfzeile (Raster
