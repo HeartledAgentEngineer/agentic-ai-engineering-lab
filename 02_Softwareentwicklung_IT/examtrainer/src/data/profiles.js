@@ -16,7 +16,6 @@ export const PROFILES = Object.freeze({
     passScoreApprox: 700,
     readinessTargetScore: 850,
     readinessConsecutiveRuns: 2,
-    readinessMinNewShare: 0.6,
     studyGuideUrl: "https://learn.microsoft.com/en-us/credentials/certifications/resources/study-guides/ai-103",
     domains: [
       {
@@ -62,7 +61,6 @@ export const PROFILES = Object.freeze({
     passScoreApprox: 700,
     readinessTargetScore: 850,
     readinessConsecutiveRuns: 2,
-    readinessMinNewShare: 0.6,
     studyGuideUrl: "https://learn.microsoft.com/en-us/credentials/certifications/",
     domains: []
   },
@@ -77,7 +75,6 @@ export const PROFILES = Object.freeze({
     passScoreApprox: 700,
     readinessTargetScore: 850,
     readinessConsecutiveRuns: 2,
-    readinessMinNewShare: 0.6,
     studyGuideUrl: "https://learn.microsoft.com/en-us/credentials/certifications/",
     domains: []
   }
