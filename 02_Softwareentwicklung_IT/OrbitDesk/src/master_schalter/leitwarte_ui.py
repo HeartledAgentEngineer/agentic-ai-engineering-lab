@@ -201,7 +201,8 @@ _SEITE = """<!doctype html>
     .marke h1 { margin:0; font-size:1.0rem; letter-spacing:.04em; color:#d7eeff; }
     .marke h1 span { display:none; }
     #stand { font-size:.76rem; color:var(--muted); line-height:1.25; }
-    #fehler { color:var(--rot); display:block; }
+    #fehler { color:var(--rot); font-size:.79rem; grid-row:2; }
+    #fehler:empty { display:none; }
 
     #leiste { display:grid; grid-template-columns:1fr 1fr 2fr 1fr; gap:8px; flex:1; min-width:0; }
     .kont {
@@ -379,7 +380,7 @@ _SEITE = """<!doctype html>
     .karte a { color:#9fd2ff; font-size:.78rem; display:inline-block; margin-top:3px; text-decoration:none; }
     .karte a:hover { text-decoration:underline; }
     .karte.leuchtet { box-shadow:0 0 0 2px #fff, 0 0 18px rgba(130,210,255,.55); }
-    #ticker { position:fixed; top:0; left:0; right:0; z-index:40; height:28px; overflow:hidden; pointer-events:none;
+    #ticker { position:fixed; top:0; left:calc(min(420px, 28vw) + 20px); right:calc(min(420px, 28vw) + 20px); z-index:40; height:28px; overflow:hidden; pointer-events:none;
               background:linear-gradient(90deg, rgba(10,20,40,.0), rgba(14,30,60,.92) 12%, rgba(14,30,60,.92) 88%,
               rgba(10,20,40,0)); border-bottom:1px solid rgba(120,170,230,.35); }
     #ticker span { position:absolute; white-space:nowrap; top:4px; font-size:.86rem; color:#e9f4ff;
@@ -492,7 +493,7 @@ _SEITE = """<!doctype html>
     .detail-aktionen { display:flex; gap:7px; flex-wrap:wrap; margin-top:10px; }
 
     /* #111: Steuerung (Automatik, Schwelle, Master je Thema) und Limit-Frage */
-    #limit-frage { display:flex; gap:8px; align-items:center; flex-wrap:wrap; margin:0; padding:3px 9px;
+    #limit-frage { grid-row:1; display:flex; gap:8px; align-items:center; flex-wrap:wrap; margin:0; padding:3px 9px;
       border-radius:8px; border:1px solid var(--warn); background:rgba(245,185,66,.12); font-size:.79rem; }
     #limit-frage.info { border-color:var(--rand); background:rgba(80,160,255,.08); color:var(--muted); }
     #detailkarte.steuerung { width:min(740px, 94vw); max-height:72vh; overflow:auto; }
@@ -585,6 +586,7 @@ _SEITE = """<!doctype html>
       <div id="fenster"><span>Branches in Arbeit</span><span>Pull Requests · CI-Pipeline</span></div>
       <div id="bucht-lande"></div>
     </div>
+    <div id="ticker" class="hidden" role="status" aria-live="polite"></div>
     <div id="station-start" class="station">Worktree-<wbr>Start</div>
     <div id="station-lande" class="station">Merge · main</div>
 
@@ -605,8 +607,7 @@ _SEITE = """<!doctype html>
           <div class="marke-kopf">
             <h1><span id="hangar-zahl">Hangar</span> <span class="marke-sub">Kontingente &amp; Kosten</span></h1>
           </div>
-          <div id="stand">lädt … <span id="fehler"></span></div>
-          <div id="ticker" class="hidden" role="status" aria-live="polite"></div>
+          <div id="stand">lädt … </div>
         </div>
         <div id="leiste-hidden" class="hidden" aria-hidden="true"></div>
       </header>
@@ -617,8 +618,10 @@ _SEITE = """<!doctype html>
           <select id="projekt-wahl" aria-label="Projekt auswählen"></select>
           <div id="aeste"></div>
         </div>
-        <div id="limit-frage" class="hidden" role="status"></div>
       </nav>
+      <!-- #387: außerhalb der ausgeblendeten Kopf- und Projektzeile, sonst sieht diese Meldungen niemand. -->
+      <div id="limit-frage" class="hidden" role="status"></div>
+      <div id="fehler" role="status"></div>
 
       <div id="konsole-kern">
         <section id="auftraege-panel" class="glas">
@@ -1910,11 +1913,13 @@ def render_js() -> str:
 
   // --- Steuerung (#111): dieselben Aktionen wie Tk-Übersicht/Tray, erst Rückfrage, dann „Ja“ ----------
   var steuer = null, limitAbgelehnt = {};
+  var steuerRuheBis = 0;   // #387: nach einer bestätigten Änderung liefert der Server noch kurz den vorgehaltenen alten Stand
   function steuerAbrufen(danach) {
+    if (steuer && Date.now() < steuerRuheBis) { if (danach) { danach(); } return; }
     fetch("/api/steuerung", { headers: { Authorization: "Bearer " + token() } })
       .then(function (r) { return r.ok ? r.json() : null; })
       .then(function (d) {
-        if (d) { steuer = d; limitFrage(); }
+        if (d && !(steuer && Date.now() < steuerRuheBis)) { steuer = d; limitFrage(); }
         if (danach) { danach(); }
       })
       .catch(function () { /* Steuerung bleibt beim letzten Stand */ });
@@ -1938,7 +1943,7 @@ def render_js() -> str:
         steuerPost(daten).then(function (y) {
           var text = y.ok ? y.d.text : (y.d.fehler || "Nicht möglich.");
           blase("⚙ " + (x.d.titel || "Steuerung") + ": " + text, "orbi hinweis");
-          if (y.ok && y.d.ok) { steuerLokal(art, thema, wert); }   // Server erneuert im Hintergrund
+          if (y.ok && y.d.ok) { steuerRuheBis = Date.now() + 14500; steuerLokal(art, thema, wert); }   // Server erneuert im Hintergrund
           if (steuerKarteOffen()) { steuerungOeffnen(); }
           limitFrage();
           setTimeout(function () { steuerAbrufen(); }, 15000);
@@ -1951,6 +1956,9 @@ def render_js() -> str:
   function steuerLokal(art, thema, wert) {
     // bestätigte Änderung sofort zeigen, bis der vorgehaltene Stand im Hintergrund erneuert ist
     if (!steuer) { return; }
+    if (["master", "auto", "alle"].indexOf(art) >= 0) {     // die Auskunft „bei Limit“ stimmt bis zum neuen Stand nicht mehr
+      (steuer.themen || []).forEach(function (t) { if (!thema || t.thema === thema) { t.aussicht = null; } });
+    }
     if (art === "automatik") { steuer.automatik = wert; }
     else if (art === "rueckweg") { steuer.kaskade_rueckweg = wert; }
     else if (art === "schwelle") { steuer.schwelle = wert; }
@@ -1999,6 +2007,11 @@ def render_js() -> str:
       knoten("span", "Weg der Automatik", zw);
       auswahl(zw, d.wege, d.automatik_weg, function (v) { steuerAktion("weg", null, v); });
     }
+    var geprueft = (d.themen || []).filter(function (t) { return t.aussicht; });
+    var bereit = geprueft.filter(function (t) { return t.aussicht.wechselt; }).length;
+    knoten("div", !geprueft.length ? "Welche Themen wechseln würden, ist gerade nicht prüfbar." :
+      "Bei Limit " + (d.automatik ? "wechseln" : "würden wechseln, wenn die Automatik an wäre") + ": " + bereit + " von " + geprueft.length +
+      " Themen. Der Grund steht je Thema unten. Damit eines wechselt: Master „nach Kontingent“, Auto an, zweiter Chat verbunden.", inh, "detail-zeile");
     var z2 = knoten("div", undefined, inh, "steuer-zeile");
     knoten("span", "Wechsel-Schwelle (ab diesem Verbrauch gilt ein Abo als im Limit)", z2);
     auswahl(z2, (d.schwellen || []).map(function (w) { return { wert: w, text: w + " %" }; }), d.schwelle,
@@ -2057,12 +2070,33 @@ def render_js() -> str:
                 t.modell_wert === null ? "" : t.modell_wert,
                 function (v) { steuerAktion("modell", t.thema, v === "" ? null : v); });
       }
+      if (t.aussicht) {
+        knoten("span", "Bei Limit: " + (t.aussicht.wechselt ? "wechselt zu " + (NAME[t.aussicht.ziel] || t.aussicht.ziel) :
+          "bleibt stehen, " + t.aussicht.grund), z, "akt");
+      }
       if (t.aktivitaet) { knoten("span", t.aktivitaet, z, "akt"); }
     });
     kartei.classList.remove("hidden");
   }
   el("steuerung-knopf").addEventListener("click", function () { steuerAbrufen(steuerungOeffnen); });
 
+  // #387: Was die Automatik bei diesem Limit wirklich bewirkt; Auskunft je Thema kommt vom Server (kaskade.wechsel_aussicht).
+  function limitWirkung(automatik, themen, limit) {
+    var kopf = automatik ? "Automatik an · " : "Automatisch wechseln? ";
+    var bekannt = themen.filter(function (t) { return t.aussicht; });
+    if (!bekannt.length) { return { text: kopf + "nicht prüfbar, welche Themen wechseln", liste: [], bleibt: 0 }; }
+    var betroffen = bekannt.filter(function (t) { return limit.indexOf(t.aussicht.von) >= 0; });
+    if (!betroffen.length) { return { text: kopf + "kein Thema betroffen", liste: [], bleibt: 0 }; }
+    var geht = betroffen.filter(function (t) { return t.aussicht.wechselt; }).length;
+    return {
+      text: kopf + (automatik ? "betroffene Themen: " + betroffen.length + " · wechseln: " + geht + " · bleiben stehen: " + (betroffen.length - geht)
+                              : "Betroffene Themen: " + betroffen.length + " · könnten wechseln: " + geht),
+      bleibt: betroffen.length - geht,
+      liste: betroffen.map(function (t) {
+        return t.thema + ": " + (t.aussicht.wechselt ? "wechselt zu " + (NAME[t.aussicht.ziel] || t.aussicht.ziel) : "bleibt, " + t.aussicht.grund);
+      })
+    };
+  }
   function limitFrage() {
     var z = el("limit-frage");
     leeren(z); z.classList.add("hidden"); z.classList.remove("info");
@@ -2070,16 +2104,19 @@ def render_js() -> str:
     var limit = (board.kontingente || []).filter(function (k) { return k.zustand === "LIMIT"; });
     if (!limit.length) { return; }
     var namen = limit.map(function (k) { return (NAME[k.harness] || k.harness) + (k.reset ? " (frei ab " + uhrzeit(k.reset) + ")" : ""); });
+    var wirkung = limitWirkung(steuer.automatik === true, steuer.themen || [], limit.map(function (k) { return k.harness; }));
+    z.title = wirkung.liste.join("\n");
     if (steuer.automatik === true) {
-      z.classList.add("info"); z.classList.remove("hidden");
-      knoten("span", namen.join(", ") + " im Limit · Automatik an: Themen „nach Kontingent“ wechseln ab " +
-             steuer.schwelle + " % automatisch.", z);
+      if (!wirkung.bleibt) { z.classList.add("info"); }
+      z.classList.remove("hidden");
+      knoten("span", namen.join(", ") + " im Limit. " + wirkung.text, z);
+      steuerKnopf(z, "Selbst wählen", function () { steuerungOeffnen(); });
       return;
     }
     var schluessel = limit.map(function (k) { return k.harness; }).sort().join(",");
     if (limitAbgelehnt[schluessel]) { return; }
     z.classList.remove("hidden");
-    knoten("span", namen.join(", ") + " im Limit. Automatisch wechseln?", z);
+    knoten("span", namen.join(", ") + " im Limit. " + wirkung.text, z);
     steuerKnopf(z, "Ja, Automatik an", function () { steuerAktion("automatik", null, true); });
     steuerKnopf(z, "Nein, selbst wählen", function () { limitAbgelehnt[schluessel] = true; limitFrage(); steuerungOeffnen(); });
   }

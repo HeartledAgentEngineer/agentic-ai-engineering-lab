@@ -5,6 +5,15 @@
   neu an. Dafür muss `CwdChanged` in den Claude-Einstellungen
   eingetragen sein (siehe README).
 
+## [0.10.66] - 2026-12-22
+
+- #387: Der Limit-Hinweis nennt, wie viele betroffene Themen wechseln und wie viele stehen bleiben. „Selbst wählen“
+  gibt es jetzt auch bei eingeschalteter Automatik.
+- Die Steuerung zeigt je Thema, ob es bei Limit wechselt, wohin, oder warum nicht: fester Master, Auto-Freigabe aus,
+  kein zweiter Chat. Die Auskunft kommt aus derselben Prüfung wie der echte Wechsel und ändert nichts.
+- Behoben: Limit-Frage, Laufband (Landungen, Wechsel) und Fehlerzeile waren seit v0.10.7 unsichtbar, weil sie in
+  ausgeblendeten Bereichen lagen. Nach „Ja, Automatik an“ fragt der Hinweis nicht mehr 15 Sekunden lang weiter.
+
 ## [0.10.65] - 2026-12-22
 
 - #375: Die Hermes-Karte zeigt die API-Kosten für heute, 7 Tage und den laufenden Monat, direkt aus dem Protokoll von

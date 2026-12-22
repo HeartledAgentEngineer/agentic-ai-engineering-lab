@@ -12,9 +12,10 @@ Themenbezogene Änderungen sind gesperrt, solange das Wechselregister nicht prü
 """
 from __future__ import annotations
 
+from dataclasses import asdict
 from typing import Any, Callable
 
-from . import anzeige, assistent, assistent_vorgaenge, chat_inspektor, modelle, modi, paare
+from . import anzeige, assistent, assistent_vorgaenge, chat_inspektor, kaskade, modelle, modi, paare
 from . import uebersicht_modell as um
 
 ARTEN = ("automatik", "rueckweg", "schwelle", "alle", "master", "ausfuehrer", "pruefer", "auto", "arbeitsweise",
@@ -54,9 +55,14 @@ def _modelle(t: um.ThemaZeile, snap: um.Uebersicht) -> dict[str, Any]:
 
 
 def stand(aufnehmen: Callable[[], um.Uebersicht] = um.aufnehmen,
-          vorgaenge_fn: Callable[[], list[dict[str, str]]] = offene_vorgaenge) -> dict[str, Any]:
+          vorgaenge_fn: Callable[[], list[dict[str, str]]] = offene_vorgaenge,
+          aussicht_fn: Callable[[], dict[str, kaskade.Aussicht]] = kaskade.wechsel_aussicht) -> dict[str, Any]:
     """Schaltzustand für das Glaspult (nur lesen)."""
     snap = aufnehmen()
+    try:
+        aussicht = {t: asdict(a) for t, a in aussicht_fn().items()}
+    except Exception:  # noqa: BLE001 - nicht prüfbar: die Oberfläche sagt das, statt etwas zu versprechen
+        aussicht = {}
     return {
         "automatik_weg": anzeige.automatik_weg(),
         "wege": _wahl(anzeige.AUTOMATIK_WEGE, anzeige.WEG_NAMEN),
@@ -82,6 +88,7 @@ def stand(aufnehmen: Callable[[], um.Uebersicht] = um.aufnehmen,
             "ausfuehrer": t.ausfuehrer, "worker_wert": t.worker_wert,
             "pruefer": t.pruefer, "pruefer_wert": t.pruefer_wert, "pruefer_warnung": t.pruefer_warnung,
             "auto": t.auto, "auto_zustand": t.auto_zustand, "paar_aktiv": t.paar_aktiv,
+            "aussicht": aussicht.get(t.thema),
             "arbeitsweise": t.arbeitsweise, "wartet_auf": t.wartet_auf, "aktivitaet": t.aktivitaet,
             **_modelle(t, snap),
         } for t in snap.themen],

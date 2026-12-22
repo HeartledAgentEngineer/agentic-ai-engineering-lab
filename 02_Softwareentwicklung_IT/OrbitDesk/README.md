@@ -1507,6 +1507,18 @@ Protokollen (gemessen 191 MiB) blockiert die Anzeige damit keine Quittung mehr.
 Die Protokolldatei selbst findet `pfadsuche.py` (#381): je Wurzelordner ein Verzeichnis im Speicher, neu eingelesen
 werden nur Ordner mit geändertem Änderungszeitpunkt. Das Ergebnis entspricht einer Vollsuche zum selben Zeitpunkt.
 
+## Wechselt mein Thema bei Limit? (#387)
+
+Die **Steuerung** nennt unter dem Hauptschalter, wie viele Themen bei Limit automatisch wechseln, und je Thema den
+Grund, wenn nicht. Ein Thema wechselt nur, wenn alles zutrifft: Automatik an, Master „nach Kontingent“, Auto-Freigabe
+an (falls es ein Codex-Paar hat), ein verbundener Chat in einem anderen freien Programm. Feste Master bleiben immer
+stehen, sensible Themen gehören zu Hermes. Beim echten Wechsel muss der abgebende Chat zusätzlich einen frischen
+Übergabepunkt gesetzt haben.
+
+Ist ein Programm im Limit, steht der Hinweis über dem Pult: mit ausgeschalteter Automatik als Frage („Ja, Automatik an“
+oder „Nein, selbst wählen“), sonst mit der Wirkung und **Selbst wählen**. `kaskade.wechsel_aussicht` rechnet dafür mit
+der Prüfung des echten Laufs unter der Annahme, das jetzige Programm sei im Limit.
+
 ## Hermes-Kosten je Chat (#375)
 
 Die Hermes-Karte nennt die Kosten für heute, 7 Tage und den Monat. **Kosten je Chat** öffnet die Liste aller Chats mit
