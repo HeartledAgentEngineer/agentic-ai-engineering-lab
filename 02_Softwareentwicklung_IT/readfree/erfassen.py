@@ -449,6 +449,14 @@ class Originalauswahl:
         self._abbruchgrund = f'bereich_geaendert(alt={len(self._text)},neu={len(bereich_text)})'
         return False
 
+    def _worttext_passt(self, text, anfang, ende):
+        """Manche Browser liefern am Absatzrand ein zusätzliches Umbruchzeichen."""
+        if anfang and self._text[anfang - 1] in '\r\n':
+            text = text.lstrip('\r\n')
+        if self._text[ende:ende + 1] in ('\r', '\n'):
+            text = text.rstrip('\r\n')
+        return text == self._text[anfang:ende].replace('\r\n', '\n')
+
     def _spanne_passt(self, bereich, spanne) -> bool:
         """Prüft die exakte Textspanne relativ zu `self._bereich` (fängt normalisierte
         Endpunkte von Chromium am Zeilen- oder Absatzumbruch sowie kurz am eigenen
@@ -465,7 +473,7 @@ class Originalauswahl:
             if ist_text == '':
                 ende_norm = self._text[:ende].replace('\r\n', '\n').rstrip('\n')
                 return vor_norm == anfang_norm or vor_norm == ende_norm
-            if ist_text != self._text[anfang:ende].replace('\r\n', '\n'):
+            if not self._worttext_passt(ist_text, anfang, ende):
                 return False
             if vor_norm != anfang_norm:
                 return False
@@ -577,7 +585,7 @@ class Originalauswahl:
             return False
         wort.MoveEndpointByRange(START, start, ENDE)
         wort_text = wort.GetText(-1)
-        if wort_text != self._text[anfang:ende]:
+        if not self._worttext_passt(wort_text.replace('\r\n', '\n'), anfang, ende):
             self._abbruchgrund = f'wort_text_anders(erw={ende - anfang},ist={len(wort_text)})'
             return False
         if self._geschlossen:
