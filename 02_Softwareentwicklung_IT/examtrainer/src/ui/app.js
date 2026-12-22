@@ -135,7 +135,7 @@ function downloadJsonFile(filename, jsonString) {
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
-class ExamTrainerApp {
+export class ExamTrainerApp {
   constructor(rootEl, storage = window.localStorage) {
     this.rootEl = rootEl;
     this.storage = storage;
@@ -145,6 +145,7 @@ class ExamTrainerApp {
     this.lastSummary = null;
     this.timerHandle = null;
     this.serverPacks = [];
+    this.serverPacksReady = false;
     this.ui = {
       flash: null,
       learnDomain: "",
@@ -468,16 +469,21 @@ class ExamTrainerApp {
   }
 
   async loadServerPacks() {
+    this.serverPacksReady = false;
     try {
       const listRes = await fetch("/api/packs");
       if (!listRes.ok) return;
+      let vollstaendig = true;
       const listData = await listRes.json();
       const metas = Array.isArray(listData.packs) ? listData.packs : [];
       const loaded = [];
       for (const m of metas) {
         if (!m?.paketId) continue;
         const r = await fetch(`/api/packs/${encodeURIComponent(m.paketId)}`);
-        if (!r.ok) continue;
+        if (!r.ok) {
+          vollstaendig = false;
+          continue;
+        }
         const d = await r.json();
         if (d.ok && d.meta && Array.isArray(d.questions)) {
           loaded.push({
@@ -486,9 +492,12 @@ class ExamTrainerApp {
             fallstudien: d.fallstudien || [],
             questions: d.questions
           });
+        } else {
+          vollstaendig = false;
         }
       }
       this.serverPacks = loaded;
+      this.serverPacksReady = vollstaendig;
       this.render();
     } catch {
       // Offline / ohne lokalen Server: still ignorieren
@@ -745,6 +754,49 @@ class ExamTrainerApp {
     const snap = serializeSession(this.session);
     this.state = saveActiveSessionToState(this.state, this.session.pruefung, snap);
     this.persist();
+  }
+
+  /**
+   * Setzt die gespeicherte Sitzung fort. Lokale Pakete kommen nach dem Neuladen später an:
+   * Fehlen Fragen, wird erst geladen, statt die Liste zu kürzen und so zu speichern (#358).
+   */
+  async resumeSavedSession() {
+    if (this.resuming) return;
+    this.resuming = true;
+    try {
+      const examCode = this.state.activeExam;
+      const fehlende = () => {
+        const vorhanden = new Set(this.getAllQuestions(examCode, { respectPortfolio: false }).map((q) => q.id));
+        return (this.state.profiles[examCode]?.activeSession?.questionIds || []).filter((id) => !vorhanden.has(id)).length;
+      };
+      if (fehlende() > 0 && !this.serverPacksReady) await this.loadServerPacks();
+      if (this.session || this.state.activeExam !== examCode) return;
+
+      const saved = this.state.profiles[examCode]?.activeSession;
+      const fehlt = fehlende();
+      if (fehlt > 0 && !this.serverPacksReady) {
+        this.setFlash("error", `${fehlt} von ${saved.questionIds.length} Fragen sind gerade nicht geladen. Dein Durchlauf bleibt gespeichert. Lade die Seite neu und klicke dann wieder auf „Fortsetzen“.`);
+        this.render();
+        return;
+      }
+      const restored = rehydrateSession(saved, this.getAllQuestions(examCode, { respectPortfolio: false }));
+      if (!restored) {
+        this.state = saveActiveSessionToState(this.state, examCode, null);
+        this.persist();
+        this.setFlash("error", "Gespeicherte Sitzung konnte nicht wiederhergestellt werden (Fragenpaket eventuell gelöscht).");
+        this.render();
+        return;
+      }
+      this.session = restored;
+      this.ui.pickedSourceId = null;
+      this.ui.showReportForm = false;
+      this.ui.flash = null;
+      this.view = "session";
+      this.startTimer();
+      this.render();
+    } finally {
+      this.resuming = false;
+    }
   }
 
   pauseCurrentSession() {
@@ -1163,27 +1215,9 @@ class ExamTrainerApp {
         this.setFlash("success", "Sitzung pausiert und gespeichert — du kannst sie jederzeit auf der Startseite fortsetzen.");
         this.render();
         break;
-      case "resume-session": {
-        const examCode = this.state.activeExam;
-        const saved = this.state.profiles[examCode]?.activeSession;
-        const pool = this.getAllQuestions(examCode, { respectPortfolio: false });
-        const restored = rehydrateSession(saved, pool);
-        if (!restored) {
-          this.state = saveActiveSessionToState(this.state, examCode, null);
-          this.persist();
-          this.setFlash("error", "Gespeicherte Sitzung konnte nicht wiederhergestellt werden (Fragenpaket eventuell gelöscht).");
-          this.render();
-          break;
-        }
-        this.session = restored;
-        this.ui.pickedSourceId = null;
-        this.ui.showReportForm = false;
-        this.ui.flash = null;
-        this.view = "session";
-        this.startTimer();
-        this.render();
+      case "resume-session":
+        this.resumeSavedSession();
         break;
-      }
       case "discard-session":
         this.stopTimer();
         this.session = null;
