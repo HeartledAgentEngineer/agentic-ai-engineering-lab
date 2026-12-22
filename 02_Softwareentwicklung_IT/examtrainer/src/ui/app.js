@@ -22,7 +22,7 @@ import {
   exportHermesFeedbackJson
 } from "../domain/storage.js";
 import { detectPackFormat } from "../domain/hermes-v2.js";
-import { erkenneSerien, waehlePruefungsfragen } from "../domain/pruefungsbloecke.js";
+import { erkenneSerien, waehlePruefungsfragen, zufaelligeFragenzahl } from "../domain/pruefungsbloecke.js";
 import { PROFILES } from "../data/profiles.js";
 import { erkenneAntwort, erkennungsHinweis, hatAntwort } from "../domain/antwort-erkennung.js";
 import {
@@ -155,7 +155,7 @@ export class ExamTrainerApp {
       learnOrder: "sammlung",
       learnCount: 0,
       simMinutes: null, // null = Voreinstellung des Prüfungsprofils
-      simCount: null,
+      simCount: null, // null = je Prüfung zufällig innerhalb der Spanne des Profils
       simOrder: "zufall",
       pickedSourceId: null,
       reviewFilter: "all",
@@ -1007,7 +1007,7 @@ export class ExamTrainerApp {
       } else if (el.id === "input-sim-minutes") {
         this.ui.simMinutes = Math.max(1, Number(el.value) || PROFILES[this.state.activeExam].defaultExamMinutes);
       } else if (el.id === "input-sim-count") {
-        this.ui.simCount = Math.max(1, Number(el.value) || PROFILES[this.state.activeExam].defaultExamQuestions);
+        this.ui.simCount = Number(el.value) >= 1 ? Number(el.value) : null;
       } else if (el.id === "select-trainer-question") {
         this.ui.trainerQuestionId = el.value;
         this.render();
@@ -1257,10 +1257,12 @@ export class ExamTrainerApp {
         const ordInput = document.getElementById("select-sim-order");
         const vorgabe = PROFILES[this.state.activeExam];
         const mins = Math.max(1, Number(minInput?.value || this.ui.simMinutes) || vorgabe.defaultExamMinutes);
-        const cnt = Math.max(1, Number(cntInput?.value || this.ui.simCount) || vorgabe.defaultExamQuestions);
+        const eingabe = Number(cntInput ? cntInput.value : this.ui.simCount);
+        const festeZahl = eingabe >= 1 ? eingabe : null;
+        const cnt = festeZahl ?? zufaelligeFragenzahl(vorgabe.examQuestionRange);
         const ord = ordInput?.value || this.ui.simOrder || "zufall";
         this.ui.simMinutes = mins;
-        this.ui.simCount = cnt;
+        this.ui.simCount = festeZahl;
         this.ui.simOrder = ord;
         this.startNewSession("simulation", { count: cnt, durationMinutes: mins, orderMode: ord });
         break;

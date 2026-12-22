@@ -115,6 +115,11 @@ export function waehlePruefungsfragen(pool, count = null) {
   return alle.filter((q) => gewaehlt.has(q));
 }
 
+/** Zufällige Fragenzahl innerhalb der üblichen Spanne, beide Grenzen eingeschlossen. */
+export function zufaelligeFragenzahl([min, max], rng = Math.random) {
+  return min + Math.floor(rng() * (max - min + 1));
+}
+
 /** Position einer Serienfrage: Fall x von y, Lösung n von m. */
 export function getSerienInfo(session, index = session?.currentIndex ?? 0) {
   const qs = (session?.questions || []).filter((q) => q?.form === "serie" && !q.fallstudieId);
