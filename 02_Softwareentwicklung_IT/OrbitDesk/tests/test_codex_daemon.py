@@ -142,6 +142,7 @@ def test_chat_nachricht_codex_ruft_sicherstellen_nur_ohne_transport(monkeypatch,
 # --- Leiste -----------------------------------------------------------------------------
 
 def test_leiste_daemon_pruefen_protokolliert_nur_bei_zustandswechsel(monkeypatch):
+    pytest.importorskip("pystray", reason="Taskleiste nur unter Windows")
     from master_schalter import leiste
     zeilen = []
     monkeypatch.setattr(leiste, "_protokoll", zeilen.append)
@@ -159,6 +160,7 @@ def test_leiste_daemon_pruefen_protokolliert_nur_bei_zustandswechsel(monkeypatch
 
 
 def test_leiste_daemon_pruefen_wirft_nie(monkeypatch):
+    pytest.importorskip("pystray", reason="Taskleiste nur unter Windows")
     from master_schalter import leiste
     monkeypatch.setattr(leiste, "_protokoll", lambda t: None)
     l = leiste.Leiste.__new__(leiste.Leiste)

@@ -70,6 +70,7 @@ def test_re_naechster_schritt_mit_umlaut_und_ae_und_allen_gruppen():
 
 def test_leiste_wirklichkeit_takt_pruefen(monkeypatch):
     """Verifiziert, dass der Leisten-Takt Wirklichkeitsabweichungen im Log protokolliert (kein stiller Wechsel)."""
+    pytest.importorskip("pystray", reason="Taskleiste nur unter Windows")
     from master_schalter import leiste
     geloggt = []
     monkeypatch.setattr(leiste, "_protokoll", lambda text: geloggt.append(text))

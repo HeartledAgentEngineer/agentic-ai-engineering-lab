@@ -1257,7 +1257,8 @@ python3 -m venv .venv && .venv/bin/pip install -e .
 
 Claude Code, Codex und Antigravity werden gefunden, wenn `claude`, `codex` oder `agy` im Suchpfad liegen. Die Anmeldung geht
 nur vom selben Rechner aus, von einem anderen Rechner also über einen SSH-Tunnel. Taskleisten-Symbol, Fensterkacheln und Orbis
-Mikrofon gibt es nur unter Windows. Die CI startet den Server unter Linux und prüft ihn mit `scripts/web_probe.py`.
+Mikrofon gibt es nur unter Windows. Die CI startet den Server unter Linux, prüft ihn mit
+`scripts/web_probe.py` und lässt dort alle Tests laufen.
 
 ### Programm-Paket `orbitdesk.exe` (#412)
 

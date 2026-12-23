@@ -1,5 +1,6 @@
 """Tests für das Senden (Attrappe statt `codex.exe`) und den festen Prompt."""
 import subprocess
+import sys
 from datetime import datetime, timedelta, timezone
 
 import pytest
@@ -232,6 +233,7 @@ def test_programm_aus_der_umgebung(umgebung):
     assert codex_senden.programm() == PROGRAMM
 
 
+@pytest.mark.skipif(sys.platform != "win32", reason="Ordner der Codex-App gibt es nur unter Windows")
 def test_programm_sucht_neuestes_codex_exe(umgebung, monkeypatch, tmp_path):
     monkeypatch.delenv("MASTER_SCHALTER_CODEX")
     monkeypatch.setenv("LOCALAPPDATA", str(tmp_path / "appdata"))
