@@ -789,6 +789,8 @@ def modul_starten(modul: str, *args: str) -> None:
     paket = str(Path(__file__).resolve().parent.parent)
     umgebung = dict(os.environ)
     umgebung["PYTHONPATH"] = paket + (os.pathsep + umgebung["PYTHONPATH"] if umgebung.get("PYTHONPATH") else "")
+    if getattr(sys, "frozen", False):      # Paket: sonst nutzt der neue Prozess den entpackten Ordner dieses Prozesses mit
+        umgebung["PYINSTALLER_RESET_ENVIRONMENT"] = "1"
     subprocess.Popen(modul_befehl(modul, *args), stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
                      stderr=subprocess.DEVNULL, close_fds=True, env=umgebung,
                      creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))

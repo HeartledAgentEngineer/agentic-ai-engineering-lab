@@ -1259,6 +1259,20 @@ Claude Code, Codex und Antigravity werden gefunden, wenn `claude`, `codex` oder 
 nur vom selben Rechner aus, von einem anderen Rechner also über einen SSH-Tunnel. Taskleisten-Symbol, Fensterkacheln und Orbis
 Mikrofon gibt es nur unter Windows. Die CI startet den Server unter Linux und prüft ihn mit `scripts/web_probe.py`.
 
+### Programm-Paket `orbitdesk.exe` (#412)
+
+Ein Tag `orbitdesk-vX.Y.Z` baut die EXE und legt einen Release-Entwurf an. Vorher startet die CI das Paket und prüft es mit
+`scripts/web_probe.py --paket dist/orbitdesk.exe`; das geschieht auch bei jedem Pull Request. Ohne Argumente öffnet die EXE das
+Hauptfenster und zeigt das Symbol in der Taskleiste. Sie liegt in keinem Repo. Deshalb einmal angeben, wo der Arbeitsordner
+liegt, sonst bleiben Issues und Projekte leer:
+
+```powershell
+[Environment]::SetEnvironmentVariable("MASTER_SCHALTER_REPO", "<Pfad zum Repo>", "User")
+```
+
+**Rückweg:** Die EXE eines älteren Release starten. Entwürfe bis v0.10.31 starten den Webserver nicht. Im Alltag läuft
+OrbitDesk weiterhin aus dem Quellordner. Das Mikrofon für Orbi ist nicht im Paket.
+
 ### Optional: Start bei der Windows-Anmeldung
 
 Für einen Benutzer-Autostart kann eine eigene Verknüpfung im Windows-Ordner für

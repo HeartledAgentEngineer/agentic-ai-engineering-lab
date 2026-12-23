@@ -10,7 +10,9 @@ Bedienung:
 from __future__ import annotations
 
 import multiprocessing
+import runpy
 import sys
+import threading
 
 
 def _gui_starter() -> None:
@@ -26,16 +28,28 @@ def _leiste_starter() -> None:
     leiste.main()
 
 
+def _modul_starten(name: str, argumente: list[str]) -> int:
+    """`-m master_schalter.<modul> …`: So startet `modul_starten` im Paket den Webserver, denn dort gibt es kein python.exe."""
+    sys.argv = [name, *argumente]
+    try:
+        runpy.run_module(name, run_name="__main__")
+    except SystemExit as ende:
+        return ende.code if isinstance(ende.code, int) else int(ende.code is not None)
+    return 0
+
+
 def main(argv: list[str] | None = None) -> int:
     multiprocessing.freeze_support()
     argumente = sys.argv[1:] if argv is None else list(argv)
 
     if not argumente:
-        # Standard: Beide Komponenten starten (Leiste im Hintergrund-Thread/Prozess, GUI im Hauptthread)
-        p_leiste = multiprocessing.Process(target=_leiste_starter, daemon=True)
-        p_leiste.start()
-        _gui_starter()
+        # Fenster nebenbei öffnen; die Leiste hält das Programm am Leben, bis man sie beendet
+        threading.Thread(target=_gui_starter, daemon=True).start()
+        _leiste_starter()
         return 0
+
+    if len(argumente) > 1 and argumente[0] == "-m" and argumente[1].startswith("master_schalter."):
+        return _modul_starten(argumente[1], argumente[2:])
 
     if argumente == ["--uebersicht"]:
         _gui_starter()
