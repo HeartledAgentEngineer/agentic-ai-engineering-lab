@@ -64,6 +64,8 @@ _SEITE = """<!doctype html>
     .verw input, .verw select, .verw textarea { font:inherit; font-size:.86rem; background:#0b1a2e; color:#e6eefc;
       border:1px solid var(--rand); border-radius:6px; padding:5px 8px; max-width:100%; }
     .verw textarea { min-height:70px; resize:vertical; }
+    .verlauf-zeile { display:flex; flex-direction:column; padding:5px 0; border-top:1px solid var(--rand-weich); overflow-wrap:anywhere; }
+    .verlauf-zeile a { color:inherit; }
     .verw-karte { border:1px solid var(--rand-weich); border-radius:9px; padding:8px 10px; white-space:pre-line; }
     #steuerung-knopf:hover, #steuerung-knopf:focus-visible { background:rgba(110,205,255,.2); }
     /* Schmale Leiste: Projektzeile und Reiter entfallen (#186) */
@@ -2296,6 +2298,8 @@ def render_js() -> str:
     });
     steuerKnopf(einstZeile(inh, "Projekt aus einem Chat", "Chats finden, die noch zu keinem Projekt gehören."), "Suchen", function () { verwOeffnen("chats"); });
 
+    steuerKnopf(einstZeile(inh, "Verlauf", "Erledigte Aufgaben, Pull Requests, Branches und was wann aufgeräumt wurde."), "Öffnen", function () { verwOeffnen("verlauf"); });
+
     if (d.orbi) {
       einstAbschnitt(inh, "Orbi");
       auswahl(einstZeile(inh, "Stimme"), d.orbi.stimmen, d.orbi.stimme, function (v) { steuerAktion("stimme", null, v); }).setAttribute("aria-label", "Stimme");
@@ -2322,7 +2326,7 @@ def render_js() -> str:
     var kartei = el("detailkarte"), inh = el("detail-inhalt");
     verwSicht = teil + "|" + (thema || "");
     var meine = verwSicht;
-    el("detail-titel").textContent = { uebergabe: "Übergabe von Hand", ziel: "Ziel von " + thema, chats: "Projekt aus einem Chat" }[teil];
+    el("detail-titel").textContent = { uebergabe: "Übergabe von Hand", ziel: "Ziel von " + thema, chats: "Projekt aus einem Chat", verlauf: "Verlauf" }[teil];
     leeren(inh); leeren(el("detail-aktionen"));
     kartei.classList.add("steuerung"); kartei.classList.remove("hidden"); kartei.scrollTop = 0;
     steuerKnopf(inh, "← Einstellungen", steuerungOeffnen);
@@ -2334,7 +2338,7 @@ def render_js() -> str:
         if (verwSicht !== meine || !platz.isConnected) { return; }
         leeren(platz);
         if (!x.ok) { platz.textContent = x.d.fehler || "Nicht lesbar."; return; }
-        ({ uebergabe: verwUebergabe, ziel: verwZiel, chats: verwChats })[teil](platz, x.d);
+        ({ uebergabe: verwUebergabe, ziel: verwZiel, chats: verwChats, verlauf: verwVerlauf })[teil](platz, x.d);
       })
       .catch(function () { if (platz.isConnected) { platz.textContent = "OrbitDesk antwortet nicht. Bitte noch einmal öffnen."; } });
   }
@@ -2400,6 +2404,28 @@ def render_js() -> str:
       knoten("b", c.titel, k); knoten("div", c.quelle + " · wird zum Projekt " + c.thema, k, "einst-hilfe");
       steuerKnopf(k, "Übernehmen …", function () { steuerAktion("chat_uebernehmen", null, c.id); });
     });
+  }
+  // #421: Was erledigt und aufgeräumt ist (früher GitHub-Fenster)
+  function verwVerlauf(platz, d) {
+    var LUECKE = { aufgaben: "Aufgaben", prs: "Pull Requests", lokal: "Branches auf dem PC", github: "Branches auf GitHub", baeume: "Arbeitsbäume",
+      bestand: "Branches", aufgeraeumt: "Aufgeräumtes" };
+    if (d.fehler.length) { knoten("div", "Gerade nicht lesbar: " + d.fehler.map(function (f) { return LUECKE[f] || f; }).join(", ") + ".", platz, "einst-warnung"); }
+    function liste(titel, eintraege, zeile, offen) {
+      var p = knoten("details", undefined, platz, "einst-projekt"), kopf = knoten("summary", undefined, p);
+      p.open = !!offen;
+      knoten("b", titel, kopf); knoten("span", String(eintraege.length), kopf);
+      eintraege.forEach(function (e) {
+        var z = zeile(e), r = knoten("div", undefined, p, "verlauf-zeile");
+        var t = knoten(e.url ? "a" : "span", z[0], r);
+        if (e.url) { t.href = e.url; t.target = "_blank"; t.rel = "noopener"; }
+        knoten("span", z[1], r, "einst-hilfe");
+      });
+    }
+    function mit(teile) { return teile.filter(Boolean).join(" · "); }
+    liste("Erledigte Aufgaben", d.aufgaben, function (e) { return ["#" + e.nummer + " " + e.titel, mit([e.projekt, datum(e.zeit)])]; }, true);
+    liste("Pull Requests", d.prs, function (e) { return ["#" + e.nummer + " " + e.titel, mit([e.gemergt ? "gemergt" : "ohne Merge geschlossen", datum(e.zeit)])]; });
+    liste("Branches", d.branches, function (e) { return [e.name, mit([e.pc && "auf dem PC", e.github && "auf GitHub", e.baum && "Arbeitsbaum " + e.baum])]; });
+    liste("Aufgeräumt", d.aufgeraeumt, function (e) { return [e.name, mit([e.art, e.branch, "bemerkt " + datum(e.zeit)])]; });
   }
   // #402: Fragen, die ein Agent an dich stellt (früher Reiter „Entscheidungen“)
   var fragenKarten = [];
