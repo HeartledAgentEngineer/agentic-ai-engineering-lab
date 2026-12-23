@@ -150,7 +150,7 @@ def _abbrechen(wert: Any) -> um.Aktion:
 def _loeschen(snap: um.Uebersicht, thema: str) -> um.Aktion:
     um._schreiben_pruefen(snap)
     if chat_inspektor.ist_sensibles_thema(thema):
-        raise um.AktionAbgelehnt("Sensible Projekte lassen sich hier nicht löschen.")
+        raise um.AktionAbgelehnt("Sensible Projekte lassen sich nur mit `masterwechsel thema-loeschen` löschen.")
     if not any(t.thema == thema for t in snap.themen):
         raise um.AktionAbgelehnt(f"{thema}: Projekt gibt es nicht.")
 

@@ -14,6 +14,7 @@ import argparse
 import fnmatch
 import subprocess
 import sys
+import tempfile
 from pathlib import Path
 
 BEREICHE: tuple[str, ...] = ("uebersicht_github", "uebergaben", "quoten", "orbi")
@@ -92,7 +93,6 @@ _REGELN: tuple[tuple[str, tuple[str, ...]], ...] = (
             "test_arbeitsweise*.py",
             "test_ziele*.py",
             "test_entscheidungen*.py",
-            "test_entscheidungs_deck*.py",
             "test_mobile_*.py",
             "test_protokoll*.py",
             "test_mcp_server*.py",
@@ -147,12 +147,33 @@ def pruefen(tests_dir: Path | None = None) -> tuple[bool, list[str]]:
     return not fehler, fehler
 
 
+def alle_nebeneinander(befehle: dict[str, list[str]], wurzel: Path) -> int:
+    """Alle Bereiche gleichzeitig ausführen (#129); jede Ausgabe erscheint am Stück, rot sobald ein Bereich rot ist."""
+    laeufe = {}
+    for bereich, befehl in befehle.items():
+        ausgabe = tempfile.TemporaryFile()
+        laeufe[bereich] = (subprocess.Popen(befehl, cwd=wurzel, stdout=ausgabe, stderr=subprocess.STDOUT), ausgabe)
+    rot = []
+    for bereich, (prozess, ausgabe) in laeufe.items():
+        code = prozess.wait()
+        with ausgabe:
+            ausgabe.seek(0)
+            text = ausgabe.read().decode("utf-8", "replace")
+        zeilen = text.splitlines()
+        print(f"== {bereich}: {'grün' if code == 0 else f'ROT (Exit {code})'} {zeilen[-1] if zeilen else ''}", flush=True)
+        if code:
+            rot.append(bereich)
+            print(text, flush=True)
+    return 1 if rot else 0
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="OrbitDesk-Bereichstests auflisten, prüfen oder ausführen.")
     gruppe = parser.add_mutually_exclusive_group(required=True)
     gruppe.add_argument("--pruefen", action="store_true", help="Vollständigkeit und Eindeutigkeit der Aufteilung prüfen.")
     gruppe.add_argument("--liste", choices=BEREICHE, help="Testdateien eines Bereichs ausgeben.")
     gruppe.add_argument("--run", choices=BEREICHE, help="Pytest für einen Bereich ausführen.")
+    gruppe.add_argument("--alle", action="store_true", help="Alle Bereiche gleichzeitig ausführen.")
     parser.add_argument("pytest_args", nargs="*", help="Zusätzliche Argumente für pytest (nach --).")
     args = parser.parse_args(argv)
 
@@ -176,9 +197,18 @@ def main(argv: list[str] | None = None) -> int:
             print(datei)
         return 0
 
-    dateien = gruppen[args.run]
     extra = [a for a in args.pytest_args if a != "--"]
-    befehl = [sys.executable, "-m", "pytest", "-q", *dateien, *extra]
+    if args.alle:
+        ok, fehler = pruefen(wurzel / "tests")
+        if not ok:
+            print("\n".join(f"FEHLER: {m}" for m in fehler), file=sys.stderr)
+            return 1
+        if hasattr(sys.stdout, "reconfigure"):
+            sys.stdout.reconfigure(encoding="utf-8", errors="replace")
+        # ohne gemeinsamen pytest-Zwischenspeicher: vier Läufe schrieben sonst in dieselben Dateien
+        return alle_nebeneinander({b: [sys.executable, "-m", "pytest", "-q", "-p", "no:cacheprovider", *gruppen[b], *extra]
+                                   for b in BEREICHE}, wurzel)
+    befehl = [sys.executable, "-m", "pytest", "-q", *gruppen[args.run], *extra]
     return subprocess.run(befehl, cwd=wurzel, check=False).returncode
 
 

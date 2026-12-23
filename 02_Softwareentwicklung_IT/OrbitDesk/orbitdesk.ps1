@@ -43,7 +43,7 @@ if (-not (Test-Path $DatenDir)) {
 function Get-OrbitDeskProzesse {
     Get-CimInstance Win32_Process | Where-Object {
         ($_.Name -match 'master-(schalter|leiste)|orbitdesk') -or
-        ($_.Name -match 'python' -and $_.CommandLine -match 'master_schalter\.(uebersicht|leiste)|orbitdesk')
+        ($_.Name -match 'python' -and $_.CommandLine -match 'master_schalter\.(uebersicht|leiste|cli\s+web\b)|orbitdesk')
     }
 }
 
@@ -103,9 +103,9 @@ if (-not $NurUebersicht) {
     $gestartet += "Taskleisten-Tray (PID $($pLeiste.Id))"
 }
 
-# B) Übersicht (Dashboard)
+# B) Hauptfenster (OrbitDesk Web)
 if (-not $NurLeiste) {
-    $pSchalter = Start-Process -FilePath $PythonExe -ArgumentList "-m master_schalter.uebersicht" -WorkingDirectory $ProjektDir -PassThru
+    $pSchalter = Start-Process -FilePath $PythonExe -ArgumentList "-m master_schalter.leitwarte_start" -WorkingDirectory $ProjektDir -PassThru
     Write-Host "  [OK] OrbitDesk Dashboard gestartet (PID $($pSchalter.Id))" -ForegroundColor Green
     $gestartet += "Dashboard (PID $($pSchalter.Id))"
 }

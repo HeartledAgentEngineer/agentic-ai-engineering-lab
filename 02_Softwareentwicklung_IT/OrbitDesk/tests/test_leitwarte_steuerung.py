@@ -203,3 +203,17 @@ def test_stand_wird_vorgehalten_und_nach_bestaetigter_aktion_erneuert():
     finally:
         srv.shutdown()
         srv.server_close()
+
+
+def test_warnungen_nennen_datenschutz_nur_als_anzahl(tmp_path):
+    from dataclasses import replace
+    from master_schalter import uebersicht_modell as um
+    snap = replace(um.leer("test"), hinweise=(
+        "Hinweis (Datenschutz): Sensibles Thema 'geheim-a' steht auf agy statt hermes",
+        "Hinweis (Datenschutz): Sensibles Thema 'geheim-b' steht auf claude statt hermes",
+        "Hinweis: Themenprofile unlesbar", "Gemerkt: 3 Themen"))
+    texte = ls.warnungen(snap)
+    assert texte == ["Datenschutz: 2 sensible Projekte stehen nicht auf Hermes. Bitte unten beim Projekt ändern.",
+                     "Themenprofile unlesbar"]
+    assert ls.stand(lambda: snap, lambda: [], lambda: {})["warnungen"] == texte
+    assert "d.warnungen" in leitwarte_ui.render_js()

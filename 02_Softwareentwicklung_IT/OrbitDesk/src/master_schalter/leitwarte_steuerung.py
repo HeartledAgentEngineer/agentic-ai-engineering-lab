@@ -60,6 +60,16 @@ def _modelle(t: um.ThemaZeile, snap: um.Uebersicht) -> dict[str, Any]:
             "modell_wert": t.modell_wert, "modell_text": liste.aktuell}
 
 
+def warnungen(snap: um.Uebersicht) -> list[str]:
+    """Was sonst unbemerkt bliebe (#402). Datenschutz-Hinweise nur als Anzahl, ohne Projektnamen."""
+    offen = sum(1 for h in snap.hinweise if h.startswith(um.DATENSCHUTZ_HINWEIS_PRAEFIX))
+    texte = [h.removeprefix("Hinweis: ") for h in snap.hinweise if h.startswith("Hinweis: ")]
+    if offen:
+        texte.insert(0, "Datenschutz: " + ("1 sensibles Projekt steht" if offen == 1 else f"{offen} sensible Projekte stehen")
+                     + " nicht auf Hermes. Bitte unten beim Projekt ändern.")
+    return texte
+
+
 def stand(aufnehmen: Callable[[], um.Uebersicht] = um.aufnehmen,
           vorgaenge_fn: Callable[[], list[dict[str, str]]] = offene_vorgaenge,
           aussicht_fn: Callable[[], dict[str, kaskade.Aussicht]] = kaskade.wechsel_aussicht) -> dict[str, Any]:
@@ -88,6 +98,7 @@ def stand(aufnehmen: Callable[[], um.Uebersicht] = um.aufnehmen,
         "lage_text": snap.lage_text,
         "schreiben": snap.schreiben,
         "schreib_hinweis": snap.schreib_hinweis,
+        "warnungen": warnungen(snap),
         "wechsel_pruefbar": snap.wechsel_pruefbar,
         "wechsel_themen": list(snap.wechsel_themen),
         "wahl": {

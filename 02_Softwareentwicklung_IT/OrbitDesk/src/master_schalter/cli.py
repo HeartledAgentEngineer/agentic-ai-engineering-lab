@@ -28,6 +28,8 @@
     masterwechsel vibe THEMA an|aus   Arbeitsweise Vibe für ein Thema ein-/ausschalten (nur von Hand; braucht Ausführer Claude)
     masterwechsel pruefer-setzen THEMA automatisch|codex|hermes
                                       Prüfer für ein Thema wählen (nur von Hand; automatisch = Regel von pruefkreis)
+    masterwechsel thema-loeschen THEMA [--ja]
+                                      Thema aus OrbitDesk entfernen (ohne --ja nur anzeigen, was passieren würde)
     masterwechsel thema-anlegen THEMA [--master claude|codex|hermes|agy|kontingent]
                                       Thema ohne Codex-Paar anlegen (Profil + Besitzdatei im Hauptarbeitsbaum; Standard claude)
     masterwechsel master-setzen THEMA MASTER
@@ -47,7 +49,7 @@
     masterwechsel postfach WERKZEUG KENNUNG
                                       Postfach einer Sitzung (claude|hermes|agy) abholen und Status melden
     masterwechsel chats [--liste]     zuletzt benutzte Chats (24 h): ohne --liste nur Zählwerte und Quellenstatus
-    masterwechsel fenster             Wechselfenster öffnen (Themen, Übergabe starten, Vorgänge, Protokoll; nur eine Instanz)
+    masterwechsel fenster             Hauptfenster öffnen (Übergabe von Hand: Zahnrad → „Übergabe von Hand …“)
     masterwechsel claude-auftrag --sitzung KENNUNG --thema THEMA --datei .hermes/….md [--von codex|hermes]
                                       Auftrag an eine Claude-Code-Sitzung ablegen (Zustellung per Hook, auch bei Stop)
     masterwechsel claude-sitzungen    Claude-Sitzungen aus dem Statusregister (Kennung, Zustand, letzte Meldung)
@@ -342,6 +344,18 @@ def _thema_anlegen_cli(args: argparse.Namespace) -> int:
     return 0
 
 
+def _thema_loeschen_cli(args: argparse.Namespace) -> int:
+    """Thema löschen, auch ein sensibles; ohne `--ja` nur die Ankündigung."""
+    if not args.ja:
+        print(f"{args.thema}: Entfernt würden Einstellungen, Zuständigkeit, Chat-Verbindung und Projektziel. Das lässt sich "
+              "nicht rückgängig machen. Zum Löschen mit --ja wiederholen.")
+        return 0
+    from . import assistent
+    ok, text = assistent.thema_vollstaendig_loeschen(args.thema, auch_sensibel=True)
+    print(text, file=sys.stdout if ok else sys.stderr)
+    return 0 if ok else 1
+
+
 def _master_setzen_cli(args: argparse.Namespace) -> int:
     if args.master not in modi.MASTER_WERTE:
         print(f"Master nicht gesetzt: unbekannte Masterrolle {args.master!r} "
@@ -529,9 +543,9 @@ def _fortsetzen_cli(args: argparse.Namespace) -> int:
 
 
 def _fenster_cli() -> int:
-    """Wechselfenster öffnen; `tkinter` wird erst hier geladen (die übrigen Befehle brauchen es nicht)."""
-    from . import fenster
-    return fenster.main()
+    """Hauptfenster öffnen; das frühere Wechselfenster gibt es seit #402 nicht mehr."""
+    from . import leitwarte_start
+    return leitwarte_start.main()
 
 
 def _chats_cli(args: argparse.Namespace) -> int:
@@ -1197,6 +1211,9 @@ def _parser() -> argparse.ArgumentParser:
     profil_parser = unter.add_parser("profil", help="Rollenprofil eines Themas anzeigen (Master, Ausführer, Modell)")
     profil_parser.add_argument("thema", help="vorhandenes Thema")
     profil_parser.add_argument("--json", action="store_true", help="maschinenlesbare Ausgabe")
+    loeschen = unter.add_parser("thema-loeschen", help="Thema aus OrbitDesk entfernen (auch sensible)")
+    loeschen.add_argument("thema")
+    loeschen.add_argument("--ja", action="store_true", help="wirklich löschen")
     anlegen = unter.add_parser("thema-anlegen", help="Thema ohne Codex-Paar anlegen (Profil + Besitzdatei)")
     anlegen.add_argument("thema", help="neues Thema (^[a-z0-9][a-z0-9-]{0,79}$)")
     anlegen.add_argument("--master", default="claude", help="kontingent, claude, codex, hermes oder agy (Standard claude)")
@@ -1244,7 +1261,7 @@ def _parser() -> argparse.ArgumentParser:
     chats = unter.add_parser("chats", help="zuletzt benutzte Chats (24 h) und ihre Projekt-Vorschläge")
     chats.add_argument("--liste", action="store_true",
                        help="nur für Sebastian; zeigt persönliche Titel (Kennungen gekürzt, Vorschlag und Grund)")
-    unter.add_parser("fenster", help="Wechselfenster öffnen (nur eine Instanz)")
+    unter.add_parser("fenster", help="Hauptfenster öffnen")
     auftrag = unter.add_parser("claude-auftrag", help="Auftrag an eine Claude-Code-Sitzung ablegen")
     auftrag.add_argument("--sitzung", required=True, help="Sitzungskennung (siehe claude-sitzungen)")
     auftrag.add_argument("--thema", required=True, help="technisches Thema")
@@ -1384,6 +1401,8 @@ def main(argv: list[str] | None = None) -> int:
         return _vibe_cli(args)
     if args.befehl == "pruefer-setzen":
         return _pruefer_setzen_cli(args)
+    if args.befehl == "thema-loeschen":
+        return _thema_loeschen_cli(args)
     if args.befehl == "thema-anlegen":
         return _thema_anlegen_cli(args)
     if args.befehl == "master-setzen":

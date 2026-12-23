@@ -1,27 +1,5 @@
 """Tests für Multi-Plattform Limits & Verbräuche (Gemini, ChatGPT, Claude, OpenRouter)."""
-import tkinter as tk
-import pytest
 from master_schalter import signale
-from master_schalter.uebersicht import Fenster
-
-
-@pytest.fixture(scope="module")
-def _tk_wurzel():
-    try:
-        root = tk.Tk()
-    except tk.TclError as fehler:
-        pytest.skip(f"keine Tk-Anzeige verfügbar: {str(fehler)[:100]}")
-    root.withdraw()
-    yield root
-    root.destroy()
-
-
-@pytest.fixture
-def wurzel(_tk_wurzel):
-    top = tk.Toplevel(_tk_wurzel)
-    top.withdraw()
-    yield top
-    top.destroy()
 
 
 def test_alle_limits_lesen_enthaelt_alle_vier_anbieter():
@@ -40,34 +18,8 @@ def test_alle_limits_lesen_enthaelt_alle_vier_anbieter():
     assert "GPT/Claude-Kontingent" in gemini.details
 
 
-def test_limits_dialog_laesst_sich_oeffnen(wurzel):
-    f = Fenster(wurzel, starten=False)
-    assert hasattr(f, "limits_knopf")
-    # Dialog aufrufen
-    f.limits_dialog_oeffnen()
-    # Der modale Dialog wurde als Toplevel erzeugt:
-    toplevels = [w for w in wurzel.winfo_children() if isinstance(w, tk.Toplevel)]
-    assert len(toplevels) >= 1
-    dlg = toplevels[-1]
-    assert "Limits & Verbräuche" in dlg.title()
-    dlg.destroy()
-
-
-def _alle_label_texte(widget) -> list[str]:
-    texte: list[str] = []
-    try:
-        t = widget.cget("text")
-        if t:
-            texte.append(str(t))
-    except tk.TclError:
-        pass
-    for kind in widget.winfo_children():
-        texte.extend(_alle_label_texte(kind))
-    return texte
-
-
-def test_offline_und_unbekannte_wochenfenster_in_limitdialog_und_sprachbericht(wurzel, monkeypatch):
-    """R123: Offline-Fehler unterdrückt alte Balken im Dialog/Sprachbericht; `prozent=None` zeigt `unbekannt` statt `0 %`."""
+def test_offline_und_unbekannte_wochenfenster_im_sprachbericht(monkeypatch):
+    """R123: Offline-Fehler unterdrückt alte Werte im Sprachbericht; ein zurückgesetztes Fenster zeigt `neu, nicht gemessen` statt `0 %`."""
     from master_schalter import sprach_agent
 
     gem_offline = signale.AnbieterLimit(
@@ -88,21 +40,13 @@ def test_offline_und_unbekannte_wochenfenster_in_limitdialog_und_sprachbericht(w
         fehler=None,
     )
 
-    # 1. Offline: Dialog zeigt Hinweis „letzter Messwert“, Sprachbericht meldet Offline-Status statt alte Verbräuche
+    # 1. Offline: Sprachbericht meldet Offline-Status statt alte Verbräuche
     monkeypatch.setattr(signale, "alle_limits_lesen", lambda *a, **k: [gem_offline])
     bericht = sprach_agent.kontingente_bericht()
     assert "Antigravity nicht aktiv" in bericht and "letzter Messwert" in bericht
     assert "Argon" not in bericht
 
-    f = Fenster(wurzel, starten=False)
-    for oeffnen in (f.limits_dialog_oeffnen, f.kosten_und_limits_dialog_oeffnen):
-        oeffnen()
-        dlg = [w for w in wurzel.winfo_children() if isinstance(w, tk.Toplevel)][-1]
-        texte_off = " | ".join(_alle_label_texte(dlg))
-        assert "letzter Messwert" in texte_off
-        dlg.destroy()
-
-    # 2. Live mit `Gemini Woche` = None und `zurueckgesetzt=True` im kombinierten Limit-Dialog & Sprachbericht (R123/R129)
+    # 2. Live mit `Gemini Woche` = None und `zurueckgesetzt=True` im Sprachbericht (R123/R129)
     gem_live_mit_none = signale.AnbieterLimit(
         anbieter="Gemini",
         titel="Google Antigravity & Gemini",
@@ -118,15 +62,6 @@ def test_offline_und_unbekannte_wochenfenster_in_limitdialog_und_sprachbericht(w
     bericht_live = sprach_agent.kontingente_bericht()
     assert "Gemini Woche: neu, nicht gemessen" in bericht_live
     assert "Gemini Woche: 0 %" not in bericht_live
-
-    f.kosten_und_limits_dialog_oeffnen()
-    dlg2 = [w for w in wurzel.winfo_children() if isinstance(w, tk.Toplevel)][-1]
-    texte_live = _alle_label_texte(dlg2)
-    assert "19 %" in texte_live
-    assert "unbekannt" in texte_live
-    assert "neu, nicht gemessen" in texte_live
-    assert "0 %" not in texte_live
-    dlg2.destroy()
 
 
 def test_alle_limits_lesen_offline_reicht_keine_alten_fenster_weiter(tmp_path, monkeypatch):

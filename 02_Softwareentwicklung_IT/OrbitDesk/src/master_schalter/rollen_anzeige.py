@@ -1,4 +1,4 @@
-"""Rollen eines Themas aufgelöst und mit Modell – für Master-Status (Text) und Übersichtsfenster (Tabelle).
+"""Rollen eines Themas aufgelöst und mit Modell – für Master-Status (Text) und Hauptfenster.
 
 `aufloesen` ist eine **reine Funktion** (kein Dateizugriff): aus Profil, Lage, Besitz, Prüferwahl und Arbeitsweise macht sie
 drei Texte „Werkzeug · Modell“. Modellnamen stammen ausschließlich aus `rollen.BESETZUNG` (Matrix aus `AGENTS.md`), dem

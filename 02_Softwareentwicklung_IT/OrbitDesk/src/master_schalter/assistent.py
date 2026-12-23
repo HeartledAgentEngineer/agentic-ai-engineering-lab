@@ -726,9 +726,14 @@ def _zustellen(vorgang: av.Vorgang, *, repo: Path | None, jetzt: datetime,
     return neu or sende
 
 
-def thema_vollstaendig_loeschen(thema: str, repo: Path | None = None) -> tuple[bool, str]:
-    """Löscht ein Thema vollständig aus OrbitDesk (Paare, Profil, Besitzdatei, Goal)."""
-    from . import paare, modi, ziele
+def thema_vollstaendig_loeschen(thema: str, repo: Path | None = None, *, auch_sensibel: bool = False) -> tuple[bool, str]:
+    """Löscht ein Thema vollständig aus OrbitDesk (Paare, Profil, Besitzdatei, Goal).
+
+    Sensible Themen nur mit `auch_sensibel` (Befehl `thema-loeschen`), nie über Hauptfenster oder Orbi (#402).
+    """
+    from . import chat_inspektor, paare, modi, ziele
+    if not auch_sensibel and chat_inspektor.ist_sensibles_thema(thema):
+        return False, "Sensible Projekte lassen sich nur mit `masterwechsel thema-loeschen` löschen."
     try:
         thema_clean = paare.thema_pruefen(thema)
     except paare.PaarFehler as err:

@@ -6,10 +6,9 @@ from datetime import datetime, timedelta, timezone
 
 import pytest
 
-from master_schalter import (agy_automatik, agy_senden, anzeige, assistent_vorgaenge as av, automatik,
-                             besitz, chat_zuordnung, modi, paare, postfach, pruefer_wahl, signale)
+from master_schalter import (agy_automatik, agy_senden, anzeige, automatik,
+                             besitz, chat_zuordnung, modi, paare, postfach, signale)
 from master_schalter import uebersicht_modell as um
-from master_schalter.uebersicht_entwurf import EntwurfsVerwaltung, EntwurfFehler
 
 JETZT = datetime(2026, 10, 29, 15, 0, tzinfo=timezone.utc)
 ENDE_CODEX = JETZT + timedelta(hours=3)
@@ -199,47 +198,13 @@ def test_fehlgeschlagene_chat_anlage_vermerkt_ausloeser_nicht_und_erlaubt_wieder
     assert len(staende_2) == 1 and staende_2[0].phase == "im_postfach"
 
 
-# --- Entwurf & Modellliste für agy ------------------------------------------------------
+# --- Modellliste für agy ------------------------------------------------------
 
-def test_agy_ausfuehrer_nutzt_standardmodell_und_entwurf_uebernehmen_speichert(umgebung):
-    _codex_thema_anlegen(umgebung, "personal-ai-agent", THREAD_A, master_profil="kontingent", aktiv=True)
+
+def test_agy_ausfuehrer_bekommt_die_antigravity_modellliste():
     zeile = um.ThemaZeile(
-        thema="personal-ai-agent",
-        master="nach Kontingent",
-        besitz="codex",
-        pruefer="Automatisch",
-        ausfuehrer="Claude",
-        auto="An",
-        master_wert="kontingent",
-        worker_wert="claude",
-        pruefer_wert="automatisch",
-        paar_aktiv=True,
-        modell_wert="claude-a",
-    )
-    snap = um.Uebersicht(
-        zeit="15:00", lage="3", lage_text="Lage 3", automatik=True, schwelle=95,
-        abos=(), themen=(zeile,), wartet=(), sitzungen=(), hinweise=(), repo=umgebung,
-        schreiben=True, schreib_hinweis="",
-        kataloge=(um.KatalogAnsicht("claude", True, (("claude-a", "Claude A"),)),),
-        wechsel_themen=(), wechsel_pruefbar=True,
-    )
-    verwaltung = EntwurfsVerwaltung(snap)
-    verwaltung.waehlen("personal-ai-agent", "ausfuehrer", "agy")
-    verwaltung.waehlen("personal-ai-agent", "pruefer", "hermes")
-    assert verwaltung.zeile("personal-ai-agent").worker_wert == "agy"
-    assert verwaltung.zeile("personal-ai-agent").modell_wert is None
-
-    ml = um.modell_liste(verwaltung.zeile("personal-ai-agent"), snap.kataloge)
+        thema="orbitdesk", master="nach Kontingent", besitz="codex", pruefer="Automatisch", ausfuehrer="Antigravity",
+        auto="An", master_wert="kontingent", worker_wert="agy", pruefer_wert="automatisch", paar_aktiv=True, modell_wert=None)
+    ml = um.modell_liste(zeile, ())
     assert ml.gesperrt is False and ml.aktuell == um.STANDARD_MODELL
     assert any(wert == "gemini-4-neon-high" for _, wert in ml.eintraege)
-
-    with pytest.raises(EntwurfFehler, match="Antigravity-Katalog"):
-        verwaltung.waehlen("personal-ai-agent", "modell", "claude-a")
-
-    zurueckgesetzt: list[str] = []
-    aktion = um.entwurf_uebernehmen_aktion(snap, verwaltung.aenderungen(), nach_thema=zurueckgesetzt.append)
-    ergebnis = aktion.ausfuehren()
-    assert ergebnis.ok is True
-    assert zurueckgesetzt == ["personal-ai-agent"]
-    assert modi.profil("personal-ai-agent") == modi.Profil("kontingent", "agy", None)
-    assert pruefer_wahl.wahl("personal-ai-agent") == "hermes"

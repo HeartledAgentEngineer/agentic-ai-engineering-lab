@@ -5,7 +5,7 @@ Format: `{"version": 1, "themen": {"<thema>": "vibe"}}`. Ein fehlendes Thema (od
 -Sperren bleiben unberührt. Gelesen wird streng – unbekannte Werte, Schlüssel oder Versionen und kaputtes JSON ergeben
 `ArbeitsweiseFehler` (die Anzeige zeigt dann „?“); eine kaputte Datei wird nie überschrieben.
 
-Geschrieben wird nur von Hand (`masterwechsel vibe THEMA an|aus` über `modi.vibe_setzen`, bzw. das Übersichtsfenster):
+Geschrieben wird nur von Hand (`masterwechsel vibe THEMA an|aus` über `modi.vibe_setzen`, bzw. das Hauptfenster):
 Kein Automatikpfad ruft `setzen` auf. Schreiben ist atomar und läuft unter der kurzen globalen Sperre.
 
 Dieses Modul kennt `modi` nicht (es ist umgekehrt: `modi` prüft beim Schreiben eines Profils die Vorrangregel

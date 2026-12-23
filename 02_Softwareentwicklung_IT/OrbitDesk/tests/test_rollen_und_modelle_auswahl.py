@@ -1,13 +1,9 @@
 """Tests für vollständige Harness- und Modellauswahl (Master, Prüfer, Ausführer/Modell, v0.7.15)."""
 from __future__ import annotations
 
-import tkinter as tk
 import pytest
 
-from master_schalter import cli, kurz, modi, pruefer_wahl, rollen_anzeige
-from master_schalter import uebersicht_modell as um
-from master_schalter.uebersicht import Fenster
-from master_schalter.uebersicht_tabelle import SPALTEN
+from master_schalter import cli, modi, pruefer_wahl, rollen_anzeige
 
 
 THEMA = "engineering"
@@ -57,45 +53,3 @@ def test_modi_erlaubt_antigravity_modelle_und_lehnt_unbekannte_ab(umgebung):
     with pytest.raises(modi.ModusFehler, match="Antigravity-Katalog"):
         modi.modell_setzen(THEMA, "unbekanntes-modell", repo=umgebung.repo)
 
-
-def test_tabelle_zeigt_modell_spalte_und_aktiviert_speichern_knopf():
-    spalten_keys = [k for k, _, _ in SPALTEN]
-    assert "modell" in spalten_keys
-    assert spalten_keys.index("modell") == spalten_keys.index("ausfuehrer") + 1
-
-    try:
-        root = tk.Tk()
-    except tk.TclError as fehler:
-        pytest.skip(f"keine Tk-Anzeige verfügbar: {str(fehler)[:100]}")
-    root.withdraw()
-    try:
-        fenster = Fenster(root, starten=False)
-        zeile = um.ThemaZeile(
-            thema="orbitdesk", master="Antigravity", besitz="agy",
-            pruefer="Codex · App-Standard", ausfuehrer="Antigravity · Standard",
-            auto="Auto an", master_wert="agy", worker_wert="agy",
-            pruefer_wert="automatisch", paar_aktiv=True, modell_wert=None,
-            auto_zustand="wirksam",
-        )
-        snap = um.Uebersicht(
-            zeit="16:00", lage="1", lage_text="Lage 1", automatik=True, schwelle=80,
-            abos=(), themen=(zeile,), wartet=(), sitzungen=(), hinweise=(), repo=None,
-            schreiben=True, schreib_hinweis="",
-            kataloge=(um.KatalogAnsicht("codex", True, (("gpt-6-luna", "GPT-6-Luna"),)),),
-            wechsel_themen=(), wechsel_pruefbar=True,
-        )
-        fenster.snapshot_anwenden(snap)
-        root.update_idletasks()
-        row = fenster.themen_tabelle.zeilen["orbitdesk"]
-        # Modell-Spalte ist sichtbar gegriddet und entsperrt
-        assert row.felder["modell"].grid_info() != {}
-        assert str(row.felder["modell"]["state"]) == "readonly"
-        assert "Gemini 4 Neon (High)" in tuple(row.felder["modell"]["values"])
-
-        # Änderung an Prüfer aktiviert den Speichern-Knopf in der Zeile
-        fenster._themenwert_aendern("orbitdesk", "pruefer", "agy:gemini-4-neon-high")
-        assert row.aktion_knopf is not None
-        assert row.aktion_knopf.cget("text") == "Speichern …"
-        assert str(row.aktion_knopf.cget("state")) == "normal"
-    finally:
-        root.destroy()

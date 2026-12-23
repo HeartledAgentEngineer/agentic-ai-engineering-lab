@@ -1,12 +1,12 @@
-"""Ansichtsmodell des Wechselfensters (E7/E8): reine Funktionen und Momentaufnahmen, **ohne** Oberfläche.
+"""Ansichtsmodell der Übergaben (E7/E8): reine Funktionen und Momentaufnahmen, **ohne** Oberfläche.
 
-Das Fenster (`fenster.py`) ist nur eine dünne Schicht darüber. Hier liegt alles, was sich ohne Bildschirm
+„Übergabe von Hand“ im Hauptfenster (`leitwarte_verwaltung.py`) ist nur eine dünne Schicht darüber. Hier liegt alles, was sich ohne Bildschirm
 prüfen lässt:
 
 * `aufnehmen()` liest einmal alle Quellen (Paare, Marken, Kopfzeilen, Chat-Register, Statusregister,
   Vorgänge, Protokoll) und liefert eine unveränderliche `Momentaufnahme`. Jede Quelle ist einzeln
   fehlertolerant; ein Fehler steht nur als Klassenname in `Momentaufnahme.hinweise`. Das Fenster ruft die
-  Funktion im Hintergrund-Thread auf, nie im Tk-Thread.
+  Funktion im Hintergrund-Thread auf.
 * `chat_optionen()` baut die Auswahllisten für „Von-Chat“ und „Nach-Chat“ (zuletzt aktiv zuerst, vorbelegt
   mit dem Vorschlag aus `chat_zuordnung`). **Ohne Vorschlag ist nichts vorbelegt**: Sebastian muss dann
   ausdrücklich einen Chat oder den Eintrag „ohne …“ wählen (sicherere Variante gegen versehentliches Überspringen
