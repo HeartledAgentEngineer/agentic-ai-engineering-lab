@@ -21,7 +21,7 @@ def test_auswahl_laedt_und_setzt_das_profil():
     js = _js()
     assert "function orbiBrainLaden()" in js
     assert '"/api/orbi/brain"' in js
-    assert "Gemini Free" in js and "Codex Luna" in js and "DeepSeek (OpenRouter)" in js
+    assert "Claude · Opus 5.6" in js and "Hermes · DeepSeek (wenige Cent)" in js
 
 
 def test_server_hat_get_und_post_route():

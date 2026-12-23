@@ -3,7 +3,10 @@
 Kapselt Modellauswahl (`auto` nach freiem Kontingent oder fest gewählt in `einstellungen.json`)
 und den Vor-Netz-Datenschutzschalter für sensible Themen (`AGENTS.md:189-192`).
 
-`auto` nutzt zuerst das kostenlose Kontingent der Gemini-API. Meldet Google ein erschöpftes
+`auto` nimmt das erste freie Programm in der Reihenfolge Claude, Codex, Antigravity, Hermes (#391). Die ersten drei
+laufen über die Abo-Anmeldung (`orbi_harness`), Hermes über OpenRouter. Antwortet eines nicht, folgt das nächste freie.
+
+`api` ist der frühere Weg und bleibt der Ersatz für `gemini_fast`: zuerst das kostenlose Kontingent der Gemini-API. Meldet Google ein erschöpftes
 Limit (`429`, Prepay `402`), merkt sich der Router das in `orbi_gemini_sperre.json`
 (Tageslimit bis Mitternacht Pacific Time) und der laufende Aufruf wechselt sofort auf die
 nächste Route, in der Regel OpenRouter (#150).
@@ -21,9 +24,9 @@ import urllib.request
 from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
-from typing import Any, Callable, Iterable, Mapping, NoReturn
+from typing import Any, Callable, Collection, Iterable, Mapping, NoReturn
 
-from . import anzeige, chat_inspektor, signale
+from . import anzeige, chat_inspektor, orbi_harness, signale
 
 try:
     import httpx
@@ -41,13 +44,14 @@ BRAIN_PROFILE = {
     "gemini_fast": ("gemini", "gemini-4-hydrogen"),
     "openai_luna": ("openai", "gpt-6-luna"),
     "openrouter_deepseek": ("openrouter", "deepseek/deepseek-v4.1-flash"),
-    # #198: Auswahl nach Harness - Orbi als Master faehrt das starke Modell der jeweiligen Route.
-    "antigravity": ("gemini", "gemini-4-hydrogen"),
-    "codex": ("openai", "gpt-6-sol"),
+    # #198/#391: Auswahl nach Programm, über die Abo-Anmeldung statt über einen API-Schlüssel.
+    "claude": ("claude", "claude-opus-5-6"),
+    "codex": ("codex", "gpt-6.3-astra"),
+    "antigravity": ("agy", "gemini-4-hydrogen-medium"),
     "hermes": ("openrouter", "deepseek/deepseek-v4.1-flash"),
 }
-# #198: Orbi ist Master - Automatik nimmt das grosse Modell zuerst, nicht das kostenlose.
-AUTO_REIHENFOLGE = ("codex", "hermes", "antigravity")
+AUTO_REIHENFOLGE = ("claude", "codex", "antigravity", "hermes")
+_HARNESS = {"claude": "claude", "codex": "codex", "antigravity": "agy", "hermes": "hermes"}
 
 BrainTransport = Callable[[dict[str, Any], "BrainWahl", float], str]
 
@@ -242,9 +246,38 @@ def _route_verfuegbar(profil: str, umgebung: Mapping[str, str] | None) -> bool:
         return bool(umgebung.get("GEMINI_API_KEY") or umgebung.get("GOOGLE_API_KEY"))
     if profil == "openai_luna":
         return bool(umgebung.get("OPENAI_API_KEY") or (umgebung.get("AZURE_OPENAI_API_KEY") and umgebung.get("AZURE_OPENAI_ENDPOINT")))
-    if profil == "openrouter_deepseek":
+    if profil in ("claude", "codex", "antigravity"):
+        return orbi_harness.verfuegbar(_HARNESS[profil])
+    if profil in ("openrouter_deepseek", "hermes"):
         return bool(umgebung.get("OPENROUTER_API_KEY") or umgebung.get("OPENROUTER_TTS_KEY"))
     return False
+
+
+def _staende() -> dict[str, str]:
+    """Zustand je Programm (`frei`, `limit`, `unbekannt`) aus den vorhandenen Messungen."""
+    from . import kaskade   # spät: zieht die ganze Übergabelogik nach
+    ergebnis = {}
+    for profil, harness in _HARNESS.items():
+        try:
+            # Für Gespräche zählt die Kommandozeile, nicht die Verbindung zur Antigravity-App.
+            zusatz = {"agy_konfiguriert": True} if harness == "agy" else {}
+            ergebnis[profil] = kaskade.harness_verfuegbarkeit(harness, **zusatz).zustand
+        except Exception:  # noqa: BLE001 - eine kaputte Messung heißt unbekannt
+            ergebnis[profil] = "unbekannt"
+    return ergebnis
+
+
+def _auto_wahl(umgebung: Mapping[str, str] | None, staende: Mapping[str, str] | None,
+               ohne: Collection[str]) -> BrainWahl:
+    """Erstes freies Programm; ungemessene kommen danach, Hermes (kostet wenige Cent) zuletzt."""
+    stand = dict(_staende() if staende is None else staende)
+    offen = [p for p in AUTO_REIHENFOLGE if p not in ohne and _route_verfuegbar(p, umgebung)]
+    abo = [p for p in offen if p != "hermes"]
+    reihe = [p for p in abo if stand.get(p) == "frei"] + [p for p in abo if stand.get(p) not in ("frei", "limit")]
+    profil = (reihe + ["hermes"])[0]
+    belegt = [orbi_harness.NAMEN[_HARNESS[p]] for p in AUTO_REIHENFOLGE if stand.get(p) == "limit"]
+    grund = "Automatik: " + orbi_harness.NAMEN[_HARNESS[profil]] + (f" (im Limit: {', '.join(belegt)})" if belegt else "")
+    return BrainWahl(profil, *BRAIN_PROFILE[profil], grund)
 
 
 def waehle_brain(
@@ -253,16 +286,20 @@ def waehle_brain(
     limits: Iterable[Any] | None = None,
     umgebung: Mapping[str, str] | None = None,
     gemini_sperre: Mapping[str, Any] | None = None,
+    staende: Mapping[str, str] | None = None,
+    ohne: Collection[str] = (),
 ) -> BrainWahl:
     """Bestimmt Provider + Modell für Orbis Brain (`auto` nach Kontingent oder fest gewählt).
 
-    `auto`: Gemini-API zuerst, solange keine API-Sperre (`gemini_sperre_lesen`) besteht.
+    `api`: Gemini-API zuerst, solange keine API-Sperre (`gemini_sperre_lesen`) besteht.
     Die Antigravity-Abo-Anzeige ist ein anderes Kontingent und entscheidet hier nicht mehr (#150).
     """
     effektiv = (modus or anzeige.brain_modus_lesen() or anzeige.STANDARD_BRAIN_MODUS).strip().lower()
     if effektiv in BRAIN_PROFILE:
         provider, modell = BRAIN_PROFILE[effektiv]
         return BrainWahl(effektiv, provider, modell, f"Fest gewählt: {effektiv}")
+    if effektiv != "api":
+        return _auto_wahl(umgebung, staende, ohne)
 
     sperre = gemini_sperre if gemini_sperre is not None else gemini_sperre_lesen()
     if sperre is None and _route_verfuegbar("gemini_fast", umgebung):
@@ -342,6 +379,16 @@ def _http_aufrufen(payload: dict[str, Any], wahl: BrainWahl, timeout: float, env
     return str(inhalt or "")
 
 
+def vorwaermen() -> None:
+    """Beim Abheben: das Programm starten, das voraussichtlich antwortet. Stellt keine Frage."""
+    try:
+        wahl = waehle_brain(umgebung=os.environ)
+        if wahl.provider in orbi_harness.HARNESSE and not anzeige.sensibel_modus_lesen():
+            orbi_harness.vorwaermen(wahl.provider, wahl.modell)
+    except Exception as fehler:  # noqa: BLE001 - nur Beschleunigung, nie ein Grund zum Abbruch
+        logger.debug("Orbi vorwärmen: %s", type(fehler).__name__)
+
+
 def aufrufen(
     messages: list[dict[str, str]],
     *,
@@ -354,6 +401,7 @@ def aufrufen(
     limits: Iterable[Any] | None = None,
     umgebung: Mapping[str, str] | None = None,
     prompt_version: str = "orbi_brain_v1",
+    staende: Mapping[str, str] | None = None,
 ) -> dict[str, Any]:
     """Ruft das konfigurierte Orbi-Brain für nicht-sensible technische Themen auf."""
     sens_flag = anzeige.sensibel_modus_lesen() if sensibel_aktiv is None else bool(sensibel_aktiv)
@@ -381,9 +429,12 @@ def aufrufen(
     env = umgebung if umgebung is not None else os.environ
     route_env = None if transport is not None else env
     lim_liste = list(limits) if limits is not None else None
-    wahl = waehle_brain(modus, limits=lim_liste, umgebung=route_env)
+    automatik = (modus or anzeige.brain_modus_lesen()).strip().lower() == "auto"
+    wahl = waehle_brain(modus, limits=lim_liste, umgebung=route_env, staende=staende)
 
     def _senden(ziel: BrainWahl) -> str:
+        if transport is None and ziel.provider in orbi_harness.HARNESSE:
+            return orbi_harness.frage(ziel.provider, ziel.modell, messages, json_mode=json_mode)
         payload = _payload_bauen(messages, ziel, json_mode)
         if transport is not None:
             return transport(payload, ziel, timeout)
@@ -391,8 +442,22 @@ def aufrufen(
 
     ersatz_grund = ""
     t0 = time.monotonic()
+    ersatz_fuer = "gemini"
     try:
-        text = _senden(wahl)
+        gescheitert: list[str] = []
+        while True:
+            try:
+                text = _senden(wahl)
+                break
+            except orbi_harness.HarnessFehler as fehler:
+                # #391: Nur die Automatik wechselt. Wer fest gewählt hat, erfährt den Grund statt eines stillen Ersatzes.
+                if not automatik:
+                    raise
+                logger.info("Orbi: %s", fehler)
+                gescheitert.append(wahl.profil)
+                ersatz_fuer = gescheitert[0]
+                wahl = waehle_brain("auto", umgebung=route_env, staende=staende, ohne=gescheitert)
+                ersatz_grund = f"{fehler} → {orbi_harness.NAMEN[_HARNESS[wahl.profil]]}"
     except KontingentErschoepft as fehler:
         if wahl.provider != "gemini":
             raise
@@ -400,7 +465,7 @@ def aufrufen(
         # In-Memory-Sperre mitgeben: selbst wenn die Datei nicht schreibbar war, greift die
         # reguläre Ersatzreihenfolge (openai_luna vor openrouter_deepseek) ohne zweiten Gemini-Versuch.
         ersatz = waehle_brain(
-            "auto",
+            "api",
             limits=lim_liste,
             umgebung=route_env,
             gemini_sperre={"bis": bis, "art": fehler.art},
@@ -413,7 +478,7 @@ def aufrufen(
         # #387: Eine leere Gemini-Antwort ließ Orbi verstummen. Im selben Zug die nächste Route nehmen,
         # ohne Kontingent-Sperre (leer ist kein Limit); nur einmal, wie beim 429-Wechsel.
         ersatz = waehle_brain(
-            "auto",
+            "api",
             limits=lim_liste,
             umgebung=route_env,
             gemini_sperre={"bis": datetime.now(timezone.utc), "art": "leer"},
@@ -432,6 +497,6 @@ def aufrufen(
         "prompt_version": prompt_version,
     }
     if ersatz_grund:
-        ergebnis["ersatz_fuer"] = "gemini"
+        ergebnis["ersatz_fuer"] = ersatz_fuer
         ergebnis["ersatz_grund"] = ersatz_grund
     return ergebnis

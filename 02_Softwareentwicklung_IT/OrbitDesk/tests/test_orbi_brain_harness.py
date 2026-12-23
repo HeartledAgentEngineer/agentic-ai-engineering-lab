@@ -10,7 +10,7 @@ def _js():
 def test_harness_profile_sind_hinterlegt():
     for schluessel in ("antigravity", "codex", "hermes"):
         assert schluessel in orbi_brain.BRAIN_PROFILE
-    assert orbi_brain.BRAIN_PROFILE["codex"] == ("openai", "gpt-6-sol")
+    assert orbi_brain.BRAIN_PROFILE["codex"] == ("codex", "gpt-6.3-astra")   # #391: Abo statt API-Schlüssel
 
 
 def test_anzeige_nimmt_die_neuen_modi_an():
@@ -21,6 +21,6 @@ def test_anzeige_nimmt_die_neuen_modi_an():
 def test_auswahl_zeigt_die_harness_namen():
     js = _js()
     assert "Antigravity · Gemini" in js
-    assert "Codex · gpt-6-sol" in js
+    assert "Codex · GPT 6.3 Astra" in js
     assert "Hermes · DeepSeek" in js
-    assert "Automatik (stärkstes frei)" in js
+    assert "Automatik (erstes freies)" in js

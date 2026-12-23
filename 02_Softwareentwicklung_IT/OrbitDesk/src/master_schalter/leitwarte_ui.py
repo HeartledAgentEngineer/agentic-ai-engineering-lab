@@ -3524,10 +3524,9 @@ def render_js() -> str:
     // #198: Auswahl, welcher Harness Orbis Gehirn ist
     var wahl = el("orbi-brain");
     if (!wahl) { return; }
-    var namen = { "": "Automatik (stärkstes frei)", antigravity: "Antigravity · Gemini",
-                  codex: "Codex · gpt-6-sol", hermes: "Hermes · DeepSeek",
-                  gemini_fast: "Gemini Free", openai_luna: "Codex Luna",
-                  openrouter_deepseek: "DeepSeek (OpenRouter)" };
+    // #391: Reihenfolge der Automatik. Die ersten drei laufen über das Abo, Hermes kostet wenige Cent.
+    var namen = { "": "Automatik (erstes freies)", claude: "Claude · Opus 5.6", codex: "Codex · GPT 6.3 Astra",
+                  antigravity: "Antigravity · Gemini", hermes: "Hermes · DeepSeek (wenige Cent)" };
     Object.keys(namen).forEach(function (schluessel) {
       var opt = document.createElement("option");
       opt.value = schluessel; opt.textContent = namen[schluessel];
@@ -3535,7 +3534,14 @@ def render_js() -> str:
     });
     fetch("/api/orbi/brain", { headers: { Authorization: "Bearer " + token() } })
       .then(function (r) { return r.json(); })
-      .then(function (d) { wahl.value = (d && d.modus && d.modus !== "auto") ? d.modus : ""; })
+      .then(function (d) {
+        var modus = (d && d.modus && d.modus !== "auto") ? d.modus : "";
+        if (!(modus in namen)) {      // frühere Einstellung bleibt sichtbar, bis er neu wählt
+          var alt = document.createElement("option");
+          alt.value = modus; alt.textContent = "Bisher: " + modus; wahl.appendChild(alt);
+        }
+        wahl.value = modus;
+      })
       .catch(function () {});
     wahl.addEventListener("change", function () {
       fetch("/api/orbi/brain", {
@@ -4588,9 +4594,9 @@ def render_js() -> str:
   }
   function wegInfo(d) {
     if (d.weg === "lokal" && d.intent === "orbitstatus") return "Direkt aus der Leitwarte";
-    var teile = ["Weg: " + (WEG_TEXT[d.weg] || d.weg || "?") + (d.intent && d.intent !== "-" ? " (" + d.intent + ")" : "")];
+    var teile = [d.antwortgeber, d.ersatz, "Weg: " + (WEG_TEXT[d.weg] || d.weg || "?") + (d.intent && d.intent !== "-" ? " (" + d.intent + ")" : "")];
     (d.schritte || []).forEach(function (s) { teile.push("Werkzeug " + s.werkzeug + (s.ergebnis ? ": " + s.ergebnis : "")); });
-    return teile.join(" · ");
+    return teile.filter(Boolean).join(" · ");
   }
   var wechselGesehen = {}, ersterWechsel = true;
   function wechselMelden(liste) {

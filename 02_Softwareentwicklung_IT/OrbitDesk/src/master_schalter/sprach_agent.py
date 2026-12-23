@@ -37,10 +37,21 @@ from pathlib import Path
 from typing import Any, Callable, Optional
 
 # Optionale Drittanbieter-Pakete für Audio und HTTP-Streaming
-try:
-    import sounddevice as sd
-except ImportError:
-    sd = None
+# #391: PortAudio sucht schon beim Import die Tongeräte und beendete dabei gelegentlich den ganzen Prozess. Deshalb
+# lädt `audio_laden` es erst, wenn ein Anruf beginnt oder Orbi sprechen soll.
+sd: Any = None
+
+
+def audio_laden() -> Any:
+    """`sounddevice` beim ersten Gebrauch; `None`, wenn es fehlt oder nicht startet."""
+    global sd
+    if sd is None:
+        try:
+            import sounddevice
+            sd = sounddevice
+        except (ImportError, OSError):
+            return None
+    return sd
 
 try:
     import httpx
@@ -57,6 +68,7 @@ from . import (
     kosten_budget,
     modi,
     orbi_brain,
+    orbi_harness,
     orbi_log,
     paare,
     pruefer_wahl,
@@ -965,7 +977,7 @@ class KlausVoiceEngine:
 
     def ausgabe_oeffnen(self) -> bool:
         """Öffnet den Ausgabestrom (bleibt bis `ausgabe_schliessen` offen). False ohne `sounddevice` oder bei Fehler."""
-        if sd is None:
+        if audio_laden() is None:
             return False
         with self._sperre:
             if self._ausgabe is not None:
@@ -2734,6 +2746,7 @@ class JarvisLiveSession:
         """Startet den Live-Anruf mit Klaus."""
         self._aktiv = True
         self._setze_zustand(LiveAnrufZustand.VERBINDEN, "Verbindung wird aufgebaut …")
+        threading.Thread(target=orbi_brain.vorwaermen, daemon=True).start()   # #391: erste Antwort ohne Startzeit
 
         # Pipeline im Event-Loop-Thread starten
         bereit_event = threading.Event()
@@ -2763,7 +2776,7 @@ class JarvisLiveSession:
         bereit_event.wait(timeout=2.0)
 
         # Optionales Audio-Eingabegerät öffnen
-        if sd:
+        if audio_laden():
             try:
                 def _audio_callback(indata, frames, time_info, status):
                     pcm = bytes(indata)
@@ -2816,6 +2829,7 @@ class JarvisLiveSession:
             orbi_sitzung.anruf_beenden()   # ausstehender Plan verfällt mit dem Anruf
         except Exception:
             pass
+        threading.Thread(target=orbi_harness.auflegen, daemon=True).start()
         if self.pipeline:
             self.pipeline.stop()
 

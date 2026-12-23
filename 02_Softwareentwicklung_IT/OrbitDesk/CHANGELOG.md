@@ -5,6 +5,19 @@
   neu an. Dafür muss `CwdChanged` in den Claude-Einstellungen
   eingetragen sein (siehe README).
 
+## [0.10.74] - 2026-12-23
+
+- #391: Orbi antwortet wahlweise mit Claude (Opus 5.6), Codex (GPT 6.3 Astra, Denkstufe hoch), Antigravity (Gemini) oder
+  Hermes (DeepSeek V4.1 Flash). Die Automatik nimmt das erste freie in dieser Reihenfolge und wechselt weiter, wenn eines
+  nicht antwortet. Ein fest gewähltes Programm wird nie still ersetzt; Orbi nennt den Grund.
+- Claude, Codex und Antigravity laufen über die Abo-Anmeldung, nicht mehr über API-Schlüssel. Sie starten beim Abheben
+  und bleiben während des Gesprächs offen (`orbi_harness.py`), ohne Werkzeuge oder nur lesend.
+- Behoben: Die feste Wahl „Codex“ oder „Antigravity“ wirkte bei Fragen nicht, Orbi nahm still OpenRouter.
+- Orbi erzählt den Stand einer Aufgabe: Ziel, Plan, was gerade läuft, Wartegrund und was danach kommt
+  (`orbi_aufgabe.py`). Was nicht belegt ist, nennt Orbi so. Ohne Modell antwortet die Leitwarte selbst.
+- Unter jeder Antwort steht, welches Programm und Modell geantwortet hat.
+- `sounddevice` wird erst bei Anruf oder Sprachausgabe geladen, nicht mehr beim Serverstart.
+
 ## [0.10.73] - 2026-12-23
 
 - #370: Der Start ist ein durchgehender Kurvenflug vom Dock in den Orbit. Ort, Größe und Lage enden genau beim kleinen

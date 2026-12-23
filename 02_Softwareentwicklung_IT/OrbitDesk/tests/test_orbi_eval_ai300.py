@@ -52,7 +52,7 @@ def test_brain_router_kontingent_auto_wahl_und_datenschutzsperre(daten_env: Path
         _kontingent("Google Antigravity & Gemini", 18.0, 40.0),
         _kontingent("OpenAI ChatGPT Plus (Codex)", 0.0, 50.0),
     ]
-    w1 = orbi_brain.waehle_brain("auto", limits=lim_gemini_frei)
+    w1 = orbi_brain.waehle_brain("api", limits=lim_gemini_frei)
     assert w1.profil == "gemini_fast" and w1.modell == "gemini-4-hydrogen"
 
     lim_gemini_voll = [
@@ -60,17 +60,17 @@ def test_brain_router_kontingent_auto_wahl_und_datenschutzsperre(daten_env: Path
         _kontingent("OpenAI ChatGPT Plus (Codex)", 12.0, 50.0),
     ]
     # Das Antigravity-Abo ist ein anderes Kontingent als das Free Tier der Gemini-API (#150).
-    assert orbi_brain.waehle_brain("auto", limits=lim_gemini_voll).profil == "gemini_fast"
+    assert orbi_brain.waehle_brain("api", limits=lim_gemini_voll).profil == "gemini_fast"
     # Erst die API-Sperre (429 von Google) schiebt Gemini zur Seite.
     orbi_brain.gemini_sperre_setzen("tag")
-    w2 = orbi_brain.waehle_brain("auto", limits=lim_gemini_voll)
+    w2 = orbi_brain.waehle_brain("api", limits=lim_gemini_voll)
     assert w2.profil == "openai_luna" and w2.modell == "gpt-6-luna"
 
     lim_alle_voll = [
         _kontingent("Google Antigravity & Gemini", 100.0, 100.0),
         _kontingent("OpenAI ChatGPT Plus (Codex)", 100.0, 100.0),
     ]
-    w3 = orbi_brain.waehle_brain("auto", limits=lim_alle_voll)
+    w3 = orbi_brain.waehle_brain("api", limits=lim_alle_voll)
     assert w3.profil == "openrouter_deepseek" and w3.modell == "deepseek/deepseek-v4.1-flash"
 
     # Vor-Netz-Datenschutzsperre blockiert vor transport()

@@ -191,17 +191,17 @@ def test_sperre_setzen_lesen_ablauf_und_kaputte_datei(daten_env: Path):
 # --- Router ------------------------------------------------------------------------------------
 
 def test_router_folgt_api_sperre(daten_env: Path):
-    w1 = orbi_brain.waehle_brain("auto", limits=_codex(100.0))
+    w1 = orbi_brain.waehle_brain("api", limits=_codex(100.0))
     assert w1.profil == "gemini_fast"
 
     orbi_brain.gemini_sperre_setzen("tag")
-    w2 = orbi_brain.waehle_brain("auto", limits=_codex(100.0))
+    w2 = orbi_brain.waehle_brain("api", limits=_codex(100.0))
     assert w2.profil == "openrouter_deepseek"
     assert "Tageslimit" in w2.grund and "OpenRouter" in w2.grund
 
     # Ohne Gemini-Schlüssel geht es direkt zu OpenRouter, Sperre hin oder her
     (daten_env / orbi_brain.GEMINI_SPERRE_DATEINAME).unlink()
-    w3 = orbi_brain.waehle_brain("auto", limits=_codex(100.0), umgebung={"OPENROUTER_API_KEY": "x"})
+    w3 = orbi_brain.waehle_brain("api", limits=_codex(100.0), umgebung={"OPENROUTER_API_KEY": "x"})
     assert w3.profil == "openrouter_deepseek"
 
 
@@ -217,7 +217,7 @@ def _transport_mit_429(aufrufe: list):
     return _transport
 
 
-@pytest.mark.parametrize("modus", ["auto", "gemini_fast"])
+@pytest.mark.parametrize("modus", ["api", "gemini_fast"])
 def test_aufrufen_wechselt_bei_429_sofort_zu_openrouter(daten_env: Path, modus: str):
     aufrufe: list = []
     erg = orbi_brain.aufrufen(
@@ -240,10 +240,10 @@ def test_aufrufen_wechselt_bei_429_sofort_zu_openrouter(daten_env: Path, modus: 
 def test_nach_sperre_kein_gemini_versuch_und_nach_reset_wieder_gemini(daten_env: Path):
     aufrufe: list = []
     transport = _transport_mit_429(aufrufe)
-    orbi_brain.aufrufen([{"role": "user", "content": "Status"}], modus="auto", transport=transport, limits=_codex(100.0))
+    orbi_brain.aufrufen([{"role": "user", "content": "Status"}], modus="api", transport=transport, limits=_codex(100.0))
     aufrufe.clear()
 
-    erg = orbi_brain.aufrufen([{"role": "user", "content": "Status"}], modus="auto", transport=transport, limits=_codex(100.0))
+    erg = orbi_brain.aufrufen([{"role": "user", "content": "Status"}], modus="api", transport=transport, limits=_codex(100.0))
     assert [p for p, _ in aufrufe] == ["openrouter"]
     assert "ersatz_fuer" not in erg
 
@@ -253,7 +253,7 @@ def test_nach_sperre_kein_gemini_versuch_und_nach_reset_wieder_gemini(daten_env:
     daten["bis"] = (datetime.now(timezone.utc) - timedelta(seconds=1)).isoformat()
     pfad.write_text(json.dumps(daten), encoding="utf-8")
     aufrufe.clear()
-    orbi_brain.aufrufen([{"role": "user", "content": "Status"}], modus="auto", transport=transport, limits=_codex(100.0))
+    orbi_brain.aufrufen([{"role": "user", "content": "Status"}], modus="api", transport=transport, limits=_codex(100.0))
     assert [p for p, _ in aufrufe][0] == "gemini"
 
 
@@ -268,7 +268,7 @@ def test_ohne_ersatzroute_wird_fehler_weitergereicht(daten_env: Path, monkeypatc
     with pytest.raises(orbi_brain.KontingentErschoepft):
         orbi_brain.aufrufen(
             [{"role": "user", "content": "Status"}],
-            modus="auto",
+            modus="api",
             umgebung={"GEMINI_API_KEY": "attrappe"},
             limits=_codex(100.0),
         )
@@ -280,7 +280,7 @@ def test_sperre_nicht_speicherbar_trotzdem_kein_zweiter_gemini_versuch(daten_env
     monkeypatch.setattr(orbi_brain, "gemini_sperre_setzen", lambda *a, **k: datetime.now(timezone.utc))
     aufrufe: list = []
     erg = orbi_brain.aufrufen(
-        [{"role": "user", "content": "Status"}], modus="auto", transport=_transport_mit_429(aufrufe), limits=_codex(100.0)
+        [{"role": "user", "content": "Status"}], modus="api", transport=_transport_mit_429(aufrufe), limits=_codex(100.0)
     )
     assert [p for p, _ in aufrufe] == ["gemini", "openrouter"]
     assert erg["provider"] == "openrouter"
@@ -299,7 +299,7 @@ def test_sperre_nicht_speicherbar_nutzt_verfuegbare_openai_route_vor_openrouter(
     monkeypatch.setattr(orbi_brain, "_http_aufrufen", _http)
     erg = orbi_brain.aufrufen(
         [{"role": "user", "content": "Status"}],
-        modus="auto",
+        modus="api",
         umgebung={"GEMINI_API_KEY": "attrappe", "OPENAI_API_KEY": "attrappe"},
         limits=_codex(10.0),
     )
@@ -313,7 +313,7 @@ def test_andere_gemini_fehler_bleiben_wie_bisher(daten_env: Path):
         raise RuntimeError("gemini HTTP 500")
 
     with pytest.raises(RuntimeError, match="HTTP 500"):
-        orbi_brain.aufrufen([{"role": "user", "content": "Status"}], modus="auto", transport=_transport, limits=_codex(100.0))
+        orbi_brain.aufrufen([{"role": "user", "content": "Status"}], modus="api", transport=_transport, limits=_codex(100.0))
     assert orbi_brain.gemini_sperre_lesen() is None
 
 
@@ -328,7 +328,7 @@ def test_sensibilitaetspruefung_fail_closed(daten_env: Path, monkeypatch):
     with pytest.raises(orbi_brain.DatenschutzSperre):
         orbi_brain.aufrufen(
             [{"role": "user", "content": "Status"}],
-            modus="auto",
+            modus="api",
             transport=lambda p, w, t: aufrufe.append(p) or "darf nie laufen",
         )
     assert aufrufe == []
@@ -336,7 +336,7 @@ def test_sensibilitaetspruefung_fail_closed(daten_env: Path, monkeypatch):
 
 # --- #387: leere Gemini-Antwort → Ersatzroute im selben Zug ------------------------------------
 
-@pytest.mark.parametrize("modus", ["auto", "gemini_fast"])
+@pytest.mark.parametrize("modus", ["api", "gemini_fast"])
 def test_leere_gemini_antwort_wechselt_zu_openrouter_ohne_sperre(daten_env: Path, modus: str):
     aufrufe: list = []
 
