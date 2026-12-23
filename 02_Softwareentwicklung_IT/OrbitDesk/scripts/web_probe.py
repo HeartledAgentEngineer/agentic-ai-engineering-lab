@@ -1,6 +1,6 @@
 """Startet OrbitDesk Web in einem eigenen Datenordner und prüft es von außen (#346).
 
-Aufruf im Projektordner: `python scripts/web_probe.py [--harness codex]`. Legt ein Thema und ein Ziel mit erfundenen Daten an.
+Aufruf im Projektordner: `python scripts/web_probe.py [--harness codex] [--paket dist/orbitdesk.exe]`. Legt ein Thema und ein Ziel mit erfundenen Daten an.
 Das Thema landet im Repo, aus dem das Paket geladen wird; deshalb läuft die Probe nur in der CI oder mit `--hier-erlaubt`.
 """
 from __future__ import annotations
@@ -31,16 +31,22 @@ def _holen(pfad: str, token: str = "") -> tuple[int, bytes]:
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--harness", default="", help="dieses Programm muss erkannt werden (claude, codex oder agy)")
+    parser.add_argument("--paket", type=Path, help="das gebaute Programm-Paket statt des Quellcodes prüfen (#412)")
     parser.add_argument("--hier-erlaubt", action="store_true")
     args = parser.parse_args()
     if not (os.environ.get("CI") or args.hier_erlaubt):
         print("Nur in der CI oder mit --hier-erlaubt.", file=sys.stderr)
         return 2
+    start = [str(args.paket.resolve()) if args.paket else sys.executable, "-m", "master_schalter.cli"]
     with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as ordner:
         umgebung = {**os.environ, "MASTER_SCHALTER_DATEN": ordner, "PYTHONIOENCODING": "utf-8"}
+        if args.paket:      # das Paket liegt in keinem Repo: eigener leerer Repo-Ordner
+            repo = Path(ordner) / "repo"
+            subprocess.run(["git", "init", "-q", str(repo)], check=True)
+            umgebung["MASTER_SCHALTER_REPO"] = str(repo)
 
         def cli(*befehl: str) -> str:
-            lauf = subprocess.run([sys.executable, "-m", "master_schalter.cli", *befehl], env=umgebung, capture_output=True,
+            lauf = subprocess.run([*start, *befehl], env=umgebung, capture_output=True,
                                   text=True, encoding="utf-8", timeout=120)
             assert lauf.returncode == 0, f"{befehl}: {lauf.stdout}{lauf.stderr}"
             return lauf.stdout
@@ -54,7 +60,7 @@ def main() -> int:
                                      text=True, timeout=60).stdout.strip()
             assert erkannt, f"{args.harness} nicht erkannt"
             print("Programm:", erkannt)
-        server = subprocess.Popen([sys.executable, "-m", "master_schalter.cli", "web", "--port", str(PORT)], env=umgebung)
+        server = subprocess.Popen([*start, "web", "--port", str(PORT)], env=umgebung)
         try:
             for _ in range(60):
                 assert server.poll() is None, "Der Webserver ist beendet."
@@ -75,7 +81,10 @@ def main() -> int:
                 print(pfad, len(inhalt), "Bytes", "mit Thema" if THEMA.encode() in inhalt else "")
             assert THEMA.encode() in _holen("/api/steuerung", token)[1], "Thema fehlt in der Steuerung"
         finally:
-            server.terminate()
+            if args.paket and sys.platform == "win32":      # die EXE startet sich selbst ein zweites Mal: beide beenden
+                subprocess.run(["taskkill", "/PID", str(server.pid), "/T", "/F"], capture_output=True, check=False)
+            else:
+                server.terminate()
             server.wait(20)
     print("OrbitDesk Web läuft auf", sys.platform)
     return 0

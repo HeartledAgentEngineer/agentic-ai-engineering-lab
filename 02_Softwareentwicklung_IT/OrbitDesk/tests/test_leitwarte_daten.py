@@ -148,3 +148,9 @@ def test_lokaler_arbeitsstand_ohne_dateinamen(tmp_path):
     assert ld.arbeitsstand(tmp_path, "fix/probe-12")["ungepusht"] == 0
     assert ld.arbeitsstand(tmp_path, "falscher-branch") == {}
     assert ld.anzahl_dateien(b"R  neu\0alt\0?? mit\nUmbruch\0") == 2
+
+
+def test_repo_wurzel_folgt_der_umgebungsvariable(monkeypatch, tmp_path):
+    """#412: Das Programm-Paket liegt in keinem Repo; ohne die Variable blieb die Tafel leer."""
+    monkeypatch.setenv("MASTER_SCHALTER_REPO", str(tmp_path))
+    assert ld.repo_wurzel() == tmp_path

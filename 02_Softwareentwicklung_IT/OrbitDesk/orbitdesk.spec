@@ -3,6 +3,8 @@
 import os
 import sys
 
+from PyInstaller.utils.hooks import collect_submodules
+
 # Basisverzeichnis
 src_dir = os.path.join(SPECPATH, 'src')
 sys.path.insert(0, src_dir)
@@ -11,22 +13,10 @@ a = Analysis(
     ['src/master_schalter/orbitdesk_starter.py'],
     pathex=[src_dir],
     binaries=[],
-    datas=[],
+    datas=[(os.path.join(src_dir, 'master_schalter', 'vendor'), os.path.join('master_schalter', 'vendor')),
+           (os.path.join(src_dir, 'master_schalter', 'prompts'), os.path.join('master_schalter', 'prompts'))],
     hiddenimports=[
-        'master_schalter',
-        'master_schalter.leitwarte_start',
-        'master_schalter.leiste',
-        'master_schalter.cli',
-        'master_schalter.ziele',
-        'master_schalter.kosten_budget',
-        'master_schalter.sprach_zentrale',
-        'master_schalter.mcp_server',
-        'master_schalter.agy_senden',
-        'master_schalter.assistent',
-        'master_schalter.modi',
-        'master_schalter.signale',
-        'master_schalter.rollen',
-        'master_schalter.zustand',
+        *collect_submodules('master_schalter'),      # viele Module werden erst beim Gebrauch geladen
         'pystray',
         'PIL',
         'PIL.Image',
@@ -61,6 +51,7 @@ exe = EXE(
     runtime_tmpdir=None,
     console=False,   # Windows GUI Application (kein störendes Terminalfenster)
     disable_windowed_traceback=False,
+    icon=os.path.join(src_dir, 'master_schalter', 'vendor', 'orbitdesk.ico'),
     argv_emulation=False,
     target_arch=None,
     codesign_identity=None,

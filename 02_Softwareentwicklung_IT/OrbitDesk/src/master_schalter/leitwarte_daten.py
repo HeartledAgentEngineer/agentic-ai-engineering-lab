@@ -18,6 +18,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import os
 import re
 import subprocess
 import threading
@@ -688,6 +689,9 @@ class Vorhalter:
 
 
 def repo_wurzel() -> Path:
-    """Wurzel des Git-Repos, in dem dieses Paket liegt (für den Standard-Datensatz des Servers)."""
+    """Repo für den Standard-Datensatz des Servers: `MASTER_SCHALTER_REPO`, sonst das Repo, in dem dieses Paket liegt."""
+    if os.environ.get("MASTER_SCHALTER_REPO"):      # #412: das Programm-Paket liegt in keinem Repo
+        from . import uebergabe
+        return uebergabe.repo_wurzel()
     hier = Path(__file__).resolve().parent
     return Path(_ausfuehren(["git", "rev-parse", "--show-toplevel"], hier).strip())

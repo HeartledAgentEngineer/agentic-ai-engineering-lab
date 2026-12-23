@@ -5,6 +5,14 @@
   neu an. Dafür muss `CwdChanged` in den Claude-Einstellungen
   eingetragen sein (siehe README).
 
+## [0.10.84] - 2026-12-23
+
+- #412: Das Programm-Paket `orbitdesk.exe` startet OrbitDesk wieder. Bisher lehnte es den eigenen Aufruf für den Webserver ab,
+  die 3D-Datei, das Symbol und Orbis Texte fehlten, und das Symbol in der Taskleiste verschwand gleich wieder.
+- Issue-Tafel und Arbeitsbäume beachten jetzt auch `MASTER_SCHALTER_REPO`. Das Paket braucht diese Angabe, weil es in keinem
+  Repo liegt.
+- Die CI baut das Paket bei jeder Änderung, startet es und prüft es von außen. Ein Release bekommt genau diese Datei.
+
 ## [0.10.83] - 2026-12-23
 
 - #402: Die alten Fenster sind weg: Übersicht, Wechselfenster, GitHub-Tafel und das ungenutzte Rechtsklick-Menü samt Code.

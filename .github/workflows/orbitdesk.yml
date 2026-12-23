@@ -105,13 +105,13 @@ jobs:
         timeout-minutes: 20
         run: python -m pytest -q --tb=line -p no:cacheprovider --continue-on-collection-errors
 
-  release:
-    name: Build OrbitDesk EXE and create GitHub Release
-    if: startsWith(github.ref, 'refs/tags/orbitdesk-v')
-    needs: test
+  # #412: Das Paket wird bei jeder Änderung gebaut und gestartet, damit ein kaputtes nicht erst beim Release auffällt.
+  paket:
+    name: Programm-Paket bauen und starten
+    needs: changes
+    if: needs.changes.outputs.relevant == 'true'
     runs-on: windows-latest
-    permissions:
-      contents: write
+    timeout-minutes: 20
     defaults:
       run:
         working-directory: 02_Softwareentwicklung_IT/OrbitDesk
@@ -129,10 +129,33 @@ jobs:
         run: |
           $fehlt = Select-String -Path build/orbitdesk/warn-orbitdesk.txt -Pattern "missing module named '?(PIL|pystray)\b"
           if ($fehlt) { $fehlt | ForEach-Object { $_.Line }; exit 1 }
+      - name: Paket starten und von außen prüfen
+        run: python scripts/web_probe.py --paket dist/orbitdesk.exe
+      - uses: actions/upload-artifact@v4
+        if: startsWith(github.ref, 'refs/tags/orbitdesk-v')
+        with:
+          name: orbitdesk-exe
+          path: 02_Softwareentwicklung_IT/OrbitDesk/dist/orbitdesk.exe
+          if-no-files-found: error
+
+  release:
+    name: Create GitHub Release
+    if: startsWith(github.ref, 'refs/tags/orbitdesk-v')
+    needs: [test, paket]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      # genau die Datei, die der Job `paket` gestartet hat
+      - uses: actions/download-artifact@v4
+        with:
+          name: orbitdesk-exe
+          path: dist
       - name: Create Release
         uses: softprops/action-gh-release@v2
         with:
-          files: 02_Softwareentwicklung_IT/OrbitDesk/dist/orbitdesk.exe
+          files: dist/orbitdesk.exe
+          fail_on_unmatched_files: true
           name: OrbitDesk ${{ github.ref_name }}
           draft: true
           generate_release_notes: true
@@ -141,7 +164,7 @@ jobs:
     # Sammel-Check: grün, wenn `changes` lief und die Tests grün waren oder nicht nötig.
     # Diesen Namen trägt man in der Branch-Regel für `main` als Pflicht-Check ein.
     name: OrbitDesk ok
-    needs: [changes, test, linux]
+    needs: [changes, test, linux, paket]
     if: always()
     runs-on: ubuntu-latest
     steps:
@@ -150,9 +173,10 @@ jobs:
           RELEVANT: ${{ needs.changes.outputs.relevant }}
           TEST: ${{ needs.test.result }}
           LINUX: ${{ needs.linux.result }}
+          PAKET: ${{ needs.paket.result }}
         run: |
-          echo "changes=$CHANGES relevant=$RELEVANT tests=$TEST linux=$LINUX"
+          echo "changes=$CHANGES relevant=$RELEVANT tests=$TEST linux=$LINUX paket=$PAKET"
           [ "$CHANGES" = "success" ] || exit 1
           case "$RELEVANT" in true|false) ;; *) echo "Invalid relevance flag" >&2; exit 1 ;; esac
-          if [ "$RELEVANT" = "true" ]; then [ "$TEST" = "success" ] && [ "$LINUX" = "success" ] || exit 1; fi
+          if [ "$RELEVANT" = "true" ]; then [ "$TEST" = "success" ] && [ "$LINUX" = "success" ] && [ "$PAKET" = "success" ] || exit 1; fi
           case "$TEST" in success|skipped) ;; *) exit 1 ;; esac
