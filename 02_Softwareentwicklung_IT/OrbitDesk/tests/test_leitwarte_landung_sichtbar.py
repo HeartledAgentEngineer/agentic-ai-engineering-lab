@@ -15,6 +15,7 @@ const angefangen = w => /-1$/.test(w.branch);
 var speicher = {}, localStorage = { getItem: k => k in speicher ? speicher[k] : null, setItem: (k, v) => { speicher[k] = String(v); } };
 var document = { hidden: false }, uhr = 1000, performance = { now: () => uhr };
 let board, shuttles = [], bekannt = new Set(), ersterBau = true, startFrei = 0;
+const START_DAUER = 2800, ANDOCK_DAUER = 1800;
 const A = "feat/x-1", pr = (n, branch, min = 5) => ({ nummer: n, branch, projekt: "x", titel: "T" + n, gemergt: new Date(Date.now() - min * 60000).toISOString() });
 function laden(branch, gelandet = [], prs = []) {
   board = { worktrees: [{ name: "wt-x", projekt: "x", branch }], gelandet, prs };

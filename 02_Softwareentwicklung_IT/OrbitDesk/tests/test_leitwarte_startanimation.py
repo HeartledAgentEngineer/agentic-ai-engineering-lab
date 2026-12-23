@@ -10,7 +10,7 @@ def test_animation_haengt_an_neuem_shuttle():
     js = _js()
     assert "!ersterBau && !bekannt.has(flug)" in js
     assert "n.startZeit = alt.startZeit" in js
-    assert "startFrei = n.startZeit + 2200" in js
+    assert "startFrei = n.startZeit + START_DAUER + ANDOCK_DAUER" in js
     assert "prefers-reduced-motion: reduce" in js
 
 

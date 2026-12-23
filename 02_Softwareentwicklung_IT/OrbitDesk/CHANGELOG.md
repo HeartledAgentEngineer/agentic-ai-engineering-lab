@@ -5,6 +5,14 @@
   neu an. Dafür muss `CwdChanged` in den Claude-Einstellungen
   eingetragen sein (siehe README).
 
+## [0.10.73] - 2026-12-23
+
+- #370: Der Start ist ein durchgehender Kurvenflug vom Dock in den Orbit. Ort, Größe und Lage enden genau beim kleinen
+  Shuttle; es gibt keinen Moment mehr mit zwei Shuttles oder einem Sprung.
+- Runde, flachere Gondeln mit gerader Achse und schmaler Leuchtlinie, bei großen und kleinen Shuttles gleich.
+- Das nächste Shuttle schwebt von links hinten ans Dock. Ein weiterer Start wartet, bis es angedockt hat.
+- Ohne WebGL bleibt die gezeichnete Ersatzansicht mit Überblendung.
+
 ## [0.10.72] - 2026-12-23
 
 - #345, behoben: Ein offener Pull Request hielt die Leitwarte dauerhaft auf höchster Bildrate, auch wenn sein Shuttle nur

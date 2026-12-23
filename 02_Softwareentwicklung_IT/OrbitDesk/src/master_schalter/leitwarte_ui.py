@@ -2930,6 +2930,23 @@ def render_js() -> str:
       m.position.z=z;
       return m;
     }
+    // Rundkörper mit glattem Übergang: Stationen [x, halbe Höhe, halbe Breite], Achse auf Düsenhöhe (#370).
+    function rundkoerper(stationen, mat, name, z) {
+      const n = 20, p = [], idx = [], letzte = (stationen.length - 1) * n;
+      for (const [x, hoch, breit] of stationen) {
+        for (let j=0; j<n; j++) { const a = j/n*2*Math.PI; p.push(x, -0.035 + Math.cos(a)*hoch, Math.sin(a)*breit); }
+      }
+      for (let i=0; i<letzte; i+=n) {
+        for (let j=0; j<n; j++) { const k=(j+1)%n; idx.push(i+j,i+k,i+n+k, i+j,i+n+k,i+n+j); }
+      }
+      for (let j=1; j<n-1; j++) { idx.push(0,j+1,j, letzte,letzte+j,letzte+j+1); }
+      const g = new THREE.BufferGeometry();
+      g.setAttribute("position", new THREE.Float32BufferAttribute(p, 3));
+      g.setIndex(idx); g.computeVertexNormals();
+      const m = mesh(g, mat, name);
+      m.position.z = z;
+      return m;
+    }
     koerper([
       [-0.94,0.297,-0.25,0.426,0.069], [-0.79,0.36,-0.30,0.49,0.072],
       [0.18,0.36,-0.30,0.49,0.072], [0.64,0.0748,-0.282,0.49,0.065],
@@ -2954,11 +2971,10 @@ def render_js() -> str:
       // Die Träger gehen vollständig in Rumpf und Gondeln über.
       koerper([[-0.82,-0.064,-0.20,0.10,0.022],[-0.58,-0.025,-0.21,0.13,0.032],
         [0.12,-0.108,-0.19,0.13,0.025]],silber,"Traeger",s*0.585);
-      koerper([[-0.998,0.109,-0.179,0.137,0.053],[-0.84,0.128,-0.225,0.166,0.062],
-        [-0.53,0.08,-0.276,0.169,0.062],[0.26,-0.056,-0.295,0.149,0.047],
-        [0.44,-0.147,-0.266,0.115,0.034]],lack,"Gondel",z);
-      koerper([[-1.00,0.085,-0.155,0.115,0.042],[-0.99,0.085,-0.155,0.115,0.042]],naht,"Duese",z);
-      koerper([[-1.004,0.061,-0.131,0.093,0.033],[-1.001,0.061,-0.131,0.093,0.033]],plasma,"Plasmaduese",z);
+      rundkoerper([[-0.998,0.104,0.142],[-0.95,0.114,0.156],[-0.82,0.121,0.168],[-0.20,0.121,0.170],[0.12,0.115,0.162],
+        [0.30,0.100,0.142],[0.42,0.077,0.110],[0.50,0.048,0.069],[0.535,0.024,0.035],[0.545,0.004,0.006]],lack,"Gondel",z);
+      rundkoerper([[-1.00,0.090,0.124],[-0.99,0.090,0.124]],naht,"Duese",z);
+      rundkoerper([[-1.004,0.072,0.104],[-1.001,0.072,0.104]],plasma,"Plasmaduese",z);
     }
     if (!nah) { return gruppe; }
 
@@ -2977,7 +2993,7 @@ def render_js() -> str:
     for (const s of [-1,1]) {
       const z=s*0.82;
       box(-1.006,-0.035,z,0.004,0.015,0.18,naht);
-      for (let j=0;j<4;j++) box(-1.007,-0.102+j*0.045,z,0.005,0.007,0.161,reflex);
+      for (const dy of [-0.045,-0.018,0.018,0.045]) box(-1.007,-0.035+dy,z,0.005,0.006,0.2*Math.sqrt(1-dy*dy/0.0052),reflex);
       box(-0.945,0.04,s*0.351,0.021,0.30,0.071,silber);
       box(-0.957,0.132,s*0.351,0.009,0.046,0.054,plasma);
       box(-0.959,-0.082,s*0.351,0.009,0.048,0.053,rot);
@@ -2992,10 +3008,8 @@ def render_js() -> str:
       box(-0.276,-0.092,s*0.506,0.25,0.015,0.006,rot);
       box(-0.276,-0.122,s*0.506,0.25,0.007,0.006,rot);
       for(let j=0;j<6;j++) box(-0.085,0.075+j*0.024,s*0.494,0.071,0.008,0.006,silber);
-      box(-0.375,-0.113,s*0.989,0.429,0.063,0.01,naht);
-      box(-0.38,-0.113,s*0.996,0.379,0.018,0.008,plasma);
-      box(0.436,-0.203,z,0.018,0.055,0.16,naht);
-      box(0.449,-0.203,z,0.014,0.022,0.118,warm);
+      box(-0.40,-0.035,s*0.988,0.72,0.040,0.010,naht);
+      box(-0.40,-0.035,s*0.994,0.66,0.012,0.008,plasma);
       box(0.797,-0.114,s*0.436,0.101,0.033,0.033,warm).rotation.y=s*0.28;
       for(let j=0;j<6;j++) box(-0.656+j*0.049,0.413,s*0.229,0.025,0.006,0.136,naht);
     }
@@ -3084,7 +3098,7 @@ def render_js() -> str:
       return {x:ndc.x * breite * 0.525, y:-ndc.y * breite * 0.2953};
     });
   }
-  function hangarAnsicht(vorne, distanz) {
+  function hangarHolen() {
     if (!szene3d || hangarModell === false) { return null; }
     if (!hangarModell) {
       var renderer;
@@ -3106,7 +3120,44 @@ def render_js() -> str:
       strahler(0x75baff,0.54,-2,-1,3);
       hangarModell = {renderer:renderer, halle:halle, kamera:kamera, park:[]};
     }
-    var h = hangarModell, index = vorne ? 1 : 0;
+    return hangarModell;
+  }
+  // #370: Das Shuttle in beliebiger Lage. sicht = Drehung des Modells, wie der Betrachter es sieht.
+  var LAGE_ZOOM = 0.5;
+  function lageAnsicht(sicht) {
+    var h = hangarHolen();
+    if (!h) { return null; }
+    h.kamera.quaternion.copy(sicht).invert();
+    h.kamera.position.set(0,0,5).applyQuaternion(h.kamera.quaternion);
+    h.kamera.zoom = LAGE_ZOOM; h.kamera.updateProjectionMatrix();
+    h.renderer.render(h.halle,h.kamera);
+    return h.renderer.domElement;
+  }
+  function parkLage() {
+    var h = hangarHolen();
+    if (!h) { return null; }
+    h.kamera.position.set(-5,0.75,0.55); h.kamera.lookAt(0,0,0);
+    return h.kamera.quaternion.clone().invert();
+  }
+  // einheit = Bildpunkte je Modelleinheit; so passen großes und kleines Modell genau aufeinander.
+  function lageMalen(x, y, einheit, sicht, schub) {
+    var bild = lageAnsicht(sicht);
+    if (!bild) { return; }
+    var weite = einheit * 2.1 / LAGE_ZOOM, hoch = weite * 0.5625, h = hangarModell;
+    cx.drawImage(bild, x - weite/2, y - hoch/2, weite, hoch);
+    if (!(schub > 0)) { return; }
+    cx.save(); cx.globalAlpha *= schub;
+    [-0.82,0.82].forEach(function (z) {
+      var n = new THREE.Vector3(-1,-0.035,z).project(h.kamera), r = einheit * 0.32;
+      var xD = x + n.x * weite/2, yD = y - n.y * hoch/2, licht = cx.createRadialGradient(xD,yD,0,xD,yD,r);
+      licht.addColorStop(0,"#efffff"); licht.addColorStop(0.35,"#44dfff"); licht.addColorStop(1,"rgba(0,145,255,0)");
+      cx.fillStyle = licht; cx.fillRect(xD-r,yD-r,2*r,2*r);
+    });
+    cx.restore();
+  }
+  function hangarAnsicht(vorne, distanz) {
+    var h = hangarHolen(), index = vorne ? 1 : 0;
+    if (!h) { return null; }
     if (distanz === 0 && h.park[index]) { return h.park[index]; }
     h.kamera.position.set(vorne ? 5 : -5, 0.75 + 0.45*distanz, (vorne ? -1 : 1)*(0.55 + 1.8*distanz));
     h.kamera.lookAt(0,0,0);
@@ -3254,7 +3305,70 @@ def render_js() -> str:
       }
       return ziel;
   }
+  // Wo, wie groß und in welcher Lage das kleine Modell im Orbit erscheint.
+  function orbitAnschluss(b, s, fort, dpr) {
+    var kamera = szene3d.kamera, t = (fort - FELD_AUS)/(FELD_EIN - FELD_AUS);
+    var kurve = szene3dBahnKurve(s.bahn || 0, Math.round(b.w/dpr) / Math.max(1,Math.round(b.h/dpr)));
+    var ort = szene3dWeltPunkt(kurve, s, t, 0), richtung = kurve.getTangent(t).normalize();
+    function bild(p) { var n = p.clone().project(kamera); return {x: b.x + (n.x + 1) * b.w/2, y: b.y + (1 - n.y) * b.h/2}; }
+    var ziel = bild(ort), davor = bild(ort.clone().addScaledVector(richtung, -0.1)), lang = Math.hypot(ziel.x-davor.x, ziel.y-davor.y) || 1;
+    var blick = new THREE.PerspectiveCamera();
+    blick.position.copy(kamera.position); blick.lookAt(ort);
+    return {x: ziel.x, y: ziel.y, kurs: {x: (ziel.x-davor.x)/lang, y: (ziel.y-davor.y)/lang},
+            einheit: MODELL_KLEIN * b.h / (2 * Math.tan(kamera.fov * Math.PI/360) * (kamera.position.z - ort.z)),
+            sicht: blick.quaternion.clone().invert().multiply(orbitLage(s, richtung))};
+  }
+  // Ein durchgehender Flug: Ort, Größe und Lage enden genau beim kleinen Modell. t läuft von 0 bis 1.
+  function startFlug(platz, anschluss, park, t) {
+    var weit = Math.hypot(anschluss.x - platz.x, anschluss.y - platz.y), u = t*t*(2.6-1.6*t), v = 1-u;
+    var p1 = {x: platz.x - platz.breite*0.06, y: platz.y - weit*0.42};
+    var p2 = {x: anschluss.x - anschluss.kurs.x*weit*0.35, y: anschluss.y - anschluss.kurs.y*weit*0.35};
+    function auf(achse) {
+      return v*v*v*platz[achse] + 3*v*v*u*p1[achse] + 3*v*u*u*p2[achse] + u*u*u*anschluss[achse];
+    }
+    var gross = platz.breite * PARK_EINHEIT, ferne = Math.pow(t, 1.5);
+    return {x: auf("x"), y: auf("y"), einheit: gross * Math.pow(anschluss.einheit/gross, ferne),
+            sicht: park.clone().slerp(anschluss.sicht, weich((t-0.1)/0.9))};
+  }
+  // Das nächste Shuttle setzt von links hinten rückwärts ans Dock.
+  function andockFlug(platz, park, t) {
+    var a = 1 - Math.pow(1 - Math.max(0, Math.min(1, t)), 3), rest = 1 - a;
+    return {x: platz.x - platz.breite*1.15*rest, y: platz.y - platz.breite*0.2*rest, einheit: platz.breite * PARK_EINHEIT * (1 - 0.42*rest),
+            sicht: new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0,1,0), 0.6*rest).multiply(park), anteil: a};
+  }
+  function dockt(jetzt) { return parkSeit > 0 && jetzt - parkSeit < ANDOCK_DAUER; }
   function ladeshuttleZeichnen(b, dpr, jetzt) {
+    var park = szene3d ? parkLage() : null;
+    if (!park) { ladeshuttleFlach(b, dpr, jetzt); return; }
+    var platz = hangarPlatz(b,dpr,false), belegt = false, ruhe = startRuhe();
+    shuttles.forEach(function (s) {
+      if (s.abflug != null && s.abflug > 0) {
+        belegt = true; parkSeit = jetzt;
+        var f = startFlug(platz, orbitAnschluss(b,s,0.22,dpr), park, s.abflug);
+        hangarSchatten(platz.x,platz.boden,platz.breite,1 - weich(s.abflug * 3));
+        lageMalen(f.x, f.y, f.einheit, f.sicht, Math.min(0.85, s.abflug * 5));
+        s.px = f.x; s.py = f.y;
+      } else if (s.ankunft && jetzt - s.ankunft < 300 && s.fort > FELD_AUS && s.fort < FELD_EIN) {
+        // Kurz nachblenden: Licht und Farbe des großen Modells gehen weich in das kleine über.
+        var an = orbitAnschluss(b,s,s.fort,dpr);
+        cx.save(); cx.globalAlpha = 1 - (jetzt - s.ankunft) / 300;
+        lageMalen(s.px, s.py, an.einheit, an.sicht, 0.85);
+        cx.restore();
+      }
+    });
+    if (belegt) { return; }
+    if (!ruhe && dockt(jetzt)) {
+      var d = andockFlug(platz, park, (jetzt - parkSeit) / ANDOCK_DAUER);
+      hangarSchatten(d.x,platz.boden,platz.breite * (1 - 0.42*(1 - d.anteil)),d.anteil);
+      lageMalen(d.x, d.y, d.einheit, d.sicht, 0.7 * (1 - d.anteil));
+      return;
+    }
+    var wippen = ruhe ? 0 : 1.4*dpr*Math.sin(jetzt/820) * Math.max(0, Math.min(1, (jetzt - parkSeit - ANDOCK_DAUER) / 1500));
+    hangarSchatten(platz.x,platz.boden,platz.breite,1);
+    shuttleHeck(platz.x,platz.y + wippen,platz.breite,1,0,0);
+  }
+  // Ersatz ohne WebGL: gezeichnetes Heck mit Überblendung.
+  function ladeshuttleFlach(b, dpr, jetzt) {
     var k = b.dock || rechteck("konsole");
     var {x,y,boden,breite} = hangarPlatz(b,dpr,false);
     var ruhe = startRuhe(), belegt = false;
@@ -3351,7 +3465,7 @@ def render_js() -> str:
       if (alt) { n.startZeit = alt.startZeit; }
       else if (!ersterBau && !bekannt.has(flug) && n.zustand !== "gelandet" && !startRuhe()) {
         n.startZeit = Math.max(performance.now(), startFrei);
-        startFrei = n.startZeit + 2200;
+        startFrei = n.startZeit + START_DAUER + ANDOCK_DAUER;
         n.fort = 0;
       }
       if (alt) { n.state = alt.state; n.stateSeit = alt.stateSeit; n.orbit = alt.orbit; }
@@ -3660,6 +3774,8 @@ def render_js() -> str:
 
   var blitz = 0;
   var bekannt = new Set(), startFrei = 0, parkSeit = 0;
+  // #370: Flug vom Dock in den Orbit, danach dockt das nächste Shuttle an. Erst dann ist der nächste Start frei.
+  var START_DAUER = 2800, ANDOCK_DAUER = 1800, PARK_EINHEIT = 0.895 / 2;
   var probe = /[?&]probeflug\b/.test(location.search) ?
     { kennung: "probe", name: "wt-probeflug", branch: "feat/orbitdesk-probe", projekt: "orbitdesk",
       harness: "claude", zustand: "orbit", state: "IN_ORBIT", ci: "", fort: 0, bahn: 0.44, phase: 1,
@@ -4016,6 +4132,11 @@ def render_js() -> str:
     return p;
   }
   function szene3dFarbwert(schluessel) { return new THREE.Color(farbe(schluessel) || "#8b97a8"); }
+  var MODELL_KLEIN = 0.105;
+  function orbitLage(s, richtung) {
+    return new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(1,0,0), richtung)
+      .multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1,0,0), 1.05 + orbitBanking(s, richtung.x, richtung.y)));
+  }
   function szene3dTeil(s) {
     var teil = szene3d.teile[s.kennung];
     if (teil) { return teil; }
@@ -4101,10 +4222,10 @@ def render_js() -> str:
       if (s.fort > FELD_AUS && s.fort < FELD_EIN && bahnen.indexOf(s.bahn || 0) < 0) { bahnen.push(s.bahn || 0); }
     });
     alle.forEach(function (s) {
-      var imFenster = s.fort > FELD_AUS && s.fort < FELD_EIN;
+      var imFenster = s.fort > FELD_AUS && s.fort < FELD_EIN && s.abflug == null;    // im Start zeigt es das große Modell
       if (!imFenster) { return; }
       var teil = szene3dTeil(s);
-      teil.gruppe.scale.setScalar(0.105 * (s.orbitAnteil == null ? 1 : s.orbitAnteil));
+      teil.gruppe.scale.setScalar(MODELL_KLEIN);
       sichtbar[s.kennung] = true;
       var imLimit = !s.bereit && ohneTreibstoff(s.harness);
       var kurve = szene3dBahnKurve(s.bahn || 0, aspekt);
@@ -4120,8 +4241,7 @@ def render_js() -> str:
       var tempo = bewegt ? bewegt.length() / dtZ : 0, faehrt = tempo > 0.02;
       // Im Stillstand gilt der stabile Bahnkurs - kein senkrechtes Aufrichten durch das Schweben.
       var richtung = faehrt ? bewegt.normalize() : kurve.getTangent(Math.max(0.001, Math.min(0.999, tOrbit))).normalize();
-      var zielLage = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(1,0,0), richtung)
-        .multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1,0,0), 1.05 + orbitBanking(s, richtung.x, richtung.y)));
+      var zielLage = orbitLage(s, richtung);
       if (!teil.ausgerichtet) { teil.gruppe.quaternion.copy(zielLage); teil.ausgerichtet = true; }
       else {
         // weich und mit begrenzter Drehrate (hoechstens 3,5 rad/s im Flug, 1,2 rad/s im Stillstand)
@@ -4214,7 +4334,7 @@ def render_js() -> str:
     else { requestAnimationFrame(zeichnen); }
     if (document.hidden) { return; }
     // Adaptives Frame-Pacing (#169, #345): Abstände in bildAbstand, bei Interaktion, Flug oder Landung 60 FPS.
-    var schnell = anrufAktiv || (jetzt - (maus.bewegt || 0) < 1200) || shuttles.some(function (sh) { return inBewegung(sh, jetzt); }) ||
+    var schnell = anrufAktiv || (jetzt - (maus.bewegt || 0) < 1200) || dockt(jetzt) || shuttles.some(function (sh) { return inBewegung(sh, jetzt); }) ||
       (!!probe && orbitAnflugAktiv(probe.orbit));   // #342: Anflug fluessig mit 60 FPS, Ruhe bleibt bei 30
     var dtS = Math.min(0.1, Math.max(0.008, (jetzt - (letztes || jetzt)) / 1000));
     var echtS = Math.min(1, Math.max(0, (jetzt - (letztes || jetzt)) / 1000));   // Landung in echter Zeit, auch bei wenigen Bildern
@@ -4248,10 +4368,11 @@ def render_js() -> str:
       var leer = sh.zustand !== "gelandet" && ohneTreibstoff(sh.harness);
       sh.abflug = null; sh.orbitAnteil = 1;
       if (sh.startZeit != null) {
-        var t = (jetzt - sh.startZeit) / 2200;
+        var t = (jetzt - sh.startZeit) / START_DAUER;
         if (startRuhe() || leer || sh.zustand === "gelandet" || t >= 1) {
           sh.fort = (startRuhe() || leer || t > 2) ? sh.ziel : 0.22;
           sh.startZeit = null;
+          if (t >= 1 && t < 1.5) { sh.ankunft = jetzt; }
         } else {
           sh.abflug = Math.max(0, t);
           sh.orbitAnteil = weich((t - 0.78) / 0.22);

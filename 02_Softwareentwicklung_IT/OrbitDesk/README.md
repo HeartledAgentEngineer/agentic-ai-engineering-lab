@@ -67,6 +67,8 @@ OrbitDesk ist die verlässliche Steuerzentrale für mehrere parallele Coding-Pro
   - [x] erledigter Schritt
   - [ ] offener Schritt
   ```
+- **Start (#370):** Das Shuttle fliegt in 2,8 Sekunden in einer Kurve vom Dock in den Orbit, danach schwebt in 1,8 Sekunden
+  das nächste von links hinten ans Dock. Mehrere Starts laufen nacheinander.
 - **Sparmodus und Bewegung (#345):** Beides steht oben in der Steuerung. „automatisch“ zeichnet in Ruhe 20 Bilder je Sekunde
   und nur 10, solange ein anderes Programm vorn ist. Start, Flug, Landung, Maus und Anruf laufen mit voller Bildrate, bei
   „an“ mit der halben.
