@@ -5,6 +5,15 @@
   neu an. Dafür muss `CwdChanged` in den Claude-Einstellungen
   eingetragen sein (siehe README).
 
+## [0.10.79] - 2026-12-23
+
+- #392: Orbi legt aus einer erzählten Idee eine GitHub-Aufgabe an, zum Beispiel „mir ist zu OrbitDesk etwas eingefallen“.
+  Orbi liest Projekt, Titel und Beschreibung vollständig vor und legt erst nach „ja“ an. Fehlt das Projekt, fragt Orbi.
+- Vor dem Vorlesen und vor dem Anlegen läuft dieselbe Prüfung auf persönliche Daten wie vor jedem Commit. Bei einem Fund,
+  bei einem sensiblen Projekt oder wenn die Prüfung nicht läuft, wird nichts angelegt.
+- Die Aufgabe bekommt das Projekt-Label, die nächste freie Version im Titel und eine Kurzfassung. Gleichnamige offene
+  Aufgaben werden nicht doppelt angelegt.
+
 ## [0.10.78] - 2026-12-23
 
 - #200, zweiter Teil: Je Projekt lässt sich einschalten, dass nach einer fertigen Aufgabe die nächste startet. Vorgabe ist

@@ -21,6 +21,9 @@ OrbitDesk ist die verlässliche Steuerzentrale für mehrere parallele Coding-Pro
   Die geschützte Statusroute verwendet dieselbe Aufnahme wie die Desktop-Übersicht. Sie liefert technische Themenaktivitäten und Kontingente an die Webansicht und die PC-Brücke des Personal AI Agent. Geschützte Themen werden nur gezählt.
 - **Hermes Web & Context-Tank:** Schneller Absprung und Überwachung des Hermes Web-Frontends (`http://127.0.0.1:8080/hermes_status.html`).
 
+- **Idee per Orbi anlegen (#392):** „Mir ist zu OrbitDesk etwas eingefallen: …“ oder „neue Aufgabe für typeFREE: …“, am
+  Telefon oder im Textfeld. Orbi liest den Entwurf vor und legt die Aufgabe erst nach „ja“ öffentlich auf GitHub an, mit
+  Projekt-Label und nächster Version. Persönliche Daten und sensible Projekte lehnt Orbi ab (`issue_anlegen.py`).
 - **Auftrag starten:** Auf jeder Auftragskarte Treibstoff wählen (automatisch nach Kapazität oder ein Harness) und „🚀 Starten“; Orbi bereitet den Auftrag vor und schickt ihn erst nach „✅ Ja, starten“ an den gebundenen Chat. Sobald der Harness seinen Worktree anlegt, startet das Shuttle aus der Rampe.
 - **Live-Anruf in OrbitDesk Web:** „📞 Anruf“ im Orbi-Bordcomputer schaltet den Sprachanruf über Mikrofon und Lautsprecher des PCs (Telefonmodus: Orbi hört sich nicht selbst); Zustand und gesprochene Sätze erscheinen im Chat. Die Route `/api/orbi/anruf` antwortet nur dem PC selbst.
 - **Hangar-Ansicht:** OrbitDesk Web zeigt oben den Orbit mit einem Shuttle je Worktree (Farbe = Master-Harness, Bahn je Projekt; PR = am CI-Schild, gemergt = Landedeck, Limit = steht und blinkt rot), unten Mitte die Glasscheibe mit Aufträgen (nach Projekt), Im Flug, Schildcheck (CI-Stand) und Gelandet, oben die Energieleiste mit den Kontingenten, rechts Orbi mit Zeitstempeln und Schnellknöpfen. Der Desktop-Start (`orbitdesk.cmd`) öffnet nur noch diese Oberfläche.

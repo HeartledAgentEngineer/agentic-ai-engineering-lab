@@ -387,6 +387,22 @@ def _aender_thema_anlegen(a: dict) -> Ergebnis:
     return Ergebnis(text.startswith("Ich habe das neue Thema"), text)   # sonst: Rückfrage (alle Harnesse an der Schwelle)
 
 
+def _vorlesen_aufgabe(a: dict) -> str:
+    text = f": „{a['text']}“" if a.get("text") else ""
+    return f"zu {a['thema']} die Aufgabe „{a['titel']}“ anlegen{text}. Das steht dann öffentlich auf GitHub"
+
+
+def _aender_aufgabe_anlegen(a: dict) -> Ergebnis:
+    from . import issue_anlegen
+    try:
+        nummer, titel = issue_anlegen.anlegen(a["thema"], a["titel"], a.get("text", ""))
+    except issue_anlegen.Abgelehnt as fehler:
+        return Ergebnis(False, str(fehler))
+    version = re.search(r" v(\d+\.\d+\.\d+):", titel)
+    return Ergebnis(True, f"Aufgabe {nummer} zu {a['thema']} ist angelegt" + (f", geplant für Version {version[1]}" if version else "")
+                    + ". Sie steht gleich am Ende der Warteschlange.")
+
+
 def _aender_goal_schritt(a: dict) -> Ergebnis:
     thema, schritt_text = a["thema"], a["text"]
     ziel = ziele.goal_lesen(thema)   # Goal ist unveränderlich: bestehende Felder bleiben, nur der nächste Schritt wechselt
@@ -521,6 +537,7 @@ WERKZEUGE: dict[str, Werkzeug] = dict([
        _vorlesen_uebergeben, _aender_uebergeben),
     _w("thema_anlegen", AENDERN, {"titel": True, "auftrag": False},
        lambda a: f"ein neues Thema {a['titel']} anlegen und delegieren", _aender_thema_anlegen),
+    _w("aufgabe_anlegen", AENDERN, {"thema": True, "titel": True, "text": False}, _vorlesen_aufgabe, _aender_aufgabe_anlegen),
     _w("goal_schritt_setzen", AENDERN, {"thema": True, "text": True},
        lambda a: f"den nächsten Schritt für {a['thema']} auf „{_kurz(a['text'], 80)}“ setzen", _aender_goal_schritt),
     _w("ziel_setzen", AENDERN, {"thema": True, "text": True},
@@ -607,6 +624,15 @@ def validieren(roh: Any, themen: list[str] | set[str] | tuple[str, ...], aeusser
                 sauber[arg] = wert.strip()
 
         # Themen (bestehend)
+        if name == "aufgabe_anlegen":        # #392: auch Projekte ohne Chat-Thema; sensible und persönliche Inhalte nie
+            from . import issue_anlegen
+            projekt = thema_aufloesen(sauber["thema"], aktuell, umbenennungen) or thema_aufloesen(sauber["thema"], issue_anlegen.projekte())
+            if projekt is None:
+                return Rueckfrage(f"Das Projekt {_kurz(sauber['thema'])} kenne ich nicht. Zu welchem Projekt gehört die Idee?")
+            try:
+                sauber = issue_anlegen.entwurf(projekt, sauber["titel"], sauber.get("text", ""))
+            except issue_anlegen.Abgelehnt as fehler:
+                return Rueckfrage(f"{fehler} Ich habe nichts angelegt.")
         for arg in _THEMA_ARGUMENTE.get(name, ()):
             gefunden = thema_aufloesen(sauber[arg], aktuell, umbenennungen)
             if gefunden is None:
@@ -693,6 +719,8 @@ def validieren(roh: Any, themen: list[str] | set[str] | tuple[str, ...], aeusser
 
 
 def _fehlt(werkzeug: str, arg: str) -> str:
+    if werkzeug == "aufgabe_anlegen":
+        return {"thema": "Zu welchem Projekt gehört die Idee?"}.get(arg, "Worum soll es in der Aufgabe gehen?") + " Ich habe noch nichts angelegt."
     fragen = {
         "thema": "Welches Thema meinst du?",
         "alt": "Welches Thema soll ich umbenennen?",

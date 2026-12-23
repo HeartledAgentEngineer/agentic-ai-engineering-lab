@@ -658,6 +658,7 @@ _PROTOKOLL_TEXTE: dict[str, str] = {
     "orbi_goal_schritt_setzen": "Nächsten Schritt gesetzt",
     "orbi_goal_loeschen": "Goal gelöscht",
     "orbi_thema_anlegen": "Thema angelegt",
+    "orbi_aufgabe_anlegen": "Aufgabe angelegt",
     "orbi_thema_uebergeben": "Thema übergeben (Rolle gesetzt)",
     "orbi_thema_umbenennen": "Thema umbenannt",
     "orbi_thema_loeschen": "Thema gelöscht",

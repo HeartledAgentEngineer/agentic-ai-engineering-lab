@@ -198,6 +198,13 @@ def _gh_json(art: str, felder: str, repo: Path, runner: Runner, uhr: Callable[[]
     return daten
 
 
+def issues_verwerfen() -> None:
+    """Nach einer eigenen Änderung die offenen Issues beim nächsten Abruf neu holen (#392)."""
+    with _cache_sperre:
+        for schluessel in [k for k in _cache if len(k) > 1 and k[1] == "issue"]:
+            _cache.pop(schluessel, None)
+
+
 def _github_url(wert: Any) -> str:
     """Nur echte GitHub-Links durchreichen (die Seite setzt sie als `href`)."""
     url = str(wert or "")

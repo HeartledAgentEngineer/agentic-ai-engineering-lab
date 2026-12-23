@@ -765,7 +765,10 @@ class Sitzung:
             "nennt. Bezüge wie „das gleiche auch für X“ löst du aus dem bisherigen Verlauf auf. Bei thema_uebergeben ist anstossen "
             "true, wenn Sebastian den Chat anstoßen lassen will, und von der bisherige Master, falls genannt. "
             "Soll etwas erledigt werden, ohne dass Sebastian einen Harness nennt, nimm auftrag_delegieren (OrbitDesk wählt den "
-            "Harness mit freier Kapazität); nennt er einen Chat oder Harness, nimm chat_anweisen."
+            "Harness mit freier Kapazität); nennt er einen Chat oder Harness, nimm chat_anweisen. "
+            "Erzählt er eine neue Idee oder will er sich etwas für später vormerken, nimm aufgabe_anlegen: titel höchstens 80 Zeichen, "
+            "text in ein bis drei Sätzen nur aus dem Gesagten, ohne Namen von Personen und ohne persönliche Angaben. Fehlt das "
+            "Projekt, frag danach."
         )
 
     def _nachrichten(self, text: str, themen: list[str], alter_plan: orbi_planer.Plan | None) -> list[dict[str, str]]:
