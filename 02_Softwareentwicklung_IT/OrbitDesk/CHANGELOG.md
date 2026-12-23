@@ -5,6 +5,15 @@
   neu an. Dafür muss `CwdChanged` in den Claude-Einstellungen
   eingetragen sein (siehe README).
 
+## [0.10.71] - 2026-12-23
+
+- #395: Ein Klick auf eine Aufgabe, ein Shuttle oder einen Pull Request zeigt zuerst den Überblick: worum es geht, was
+  es bringt, den Plan mit Haken, was gerade passiert und was danach kommt. In den Listen steht unter jeder Überschrift
+  ein Satz dazu. Fehlt die Kurzfassung, steht das da.
+- Wartende Aufgaben lassen sich direkt in der Karte vor- und zurückstellen. Ohne eigene Sortierung gilt die geplante
+  Version im Titel statt der Aufgabennummer; das gilt auch für den Folgestart.
+- Die Karte bleibt im Fenster und lässt sich scrollen. Bisher lagen Knöpfe unter dem Fensterrand.
+
 ## [0.10.70] - 2026-12-22
 
 - #369: Alles Angefangene fliegt: Branch mit offenem Issue, geänderte Dateien, eigene Commits oder offener Pull Request,

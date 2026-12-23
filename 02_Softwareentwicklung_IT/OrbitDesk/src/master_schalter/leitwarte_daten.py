@@ -305,12 +305,37 @@ def prs_lesen(repo: Path, runner: Runner = _ausfuehren, uhr: Callable[[], float]
     } for p in roh]
 
 
+_KURZ_ABSCHNITT = re.compile(r"^#{2,3}[ \t]*Kurzfassung[ \t]*$(.*?)(?=^#{1,3}[ \t]|\Z)", re.M | re.S | re.I)
+
+
+def kurzfassung(text: Any) -> dict[str, Any] | None:
+    """Abschnitt „Kurzfassung“ einer GitHub-Aufgabe: worum es geht, was es bringt, Plan mit Haken (#395)."""
+    treffer = _KURZ_ABSCHNITT.search(str(text or "").replace("\r\n", "\n"))
+    if not treffer:
+        return None
+    abschnitt = treffer.group(1)
+
+    def glatt(wert: str, laenge: int) -> str:
+        wert = re.sub(r"\s+", " ", re.sub(r"[*`]", "", wert)).strip()
+        return wert if len(wert) <= laenge else wert[:laenge - 1].rstrip() + "…"
+
+    def satz(frage: str) -> str:
+        zeile = re.search(rf"^\*\*{re.escape(frage)}\*\*[ \t]*(\S.*)$", abschnitt, re.M | re.I)
+        return glatt(zeile.group(1), 280) if zeile else ""
+
+    plan = [{"text": glatt(schritt, 160), "fertig": haken != " "}
+            for haken, schritt in re.findall(r"^[-*] \[([ xX])\][ \t]+(.+)$", abschnitt, re.M)][:7]
+    ergebnis = {"worum": satz("Worum geht es?"), "davon": satz("Was hast du davon?"), "plan": plan}
+    return ergebnis if any(ergebnis.values()) else None
+
+
 def issues_lesen(repo: Path, runner: Runner = _ausfuehren, uhr: Callable[[], float] = time.monotonic,
                  bei_alt: Callable[[str, Exception], None] | None = None) -> list[dict[str, Any]]:
-    roh = _gh_json("issue", "number,title,labels,updatedAt,url", repo, runner, uhr, limit=100, bei_alt=bei_alt)
+    roh = _gh_json("issue", "number,title,body,labels,updatedAt,url", repo, runner, uhr, limit=100, bei_alt=bei_alt)
     return [{
         "nummer": i.get("number"),
         "titel": i.get("title", ""),
+        "kurz": kurzfassung(i.get("body")),
         "labels": [l.get("name", "") for l in i.get("labels") or []],
         "aktualisiert": i.get("updatedAt", ""),
         "url": _github_url(i.get("url")),

@@ -53,6 +53,20 @@ OrbitDesk ist die verlässliche Steuerzentrale für mehrere parallele Coding-Pro
   dann (#367): Der Agent prüft zuerst, was am Issue noch offen ist. Automatische Folgeaufträge warten auf eine frische Liste.
 - **Pulthöhe (#352):** Am oberen Griff ziehen. Ganz nach unten gezogen oder mit „Minimieren“ bleiben nur die
   Überschriften, der Hangar ist frei. „Originalgröße“ setzt Höhe und Breite zurück.
+- **Kurzfassung je Aufgabe (#395):** Ein Klick auf Aufgabe, Shuttle oder Pull Request zeigt „Worum geht es?“, „Was hast
+  du davon?“, „Plan“, „Jetzt gerade“ und „Danach“. Die ersten drei stehen in der GitHub-Aufgabe und werden vom
+  arbeitenden Agenten gepflegt, der Rest kommt aus Git, Chat-Signal und Reihenfolge. Aufbau in der Aufgabe:
+
+  ```markdown
+  ## Kurzfassung
+  **Worum geht es?** Ein Satz ohne Fachwörter.
+
+  **Was hast du davon?** Was danach anders ist.
+
+  **Plan**
+  - [x] erledigter Schritt
+  - [ ] offener Schritt
+  ```
 - **In Arbeit (#344, #369):** „⚙ Steuerung“ und „In Arbeit“ sitzen mittig in der Orbi-Kopfzeile. „In Arbeit“ öffnet ein
   großes Fenster mit „Angefangen“ und „Vor der Landung“ (Pull Request offen) in zwei getrennt scrollbaren Spalten mit ziehbarer
   Trennlinie, bei schmaler Fläche als Reiter; Maximieren, Schließen, Escape schließt nur die oberste Ebene.
