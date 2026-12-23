@@ -54,13 +54,17 @@ _SEITE = """<!doctype html>
     #leiste-links, #leiste-rechts { position:fixed; top:8px; z-index:6; width:min(420px, 28vw);
       display:flex; flex-direction:column; gap:6px; pointer-events:none; }
     #leiste-links { left:12px; }
-    #leiste-rechts { right:12px; align-items:flex-end; }
+    #leiste-rechts { right:54px; align-items:flex-end; }
+    #steuerung-knopf { position:fixed; top:8px; right:10px; z-index:7; width:36px; height:36px; font-size:1.15rem; line-height:1;
+      color:var(--text); background:rgba(8,18,34,.72); border:1px solid var(--rand); border-radius:10px; cursor:pointer; }
+    #steuerung-knopf:hover, #steuerung-knopf:focus-visible { background:rgba(110,205,255,.2); }
     /* Schmale Leiste: Projektzeile und Reiter entfallen (#186) */
     #baum, #orbi .reiter { display:none !important; }
     #orbi-log { display:none !important; }
     /* Projekt-Fokus (#160): Projekt gross, alles andere tritt zurueck */
     #fokus { position:fixed; inset:26px 26px 96px; z-index:20; border-radius:22px; padding:20px 26px 26px;
              display:flex; flex-direction:column; gap:14px; overflow:hidden; }
+    #fokus.glas { background:rgba(5,15,29,.96); }      /* Text darunter schien durch (#393) */
     #fokus-kopf { display:flex; justify-content:space-between; align-items:flex-start; gap:16px; }
     #fokus-name { font-size:1.55rem; font-weight:700; letter-spacing:.02em; }
     #fokus-unter { color:var(--muted); font-size:.85rem; margin-top:4px; }
@@ -425,8 +429,8 @@ _SEITE = """<!doctype html>
       display:flex; align-items:center; gap:8px; padding:5px 8px; border-radius:9px;
       background:rgba(8,18,34,.72); border:1px solid rgba(242,166,90,.32);
     }
-    #wellenform { flex:0 0 120px; width:120px; height:18px; display:block; }
-    #orbi-brain { flex:0 1 42%; min-width:0; font:inherit; font-size:.68rem; background:rgba(8,18,34,.72);
+    #wellenform { flex:1 1 30px; width:30px; min-width:0; max-width:120px; height:18px; display:block; }
+    #orbi-brain { flex:1 1 118px; min-width:0; font:inherit; font-size:.68rem; background:rgba(8,18,34,.72);
       color:var(--text); border:1px solid var(--rand-weich); border-radius:7px; padding:2px 5px; }
     #orbi .kappe { font-size:.72rem; }
     /* #344: Steuerung fest in der Mitte, unabhängig von der Länge der Statusmeldung rechts */
@@ -508,7 +512,7 @@ _SEITE = """<!doctype html>
     .chatwahl select { max-width:100%; flex:1; padding:6px; background:#142c42; color:#eff6fc; }
     .detail-aktionen { display:flex; gap:7px; flex-wrap:wrap; margin-top:10px; }
 
-    /* #111: Steuerung (Automatik, Schwelle, Master je Thema) und Limit-Frage */
+    /* #111, #393: Einstellungen und Limit-Frage */
     #limit-frage { grid-row:1; display:flex; gap:8px; align-items:center; flex-wrap:wrap; margin:0; padding:3px 9px;
       border-radius:8px; border:1px solid var(--warn); background:rgba(245,185,66,.12); font-size:.79rem; }
     #limit-frage.info { border-color:var(--rand); background:rgba(80,160,255,.08); color:var(--muted); }
@@ -521,7 +525,20 @@ _SEITE = """<!doctype html>
       font-size:.84rem; padding:5px 0; border-bottom:1px solid rgba(120,160,220,.10); }
     .steuer-thema.kopf { color:var(--muted); font-size:.76rem; text-transform:uppercase; letter-spacing:.04em; }
     .steuer-thema .akt { grid-column:1 / -1; color:var(--muted); font-size:.76rem; }
-    #steuer-frage { white-space:pre-line; margin:8px 0; padding:9px; border-radius:8px; border:1px solid var(--warn);
+    .steuer-zeile input { font:inherit; font-size:.82rem; background:#0b1a2e; color:#e6eefc; border:1px solid var(--rand);
+      border-radius:6px; padding:3px 7px; width:170px; }
+    .steuer-zeile span > select, .steuer-zeile span > button { margin-left:6px; }
+    .einst-abschnitt { margin:14px 0 2px; font-size:.95rem; font-weight:700; }
+    .einst-hilfe { display:block; color:var(--muted); font-size:.76rem; }
+    .einst-projekt { border:1px solid var(--rand-weich); border-radius:9px; margin:5px 0; padding:6px 10px; font-size:.84rem; }
+    .einst-projekt summary { cursor:pointer; }
+    .einst-projekt summary b { margin-right:8px; }
+    .einst-projekt summary span { color:var(--muted); font-size:.78rem; }
+    .einst-felder { display:flex; flex-wrap:wrap; gap:8px 16px; padding:8px 0 4px; }
+    .einst-felder label { display:flex; flex-direction:column; gap:2px; font-size:.74rem; color:var(--muted); }
+    .einst-felder select { font-size:.82rem; background:#0b1a2e; color:#e6eefc; border:1px solid var(--rand); border-radius:6px;
+      padding:3px 6px; max-width:230px; }
+    #steuer-frage, #fokus-frage { white-space:pre-line; margin:8px 0; padding:9px; border-radius:8px; border:1px solid var(--warn);
       background:rgba(245,185,66,.08); font-size:.85rem; }
 
     /* Feste Harness-Legende unten am Pult (Abschnitt 4a) */
@@ -556,12 +573,14 @@ _SEITE = """<!doctype html>
   <canvas id="orbit" aria-hidden="true"></canvas>
   <div id="leiste-links" aria-label="Kontingente links oben"></div>
   <div id="leiste-rechts" aria-label="Kontingente rechts oben"></div>
+  <button id="steuerung-knopf" type="button" aria-label="Einstellungen" title="Einstellungen">⚙</button>
   <div id="kurzinfo" class="hidden" role="tooltip"></div>
   <section id="fokus" class="glas hidden" role="dialog" aria-label="Projekt-Fokus">
     <header id="fokus-kopf">
       <div>
         <div id="fokus-name"></div>
         <div id="fokus-unter"></div>
+        <div id="fokus-wer"></div>
       </div>
       <button id="fokus-zu" type="button">Zurück · Esc</button>
     </header>
@@ -650,8 +669,6 @@ _SEITE = """<!doctype html>
         <aside id="orbi" class="glas" aria-label="Orbi (Superagent)">
           <div class="kappe b orbi-kopf"><span class="kappe-links">Orbi</span>
             <span class="orbi-mitte">
-              <button id="steuerung-knopf" class="mini-knopf" type="button"
-                      title="Automatik, Wechsel-Schwelle, Master je Thema">⚙ Steuerung</button>
               <button id="laufend-toggle" class="mini-knopf" type="button" aria-haspopup="dialog" aria-expanded="false"
                       aria-controls="orbitlisten" title="Alles Angefangene als Liste öffnen">In Arbeit (0)</button>
             </span>
@@ -1789,6 +1806,7 @@ def render_js() -> str:
     document.body.classList.add("fokus");
     // #360: den laufenden Chat mitlesen. Eine zweite Sitzung oeffnet nur „Chat fortsetzen (Terminal)“.
     mitlesenStart(projekt, harness);
+    fokusWer(projekt);
   }
   // --- Laufenden Chat mitlesen (#360): nur Lesen, nur solange die Detailansicht offen ist ---------
   var mitlesenLauf = 0, mitlesenMarke = "", mitlesenZiel = null, chatSendet = false;
@@ -2031,6 +2049,26 @@ def render_js() -> str:
       })
       .catch(function () { /* Steuerung bleibt beim letzten Stand */ });
   }
+  function steuerFrageFeld() {   // im Projekt-Fokus erscheint die Rückfrage dort, sonst in den Einstellungen
+    if (!el("fokus").classList.contains("hidden")) { return el("fokus-frage"); }
+    if (!steuerKarteOffen()) { steuerungOeffnen(); }
+    return el("steuer-frage");
+  }
+  function steuerNeuZeigen() {
+    if (!el("fokus").classList.contains("hidden")) { fokusWer(fokusProjekt); }
+    else if (steuerKarteOffen()) { steuerungOeffnen(); }
+  }
+  function steuerFertig(titel, y, art, thema, wert) {
+    var text = y.ok ? y.d.text : (y.d.fehler || "Nicht möglich.");
+    if (y.ok && y.d.ok) { steuerRuheBis = Date.now() + 14500; steuerLokal(art, thema, wert); }   // Server erneuert im Hintergrund
+    steuerNeuZeigen();
+    var f = steuerFrageFeld();     // Das Ergebnis steht dort, wo gerade geklickt wurde, und zusätzlich im Verlauf
+    if (f) { leeren(f); f.classList.remove("hidden"); knoten("div", text, f); steuerKnopf(f, "OK", steuerNeuZeigen); }
+    blase("⚙ " + titel + ": " + text, "orbi hinweis");
+    limitFrage();
+    setTimeout(function () { steuerAbrufen(); }, 15000);
+    laden();
+  }
   function steuerPost(daten) {
     return fetch("/api/steuerung", { method: "POST", body: JSON.stringify(daten),
       headers: { Authorization: "Bearer " + token(), "Content-Type": "application/json" } })
@@ -2039,26 +2077,19 @@ def render_js() -> str:
   function steuerAktion(art, thema, wert) {
     var daten = { art: art, thema: thema, wert: wert };
     steuerPost(daten).then(function (x) {
-      if (!steuerKarteOffen()) { steuerungOeffnen(); }
-      var f = el("steuer-frage");
+      if (x.ok && x.d.wartet === false) { steuerFertig(x.d.titel, x, art, thema, wert); return; }
+      var f = steuerFrageFeld();
       if (!f) { return; }
       leeren(f); f.classList.remove("hidden");
-      if (!x.ok) { knoten("div", x.d.fehler || "Nicht möglich.", f); steuerKnopf(f, "OK", function () { steuerungOeffnen(); }); return; }
+      f.scrollIntoView({ block: "nearest" });
+      if (!x.ok) { knoten("div", x.d.fehler || "Nicht möglich.", f); steuerKnopf(f, "OK", steuerNeuZeigen); return; }
       knoten("div", x.d.frage || "", f);
       steuerKnopf(f, "✅ Ja", function () {
         daten.bestaetigt = true;
-        steuerPost(daten).then(function (y) {
-          var text = y.ok ? y.d.text : (y.d.fehler || "Nicht möglich.");
-          blase("⚙ " + (x.d.titel || "Steuerung") + ": " + text, "orbi hinweis");
-          if (y.ok && y.d.ok) { steuerRuheBis = Date.now() + 14500; steuerLokal(art, thema, wert); }   // Server erneuert im Hintergrund
-          if (steuerKarteOffen()) { steuerungOeffnen(); }
-          limitFrage();
-          setTimeout(function () { steuerAbrufen(); }, 15000);
-          laden();
-        });
+        steuerPost(daten).then(function (y) { steuerFertig(x.d.titel, y, art, thema, wert); });
       });
-      steuerKnopf(f, "✖ Nein", function () { steuerungOeffnen(); });
-    }).catch(function (err) { blase("Steuerung: " + err.message, "orbi hinweis"); });
+      steuerKnopf(f, "✖ Nein", steuerNeuZeigen);
+    }).catch(function (err) { blase("Einstellungen: " + err.message, "orbi hinweis"); });
   }
   function steuerLokal(art, thema, wert) {
     // bestätigte Änderung sofort zeigen, bis der vorgehaltene Stand im Hintergrund erneuert ist
@@ -2070,11 +2101,12 @@ def render_js() -> str:
     else if (art === "rueckweg") { steuer.kaskade_rueckweg = wert; }
     else if (art === "schwelle") { steuer.schwelle = wert; }
     else if (art === "weg") { steuer.automatik_weg = wert; }
+    else if (art === "standard_master") { steuer.standard_master = wert; }
     else if (art === "modell") {
       (steuer.themen || []).forEach(function (t) { if (t.thema === thema) { t.modell_wert = wert; } });
     }
     else {
-      var feld = { master: "master_wert", ausfuehrer: "worker_wert", pruefer: "pruefer_wert", auto: "paar_aktiv" }[art];
+      var feld = { master: "master_wert", ausfuehrer: "worker_wert", pruefer: "pruefer_wert", auto: "paar_aktiv", arbeitsweise: "arbeitsweise" }[art];
       (steuer.themen || []).forEach(function (t) { if (feld && t.thema === thema) { t[feld] = wert; } });
     }
   }
@@ -2095,98 +2127,127 @@ def render_js() -> str:
     s.addEventListener("change", function () { fn(s.value); });
     return s;
   }
+  // #393: Alle Einstellungen in normalen Worten; dieselben Aktionen wie bisher, erst Rückfrage, dann „Ja“.
+  function einstAbschnitt(eltern, text) { return knoten("div", text, eltern, "einst-abschnitt"); }
+  function einstZeile(eltern, text, hilfe) {
+    var z = knoten("div", undefined, eltern, "steuer-zeile"), links = knoten("span", text, z);
+    if (hilfe) { knoten("span", hilfe, links, "einst-hilfe"); }
+    return z;
+  }
+  function einstSchalter(eltern, text, hilfe, wert, art) {
+    var z = einstZeile(eltern, text, hilfe);
+    if (typeof wert !== "boolean") { knoten("span", "gerade nicht lesbar", z); return; }
+    auswahl(z, [{ wert: true, text: "an" }, { wert: false, text: "aus" }], wert, function (v) { steuerAktion(art, null, v === "true"); })
+      .setAttribute("aria-label", text);
+  }
+  function einstWahl(liste, automatik) {
+    return (liste || []).map(function (o) { return { wert: o.wert, text: o.wert === automatik ? "automatisch" : o.text }; });
+  }
+  function einstLimitText(t) {
+    if (!t.aussicht) { return "bei Limit: nicht prüfbar"; }
+    return "bei Limit: " + (t.aussicht.wechselt ? "wechselt zu " + (NAME[t.aussicht.ziel] || t.aussicht.ziel) : "bleibt stehen, " + t.aussicht.grund);
+  }
+  function einstFelder(eltern, t) {
+    var d = steuer, felder = knoten("div", undefined, eltern, "einst-felder");
+    function feld(text, optionen, aktuell, art, um) {
+      var l = knoten("label", text, felder);
+      auswahl(l, optionen, aktuell, function (v) { steuerAktion(art, t.thema, um ? um(v) : v); });
+    }
+    if ((d.wechsel_themen || []).indexOf(t.thema) >= 0) { knoten("span", "Eine Übergabe läuft gerade. Danach kannst du wieder ändern.", felder); return; }
+    feld("Zuständig", einstWahl(d.wahl.master, "kontingent"), t.master_wert, "master");
+    feld("Setzt um", einstWahl(d.wahl.ausfuehrer, "workflow"), t.worker_wert, "ausfuehrer");
+    if ((t.modelle || []).length) {
+      feld("Modell", t.modelle.map(function (m) { return { wert: m.wert === null ? "" : m.wert, text: m.text }; }),
+        t.modell_wert === null ? "" : t.modell_wert, "modell", function (v) { return v === "" ? null : v; });
+    }
+    feld("Prüft", einstWahl(d.wahl.pruefer, "automatisch"), t.pruefer_wert, "pruefer");
+    if (t.arbeitsweise) { feld("Arbeitsweise", d.wahl.arbeitsweise, t.arbeitsweise, "arbeitsweise"); }
+    if (typeof t.paar_aktiv === "boolean") {
+      feld("Wechselt bei Limit", [{ wert: true, text: "ja" }, { wert: false, text: "nein" }], t.paar_aktiv, "auto", function (v) { return v === "true"; });
+    }
+  }
+  function fokusWer(projekt) {      // im Projekt-Fokus: wer ist zuständig, und hier umstellen
+    var ziel = el("fokus-wer"); leeren(ziel);
+    var frage = knoten("div", undefined, ziel); frage.id = "fokus-frage"; frage.classList.add("hidden");
+    if (!steuer) { steuerAbrufen(function () { if (steuer && fokusProjekt === projekt) { fokusWer(projekt); } }); return; }
+    var name = (themaZu(projekt) || {}).thema || projekt;
+    var t = (steuer.themen || []).filter(function (x) { return x.thema === name; })[0];
+    if (!t) { return; }
+    einstFelder(ziel, t);
+    knoten("span", einstLimitText(t), ziel, "einst-hilfe");
+  }
   function steuerungOeffnen() {
-    if (!steuer) { steuerAbrufen(steuerungOeffnen); return; }
-    var d = steuer, kartei = el("detailkarte"), inh = el("detail-inhalt"), akt = el("detail-aktionen");
-    el("detail-titel").textContent = "Steuerung · " + (d.lage_text || "");
+    if (!steuer) { steuerAbrufen(function () { if (steuer) { steuerungOeffnen(); } }); return; }
+    var d = steuer, kartei = el("detailkarte"), inh = el("detail-inhalt"), akt = el("detail-aktionen"), warOffen = steuerKarteOffen();
+    var stelle = warOffen ? kartei.scrollTop : 0, offeneProjekte = {};
+    Array.prototype.forEach.call(warOffen ? inh.querySelectorAll("details[open]") : [], function (x) { offeneProjekte[x.dataset.thema] = true; });
+    el("detail-titel").textContent = "Einstellungen";
     leeren(inh); leeren(akt);
     kartei.classList.add("steuerung");
     var frage = knoten("div", undefined, inh); frage.id = "steuer-frage"; frage.classList.add("hidden");
     if (!d.schreiben) { knoten("div", d.schreib_hinweis || "Nur Anzeige.", inh, "detail-zeile"); }
 
-    anzeigeWaehlen(inh);
-    var z1 = knoten("div", undefined, inh, "steuer-zeile");
-    knoten("span", "Automatik (bei Limit automatisch wechseln): " + (d.automatik === true ? "an" : d.automatik === false ? "aus" : "?"), z1);
-    if (typeof d.automatik === "boolean") {
-      steuerKnopf(z1, d.automatik ? "Ausschalten" : "Einschalten", function () { steuerAktion("automatik", null, !d.automatik); });
-    }
+    einstAbschnitt(inh, "Wenn ein Abo im Limit ist");
+    einstSchalter(inh, "Automatisch wechseln", "OrbitDesk gibt die Arbeit an das nächste freie Programm.", d.automatik, "automatik");
+    einstSchalter(inh, "Danach zurückwechseln", "Sobald das frühere Programm wieder frei ist.", d.kaskade_rueckweg, "rueckweg");
+    auswahl(einstZeile(inh, "Ein Abo gilt als voll ab"), (d.schwellen || []).map(function (w) { return { wert: w, text: w + " %" }; }), d.schwelle,
+      function (v) { steuerAktion("schwelle", null, Number(v)); }).setAttribute("aria-label", "Ein Abo gilt als voll ab");
     if ((d.wege || []).length) {
-      var zw = knoten("div", undefined, inh, "steuer-zeile");
-      knoten("span", "Weg der Automatik", zw);
-      auswahl(zw, d.wege, d.automatik_weg, function (v) { steuerAktion("weg", null, v); });
+      auswahl(einstZeile(inh, "Wohin gewechselt wird"), d.wege.map(function (w) {
+        return { wert: w.wert, text: w.wert === "alt" ? "direkt an Codex (früherer Weg)" : "zum ersten freien Programm" }; }), d.automatik_weg,
+        function (v) { steuerAktion("weg", null, v); }).setAttribute("aria-label", "Wohin gewechselt wird");
     }
     var geprueft = (d.themen || []).filter(function (t) { return t.aussicht; });
     var bereit = geprueft.filter(function (t) { return t.aussicht.wechselt; }).length;
-    knoten("div", !geprueft.length ? "Welche Themen wechseln würden, ist gerade nicht prüfbar." :
-      "Bei Limit " + (d.automatik ? "wechseln" : "würden wechseln, wenn die Automatik an wäre") + ": " + bereit + " von " + geprueft.length +
-      " Themen. Der Grund steht je Thema unten. Damit eines wechselt: Master „nach Kontingent“, Auto an, zweiter Chat verbunden.", inh, "detail-zeile");
-    var z2 = knoten("div", undefined, inh, "steuer-zeile");
-    knoten("span", "Wechsel-Schwelle (ab diesem Verbrauch gilt ein Abo als im Limit)", z2);
-    auswahl(z2, (d.schwellen || []).map(function (w) { return { wert: w, text: w + " %" }; }), d.schwelle,
-            function (v) { steuerAktion("schwelle", null, Number(v)); });
-    var z3 = knoten("div", undefined, inh, "steuer-zeile");
-    knoten("span", "Kaskaden-Rückweg (nach Cooldown zurück zum früheren Harness): " +
-           (d.kaskade_rueckweg === true ? "an" : d.kaskade_rueckweg === false ? "aus" : "?"), z3);
-    if (typeof d.kaskade_rueckweg === "boolean") {
-      steuerKnopf(z3, d.kaskade_rueckweg ? "Ausschalten" : "Einschalten",
-                  function () { steuerAktion("rueckweg", null, !d.kaskade_rueckweg); });
+    knoten("div", !geprueft.length ? "Welche Projekte wechseln würden, ist gerade nicht prüfbar." :
+      bereit + " von " + geprueft.length + " Projekten " + (d.automatik ? "wechseln" : "könnten wechseln") +
+      ". Der Grund steht unten beim Projekt.", inh, "detail-zeile");
+    var alle = knoten("span", undefined, einstZeile(inh, "Alle Projekte auf einmal", "Zuständig ist dann immer das erste freie Programm."));
+    steuerKnopf(alle, "Automatisch für alle", function () { steuerAktion("alle", null, "kontingent"); });
+    steuerKnopf(alle, "Wie vorher", function () { steuerAktion("alle", null, "zurueck"); });
+    // #125: Übergabe von Hand und offene Übergaben
+    steuerKnopf(einstZeile(inh, "Übergabe von Hand", "Projekt, Ziel und Zeitpunkt selbst wählen."), "Öffnen",
+      function () { steuerAktion("uebergabe", null, null); });
+    (d.vorgaenge || []).forEach(function (v) {
+      steuerKnopf(einstZeile(inh, "Offene Übergabe: " + v.thema, v.phase), "Weiterführen", function () { steuerAktion("fortsetzen", null, v.id); });
+    });
+
+    einstAbschnitt(inh, "Wer arbeitet woran");
+    (d.themen || []).forEach(function (t) {
+      var p = knoten("details", undefined, inh, "einst-projekt"); p.dataset.thema = t.thema; p.open = !!offeneProjekte[t.thema];
+      var kopf = knoten("summary", undefined, p);
+      knoten("b", t.thema, kopf);
+      knoten("span", (t.master_wert === "kontingent" ? "automatisch" : t.master) + " · " + einstLimitText(t), kopf);
+      einstFelder(p, t);
+      if (t.aktivitaet) { knoten("span", t.aktivitaet, p, "einst-hilfe"); }
+    });
+    if ((d.standard_wahl || []).length) {
+      auswahl(einstZeile(inh, "Standard für alle anderen Projekte"), d.standard_wahl, d.standard_master,
+        function (v) { steuerAktion("standard_master", null, v); }).setAttribute("aria-label", "Standard für alle anderen Projekte");
     }
-    var z4 = knoten("div", undefined, inh, "steuer-zeile");
-    knoten("span", "Alle Themen", z4);
-    var z4k = knoten("span", undefined, z4);
-    steuerKnopf(z4k, "nach Kontingent", function () { steuerAktion("alle", null, "kontingent"); });
-    steuerKnopf(z4k, "wie vorher", function () { steuerAktion("alle", null, "zurueck"); });
-    // #125: Wechselassistent, offene Übergaben, Thema anlegen – dieselben Wege wie Tray und CLI
-    var z5 = knoten("div", undefined, inh, "steuer-zeile");
-    knoten("span", "Übergabe von Hand (Thema, neuer Master, sofort / warten / nur Rolle)", z5);
-    steuerKnopf(z5, "Wechselassistent öffnen", function () { steuerAktion("uebergabe", null, null); });
-    var offen = d.vorgaenge || [];
-    var z6 = knoten("div", undefined, inh, "steuer-zeile");
-    knoten("span", "Offene Übergaben: " + (offen.length ? offen.map(function (v) { return v.thema + " (" + v.phase + ")"; })
-      .join(", ") : "keine"), z6);
-    if (offen.length) {
-      var z6k = knoten("span", undefined, z6);
-      offen.forEach(function (v) {
-        steuerKnopf(z6k, "▶ " + v.thema + " fortsetzen", function () { steuerAktion("fortsetzen", null, v.id); });
-      });
-    }
-    var z7 = knoten("div", undefined, inh, "steuer-zeile");
-    knoten("span", "Neues Thema", z7);
-    var z7k = knoten("span", undefined, z7);
-    var neuName = knoten("input", undefined, z7k); neuName.id = "thema-neu"; neuName.placeholder = "name-mit-bindestrich";
+    var neu = knoten("span", undefined, einstZeile(inh, "Neues Projekt"));
+    var neuName = knoten("input", undefined, neu); neuName.id = "thema-neu"; neuName.placeholder = "name-mit-bindestrich";
     neuName.maxLength = 80;
-    var neuMaster = auswahl(z7k, d.wahl.master, "claude", function () {});
-    steuerKnopf(z7k, "Anlegen", function () {
+    var neuMaster = auswahl(neu, einstWahl(d.wahl.master, "kontingent"), "claude", function () {});
+    steuerKnopf(neu, "Anlegen", function () {
       steuerAktion("thema_anlegen", null, { thema: neuName.value.trim(), master: neuMaster.value });
     });
 
-    var kopf = knoten("div", undefined, inh, "steuer-thema kopf");
-    ["Thema", "Master", "Ausführer", "Prüfer", "Auto"].forEach(function (t) { knoten("span", t, kopf); });
-    var gesperrt = d.wechsel_themen || [];
-    (d.themen || []).forEach(function (t) {
-      var z = knoten("div", undefined, inh, "steuer-thema");
-      knoten("span", t.thema + (gesperrt.indexOf(t.thema) >= 0 ? " · Übergabe läuft" : ""), z);
-      auswahl(z, d.wahl.master, t.master_wert, function (v) { steuerAktion("master", t.thema, v); });
-      auswahl(z, d.wahl.ausfuehrer, t.worker_wert, function (v) { steuerAktion("ausfuehrer", t.thema, v); });
-      auswahl(z, d.wahl.pruefer, t.pruefer_wert, function (v) { steuerAktion("pruefer", t.thema, v); });
-      if (t.paar_aktiv === true || t.paar_aktiv === false) {
-        steuerKnopf(z, t.paar_aktiv ? "an" : "aus", function () { steuerAktion("auto", t.thema, !t.paar_aktiv); });
-      } else { knoten("span", "–", z); }
-      if ((t.modelle || []).length) {
-        var zm = knoten("span", "Modell ", z, "akt");
-        auswahl(zm, t.modelle.map(function (m) { return { wert: m.wert === null ? "" : m.wert, text: m.text }; }),
-                t.modell_wert === null ? "" : t.modell_wert,
-                function (v) { steuerAktion("modell", t.thema, v === "" ? null : v); });
-      }
-      if (t.aussicht) {
-        knoten("span", "Bei Limit: " + (t.aussicht.wechselt ? "wechselt zu " + (NAME[t.aussicht.ziel] || t.aussicht.ziel) :
-          "bleibt stehen, " + t.aussicht.grund), z, "akt");
-      }
-      if (t.aktivitaet) { knoten("span", t.aktivitaet, z, "akt"); }
-    });
+    einstAbschnitt(inh, "Darstellung");
+    anzeigeWaehlen(inh);
+
+    einstAbschnitt(inh, "Programme und OrbitDesk");
+    steuerKnopf(einstZeile(inh, "Claude", "Nur nötig, wenn die Messung eine Anmeldung verlangt."), "Anmelden", function () { steuerAktion("anmelden", null, null); });
+    steuerKnopf(einstZeile(inh, "Modelle der Programme", "Wird auch von selbst abgeglichen."), "Jetzt abgleichen", function () { steuerAktion("modelle", null, null); });
+    steuerKnopf(einstZeile(inh, "OrbitDesk", "Symbol, Messungen und automatischer Wechsel."), "Beenden", function () { steuerAktion("beenden", null, null); });
     kartei.classList.remove("hidden");
+    kartei.scrollTop = stelle;
   }
-  el("steuerung-knopf").addEventListener("click", function () { steuerAbrufen(steuerungOeffnen); });
+  el("steuerung-knopf").addEventListener("click", function () {
+    if (!el("fokus").classList.contains("hidden")) { fokusSchliessen(); }
+    if (steuerKarteOffen()) { el("detail-zu").click(); return; }
+    steuerAbrufen(steuerungOeffnen);
+  });
 
   // #387: Was die Automatik bei diesem Limit wirklich bewirkt; Auskunft je Thema kommt vom Server (kaskade.wechsel_aussicht).
   function limitWirkung(automatik, themen, limit) {

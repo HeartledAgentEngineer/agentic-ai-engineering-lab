@@ -56,7 +56,7 @@ def test_aufloesung_kanten_und_unschaerfe_haengen_am_schalter():
 def test_beide_schalter_stehen_in_der_steuerung():
     js = _js()
     oeffnen = js[js.index("  function steuerungOeffnen("):]
-    assert oeffnen.index("anzeigeWaehlen(inh);") < oeffnen.index("Automatik (bei Limit")
+    assert oeffnen.index('einstAbschnitt(inh, "Darstellung")') < oeffnen.index("anzeigeWaehlen(inh);")
     assert '"Bewegung der Shuttles"' in js and '"Sparmodus (weniger Last für den PC)"' in js
 
 

@@ -1558,13 +1558,13 @@ def test_start_fordert_frischen_katalogabgleich_nur_bei_veraltetem_stand(lst, mo
     _katalog_schreiben("codex", ("gpt-6-luna", "GPT-6 Luna"))
 
     lst._start(lst.icon)
-    assert len(threads) == 2                                  # frisch: Messtakt und Takt des Wechselassistenten
+    assert len(threads) == 3                                  # frisch: Messtakt, Wechselassistent, Aufträge aus dem Fenster
 
     threads.clear()
     lst._kataloge = None
     _katalog_schreiben("codex", ("gpt-6-luna", "GPT-6 Luna"), veraltet=True)
     lst._start(lst.icon)
-    assert len(threads) == 3 and all(kw["daemon"] is True for kw in threads)   # beide Takte + Katalogabgleich
+    assert len(threads) == 4 and all(kw["daemon"] is True for kw in threads)   # drei Takte + Katalogabgleich
 
 
 def test_modellabgleich_wird_gedrosselt_nicht_doppelt_angefordert(lst, monkeypatch):

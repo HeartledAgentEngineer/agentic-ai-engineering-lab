@@ -5,6 +5,18 @@
   neu an. Dafür muss `CwdChanged` in den Claude-Einstellungen
   eingetragen sein (siehe README).
 
+## [0.10.75] - 2026-12-23
+
+- #393: Das Zahnrad oben rechts öffnet alle Einstellungen in normalen Worten. „⚙ Steuerung“, „Lage“ und „Kaskaden-Rückweg“
+  entfallen in der Anzeige.
+- Je Projekt steht eine Zeile: wer zuständig ist und was bei Limit passiert. Umstellen geht dort und direkt in der
+  Projektansicht.
+- Das Rechtsklick-Menü des Taskleistensymbols entfällt, der Linksklick öffnet OrbitDesk. Anmelden bei Claude, Modelle
+  abgleichen, Standard-Programm, Arbeitsweise und Beenden sind in die Einstellungen umgezogen. Das Fenster gibt sie über
+  `leiste_auftrag.py` an das Symbol; antwortet es nicht, steht das da.
+- „Argon“ ist aus Modellauswahl und Vorlagen entfernt; gespeicherte alte Einträge werden als „Gemini“ gelesen.
+- Projektansicht: Der Hintergrund scheint nicht mehr durch den Text. Die Programmwahl bei Orbi ist breiter.
+
 ## [0.10.74] - 2026-12-23
 
 - #391: Orbi antwortet wahlweise mit Claude (Opus 5.6), Codex (GPT 6.3 Astra, Denkstufe hoch), Antigravity (Gemini) oder

@@ -1361,7 +1361,7 @@ class Fenster:
             row=8, column=2, sticky="w", padx=4, pady=(16, 4))
         agy_mod_var = tk.StringVar(value=cfg.get("antigravity", {}).get("bevorzugtes_modell", "Claude Opus 5.5"))
         agy_mod_box = ttk.Combobox(frame, textvariable=agy_mod_var, style=st.KOMBI, state="readonly",
-                                   values=("Claude Opus 5.5", "Argon (Antigravity)", "Gemini 3.8 Flash", "DeepSeek V4.1 Flash"), width=22)
+                                   values=("Claude Opus 5.5", "Gemini (Antigravity)", "Gemini 3.8 Flash", "DeepSeek V4.1 Flash"), width=22)
         agy_mod_box.grid(row=8, column=3, sticky="w", padx=4, pady=(16, 4))
 
         # Themen-Workflow & Master-Rotation

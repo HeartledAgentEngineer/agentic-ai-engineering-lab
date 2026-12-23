@@ -19,14 +19,14 @@ def test_pruefer_wahl_erlaubt_alle_harnesse_und_modellkennungen(umgebung, capsys
         assert pruefer_wahl.wahl(THEMA) == wert
 
     # CLI pruefer-setzen + profil dürfen bei <provider>:<modell> keinen KeyError werfen
-    assert cli.main(["pruefer-setzen", THEMA, "agy:gemini-4-argon-high"]) == 0
+    assert cli.main(["pruefer-setzen", THEMA, "agy:gemini-4-neon-high"]) == 0
     out = capsys.readouterr().out
-    assert "Antigravity · Gemini 4 Argon (High)" in out
+    assert "Antigravity · Gemini 4 Neon (High)" in out
 
     umgebung.marke_setzen("codex 2026-11-20T12:00:00+00:00 modus engineering")
     assert cli.main(["profil", THEMA]) == 0
     prof_out = capsys.readouterr().out
-    assert "Prüfer Antigravity · Gemini 4 Argon (High)" in prof_out
+    assert "Prüfer Antigravity · Gemini 4 Neon (High)" in prof_out
 
     # Unzulässige Werte bleiben blockiert (inkl. Hermes mit fremdem Modell)
     for kaputt in ("gpt", "hermes:gpt-6-luna", "agy:", "agy:bad\nline"):
@@ -37,18 +37,18 @@ def test_pruefer_wahl_erlaubt_alle_harnesse_und_modellkennungen(umgebung, capsys
 def test_rollen_anzeige_loest_agy_claude_und_modell_pruefer_auf():
     m, p, a = rollen_anzeige.aufloesen(
         modi.Profil("agy", "agy", "gemini-4-neon-high"),
-        "1", "agy", "agy:gemini-4-argon-high", "protokoll", "agy",
+        "1", "agy", "agy:gemini-4-neon-high", "protokoll", "agy",
     )
     assert "Antigravity" in m
-    assert p == "Antigravity · Gemini 4 Argon (High) (gewählt) – gleiche Familie wie Master"
+    assert p == "Antigravity · Gemini 4 Neon (High) (gewählt) – gleiche Familie wie Master"
     assert a == "Antigravity · gemini-4-neon-high"
-    assert rollen_anzeige.gleiche_familie("agy", "agy:gemini-4-argon-high", "protokoll") is True
-    assert rollen_anzeige.gleiche_familie("codex", "agy:gemini-4-argon-high", "protokoll") is False
+    assert rollen_anzeige.gleiche_familie("agy", "agy:gemini-4-neon-high", "protokoll") is True
+    assert rollen_anzeige.gleiche_familie("codex", "agy:gemini-4-neon-high", "protokoll") is False
 
 
 def test_modi_erlaubt_antigravity_modelle_und_lehnt_unbekannte_ab(umgebung):
     modi.worker_setzen(THEMA, "agy", repo=umgebung.repo)
-    for modell_id in ("gemini-4-argon-high", "gemini-4-neon-xhigh", "gemini-4-hydrogen-high",
+    for modell_id in ("gemini-4-neon-high", "gemini-4-neon-xhigh", "gemini-4-hydrogen-high",
                       "claude-opus-5-5-high", "claude-sonnet-5-5-low", "gpt-oss-120b-medium",
                       "gemini-3.8-flash"):
         prof = modi.modell_setzen(THEMA, modell_id, repo=umgebung.repo)
