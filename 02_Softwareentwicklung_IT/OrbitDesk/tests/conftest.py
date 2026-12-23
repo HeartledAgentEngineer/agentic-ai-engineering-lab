@@ -8,7 +8,7 @@ from pathlib import Path
 
 import pytest
 
-from master_schalter import assistent_vorgaenge, besitz, claude_messen, codex_daemon, modi, orbi_log, paare, sprach_agent, zustand
+from master_schalter import assistent_vorgaenge, besitz, claude_messen, codex_daemon, modi, orbi_harness, orbi_log, paare, sprach_agent, zustand
 
 THEMA = "engineering"
 THREAD = "00000000-0000-4000-8000-0000000000a1"
@@ -119,6 +119,9 @@ def _kein_echtes_audio_und_sauberer_orbi_zustand(monkeypatch: pytest.MonkeyPatch
     """Kein Test öffnet Mikrofon oder Lautsprecher: `sounddevice` ist ersetzt (Tests, die Audio brauchen, setzen eine
     Attrappe). Kontext-Cache und Orbi-Logdatei beginnen und enden leer."""
     monkeypatch.setattr(sprach_agent, "sd", None)
+    monkeypatch.setattr(sprach_agent, "audio_laden", lambda: sprach_agent.sd)
+    # #391: Kein Test startet Claude, Codex oder Antigravity (Kontingent); wer Prozesse braucht, gibt eine Attrappe mit.
+    monkeypatch.setattr(orbi_harness, "programm", lambda harness: None)
     sprach_agent.kontext_cache_aktivieren(False)
     yield
     sprach_agent.kontext_cache_aktivieren(False)

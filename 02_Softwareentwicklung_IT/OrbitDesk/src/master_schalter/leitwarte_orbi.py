@@ -98,6 +98,18 @@ def _schritte(roh: Any) -> list[dict[str, str]]:
             for s in roh if isinstance(s, dict)]
 
 
+def antwortgeber(meta: Any) -> dict[str, str]:
+    """Wer geantwortet hat und ob die Automatik wechseln musste (#198, #391); leer bei lokalen Antworten."""
+    if not isinstance(meta, dict) or not meta.get("profil"):
+        return {}
+    name = {"claude": "Claude", "codex": "Codex", "antigravity": "Antigravity", "hermes": "Hermes",
+            "gemini_fast": "Gemini", "openai_luna": "Codex", "openrouter_deepseek": "Hermes"}.get(meta["profil"], "")
+    ergebnis = {"antwortgeber": f"{name} · {meta.get('modell') or ''}".strip(" ·")}
+    if meta.get("ersatz_grund"):
+        ergebnis["ersatz"] = str(meta["ersatz_grund"])
+    return ergebnis
+
+
 def frage(
     text: str,
     *,
@@ -126,6 +138,7 @@ def frage(
         "antwort": str(rueckgabe or " ".join(saetze)).strip(),
         "weg": art,
         "intent": intent,
+        **antwortgeber(getattr(lauf, "_brain_meta", None)),
         **({"board_veraltet": True} if getattr(lauf, "board_veraltet", False) else {}),
         "schritte": _schritte(eintrag.get("schritte")),
     }
