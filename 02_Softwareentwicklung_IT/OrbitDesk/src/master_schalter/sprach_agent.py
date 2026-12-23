@@ -2251,6 +2251,11 @@ def neues_thema_anlegen_und_delegieren(titel: str, auftrag: str) -> str:
 _RE_UMBENENNEN = re.compile(r"\b(?:benenne|ändere)\s+(?:das\s+)?thema\s+([a-zA-Z0-9\-_]+)\s+(?:um\s+)?(?:in|auf)\s+([a-zA-Z0-9\-_]+)\b")
 _RE_UEBERGEBEN = re.compile(r"\b(übergebe|übergabe|übertrage)\s+(?:(?:das\s+)?(?:thema\s+)?([a-zA-Z0-9\-_]+)\s+)?(?:an|auf)\s+([a-zA-Z0-9\-_]+)\b")
 _RE_UEBERGABE_MACHEN = re.compile(r"\b(?:mache|starte)\s+(?:die\s+)?übergabe(?:\s+an\s+([a-zA-Z0-9\-_]+))?\b")
+_RE_IDEE = re.compile(        # #392: „mir ist zu OrbitDesk etwas eingefallen: …“, „neue Aufgabe für typeFREE: …“
+    r"\b(?:(?:mir\s+ist|ich\s+hab(?:e)?)\s+(?:gerade\s+|noch\s+)*(?:zu|f(?:ü|u)r|bei)\s+(?:dem\s+)?(?:projekt\s+)?(?P<a>[\w-]+)\s+"
+    r"(?:gerade\s+|noch\s+)*(?:(?:et)?was\s+eingefallen|eine\s+(?:neue\s+)?idee)"
+    r"|(?:(?:leg|erstell)e?\s+)?(?:eine\s+)?neue\s+(?:aufgabe|idee)\s+(?:zu|f(?:ü|u)r|bei)\s+(?:dem\s+)?(?:projekt\s+)?(?P<b>[\w-]+)(?:\s+an\b)?)"
+    r"[\s:,.–-]*(?P<text>.*)$", re.IGNORECASE | re.DOTALL)
 _RE_NEUES_THEMA = re.compile(r"\b(?:lege\s+(?:ein\s+)?neues\s+thema\s+an|neues\s+thema\s+anlegen)\s+(?:namens|mit\s+titel)?\s*([a-zA-Z0-9\-_]+)(?:\s+(?:mit\s+auftrag|für)\s+(.+))?\b")
 _RE_THEMA_LOESCHEN = re.compile(r"\b(?:lösche|entferne)\s+(?:das\s+)?thema\s+([a-z0-9\-]+)\b")
 _RE_SYNC = re.compile(r"\b(?:synchronisiere|sync|abgleich|stände\s+abgleichen|stände\s+synchronisieren)\b")
@@ -2277,6 +2282,12 @@ def _roh(_name: str, /, **args: Any) -> dict[str, Any]:
 
 
 def _erkenne_frueh(s: str, befehl: str) -> dict[str, Any] | None:
+    m = _RE_IDEE.search(befehl)
+    if m:
+        inhalt = m["text"].strip()
+        satz = re.split(r"(?<=[.!?])\s", inhalt, maxsplit=1)[0].strip(" .!?")
+        titel = satz if len(satz) <= 80 else satz[:80].rsplit(" ", 1)[0]
+        return _roh("aufgabe_anlegen", thema=m["a"] or m["b"], titel=titel, text=inhalt if inhalt.strip(" .!?") != titel else "")
     m = _RE_CHAT_ANWEISEN.search(befehl)
     if m:
         return _roh("chat_anweisen", thema=m.group(1).strip(), nachricht=m.group(2).strip())
