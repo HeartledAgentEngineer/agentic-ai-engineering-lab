@@ -15,6 +15,8 @@ from __future__ import annotations
 import atexit
 import json
 import os
+import shutil
+import sys
 import queue
 import subprocess
 import threading
@@ -52,6 +54,8 @@ def _agy_programm() -> str | None:
     eigen = os.environ.get("MASTER_SCHALTER_AGY_CLI")
     if eigen:
         return eigen
+    if sys.platform != "win32":      # #346
+        return shutil.which("agy")
     pfad = Path(os.environ.get("LOCALAPPDATA", "")) / "agy" / "bin" / "agy.exe"
     return str(pfad) if pfad.is_file() else None
 

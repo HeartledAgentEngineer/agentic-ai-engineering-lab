@@ -34,6 +34,7 @@ from __future__ import annotations
 import json
 import os
 import shutil
+import sys
 import signal
 import subprocess
 import threading
@@ -370,6 +371,9 @@ def claude_programm() -> tuple[str, ...] | None:
     for programm in _claude_nativ_kandidaten():
         if programm.is_file():
             return (str(programm),)
+    if sys.platform != "win32":      # #346: unter Linux liegt das Programm im Suchpfad
+        gefunden = shutil.which("claude")
+        return (gefunden,) if gefunden else None
     return None
 
 
