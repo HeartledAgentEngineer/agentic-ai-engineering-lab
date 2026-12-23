@@ -5,6 +5,17 @@
   neu an. Dafür muss `CwdChanged` in den Claude-Einstellungen
   eingetragen sein (siehe README).
 
+## [0.10.72] - 2026-12-23
+
+- #345, behoben: Ein offener Pull Request hielt die Leitwarte dauerhaft auf höchster Bildrate, auch wenn sein Shuttle nur
+  auf CI oder Merge wartete. Viele Bilder gibt es jetzt nur noch bei Start, Flug, Landung, Mausbewegung und Anruf.
+- Neuer Sparmodus in der Steuerung. „automatisch“ (Standard): 20 Bilder je Sekunde in Ruhe, 10 solange ein anderes Programm
+  vorn ist, 4 bei ausgeschalteter Bewegung. „an“: immer sparsam, geringere Auflösung, keine Unschärfe hinter dem Pult;
+  die Kantenglättung entfällt nach dem Neuladen. „aus“: 30 Bilder wie bisher.
+- Gemessen mit erfundenen Daten, integrierter Grafik und ausgelastetem PC: 1,8 Kerne vorher, 1,0 im Vordergrund, 0,8 im
+  Hintergrund und mit „an“.
+- „Bewegung der Shuttles“ (aus, langsam, normal) ist wieder wählbar, jetzt in der Steuerung. Seit 0.10.7 fehlte die Auswahl.
+
 ## [0.10.71] - 2026-12-23
 
 - #395: Ein Klick auf eine Aufgabe, ein Shuttle oder einen Pull Request zeigt zuerst den Überblick: worum es geht, was

@@ -181,8 +181,8 @@ def test_rueckflug_bleibt_unter_den_bahnen_ueber_dem_rand_und_nur_das_gewaehlte_
 def test_anflug_laeuft_mit_hoher_bildrate_ruhe_bleibt_sparsam():
     js = leitwarte_ui.render_js()
     schnell = js[js.index("var schnell = "):js.index("var dtS = ")]
-    assert "orbitAnflugAktiv(sh.orbit)" in schnell and "orbitAnflugAktiv(probe.orbit)" in schnell
-    assert "if (jetzt - letztes < (schnell ? 16 : 33)) { return; }" in js
+    assert "inBewegung(sh, jetzt)" in schnell and "orbitAnflugAktiv(sh.orbit)" in js and "orbitAnflugAktiv(probe.orbit)" in schnell
+    assert "zeichenPause = bildAbstand(schnell, sparWahl(), document.hasFocus(), bewegungRuhig());" in js
 
 
 def test_erneuter_klick_kurz_vor_dem_schiff_schwingt_nicht_ueber():

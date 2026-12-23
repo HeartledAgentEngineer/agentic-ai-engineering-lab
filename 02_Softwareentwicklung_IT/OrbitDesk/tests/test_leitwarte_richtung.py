@@ -38,7 +38,7 @@ const THREE = require('./three.min.js'), assert = require('node:assert/strict');
 const farbe = () => '#16b777', el = () => ({style:{}}), orbitBanking = () => 0.31;
 const szene3d = {szene:new THREE.Scene(), kamera:new THREE.PerspectiveCamera(),
     renderer:{render(){}}, ringe:{'0.00:1.00':true}, teile:{}};
-const szene3dRect={x:0,y:0,w:100,h:100}, hoverShuttle=null;
+const szene3dRect={x:0,y:0,w:100,h:100,dpr:1}, hoverShuttle=null;
 const FELD_AUS=0.1, FELD_EIN=0.9;
 const szene3dBahnKurve=()=>({getTangent:()=>new THREE.Vector3(1,0,0), getPoint:()=>new THREE.Vector3()});
 let punkt, limit=false;
