@@ -179,7 +179,8 @@ console.log(JSON.stringify([inRuhe, abrufe]));"""
     assert r.returncode == 0, r.stderr[-800:]
     assert json.loads(r.stdout) == [[0, True, 1], 1]
     aktion = js[js.index("  function steuerAktion("):js.index("  function steuerLokal(")]
-    assert "steuerRuheBis = Date.now()" in aktion
+    fertig = js[js.index("  function steuerFertig("):js.index("  function steuerPost(")]
+    assert "steuerRuheBis = Date.now()" in fertig and "steuerFertig(" in aktion
 
 
 @pytest.mark.parametrize("aufruf, bleibt", [

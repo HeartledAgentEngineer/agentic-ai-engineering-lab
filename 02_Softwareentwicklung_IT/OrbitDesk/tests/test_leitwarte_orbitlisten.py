@@ -10,11 +10,12 @@ import re
 from master_schalter import leitwarte_ui
 
 
-def test_steuerung_sitzt_mittig_im_orbi_kopf():
+def test_in_arbeit_sitzt_im_orbi_kopf_und_einstellungen_oben_rechts():
     html = leitwarte_ui.render_html()
     kopf = html[html.index('class="kappe b orbi-kopf"'):html.index('id="chatstand"')]
     mitte = kopf[kopf.index('class="orbi-mitte"'):kopf.index('id="signal-abruf"')]
-    assert 'id="steuerung-knopf"' in mitte and 'id="laufend-toggle"' in mitte
+    assert 'id="laufend-toggle"' in mitte and 'id="steuerung-knopf"' not in mitte      # #393: Zahnrad oben rechts
+    assert "#steuerung-knopf { position:fixed; top:8px; right:10px;" in html and "⚙ Steuerung" not in html
     # nicht mehr im (ausgeblendeten) Energie-Kopf und nicht mehr in die Pult-Ecke verschoben
     assert html.count('id="steuerung-knopf"') == 1
     assert "mini-ecke\"); el(\"konsole\").appendChild(st)" not in leitwarte_ui.render_js()

@@ -6,10 +6,10 @@ def _html():
     return leitwarte_ui.render_html()
 
 
-def test_wellenform_hat_feste_kleine_groesse():
+def test_wellenform_bleibt_klein_und_gibt_der_programmwahl_platz():
     html = _html()
     assert 'id="wellenform" width="240" height="36"' in html
-    assert "#wellenform { flex:0 0 120px; width:120px; height:18px" in html
+    assert "#wellenform { flex:1 1 30px; width:30px; min-width:0; max-width:120px; height:18px" in html
 
 
 def test_schaufenster_ist_kompakt():

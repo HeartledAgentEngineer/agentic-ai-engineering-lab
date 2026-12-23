@@ -12,16 +12,21 @@ Themenbezogene Änderungen sind gesperrt, solange das Wechselregister nicht prü
 """
 from __future__ import annotations
 
+import sys
+import threading
 from dataclasses import asdict
 from typing import Any, Callable
 
-from . import anzeige, assistent, assistent_vorgaenge, chat_inspektor, kaskade, modelle, modi, paare
+from . import anzeige, assistent, assistent_vorgaenge, chat_inspektor, kaskade, leiste_auftrag, modelle, modi, paare
+from . import rueckgabe, wechsel, zustand
 from . import uebersicht_modell as um
 
 ARTEN = ("automatik", "rueckweg", "schwelle", "alle", "master", "ausfuehrer", "pruefer", "auto", "arbeitsweise",
-         "weg", "modell", "uebergabe", "fortsetzen", "thema_anlegen")
+         "weg", "modell", "uebergabe", "fortsetzen", "thema_anlegen",
+         "standard_master", "anmelden", "modelle", "beenden")
 THEMEN_ARTEN = ("master", "ausfuehrer", "pruefer", "auto", "arbeitsweise", "modell")
 ALLE_WERTE = ("kontingent", "zurueck")
+OHNE_FRAGE = ("anmelden", "modelle")       # ändert nichts an der Arbeit: ein Klick genügt
 
 
 class SteuerFehler(Exception):
@@ -70,6 +75,8 @@ def stand(aufnehmen: Callable[[], um.Uebersicht] = um.aufnehmen,
         "automatik": snap.automatik,
         "kaskade_rueckweg": snap.kaskade_rueckweg,
         "schwelle": snap.schwelle,
+        "standard_master": zustand.lesen().master,
+        "standard_wahl": _wahl(zustand.MASTER, anzeige.MASTER_NAMEN),
         "schwellen": list(anzeige.SCHWELLEN),
         "lage": snap.lage,
         "lage_text": snap.lage_text,
@@ -201,6 +208,50 @@ def _thema_anlegen_aktion(snap: um.Uebersicht, wert: Any) -> um.Aktion:
     return um.Aktion("Thema anlegen", frage, lauf)
 
 
+def _standard_master_aktion(wert: Any) -> um.Aktion:
+    if wert not in zustand.MASTER:
+        raise SteuerFehler(f"Standard-Programm muss eines von {', '.join(zustand.MASTER)} sein.")
+    name = anzeige.MASTER_NAMEN.get(wert, wert)
+    if zustand.lesen().master == wert:
+        raise SteuerFehler(f"{name} ist schon das Standard-Programm.")
+    frage = f"{name} als Standard für alle Projekte ohne eigene Wahl setzen?"
+    if wert == "codex":
+        frage += "\n\nProjekte mit eingeschaltetem Wechsel und verbundenem Codex-Chat bekommen dann eine Übergabe-Nachricht."
+
+    def lauf() -> um.Ergebnis:
+        ergebnis = wechsel.wechseln(wert)
+        if ergebnis.art == "gewechselt" and wert == "codex":
+            threading.Thread(target=_rueckgabe, daemon=True).start()
+        if ergebnis.art == "fehler":
+            return um.Ergebnis(False, anzeige.wechsel_hinweis(ergebnis))
+        return um.Ergebnis(True, f"{name} ist jetzt der Standard.")
+
+    return um.Aktion("Standard-Programm", frage, lauf)
+
+
+def _rueckgabe() -> None:
+    try:
+        rueckgabe.rueckgabe()
+    except Exception as fehler:  # noqa: BLE001 - läuft im Hintergrund; nur die Fehlerklasse
+        print(f"Rückgabe fehlgeschlagen ({type(fehler).__name__})", file=sys.stderr)
+
+
+def _symbol_aktion(art: str) -> um.Aktion:
+    titel, frage, gut = {
+        "anmelden": ("Anmelden bei Claude", "", "Anmeldung geöffnet. Schließe sie im Browser ab."),
+        "modelle": ("Modelle abgleichen", "", "Abgleich gestartet. Neue Modelle stehen gleich in der Auswahl."),
+        "beenden": ("OrbitDesk beenden", "OrbitDesk beenden?\n\nDas Symbol, die Messungen und der automatische Wechsel stoppen. "
+                    "Laufende Chats arbeiten weiter. Starten kannst du OrbitDesk wieder über die Verknüpfung.",
+                    "OrbitDesk ist beendet. Du kannst das Fenster schließen."),
+    }[art]
+
+    def lauf() -> um.Ergebnis:
+        ok = leiste_auftrag.senden(art)
+        return um.Ergebnis(ok, gut if ok else leiste_auftrag.KEIN_SYMBOL)
+
+    return um.Aktion(titel, frage, lauf)
+
+
 def _aktion(snap: um.Uebersicht, art: Any, thema: Any, wert: Any) -> um.Aktion:
     if art not in ARTEN:
         raise SteuerFehler(f"Unbekannte Aktion: {art!r}")
@@ -222,6 +273,10 @@ def _aktion(snap: um.Uebersicht, art: Any, thema: Any, wert: Any) -> um.Aktion:
             return _uebergabe_aktion()
         if art == "fortsetzen":
             return _fortsetzen_aktion(wert)
+        if art == "standard_master":
+            return _standard_master_aktion(wert)
+        if art in ("anmelden", "modelle", "beenden"):
+            return _symbol_aktion(art)
         if art == "thema_anlegen":
             return _thema_anlegen_aktion(snap, wert)
         if art == "modell":
@@ -251,7 +306,7 @@ def ausfuehren(anfrage: dict[str, Any], aufnehmen: Callable[[], um.Uebersicht] =
         raise SteuerFehler("Anfrage muss ein JSON-Objekt sein.")
     art = anfrage.get("art")
     aktion = _aktion(aufnehmen(), art, anfrage.get("thema"), anfrage.get("wert"))
-    if anfrage.get("bestaetigt") is not True:
+    if anfrage.get("bestaetigt") is not True and art not in OHNE_FRAGE:
         return {"art": art, "titel": aktion.titel, "frage": aktion.frage, "wartet": True}
     ergebnis = aktion.ausfuehren()
     return {"art": art, "titel": aktion.titel, "ok": bool(ergebnis.ok), "text": ergebnis.text,

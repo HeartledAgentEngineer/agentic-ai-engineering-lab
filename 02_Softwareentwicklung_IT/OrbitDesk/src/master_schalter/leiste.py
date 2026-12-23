@@ -50,7 +50,7 @@ from typing import Callable
 
 import pystray
 
-from . import aktivierung
+from . import aktivierung, leiste_auftrag
 from . import (anzeige, assistent, assistent_vorgaenge, automatik, claude_anmeldung, claude_messen, claude_vorlauf,
                codex_daemon, codex_messen, dialog, fenster_modell, kaskade, master_folgt, modi,
                modelle, paare, rollen, rueckgabe, signale, sprach_zentrale, symbol, uebergabe, uebersicht_modell, vorgaenge, wechsel,
@@ -58,6 +58,7 @@ from . import (anzeige, assistent, assistent_vorgaenge, automatik, claude_anmeld
 
 
 TAKT_SEKUNDEN = 60
+AUFTRAG_TAKT_SEKUNDEN = 1       # Aufträge aus den Einstellungen im Hauptfenster (#393)
 ASSISTENT_TAKT_SEKUNDEN = 10   # Wechselassistent: fortsetzen für jeden offenen Vorgang
 MODELLE_TAKT_SEKUNDEN = 1800   # automatischer Katalogabgleich höchstens alle 30 Minuten
 CODEX_TAKT_SEKUNDEN = 60       # aktive Codex-Messung (`codex_messen`, rund 1,5 s, keine Tokens) jede Minute
@@ -132,7 +133,8 @@ class Leiste:
         self._modellversuch: float | None = None   # monotone Zeit des letzten Katalogabgleichs
         self._dialog = dialog.frage
         self.icon = pystray.Icon("master-schalter", symbol.bild(None, None, None, anzeige.STANDARD_SCHWELLE),
-                                 "OrbitDesk", menu=pystray.Menu(self._menue))
+                                 "OrbitDesk", menu=pystray.Menu(pystray.MenuItem(
+                                     "OrbitDesk", self._web_aktion, default=True, visible=False)))
 
     # --- Menü ---------------------------------------------------------------
 
@@ -871,6 +873,20 @@ class Leiste:
 
     # --- Takt des Wechselassistenten --------------------------------------------------
 
+    def _auftrag_takt(self) -> None:
+        """Anmelden, Modelle abgleichen und Beenden kommen seit #393 aus den Einstellungen im Hauptfenster."""
+        letzte = ""
+        while not self._stopp.wait(AUFTRAG_TAKT_SEKUNDEN):
+            try:
+                auftrag = leiste_auftrag.abholen(letzte)
+                if auftrag is None:
+                    continue
+                letzte, art = auftrag
+                {"anmelden": self._claude_anmelden_aktion, "modelle": self._modelle_aktualisieren_aktion,
+                 "beenden": self._beenden}[art]()
+            except Exception as fehler:  # noqa: BLE001 - ein Auftrag darf das Symbol nicht beenden
+                _protokoll(f"Auftrag aus dem Fenster nicht ausgeführt ({type(fehler).__name__})")
+
     def _assistent_takt(self) -> None:
         """Eigener leichter Faden: alle `ASSISTENT_TAKT_SEKUNDEN` jeden offenen Vorgang einen Schritt weiter."""
         while not self._stopp.is_set():
@@ -1011,6 +1027,7 @@ class Leiste:
         if self._assistent_thread is None or not getattr(self._assistent_thread, "is_alive", lambda: False)():
             self._assistent_thread = threading.Thread(target=self._assistent_takt, daemon=True)
             self._assistent_thread.start()
+        threading.Thread(target=self._auftrag_takt, daemon=True).start()
         self._modellabgleich_pruefen()   # fehlende/veraltete Modellkataloge gleich im Hintergrund holen
 
     def run(self) -> None:

@@ -9,7 +9,7 @@ from . import signale
 
 VERFUEGBARE_MASTER = (
     "Claude Opus 5.5",
-    "Argon (Antigravity)",
+    "Gemini (Antigravity)",
     "Gemini 3.8 Flash",
     "GPT-6 Sol",
     "DeepSeek V4.1 Flash",
@@ -19,7 +19,7 @@ VERFUEGBARE_PRUEFER = (
     "GPT-6 Sol",
     "Claude Opus 5.5",
     "DeepSeek V4.1 Flash",
-    "Argon (Antigravity)",
+    "Gemini (Antigravity)",
     "Gemini 3.8 Flash",
     "App-Standard (Codex)",
 )
@@ -29,7 +29,7 @@ VERFUEGBARE_WORKER = (
     "Claude Sonnet 5.5",
     "Gemini 3.8 Flash",
     "DeepSeek V4.1 Flash",
-    "Argon (Antigravity)",
+    "Gemini (Antigravity)",
 )
 
 STANDARD_KASKADE: tuple[str, ...] = ("claude", "codex", "agy", "hermes")
@@ -38,7 +38,7 @@ STANDARD_ROTATION_TEXT = "Claude ➔ Codex ➔ Antigravity ➔ Hermes"
 VERFUEGBARE_ROTATIONEN = (
     STANDARD_ROTATION_TEXT,
     "Antigravity ➔ Hermes ➔ Codex",
-    "Integrative Maschine (Claude Opus 5.5 ➔ Argon ➔ Gemini 3.8 Flash)",
+    "Integrative Maschine (Claude Opus 5.5 ➔ Antigravity ➔ Gemini 3.8 Flash)",
     "Codex ➔ Antigravity ➔ Hermes",
     "Hermes ➔ Antigravity ➔ Codex",
     "Claude ➔ Codex ➔ Antigravity",
@@ -60,12 +60,12 @@ PRESETS: dict[str, dict[str, Any]] = {
         "lage_3": {"master": "Claude Opus 5.5", "pruefer": "DeepSeek V4.1 Flash", "worker": "DeepSeek V4.1 Flash"},
         "antigravity": {"rolle": "Master / Thinker", "modell": "Claude Opus 5.5"},
     },
-    "Antigravity & Argon (Google AI)": {
-        "lage_1": {"master": "Argon (Antigravity)", "pruefer": "Claude Opus 5.5", "worker": "Gemini 3.8 Flash"},
-        "lage_2a": {"master": "Argon (Antigravity)", "pruefer": "DeepSeek V4.1 Flash", "worker": "Gemini 3.8 Flash"},
+    "Antigravity (Google AI)": {
+        "lage_1": {"master": "Gemini (Antigravity)", "pruefer": "Claude Opus 5.5", "worker": "Gemini 3.8 Flash"},
+        "lage_2a": {"master": "Gemini (Antigravity)", "pruefer": "DeepSeek V4.1 Flash", "worker": "Gemini 3.8 Flash"},
         "lage_2b": {"master": "Gemini 3.8 Flash", "pruefer": "DeepSeek V4.1 Flash", "worker": "DeepSeek V4.1 Flash"},
         "lage_3": {"master": "Gemini 3.8 Flash", "pruefer": "DeepSeek V4.1 Flash", "worker": "DeepSeek V4.1 Flash"},
-        "antigravity": {"rolle": "Master / Thinker", "modell": "Argon (Antigravity)"},
+        "antigravity": {"rolle": "Master / Thinker", "modell": "Gemini (Antigravity)"},
     },
     "Gemini 3.8 Flash Fokus": {
         "lage_1": {"master": "Gemini 3.8 Flash", "pruefer": "GPT-6 Sol", "worker": "Gemini 3.8 Flash"},
@@ -127,6 +127,10 @@ DEFAULT_MATRIX: dict[str, Any] = {
 }
 
 
+_FRUEHERE_NAMEN = (("Antigravity & Argon (Google AI)", "Antigravity (Google AI)"), ("Argon (Antigravity)", "Gemini (Antigravity)"),
+                   ("➔ Argon ➔", "➔ Antigravity ➔"))
+
+
 def matrix_datei() -> Path:
     return signale.daten_ordner() / "matrix-konfiguration.json"
 
@@ -142,7 +146,10 @@ def matrix_lesen(datei: Path | None = None) -> dict[str, Any]:
     try:
         if not datei.exists():
             matrix_initialisieren_wenn_noetig()
-        roh = json.loads(datei.read_text(encoding="utf-8"))
+        text = datei.read_text(encoding="utf-8")
+        for alt, neu in _FRUEHERE_NAMEN:      # gespeicherte Auswahl von vor #393 weiter verstehen
+            text = text.replace(alt, neu)
+        roh = json.loads(text)
         if isinstance(roh, dict):
             daten = json.loads(json.dumps(DEFAULT_MATRIX))
             daten.update(roh)

@@ -133,6 +133,6 @@ def test_modell_nutzt_modell_aktion_und_themensperre(tmp_path, monkeypatch):
 def test_ui_hat_teil_zwei():
     js = leitwarte_ui.render_js()
     for teil in ('steuerAktion("weg"', 'steuerAktion("uebergabe"', 'steuerAktion("fortsetzen"',
-                 'steuerAktion("thema_anlegen"', 'steuerAktion("modell"', "Wechselassistent öffnen",
-                 "Offene Übergaben: ", 'neuName.id = "thema-neu"'):
+                 'steuerAktion("thema_anlegen"', '"modell", function', "Übergabe von Hand",
+                 "Offene Übergabe: ", 'neuName.id = "thema-neu"'):
         assert teil in js, teil

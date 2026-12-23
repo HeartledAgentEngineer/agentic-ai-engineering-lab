@@ -61,9 +61,6 @@ VORGANG_ID_MUSTER = re.compile(r"[A-Za-z0-9_-]{1,80}")   # Vorgangs- und Sitzung
 HERMES_MODELL = "deepseek/deepseek-v4.1-flash"
 HERMES_MODELLE = ("deepseek/deepseek-v4.1-flash", "gpt-6-luna", "azure-foundry/gpt-6-luna")
 AGY_MODELLE: tuple[tuple[str, str], ...] = (
-    ("gemini-4-argon-high", "Gemini 4 Argon (High)"),
-    ("gemini-4-argon-medium", "Gemini 4 Argon (Medium)"),
-    ("gemini-4-argon-low", "Gemini 4 Argon (Low)"),
     ("gemini-4-neon-xhigh", "Gemini 4 Neon (XHigh)"),
     ("gemini-4-neon-high", "Gemini 4 Neon (High)"),
     ("gemini-4-neon-medium", "Gemini 4 Neon (Medium)"),

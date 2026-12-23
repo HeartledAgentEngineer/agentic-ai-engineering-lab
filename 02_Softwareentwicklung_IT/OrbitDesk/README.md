@@ -24,9 +24,6 @@ OrbitDesk ist die verlässliche Steuerzentrale für mehrere parallele Coding-Pro
 - **Auftrag starten:** Auf jeder Auftragskarte Treibstoff wählen (automatisch nach Kapazität oder ein Harness) und „🚀 Starten“; Orbi bereitet den Auftrag vor und schickt ihn erst nach „✅ Ja, starten“ an den gebundenen Chat. Sobald der Harness seinen Worktree anlegt, startet das Shuttle aus der Rampe.
 - **Live-Anruf in OrbitDesk Web:** „📞 Anruf“ im Orbi-Bordcomputer schaltet den Sprachanruf über Mikrofon und Lautsprecher des PCs (Telefonmodus: Orbi hört sich nicht selbst); Zustand und gesprochene Sätze erscheinen im Chat. Die Route `/api/orbi/anruf` antwortet nur dem PC selbst.
 - **Hangar-Ansicht:** OrbitDesk Web zeigt oben den Orbit mit einem Shuttle je Worktree (Farbe = Master-Harness, Bahn je Projekt; PR = am CI-Schild, gemergt = Landedeck, Limit = steht und blinkt rot), unten Mitte die Glasscheibe mit Aufträgen (nach Projekt), Im Flug, Schildcheck (CI-Stand) und Gelandet, oben die Energieleiste mit den Kontingenten, rechts Orbi mit Zeitstempeln und Schnellknöpfen. Der Desktop-Start (`orbitdesk.cmd`) öffnet nur noch diese Oberfläche.
-- **Steuerung Teil 2 (#125):** In der Steuerungskarte außerdem: Weg der Automatik (direkt an Codex / über
-  Wechselassistent), Ausführermodell je Thema, „Wechselassistent öffnen“ (Übergabe von Hand: sofort, warten, nur
-  Rolle), offene Übergaben mit „▶ fortsetzen“ und „Neues Thema“ anlegen – jeweils erst nach „✅ Ja“, nur am PC.
 - **Harness-Wechsel sichtbar (#124):** Wechselt ein Thema den Harness, fährt sein Shuttle den Antrieb herunter,
   nimmt die neue Harness-Farbe an und fährt wieder hoch; ein Ticker oben meldet „Batterie leer → Übergabe an …“.
   Laufende Übergaben lassen das Shuttle pulsieren.
@@ -72,21 +69,21 @@ OrbitDesk ist die verlässliche Steuerzentrale für mehrere parallele Coding-Pro
   danach?“. Sensible Themen gehen an keines der drei Programme.
 - **Start (#370):** Das Shuttle fliegt in 2,8 Sekunden in einer Kurve vom Dock in den Orbit, danach schwebt in 1,8 Sekunden
   das nächste von links hinten ans Dock. Mehrere Starts laufen nacheinander.
-- **Sparmodus und Bewegung (#345):** Beides steht oben in der Steuerung. „automatisch“ zeichnet in Ruhe 20 Bilder je Sekunde
+- **Sparmodus und Bewegung (#345):** Beides steht in den Einstellungen unter „Darstellung“. „automatisch“ zeichnet in Ruhe 20 Bilder je Sekunde
   und nur 10, solange ein anderes Programm vorn ist. Start, Flug, Landung, Maus und Anruf laufen mit voller Bildrate, bei
   „an“ mit der halben.
-- **In Arbeit (#344, #369):** „⚙ Steuerung“ und „In Arbeit“ sitzen mittig in der Orbi-Kopfzeile. „In Arbeit“ öffnet ein
+- **In Arbeit (#344, #369):** „In Arbeit“ in der Orbi-Kopfzeile öffnet ein
   großes Fenster mit „Angefangen“ und „Vor der Landung“ (Pull Request offen) in zwei getrennt scrollbaren Spalten mit ziehbarer
   Trennlinie, bei schmaler Fläche als Reiter; Maximieren, Schließen, Escape schließt nur die oberste Ebene.
-- **Steuerung im Glaspult (#111):** „⚙ Steuerung“ öffnet im Pult dieselben Schalter wie Tray, Tk-Übersicht und
-  CLI: Automatik (bei Limit automatisch wechseln) an/aus, Wechsel-Schwelle, Kaskaden-Rückweg, „Alle nach Kontingent /
-  wie vorher“ und je Thema Master, Ausführer, Prüfer und Auto-Freigabe. Jede Änderung läuft wie im Tk-Fenster
-  zweistufig (Rückfrage, dann „Ja“) über `uebersicht_modell.*_aktion` (`leitwarte_steuerung.py`); Themen mit laufender
-  Übergabe sind gesperrt. Ist ein Harness im Limit und die Automatik aus, fragt die Kopfzeile „Automatisch wechseln?“
-  (Ja = Automatik an, Nein = selbst wählen in der Steuerung). `GET /api/steuerung` liest (vorgehalten wie das Board),
-  `POST /api/steuerung` schaltet und antwortet nur dem PC selbst.
+- **Einstellungen (#111, #393):** Das Zahnrad oben rechts öffnet sie. Oben steht, was bei einem vollen Abo passiert
+  (automatisch wechseln, zurückwechseln, ab wie viel Prozent, wohin, Übergabe von Hand), darunter je Projekt, wer
+  zuständig ist, umsetzt und prüft, dann Darstellung, Anmelden bei Claude, Modelle abgleichen und Beenden. Jede Änderung an
+  der Arbeit fragt zuerst nach. Dieselben Felder stehen in der Projektansicht. Themen mit laufender Übergabe sind gesperrt.
+  Ist ein Abo im Limit und der Wechsel aus, fragt eine Zeile oben im Pult nach. `GET /api/steuerung` liest,
+  `POST /api/steuerung` schaltet und antwortet nur dem PC selbst (`leitwarte_steuerung.py`). Anmelden, Abgleichen und
+  Beenden führt das Taskleistensymbol aus (`leiste_auftrag.py`).
 - **Board ohne Wartezeit:** Der Webserver hält die Board-Daten vor und erneuert sie im Hintergrund (älter als 20 s); `/api/board` antwortet sofort und nennt das Alter des Stands (`stand_alter_s`).
-- **OrbitDesk Web per Klick:** Linksklick aufs Tray-Symbol (oder „🌐 OrbitDesk Web“ in der Übersicht) startet bei Bedarf den Webserver und öffnet OrbitDesk Web im eigenen App-Fenster (Edge/Chrome `--app=`), angemeldet über einen Einmal-Code (60 s, einmal einlösbar, nur vom PC selbst); das alte Fenster bleibt als „Übersicht …“ im Rechtsklick-Menü.
+- **OrbitDesk Web per Klick:** Linksklick aufs Tray-Symbol (oder „🌐 OrbitDesk Web“ in der Übersicht) startet bei Bedarf den Webserver und öffnet OrbitDesk Web im eigenen App-Fenster (Edge/Chrome `--app=`), angemeldet über einen Einmal-Code (60 s, einmal einlösbar, nur vom PC selbst); das alte Fenster startet nur noch mit `python -m master_schalter.uebersicht`.
 
 Stand: **v0.9.11** (Harness-Wechsel sichtbar: Antrieb runter/hoch, Farbwechsel, Ticker; v0.9.10: Einmal-Code-Anmeldung unter Gleichzeitigkeit exklusiv; v0.9.9: Landereihe: PRs landen nacheinander, Plakette LANDEN n; v0.9.8: Tätigkeit je Shuttle: durchsucht Dateien, plant, schreibt Code, testet …; v0.9.7: Steuerung & Harness-Rotation im Glaspult: Automatik, Schwelle, Rückweg, Master/Ausführer/Prüfer je Thema, Limit-Frage „Automatisch wechseln?“; v0.9.6: Glaspult in GitHub-Sprache: alle 5h-/Wochen-Kontingente, Hermes-Kosten je Projekt, Orbi mittig, Detailkarte und Kondensstreifen; v0.9.5: Auftrag vom Handy starten per MCP `orbitdesk_auftrag_starten`; v0.9.4: Auftrag aus der Karte starten mit Treibstoffwahl, Orbi bestätigt; v0.9.3: Live-Anruf mit Orbi in der Weboberfläche, Telefonmodus; v0.9.2: Hangar-Ansicht: Shuttles = Worktrees, Energieleiste, CI-Schild, Orbi-Bordcomputer, Start nur Web; v0.9.1: Board ohne Wartezeit; v0.9.0: OrbitDesk Web per Tray-Linksklick im eigenen App-Fenster, angemeldet per Einmal-Code; davor v0.8.0: Multi-Agent-Leitwarte M2–M5 komplett: aufgeräumte Grundansicht mit kompakten Karten, `⚙ Werkzeuge ▾`-Menü, „Jetzt zu tun“-Aktionsstreifen & eingebettetem `GitHub & Worktrees`-Reiter; Decision Deck `Entscheidungen (N)` nach Tinder-Prinzip inkl. sicherer CLI & MCP-Tools `orbitdesk_entscheidung_einreichen`/`status`; lokaler geschützter Mobile-Web-Server `masterwechsel web` mit Touch-Wisch-Oberfläche `mobile_ui.py`; Orbi Sprach-Sortierer & Multi-Harness-Verteiler `orbi_sortierer.py` inkl. MCP-/HTTP-Sortier-Brücke; 4-Harness-Kaskade inkl. Codex-Daemon; zuvor v0.7.16: Orbi 2.0 Proaktiver Voice-Co-Pilot & AI-300 Leitwarte; Details in CHANGELOG.md); Desktop-Starter `OrbitDesk.lnk`, `orbitdesk.cmd`, `orbitdesk.ps1` vorhanden.
 
@@ -138,8 +135,8 @@ Die vollständige Sprachkommando-Liste für Orbi steht in [`docs/sprachkommandos
 | Bedienung | Ergebnis |
 |---|---|
 | Mauszeiger auf das Symbol | eine Zeile „Lage 1 · Claude 62 % · Codex 1 % verbraucht" (5-Stunden-Fenster; unbekannt = „?“, zurückgesetzt = „neu“) |
-| Linksklick | öffnet die **Übersicht** (eigener Prozess, siehe „Übersichtsfenster“); er löst den Menüeintrag „Übersicht …“ aus. Die frühere Windows-Benachrichtigung entfällt |
-| Rechtsklick | Menü: Stand-Zeilen (Themenzahl je Masterart, Lage, Kontingente), „📞 Live-Anruf mit Orbi …", „Übersicht …", „Anmelden bei Claude …", „Übergabe starten …", Zeilen offener Wechsel, „Aktualisieren", „Einstellungen ▸" und „Beenden". Die bisherigen Einstellpunkte liegen unter „Einstellungen ▸" (siehe „Bedienung (v0.5.0)“) |
+| Linksklick | öffnet OrbitDesk Web |
+| Rechtsklick | nichts; das Menü ist seit v0.10.75 entfallen. Alles steht in OrbitDesk hinter dem Zahnrad |
 
 Das Symbol besteht aus drei Balken (links Claude Code, Mitte Codex, rechts Antigravity). Jeder Balken ist
 eine Oder-Anzeige seines Abos (`symbol.anzeige_wert`): Hat das Wochenfenster die Schwelle erreicht, steht der Balken
@@ -205,24 +202,7 @@ gesperrt und es steht „Hauptarbeitsbaum nicht gefunden – nur Anzeige“ da. 
 Der Wechsel „Thema X: alter Chat → neuer Chat" läuft über **ein Menü, ein Fenster und einen Takt in der Leiste**.
 Alles Folgende gilt für den Entwicklungsstand auf Branch `v0.5.0-wechselassistent` (noch nicht veröffentlicht).
 
-**Menü (Rechtsklick, Plan E9).** Oben die Stand-Zeilen (Themenzahl je Masterart, Lage) und direkt darunter der
-**Hauptschalter Automatik** (Entwicklungsstand): „Hauptschalter Automatik: an“ mit Haken. **Asymmetrisch sicher:** Ein Klick bei
-„an“ schaltet die Automatik sofort **aus** (`einstellungen.json`, sichere Richtung; Menü und Symbol werden aktualisiert).
-Bei „aus“ steht dort „Hauptschalter Automatik: aus – einschalten in der Übersicht …“; der Klick schaltet **nie direkt ein**,
-sondern öffnet die Übersicht, wo die Ja/Nein-Rückfrage (Standard Nein) das Einschalten übernimmt. Maßgeblich ist beim
-Klick der frisch gelesene Zustand, nicht die Momentaufnahme des Menüs. Scheitert das Schreiben, erscheint darunter die
-deaktivierte Zeile „Automatik nicht geändert (<Fehlerklasse>)“ (nur die Klasse, bis zur nächsten Aktualisierung); die
-Leiste stürzt nicht ab. Dann die Kontingente und die Stand-Zeilen. Darunter:
-„Übersicht …“ (= Linksklick) öffnet das Übersichtsfenster; „Übergabe starten …" öffnet das Wechselfenster als eigenen Prozess; je offenem Wechsel steht eine
-deaktivierte Zeile „Wechsel <thema>: <Phase>" (z. B. „wartet auf Abgabe", „liegt im Postfach"); dann
-„Aktualisieren", „Einstellungen ▸" und „Beenden". Unter **Einstellungen ▸** liegen, in dieser Reihenfolge:
-„Wechsel-Schwelle", „Modelle aktualisieren" (mit den Katalogzeilen), „Automatik je Thema" (bisher „Chats
-übergeben", gleiche Funktion: Paar je Thema für die Automatik ein-/ausschalten), „Automatik-Weg" (zwei
-Auswahlpunkte: „Alter Weg (direkt an Codex)" und „Über Wechselassistent", Standard alt; siehe „Automatische Übergabe"),
-„Arbeitsmodus je Thema" und
-„Standard-Master (übrige Themen)" (bisher „Master wechseln", gleiche Funktion samt Rückfrage). Das Menü liest
-nur Momentaufnahmen; der Fensterstart läuft in einem eigenen Faden (`pythonw.exe` neben dem laufenden Python,
-sonst dieses Python; `PYTHONPATH` zeigt auf das Paket).
+**Menü.** Das Rechtsklick-Menü gibt es seit v0.10.75 nicht mehr (#393). Alle Punkte stehen in den Einstellungen.
 
 **Fenster** (`python -m master_schalter.fenster`, `pythonw.exe -m master_schalter.fenster` oder
 `masterwechsel fenster`). Es läuft **nur einmal**: eine zweite Instanz (Sperrdatei `fenster.lock` im Datenordner)
@@ -410,10 +390,9 @@ Im Menü: „Einstellungen ▸ Automatik-Weg". Der Weg wechselt nur per Klick bz
 Jedes vorhandene Themenpaar hat ein Rollenprofil (Version 2, `~/.master-schalter/themenmodi.json`):
 **Master** (`kontingent`, `claude`, `codex`, `hermes`), **Ausführer** (`workflow`, `claude`,
 `codex`, `hermes`) und **Ausführermodell** (Kennung oder `Standard des Werkzeugs`; „Nach
-Workflow“ erlaubt kein festes Modell, Hermes genau `deepseek/deepseek-v4.1-flash`). Im
-Taskleistenmenü steht dafür unter **Arbeitsmodus je Thema** je Thema ein Untermenü
-**Master**, **Ausführer** und **Ausführermodell**; die Optionen sind exakt `Nach Kontingent`/
-`Claude Code`/`Codex`/`Hermes` bzw. `Nach Workflow`/`Claude Code`/`Codex`/`Hermes`. Damit sind
+Workflow“ erlaubt kein festes Modell, Hermes genau `deepseek/deepseek-v4.1-flash`). In den
+Einstellungen stehen dafür je Projekt **Zuständig**, **Setzt um** und **Modell**; „automatisch“ steht für
+`kontingent` bzw. `workflow`. Damit sind
 alle neun ausdrücklich gewählten Master-/Ausführer-Kombinationen möglich; `kontingent`/`workflow`
 ist die Automatik. Alte v1-Dateien werden nur lesend als v2-Profil gedeutet (Migration erst beim
 ersten ausdrücklichen Schreibvorgang); eine kaputte Datei fällt **nicht** still auf Automatik zurück.
@@ -1279,7 +1258,7 @@ Codex wird aus lokalen Sitzungsdateien gelesen und (seit v0.5.1) zusätzlich akt
 - **Claude Code**: `masterwechsel claude-messen` fragt
   `https://api.anthropic.com/api/oauth/usage` ab und speichert nur die beiden geprüften
   Prozentwerte und Rücksetzzeiten in `~/.master-schalter/kontingent-claude.json`.
-  Beim Start des Taskleistensymbols, nach „Aktualisieren" und standardmäßig jede Minute wird
+  Beim Start des Taskleistensymbols, auf Klick und standardmäßig jede Minute wird
   gemessen; `claude_takt_min` in `einstellungen.json` kann auf 1–60 Minuten gesetzt werden.
   HTTP 429 verschiebt weitere Versuche bis zum nächsten Erfolg auf fünf Minuten. Der Access-Token
   wird zur Laufzeit aus `~/.claude/.credentials.json` gelesen, nur im Speicher verwendet und nie
@@ -1405,8 +1384,8 @@ v0.3.0 führte die automatische Übergabe ein; die Automatik bleibt standardmä�
 .\.venv\Scripts\masterwechsel.exe fenster
 ```
 
-Bei abgelaufenem oder vom Server abgelehntem lokalem Claude-Messzugang kann im Taskleistenmenü
-**Anmelden bei Claude …** gewählt werden. Unter Windows öffnet das die offizielle Claude-Code-Anmeldung
+Bei abgelaufenem oder vom Server abgelehntem lokalem Claude-Messzugang kann in den Einstellungen
+bei „Claude“ **Anmelden** gewählt werden. Unter Windows öffnet das die offizielle Claude-Code-Anmeldung
 (`claude auth login --claudeai`) in einem eigenen Konsolenfenster. Nach erfolgreichem Prozessende wird nur
 eine neue Messung angefordert; erst deren tatsächlicher Erfolg bestätigt, dass die Kontingentwerte wieder
 gelesen werden können. Der lokale Access-Token-Fehler sagt nichts darüber aus, ob Claude Desktop abgemeldet
@@ -1421,8 +1400,8 @@ bleibt maßgeblich. Die Windows-Autostart-Einrichtung ist von diesem Loginweg un
 offener Punkt.
 
 Einstellungen: `~/.master-schalter/einstellungen.json`, z. B.
-`{"schwelle": 90, "claude_takt_min": 5, "automatik": false, "automatik_weg": "alt"}`. Die Schwelle liegt bei 1–100 (im
-Taskleistenmenü 80, 90, 95, 97 oder 100; Standard 97), der Messungstakt bei 1–60 Minuten
+`{"schwelle": 90, "claude_takt_min": 5, "automatik": false, "automatik_weg": "alt"}`. Die Schwelle liegt bei 1–100 (in den
+Einstellungen 80, 90, 95, 97 oder 100; Standard 97), der Messungstakt bei 1–60 Minuten
 (Standard 1), die Automatik ist ein Wahrheitswert (Standard aus), der Automatik-Weg ist `alt` oder `assistent`
 (Standard `alt`). Die Paare liegen unter
 `~/.master-schalter/paare.json`, die Vorgänge unter `~/.master-schalter/vorgaenge.json`.
@@ -1543,7 +1522,7 @@ werden nur Ordner mit geändertem Änderungszeitpunkt. Das Ergebnis entspricht e
 
 ## Wechselt mein Thema bei Limit? (#387)
 
-Die **Steuerung** nennt unter dem Hauptschalter, wie viele Themen bei Limit automatisch wechseln, und je Thema den
+Die **Einstellungen** nennen, wie viele Projekte bei Limit automatisch wechseln, und je Projekt den
 Grund, wenn nicht. Ein Thema wechselt nur, wenn alles zutrifft: Automatik an, Master „nach Kontingent“, Auto-Freigabe
 an (falls es ein Codex-Paar hat), ein verbundener Chat in einem anderen freien Programm. Feste Master bleiben immer
 stehen, sensible Themen gehören zu Hermes. Beim echten Wechsel muss der abgebende Chat zusätzlich einen frischen
