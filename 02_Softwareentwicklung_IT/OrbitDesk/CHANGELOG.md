@@ -5,6 +5,11 @@
   neu an. Dafür muss `CwdChanged` in den Claude-Einstellungen
   eingetragen sein (siehe README).
 
+## [0.10.85] - 2026-12-23
+
+- #409: Alle Tests laufen auch unter Linux und sind dort in der CI Pflicht. Tests für Taskleiste, eigene Konsolenfenster und den
+  Ordner der Codex-App überspringen sich dort. Am Programm selbst ändert sich nichts.
+
 ## [0.10.84] - 2026-12-23
 
 - #412: Das Programm-Paket `orbitdesk.exe` startet OrbitDesk wieder. Bisher lehnte es den eigenen Aufruf für den Webserver ab,

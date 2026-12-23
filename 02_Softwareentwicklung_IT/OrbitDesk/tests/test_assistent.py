@@ -425,6 +425,7 @@ def test_codex_neu_transport_einordnung(umgebung, wirkung, erwartung):
 def test_fehlendes_programm_ist_nachweislich_nicht_gestartet(umgebung, tmp_path, monkeypatch):
     monkeypatch.delenv("MASTER_SCHALTER_CODEX")
     monkeypatch.setenv("LOCALAPPDATA", str(tmp_path / "leer"))
+    monkeypatch.setattr("shutil.which", lambda *a, **k: None)      # sonst zählt unter Linux ein Codex im Suchpfad
     t = Attrappe()
 
     abgabe = _uebergeben(umgebung, "claude", ChatRef("codex", K_ALT), ChatRef("claude", K_NEU), t)
@@ -435,6 +436,7 @@ def test_fehlendes_programm_ist_nachweislich_nicht_gestartet(umgebung, tmp_path,
 def test_fehlendes_programm_bei_neu_ist_fehler(umgebung, tmp_path, monkeypatch):
     monkeypatch.delenv("MASTER_SCHALTER_CODEX")
     monkeypatch.setenv("LOCALAPPDATA", str(tmp_path / "leer"))
+    monkeypatch.setattr("shutil.which", lambda *a, **k: None)      # sonst zählt unter Linux ein Codex im Suchpfad
     t = Attrappe()
 
     v = _uebergeben(umgebung, "codex", None, ChatRef("codex", K_NEU), t)

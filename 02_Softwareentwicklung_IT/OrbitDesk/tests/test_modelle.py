@@ -266,6 +266,7 @@ def test_fehlendes_programm_ist_eigene_kategorie(daten):
 def test_codex_ohne_programm_fragt_nichts_ab(daten, monkeypatch, tmp_path):
     monkeypatch.delenv("MASTER_SCHALTER_CODEX", raising=False)
     monkeypatch.setenv("LOCALAPPDATA", str(tmp_path / "appdata-leer"))
+    monkeypatch.setattr("shutil.which", lambda *a, **k: None)      # sonst zählt unter Linux ein Codex im Suchpfad
     aufrufe = []
 
     k = modelle.aktualisieren("codex", transport=lambda *a: aufrufe.append(a) or _ausgang(b""), jetzt=JETZT)
