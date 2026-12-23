@@ -5,6 +5,15 @@
   neu an. Dafür muss `CwdChanged` in den Claude-Einstellungen
   eingetragen sein (siehe README).
 
+## [0.10.78] - 2026-12-23
+
+- #200, zweiter Teil: Je Projekt lässt sich einschalten, dass nach einer fertigen Aufgabe die nächste startet. Vorgabe ist
+  aus. Nach dem Merge bekommt der verbundene Chat die oberste wartende Aufgabe, jeder Pull Request löst das höchstens
+  einmal aus. Es braucht eine frische Messung, einen eindeutigen freien Chat und Platz unter „Projekte gleichzeitig“.
+- Der Projektname zeigt, ob das Projekt von allein weitermacht und worauf es gerade wartet. Ein Start von Hand bleibt
+  möglich, solange noch nichts verschickt ist. Sensible Projekte starten nie von allein.
+- Je Projekt ist einstellbar, in welcher Reihenfolge die Programme bei Limit einspringen.
+
 ## [0.10.77] - 2026-12-23
 
 - #200, erster Teil: Projekte und Aufgaben in „Was noch kommt“ lassen sich mit der Maus ziehen. Eine Aufgabe bleibt dabei

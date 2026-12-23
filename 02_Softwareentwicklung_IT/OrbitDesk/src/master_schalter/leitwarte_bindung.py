@@ -63,7 +63,7 @@ STARTHINWEIS = ("Diese Liste ist nicht ganz aktuell. Starten geht trotzdem: "
 
 def issue_stand(board: dict) -> dict:
     """Karten, Zahlen und Startfreigabe stammen aus demselben lokalen Stand."""
-    from . import issue_thema, projekt_folge
+    from . import folgestart, issue_thema, projekt_folge
 
     lokal = issue_thema.laden()
     themen = [t["thema"] for t in board.get("themen") or [] if isinstance(t, dict) and t.get("thema")]
@@ -79,7 +79,7 @@ def issue_stand(board: dict) -> dict:
         thema = passend[0] if len(passend) == 1 else ""
         if ziel:
             gruppen[ziel] = gruppen.get(ziel, 0) + 1
-            if ziel in (board.get("folgestarts") or {}):
+            if folgestart.sperrt((board.get("folgestarts") or {}).get(ziel)):
                 grund = "Folgeauftrag vorgemerkt. Kein zweiter Start."
             elif baum_unklar:
                 grund = ("Weiter offen. Ob der Arbeitsplatz frei ist, lässt sich gerade nicht prüfen. "
@@ -160,7 +160,7 @@ def startsperre(thema: str, nummer: int | None = None) -> str:
     from . import folgestart, issue_thema, leitwarte_daten as ld
 
     try:
-        if projekt(thema) in folgestart.status():
+        if folgestart.sperrt(folgestart.status().get(projekt(thema))):
             return "Folgeauftrag vorgemerkt. Kein zweiter Start."
         repo = ld.repo_wurzel()
         if grund := arbeitsplatz(thema, ld.worktrees_lesen(repo)):

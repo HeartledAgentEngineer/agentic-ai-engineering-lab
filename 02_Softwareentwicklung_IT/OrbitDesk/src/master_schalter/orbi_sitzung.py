@@ -17,6 +17,7 @@ import json
 import logging
 import os
 import re
+import sqlite3
 import threading
 import time
 import urllib.request
@@ -629,6 +630,12 @@ class Sitzung:
             if grund:
                 return self._abschliessen(ausgabe, grund, ergebnis_status="fehler")
         ergebnis = orbi_planer.ausfuehren(plan)
+        if plan.startprojekt and ergebnis.ok:      # #200: von Hand gestartet, die Automatik schickt nichts hinterher
+            from . import folgestart
+            try:
+                folgestart.zuruecknehmen(plan.startprojekt, "Von Hand gestartet")
+            except (OSError, sqlite3.Error):
+                pass
         if not plan.nur_lesend:
             sprach_agent.kontext_neu_anstossen()   # der Stand hat sich geändert: Kontext-Cache sofort neu
         antwort = ergebnis.text()

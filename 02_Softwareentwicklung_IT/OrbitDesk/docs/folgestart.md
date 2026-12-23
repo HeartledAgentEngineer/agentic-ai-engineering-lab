@@ -1,4 +1,4 @@
-# Folgeaufträge in OrbitDesk 0.10.40
+# Folgeaufträge in OrbitDesk
 
 Eine Projektkopie bleibt reserviert, solange ihr Arbeitsbranch ausgecheckt ist.
 Die Karte ordnet das Issue über das Label `projekt:<name>` und die Nummer am
@@ -30,6 +30,27 @@ geprüften Stand, das zu schließende Issue und die Pflichtprüfungen. Vor dem
 Umschalten müssen Änderungen und laufende Git-Vorgänge abgeschlossen sein.
 Die stehende Kopie wird ohne Löschung auf origin/main gestellt. Das Aufräumen
 der Branches bleibt Teil des normalen Merge-Ablaufs.
+
+## Freigabe je Projekt mit dem Schalter
+
+Seit 0.10.78 gibt es in den Einstellungen je Projekt „Nach einer Aufgabe die nächste
+starten“. Die Vorgabe ist nein, das Einschalten fragt nach. Ist der Schalter an, liest
+der Webprozess alle 30 Sekunden die gemergten Pull Requests. Der neueste Merge seit dem
+Einschalten wird vorgemerkt, wenn er genau ein Issue schließt und dessen Nummer am
+Branchende steht. Eine Vormerkung von Hand hat Vorrang und bleibt unverändert.
+
+Es gelten dieselben Prüfungen wie unten: Merge nach main, grüne Pflichtprüfungen, saubere
+Arbeitskopie, Besitzmarke und ein bereiter, eindeutig gebundener Chat. Dazu kommen:
+
+- Das zuständige Programm ist frisch gemessen und nicht im Limit.
+- Unter „Projekte gleichzeitig“ ist noch Platz.
+- Jede offene Aufgabe des Projekts ist freigegeben. Die Reihenfolge in „Was noch kommt“ entscheidet.
+
+Ein Prüfurteil einer zweiten Modellfamilie verlangt dieser Weg nicht. Der Schalter
+„Wechselt bei Limit“ und die globale Automatik müssen dafür nicht an sein. Solange nichts
+verschickt ist, bleibt der Start von Hand möglich und beendet die Vormerkung. Ausschalten
+beendet sie ebenfalls, bereits Verschicktes bleibt. Ein neuerer Merge der verschickten
+Aufgabe gilt als Beleg, dass sie erledigt ist, auch wenn die Quittung fehlt.
 
 ## Reihenfolge und Quittung
 
