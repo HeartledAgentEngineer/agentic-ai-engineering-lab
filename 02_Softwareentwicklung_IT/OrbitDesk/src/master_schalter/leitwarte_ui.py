@@ -2241,6 +2241,7 @@ def render_js() -> str:
     kartei.classList.add("steuerung");
     var frage = knoten("div", undefined, inh); frage.id = "steuer-frage"; frage.classList.add("hidden");
     if (!d.schreiben) { knoten("div", d.schreib_hinweis || "Nur Anzeige.", inh, "detail-zeile"); }
+    (d.warnungen || []).forEach(function (w) { knoten("div", "⚠ " + w, inh, "detail-zeile einst-warnung"); });
 
     einstAbschnitt(inh, "Wenn ein Abo im Limit ist");
     einstSchalter(inh, "Automatisch wechseln", "OrbitDesk gibt die Arbeit an das nächste freie Programm.", d.automatik, "automatik");

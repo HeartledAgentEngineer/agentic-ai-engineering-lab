@@ -81,7 +81,6 @@ def test_unbekanntes_kontingent_zeigt_grund_und_keinen_balken(umgebung, monkeypa
     snap = um.aufnehmen(JETZT, UTC)
     claude = snap.abos[0]
     assert claude.fehler == "keine Daten" and all(not b.bekannt and b.prozent == 0 for b in claude.balken)
-    assert um.abo_meldungen(claude) == ["Claude: keine Messdaten (keine Daten)"]
 
 
 def test_zurueckgesetztes_fenster_ist_neu_nicht_gemessen(umgebung, monkeypatch):
@@ -331,26 +330,20 @@ def test_automatik_schreibfehler_wird_ergebnis(umgebung, monkeypatch):
 def test_modul_befehl_bevorzugt_pythonw(tmp_path, monkeypatch):
     (tmp_path / "python.exe").write_text("", encoding="utf-8")
     monkeypatch.setattr(um.sys, "executable", str(tmp_path / "python.exe"))
-    assert um.modul_befehl("fenster") == [str(tmp_path / "python.exe"), "-m", "master_schalter.fenster"]
+    assert um.modul_befehl("leiste") == [str(tmp_path / "python.exe"), "-m", "master_schalter.leiste"]
     (tmp_path / "pythonw.exe").write_text("", encoding="utf-8")
-    assert um.modul_befehl("uebersicht") == [str(tmp_path / "pythonw.exe"), "-m", "master_schalter.uebersicht"]
+    assert um.modul_befehl("cli", "web") == [str(tmp_path / "pythonw.exe"), "-m", "master_schalter.cli", "web"]
 
 
-def test_uebergabe_starten_oeffnet_fenster_py_als_eigenen_prozess(monkeypatch):
+def test_modul_starten_ist_ein_eigener_prozess_ohne_konsole(monkeypatch):
     aufrufe = []
     monkeypatch.setattr(um.subprocess, "Popen", lambda befehl, **kw: aufrufe.append((befehl, kw)))
-    ergebnis = um.uebergabe_starten()
-    assert ergebnis.ok and len(aufrufe) == 1
+    um.modul_starten("cli", "web")
+    assert len(aufrufe) == 1
     befehl, kw = aufrufe[0]
-    assert befehl[-2:] == ["-m", "master_schalter.fenster"]
+    assert befehl[-3:] == ["-m", "master_schalter.cli", "web"]
     assert kw["stdin"] is kw["stdout"] is kw["stderr"] is subprocess.DEVNULL
     assert kw["env"]["PYTHONPATH"].split(um.os.pathsep)[0] == str(Path(um.__file__).resolve().parent.parent)
-
-
-def test_uebergabe_starten_fehler_nennt_nur_die_klasse(monkeypatch):
-    monkeypatch.setattr(um.subprocess, "Popen", lambda *a, **k: (_ for _ in ()).throw(OSError("C:/geheim/python.exe")))
-    ergebnis = um.uebergabe_starten()
-    assert not ergebnis.ok and "OSError" in ergebnis.text and "geheim" not in ergebnis.text
 
 
 # --- R1-Befunde 2 und 3 ---------------------------------------------------------------------------------------
@@ -468,30 +461,3 @@ def test_m2c_klartext_uebergabephasen(phase, erwartet):
     vorgang = type("V", (), {"thema": "orbitdesk", "phase": phase})()
     assert um._themen_aktivitaet("orbitdesk", [], [vorgang], JETZT) == erwartet
 
-
-def test_m2c_jetzt_zu_tun_aggregiert_datenschutz_ohne_details():
-    snap = um.Uebersicht(
-        zeit="12:00", lage="1", lage_text="Lage 1", automatik=True, schwelle=95,
-        abos=(),
-        themen=(
-            um.ThemaZeile("orbitdesk", "nach Kontingent", "agy", "Codex", "Workflow", "Auto an",
-                          "kontingent", aktivitaet="Übergabe gesendet (Bestätigung offen)"),
-            um.ThemaZeile("typefree", "nach Kontingent", "agy", "Codex", "Workflow", "Auto an",
-                          "kontingent", wartet_auf="typefree wartet seit 11:00: PR-Freigabe"),
-        ),
-        wartet=(), sitzungen=(),
-        hinweise=(
-            "Hinweis (Datenschutz): Sensibles Thema 'personal-ai-agent' steht auf agy statt hermes",
-            "Hinweis (Datenschutz): Sensibles Thema 'bewerbung' steht auf claude statt hermes",
-        ),
-        repo=None, schreiben=True, schreib_hinweis="",
-    )
-    eintraege = um.jetzt_zu_tun_eintraege(snap)
-    assert eintraege == (
-        ("uebergabe", "orbitdesk: Übergabe gesendet (Bestätigung offen)", "orbitdesk"),
-        ("wartet", "typefree: wartet", "typefree"),
-        ("datenschutz", "Datenschutz: 2 Hinweise", None),
-    )
-    ds_text = next(t for a, t, _ in eintraege if a == "datenschutz")
-    assert ds_text == "Datenschutz: 2 Hinweise"
-    assert "personal-ai-agent" not in ds_text and "bewerbung" not in ds_text and "statt hermes" not in ds_text

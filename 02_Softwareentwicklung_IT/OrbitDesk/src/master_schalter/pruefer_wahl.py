@@ -8,7 +8,7 @@ von `pruefkreis` gehen ihr vor. Die Datei ist bewusst **nicht** Teil des Profilf
 Gelesen wird streng – unbekannte Werte, Schlüssel oder Versionen und kaputtes JSON ergeben `PrueferWahlFehler` (die
 Anzeige zeigt dann „?“, `pruefkreis` nutzt die Regel und vermerkt es); eine kaputte Datei wird nie überschrieben.
 
-Geschrieben wird nur von Hand (`masterwechsel pruefer-setzen THEMA …` bzw. das Übersichtsfenster): Kein Automatikpfad ruft
+Geschrieben wird nur von Hand (`masterwechsel pruefer-setzen THEMA …` bzw. das Hauptfenster): Kein Automatikpfad ruft
 `setzen` auf. Schreiben ist atomar und läuft unter der kurzen globalen Sperre; das Thema muss existieren (Profil oder Paar).
 """
 from __future__ import annotations

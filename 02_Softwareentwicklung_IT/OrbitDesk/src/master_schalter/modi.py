@@ -250,7 +250,7 @@ def _hauptbaum(repo: Path | None) -> Path:
     """Hauptarbeitsbaum zu `repo` (ohne Angabe: zur Repo-Wurzel) – nur ein echter, dessen `.git` ein **Ordner** ist.
 
     In einem Git-Worktree zeigt `.git` als Datei über `commondir` auf den Hauptbaum; scheitert diese Auflösung, bliebe
-    still die Arbeitskopie übrig – dann wird abgelehnt (gleiche Lehre wie beim Übersichtsfenster).
+    still die Arbeitskopie übrig – dann wird abgelehnt (gleiche Lehre wie bei den Einstellungen).
     """
     try:
         wurzel = uebergabe.haupt_wurzel(Path(repo).resolve() if repo is not None else uebergabe.repo_wurzel())

@@ -1,8 +1,8 @@
 """Einheitlicher Starter für die Standalone-Windows-Executable (orbitdesk.exe).
 
 Bedienung:
-    orbitdesk.exe                   # Startet Leiste (Tray) und Übersicht (GUI)
-    orbitdesk.exe --uebersicht      # Startet nur das Übersichtsfenster
+    orbitdesk.exe                   # Startet Leiste (Tray) und Hauptfenster
+    orbitdesk.exe --uebersicht      # Öffnet nur das Hauptfenster
     orbitdesk.exe --leiste          # Startet nur das Taskleistensymbol
     orbitdesk.exe status            # Führt 'masterwechsel status' aus
     orbitdesk.exe <befehl> ...      # Reicht alle Argumente an die Befehlszeile weiter

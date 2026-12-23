@@ -1,8 +1,6 @@
 """Gemeinsame Hilfen für die Tests des Wechselassistenten (synthetisches Thema, Repo und Datenordner)."""
 from __future__ import annotations
 
-import gc
-import sys
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -127,12 +125,3 @@ def _kein_echtes_audio_und_sauberer_orbi_zustand(monkeypatch: pytest.MonkeyPatch
     yield
     sprach_agent.kontext_cache_aktivieren(False)
     orbi_log.schliessen()
-
-
-@pytest.fixture(autouse=True, scope="module")
-def _tk_gc_im_hauptthread():
-    """Räumt Tk-/Tcl-Reste nach jedem Testmodul im Hauptthread auf, damit ein späterer GC-Lauf
-    in einem Worker-Thread (`ThreadPoolExecutor`) kein `0x80000003` (`Tcl_AsyncDelete`) auslöst."""
-    yield
-    if "tkinter" in sys.modules:
-        gc.collect()

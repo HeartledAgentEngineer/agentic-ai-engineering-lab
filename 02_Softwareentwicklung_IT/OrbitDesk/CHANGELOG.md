@@ -5,6 +5,16 @@
   neu an. Dafür muss `CwdChanged` in den Claude-Einstellungen
   eingetragen sein (siehe README).
 
+## [0.10.83] - 2026-12-23
+
+- #402: Die alten Fenster sind weg: Übersicht, Wechselfenster, GitHub-Tafel und das ungenutzte Rechtsklick-Menü samt Code.
+  `masterwechsel fenster`, `master-schalter` und `orbitdesk.ps1` öffnen jetzt das Hauptfenster.
+- Neu in den Einstellungen: Warnungen stehen oben, etwa wenn ein sensibles Projekt nicht auf Hermes steht (nur die Anzahl).
+- Sensible Projekte löscht nur noch der Befehl `masterwechsel thema-loeschen THEMA --ja`, nicht mehr Orbi.
+- #129: Die Tests öffnen keine Tk-Fenster mehr. Deren Reste hielten unter Last einzelne Serverfäden je etwa eine Sekunde an
+  und ließen Tests mit Zeitgrenze zufällig scheitern. `scripts/testbereiche.py --alle` lässt die vier Testbereiche
+  gleichzeitig laufen (gut 9 statt 14 Minuten).
+
 ## [0.10.82] - 2026-12-23
 
 - #402, erster Teil: Was es bisher nur in den alten Fenstern gab, steht jetzt im Hauptfenster unter dem Zahnrad: Übergabe

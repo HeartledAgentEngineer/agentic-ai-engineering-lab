@@ -938,8 +938,7 @@ def test_frage_nutzt_den_kontext_cache(kontext, monkeypatch):
 
 # ── Teil C.3: Version ───────────────────────────────────────────────────────────────────────────────────────
 
-def test_version_steht_in_den_fenstertiteln():
-    from master_schalter import __version__, uebersicht
-    assert __version__ == "0.10.82"
-    assert f"OrbitDesk {__version__}" in uebersicht.TITEL
-    assert f"OrbitDesk {__version__}" in uebersicht.SPRACHMODUS_TITEL
+def test_version_steht_im_fenstertitel():
+    from master_schalter import __version__, leitwarte_ui
+    assert __version__ == "0.10.83"
+    assert f"<title>OrbitDesk {__version__}" in leitwarte_ui.render_html()

@@ -7,7 +7,7 @@ OrbitDesk ist die verlässliche Steuerzentrale für mehrere parallele Coding-Pro
 - **Atomare Themen-Umbenennung (16 Speicherbereiche):** Vollständige, rückstandslose Umbenennung von Projekten und Themen (*„Benenne das Thema master-schalter auf orbitdesk um“*) über `paare.json`, `themenmodi.json`, `ziele/`, `projekte.json`, `zuordnung.json`, `arbeitsweise.json`, `pruefer.json`, `wartet/`, `kosten/`, `matrix-konfiguration.json`, `alle-vorher.json`, `auftraege/`, `postfach/`, `wartende_tasks.json`, offene Vorgänge und Übergabe-Dateien inkl. Audit-Trail in `protokoll.jsonl`.
 - **Autonome Themen-Delegation & Hermes-Schutzschalter:** Orbi legt bei großen Aufgaben autonom neue Themen an und wählt den besten freien Master nach Kaskade (Claude vor Codex vor Antigravity mit Modellrotation `gemini-3.8-flash`). Sind alle 3 Primär-Harnesse an der 95%-Schwelle, stoppt Orbi und fragt Sebastian ausdrücklich (Human-in-the-Loop; Hermes wird nie ohne Okay Master).
 - **Multi-Monitor-Cockpit & Windows Terminal Kachelung:** Win32-Erkennung von Monitor 1 ($1536 \times 864$) und Monitor 2 ($2048 \times 1152$), gezieltes Holen von Fenstern (Antigravity, Hermes, ChatGPT, Claude) in den Vordergrund (`fenster_nach_vorne`) und Kacheln von bis zu 4 Quadranten via `wt.exe` mit automatischem Session-Resume (`agy --conversation`, `hermes --resume`, `claude --resume`, `codex resume`).
-- **Limit-Timer & Auto-Resume-Wächter:** Überwacht Reset-Uhrzeiten aller Kontingente (Claude, Codex, Antigravity), berechnet verbleibende Restzeiten per Sprache (*„Wann ist das Limit wieder frei?“*) und GUI-Countdown (`uebersicht.py`). Pausierte Aufgaben werden atomar in `wartende_tasks.json` registriert und bei Kontingent-Freigabe im periodischen Minutentakt autonom im Ziel-Harness reaktiviert (`agy_senden.nachricht_senden`, `codex queue`, `claude --resume`, `hermes --resume`).
+- **Limit-Timer & Auto-Resume-Wächter:** Überwacht Reset-Uhrzeiten aller Kontingente (Claude, Codex, Antigravity), berechnet verbleibende Restzeiten per Sprache (*„Wann ist das Limit wieder frei?“*) und nennt sie bei den Kontingenten im Hauptfenster. Pausierte Aufgaben werden atomar in `wartende_tasks.json` registriert und bei Kontingent-Freigabe im periodischen Minutentakt autonom im Ziel-Harness reaktiviert (`agy_senden.nachricht_senden`, `codex queue`, `claude --resume`, `hermes --resume`).
 - **Multi-Harness-Synchronisation („Sammel der Stände“):** Ein-Klick-Button `[ 🔄 Stände synchronisieren ]` und Jarvis-Sprachbefehl (*„Synchronisiere alle Stände“*), der Quoten, Git-Stände (Branch, HEAD, uncommitted), Themen-Rollen und neu erkannte Chats über Codex, Claude, Antigravity und Hermes live aggregiert.
 - **Vollständige Themen-Entfernung:** Dialog `[ 🗑 Thema löschen … ]` und Jarvis-Sprachbefehl (*„Lösche Thema <name>“*), der Themen rückstandslos und atomar aus `paare.json`, `profile.json`, Besitzdatei (`.master`) und Goals entfernt.
 - **Versionierte Goals pro Thema (vCAS):** Jedes Coding-Projekt besitzt ein versioniertes `Goal` mit Abnahmekriterien, Entscheidungsjournal, offenem Fortschritt, Löschfunktion (`[ 🗑 Goal löschen ]`) und direktem Editor aus der Thementabelle sowie per Sprachbefehl.
@@ -18,7 +18,7 @@ OrbitDesk ist die verlässliche Steuerzentrale für mehrere parallele Coding-Pro
 - **Einheitliches Herkunfts-Präfix & Hop-Kette bei Chat-Delegationen (#324):** `chat_nachricht.py` versieht Delegationen über alle 4 Harnesses mit `:<Quelle>` (`:OrbitDesk`, `:Übergabe`, `:ExamTrainer`), gekürzter 4-Zeichen-ID, Ziel-Harness, Zeitstempel und einer lückenlos weitergereichten Sprungkette (`Kette: ExamTrainer → Codex → Antigravity`), ohne sensible Inhalte oder Tokens zu schreiben. `agy_senden.nachricht_senden` nutzt bei `als_user=True` den offiziellen `--as-user`-Parameter von `language_server.exe agentapi send-message` (offiziell auf Sidecars beschränkt) mit automatischem Fallback auf die Standard-Zustellung sowie sichtbarer Herkunfts-Spiegelung in der Antwort-Kopfzeile.
 - **Orbi Sprach-Sortierer, Multi-Harness-Verteiler & MCP-/HTTP-Brücke (M5a/M5b):** `orbi_sortierer.py` zerlegt freie gemischte Sprachansagen (max. 4000 Zeichen, max. 10 Vorschläge) streng validiert in `goal_setzen`, `auftrag_an_chat` oder `unklar`, legt Vorschläge über `als_entscheidungskarten` ins Decision Deck (Desktop & Handy) und führt Goals (`ziele.py`) bzw. Zielchat-Aufträge (`chat_nachricht.senden`) ausschließlich nach ausdrücklicher Bestätigung (`bestaetigt=True`) aus; sensible Themen bleiben hart auf Hermes begrenzt. Über MCP (`orbitdesk_ansage_sortieren`) und HTTP (`POST /api/ansage/sortieren`) können Orbi oder der Personal AI Agent Ansagen direkt ins Decision Deck sortieren (rein einreichend, ohne Bestätigungs-Bypass).
 - **Lokaler geschützter Mobile-/Web-Server & Touch-Wisch-UI (M4a/M4b):** `masterwechsel web [--host 127.0.0.1] [--port 8765] [--token-anzeigen]` startet `mobile_server.py` + `mobile_ui.py` (nur Loopback oder privates VPN wie Tailscale, nie `0.0.0.0`, kein Dateisystem-Serving, 256-Bit-Bearer-Token, `Host`-/`Origin`-Schutz, CSP `script-src 'self'`, null externe CDNs, sensible Themen strikt ausgeblendet). Im Browser am PC oder Handy bietet die Web-App zwei Tabs (**Karten (N)** & **Übersicht**) mit echtem Touch-/Pointer-Wischen (`✓ JA` rechts, `✗ NEIN` links, `✎ ANDERS` hoch, `⏭ SPÄTER` runter), Tap-Knöpfen und Tastenkürzeln (`J/N/A/S`). Für die kommende Web-Leitwarte (#383) liefert `/api/board` (Bearer-Token) Themen, Worktrees, offene PRs/Issues und die Harness-Wechsel je Thema in einem Datensatz (`leitwarte_daten.py`); sensible Projekte nur als Anzahl. `/leitwarte` zeigt das als Hangar-Ansicht (siehe „Hangar-Ansicht“ oben; bis v0.9.1 ein 3D-Kosmos) mit Orbi-Bordcomputer rechts (`/api/orbi/frage`). MCP-Clients (z. B. der Personal AI Agent am Handy über Tailscale) erreichen denselben Stand über `POST /api/mcp` mit Bearer-Token; über HTTP gibt es nur Lese-Werkzeuge, Orbi und `orbitdesk_auftrag_starten` (Issue des Boards an einen Harness; Aufträge immer erst nach „ja“ über `orbitdesk_orbi`). Orbi meldet sich außerdem von selbst (#421): Limit, fehlende Claude-Messung, wartende Chats und offene PRs erscheinen alle 60 s als gelb markierte Blasen, der 💬-Knopf zählt Ungelesenes; am Handy liefert `orbitdesk_hinweise` dasselbe. Er zeigt je Antwort den Weg und die Werkzeugschritte, der Reiter „Log“ die letzten Orbi-Traces aller Wege (`/api/orbi/verlauf`). Sagst du Orbi „lass orbitdesk die Tests laufen“, ohne einen Harness zu nennen, gibt er den Auftrag an den Harness mit freier Kapazität (`auftrag_delegieren`, #420): Master zuerst, dann die Kaskadenkette, nur mit frischer Messung und gebundenem Chat; „wohin ginge ein Auftrag zu X?“ fragt das nur ab. Er zeigt je Antwort den Weg und die Werkzeugschritte, der Reiter „Log“ die letzten Orbi-Traces aller Wege (`/api/orbi/verlauf`).
-  Die geschützte Statusroute verwendet dieselbe Aufnahme wie die Desktop-Übersicht. Sie liefert technische Themenaktivitäten und Kontingente an die Webansicht und die PC-Brücke des Personal AI Agent. Geschützte Themen werden nur gezählt.
+  Die geschützte Statusroute verwendet dieselbe Aufnahme wie die Einstellungen im Hauptfenster. Sie liefert technische Themenaktivitäten und Kontingente an die Webansicht und die PC-Brücke des Personal AI Agent. Geschützte Themen werden nur gezählt.
 - **Hermes Web & Context-Tank:** Schneller Absprung und Überwachung des Hermes Web-Frontends (`http://127.0.0.1:8080/hermes_status.html`).
 
 - **Idee per Orbi anlegen (#392):** „Mir ist zu OrbitDesk etwas eingefallen: …“ oder „neue Aufgabe für typeFREE: …“, am
@@ -99,21 +99,17 @@ OrbitDesk ist die verlässliche Steuerzentrale für mehrere parallele Coding-Pro
   `POST /api/steuerung` schaltet und antwortet nur dem PC selbst (`leitwarte_steuerung.py`). Anmelden, Abgleichen und
   Beenden führt das Taskleistensymbol aus (`leiste_auftrag.py`).
 - **Board ohne Wartezeit:** Der Webserver hält die Board-Daten vor und erneuert sie im Hintergrund (älter als 20 s); `/api/board` antwortet sofort und nennt das Alter des Stands (`stand_alter_s`).
-- **OrbitDesk Web per Klick:** Linksklick aufs Tray-Symbol (oder „🌐 OrbitDesk Web“ in der Übersicht) startet bei Bedarf den Webserver und öffnet OrbitDesk Web im eigenen App-Fenster (Edge/Chrome `--app=`), angemeldet über einen Einmal-Code (60 s, einmal einlösbar, nur vom PC selbst); das alte Fenster startet nur noch mit `python -m master_schalter.uebersicht`.
+- **OrbitDesk Web per Klick:** Linksklick aufs Tray-Symbol startet bei Bedarf den Webserver und öffnet OrbitDesk Web im eigenen App-Fenster (Edge/Chrome `--app=`), angemeldet über einen Einmal-Code (60 s, einmal einlösbar, nur vom PC selbst). Auch `masterwechsel fenster` und die EXE öffnen es. Die früheren Tk-Fenster (Übersicht, Wechselfenster, GitHub-Tafel) gibt es seit v0.10.83 nicht mehr (#402).
 
 Stand: **v0.9.11** (Harness-Wechsel sichtbar: Antrieb runter/hoch, Farbwechsel, Ticker; v0.9.10: Einmal-Code-Anmeldung unter Gleichzeitigkeit exklusiv; v0.9.9: Landereihe: PRs landen nacheinander, Plakette LANDEN n; v0.9.8: Tätigkeit je Shuttle: durchsucht Dateien, plant, schreibt Code, testet …; v0.9.7: Steuerung & Harness-Rotation im Glaspult: Automatik, Schwelle, Rückweg, Master/Ausführer/Prüfer je Thema, Limit-Frage „Automatisch wechseln?“; v0.9.6: Glaspult in GitHub-Sprache: alle 5h-/Wochen-Kontingente, Hermes-Kosten je Projekt, Orbi mittig, Detailkarte und Kondensstreifen; v0.9.5: Auftrag vom Handy starten per MCP `orbitdesk_auftrag_starten`; v0.9.4: Auftrag aus der Karte starten mit Treibstoffwahl, Orbi bestätigt; v0.9.3: Live-Anruf mit Orbi in der Weboberfläche, Telefonmodus; v0.9.2: Hangar-Ansicht: Shuttles = Worktrees, Energieleiste, CI-Schild, Orbi-Bordcomputer, Start nur Web; v0.9.1: Board ohne Wartezeit; v0.9.0: OrbitDesk Web per Tray-Linksklick im eigenen App-Fenster, angemeldet per Einmal-Code; davor v0.8.0: Multi-Agent-Leitwarte M2–M5 komplett: aufgeräumte Grundansicht mit kompakten Karten, `⚙ Werkzeuge ▾`-Menü, „Jetzt zu tun“-Aktionsstreifen & eingebettetem `GitHub & Worktrees`-Reiter; Decision Deck `Entscheidungen (N)` nach Tinder-Prinzip inkl. sicherer CLI & MCP-Tools `orbitdesk_entscheidung_einreichen`/`status`; lokaler geschützter Mobile-Web-Server `masterwechsel web` mit Touch-Wisch-Oberfläche `mobile_ui.py`; Orbi Sprach-Sortierer & Multi-Harness-Verteiler `orbi_sortierer.py` inkl. MCP-/HTTP-Sortier-Brücke; 4-Harness-Kaskade inkl. Codex-Daemon; zuvor v0.7.16: Orbi 2.0 Proaktiver Voice-Co-Pilot & AI-300 Leitwarte; Details in CHANGELOG.md); Desktop-Starter `OrbitDesk.lnk`, `orbitdesk.cmd`, `orbitdesk.ps1` vorhanden.
 
-## Themenübersicht
+## Themen
 
-Die Themenzeilen zeigen Aktivität, bestätigten Besitz, Prüfer und Ausführer samt aufgelöster
-Modellvorgabe, verknüpftes Issue und wirksame Automatik. Die Bestätigung für den Besitz und der
-zuletzt empfangene Aktivitätsstand sind getrennte Anzeigen. Die Regel „Nach Kontingent“ steht bei
-den Einstellungen des gewählten Themas. Die Hauptübersicht liest ihre lokalen Quellen alle fünf
-Sekunden. Bei zugeordneten Issues liest sie die GitHub-Statusdaten im Hintergrund im Zwei-Minuten-Takt.
-Ein Issue-Status gilt fünf Minuten ab dem letzten Abruf, in dem das Issue tatsächlich enthalten war.
-„Aktualisieren“ stößt eine frische Quotenmessung und die nächste Statusabfrage an.
+Je Thema zeigen Shuttle, Projektansicht und Einstellungen Aktivität, bestätigten Besitz, Prüfer und Ausführer samt
+aufgelöster Modellvorgabe und wirksame Automatik. Die Bestätigung für den Besitz und der zuletzt empfangene
+Aktivitätsstand sind getrennte Angaben. Die Regel „Nach Kontingent“ steht bei den Einstellungen des Themas.
 
-Die Zeile „Gebundene Chats“ im Themendetail nennt je bestätigtem Chat den Zustand (`arbeitet`, `ruht`,
+Je bestätigtem Chat kennt OrbitDesk den Zustand (`arbeitet`, `ruht`,
 `unbekannt`) mit Uhrzeit. Claude und Antigravity liefern ihn über ihr Hook-Register; für Codex liest
 OrbitDesk die technischen Lebenszyklus-Ereignisse im Rollout des bestätigten Paars (`task_started`,
 `task_complete`, `turn_aborted`, nur die letzten 2 MiB). Ein Arbeitsbeginn gilt fünf Minuten nach der
@@ -124,25 +120,6 @@ Harness der jüngsten bestätigten „arbeitet“-Sitzung — nur Register-Beleg
 gemischte Belege schalten nicht, sensible Themen bleiben bei Hermes, offene Wechselvorgänge blockieren. Jeder
 Automatikwechsel steht im Protokoll und lässt sich über „Letzten Automatikwechsel rückgängig“ zurücknehmen,
 solange das Profil unverändert ist.
-
-Ein Klick auf ein Thema öffnet dessen Einstellungen unter der Tabelle. Änderungen werden dort
-vorgemerkt und mit „Speichern …“ oder „Übergabe …“ freigegeben. Über „Issues und Worktrees …“
-öffnet sich der GitHub-Workflow. Dort kann ein ausgewähltes vorhandenes Issue einem Thema lokal
-zugeordnet werden.
-
-## GitHub-Workflow
-
-In der Steuerzentrale öffnet **GitHub-Workflow** eine lesende Tafel für das Repository von `origin`.
-GitHub CLI (`gh`) liefert bis zu 200 offene Issues und 100 geschlossene Issues sowie bis zu 200 offene
-und 100 zuletzt aktualisierte Pull Requests. Die Tafel zeigt Zuweisungen, Issue-Verknüpfungen, Zielbranch
-und Merge- oder Schließzeiten. Ein Doppelklick öffnet den Issue oder PR auf GitHub. Aus den lokalen
-Worktrees zeigt sie Branch und Änderungsstand, zusätzlich listet sie lokale Branches und Branches auf GitHub.
-Beim Öffnen und danach alle zwei Minuten lädt OrbitDesk den Stand im Hintergrund.
-
-Der **Aufräumverlauf** merkt sich nach der ersten erfolgreichen Abfrage bis zu 100 beobachtete Abgänge.
-„Beobachtet“ ist der Zeitpunkt der Abfrage, bei der Git den Branch oder Worktree nicht mehr meldete.
-Ein Merge und ein beobachtetes Aufräumen sind getrennte Ereignisse. Fehlgeschlagene Abfragen erzeugen
-keine Abgänge. Der Verlauf liegt lokal im OrbitDesk-Datenordner unter `github-workflow/`.
 
 ## Bedienung
 
@@ -158,105 +135,60 @@ Das Symbol besteht aus drei Balken (links Claude Code, Mitte Codex, rechts Antig
 eine Oder-Anzeige seines Abos (`symbol.anzeige_wert`): Hat das Wochenfenster die Schwelle erreicht, steht der Balken
 voll und rot; sonst zeigt die Füllhöhe den 5-Stunden-Verbrauch: Grundfarbe bis 79 %, gelb ab 80 %, rot ab der
 Schwelle (Standard 97 %). Ohne Messwert bleibt ein Balken leer. Der Gemini-Balken nimmt den gemessenen Verbrauch aus `gemini_lesen` (über den lokalen Antigravity-Language-Server `GetUserStatus`, #141); läuft Antigravity nicht, bleibt der Balken ehrlich leer.
-Einen globalen Master zeigt das Symbol nicht mehr (früher ein weißer Punkt über dem Balken); der Menükopf
-nennt stattdessen die Zahl der Themen je Masterart („Themen: 3 fest · 2 nach Kontingent“, „fest“ = Master Claude,
-Codex oder Hermes, sonst „nach Kontingent“). `masterwechsel status`/`master` und `master.json` bleiben unverändert.
+Einen globalen Master zeigt das Symbol nicht mehr. `masterwechsel status`/`master` und `master.json` bleiben unverändert.
 Die Anzeige wird standardmäßig jede Minute aktualisiert. Die Claude-Messung läuft beim
-Start, nach „Aktualisieren" und anschließend im eingestellten Takt; dabei werden offene Übergaben
+Start, nach einer Anmeldung und anschließend im eingestellten Takt; dabei werden offene Übergaben
 abgehakt (auch wenn die Automatik aus ist). Codex wird im selben Messtakt aktiv gemessen (höchstens alle
 5 Minuten, kein Tokenverbrauch; siehe „Woher die Zahlen kommen“).
 
-Im Menü „Einstellungen ▸ Standard-Master (übrige Themen)" (bis v0.4.1: „Master wechseln") kann Claude, Codex oder Hermes ausgewählt werden (Hermes = Lage 3 der
+In den Einstellungen legt „Standard für alle anderen Projekte“ Claude, Codex oder Hermes fest (Hermes = Lage 3 der
 Kaskaden-Matrix; kein eigenes Abo-Kontingent, deshalb kein Balken). Jeder Wechsel
-fragt vorher nach (Ja/Nein, Standard **Nein**); beim Ziel **Codex** werden danach zusätzlich alle aktiven
+fragt vorher nach; beim Ziel **Codex** werden danach zusätzlich alle aktiven
 Themen an ihre Codex-Chats zurückgegeben (siehe „Rückgabe an Codex"). Der Wechsel legt ein Markdown-Paket
-unter .hermes/uebergabe/ ab und zeigt den Paketnamen an. Themen mit Hermes-Schutz bleiben beim globalen Standardwechsel unberührt. Die Schwelle lässt sich im Menü „Einstellungen ▸ Wechsel-Schwelle"
+unter .hermes/uebergabe/ ab und zeigt den Paketnamen an. Themen mit Hermes-Schutz bleiben beim globalen Standardwechsel unberührt. Die Schwelle lässt sich in den Einstellungen („Ein Abo gilt als voll ab“)
 auf 80, 90, 95, 97 oder 100 % setzen; sie steuert Lage und rote Anzeige. Die unbemannte Automatik
-(Claude im Limit → Übergabe) läuft nur, wenn sie ausdrücklich eingeschaltet ist — per
-`masterwechsel automatik an` (der frühere Menühaken ist in v0.3.2 entfallen).
+(Claude im Limit → Übergabe) läuft nur, wenn sie ausdrücklich eingeschaltet ist — in den
+Einstellungen („Automatisch wechseln“) oder per `masterwechsel automatik an`.
 
-## Übersichtsfenster (Linksklick)
+## Lesen und Schreiben der Einstellungen
 
-Ein Linksklick auf das Symbol öffnet `uebersicht.py` als eigenen Prozess (`pythonw.exe -m master_schalter.uebersicht`;
-auch von Hand startbar). Es läuft **nur einmal** (Sperre `uebersicht.lock`); eine zweite Instanz beendet sich still mit
-Exit 0. Es liest alle 5 Sekunden im Hintergrund-Thread (`uebersicht_modell.aufnehmen`, dieselben Bausteine wie
-`masterwechsel status`; nie Dateizugriff im Tk-Thread) und misst selbst nichts. Inhalt:
-
-- **Kopf:** Uhrzeit, Lage, Kaskaden-Rückweg-Pille (`Rückweg: an/aus`) und der Hauptschalter **Automatik** (an/aus) als Umschaltknopf; vor dem Umschalten fragt ein
-  Ja/Nein-Dialog (Standard **Nein**).
-- **Kontingent:** je Abo und Fenster (5h, Woche) ein Fortschrittsbalken „n % verbraucht“ (0–100), Reset-Zeit und
-  Messzeit. Die Karten heißen „Claude Code“, „Codex“ und „Antigravity“; die Antigravity-Karte zeigt vier Zeilen (Gemini 5h, Gemini Woche, GPT/Claude 5h, GPT/Claude Woche), unbekannte optionale Wochenzeilen (GPT/Claude Woche) werden platzsparend ausgeblendet, bis echte Messwerte vorliegen. Farbe wie im Symbol (aus dem ungerundeten Messwert): Grundfarbe, gelb ab 80 %, rot ab der Schwelle. Eine scheiternde Messung steht mit
-  Grund darunter („Claude-Messung scheitert seit HH:MM (letzter Versuch HH:MM): …“, aus `messfehler.json`).
-- **„Jetzt zu tun“-Aktionsstreifen & Klartext-Status:** Oberhalb des Notebooks erscheint bei Handlungsbedarf (offene Übergaben im Klartext wie „Übergabe gesendet (Bestätigung offen)“, Wartemeldungen, neue Chats oder aggregierter Hinweis `Datenschutz: N Hinweise` ohne Details) eine kompakte Sprungleiste mit sicherem 1-Klick-Sprung zum jeweiligen Thema.
-- **Haupt-Reiter (`Themen & Steuerung` · `GitHub & Worktrees` · `Entscheidungen (N)`):** Die Themen- und Master-Steuerung (inkl. datensicherer Anzeige gebundener Chats im Themendetail ohne Kennungen, Titel oder Pfade), die GitHub-/Issue-/Worktree-Tafel (`WorkflowPanel`, lädt asynchron beim ersten Öffnen des Reiters) und das **Decision Deck** (`EntscheidungsDeckPanel`, Tinder-Prinzip mit `Ja [J]`, `Nein [N]`, `Anders … [A]`, `Später [S]`, strenger GitHub-Link-Whitelist und asynchroner Rückmeldung an den Absender-Chat) liegen direkt nebeneinander im Hauptfenster.
-- **Orbi-Einstellungen:** Die früheren Kopfleisten-Elemente „Wächter:“, „Brain:“, „Fokus:“ und „🔒 Sensibel“ stehen im Menü `⚙ Werkzeuge ▾` ▸ „Orbi-Einstellungen“ als „Proaktive Hinweise“, „Orbi-Modell“, „Nur ein Thema beobachten“ und „Sensibel-Modus (nur Hermes)“ (gleiche Speicherfunktionen wie zuvor).
-- **Primärleiste & `⚙ Werkzeuge ▾`-Menü:** Direkt sichtbar sind `Live-Anruf mit Orbi`, `Neue Chats (N)`, `Goals (vCAS) …`, `Stände synchronisieren` sowie `Übernehmen …`/`Zurücksetzen`; sekundäre Werkzeuge (`Quoten & Modelle …`, `Matrix & Workflow …`, `Hermes Status & Web`, `Sprach-Detaildialog`, `Kaskaden-Rückweg umschalten …` mit Rückfrage, `Thema anlegen …`, `Thema löschen …`) sind im kompakten `⚙ Werkzeuge ▾`-Menü gebündelt.
-- **Themen:** Tabelle Thema · Master · Besitz · Prüfer · Ausführer · Arbeitsweise · Auto. Thema wählen, dann im
-  Aufklappmenü „Master“ (Nach Kontingent / Claude Code / Codex / Hermes) die Rolle wählen; nach der Ja/Nein-Rückfrage
-  setzt `modi.master_setzen` sie (nur die Rollenvorgabe, keine Sitzung). Das Menü „Arbeitsweise“ (Protokoll / Vibe)
-  schaltet nach Rückfrage `modi.vibe_setzen`; Vibe wird vorab abgelehnt, wenn der Ausführer nicht Claude ist.
-  Auch die freie Tabellenfläche unter den Themenzeilen verwendet die dunkle Kartenfarbe.
-- **Knöpfe:** „Alle nach Kontingent“ und „Alle wie vorher“ (`alle.auf_kontingent` / `alle.zurueck`, mit Rückfrage,
-  der Bericht erscheint in einem Textfeld), „Übergabe starten …“ (öffnet das Wechselfenster) und „Aktualisieren“
-  (sofort neu lesen).
-- **Unten:** „Wartet worauf“ und die jüngsten Sitzungen (wie im Master-Status: Kennung gekürzt, keine Chat-Titel, keine Pfade).
-- **Lesefehler:** scheitert eine Aktualisierung, zeigt das Fenster keine alten Werte weiter: alle Balken „unbekannt“,
-  darunter „keine aktuellen Messdaten (Aktualisierung fehlgeschlagen)“, „Automatik: unbekannt“; Automatik- und
-  Schreibknöpfe sind gesperrt, bis eine Aufnahme wieder gelingt.
+Die Einstellungen im Hauptfenster lesen mit `uebersicht_modell.aufnehmen` (dieselben Bausteine wie `masterwechsel status`)
+und messen selbst nichts. Oben stehen Warnungen, die sonst unbemerkt blieben: unlesbare Dateien im Klartext und
+„Datenschutz: n sensible Projekte stehen nicht auf Hermes“ nur als Anzahl, ohne Namen.
 
 **Ein Repo-Ort für Lesen und Schreiben:** Je Aktualisierung wird genau einmal
 `uebergabe.haupt_wurzel(uebergabe.repo_wurzel())` bestimmt; mit genau diesem `repo` werden Besitz gelesen und alle
 Änderungen geschrieben (`modi.master_setzen(..., repo=repo)`, `alle.auf_kontingent(repo=repo)`, `alle.zurueck(repo=repo)`).
 Aus einem Git-Worktree gestartet, treffen Anzeige und Änderung also den Hauptarbeitsbaum. Geschrieben wird nur, wenn
 `repo/.git` ein **Ordner** ist (die Prüfung läuft bei der Aufnahme und unmittelbar vor dem Schreiben). Ist das Repo
-nicht bestimmbar oder die Auflösung über `commondir` gescheitert (dann ist `.git` eine Datei), sind die Schreibknöpfe
+nicht bestimmbar oder die Auflösung über `commondir` gescheitert (dann ist `.git` eine Datei), sind Änderungen
 gesperrt und es steht „Hauptarbeitsbaum nicht gefunden – nur Anzeige“ da. Der Automatik-Schalter schreibt nur
 `einstellungen.json` im Datenordner und ist davon nicht betroffen.
 
 ## Bedienung (v0.5.0)
 
-Der Wechsel „Thema X: alter Chat → neuer Chat" läuft über **ein Menü, ein Fenster und einen Takt in der Leiste**.
-Alles Folgende gilt für den Entwicklungsstand auf Branch `v0.5.0-wechselassistent` (noch nicht veröffentlicht).
+Der Wechsel „Thema X: alter Chat → neuer Chat" läuft über **die Einstellungen im Hauptfenster und einen Takt in der Leiste**.
 
 **Menü.** Das Rechtsklick-Menü gibt es seit v0.10.75 nicht mehr (#393). Alle Punkte stehen in den Einstellungen.
 
-**Fenster** (`python -m master_schalter.fenster`, `pythonw.exe -m master_schalter.fenster` oder
-`masterwechsel fenster`). Es läuft **nur einmal**: eine zweite Instanz (Sperrdatei `fenster.lock` im Datenordner)
-beendet sich still mit Exit 0 und holt das erste nicht nach vorn. Es liest alle 3 Sekunden im Hintergrund-Thread
-neu (die Oberfläche bleibt im Tk-Thread; Tk ist in der Standardbibliothek). Vier Bereiche:
+**Übergabe von Hand** (Zahnrad → „Übergabe von Hand …“; `masterwechsel fenster` öffnet das Hauptfenster):
 
-1. **Themen:** Thema · Ist-Master (Besitzer der Marke) · Kopfzeile `ja`/`nein` mit Alter · Automatik an/aus.
-2. **Übergabe starten:** Thema, Ziel (Claude/Codex/Hermes), **Von-Chat** (Chats des aktuellen Masters) und
-   **Nach-Chat** (Chats des Ziels), je als `Titel · zuletzt hh:mm · arbeitet/ruht/unbekannt`, zuletzt aktive
-   zuerst; dazu die Einträge „ohne alten Chat (Abgabe überspringen)" und „ohne (nur Rolle setzen)". Vorbelegt wird
-   der jüngste Chat, dessen Vorschlag (`chat_zuordnung`) auf das Thema lautet. **Ohne Vorschlag bleibt das Feld
-   bewusst leer**: der Knopf „Übergeben" verlangt dann eine ausdrückliche Wahl (auch für „ohne …"), damit die
-   Abgabe nicht versehentlich übersprungen wird. Eine bewusste Wahl bleibt beim Aktualisieren erhalten. „Übergeben"
-   zeigt die Zusammenfassung in einer Zeile und fragt per Ja/Nein-Dialog (Standard **Nein**); erst nach dem Ja läuft
-   `assistent.uebergeben` im Hintergrund, Fehler erscheinen bereinigt im Fenster. Wird ein **Codex-Chat** gewählt,
-   der vom Vorschlag abweicht, wird er nach dem Anlegen als Paar des Themas gemerkt
-   (`chat_zuordnung.bestaetigen`; so lernt der Vorschlag; Claude-/Hermes-Chats werden nicht gemerkt).
-3. **Vorgänge:** alle offenen und die letzten 10 abgeschlossenen, mit Phase in Klartext und einem **ehrlichen
-   Zustellhinweis (E8)** – nie „zugestellt" ohne Beleg:
-   Codex + `gesendet` → „Codex: zugestellt (Queue)"; Claude + `im_postfach` → „liegt im Postfach, kommt mit der
-   nächsten Eingabe/dem nächsten Werkzeugschritt in diesem Chat"; Hermes + `im_postfach` → „noch kein automatischer
-   Empfang – Text unten kopieren und im Hermes-Chat einfügen" (Knopf **Text kopieren**, der Text steht im Feld
-   darunter); offene Abgabe → „wartet auf Abgabe des alten Chats (Frist läuft noch m:ss)", ist Hermes der alte Chat,
-   mit dem Zusatz zum manuellen Kopieren des Abgabe-Auftrags; `im_chat` → „Quittung offen"; `bestaetigt` →
-   „übernommen ✓"; `verworfen`/`fehler`/`unklar` → der Grund. Knöpfe: **Jetzt weiter** (ein Takt für diesen Vorgang,
-   `assistent.fortsetzen`) und **Abbrechen** (nur **vor** `rolle_gesetzt`, mit Rückfrage; setzt den Vorgang auf
-   `verworfen` / „von Hand abgebrochen", Vergleich-und-Setzen unter der Themensperre, mit Protokolleintrag;
-   Rolle und Marke bleiben unberührt, liegende Postfachdateien werden nach G5 ungültig).
-4. **Protokoll:** die letzten 50 Einträge, neueste oben, aus einer Tabelle in Klartext übersetzt – ohne Vorgangs-ID,
-   Kennung, Titel oder freien Text.
+1. **Übergeben:** Projekt, Ziel, **bisheriger Chat** und **neuer Chat**, dazu „ohne alten Chat“ und „ohne neuen Chat, nur
+   die Zuständigkeit wechselt“. Vorbelegt wird der jüngste Chat, dessen Vorschlag (`chat_zuordnung`) auf das Projekt
+   lautet. **Ohne Vorschlag bleibt das Feld bewusst leer** und verlangt eine Wahl, damit die Abgabe nicht versehentlich
+   übersprungen wird. Erst nach „Ja“ läuft `assistent.uebergeben`. Ein gewählter **Codex-Chat**, der vom Vorschlag
+   abweicht, wird als Paar des Themas gemerkt (`chat_zuordnung.bestaetigen`).
+2. **Übergaben:** offene und zuletzt abgeschlossene mit einem **ehrlichen Zustellhinweis (E8)** – nie „zugestellt“ ohne
+   Beleg. Liegt eine Nachricht für Hermes bereit, lässt sie sich kopieren. **Abbrechen** geht nur **vor**
+   `rolle_gesetzt` und mit Rückfrage; Rolle und Marke bleiben unberührt, liegende Postfachdateien werden ungültig (G5).
 
-Chat-Titel, Ordner und Kennungen erscheinen **nur in diesem lokalen Fenster** (G9), nie in Nachrichten, im
-Protokoll, in Logs oder Windows-Hinweisen.
+Das Entscheidungsprotokoll liegt in `protokoll.jsonl` im Datenordner. Chat-Titel erscheinen **nur auf diesem PC** (G9), nie
+in Nachrichten, im Protokoll, in Logs oder Windows-Hinweisen; Sitzungskennungen verlassen den Server nicht.
 
 **Takt in der Leiste.** Ein eigener leichter Faden (alle 10 Sekunden, `leiste.ASSISTENT_TAKT_SEKUNDEN`), unabhängig
 vom 60-Sekunden-Messtakt, ruft `assistent.fortsetzen` für jeden nicht endgültigen Vorgang (Frist, Rolle setzen,
 zustellen; mehrfaches Aufrufen sendet nie doppelt). Fehler stehen nur mit ihrer Klasse im Log und beenden nichts.
-Ändert sich eine Phase (auch durch ein anderes Programm), wird das Menü neu gebaut. Beim Start der Leiste ordnet
+Beim Start der Leiste ordnet
 `assistent_vorgaenge.wiederaufnehmen()` Absturzreste einmal ein; im Log stehen nur Zähler je Status.
 
 **Windows-Hinweise** (je Vorgang und Ereignis genau einmal; der Merker liegt nur im Speicher, nach einem Neustart
@@ -282,8 +214,7 @@ abgebrochener Vorgang meldet nichts). Ein „übernommen" macht das „Rolle jet
 
 Die Automatik ist **standardmäßig aus** (`einstellungen.json`, Feld `automatik`). Eingeschaltet
 wird sie per `masterwechsel automatik an` (bis v0.3.0 ein Menühaken; in v0.3.2 entfallen, weil die
-Rückgabe das Bedürfnis abdeckt; im Entwicklungsstand gibt es im Menü wieder einen **Hauptschalter, der aber nur ausschaltet** –
-Einschalten geht über die Übersicht, siehe „Bedienung“) oder in der Datei selbst. Sie greift
+Rückgabe das Bedürfnis abdeckt; seit v0.10.75 steht der **Hauptschalter** als „Automatisch wechseln“ in den Einstellungen) oder in der Datei selbst. Sie greift
 nur für **eingeschaltete Paare** und nur, wenn Claude im Limit **und** Codex frisch gemessen frei
 ist.
 
@@ -350,7 +281,7 @@ weiterhin genau `codex <kennung>` enthält und der Vorgang noch `gesendet`/`unkl
 keine Bestätigung (fail-closed). Ein Rückwechsel kann eine Bestätigung also weder überholen noch
 danach überschrieben werden: er läuft entweder komplett davor oder komplett danach.
 Ohne Bestätigung nach 15 Minuten zeigt das Menü „keine Bestätigung"; erneut gesendet wird nicht.
-Der **Rückweg bleibt manuell** („Einstellungen ▸ Standard-Master → Claude"): er entwertet offene Vorgänge
+Der **Rückweg bleibt manuell** (Einstellungen: „Standard für alle anderen Projekte“ → Claude): er entwertet offene Vorgänge
 (`claude <Zeit> entwertet <ID>`), gibt die Besitzmarke jedes Themas wieder an Claude zurück und
 stellt den globalen Master um; ein danach eintreffendes ACK ändert nichts mehr.
 
@@ -399,7 +330,7 @@ nennen den Weg („bereit · über Wechselassistent"). Offene Vorgänge des alte
 .\.venv\Scripts\masterwechsel.exe automatik-weg alt
 ```
 
-Im Menü: „Einstellungen ▸ Automatik-Weg". Der Weg wechselt nur per Klick bzw. Befehl.
+In den Einstellungen: „Wohin gewechselt wird“. Der Weg wechselt nur per Klick bzw. Befehl.
 
 ## Arbeitsmodus je Thema (v0.4.0)
 
@@ -413,22 +344,20 @@ alle neun ausdrücklich gewählten Master-/Ausführer-Kombinationen möglich; `k
 ist die Automatik. Alte v1-Dateien werden nur lesend als v2-Profil gedeutet (Migration erst beim
 ersten ausdrücklichen Schreibvorgang); eine kaputte Datei fällt **nicht** still auf Automatik zurück.
 
-Die Providerherkunft steht im Menü immer dabei: Claude Code aus dem Claude-Abo, Codex aus dem
+Die Herkunft der Programme: Claude Code aus dem Claude-Abo, Codex aus dem
 ChatGPT-Abo, **Hermes über OpenRouter – kostenpflichtig**. Ein Providerwechsel des Ausführers
 setzt das Modell ausdrücklich auf den Standard des Werkzeugs zurück und meldet das; ein
 gespeichertes Modell wird nie still ersetzt.
 
 Die Wahl ist eine **Rollen-/Ausführervorgabe**: Sie startet keine Sitzung, versendet keinen
-Auftrag und erzeugt kein Empfangs-ACK. Menü und Häkchen kommen ausschließlich aus dem
-Aktualisierungs-Snapshot; im Menüklick-/checked-Faden findet keine Datei-, Prozess- oder
-Netzabfrage statt. Rollenänderungen laufen im Hintergrund mit nichtblockierender Themensperre;
-Fehler werden gemeldet, blockieren aber weder Leiste noch andere Themen.
+Auftrag und erzeugt kein Empfangs-ACK. Rollenänderungen
+laufen mit nichtblockierender Themensperre; Fehler werden gemeldet, blockieren aber keine anderen Themen.
 
 ### Ausführermodell und Modellkataloge
 
 Das Ausführermodell wird aus dem regulären Modellangebot der installierten Werkzeuge ermittelt
 (Metadatencache `~/.master-schalter/modelle.json`, TTL 24 h, Hintergrundabgleich bei Leistenstart
-und bei abgelaufenem Katalog, zusätzlicher Menüpunkt **Modelle aktualisieren**, Single-Flight):
+und bei abgelaufenem Katalog, zusätzlich „Modelle abgleichen“ in den Einstellungen, Single-Flight):
 
 - **Codex** meldet `models` (`slug`/`display_name`/`visibility`) über den reinen
   App-CLI-Metadatenaufruf `codex … debug models` (ohne Prompt, ohne Inferenz); übernommen werden
@@ -453,7 +382,7 @@ Kindprozesse laufen ohne API-/Fremdprovider-Schlüssel, und bei Zeitüberschreit
 der selbst gestartete Prozessbaum beendet (`taskkill /PID <eigene PID> /T /F`, keine Suche nach
 Programmnamen).
 
-Fehler blockieren nichts: Ein fehlender, veralteter oder fehlerhafter Katalog wird im Menü
+Fehler blockieren nichts: Ein fehlender, veralteter oder fehlerhafter Katalog wird in den Einstellungen
 benannt; **neue** Modellwahlen daraus werden abgelehnt (CLI: `Modell nicht gesetzt`, Exit 1), die
 gespeicherte Auswahl bleibt als „gespeichert, nicht bestätigt“ sichtbar und unverändert.
 `Standard des Werkzeugs` bleibt bewusst wählbar. Nach einem erfolgreichen Abgleich gelingt
@@ -520,15 +449,15 @@ Sebastian für ein Thema **von Hand** ein; die Regel dazu gehört in den Schalte
   Profil-Leser und -Sperren bleiben unberührt. Gelesen wird streng: kaputtes JSON, unbekannte Version, Schlüssel oder
   Werte ergeben einen Fehler beim Setzen und die Anzeige „?“ (nie ein Absturz); eine ungültige Datei wird nie
   überschrieben. Schreiben ist atomar unter der kurzen globalen Sperre. `aus` entfernt den Eintrag.
-- **Nur von Hand:** `masterwechsel vibe THEMA an|aus` (und die Spalte „Arbeitsweise“ im Übersichtsfenster, mit
-  Ja/Nein-Rückfrage). Kein Automatikpfad (`automatik`, `alle`, Wechselassistent) schreibt die Datei. Das Thema muss
+- **Nur von Hand:** `masterwechsel vibe THEMA an|aus` (und das Feld „Arbeitsweise“ in den Einstellungen, mit
+  Rückfrage). Kein Automatikpfad (`automatik`, `alle`, Wechselassistent) schreibt die Datei. Das Thema muss
   existieren (Profil oder Paar); jeder Fehler lässt die Datei unverändert; wiederholtes Setzen ist idempotent.
 - **Regel (`vibe_regel`):** Claude-Subagent baut (Modell laut Profil; bei `modell_standard` wählt der Master Sonnet oder
   Haiku); der Master gibt den Auftrag und nimmt per Kurzprüfung ab (Diff lesen, Prüfbefehl selbst ausführen); keine
   Codex-/Hermes-Gegenprüfung; Prüfbefehl Pflicht vor Commit und Push; Sensibles nur Hermes; kein OT/SPS-Code; kein
   force-push, kein Löschen. Ein festes Claude-Modell im Profil gilt; die Regel schreibt kein Modell vor. `vibe an` gibt
   die Regel aus.
-- **Prüferangabe bei Vibe:** Master-Status, Übersichtsfenster, `profil` und `master-setzen` nennen dann „Prüfer
+- **Prüferangabe bei Vibe:** Master-Status, Einstellungen, `profil` und `master-setzen` nennen dann „Prüfer
   Master-Kurzprüfung (Vibe, keine Codex-/Hermes-Gegenprüfung)“ statt des pruefkreis-Prüfers.
 - **`profil THEMA --json`:** bekommt zusätzlich `"arbeitsweise": "protokoll"|"vibe"` (bei ungültiger Datei `"?"`) und bei
   `vibe` `"vibe_regel"`; die bisherigen Felder bleiben unverändert und stehen vorn. `profil THEMA` (Text) zeigt
@@ -543,7 +472,7 @@ Sebastian für ein Thema **von Hand** ein; die Regel dazu gehört in den Schalte
   (fail-closed):** Ist `arbeitsweise.json` nicht lesbar, ist unbekannt, ob Vibe gilt – dann werden Profile mit anderem
   Ausführer als Claude nicht geschrieben (die Meldung nennt den Grund), bis die Datei repariert ist.
 - **Anzeige:** Die Themenzeile im Master-Status endet bei Vibe auf „· VIBE“ (bei Protokoll nichts, bei ungültiger Datei
-  „· Arbeitsweise ?“ plus Hinweis). Das Übersichtsfenster hat die Spalte „Arbeitsweise“ und neben dem Master-Menü einen
+  „· Arbeitsweise ?“ plus Hinweis). In den Einstellungen steht sie je Projekt als
   Umschalter (Protokoll/Vibe, mit Rückfrage; gesperrt in „nur Anzeige“).
 
 ### Thema ohne Codex-Paar (`thema-anlegen`, unveröffentlicht)
@@ -618,8 +547,7 @@ er belegt die CLI-Verbindung, nicht die erfolgreiche Ausführung eines echten Wo
 
 Der abgebende Master übergibt einzelne Themen an ihren Codex-Chat — manuell und bestätigt:
 
-- **Im Menü:** „Einstellungen ▸ Standard-Master (übrige Themen)" → Codex → Bestätigungsdialog (nennt die aktiven Themen; Standard
-  Nein). Nach dem Ja wechselt der Master und jedes aktive Thema bekommt eine Übergabenachricht in
+- **In den Einstellungen:** „Standard für alle anderen Projekte“ → Codex, dann „Ja“. Nach dem Ja wechselt der Master und jedes aktive Thema bekommt eine Übergabenachricht in
   seinen Codex-Chat (Verweis auf die laufende Übergabedatei, Grenzen-Kurzliste, `ACK`-Bitte).
 - **Per CLI:** `masterwechsel rueckgabe` zeigt ohne `--ja` nur, was passieren würde (Trockenlauf);
   mit `--ja` wird gewechselt und gesendet; `--erneut` erzwingt einen neuen Versand, auch wenn
@@ -718,8 +646,8 @@ Befehle (`uebergeben`, `fortsetzen`, `quittieren`), das Fenster und den Takt in 
     sendet nie doppelt (Vergleich-und-Setzen der Phase; wer verliert, sendet nicht). Die Leiste ruft es alle
     10 Sekunden für jeden offenen Vorgang.
   - `masterwechsel quittieren VORGANG neu|abgabe` – Quittung des Zielchats bzw. des alten Chats.
-  - `masterwechsel fenster` – das Wechselfenster öffnen (nur eine Instanz).
-  - Abbrechen von Hand gibt es als Knopf im Fenster (`assistent_vorgaenge.abbrechen`), nicht als Befehl.
+  - `masterwechsel fenster` – das Hauptfenster öffnen (Übergabe von Hand: Zahnrad).
+  - Abbrechen von Hand gibt es als Knopf in „Übergabe von Hand“ (`assistent_vorgaenge.abbrechen`), nicht als Befehl.
 - **Protokoll (G10):** `protokoll.jsonl` im Datenordner, je Entscheidung eine Zeile mit Zeit, Vorgang,
   Thema, Entscheidung und Grund: angelegt, Abgabe-Zustellweg und -Ergebnis, Abgabe übersprungen,
   Info gesendet/fehlgeschlagen, Rolle gesetzt, verworfen, Zustellweg und Ergebnis der Nachricht an
@@ -989,7 +917,7 @@ masterwechsel nachricht <thema> --an claude|codex|hermes|agy (--text … | --dat
 `masterwechsel status` (Chat-Befehl `/master-status`) gibt in wenigen Zeilen ohne Tabellen aus, was man beim Steuern über eine
 Remote-Sitzung sehen will. Die Kopfzeile lautet „Master-Status · HH:MM · Lage … · Hauptschalter Automatik an|aus“. Der frühere Befehl `kurz`
 bleibt als **stiller Alias** mit gleicher Ausgabe (in der Hilfe nicht mehr aufgeführt); die bisherige Zwei-Zeilen-Ausgabe von `status`
-(beide Kontingente) entfällt, sie steckt in der Übersicht. Der Agent führt den Befehl aus und reicht die Ausgabe wörtlich in den Chat weiter.
+(beide Kontingente) entfällt, sie steckt im Hauptfenster. Der Agent führt den Befehl aus und reicht die Ausgabe wörtlich in den Chat weiter.
 Der Befehl liest nur: Er misst nicht, schreibt nichts und startet nichts.
 
 - **Kontingent verbraucht:** je Abo und Fenster der *Verbrauch* („… % verbraucht“, auf 0–100 begrenzt), die Zeit bis zum Reset
@@ -1018,7 +946,7 @@ Der Befehl liest nur: Er misst nicht, schreibt nichts und startet nichts.
   begrenzt nur Form und Länge.
   **Verwaiste Meldung:** Die Meldung von `pruefkreis` („Prüfung R<n> läuft“) enthält zusätzlich `"pid"` (Prozess der
   Prüfung; `warte` schreibt keine pid, alte Dateien ohne pid bleiben gültig, eine kaputte pid – Text, negativ, 0, zu groß –
-  wird ignoriert). Ist der Prozess beendet, hängt die Zeile in Master-Status und Übersicht
+  wird ignoriert). Ist der Prozess beendet, hängt die Zeile in Master-Status und Hauptfenster
   „(verwaist – Prozess beendet; `warte THEMA --fertig` räumt auf)“ an. `wartet.lebt(pid)`: Windows über
   `OpenProcess`/`GetExitCodeProcess` (Fehler 87 ⇒ beendet, Zugriff verweigert oder anderer Fehler ⇒ unbekannt,
   Exit-Code ≠ 259 ⇒ beendet), sonst `os.kill(pid, 0)`; „unbekannt“ zeigt die Zeile normal. Unter Windows gilt die Meldung
@@ -1102,7 +1030,7 @@ Nach-Chat; außerdem gibt es den Befehl `chats`.
 ## Orbi (v0.7.0): Gedächtnis, Mehrschritt-Aufträge, Bestätigung
 
 Orbi, der Sprachassistent von OrbitDesk, führt Änderungen nicht mehr „nebenbei“ aus. Ein Eingang
-(`orbi_sitzung.antworten`) bedient den Live-Anruf, das Textfeld der Übersicht und `eingabe_senden`.
+(`orbi_sitzung.antworten`) bedient den Live-Anruf, das Textfeld im Hauptfenster und `eingabe_senden`.
 
 - **Gedächtnis:** die letzten 10 Wechsel (Äußerung, Antwort, Schritt-Ergebnisse) nur im Arbeitsspeicher, nie auf
   Platte. Darauf beziehen sich Sätze wie „und das gleiche auch für typefree“. Der Verlauf enthält Werkzeug, Thema, Rolle
@@ -1165,7 +1093,7 @@ Mikrofon stehen noch aus (Live-Test mit Sebastian, Auswertung aus `orbi.log`).
   Start, danach alle 20 s im Hintergrund und sofort nach jedem ausgeführten ändernden Plan neu gefüllt wird. Ist er ungültig oder
   älter als 60 s, wird synchron erzeugt wie zuvor.
 - **Stimme:** Orbi spricht wahlweise mit **Klaus** (Standard, `microsoft/mai-voice-2-flash`), **Sadaltager** oder **Erinome**
-  (`google/gemini-3.8-flash-lite-tts`); gewählt unter `⚙ Werkzeuge ▾ ▸ Orbi-Einstellungen ▸ Stimme`, gespeichert als
+  (`google/gemini-3.8-flash-lite-tts`); gewählt in den Einstellungen unter Orbi, gespeichert als
   `orbi_stimme` in `einstellungen.json`. Beide TTS-Aufrufe tragen `provider: {"zdr": true}`. Der Personal AI Agent bleibt bei Klaus.
 - **Wiedergabe:** Antwortsätze werden als PCM (24 kHz, mono, 16 bit; Cache `audio_cache/<stimme>_<hash>.pcm`) erzeugt und über ein
   während des Anrufs offenes `sounddevice.RawOutputStream` abgespielt; Satz n+1 wird erzeugt, während Satz n spielt. Barge-In verwirft den
@@ -1182,14 +1110,14 @@ Mikrofon stehen noch aus (Live-Test mit Sebastian, Auswertung aus `orbi.log`).
   `orbi_sitzung.antworten` (`art=lokal|planer|bestaetigung|sperre|llm`, `intent=<Name des Lesebefehls oder ->`, `zeichen=<Länge>`,
   ohne Wortlaut; Name aus `sprach_agent.lesebefehl_name`). Es werden nur Zahlen und kurze Kennwörter geschrieben,
   nie Transkripte, Antworttexte oder Schlüssel.
-- **Version:** Fenstertitel der Übersicht und Titel des Sprachmodus-Dialogs tragen „OrbitDesk <Version>“.
+- **Version:** Der Fenstertitel trägt „OrbitDesk <Version>“.
 - **Grenzen:** Kein Echtzeit-Sprachdienst mit Streaming-STT/TTS, keine Echo-Unterdrückung. Aus zusammengeführten Gedanken Aufgaben
   ableiten und ansagen ist nicht Teil von v0.7.1 (eigener Folgeschritt).
 - **Datenschutz vor der Erkennung (`sprach_agent.stt_blockiert_grund`, Stand #163):** Ohne Fokus-Thema bzw. mit „(alle)“
   hört Orbi im Leitwarten-Modus zu, etwa für „Wer hat noch Kontingent?“. Kein Audio geht an die OpenRouter-Erkennung bei
   Sensibel-Modus, sensiblem Fokus-Thema (`personal-ai-agent`) oder sensiblen Audio-Metadaten. Erkannter Text mit
   sensiblem Thema geht nicht an das Antwortmodell. **Grenze:** Im Leitwarten-Modus wird das Audio erkannt, bevor sein
-  Inhalt geprüft werden kann. Für Persönliches gilt deshalb: vorher den Sensibel-Modus (Werkzeuge ▸ Orbi-Einstellungen) einschalten.
+  Inhalt geprüft werden kann. Für Persönliches gilt deshalb: vorher den Sensibel-Modus (Zahnrad → Orbi) einschalten.
 
 ## Orbi Sprachfluss (v0.7.2): verstehen, zusammenführen, wirklich ändern
 
@@ -1265,7 +1193,7 @@ Codex wird aus lokalen Sitzungsdateien gelesen und (seit v0.5.1) zusätzlich akt
   — keine Kontofelder (Plan, Credits, Namen); Fehlertexte sind feste Texte mit Fehlerklasse
   („Codex-Messung fehlgeschlagen (Zeitüberschreitung)“), nie Text aus der Antwort. Der Takt misst höchstens
   alle 60 s und zusätzlich vor der Automatikprüfung, wenn die frische Claude-Messung die Schwelle
-  erreicht und der Codex-Stand älter als 120 s ist; die Messung läuft im Messfaden, nie im Menüfaden.
+  erreicht und der Codex-Stand älter als 120 s ist; die Messung läuft im Messfaden.
   `signale.codex_lesen` nimmt den **neueren** Stand aus Sitzungsdateien und aktiver Messung (eine Messzeit
   mehr als eine Minute in der Zukunft wird ignoriert).
   **Bekannte Grenze:** Das Protokoll von `codex.exe app-server` ist eine Schnittstelle der Codex-App und kann
@@ -1409,7 +1337,7 @@ v0.3.0 führte die automatische Übergabe ein; die Automatik bleibt standardmä�
 .\.venv\Scripts\masterwechsel.exe uebergeben engineering codex --von claude:<Kennung> --nach codex:<Kennung>
 .\.venv\Scripts\masterwechsel.exe fortsetzen
 
-# Wechselfenster öffnen (Themen, Übergabe starten, Vorgänge, Protokoll)
+# Hauptfenster öffnen (Übergabe von Hand: Zahnrad)
 .\.venv\Scripts\masterwechsel.exe fenster
 ```
 
@@ -1424,7 +1352,7 @@ interaktive Login bleibt der sichere Weg. Ist
 Konfigurationsordner sowohl für Messung als auch CLI-Anmeldung verwendet.
 
 Frische Claude-Werte aus der unabhängigen nativen Statuszeile bleiben bei einem Fehler der OAuth-Messung
-nutzbar; zu alte Stände werden im Menü als **veraltet** markiert. Die bestehende Frischeprüfung der Automatik
+nutzbar; zu alte Stände werden als **veraltet** markiert. Die bestehende Frischeprüfung der Automatik
 bleibt maßgeblich. Die Windows-Autostart-Einrichtung ist von diesem Loginweg unabhängig und bleibt ein eigener
 offener Punkt.
 
@@ -1454,8 +1382,7 @@ src/master_schalter/
   uebergabe.py Technische Metadaten als Übergabepaket schreiben (auch minimal, ohne Pläne)
   wechsel.py   Wechsel unter Themensperren ausführen: Paket, dann Zustand; Rückwechsel entwertet
   paare.py     Paare aus Thema, Codex-Chat und laufender Übergabedatei
-  fenster.py   Wechselfenster (tkinter, nur eine Instanz) – nur Oberfläche
-  fenster_modell.py  Ansichtsmodell des Fensters: Momentaufnahme, Chat-Auswahl, Zustellhinweise, Klartext, Aktionen
+  fenster_modell.py  Ansichtsmodell der Übergaben: Momentaufnahme, Chat-Auswahl, Zustellhinweise, Klartext, Aktionen
   assistent.py Wechselassistent: übergeben und fortsetzen (Abgabe, Frist, Rolle, Zustellung)
   assistent_vorgaenge.py  Vorgänge des Assistenten (`assistent.json`), Phasen, Quittung, Wiederaufnahme
   postfach.py  Postfach für Claude-/Hermes-Chats und feste Nachrichtentexte
@@ -1473,21 +1400,19 @@ src/master_schalter/
   signale.py   Kontingente lesen und Claude-Messwerte sicher lokal speichern; Messfehler-Status `messfehler.json`
   claude_messen.py  Claude OAuth-Usage messen und Werte validieren
   codex_messen.py   Codex aktiv messen (`codex.exe app-server`, Prozent und Rücksetzzeit; Prozess immer beendet)
-  kurz.py      Master-Status für den Chat (`masterwechsel status`, Alias `kurz`), nur lesend; Bausteine auch für die Übersicht
-  uebersicht.py  Übersichtsfenster (tkinter, nur eine Instanz, Linksklick) – nur Oberfläche
-  uebersicht_modell.py  Modell der Übersicht ohne Tk: Aufnahme, Repo-Ort, Aktionen mit Rückfragetext
+  kurz.py      Master-Status für den Chat (`masterwechsel status`, Alias `kurz`), nur lesend; Bausteine auch für die Einstellungen
+  uebersicht_modell.py  Modell der Einstellungen: Aufnahme, Repo-Ort, Aktionen mit Rückfragetext
   wartet.py    „Wartet worauf“ je Thema (`masterwechsel warte`), angezeigt im Master-Status
   alle.py      Sammelbefehl `masterwechsel alle kontingent|zurueck` (Merkdatei, Hermes ausgelassen)
-  anzeige.py   Texte für Tooltip („Lage … · Claude n % · Codex n % verbraucht“), Menükopf, Benachrichtigung; Schwelle und Automatikschalter
-  symbol.py    Bild des Symbols (drei Balken mit Oder-Anzeige, Pillow; Statusfarbe auch für die Übersicht)
-  leiste.py    Taskleisten-Symbol (pystray) — nur Oberfläche
+  anzeige.py   Texte für Tooltip („Lage … · Claude n % · Codex n % verbraucht“), Benachrichtigung; Schwelle und Automatikschalter
+  symbol.py    Bild des Symbols (drei Balken mit Oder-Anzeige, Pillow; Statusfarbe auch für die Einstellungen)
+  leiste.py    Taskleisten-Symbol (pystray) — Linksklick öffnet das Hauptfenster
   cli.py       Befehlszeile `masterwechsel`
 tests/         pytest, nur synthetische Dateien
 ```
 
 Der Kern (`signale`, `anzeige`, `paare`, `vorgaenge`, `besitz`, `automatik`, `codex_senden`,
-`ack`, `cli`, `fenster_modell`) nutzt nur die Standardbibliothek; die Fenster (`fenster`, `uebersicht`) brauchen zusätzlich `tkinter`
-(Teil der Python-Installation), `pystray` und `Pillow` braucht nur die Taskleiste.
+`ack`, `cli`, `fenster_modell`) nutzt nur die Standardbibliothek; `pystray` und `Pillow` braucht nur die Taskleiste.
 
 ## Prüfbefehl
 
@@ -1500,6 +1425,7 @@ Vollständige Suite:
 Schnelle **Bereichstests** (`scripts/testbereiche.py`, #176) für gezielte Änderungen — jede Testdatei ist genau einem der vier Bereiche zugeordnet:
 
 ```powershell
+.\.venv\Scripts\python.exe scripts\testbereiche.py --alle      # alle vier Bereiche gleichzeitig
 .\.venv\Scripts\python.exe scripts\testbereiche.py --pruefen
 .\.venv\Scripts\python.exe scripts\testbereiche.py --run uebersicht_github
 .\.venv\Scripts\python.exe scripts\testbereiche.py --run uebergaben
@@ -1507,7 +1433,7 @@ Schnelle **Bereichstests** (`scripts/testbereiche.py`, #176) für gezielte Ände
 .\.venv\Scripts\python.exe scripts\testbereiche.py --run orbi
 ```
 
-Beispielmessung (lokal unter Windows): Der Bereich `orbi` (15 Testdateien, 401 Tests) lief in **83,5 s**, gegenüber der seriellen Gesamtsuite (**2.538 Tests in 727,4 s**). In GitHub Actions (`.github/workflows/orbitdesk.yml`) laufen alle vier Bereiche parallel als Matrix-Jobs; `release` (`needs: test`) und der Pflicht-Sammelcheck `OrbitDesk ok` (`needs: [changes, test]`) werden bei jedem fehlgeschlagenen Bereich angehalten.
+Messung am 23.12.2026 (v0.10.83, lokal unter Windows): alle 3.446 Tests nebeneinander in gut **9 Minuten**, nacheinander **14 Minuten**. Ältere Messung: Der Bereich `orbi` (15 Testdateien, 401 Tests) lief in **83,5 s**, gegenüber der seriellen Gesamtsuite (**2.538 Tests in 727,4 s**). In GitHub Actions (`.github/workflows/orbitdesk.yml`) laufen alle vier Bereiche parallel als Matrix-Jobs; `release` (`needs: test`) und der Pflicht-Sammelcheck `OrbitDesk ok` (`needs: [changes, test]`) werden bei jedem fehlgeschlagenen Bereich angehalten.
 
 Läuft auch automatisch im Git-Haken `.githooks/pre-commit`, sobald Code dieses Projekts
 committet wird.

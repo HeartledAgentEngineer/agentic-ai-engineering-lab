@@ -266,37 +266,6 @@ def test_dispatch_background_job():
     assert res["job_id"] in goal.naechster_schritt
 
 
-def test_uebersicht_mic_pegel_ui():
-    tk = pytest.importorskip("tkinter")
-    try:
-        root = tk.Tk()
-        root.withdraw()
-    except Exception:
-        pytest.skip("Tkinter nicht verfügbar")
-
-    from master_schalter import uebersicht
-    try:
-        f = uebersicht.Fenster(root, starten=False)
-        assert hasattr(f, "mic_pegel_var")
-        assert hasattr(f, "mic_pegel_text_var")
-        assert hasattr(f, "mic_pegel_balken")
-
-        f._mic_pegel_aktualisieren(0.45)
-        assert abs(f.mic_pegel_var.get() - 45.0) < 0.1
-        assert "45 %" in f.mic_pegel_text_var.get()
-
-        f._mic_pegel_aktualisieren(1.5)
-        assert f.mic_pegel_var.get() == 100.0
-
-        f._mic_pegel_aktualisieren(-0.2)
-        assert f.mic_pegel_var.get() == 0.0
-
-        f._anruf_status_aktualisieren(sprach_agent.LiveAnrufZustand.UNTERBROCHEN, "")
-        assert "Unterbrochen" in f.anruf_status_var.get()
-    finally:
-        root.destroy()
-
-
 def test_raw_input_stream_ohne_numpy_in_anruf_starten():
     """Verifiziert, dass anruf_starten sd.RawInputStream nutzt (kein numpy erforderlich)."""
     session = sprach_agent.JarvisLiveSession()
@@ -367,33 +336,6 @@ def test_echo_schutz_und_barge_in_puffer_waehrend_klaus_spricht():
         assert len(pipeline._aktuelle_aufnahme_chunks) == 10
         assert pipeline._aktive_sprach_chunks == 10
         assert len(pipeline._barge_in_puffer) == 0
-
-        # Test der spezifischen Info in _anruf_status_aktualisieren
-        from master_schalter import uebersicht
-        try:
-            tk = pytest.importorskip("tkinter")
-            root = tk.Tk()
-            root.withdraw()
-            try:
-                f = uebersicht.Fenster(root, starten=False)
-                # Spezifische Info soll direkt gesetzt werden
-                f._anruf_status_aktualisieren(sprach_agent.LiveAnrufZustand.HOEREN, "🎙️ Sprache erkannt – Klaus hört dir zu …")
-                assert f.anruf_status_var.get() == "🎙️ Sprache erkannt – Klaus hört dir zu …"
-
-                # Standard-Info soll gemappt werden
-                f._anruf_status_aktualisieren(sprach_agent.LiveAnrufZustand.HOEREN, "")
-                assert f.anruf_status_var.get() == "🟢 Orbi hört zu …"
-            finally:
-                root.destroy()
-        except Exception:
-            # Headless / Mock-Fallback falls Tkinter TclError wirft
-            dummy = MagicMock()
-            dummy.anruf_status_var = MagicMock()
-            uebersicht.Fenster._anruf_status_aktualisieren(dummy, sprach_agent.LiveAnrufZustand.HOEREN, "🎙️ Sprache erkannt – Klaus hört dir zu …")
-            dummy.anruf_status_var.set.assert_called_with("🎙️ Sprache erkannt – Klaus hört dir zu …")
-
-            uebersicht.Fenster._anruf_status_aktualisieren(dummy, sprach_agent.LiveAnrufZustand.HOEREN, "")
-            dummy.anruf_status_var.set.assert_called_with("🟢 Orbi hört zu …")
     finally:
         loop.close()
 

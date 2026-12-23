@@ -69,3 +69,14 @@ def test_ci_workflow_parallisiert_alle_bereiche_und_sichert_release_und_ok():
     assert "name: OrbitDesk ok" in text
     assert "needs: [changes, test, linux]" in text
     assert '[ "$LINUX" = "success" ]' in text and "scripts/web_probe.py --harness codex" in text      # #346
+
+
+def test_alle_nebeneinander_meldet_rot_und_zeigt_die_ausgabe(tmp_path, capsys):
+    import sys
+    tb = _lade_testbereiche()
+    gut, schlecht = [sys.executable, "-c", "print('3 passed')"], [sys.executable, "-c", "print('mein Fehler'); raise SystemExit(3)"]
+    assert tb.alle_nebeneinander({"a": gut, "b": gut}, tmp_path) == 0
+    assert "== a: grün 3 passed" in capsys.readouterr().out
+    assert tb.alle_nebeneinander({"a": gut, "b": schlecht}, tmp_path) == 1
+    aus = capsys.readouterr().out
+    assert "== b: ROT (Exit 3)" in aus and "mein Fehler" in aus

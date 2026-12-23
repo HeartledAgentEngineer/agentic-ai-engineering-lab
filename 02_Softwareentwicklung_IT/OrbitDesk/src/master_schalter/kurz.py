@@ -8,7 +8,7 @@ Limits erscheinen als **Verbrauch** („… % verbraucht“, auf 0–100 begrenz
 nicht weiß, steht als „unbekannt“ bzw. „neu, nicht gemessen“ da. Codex-Chat-Kennungen, Chattitel und Pfade
 werden nicht ausgegeben; Sitzungskennungen nur gekürzt.
 Scheiternde Messungen stehen mit Grund unter den Limitzeilen (`messfehler.json`, ohne Verfallsgrenze). Die Bausteine
-(`thema_felder`, `messfehler_zeilen`, `_themen`, `_sitzungen`) nutzt auch das Übersichtsfenster.
+(`thema_felder`, `messfehler_zeilen`, `_themen`, `_sitzungen`) nutzt auch das Hauptfenster.
 """
 from __future__ import annotations
 

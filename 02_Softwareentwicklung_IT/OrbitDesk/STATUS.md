@@ -113,5 +113,5 @@ Alle 52 Module sind aktiv, syntaktisch fehlerfrei und importierbar:
 * **Kern:** `zustand.py`, `modi.py`, `matrix_konfiguration.py`
 * **Signale:** `signale.py`, `claude_messen.py`, `codex_messen.py`
 * **Übergabe:** `uebergabe.py`, `ack.py`, `abgabe_nachweis.py`, `postfach.py`
-* **Oberfläche:** `uebersicht.py`, `uebersicht_modell.py`, `uebersicht_tabelle.py`, `leiste.py`, `symbol.py`
+* **Oberfläche:** `leitwarte_ui.py`, `leitwarte_steuerung.py`, `leitwarte_verwaltung.py`, `uebersicht_modell.py`, `leiste.py`, `symbol.py`
 * **CLI:** `cli.py`

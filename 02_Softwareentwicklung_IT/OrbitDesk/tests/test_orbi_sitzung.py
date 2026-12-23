@@ -639,33 +639,6 @@ def test_text_input_loop_ruft_orbi_sitzung_antworten():
         loop.close()
 
 
-def test_textfeld_der_uebersicht_nutzt_die_sitzung():
-    from master_schalter import uebersicht
-
-    dummy = MagicMock()
-    dummy.sprach_eingabe_var.get.return_value = "Wie ist die Lage?"
-    dummy.root.after.side_effect = lambda ms, fn=None: None
-    gesprochen = []
-
-    class SofortThread:
-        def __init__(self, target=None, daemon=None, **k):
-            self.target = target
-
-        def start(self):
-            self.target()
-
-    def antworten(text, on_sentence, cancel=None):
-        on_sentence("Satz eins.")
-        return "Satz eins."
-
-    with patch("master_schalter.uebersicht.threading.Thread", SofortThread), \
-         patch("master_schalter.orbi_sitzung.antworten", antworten), \
-         patch.object(sprach_agent.klaus_engine, "sprechen", lambda t, async_play=True: gesprochen.append(t) or True), \
-         patch("master_schalter.sprach_agent.befehl_verarbeiten", lambda *a, **k: pytest.fail("direkter Aufruf")):
-        uebersicht.Fenster.live_sprachbefehl_senden(dummy)
-    assert gesprochen == ["Satz eins."]
-
-
 def test_werkzeug_budgets_liest_die_kostenuebersicht(welt, monkeypatch):
     from master_schalter import kosten_budget
     monkeypatch.setattr(kosten_budget, "kosten_uebersicht", lambda *a, **k: "Gesamtkosten: 0.0000 $")

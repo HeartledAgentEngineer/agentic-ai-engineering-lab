@@ -16,6 +16,6 @@ del /F /Q "%USERPROFILE%\.master-schalter\leiste.lock" >nul 2>&1
 :: 3. Taskleisten-Dienst (Tray) starten
 start "" "%BASE%\.venv\Scripts\pythonw.exe" -m master_schalter.leiste
 
-:: 4. OrbitDesk Web im eigenen App-Fenster oeffnen (altes Fenster: Tray-Rechtsklick "Uebersicht ...")
+:: 4. OrbitDesk Web im eigenen App-Fenster oeffnen (ein offenes kommt nach vorn)
 start "" "%BASE%\.venv\Scripts\pythonw.exe" -m master_schalter.leitwarte_start
 endlocal

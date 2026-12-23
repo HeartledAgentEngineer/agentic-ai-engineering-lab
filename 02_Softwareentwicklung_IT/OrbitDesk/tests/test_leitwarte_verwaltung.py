@@ -246,3 +246,13 @@ ALT = {   # Funktion der alten Fenster -> Stelle im Hauptfenster
 @pytest.mark.parametrize("alt", ALT)
 def test_jede_alte_funktion_hat_einen_neuen_platz(alt):
     assert ALT[alt] in leitwarte_ui.render_js()
+
+
+def test_sensible_projekte_loescht_nur_der_befehl(umgebung, monkeypatch, capsys):
+    from master_schalter import chat_inspektor, cli, orbi_planer, paare
+    monkeypatch.setattr(chat_inspektor, "ist_sensibles_thema", lambda t: t == umgebung.thema)
+    da = lambda: any(p.thema == umgebung.thema for p in paare.lesen())  # noqa: E731
+    assert assistent.thema_vollstaendig_loeschen(umgebung.thema)[0] is False and da()
+    assert orbi_planer._loesch_thema({"thema": umgebung.thema}).ok is False and da()
+    assert cli.main(["thema-loeschen", umgebung.thema]) == 0 and da() and "--ja" in capsys.readouterr().out
+    assert cli.main(["thema-loeschen", umgebung.thema, "--ja"]) == 0 and not da()

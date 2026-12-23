@@ -1,10 +1,10 @@
-"""Datenmodell und Aktionen des Übersichtsfensters (`uebersicht.py`) – ohne Tk, ohne Bildschirm.
+"""Datenmodell und Aktionen für Status und Einstellungen im Hauptfenster – ohne Bildschirm.
 
 `aufnehmen()` liest alle Quellen **nur lesend** (dieselben Bausteine wie `masterwechsel status`: Kontingente,
 Themenprofile, Besitz, Wartet-worauf, Sitzungen, Messfehler-Status, Modellkataloge) und liefert eine unveränderliche
 Momentaufnahme `Uebersicht`. Die Aktionen (Master, Prüfer, Ausführer, Modell, Arbeitsweise und Auto-Freigabe je Thema,
-„Alle nach Kontingent“, „Alle wie vorher“, Hauptschalter Automatik, „Übergabe starten“) sind `Aktion`en mit Rückfragetext
-und einer Ausführfunktion; das Fenster fragt (`dialog.frage`) und führt nur bei „Ja“ aus. `modell_liste` baut die
+„Alle nach Kontingent“, „Alle wie vorher“, Hauptschalter Automatik) sind `Aktion`en mit Rückfragetext
+und einer Ausführfunktion; das Hauptfenster fragt und führt nur bei „Ja“ aus. `modell_liste` baut die
 Modellauswahl je Ausführer streng nach `modi.modell_setzen`.
 
 **Ein Repo-Ort für Lesen und Schreiben:** `aufnehmen()` bestimmt je Aufnahme genau einmal
@@ -423,27 +423,6 @@ def _themen_aktivitaet(thema: str, sitzungen, wechsel, jetzt: datetime, *, warte
     return f"{werkzeug} {sitzung.zustand}"
 
 
-def jetzt_zu_tun_eintraege(snap: Uebersicht) -> tuple[tuple[str, str, str | None], ...]:
-    """Kompakte Einträge für den „Jetzt zu tun“-Aktionsstreifen als `(art, text, thema_oder_none)`.
-
-    Datenschutz-Befunde werden strikt aggregiert (`Datenschutz: N Hinweise`) ohne Themennamen oder Details.
-    """
-    eintraege: list[tuple[str, str, str | None]] = []
-    for t in snap.themen:
-        if (t.aktivitaet in _UEBERGABE_KLARTEXT_WERTE
-                or t.aktivitaet.startswith((_UEBERGABE_FALLBACK_PRAEFIX, "○ ", "◑ ", "◕ ", "● "))):
-            eintraege.append(("uebergabe", f"{t.thema}: {t.aktivitaet}", t.thema))
-        elif t.wartet_auf:
-            eintraege.append(("wartet", f"{t.thema}: wartet", t.thema))
-    if snap.neue_chats:
-        anz = len(snap.neue_chats)
-        eintraege.append(("neue_chats", f"{anz} neuer Chat" if anz == 1 else f"{anz} neue Chats", None))
-    ds_anzahl = sum(1 for h in snap.hinweise if DATENSCHUTZ_HINWEIS_PRAEFIX in h)
-    if ds_anzahl > 0:
-        eintraege.append(("datenschutz", f"Datenschutz: {ds_anzahl} Hinweise", None))
-    return tuple(eintraege)
-
-
 def modell_liste(zeile: ThemaZeile, kataloge: tuple[KatalogAnsicht, ...]) -> ModellListe:
     """Modellliste des Ausführers – streng nach `modi.modell_setzen` und `modelle.PROVIDER`.
 
@@ -475,35 +454,6 @@ def modell_liste(zeile: ThemaZeile, kataloge: tuple[KatalogAnsicht, ...]) -> Mod
         eintraege.append((zeile.modell_wert, zeile.modell_wert))          # gespeichert, aber (noch) nicht im Katalog
     aktuell = next((text for text, wert in eintraege if wert == zeile.modell_wert), STANDARD_MODELL)
     return ModellListe(tuple(eintraege), aktuell, False, "" if geprueft else KATALOG_NICHT_GEPRUEFT)
-
-
-def pruefer_liste(zeile: ThemaZeile, kataloge: tuple[KatalogAnsicht, ...]) -> tuple[tuple[str, str], ...]:
-    """Prüfer-Auswahlliste: erst die 5 Basiswerte, danach verfügbare Modelle (Codex, Antigravity, Claude)."""
-    eintraege: list[tuple[str, str]] = [(PRUEFER_TEXTE[v], v) for v in PRUEFER_WERTE]
-    vorhanden = {wert for _, wert in eintraege}
-    for anbieter, titel in (("codex", "Codex"), ("claude", "Claude")):
-        katalog = next((k for k in kataloge if k.anbieter == anbieter), None)
-        if katalog is not None and katalog.geprueft:
-            for kennung, name in katalog.modelle:
-                wert = f"{anbieter}:{kennung}"
-                if wert not in vorhanden:
-                    eintraege.append((f"{titel} · {name}", wert))
-                    vorhanden.add(wert)
-    for kennung, name in modi.AGY_MODELLE:
-        wert = f"agy:{kennung}"
-        if wert not in vorhanden:
-            eintraege.append((f"Antigravity · {name}", wert))
-            vorhanden.add(wert)
-    if (zeile.pruefer_wert not in vorhanden
-            and pruefer_wahl.ist_gueltig(zeile.pruefer_wert, erlaubt_automatisch=False)):
-        eintraege.append((pruefer_wahl.anzeige_name(zeile.pruefer_wert), zeile.pruefer_wert))
-    return tuple(eintraege)
-
-
-def abo_meldungen(abo: Abo) -> list[str]:
-    """Rote Zeilen unter einem Abo: nicht lesbares Kontingent und/oder scheiternde Messung (Grund aus `messfehler.json`)."""
-    zeilen = [f"{abo.name}: keine Messdaten ({abo.fehler})"] if abo.fehler else []
-    return zeilen + ([abo.messfehler] if abo.messfehler else [])
 
 
 def leer(hinweis: str, jetzt: datetime | None = None, zone: tzinfo | None = None) -> Uebersicht:
@@ -820,72 +770,7 @@ def kaskade_rueckweg_aktion(snap: Uebersicht) -> Aktion:
     return Aktion("Kaskaden-Rückweg", frage, lauf)
 
 
-def entwurf_uebernehmen_aktion(snap: Uebersicht, aenderungen: tuple,
-                               nach_thema: Callable[[str], None] | None = None) -> Aktion:
-    """Geprüfte Entwurfsänderungen je Thema sicher anwenden."""
-    repo = _schreiben_pruefen(snap)
-    if not getattr(snap, "wechsel_pruefbar", False):
-        raise AktionAbgelehnt("Wechselstatus nicht prüfbar – Übernahme gesperrt")
-    if not aenderungen:
-        raise AktionAbgelehnt("Keine offenen Entwürfe")
-    for a in aenderungen:
-        if a.konflikt or a.hinweis:
-            raise AktionAbgelehnt(a.hinweis or f"{a.thema}: Konflikt bei {a.feld}")
-        if a.thema in getattr(snap, "wechsel_themen", ()):
-            raise AktionAbgelehnt(f"Wechsel läuft – Übernahme gesperrt: {a.thema}")
-    themen_reihenfolge: list[str] = []
-    je_thema: dict[str, dict[str, object]] = {}
-    vorschau: list[str] = []
-    for a in aenderungen:
-        if a.thema not in je_thema:
-            themen_reihenfolge.append(a.thema)
-            je_thema[a.thema] = {}
-        je_thema[a.thema][a.feld] = a.neu
-        vorschau.append(f"• {a.thema} · {a.feld}: {a.alt!r} → {a.neu!r}")
-    frage = ("Vorgemerkte Änderungen jetzt übernehmen?\n\n"
-             + "\n".join(vorschau)
-             + "\n\nEs wird keine Sitzung gestartet.")
-
-    def lauf() -> Ergebnis:
-        if not schreibbar(repo):
-            return Ergebnis(False, NUR_ANZEIGE)
-        berichte: list[str] = []
-        fehler_anzahl = 0
-        for thema in themen_reihenfolge:
-            werte = je_thema[thema]
-            try:
-                if werte.get("arbeitsweise") == arbeitsweise.PROTOKOLL:
-                    modi.vibe_setzen(thema, False)
-                if "master" in werte:
-                    modi.master_setzen(thema, str(werte["master"]), repo=repo)
-                if "pruefer" in werte:
-                    pruefer_wahl.setzen(thema, str(werte["pruefer"]))
-                if "ausfuehrer" in werte:
-                    modi.worker_setzen(thema, str(werte["ausfuehrer"]), repo=repo)
-                if "modell" in werte:
-                    modell_neu = werte["modell"]
-                    if "ausfuehrer" not in werte or (modell_neu is not None and modell_neu != modi.HERMES_MODELL):
-                        modi.modell_setzen(thema, None if modell_neu is None else str(modell_neu), repo=repo)
-                if werte.get("arbeitsweise") == arbeitsweise.VIBE:
-                    modi.vibe_setzen(thema, True)
-                if "auto" in werte:
-                    paare.aktiv_setzen(thema, bool(werte["auto"]))
-            except Exception as fehler:  # noqa: BLE001
-                fehler_anzahl += 1
-                berichte.append(f"{thema}: Fehler – {_begrenzt(fehler)}")
-            else:
-                berichte.append(f"{thema}: übernommen ({', '.join(werte)})")
-                if nach_thema is not None:
-                    nach_thema(thema)
-        ok = fehler_anzahl == 0
-        titel = (f"{len(themen_reihenfolge)} Thema/Themen übernommen."
-                 if ok else f"Übernahme mit {fehler_anzahl} Fehler(n).")
-        return Ergebnis(ok, titel, "\n".join(berichte))
-
-    return Aktion("Entwürfe übernehmen", frage, lauf)
-
-
-# --- Fenster als eigener Prozess starten ---------------------------------------------------------------------
+# --- Modul als eigenen Prozess starten ---------------------------------------------------------------------
 
 def modul_befehl(modul: str, *args: str) -> list[str]:
     """Befehl, der `master_schalter.<modul>` als eigenen Prozess startet: `pythonw.exe` neben `sys.executable`,
@@ -900,22 +785,13 @@ def modul_befehl(modul: str, *args: str) -> list[str]:
 
 
 def modul_starten(modul: str, *args: str) -> None:
-    """Fenster-Modul als eigenen Prozess starten (ohne Konsole); eine zweite Instanz beendet sich selbst."""
+    """Modul als eigenen Prozess starten (ohne Konsole), z. B. den Webserver (`cli web`)."""
     paket = str(Path(__file__).resolve().parent.parent)
     umgebung = dict(os.environ)
     umgebung["PYTHONPATH"] = paket + (os.pathsep + umgebung["PYTHONPATH"] if umgebung.get("PYTHONPATH") else "")
     subprocess.Popen(modul_befehl(modul, *args), stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
                      stderr=subprocess.DEVNULL, close_fds=True, env=umgebung,
                      creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
-
-
-def uebergabe_starten() -> Ergebnis:
-    """„Übergabe starten …“: das Wechselfenster (`fenster.py`) öffnen."""
-    try:
-        modul_starten("fenster")
-    except Exception as fehler:  # noqa: BLE001
-        return Ergebnis(False, f"Wechselfenster konnte nicht gestartet werden ({type(fehler).__name__})")
-    return Ergebnis(True, "Wechselfenster wird geöffnet.")
 
 
 def thema_anlegen(thema: str, master: str = "kontingent", pruefer: str = "automatisch",

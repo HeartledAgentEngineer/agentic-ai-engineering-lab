@@ -14,7 +14,7 @@ a = Analysis(
     datas=[],
     hiddenimports=[
         'master_schalter',
-        'master_schalter.uebersicht',
+        'master_schalter.leitwarte_start',
         'master_schalter.leiste',
         'master_schalter.cli',
         'master_schalter.ziele',
@@ -31,8 +31,6 @@ a = Analysis(
         'PIL',
         'PIL.Image',
         'PIL.ImageDraw',
-        'tkinter',
-        'tkinter.ttk',
     ],
     hookspath=[],
     hooksconfig={},
