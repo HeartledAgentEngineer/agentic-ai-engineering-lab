@@ -15,10 +15,9 @@ def test_bewegungsschalter_mit_drei_stufen():
         assert stufe in js, stufe
 
 
-def test_standard_ist_langsam_und_kleine_kreise_nur_bei_normal():
+def test_standard_ist_langsam():
     js = _js()
     assert '|| "langsam"' in js
-    assert "if (o.holdPause <= 0 && bewegungFaktor() > 0.4) {" in js
 
 
 def test_antigravity_steht_rechts_ueber_hermes():

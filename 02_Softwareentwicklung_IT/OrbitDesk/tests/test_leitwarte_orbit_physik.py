@@ -71,11 +71,12 @@ def test_ziel_zurueck_fliegt_vorwaerts_wendeschleife_reposition_loop():
     assert erg["endeTarget"] is None
 
 
-def test_holding_loop_nur_in_orbit_und_bricht_bei_klick_oder_state_wechsel_ab():
+def test_runde_nur_auf_ausloesung_in_orbit_und_bricht_bei_klick_oder_state_wechsel_ab():
     erg = _node_lauf("""
         var s = { fort: 0.50, ziel: 0.50, bahn: 0.2, phase: 0, state: "IN_ORBIT", orbit: orbitNeu(0.2, 0.50) };
-        s.orbit.holdPause = 10;
-        orbitSchritt(s, 0.05, false);
+        for (var i = 0; i < 6000; i++) { orbitSchritt(s, 0.1, false); }      // zehn Minuten: nichts von allein (#368)
+        var vonAllein = s.orbit.maneuver;
+        orbitRunde(s);
         var startetHold = s.orbit.maneuver;
         orbitZielSetzen(s, 0.65);
         var nachKlick = s.orbit.maneuver;
@@ -89,16 +90,16 @@ def test_holding_loop_nur_in_orbit_und_bricht_bei_klick_oder_state_wechsel_ab():
 
         // Ausserhalb IN_ORBIT startet kein HOLDING_LOOP
         var s3 = { fort: 0.50, ziel: 0.50, bahn: 0.2, phase: 0, state: "APPROACH_RIGHT", orbit: orbitNeu(0.2, 0.50) };
-        s3.orbit.holdPause = 0;
-        orbitSchritt(s3, 0.05, false);
+        orbitRunde(s3); orbitSchritt(s3, 0.05, false);
 
         console.log(JSON.stringify({
-            startetHold: startetHold,
+            vonAllein: vonAllein, startetHold: startetHold,
             nachKlick: nachKlick,
             nachStateWechsel: s2.orbit.maneuver,
             ausserhalbOrbit: s3.orbit.maneuver
         }));
     """)
+    assert erg["vonAllein"] == "CRUISE"
     assert erg["startetHold"] == "HOLDING_LOOP"
     assert erg["nachKlick"] == "CRUISE"
     assert erg["nachStateWechsel"] == "CRUISE"
@@ -107,6 +108,6 @@ def test_holding_loop_nur_in_orbit_und_bricht_bei_klick_oder_state_wechsel_ab():
 
 def test_3d_kurve_raycaster_und_banking_im_skript_vorhanden():
     js = leitwarte_ui.render_js()
-    for teil in ("CatmullRomCurve3", "THREE.Raycaster", "orbitRayProgress", "orbitBanking",
+    for teil in ("CatmullRomCurve3", "orbitZielPunkt", "orbitBanking",
                  "REPOSITION_LOOP", "HOLDING_LOOP", "orbitZiehen"):
         assert teil in js, teil

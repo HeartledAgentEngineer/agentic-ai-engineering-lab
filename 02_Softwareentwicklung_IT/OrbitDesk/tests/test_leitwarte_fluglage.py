@@ -30,7 +30,7 @@ def _node(code: str, *, mit_szene: bool = False) -> dict:
         cwd = Path(leitwarte_ui.__file__).parent / "vendor"
         teile.insert(0, "const THREE = require('./three.min.js');")
         teile.append(js[js.index("function shuttleModell("):js.index("// Eigene Kamera")])
-        teile.append(js[js.index("  function szene3dBahnKurve("):js.index("  function orbitRayProgress(")])
+        teile.append(js[js.index("  function szene3dBahnKurve("):js.index("  function orbitZielPunkt(")])
         teile.append("""
 var FARBE = { claude: "#f0905f", codex: "#46d17a" };
 function farbe(k) { return FARBE[k] || "#8b97a8"; }
