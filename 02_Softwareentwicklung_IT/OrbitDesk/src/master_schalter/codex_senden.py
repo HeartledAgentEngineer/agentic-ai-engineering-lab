@@ -23,6 +23,8 @@ der Auftrag kann bereits zugestellt sein, Codex-Besitz und Kennung bleiben erhal
 from __future__ import annotations
 
 import os
+import shutil
+import sys
 import subprocess
 from dataclasses import dataclass, replace
 from datetime import datetime
@@ -51,6 +53,8 @@ def programm() -> str | None:
     eigen = os.environ.get("MASTER_SCHALTER_CODEX")
     if eigen:
         return eigen
+    if sys.platform != "win32":      # #346
+        return shutil.which("codex")
     basis = Path(os.environ.get("LOCALAPPDATA", "")) / "OpenAI" / "Codex" / "bin"
     try:
         treffer = sorted(basis.glob("*/codex.exe"), key=lambda p: p.stat().st_mtime, reverse=True)

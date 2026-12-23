@@ -5,6 +5,13 @@
   neu an. Dafür muss `CwdChanged` in den Claude-Einstellungen
   eingetragen sein (siehe README).
 
+## [0.10.81] - 2026-12-23
+
+- #346: OrbitDesk Web läuft auch unter Linux. Claude Code, Codex und Antigravity werden dort im Suchpfad gefunden; unter
+  Windows bleibt die Erkennung unverändert. Taskleisten-Symbol, Fensterkacheln und Orbis Mikrofon bleiben Windows vorbehalten.
+- Die CI startet den Webserver bei jeder Änderung unter Linux und prüft von außen Seite, Anmeldesperre, Thema, Ziel und ein
+  echt installiertes Codex (`scripts/web_probe.py`). Die übrigen Tests laufen dort mit, zählen aber noch nicht als Hürde.
+
 ## [0.10.80] - 2026-12-23
 
 - #368: Ein Klick in die freie Flugfläche setzt das Shuttle genau dorthin, auch höher, tiefer und bis an die Seiten.

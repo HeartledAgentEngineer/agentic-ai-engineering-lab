@@ -1301,7 +1301,7 @@ Codex wird aus lokalen Sitzungsdateien gelesen und (seit v0.5.1) zusätzlich akt
 ## Einrichten
 
 ```powershell
-cd "02_Softwareentwicklung_IT\master-schalter"
+cd "02_Softwareentwicklung_IT\OrbitDesk"
 python -m venv .venv
 .\.venv\Scripts\python.exe -m pip install -e ".[leiste,dev]"
 ```
@@ -1312,6 +1312,19 @@ schreiben (z. B. über `.claude/settings.local.json`):
 ```json
 "statusLine": { "type": "command", "command": "\"<Pfad>/.venv/Scripts/masterwechsel.exe\" statuszeile" }
 ```
+
+### OrbitDesk Web unter Linux (#346)
+
+Unter Linux läuft die Weboberfläche mit Projekten und Zielen. Python 3.12 ist geprüft. Im Projektordner:
+
+```bash
+python3 -m venv .venv && .venv/bin/pip install -e .
+.venv/bin/masterwechsel web --port 8765
+```
+
+Claude Code, Codex und Antigravity werden gefunden, wenn `claude`, `codex` oder `agy` im Suchpfad liegen. Die Anmeldung geht
+nur vom selben Rechner aus, von einem anderen Rechner also über einen SSH-Tunnel. Taskleisten-Symbol, Fensterkacheln und Orbis
+Mikrofon gibt es nur unter Windows. Die CI startet den Server unter Linux und prüft ihn mit `scripts/web_probe.py`.
 
 ### Optional: Start bei der Windows-Anmeldung
 
