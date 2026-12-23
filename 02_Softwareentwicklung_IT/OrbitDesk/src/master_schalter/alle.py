@@ -200,7 +200,7 @@ def staende_synchronisieren(repo: Path | None = None) -> Bericht:
     4. Erkennt neu angelegte Chats in Codex/Claude/Antigravity via chat_discovery.
     5. Gibt einen kompakten, mehrzeiligen Bericht zurück.
     """
-    from . import claude_messen, codex_messen, signale, uebergabe, chat_discovery
+    from . import chat_discovery, chat_inspektor, claude_messen, codex_messen, signale, uebergabe
     jetzt = datetime.now(timezone.utc)
     bericht = Bericht()
 
@@ -246,23 +246,27 @@ def staende_synchronisieren(repo: Path | None = None) -> Bericht:
     # 3. Themen & Rollen
     themen_liste = _themen()
     rollen_texte = []
+    sensible = 0
     for th in themen_liste:
+        if chat_inspektor.ist_sensibles_thema(th):
+            sensible += 1
+            continue
         try:
-            prof = modi.profil_fuer(th)
+            prof = modi.profil(th)
             rolle = f"{th}: {prof.master}"
             if prof.worker:
                 rolle += f"/{prof.worker}"
             rollen_texte.append(rolle)
-        except Exception:
-            pass
+        except modi.ModusFehler:
+            rollen_texte.append(f"{th}: nicht lesbar")
+    if sensible:
+        rollen_texte.append(f"{sensible} sensible nicht einzeln genannt")
 
     # 4. Neue Chats
-    neue_chats_anzahl = 0
     try:
-        neue_chats = chat_discovery.neue_chats_entdecken()
-        neue_chats_anzahl = len(neue_chats)
-    except Exception:
-        pass
+        neue_chats = f"{len(chat_discovery.neue_themen_vorschlaege(set(themen_liste)))} neu"
+    except Exception as fehler:      # bewusst breit: eine defekte Chat-Quelle darf den Bericht nicht verhindern
+        neue_chats = f"nicht lesbar ({type(fehler).__name__})"
 
     bericht.zeilen = [
         f"Multi-Harness-Sync abgeschlossen ({jetzt.strftime('%H:%M:%S')} UTC):",
@@ -270,7 +274,7 @@ def staende_synchronisieren(repo: Path | None = None) -> Bericht:
         f"● Aktive Themen ({len(themen_liste)}): {', '.join(themen_liste) or 'keine'}",
         f"● Rollen: {', '.join(rollen_texte) or 'keine'}",
         f"● Quoten (5h): Claude {claude_str}, Codex {codex_str}, Gemini {gemini_str}",
-        f"● Erkannte externe Chats: {neue_chats_anzahl} neu"
+        f"● Erkannte externe Chats: {neue_chats}"
     ]
     return bericht
 
