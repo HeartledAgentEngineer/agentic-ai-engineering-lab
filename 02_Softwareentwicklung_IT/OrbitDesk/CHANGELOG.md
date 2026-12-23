@@ -5,6 +5,12 @@
   neu an. Dafür muss `CwdChanged` in den Claude-Einstellungen
   eingetragen sein (siehe README).
 
+## [0.10.88] - 2026-12-23
+
+- #421: In den Einstellungen gibt es die Seite „Verlauf“: erledigte Aufgaben, geschlossene Pull Requests, alle Branches und was
+  wann aufgeräumt wurde. Das zeigte bis v0.10.82 das GitHub-Fenster und fehlte seitdem. Der vorhandene Aufräumverlauf läuft
+  weiter und merkt sich jetzt 500 statt 100 Einträge.
+
 ## [0.10.87] - 2026-12-23
 
 - #419: Orbis Stände-Bericht nennt den Verbrauch je Anbieter wieder; bisher standen dort nur Striche. Wählt Orbi ein Programm

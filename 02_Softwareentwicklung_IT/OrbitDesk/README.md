@@ -91,6 +91,10 @@ OrbitDesk ist die verlässliche Steuerzentrale für mehrere parallele Coding-Pro
   „Ziel bearbeiten“ und „Projekt löschen“, „Projekt aus einem Chat“ sowie Orbis Stimme und Hinweise (aus, anzeigen, anzeigen
   und vorlesen). Fragen von Agenten zeigt der Knopf unter dem Zahnrad mit ihrer Anzahl. Die Inhalte liefert
   `/api/verwaltung` nur an den PC selbst; sensible Projekte fehlen darin.
+- **Verlauf (#421):** Einstellungen → „Verlauf“ zeigt die 60 zuletzt erledigten Aufgaben und geschlossenen Pull Requests, alle
+  Branches (auf dem PC, auf GitHub, mit Arbeitsbaum) und was wann aufgeräumt wurde. Dafür vergleicht der Webserver alle zehn
+  Minuten Branches und Arbeitsbäume mit dem letzten Stand (`leitwarte_verlauf.py`); die Uhrzeit sagt also, wann es bemerkt
+  wurde. Die Datei liegt unter `github-workflow/` im Datenordner. Sensible Projekte und Ordnerpfade zeigt die Seite nicht.
 - **Einstellungen (#111, #393):** Das Zahnrad oben rechts öffnet sie. Oben steht, was bei einem vollen Abo passiert
   (automatisch wechseln, zurückwechseln, ab wie viel Prozent, wohin, Übergabe von Hand), darunter je Projekt, wer
   zuständig ist, umsetzt und prüft, dann Darstellung, Anmelden bei Claude, Modelle abgleichen und Beenden. Jede Änderung an

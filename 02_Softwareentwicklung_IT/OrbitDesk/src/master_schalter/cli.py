@@ -984,10 +984,11 @@ def _web_cli(args: argparse.Namespace) -> int:
     else:
         print("Hinweis: Token liegt in mobile-token.json (oder mit --token-anzeigen einmalig ausgeben).")
     import threading
-    from . import folge_dienst, hermes_kosten, leitwarte_verwaltung
+    from . import folge_dienst, hermes_kosten, leitwarte_verlauf, leitwarte_verwaltung
     stop = threading.Event()
     threading.Thread(target=folge_dienst.beobachten, args=(stop,), daemon=True, name="Folgestart").start()
     threading.Thread(target=hermes_kosten.preise_pflegen, args=(stop,), daemon=True, name="Hermes-Preise").start()
+    threading.Thread(target=leitwarte_verlauf.beobachten, args=(stop,), daemon=True, name="Aufräumverlauf").start()
     threading.Thread(target=leitwarte_verwaltung.vorlesen, args=(stop, lambda: server.anruf.stand().get("aktiv")), daemon=True,
                      name="Hinweise vorlesen").start()
     try:

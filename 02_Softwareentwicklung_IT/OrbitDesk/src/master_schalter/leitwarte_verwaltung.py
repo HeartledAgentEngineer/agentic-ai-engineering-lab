@@ -10,14 +10,14 @@ import hashlib
 import threading
 from typing import Any
 
-from . import anzeige, assistent, chat_discovery, chat_inspektor, fenster_modell, master_folgt, modi, paare, ziele
+from . import anzeige, assistent, chat_discovery, chat_inspektor, fenster_modell, leitwarte_verlauf, master_folgt, modi, paare, ziele
 from . import uebersicht_modell as um
 
 THEMEN_ARTEN = ("uebergeben", "projekt_loeschen")
 ORBI_ARTEN = ("stimme", "hinweise", "sensibel", "master_folgt")
 ARTEN = (*THEMEN_ARTEN, "abbrechen", "ziel", "ziel_loeschen", "chat_uebernehmen", "master_folgt_zurueck", *ORBI_ARTEN)
 OHNE_FRAGE = ("stimme", "hinweise")
-TEILE = ("uebergabe", "ziel", "chats")
+TEILE = ("uebergabe", "ziel", "chats", "verlauf")
 HINWEIS_TEXTE = {"stumm": "aus", "banner": "anzeigen", "voice": "anzeigen und vorlesen"}
 ZIEL_TEXT_MAX, ZIEL_LISTE_MAX = 4000, 40
 
@@ -91,6 +91,8 @@ def daten(teil: str, thema: str = "") -> dict[str, Any]:
         return _ziel(thema)
     if teil == "chats":
         return {"chats": _neue_chats()}
+    if teil == "verlauf":      # #421
+        return leitwarte_verlauf.daten()
     raise um.AktionAbgelehnt("Diese Seite gibt es nicht.")
 
 
