@@ -33,6 +33,7 @@ VERFUEGBARE_WORKER = (
 )
 
 STANDARD_KASKADE: tuple[str, ...] = ("claude", "codex", "agy", "hermes")
+PROGRAMM_NAMEN = {"claude": "Claude", "codex": "Codex", "agy": "Antigravity", "hermes": "Hermes"}
 STANDARD_ROTATION_TEXT = "Claude ➔ Codex ➔ Antigravity ➔ Hermes"
 
 VERFUEGBARE_ROTATIONEN = (

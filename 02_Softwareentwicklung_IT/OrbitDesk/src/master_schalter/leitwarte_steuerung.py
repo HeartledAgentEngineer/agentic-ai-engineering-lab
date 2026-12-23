@@ -18,13 +18,14 @@ from dataclasses import asdict
 from typing import Any, Callable
 
 from . import anzeige, assistent, assistent_vorgaenge, chat_inspektor, kaskade, leiste_auftrag, modelle, modi, paare
-from . import rueckgabe, wechsel, zustand
+from . import matrix_konfiguration, projekt_folge, rueckgabe, wechsel, zustand
+from .leitwarte_bindung import projekt
 from . import uebersicht_modell as um
 
 ARTEN = ("automatik", "rueckweg", "schwelle", "alle", "master", "ausfuehrer", "pruefer", "auto", "arbeitsweise",
          "weg", "modell", "uebergabe", "fortsetzen", "thema_anlegen",
-         "standard_master", "anmelden", "modelle", "beenden")
-THEMEN_ARTEN = ("master", "ausfuehrer", "pruefer", "auto", "arbeitsweise", "modell")
+         "standard_master", "anmelden", "modelle", "beenden", "weiter", "programme")
+THEMEN_ARTEN = ("master", "ausfuehrer", "pruefer", "auto", "arbeitsweise", "modell", "weiter", "programme")
 ALLE_WERTE = ("kontingent", "zurueck")
 OHNE_FRAGE = ("anmelden", "modelle")       # ändert nichts an der Arbeit: ein Klick genügt
 
@@ -65,6 +66,10 @@ def stand(aufnehmen: Callable[[], um.Uebersicht] = um.aufnehmen,
     """Schaltzustand für das Glaspult (nur lesen)."""
     snap = aufnehmen()
     try:
+        weiter = projekt_folge.weiter()
+    except projekt_folge.sqlite3.Error:
+        weiter = None                 # nicht lesbar: die Oberfläche zeigt den Schalter dann nicht
+    try:
         aussicht = {t: asdict(a) for t, a in aussicht_fn().items()}
     except Exception:  # noqa: BLE001 - nicht prüfbar: die Oberfläche sagt das, statt etwas zu versprechen
         aussicht = {}
@@ -97,6 +102,8 @@ def stand(aufnehmen: Callable[[], um.Uebersicht] = um.aufnehmen,
             "auto": t.auto, "auto_zustand": t.auto_zustand, "paar_aktiv": t.paar_aktiv,
             "aussicht": aussicht.get(t.thema),
             "arbeitsweise": t.arbeitsweise, "wartet_auf": t.wartet_auf, "aktivitaet": t.aktivitaet,
+            "weiter": None if weiter is None or chat_inspektor.ist_sensibles_thema(t.thema) else projekt(t.thema) in weiter,
+            "programme": list(matrix_konfiguration.kaskade_reihenfolge(t.thema)),
             **_modelle(t, snap),
         } for t in snap.themen],
     }
@@ -229,6 +236,47 @@ def _standard_master_aktion(wert: Any) -> um.Aktion:
     return um.Aktion("Standard-Programm", frage, lauf)
 
 
+def _weiter_aktion(thema: str, wert: Any) -> um.Aktion:
+    """#200: Nach einem Merge die nächste wartende Aufgabe an den verbundenen Chat geben. Vorgabe ist aus."""
+    if not isinstance(wert, bool):
+        raise SteuerFehler("Nächste Aufgabe starten: Wert an/aus (true/false) erforderlich.")
+    if chat_inspektor.ist_sensibles_thema(thema):
+        raise SteuerFehler("Dieses Projekt startet nie von allein.")
+    if wert:
+        frage = (f"{thema}: nach jeder fertigen Aufgabe die nächste von allein starten?\n\nSobald ein Pull Request gemergt ist, bekommt "
+                 "der verbundene Chat die oberste wartende Aufgabe. Das verbraucht Kontingent, auch wenn du nicht am PC bist. "
+                 "Ist das Programm im Limit oder arbeiten schon genug Projekte, wartet OrbitDesk.")
+    else:
+        frage = f"{thema}: nach einer fertigen Aufgabe anhalten?\n\nWas gerade läuft, läuft weiter."
+
+    def lauf() -> um.Ergebnis:
+        try:
+            projekt_folge.weiter_setzen(thema, wert)
+        except (OSError, ValueError, projekt_folge.sqlite3.Error):
+            return um.Ergebnis(False, f"{thema}: nicht gespeichert.")
+        return um.Ergebnis(True, f"{thema}: " + ("Die nächste Aufgabe startet ab jetzt nach jedem Merge." if wert else
+                                                 "Nach der laufenden Aufgabe ist Schluss."))
+
+    return um.Aktion("Nächste Aufgabe starten", frage, lauf)
+
+
+def _programme_aktion(thema: str, wert: Any) -> um.Aktion:
+    """#200: Wer springt in welcher Reihenfolge ein, wenn ein Programm im Limit ist."""
+    if (not isinstance(wert, list) or not wert or not all(isinstance(h, str) and h in matrix_konfiguration.PROGRAMM_NAMEN for h in wert)
+            or len(set(wert)) != len(wert)):
+        raise SteuerFehler("Reihenfolge der Programme ist ungültig.")
+    if chat_inspektor.ist_sensibles_thema(thema):
+        raise SteuerFehler("Dieses Projekt bleibt immer bei Hermes.")
+    text = " → ".join(matrix_konfiguration.PROGRAMM_NAMEN[h] for h in wert)
+
+    def lauf() -> um.Ergebnis:
+        ok = matrix_konfiguration.themen_einstellungen_schreiben(
+            thema, {"rotation": " ➔ ".join(matrix_konfiguration.PROGRAMM_NAMEN[h] for h in wert)})
+        return um.Ergebnis(ok, f"{thema}: Reihenfolge {text} gespeichert." if ok else f"{thema}: nicht gespeichert.")
+
+    return um.Aktion("Reihenfolge der Programme", f"{thema}: Bei Limit in dieser Reihenfolge einspringen?\n\n{text}", lauf)
+
+
 def _rueckgabe() -> None:
     try:
         rueckgabe.rueckgabe()
@@ -279,6 +327,10 @@ def _aktion(snap: um.Uebersicht, art: Any, thema: Any, wert: Any) -> um.Aktion:
             return _symbol_aktion(art)
         if art == "thema_anlegen":
             return _thema_anlegen_aktion(snap, wert)
+        if art == "weiter":
+            return _weiter_aktion(thema, wert)
+        if art == "programme":
+            return _programme_aktion(thema, wert)
         if art == "modell":
             if wert is not None and not isinstance(wert, str):
                 raise SteuerFehler("Modell: Text oder null (Standard) erforderlich.")

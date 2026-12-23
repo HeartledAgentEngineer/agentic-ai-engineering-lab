@@ -80,6 +80,8 @@ OrbitDesk ist die verlässliche Steuerzentrale für mehrere parallele Coding-Pro
   Einstellungen legt „Projekte gleichzeitig“ fest, wie viele höchstens nebeneinander arbeiten (Vorgabe 3); ist die
   Grenze erreicht, sperrt OrbitDesk weitere Starts und nennt den Grund. `POST /api/projekt/folge` speichert
   (`projekt_folge.py`), `POST /api/issue/folge` verschiebt Aufgaben (`issue_reihenfolge.py`).
+- **Von allein weiterarbeiten (#200):** Beim Projekt steht „Nach einer Aufgabe die nächste starten“ (Vorgabe nein) und die
+  Reihenfolge, in der die Programme bei Limit einspringen. Ablauf und Grenzen: `docs/folgestart.md`.
 - **Einstellungen (#111, #393):** Das Zahnrad oben rechts öffnet sie. Oben steht, was bei einem vollen Abo passiert
   (automatisch wechseln, zurückwechseln, ab wie viel Prozent, wohin, Übergabe von Hand), darunter je Projekt, wer
   zuständig ist, umsetzt und prüft, dann Darstellung, Anmelden bei Claude, Modelle abgleichen und Beenden. Jede Änderung an

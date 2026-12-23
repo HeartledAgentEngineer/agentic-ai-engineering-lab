@@ -8,6 +8,7 @@ from __future__ import annotations
 import re
 import sqlite3
 from contextlib import closing
+from datetime import datetime, timezone
 from typing import Any, Callable
 
 from . import issue_reihenfolge as ir, leitwarte_bindung as bindung
@@ -29,6 +30,34 @@ def _gespeichert() -> tuple[list[tuple[str, int | None, int]], int]:
     return zeilen, grenze[0] if grenze and grenze[0] in GRENZEN else STANDARD_GRENZE
 
 
+def weiter() -> dict[str, str]:
+    """Projekte, die nach einer Aufgabe selbst mit der nächsten weitermachen, mit dem Zeitpunkt des Einschaltens."""
+    if not ir.PFAD.exists():
+        return {}
+    with closing(sqlite3.connect(ir.PFAD)) as db:
+        if not db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='projektweiter'").fetchone():
+            return {}
+        return dict(db.execute("SELECT projekt,seit FROM projektweiter"))
+
+
+def weiter_setzen(projekt: str, an: bool) -> None:
+    """Bewusste Freigabe je Projekt. Beim Ausschalten entfällt auch ein noch nicht versandter Auftrag."""
+    from . import folgestart
+    name = bindung.projekt(projekt)
+    if not MUSTER.fullmatch(name):
+        raise ValueError("Projekt ist ungültig.")
+    ir.PFAD.parent.mkdir(parents=True, exist_ok=True)
+    with closing(sqlite3.connect(ir.PFAD)) as db, db:
+        db.execute("CREATE TABLE IF NOT EXISTS projektweiter (projekt TEXT PRIMARY KEY, seit TEXT NOT NULL)")
+        if an:
+            db.execute("INSERT OR IGNORE INTO projektweiter VALUES (?,?)",
+                       (name, datetime.now(timezone.utc).isoformat(timespec="seconds")))
+        else:
+            db.execute("DELETE FROM projektweiter WHERE projekt=?", (name,))
+    if not an:
+        folgestart.zuruecknehmen(name)
+
+
 def arbeitende(board: dict) -> set[str]:
     """Projekte, in denen gerade ein Chat arbeitet. Ein ruhender Chat oder ein liegender Branch zählt nicht.
 
@@ -45,7 +74,7 @@ def lesen(board: dict) -> dict[str, Any]:
     """Für das Board: sortierte Projekte, eingeklappte Projekte, Grenze und Zahl der arbeitenden Projekte."""
     zeilen, grenze = _gespeichert()
     return {"folge": [p for p, platz, _ in sorted(zeilen, key=lambda z: (z[1] is None, z[1] or 0, z[0])) if platz is not None],
-            "zu": sorted(p for p, _, zu in zeilen if zu), "grenze": grenze, "arbeiten": len(arbeitende(board))}
+            "zu": sorted(p for p, _, zu in zeilen if zu), "grenze": grenze, "arbeiten": len(arbeitende(board)), "weiter": sorted(weiter())}
 
 
 def sperren(board: dict) -> Callable[[str], str]:

@@ -7,7 +7,10 @@ import re
 import sqlite3
 from contextlib import contextmanager
 
-from . import chat_inspektor, issue_reihenfolge as ir, leitwarte_bindung as bindung
+from . import chat_inspektor, issue_reihenfolge as ir, leitwarte_bindung as bindung, projekt_folge
+
+
+ALLE = "null"     # im Feld `erlaubt`: jede wartende Aufgabe des Projekts, in der gewählten Reihenfolge
 
 
 class Warten(Exception):
@@ -57,6 +60,44 @@ def vormerken(*, projekt: str, pr: int, issue: int, stand: str, autoren: list[st
             (projekt, pr, issue, stand, json.dumps(autoren), pruefer, json.dumps(erlaubt))).rowcount)
 
 
+def automatisch_vormerken(projekt: str, pr: int, issue: int, stand: str) -> bool:
+    """Freigabe durch den Schalter „nächste Aufgabe starten“ (#200). Ein Pull Request löst höchstens einmal etwas aus."""
+    projekt = bindung.projekt(projekt)
+    if (not re.fullmatch(r"[a-z0-9][a-z0-9-]{0,63}", projekt) or not re.fullmatch("[0-9a-f]{40}", stand)
+            or any(type(i) is not int or i <= 0 for i in (pr, issue)) or chat_inspektor.ist_sensibles_thema(projekt)):
+        raise ValueError("Auftrag ist nicht eindeutig")
+    with _db() as db:
+        if (db.execute("SELECT 1 FROM folgestart WHERE pr=?", (pr,)).fetchone()
+                or db.execute("SELECT 1 FROM folgestart WHERE projekt=? AND phase!='fertig' "
+                              "AND NOT (erlaubt=? AND (phase='offen' OR ziel=?))", (projekt, ALLE, issue)).fetchone()):
+            return False
+        # Ein neuerer Merge belegt auch einen Auftrag als erledigt, dessen Quittung nie kam.
+        db.execute("UPDATE folgestart SET phase='fertig',text='Durch neueren Merge erledigt' WHERE projekt=? AND phase!='fertig'",
+                   (projekt,))
+        db.execute("INSERT INTO folgestart VALUES (?,?,?,?,'[]','',?,'offen',NULL,'Prüft den nächsten Start','')",
+                   (projekt, pr, issue, stand, ALLE))
+        return True
+
+
+def zuruecknehmen(projekt: str, text: str = "Ausgeschaltet") -> bool:
+    """Einen automatischen, noch nicht reservierten Auftrag beenden. Versandtes bleibt unangetastet."""
+    projekt = bindung.projekt(projekt)
+    if not any(r["projekt"] == projekt for r in _offen()):
+        return False
+    with _db() as db:
+        return bool(db.execute("UPDATE folgestart SET phase='fertig',text=? WHERE projekt=? AND phase='offen' AND erlaubt=?",
+                               (text, projekt, ALLE)).rowcount)
+
+
+def automatisch(projekt: str) -> bool:
+    return any(r["projekt"] == bindung.projekt(projekt) and r["erlaubt"] == ALLE for r in _offen())
+
+
+def sperrt(eintrag: dict | None) -> bool:
+    """Ein automatischer Auftrag, der noch wartet, verhindert keinen Start von Hand."""
+    return eintrag is not None and not (eintrag.get("auto") and eintrag.get("phase") == "offen")
+
+
 def _offen():
     if not ir.PFAD.is_file():
         return []
@@ -72,7 +113,8 @@ def _offen():
 
 
 def status() -> dict:
-    return {r["projekt"]: {k: r[k] for k in ("pr", "issue", "ziel", "phase", "text")} for r in _offen()
+    return {r["projekt"]: {**{k: r[k] for k in ("pr", "issue", "ziel", "phase", "text")}, **({"auto": True} if r["erlaubt"] == ALLE else {})}
+            for r in _offen()
             if not chat_inspektor.ist_sensibles_thema(r["projekt"])}
 
 
@@ -106,12 +148,14 @@ def _reservieren(r, board):
     if bindung.arbeitsplatz(thema, board.get("worktrees") or []) or any(
             bindung.projekt(a.get("thema")) == thema for a in board.get("aktivitaet", [])):
         raise Warten("Arbeitskopie oder Chat noch belegt")
+    if r["erlaubt"] == ALLE and projekt_folge.sperren(board)(thema):
+        raise Warten("Es arbeiten schon genug Projekte gleichzeitig")
     with _db() as db:
         liste = ir._liste(board, db).get(thema, [])
         ziel = next((i for i in liste if i != r["issue"]), None)
         if not ziel:
             raise Warten("Keine Folgeaufgabe offen")
-        if ziel not in json.loads(r["erlaubt"]):
+        if r["erlaubt"] != ALLE and ziel not in json.loads(r["erlaubt"]):
             raise Warten("Nächste Aufgabe nicht freigegeben")
         # Commit vor dem externen Aufruf. Auch nach einem Absturz niemals blind erneut senden.
         if db.execute("""UPDATE folgestart SET ziel=?,empfang=?,phase='versand',text='Versand ungeklärt · wartet auf Quittung'

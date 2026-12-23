@@ -5,10 +5,11 @@ import argparse
 import json
 import re
 import threading
+from datetime import datetime
 from pathlib import Path
 
-from . import anzeige, besitz, chat_inspektor, chat_nachricht, folgestart as fs, leitwarte_aktivitaet
-from . import leitwarte_bindung as bindung, leitwarte_daten as ld, paare
+from . import anzeige, besitz, chat_inspektor, chat_nachricht, folgestart as fs, kaskade, leitwarte_aktivitaet
+from . import leitwarte_bindung as bindung, leitwarte_daten as ld, paare, projekt_folge
 
 
 def mergebeleg(repo, r, run=ld._ausfuehren):
@@ -68,12 +69,14 @@ def abraeumen(repo: Path, wt: Path, r: dict, branch: str, merge: str, run=ld._au
 
 
 def _bindung(repo, thema):
-    if not anzeige.automatik_an() or chat_inspektor.ist_sensibles_thema(thema):
+    # #200: Der Schalter je Projekt ist eine eigene Freigabe. Der Wechsel bei Limit muss dafür nicht an sein.
+    auto = fs.automatisch(thema)
+    if chat_inspektor.ist_sensibles_thema(thema) or not (auto or anzeige.automatik_an()):
         raise fs.Warten("Automatik nicht freigegeben")
-    paar = [p for p in paare.aktive() if p.thema == thema]
-    if len(paar) != 1:
+    paar = [p for p in (paare.lesen() if auto else paare.aktive()) if p.thema == thema]
+    if len(paar) != 1 and not (auto and not paar):
         raise fs.Warten("Projekt-Automatik nicht freigegeben")
-    marke = besitz.lesen(besitz.pfad(repo, paar[0].laufend))
+    marke = besitz.lesen(besitz.pfad(repo, paar[0].laufend if paar else paare.laufend_bilden(thema)))
     agent = besitz.besitzer(marke)
     if not marke or agent not in ("codex", "claude", "agy", "hermes"):
         raise fs.Warten("Zuständigkeit nicht bestätigt")
@@ -89,6 +92,37 @@ def _bereit(ziel, thema):
         raise fs.Warten("Zielchat noch nicht bereit")
 
 
+def _frei(agent, thema):
+    """Nur mit frischer Messung: Ein volles oder nicht messbares Programm bekommt keinen neuen Auftrag."""
+    stand = kaskade.alle_verfuegbarkeiten(thema=thema).get(agent)
+    if stand is None or stand.zustand != kaskade.FREI:
+        raise fs.Warten(f"{anzeige.MASTER_NAMEN.get(agent, agent)} " + (
+            "ist im Limit" if stand is not None and stand.zustand == kaskade.LIMIT else "ist gerade nicht messbar"))
+
+
+def nach_merge(repo, run=ld._ausfuehren) -> list[str]:
+    """#200: Für jedes freigegebene Projekt den neuesten Merge seit dem Einschalten vormerken."""
+    freigaben = projekt_folge.weiter()
+    if not freigaben:
+        return []
+    felder = "number,headRefName,headRefOid,mergedAt,isCrossRepository,closingIssuesReferences"
+    prs = json.loads(run(["gh", "pr", "list", "--state", "merged", "--base", "main", "--limit", "30", "--json", felder], repo))
+    neu = []
+    for projekt, seit in freigaben.items():
+        if chat_inspektor.ist_sensibles_thema(projekt):
+            continue
+        eigene = [p for p in prs if bindung.projekt(ld.projekt_aus_branch(p["headRefName"])) == projekt and p["isCrossRepository"] is False
+                  and datetime.fromisoformat(p["mergedAt"].replace("Z", "+00:00")) >= datetime.fromisoformat(seit)]
+        if not eigene:
+            continue
+        p = max(eigene, key=lambda p: p["mergedAt"])
+        issues = [i["number"] for i in p["closingIssuesReferences"]]
+        if len(issues) == 1 and p["headRefName"].endswith(f"-{issues[0]}") and fs.automatisch_vormerken(
+                projekt, p["number"], issues[0], p["headRefOid"]):
+            neu.append(projekt)
+    return neu
+
+
 def _stand(repo, r):
     thema = r["projekt"]
     ziel = _bindung(repo, thema)
@@ -102,6 +136,8 @@ def _stand(repo, r):
         aktiv = [a for a in aktiv if chat_inspektor._HARNESS_KANONISCH.get(a["harness"].lower()) == ziel[0]]
         return dict(worktrees=baeume, aktivitaet=aktiv,
                     issues=[dict(nummer=r["ziel"], labels=["projekt:" + thema])])
+    if r.get("erlaubt") == fs.ALLE:
+        _frei(ziel[0], thema)
     branch, merge = mergebeleg(repo, r)
     if any(a["thema"] == thema for a in aktiv):
         raise fs.Warten("Arbeitsphase noch aktiv")
@@ -144,11 +180,15 @@ def beobachten(stop: threading.Event):
     """Eigener Takt im Webprozess. Ohne explizite Freigabe kein GitHub- oder Agentenaufruf."""
     while not stop.wait(30):
         try:
-            if not fs.status():
+            if not fs.status() and not projekt_folge.weiter():
                 continue
             repo = ld.repo_wurzel()
             if ld._ausfuehren(["git", "branch", "--show-current"], repo).strip() != "main":
                 continue
+            try:
+                nach_merge(repo)
+            except Exception:
+                pass      # GitHub nicht erreichbar: bereits Vorgemerktes läuft trotzdem weiter
             fs.takt(lambda r: _stand(repo, r), lambda r, nr: _senden(repo, r, nr))
         except Exception:
             continue  # Keine privaten Fehlertexte und keine Wiederholung reservierter Sendungen.

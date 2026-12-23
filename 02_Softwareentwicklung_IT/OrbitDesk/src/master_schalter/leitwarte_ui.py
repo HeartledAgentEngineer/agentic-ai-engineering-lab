@@ -404,9 +404,10 @@ _SEITE = """<!doctype html>
     .landereihe b { color:#cfe3ff; }
     .leer { color:var(--muted); font-size:.84rem; font-style:italic; padding:4px 2px; }
     .gruppe { font-size:.76rem; letter-spacing:.09em; text-transform:uppercase; color:var(--akzent1); margin-top:4px; font-weight:700; }
-    .gruppe.projekt { display:flex; align-items:center; gap:7px; padding:5px 7px; border-radius:8px; cursor:pointer; }
+    .gruppe.projekt { display:flex; flex-wrap:wrap; align-items:center; gap:2px 7px; padding:5px 7px; border-radius:8px; cursor:pointer; }
     .gruppe.projekt:hover, .gruppe.projekt:focus-visible { background:rgba(110,205,255,.1); }
     .gruppe .griff { cursor:grab; opacity:.55; letter-spacing:0; }
+    .gruppe .warum { flex-basis:100%; text-transform:none; letter-spacing:0; font-weight:500; color:#ffca81; }
     .gruppe .arbeitet { margin-left:auto; text-transform:none; letter-spacing:0; font-weight:500; color:var(--muted); }
     #sp-auftraege .ziel-davor { box-shadow:0 -3px 0 0 var(--akzent1); }
     #sp-auftraege .ziel-danach { box-shadow:0 3px 0 0 var(--akzent1); }
@@ -542,6 +543,8 @@ _SEITE = """<!doctype html>
     .einst-projekt summary { cursor:pointer; }
     .einst-projekt summary b { margin-right:8px; }
     .einst-projekt summary span { color:var(--muted); font-size:.78rem; }
+    .programm-folge { padding:4px 0; }
+    .programm-folge .mini-knopf:disabled { opacity:.75; cursor:default; }
     .einst-felder { display:flex; flex-wrap:wrap; gap:8px 16px; padding:8px 0 4px; }
     .einst-felder label { display:flex; flex-direction:column; gap:2px; font-size:.74rem; color:var(--muted); }
     .einst-felder select { font-size:.82rem; background:#0b1a2e; color:#e6eefc; border:1px solid var(--rand); border-radius:6px;
@@ -2115,7 +2118,8 @@ def render_js() -> str:
       (steuer.themen || []).forEach(function (t) { if (t.thema === thema) { t.modell_wert = wert; } });
     }
     else {
-      var feld = { master: "master_wert", ausfuehrer: "worker_wert", pruefer: "pruefer_wert", auto: "paar_aktiv", arbeitsweise: "arbeitsweise" }[art];
+      var feld = { master: "master_wert", ausfuehrer: "worker_wert", pruefer: "pruefer_wert", auto: "paar_aktiv", arbeitsweise: "arbeitsweise",
+        weiter: "weiter", programme: "programme" }[art];
       (steuer.themen || []).forEach(function (t) { if (feld && t.thema === thema) { t[feld] = wert; } });
     }
   }
@@ -2156,6 +2160,21 @@ def render_js() -> str:
     if (!t.aussicht) { return "bei Limit: nicht prüfbar"; }
     return "bei Limit: " + (t.aussicht.wechselt ? "wechselt zu " + (NAME[t.aussicht.ziel] || t.aussicht.ziel) : "bleibt stehen, " + t.aussicht.grund);
   }
+  function programmFolge(eltern, t) {        // #200: Wer springt bei Limit zuerst ein?
+    var z = knoten("div", undefined, eltern, "programm-folge"), fehlen = REIHE.filter(function (h) { return t.programme.indexOf(h) < 0; });
+    knoten("span", "Bei Limit springt ein, von links nach rechts:", z, "einst-hilfe");
+    t.programme.forEach(function (h, i) {
+      var b = steuerKnopf(z, (i + 1) + ". " + NAME[h] + (i ? " ◂" : ""), function () {
+        var neu = t.programme.slice(); neu.splice(i, 1); neu.splice(i - 1, 0, h);
+        steuerAktion("programme", t.thema, neu);
+      });
+      b.disabled = i === 0; b.title = i ? NAME[h] + " einen Platz nach vorn" : NAME[h] + " steht vorn";
+    });
+    fehlen.forEach(function (h) {
+      steuerKnopf(z, "+ " + NAME[h], function () { steuerAktion("programme", t.thema, t.programme.concat(h)); });
+    });
+    if (t.master_wert !== "kontingent") { knoten("span", "Gilt nur, wenn „Zuständig“ auf automatisch steht.", z, "einst-hilfe"); }
+  }
   function einstFelder(eltern, t) {
     var d = steuer, felder = knoten("div", undefined, eltern, "einst-felder");
     function feld(text, optionen, aktuell, art, um) {
@@ -2174,6 +2193,10 @@ def render_js() -> str:
     if (typeof t.paar_aktiv === "boolean") {
       feld("Wechselt bei Limit", [{ wert: true, text: "ja" }, { wert: false, text: "nein" }], t.paar_aktiv, "auto", function (v) { return v === "true"; });
     }
+    if (typeof t.weiter === "boolean") {      // #200
+      feld("Nach einer Aufgabe die nächste starten", [{ wert: true, text: "ja" }, { wert: false, text: "nein" }], t.weiter, "weiter", function (v) { return v === "true"; });
+    }
+    if ((t.programme || []).length) { programmFolge(eltern, t); }
   }
   function fokusWer(projekt) {      // im Projekt-Fokus: wer ist zuständig, und hier umstellen
     var ziel = el("fokus-wer"); leeren(ziel);
@@ -2482,6 +2505,12 @@ def render_js() -> str:
     g.title = "Klick klappt ein oder auf. Ziehen oder Alt + Pfeiltaste ändert die Reihenfolge.";
     knoten("span", "⠿", g, "griff"); knoten("span", (zu ? "▸ " : "▾ ") + p + " · " + anzahl, g);
     if (a && a.status === "aktiv" && a.harness) { knoten("span", (NAME[a.harness] || a.harness) + " arbeitet", g, "arbeitet"); }
+    if ((projektfolge().weiter || []).indexOf(p) >= 0) {
+      var f = ((board && board.folgestarts) || {})[p], laeuft = a && a.status === "aktiv" && a.harness;
+      var auto = knoten("span", laeuft ? "↻" : "↻ macht weiter", g, laeuft ? "" : "arbeitet");
+      auto.title = f && f.auto ? f.text : "Nach dem nächsten Merge startet die oberste Aufgabe von allein. Aus geht das im Projekt.";
+      if (f && f.auto && !laeuft) { knoten("div", "Nächste Aufgabe: " + f.text, g, "warum"); }
+    }
     function klappen() {
       var stand = projektfolge(), rest = stand.zu.filter(function (x) { return x !== p; });
       board.projektfolge = Object.assign({}, stand, { zu: zu ? rest : rest.concat(p) });
@@ -2664,6 +2693,7 @@ def render_js() -> str:
       if (zugeklappt) { return; }
       var status = kartenStatus(e.i, b), thema = status.thema;
       var vorgemerkt = (b.folgestarts || {})[projektKey(thema || e.p)];
+      if (vorgemerkt && vorgemerkt.auto && vorgemerkt.phase === "offen") { vorgemerkt = null; }     // wartet nur: Start von Hand bleibt möglich
       var platz = belegung(thema || e.p);
       var badge = vorgemerkt && vorgemerkt.ziel === e.i.nummer ? "RESERVIERT" :
         platz || vorgemerkt ? "WARTESCHLANGE" : status.startklar ? "BEREIT" : e.p ? "OFFEN" : "ZUORDNEN";
