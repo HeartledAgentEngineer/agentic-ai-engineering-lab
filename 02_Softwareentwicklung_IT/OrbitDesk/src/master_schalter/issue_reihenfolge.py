@@ -50,6 +50,32 @@ def tauschen(board: dict, vorher: int, nachher: int, pfad: Path | None = None) -
     """Tauscht genau ein noch in dieser Reihenfolge benachbartes Paar."""
     if type(vorher) is not int or type(nachher) is not int or vorher == nachher:
         raise ValueError("Zwei verschiedene Issue-Nummern erforderlich.")
+
+    def neu(liste: list[int]) -> list[int] | None:
+        index = liste.index(vorher)
+        if liste[index:index+2] != [vorher, nachher]:
+            return None
+        return [*liste[:index], nachher, vorher, *liste[index+2:]]
+
+    return _umordnen(board, vorher, neu, pfad)
+
+
+def verschieben(board: dict, nummer: int, vor: int | None, pfad: Path | None = None) -> dict[str, list[int]]:
+    """Setzt eine wartende Aufgabe vor eine andere desselben Projekts; `None` heißt ans Ende (#200)."""
+    if type(nummer) is not int or (vor is not None and type(vor) is not int) or nummer == vor:
+        raise ValueError("Zwei verschiedene Issue-Nummern erforderlich.")
+
+    def neu(liste: list[int]) -> list[int] | None:
+        rest = [n for n in liste if n != nummer]
+        if vor is not None and vor not in rest:
+            return None
+        index = len(rest) if vor is None else rest.index(vor)
+        return [*rest[:index], nummer, *rest[index:]]
+
+    return _umordnen(board, nummer, neu, pfad)
+
+
+def _umordnen(board: dict, nummer: int, neu, pfad: Path | None) -> dict[str, list[int]]:
     if any(str(f).startswith(("worktrees:", "issues:")) for f in board.get("fehler") or []):
         raise ValueError("Board unvollständig. Bitte aktualisieren.")
     datei = pfad or PFAD
@@ -59,18 +85,18 @@ def tauschen(board: dict, vorher: int, nachher: int, pfad: Path | None = None) -
         db.execute("BEGIN IMMEDIATE")
         gruppen = _liste(board, db)
         for name, liste in gruppen.items():
-            if vorher not in liste:
+            if nummer not in liste:
                 continue
             if (db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='folgestart'").fetchone()
                     and db.execute("SELECT 1 FROM folgestart WHERE projekt=? AND phase IN ('versand','quittiert')",
                                    (name,)).fetchone()):
                 raise ValueError("Folgeauftrag bereits reserviert.")
-            index = liste.index(vorher)
-            if liste[index:index+2] != [vorher, nachher]:
+            geordnet = neu(liste)
+            if geordnet is None:
                 break
-            liste[index:index+2] = [nachher, vorher]
+            gruppen[name] = geordnet
             db.execute("DELETE FROM folge WHERE projekt=?", (name,))
             db.executemany("INSERT INTO folge VALUES (?,?,?)",
-                           ((name, n, i) for i, n in enumerate(liste)))
+                           ((name, n, i) for i, n in enumerate(geordnet)))
             return gruppen
         raise ValueError("Reihenfolge geändert oder Aufgabe belegt. Bitte aktualisieren.")

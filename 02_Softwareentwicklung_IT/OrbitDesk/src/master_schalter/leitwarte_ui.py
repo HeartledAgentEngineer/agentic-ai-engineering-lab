@@ -328,7 +328,7 @@ _SEITE = """<!doctype html>
     #zuordnen-dialog p { line-height:1.45; color:#bcd8ef; font-size:.9rem; }
     #zuordnen-wahl { width:100%; padding:8px; background:#112d48; color:white; border:1px solid #427697; border-radius:6px; }
     #zuordnen-dialog form { display:flex; gap:8px; justify-content:flex-end; margin-top:16px; }
-    .issue-zahlen { display:flex; gap:8px; align-items:center; justify-content:space-between;
+    .issue-zahlen { display:flex; flex-wrap:wrap; gap:4px 8px; align-items:center; justify-content:space-between;
       color:#bcd8ef; font-size:.8rem; padding:2px 3px 6px; border-bottom:1px solid #224258; }
     #issue-ohne { font-size:inherit; padding:3px 8px; color:#ffca81; }
     #issue-ohne[aria-pressed="true"] { background:#64411f; color:white; }
@@ -404,6 +404,14 @@ _SEITE = """<!doctype html>
     .landereihe b { color:#cfe3ff; }
     .leer { color:var(--muted); font-size:.84rem; font-style:italic; padding:4px 2px; }
     .gruppe { font-size:.76rem; letter-spacing:.09em; text-transform:uppercase; color:var(--akzent1); margin-top:4px; font-weight:700; }
+    .gruppe.projekt { display:flex; align-items:center; gap:7px; padding:5px 7px; border-radius:8px; cursor:pointer; }
+    .gruppe.projekt:hover, .gruppe.projekt:focus-visible { background:rgba(110,205,255,.1); }
+    .gruppe .griff { cursor:grab; opacity:.55; letter-spacing:0; }
+    .gruppe .arbeitet { margin-left:auto; text-transform:none; letter-spacing:0; font-weight:500; color:var(--muted); }
+    #sp-auftraege .ziel-davor { box-shadow:0 -3px 0 0 var(--akzent1); }
+    #sp-auftraege .ziel-danach { box-shadow:0 3px 0 0 var(--akzent1); }
+    #sp-auftraege .gezogen { opacity:.45; }
+    #issue-ueberblick { flex-basis:100%; color:var(--muted); font-size:.74rem; }
 
     /* Startleiste & Knöpfe */
     .folge { display:flex; gap:5px; align-items:center; justify-content:flex-end; color:var(--muted); font-size:.72rem; }
@@ -662,7 +670,8 @@ _SEITE = """<!doctype html>
         <section id="auftraege-panel" class="glas">
           <div class="kappe"><span class="kappe-links">Was noch kommt</span></div>
           <div class="issue-zahlen"><span id="issue-gesamt" aria-live="polite">Lade Issues …</span>
-            <button type="button" id="issue-ohne" disabled>Ohne Projekt</button></div>
+            <button type="button" id="issue-ohne" disabled>Ohne Projekt</button>
+            <span id="issue-ueberblick"></span></div>
           <div id="sp-auftraege" class="liste"></div>
         </section>
 
@@ -2221,6 +2230,10 @@ def render_js() -> str:
       einstFelder(p, t);
       if (t.aktivitaet) { knoten("span", t.aktivitaet, p, "einst-hilfe"); }
     });
+    var gleich = projektfolge();
+    auswahl(einstZeile(inh, "Projekte gleichzeitig", "So viele arbeiten höchstens nebeneinander, damit der PC flüssig bleibt."),
+      [1, 2, 3, 4, 5].map(function (n) { return { wert: n, text: "höchstens " + n }; }), gleich.grenze,
+      function (v) { folgeSenden("/api/projekt/folge", { grenze: Number(v) }, "projektfolge"); }).setAttribute("aria-label", "Projekte gleichzeitig");
     if ((d.standard_wahl || []).length) {
       auswahl(einstZeile(inh, "Standard für alle anderen Projekte"), d.standard_wahl, d.standard_master,
         function (v) { steuerAktion("standard_master", null, v); }).setAttribute("aria-label", "Standard für alle anderen Projekte");
@@ -2411,6 +2424,83 @@ def render_js() -> str:
       });
     });
   }
+  // --- #200: Projekte und Aufgaben ziehen, Projekte einklappen ------------------------------------
+  var ziehen = null;           // { art: "projekt" | "aufgabe", wert, projekt }; solange zeichnet die Liste nicht neu
+  function projektfolge() { return (board && board.projektfolge) || { folge: [], zu: [], grenze: 3, arbeiten: 0 }; }
+  function projektRang(p) { var i = projektfolge().folge.indexOf(p); return i < 0 ? 1000000 : i; }
+  function folgeSenden(pfad, daten, feld) {
+    return fetch(pfad, { method: "POST", body: JSON.stringify(daten),
+      headers: { Authorization: "Bearer " + token(), "Content-Type": "application/json" } })
+      .then(function (r) { return r.json().then(function (x) {
+        if (!r.ok || !x[feld]) { throw new Error(x.fehler || "Nicht gespeichert"); }
+        board[feld] = x[feld]; dockZeigen();
+      }); })
+      .catch(function (err) { el("fehler").textContent = err.message; dockZeigen(); });
+  }
+  function anStelle(liste, wert, ziel, danach) {     // neue Reihenfolge, wenn wert vor oder hinter ziel landet
+    var rest = liste.filter(function (x) { return x !== wert; }), i = rest.indexOf(ziel);
+    if (i < 0) { return liste; }
+    rest.splice(danach ? i + 1 : i, 0, wert);
+    return rest;
+  }
+  function sichtbareProjekte() {
+    return Array.prototype.map.call(el("sp-auftraege").querySelectorAll(".gruppe.projekt"), function (g) { return g.dataset.projekt; });
+  }
+  function ziehbar(k, art, wert, projekt) {
+    k.draggable = true;
+    function passtZiel() { return ziehen && ziehen.art === art && ziehen.wert !== wert && (art === "projekt" || ziehen.projekt === projekt); }
+    function unten(ev) { var r = k.getBoundingClientRect(); return ev.clientY > r.top + r.height / 2; }
+    function saubern() { k.classList.remove("ziel-davor", "ziel-danach"); }
+    k.addEventListener("dragstart", function (ev) {
+      ziehen = { art: art, wert: wert, projekt: projekt };
+      ev.dataTransfer.effectAllowed = "move"; ev.dataTransfer.setData("text/plain", String(wert));
+      k.classList.add("gezogen"); ev.stopPropagation();
+    });
+    k.addEventListener("dragend", function () { ziehen = null; dockZeigen(); });
+    k.addEventListener("dragleave", saubern);
+    k.addEventListener("dragover", function (ev) {
+      if (!passtZiel()) { return; }
+      ev.preventDefault(); saubern(); k.classList.add(unten(ev) ? "ziel-danach" : "ziel-davor");
+    });
+    k.addEventListener("drop", function (ev) {
+      if (!passtZiel()) { return; }
+      ev.preventDefault();
+      var quelle = ziehen.wert, danach = unten(ev); ziehen = null;
+      if (art === "projekt") { projekteOrdnen(anStelle(sichtbareProjekte(), quelle, wert, danach)); return; }
+      var neu = anStelle(wartend(projekt), quelle, wert, danach), nach = neu[neu.indexOf(quelle) + 1];
+      folgeSenden("/api/issue/folge", { nummer: quelle, vor: nach === undefined ? null : nach }, "reihenfolge");
+    });
+  }
+  function projekteOrdnen(liste) {
+    board.projektfolge = Object.assign({}, projektfolge(), { folge: liste });    // sofort zeigen, Server bestätigt
+    dockZeigen();
+    return folgeSenden("/api/projekt/folge", { folge: liste }, "projektfolge");
+  }
+  function projektKopf(l, p, anzahl) {
+    var zu = projektfolge().zu.indexOf(p) >= 0, a = belegung(p), g = knoten("div", undefined, l, "gruppe projekt");
+    g.dataset.projekt = p; g.tabIndex = 0; g.setAttribute("role", "button"); g.setAttribute("aria-expanded", String(!zu));
+    g.title = "Klick klappt ein oder auf. Ziehen oder Alt + Pfeiltaste ändert die Reihenfolge.";
+    knoten("span", "⠿", g, "griff"); knoten("span", (zu ? "▸ " : "▾ ") + p + " · " + anzahl, g);
+    if (a && a.status === "aktiv" && a.harness) { knoten("span", (NAME[a.harness] || a.harness) + " arbeitet", g, "arbeitet"); }
+    function klappen() {
+      var stand = projektfolge(), rest = stand.zu.filter(function (x) { return x !== p; });
+      board.projektfolge = Object.assign({}, stand, { zu: zu ? rest : rest.concat(p) });
+      dockZeigen();
+      folgeSenden("/api/projekt/folge", { projekt: p, zu: !zu }, "projektfolge");
+    }
+    g.addEventListener("click", klappen);
+    g.addEventListener("keydown", function (ev) {
+      if (ev.key === "Enter" || ev.key === " ") { ev.preventDefault(); klappen(); return; }
+      if (!ev.altKey || (ev.key !== "ArrowUp" && ev.key !== "ArrowDown")) { return; }
+      ev.preventDefault();
+      var liste = sichtbareProjekte(), ziel = liste[liste.indexOf(p) + (ev.key === "ArrowUp" ? -1 : 1)];
+      if (!ziel) { return; }
+      projekteOrdnen(anStelle(liste, p, ziel, ev.key === "ArrowDown"));
+      var neu = el("sp-auftraege").querySelector('[data-projekt="' + p + '"]'); if (neu) { neu.focus(); }
+    });
+    ziehbar(g, "projekt", p, p);
+    return zu;
+  }
   function issueAktion(nummer, aktion, wert) {
     var warte = blase("…", "orbi");
     fetch("/api/issue/aktion", { method: "POST", body: JSON.stringify({ nummer: nummer, aktion: aktion, wert: wert || "" }),
@@ -2534,6 +2624,7 @@ def render_js() -> str:
   }
 
   function dockZeigen() {
+    if (ziehen) { return; }      // #200: nicht unter der Maus neu zeichnen
     var b = board || {};
     var stand = b.issue_stand || {}, zahlen = stand.projekte || {};
     var ohne = el("issue-ohne");
@@ -2556,14 +2647,21 @@ def render_js() -> str:
     var schild = (b.prs || []).filter(function (p) { return sichtbar(p.projekt); });
     var gelandet = (b.gelandet || []).filter(function (p) { return sichtbar(p.projekt); });
     issues = issues.map(function (i) { return { i: i, p: issueProjekt(i) }; })
-      .sort(function (a, b) { return Number(!a.p) - Number(!b.p) || a.p.localeCompare(b.p) || position(a) - position(b); });
-    var gruppe = null;
+      .sort(function (a, b) { return Number(!a.p) - Number(!b.p) || projektRang(a.p) - projektRang(b.p) || a.p.localeCompare(b.p) || position(a) - position(b); });
+    var gruppe = null, zugeklappt = false, pf = projektfolge(), fliegen = flug.length + schild.length;
+    var projekte = Object.keys(issues.reduce(function (m, e) { if (e.p) { m[e.p] = 1; } return m; }, {})).length;
+    el("issue-ueberblick").textContent = projekte + (projekte === 1 ? " Projekt" : " Projekte") + " · " + fliegen +
+      (fliegen === 1 ? " Shuttle fliegt" : " Shuttles fliegen") + " · " + pf.arbeiten + " von höchstens " + pf.grenze + " arbeiten";
     spalte("sp-auftraege", issues, function (l, e) {
       if (e.p !== gruppe) {
         gruppe = e.p;
-        knoten("div", (e.p || "Ohne Projekt") + " · " + (e.p ? zahlen[e.p] - (b.issues || []).filter(function (i) {
-          return begonnen[i.nummer] && issueProjekt(i) === e.p; }).length : stand.ohne), l, "gruppe");
+        zugeklappt = false;
+        if (e.p) {
+          zugeklappt = projektKopf(l, e.p, zahlen[e.p] - (b.issues || []).filter(function (i) {
+            return begonnen[i.nummer] && issueProjekt(i) === e.p; }).length);
+        } else { knoten("div", "Ohne Projekt · " + stand.ohne, l, "gruppe"); }
       }
+      if (zugeklappt) { return; }
       var status = kartenStatus(e.i, b), thema = status.thema;
       var vorgemerkt = (b.folgestarts || {})[projektKey(thema || e.p)];
       var platz = belegung(thema || e.p);
@@ -2583,7 +2681,10 @@ def render_js() -> str:
           }
         });
       worumZeigen(k, e.i);
-      if (!(vorgemerkt && vorgemerkt.ziel)) { sortierKnopf(k, e.p, e.i.nummer); }
+      if (!(vorgemerkt && vorgemerkt.ziel)) {
+        sortierKnopf(k, e.p, e.i.nummer);
+        if (e.p && rang >= 0 && warteliste.length > 1) { ziehbar(k, "aufgabe", e.i.nummer, e.p); }
+      }
       if (!platz && !vorgemerkt && status.hinweis) { knoten("div", status.hinweis, k, "starthinweis"); }
       if (!platz && !vorgemerkt && status.startklar) { startLeiste(k, e.i.nummer); }
       else if (!platz && !vorgemerkt) {

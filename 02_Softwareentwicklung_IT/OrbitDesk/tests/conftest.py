@@ -8,7 +8,7 @@ from pathlib import Path
 
 import pytest
 
-from master_schalter import assistent_vorgaenge, besitz, claude_messen, codex_daemon, modi, orbi_harness, orbi_log, paare, sprach_agent, zustand
+from master_schalter import assistent_vorgaenge, besitz, claude_messen, codex_daemon, modi, issue_reihenfolge, orbi_harness, orbi_log, paare, sprach_agent, zustand
 
 THEMA = "engineering"
 THREAD = "00000000-0000-4000-8000-0000000000a1"
@@ -110,6 +110,7 @@ def _kein_echtes_codex_und_keine_echten_daten(tmp_path: Path, monkeypatch: pytes
     monkeypatch.setenv("MASTER_SCHALTER_DATEN", str(tmp_path / "keine-echten-daten"))
     monkeypatch.setenv("MASTER_SCHALTER_CODEX", str(tmp_path / "kein-codex" / "codex.exe"))
     monkeypatch.setenv("MASTER_SCHALTER_CODEX_SESSIONS", str(tmp_path / "keine-codex-sitzungen"))
+    monkeypatch.setattr(issue_reihenfolge, "PFAD", tmp_path / "keine-echte-reihenfolge.sqlite")
     for k in ("GEMINI_API_KEY", "GOOGLE_API_KEY", "OPENAI_API_KEY", "OPENROUTER_API_KEY", "OPENROUTER_TTS_KEY"):
         monkeypatch.delenv(k, raising=False)
 

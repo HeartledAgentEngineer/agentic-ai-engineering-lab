@@ -346,7 +346,7 @@ class OrbitDeskWebServer(ThreadingHTTPServer):
 
     def leitwartenstand(self) -> dict:
         """Ein Lesepfad für Issue-Karten, Chat und Live-Anruf."""
-        from . import folgestart, issue_reihenfolge
+        from . import folgestart, issue_reihenfolge, projekt_folge
         board = self.signale.board() if getattr(self, "signale", None) else self.board_fn()
         if (board.get("stand_alter_s") or 0) > 60 and board.get("belegungen"):
             from .leitwarte_bindung import belegungen
@@ -357,6 +357,7 @@ class OrbitDeskWebServer(ThreadingHTTPServer):
             folge = issue_reihenfolge.lesen(board)
             if folge:
                 board = dict(board, reihenfolge=folge)
+            board = dict(board, projektfolge=projekt_folge.lesen(board))
         except (OSError, issue_reihenfolge.sqlite3.Error):
             board = dict(board, fehler=[*(board.get("fehler") or []), "Reihenfolge nicht verfügbar"])
         if "issues" in board:
@@ -940,7 +941,10 @@ class _OrbitDeskHandler(BaseHTTPRequestHandler):
                 self._sende_json(err_code or HTTPStatus.BAD_REQUEST, {"fehler": err_msg})
                 return
             try:
-                folge = issue_reihenfolge.tauschen(self._auftragsstand(), body.get("vorher"), body.get("nachher"))
+                if "nummer" in body:      # #200: an eine beliebige Stelle gezogen
+                    folge = issue_reihenfolge.verschieben(self._auftragsstand(), body.get("nummer"), body.get("vor"))
+                else:
+                    folge = issue_reihenfolge.tauschen(self._auftragsstand(), body.get("vorher"), body.get("nachher"))
             except ValueError as fehler:
                 self._sende_json(HTTPStatus.CONFLICT, {"fehler": str(fehler)})
                 return
@@ -948,6 +952,23 @@ class _OrbitDeskHandler(BaseHTTPRequestHandler):
                 self._sende_json(HTTPStatus.INTERNAL_SERVER_ERROR, {"fehler": "Sortierung nicht gespeichert."})
                 return
             self._sende_json(HTTPStatus.OK, {"reihenfolge": folge})
+            return
+        if pfad == "/api/projekt/folge":   # #200: Projekte ordnen, einklappen, Grenze für gleichzeitige Arbeit
+            from . import projekt_folge
+            body, err_code, err_msg = self._json_body_lesen()
+            if err_code is not None or body is None:
+                self._sende_json(err_code or HTTPStatus.BAD_REQUEST, {"fehler": err_msg})
+                return
+            try:
+                projekt_folge.aendern(body)
+                stand = projekt_folge.lesen(self.server.leitwartenstand())
+            except ValueError as fehler:
+                self._sende_json(HTTPStatus.BAD_REQUEST, {"fehler": str(fehler)})
+                return
+            except Exception:  # noqa: BLE001 - saubere 500-Antwort statt Verbindungsabbruch
+                self._sende_json(HTTPStatus.INTERNAL_SERVER_ERROR, {"fehler": "Nicht gespeichert."})
+                return
+            self._sende_json(HTTPStatus.OK, {"projektfolge": stand})
             return
         if pfad == "/api/issue/aktion":   # #235: Issue schliessen oder umbenennen
             body, err_code, err_msg = self._json_body_lesen()

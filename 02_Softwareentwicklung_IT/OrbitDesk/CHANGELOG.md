@@ -5,6 +5,16 @@
   neu an. Dafür muss `CwdChanged` in den Claude-Einstellungen
   eingetragen sein (siehe README).
 
+## [0.10.77] - 2026-12-23
+
+- #200, erster Teil: Projekte und Aufgaben in „Was noch kommt“ lassen sich mit der Maus ziehen. Eine Aufgabe bleibt dabei
+  in ihrem Projekt. Projekte gehen auch mit Alt + Pfeiltaste, Aufgaben weiter mit den Pfeilknöpfen.
+- Ein Klick auf den Projektnamen klappt das Projekt ein oder auf. Reihenfolge und Einklappen bleiben gespeichert
+  (`projekt_folge.py`, lokal neben der Reihenfolge der Aufgaben).
+- Neue Einstellung „Projekte gleichzeitig“ (1 bis 5, Vorgabe 3): Arbeiten schon so viele Projekte, startet kein weiteres,
+  und die Karte nennt den Grund. Laufende Arbeit wird nie angehalten.
+- Über der Liste steht, wie viele Projekte warten, wie viele Shuttles fliegen und wie viele Projekte gerade arbeiten.
+
 ## [0.10.75] - 2026-12-23
 
 - #393: Das Zahnrad oben rechts öffnet alle Einstellungen in normalen Worten. „⚙ Steuerung“, „Lage“ und „Kaskaden-Rückweg“
