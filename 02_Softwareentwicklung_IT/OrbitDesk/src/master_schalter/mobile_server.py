@@ -29,11 +29,12 @@ from pathlib import Path
 from typing import Any, Callable
 from urllib.parse import parse_qs, urlparse
 
-from . import anzeige, chat_inspektor, chat_mitlesen, entscheidungen, hermes_kosten, issue_aktionen, kaskade, leitwarte_aktivitaet, leitwarte_anruf, leitwarte_daten, leitwarte_orbi, leitwarte_start, leitwarte_steuerung, leitwarte_ui, mcp_server, orbi_brain, orbi_proaktiv, mobile_ui, orbi_sortierer, programmsymbol, signale, terminal_backend, uebersicht_modell as um, zustand
+from . import anzeige, chat_inspektor, chat_mitlesen, entscheidungen, hermes_kosten, issue_aktionen, kaskade, leitwarte_aktivitaet, leitwarte_anruf, leitwarte_daten, leitwarte_orbi, leitwarte_start, leitwarte_steuerung, leitwarte_ui, leitwarte_verwaltung, mcp_server, orbi_brain, orbi_proaktiv, mobile_ui, orbi_sortierer, programmsymbol, signale, terminal_backend, uebersicht_modell as um, zustand
 
 STANDARD_HOST = "127.0.0.1"
 STANDARD_PORT = 8765
 MAX_BODY_BYTES = 8192
+STEUERUNG_BODY_BYTES = 65536      # #402: Projektziele sind länger als eine Schaltanfrage
 
 _KARTE_ID_RE = re.compile(r"^[a-f0-9]{32}$")
 _ANTWORT_PFAD_RE = re.compile(r"^/api/entscheidungen/([^/]+)/antworten$")
@@ -312,7 +313,9 @@ class OrbitDeskWebServer(ThreadingHTTPServer):
             from . import orbi_fakten, orbi_sitzung as _orbi_sitzung
             _orbi_sitzung.fakten_setzen(lambda: orbi_fakten.fakten_text(self.board_fn()))
         self.orbi_verlauf_fn = orbi_verlauf_fn or leitwarte_orbi.verlauf
-        self.hinweise_fn = hinweise_fn or hinweise_vorhalten(lambda: orbi_proaktiv.hinweise())
+        gesammelt = hinweise_vorhalten(lambda: orbi_proaktiv.hinweise())
+        self.hinweise_fn = hinweise_fn or (lambda: {"hinweise": [], "fehler": {}}      # #402: „Hinweise: aus“ gilt sofort
+                                           if anzeige.proaktiv_modus_lesen() == "stumm" else gesammelt())
         self.anruf = anruf or leitwarte_anruf.Anruf(board_fn=self.orbi_stand)   # #101: Live-Anruf mit Orbi (Mikrofon nur am PC)
         self.starten_fn = starten_fn or leitwarte_orbi.starten   # #103: Auftrag aus der Karte (wartet auf „ja“)
         # #111: Schalter (Automatik, Schwelle, Master je Thema …) – dieselben Aktionen wie Tk/Tray, zweistufig
@@ -492,7 +495,7 @@ class _OrbitDeskHandler(BaseHTTPRequestHandler):
                 return False
         return True
 
-    def _json_body_lesen(self) -> tuple[dict[str, Any] | None, int | None, str]:
+    def _json_body_lesen(self, grenze: int = MAX_BODY_BYTES) -> tuple[dict[str, Any] | None, int | None, str]:
         ctype = (self.headers.get("Content-Type") or "").split(";", 1)[0].strip().lower()
         if ctype != "application/json":
             return None, HTTPStatus.UNSUPPORTED_MEDIA_TYPE, "Content-Type muss application/json sein."
@@ -503,12 +506,12 @@ class _OrbitDeskHandler(BaseHTTPRequestHandler):
             clen = int(clen_raw)
         except ValueError:
             return None, HTTPStatus.BAD_REQUEST, "Ungültiger Content-Length-Header."
-        if clen < 0 or clen > MAX_BODY_BYTES:
-            return None, HTTPStatus.REQUEST_ENTITY_TOO_LARGE, f"Body überschreitet {MAX_BODY_BYTES} Bytes."
+        if clen < 0 or clen > grenze:
+            return None, HTTPStatus.REQUEST_ENTITY_TOO_LARGE, f"Body überschreitet {grenze} Bytes."
         self._inhalt_gelesen = True
         daten = self.rfile.read(clen) if clen > 0 else b"{}"
-        if len(daten) > MAX_BODY_BYTES:
-            return None, HTTPStatus.REQUEST_ENTITY_TOO_LARGE, f"Body überschreitet {MAX_BODY_BYTES} Bytes."
+        if len(daten) > grenze:
+            return None, HTTPStatus.REQUEST_ENTITY_TOO_LARGE, f"Body überschreitet {grenze} Bytes."
         try:
             obj = json.loads(daten.decode("utf-8"))
         except (UnicodeDecodeError, json.JSONDecodeError):
@@ -640,6 +643,21 @@ class _OrbitDeskHandler(BaseHTTPRequestHandler):
                 self._sende_json(HTTPStatus.OK, self.server.steuerung_stand_fn())
             except Exception:  # noqa: BLE001 - saubere 500-Antwort statt Verbindungsabbruch
                 self._sende_json(HTTPStatus.INTERNAL_SERVER_ERROR, {"fehler": "Steuerung konnte nicht gelesen werden."})
+            return
+        if pfad == "/api/verwaltung":   # #402: Chattitel und Zieltexte, deshalb nur am PC selbst
+            if not self._bearer_ok():
+                self._sende_json(HTTPStatus.UNAUTHORIZED, {"fehler": "Nicht autorisiert."})
+                return
+            if not self._vom_pc():
+                self._sende_json(HTTPStatus.FORBIDDEN, {"fehler": "Nur am PC selbst."})
+                return
+            frage = {k: v[0][:100] for k, v in parse_qs(urlparse(self.path).query).items()}
+            try:
+                self._sende_json(HTTPStatus.OK, leitwarte_verwaltung.daten(frage.get("teil", ""), frage.get("thema", "")))
+            except um.AktionAbgelehnt as fehler:
+                self._sende_json(HTTPStatus.BAD_REQUEST, {"fehler": str(fehler)})
+            except Exception:  # noqa: BLE001 - saubere Antwort statt Verbindungsabbruch, ohne Inhalt
+                self._sende_json(HTTPStatus.INTERNAL_SERVER_ERROR, {"fehler": "Seite konnte nicht geladen werden."})
             return
         if pfad == "/api/chat/mitlesen":   # #360: laufenden Chat eines Projekts nur lesen
             if not self._bearer_ok():
@@ -903,7 +921,7 @@ class _OrbitDeskHandler(BaseHTTPRequestHandler):
             if not self._vom_pc():
                 self._sende_json(HTTPStatus.FORBIDDEN, {"fehler": "Steuerung nur am PC selbst."})
                 return
-            body, err_code, err_msg = self._json_body_lesen()
+            body, err_code, err_msg = self._json_body_lesen(STEUERUNG_BODY_BYTES)
             if err_code is not None or body is None:
                 self._sende_json(err_code or HTTPStatus.BAD_REQUEST, {"fehler": err_msg})
                 return

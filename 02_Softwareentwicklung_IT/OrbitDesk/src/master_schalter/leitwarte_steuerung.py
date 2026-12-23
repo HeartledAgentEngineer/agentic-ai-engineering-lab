@@ -18,16 +18,16 @@ from dataclasses import asdict
 from typing import Any, Callable
 
 from . import anzeige, assistent, assistent_vorgaenge, chat_inspektor, kaskade, leiste_auftrag, modelle, modi, paare
-from . import matrix_konfiguration, projekt_folge, rueckgabe, wechsel, zustand
+from . import leitwarte_verwaltung as verwaltung, matrix_konfiguration, projekt_folge, rueckgabe, wechsel, zustand
 from .leitwarte_bindung import projekt
 from . import uebersicht_modell as um
 
 ARTEN = ("automatik", "rueckweg", "schwelle", "alle", "master", "ausfuehrer", "pruefer", "auto", "arbeitsweise",
-         "weg", "modell", "uebergabe", "fortsetzen", "thema_anlegen",
-         "standard_master", "anmelden", "modelle", "beenden", "weiter", "programme")
-THEMEN_ARTEN = ("master", "ausfuehrer", "pruefer", "auto", "arbeitsweise", "modell", "weiter", "programme")
+         "weg", "modell", "fortsetzen", "thema_anlegen",
+         "standard_master", "anmelden", "modelle", "beenden", "weiter", "programme", *verwaltung.ARTEN)
+THEMEN_ARTEN = ("master", "ausfuehrer", "pruefer", "auto", "arbeitsweise", "modell", "weiter", "programme", *verwaltung.THEMEN_ARTEN)
 ALLE_WERTE = ("kontingent", "zurueck")
-OHNE_FRAGE = ("anmelden", "modelle")       # ändert nichts an der Arbeit: ein Klick genügt
+OHNE_FRAGE = ("anmelden", "modelle", *verwaltung.OHNE_FRAGE)       # ändert nichts an der Arbeit: ein Klick genügt
 
 
 class SteuerFehler(Exception):
@@ -77,6 +77,7 @@ def stand(aufnehmen: Callable[[], um.Uebersicht] = um.aufnehmen,
         "automatik_weg": anzeige.automatik_weg(),
         "wege": _wahl(anzeige.AUTOMATIK_WEGE, anzeige.WEG_NAMEN),
         "vorgaenge": vorgaenge_fn(),
+        "orbi": verwaltung.orbi_stand(),
         "automatik": snap.automatik,
         "kaskade_rueckweg": snap.kaskade_rueckweg,
         "schwelle": snap.schwelle,
@@ -156,12 +157,6 @@ def _weg_aktion(wert: Any) -> um.Aktion:
         return um.Ergebnis(True, f"Automatik-Weg: {anzeige.WEG_NAMEN[wert]}.")
 
     return um.Aktion("Automatik-Weg", frage, lauf)
-
-
-def _uebergabe_aktion() -> um.Aktion:
-    frage = ("Wechselassistent am PC öffnen?\n\nDort wählst du Thema, neuen Master und Art (sofort, warten, nur Rolle); "
-             "bis dahin wird nichts geändert.")
-    return um.Aktion("Wechselassistent", frage, um.uebergabe_starten)
 
 
 def _fortsetzen_aktion(wert: Any) -> um.Aktion:
@@ -315,10 +310,10 @@ def _aktion(snap: um.Uebersicht, art: Any, thema: Any, wert: Any) -> um.Aktion:
             return _schalter_aktion(snap, art, wert)
         if art == "schwelle":
             return _schwelle_aktion(snap, wert)
+        if art in verwaltung.ARTEN:
+            return verwaltung.aktion(snap, art, thema, wert)
         if art == "weg":
             return _weg_aktion(wert)
-        if art == "uebergabe":
-            return _uebergabe_aktion()
         if art == "fortsetzen":
             return _fortsetzen_aktion(wert)
         if art == "standard_master":

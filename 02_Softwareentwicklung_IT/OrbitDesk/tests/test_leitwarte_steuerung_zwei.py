@@ -62,15 +62,6 @@ def test_weg_zweistufig(tmp_path):
         ls.ausfuehren({"art": "weg", "wert": "beamen"}, lambda: _snap(tmp_path))
 
 
-def test_wechselassistent_erst_nach_ja(tmp_path, monkeypatch):
-    gestartet = []
-    monkeypatch.setattr(um, "uebergabe_starten", lambda: gestartet.append(1) or um.Ergebnis(True, "offen"))
-    frage = ls.ausfuehren({"art": "uebergabe"}, lambda: _snap(tmp_path))
-    assert "Wechselassistent" in frage["frage"] and gestartet == []
-    fertig = ls.ausfuehren({"art": "uebergabe", "bestaetigt": True}, lambda: _snap(tmp_path))
-    assert fertig["ok"] is True and gestartet == [1]
-
-
 def test_fortsetzen_nur_offene_vorgaenge(tmp_path, monkeypatch):
     monkeypatch.setattr(ls, "offene_vorgaenge", lambda: [{"id": "v1", "thema": "orbitdesk", "phase": "gesendet"}])
     aufrufe = []
@@ -132,7 +123,7 @@ def test_modell_nutzt_modell_aktion_und_themensperre(tmp_path, monkeypatch):
 
 def test_ui_hat_teil_zwei():
     js = leitwarte_ui.render_js()
-    for teil in ('steuerAktion("weg"', 'steuerAktion("uebergabe"', 'steuerAktion("fortsetzen"',
+    for teil in ('steuerAktion("weg"', 'verwOeffnen("uebergabe")', 'steuerAktion("fortsetzen"',
                  'steuerAktion("thema_anlegen"', '"modell", function', "Übergabe von Hand",
                  "Offene Übergabe: ", 'neuName.id = "thema-neu"'):
         assert teil in js, teil
