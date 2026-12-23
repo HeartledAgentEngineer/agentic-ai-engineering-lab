@@ -63,7 +63,7 @@ STARTHINWEIS = ("Diese Liste ist nicht ganz aktuell. Starten geht trotzdem: "
 
 def issue_stand(board: dict) -> dict:
     """Karten, Zahlen und Startfreigabe stammen aus demselben lokalen Stand."""
-    from . import issue_thema
+    from . import issue_thema, projekt_folge
 
     lokal = issue_thema.laden()
     themen = [t["thema"] for t in board.get("themen") or [] if isinstance(t, dict) and t.get("thema")]
@@ -72,6 +72,7 @@ def issue_stand(board: dict) -> dict:
     baum_unklar = any(str(f).startswith("worktrees:") for f in fehler)
     alt = any(str(f).startswith(("issues:", "Reihenfolge")) for f in fehler) or (board.get("stand_alter_s") or 0) > 60
     karten, gruppen, ohne = {}, {}, 0
+    voll = projekt_folge.sperren(board)      # #200: Grenze für gleichzeitig arbeitende Projekte
     for i in board.get("issues") or []:
         ziel, grund = zuordnung(i, lokal)
         passend = [t for t in themen if projekt(t) == ziel]
@@ -86,7 +87,7 @@ def issue_stand(board: dict) -> dict:
             elif not thema:
                 grund = "Kein eindeutiges Chat-Thema."
             else:
-                grund = arbeitsplatz(ziel, board.get("worktrees") or [])
+                grund = arbeitsplatz(ziel, board.get("worktrees") or []) or voll(ziel)
         else:
             ohne += 1
         karten[str(i.get("nummer"))] = dict(projekt=ziel, thema=thema, grund=grund, startklar=not grund,

@@ -75,6 +75,11 @@ OrbitDesk ist die verlässliche Steuerzentrale für mehrere parallele Coding-Pro
 - **In Arbeit (#344, #369):** „In Arbeit“ in der Orbi-Kopfzeile öffnet ein
   großes Fenster mit „Angefangen“ und „Vor der Landung“ (Pull Request offen) in zwei getrennt scrollbaren Spalten mit ziehbarer
   Trennlinie, bei schmaler Fläche als Reiter; Maximieren, Schließen, Escape schließt nur die oberste Ebene.
+- **Projekte ordnen (#200):** In „Was noch kommt“ ziehst du Projekte und die Aufgaben eines Projekts an die gewünschte
+  Stelle. Ein Klick auf den Projektnamen klappt es ein. Beides ist gespeichert und startet oder stoppt nichts. In den
+  Einstellungen legt „Projekte gleichzeitig“ fest, wie viele höchstens nebeneinander arbeiten (Vorgabe 3); ist die
+  Grenze erreicht, sperrt OrbitDesk weitere Starts und nennt den Grund. `POST /api/projekt/folge` speichert
+  (`projekt_folge.py`), `POST /api/issue/folge` verschiebt Aufgaben (`issue_reihenfolge.py`).
 - **Einstellungen (#111, #393):** Das Zahnrad oben rechts öffnet sie. Oben steht, was bei einem vollen Abo passiert
   (automatisch wechseln, zurückwechseln, ab wie viel Prozent, wohin, Übergabe von Hand), darunter je Projekt, wer
   zuständig ist, umsetzt und prüft, dann Darstellung, Anmelden bei Claude, Modelle abgleichen und Beenden. Jede Änderung an
