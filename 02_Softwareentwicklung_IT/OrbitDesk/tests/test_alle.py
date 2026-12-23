@@ -285,3 +285,24 @@ def test_staende_synchronisieren(tmp_path, monkeypatch):
     assert any("Quoten (5h):" in z for z in bericht.zeilen)
     assert any("Erkannte externe Chats:" in z for z in bericht.zeilen)
 
+
+def test_staendebericht_nennt_zustaendigkeit_und_neue_chats(tmp_path, monkeypatch):
+    """#417: Beide Zeilen riefen Funktionen auf, die es nicht gibt, und meldeten still „keine“ und „0 neu“."""
+    from master_schalter import chat_discovery
+    repo = _umgebung(tmp_path, monkeypatch, themen=(A, B))
+    modi.master_setzen(A, "codex", repo=repo)
+    gefragt = []
+    monkeypatch.setattr(chat_discovery, "neue_themen_vorschlaege", lambda themen: gefragt.append(themen) or ["x", "y"])
+    zeilen = alle.staende_synchronisieren(repo=repo).zeilen
+    assert any(z.startswith("● Rollen:") and f"{A}: codex" in z and f"{B}: kontingent" in z for z in zeilen)
+    assert any("Erkannte externe Chats: 2 neu" in z for z in zeilen) and gefragt == [{A, B}]
+
+    def kaputt(themen):
+        raise OSError("weg")
+    monkeypatch.setattr(chat_discovery, "neue_themen_vorschlaege", kaputt)
+    from master_schalter import chat_inspektor
+    monkeypatch.setattr(chat_inspektor, "ist_sensibles_thema", lambda thema: thema == B)
+    zeilen = alle.staende_synchronisieren(repo=repo).zeilen
+    rollen = next(z for z in zeilen if z.startswith("● Rollen:"))
+    assert B not in rollen and "1 sensible nicht einzeln genannt" in rollen
+    assert any("nicht lesbar (OSError)" in z for z in zeilen)

@@ -5,6 +5,12 @@
   neu an. Dafür muss `CwdChanged` in den Claude-Einstellungen
   eingetragen sein (siehe README).
 
+## [0.10.86] - 2026-12-23
+
+- #417: „Synchronisiere die Stände“ nennt jetzt wirklich, wer für welches Projekt zuständig ist und wie viele neue Chats es
+  gibt. Bisher stand dort immer „keine“ und „0 neu“. Sensible Projekte werden in dieser Zeile nur gezählt.
+- Ein neuer Test findet Aufrufe eigener Funktionen, die es nicht gibt, im ganzen Paket.
+
 ## [0.10.85] - 2026-12-23
 
 - #409: Alle Tests laufen auch unter Linux und sind dort in der CI Pflicht. Tests für Taskleiste, eigene Konsolenfenster und den
