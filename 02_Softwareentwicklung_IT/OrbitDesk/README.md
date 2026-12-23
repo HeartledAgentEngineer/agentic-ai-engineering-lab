@@ -43,9 +43,10 @@ OrbitDesk ist die verlässliche Steuerzentrale für mehrere parallele Coding-Pro
 - **Plakette am Shuttle (#343, #369):** Erste Zeile Issue, Projekt und der gerade arbeitende Agent. Darunter die Lage: die
   Tätigkeit, „im Limit“ oder „treibt“ mit dem letzten Chat. Dann die GitHub-Phase und, nur wenn etwas offen ist, die
   ungesicherten Dateien und nicht hochgeladenen Commits. Ein gestrichelter Rand heißt: Der letzte Chat arbeitet nicht mehr.
-- **Shuttle versetzen (#342):** Klick in die freie Flugfläche schickt das gewählte Schiff an diesen Punkt (ohne Auswahl
-  das erste im Orbit). Es bleibt dort, bis ein Pull Request den Anflug übernimmt oder die Seite neu geladen wird. Nach
-  links führt ein unterer Bogen. Das ist reine Darstellung und ändert nichts an Git, Chats oder Status.
+- **Shuttle versetzen (#342, #368):** Klick in die freie Flugfläche setzt das gewählte Schiff genau an diesen Punkt (ohne
+  Auswahl das erste im Orbit). Seine Flugbahn verschiebt sich parallel mit. Der Platz bleibt auch nach dem Neuladen, bis ein
+  Pull Request den Anflug übernimmt. Nach links führt ein unterer Bogen. Eine Runde fliegt es nur über „↻ Runde drehen“ in
+  seiner Karte. Das ist reine Darstellung und ändert nichts an Git, Chats oder Status.
 - **Pultbreite (#348):** Am linken oder rechten Rand ziehen ändert die Breite des ganzen Pults, Doppelklick setzt sie
   zurück. Das Spaltenverhältnis ändern die Trennlinien.
 - **GitHub langsam (#357):** Die Leitwarte zeigt dann die zuletzt gelesenen offenen Issues mit „Stand von …“. Die

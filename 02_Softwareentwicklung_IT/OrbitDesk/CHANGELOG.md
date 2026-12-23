@@ -5,6 +5,13 @@
   neu an. Dafür muss `CwdChanged` in den Claude-Einstellungen
   eingetragen sein (siehe README).
 
+## [0.10.80] - 2026-12-23
+
+- #368: Ein Klick in die freie Flugfläche setzt das Shuttle genau dorthin, auch höher, tiefer und bis an die Seiten.
+  Die ganze Flugbahn verschiebt sich parallel mit. Der Platz bleibt auch nach dem Neuladen und Neustart erhalten.
+- Kein Shuttle dreht mehr von allein eine Runde. In der Karte eines Shuttles gibt es dafür „↻ Runde drehen“.
+- Schilder weichen den Shuttles aus und stehen darunter, wenn oben kein Platz ist.
+
 ## [0.10.79] - 2026-12-23
 
 - #392: Orbi legt aus einer erzählten Idee eine GitHub-Aufgabe an, zum Beispiel „mir ist zu OrbitDesk etwas eingefallen“.

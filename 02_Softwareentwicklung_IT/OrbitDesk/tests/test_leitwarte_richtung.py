@@ -32,12 +32,12 @@ def test_3d_triebwerk_leuchtet_hinten():
     # Echte Modell-, Flug- und Szenenfunktionen mit der mitgelieferten Three.js
     # ausführen. Nur die Ausgabe auf den Bildschirm wird ersetzt.
     modell = js[js.index("function shuttleModell("):js.index("// Eigene Kamera")]
-    szene = js[js.index("function szene3dFarbwert("):js.index("function orbitRayProgress(")]
+    szene = js[js.index("function szene3dFarbwert("):js.index("function orbitZielPunkt(")]
     probe = """
 const THREE = require('./three.min.js'), assert = require('node:assert/strict');
 const farbe = () => '#16b777', el = () => ({style:{}}), orbitBanking = () => 0.31;
 const szene3d = {szene:new THREE.Scene(), kamera:new THREE.PerspectiveCamera(),
-    renderer:{render(){}}, ringe:{'0.00:1.00':true}, teile:{}};
+    renderer:{render(){}}, ringe:{}, teile:{}};
 const szene3dRect={x:0,y:0,w:100,h:100,dpr:1}, hoverShuttle=null;
 const FELD_AUS=0.1, FELD_EIN=0.9;
 const szene3dBahnKurve=()=>({getTangent:()=>new THREE.Vector3(1,0,0), getPoint:()=>new THREE.Vector3()});
