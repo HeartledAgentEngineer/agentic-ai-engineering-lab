@@ -10,7 +10,8 @@ def test_bewegungsschalter_mit_drei_stufen():
     js = _js()
     assert "function bewegungFaktor()" in js
     assert '"orbitdesk_bewegung"' in js
-    for stufe in ('["aus", "Bewegung: aus"]', '["langsam", "Bewegung: langsam"]', '["normal", "Bewegung: normal"]'):
+    assert "anzeigeWaehlen(inh);" in js      # war seit v0.10.7 nicht mehr erreichbar (#345)
+    for stufe in ('{ wert: "aus", text: "aus" }', '{ wert: "langsam", text: "langsam" }', '{ wert: "normal", text: "normal" }'):
         assert stufe in js, stufe
 
 

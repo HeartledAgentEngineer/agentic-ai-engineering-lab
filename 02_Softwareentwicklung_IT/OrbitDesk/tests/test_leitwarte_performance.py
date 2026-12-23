@@ -12,8 +12,8 @@ def test_pixel_ratio_ist_auf_1_5_gedeckelt():
 
 def test_frame_pacing_30_und_60_bilder():
     js = _js()
-    assert "if (jetzt - letztes < (schnell ? 16 : 33)) { return; }" in js
-    assert 'sh.state === "UNLOADING_RIGHT"' in js and "maus.bewegt" in js
+    assert "zeichenPause = bildAbstand(schnell, sparWahl(), document.hasFocus(), bewegungRuhig());" in js
+    assert "inBewegung(sh, jetzt)" in js and "maus.bewegt" in js
     assert "if (document.hidden) { return; }" in js
 
 

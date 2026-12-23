@@ -67,6 +67,9 @@ OrbitDesk ist die verlässliche Steuerzentrale für mehrere parallele Coding-Pro
   - [x] erledigter Schritt
   - [ ] offener Schritt
   ```
+- **Sparmodus und Bewegung (#345):** Beides steht oben in der Steuerung. „automatisch“ zeichnet in Ruhe 20 Bilder je Sekunde
+  und nur 10, solange ein anderes Programm vorn ist. Start, Flug, Landung, Maus und Anruf laufen mit voller Bildrate, bei
+  „an“ mit der halben.
 - **In Arbeit (#344, #369):** „⚙ Steuerung“ und „In Arbeit“ sitzen mittig in der Orbi-Kopfzeile. „In Arbeit“ öffnet ein
   großes Fenster mit „Angefangen“ und „Vor der Landung“ (Pull Request offen) in zwei getrennt scrollbaren Spalten mit ziehbarer
   Trennlinie, bei schmaler Fläche als Reiter; Maximieren, Schließen, Escape schließt nur die oberste Ebene.

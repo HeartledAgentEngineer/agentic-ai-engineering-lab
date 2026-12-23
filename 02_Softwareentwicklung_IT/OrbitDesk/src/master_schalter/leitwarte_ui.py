@@ -161,6 +161,7 @@ _SEITE = """<!doctype html>
       box-shadow:0 -2px 30px var(--glanz), 0 18px 44px rgba(0,0,0,.78), inset 0 1px 0 rgba(205,240,255,.30);
       backdrop-filter:blur(11px);
     }
+    .sparen #konsole { backdrop-filter:none; background:rgba(6,17,33,.9); }
     .glas { background:var(--glas); border:1px solid var(--rand-weich); border-radius:11px; }
     /* #348: Griffe an beiden Raendern ziehen das ganze Pult breiter oder schmaler; es bleibt mittig. */
     #ui { grid-template-columns:minmax(0,1fr); }   /* Spalte waechst nicht mit: gemerkte Breite bleibt im Fenster */
@@ -2103,6 +2104,7 @@ def render_js() -> str:
     var frage = knoten("div", undefined, inh); frage.id = "steuer-frage"; frage.classList.add("hidden");
     if (!d.schreiben) { knoten("div", d.schreib_hinweis || "Nur Anzeige.", inh, "detail-zeile"); }
 
+    anzeigeWaehlen(inh);
     var z1 = knoten("div", undefined, inh, "steuer-zeile");
     knoten("span", "Automatik (bei Limit automatisch wechseln): " + (d.automatik === true ? "an" : d.automatik === false ? "aus" : "?"), z1);
     if (typeof d.automatik === "boolean") {
@@ -3372,23 +3374,35 @@ def render_js() -> str:
     var w = bewegungWahl();
     return w === "aus" ? 0 : (w === "langsam" ? 0.3 : 1);
   }
-  function bewegungWaehlen() {
-    var regler = document.createElement("select");
-    regler.id = "bewegung";
-    regler.title = "Bewegung der Shuttles";
-    regler.setAttribute("aria-label", "Bewegung der Shuttles");
-    [["aus", "Bewegung: aus"], ["langsam", "Bewegung: langsam"], ["normal", "Bewegung: normal"]]
-      .forEach(function (paar) {
-        var opt = document.createElement("option");
-        opt.value = paar[0]; opt.textContent = paar[1];
-        regler.appendChild(opt);
-      });
-    try { regler.value = localStorage.getItem("orbitdesk_bewegung") || "langsam"; } catch (e) { regler.value = "langsam"; }
-    regler.addEventListener("change", function () {
-      try { localStorage.setItem("orbitdesk_bewegung", regler.value); } catch (e) {}
-    });
-    var ziel = document.querySelector("#energie .marke-kopf") || el("energie");
-    if (ziel) { ziel.appendChild(regler); }
+  // #345: Sparmodus. „automatisch“ spart nur, solange du in einem anderen Programm arbeitest.
+  function sparWahl() {
+    try { return localStorage.getItem("orbitdesk_sparen") || "auto"; } catch (e) { return "auto"; }
+  }
+  function pixelDichte() {
+    var dichte = window.devicePixelRatio || 1;
+    return sparWahl() === "an" ? Math.min(dichte, 1) : dichte;
+  }
+  function bildAbstand(schnell, wahl, imVordergrund, steht) {
+    // Millisekunden zwischen zwei Bildern. Start, Landung, Maus und Anruf gelten als schnell.
+    if (schnell) { return wahl === "an" ? 33 : 16; }
+    if (wahl === "aus") { return 33; }
+    if (steht) { return 250; }
+    return wahl === "an" || !imVordergrund ? 100 : 50;
+  }
+  function sparAnwenden() { document.documentElement.classList.toggle("sparen", sparWahl() === "an"); }
+  function anzeigeWaehlen(inh) {
+    function zeile(text, optionen, schluessel, aktuell, danach) {
+      var z = knoten("div", undefined, inh, "steuer-zeile");
+      knoten("span", text, z);
+      auswahl(z, optionen, aktuell, function (v) {
+        try { localStorage.setItem(schluessel, v); } catch (e) {}
+        if (danach) { danach(); }
+      }).setAttribute("aria-label", text);
+    }
+    zeile("Bewegung der Shuttles", [{ wert: "aus", text: "aus" }, { wert: "langsam", text: "langsam" }, { wert: "normal", text: "normal" }],
+      "orbitdesk_bewegung", bewegungWahl());
+    zeile("Sparmodus (weniger Last für den PC)", [{ wert: "auto", text: "automatisch" }, { wert: "an", text: "an" }, { wert: "aus", text: "aus" }],
+      "orbitdesk_sparen", sparWahl(), sparAnwenden);
   }
   if (typeof document !== "undefined") { layoutRegler(); }
   if (typeof document !== "undefined") { orbiBrainLaden(); }
@@ -3580,7 +3594,7 @@ def render_js() -> str:
   }
   pultRandMessen();
   function rechteck(id) {
-    var r = el(id).getBoundingClientRect(), dpr = window.devicePixelRatio || 1;
+    var r = el(id).getBoundingClientRect(), dpr = pixelDichte();
     return { x: r.left * dpr, y: r.top * dpr, w: r.width * dpr, h: r.height * dpr };
   }
   function bereich() {
@@ -3957,7 +3971,7 @@ def render_js() -> str:
     if (!cv3) { return null; }
     var renderer;
     try {
-      renderer = new THREE.WebGLRenderer({ canvas: cv3, alpha: true, antialias: true });
+      renderer = new THREE.WebGLRenderer({ canvas: cv3, alpha: true, antialias: sparWahl() !== "an" });
     } catch (e) { return null; }
     renderer.setClearColor(0x000000, 0);
     renderer.shadowMap.enabled = false;
@@ -4075,12 +4089,12 @@ def render_js() -> str:
     var cv3 = el("orbit3d");
     var breite = Math.max(1, Math.round(fb.w / dpr)), hoehe = Math.max(1, Math.round(fb.h / dpr));
     var links = Math.round(fb.x / dpr), oben = Math.round(fb.y / dpr);
-    if (!szene3dRect || szene3dRect.w !== breite || szene3dRect.h !== hoehe || szene3dRect.x !== links || szene3dRect.y !== oben) {
+    if (!szene3dRect || szene3dRect.dpr !== dpr || szene3dRect.w !== breite || szene3dRect.h !== hoehe || szene3dRect.x !== links || szene3dRect.y !== oben) {
       cv3.style.left = links + "px"; cv3.style.top = oben + "px";
       cv3.style.width = breite + "px"; cv3.style.height = hoehe + "px";
       szene3d.renderer.setPixelRatio(Math.min(dpr, 1.5)); szene3d.renderer.setSize(breite, hoehe, false);
       szene3d.kamera.aspect = breite / hoehe; szene3d.kamera.updateProjectionMatrix();
-      szene3dRect = { x: links, y: oben, w: breite, h: hoehe };
+      szene3dRect = { x: links, y: oben, w: breite, h: hoehe, dpr: dpr };
     }
     var aspekt = breite / hoehe, sichtbar = {}, bahnen = [];
     alle.forEach(function (s) {
@@ -4186,21 +4200,30 @@ def render_js() -> str:
   }
   szene3d = szene3dBauen();
 
+  // Nur was sich wirklich bewegt, braucht viele Bilder. Ein Pull Request, der auf CI oder Merge wartet, gehört nicht dazu:
+  // Er hielt die Seite sonst dauerhaft auf höchster Bildrate (#345).
+  function inBewegung(sh, jetzt) {
+    if (sh.startZeit != null || (orbitAnflugAktiv(sh.orbit) && !bewegungRuhig())) { return true; }
+    if (sh.zustand === "gelandet") { return !kranFertig[flugKennung(sh)]; }
+    return sh.state === "APPROACH_RIGHT" && jetzt - (sh.stateSeit || 0) < 8000;
+  }
+  var zeichenPause = 16;
   function zeichnen(jetzt) {
-    requestAnimationFrame(zeichnen);
+    // #345: Bei langen Abständen schläft die Schleife, statt 60-mal je Sekunde nur nachzusehen.
+    if (zeichenPause > 60 && !document.hidden) { setTimeout(function () { requestAnimationFrame(zeichnen); }, zeichenPause - 20); }
+    else { requestAnimationFrame(zeichnen); }
     if (document.hidden) { return; }
-    // Adaptives Frame-Pacing (#169): ruhig 30 FPS, bei Interaktion oder Landung 60 FPS.
-    var schnell = (jetzt - (maus.bewegt || 0) < 1200) || shuttles.some(function (sh) {
-      return sh.startZeit != null || sh.state === "APPROACH_RIGHT" || sh.state === "UNLOADING_RIGHT" || sh.state === "CRANE_EXIT" ||
-        orbitAnflugAktiv(sh.orbit);
-    }) || (!!probe && orbitAnflugAktiv(probe.orbit));   // #342: Anflug fluessig mit 60 FPS, Ruhe bleibt bei 30
+    // Adaptives Frame-Pacing (#169, #345): Abstände in bildAbstand, bei Interaktion, Flug oder Landung 60 FPS.
+    var schnell = anrufAktiv || (jetzt - (maus.bewegt || 0) < 1200) || shuttles.some(function (sh) { return inBewegung(sh, jetzt); }) ||
+      (!!probe && orbitAnflugAktiv(probe.orbit));   // #342: Anflug fluessig mit 60 FPS, Ruhe bleibt bei 30
     var dtS = Math.min(0.1, Math.max(0.008, (jetzt - (letztes || jetzt)) / 1000));
     var echtS = Math.min(1, Math.max(0, (jetzt - (letztes || jetzt)) / 1000));   // Landung in echter Zeit, auch bei wenigen Bildern
-    if (jetzt - letztes < (schnell ? 16 : 33)) { return; }
+    zeichenPause = bildAbstand(schnell, sparWahl(), document.hasFocus(), bewegungRuhig());
+    if (jetzt - letztes < zeichenPause - (zeichenPause > 60 ? 20 : 0)) { return; }
     letztes = jetzt;
     wellenformZeichnen(jetzt);
 
-    var dpr = window.devicePixelRatio || 1;
+    var dpr = pixelDichte();
     if (cv.width !== Math.round(innerWidth * dpr) || cv.height !== Math.round(innerHeight * dpr)) {
       cv.width = Math.round(innerWidth * dpr); cv.height = Math.round(innerHeight * dpr);
     }
@@ -4380,7 +4403,7 @@ def render_js() -> str:
   });
   window.addEventListener("mouseup", function () { orbitZiehen = false; });
   window.addEventListener("mousemove", function (e) {
-    var dpr = window.devicePixelRatio || 1;
+    var dpr = pixelDichte();
     maus.x = e.clientX * dpr; maus.y = e.clientY * dpr; maus.cx = e.clientX; maus.cy = e.clientY;
     maus.bewegt = performance.now();
     if (orbitZiehen && !(e.target && e.target.closest && e.target.closest("#konsole, #anmelden, #nachtrag"))) {
@@ -4406,7 +4429,7 @@ def render_js() -> str:
   });
   window.addEventListener("click", function (e) {
     if (e.target && e.target.closest && e.target.closest("#konsole, #anmelden, #nachtrag")) { return; }
-    var dpr = window.devicePixelRatio || 1, x = e.clientX * dpr, y = e.clientY * dpr, treffer = null;
+    var dpr = pixelDichte(), x = e.clientX * dpr, y = e.clientY * dpr, treffer = null;
     shuttles.forEach(function (sh) { if (shuttleGetroffen(sh, x, y, dpr)) { treffer = sh; } });
     if (!treffer) {
       var zielP = orbitRayProgress(e.clientX, e.clientY);
@@ -4613,6 +4636,7 @@ def render_js() -> str:
   aktivTakt(signaleLaden, 4000);
   setInterval(hinweiseLaden, 60000);
   setInterval(versionPruefen, 15000);
+  sparAnwenden();
   requestAnimationFrame(zeichnen);
 })();
 """
