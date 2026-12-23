@@ -7,11 +7,13 @@ import threading
 import time
 from dataclasses import replace
 
-import pystray
 import pytest
 
-from master_schalter import anzeige, leiste, leiste_auftrag, leitwarte_steuerung as ls, leitwarte_ui, matrix_konfiguration, modi, zustand
-from master_schalter import uebersicht_modell as um
+pystray = pytest.importorskip("pystray")   # Taskleisten-Symbol gibt es nur unter Windows
+
+from master_schalter import (anzeige, leiste, leiste_auftrag, leitwarte_steuerung as ls, leitwarte_ui,  # noqa: E402
+                             matrix_konfiguration, modi, zustand)
+from master_schalter import uebersicht_modell as um  # noqa: E402
 
 
 @pytest.fixture(autouse=True)
@@ -120,7 +122,7 @@ def test_standard_programm_erst_nach_ja_und_rueckgabe_nur_bei_codex(tmp_path, mo
 UMZUG = {     # Punkt im früheren Rechtsklick-Menü -> Stelle in der Oberfläche
     "Hauptschalter Automatik": '"Automatisch wechseln"', "Aktualisieren": "/api/kontingente/messen",
     "Live-Anruf mit Orbi": "/api/orbi/anruf", "Anmelden bei Claude": 'steuerAktion("anmelden"',
-    "Übergabe starten": 'steuerAktion("uebergabe"', "offene Wechsel": '"Offene Übergabe: "',
+    "Übergabe starten": 'verwOeffnen("uebergabe")', "offene Wechsel": '"Offene Übergabe: "',
     "Beenden": 'steuerAktion("beenden"', "Wechsel-Schwelle": 'steuerAktion("schwelle"',
     "Modelle aktualisieren": 'steuerAktion("modelle"', "Automatik je Thema": '"Wechselt bei Limit"',
     "Automatik-Weg": 'steuerAktion("weg"', "Arbeitsmodus: Master": '"Zuständig"', "Arbeitsmodus: Ausführer": '"Setzt um"',

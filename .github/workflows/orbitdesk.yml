@@ -103,7 +103,7 @@ jobs:
       - name: Alle Tests (nur Bericht)
         continue-on-error: true
         timeout-minutes: 20
-        run: python -m pytest -q --tb=line -p no:cacheprovider
+        run: python -m pytest -q --tb=line -p no:cacheprovider --continue-on-collection-errors
 
   release:
     name: Build OrbitDesk EXE and create GitHub Release

@@ -57,6 +57,14 @@ _SEITE = """<!doctype html>
     #leiste-rechts { right:54px; align-items:flex-end; }
     #steuerung-knopf { position:fixed; top:8px; right:10px; z-index:7; width:36px; height:36px; font-size:1.15rem; line-height:1;
       color:var(--text); background:rgba(8,18,34,.72); border:1px solid var(--rand); border-radius:10px; cursor:pointer; }
+    #fragen-knopf { position:fixed; top:50px; right:10px; z-index:7; width:36px; height:36px; padding:0; font-size:.84rem; font-weight:700; cursor:pointer;
+      color:#ffe7b0; background:rgba(60,42,8,.85); border:1px solid var(--warn); border-radius:9px; }
+    .verw { display:flex; flex-direction:column; gap:9px; font-size:.86rem; }
+    .verw label { display:flex; flex-direction:column; gap:3px; color:var(--muted); font-size:.78rem; }
+    .verw input, .verw select, .verw textarea { font:inherit; font-size:.86rem; background:#0b1a2e; color:#e6eefc;
+      border:1px solid var(--rand); border-radius:6px; padding:5px 8px; max-width:100%; }
+    .verw textarea { min-height:70px; resize:vertical; }
+    .verw-karte { border:1px solid var(--rand-weich); border-radius:9px; padding:8px 10px; white-space:pre-line; }
     #steuerung-knopf:hover, #steuerung-knopf:focus-visible { background:rgba(110,205,255,.2); }
     /* Schmale Leiste: Projektzeile und Reiter entfallen (#186) */
     #baum, #orbi .reiter { display:none !important; }
@@ -585,6 +593,7 @@ _SEITE = """<!doctype html>
   <div id="leiste-links" aria-label="Kontingente links oben"></div>
   <div id="leiste-rechts" aria-label="Kontingente rechts oben"></div>
   <button id="steuerung-knopf" type="button" aria-label="Einstellungen" title="Einstellungen">⚙</button>
+  <button id="fragen-knopf" type="button" class="hidden"></button>
   <div id="kurzinfo" class="hidden" role="tooltip"></div>
   <section id="fokus" class="glas hidden" role="dialog" aria-label="Projekt-Fokus">
     <header id="fokus-kopf">
@@ -2077,10 +2086,12 @@ def render_js() -> str:
   }
   function steuerNeuZeigen() {
     if (!el("fokus").classList.contains("hidden")) { fokusWer(fokusProjekt); }
+    else if (verwSicht && steuerKarteOffen()) { leeren(el("steuer-frage")); el("steuer-frage").classList.add("hidden"); }   // Eingaben bleiben
     else if (steuerKarteOffen()) { steuerungOeffnen(); }
   }
   function steuerFertig(titel, y, art, thema, wert) {
     var text = y.ok ? y.d.text : (y.d.fehler || "Nicht möglich.");
+    if (y.ok && y.d.ok) { verwSicht = ""; }
     if (y.ok && y.d.ok) { steuerRuheBis = Date.now() + 14500; steuerLokal(art, thema, wert); }   // Server erneuert im Hintergrund
     steuerNeuZeigen();
     var f = steuerFrageFeld();     // Das Ergebnis steht dort, wo gerade geklickt wurde, und zusätzlich im Verlauf
@@ -2123,6 +2134,8 @@ def render_js() -> str:
     else if (art === "schwelle") { steuer.schwelle = wert; }
     else if (art === "weg") { steuer.automatik_weg = wert; }
     else if (art === "standard_master") { steuer.standard_master = wert; }
+    else if (["stimme", "hinweise", "sensibel", "master_folgt"].indexOf(art) >= 0) { if (steuer.orbi) { steuer.orbi[art] = wert; } }
+    else if (art === "projekt_loeschen") { steuer.themen = (steuer.themen || []).filter(function (t) { return t.thema !== thema; }); }
     else if (art === "modell") {
       (steuer.themen || []).forEach(function (t) { if (t.thema === thema) { t.modell_wert = wert; } });
     }
@@ -2222,6 +2235,7 @@ def render_js() -> str:
     var d = steuer, kartei = el("detailkarte"), inh = el("detail-inhalt"), akt = el("detail-aktionen"), warOffen = steuerKarteOffen();
     var stelle = warOffen ? kartei.scrollTop : 0, offeneProjekte = {};
     Array.prototype.forEach.call(warOffen ? inh.querySelectorAll("details[open]") : [], function (x) { offeneProjekte[x.dataset.thema] = true; });
+    verwSicht = "";
     el("detail-titel").textContent = "Einstellungen";
     leeren(inh); leeren(akt);
     kartei.classList.add("steuerung");
@@ -2247,8 +2261,8 @@ def render_js() -> str:
     steuerKnopf(alle, "Automatisch für alle", function () { steuerAktion("alle", null, "kontingent"); });
     steuerKnopf(alle, "Wie vorher", function () { steuerAktion("alle", null, "zurueck"); });
     // #125: Übergabe von Hand und offene Übergaben
-    steuerKnopf(einstZeile(inh, "Übergabe von Hand", "Projekt, Ziel und Zeitpunkt selbst wählen."), "Öffnen",
-      function () { steuerAktion("uebergabe", null, null); });
+    steuerKnopf(einstZeile(inh, "Übergabe von Hand", "Projekt, Ziel und Chats selbst wählen, laufende Übergaben ansehen."), "Öffnen",
+      function () { verwOeffnen("uebergabe"); });
     (d.vorgaenge || []).forEach(function (v) {
       steuerKnopf(einstZeile(inh, "Offene Übergabe: " + v.thema, v.phase), "Weiterführen", function () { steuerAktion("fortsetzen", null, v.id); });
     });
@@ -2261,6 +2275,8 @@ def render_js() -> str:
       knoten("span", (t.master_wert === "kontingent" ? "automatisch" : t.master) + " · " + einstLimitText(t), kopf);
       einstFelder(p, t);
       if (t.aktivitaet) { knoten("span", t.aktivitaet, p, "einst-hilfe"); }
+      if (typeof t.weiter === "boolean") { steuerKnopf(p, "Ziel bearbeiten", function () { verwOeffnen("ziel", t.thema); }); }   // nicht bei sensiblen Projekten
+      if (typeof t.weiter === "boolean") { steuerKnopf(p, "Projekt löschen", function () { steuerAktion("projekt_loeschen", t.thema, null); }); }
     });
     var gleich = projektfolge();
     auswahl(einstZeile(inh, "Projekte gleichzeitig", "So viele arbeiten höchstens nebeneinander, damit der PC flüssig bleibt."),
@@ -2277,6 +2293,17 @@ def render_js() -> str:
     steuerKnopf(neu, "Anlegen", function () {
       steuerAktion("thema_anlegen", null, { thema: neuName.value.trim(), master: neuMaster.value });
     });
+    steuerKnopf(einstZeile(inh, "Projekt aus einem Chat", "Chats finden, die noch zu keinem Projekt gehören."), "Suchen", function () { verwOeffnen("chats"); });
+
+    if (d.orbi) {
+      einstAbschnitt(inh, "Orbi");
+      auswahl(einstZeile(inh, "Stimme"), d.orbi.stimmen, d.orbi.stimme, function (v) { steuerAktion("stimme", null, v); }).setAttribute("aria-label", "Stimme");
+      auswahl(einstZeile(inh, "Hinweise", "Zum Beispiel, wenn ein Chat fertig ist oder ein Limit naht."), d.orbi.hinweis_wahl, d.orbi.hinweise,
+        function (v) { steuerAktion("hinweise", null, v); }).setAttribute("aria-label", "Hinweise");
+      einstSchalter(inh, "Nur über Hermes antworten", "Für Gespräche über persönliche Dinge.", d.orbi.sensibel, "sensibel");
+      einstSchalter(inh, "Zuständigkeit folgt dem Chat", "Arbeitest du in einem anderen Programm weiter, wird dieses zuständig.", d.orbi.master_folgt, "master_folgt");
+      steuerKnopf(einstZeile(inh, "Letzten Wechsel dadurch zurücknehmen"), "Zurücknehmen", function () { steuerAktion("master_folgt_zurueck", null, null); });
+    }
 
     einstAbschnitt(inh, "Darstellung");
     anzeigeWaehlen(inh);
@@ -2288,6 +2315,139 @@ def render_js() -> str:
     kartei.classList.remove("hidden");
     kartei.scrollTop = stelle;
   }
+  // #402: Seiten aus den früheren Fenstern: Übergabe von Hand, Projektziel, neue Chats
+  var verwSicht = "";
+  function verwOeffnen(teil, thema) {
+    var kartei = el("detailkarte"), inh = el("detail-inhalt");
+    verwSicht = teil + "|" + (thema || "");
+    var meine = verwSicht;
+    el("detail-titel").textContent = { uebergabe: "Übergabe von Hand", ziel: "Ziel von " + thema, chats: "Projekt aus einem Chat" }[teil];
+    leeren(inh); leeren(el("detail-aktionen"));
+    kartei.classList.add("steuerung"); kartei.classList.remove("hidden"); kartei.scrollTop = 0;
+    steuerKnopf(inh, "← Einstellungen", steuerungOeffnen);
+    var frage = knoten("div", undefined, inh); frage.id = "steuer-frage"; frage.classList.add("hidden");
+    var platz = knoten("div", "Wird geladen …", inh, "verw");
+    fetch("/api/verwaltung?teil=" + teil + "&thema=" + encodeURIComponent(thema || ""), { headers: { Authorization: "Bearer " + token() } })
+      .then(function (r) { return r.json().then(function (d) { return { ok: r.ok, d: d }; }); })
+      .then(function (x) {
+        if (verwSicht !== meine || !platz.isConnected) { return; }
+        leeren(platz);
+        if (!x.ok) { platz.textContent = x.d.fehler || "Nicht lesbar."; return; }
+        ({ uebergabe: verwUebergabe, ziel: verwZiel, chats: verwChats })[teil](platz, x.d);
+      })
+      .catch(function () { if (platz.isConnected) { platz.textContent = "OrbitDesk antwortet nicht. Bitte noch einmal öffnen."; } });
+  }
+  function verwFeld(eltern, text, tag) { return knoten(tag || "input", undefined, knoten("label", text, eltern)); }
+  function verwUebergabe(platz, d) {
+    var wahl = { thema: "", ziel: "", von: null, nach: null, art: "frist" };
+    var form = knoten("div", undefined, platz, "verw");
+    function chatListe(programm, ohne) {
+      return [{ wert: "?", text: "bitte wählen" }].concat(d.chats.filter(function (c) { return c.programm === programm; })
+        .map(function (c) { return { wert: c.id, text: c.text }; }), [{ wert: "", text: ohne }]);
+    }
+    function vorschlag(programm) {
+      var c = d.chats.filter(function (c) { return c.programm === programm && c.vorschlag === wahl.thema; })[0];
+      return c ? c.id : null;
+    }
+    function bauen() {
+      leeren(form);
+      var p = d.projekte.filter(function (x) { return x.thema === wahl.thema; })[0];
+      auswahl(knoten("label", "Projekt", form), [{ wert: "", text: "bitte wählen" }].concat(d.projekte.map(function (x) { return { wert: x.thema, text: x.thema + " (jetzt " + x.name + ")" }; })),
+        wahl.thema, function (v) { wahl.thema = v; wahl.ziel = ""; wahl.von = wahl.nach = null; var q = d.projekte.filter(function (x) { return x.thema === v; })[0]; if (q) { wahl.von = vorschlag(q.von); } bauen(); });
+      if (!p) { return; }
+      if (!p.von) { knoten("div", "Dieses Projekt lässt sich gerade nicht übergeben: Die Zuständigkeit ist unklar oder wechselt gerade.", form); return; }
+      auswahl(knoten("label", "Übergeben an", form), [{ wert: "", text: "bitte wählen" }].concat(d.ziele.filter(function (z) { return z.wert !== p.von; })), wahl.ziel,
+        function (v) { wahl.ziel = v; wahl.nach = v ? vorschlag(v) : null; bauen(); });
+      if (!wahl.ziel) { return; }
+      auswahl(knoten("label", "Bisheriger Chat", form), chatListe(p.von, "ohne alten Chat"), wahl.von === null ? "?" : wahl.von, function (v) { wahl.von = v === "?" ? null : v; });
+      auswahl(knoten("label", "Neuer Chat", form), chatListe(wahl.ziel, "ohne neuen Chat, nur die Zuständigkeit wechselt"), wahl.nach === null ? "?" : wahl.nach, function (v) { wahl.nach = v === "?" ? null : v; });
+      auswahl(knoten("label", "Wann", form), [{ wert: "frist", text: "gleich, der alte Chat bekommt kurz Zeit" }, { wert: "warten", text: "erst wenn der alte Chat fertig ist" }], wahl.art, function (v) { wahl.art = v; });
+      steuerKnopf(knoten("div", undefined, form), "Übergeben …", function () { steuerAktion("uebergeben", wahl.thema, { ziel: wahl.ziel, von: wahl.von, nach: wahl.nach, art: wahl.art }); });
+    }
+    bauen();
+    (d.hinweise || []).forEach(function (h) { knoten("div", h, platz, "einst-hilfe"); });
+    einstAbschnitt(platz, "Übergaben");
+    if (!d.vorgaenge.length) { knoten("div", "Noch keine.", platz, "einst-hilfe"); }
+    d.vorgaenge.forEach(function (v) {
+      var k = knoten("div", undefined, platz, "verw-karte");
+      knoten("b", v.thema + ": " + v.richtung, k); knoten("div", v.phase + (v.hinweis ? " · " + v.hinweis : ""), k, "einst-hilfe");
+      if (v.offen) { steuerKnopf(k, "Weiterführen", function () { steuerAktion("fortsetzen", null, v.id); }); }
+      if (v.abbrechbar) { steuerKnopf(k, "Abbrechen", function () { steuerAktion("abbrechen", null, v.id); }); }
+      if (v.text) {
+        var b = steuerKnopf(k, "Nachricht kopieren", function () {
+          navigator.clipboard.writeText(v.text).then(function () { b.textContent = "Kopiert"; }, function () { b.textContent = "Nicht kopiert"; });
+        });
+      }
+    });
+  }
+  function verwZiel(platz, d) {
+    var titel = verwFeld(platz, "Überschrift"), ziel = verwFeld(platz, "Was soll am Ende da sein?", "textarea");
+    var abnahme = verwFeld(platz, "Fertig ist es, wenn … (eine Zeile je Punkt)", "textarea");
+    var fest = verwFeld(platz, "Entschieden ist … (eine Zeile je Punkt)", "textarea"), schritt = verwFeld(platz, "Nächster Schritt");
+    titel.value = d.titel; ziel.value = d.ziel; abnahme.value = d.abnahme.join("\n"); fest.value = d.entscheidungen.join("\n"); schritt.value = d.schritt;
+    function zeilen(f) { return f.value.split("\n").map(function (z) { return z.replace(/^\s*[-*]\s+/, "").trim(); }).filter(Boolean); }
+    var akt = knoten("div", undefined, platz);
+    steuerKnopf(akt, "Speichern …", function () {
+      steuerAktion("ziel", d.thema, { titel: titel.value, ziel: ziel.value, abnahme: zeilen(abnahme), entscheidungen: zeilen(fest), schritt: schritt.value, revision: d.revision });
+    });
+    if (d.revision !== null) { steuerKnopf(akt, "Ziel löschen …", function () { steuerAktion("ziel_loeschen", d.thema, null); }); }
+  }
+  function verwChats(platz, d) {
+    if (!d.chats.length) { platz.textContent = "Alle gefundenen Chats gehören schon zu einem Projekt."; return; }
+    d.chats.forEach(function (c) {
+      var k = knoten("div", undefined, platz, "verw-karte");
+      knoten("b", c.titel, k); knoten("div", c.quelle + " · wird zum Projekt " + c.thema, k, "einst-hilfe");
+      steuerKnopf(k, "Übernehmen …", function () { steuerAktion("chat_uebernehmen", null, c.id); });
+    });
+  }
+  // #402: Fragen, die ein Agent an dich stellt (früher Reiter „Entscheidungen“)
+  var fragenKarten = [];
+  function fragenLaden(danach) {
+    if (!token()) { return; }
+    fetch("/api/entscheidungen", { headers: { Authorization: "Bearer " + token() } })
+      .then(function (r) { return r.ok ? r.json() : null; })
+      .then(function (d) {
+        if (!d) { return; }
+        fragenKarten = d.karten || [];
+        var k = el("fragen-knopf"), n = fragenKarten.length;
+        k.textContent = "?" + n; k.title = n === 1 ? "1 Frage an dich" : n + " Fragen an dich"; k.setAttribute("aria-label", k.title); k.classList.toggle("hidden", !n);
+        if (typeof danach === "function") { danach(); }
+      })
+      .catch(function () { /* beim nächsten Takt wieder */ });
+  }
+  function fragenZeigen(meldung) {
+    detailZeigen(null);
+    var inh = el("detail-inhalt"), k = fragenKarten[0]; leeren(inh); leeren(el("detail-aktionen"));
+    el("detail-titel").textContent = k ? "Frage zu " + k.thema : "Alles beantwortet";
+    el("detailkarte").classList.remove("hidden");
+    var platz = knoten("div", undefined, inh, "verw");
+    if (meldung) { knoten("div", meldung, platz, "verw-karte"); }
+    if (!k) { return; }
+    [["Was", k.was], ["Warum", k.warum], ["Was bleibt", k.unveraendert], ["Risiko", k.risiko], ["Vorschlag", k.vorschlag]].forEach(function (z) {
+      if (z[1]) { var b = knoten("div", undefined, platz); knoten("b", z[0] + ": ", b); knoten("span", z[1], b); }
+    });
+    if (k.kontext_ref) {
+      if (k.kontext_link_sicher) { var a = knoten("a", "Dazu auf GitHub", platz); a.href = k.kontext_ref; a.target = "_blank"; a.rel = "noopener"; }
+      else { knoten("span", k.kontext_ref, platz, "einst-hilfe"); }
+    }
+    var feld = verwFeld(platz, "Anmerkung (nötig bei „Anders“)", "textarea"), akt = knoten("div", undefined, platz);
+    function senden(weg, daten) {
+      Array.prototype.forEach.call(akt.children, function (b) { b.disabled = true; });
+      fetch("/api/entscheidungen/" + encodeURIComponent(k.karte_id) + "/" + weg, { method: "POST", body: JSON.stringify(daten),
+        headers: { Authorization: "Bearer " + token(), "Content-Type": "application/json" } })
+        .then(function (r) { return r.json().then(function (d) { return r.ok ? (weg === "spaeter" ? "Die Frage kommt später wieder." : "Antwort gespeichert.") : d.fehler || "Nicht gespeichert."; }); })
+        .catch(function () { return "Nicht gespeichert, OrbitDesk antwortet nicht."; })
+        .then(function (text) { fragenLaden(function () { fragenZeigen(text); }); });
+    }
+    steuerKnopf(akt, "✅ Ja", function () { senden("antworten", { entscheidung: "ja", feedback: feld.value }); });
+    steuerKnopf(akt, "✖ Nein", function () { senden("antworten", { entscheidung: "nein", feedback: feld.value }); });
+    steuerKnopf(akt, "Anders", function () {
+      if (!feld.value.trim()) { feld.focus(); return; }
+      senden("antworten", { entscheidung: "anders", feedback: feld.value });
+    });
+    steuerKnopf(akt, "Später", function () { senden("spaeter", {}); });
+  }
+  el("fragen-knopf").addEventListener("click", function () { fragenLaden(function () { fragenZeigen(""); }); });
   el("steuerung-knopf").addEventListener("click", function () {
     if (!el("fokus").classList.contains("hidden")) { fokusSchliessen(); }
     if (steuerKarteOffen()) { el("detail-zu").click(); return; }
@@ -5021,10 +5181,11 @@ def render_js() -> str:
   }
 
   energieZeigen([], [], {});
-  anmeldungAusCode(function () { anmeldungZeigen(false); laden(); hinweiseLaden(); anrufAbholen(); versionPruefen(); });
+  anmeldungAusCode(function () { anmeldungZeigen(false); laden(); hinweiseLaden(); anrufAbholen(); versionPruefen(); fragenLaden(); });
   setInterval(laden, 30000);
   aktivTakt(signaleLaden, 4000);
   setInterval(hinweiseLaden, 60000);
+  setInterval(fragenLaden, 60000);
   setInterval(versionPruefen, 15000);
   sparAnwenden();
   requestAnimationFrame(zeichnen);

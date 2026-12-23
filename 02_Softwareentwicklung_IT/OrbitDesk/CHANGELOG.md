@@ -5,6 +5,17 @@
   neu an. Dafür muss `CwdChanged` in den Claude-Einstellungen
   eingetragen sein (siehe README).
 
+## [0.10.82] - 2026-12-23
+
+- #402, erster Teil: Was es bisher nur in den alten Fenstern gab, steht jetzt im Hauptfenster unter dem Zahnrad: Übergabe
+  von Hand mit altem und neuem Chat, laufende Übergaben weiterführen oder abbrechen, Projektziel bearbeiten, Projekt aus einem
+  Chat anlegen, Projekt löschen, Orbis Stimme und Hinweise. Geändert wird erst nach „Ja“, nur Stimme und Hinweise sofort.
+- Stellt ein Agent dir eine Frage, erscheint unter dem Zahnrad ein Knopf mit der Anzahl. Dort antwortest du mit Ja, Nein,
+  Anders oder Später.
+- „Hinweise: aus“ und „anzeigen und vorlesen“ wirken jetzt auch im Hauptfenster. Während eines Anrufs wird nichts vorgelesen.
+- Chattitel und Zieltexte dieser Seiten gibt der Server nur an den PC selbst. Sensible Projekte fehlen darin; ihre Ziele
+  lassen sich weiter mit `masterwechsel goal-setzen` ändern.
+
 ## [0.10.81] - 2026-12-23
 
 - #346: OrbitDesk Web läuft auch unter Linux. Claude Code, Codex und Antigravity werden dort im Suchpfad gefunden; unter

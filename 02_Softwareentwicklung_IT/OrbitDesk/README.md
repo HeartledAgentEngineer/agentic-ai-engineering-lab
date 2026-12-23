@@ -86,6 +86,11 @@ OrbitDesk ist die verlässliche Steuerzentrale für mehrere parallele Coding-Pro
   (`projekt_folge.py`), `POST /api/issue/folge` verschiebt Aufgaben (`issue_reihenfolge.py`).
 - **Von allein weiterarbeiten (#200):** Beim Projekt steht „Nach einer Aufgabe die nächste starten“ (Vorgabe nein) und die
   Reihenfolge, in der die Programme bei Limit einspringen. Ablauf und Grenzen: `docs/folgestart.md`.
+- **Aus den alten Fenstern übernommen (#402):** In den Einstellungen gibt es „Übergabe von Hand“ (Projekt, Ziel, alter und
+  neuer Chat, Zeitpunkt; darunter laufende Übergaben zum Weiterführen, Abbrechen oder Kopieren der Nachricht), je Projekt
+  „Ziel bearbeiten“ und „Projekt löschen“, „Projekt aus einem Chat“ sowie Orbis Stimme und Hinweise (aus, anzeigen, anzeigen
+  und vorlesen). Fragen von Agenten zeigt der Knopf unter dem Zahnrad mit ihrer Anzahl. Die Inhalte liefert
+  `/api/verwaltung` nur an den PC selbst; sensible Projekte fehlen darin.
 - **Einstellungen (#111, #393):** Das Zahnrad oben rechts öffnet sie. Oben steht, was bei einem vollen Abo passiert
   (automatisch wechseln, zurückwechseln, ab wie viel Prozent, wohin, Übergabe von Hand), darunter je Projekt, wer
   zuständig ist, umsetzt und prüft, dann Darstellung, Anmelden bei Claude, Modelle abgleichen und Beenden. Jede Änderung an

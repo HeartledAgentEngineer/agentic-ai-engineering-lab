@@ -580,7 +580,7 @@ def _fehlertext(vorspann: str, fehler: BaseException) -> str:
     return f"{vorspann} ({type(fehler).__name__})"
 
 
-def uebergabe_ausfuehren(auswahl: Auswahl, transport=None) -> Ergebnis:
+def uebergabe_ausfuehren(auswahl: Auswahl, transport=None, *, abgabe_modus: str = "frist") -> Ergebnis:
     """Wechsel starten und – bei einem Codex-Chat, der vom Vorschlag abweicht – als Paar merken.
 
     Fängt jede Ausnahme. Wurde der Wechsel angelegt, aber das Merken schlug fehl, bleibt das Ergebnis `ok` und
@@ -591,7 +591,8 @@ def uebergabe_ausfuehren(auswahl: Auswahl, transport=None) -> Ergebnis:
         return Ergebnis(False, fehler_text)
     try:
         vorgang = assistent.uebergeben(auswahl.thema or "", auswahl.ziel or "", von_chat=_ref(auswahl.von),
-                                       nach_chat=_ref(auswahl.nach), transport=transport)
+                                       nach_chat=_ref(auswahl.nach), transport=transport,
+                                       abgabe_modus=abgabe_modus)
     except Exception as fehler:  # noqa: BLE001 - das Fenster zeigt nur bereinigte Texte
         return Ergebnis(False, _fehlertext("Nicht übergeben", fehler))
     text = f"Wechsel {vorgang.thema}: {phase_kurz(vorgang.phase)}"
