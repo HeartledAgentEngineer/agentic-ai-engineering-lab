@@ -5,6 +5,11 @@
   neu an. Dafür muss `CwdChanged` in den Claude-Einstellungen
   eingetragen sein (siehe README).
 
+## [0.10.87] - 2026-12-23
+
+- #419: Orbis Stände-Bericht nennt den Verbrauch je Anbieter wieder; bisher standen dort nur Striche. Wählt Orbi ein Programm
+  aus, heißt es jetzt „Claude frei (52 % verbraucht)“ statt „Claude frei 52 %“.
+
 ## [0.10.86] - 2026-12-23
 
 - #417: „Synchronisiere die Stände“ nennt jetzt wirklich, wer für welches Projekt zuständig ist und wie viele neue Chats es

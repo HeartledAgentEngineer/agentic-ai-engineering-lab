@@ -218,17 +218,11 @@ def staende_synchronisieren(repo: Path | None = None) -> Bericht:
     except Exception:
         pass
 
-    kont = signale.alle_limits_lesen(jetzt)
-    claude_str, codex_str, gemini_str = '—', '—', '—'
-    for lim in kont:
-        f_5h = next((f.prozent for f in lim.fenster if f.name == '5h' and f.prozent is not None), None)
-        f_str = f'{int(f_5h)} %' if f_5h is not None else 'aktiv'
-        if lim.titel == 'Claude':
-            claude_str = f_str
-        elif lim.titel == 'Codex':
-            codex_str = f_str
-        elif lim.titel == 'Gemini':
-            gemini_str = f_str
+    verbrauch = []
+    for lim in signale.alle_limits_lesen(jetzt):
+        werte = [f"{f.name.removeprefix(lim.anbieter + ' ')} {f.prozent:.0f} %" for f in lim.fenster if f.prozent is not None]
+        if werte or lim.fehler:
+            verbrauch.append(f"{lim.anbieter} {', '.join(werte) or 'nicht messbar'}")
 
     # 2. Git-Status
     git_head = 'unbekannt'
@@ -273,7 +267,7 @@ def staende_synchronisieren(repo: Path | None = None) -> Bericht:
         f"● Git Branch: '{git_branch}' auf HEAD {git_head} ({'sauber' if git_sauber else 'Änderungen offen'})",
         f"● Aktive Themen ({len(themen_liste)}): {', '.join(themen_liste) or 'keine'}",
         f"● Rollen: {', '.join(rollen_texte) or 'keine'}",
-        f"● Quoten (5h): Claude {claude_str}, Codex {codex_str}, Gemini {gemini_str}",
+        f"● Verbraucht: {' · '.join(verbrauch) or 'unbekannt'}",
         f"● Erkannte externe Chats: {neue_chats}"
     ]
     return bericht
