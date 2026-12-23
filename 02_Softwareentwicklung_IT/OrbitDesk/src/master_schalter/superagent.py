@@ -38,7 +38,7 @@ def _lage_text(staende: Mapping[str, kaskade.HarnessStand], namen: list[str]) ->
         st = staende.get(h)
         if st is None:
             continue
-        prozent = f" {st.max_prozent:.0f} %" if st.max_prozent is not None else ""
+        prozent = f" ({st.max_prozent:.0f} % verbraucht)" if st.max_prozent is not None else ""
         teile.append(f"{ANZEIGE.get(h, h)} {st.zustand}{prozent}")
     return ", ".join(teile)
 

@@ -43,6 +43,7 @@ def test_master_im_limit_naechster_freier_harness():
                                    kette=KETTE, bindung=_bindung("claude", "codex"))
     assert wahl.harness == "codex" and "nächster freier Harness" in wahl.grund
     assert wahl.lage["claude"] == LIMIT
+    assert "Claude limit (40 % verbraucht)" in wahl.grund and "Codex frei (40 % verbraucht)" in wahl.grund      # #419
 
 
 def test_unbekannte_messung_ist_nicht_frei():

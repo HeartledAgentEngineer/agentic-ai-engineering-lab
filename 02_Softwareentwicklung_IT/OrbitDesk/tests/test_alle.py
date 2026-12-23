@@ -282,7 +282,7 @@ def test_staende_synchronisieren(tmp_path, monkeypatch):
     assert "Git Branch:" in bericht.zeilen[1]
     assert "Aktive Themen" in bericht.zeilen[2]
     assert any("Rollen:" in z for z in bericht.zeilen)
-    assert any("Quoten (5h):" in z for z in bericht.zeilen)
+    assert any("Verbraucht:" in z for z in bericht.zeilen)
     assert any("Erkannte externe Chats:" in z for z in bericht.zeilen)
 
 
@@ -306,3 +306,17 @@ def test_staendebericht_nennt_zustaendigkeit_und_neue_chats(tmp_path, monkeypatc
     rollen = next(z for z in zeilen if z.startswith("● Rollen:"))
     assert B not in rollen and "1 sensible nicht einzeln genannt" in rollen
     assert any("nicht lesbar (OSError)" in z for z in zeilen)
+
+
+def test_staendebericht_nennt_den_verbrauch_je_anbieter(tmp_path, monkeypatch):
+    """#419: Der Vergleich mit dem Titel „Claude“ traf nie; der Bericht zeigte nur Striche."""
+    from master_schalter import signale
+    repo = _umgebung(tmp_path, monkeypatch, themen=(A,))
+    F, L = signale.Fenster, signale.AnbieterLimit
+    monkeypatch.setattr(signale, "alle_limits_lesen", lambda jetzt: [
+        L("Claude", "Anthropic Claude Pro", (F("5h", 4.0, None), F("Woche", 52.4, None)), {}),
+        L("Codex", "OpenAI ChatGPT Plus (Codex)", (), {}, fehler="offline"),
+        L("Gemini", "Google Antigravity & Gemini", (F("Gemini 5h", 0.0, None), F("GPT/Claude Woche", None, None)), {}),
+        L("OpenRouter", "OpenRouter API", (), {})])
+    zeilen = alle.staende_synchronisieren(repo=repo).zeilen
+    assert "● Verbraucht: Claude 5h 4 %, Woche 52 % · Codex nicht messbar · Gemini 5h 0 %" in zeilen
