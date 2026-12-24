@@ -22,7 +22,7 @@ def test_3d_triebwerk_leuchtet_hinten():
     from master_schalter import leitwarte_ui
 
     js = _js()
-    assert "strahl.position.set(-1.8,-0.035,z)" in js
+    assert "strahl.position.set(-1.8,DUESE_Y,z)" in js
     node = shutil.which("node")
     if not node:
         pytest.skip("Für den Geometrietest ist Node.js erforderlich")
@@ -56,14 +56,14 @@ for(const [links,...xyz] of [[0,1,0,0],[1,1,0,0],[1,1,0.3,0.5],[0,1,0.4,-1.5]]) 
     const teil=szene3d.teile.probe, gruppe=teil.gruppe;
     gruppe.updateMatrixWorld(true);
     const jets=gruppe.children.filter(m=>m.material===teil.duese);
-    assert.deepEqual(jets.map(m=>m.position.z),[-0.82,0.82]);
+    assert.deepEqual(jets.map(m=>m.position.z),[-DUESE_Z,DUESE_Z]);
     {
         assert.ok(teil.duese.uniforms.staerke.value>0);
         for(const m of jets) {
             const h=m.geometry.parameters.height/2;
             const start=m.localToWorld(new THREE.Vector3(0,-h,0));
             const ende=m.localToWorld(new THREE.Vector3(0,h,0));
-            const duese=gruppe.localToWorld(new THREE.Vector3(-1,-0.035,m.position.z));
+            const duese=gruppe.localToWorld(new THREE.Vector3(-1,DUESE_Y,m.position.z));
             assert.ok(start.distanceTo(duese)<1e-6);
             assert.ok(ende.sub(start).normalize().dot(v)<-0.999);
         }
