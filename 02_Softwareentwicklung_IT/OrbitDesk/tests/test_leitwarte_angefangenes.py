@@ -72,9 +72,9 @@ def test_lage_sagt_arbeitet_oder_treibt():
       var e = board.worktrees.find(x => x.name === n); return [arbeitsLage(e).wort, arbeitsLage(e).text, wasFehlt(e), arbeitName(e)]; })));""")
     assert erg[0][0] == "ARBEITET" and "chreibt Code" in erg[0][1]
     assert erg[0][2:] == ["noch nichts geändert", "alpha · #11 Thema 11"]
-    assert erg[1] == ["TREIBT", "treibt · niemand arbeitet daran", "3 Dateien nicht gesichert · noch kein Pull Request", "beta · bild gross"]
+    assert erg[1] == ["TREIBT", "treibt · niemand arbeitet daran", "3 Dateien geändert", "beta · bild gross"]
     assert erg[2][:2] == ["TREIBT", "treibt · Codex ist im Limit"]
-    assert erg[2][2].startswith("1 Datei nicht gesichert · 2 Commits nicht hochgeladen (Stand 15.")
+    assert erg[2][2].startswith("1 Datei geändert · 2 Commits, nur auf dem PC (Stand 15.")
 
 
 def test_veralteter_stand_behauptet_kein_treiben():
@@ -99,7 +99,7 @@ def test_zeitueberschreitung_zeigt_den_letzten_stand(tmp_path, monkeypatch):
     def lauf(args, **kw):
         return subprocess.CompletedProcess(args, 0, stdout=antworten[args[2]])
     monkeypatch.setattr(ld.subprocess, "run", lauf)
-    assert ld.arbeitsstand(tmp_path, "fix/x-1") == {"ungesichert": 1, "ungepusht": 2, "eigene": 2}
+    assert ld.arbeitsstand(tmp_path, "fix/x-1") == {"ungesichert": 1, "ungepusht": 2, "eigene": 2, "geaendert": ""}
 
     def haengt(args, **kw):
         raise subprocess.TimeoutExpired(args, kw["timeout"])

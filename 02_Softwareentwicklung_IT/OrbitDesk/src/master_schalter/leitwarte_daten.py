@@ -32,6 +32,7 @@ from .entscheidungen import atomar_schreiben
 
 Runner = Callable[[list[str], Path], str]
 GH_CACHE_SEKUNDEN = 60.0
+GH_NACHLADEN_BIS = 180.0       # so lange gilt der letzte Stand, während GitHub im Hintergrund neu gefragt wird (#444)
 GH_LIMIT = 60
 GH_FRIST_SEKUNDEN = 12.0
 
@@ -109,6 +110,17 @@ GIT_FRIST_SEKUNDEN = 8        # bei ausgelastetem PC dauerten die Abfragen fast 
 _letzter_arbeitsstand: dict[tuple[str, str], tuple[str, dict]] = {}
 
 
+def _zuletzt_geaendert(pfad: Path, roh: bytes) -> str:
+    """Wann eine der ungesicherten Dateien zuletzt geändert wurde (#444), höchstens 200 Dateien. Leer, wenn nicht lesbar."""
+    zeiten = []
+    for feld in [f for f in roh.split(b"\0") if len(f) > 3][:200]:
+        try:
+            zeiten.append((pfad / feld[3:].decode("utf-8")).stat().st_mtime)
+        except (OSError, ValueError):       # gelöscht, umbenannt oder kein Pfad
+            continue
+    return datetime.fromtimestamp(max(zeiten), timezone.utc).isoformat() if zeiten else ""
+
+
 def arbeitsstand(pfad: Path, branch: str) -> dict:
     """Nur lokale Git-Daten. Keine Dateinamen, kein Fetch, keine Index-Aktualisierung.
 
@@ -131,6 +143,8 @@ def arbeitsstand(pfad: Path, branch: str) -> dict:
         if git("branch", "--show-current").decode().strip() != branch:
             return {}
         stand = dict(ungesichert=anzahl_dateien(roh), ungepusht=lokal, eigene=eigene)
+        if stand["ungesichert"]:
+            stand["geaendert"] = _zuletzt_geaendert(pfad, roh)
         _letzter_arbeitsstand[schluessel] = (datetime.now(timezone.utc).isoformat(), stand)
         return dict(stand)
     except subprocess.TimeoutExpired:
@@ -165,14 +179,34 @@ def worktrees_lesen(repo: Path, runner: Runner = _ausfuehren, *, lokal: bool = F
     return eintraege
 
 
+_laedt: set[tuple[str, ...]] = set()
+
+
+def _nachladen(schluessel, art, felder, repo, runner, uhr, zustand, limit, sichern) -> None:
+    """Eine Liste im Hintergrund erneuern. Scheitert es, fragt der nächste Lauf nach Ablauf der Frist selbst und meldet es."""
+    try:
+        _gh_json(art, felder, repo, runner, uhr, zustand, limit, (lambda *_: None) if sichern else None, frisch=True)
+    except Exception:  # noqa: BLE001 - der alte Stand bleibt stehen
+        pass
+    finally:
+        with _cache_sperre:
+            _laedt.discard(schluessel)
+
+
 def _gh_json(art: str, felder: str, repo: Path, runner: Runner, uhr: Callable[[], float],
              zustand: str = "open", limit: int = GH_LIMIT,
-             bei_alt: Callable[[str, Exception], None] | None = None) -> list[dict[str, Any]]:
+             bei_alt: Callable[[str, Exception], None] | None = None, frisch: bool = False) -> list[dict[str, Any]]:
     schluessel = (str(repo), art, felder, zustand, str(limit))
     jetzt = uhr()
     with _cache_sperre:
         treffer = _cache.get(schluessel)
         if treffer is not None and jetzt - treffer[0] < GH_CACHE_SEKUNDEN:
+            return treffer[1]
+        if treffer is not None and not frisch and runner is _ausfuehren and jetzt - treffer[0] < GH_NACHLADEN_BIS:
+            if schluessel not in _laedt:
+                _laedt.add(schluessel)
+                threading.Thread(target=_nachladen, args=(schluessel, art, felder, repo, runner, uhr, zustand, limit, bei_alt is not None),
+                                 daemon=True).start()
             return treffer[1]
     try:
         while True:
@@ -661,6 +695,14 @@ class Vorhalter:
         with self._sperre:
             if self._wert is not None:
                 self._wert = {**self._wert, **felder}
+
+    def ohne_warten(self) -> dict[str, Any]:
+        """Letzter Stand oder leer; ist er alt, wird er im Hintergrund erneuert (#444)."""
+        with self._sperre:
+            wert, zeit = self._wert, self._zeit
+        if wert is None or self._uhr() - zeit > self._max_alter_s:
+            self.vorwaermen()
+        return wert or {}
 
     def vorwaermen(self) -> None:
         """Ersten Lauf im Hintergrund anstoßen (z. B. beim Serverstart)."""

@@ -7,7 +7,7 @@ import threading
 import time
 
 from .chat_anzeige import Anzeigen
-from . import chat_inspektor, leitwarte_aktivitaet as la, leitwarte_bindung as lb
+from . import chat_erkennung, chat_inspektor, leitwarte_aktivitaet as la, leitwarte_bindung as lb
 
 _PROGRAMME = {"codex": "Codex", "claude": "Claude", "agy": "Antigravity"}
 _TEXTE = {**la.TEXTE, "werkzeug": "nutzt ein Werkzeug", "arbeitet": "arbeitet",
@@ -69,7 +69,8 @@ def _technisch(eintraege, projekte, namen):
 class Signale:
     """Nur board() darf die externe Quelle anstoßen. Ein lokaler Leser für alle Clients."""
 
-    def __init__(self, board_fn, messen=gebundene_signale, *, uhr=time.monotonic, baeume=None):
+    def __init__(self, board_fn, messen=gebundene_signale, *, uhr=time.monotonic, baeume=None,
+                 erkannt=lambda: []):
         self._board_fn, self._messen, self._uhr = board_fn, messen, uhr
         self._sperre = threading.Lock()
         self._basis = None
@@ -80,6 +81,7 @@ class Signale:
         self._abruf = ""
         self._zuletzt = {}
         self._anzeigen = Anzeigen(baeume)
+        self._erkannt = erkannt       # #444: wer in den Arbeitsordnern schreibt, auch ohne Verbindung
 
     def chat_anzeigen(self, aktion):
         with self._sperre:
@@ -153,6 +155,7 @@ class Signale:
         ok = self._anzeigen.anwenden(stand, messung, self._signale, self._uhr(), aktion)
         if aktion is not None:
             return ok
+        self._erkannte_eintragen(stand["belegungen"])
         zuletzt = {}
         for thema, platz in stand["belegungen"].items():
             schluessel = bindung[thema]
@@ -170,7 +173,32 @@ class Signale:
                         and standzeit(ende[0]) >= standzeit(alt)):
                     alt = dict({k: ende[0][k] for k in ("harness", "zeit", "ruht")},
                                **({"quelle": ende[0]["thema"]} if ende[0]["thema"] != thema else {}))
+            neu = platz.pop("_schrieb", None)
+            if neu and (not alt or standzeit(neu) > standzeit(alt)):
+                alt = neu
             if alt and platz["worktree"]:
                 zuletzt[schluessel] = platz["zuletzt"] = alt
         self._zuletzt = zuletzt
         return stand
+
+    def _erkannte_eintragen(self, plaetze) -> None:
+        """#444: Arbeitet kein verbundener Chat, zeigt der Platz den, der im Ordner schreibt. Nur Anzeige, kein Versand."""
+        try:
+            liste = self._erkannt()
+        except Exception:  # Ohne Erkennung bleibt die bisherige Anzeige.
+            return
+        for thema, platz in plaetze.items():
+            e = chat_erkennung.fuer_ordner(liste, platz.get("worktree", ""))
+            if not e:
+                continue
+            fremd = lb.projekt(e["thema"]) != thema
+            quelle = {"quelle": e["thema"]} if e["thema"] and fremd else {}
+            # Ohne Verbindung mit diesem Projekt lässt sich der Chat anbieten. Der Verweis enthält keine Sitzungskennung.
+            if fremd:
+                platz["erkannt"] = {"id": chat_erkennung.kennung(e["harness"], e["sitzung"]), "harness": e["harness"], **quelle}
+            if e["aktiv"] and platz["status"] == "unbekannt" and _zeit(e["zeit"]):
+                art = e.get("art") if e.get("art") in _TEXTE else "arbeitet"
+                platz.update(status="aktiv", nur_anzeige=True, harness=e["harness"], zeit=_zeit(e["zeit"]), art=art,
+                             text=_TEXTE[art], wartet_seit=_zeit(e.get("wartet_seit")), **quelle)
+            elif _zeit(e["geschrieben"]):
+                platz["_schrieb"] = {"harness": e["harness"], "zeit": _zeit(e["geschrieben"]), "ruht": True, **quelle}

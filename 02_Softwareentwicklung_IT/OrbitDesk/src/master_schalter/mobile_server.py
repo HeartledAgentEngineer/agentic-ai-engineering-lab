@@ -302,11 +302,14 @@ class OrbitDeskWebServer(ThreadingHTTPServer):
             kontingent_fn=leitwarte_daten.kontingente_lesen, abos_fn=leitwarte_daten.abos_lesen,
             kosten_fn=lambda: dict(leitwarte_daten.kosten_lesen(), hermes=hermes_kosten.standard().summen()),
             aktivitaet_fn=leitwarte_aktivitaet.aktivitaeten, gelandet=True))
+        from . import chat_erkennung
         from .leitwarte_live import Signale
+        self.erkannt_vorhalter = leitwarte_daten.Vorhalter(chat_erkennung.standard, max_alter_s=10.0)
         self.board_fn = board_fn or self.board_vorhalter.holen
         self.signale = None if board_fn else Signale(
             self.board_fn, baeume=lambda: leitwarte_daten._filtern(
-                leitwarte_daten.worktrees_lesen(leitwarte_daten.repo_wurzel()))[0])
+                leitwarte_daten.worktrees_lesen(leitwarte_daten.repo_wurzel()))[0],
+            erkannt=lambda: self.erkannt_vorhalter.ohne_warten().get("liste", []))
         self.orbi_frage_fn = orbi_frage_fn or (lambda text: leitwarte_orbi.frage(text, board_fn=self.orbi_stand))
         if orbi_frage_fn is None:
             # #201: Orbi bekommt den belegten Zustand aus dem vorgehaltenen Board.

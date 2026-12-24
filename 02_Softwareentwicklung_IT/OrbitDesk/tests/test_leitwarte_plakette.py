@@ -66,12 +66,12 @@ def test_plakette_chat_aktiv_zuletzt_oder_offen_und_wechsel():
     r = erg["ruht"]
     assert r["agent"] == "" and r["historisch"] and r["randHarness"] == "codex"
     assert r["chat"].startswith("treibt · zuletzt Codex · ")
-    assert r["github"] == "PR #7 · CI grün · Branch aktualisieren", "grüne CI, aber veralteter Branch ist nicht mergebereit"
+    assert r["github"] == "Pull Request · CI grün · Branch aktualisieren", "grüne CI, aber veralteter Branch ist nicht mergebereit"
     a = erg["aktiv"]
     assert a["agent"] == "Claude Code" and not a["historisch"] and "zuletzt" not in a["chat"] and "chreibt" in a["chat"]
     assert a["randHarness"] == "claude"
     f = erg["fremd"]
-    assert f["chat"].startswith("treibt · zuletzt Codex · Chat weiterbildung · ") and f["github"] == "Noch kein Pull Request"
+    assert f["chat"].startswith("treibt · zuletzt Codex · Chat weiterbildung · ") and f["github"] == ""
     for name in ("neuerZweig", "ohne"):   # Wechsel von Issue/Zweig oder keine Zuordnung: nichts vermuten
         o = erg[name]
         assert o["agent"] == "" and o["chat"] == "treibt · niemand arbeitet daran", name

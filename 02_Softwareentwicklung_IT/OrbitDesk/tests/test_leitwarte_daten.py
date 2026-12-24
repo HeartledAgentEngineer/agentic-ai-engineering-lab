@@ -143,7 +143,8 @@ def test_lokaler_arbeitsstand_ohne_dateinamen(tmp_path):
     git("commit", "--allow-empty", "-m", "lokal")
     git("mv", "alt", "umbenannt")
     (tmp_path / "neu").write_text("2")
-    assert ld.arbeitsstand(tmp_path, "fix/probe-12") == {"ungesichert": 2, "ungepusht": 1, "eigene": 1}
+    stand = ld.arbeitsstand(tmp_path, "fix/probe-12")
+    assert stand.pop("geaendert") and stand == {"ungesichert": 2, "ungepusht": 1, "eigene": 1}
     git("update-ref", "refs/remotes/origin/probe", "HEAD")
     assert ld.arbeitsstand(tmp_path, "fix/probe-12")["ungepusht"] == 0
     assert ld.arbeitsstand(tmp_path, "falscher-branch") == {}

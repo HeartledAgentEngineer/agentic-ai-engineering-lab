@@ -102,8 +102,8 @@ for (const pause of [null, "detached", "", "main", "waehrend"]) {
   laden("fix/projekt-2", false, false);
   assert.equal(shuttles.length, 1, "Neues Issue nach Landung: " + pause);
   const b = shuttles[0];
-  assert.equal(a.git, "3 Dateien nicht gesichert · 1 Commit nicht hochgeladen");
-  assert.equal(b.git, "1 Commit nicht hochgeladen");
+  assert.equal(a.git, "3 Dateien geändert · 1 Commit, nur auf dem PC");
+  assert.equal(b.git, "1 Commit, nur auf dem PC");
   assert.equal(b.fort, 0);
   assert.ok(b.startZeit != null);
   assert.notEqual(b.orbit, a.orbit);
