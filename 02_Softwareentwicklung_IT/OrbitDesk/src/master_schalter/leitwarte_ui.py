@@ -542,6 +542,7 @@ _SEITE = """<!doctype html>
     .detail-titel { font-weight:700; font-size:.98rem; color:#fff; }
     /* #437: Beschreibung lesen und ändern */
     #detailkarte.breit { width:min(720px, 94vw); }
+    #detailkarte.neben { left:var(--neben-links); right:auto; width:var(--neben-breite); }
     .beschr { margin-top:10px; padding-top:8px; border-top:1px solid rgba(120,190,255,.22); font-size:.88rem; line-height:1.5; }
     .beschr > b, .beschr label { display:block; font-size:.74rem; letter-spacing:.04em; color:#8fb8dc; margin-top:8px; }
     .beschr h4 { margin:12px 0 4px; font-size:.95rem; color:#eaf5ff; }
@@ -1887,7 +1888,7 @@ def render_js() -> str:
     lesen("");
   }
   function detailZeigen(daten) {
-    el("detailkarte").classList.remove("steuerung");
+    el("detailkarte").classList.remove("steuerung", "neben");
     el("detailkarte").classList.toggle("breit", !!(daten && daten.beschreibung));
     if (!daten) { el("detailkarte").classList.add("hidden"); return; }
     el("detail-titel").textContent = daten.titel || "";
@@ -1898,6 +1899,12 @@ def render_js() -> str:
       if (daten.wartet) { sortierKnopf(inh, daten.wartet, daten.issue.nummer, function () { detailZeigen(daten); }); }
     }
     (daten.zeilen || []).forEach(function (z) { if (z) { knoten("div", z, inh, "detail-zeile"); } });
+    if (daten.entwurf) {      // #439: diktiert, aber noch nicht bestätigt
+      var vor = knoten("div", undefined, inh, "beschr"), rahmen = knoten("div", undefined, vor, "fremd");
+      knoten("strong", "Vorschlag, noch nicht gespeichert. Sag „ja“ oder „nein“.", rahmen);
+      knoten("p", undefined, rahmen).appendChild(knoten("strong", daten.entwurf.titel));
+      textBauen(rahmen, daten.entwurf.text);
+    }
     if (daten.beschreibung) { beschreibungZeigen(inh, daten.beschreibung); }
     if (daten.commitsVon && !daten.gelandet) { commitsZeigen(inh, daten.commitsVon); }
     if (daten.imLimit) {
@@ -3121,13 +3128,15 @@ def render_js() -> str:
       })
       .catch(function (err) { warte.lastChild.textContent = "Fehler: " + err.message; });
   }
-  function bestaetigen(b) {
-    var zeile = knoten("div", undefined, b, "start");
-    var ja = knoten("button", "✅ Ja, starten", zeile), nein = knoten("button", "✖ Nein", zeile);
+  function bestaetigen(b, wort) {
+    Array.prototype.forEach.call(document.querySelectorAll("#orbi-liste .orbi-ja"), function (alt) { alt.remove(); });   // nur die letzte Frage gilt
+    var zeile = knoten("div", undefined, b, "start orbi-ja");
+    var ja = knoten("button", "✅ Ja, " + (wort || "starten"), zeile), nein = knoten("button", "✖ Nein", zeile);
     ja.type = nein.type = "button";
     function weg(text) { b.removeChild(zeile); fragen(text); }
     ja.addEventListener("click", function () { weg("ja"); });
     nein.addEventListener("click", function () { weg("nein"); });
+    el("orbi-liste").scrollTop = el("orbi-liste").scrollHeight;
   }
   function spalte(id, eintraege, bauen, leerText) {
     var l = el(id); leeren(l);
@@ -5611,7 +5620,7 @@ def render_js() -> str:
     return b;
   }
   function wegInfo(d) {
-    if (d.weg === "lokal" && ["orbitstatus", "ueberblick", "fortsetzen"].indexOf(d.intent) >= 0) return "Direkt aus der Leitwarte";
+    if (d.weg === "lokal" && ["orbitstatus", "ueberblick", "fortsetzen", "durchgang"].indexOf(d.intent) >= 0) return "Direkt aus der Leitwarte";
     var teile = [d.antwortgeber, d.ersatz, "Weg: " + (WEG_TEXT[d.weg] || d.weg || "?") + (d.intent && d.intent !== "-" ? " (" + d.intent + ")" : "")];
     (d.schritte || []).forEach(function (s) { teile.push("Werkzeug " + s.werkzeug + (s.ergebnis ? ": " + s.ergebnis : "")); });
     return teile.filter(Boolean).join(" · ");
@@ -5736,7 +5745,8 @@ def render_js() -> str:
         if (!x.ok) { blase("Fehler: " + (x.d.fehler || "unbekannt"), "orbi"); return; }
         var antwort = blase(x.d.antwort || "(keine Antwort)", "orbi", wegInfo(x.d));
         quellenZeigen(antwort, x.d.quellen);
-        if (x.d.wartet) { bestaetigen(antwort); }      // #428: erst die Vorschau, dann ein Klick
+        orbiZeigen(x.d.zeigen);
+        if (x.d.wartet) { bestaetigen(antwort, x.d.zeigen && "speichern"); }      // #428: erst die Vorschau, dann ein Klick
         if (!el("orbi-log").classList.contains("hidden")) { logLaden(); }
         // #301: Bei erfolgloser Erneuerung keinen zweiten externen Abruf auslösen.
         if (x.d.board_veraltet) { signaleLaden(); } else { laden(); }
@@ -5767,7 +5777,26 @@ def render_js() -> str:
   var ANRUF_TEXT = { verbinden: "📞 Verbinde …", verbunden: "🟢 Verbunden", hoeren: "🟢 Orbi hört zu",
                      denken: "💭 Orbi denkt nach", sprechen: "🔊 Orbi spricht – hört sich dabei nicht selbst",
                      unterbrochen: "✋ Unterbrochen – Orbi hört zu", aufgelegt: "Anruf beendet", bereit: "" };
-  var anrufAb = 0, anrufTakt = null;
+  var anrufAb = 0, anrufTakt = null, orbiZeigtNr = 0;
+  // #439: Worüber Orbi spricht, steht auf dem Bildschirm. Gleiche Nummer heißt: schon gezeigt.
+  function nebenOrbi() {      // Gespräch und „Ja“ bleiben frei: die Karte steht rechts neben Orbi
+    var k = el("detailkarte"), eltern = k.offsetParent, orbi = el("orbi-liste").getBoundingClientRect();
+    if (!eltern || !orbi.width) { return; }
+    var rahmen = eltern.getBoundingClientRect(), links = orbi.right + 14, breite = Math.min(560, window.innerWidth - links - 12);
+    if (breite < 260) { return; }
+    k.classList.add("neben");
+    k.style.setProperty("--neben-links", Math.round(links - rahmen.left - eltern.clientLeft) + "px");
+    k.style.setProperty("--neben-breite", Math.round(breite) + "px");
+  }
+  function orbiZeigen(z) {
+    if (!z || z.nr === orbiZeigtNr) { return; }
+    orbiZeigtNr = z.nr;
+    if (z.art === "zu") { detailZeigen(null); return; }
+    if (z.art === "projekt") { fokusZeigen(z.projekt); return; }
+    detailZeigen({ titel: (z.art === "pr" ? "Pull Request #" : "Issue #") + z.nummer + (z.projekt ? " · " + z.projekt : ""),
+                   entwurf: z.entwurf, beschreibung: z.entwurf ? null : { art: z.art, nummer: z.nummer } });
+    nebenOrbi();
+  }
   function anrufZeigen(d) {
     var an = !!d.aktiv, st = el("anruf-stand");
     anrufAktiv = an;
@@ -5782,6 +5811,7 @@ def render_js() -> str:
       if (verlaufTexte[z.text]) { delete verlaufTexte[z.text]; return; }      // steht nach dem Neuladen schon im Verlauf
       blase(z.text, z.wer === "du" ? "ich" : "orbi", z.wer === "du" ? "🎙 gesprochen" : "🔊 Anruf", z.zeit);
     });
+    if (an) { orbiZeigen(d.zeigen); }
     if (an && !anrufTakt) { anrufTakt = setInterval(anrufAbholen, 1000); }
     if (!an && anrufTakt) { clearInterval(anrufTakt); anrufTakt = null; laden(); }
   }

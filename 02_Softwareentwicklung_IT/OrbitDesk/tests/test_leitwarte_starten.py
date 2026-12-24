@@ -116,7 +116,7 @@ def test_route_schuetzt_token_origin_und_eingaben(server):
 
 def test_oberflaeche_hat_start_und_bestaetigung():
     js = leitwarte_ui.render_js()
-    for teil in ("/api/orbi/starten", "startLeiste", "🚀 Starten", "✅ Ja, starten", "⚡ Automatisch", "bestaetigen"):
+    for teil in ("/api/orbi/starten", "startLeiste", "🚀 Starten", "✅ Ja, ", "⚡ Automatisch", "bestaetigen"):
         assert teil in js, teil
 
 

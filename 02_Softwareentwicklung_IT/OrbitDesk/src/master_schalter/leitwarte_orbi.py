@@ -141,6 +141,7 @@ def frage(
         **antwortgeber(getattr(lauf, "_brain_meta", None)),
         **({"board_veraltet": True} if getattr(lauf, "board_veraltet", False) else {}),
         "schritte": _schritte(eintrag.get("schritte")),
+        **({"zeigen": lauf.zeigen} if getattr(lauf, "zeigen", None) else {}),
         **({"wartet": True} if getattr(lauf, "wartet", False) else {}),
         **({"quellen": lauf.quellen} if getattr(lauf, "quellen", None) else {}),
     }

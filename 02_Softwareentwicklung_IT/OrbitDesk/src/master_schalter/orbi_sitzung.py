@@ -13,6 +13,7 @@
 """
 from __future__ import annotations
 
+import copy
 import json
 import logging
 import os
@@ -118,6 +119,7 @@ class Lauf:
         self.ton_bereit: threading.Event | None = None
         self.board_fn: Callable[[], dict] | None = None
         self.board_veraltet = False
+        self.durchgang_vorher: tuple[Any] | None = None   # #439: Schnappschuss, sobald dieser Lauf den Durchgang bewegt
 
 
 def neuer_lauf(*, fokus_thema: str | None = None, stt_ms: int | None = None) -> Lauf:
@@ -205,6 +207,8 @@ class Sitzung:
         self.verlauf: deque[dict[str, Any]] = deque(maxlen=VERLAUF_MAX)
         self.ausstehend: tuple[orbi_planer.Plan, float, str] | None = None
         self._ausstehend_lauf: Lauf | None = None   # welcher Lauf `ausstehend` zuletzt geändert hat
+        self.durchgang: Any = None            # #439: laufender Durchgang durch Issues und Pull Requests
+        self.anzeige: dict[str, Any] = {"nr": 0}
         self._abgelaufen = False
 
     # --- Zustand ----------------------------------------------------------------
@@ -212,13 +216,15 @@ class Sitzung:
     def zuruecksetzen(self) -> None:
         with self._sperre:
             self.verlauf.clear()
+            self.durchgang = None
             self.ausstehend = None
             self._ausstehend_lauf = None
             self._abgelaufen = False
 
     def anruf_beenden(self) -> None:
-        """Ein ausstehender Plan verfällt mit dem Anruf."""
+        """Ein ausstehender Plan verfällt mit dem Anruf, ein Durchgang ebenso."""
         with self._sperre:
+            self.durchgang = None
             self.ausstehend = None
             self._ausstehend_lauf = None
             self._abgelaufen = False
@@ -251,6 +257,8 @@ class Sitzung:
                 if e is alt.eintrag:
                     del self.verlauf[i]
                     break
+        if alt.durchgang_vorher is not None:
+            self.durchgang = alt.durchgang_vorher[0]
         if self._ausstehend_lauf is alt:
             # Ein von ihm gesetzter Plan verschwindet, ein von ihm verbrauchter alter Plan kehrt mit seiner Zeit zurück.
             self.ausstehend = alt.ausstehend_vorher
@@ -335,7 +343,7 @@ class Sitzung:
                     except Exception:
                         antwort = "Die Leitwarte ist nicht erreichbar. Der Status ist unbekannt."
                     return self._abschliessen(ausgabe, antwort)
-                ueberblick = self._ueberblick(text, lauf)
+                ueberblick = self._chat_kurz(text, lauf) or self._ueberblick(text, lauf)
                 if ueberblick is not None:
                     eintrag["nur_lokal"] = True
                     return self._abschliessen(ausgabe, ueberblick)
@@ -347,6 +355,10 @@ class Sitzung:
             fortgesetzt = self._fortsetzen(text, ausgabe)     # #428: Vorschau, gestartet wird erst nach „ja“
             if fortgesetzt is not None:
                 return fortgesetzt
+
+            durchgang = self._durchgehen(text, ausgabe, frei=ausstehend is None)     # #439
+            if durchgang is not None:
+                return durchgang
 
             abgelaufen, self._abgelaufen = self._abgelaufen, False
             norm = _norm(text)
@@ -438,7 +450,82 @@ class Sitzung:
             return None
         lauf.weg = ("lokal", "ueberblick")
         lauf.quellen = erg.quellen
+        if frage[0] == "projekt":
+            self._anzeigen(lauf, {"art": "projekt", "projekt": frage[1]}, nur_anruf=True)
         return erg.text
+
+    def _anzeigen(self, lauf: Lauf, was: dict[str, Any], *, nur_anruf: bool = False) -> None:
+        """#439: Worüber Orbi gerade spricht. Der Anruf holt es beim Abfragen ab, das Textfeld mit der Antwort."""
+        self.anzeige = {**was, "nr": self.anzeige["nr"] + 1}
+        if not nur_anruf:
+            lauf.zeigen = self.anzeige
+
+    def _chat_kurz(self, text: str, lauf: Lauf) -> str | None:
+        """#439: „Was macht der Chat von …?“ aus Board und Protokoll. Der Agent wird nicht gestört, kein Modell liest mit."""
+        from . import orbi_durchgang
+        try:
+            board = lauf.board_fn()
+            treffer = orbi_durchgang.chat_frage(text, orbi_ueberblick.projekte(board))
+            if treffer is None:
+                return None
+            lauf.weg = ("lokal", "ueberblick")
+            if treffer[1]:
+                return "Das ist ein sensibles Thema. Der Inhalt bleibt bei Hermes."
+            antwort, lauf.quellen = orbi_durchgang.chat_kurz(board, treffer[0])
+        except Exception:  # noqa: BLE001 - dann antwortet der allgemeine Überblick
+            logger.debug("Chat nicht lesbar")
+            return None
+        self._anzeigen(lauf, {"art": "projekt", "projekt": treffer[0]}, nur_anruf=True)
+        return antwort
+
+    def _durchgehen(self, text: str, ausgabe: _Ausgabe, *, frei: bool) -> str | None:
+        """#439: Issues und Pull Requests vorlesen, zeigen und nach „ja“ ändern. Ein wartender Plan geht vor."""
+        from . import beschreibung, leitwarte_daten, orbi_durchgang
+        lauf = ausgabe.lauf
+        try:
+            board = lauf.board_fn() if lauf.board_fn is not None else None
+            wunsch = orbi_durchgang.wunsch(text, board) if board is not None else None
+        except Exception:  # noqa: BLE001
+            logger.debug("Durchgang nicht prüfbar")
+            return None
+        if wunsch is None and (self.durchgang is None or board is None or not frei):
+            return None
+        vorher = (copy.copy(self.durchgang),)
+        jetzt = _uhr()
+        if wunsch is not None:
+            if wunsch.get("fehler"):
+                lauf.weg = ("lokal", "durchgang")
+                return self._abschliessen(ausgabe, wunsch["fehler"])
+            repo = leitwarte_daten.repo_wurzel()
+
+            def speichern(*a: Any, **k: Any) -> dict[str, Any]:
+                stand = beschreibung.speichern(*a, **k, repo=repo)
+                leitwarte_daten.github_verwerfen(repo)
+                return stand
+            self._setze_ausstehend(None, lauf)
+            self.durchgang = orbi_durchgang.Durchgang(wunsch["punkte"], lesen=lambda *a: beschreibung.lesen(*a, repo=repo), speichern=speichern, jetzt=jetzt)
+            antwort, laeuft = self.durchgang.vorlesen(), True
+        else:
+            d, norm = self.durchgang, _norm(text)
+            if jetzt - d.zeit > (orbi_durchgang.ENTWURF_S if d.entwurf else orbi_durchgang.RUHE_S):
+                self.durchgang = None
+                return self._abschliessen(ausgabe, "Der Vorschlag ist abgelaufen, ich habe nichts gespeichert.") if d.entwurf and norm in JA else None
+            if d.entwurf and norm in JA:
+                lauf.ausgefuehrt = True       # Speichern wird nie zurückgenommen
+            ergebnis = d.antwort(text, board, norm in JA, norm in NEIN)
+            if ergebnis is None:
+                lauf.durchgang_vorher = vorher
+                return None
+            antwort, laeuft = ergebnis
+            d.zeit = jetzt
+        lauf.durchgang_vorher = vorher
+        lauf.weg = ("lokal", "durchgang")
+        ausgabe.eintrag["nur_lokal"] = True
+        lauf.wartet = bool(laeuft and self.durchgang.entwurf)
+        self._anzeigen(lauf, self.durchgang.zeigen() if laeuft else {"art": "zu"})
+        if not laeuft:
+            self.durchgang = None
+        return self._abschliessen(ausgabe, antwort)
 
     def _fortsetzen(self, text: str, ausgabe: _Ausgabe) -> str | None:
         """#428: Wartende Shuttles fortsetzen. Zeigt nur die Vorschau und merkt genau diese Auswahl für das eine „ja“."""
@@ -492,6 +579,8 @@ class Sitzung:
     def _abschliessen(self, ausgabe: _Ausgabe, antwort: str, schritte: list[dict[str, Any]] | None = None,
                       verlauf_text: str | None = None, *, ergebnis_status: str = "ok",
                       bestaetigung: str = "") -> str:
+        if self.durchgang is not None and ausgabe.lauf.weg[1] != "durchgang":
+            self.durchgang.entwurf = None      # #439: nach einer anderen Antwort speichert „ja“ keinen alten Vorschlag
         ausgabe.text(antwort)
         ausgabe.eintrag["antwort"] = _kurz(verlauf_text if verlauf_text is not None else antwort)
         if schritte is not None:
@@ -992,3 +1081,8 @@ def anruf_beenden() -> None:
 
 def zuruecksetzen() -> None:
     _SITZUNG.zuruecksetzen()
+
+
+def anzeige() -> dict[str, Any]:
+    """#439: Was Orbi zuletzt auf den Bildschirm geholt hat, mit laufender Nummer."""
+    return _SITZUNG.anzeige

@@ -7,6 +7,12 @@
 - #440: Vor dem Commit laufen nur noch die zur Änderung passenden Tests und ein kurzer Grundtest
   (`scripts/testbereiche.py --passend`). Die volle Suite prüft GitHub vor jedem Merge.
 
+## [0.10.106] - 2026-12-24
+
+- #439: „Geh die Issues von OrbitDesk mit mir durch“: Orbi liest vor, zeigt es auf dem Bildschirm und fragt „Passt das so?“.
+  Titel, Text und Reihenfolge ändert man per Diktat, gespeichert wird erst nach „Ja“. „Was macht der Chat von …?“ fasst den
+  Stand und die letzten Sätze zusammen, ohne den Agenten zu stören.
+
 ## [0.10.105] - 2026-12-24
 
 - #428: „Alle wartenden Shuttles fortsetzen“ oder „ShotReader in Claude fortführen“, gesprochen, getippt oder am Shuttle geklickt.
