@@ -344,6 +344,10 @@ class Sitzung:
                 eintrag["nur_lokal"] = True
                 return self._abschliessen(ausgabe, orbi_ueberblick.verlauf_antwort(list(self.verlauf)))
 
+            fortgesetzt = self._fortsetzen(text, ausgabe)     # #428: Vorschau, gestartet wird erst nach „ja“
+            if fortgesetzt is not None:
+                return fortgesetzt
+
             abgelaufen, self._abgelaufen = self._abgelaufen, False
             norm = _norm(text)
 
@@ -435,6 +439,41 @@ class Sitzung:
         lauf.weg = ("lokal", "ueberblick")
         lauf.quellen = erg.quellen
         return erg.text
+
+    def _fortsetzen(self, text: str, ausgabe: _Ausgabe) -> str | None:
+        """#428: Wartende Shuttles fortsetzen. Zeigt nur die Vorschau und merkt genau diese Auswahl für das eine „ja“."""
+        from . import fortsetzen
+        lauf = ausgabe.lauf
+        try:
+            board = lauf.board_fn() if lauf.board_fn is not None else {}
+            befehl = fortsetzen.befehl(text, orbi_ueberblick.projekte(board))
+        except Exception:  # noqa: BLE001 - ohne Board gelten die bisherigen Wege
+            logger.debug("Fortsetzen nicht prüfbar")
+            return None
+        if befehl is None:
+            return None
+        lauf.weg = ("lokal", "fortsetzen")
+        ausgabe.eintrag["nur_lokal"] = True
+        if befehl.art == "stand":
+            return self._abschliessen(ausgabe, fortsetzen.belege(board))
+        self._setze_ausstehend(None, lauf)      # ein neuer Auftrag ersetzt einen noch nicht bestätigten Plan
+        if befehl.art == "rueckfrage":
+            return self._abschliessen(ausgabe, befehl.text)
+        sperre = fortsetzen.board_sperre(board) if lauf.board_fn is not None else "Die Leitwarte ist nicht erreichbar. Ich habe nichts gestartet."
+        if sperre:
+            return self._abschliessen(ausgabe, sperre)
+        try:
+            if befehl.art == "nochmal":
+                eintraege = [e for p, h in sorted(fortsetzen.fehlgeschlagene().items()) for e in fortsetzen.vorschau(board, h, p)]
+            else:
+                eintraege = fortsetzen.vorschau(board, befehl.programm, befehl.projekt)
+        except Exception:  # noqa: BLE001
+            return self._abschliessen(ausgabe, "Der Zustand ist gerade nicht prüfbar. Ich habe nichts gestartet.")
+        antwort, start = fortsetzen.vorschau_text(eintraege)
+        if start:
+            self._setze_ausstehend((orbi_planer.Plan((), fortsetzen=fortsetzen.als_auswahl(start)), _uhr(), text), lauf)
+            lauf.wartet = True
+        return self._abschliessen(ausgabe, antwort)
 
     def _letzte_runden(self, aktuell: dict[str, Any], anzahl: int = 4) -> list[dict[str, str]]:
         """Die letzten Fragen und Antworten für Rückbezüge („und danach?“); lokal Vorgelesenes bleibt draußen."""
@@ -650,6 +689,13 @@ class Sitzung:
         return antwort
 
     def _ausfuehren(self, plan: orbi_planer.Plan, ausgabe: _Ausgabe) -> str:
+        if plan.fortsetzen:
+            from . import fortsetzen
+            if ausgabe.lauf.board_fn is None:
+                return self._abschliessen(ausgabe, "Die Leitwarte ist nicht erreichbar. Ich habe nichts gestartet.", ergebnis_status="fehler")
+            ok, text = fortsetzen.starten(json.loads(plan.fortsetzen), ausgabe.lauf.board_fn)
+            sprach_agent.kontext_neu_anstossen()
+            return self._abschliessen(ausgabe, text, ergebnis_status="ok" if ok else "fehler", bestaetigung="bestaetigt")
         if plan.startprojekt:
             from .leitwarte_bindung import startsperre
             grund = startsperre(plan.startprojekt, plan.startnummer)
