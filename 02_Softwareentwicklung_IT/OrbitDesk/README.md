@@ -1568,6 +1568,14 @@ Das Modul heißt seit 0.11.0 `orbitdesk`. `python -m master_schalter.<modul>` un
 `orbitdesk` und `orbitdesk-leiste` gibt es nach der nächsten Installation mit `pip install -e .`, die bisherigen bleiben bis dahin nutzbar.
 `masterwechsel` behält seinen Namen.
 
+## OrbitDesk auf dem Tablet ansehen (#481)
+
+`masterwechsel tablet start --geraet 100.x.y.z` startet auf `127.0.0.1:8766` einen kleinen Dienst, der nur wenige Leseadressen an den
+Webserver weitergibt: Seite, Bilder, Board, Tätigkeit und Commits. `tailscale serve --bg --https=8443 http://127.0.0.1:8766` macht ihn im
+eigenen Tailscale-Netz erreichbar. Zugelassen ist nur das angegebene Gerät, und Daten gibt es nur mit dem Schlüssel aus
+`masterwechsel tablet schluessel`. `masterwechsel tablet sperren` sperrt ihn sofort. Orbi, Chats, Kosten je Chat und jede Bedienung sind dort
+gesperrt. Der Dienst startet nicht von selbst mit. Nie Port 8765 direkt weiterleiten: Der Webserver hielte das Gerät für diesen PC.
+
 ## Orbi-Verlauf für das Handy (#269)
 
 `orbitdesk_orbi_verlauf` (über `POST /api/mcp`, mit Bearer-Token) liefert den Verlauf, den auch die PC-Seite zeigt. Texte vom Handy über

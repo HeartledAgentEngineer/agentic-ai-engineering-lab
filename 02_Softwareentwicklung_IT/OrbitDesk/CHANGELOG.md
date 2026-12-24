@@ -1,5 +1,8 @@
 ## Unveröffentlicht
 
+- #481: OrbitDesk auf einem Tablet oder Handy ansehen (`masterwechsel tablet start|schluessel|sperren`). Ein eigener Dienst lässt nur
+  das eingetragene Gerät aus dem privaten Tailscale-Netz zu, nur mit eigenem Schlüssel und nur zum Lesen. Orbi und Bedienung fehlen dort noch.
+
 - #323: Ein ruhender Claude-Chat wird auch nach einem Verzeichniswechsel
   wieder geweckt. `claude_hook.py` meldet den Weckpfad bei `CwdChanged`
   neu an. Dafür muss `CwdChanged` in den Claude-Einstellungen

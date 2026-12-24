@@ -1,0 +1,197 @@
+"""Zugang zum Ansehen für ein einzelnes Gerät im privaten Tailscale-Netz (#481).
+
+`tailscale serve` nimmt die Verbindung an und reicht sie an diesen kleinen Dienst auf `127.0.0.1` weiter, nie an den
+Webserver selbst: Der hielte das Gerät sonst für diesen PC. Der Dienst lässt nur wenige Leseadressen durch.
+
+- Nur `GET` und nur `ERLAUBT`; alles andere endet hier, auch jede Bedienung.
+- Nur das eingetragene Gerät: `tailscale serve` setzt dessen Adresse in `X-Forwarded-For`.
+- Daten nur mit eigenem Geräteschlüssel. Gespeichert ist allein dessen Prüfsumme. Der Schlüssel des Webservers verlässt
+  den PC nicht. Ein neuer Schlüssel macht den alten ungültig, `sperren` entfernt ihn sofort.
+"""
+from __future__ import annotations
+
+import hashlib
+import hmac
+import http.client
+import ipaddress
+import json
+import secrets
+import threading
+import time
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+from typing import Callable
+from urllib.parse import urlsplit
+
+from . import entscheidungen, mobile_server, signale
+
+STANDARD_PORT = 8766
+SEITEN = frozenset({"/leitwarte", "/leitwarte.js", "/three.min.js", "/orbitdesk.ico", "/favicon.ico",
+                    "/assets/hangar.jpg", "/assets/shuttle.png"})
+DATEN = frozenset({"/api/version", "/api/board", "/api/aktivitaet", "/api/commits"})
+ERLAUBT = SEITEN | DATEN
+MAX_FEHLVERSUCHE = 10
+SPERRZEIT_S = 60.0
+_ZEICHEN = "abcdefghjkmnpqrstuvwxyz23456789"      # ohne leicht verwechselbare Zeichen, zum Abtippen
+_TAILSCALE = ipaddress.ip_network("100.64.0.0/10")
+_KOPFZEILEN = ("Content-Type", "Content-Security-Policy", "X-Content-Type-Options", "Referrer-Policy",
+               "X-Frame-Options", "Cache-Control")
+
+
+def datei() -> Path:
+    return signale.daten_ordner() / "tablet-zugang.json"
+
+
+def _summe(schluessel: str) -> str:
+    return hashlib.sha256(schluessel.encode("utf-8")).hexdigest()
+
+
+def schluessel_anlegen(pfad: Path | None = None) -> str:
+    """Legt einen neuen Geräteschlüssel an; der vorige gilt ab sofort nicht mehr."""
+    neu = "-".join("".join(secrets.choice(_ZEICHEN) for _ in range(4)) for _ in range(4))
+    entscheidungen.atomar_schreiben(pfad or datei(), json.dumps({"sha256": _summe(neu)}) + "\n")
+    return neu
+
+
+def sperren(pfad: Path | None = None) -> None:
+    entscheidungen.atomar_schreiben(pfad or datei(), json.dumps({"sha256": ""}) + "\n")
+
+
+def schluessel_gueltig(schluessel: str, pfad: Path | None = None) -> bool:
+    """Liest bei jeder Anfrage neu, damit eine Sperre sofort wirkt; ohne lesbare Datei ist nichts gültig."""
+    try:
+        soll = json.loads((pfad or datei()).read_text(encoding="utf-8"))["sha256"]
+    except (OSError, ValueError, KeyError, TypeError):
+        return False
+    return isinstance(soll, str) and len(soll) == 64 and hmac.compare_digest(_summe(schluessel), soll)
+
+
+def geraet_pruefen(adresse: str) -> str:
+    try:
+        ip = ipaddress.ip_address(adresse.strip())
+    except ValueError as fehler:
+        raise ValueError("Das Gerät braucht eine Tailscale-Adresse, etwa 100.x.y.z.") from fehler
+    if ip.version != 4 or ip not in _TAILSCALE:
+        raise ValueError("Das Gerät braucht eine Tailscale-Adresse, etwa 100.x.y.z.")
+    return str(ip)
+
+
+class TabletZugang(ThreadingHTTPServer):
+    daemon_threads = True
+
+    def __init__(self, geraet: str, port: int = STANDARD_PORT, *, ziel_port: int = mobile_server.STANDARD_PORT,
+                 pfad: Path | None = None, ziel_token_fn: Callable[[], str] | None = None) -> None:
+        self.geraet = geraet_pruefen(geraet)
+        self.ziel_port = ziel_port
+        self.pfad = pfad
+        self.ziel_token_fn = ziel_token_fn or mobile_server.token_laden_oder_erzeugen
+        self._fehlversuche: list[float] = []
+        self._sperre = threading.Lock()
+        super().__init__(("127.0.0.1", port), _Handler)
+
+    def anmelden(self, schluessel: str) -> int:
+        """200 gültig, 401 falsch, 429 nach zu vielen falschen Versuchen."""
+        with self._sperre:
+            jetzt = time.monotonic()
+            self._fehlversuche = [t for t in self._fehlversuche if jetzt - t < SPERRZEIT_S]
+            if len(self._fehlversuche) >= MAX_FEHLVERSUCHE:
+                return 429
+            if schluessel_gueltig(schluessel, self.pfad):
+                return 200
+            if schluessel:
+                self._fehlversuche.append(jetzt)
+            return 401
+
+
+class _Handler(BaseHTTPRequestHandler):
+    server: TabletZugang
+    server_version = "OrbitDesk"
+    sys_version = ""
+    timeout = 30
+
+    def log_message(self, format: str, *args: object) -> None:  # noqa: A002 - Signatur der Basisklasse
+        return
+
+    def _antwort(self, status: int, roh: bytes, kopf: dict[str, str]) -> None:
+        try:
+            self.send_response(status)
+            for name, wert in kopf.items():
+                self.send_header(name, wert)
+            self.send_header("Content-Length", str(len(roh)))
+            self.end_headers()
+            self.wfile.write(roh)
+        except OSError:
+            return
+
+    def _fehler(self, status: int, text: str) -> None:
+        self._antwort(status, json.dumps({"fehler": text}, ensure_ascii=False).encode("utf-8"),
+                      {"Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store"})
+
+    def _geraet_ok(self) -> bool:
+        return self.headers.get_all("X-Forwarded-For") == [self.server.geraet]
+
+    def do_GET(self) -> None:  # noqa: N802
+        if not self._geraet_ok():
+            self._fehler(403, "Dieses Gerät ist nicht freigegeben.")
+            return
+        teile = urlsplit(self.path)
+        if teile.path == "/":
+            self._antwort(302, b"", {"Location": "/leitwarte", "Cache-Control": "no-store"})
+            return
+        if teile.path not in ERLAUBT:
+            self._fehler(403, "Nur am PC verfügbar.")
+            return
+        kopf = {"Host": f"127.0.0.1:{self.server.ziel_port}"}
+        if teile.path in DATEN:
+            auth = self.headers.get("Authorization") or ""
+            status = self.server.anmelden(auth[7:].strip() if auth[:7].lower() == "bearer " else "")
+            if status != 200:
+                self._fehler(status, "Schlüssel ungültig." if status == 401 else "Zu viele Versuche, bitte eine Minute warten.")
+                return
+            kopf["Authorization"] = "Bearer " + self.server.ziel_token_fn()
+        self._weiterreichen(teile.path + (f"?{teile.query}" if teile.path == "/api/commits" and teile.query else ""), kopf)
+
+    def _weiterreichen(self, ziel: str, kopf: dict[str, str]) -> None:
+        verbindung = http.client.HTTPConnection("127.0.0.1", self.server.ziel_port, timeout=25)
+        try:
+            verbindung.request("GET", ziel, headers=kopf)
+            antwort = verbindung.getresponse()
+            roh = antwort.read()
+            weiter = {n: antwort.getheader(n) or "" for n in _KOPFZEILEN if antwort.getheader(n)}
+            # Ein 401 von hier hieße für die Seite „Geräteschlüssel falsch“; gemeint wäre aber der des Webservers.
+            status = 502 if antwort.status == 401 else antwort.status
+        except (OSError, http.client.HTTPException, ValueError):
+            self._fehler(502, "OrbitDesk antwortet gerade nicht.")
+            return
+        finally:
+            verbindung.close()
+        self._antwort(status, roh, weiter)
+
+    def _nur_ansehen(self) -> None:
+        self.close_connection = True
+        self._fehler(403, "Auf diesem Gerät nur zum Ansehen.")
+
+    do_POST = do_PUT = do_PATCH = do_DELETE = _nur_ansehen
+
+
+def cli(aktion: str, geraet: str | None, port: int) -> int:
+    if aktion == "schluessel":
+        print(f"Neuer Geräteschlüssel (der alte gilt nicht mehr): {schluessel_anlegen()}")
+        return 0
+    if aktion == "sperren":
+        sperren()
+        print("Tablet-Zugang gesperrt.")
+        return 0
+    try:
+        server = TabletZugang(geraet or "", port)
+    except (OSError, ValueError) as fehler:
+        print(f"Tablet-Zugang nicht gestartet: {fehler}")
+        return 1
+    print(f"Tablet-Zugang für {server.geraet} auf 127.0.0.1:{server.server_address[1]}, nur zum Ansehen.")
+    try:
+        server.serve_forever()
+    except KeyboardInterrupt:
+        pass
+    finally:
+        server.server_close()
+    return 0
