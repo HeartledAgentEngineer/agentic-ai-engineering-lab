@@ -66,6 +66,8 @@ OrbitDesk ist die verlässliche Steuerzentrale für mehrere parallele Coding-Pro
   dann (#367): Der Agent prüft zuerst, was am Issue noch offen ist. Automatische Folgeaufträge warten auf eine frische Liste.
 - **Pulthöhe (#352):** Am oberen Griff ziehen. Ganz nach unten gezogen oder mit „Minimieren“ bleiben nur die
   Überschriften, der Hangar ist frei. Das Symbol mit zwei Quadraten setzt Höhe und Breite zurück.
+- **Stand einer Nachricht (#425):** Über dem Chat steht bei Claude, wie weit die letzte Nachricht ist: eingereiht, abgeholt,
+  begonnen (nach dem Eingang steht eine Antwort im Protokoll) oder nach 60 Sekunden „Wartet auf Weckung“ mit Grund.
 - **Projektansicht (#438):** „Kanban + Chat öffnen“ zeigt „Was noch kommt“ (mit Maus oder ↑ ↓ sortierbar, dieselbe
   Reihenfolge wie Warteschlange und Orbi), „In Arbeit“, Pull Requests nach Stufe und „Abgeschlossen“ mit dem Neuesten oben.
 - **Beschreibung lesen und ändern (#437):** Ein Klick auf eine Karte oder ein Shuttle zeigt den Text des Issues oder Pull

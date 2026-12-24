@@ -6,17 +6,20 @@ zu berühren.
 
 Für `claude` nutzt es unter `<daten_ordner>/chat_nachrichten/claude/<sitzung_id>/`:
 - `<id>.json`: offene Rückmeldung (`art="rueckmeldung"`, `id`, `thema`, `sitzung_id`, `nachricht`, `zeit`)
-- `erledigt/<id>.json`: atomar zugestellte Rückmeldung
+- `unterwegs/<id>.<ms>.<pid>.json`: von genau einem Hook beansprucht, Ausgabe läuft (#425)
+- `erledigt/<id>.json`: ausgegebene Rückmeldung; die Dateizeit ist die Abholzeit
 - `nachricht_watch.json`: eigene SessionStart-Watch-Marke (getrennt von `registrierung.json`)
 """
 from __future__ import annotations
 
+import itertools
 import json
 import os
 import re
 import shutil
 import sqlite3
 import subprocess
+import time
 import uuid
 from collections.abc import Sequence
 from dataclasses import dataclass
@@ -28,6 +31,11 @@ from . import ack, agy_senden, auftraege, chat_discovery, chat_inspektor, chat_z
 
 MAX_EINGABE = 1_000_000
 ERLEDIGT = "erledigt"
+UNTERWEGS = "unterwegs"
+ANSPRUCH_FRIST = 30.0       # danach gilt ein Hook, der beansprucht, aber nicht ausgegeben hat, als abgebrochen
+WECK_FRIST = 60.0           # ohne Abholung danach „wartet auf Weckung“
+ANMELDUNG_ALT = 24 * 3600.0
+STAND_HOECHSTALTER = 24 * 3600.0
 WATCH_MARKER = "nachricht_watch.json"
 TIMEOUT_SEKUNDEN = 60
 MAX_HOPS = 12
@@ -248,6 +256,55 @@ def _pfad_gleich(a: str | Path, b: str | Path) -> bool:
     return pa == pb
 
 
+def _verwaist(ordner: Path) -> list[Path]:
+    """Ansprüche, deren Hook vor der Ausgabe abgebrochen ist. Ohne sie ginge der Auftrag still verloren."""
+    alt = []
+    for datei in sorted((ordner / UNTERWEGS).glob("*.json")):
+        teile = datei.name.split(".")
+        if len(teile) == 4 and teile[1].isdigit() and time.time() - int(teile[1]) / 1000 >= ANSPRUCH_FRIST:
+            alt.append(datei)
+    return alt
+
+
+def _verschieben(quelle: Path, ziel: Path) -> bool:
+    """Atomar umbenennen; ein kurz gesperrtes Ziel (Virenscanner) bekommt drei Versuche."""
+    for versuch in range(3):
+        try:
+            os.replace(quelle, ziel)
+            return True
+        except FileNotFoundError:
+            return False
+        except OSError:
+            time.sleep(0.02 * (versuch + 1))
+    return False
+
+
+def beanspruchen(sitzung_id: str, eintraege: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Vor der Ausgabe: Von mehreren gleichzeitigen Hooks bekommt genau einer den Auftrag (#425)."""
+    if not eintraege:
+        return []
+    ordner = _sitzung_ordner("claude", sitzung_id)
+    (ordner / UNTERWEGS).mkdir(parents=True, exist_ok=True)
+    verwaist = {d.name.split(".")[0]: d for d in _verwaist(ordner)}
+    meine = []
+    for eintrag in eintraege:
+        nid = str(eintrag.get("id") or "")
+        if modi.VORGANG_ID_MUSTER.fullmatch(nid) is None or "." in nid:
+            continue
+        ziel = ordner / UNTERWEGS / f"{nid}.{int(time.time() * 1000)}.{os.getpid()}.json"
+        if _verschieben(ordner / f"{nid}.json", ziel) or (nid in verwaist and _verschieben(verwaist[nid], ziel)):
+            meine.append(dict(eintrag, _anspruch=str(ziel)))
+    return meine
+
+
+def freigeben(sitzung_id: str, eintraege: list[dict[str, Any]]) -> None:
+    """Ausgabe gescheitert: sofort wieder offen, damit das nächste Ereignis den Auftrag bringt."""
+    ordner = _sitzung_ordner("claude", sitzung_id)
+    for eintrag in eintraege:
+        if eintrag.get("_anspruch"):
+            _verschieben(Path(eintrag["_anspruch"]), ordner / f"{eintrag['id']}.json")
+
+
 def vormerken(harness: str, sitzung_id: str) -> list[dict[str, Any]]:
     """Liest offene Rückmeldungen ohne sie zu verschieben."""
     if harness != "claude":
@@ -259,7 +316,7 @@ def vormerken(harness: str, sitzung_id: str) -> list[dict[str, Any]]:
     if not ordner.is_dir():
         return []
     treffer: list[dict[str, Any]] = []
-    for datei in sorted(ordner.glob("*.json")):
+    for datei in [*sorted(ordner.glob("*.json")), *_verwaist(ordner)]:
         if datei.name == WATCH_MARKER:
             continue
         try:
@@ -274,7 +331,7 @@ def vormerken(harness: str, sitzung_id: str) -> list[dict[str, Any]]:
             and roh.get("nachricht", "").strip()
         ):
             eintrag = dict(roh)
-            eintrag.setdefault("id", datei.stem)
+            eintrag.setdefault("id", datei.name.split(".")[0])
             treffer.append(eintrag)
     return treffer
 
@@ -313,15 +370,109 @@ def bestaetigen(sitzung_id: str, eintraege: list[dict[str, Any]]) -> int:
         nid = str(eintrag.get("id") or "").strip()
         if not nid or modi.VORGANG_ID_MUSTER.fullmatch(nid) is None:
             continue
-        quelle = ordner / f"{nid}.json"
-        if not quelle.is_file():
+        quelle = Path(eintrag["_anspruch"]) if eintrag.get("_anspruch") else ordner / f"{nid}.json"
+        if not _verschieben(quelle, ziel_ordner / f"{nid}.json"):
             continue
+        verschoben += 1
         try:
-            os.replace(quelle, ziel_ordner / f"{nid}.json")
-            verschoben += 1
+            os.utime(ziel_ordner / f"{nid}.json")
         except OSError:
-            continue
+            pass
     return verschoben
+
+
+def weckdiagnose(sitzung_id: str, thema: str, *, zuordnung: dict[str, str] | None = None) -> str:
+    """Warum ein Auftrag liegen bleiben kann. Nur feste Sätze, keine Kennung und kein Pfad."""
+    gebunden = (zuordnung if zuordnung is not None else chat_zuordnung.zuordnung_lesen()).get(f"claude:{sitzung_id}")
+    if not gebunden or chat_inspektor._normalisiere_thema(gebunden) != chat_inspektor._normalisiere_thema(thema):
+        return "Der Chat ist diesem Projekt nicht mehr zugeordnet."
+    try:
+        anmeldung = json.loads(watch_pfad(sitzung_id).read_text(encoding="utf-8"))
+        seit = datetime.fromisoformat(anmeldung["zeit"])
+        pfad = anmeldung["signal_path"]
+    except (OSError, ValueError, KeyError, TypeError):
+        if hat_claude_watch(sitzung_id):
+            return "Der Weckruf ist unterwegs nicht angekommen."
+        return "Die Sitzung ist nicht für den Weckruf angemeldet. Das geschieht beim Öffnen des Chats."
+    if not isinstance(pfad, str) or not _pfad_gleich(pfad, claude_vorlauf.signalpfad(sitzung_id)):
+        return "Die Anmeldung für den Weckruf zeigt auf eine alte Stelle. Den Chat neu öffnen meldet ihn neu an."
+    if (datetime.now(timezone.utc) - seit.astimezone(timezone.utc)).total_seconds() > ANMELDUNG_ALT:
+        return "Die Anmeldung für den Weckruf ist älter als einen Tag. Den Chat neu öffnen meldet ihn neu an."
+    return "Angemeldet ist der Chat, der Weckruf kam aber nicht an. Vielleicht ist das Programm geschlossen."
+
+
+_BEGONNEN: set[str] = set()
+
+
+def _arbeit_begonnen(nid: str, protokoll: Path | None) -> bool:
+    """Belegt nur, was im Protokoll steht: Der Auftrag kam an, und danach kam eine Antwort oder ein Werkzeugschritt."""
+    if nid in _BEGONNEN:
+        return True
+    if protokoll is None:
+        return False
+    antwort = False
+    try:
+        for roh in itertools.islice(chat_inspektor._zeilen_rueckwaerts(protokoll), 600):
+            if nid not in roh and (antwort or '"assistant"' not in roh):
+                continue
+            try:
+                art = json.loads(roh).get("type")
+            except (ValueError, AttributeError):
+                continue
+            if art == "assistant":
+                antwort = True
+            elif art in ("attachment", "user") and nid in roh:      # Warteschlange und Technikzeilen belegen keinen Empfang
+                if antwort:
+                    _BEGONNEN.add(nid)
+                return antwort
+    except OSError:
+        pass
+    return False
+
+
+def nachricht_stand(sitzung_id: str, nachricht_id: str = "", *, protokoll: Path | None = None,
+                    zuordnung: dict[str, str] | None = None) -> dict[str, str]:
+    """Eingereiht, abgeholt oder begonnen, jeweils nur mit Beleg (#425). Ohne Kennung zählt der neueste Auftrag."""
+    try:
+        ordner = _sitzung_ordner("claude", sitzung_id)
+    except ValueError:
+        return {}
+    neueste: tuple[float, str, Path, dict[str, Any]] | None = None
+    for lage in ("", UNTERWEGS, ERLEDIGT):
+        for datei in (ordner / lage).glob("*.json"):
+            nid = datei.name.split(".")[0]
+            if datei.name == WATCH_MARKER or (nachricht_id and nid != nachricht_id):
+                continue
+            try:
+                info = datei.stat()
+                if not nachricht_id and time.time() - info.st_mtime > STAND_HOECHSTALTER:
+                    continue
+                roh = json.loads(datei.read_text(encoding="utf-8"))
+                gesendet = datetime.fromisoformat(roh["zeit"]).timestamp()
+            except (OSError, ValueError, KeyError, TypeError, AttributeError):
+                continue
+            if neueste is None or gesendet >= neueste[0]:
+                neueste = (gesendet, lage, datei, roh)
+    if neueste is None:
+        return {}
+    gesendet, lage, datei, roh = neueste
+    nid, wann = datei.name.split(".")[0], gesendet
+    if lage == ERLEDIGT:
+        try:
+            wann = max(gesendet, datei.stat().st_mtime)
+        except OSError:
+            pass
+        begonnen = _arbeit_begonnen(nid, protokoll)
+        status, meldung = ("begonnen", "Abgeholt, danach hat der Chat weitergearbeitet.") if begonnen else (
+            "abgeholt", "Vom Chat abgeholt. Dass er daran arbeitet, ist noch nicht belegt.")
+    elif time.time() - gesendet < WECK_FRIST:
+        status, meldung = "eingereiht", "Eingereiht, noch nicht abgeholt."
+    else:
+        status = "wartet_auf_weckung"
+        meldung = ("Wartet auf Weckung. " + weckdiagnose(sitzung_id, str(roh.get("thema") or ""), zuordnung=zuordnung)
+                   + " Eine Zeile von dir in diesem Chat holt den Auftrag ab. Bitte nicht noch einmal senden.")
+    return {"id": nid, "status": status, "meldung": meldung,
+            "zeit": datetime.fromtimestamp(wann, timezone.utc).isoformat(timespec="seconds")}
 
 
 def ist_zugestellt(sitzung_id: str, nachricht_id: str) -> bool:
@@ -344,6 +495,8 @@ def formatiere_hinweis(eintraege: list[dict[str, Any]]) -> str:
             zeilen.append(f"Rückmeldung zu {thema}: {nachricht}")
         elif nachricht:
             zeilen.append(nachricht)
+        if nachricht and e.get("id"):
+            zeilen.append(f"[OrbitDesk-Auftrag {e['id']}]")       # daran erkennt `nachricht_stand` den Beginn im Protokoll
     return "\n".join(zeilen)
 
 

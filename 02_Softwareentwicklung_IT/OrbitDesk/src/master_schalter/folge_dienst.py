@@ -176,6 +176,15 @@ def _senden(repo, r, nr):
     return versand.status if versand.ok else "fehler"
 
 
+def _weckung(repo, r) -> str:
+    """#425: Ein versandter, aber nie abgeholter Auftrag sagt nach einer Minute, woran es liegt. Kein zweiter Versand."""
+    ziel = _bindung(repo, r["projekt"])
+    if ziel[0] != "claude" or fs.bindungsbeleg(ziel) != r["empfang"]:
+        return ""
+    stand = chat_nachricht.nachricht_stand(ziel[1])
+    return stand["meldung"] if stand.get("status") in ("wartet_auf_weckung", "abgeholt") else ""
+
+
 def beobachten(stop: threading.Event):
     """Eigener Takt im Webprozess. Ohne explizite Freigabe kein GitHub- oder Agentenaufruf."""
     while not stop.wait(30):
@@ -189,7 +198,7 @@ def beobachten(stop: threading.Event):
                 nach_merge(repo)
             except Exception:
                 pass      # GitHub nicht erreichbar: bereits Vorgemerktes läuft trotzdem weiter
-            fs.takt(lambda r: _stand(repo, r), lambda r, nr: _senden(repo, r, nr))
+            fs.takt(lambda r: _stand(repo, r), lambda r, nr: _senden(repo, r, nr), lambda r: _weckung(repo, r))
         except Exception:
             continue  # Keine privaten Fehlertexte und keine Wiederholung reservierter Sendungen.
 

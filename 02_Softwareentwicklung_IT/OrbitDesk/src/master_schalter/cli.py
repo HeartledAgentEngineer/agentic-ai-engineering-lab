@@ -830,11 +830,12 @@ def _nachricht_cli(args: argparse.Namespace) -> int:
     ergebnis = chat_nachricht.senden(harness, sitzung_id, args.thema, nachricht, hintergrund=True)
     if args.json:
         print(json.dumps(
-            {"ok": ergebnis.ok, "status": ergebnis.status, "harness": ergebnis.harness, "meldung": ergebnis.meldung},
+            {"ok": ergebnis.ok, "status": ergebnis.status, "harness": ergebnis.harness, "meldung": ergebnis.meldung,
+             "auftrag": ergebnis.nachricht_id},
             ensure_ascii=False,
         ))
     else:
-        print(f"{ergebnis.status}: {ergebnis.meldung}")
+        print(f"{ergebnis.status}: {ergebnis.meldung}" + (f" Kennung: {ergebnis.nachricht_id}" if ergebnis.nachricht_id else ""))
     return 0 if ergebnis.ok else 1
 
 

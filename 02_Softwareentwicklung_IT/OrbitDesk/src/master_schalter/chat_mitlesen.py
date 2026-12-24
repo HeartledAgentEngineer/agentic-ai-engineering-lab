@@ -233,6 +233,8 @@ def stand(thema: str, harness: str = "", *, marke: str = "") -> dict[str, Any]:
         neu, zeit = f"{sid}:{groesse}:{int(mtime)}", _zeit(mtime)
         beitraege = None
     kopf = {"thema": thema, "harness": h, "sitzung": sid, "status": status, "zeit": zeit, "marke": neu, "grund": ""}
+    if h == "claude":       # #425: Wo steckt die letzte Nachricht?
+        kopf["auftrag"] = chat_nachricht.nachricht_stand(sid, protokoll=datei)
     if marke and marke == neu:
         return dict(kopf, unveraendert=True)
     return dict(kopf, beitraege=beitraege if beitraege is not None else _aus_datei(h, datei))
