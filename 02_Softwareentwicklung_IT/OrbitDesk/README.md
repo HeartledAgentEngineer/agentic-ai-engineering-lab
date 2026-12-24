@@ -1560,6 +1560,35 @@ einmal. Übernimmt vorher ein anderer Chat, entfällt das Warten, spätestens na
 Am Shuttle steht die Stufe der Übergabe: vorbereitet, eingereiht, zugestellt, angenommen, arbeitet. „Arbeitet“ erscheint erst mit einem
 frischen Lebenszeichen des Ziels nach der Übergabe.
 
+## Orbi-Verlauf für das Handy (#269)
+
+`orbitdesk_orbi_verlauf` (über `POST /api/mcp`, mit Bearer-Token) liefert den Verlauf, den auch die PC-Seite zeigt. Texte vom Handy über
+`orbitdesk_orbi` und Anrufe am PC stehen im selben Verlauf.
+
+| Feld | Bedeutung |
+|---|---|
+| `eintraege` | Nachrichten mit `id`, `rolle` (`nutzer`, `orbi`), `zeit`, `text`; älteste zuerst |
+| `weiter` | als `nach` mitgeben, dann kommt nur Neues; `mehr` heißt, dass schon weitere bereitliegen |
+| `laeuft` | Orbi antwortet gerade, der Wechsel folgt beim nächsten Abruf |
+| `neu_beginnen` | OrbitDesk wurde neu gestartet, die Marke gilt nicht mehr |
+| `vorhanden` | Kennungen der gespeicherten Wechsel; ein zurückgenommener Satz fehlt hier |
+| `nur_pc` | Statusantwort, vorgelesener Chat oder sensibles Thema: Der Text bleibt am PC |
+
+Der Verlauf umfasst zehn Wechsel, liegt nur im Arbeitsspeicher und endet mit dem Neustart. Lange Antworten sind darin gekürzt. Sensible
+Themen erkennt der Filter am Namen; Privates ohne Namen erkennt er nicht. Schritte, Traces und Ton gehen nie hinaus. Schlägt ein Auftrag
+fehl, steht am Handy nur, dass er fehlgeschlagen ist; den Grund zeigt der PC. Ausnahme: Feste
+Hinweise einer Startsperre, etwa „Issue geschlossen“, stehen auch am Handy. Für die direkte Antwort von `orbitdesk_orbi` gelten dieselben
+Grenzen.
+
+`orbitdesk_orbi` und `orbitdesk_auftrag_starten` nehmen eine `anfrage_id` an. Dieselbe Kennung noch einmal gesendet liefert die erste Antwort
+und löst nichts doppelt aus, auch nach einem Fehler. Für einen neuen Versuch braucht es eine neue Kennung. Die letzten 64 Antworten sind
+gespeichert, ältere Kennungen werden mit einem Hinweis abgelehnt.
+
+`orbitdesk_board` liefert den Stand, den der Webserver für die PC-Seite vorhält; `abgerufen` nennt dessen Zeit.
+
+Der Webserver lauscht in der Grundeinstellung nur auf diesem PC. Ein eigener Zugang für das Handy fehlt noch, die Anzeige am Handy
+baut das Projekt Personal AI Agent.
+
 ## Hermes-Kosten je Chat (#375)
 
 Die Hermes-Karte nennt die Kosten für heute, 7 Tage und den Monat. **Kosten je Chat** öffnet die Liste aller Chats mit

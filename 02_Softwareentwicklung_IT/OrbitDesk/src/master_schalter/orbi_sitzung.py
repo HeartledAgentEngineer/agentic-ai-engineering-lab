@@ -26,6 +26,7 @@ import uuid
 from collections import deque
 from datetime import datetime, timezone
 from typing import Any, Callable
+from uuid import uuid4
 
 from . import modi, orbi_aufgabe, orbi_brain, orbi_harness, orbi_log, orbi_planer, orbi_trace, orbi_ueberblick, paare, sprach_agent
 
@@ -132,6 +133,16 @@ def _kurz(text: str, grenze: int = 400) -> str:
     return s if len(s) <= grenze else s[:grenze - 1] + "…"
 
 
+def _antwort_merken(eintrag: dict[str, Any], text: str) -> None:
+    """Antwort gekürzt in den Verlauf. Der Datenschutz wird am ganzen Text geprüft: Der Themenname kann im Abgeschnittenen stehen (#269)."""
+    eintrag["antwort"] = _kurz(text)
+    if len(text) > len(eintrag["antwort"]) and not eintrag.get("nicht_fern"):
+        try:
+            eintrag["nicht_fern"] = bool(sprach_agent.stt_blockiert_grund(text=text))
+        except Exception:  # noqa: BLE001 - nicht prüfbar heißt: bleibt am PC
+            eintrag["nicht_fern"] = True
+
+
 def ist_handlung(text: str) -> bool:
     """Handlungsweiche: wahr, wenn ein schreibender Regex-Zweig greift ODER ein Zusatzwort eine Handlung nahelegt."""
     if sprach_agent.einzelschritt_erkennen(text) is not None:
@@ -210,12 +221,14 @@ class Sitzung:
         self.durchgang: Any = None            # #439: laufender Durchgang durch Issues und Pull Requests
         self.anzeige: dict[str, Any] = {"nr": 0}
         self._abgelaufen = False
+        self.epoche, self._nr = uuid4().hex[:8], 0      # #269: Kennung je Wechsel, neu nach jedem Start oder Zurücksetzen
 
     # --- Zustand ----------------------------------------------------------------
 
     def zuruecksetzen(self) -> None:
         with self._sperre:
             self.verlauf.clear()
+            self.epoche, self._nr = uuid4().hex[:8], 0
             self.durchgang = None
             self.ausstehend = None
             self._ausstehend_lauf = None
@@ -271,6 +284,10 @@ class Sitzung:
         with self._sperre:
             if lauf.verworfen:
                 return
+            self._nr += 1
+            eintrag["id"] = f"{self.epoche}-{self._nr}"
+            eintrag.setdefault("zeit", datetime.now(timezone.utc).isoformat(timespec="seconds"))
+            eintrag["fertig"] = bool(eintrag["antwort"])      # `_frage` hängt vor der Antwort an und füllt beim Sprechen nach
             self.verlauf.append(eintrag)
             lauf.eintrag = eintrag
 
@@ -307,6 +324,9 @@ class Sitzung:
         try:
             return self._antworten(text, on_sentence, cancel, lauf=lauf, ersetzt=ersetzt, fokus_thema=fokus_thema)
         finally:
+            if lauf.eintrag is not None:
+                lauf.eintrag["zeit_antwort"] = datetime.now(timezone.utc).isoformat(timespec="seconds")
+                lauf.eintrag["fertig"] = True
             # Ein Ereignis je Anfrage, ohne Wortlaut: Weg (lokal/planer/bestaetigung/sperre/llm) und Lesebefehl-Name.
             art, intent = getattr(lauf, "weg", ("llm", "-"))
             orbi_log.ereignis("weg", art=art, intent=intent, zeichen=len(text))
@@ -582,7 +602,7 @@ class Sitzung:
         if self.durchgang is not None and ausgabe.lauf.weg[1] != "durchgang":
             self.durchgang.entwurf = None      # #439: nach einer anderen Antwort speichert „ja“ keinen alten Vorschlag
         ausgabe.text(antwort)
-        ausgabe.eintrag["antwort"] = _kurz(verlauf_text if verlauf_text is not None else antwort)
+        _antwort_merken(ausgabe.eintrag, verlauf_text if verlauf_text is not None else antwort)
         if schritte is not None:
             ausgabe.eintrag["schritte"] = schritte
         meta = getattr(ausgabe.lauf, "_brain_meta", {})
@@ -616,14 +636,14 @@ class Sitzung:
             if ausgabe.abgebrochen():   # nach Barge-In/Rücknahme schreibt dieser Lauf nichts mehr
                 return
             ausgabe.satz(satz)
-            eintrag["antwort"] = _kurz(" ".join(ausgabe.gesprochen))
+            _antwort_merken(eintrag, " ".join(ausgabe.gesprochen))
 
         # Vor-Netz-Datenschutzschalter auch bei freier Text-/Voice-Frage (AGENTS.md:189-192)
         if sprach_agent.stt_blockiert_grund(fokus_thema=ausgabe.lauf.fokus_thema, text=text):
             ausgabe.lauf.weg = ("sperre", "-")
             hinweis = "Sensibler Modus aktiv: bitte nutze Hermes mit Retention-Ausschluss."
             ausgabe.text(hinweis)
-            eintrag["antwort"] = _kurz(hinweis)
+            _antwort_merken(eintrag, hinweis)
             tts_ttft = self._tts_ttft_abwarten(ausgabe)
             orbi_trace.schreiben(
                 quelle="voice",
@@ -679,7 +699,7 @@ class Sitzung:
                     ergebnis_status = "ok"
                     ausgabe.text(antwort)
                     if not eintrag["antwort"] and not ausgabe.abgebrochen():
-                        eintrag["antwort"] = _kurz(antwort)
+                        _antwort_merken(eintrag, antwort)
                 else:
                     if det:
                         msgs = [
@@ -723,7 +743,7 @@ class Sitzung:
                         ergebnis_status = "ok" if antwort else "leer"
                         ausgabe.text(antwort)
                         if not eintrag["antwort"] and not ausgabe.abgebrochen():
-                            eintrag["antwort"] = _kurz(antwort)
+                            _antwort_merken(eintrag, antwort)
                     except orbi_brain.DatenschutzSperre:
                         self._verlauf_entfernen(ausgabe.lauf, eintrag)
                         antwort = "Sensibler Modus aktiv: bitte nutze Hermes mit Retention-Ausschluss."
@@ -731,13 +751,14 @@ class Sitzung:
                         modell_used = "datenschutz_sperre"
                         ergebnis_status = "datenschutz_sperre"
                         ausgabe.text(antwort)
-                        eintrag["antwort"] = _kurz(antwort)
+                        _antwort_merken(eintrag, antwort)
                     except orbi_harness.HarnessFehler as fehler:
                         # Fest gewähltes Programm: Grund nennen, nie still auf einen bezahlten Weg wechseln.
                         antwort = aufgabe_ohne_modell or harness_meldung(fehler)
+                        eintrag["fehlertext"] = True
                         provider_used, modell_used, ergebnis_status = wahl.provider, wahl.modell, "fehler"
                         ausgabe.text(antwort)
-                        eintrag["antwort"] = _kurz(antwort)
+                        _antwort_merken(eintrag, antwort)
                     except Exception as fehler:  # noqa: BLE001
                         logger.debug("Orbi-Brain im Frageweg fehlgeschlagen (%s), nutze Standardweg", type(fehler).__name__)
                         antwort = ""
@@ -748,7 +769,7 @@ class Sitzung:
         if not ergebnis_status and aufgabe_ohne_modell:
             antwort, provider_used, modell_used, ergebnis_status = aufgabe_ohne_modell, "local", "aufgabenstand", "ok"
             ausgabe.text(antwort)
-            eintrag["antwort"] = _kurz(antwort)
+            _antwort_merken(eintrag, antwort)
         if not ergebnis_status:
             t0 = time.monotonic()
             if sprach_agent.stream_openrouter_antwort is _ORIGINAL_STREAM:
@@ -759,7 +780,7 @@ class Sitzung:
                 antwort = sprach_agent.stream_openrouter_antwort(text, sammeln, ausgabe.cancel)
             brain_ms = round((time.monotonic() - t0) * 1000)
             if not eintrag["antwort"] and not ausgabe.abgebrochen():
-                eintrag["antwort"] = _kurz(antwort or "")
+                _antwort_merken(eintrag, antwort or "")
             ergebnis_status = "ok" if antwort else "leer"
 
         tts_ttft = self._tts_ttft_abwarten(ausgabe)
@@ -784,6 +805,7 @@ class Sitzung:
                 return self._abschliessen(ausgabe, "Die Leitwarte ist nicht erreichbar. Ich habe nichts gestartet.", ergebnis_status="fehler")
             ok, text = fortsetzen.starten(json.loads(plan.fortsetzen), ausgabe.lauf.board_fn)
             sprach_agent.kontext_neu_anstossen()
+            ausgabe.eintrag["fehlertext"] = not ok
             return self._abschliessen(ausgabe, text, ergebnis_status="ok" if ok else "fehler", bestaetigung="bestaetigt")
         if plan.startprojekt:
             from .leitwarte_bindung import startsperre
@@ -808,6 +830,7 @@ class Sitzung:
             verlauf_text = antwort
         best = "" if plan.nur_lesend else "bestaetigt"
         st = "ok" if ergebnis.ok else "fehler"
+        ausgabe.eintrag["fehlertext"] = not ergebnis.ok      # kann den Text einer Ausnahme enthalten: der Grund bleibt am PC (#269)
         return self._abschliessen(ausgabe, antwort, schritte, verlauf_text, ergebnis_status=st, bestaetigung=best)
 
     def _themen(self) -> list[str]:

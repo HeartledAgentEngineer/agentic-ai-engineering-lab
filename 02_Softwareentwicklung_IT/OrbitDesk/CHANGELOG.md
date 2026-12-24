@@ -7,6 +7,13 @@
 - #440: Vor dem Commit laufen nur noch die zur Änderung passenden Tests und ein kurzer Grundtest
   (`scripts/testbereiche.py --passend`). Die volle Suite prüft GitHub vor jedem Merge.
 
+## [0.10.112] - 2026-12-24
+
+- #269: Orbi-Verlauf für das Handy. Neues Werkzeug `orbitdesk_orbi_verlauf` (MCP über HTTP mit Token) liefert denselben Verlauf wie am PC,
+  Nachricht für Nachricht mit Kennung, Rolle, Zeit und Fortsetzungsmarke. Statusantworten, vorgelesene Chats und sensible Themen gehen ohne
+  Text hinaus. `orbitdesk_orbi` und `orbitdesk_auftrag_starten` nehmen eine `anfrage_id` an: Eine Wiederholung nach einem Verbindungsabbruch
+  wirkt nur einmal. Auch die direkte Antwort von `orbitdesk_orbi` enthält keine vorgelesenen Chats und keine Fehlergründe mehr. `orbitdesk_board` antwortet im Webserver sofort aus dem vorgehaltenen Stand und nennt Abrufzeit und Gelandetes. Der Verlauf bleibt im Arbeitsspeicher.
+
 ## [0.10.111] - 2026-12-24
 
 - #279: Übergabe bei Limit mit Zusammenhang. Konnte das alte Programm keine Notiz mehr schreiben, ergänzt OrbitDesk sie selbst mit Aufgabe,
