@@ -41,6 +41,7 @@ def _lauf(code):
         start = js.index("  function " + name + "(")
         return js[start:js.index("\n  }", start) + 4]
     quelle = js[js.index("  function prVon("):js.index("  function issueVon(")] + funktion("gitStand") + funktion("shuttlesBauen")
+    quelle += "".join(funktion(n) for n in ("externBelegt", "fluegeWaehlen", "externeFluege")) + "const EXTERN_FRISCH = 1, projektKey = x => x;"
     r = subprocess.run([node, "-"], input=quelle + AUFBAU + code, capture_output=True, encoding="utf-8", timeout=20)
     assert r.returncode == 0, r.stderr[-1500:]
 

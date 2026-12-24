@@ -214,7 +214,7 @@ function prVon(w) { return w.name === "wt-a" ? prStand : null; }
 function zustandVon(w) { return prVon(w) ? "schild" : "orbit"; }
 function issueVon() { return {}; } function angefangen() { return true; } function sichtbar() { return true; } function taetigkeitVon() { return null; }
 function gitStand() { return null; } function landePlatz() { return null; } function startRuhe() { return true; }
-function hangarZeigen() {} function hash(t) { return t.indexOf("a") >= 0 ? 0.4 : 0.7; }
+function projektKey(p) { return p; } function hangarZeigen() {} function hash(t) { return t.indexOf("a") >= 0 ? 0.4 : 0.7; }
 function bewegungFaktor() { return 1; }
 shuttlesBauen();
 var standard = shuttles.map(function (s) { return s.ziel; });

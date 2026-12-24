@@ -5,6 +5,13 @@
   neu an. Dafür muss `CwdChanged` in den Claude-Einstellungen
   eingetragen sein (siehe README).
 
+## [0.10.89] - 2026-12-24
+
+- #424: Pro Projekt fliegt höchstens ein Shuttle. Bisher flog jeder offene Pull Request, auch wochenalte mit Konflikt und
+  automatische Updates, und sah aus wie laufende Arbeit. Ohne Arbeitsordner auf dem PC fliegt einer jetzt nur, wenn er in den
+  letzten 12 Stunden geändert wurde und weder Entwurf noch Konflikt ist. Alle übrigen stehen in „In Arbeit“ unter „Wartende
+  Pull Requests“ mit Grund und Link.
+
 ## [0.10.88] - 2026-12-23
 
 - #421: In den Einstellungen gibt es die Seite „Verlauf“: erledigte Aufgaben, geschlossene Pull Requests, alle Branches und was
