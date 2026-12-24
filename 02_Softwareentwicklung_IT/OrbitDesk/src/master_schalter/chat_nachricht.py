@@ -21,18 +21,20 @@ import sqlite3
 import subprocess
 import time
 import uuid
-from collections.abc import Sequence
+from collections.abc import Iterator, Sequence
+from contextlib import contextmanager
 from dataclasses import dataclass
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Callable
 
-from . import ack, agy_senden, auftraege, chat_discovery, chat_inspektor, chat_zuordnung, claude_vorlauf, codex_daemon, codex_senden, modi, signale
+from . import ack, agy_senden, auftraege, chat_discovery, chat_inspektor, chat_zuordnung, claude_vorlauf, codex_daemon, codex_senden, modi, signale, zustand
 
 MAX_EINGABE = 1_000_000
 ERLEDIGT = "erledigt"
 UNTERWEGS = "unterwegs"
 ANSPRUCH_FRIST = 30.0       # danach gilt ein Hook, der beansprucht, aber nicht ausgegeben hat, als abgebrochen
+SPERRE_FRIST = 2.0            # Sekunden Warten auf einen gleichzeitigen Hook
 WECK_FRIST = 60.0           # ohne Abholung danach „wartet auf Weckung“
 ANMELDUNG_ALT = 24 * 3600.0
 STAND_HOECHSTALTER = 24 * 3600.0
@@ -279,21 +281,46 @@ def _verschieben(quelle: Path, ziel: Path) -> bool:
     return False
 
 
+@contextmanager
+def _anspruch_sperre(ordner: Path) -> Iterator[bool]:
+    """Betriebssystem-Sperre je Sitzung; endet ein Prozess, ist sie frei. `False`, wenn sie `SPERRE_FRIST` lang belegt blieb.
+
+    Umbenennen allein ist keine Sperre: Unter Windows gelingt `os.replace` zwei gleichzeitigen Aufrufern an derselben Datei.
+    """
+    (ordner / UNTERWEGS).mkdir(parents=True, exist_ok=True)
+    fd = os.open(ordner / UNTERWEGS / "anspruch.lock", os.O_RDWR | os.O_CREAT, 0o666)
+    try:
+        ende = time.monotonic() + SPERRE_FRIST
+        while not zustand._versuchen(fd):
+            if time.monotonic() >= ende:
+                yield False
+                return
+            time.sleep(0.01)
+        try:
+            yield True
+        finally:
+            zustand._freigeben(fd)
+    finally:
+        os.close(fd)
+
+
 def beanspruchen(sitzung_id: str, eintraege: list[dict[str, Any]]) -> list[dict[str, Any]]:
     """Vor der Ausgabe: Von mehreren gleichzeitigen Hooks bekommt genau einer den Auftrag (#425)."""
     if not eintraege:
         return []
     ordner = _sitzung_ordner("claude", sitzung_id)
-    (ordner / UNTERWEGS).mkdir(parents=True, exist_ok=True)
-    verwaist = {d.name.split(".")[0]: d for d in _verwaist(ordner)}
     meine = []
-    for eintrag in eintraege:
-        nid = str(eintrag.get("id") or "")
-        if modi.VORGANG_ID_MUSTER.fullmatch(nid) is None or "." in nid:
-            continue
-        ziel = ordner / UNTERWEGS / f"{nid}.{int(time.time() * 1000)}.{os.getpid()}.json"
-        if _verschieben(ordner / f"{nid}.json", ziel) or (nid in verwaist and _verschieben(verwaist[nid], ziel)):
-            meine.append(dict(eintrag, _anspruch=str(ziel)))
+    with _anspruch_sperre(ordner) as frei:
+        if not frei:
+            return []                             # bleibt offen, das nächste Ereignis holt ihn
+        verwaist = {d.name.split(".")[0]: d for d in _verwaist(ordner)}
+        for eintrag in eintraege:
+            nid = str(eintrag.get("id") or "")
+            if modi.VORGANG_ID_MUSTER.fullmatch(nid) is None or "." in nid:
+                continue
+            ziel = ordner / UNTERWEGS / f"{nid}.{int(time.time() * 1000)}.{os.getpid()}.json"
+            if _verschieben(ordner / f"{nid}.json", ziel) or (nid in verwaist and _verschieben(verwaist[nid], ziel)):
+                meine.append(dict(eintrag, _anspruch=str(ziel)))
     return meine
 
 

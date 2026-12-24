@@ -5,6 +5,7 @@ import json
 import os
 import subprocess
 import sys
+import threading
 import time
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
@@ -73,6 +74,30 @@ sys.exit(claude_hook.main())"""
     aus = [lauf.stderr.read().decode("utf-8") for lauf in laeufe]
     assert sorted(lauf.wait(60) for lauf in laeufe) == [0, 2]
     assert sum("Bitte Grün prüfen" in a for a in aus) == 1 and cn.ist_zugestellt(SID, nid)
+
+
+def test_gleichzeitiger_anspruch_gelingt_genau_einem():
+    """`os.replace` allein genügt nicht: Unter Windows gelingt es zwei gleichzeitigen Aufrufern an derselben Datei."""
+    for _ in range(60):
+        _senden()
+        offen, start, erhalten = cn.vormerken("claude", SID), threading.Barrier(4), []
+
+        def versuch():
+            start.wait()
+            erhalten.append(len(cn.beanspruchen(SID, offen)))
+        faeden = [threading.Thread(target=versuch) for _ in range(4)]
+        [f.start() for f in faeden]
+        [f.join() for f in faeden]
+        assert sorted(erhalten) == [0, 0, 0, 1]
+
+
+def test_belegte_sperre_laesst_den_auftrag_offen(monkeypatch):
+    _senden()
+    monkeypatch.setattr(cn, "SPERRE_FRIST", 0.1)
+    offen = cn.vormerken("claude", SID)
+    with cn._anspruch_sperre(cn._sitzung_ordner("claude", SID)) as frei:
+        assert frei and cn.beanspruchen(SID, offen) == []
+    assert len(cn.beanspruchen(SID, offen)) == 1
 
 
 def test_umlaute_kommen_beim_weckruf_als_utf8_an_und_nichts_doppelt():
