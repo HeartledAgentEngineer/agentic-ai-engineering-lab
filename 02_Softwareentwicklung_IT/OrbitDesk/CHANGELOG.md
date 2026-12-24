@@ -7,6 +7,12 @@
 - #440: Vor dem Commit laufen nur noch die zur Änderung passenden Tests und ein kurzer Grundtest
   (`scripts/testbereiche.py --passend`). Die volle Suite prüft GitHub vor jedem Merge.
 
+## [0.10.109] - 2026-12-24
+
+- #443: Neue Form des Shuttles (Entwurf A). Die Gondeln sitzen tief und dicht am Rumpf, der Einstieg ist hinten, die Seitentür ist weg.
+  Dazu geteilte Frontscheibe, Rumpfplatten mit Fugen und Nieten, Positionslichter, Schubringe, Einsatzspuren und Spiegelungen der
+  Halle im Lack. Großes und kleines Modell entstehen aus denselben Formen.
+
 ## [0.10.108] - 2026-12-24
 
 - #449: Orbi gibt Nachrichten bis 2000 Zeichen an Chats weiter (vorher 500). Die Vorschau nennt bei gekürztem Text die volle Länge.

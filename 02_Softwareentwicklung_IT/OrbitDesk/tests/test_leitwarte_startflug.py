@@ -34,7 +34,7 @@ def _node(probe: str):
         "var kamera = new THREE.PerspectiveCamera(38, 900/250, 0.1, 50); kamera.position.z = 2.9; kamera.updateMatrixWorld();",
         "var szene3d = { kamera: kamera, kurven: {} };",
         stueck("function shuttleModell(", "// Eigene Kamera"),
-        stueck("  function hangarHolen(", "  function hangarAnsicht("),
+        stueck("  function hallenSpiegelung(", "  function hangarAnsicht("),
         stueck("  function orbitAnschluss(", "  function dockt("),
         stueck("  function szene3dBahnKurve(", "  function szene3dTeil("),
         "var b = { x: 260, y: 40, w: 900, h: 250 }, platz = { x: 280, y: 420, breite: 510 }, s = { bahn: 0.4 };",
@@ -75,7 +75,7 @@ def test_groesse_und_lage_passen_zur_orbitkamera():
       function orbit(p) { var n = p.clone().multiplyScalar(MODELL_KLEIN).applyQuaternion(lage).add(ort).project(kamera);
         return [b.x + (n.x+1)*b.w/2, b.y + (1-n.y)*b.h/2]; }
       function gross(p) { var q = p.clone().applyQuaternion(an.sicht); return [an.x + q.x*an.einheit, an.y - q.y*an.einheit]; }
-      var weit = [[1,-0.15,0],[-0.95,0,0],[-1,-0.035,0.82],[-1,-0.035,-0.82]].map(function (p) {
+      var weit = [[1,-0.15,0],[-0.95,0,0],[-1,DUESE_Y,DUESE_Z],[-1,DUESE_Y,-DUESE_Z]].map(function (p) {
         var v = new THREE.Vector3(p[0],p[1],p[2]), o = orbit(v), g = gross(v); return Math.hypot(o[0]-g[0], o[1]-g[1]); });
       console.log(JSON.stringify([Math.max.apply(null, weit), an.einheit]));""")
     assert erg[0] < erg[1] * 0.35      # Weitwinkel am Bildrand streckt etwas, sichtbar springt nichts
@@ -120,7 +120,7 @@ def test_gondeln_sind_rund_flach_und_laufen_gerade_aus():
         Object.values(ringe).forEach(function (r) {
           var y = r.map(function (p) { return p[0]; }), z = r.map(function (p) { return p[1]; });
           hoch = Math.max(hoch, Math.max.apply(null, y) - Math.min.apply(null, y)); breit = Math.max(breit, Math.max.apply(null, z) - Math.min.apply(null, z));
-          schief = Math.max(schief, Math.abs((Math.max.apply(null, y) + Math.min.apply(null, y)) / 2 + 0.035));
+          schief = Math.max(schief, Math.abs((Math.max.apply(null, y) + Math.min.apply(null, y)) / 2 - DUESE_Y));
         });
         return { ecken: Math.min.apply(null, Object.values(ringe).map(function (r) { return r.length; })), hoch: hoch, breit: breit, schief: schief };
       })));""")

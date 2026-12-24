@@ -17,7 +17,7 @@ def test_3d_shuttle_hat_gondeln_mit_leuchtspitze():
     js = _js()
     assert "shuttleModell(THREE,true)" in js
     assert "shuttleModell(THREE,false)" in js
-    assert "const z = s * 0.82" in js
+    assert "DUESE_Y = -0.30, DUESE_Z = 0.545" in js      # #443: tief und dicht am Rumpf
     assert "Plasmaduese" in js
     assert "duesenPositionen(hangarModell.kamera, breite)" in js
     assert "emissive: 0x00b8e6" in js
@@ -56,9 +56,11 @@ function messen(obj) {
     assert.equal(duesen.length,2);
     for(const [i,m] of duesen.entries()){
         const c=new THREE.Box3().setFromObject(m).getCenter(new THREE.Vector3());
-        assert.ok(Math.abs(c.z-[-0.82,0.82][i])<0.001 && Math.abs(c.y+0.035)<0.001 && c.x<-0.98);
+        assert.ok(Math.abs(c.z-[-DUESE_Z,DUESE_Z][i])<0.001 && Math.abs(c.y-DUESE_Y)<0.001 && c.x<-0.98);
     }
-    return Array.from(geo.array);
+    const g=new THREE.Box3().setFromObject(obj.children.filter(m=>m.name==='Gondel')[1]);
+    assert.ok(g.min.z<box.max.z && g.max.z<0.70 && g.max.y<-0.15);      // anliegend und tief, kein Steg nach außen
+    return [...box.min.toArray(),...box.max.toArray()].map(v=>+v.toFixed(2));
 }
 assert.deepEqual(messen(nah),messen(fern));
 assert.ok(nah.children.length>fern.children.length);

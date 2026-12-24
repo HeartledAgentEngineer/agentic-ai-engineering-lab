@@ -3754,229 +3754,215 @@ def render_js() -> str:
     return farbe(s.harness) || "";
   }
   function shuttleModell(THREE, nah) {
-    // +X ist der Bug. Beide Detailstufen teilen die Profile und Düsenachsen.
-    const gruppe = new THREE.Group();
+    // #443, Form A: +X ist der Bug. Beide Detailstufen teilen dieselben Formen und Düsenachsen.
+    const gruppe = new THREE.Group(), zeichnen = nah && typeof document !== "undefined" && !!document.createElement;
     const material = (color, metalness, roughness, extra = {}) => new THREE.MeshStandardMaterial({
       color, metalness, roughness, side: THREE.DoubleSide, ...extra
     });
-    const lack = material(0xebece7, 0.12, 0.42);
-    const silber = material(0xb4bdc7, 0.35, 0.38);
-    const naht = material(0x303c49, 0.28, 0.42);
-    const glas = material(0x07121e, 0.38, 0.14);
-    const rot = material(0xb13038, 0.16, 0.42);
-    const plasma = material(0x6ce7ff, 0.18, 0.2, { emissive: 0x00b8e6, emissiveIntensity: 1.65 });
+    const lack = material(0xd9dcdb, 0.25, 0.42), gondelLack = material(0xc3cad0, 0.3, 0.42);
+    const stahl = material(0x8f9aa6, nah ? 0.85 : 0.35, 0.34), naht = material(0x202a34, 0.45, 0.5), dunkel = material(0x11181f, 0.4, 0.6);
+    const glas = material(0x07121e, 0.55, 0.1), rot = material(0xa8262c, 0.16, 0.42);
+    const plasma = material(0x10161c, 0.1, 0.5, { emissive: 0x00b8e6, emissiveIntensity: 1, toneMapped: false });
     plasma.name = "Licht";
-    function mesh(geo, mat, name) {
+    function mesh(geo, mat, name, x, y, z) {
       const m = new THREE.Mesh(geo, mat);
-      m.name = name || "";
+      m.name = name || ""; m.position.set(x || 0, y || 0, z || 0);
       gruppe.add(m);
       return m;
     }
-    function box(x, y, z, a, b, c, mat) {
-      const m = mesh(new THREE.BoxGeometry(a, b, c), mat);
-      m.position.set(x, y, z);
-      return m;
+    const box = (x, y, z, a, b, c, mat) => mesh(new THREE.BoxGeometry(a, b, c), mat, "", x, y, z);
+    // Körper aus Stationen [x, Mitte y, halbe Höhe, halbe Breite, Kantigkeit], dazwischen weich und ohne Überschwingen.
+    function form(st) {
+      function wert(x) {
+        let i = 0; while (i < st.length - 2 && x > st[i+1][0]) { i++; }
+        const a = st[i], b = st[i+1], u = Math.max(0, Math.min(1, (x - a[0]) / (b[0] - a[0])));
+        const davor = st[Math.max(0, i-1)], danach = st[Math.min(st.length-1, i+2)], u2 = u*u, u3 = u2*u, h = b[0] - a[0];
+        return [1,2,3,4].map(k => {
+          const d = (b[k]-a[k]) / h, grenze = 3 * Math.abs(d);
+          let m0 = d, m1 = d;
+          if (i) { const e = (a[k]-davor[k]) / (a[0]-davor[0]); m0 = d*e <= 0 ? 0 : (d+e)/2; }
+          if (i < st.length-2) { const e = (danach[k]-b[k]) / (danach[0]-b[0]); m1 = d*e <= 0 ? 0 : (d+e)/2; }
+          m0 = Math.max(-grenze, Math.min(grenze, m0)); m1 = Math.max(-grenze, Math.min(grenze, m1));
+          return (2*u3-3*u2+1)*a[k] + (u3-2*u2+u)*h*m0 + (3*u2-2*u3)*b[k] + (u3-u2)*h*m1;
+        });
+      }
+      return { von: st[0][0], bis: st[st.length-1][0], punkt(x, w, ab = 0) {      // w: 0 oben, 0.25 rechts, 0.5 unten
+        const [y, hoch, breit, n] = wert(x), s = Math.sin(w*2*Math.PI), c = Math.cos(w*2*Math.PI);
+        return [x, y + Math.sign(c)*Math.pow(Math.abs(c), 2/n)*(hoch+ab), Math.sign(s)*Math.pow(Math.abs(s), 2/n)*(breit+ab)];
+      }};
     }
-    function flaechen(punkte, mat, name) {
+    function geometrie(p, uv, idx) {
       const g = new THREE.BufferGeometry();
-      g.setAttribute("position", new THREE.Float32BufferAttribute(punkte.flat(), 3));
-      g.computeVertexNormals();
-      return mesh(g, mat, name);
-    }
-    function panel(a, b, c, d, mat, name) {
-      return flaechen([a,b,c,a,c,d], mat, name);
-    }
-    function profil(x, oben, unten, halb, fase) {
-      const f = Math.max(0, Math.min(fase, 0.45 * (oben - unten), 0.9 * halb));
-      return [
-        [x, oben, halb-f], [x, oben-f, halb], [x, unten+f, halb], [x, unten, halb-f],
-        [x, unten, -halb+f], [x, unten+f, -halb], [x, oben-f, -halb], [x, oben, -halb+f]
-      ];
-    }
-    function koerper(stationen, mat, name, z = 0) {
-      const r = stationen.map(p => profil(...p)), p = [];
-      for (let i=0; i<r.length-1; i++) {
-        for (let j=0; j<8; j++) {
-          const k=(j+1)%8;
-          p.push(r[i][j],r[i][k],r[i+1][k],r[i][j],r[i+1][k],r[i+1][j]);
-        }
-      }
-      const e=r[r.length-1];
-      for (let j=1; j<7; j++) p.push(r[0][0],r[0][j+1],r[0][j],e[0],e[j],e[j+1]);
-      const m= flaechen(p, mat, name);
-      m.position.z=z;
-      return m;
-    }
-    // Rundkörper mit glattem Übergang: Stationen [x, halbe Höhe, halbe Breite], Achse auf Düsenhöhe (#370).
-    function rundkoerper(stationen, mat, name, z) {
-      const n = 20, p = [], idx = [], letzte = (stationen.length - 1) * n;
-      for (const [x, hoch, breit] of stationen) {
-        for (let j=0; j<n; j++) { const a = j/n*2*Math.PI; p.push(x, -0.035 + Math.cos(a)*hoch, Math.sin(a)*breit); }
-      }
-      for (let i=0; i<letzte; i+=n) {
-        for (let j=0; j<n; j++) { const k=(j+1)%n; idx.push(i+j,i+k,i+n+k, i+j,i+n+k,i+n+j); }
-      }
-      for (let j=1; j<n-1; j++) { idx.push(0,j+1,j, letzte,letzte+j,letzte+j+1); }
-      const g = new THREE.BufferGeometry();
-      g.setAttribute("position", new THREE.Float32BufferAttribute(p, 3));
+      g.setAttribute("position", new THREE.Float32BufferAttribute(p, 3)); g.setAttribute("uv", new THREE.Float32BufferAttribute(uv, 2));
       g.setIndex(idx); g.computeVertexNormals();
-      const m = mesh(g, mat, name);
-      m.position.z = z;
-      return m;
+      return g;
     }
-    koerper([
-      [-0.94,0.297,-0.25,0.426,0.069], [-0.79,0.36,-0.30,0.49,0.072],
-      [0.18,0.36,-0.30,0.49,0.072], [0.64,0.0748,-0.282,0.49,0.065],
-      [0.90,-0.0864,-0.235,0.412,0.04], [1,-0.1484,-0.198,0.356,0.018]
-    ], lack, "Kabine");
-    koerper([[-0.88,-0.224,-0.28,0.38,0.025], [-0.60,-0.255,-0.35,0.42,0.044],
-      [0.53,-0.25,-0.32,0.395,0.03], [0.94,-0.193,-0.209,0.36,0.007]], naht, "Kiel");
-    koerper([[-0.79,0.371,0.35,0.36,0.01],[-0.67,0.412,0.35,0.355,0.028],
-      [0.14,0.398,0.35,0.37,0.018],[0.20,0.36,0.344,0.36,0.007]], silber, "Dach");
-    function scheibe(a, b, oben, unten, hoehe, mat, name) {
-      const y=x=>0.36-0.62*(x-0.18)+hoehe;
-      return panel([a,y(a),-oben],[a,y(a),oben],[b,y(b),unten],[b,y(b),-unten],mat,name);
-    }
-    scheibe(0.216,0.897,0.391,0.333,0.004,naht);
-    const front = scheibe(0.23,0.88,0.38,0.321,0.008,glas,"Frontglas");
-    for (const s of [-1, 1]) {
-      const z = s * 0.82;
-      const seite = s*0.492;
-      panel([-0.025,0.232,seite],[0.28,0.232,seite],[0.632,0.004,seite],[-0.025,0.025,seite],glas);
-      panel([0.24,0.04,seite],[0.632,0.004,seite],[0.633,-0.069,seite],[0.32,-0.064,seite],glas);
-      box(-0.175,-0.092,s*0.493,1.21,0.015,0.005,rot);
-      // Die Träger gehen vollständig in Rumpf und Gondeln über.
-      koerper([[-0.82,-0.064,-0.20,0.10,0.022],[-0.58,-0.025,-0.21,0.13,0.032],
-        [0.12,-0.108,-0.19,0.13,0.025]],silber,"Traeger",s*0.585);
-      rundkoerper([[-0.998,0.104,0.142],[-0.95,0.114,0.156],[-0.82,0.121,0.168],[-0.20,0.121,0.170],[0.12,0.115,0.162],
-        [0.30,0.100,0.142],[0.42,0.077,0.110],[0.50,0.048,0.069],[0.535,0.024,0.035],[0.545,0.004,0.006]],lack,"Gondel",z);
-      rundkoerper([[-1.00,0.090,0.124],[-0.99,0.090,0.124]],naht,"Duese",z);
-      rundkoerper([[-1.004,0.072,0.104],[-1.001,0.072,0.104]],plasma,"Plasmaduese",z);
-    }
-    if (!nah) { return gruppe; }
-
-    const warm = material(0xf4a534,0.18,0.3,{emissive:0xff870f,emissiveIntensity:0.68});
-    const reflex = material(0x28455d,0.18,0.2);
-    scheibe(0.238,0.264,0.372,0.365,0.011,reflex);
-    scheibe(0.141,0.179,0.351,0.34,0.027,naht);
-    scheibe(0.966,0.982,0.34,0.333,0.004,naht);
-    box(-0.95,0.007,0,0.028,0.478,0.574,naht);
-    box(-0.969,0.007,0,0.017,0.436,0.526,silber);
-    box(-0.98,0.011,0,0.009,0.407,0.483,lack);
-    box(-0.987,0.121,0,0.008,0.105,0.395,naht);
-    box(-0.992,0.121,0,0.006,0.088,0.378,glas);
-    box(-0.99,-0.216,0,0.021,0.025,0.524,naht);
-    for(let i=-4;i<=4;i++) box(-1.002,-0.216,i*0.054,0.005,0.012,0.028,warm);
-    for (const s of [-1,1]) {
-      const z=s*0.82;
-      box(-1.006,-0.035,z,0.004,0.015,0.18,naht);
-      for (const dy of [-0.045,-0.018,0.018,0.045]) box(-1.007,-0.035+dy,z,0.005,0.006,0.2*Math.sqrt(1-dy*dy/0.0052),reflex);
-      box(-0.945,0.04,s*0.351,0.021,0.30,0.071,silber);
-      box(-0.957,0.132,s*0.351,0.009,0.046,0.054,plasma);
-      box(-0.959,-0.082,s*0.351,0.009,0.048,0.053,rot);
-      box(-0.983,-0.035,s*0.212,0.012,0.026,0.052,naht);
-      box(-0.991,-0.036,s*0.212,0.008,0.008,0.04,silber);
-      box(-0.965,0.258,s*0.255,0.066,0.027,0.107,warm);
-      box(-0.155,-0.122,s*0.493,1.25,0.007,0.006,rot);
-      box(-0.08,-0.188,s*0.492,1.399,0.009,0.006,naht);
-      box(-0.276,0.036,s*0.494,0.267,0.477,0.008,naht);
-      box(-0.276,0.037,s*0.50,0.25,0.459,0.008,lack);
-      box(-0.276,0.15,s*0.506,0.176,0.158,0.005,glas);
-      box(-0.276,-0.092,s*0.506,0.25,0.015,0.006,rot);
-      box(-0.276,-0.122,s*0.506,0.25,0.007,0.006,rot);
-      for(let j=0;j<6;j++) box(-0.085,0.075+j*0.024,s*0.494,0.071,0.008,0.006,silber);
-      box(-0.40,-0.035,s*0.988,0.72,0.040,0.010,naht);
-      box(-0.40,-0.035,s*0.994,0.66,0.012,0.008,plasma);
-      box(0.797,-0.114,s*0.436,0.101,0.033,0.033,warm).rotation.y=s*0.28;
-      for(let j=0;j<6;j++) box(-0.656+j*0.049,0.413,s*0.229,0.025,0.006,0.136,naht);
-    }
-    // Nahansicht mit statischen Kontaktschatten am Rumpf und an den Trägern.
-    for (const m of gruppe.children) {
-      if (!["Kabine","Gondel","Traeger"].includes(m.name)) { continue; }
-      const pos=m.geometry.attributes.position, farben=[];
-      for (let i=0;i<pos.count;i++) {
-        const x=pos.getX(i), y=pos.getY(i), z=Math.abs(pos.getZ(i));
-        const innen=m.name==="Gondel" && pos.getZ(i)*m.position.z<0;
-        const wert=m.name==="Traeger" ? 0.56 : innen ? 0.65 :
-          Math.min(1,0.76+0.85*y) - (z>0.42 && x<0.24 && y<0 ? 0.19 : 0);
-        farben.push(wert,wert,wert);
-      }
-      m.geometry.setAttribute("color",new THREE.Float32BufferAttribute(farben,3));
-      m.material=m.material.clone(); m.material.vertexColors=true;
-    }
-    // Nur statische Details ohne eigenen Namen. Pro Material ein Zeichenauftrag.
-    const pakete = new Map();
-    for (const m of gruppe.children) {
-      if (m.name || m.geometry.type !== "BoxGeometry") { continue; }
-      if (!pakete.has(m.material)) { pakete.set(m.material, []); }
-      pakete.get(m.material).push(m);
-    }
-    for (const [mat, teile] of pakete) {
-      if (teile.length < 2) { continue; }
-      const punkte = [], v = new THREE.Vector3();
-      for (const teil of teile) {
-        teil.updateMatrix();
-        const g = teil.geometry;
-        for (const index of g.index.array) {
-          v.fromBufferAttribute(g.attributes.position,index).applyMatrix4(teil.matrix);
-          punkte.push([v.x,v.y,v.z]);
+    function netz(f, x0, x1, w0, w1, nx, nw, ab, decken) {
+      const p = [], uv = [], idx = [];
+      for (let i=0; i<=nx; i++) {
+        for (let j=0; j<=nw; j++) {
+          const x = x0+(x1-x0)*i/nx, w = w0+(w1-w0)*j/nw;
+          p.push(...f.punkt(x, w, ab)); uv.push((x-f.von)/(f.bis-f.von), w);
+          if (i < nx && j < nw) { const a = i*(nw+1)+j, b = a+nw+1; idx.push(a,b,a+1, b,b+1,a+1); }
         }
-        gruppe.remove(teil);
-        g.dispose();
       }
-      flaechen(punkte, mat, "Details");
+      for (const [x, heck] of decken ? [[x0,true],[x1,false]] : []) {
+        const mitte = p.length/3, o = f.punkt(x,0), u = f.punkt(x,0.5);
+        p.push(x,(o[1]+u[1])/2,0); uv.push((x-f.von)/(f.bis-f.von),0);
+        for (let j=0; j<nw; j++) {
+          p.push(...f.punkt(x,j/nw)); uv.push((x-f.von)/(f.bis-f.von),j/nw);
+          const a = mitte+1+j, b = mitte+1+(j+1)%nw; heck ? idx.push(mitte,b,a) : idx.push(mitte,a,b);
+        }
+      }
+      return geometrie(p, uv, idx);
     }
-    // Einmalige lokale Beschriftung der Kabine, ausschließlich in der Nahansicht.
-    if (typeof document !== "undefined" && document.createElement) {
-      // Einmal gebackene Reflexe und schwache Konsolenlichter auf der Frontscheibe.
-      const spiegel=document.createElement("canvas");
-      spiegel.width=512; spiegel.height=512;
-      const ctx=spiegel.getContext("2d");
-      const licht=ctx.createLinearGradient(0,0,165,512);
-      [[0,"#536a79"],[0.18,"#203345"],[0.48,"#0a111b"],[0.79,"#0b1722"],[1,"#192532"]]
-        .forEach(([t,c])=>licht.addColorStop(t,c));
-      ctx.fillStyle=licht; ctx.fillRect(0,0,512,512);
-      ctx.fillStyle="#040c14"; ctx.fillRect(0,392,512,120);
-      for (let i=0;i<34;i++) {
-        ctx.fillStyle=i%6===0?"#8e6241":"#22455d";
-        ctx.fillRect(20+i*14,403+i%3*8,7,3);
-      }
-      ctx.transform(1,-0.23,-0.72,1,100,90);
-      ctx.fillStyle="rgba(210,240,255,.09)";
-      for (let i=0;i<5;i++) {
-        ctx.fillRect(i*124,45,104,13);
-        ctx.fillRect(i*124,62,104,4);
-      }
-      const map=new THREE.CanvasTexture(spiegel);
-      if (THREE.SRGBColorSpace) { map.colorSpace=THREE.SRGBColorSpace; }
-      front.geometry.setAttribute("uv", new THREE.Float32BufferAttribute([0,1,1,1,1,0,0,1,1,0,0,0],2));
-      front.material=new THREE.MeshBasicMaterial({map,side:THREE.DoubleSide,toneMapped:false});
-      const schild=document.createElement("canvas");
-      schild.width=512; schild.height=128;
-      const st=schild.getContext("2d");
-      st.fillStyle="#182632"; st.font="bold 102px Arial"; st.textAlign="center";
-      st.fillText("OD-07",256,102);
-      const druck=new THREE.MeshBasicMaterial({map:new THREE.CanvasTexture(schild),transparent:true,depthWrite:false});
-      for (const s of [-1,1]) {
-        const m=mesh(new THREE.PlaneGeometry(0.32,0.08),druck);
-        m.rotation.y=s>0 ? 0 : Math.PI; m.position.set(-0.592,0.13,s*0.496);
-      }
-      const m=mesh(new THREE.PlaneGeometry(0.27,0.0675),druck);
-      m.rotation.y=-Math.PI/2; m.position.set(-0.988,-0.038,0);
+    const haut = (f, nx, nw, mat, name, z) => mesh(netz(f, f.von, f.bis, 0, 1, nx, nw, 0, true), mat, name, 0, 0, z);
+    const fleck = (f, x0, x1, w0, w1, ab, mat, name, z) => mesh(netz(f, x0, x1, w0, w1, nah ? 20 : 8, nah ? 20 : 6, ab), mat, name, 0, 0, z);
+    const ring = (x, y, z, r, d, mat) => mesh(new THREE.TorusGeometry(r, d, nah ? 14 : 6, nah ? 44 : 14).rotateY(Math.PI/2), mat, "", x, y, z);
+    const scheibe = (x, y, z, r0, r1, mat, name) => mesh(new THREE.RingGeometry(r0, r1, nah ? 44 : 14).rotateY(-Math.PI/2), mat, name, x, y, z);
+
+    const rumpf = form([[-0.94,0.03,0.30,0.45,7],[-0.80,0.03,0.33,0.485,8],[0.12,0.03,0.33,0.485,8],[0.32,0,0.30,0.48,7],
+      [0.72,-0.10,0.175,0.45,6],[0.93,-0.155,0.095,0.39,5],[1,-0.17,0.05,0.35,4]]);
+    const gondel = form([[-0.98,DUESE_Y,0.100,0.125,3.6],[-0.90,DUESE_Y,0.115,0.145,3.6],[-0.20,DUESE_Y,0.115,0.145,3.6],
+      [0.30,DUESE_Y,0.095,0.12,3.2],[0.56,DUESE_Y,0.05,0.065,2.6],[0.64,DUESE_Y,0.01,0.012,2]]);
+    haut(rumpf, nah ? 72 : 22, nah ? 96 : 40, lack, "Kabine");
+    fleck(rumpf, 0.29, 0.74, -0.108, 0.108, 0.006, glas, "Frontglas");
+    for (const s of [-1,1]) {
+      const w = a => s > 0 ? a : 1-a, z = s*DUESE_Z;
+      fleck(rumpf, 0.14, 0.52, w(0.165), w(0.212), 0.005, glas); fleck(rumpf, -0.12, 0.10, w(0.165), w(0.212), 0.005, glas);
+      haut(gondel, nah ? 44 : 14, nah ? 44 : 20, gondelLack, "Gondel", z);
+      fleck(gondel, -0.72, 0.18, w(0.225), w(0.245), 0.004, plasma, "", z);
+      scheibe(-0.986, DUESE_Y, z, 0, DUESE_R, dunkel, "Duese"); scheibe(-0.992, DUESE_Y, z, DUESE_R*0.1, DUESE_R*0.93, plasma, "Plasmaduese");
+      ring(-0.986, DUESE_Y, z, DUESE_R*1.02, DUESE_R*0.13, stahl);
+      box(-0.35, -0.20, s*0.46, 0.85, 0.14, 0.10, naht);      // Anschluss: die Gondel liegt am Rumpf, ohne Steg nach außen
+      box(-0.952, 0.02, s*0.375, 0.02, 0.24, 0.05, plasma);
     }
+    box(-0.42, 0.372, 0, 0.62, 0.03, 0.52, naht);
+    box(-0.95, 0.02, 0, 0.02, 0.49, 0.65, dunkel); box(-0.966, 0.02, 0, 0.014, 0.44, 0.60, stahl);
+    if (!nah) { buendeln(); return gruppe; }
+
+    // --- Nahansicht -------------------------------------------------------------------------------------------------
+    const tuer = material(0xb9c1c8, 0.45, 0.42), warn = material(0xe0a02c, 0.2, 0.5), warm = material(0x20160c, 0.1, 0.6, { emissive: 0xffb35c, emissiveIntensity: 0.55 });
+    const signalRot = material(0x3a0808, 0.1, 0.4, { emissive: 0xff2a1c, emissiveIntensity: 1.3 });
+    const signalGruen = material(0x062a12, 0.1, 0.4, { emissive: 0x20ff70, emissiveIntensity: 1.1 });
+    // Abgerundete Platte am Heck, für Klappe, Sichtband und Griffe.
+    function platte(x, y, z, b, h, rad, tiefe, mat) {
+      const f = new THREE.Shape(), l = b/2, u = h/2;
+      f.moveTo(rad-l,-u); f.lineTo(l-rad,-u); f.quadraticCurveTo(l,-u,l,rad-u); f.lineTo(l,u-rad); f.quadraticCurveTo(l,u,l-rad,u);
+      f.lineTo(rad-l,u); f.quadraticCurveTo(-l,u,-l,u-rad); f.lineTo(-l,rad-u); f.quadraticCurveTo(-l,-u,rad-l,-u);
+      return mesh(new THREE.ExtrudeGeometry(f, { depth:tiefe, bevelEnabled:true, bevelSize:0.005, bevelThickness:0.005, bevelSegments:2 })
+        .rotateY(-Math.PI/2), mat, "", x, y, z);
+    }
+    fleck(rumpf, 0.265, 0.285, -0.115, 0.115, 0.012, naht); fleck(rumpf, 0.745, 0.765, -0.115, 0.115, 0.012, naht);
+    fleck(rumpf, 0.28, 0.75, -0.006, 0.006, 0.012, naht);      // geteilte Frontscheibe
+    // Einstieg hinten: Klappe, Sichtband, Fugen, Trittkante.
+    platte(-0.972, 0.02, 0, 0.60, 0.44, 0.035, 0.012, tuer); platte(-0.990, 0.139, 0, 0.444, 0.088, 0.03, 0.005, glas);
+    platte(-0.990, -0.05, 0, 0.492, 0.008, 0.003, 0.003, naht); platte(-0.990, -0.125, 0, 0.492, 0.008, 0.003, 0.003, naht);
+    for (let i=-5; i<=5; i++) { box(-0.975, -0.235, i*0.0545, 0.012, 0.016, 0.026, i%2 ? warn : dunkel).rotation.x = 0.5; }
+    for (let i=0; i<8; i++) { box(-0.66+i*0.07, 0.391, 0, 0.035, 0.012, 0.44, stahl); }
+    mesh(new THREE.CylinderGeometry(0.004,0.006,0.16,8), stahl, "", -0.05, 0.44, 0.2);
+    mesh(new THREE.SphereGeometry(0.05,20,10,0,7,0,1.57), stahl, "", 0.02, 0.355, -0.18);
+    for (const s of [-1,1]) {
+      const w = a => s > 0 ? a : 1-a, z = s*DUESE_Z;
+      fleck(rumpf, 0.29, 0.75, w(0.108), w(0.115), 0.012, naht); fleck(rumpf, 0.86, 0.91, w(0.17), w(0.215), 0.006, warm);
+      platte(-0.990, 0.007, s*0.216, 0.05, 0.022, 0.008, 0.010, warn); box(-0.975, -0.20, s*0.192, 0.03, 0.035, 0.07, stahl);
+      box(-0.955, 0.23, s*0.35, 0.02, 0.035, 0.09, signalRot);
+      box(-0.35, -0.42, z, 0.75, 0.025, 0.07, stahl);
+      mesh(new THREE.SphereGeometry(0.016,14,10), s > 0 ? signalGruen : signalRot, "", 0.05, 0.06, s*0.492);
+      ring(-0.996, DUESE_Y, z, DUESE_R*0.68, DUESE_R*0.035, dunkel); ring(-0.996, DUESE_Y, z, DUESE_R*0.42, DUESE_R*0.035, dunkel);
+      scheibe(-1.002, DUESE_Y, z, 0, DUESE_R*0.17, stahl);
+      for (const q of [-1,1]) { box(-0.996, DUESE_Y, z, 0.010, DUESE_R*1.9, DUESE_R*0.05, dunkel).rotation.x = q*0.78; }
+      for (let i=0; i<6; i++) { box(-0.62+i*0.05, 0.10, s*0.487, 0.028, 0.10, 0.006, naht); }      // Kühlrippen, keine Tür
+      fleck(rumpf, -0.88, 0.62, w(0.262), w(0.274), 0.002, rot); fleck(rumpf, -0.88, 0.62, w(0.279), w(0.283), 0.002, rot);
+    }
+    if (zeichnen) {
+      lackieren(lack, 1024, 11, "#d9dcdb", "#b4bec6", [0,0.09,0.24,0.40,0.545,0.70,0.85,1],
+        [0,0.09,0.15,0.215,0.285,0.35,0.41,0.5,0.59,0.65,0.715,0.785,0.85,0.91,1]);
+      lackieren(gondelLack, 512, 23, "#c3cad0", "#9aa6b0", [0,0.12,0.36,0.6,0.8,1], [0,0.2,0.3,0.5,0.7,0.8,1]);
+      const c = document.createElement("canvas"), x = c.getContext("2d");
+      c.width = 512; c.height = 128; x.font = "700 92px Bahnschrift, Arial"; x.textAlign = "center"; x.textBaseline = "middle";
+      x.fillStyle = "#26333f"; x.fillText("OD-07", 256, 68);
+      mesh(new THREE.PlaneGeometry(0.252,0.063).rotateY(-Math.PI/2), new THREE.MeshBasicMaterial({ map:new THREE.CanvasTexture(c),
+        transparent:true, depthWrite:false }), "Schrift", -0.998, 0.046, 0);
+    }
+    buendeln();
     return gruppe;
+
+    // Lack mit Platten, Fugen, Nieten und Einsatzspuren. Dieselbe Zeichnung dient als Relief.
+    function lackieren(mat, n, saat, grund, zweit, quer, laengs) {
+      let r; const wuerfel = () => { r = r * 16807 % 2147483647; return r / 2147483647; };
+      function bild(relief) {
+        const c = document.createElement("canvas"), x = c.getContext("2d");
+        c.width = c.height = n; r = saat;
+        x.scale(n/2048, n/2048); x.fillStyle = relief ? "#b0b0b0" : grund; x.fillRect(0,0,2048,2048);
+        for (let i=0; i<quer.length-1; i++) {
+          for (let j=0; j<laengs.length-1; j++) {
+            const teilen = wuerfel() < 0.45, mitte = quer[i]+(quer[i+1]-quer[i])*(0.35+0.3*wuerfel());
+            for (const [a,b] of teilen ? [[quer[i],mitte],[mitte,quer[i+1]]] : [[quer[i],quer[i+1]]]) {
+              const z = wuerfel(), l = a*2048, o = (1-laengs[j+1])*2048, w = (b-a)*2048, h = (laengs[j+1]-laengs[j])*2048;
+              if (!relief) { x.fillStyle = z > 0.86 ? zweit : (z > 0.5 ? "rgba(255,255,255," : "rgba(20,34,48,") + (0.1*Math.abs(z-0.5)).toFixed(3)+")"; x.fillRect(l,o,w,h); }
+              x.strokeStyle = relief ? "#303030" : "rgba(28,40,52,.8)"; x.lineWidth = 4; x.strokeRect(l,o,w,h);
+              x.fillStyle = relief ? "#606060" : "rgba(40,54,68,.5)";
+              if (z > 0.35) { for (let k=0; k<=5; k++) { x.fillRect(l+10+(w-24)*k/5,o+9,5,5); x.fillRect(l+10+(w-24)*k/5,o+h-14,5,5); } }
+              if (z < 0.2) { for (let k=0; k<5; k++) { x.fillRect(l+w*0.3,o+h*0.3+k*9,w*0.4,4); } }
+            }
+          }
+        }
+        for (let k=0; !relief && k<220; k++) {      // Schlieren nach hinten, dichter am Heck
+          const l = Math.pow(wuerfel(),1.7)*2048, o = wuerfel()*2048, w = 30+wuerfel()*180, g = x.createLinearGradient(l,0,l-w,0);
+          g.addColorStop(0,"rgba(52,44,38,"+(0.05+0.12*wuerfel()).toFixed(3)+")"); g.addColorStop(1,"rgba(52,44,38,0)");
+          x.fillStyle = g; x.fillRect(l-w,o,w,2+wuerfel()*5);
+        }
+        const t = new THREE.CanvasTexture(c); t.anisotropy = 8;
+        if (!relief && THREE.SRGBColorSpace) { t.colorSpace = THREE.SRGBColorSpace; }
+        return t;
+      }
+      mat.color.set(0xffffff); mat.map = bild(false); mat.bumpMap = bild(true); mat.bumpScale = 1.6;
+    }
+    // Nur unbenannte Teile: pro Material ein Zeichenauftrag.
+    function buendeln() {
+      const pakete = new Map();
+      for (const m of gruppe.children) { if (!m.name) { pakete.set(m.material, (pakete.get(m.material) || []).concat(m)); } }
+      for (const [mat, teile] of pakete) {
+        const pos = [], nor = [], v = new THREE.Vector3(), nm = new THREE.Matrix3();
+        for (const teil of teile) {
+          teil.updateMatrix(); nm.getNormalMatrix(teil.matrix);
+          const g = teil.geometry, folge = g.index ? g.index.array : Array.from({ length:g.attributes.position.count }, (_, i) => i);
+          for (const i of folge) {
+            v.fromBufferAttribute(g.attributes.position,i).applyMatrix4(teil.matrix); pos.push(v.x,v.y,v.z);
+            v.fromBufferAttribute(g.attributes.normal,i).applyMatrix3(nm).normalize(); nor.push(v.x,v.y,v.z);
+          }
+          gruppe.remove(teil); g.dispose();
+        }
+        const g = new THREE.BufferGeometry();
+        g.setAttribute("position", new THREE.Float32BufferAttribute(pos,3)); g.setAttribute("normal", new THREE.Float32BufferAttribute(nor,3));
+        mesh(g, mat, "Details");
+      }
+    }
   }
+  var DUESE_Y = -0.30, DUESE_Z = 0.545, DUESE_R = 0.10;      // Düsenachsen beider Detailstufen
 
   function lichtSetzen(mat, ton) {
-    mat.color.set(ton || "#22303b"); mat.emissive.set(ton || "#000000"); mat.emissiveIntensity = ton ? 1.1 : 0;
+    mat.color.set("#10161c"); mat.emissive.set(ton || "#000000"); mat.emissiveIntensity = ton ? 1 : 0;
   }
   // Eigene Kamera für die Halle. Ruhende Ansichten nur einmal pro Seite rendern.
   var hangarModell = null;
   function duesenPositionen(kamera, breite) {
-    return [-0.82, 0.82].map(function(z) {
-      var ndc = new THREE.Vector3(-1, -0.035, z).project(kamera);
+    return [-DUESE_Z, DUESE_Z].map(function(z) {
+      var ndc = new THREE.Vector3(-1, DUESE_Y, z).project(kamera);
       return {x:ndc.x * breite * 0.525, y:-ndc.y * breite * 0.2953};
     });
+  }
+  // Leuchtflächen der Halle spiegeln sich im Lack. Einmal berechnet; ohne sie bleibt es bei den Strahlern.
+  function hallenSpiegelung(renderer) {
+    try {
+      var halle = new THREE.Scene(); halle.background = new THREE.Color(0x2b2622);
+      [[0,6,0,8,0.2,8,0xffe2bd,5],[6,2,4,0.3,5,5,0xa9d2ff,3.5],[-7,2,-3,0.3,4,6,0xffc58c,3],[0,-5,0,12,0.2,12,0x30241c,1]].forEach(function (f) {
+        var m = new THREE.Mesh(new THREE.BoxGeometry(f[3],f[4],f[5]), new THREE.MeshBasicMaterial({color:new THREE.Color(f[6]).multiplyScalar(f[7])}));
+        m.position.set(f[0],f[1],f[2]); halle.add(m);
+      });
+      return new THREE.PMREMGenerator(renderer).fromScene(halle,0.03).texture;
+    } catch (e) { return null; }
   }
   function hangarHolen() {
     if (!szene3d || hangarModell === false) { return null; }
@@ -3986,18 +3972,19 @@ def render_js() -> str:
         renderer = new THREE.WebGLRenderer({ alpha: true, antialias: true });
       } catch (e) { hangarModell = false; return null; }
       renderer.toneMapping = THREE.ACESFilmicToneMapping;
-      renderer.toneMappingExposure = 0.68;
+      renderer.toneMappingExposure = 0.62;
       renderer.setSize(1024, 576, false);
       var halle = new THREE.Scene(), kamera = new THREE.OrthographicCamera(-1.05,1.05,0.591,-0.591,0.1,20);
       halle.add(shuttleModell(THREE,true));
-      halle.add(new THREE.HemisphereLight(0xe5f2ff,0x596275,0.64));
+      halle.environment = hallenSpiegelung(renderer);
+      halle.add(new THREE.HemisphereLight(0xdfeeff,0x3a2c22,0.5));
       function strahler(f, staerke, x, y, z) {
         var l = new THREE.DirectionalLight(f,staerke);
         l.position.set(x,y,z); halle.add(l);
       }
-      strahler(0xffedd7,1.05,-3,4,-2);
-      strahler(0xbdeaff,1.45,3,2,1);
-      strahler(0x75baff,0.54,-2,-1,3);
+      strahler(0xffe6c8,2.4,-3,5,-2);
+      strahler(0xb9dcff,1.6,4,3,3);
+      strahler(0xffb07a,0.7,-4,0.5,3);
       hangarModell = {renderer:renderer, halle:halle, kamera:kamera, park:{}, lichter:new Set(), ton:null};
       halle.traverse(function (m) { if (m.material && m.material.name === "Licht") { hangarModell.lichter.add(m.material); } });
     }
@@ -4039,8 +4026,8 @@ def render_js() -> str:
     cx.drawImage(bild, x - weite/2, y - hoch/2, weite, hoch);
     if (!(schub > 0)) { return; }
     cx.save(); cx.globalAlpha *= schub;
-    [-0.82,0.82].forEach(function (z) {
-      var n = new THREE.Vector3(-1,-0.035,z).project(h.kamera), r = einheit * 0.32;
+    [-DUESE_Z,DUESE_Z].forEach(function (z) {
+      var n = new THREE.Vector3(-1,DUESE_Y,z).project(h.kamera), r = einheit * 0.26;
       var xD = x + n.x * weite/2, yD = y - n.y * hoch/2;
       cx.fillStyle = glut(xD,yD,r,ton); cx.fillRect(xD-r,yD-r,2*r,2*r);
     });
@@ -5175,10 +5162,10 @@ def render_js() -> str:
       fragmentShader:"uniform vec3 ton;uniform float staerke;varying float v;void main(){float a=pow(1.-v,2.);gl_FragColor=vec4(mix(ton,vec3(.65,.94,1.),a*.5),a*staerke);}"
     });
     // Die lokale +X-Achse zeigt zur Nase. Die beiden Kegel enden nur hinter dem Heck.
-    [-0.82,0.82].forEach(function(z) {
-      var strahl = new THREE.Mesh(new THREE.ConeGeometry(0.115,1.6,12,1,true),duese);
+    [-DUESE_Z,DUESE_Z].forEach(function(z) {
+      var strahl = new THREE.Mesh(new THREE.ConeGeometry(DUESE_R,1.6,12,1,true),duese);
       strahl.rotation.z = Math.PI/2;
-      strahl.position.set(-1.8,-0.035,z);
+      strahl.position.set(-1.8,DUESE_Y,z);
       gruppe.add(strahl);
     });
     szene3d.szene.add(gruppe);
