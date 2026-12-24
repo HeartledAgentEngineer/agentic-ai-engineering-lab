@@ -347,6 +347,38 @@ def _stand_text(zeit: str) -> str:
     return "Stand von " + wann.strftime("%H:%M" if heute else "%d.%m. %H:%M")
 
 
+def landestand(p: dict[str, Any], alt_seit: str | None = None) -> dict[str, Any]:
+    """Was für die Landung gilt, was fehlt und der nächste erlaubte Schritt (#427). `frei` heißt: gehört in die Landereihe.
+
+    Ein grüner Haken allein reicht nie. Alles, was GitHub nicht belegt, steht als unbekannt da.
+    """
+    ci, merge = p.get("ci"), p.get("merge", "unbekannt")
+    entwurf = bool(p.get("entwurf")) or merge == "entwurf"
+    if merge == "gelandet":
+        return {"stand": ["schon in main"], "schritt": "Arbeitsordner und Branch aufräumen", "frei": False}
+    hinter = merge == "nachziehen"
+    punkte = [  # (trifft zu, Text, Schritt oder leer); der erste Schritt gewinnt
+        (merge == "konflikt", "Konflikt mit main", "Konflikt im Arbeitsordner lösen, danach prüft GitHub neu"),
+        (ci == "rot", "Prüfung fehlgeschlagen", "Ursache beheben und neu hochladen"),
+        (entwurf, "Entwurf", "Fertig bauen, dann auf GitHub als bereit melden"),
+        (ci == "laeuft", "Prüfung läuft", "Prüfung abwarten"),
+        (bool(p.get("freigabe_fehlt")), "Freigabe fehlt", "Freigabe auf GitHub geben"),
+        (not ci, "keine Prüfung gefunden", "Prüfung auf GitHub starten"),
+        (merge == "blockiert" and ci == "gruen" and not p.get("freigabe_fehlt"), "Pflichtprüfung fehlt", "Fehlende Pflichtprüfung auf GitHub starten"),
+        (merge not in ("konflikt", "nachziehen", "blockiert", "bereit", "entwurf"), "Merge-Stand unbekannt", "Stand neu lesen"),
+        (hinter, "hinter main", ""),
+        (ci == "gruen", "Prüfung grün, aber für ein älteres main" if hinter else "Prüfung grün", ""),
+    ]
+    stand = [text for gilt, text, _ in punkte if gilt]
+    schritt = next((s for gilt, _, s in punkte if gilt and s), "")
+    frei = not schritt
+    if frei:
+        schritt = "Branch aktualisieren, danach prüft GitHub neu" if hinter else "Zusammenführen"
+    if alt_seit is not None:
+        stand, schritt = [_stand_text(alt_seit) + ", GitHub antwortet nicht", *stand], "Stand neu lesen"
+    return {"stand": stand, "schritt": schritt, "frei": frei}
+
+
 def landereihe(prs: list[dict[str, Any]], alt_seit: str | None = None) -> list[dict[str, Any]]:
     """Landewarteschlange (#121): CI-grüne PRs landen nacheinander, weil `main` strikt geschützt ist.
 
@@ -355,18 +387,15 @@ def landereihe(prs: list[dict[str, Any]], alt_seit: str | None = None) -> list[d
 
     `alt_seit` (#378): GitHub antwortet nicht, die Liste stammt von dieser Zeit. Dann verspricht die Reihe keine Landung.
     """
-    kandidaten = [p for p in prs if p.get("ci") == "gruen" and not p.get("entwurf") and p.get("merge") != "gelandet"]
+    kandidaten = [p for p in prs if landestand(p)["frei"]]      # nie ein Entwurf, Konflikt oder unbekannter Stand (#427)
     kandidaten.sort(key=lambda p: (p.get("merge") != "bereit", p.get("nummer") or 0))
     reihe = []
     for platz, p in enumerate(kandidaten, start=1):
         merge = p.get("merge", "unbekannt")
         if alt_seit is not None:
             hinweis = _stand_text(alt_seit) + ", GitHub antwortet nicht. Freigabe unbekannt"
-        elif merge == "konflikt":
-            hinweis = "Konflikt lösen, dann wieder einreihen"
         elif platz == 1:
-            hinweis = {"bereit": DARF_LANDEN, "nachziehen": "erst main nachziehen, dann landen",
-                       "blockiert": "wartet auf Pflicht-Checks"}.get(merge, "Landefreigabe wird geprüft")
+            hinweis = DARF_LANDEN if merge == "bereit" else "erst main nachziehen, dann neu prüfen, dann landen"
         else:
             hinweis = f"wartet auf Platz {platz - 1}; danach main nachziehen"
         reihe.append({"nummer": p.get("nummer"), "platz": platz, "merge": merge, "hinweis": hinweis,
@@ -665,6 +694,7 @@ def board_daten(
         oid = p.pop("oid", "")
         if p["ci"] == "gruen" and not p["entwurf"] and in_main_enthalten(repo, oid, runner):
             p["merge"] = "gelandet"
+        p["landung"] = landestand(p, prs_alt[0] if prs_alt else None)
 
     def issues_alt(zeit: str, exc: Exception) -> None:
         fehler.append(f"issues: {type(exc).__name__}")   # sperrt Starts, bis die Liste wieder frisch ist

@@ -7,6 +7,11 @@
 - #440: Vor dem Commit laufen nur noch die zur Änderung passenden Tests und ein kurzer Grundtest
   (`scripts/testbereiche.py --passend`). Die volle Suite prüft GitHub vor jedem Merge.
 
+## [0.10.101] - 2026-12-24
+
+- #427: In der Landereihe stehen nur noch Pull Requests, die wirklich landen dürfen. Entwürfe, Konflikte, fehlende
+  Freigaben und Prüfungen stehen darunter, jeweils mit dem nächsten Schritt. Orbi kennt dieselben Angaben.
+
 ## [0.10.100] - 2026-12-24
 
 - #425: Nachrichten an einen Claude-Chat zeigen, ob sie eingereiht, abgeholt oder nachweislich begonnen sind. Nach 60
