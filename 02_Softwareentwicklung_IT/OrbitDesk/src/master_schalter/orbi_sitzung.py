@@ -963,7 +963,7 @@ class Sitzung:
             nachrichten.append({"role": "assistant", "content": json.dumps(
                 {"antwort": e["antwort"], "schritte": e["schritte"]}, ensure_ascii=False)})
         if alter_plan is not None:
-            nachrichten.append({"role": "system", "content": "Ausstehender Plan, noch nicht bestätigt: " + json.dumps(
+            nachrichten.append({"role": "system", "content": orbi_brain.OFFENER_PLAN + json.dumps(
                 [{"werkzeug": s.werkzeug, "args": s.args} for s in alter_plan.schritte], ensure_ascii=False)})
         nachrichten.append({"role": "user", "content": text})
         return nachrichten
@@ -1001,7 +1001,7 @@ class Sitzung:
                 "messages": nachrichten,
                 "stream": False,
                 "temperature": 0,
-                "max_tokens": 400,
+                "max_tokens": orbi_brain.antwort_grenze(nachrichten),
                 "response_format": {"type": "json_object"},
                 "reasoning": {"enabled": False, "max_tokens": 0},
             }

@@ -7,6 +7,11 @@
 - #440: Vor dem Commit laufen nur noch die zur Änderung passenden Tests und ein kurzer Grundtest
   (`scripts/testbereiche.py --passend`). Die volle Suite prüft GitHub vor jedem Merge.
 
+## [0.10.108] - 2026-12-24
+
+- #449: Orbi gibt Nachrichten bis 2000 Zeichen an Chats weiter (vorher 500). Die Vorschau nennt bei gekürztem Text die volle Länge.
+  Ist eine Nachricht trotzdem zu lang, nennt Orbi Länge und Grenze und schlägt Issue-Nummer plus kurzen Auftrag vor.
+
 ## [0.10.107] - 2026-12-24
 
 - #443 (Teil 1): Triebwerke und Lichter des Shuttles leuchten in der Farbe des Programms, das gerade daran arbeitet, im Orbit, beim

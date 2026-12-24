@@ -319,13 +319,25 @@ def waehle_brain(
     return BrainWahl("openrouter_deepseek", prov, mod, f"Auto: {hinweis} → OpenRouter")
 
 
+OFFENER_PLAN = "Ausstehender Plan, noch nicht bestätigt: "
+
+
+def antwort_grenze(messages: list[dict[str, str]]) -> int:
+    """#449: Der Planer schreibt eine Nachricht wörtlich in den Plan. Lange Aufträge brauchen deshalb eine längere Antwort."""
+    letzte = messages[-1:]
+    if len(messages) > 1 and str(messages[-2].get("content") or "").startswith(OFFENER_PLAN):
+        letzte = messages[-2:]
+    zeichen = sum(len(str(m.get("content") or "")) for m in letzte)
+    return max(400, min(1600, 300 + zeichen // 2)) if zeichen > 400 else 400
+
+
 def _payload_bauen(messages: list[dict[str, str]], wahl: BrainWahl, json_mode: bool) -> dict[str, Any]:
     payload: dict[str, Any] = {
         "model": wahl.modell,
         "messages": messages,
         "stream": False,
         "temperature": 0 if json_mode else 0.4,
-        "max_tokens": 400,
+        "max_tokens": antwort_grenze(messages) if json_mode else 400,
     }
     if json_mode:
         payload["response_format"] = {"type": "json_object"}
