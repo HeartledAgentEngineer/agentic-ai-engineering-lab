@@ -14,7 +14,7 @@ pytestmark = pytest.mark.skipif(shutil.which("node") is None, reason="node fehlt
 
 def _node(code: str):
     js = leitwarte_ui.render_js()
-    teil = js[js.index("  var IM_HANGAR"):js.index("  function issueVon(")]
+    teil = js[js.index("  var IM_HANGAR"):js.index("  function issueVon(")] + js[js.index("  function prStufe("):js.index("  // #343: GitHub-Phase")]
     flug = js[js.index('      var ziel = sh.zustand === "gelandet" ? 1 : Math.max('):js.index("      if ((vorher < FELD_AUS) !== (sh.fort")]
     kopf = """
     var FELD_AUS = 0.12, FELD_EIN = 0.88, KRAN_DAUER = 1600, kranFertig = {}, plaetze = {}, ruhe = false;

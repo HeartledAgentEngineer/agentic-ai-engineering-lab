@@ -90,6 +90,14 @@ def sperren(board: dict) -> Callable[[str], str]:
     return lambda projekt: "" if bindung.projekt(projekt) in laufend else voll
 
 
+def _einsortieren(alt: list[str], neu: list[str]) -> list[str]:
+    """Die Oberfläche schickt nur sichtbare Projekte. Die übrigen behalten ihren Platz, etwa weil dort gerade alles
+    in Arbeit ist und nichts wartet (#438)."""
+    rest = list(neu)
+    folge = [rest.pop(0) if p in neu else p for p in alt]
+    return folge + rest
+
+
 def aendern(anfrage: dict[str, Any]) -> None:
     """Genau eine Änderung: `folge` (Liste), `projekt` mit `zu` (an/aus) oder `grenze`."""
     if not isinstance(anfrage, dict) or len(set(anfrage) & {"folge", "projekt", "grenze"}) != 1:
@@ -109,9 +117,9 @@ def aendern(anfrage: dict[str, Any]) -> None:
     with closing(sqlite3.connect(ir.PFAD)) as db, db:
         for tabelle in SCHEMA:
             db.execute(tabelle)
-        if "folge" in anfrage:      # nicht genannte Projekte behalten ihren Platz dahinter
+        if "folge" in anfrage:
             alt = [z[0] for z in db.execute("SELECT projekt FROM projektfolge WHERE position IS NOT NULL ORDER BY position")]
-            for platz, p in enumerate(namen + [p for p in alt if p not in namen]):
+            for platz, p in enumerate(_einsortieren(alt, namen)):
                 db.execute("INSERT INTO projektfolge (projekt,position) VALUES (?,?) "
                            "ON CONFLICT(projekt) DO UPDATE SET position=excluded.position", (p, platz))
         elif "projekt" in anfrage:

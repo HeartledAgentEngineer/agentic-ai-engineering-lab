@@ -80,8 +80,12 @@ _SEITE = """<!doctype html>
     #fokus-unter { color:var(--muted); font-size:.85rem; margin-top:4px; }
     #fokus-zu { font:inherit; font-size:.78rem; color:var(--text); background:rgba(110,205,255,.14);
                 border:1px solid var(--rand); border-radius:999px; padding:6px 14px; cursor:pointer; }
-    #fokus-inhalt { flex:1; min-height:0; overflow:auto; }
-    .fokus-raster { display:grid; grid-template-columns:repeat(3, minmax(0,1fr)); gap:14px; align-items:start; }
+    #fokus-inhalt { flex:1; min-height:150px; overflow:auto; }
+    .fokus-raster { display:grid; grid-template-columns:repeat(4, minmax(0,1fr)); gap:14px; align-items:start; }
+    @media (max-width:900px) { .fokus-raster { grid-template-columns:repeat(2, minmax(0,1fr)); } }
+    .fokus-stufe { font-size:.76rem; font-weight:700; margin:6px 0 0; }
+    .fokus-stufe.bereit { color:var(--ok); } .fokus-stufe.loesen { color:var(--warn); } .fokus-stufe.laeuft { color:#8fc4ff; }
+    .fokus-karte[draggable="true"] { cursor:grab; }
     .fokus-spalte { display:flex; flex-direction:column; gap:8px; }
     .fokus-spalte h3 { font-size:.72rem; text-transform:uppercase; letter-spacing:.09em; color:var(--muted); margin:0 0 2px; }
     .fokus-karte { border:1px solid var(--rand-weich); border-left:3px solid var(--rand); border-radius:12px;
@@ -91,7 +95,7 @@ _SEITE = """<!doctype html>
     .fokus-leer { color:var(--muted); font-size:.85rem; }
     /* Terminal im Projekt-Fokus (#162) */
     /* #360: laufender Chat, #371: mit Nachrichtenfeld */
-    #mitlesen { flex:0 0 52vh; min-height:0; display:flex; flex-direction:column; gap:6px;
+    #mitlesen { flex:0 1 52vh; min-height:0; display:flex; flex-direction:column; gap:6px;
       border-top:1px solid var(--rand-weich); padding-top:10px; }
     #mitlesen-kopf { font-size:.78rem; color:var(--muted); overflow-wrap:anywhere; }
     #mitlesen-kopf b { color:var(--text); }
@@ -1995,38 +1999,58 @@ def render_js() -> str:
     return k;
   }
   function fokusBauen(projekt) {
-    if (!board || !projekt) { return; }
+    if (!board || !projekt || ziehen) { return; }      // nicht unter der Maus neu zeichnen
     var thema = themaZu(projekt) || {};
     el("fokus-name").textContent = projekt;
     var wt = (board.worktrees || []).filter(function (w) { return w.projekt === projekt && inArbeit(w); });
     var begonnen = begonneneIssues(board);
-    var prs = (board.prs || []).filter(function (p) { return wt.some(function (w) { return w.branch === p.branch; }); });
+    var prs = (board.prs || []).filter(function (p) {
+      return projektKey(p.projekt) === projektKey(projekt) || wt.some(function (w) { return w.branch === p.branch; });
+    });
     var unter = [];
     if (thema.master) { unter.push("Harness: " + (NAME[harnessSchluessel(thema.master)] || thema.master)); }
     unter.push(wt.length + " in Arbeit", prs.length + " Pull Request(s)");
     var offen = (board.issues || []).filter(function (is) {
-      return issueProjekt(is) === projekt && !begonnen[is.nummer];
-    });
+      return issueProjekt(is) === projektKey(projekt) && !begonnen[is.nummer];
+    }).map(function (is) { return { i: is, p: projektKey(projekt) }; }).sort(function (a, b) { return position(a) - position(b); });
     unter.push(offen.length + " kommen noch");
     el("fokus-unter").textContent = unter.join(" · ");
     var kern = el("fokus-inhalt"); leeren(kern);
     var raster = knoten("div", undefined, kern, "fokus-raster");
     var sp1 = knoten("section", undefined, raster, "fokus-spalte");
     knoten("h3", "Was noch kommt", sp1);
-    offen.forEach(function (is) {
-      fokusKarte(sp1, "#" + is.nummer + " " + is.titel, (is.labels || []).join(", ") || "offen");
+    var vorgemerkt = (board.folgestarts || {})[projektKey(projekt)], fest = vorgemerkt && vorgemerkt.ziel && !(vorgemerkt.auto && vorgemerkt.phase === "offen");
+    offen.forEach(function (e) {      // #438: dieselbe Reihenfolge wie in der Warteschlange und bei Orbi
+      var k = fokusKarte(sp1, "#" + e.i.nummer + " " + e.i.titel, "");
+      if (fest) { return; }
+      sortierKnopf(k, e.p, e.i.nummer);
+      if (wartend(e.p).indexOf(e.i.nummer) >= 0 && wartend(e.p).length > 1) { ziehbar(k, "aufgabe", e.i.nummer, e.p); }
     });
     var sp2 = knoten("section", undefined, raster, "fokus-spalte");
     knoten("h3", "In Arbeit", sp2);
-    wt.forEach(function (w) {
+    wt.filter(function (w) { return !prVon(w); }).forEach(function (w) {      // mit Pull Request steht es rechts daneben
       fokusKarte(sp2, arbeitName(w), arbeitsLage(w).text + " · " + wasFehlt(w), farbe(harnessVon(projekt)));
     });
     var sp3 = knoten("section", undefined, raster, "fokus-spalte");
     knoten("h3", "Pull Requests · CI", sp3);
-    prs.forEach(function (p) {
-      fokusKarte(sp3, aufgabeNr(p) + " " + p.titel.replace(/\s*\(#\d+\)$/, ""),
-        (p.branch || "") + " · " + (CI_TEXT[p.ci] || "ohne Checks") + " · " + mergePhase(p));
+    PR_STUFEN.forEach(function (st) {
+      var teil = prs.filter(function (p) { return prStufe(p) === st[0]; });
+      if (!teil.length) { return; }
+      knoten("div", st[1] + " · " + teil.length, sp3, "fokus-stufe " + st[0]);
+      teil.forEach(function (p) {
+        var w = wt.filter(function (x) { return x.branch === p.branch; })[0];
+        fokusKarte(sp3, aufgabeNr(p) + " " + p.titel.replace(/\s*\(#\d+\)$/, ""),
+          [w ? arbeitsLage(w).text : "", CI_TEXT[p.ci] || "ohne Prüfung", mergePhase(p)].filter(Boolean).join(" · "));
+      });
     });
+    var sp4 = knoten("section", undefined, raster, "fokus-spalte");
+    knoten("h3", "Abgeschlossen", sp4);
+    var fertig = (board.gelandet || []).filter(function (p) { return projektKey(p.projekt) === projektKey(projekt); })
+      .sort(function (a, b) { return String(b.gemergt || "").localeCompare(String(a.gemergt || "")); });
+    fertig.slice(0, 15).forEach(function (p) {
+      fokusKarte(sp4, aufgabeNr(p) + " " + p.titel.replace(/\s*\(#\d+\)$/, ""), "gemergt " + datum(p.gemergt));
+    });
+    if (fertig.length > 15) { knoten("div", "und " + (fertig.length - 15) + " ältere", sp4, "fokus-leer"); }
     if (!kern.querySelector(".fokus-karte")) { knoten("div", "Für dieses Projekt liegt gerade nichts vor.", kern, "fokus-leer"); }
   }
   function fokusZeigen(projekt, harness) {
@@ -2906,9 +2930,10 @@ def render_js() -> str:
       btn.type = "button";
       btn.title = "#" + nr + (d < 0 ? " nach oben" : " nach unten");
       btn.setAttribute("aria-label", btn.title);
+      btn.dataset.folge = nr + (d < 0 ? "hoch" : "runter");
       btn.disabled = index + d < 0 || index + d >= liste.length;
       btn.addEventListener("click", function() {
-        var i = Math.min(index, index + d);
+        var i = Math.min(index, index + d), raum = k.closest && k.closest("#fokus-inhalt, #sp-auftraege");
         btn.disabled = true;
         fetch("/api/issue/folge", {method:"POST", headers:{Authorization:"Bearer " + token(),
           "Content-Type":"application/json"}, body:JSON.stringify({vorher:liste[i], nachher:liste[i+1]})})
@@ -2917,6 +2942,11 @@ def render_js() -> str:
             board.reihenfolge = x.reihenfolge;
             dockZeigen();
             if (fertig) { fertig(); }
+            if (raum) {      // mit der Tastatur mehrmals hintereinander verschieben
+              var wieder = raum.querySelector('[data-folge="' + btn.dataset.folge + '"]');
+              if (wieder && wieder.disabled) { wieder = raum.querySelector('[data-folge="' + nr + (d < 0 ? "runter" : "hoch") + '"]'); }
+              if (wieder) { wieder.focus(); }
+            }
           }); })
           .catch(function(err) { btn.disabled = false; fehlerZeigen(err.message); });
       });
@@ -2944,26 +2974,34 @@ def render_js() -> str:
   function sichtbareProjekte() {
     return Array.prototype.map.call(el("sp-auftraege").querySelectorAll(".gruppe.projekt"), function (g) { return g.dataset.projekt; });
   }
+  // #438: Früher zählte nur die untere Hälfte einer Projektüberschrift. Über den Aufgaben eines Projekts sprang das gezogene
+  // Projekt zurück. Jetzt nimmt das ganze Projekt an, und die Richtung entscheidet: nach unten dahinter, nach oben davor.
   function ziehbar(k, art, wert, projekt) {
     k.draggable = true;
-    function passtZiel() { return ziehen && ziehen.art === art && ziehen.wert !== wert && (art === "projekt" || ziehen.projekt === projekt); }
-    function unten(ev) { var r = k.getBoundingClientRect(); return ev.clientY > r.top + r.height / 2; }
-    function saubern() { k.classList.remove("ziel-davor", "ziel-danach"); }
+    nimmtAn(k, art, wert, projekt);
     k.addEventListener("dragstart", function (ev) {
       ziehen = { art: art, wert: wert, projekt: projekt };
       ev.dataTransfer.effectAllowed = "move"; ev.dataTransfer.setData("text/plain", String(wert));
       k.classList.add("gezogen"); ev.stopPropagation();
     });
     k.addEventListener("dragend", function () { ziehen = null; dockZeigen(); });
+  }
+  function nimmtAn(k, art, wert, projekt) {
+    function passtZiel() { return ziehen && ziehen.art === art && ziehen.wert !== wert && (art === "projekt" || ziehen.projekt === projekt); }
+    function unten() {
+      var liste = art === "projekt" ? sichtbareProjekte() : wartend(projekt);
+      return liste.indexOf(ziehen.wert) < liste.indexOf(wert);
+    }
+    function saubern() { k.classList.remove("ziel-davor", "ziel-danach"); }
     k.addEventListener("dragleave", saubern);
     k.addEventListener("dragover", function (ev) {
       if (!passtZiel()) { return; }
-      ev.preventDefault(); saubern(); k.classList.add(unten(ev) ? "ziel-danach" : "ziel-davor");
+      ev.preventDefault(); saubern(); k.classList.add(unten() ? "ziel-danach" : "ziel-davor");
     });
     k.addEventListener("drop", function (ev) {
       if (!passtZiel()) { return; }
       ev.preventDefault();
-      var quelle = ziehen.wert, danach = unten(ev); ziehen = null;
+      var quelle = ziehen.wert, danach = unten(); ziehen = null;
       if (art === "projekt") { projekteOrdnen(anStelle(sichtbareProjekte(), quelle, wert, danach)); return; }
       var neu = anStelle(wartend(projekt), quelle, wert, danach), nach = neu[neu.indexOf(quelle) + 1];
       folgeSenden("/api/issue/folge", { nummer: quelle, vor: nach === undefined ? null : nach }, "reihenfolge");
@@ -3077,6 +3115,13 @@ def render_js() -> str:
       w.eigene === 0 && w.ungesichert === 0 ? "noch nichts geändert" : ""].filter(Boolean).join(" · ");
   }
   var CI_TEXT = { gruen: "CI grün", rot: "CI rot · Nacharbeit nötig", laeuft: "CI läuft" };
+  // #438: Dieselbe Stufe für Shuttle und Projektansicht. „Bereit“ heißt: Prüfung bestanden und nichts dagegen bekannt.
+  var PR_STUFEN = [["loesen", "Etwas zu lösen"], ["laeuft", "Prüfung läuft"], ["bereit", "Bereit zum Merge"]];
+  function prStufe(pr) {
+    if (pr.ci === "rot" || pr.entwurf || pr.freigabe_fehlt || pr.merge === "konflikt" || pr.merge === "entwurf") { return "loesen"; }
+    if (pr.ci !== "gruen") { return "laeuft"; }
+    return pr.merge === "blockiert" ? "loesen" : "bereit";
+  }
   // #343: GitHub-Phase getrennt von CI und Chat. Nur ein belegter Zustand bekommt einen Namen, sonst „offen“.
   // Gelandet wird erst nach nachgewiesenem Merge (board.gelandet), nie wegen grüner CI.
   function mergePhase(pr, taetig) {
@@ -3139,6 +3184,7 @@ def render_js() -> str:
 
   function dockZeigen() {
     if (ziehen) { return; }      // #200: nicht unter der Maus neu zeichnen
+    if (fokusProjekt) { fokusBauen(fokusProjekt); }
     var b = board || {};
     var stand = b.issue_stand || {}, zahlen = stand.projekte || {};
     var ohne = el("issue-ohne");
@@ -3199,6 +3245,7 @@ def render_js() -> str:
           }
         });
       worumZeigen(k, e.i);
+      if (e.p) { nimmtAn(k, "projekt", e.p, e.p); }
       if (!(vorgemerkt && vorgemerkt.ziel)) {
         sortierKnopf(k, e.p, e.i.nummer);
         if (e.p && rang >= 0 && warteliste.length > 1) { ziehbar(k, "aufgabe", e.i.nummer, e.p); }
@@ -3311,7 +3358,6 @@ def render_js() -> str:
   function zeigen() {
     if (!board) { return; }
     baumZeigen(); dockZeigen(); shuttlesBauen();
-    if (fokusProjekt) { fokusBauen(fokusProjekt); }
   }
   function signalZeitZeigen(b) {
     var chats = el("chatstand");
@@ -3558,8 +3604,7 @@ def render_js() -> str:
   // Merge setzt das Shuttle auf. Im Hangar schwebt immer nur eins, die übrigen warten davor in der Landereihe.
   var IM_HANGAR = 0.95;
   function pruefungBestanden(sh) {
-    return sh.zustand === "schild" && !!sh.pr && sh.pr.ci === "gruen" && !sh.pr.entwurf &&
-      ["konflikt", "entwurf", "blockiert"].indexOf(sh.pr.merge) < 0;
+    return sh.zustand === "schild" && !!sh.pr && prStufe(sh.pr) === "bereit";
   }
   // #435: Rechts landet immer nur eins. Wer am weitesten ist, bleibt dran; weitere gemergte warten vor dem Schild oder schwebend.
   function rampenSchiff(alle) {

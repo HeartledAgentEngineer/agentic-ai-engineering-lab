@@ -7,6 +7,12 @@
 - #440: Vor dem Commit laufen nur noch die zur Änderung passenden Tests und ein kurzer Grundtest
   (`scripts/testbereiche.py --passend`). Die volle Suite prüft GitHub vor jedem Merge.
 
+## [0.10.99] - 2026-12-24
+
+- #438: Projektansicht mit sortierbarem „Was noch kommt“, getrennten Stufen für Pull Requests und eigener Spalte
+  „Abgeschlossen“. Behoben: Ein gezogenes Projekt sprang zurück, wenn es über den Aufgaben eines anderen losgelassen
+  wurde, und Projekte ohne wartende Aufgabe verloren beim Sortieren ihren Platz.
+
 ## [0.10.98] - 2026-12-24
 
 - #437: Karten und Shuttles zeigen die Beschreibung von Issue oder Pull Request, Titel und Text lassen sich dort ändern.
