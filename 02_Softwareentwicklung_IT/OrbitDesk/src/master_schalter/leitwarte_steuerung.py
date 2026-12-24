@@ -18,15 +18,15 @@ from dataclasses import asdict
 from typing import Any, Callable
 
 from . import anzeige, assistent, assistent_vorgaenge, chat_inspektor, kaskade, leiste_auftrag, modelle, modi, paare
-from . import leitwarte_verwaltung as verwaltung, matrix_konfiguration, projekt_folge, rueckgabe, wechsel, zustand
+from . import leitwarte_verwaltung as verwaltung, matrix_konfiguration, projekt_folge, rueckgabe, wechsel, weiter_wenn_frei, zustand
 from .leitwarte_bindung import projekt
 from . import uebersicht_modell as um
 
-ARTEN = ("automatik", "rueckweg", "schwelle", "alle", "master", "ausfuehrer", "pruefer", "auto", "arbeitsweise",
+ARTEN = ("automatik", "rueckweg", "chat_zusammenhang", "weiter_frei", "schwelle", "alle", "master", "ausfuehrer", "pruefer", "auto", "arbeitsweise",
          "weg", "modell", "fortsetzen", "thema_anlegen",
          "standard_master", "anmelden", "modelle", "beenden", "weiter", "landen", "programme",
          *verwaltung.ARTEN)
-THEMEN_ARTEN = ("master", "ausfuehrer", "pruefer", "auto", "arbeitsweise", "modell", "weiter", "landen", "programme",
+THEMEN_ARTEN = ("weiter_frei", "master", "ausfuehrer", "pruefer", "auto", "arbeitsweise", "modell", "weiter", "landen", "programme",
                 *verwaltung.THEMEN_ARTEN)
 ALLE_WERTE = ("kontingent", "zurueck")
 OHNE_FRAGE = ("anmelden", "modelle", *verwaltung.OHNE_FRAGE)       # ändert nichts an der Arbeit: ein Klick genügt
@@ -92,6 +92,7 @@ def stand(aufnehmen: Callable[[], um.Uebersicht] = um.aufnehmen,
         "orbi": verwaltung.orbi_stand(),
         "automatik": snap.automatik,
         "kaskade_rueckweg": snap.kaskade_rueckweg,
+        "chat_zusammenhang": anzeige.chat_zusammenhang_an(),
         "schwelle": snap.schwelle,
         "standard_master": zustand.lesen().master,
         "standard_wahl": _wahl(zustand.MASTER, anzeige.MASTER_NAMEN),
@@ -269,6 +270,49 @@ def _weiter_aktion(thema: str, wert: Any) -> um.Aktion:
     return um.Aktion("Nächste Aufgabe starten", frage, lauf)
 
 
+def _zusammenhang_aktion(wert: Any) -> um.Aktion:
+    """#279: Darf bei einer Übergabe Text aus dem alten Chat mitgehen? Vorgabe ist nein."""
+    if not isinstance(wert, bool):
+        raise SteuerFehler("Chat mitgeben: Wert an/aus (true/false) erforderlich.")
+    frage = ("Bei einer Übergabe die letzten drei Wünsche und die letzte Antwort mitgeben?\n\nSie gehen damit an den Anbieter des "
+             "übernehmenden Programms. Findet der Filter etwas Persönliches, einen Schlüssel oder einen Pfad, geht gar nichts aus dem Chat "
+             "mit. Hermes und sensible Projekte sind immer ausgenommen.") if wert else (
+             "Künftig keinen Text aus dem alten Chat mitgeben?\n\nAufgabe, Plan und Stand der Dateien gehen weiter mit.")
+
+    def lauf() -> um.Ergebnis:
+        try:
+            anzeige.chat_zusammenhang_setzen(wert)
+        except OSError:
+            return um.Ergebnis(False, "Nicht gespeichert.")
+        return um.Ergebnis(True, "Bei einer Übergabe gehen " + ("auch die letzten Wünsche aus dem Chat mit." if wert else "nur noch Aufgabe, Plan und Stand mit."))
+
+    return um.Aktion("Chat bei Übergabe mitgeben", frage, lauf)
+
+
+def _weiter_frei_aktion(repo: Any, thema: str, wert: Any) -> um.Aktion:
+    """#279: Auf das eigene Programm warten und den Chat danach einmal wecken."""
+    if not isinstance(wert, bool):
+        raise SteuerFehler("Weiter, sobald frei: Wert an/aus (true/false) erforderlich.")
+    if chat_inspektor.ist_sensibles_thema(thema):
+        raise SteuerFehler("Für dieses Projekt weckt OrbitDesk nie einen Chat.")
+    frage = (f"{thema}: weitermachen, sobald das Programm wieder frei ist?\n\nOrbitDesk misst nach und weckt den verbundenen Chat dann "
+             "genau einmal. Übernimmt vorher ein anderes Programm, entfällt das Warten.") if wert else f"{thema}: nicht mehr warten?"
+
+    def lauf() -> um.Ergebnis:
+        try:
+            if not wert:
+                weiter_wenn_frei.entfernen(thema)
+                return um.Ergebnis(True, f"{thema}: wartet nicht mehr.")
+            name = weiter_wenn_frei.merken(repo, thema)
+        except weiter_wenn_frei.fs.Warten as grund:
+            return um.Ergebnis(False, f"{thema}: {grund}.")
+        except (OSError, projekt_folge.sqlite3.Error):
+            return um.Ergebnis(False, f"{thema}: nicht gespeichert.")
+        return um.Ergebnis(True, f"{thema}: Der Chat wird geweckt, sobald {name} frei ist.")
+
+    return um.Aktion("Weiter, sobald frei", frage, lauf)
+
+
 def _landen_aktion(thema: str, wert: Any) -> um.Aktion:
     """#432: Den verbundenen Chat für offene Pull Requests wecken. Zusammenführen macht der Chat. Vorgabe ist aus."""
     if not isinstance(wert, bool):
@@ -363,6 +407,10 @@ def _aktion(snap: um.Uebersicht, art: Any, thema: Any, wert: Any) -> um.Aktion:
             return _thema_anlegen_aktion(snap, wert)
         if art == "weiter":
             return _weiter_aktion(thema, wert)
+        if art == "chat_zusammenhang":
+            return _zusammenhang_aktion(wert)
+        if art == "weiter_frei":
+            return _weiter_frei_aktion(snap.repo, thema, wert)
         if art == "landen":
             return _landen_aktion(thema, wert)
         if art == "programme":

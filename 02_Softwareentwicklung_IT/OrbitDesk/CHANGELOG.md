@@ -7,6 +7,15 @@
 - #440: Vor dem Commit laufen nur noch die zur Änderung passenden Tests und ein kurzer Grundtest
   (`scripts/testbereiche.py --passend`). Die volle Suite prüft GitHub vor jedem Merge.
 
+## [0.10.111] - 2026-12-24
+
+- #279: Übergabe bei Limit mit Zusammenhang. Konnte das alte Programm keine Notiz mehr schreiben, ergänzt OrbitDesk sie selbst mit Aufgabe,
+  Plan, Branch, Stand der Dateien, Pull Request und Ziel. Dafür müssen ein frisch gemessenes Limit, ein eindeutiger Chat und fünf Minuten
+  Ruhe belegt sein. Der übrige Text der Notiz bleibt stehen. „In X fortführen“ gibt denselben Zusammenhang mit.
+  Neuer Schalter „Letzte Wünsche aus dem Chat mitgeben“, Vorgabe aus: Ein Filter hält bei Persönlichem, Schlüsseln oder Pfaden den ganzen
+  Chatteil zurück. Hermes und sensible Projekte sind immer ausgenommen. Am Shuttle gibt es „Weiter, sobald frei“, und die Stufen
+  vorbereitet, eingereiht, zugestellt, angenommen und arbeitet stehen dabei. Der Antigravity-Startauftrag nennt nicht mehr pauschal Codex als Quelle.
+
 ## [0.10.110] - 2026-12-24
 
 - #432: Neuer Schalter je Projekt „Pull Requests zu Ende bringen“, Vorgabe nein. Ist er an, weckt OrbitDesk den verbundenen Chat,

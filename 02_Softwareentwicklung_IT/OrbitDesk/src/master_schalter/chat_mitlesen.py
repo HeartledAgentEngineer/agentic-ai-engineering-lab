@@ -33,7 +33,11 @@ _SITZUNG = re.compile(r"[A-Za-z0-9_-]{4,150}")
 
 
 def _text(wert: Any) -> str:
-    text = _SYSTEMTEXT.sub("", wert if isinstance(wert, str) else "").strip()   # nie Listen oder Objekte ausgeben
+    return _SYSTEMTEXT.sub("", wert if isinstance(wert, str) else "").strip()   # nie Listen oder Objekte ausgeben
+
+
+def _kurz(text: str) -> str:
+    """Erst nach dem Lesen kürzen: Der Filter der Übergabe (#279) braucht den ganzen Text."""
     return text if len(text) <= TEXT_MAX else text[:TEXT_MAX].rstrip() + " …"
 
 
@@ -132,7 +136,7 @@ def _aus_datei(harness: str, datei: Path) -> list[dict[str, str]]:
             if rolle == "werkzeug" and rueckwaerts and rueckwaerts[-1]["rolle"] == "werkzeug":
                 rueckwaerts[-1]["text"] = text + ", " + rueckwaerts[-1]["text"]
             else:
-                rueckwaerts.append({"rolle": rolle, "text": text, "zeit": zeit})
+                rueckwaerts.append({"rolle": rolle, "text": _kurz(text), "zeit": zeit})
         if len(rueckwaerts) > BEITRAEGE_MAX:
             break
     return rueckwaerts[:BEITRAEGE_MAX][::-1]
@@ -148,7 +152,7 @@ def _aus_hermes(sitzung: str) -> list[dict[str, str]]:
                              "AND role IN ('user', 'assistant') ORDER BY id DESC LIMIT ?", (sitzung, BEITRAEGE_MAX)).fetchall()
     finally:
         con.close()
-    return [{"rolle": "agent" if r == "assistant" else "nutzer", "text": _text(c), "zeit": _zeit(t)}
+    return [{"rolle": "agent" if r == "assistant" else "nutzer", "text": _kurz(_text(c)), "zeit": _zeit(t)}
             for r, c, t in reversed(zeilen) if _text(c)]
 
 

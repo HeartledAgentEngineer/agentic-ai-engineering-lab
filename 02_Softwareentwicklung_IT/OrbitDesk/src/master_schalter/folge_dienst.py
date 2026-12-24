@@ -189,7 +189,9 @@ def beobachten(stop: threading.Event):
     """Eigener Takt im Webprozess. Ohne explizite Freigabe kein GitHub- oder Agentenaufruf."""
     while not stop.wait(30):
         try:
-            if not fs.status() and not projekt_folge.weiter() and not projekt_folge.landen():
+            from . import landung, weiter_wenn_frei      # erst hier, weil beide die Prüfungen dieses Moduls benutzen
+            if not fs.status() and not projekt_folge.weiter() and not projekt_folge.landen() \
+                    and not weiter_wenn_frei.offen():
                 continue
             repo = ld.repo_wurzel()
             if ld._ausfuehren(["git", "branch", "--show-current"], repo).strip() != "main":
@@ -199,10 +201,13 @@ def beobachten(stop: threading.Event):
             except Exception:
                 pass      # GitHub nicht erreichbar: bereits Vorgemerktes läuft trotzdem weiter
             try:
-                from . import landung      # erst hier, weil landung die Prüfungen dieses Moduls benutzt
                 landung.takt(repo)
             except Exception:
                 pass      # Ein Fehler in der Landung hält die Folgeaufträge nicht auf
+            try:
+                weiter_wenn_frei.takt(repo)
+            except Exception:
+                pass
             fs.takt(lambda r: _stand(repo, r), lambda r, nr: _senden(repo, r, nr), lambda r: _weckung(repo, r))
         except Exception:
             continue  # Keine privaten Fehlertexte und keine Wiederholung reservierter Sendungen.

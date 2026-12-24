@@ -353,16 +353,16 @@ def nachricht_senden(kennung: str, text: str, *, titel: str = "", lauf: Lauf | N
     return erg_neu
 
 
-def uebergabe_prompt(thema: str, laufend: str, *, quelle: str = "Codex") -> str:
+def uebergabe_prompt(thema: str, laufend: str, *, quelle: str = "dem bisherigen Programm") -> str:
     """Startauftrag für ein automatisch angelegtes Antigravity-Gespräch mit sichtbarer Herkunft & Hop-Kette."""
-    q_sauber = re.sub(r"[\x00-\x1f\x7f]", "", (quelle or "").strip())[:32] or "Codex"
+    q_sauber = re.sub(r"[\x00-\x1f\x7f]", "", (quelle or "").strip())[:32] or "dem bisherigen Programm"
     zeit = datetime.now(timezone.utc).isoformat(timespec="seconds")
     return (
         f":Übergabe | Von: {q_sauber} | An: Antigravity ({thema}) | Zeit: {zeit}\n"
         f"Kette: {q_sauber} → Antigravity\n"
         f"Hinweis: Bitte spiegle diese Herkunft sichtbar in der Kopfzeile deiner Antwort.\n"
         f"Nachricht von OrbitDesk:\n"
-        f"Automatische Übergabe des Themas „{thema}“ an Antigravity (agy), da {q_sauber} im Nutzungslimit ist.\n"
+        f"Automatische Übergabe des Themas „{thema}“ an Antigravity (agy) von {q_sauber}. Grund: Nutzungslimit.\n"
         f"1. Bitte hole sofort dein Postfach mit `masterwechsel postfach agy <deine-Conversation-ID>` ab "
         f"(deine Conversation-ID steht in `<user_information>`) und bestätige den Vorgang mit "
         f"`masterwechsel quittieren <vorgang-id> neu`.\n"

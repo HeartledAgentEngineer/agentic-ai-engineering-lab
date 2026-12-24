@@ -637,6 +637,9 @@ def _zustellen(vorgang: av.Vorgang, *, repo: Path | None, jetzt: datetime,
                 return _automatik_blockieren(aktuell, AUTOMATIK_ZIEL_GRUND)
             if aktuell.automatik_id and not _automatik_punkt_ok(aktuell, repo, jetzt, git):
                 return _automatik_blockieren(aktuell)   # nichts gesendet; `rolle_gesetzt` bleibt, Grund sichtbar
+            from . import zusammenhang          # #279: gemeinsame Zustellstelle aller Übergaben, auch der von Hand
+            if not zusammenhang.vor_zustellung(aktuell.thema, aktuell.ziel, repo):
+                return aktuell          # nichts gesendet, der nächste Takt oder „Zustellung nachholen“ versucht es erneut
             beleg: dict[str, object] = {}
             if aktuell.automatik_id:
                 # Unveränderlicher Versandbeleg im selben atomaren Übergang (nur Versandabsicht, kein Zustellnachweis).

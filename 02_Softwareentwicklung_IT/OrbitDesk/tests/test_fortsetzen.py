@@ -59,6 +59,9 @@ def welt(monkeypatch, umgebung):
                    worktrees=[baum("alpha", 11, ungesichert=8), baum("beta", 21), baum("gamma", 31), baum("geheim", 41), dict(name="wt-frei", projekt="frei", branch="detached")],
                    belegungen={"alpha": dict(status="unbekannt", zuletzt=dict(harness="Claude", zeit=vor(95)))})
     w.umgebung = umgebung
+    monkeypatch.setattr(fo.zusammenhang, "von_hand", lambda *a: "")
+    monkeypatch.setattr(fo.zusammenhang, "vor_zustellung", lambda *a: True)
+    monkeypatch.setattr(fo.zusammenhang, "freitext_erlaubt", lambda *a: "Ada" not in a[0])      # die Notiz (#279) braucht ein echtes Git-Repo, eigene Tests
     return w
 
 

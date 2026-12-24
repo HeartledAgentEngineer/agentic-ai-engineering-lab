@@ -31,7 +31,7 @@ def projekte() -> set[str]:
         return set()
 
 
-def _pii_funde(text: str, repo: Path) -> list[str]:
+def _pii_funde(text: str, repo: Path, *, namen_pflicht: bool = False) -> list[str]:
     """Nur die Art der Funde, nie der Inhalt."""
     datei = repo / "werkzeuge" / "pii_schranke.py"
     spec = importlib.util.spec_from_file_location("orbitdesk_pii_schranke", datei)
@@ -42,6 +42,8 @@ def _pii_funde(text: str, repo: Path) -> list[str]:
     erlaubt = pii.Erlaubt()
     erlaubt.lade(repo / pii.ERLAUBT_DATEI)
     quellen = [q for q in [*pii.finde_personen_dateien(str(repo)), repo / pii.NAMEN_LOKAL_DATEI] if q.is_file()]
+    if namen_pflicht and not pii.lade_namen(quellen):
+        raise FileNotFoundError("Namensliste")          # ohne Liste blieben Namen unbemerkt (#279)
     namen = pii.namen_muster(pii.lade_namen(quellen))
     zeilen = text.replace(pii.MARKIERUNG, "").splitlines()      # die Ausnahme-Markierung gilt hier nicht
     return sorted({f.kategorie for z in zeilen for f in pii.pruefe_zeile("aufgabe", 1, z, erlaubt, namen)})

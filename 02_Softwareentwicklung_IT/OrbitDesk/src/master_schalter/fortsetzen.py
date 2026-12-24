@@ -18,7 +18,7 @@ from pathlib import Path
 from typing import Any, Callable
 
 from . import (agy_senden, assistent_vorgaenge as av, chat_inspektor, chat_nachricht, chat_zuordnung, kaskade, matrix_konfiguration,
-               modi, orbi_aufgabe, paare, signale, zustand)
+               modi, orbi_aufgabe, paare, signale, zusammenhang, zustand)
 
 NAME = {"claude": "Claude", "codex": "Codex", "agy": "Antigravity", "hermes": "Hermes"}
 PROGRAMM = {"claude": "claude", "claude code": "claude", "cloud": "claude", "anthropic": "claude", "codex": "codex", "chatgpt": "codex",
@@ -292,14 +292,14 @@ def vorschau_text(eintraege: list[Eintrag]) -> tuple[str, list[Eintrag]]:
 # --- Start ------------------------------------------------------------------------
 
 def _auftragstext(e: Eintrag) -> str:
-    from . import ziele
+    from . import leitwarte_daten as ld, ziele
     try:
         ziel = ziele.goal_lesen(e.projekt)
     except Exception:  # noqa: BLE001 - ein unlesbares Ziel steht dann nicht dabei
         ziel = None
     aufgabe = f"Issue #{e.nummer}" + (f" „{e.titel[:120]}“" if e.titel else "") if e.nummer else "die angefangene Arbeit"
     return (f"Der Nutzer lässt {e.projekt} hier fortsetzen: {aufgabe}. Arbeitsordner {e.worktree}, Branch {e.branch}."
-            + (f" Ziel: {ziel.zieltext[:300]}" if ziel and ziel.zieltext else "")
+            + (f" Ziel: {ziel.zieltext[:300]}" if ziel and ziel.zieltext and zusammenhang.freitext_erlaubt(ziel.zieltext, ld.repo_wurzel()) else "")
             + (f" {e.ungesichert} Dateien sind noch nicht gesichert: ansehen, sichern, nichts verwerfen." if e.ungesichert else "")
             + " Lies zuerst die Zuständigkeit und die Übergabenotiz des Projekts, dann arbeite im selben Ordner und Branch nach AGENTS.md weiter. "
               "Keine zweite Arbeitskopie. Ist etwas unklar, halte an und frage.")
@@ -348,6 +348,17 @@ def _zustaendig_machen(e: Eintrag) -> None:
         modi.master_uebergeben_gesperrt(e.projekt, e.ziel, vorgang_id=av.neue_id(), kontingent_behalten=True, ohne_paar=True)
 
 
+def _notiz(e: Eintrag) -> str:
+    """Stand und, wenn erlaubt, die letzten Wünsche in die Notiz des Projekts schreiben, bevor die Zuständigkeit wechselt."""
+    from . import leitwarte_daten as ld
+    von = _besitzer(e.projekt)
+    if von != e.ziel:
+        return zusammenhang.von_hand(e.projekt, von, e.ziel, ld.repo_wurzel())
+    if not zusammenhang.vor_zustellung(e.projekt, e.ziel, ld.repo_wurzel()):      # ein alter Chatteil gilt nur, solange der Schalter an ist
+        raise zusammenhang.Zurueckgehalten("die Notiz ließ sich nicht bereinigen")
+    return ""
+
+
 def _einen_starten(e: Eintrag) -> tuple[str, str]:
     zettel = {"zeit": _jetzt(), "programm": e.ziel, "branch": e.branch, "status": "versand", "nid": "", "neu": e.neu}
     try:
@@ -360,8 +371,12 @@ def _einen_starten(e: Eintrag) -> tuple[str, str]:
             alter = _alter(alt.get("zeit"))
             if alt.get("branch") == e.branch and alt.get("status") != "fehler" and alter is not None and alter < SPERRFRIST_S:
                 return "doppelt", "läuft schon an, kein zweiter Start"
+            hinweis = _notiz(e)             # #279: Zusammenhang zuerst; scheitert das, bleibt alles, wie es war
             _merken(e.projekt, zettel)      # vor dem Versand: nach einem Absturz nie blind noch einmal
             _zustaendig_machen(e)
+    except zusammenhang.Zurueckgehalten as grund:
+        _still_merken(e.projekt, dict(zettel, status="fehler"))
+        return "fehler", f"nicht gestartet, {grund}"
     except Exception as fehler:  # noqa: BLE001 - bis hier ist nichts gesendet
         _still_merken(e.projekt, dict(zettel, status="fehler"))
         return "fehler", f"nicht gestartet ({type(fehler).__name__})"
@@ -383,7 +398,7 @@ def _einen_starten(e: Eintrag) -> tuple[str, str]:
     except Exception as fehler:  # noqa: BLE001 - vielleicht doch gesendet: nie automatisch wiederholen
         status, text = "unklar", f"Zustellung unklar ({type(fehler).__name__}), bitte im Chat nachsehen"
     _still_merken(e.projekt, dict(zettel, status=status))
-    return status, text
+    return status, text + (f". {hinweis}" if hinweis and status == "gesendet" else "")
 
 
 def _still_merken(projekt: str, zettel: dict) -> None:
