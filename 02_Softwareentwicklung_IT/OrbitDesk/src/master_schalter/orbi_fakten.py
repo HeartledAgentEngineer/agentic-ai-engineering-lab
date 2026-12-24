@@ -72,6 +72,12 @@ def fakten_text(daten: dict[str, Any], jetzt: datetime | None = None,
         if nummer:
             zeilen.append(f"Vorn in der Landereihe: PR #{nummer}, {erster.get('hinweis') or 'Freigabe unbekannt'}")
 
+    offen = [p for p in daten.get("prs") or [] if isinstance(p, dict) and p.get("landung") and not p["landung"].get("frei")]
+    for p in offen[:6]:
+        zeilen.append(f"Nicht landebereit: PR #{p.get('nummer')}, {', '.join(p['landung']['stand'])}. Nächster Schritt: {p['landung']['schritt']}")
+    if len(offen) > 6:
+        zeilen.append(f"Weitere nicht landebereite Pull Requests: {len(offen) - 6}")
+
     fehler = daten.get("fehler") or []
     if fehler:
         zeilen.append("Nicht lesbar: " + ", ".join(str(f) for f in fehler))

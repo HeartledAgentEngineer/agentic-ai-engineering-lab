@@ -3293,8 +3293,9 @@ def render_js() -> str:
     }
     function prKarte(l, p) {
       var lp = landePlatz(p.nummer);
-      var ciArt = lp && lp.platz === 1 && !lp.alt ? "blau" : p.ci === "gruen" ? "" : p.ci === "rot" ? "rot" : "warn";
-      var ciPill = p.merge === "gelandet" ? "GELANDET" : lp && lp.alt ? "STAND ALT" : lp ? "LANDEN " + lp.platz : p.ci === "gruen" ? "CI GRÜN" : p.ci === "rot" ? "CI ROT" : "CI LÄUFT";
+      var ciArt = lp && lp.platz === 1 && !lp.alt ? "blau" : p.merge === "konflikt" ? "rot" : p.ci === "gruen" && !p.entwurf ? "" : p.ci === "rot" ? "rot" : "warn";
+      var ciPill = p.merge === "gelandet" ? "GELANDET" : lp && lp.alt ? "STAND ALT" : lp ? "LANDEN " + lp.platz :
+        p.merge === "konflikt" ? "KONFLIKT" : p.entwurf ? "ENTWURF" : p.landung && p.landung.stand.indexOf("Pflichtprüfung fehlt") >= 0 ? "PRÜFUNG FEHLT" : p.ci === "gruen" ? "CI GRÜN" : p.ci === "rot" ? "CI ROT" : "CI LÄUFT";
       var arbeit = ((b.worktrees || []).filter(function (w) { return w.branch === p.branch; })[0]) ||
         { name: "pr-" + p.nummer, branch: p.branch, projekt: p.projekt }, zuIssue = issueVon(arbeit);
       var kp = karte(l, aufgabeNr(p) + " " + p.titel.replace(/\s*\(#\d+\)$/, ""), (p.entwurf ? "Draft · " : "") + p.branch +
@@ -3303,7 +3304,8 @@ def render_js() -> str:
           titel: "PR #" + p.nummer + " · " + p.titel,
           zeilen: ["Branch: " + p.branch, "Projekt: " + (p.projekt || "–"), "CI-Stand: " + (CI_TEXT[p.ci] || "keine Prüfung"),
                    "Merge-Zustand: " + (MERGE_TEXT[p.merge] || "wird geprüft"),
-                   lp ? "Landereihe: Platz " + lp.platz + " · " + lp.hinweis : p.merge === "gelandet" ? "Landereihe: schon in main" : "Landereihe: noch nicht (CI nicht grün)"],
+                   lp ? "Landereihe: Platz " + lp.platz + " · " + lp.hinweis : p.merge === "gelandet" ? "Landereihe: schon in main" : "Landereihe: noch nicht"]
+            .concat(p.landung ? ["Stand: " + p.landung.stand.join(", "), "Nächster Schritt: " + p.landung.schritt] : []),
           thema: p.projekt, url: p.url, issue: zuIssue, beschreibung: { art: "pr", nummer: p.nummer },
           jetzt: function () { return arbeitsLage(arbeit).text + " · " + wasFehlt(arbeit); }
         });
@@ -3319,11 +3321,19 @@ def render_js() -> str:
       wartendePrs.forEach(function (p) { prKarte(ablage, p); });
     }
     var reihe = ((b.landereihe) || []).filter(function (r) { return sichtbar(r.projekt); });
-    if (reihe.length) {
+    var gesperrt = schild.filter(function (p) { return p.landung && !p.landung.frei && p.merge !== "gelandet"; });
+    if (reihe.length || gesperrt.length) {
       var lr = el("sp-schild"), streifen = knoten("div", undefined, null, "landereihe");
       knoten("b", "🛬 Landereihe ", streifen);
-      knoten("span", reihe.map(function (r) { return r.platz + ". " + reiheNr(r) + " " + r.hinweis; }).join(" → ") +
-        " · nacheinander, weil main strikt geschützt ist", streifen);
+      knoten("span", reihe.length ? reihe.map(function (r) { return r.platz + ". " + reiheNr(r) + " " + r.hinweis; }).join(" → ") +
+        " · nacheinander, weil main strikt geschützt ist" : "niemand ist landebereit", streifen);
+      if (gesperrt.length) {
+        knoten("b", "Noch nicht landebereit", knoten("div", undefined, streifen));
+        gesperrt.forEach(function (p) {
+          knoten("div", aufgabeNr(p) + " " + p.landung.stand.join(", ") + " → " + p.landung.schritt, streifen);
+        });
+      }
+      knoten("div", "OrbitDesk führt nicht selbst zusammen. Das macht der Chat des Projekts, auch bei grüner Prüfung.", streifen, "unter");
       lr.insertBefore(streifen, lr.firstChild);
     }
     // #426: „Noch aufzuräumen“ heißt, Arbeitsordner oder Branch liegen noch auf diesem PC (`aufzuraeumen` vom Server).

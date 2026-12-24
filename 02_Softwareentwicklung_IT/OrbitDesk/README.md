@@ -30,7 +30,8 @@ OrbitDesk ist die verlässliche Steuerzentrale für mehrere parallele Coding-Pro
 - **Harness-Wechsel sichtbar (#124):** Wechselt ein Thema den Harness, fährt sein Shuttle den Antrieb herunter,
   nimmt die neue Harness-Farbe an und fährt wieder hoch; ein Ticker oben meldet „Batterie leer → Übergabe an …“.
   Laufende Übergaben lassen das Shuttle pulsieren.
-- **Landereihe (#121):** Weil `main` strikt geschützt ist, landet immer nur ein PR. Das Pult reiht CI-grüne PRs auf
+- **Landereihe (#121, #427):** Weil `main` strikt geschützt ist, landet immer nur ein PR. Entwürfe, Konflikte und fehlende
+  Prüfungen oder Freigaben stehen darunter mit dem nächsten Schritt. OrbitDesk führt nie selbst zusammen. Das Pult reiht PRs auf, die landen dürfen
   („🛬 Landereihe: 1. #… darf landen, der zuständige Chat führt zusammen → 2. #… wartet auf Platz 1; danach main nachziehen“), zeigt `LANDEN n` an
   der Karte und stellt die Shuttles hintereinander vor die Landebucht.
 - **Commits am Shuttle (#451):** Die Kurzinfo beim Überfahren zeigt die Kurzbeschreibung der Aufgabe, die letzten drei Commits

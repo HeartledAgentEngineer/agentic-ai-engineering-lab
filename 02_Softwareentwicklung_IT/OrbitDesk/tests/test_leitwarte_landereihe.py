@@ -31,11 +31,40 @@ def test_reihe_nur_gruene_ohne_entwurf_bereit_zuerst():
 
 
 @pytest.mark.parametrize("merge, hinweis", [
-    ("nachziehen", "erst main nachziehen, dann landen"), ("blockiert", "wartet auf Pflicht-Checks"),
-    ("konflikt", "Konflikt lösen, dann wieder einreihen"), ("unbekannt", "Landefreigabe wird geprüft"),
+    ("bereit", ld.DARF_LANDEN), ("nachziehen", "erst main nachziehen, dann neu prüfen, dann landen"),
+    ("blockiert", None), ("konflikt", None), ("unbekannt", None),
 ])
 def test_hinweis_fuer_platz_eins(merge, hinweis):
-    assert ld.landereihe([_pr(1, merge=merge)])[0]["hinweis"] == hinweis
+    assert [r["hinweis"] for r in ld.landereihe([_pr(1, merge=merge)])] == ([hinweis] if hinweis else [])
+
+
+def test_beispiel_ein_gruener_entwurf_mit_konflikt_zwei_rote_konflikte_vier_zurueckliegende():
+    prs = [_pr(1, merge="konflikt", entwurf=True), _pr(2, "rot", "konflikt"), _pr(3, "rot", "konflikt"),
+           *(_pr(n, merge="nachziehen") for n in (7, 5, 6, 4))]
+    assert [(r["nummer"], r["platz"]) for r in ld.landereihe(prs)] == [(4, 1), (5, 2), (6, 3), (7, 4)]
+    entwurf, rot, *_, hinten = [ld.landestand(p) for p in prs]
+    assert entwurf["stand"] == ["Konflikt mit main", "Entwurf", "Prüfung grün"] and entwurf["schritt"].startswith("Konflikt")
+    assert rot["stand"] == ["Konflikt mit main", "Prüfung fehlgeschlagen"] and not rot["frei"]
+    assert hinten == {"stand": ["hinter main", "Prüfung grün, aber für ein älteres main"], "frei": True,
+                      "schritt": "Branch aktualisieren, danach prüft GitHub neu"}
+
+
+@pytest.mark.parametrize("pr, stand, schritt", [
+    (_pr(1, "laeuft", "blockiert"), ["Prüfung läuft"], "Prüfung abwarten"),
+    (_pr(1, "laeuft", "nachziehen"), ["Prüfung läuft", "hinter main"], "Prüfung abwarten"),
+    (_pr(1, "gruen", "blockiert"), ["Pflichtprüfung fehlt", "Prüfung grün"], "Fehlende Pflichtprüfung auf GitHub starten"),
+    ({**_pr(1, "gruen", "blockiert"), "freigabe_fehlt": True}, ["Freigabe fehlt", "Prüfung grün"], "Freigabe auf GitHub geben"),
+    (_pr(1, "", "bereit"), ["keine Prüfung gefunden"], "Prüfung auf GitHub starten"),
+    (_pr(1, "gruen", "unbekannt"), ["Merge-Stand unbekannt", "Prüfung grün"], "Stand neu lesen"),
+    (_pr(1, "gruen", "entwurf"), ["Entwurf", "Prüfung grün"], "Fertig bauen, dann auf GitHub als bereit melden"),
+])
+def test_jeder_grund_steht_mit_dem_naechsten_schritt_da(pr, stand, schritt):
+    assert ld.landestand(pr) == {"stand": stand, "schritt": schritt, "frei": False} and ld.landereihe([pr]) == []
+
+
+def test_alter_stand_ist_gekennzeichnet():
+    alt = ld.landestand(_pr(1), "2026-12-24T08:00:00+00:00")
+    assert "GitHub antwortet nicht" in alt["stand"][0] and alt["schritt"] == "Stand neu lesen"
 
 
 def test_board_liefert_merge_zustand_und_landereihe(tmp_path):
@@ -49,14 +78,14 @@ def test_board_liefert_merge_zustand_und_landereihe(tmp_path):
             return json.dumps(prs)
         return "[]" if args[0] == "gh" else ""
     board = ld.board_daten(tmp_path, themen_fn=lambda: [], runner=runner, uhr=iter(range(0, 10**6, 1000)).__next__)
-    assert board["prs"][0]["merge"] == "bereit"
+    assert board["prs"][0]["merge"] == "bereit" and board["prs"][0]["landung"]["schritt"] == "Zusammenführen"
     assert [(r["nummer"], r["platz"], r["hinweis"]) for r in board["landereihe"]] == [(7, 1, ld.DARF_LANDEN)]
 
 
 def test_ui_zeigt_landereihe():
     js = leitwarte_ui.render_js()
     for teil in ("function landePlatz", "\"LANDEN \" + lp.platz", "🛬 Landereihe ", "MERGE_TEXT",
-                 "nacheinander, weil main strikt geschützt ist", "landePlatz(pr.nummer).platz"):
+                 "nacheinander, weil main strikt geschützt ist", "Noch nicht landebereit", "OrbitDesk führt nicht selbst zusammen", "landePlatz(pr.nummer).platz"):
         assert teil in js, teil
     assert ".landereihe {" in leitwarte_ui.render_html()
 
