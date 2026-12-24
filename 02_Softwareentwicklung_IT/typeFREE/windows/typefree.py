@@ -206,7 +206,11 @@ KETTEN = {
         # Glied bis zu STT_HOECHSTDAUER. Entfallen: mai-2 (unstet), voxtral-stt
         # (19 s), voxtral-chat (erfindet Sätze, 429). Ihre Clients, Preise und
         # Schlüssel bleiben stehen (alte Verbrauchsstände, Messwerkzeuge).
-        ('mai-1.5', 'microsoft/mai-transcribe-1.5',
+        # Seit 24.12.2026 mai-2.5 statt mai-1.5: OpenRouter hat mai-1.5 am
+        # 22.12.2026 aus dem Programm genommen (404 „No endpoints found“),
+        # jedes Diktat lief danach über turbo. mai-2.5 ist der Nachfolger vom
+        # selben Hersteller, steht in der ZDR-Liste und kostet 0,10 $/h.
+        ('mai-2.5', 'microsoft/mai-transcribe-2.5',
          'https://openrouter.ai/api/v1', 'stt'),
         ('turbo', 'openai/whisper-large-v3-turbo',
          'https://openrouter.ai/api/v1', 'stt'),
@@ -247,7 +251,7 @@ RUECKFALL = True
 WEG_REIHENFOLGE = ('eu', 'beste', 'schnell')
 
 WEG_BESCHRIFTUNG = {
-    'eu':      'OpenRouter, ZDR (mai-transcribe-1.5, Ausweich Whisper turbo)',
+    'eu':      'OpenRouter, ZDR (mai-transcribe-2.5, Ausweich Whisper turbo)',
     'beste':   'Beste Qualität — ElevenLabs Scribe v2',
     'schnell': 'Schnell — Groq whisper-large-v3',
 }
@@ -256,7 +260,8 @@ SCHLUESSEL_JE_ANBIETER = {
     'voxtral-chat': 'OPENROUTER_API_KEY',   # dito, Audio-Chat statt Endpunkt
     'turbo':        'OPENROUTER_API_KEY',   # OpenAI whisper-large-v3-turbo
     'mai':          'OPENROUTER_API_KEY',   # Microsoft mai-transcribe-2
-    'mai-1.5':      'OPENROUTER_API_KEY',   # Microsoft mai-transcribe-1.5
+    'mai-1.5':      'OPENROUTER_API_KEY',   # Microsoft mai-transcribe-1.5 (abgeschaltet)
+    'mai-2.5':      'OPENROUTER_API_KEY',   # Microsoft mai-transcribe-2.5
     'groq':       'GROQ_API_KEY',
     'openrouter': 'OPENROUTER_API_KEY',
     'scribe':     'ELEVENLABS_API_KEY',   # ElevenLabs Scribe
@@ -279,7 +284,8 @@ PREISE_JE_MINUTE = {
     'voxtral-chat': 0.0059,  # dito, Audio-Chat — gleicher Modellpreis
     'turbo':      0.0002,    # whisper-large-v3-turbo, ~0,012 $/Stunde (OpenRouter-Preisliste)
     'mai':        0.00167,   # mai-transcribe-2, 0,10 $/Stunde (OpenRouter-Preisliste)
-    'mai-1.5':    0.006,     # mai-transcribe-1.5, 0,36 $/Stunde
+    'mai-1.5':    0.006,     # mai-transcribe-1.5, 0,36 $/Stunde (alte Verbrauchsstände)
+    'mai-2.5':    0.00167,   # mai-transcribe-2.5, 0,10 $/Stunde (OpenRouter-Preisliste)
     'scribe':     0.0044,    # 0,22 $/Stunde + 20 % Keyterms = 0,264 $/Stunde
 }
 WHISPER_PREIS_JE_MINUTE = PREISE_JE_MINUTE['groq']
@@ -1567,7 +1573,7 @@ def _zweitanfrage_buchen(sekunden, anbieter):
         save_verbrauch(verbrauch)
 
 
-VORWAERM_MODELL = KETTEN['eu'][0][1]   # immer das erste EU-Glied (seit 14.10.2026 mai-1.5)
+VORWAERM_MODELL = KETTEN['eu'][0][1]   # immer das erste EU-Glied (seit 24.12.2026 mai-2.5)
 VORWAERM_SEKUNDEN = 0.3
 
 
@@ -1888,6 +1894,7 @@ POLISH_ZUSATZ = {**OPENROUTER_ZDR, 'reasoning': {'enabled': False}}
 # So viele Glättungs-Ausfälle in Folge lösen einen Hinweis aus.
 GLATTUNG_AUSFALL_GRENZE = 3
 _glattung_ausfaelle = 0   # aufeinanderfolgende Ausfälle, siehe ausfall_zaehlen
+_hauptmodell_ausfaelle = 0   # dito für das erste Glied der Transkriptionskette
 
 # Unter dieser Länge darf ein Text stark schrumpfen („ähm ja genau" → „ja").
 PLAUSIBILITAETS_MINDESTLAENGE = 80
@@ -2056,6 +2063,40 @@ def _melde_glattung_ausfall():
         log.exception('Hinweis zur Glättung konnte nicht angezeigt werden')
 
 
+def hauptmodell_ausgefallen(anbieter, umgebung, kette):
+    """Hat ein Ausweich geliefert statt des ersten Glieds mit Schlüssel? (rein)
+
+    Ohne Schlüssel für die gewählte Kette gibt es kein Hauptmodell, das
+    ausfallen könnte — das ist eine Einstellung, keine Störung.
+    """
+    vorhanden = verfuegbare_anbieter(umgebung, kette)
+    return bool(vorhanden) and anbieter != vorhanden[0]
+
+
+def _hauptmodell_pruefen(anbieter):
+    """Meldet einmalig, wenn das Hauptmodell mehrmals in Folge ausfällt.
+
+    Anlass: mai-1.5 war ab 22.12.2026 abgeschaltet. Zwei Tage lang lief jedes
+    Diktat über das schwächere turbo, und nur die Logdatei wusste davon.
+    """
+    global _hauptmodell_ausfaelle
+    kette = KETTEN[transkription_wahl()]
+    ausgefallen = hauptmodell_ausgefallen(anbieter, os.environ, kette)
+    _hauptmodell_ausfaelle = ausfall_zaehlen(_hauptmodell_ausfaelle, not ausgefallen)
+    if not ausfall_melden(_hauptmodell_ausfaelle):
+        return
+    log.error('Hauptmodell der Transkription fällt wiederholt aus — '
+              'es liefert der Ausweich %s', anbieter)
+    if not tray_icon:
+        return
+    try:
+        tray_icon.notify('Das Haupt-Sprachmodell antwortet nicht — es läuft das '
+                         'Ausweichmodell, mit mehr Verhörern. Ursache steht in '
+                         'typefree.log.', 'typeFREE — Hinweis')
+    except Exception:
+        log.exception('Hinweis zur Transkription konnte nicht angezeigt werden')
+
+
 # ── Aufnahme stoppen und transkribieren ───────────────────────────────────────
 # Whisper und Scribe nehmen einen Vokabel-Hinweis an und bevorzugen danach diese
 # Schreibungen. Das senkt Verhörer an der QUELLE, statt sie hinterher glätten zu
@@ -2178,7 +2219,8 @@ def transkriptions_clients():
             'voxtral': openrouter_client,     # Mistral, ausgeführt über OpenRouter
             'voxtral-chat': openrouter_client,
             'mai': openrouter_client,         # Microsoft mai-transcribe-2
-            'mai-1.5': openrouter_client,     # Microsoft mai-transcribe-1.5
+            'mai-1.5': openrouter_client,     # Microsoft mai-transcribe-1.5 (abgeschaltet)
+            'mai-2.5': openrouter_client,     # Microsoft mai-transcribe-2.5
             'groq': groq_client,
             'openrouter': openrouter_client,  # Whisper über OpenRouter (STT-Weg)
             'openai': openai_whisper_client}
@@ -2801,6 +2843,7 @@ def _verarbeite_audio(audio_data, erneut=False):
             buffer, transkriptions_clients(),
             zweitanfrage_buchen=_zweitanfrage_buchen)
         dauer_transkription = time.monotonic() - stufe
+        _hauptmodell_pruefen(anbieter)
 
         # Erfundenes (Abspann, Floskel aus der Stille) kommt nie ins Dokument.
         # Der Abspann am Ende wird abgeschnitten; bleibt nichts übrig oder ist
