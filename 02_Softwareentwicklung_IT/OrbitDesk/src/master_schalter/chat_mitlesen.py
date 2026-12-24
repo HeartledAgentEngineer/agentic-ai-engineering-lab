@@ -4,7 +4,8 @@
 gezeigten Chat, nur auf ausdrückliches Absenden. Die Sitzung stammt ausschließlich aus der
 registrierten Bindung des Themas (`chat_inspektor.gebundene_sitzungen`); der Aufrufer kann keine Sitzungs-ID
 vorgeben. Von Werkzeugen erscheint nur der Name, nie Eingabe oder Ausgabe, denn dort können Schlüssel und
-Pfade stehen. Gedankengänge und eingeschobene Systemtexte fehlen ebenfalls. Sensible Themen liefern keinen Inhalt.
+Pfade stehen. Eingeschobene Systemtexte fehlen ebenfalls. Gedanken kommen als eigene Rolle mit, soweit das Programm sie
+lesbar speichert (Claude Code, bei Codex die Zusammenfassung), und erscheinen eingeklappt (#436). Sensible Themen liefern keinen Inhalt.
 """
 from __future__ import annotations
 
@@ -19,8 +20,9 @@ from typing import Any
 
 from . import ack, chat_discovery, chat_inspektor, chat_nachricht, leitwarte_aktivitaet, leitwarte_bindung
 
-BEITRAEGE_MAX = 40
+BEITRAEGE_MAX = 80
 TEXT_MAX = 4000
+BILD = "🖼 Bild angehängt"
 NACHRICHT_MAX = 2000
 ZEILEN_MAX = 3000   # Obergrenze je Abruf, falls eine Sitzung lange nur Werkzeuge benutzt
 
@@ -35,7 +37,26 @@ def _text(wert: Any) -> str:
     return text if len(text) <= TEXT_MAX else text[:TEXT_MAX].rstrip() + " …"
 
 
+def _zwischenruf(anhang: Any) -> Iterator[tuple[str, str]]:
+    """Nachricht des Nutzers, während Claude arbeitet (#436). Automatische Meldungen liegen im selben Format, tragen aber
+    eine andere Art oder Herkunft und bleiben draußen."""
+    if not isinstance(anhang, dict) or anhang.get("type") != "queued_command" or anhang.get("commandMode") != "prompt":
+        return
+    herkunft = anhang.get("origin")
+    if herkunft is not None and (not isinstance(herkunft, dict) or herkunft.get("kind") != "human"):
+        return
+    inhalt = anhang.get("prompt")
+    for block in [{"type": "text", "text": inhalt}] if isinstance(inhalt, str) else inhalt if isinstance(inhalt, list) else []:
+        if isinstance(block, dict) and block.get("type") == "text":
+            yield "nutzer", _text(block.get("text"))
+        elif isinstance(block, dict) and block.get("type") == "image":
+            yield "nutzer", BILD
+
+
 def _claude(obj: dict) -> Iterator[tuple[str, str]]:
+    if obj.get("type") == "attachment" and not obj.get("isSidechain"):
+        yield from _zwischenruf(obj.get("attachment"))
+        return
     msg = obj.get("message")
     if obj.get("type") not in ("user", "assistant") or not isinstance(msg, dict) or obj.get("isMeta") or obj.get("isSidechain"):
         return
@@ -44,6 +65,10 @@ def _claude(obj: dict) -> Iterator[tuple[str, str]]:
     for block in [{"type": "text", "text": inhalt}] if isinstance(inhalt, str) else inhalt or []:
         if isinstance(block, dict) and block.get("type") == "text":
             yield rolle, _text(block.get("text"))
+        elif isinstance(block, dict) and block.get("type") == "image" and rolle == "nutzer":
+            yield rolle, BILD
+        elif isinstance(block, dict) and block.get("type") == "thinking" and rolle == "agent":
+            yield "gedanke", _text(block.get("thinking"))
         elif isinstance(block, dict) and block.get("type") == "tool_use":
             yield "werkzeug", str(block.get("name") or "Werkzeug")
 
@@ -56,6 +81,10 @@ def _codex(obj: dict) -> Iterator[tuple[str, str]]:
         text = _text(ack._text(nutz.get("content")))
         if not text.startswith("# AGENTS.md instructions"):
             yield ("agent" if nutz["role"] == "assistant" else "nutzer"), text
+    elif nutz.get("type") == "reasoning" and isinstance(nutz.get("summary"), list):
+        for teil in nutz["summary"]:
+            if isinstance(teil, dict):
+                yield "gedanke", _text(teil.get("text"))
     elif nutz.get("type") in ("function_call", "custom_tool_call", "local_shell_call"):
         yield "werkzeug", str(nutz.get("name") or "shell")
 

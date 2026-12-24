@@ -1537,10 +1537,13 @@ Minuten verzögert; so lange wartet das Shuttle vor der Rampe, höchstens drei M
 ## Laufenden Chat am Shuttle mitlesen und schreiben (#360, #371)
 
 Shuttle anklicken und **Kanban + Chat öffnen** wählen. Unter dem Kanban stehen Harness, Zustand, Sitzungs-ID und die
-letzten 40 Beiträge des Chats, der für das Projekt registriert ist. Sind mehrere registriert, zählt der zuletzt
+letzten 80 Beiträge des Chats, der für das Projekt registriert ist. Sind mehrere registriert, zählt der zuletzt
 geschriebene; ist am Shuttle ein Harness bekannt, nur dessen Chat. Ohne registrierten Chat steht der Grund dort.
 Das Mitlesen (`chat_mitlesen.py`, Route `/api/chat/mitlesen`) startet nichts und sendet nichts. Werkzeuge
 erscheinen nur mit Namen. Der Text der Beiträge selbst wird nicht gefiltert. Sensible Themen bleiben ohne Inhalt.
+Nachrichten, die während der Arbeit geschrieben wurden, stehen an ihrer Stelle; automatische Meldungen fehlen (#436). Gedanken
+erscheinen eingeklappt: bei Claude Code vollständig, bei Codex als Zusammenfassung. Arbeitet der Chat, lädt die Ansicht alle
+1,5 Sekunden nach, sonst alle 4. Aufgeklapptes und die gelesene Stelle bleiben dabei stehen.
 
 Das Feld unter dem Chat sendet über `/api/chat/senden` höchstens 2.000 Zeichen an den gezeigten Chat, nur auf Enter
 oder **Senden**. Das Ziel bestimmt der Server aus der Bindung; hat der Chat gewechselt, wird nichts gesendet. Ruht ein
