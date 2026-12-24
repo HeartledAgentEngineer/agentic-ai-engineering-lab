@@ -1547,6 +1547,20 @@ Anteil am Verbrauch. Aufgeklappt stehen je Modell Eingabe, Zwischenspeicher, Aus
 - **Preise:** die neuere aus der Liste von Hermes und der eigenen (`hermes_preise.json` im Datenordner). Sind beide älter
   als ein Tag, ruft der Webserver die öffentliche Modellliste von OpenRouter ohne Schlüssel ab.
 
+## Mit Orbi Issues und Pull Requests durchgehen (#439)
+
+„Geh die Issues von OrbitDesk mit mir durch“, „Lass uns die Pull Requests durchgehen“ oder „Zeig mir #12“, im Chat oder im Anruf.
+
+- Orbi liest Titel und Kurztext vor, zeigt den Eintrag in der Detailkarte und fragt „Passt das so?“. „Weiter“, „zurück“, „nochmal“,
+  „mehr“ und „stopp“ steuern den Durchgang.
+- **Ändern:** „Titel: …“, „ergänze …“, „ersetze … durch …“, „nach oben“, „als erstes“. Orbi liest die Änderung vor und zeigt sie,
+  gespeichert wird erst nach „Ja“. Hat inzwischen jemand anders den Text geändert, wird nichts überschrieben.
+- **„Was macht der Chat von …?“** nennt den Stand der Aufgabe und die letzten Sätze des Chats, nur gelesen. Im Anruf öffnet sich das
+  Projekt dazu. Sensible Themen bleiben bei Hermes.
+
+Kein Sprachmodell bekommt diese Texte zu sehen. Eine andere Frage zwischendurch verwirft nur einen offenen Vorschlag, der Durchgang
+bleibt 15 Minuten stehen.
+
 ## Wartende Shuttles fortsetzen (#428)
 
 „Alle wartenden Shuttles fortsetzen“ oder „ShotReader in Claude fortführen“, getippt, gesprochen oder am Shuttle geklickt.

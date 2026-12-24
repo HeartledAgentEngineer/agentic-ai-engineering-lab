@@ -17,6 +17,11 @@ MAX_TEXT = 500
 SitzungFabrik = Callable[..., Any]
 
 
+def _anzeige() -> dict[str, Any]:
+    from . import orbi_sitzung      # spät: lädt den Sprachagenten erst beim Anruf
+    return orbi_sitzung.anzeige()
+
+
 def _standard_fabrik(**kwargs: Any) -> Any:
     from . import sprach_agent   # spät importiert: zieht Audio-Bibliotheken nur beim echten Anruf
 
@@ -27,7 +32,8 @@ class Anruf:
     """Ein Anruf zur Zeit. `starten`/`beenden` kehren sofort zurück; der Aufbau läuft im eigenen Faden."""
 
     def __init__(self, fabrik: SitzungFabrik | None = None, *, faden: Callable[..., Any] | None = None,
-                 uhr: Callable[[], datetime] | None = None, board_fn: Callable[[], dict] | None = None) -> None:
+                 uhr: Callable[[], datetime] | None = None, board_fn: Callable[[], dict] | None = None,
+                 anzeige_fn: Callable[[], dict] | None = None) -> None:
         self._board_fn = board_fn
         self._fabrik = fabrik or _standard_fabrik
         self._faden = faden or (lambda ziel: threading.Thread(target=ziel, daemon=True).start())
@@ -39,6 +45,8 @@ class Anruf:
         self._info = ""
         self._zeilen: deque[dict[str, Any]] = deque(maxlen=MAX_ZEILEN)
         self._nr = 0
+        self._anzeige_fn = anzeige_fn or _anzeige
+        self._anzeige_ab = 0
 
     # Rückrufe aus der Sprach-Pipeline (fremde Fäden)
     def _bei_zustand(self, zustand: str, info: str = "") -> None:
@@ -65,6 +73,7 @@ class Anruf:
                 if self._board_fn is not None:
                     self._sitzung.board_fn = self._board_fn
             self._aktiv = True
+            self._anzeige_ab = self._anzeige_fn().get("nr", 0)
             self._zustand, self._info = "verbinden", "Verbindung wird aufgebaut …"
             sitzung = self._sitzung
         self._faden(sitzung.anruf_starten)
@@ -88,5 +97,7 @@ class Anruf:
             return self._stand_ohne_sperre(ab)
 
     def _stand_ohne_sperre(self, ab: int) -> dict[str, Any]:
+        anzeige = self._anzeige_fn() if self._aktiv else {}      # #439: worüber Orbi in diesem Anruf spricht
         return {"aktiv": self._aktiv, "zustand": self._zustand, "info": self._info,
+                **({"zeigen": anzeige} if anzeige.get("nr", 0) > self._anzeige_ab else {}),
                 "zeilen": [dict(z) for z in self._zeilen if z["nr"] > ab]}

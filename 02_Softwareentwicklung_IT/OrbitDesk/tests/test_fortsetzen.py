@@ -228,4 +228,4 @@ def test_gespraech_vorschau_dann_ja(welt, monkeypatch):
 def test_oberflaeche():
     js, html = leitwarte_ui.render_js(), leitwarte_ui.render_html()
     assert "Alle wartenden Shuttles fortsetzen" in html
-    assert 'fortführen …"' in js and "if (x.d.wartet) { bestaetigen(antwort); }" in js
+    assert 'fortführen …"' in js and "if (x.d.wartet) { bestaetigen(antwort, " in js
