@@ -39,7 +39,11 @@ OrbitDesk ist die verlässliche Steuerzentrale für mehrere parallele Coding-Pro
   des Sitzungsprotokolls, nie Inhalte; sensible Themen erscheinen nicht. Am Shuttle erscheint sie nur, wenn der Chat
   in genau diesem Worktree arbeitet (Abgleich über den Arbeitsordner, der Pfad selbst bleibt auf dem PC).
 - **Was fliegt (#369):** Alles Angefangene, das noch nicht gemergt ist: Branch mit offenem Issue, geänderte Dateien, eigene
-  Commits oder offener Pull Request. Leere und gemergte Branches fliegen nicht. Links steht nur, was noch kommt.
+  Commits. Leere und gemergte Branches fliegen nicht. Links steht nur, was noch kommt.
+- **Ein Shuttle je Projekt (#424):** Es fliegt der Auftrag, an dem ein Chat arbeitet, sonst der im Arbeitsordner. Ein Pull
+  Request ohne Ordner auf diesem PC (Cloud, Handy) fliegt nur, wenn er in den letzten 12 Stunden geändert wurde und weder
+  Entwurf noch Konflikt noch automatisches Update ist. Alle anderen stehen in „In Arbeit“ unter „Wartende Pull Requests“ mit
+  Grund und Link. Eine Landung ist zusätzlich zu sehen, bis sie zu Ende ist.
 - **Plakette am Shuttle (#343, #369):** Erste Zeile Issue, Projekt und der gerade arbeitende Agent. Darunter die Lage: die
   Tätigkeit, „im Limit“ oder „treibt“ mit dem letzten Chat. Dann die GitHub-Phase und, nur wenn etwas offen ist, die
   ungesicherten Dateien und nicht hochgeladenen Commits. Ein gestrichelter Rand heißt: Der letzte Chat arbeitet nicht mehr.

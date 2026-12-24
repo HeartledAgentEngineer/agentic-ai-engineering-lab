@@ -68,6 +68,7 @@ def test_neuer_flug_im_selben_arbeitsbaum():
     # Gemeinsam mit den echten Zeitkonstanten und der Rampenlogik ausführen.
     code = js[js.index("  function prVon("):js.index("  function issueVon(")]
     code += funktion("gitStand") + funktion("shuttlesBauen") + funktion("imAktivenOrbit")
+    code += funktion("externBelegt") + funktion("fluegeWaehlen") + funktion("externeFluege") + "const EXTERN_FRISCH = 1, projektKey = x => x;"
     code += """
 const assert = require("node:assert/strict");
 const sichtbar = () => true, hash = () => 0.5, startRuhe = () => false;

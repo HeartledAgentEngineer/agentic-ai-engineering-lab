@@ -25,7 +25,7 @@ var board = { stand_alter_s: 2, gelandet: [], kontingente: [{ harness: "codex", 
     w("wt-a", "alpha", "feat/alpha-neu-11", leer), w("wt-b", "beta", "feat/beta-bild-gross", { ungesichert: 3, ungepusht: 0, eigene: 0 }),
     w("wt-c", "gamma", "fix/gamma-alt", leer), w("wt-d", "delta", "detached"), w("wt-e", "eps", "main"),
     w("wt-f", "zeta", "fix/zeta-zeit-14", { ungesichert: 1, ungepusht: 2, eigene: 2, git_zeit: "2026-03-15T12:23:41" })],
-  prs: [{ nummer: 20, branch: "claude/eta-13", projekt: "eta", titel: "Eta v0.2.1: Cloud", ci: "gruen", merge: "bereit" }],
+  prs: [{ nummer: 20, branch: "claude/eta-13", projekt: "eta", titel: "Eta v0.2.1: Cloud", ci: "gruen", merge: "bereit", aktualisiert: new Date().toISOString() }],
   issues: [11, 12, 13, 14].map(function (n) { return { nummer: n, titel: "Alpha v0.1.2: Thema " + n }; }),
   belegungen: { alpha: { status: "aktiv", thema: "alpha", worktree: "wt-a", branch: "feat/alpha-neu-11", harness: "claude", art: "schreiben", text: "schreibt Code" },
     zeta: { status: "unbekannt", worktree: "wt-f", branch: "fix/zeta-zeit-14", zuletzt: { harness: "Codex", zeit: "2026-03-15T12:23:41" } } } };

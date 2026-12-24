@@ -550,7 +550,8 @@ _SEITE = """<!doctype html>
     .einst-abschnitt { margin:14px 0 2px; font-size:.95rem; font-weight:700; }
     .einst-hilfe { display:block; color:var(--muted); font-size:.76rem; }
     .einst-projekt { border:1px solid var(--rand-weich); border-radius:9px; margin:5px 0; padding:6px 10px; font-size:.84rem; }
-    .einst-projekt summary { cursor:pointer; }
+    .einst-projekt summary, .wartende-prs summary { cursor:pointer; }
+    .wartende-prs summary { padding:8px 2px; color:var(--muted); font-size:.82rem; }
     .einst-projekt summary b { margin-right:8px; }
     .einst-projekt summary span { color:var(--muted); font-size:.78rem; }
     .programm-folge { padding:4px 0; }
@@ -2873,7 +2874,10 @@ def render_js() -> str:
     var gelandet = (b.gelandet || []).filter(function (p) { return sichtbar(p.projekt); });
     issues = issues.map(function (i) { return { i: i, p: issueProjekt(i) }; })
       .sort(function (a, b) { return Number(!a.p) - Number(!b.p) || projektRang(a.p) - projektRang(b.p) || a.p.localeCompare(b.p) || position(a) - position(b); });
-    var gruppe = null, zugeklappt = false, pf = projektfolge(), fliegen = flug.length + schild.length;
+    var fliegt = fliegendeBranches();      // #424: Was nicht fliegt, wartet gebündelt darunter
+    var startend = schild.filter(function (p) { return fliegt[p.branch]; }), wartendePrs = schild.filter(function (p) { return !fliegt[p.branch]; });
+    var gruppe = null, zugeklappt = false, pf = projektfolge();
+    var fliegen = flug.filter(function (w) { return fliegt[w.branch]; }).length + startend.length;
     var projekte = Object.keys(issues.reduce(function (m, e) { if (e.p) { m[e.p] = 1; } return m; }, {})).length;
     el("issue-ueberblick").textContent = projekte + (projekte === 1 ? " Projekt" : " Projekte") + " · " + fliegen +
       (fliegen === 1 ? " Shuttle fliegt" : " Shuttles fliegen") + " · " + pf.arbeiten + " von höchstens " + pf.grenze + " arbeiten";
@@ -2940,14 +2944,15 @@ def render_js() -> str:
       worumZeigen(k, issueVon(w));
       var folge = wartend(w.projekt);
       if (folge.length) { knoten("div", "Als Nächstes · #" + folge[0], k, "unter"); }
+      if (!fliegt[w.branch]) { knoten("div", "Fliegt nicht mit: Im Projekt läuft schon etwas anderes", k, "unter"); }
     }, "gerade nichts angefangen");
     if (el("laufend-toggle")) {
-      el("laufend-toggle").textContent = "In Arbeit (" + (flug.length + schild.length) + ")";
+      el("laufend-toggle").textContent = "In Arbeit (" + (flug.length + startend.length) + ")";
     }
     if (el("sf-stand")) {
       el("sf-stand").textContent = gelandet.length + " gemergt";
     }
-    spalte("sp-schild", schild, function (l, p) {
+    function prKarte(l, p) {
       var lp = landePlatz(p.nummer);
       var ciArt = lp && lp.platz === 1 && !lp.alt ? "blau" : p.ci === "gruen" ? "" : p.ci === "rot" ? "rot" : "warn";
       var ciPill = p.merge === "gelandet" ? "GELANDET" : lp && lp.alt ? "STAND ALT" : lp ? "LANDEN " + lp.platz : p.ci === "gruen" ? "CI GRÜN" : p.ci === "rot" ? "CI ROT" : "CI LÄUFT";
@@ -2964,7 +2969,16 @@ def render_js() -> str:
           jetzt: function () { return arbeitsLage(arbeit).text + " · " + wasFehlt(arbeit); }
         });
       worumZeigen(kp, zuIssue);
-    }, "kein offener Pull Request");
+      if (!fliegt[p.branch]) { knoten("div", "Wartet · " + parkGrund(p), kp, "unter"); }
+    }
+    var warOffen = !!el("sp-schild").querySelector("details.wartende-prs[open]");
+    spalte("sp-schild", startend, prKarte, "gerade nichts vor der Landung");
+    if (wartendePrs.length) {
+      var ablage = knoten("details", undefined, el("sp-schild"), "wartende-prs");
+      ablage.open = warOffen;
+      knoten("summary", "Wartende Pull Requests (" + wartendePrs.length + ") · fliegen nicht", ablage);
+      wartendePrs.forEach(function (p) { prKarte(ablage, p); });
+    }
     var reihe = ((b.landereihe) || []).filter(function (r) { return sichtbar(r.projekt); });
     if (reihe.length) {
       var lr = el("sp-schild"), streifen = knoten("div", undefined, null, "landereihe");
@@ -3796,7 +3810,10 @@ def render_js() -> str:
     // Bei zeitgleichem Aufräumen den laufenden Anflug bis zum Kranende erhalten.
     shuttles.forEach(function (alt) {
       if (namen[flugKennung(alt)] || kranFertig[flugKennung(alt)]) { return; }
-      if (zustandVon(alt) === "gelandet" || prVon(alt)) { delete alt.vermisst; fluege.push(alt); return; }
+      if (zustandVon(alt) === "gelandet" || prVon(alt)) {
+        if (alt.worktreeVorhanden) { alt.ohneBaum = performance.now(); }      // #424: gerade aufgeräumt, der Merge wird gleich gemeldet
+        delete alt.vermisst; fluege.push(alt); return;
+      }
       if (alt.zustand === "gelandet") { return; }
       alt.vermisst = alt.vermisst || performance.now();
       if (performance.now() - alt.vermisst < WARTE_AUF_MERGE) { fluege.push(alt); }
@@ -3808,14 +3825,10 @@ def render_js() -> str:
       shuttles = shuttles.filter(function (sh) { return flugKennung(sh) !== flugKennung(flug); });
       fluege.push(flug);
     }
-    // #369: Ein offener Pull Request fliegt auch ohne Arbeitsordner auf diesem PC.
-    ((board && board.prs) || []).forEach(function (p) {
-      if (p.branch && zustandVon(p) !== "gelandet" && !fluege.some(function (w) { return w.branch === p.branch; })) {
-        fluege.push({ name: "pr-" + p.nummer, branch: p.branch, projekt: p.projekt });
-      }
-    });
+    fluege = fluege.concat(externeFluege(fluege));      // #369: auch ohne Arbeitsordner auf diesem PC
     var vorhanden = new Set(fluege.map(flugKennung));
     Object.keys(kranFertig).forEach(function (k) { if (!vorhanden.has(k)) { delete kranFertig[k]; } });
+    fluege = fluegeWaehlen(fluege);
     fluege.forEach(function (w) {
       if (!w.branch || w.branch === "main" || w.branch === "detached" || kranFertig[flugKennung(w)]) { return; }
       var pr = (!w.landung && prVon(w)) || ((board && board.gelandet) || []).find(function (eintrag) {
@@ -3832,7 +3845,7 @@ def render_js() -> str:
       // statt die Projektrolle (z. B. Claude) zu behaupten.
       var aktiverHarness = (taet && harnessSchluessel(taet.harness)) || "";
       neu.push({
-        git: w.landung ? "" : gitStand(w), vermisst: w.vermisst, landung: w.landung,
+        git: w.landung ? "" : gitStand(w), vermisst: w.vermisst, ohneBaum: w.ohneBaum, landung: w.landung,
         ungesichert: w.ungesichert, ungepusht: w.ungepusht, eigene: w.eigene, git_zeit: w.git_zeit,
         worktreeVorhanden: !!namen[flugKennung(w)],
         kennung: (namen[flugKennung(w)] ? "w" + w.name : "l" + w.name + "-" + w.branch).replace(/"/g, ""), name: w.name, branch: w.branch || "detached", projekt: w.projekt || "",
@@ -3868,6 +3881,45 @@ def render_js() -> str:
     shuttles = neu;
     hangarZeigen();
     ersterBau = false;
+  }
+  // #424: Pro Projekt fliegt höchstens ein Auftrag. Eine PR-Liste allein ist keine laufende Arbeit.
+  var EXTERN_FRISCH = 12 * 3600000;
+  function externBelegt(p) {      // Arbeit ohne Ordner auf diesem PC (Cloud, Handy): nur mit frischem, landefähigem Pull Request
+    return !!p && !p.entwurf && ["entwurf", "konflikt", "gelandet"].indexOf(p.merge) < 0 &&
+      !/^dependabot\//.test(p.branch || "") && Date.now() - Date.parse(p.aktualisiert) < EXTERN_FRISCH;
+  }
+  function fluegeWaehlen(fluege) {
+    var lokal = {}, beste = {};
+    ((board && board.worktrees) || []).forEach(function (w) { lokal[flugKennung(w)] = true; });
+    function frei(w) { return w.landung || w.vermisst || zustandVon(w) === "gelandet"; }      // Landungen enden von selbst
+    fluege.forEach(function (w) {
+      if (frei(w)) { return; }
+      var kennung = flugKennung(w);
+      var geradeWeg = w.ohneBaum && performance.now() - w.ohneBaum < WARTE_AUF_MERGE;
+      var rang = !lokal[kennung] ? (geradeWeg || externBelegt(prVon(w)) ? 1 : 0) : !angefangen(w) ? 0 : taetigkeitVon(w.projekt, w.name) ? 3 : 2;
+      if (!rang) { return; }
+      if (shuttles.some(function (s) { return flugKennung(s) === kennung; })) { rang += 0.5; }      // Neuladen tauscht nicht
+      var platz = projektKey(w.projekt) || kennung;
+      if (!beste[platz] || rang > beste[platz].rang) { beste[platz] = { rang: rang, w: w }; }
+    });
+    var gewaehlt = Object.keys(beste).map(function (k) { return beste[k].w; });
+    return fluege.filter(function (w) { return frei(w) || gewaehlt.indexOf(w) >= 0; });
+  }
+  function externeFluege(fluege) {
+    return ((board && board.prs) || []).filter(function (p) {
+      return p.branch && zustandVon(p) !== "gelandet" && !fluege.some(function (w) { return w.branch === p.branch; });
+    }).map(function (p) { return { name: "pr-" + p.nummer, branch: p.branch, projekt: p.projekt }; });
+  }
+  function fliegendeBranches() {
+    var alle = ((board && board.worktrees) || []).slice(), an = {};
+    fluegeWaehlen(alle.concat(externeFluege(alle))).forEach(function (w) { if (zustandVon(w) !== "gelandet") { an[w.branch] = true; } });
+    return an;
+  }
+  function parkGrund(p) {
+    var g = [/^dependabot\//.test(p.branch || "") && "Automatisches Update", (p.entwurf || p.merge === "entwurf") && "Entwurf",
+      p.merge === "konflikt" && "Konflikt mit main", p.merge === "nachziehen" && "main fehlt", p.ci === "rot" && "Prüfung rot"].filter(Boolean);
+    if (!g.length) { g.push(externBelegt(p) ? "Im Projekt läuft gerade etwas anderes" : "Niemand arbeitet daran"); }
+    return g.concat("zuletzt geändert " + (datum(p.aktualisiert) || "unbekannt")).join(" · ");
   }
   // --- Orbit-Physik (#170, Spec Abschnitt 7): Vorwaerts-Heading, Banking, HOLDING_LOOP & REPOSITION_LOOP ---
   function bewegungWahl() {
