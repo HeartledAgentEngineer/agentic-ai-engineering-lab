@@ -105,7 +105,8 @@ def test_grosses_modell_ist_in_keiner_lage_abgeschnitten():
 def test_naechstes_shuttle_kommt_von_links_hinten():
     erg = _node("""
       var a = andockFlug(platz, park, 0), e = andockFlug(platz, park, 1);
-      console.log(JSON.stringify([a.x < platz.x - platz.breite, a.y < platz.y, a.einheit < 0.7 * e.einheit,
+      console.log(JSON.stringify([a.x + a.einheit / PARK_EINHEIT / 2 < 0, a.y > platz.y, a.einheit > 1.8 * e.einheit,      // #435: außerhalb, nah am Betrachter
+       
         Math.abs(e.x - platz.x) + Math.abs(e.y - platz.y) + e.sicht.angleTo(park) < 1e-3]));""")
     assert erg == [True, True, True, True]
 

@@ -3257,7 +3257,7 @@ def render_js() -> str:
   function flugKennung(w) {
     return JSON.stringify([w.name, w.branch]);
   }
-  var KRAN_MS = 6000, KRAN_DAUER = 1500, kranFertig = {};
+  var KRAN_MS = 6000, KRAN_DAUER = 2600, kranFertig = {};
   // Eine Landung gilt erst als gezeigt, wenn sie im sichtbaren Fenster bis zum Ende lief. Der Arbeitsplatz ist nach dem
   // Merge sofort frei, GitHub meldet den Merge aber erst bis zu zwei Minuten später: So lange wartet das Shuttle.
   var WARTE_AUF_MERGE = 180000, LANDUNG_FRISCH = 12 * 3600000, landungenGesehen = null, landungWunsch = null;
@@ -3296,7 +3296,7 @@ def render_js() -> str:
   }
   var ZUSTAND_TEXT = { LOADING_LEFT: "Startet · Beladen", IN_ORBIT: "Im Orbit",
                        APPROACH_RIGHT: "Anflug · PR/CI", UNLOADING_RIGHT: "Gelandet · entlaedt",
-                       CRANE_EXIT: "Abflug nach rechts" };
+                       CRANE_EXIT: "Abflug nach hinten rechts" };
   function zustandWeiter(s, jetzt) {
     var vorher = s.state;
     if (s.zustand === "gelandet") {
@@ -3318,6 +3318,11 @@ def render_js() -> str:
   function pruefungBestanden(sh) {
     return sh.zustand === "schild" && !!sh.pr && sh.pr.ci === "gruen" && !sh.pr.entwurf &&
       ["konflikt", "entwurf", "blockiert"].indexOf(sh.pr.merge) < 0;
+  }
+  // #435: Rechts landet immer nur eins. Wer am weitesten ist, bleibt dran; weitere gemergte warten vor dem Schild oder schwebend.
+  function rampenSchiff(alle) {
+    return alle.filter(function (sh) { return sh.zustand === "gelandet" && !kranFertig[flugKennung(sh)]; })
+      .sort(function (a, b) { return b.fort - a.fort || (a.pr ? a.pr.nummer : 0) - (b.pr ? b.pr.nummer : 0); })[0] || null;
   }
   function schwebt(sh) { return sh.zustand === "schild" && sh.fort >= FELD_EIN; }
   function rampeRegeln(alle, jetzt) {
@@ -3839,11 +3844,12 @@ def render_js() -> str:
     return {x: auf("x"), y: auf("y"), einheit: gross * Math.pow(anschluss.einheit/gross, ferne),
             sicht: park.clone().slerp(anschluss.sicht, weich((t-0.1)/0.9))};
   }
-  // Das nächste Shuttle setzt von links hinten rückwärts ans Dock.
+  // #435: Hinter dem Betrachter liegt der Parkplatz. Von dort schwebt das nächste Shuttle groß von links hinten an uns vorbei
+  // nach vorn auf den Startplatz; deshalb ist es am Anfang größer und außerhalb des Bildes.
   function andockFlug(platz, park, t) {
     var a = 1 - Math.pow(1 - Math.max(0, Math.min(1, t)), 3), rest = 1 - a;
-    return {x: platz.x - platz.breite*1.15*rest, y: platz.y - platz.breite*0.2*rest, einheit: platz.breite * PARK_EINHEIT * (1 - 0.42*rest),
-            sicht: new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0,1,0), 0.6*rest).multiply(park), anteil: a};
+    return {x: platz.x - platz.breite*2.1*rest, y: platz.y + platz.breite*0.16*rest, einheit: platz.breite * PARK_EINHEIT * (1 + 1.1*rest),
+            sicht: new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0,1,0), 0.3*rest).multiply(park), anteil: a};
   }
   function dockt(jetzt) { return parkSeit > 0 && jetzt - parkSeit < ANDOCK_DAUER; }
   function ladeshuttleZeichnen(b, dpr, jetzt) {
@@ -3868,8 +3874,8 @@ def render_js() -> str:
     if (belegt) { return; }
     if (!ruhe && dockt(jetzt)) {
       var d = andockFlug(platz, park, (jetzt - parkSeit) / ANDOCK_DAUER);
-      hangarSchatten(d.x,platz.boden,platz.breite * (1 - 0.42*(1 - d.anteil)),d.anteil);
-      lageMalen(d.x, d.y, d.einheit, d.sicht, 0.7 * (1 - d.anteil));
+      hangarSchatten(d.x,platz.boden + (d.y - platz.y),platz.breite * (1 + 1.1*(1 - d.anteil)),d.anteil);
+      lageMalen(d.x, d.y, d.einheit, d.sicht, 0.35 * (1 - d.anteil));
       return;
     }
     var wippen = ruhe ? 0 : 1.4*dpr*Math.sin(jetzt/820) * Math.max(0, Math.min(1, (jetzt - parkSeit - ANDOCK_DAUER) / 1500));
@@ -4379,7 +4385,7 @@ def render_js() -> str:
   var blitz = 0;
   var bekannt = new Set(), startFrei = 0, parkSeit = 0;
   // #370: Flug vom Dock in den Orbit, danach dockt das nächste Shuttle an. Erst dann ist der nächste Start frei.
-  var START_DAUER = 2800, ANDOCK_DAUER = 1800, PARK_EINHEIT = 0.895 / 2;
+  var START_DAUER = 2800, ANDOCK_DAUER = 2600, PARK_EINHEIT = 0.895 / 2;
   var probe = /[?&]probeflug\b/.test(location.search) ?
     { kennung: "probe", name: "wt-probeflug", branch: "feat/orbitdesk-probe", projekt: "orbitdesk",
       harness: "claude", zustand: "orbit", state: "IN_ORBIT", ci: "", fort: 0, bahn: 0.44, phase: 1,
@@ -5010,6 +5016,7 @@ def render_js() -> str:
     }
     alle.forEach(function (sh) { if (sh.kennung !== "probe") { zustandWeiter(sh, jetzt); } });
     rampeRegeln(alle, jetzt);
+    var rampe = rampenSchiff(alle);
     shuttles.forEach(function (sh) {
       var leer = sh.zustand !== "gelandet" && ohneTreibstoff(sh.harness);
       sh.abflug = null; sh.orbitAnteil = 1;
@@ -5032,7 +5039,8 @@ def render_js() -> str:
       var vorher = sh.fort;
       if (sh.orbit && sh.orbit.kehre) { orbitSchritt(sh, dtS, leer); }      // auch vor der Landung erst zu Ende fliegen
       else if (sh.zustand === "gelandet") {
-        sh.fort = startRuhe() ? 1 : Math.min(1, sh.fort + echtS * (sh.fort < FELD_EIN ? 0.1 : 0.055));
+        var bis = sh === rampe ? 1 : Math.max(sh.fort, 0.86);
+        sh.fort = startRuhe() ? 1 : Math.min(bis, sh.fort + echtS * (sh.fort < FELD_EIN ? 0.1 : 0.055));
       } else if (orbitAnflugAktiv(sh.orbit)) {
         orbitSchritt(sh, dtS, leer);
       } else {
@@ -5136,13 +5144,13 @@ def render_js() -> str:
       var breite = park.breite, fern = Math.min(breite * 0.45, (szene3d ? 36 : 63) * dpr);
       var groesse = breite / (1 + (breite / fern - 1) * (1 - anflug));
       var naehe = abfahrt * abfahrt;
-      groesse *= 1 + 1.8 * naehe;
+      groesse *= 1 + 1.6 * naehe;      // #435: fliegt an uns vorbei nach hinten rechts, ohne Anheben
       s.heckHoehe = groesse * 0.18;
-      s.px = start.x + (park.x - start.x) * weich(t / 0.72) + breite * 2.2 * naehe;
-      s.py = start.y + (park.y - start.y) * weich((t - 0.18) / 0.82) - breite * 0.30 * weich(abfahrt / 0.65);
+      s.px = start.x + (park.x - start.x) * weich(t / 0.72) + breite * 2.5 * naehe;
+      s.py = start.y + (park.y - start.y) * weich((t - 0.18) / 0.82) + breite * 0.14 * naehe;
       if (s.zustand === "schild" && !startRuhe()) { s.py += Math.sin(jetzt / 1100 + s.phase) * 2 * dpr; }      // schwebt über dem Platz
-      if (s.zustand === "schild" && s.orbit) {      // Setzt gerade ein anderes auf, macht das schwebende daneben Platz
-        var gast = shuttles.some(function (x) { return x !== s && x.zustand === "gelandet" && x.fort >= FELD_EIN && !kranFertig[flugKennung(x)]; });
+      if (s.orbit) {      // Setzt gerade ein anderes auf, macht das schwebende daneben Platz
+        var rampe = rampenSchiff(shuttles), gast = !!rampe && rampe !== s && rampe.fort >= FELD_EIN;
         s.orbit.beiseite = Math.max(0, Math.min(1, (s.orbit.beiseite || 0) + (gast ? 0.02 : -0.02)));
         s.px -= breite * 1.1 * weich(s.orbit.beiseite);
       }

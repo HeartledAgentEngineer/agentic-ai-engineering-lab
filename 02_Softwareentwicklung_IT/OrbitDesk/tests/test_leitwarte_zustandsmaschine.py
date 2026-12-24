@@ -8,7 +8,7 @@ def _js():
 
 def test_zustaende_und_zeiten_sind_definiert():
     js = _js()
-    for teil in ("function zustandWeiter", "var KRAN_MS = 6000", "KRAN_DAUER = 1500",
+    for teil in ("function zustandWeiter", "var KRAN_MS = 6000", "KRAN_DAUER = 2600",
                  "LOADING_LEFT", "IN_ORBIT", "APPROACH_RIGHT", "UNLOADING_RIGHT", "CRANE_EXIT",
                  "var ZUSTAND_TEXT"):
         assert teil in js, teil
@@ -90,7 +90,7 @@ for (const pause of [null, "detached", "", "main", "waehrend"]) {
   assert.equal(a.state, "UNLOADING_RIGHT");
   if (pause !== "waehrend") {
     zustandWeiter(a, 6100);
-    rampeRegeln(shuttles, 7800);
+    rampeRegeln(shuttles, 8800);
     laden(a.branch, true);
     assert.equal(shuttles.length, 0, "Landung darf sich nicht wiederholen");
     if (pause !== null) {
