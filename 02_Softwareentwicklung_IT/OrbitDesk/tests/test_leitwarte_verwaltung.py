@@ -160,6 +160,26 @@ def test_neuen_chat_uebernehmen(tmp_path, monkeypatch):
     assert _los(tmp_path, "chat_uebernehmen", wert=chats[0]["id"], ja=True)["text"] == "garten Garten planen Codex"
 
 
+def test_erkannten_chat_verbinden(tmp_path, monkeypatch):
+    from master_schalter import chat_erkennung, chat_inspektor, chat_zuordnung
+    neu, alt = "11111111-1111-4111-8111-111111111111", "22222222-2222-4222-8222-222222222222"
+    monkeypatch.setattr(chat_erkennung, "schreibende", lambda: [
+        {"harness": "Claude", "sitzung": neu, "thema": ""}, {"harness": "Codex", "sitzung": alt, "thema": "garten"}])
+    monkeypatch.setattr(chat_inspektor, "gebundene_sitzungen", lambda t=None, harness=None: [("orbitdesk", "claude", alt)])
+    getan = []
+    monkeypatch.setattr(chat_zuordnung, "bestaetigen", lambda *a: getan.append(("neu", *a)))
+    monkeypatch.setattr(chat_zuordnung, "aufheben", lambda *a: getan.append(("alt", *a)))
+    kennung = chat_erkennung.kennung("Claude", neu)
+    frage = _los(tmp_path, "chat_verbinden", "orbitdesk", kennung)
+    assert frage["wartet"] and "ersetzt den bisherigen" in frage["frage"] and neu not in json.dumps(frage) and not getan
+    assert "ist verbunden" in _los(tmp_path, "chat_verbinden", "orbitdesk", kennung, ja=True)["text"]
+    assert getan == [("neu", "claude", neu, "orbitdesk"), ("alt", "claude", alt)]
+    for thema, wert, grund in ((SENSIBEL, kennung, "kein Chat"), ("orbitdesk", "falsch", "gibt es nicht mehr"),
+                               ("orbitdesk", chat_erkennung.kennung("Codex", alt), "gehört schon")):
+        with pytest.raises(ls.SteuerFehler, match=grund):
+            _los(tmp_path, "chat_verbinden", thema, wert, ja=True)
+
+
 # --- Orbi ---------------------------------------------------------------------------------------------------------
 
 def test_orbi_einstellungen(tmp_path):

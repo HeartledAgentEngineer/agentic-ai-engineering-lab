@@ -7,6 +7,18 @@
 - #440: Vor dem Commit laufen nur noch die zur Änderung passenden Tests und ein kurzer Grundtest
   (`scripts/testbereiche.py --passend`). Die volle Suite prüft GitHub vor jedem Merge.
 
+## [0.10.91] - 2026-12-24
+
+- #444: OrbitDesk erkennt selbst, welcher Claude- oder Codex-Chat in einem Arbeitsordner (`wt-<projekt>`) schreibt, und zeigt
+  ihn am Shuttle. Lesen oder Erwähnen eines Ordners zählt nicht. Bisher erschienen nur Chats, die von Hand verbunden waren.
+- #444: Ein erkannter Chat ist zuerst nur Anzeige. „Diesen Chat verbinden …“ in der Karte des Shuttles verbindet ihn nach
+  Rückfrage mit dem Projekt; erst dann sind Schreiben und automatischer Wechsel möglich.
+- #444: Plakette kürzer: „12 Dateien geändert · 3 Commits“, die Tätigkeit mit Alter („vor 2 Min.“), bei liegen gebliebener
+  Arbeit seit wann. „Noch kein Pull Request“ entfällt. Ein alter Stand bleibt mit seiner Zeit stehen.
+- #444: Karten und Landereihe nennen die Nummer der Aufgabe statt der des Pull Requests.
+- #444: Eine langsame Antwort von GitHub hält Dateien, Commits und Chats nicht mehr auf. Die Listen werden im Hintergrund
+  erneuert, bis zu 3 Minuten gilt so lange der letzte Stand.
+
 ## [0.10.90] - 2026-12-24
 
 - #423: Wartende Shuttles halten ihren Platz. Bei roter Prüfung pendelten sie bisher ständig hin und her. Von allein geht es

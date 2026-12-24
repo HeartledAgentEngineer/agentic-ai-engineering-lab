@@ -1113,12 +1113,26 @@ def render_js() -> str:
       d.toLocaleDateString("de-DE", {day:"2-digit", month:"2-digit"}) + " ") +
       d.toLocaleTimeString("de-DE", {hour:"2-digit", minute:"2-digit"});
   }
-  // #369: Was noch fehlt, in Klartext. Ist nichts offen oder nichts gemessen, steht nichts da.
+  function vorZeit(iso) {
+    var s = Math.max(0, (Date.now() - Date.parse(iso)) / 1000);
+    if (!iso || isNaN(s)) { return ""; }
+    if (s < 60) { return "gerade eben"; }
+    if (s < 3600) { return "vor " + Math.floor(s / 60) + " Min."; }
+    if (s < 86400) { return "vor " + Math.floor(s / 3600) + " Std."; }
+    var tage = Math.floor(s / 86400);
+    return "vor " + tage + (tage === 1 ? " Tag" : " Tagen");
+  }
+  // #369, #444: Was sich getan hat, in Klartext. Ist nichts geändert oder nichts gemessen, steht nichts da.
   function gitStand(w) {
     if (!w || !Number.isInteger(w.ungesichert) || !Number.isInteger(w.ungepusht)) { return ""; }
     var teile = [];
-    if (w.ungesichert) { teile.push(w.ungesichert + (w.ungesichert === 1 ? " Datei" : " Dateien") + " nicht gesichert"); }
-    if (w.ungepusht) { teile.push(w.ungepusht + (w.ungepusht === 1 ? " Commit" : " Commits") + " nicht hochgeladen"); }
+    if (w.ungesichert) { teile.push(w.ungesichert + (w.ungesichert === 1 ? " Datei" : " Dateien") + " geändert"); }
+    var commits = Math.max(w.eigene || 0, w.ungepusht);
+    if (commits) {
+      teile.push(commits + (commits === 1 ? " Commit" : " Commits") + (!w.ungepusht ? "" :
+        w.ungepusht === commits ? ", nur auf dem PC" : ", " + w.ungepusht + " nur auf dem PC"));
+    }
+    if (w.ungesichert && Date.now() - Date.parse(w.geaendert) > 86400000) { teile.push("zuletzt " + vorZeit(w.geaendert)); }
     return teile.join(" · ") + (teile.length && w.git_zeit ? " (Stand " + zeitKurz(w.git_zeit) + ")" : "");
   }
   // #343: letzter eindeutig zugeordneter Hauptchat je Projekt, Issue und Arbeitszweig - nie als aktiv
@@ -1128,7 +1142,12 @@ def render_js() -> str:
   }
   // #369: „Belegt“ gibt es nicht. Entweder arbeitet jemand daran, oder die Arbeit treibt und zeigt, warum.
   function arbeitsLage(w) {
-    if (!board || board.stand_alter_s > 60) { return { wort: "STAND ALT", art: "warn", text: "Stand wird aktualisiert" }; }
+    var z = board && letzterChatBeleg(w);
+    if (!board || board.stand_alter_s > 60) {     // #444: Der letzte Stand bleibt mit seiner Zeit stehen, bis der neue da ist.
+      var seit = board ? new Date(Date.now() - board.stand_alter_s * 1000).toISOString() : "";
+      return { wort: "STAND ALT", art: "warn", text: (z ? "zuletzt " + (NAME[harnessSchluessel(z.harness)] || z.harness) + " " + vorZeit(z.zeit) + " · " : "") +
+        (seit ? "Stand " + vorZeit(seit) : "Stand wird geladen") };
+    }
     var a = belegung(w.projekt), eigen = a && a.branch === w.branch && a.worktree === w.name;
     if (eigen && (a.status === "wechsel" || a.status === "mehrdeutig")) {
       return { wort: "PRÜFT", art: "warn", text: a.status === "wechsel" ? "Projekt wechselt gerade" : "mehrere Chats, Zuordnung offen" };
@@ -1139,11 +1158,10 @@ def render_js() -> str:
       if (ohneTreibstoff(h)) { return { wort: "IM LIMIT", art: "rot", text: (NAME[h] || ta.harness) + " ist im Limit" }; }
       return { wort: ta.art === "wartet" ? "WARTET AUF DICH" : "ARBEITET", art: ta.art === "wartet" ? "warn" : "blau", text: taetigText(ta) };
     }
-    var z = letzterChatBeleg(w);
     if (!z) { return { wort: "TREIBT", art: "ruht", text: "treibt · niemand arbeitet daran" }; }
     var letzter = harnessSchluessel(z.harness), name = NAME[letzter] || z.harness;
     return { wort: "TREIBT", art: "ruht", text: "treibt · " + (ohneTreibstoff(letzter) ? name + " ist im Limit" :
-      "zuletzt " + name + (z.quelle ? " · Chat " + z.quelle : "") + " · " + zeitKurz(z.zeit)) };
+      "zuletzt " + name + (z.quelle ? " · Chat " + z.quelle : "") + " · " + vorZeit(z.zeit)) };
   }
   function ohneTreibstoff(harness) {
     return ((board && board.kontingente) || []).some(function (k) { return k.harness === harness && k.zustand === "LIMIT"; });
@@ -1732,6 +1750,12 @@ def render_js() -> str:
     var flug = daten.thema && belegung(daten.thema);
     if (flug && !daten.gelandet && (daten.nummer ? daten.nummer === flug.issue : daten.worktree === flug.worktree)) {
       chatWahl(inh, flug);
+      if (flug.erkannt) {      // #444: im Arbeitsordner erkannt, aber noch nicht verbunden
+        var fremd = flug.erkannt.quelle;
+        knoten("div", "Ein Chat in " + (NAME[harnessSchluessel(flug.erkannt.harness)] || flug.erkannt.harness) + " schreibt in diesem Arbeitsordner" +
+          (fremd ? ". Er gehört zum Projekt " + fremd + "." : ", ist aber nicht mit dem Projekt verbunden."), inh, "unter");
+        if (!fremd) { steuerKnopf(akt, "Diesen Chat verbinden …", function () { steuerAktion("chat_verbinden", daten.thema, flug.erkannt.id); }); }
+      }
       ["codex", "claude", "agy"].forEach(function (h) {
         var z = {thema:flug.thema, issue:flug.issue, branch:flug.branch, worktree:flug.worktree, harness:h};
         var id = belegJetzt(z);
@@ -1826,7 +1850,7 @@ def render_js() -> str:
     var sp3 = knoten("section", undefined, raster, "fokus-spalte");
     knoten("h3", "Pull Requests · CI", sp3);
     prs.forEach(function (p) {
-      fokusKarte(sp3, "#" + p.nummer + " " + p.titel,
+      fokusKarte(sp3, aufgabeNr(p) + " " + p.titel.replace(/\s*\(#\d+\)$/, ""),
         (p.branch || "") + " · " + (CI_TEXT[p.ci] || "ohne Checks") + " · " + mergePhase(p));
     });
     if (!kern.querySelector(".fokus-karte")) { knoten("div", "Für dieses Projekt liegt gerade nichts vor.", kern, "fokus-leer"); }
@@ -2795,8 +2819,8 @@ def render_js() -> str:
   function kurzTitel(titel) { return String(titel || "").replace(/^[\w-]+ v\d[\d.]*:\s*/i, ""); }
   function wasFehlt(w) {
     var pr = prVon(w), git = gitStand(w);
-    return [git, pr ? "Pull Request #" + pr.nummer + " · " + (CI_TEXT[pr.ci] || "ohne Prüfung") + " · " + mergePhase(pr, taetigkeitVon(w.projekt, w.name)) :
-      w.eigene === 0 && w.ungesichert === 0 ? "noch nichts geändert" : "noch kein Pull Request"].filter(Boolean).join(" · ");
+    return [git, pr ? "Pull Request · " + (CI_TEXT[pr.ci] || "ohne Prüfung") + " · " + mergePhase(pr, taetigkeitVon(w.projekt, w.name)) :
+      w.eigene === 0 && w.ungesichert === 0 ? "noch nichts geändert" : ""].filter(Boolean).join(" · ");
   }
   var CI_TEXT = { gruen: "CI grün", rot: "CI rot · Nacharbeit nötig", laeuft: "CI läuft" };
   // #343: GitHub-Phase getrennt von CI und Chat. Nur ein belegter Zustand bekommt einen Namen, sonst „offen“.
@@ -2832,6 +2856,14 @@ def render_js() -> str:
     return { gesamt: text, ohne: (stand.ohne || 0) + " ohne Projekt", leer: "Nichts in der Warteschlange" };
   }
 
+  // #444: Eine Aufgabe, eine Nummer. Gezeigt wird die Aufgabe am Ende des Branchnamens; ohne sie bleibt der Pull Request.
+  function aufgabeNr(p) {
+    var m = /-(\d+)$/.exec((p && p.branch) || "");
+    return m ? "#" + m[1] : "Pull Request " + (p ? p.nummer : "");
+  }
+  function reiheNr(r) {
+    return aufgabeNr(((board && board.prs) || []).filter(function (p) { return p.nummer === r.nummer; })[0] || r);
+  }
   function prKennung(p) {        // dieselbe Kennung wie das Shuttle, damit beide zusammen aufleuchten
     var w = ((board && board.worktrees) || []).filter(function (e) { return e.branch === p.branch; })[0];
     return (w ? "w" + w.name : "lpr-" + p.nummer + "-" + p.branch).replace(/"/g, "");
@@ -2842,7 +2874,7 @@ def render_js() -> str:
     var issue = issueVon(w), lage = arbeitsLage(w).text, fehlt = wasFehlt(w);
     return {
       titel: arbeitName(w), issue: issue, jetzt: lage + " · " + fehlt,
-      zeilen: (issue ? [] : ["Lage: " + lage, "Es fehlt: " + fehlt]).concat("Branch: " + (w.branch || "–"))
+      zeilen: (issue ? [] : ["Lage: " + lage, "Stand: " + fehlt]).concat("Branch: " + (w.branch || "–"))
         .concat(/^(pr|landung)-\d+$/.test(w.name) ? [] : ["Arbeitsordner: " + w.name]),
       harness: h, sessionId: terminalZiel(ta), thema: w.projekt, worktree: w.name, imLimit: ohneTreibstoff(h),
       gelandet: z === "gelandet", url: pr ? pr.url : ""
@@ -2958,7 +2990,7 @@ def render_js() -> str:
       var ciPill = p.merge === "gelandet" ? "GELANDET" : lp && lp.alt ? "STAND ALT" : lp ? "LANDEN " + lp.platz : p.ci === "gruen" ? "CI GRÜN" : p.ci === "rot" ? "CI ROT" : "CI LÄUFT";
       var arbeit = ((b.worktrees || []).filter(function (w) { return w.branch === p.branch; })[0]) ||
         { name: "pr-" + p.nummer, branch: p.branch, projekt: p.projekt }, zuIssue = issueVon(arbeit);
-      var kp = karte(l, "#" + p.nummer + " " + p.titel, (p.entwurf ? "Draft · " : "") + p.branch +
+      var kp = karte(l, aufgabeNr(p) + " " + p.titel.replace(/\s*\(#\d+\)$/, ""), (p.entwurf ? "Draft · " : "") + p.branch +
         (CI_TEXT[p.ci] ? " · " + CI_TEXT[p.ci] : "") + (lp ? " · " + lp.hinweis : ""), p.url, harnessVon(p.projekt),
         prKennung(p), ciPill, ciArt, {
           titel: "PR #" + p.nummer + " · " + p.titel,
@@ -2983,12 +3015,12 @@ def render_js() -> str:
     if (reihe.length) {
       var lr = el("sp-schild"), streifen = knoten("div", undefined, null, "landereihe");
       knoten("b", "🛬 Landereihe ", streifen);
-      knoten("span", reihe.map(function (r) { return r.platz + ". #" + r.nummer + " " + r.hinweis; }).join(" → ") +
+      knoten("span", reihe.map(function (r) { return r.platz + ". " + reiheNr(r) + " " + r.hinweis; }).join(" → ") +
         " · nacheinander, weil main strikt geschützt ist", streifen);
       lr.insertBefore(streifen, lr.firstChild);
     }
     spalte("sp-gelandet", gelandetAus ? [] : gelandet, function (l, p) {
-      karte(l, "#" + p.nummer + " " + p.titel, "gemergt " + datum(p.gemergt), p.url, harnessVon(p.projekt),
+      karte(l, aufgabeNr(p) + " " + p.titel.replace(/\s*\(#\d+\)$/, ""), "gemergt " + datum(p.gemergt), p.url, harnessVon(p.projekt),
         "g" + p.nummer, "MERGED", "", {
           titel: "Gemergt: PR #" + p.nummer + " · " + p.titel,
           zeilen: ["Branch: " + p.branch, "Gemergt am: " + datum(p.gemergt)],
@@ -3040,7 +3072,8 @@ def render_js() -> str:
       alt ? "Projektstand veraltet" : b.signal_abruf ? "Abruf " + signalZeit({zeit:b.signal_abruf}) : "";
     feld.classList.toggle("warn", !!b.signal_fehler || alt);
     feld.title = "Lokale Aktivität · " + (b.signal_abruf ? signalZeit({zeit:b.signal_abruf}) : "unbekannt") +
-      " · Projektstand vor " + Math.round(b.stand_alter_s || 0) + " s";
+      " · Projektstand vor " + Math.round(b.stand_alter_s || 0) + " s" +
+      "\nAbstände: Tätigkeit jede Sekunde, Chat-Erkennung alle 10 s, Dateien und Commits etwa alle 20 s, GitHub jede Minute";
   }
 
   function signaleAnzeigen(d) {
@@ -4367,16 +4400,16 @@ def render_js() -> str:
     var gelandet = s.zustand === "gelandet";
     var agent = aktiv ? (NAME[harnessSchluessel(aktiv.harness)] || aktiv.harness) : "";
     var chat = imLimit ? "⚠ " + (NAME[s.harness] || "Harness") + " im Limit · Klick für Übergabe" :
-      aktiv ? taetigWort(aktiv) : gelandet ? "" : arbeitsLage(s).text;
+      aktiv ? taetigWort(aktiv) + " · " + vorZeit(aktiv.zeit) : gelandet ? "" : arbeitsLage(s).text;
     var github;
     if (s.zustand === "gelandet") {
       github = s.fort < 0.999 ? "Gemergt · im Landeanflug" : s.worktreeVorhanden ? "✓ Gelandet · Worktree aufräumen" : "✓ Gelandet";
     } else if (s.pr) {
       var ciText = s.ci === "gruen" ? "CI grün" : s.ci === "rot" ? "CI rot" : s.ci === "laeuft" ? "CI läuft" : "ohne CI";
-      github = "PR #" + s.pr.nummer + " · " + ciText + " · " + mergePhase(s.pr, aktiv);
+      github = "Pull Request · " + ciText + " · " + mergePhase(s.pr, aktiv);     // #444: eine Aufgabe, eine Nummer
     } else {
       github = s.vermisst ? "Arbeitsplatz frei · Merge wird geprüft" :
-        s.eigene === 0 && s.ungesichert === 0 ? "Noch nichts geändert" : "Noch kein Pull Request";
+        s.eigene === 0 && s.ungesichert === 0 ? "Noch nichts geändert" : "";
     }
     return { agent: agent, chat: chat, github: github, historisch: !!z,
              randHarness: aktiv ? s.harness : z ? harnessSchluessel(z.harness) : "" };

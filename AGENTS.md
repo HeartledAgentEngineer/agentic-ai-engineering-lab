@@ -232,6 +232,7 @@ alle Harnesses). Drei Regeln daraus direkt hier:
   GitHub-Issues tragen `projekt:<name>`, Kanban-Aufgaben eine `project_id`.
 - **Issue-Titel:** `<Projekt> v<Zielversion>: <Kurzthema>` — die Nummer bleibt intern und
   steht nicht im Titel.
+- **Eine Aufgabe, eine Nummer:** Berichte nennen die Nummer des Issues, nicht die des Pull Requests.
 
 ## Fertig ist, was verifiziert ist
 

@@ -45,8 +45,11 @@ OrbitDesk ist die verlässliche Steuerzentrale für mehrere parallele Coding-Pro
   Entwurf noch Konflikt noch automatisches Update ist. Alle anderen stehen in „In Arbeit“ unter „Wartende Pull Requests“ mit
   Grund und Link. Eine Landung ist zusätzlich zu sehen, bis sie zu Ende ist.
 - **Plakette am Shuttle (#343, #369):** Erste Zeile Issue, Projekt und der gerade arbeitende Agent. Darunter die Lage: die
-  Tätigkeit, „im Limit“ oder „treibt“ mit dem letzten Chat. Dann die GitHub-Phase und, nur wenn etwas offen ist, die
-  ungesicherten Dateien und nicht hochgeladenen Commits. Ein gestrichelter Rand heißt: Der letzte Chat arbeitet nicht mehr.
+  Tätigkeit, „im Limit“ oder „treibt“ mit dem letzten Chat, jeweils mit Alter. Dann der Pull Request, sobald es ihn gibt,
+  und die geänderten Dateien und Commits. Ein gestrichelter Rand heißt: Der letzte Chat arbeitet nicht mehr.
+- **Chat erkennen (#444):** Alle 10 Sekunden sieht OrbitDesk am Ende der jüngsten Protokolle von Claude Code und Codex nach,
+  in welchen Arbeitsordner ein Chat zuletzt geschrieben hat, und zeigt ihn am Shuttle. Antigravity und Hermes erkennt es so
+  nicht. Der Chat ist damit nur sichtbar. Verbunden wird er erst mit „Diesen Chat verbinden …“ in der Karte.
 - **Shuttle versetzen (#342, #368):** Klick in die freie Flugfläche setzt das gewählte Schiff genau an diesen Punkt, ohne
   Auswahl fliegt nichts (#423). Beim Ziehen fliegt es nach dem Loslassen. Seine Flugbahn verschiebt sich parallel mit. Der
   Platz bleibt auch nach dem Neuladen, bis ein Pull Request den Anflug übernimmt. Nach links fliegt es eine waagerechte Kehre

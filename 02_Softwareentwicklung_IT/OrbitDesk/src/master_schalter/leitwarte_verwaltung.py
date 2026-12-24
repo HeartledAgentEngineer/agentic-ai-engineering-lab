@@ -15,7 +15,7 @@ from . import uebersicht_modell as um
 
 THEMEN_ARTEN = ("uebergeben", "projekt_loeschen")
 ORBI_ARTEN = ("stimme", "hinweise", "sensibel", "master_folgt")
-ARTEN = (*THEMEN_ARTEN, "abbrechen", "ziel", "ziel_loeschen", "chat_uebernehmen", "master_folgt_zurueck", *ORBI_ARTEN)
+ARTEN = (*THEMEN_ARTEN, "abbrechen", "ziel", "ziel_loeschen", "chat_uebernehmen", "chat_verbinden", "master_folgt_zurueck", *ORBI_ARTEN)
 OHNE_FRAGE = ("stimme", "hinweise")
 TEILE = ("uebergabe", "ziel", "chats", "verlauf")
 HINWEIS_TEXTE = {"stumm": "aus", "banner": "anzeigen", "voice": "anzeigen und vorlesen"}
@@ -225,6 +225,33 @@ def _chat_uebernehmen(wert: Any) -> um.Aktion:
                      "dabei nichts.", lauf)
 
 
+def _chat_verbinden(thema: Any, wert: Any) -> um.Aktion:
+    """#444: Den im Arbeitsordner erkannten Chat mit dem Projekt verbinden; ersetzt den bisherigen desselben Programms."""
+    from . import chat_erkennung, chat_zuordnung
+    if not isinstance(thema, str) or not thema or _sensibel(thema):
+        raise um.AktionAbgelehnt("Für dieses Projekt lässt sich hier kein Chat verbinden.")
+    chat = next((c for c in chat_erkennung.schreibende() if chat_erkennung.kennung(c["harness"], c["sitzung"]) == wert), None)
+    if chat is None or not isinstance(wert, str):
+        raise um.AktionAbgelehnt("Diesen Chat gibt es nicht mehr. Bitte die Ansicht neu öffnen.")
+    if chat["thema"] and chat["thema"] != thema:
+        raise um.AktionAbgelehnt(f"Der Chat gehört schon zum Projekt {chat['thema']}.")
+    werkzeug = chat["harness"].lower()
+    alte = [sid for _t, h, sid in chat_inspektor.gebundene_sitzungen(thema, harness=werkzeug) if sid != chat["sitzung"]]
+
+    def lauf() -> um.Ergebnis:
+        try:
+            chat_zuordnung.bestaetigen(werkzeug, chat["sitzung"], thema)
+            for sid in alte if werkzeug != "codex" else []:      # bei Codex ersetzt das Paar den alten Chat selbst
+                chat_zuordnung.aufheben(werkzeug, sid)
+        except (chat_zuordnung.ZuordnungFehler, OSError) as fehler:
+            return um.Ergebnis(False, f"{thema}: Chat nicht verbunden ({type(fehler).__name__}).")
+        return um.Ergebnis(True, f"{thema}: Der {chat['harness']}-Chat ist verbunden.")
+
+    return um.Aktion("Chat verbinden", f"Den {chat['harness']}-Chat, der im Arbeitsordner von {thema} schreibt, mit dem Projekt verbinden?\n\n"
+                     "Danach kannst du ihm von hier schreiben, und er zählt beim automatischen Wechsel."
+                     + (f"\n\nEr ersetzt den bisherigen {chat['harness']}-Chat. Der alte Chat selbst bleibt erhalten." if alte else ""), lauf)
+
+
 def _orbi(art: str, wert: Any) -> um.Aktion:
     if art == "stimme":
         if wert not in anzeige.STIMMEN:
@@ -279,6 +306,8 @@ def aktion(snap: um.Uebersicht, art: str, thema: Any, wert: Any) -> um.Aktion:
         return _ziel_loeschen(thema)
     if art == "chat_uebernehmen":
         return _chat_uebernehmen(wert)
+    if art == "chat_verbinden":
+        return _chat_verbinden(thema, wert)
     if art == "master_folgt_zurueck":
         return _master_folgt_zurueck()
     return _orbi(art, wert)
