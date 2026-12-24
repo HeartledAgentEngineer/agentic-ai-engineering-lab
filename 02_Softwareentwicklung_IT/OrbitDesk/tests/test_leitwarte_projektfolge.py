@@ -37,8 +37,8 @@ def test_ordnen_einklappen_und_grenze_bleiben_gespeichert():
     pf.aendern({"projekt": "alpha", "zu": True})
     pf.aendern({"projekt": "delta", "zu": True})                 # nur eingeklappt: hat keinen festen Platz
     pf.aendern({"grenze": 2})
-    pf.aendern({"folge": ["gamma", "beta"]})                     # nicht genannt: bleibt dahinter
-    assert pf.lesen({}) == {"folge": ["gamma", "beta", "alpha"], "zu": ["alpha", "delta"], "grenze": 2, "arbeiten": 0, "weiter": []}
+    pf.aendern({"folge": ["gamma", "beta"]})                     # #438: nicht genannt, behält den Platz
+    assert pf.lesen({}) == {"folge": ["gamma", "alpha", "beta"], "zu": ["alpha", "delta"], "grenze": 2, "arbeiten": 0, "weiter": []}
     pf.aendern({"projekt": "alpha", "zu": False})
     assert pf.lesen({})["zu"] == ["delta"]
 
