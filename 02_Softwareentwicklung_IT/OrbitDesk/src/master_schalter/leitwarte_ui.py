@@ -1222,15 +1222,17 @@ def render_js() -> str:
       return { wort: "PRÜFT", art: "warn", text: a.status === "wechsel" ? "Projekt wechselt gerade" : "mehrere Chats, Zuordnung offen" };
     }
     var ta = taetigkeitVon(w.projekt, w.name);
+    var frei = (board.weiterfrei || {})[w.projekt], ueber = (board.uebergaben || {})[w.projekt];      // #279
+    var plus = ueber && ueber.stufe !== "arbeitet" ? " · " + ueber.text : frei ? " · " + frei.text : "";
     if (ta) {
       var h = harnessSchluessel(ta.harness);
-      if (ohneTreibstoff(h)) { return { wort: "IM LIMIT", art: "rot", text: (NAME[h] || ta.harness) + " ist im Limit" }; }
+      if (ohneTreibstoff(h)) { return { wort: "IM LIMIT", art: "rot", text: (NAME[h] || ta.harness) + " ist im Limit" + plus }; }
       return { wort: ta.art === "wartet" ? "WARTET AUF DICH" : "ARBEITET", art: ta.art === "wartet" ? "warn" : "blau", text: taetigText(ta) };
     }
-    if (!z) { return { wort: "TREIBT", art: "ruht", text: "treibt · niemand arbeitet daran" }; }
+    if (!z) { return { wort: "TREIBT", art: "ruht", text: "treibt · niemand arbeitet daran" + plus }; }
     var letzter = harnessSchluessel(z.harness), name = NAME[letzter] || z.harness;
     return { wort: "TREIBT", art: "ruht", text: "treibt · " + (ohneTreibstoff(letzter) ? name + " ist im Limit" :
-      "zuletzt " + name + (z.quelle ? " · Chat " + z.quelle : "") + " · " + vorZeit(z.zeit)) };
+      "zuletzt " + name + (z.quelle ? " · Chat " + z.quelle : "") + " · " + vorZeit(z.zeit)) + plus };
   }
   function ohneTreibstoff(harness) {
     return ((board && board.kontingente) || []).some(function (k) { return k.harness === harness && k.zustand === "LIMIT"; });
@@ -1914,6 +1916,10 @@ def render_js() -> str:
       var ueBtn = knoten("button", "⇄ Manuell übergeben", akt);
       ueBtn.type = "button";
       ueBtn.addEventListener("click", function () { steuerAktion("uebergabe", null, null); });
+      if (daten.thema) {      // #279: auf das eigene Programm warten
+        var wartetSchon = ((board.weiterfrei || {})[daten.thema] || {}).phase === "offen";
+        steuerKnopf(akt, wartetSchon ? "Nicht mehr warten" : "Weiter, sobald frei …", function () { steuerAktion("weiter_frei", daten.thema, !wartetSchon); });
+      }
       var autoBtn = knoten("button", "⚙ Automatik bei Limit einstellen", akt);
       autoBtn.type = "button";
       autoBtn.addEventListener("click", function () { steuerungOeffnen(); });
@@ -2552,6 +2558,7 @@ def render_js() -> str:
     einstAbschnitt(inh, "Wenn ein Abo im Limit ist");
     einstSchalter(inh, "Automatisch wechseln", "OrbitDesk gibt die Arbeit an das nächste freie Programm.", d.automatik, "automatik");
     einstSchalter(inh, "Danach zurückwechseln", "Sobald das frühere Programm wieder frei ist.", d.kaskade_rueckweg, "rueckweg");
+    einstSchalter(inh, "Letzte Wünsche aus dem Chat mitgeben", "Bei jeder Übergabe gehen Aufgabe, Plan und Stand mit. Ist das an, auch die letzten drei Wünsche und die letzte Antwort, geprüft auf Persönliches.", d.chat_zusammenhang, "chat_zusammenhang");
     auswahl(einstZeile(inh, "Ein Abo gilt als voll ab"), (d.schwellen || []).map(function (w) { return { wert: w, text: w + " %" }; }), d.schwelle,
       function (v) { steuerAktion("schwelle", null, Number(v)); }).setAttribute("aria-label", "Ein Abo gilt als voll ab");
     if ((d.wege || []).length) {

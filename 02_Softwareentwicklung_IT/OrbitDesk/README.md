@@ -1536,6 +1536,30 @@ Ist ein Programm im Limit, steht der Hinweis über dem Pult: mit ausgeschalteter
 oder „Nein, selbst wählen“), sonst mit der Wirkung und **Selbst wählen**. `kaskade.wechsel_aussicht` rechnet dafür mit
 der Prüfung des echten Laufs unter der Annahme, das jetzige Programm sei im Limit.
 
+## Übergabe mit Zusammenhang (#279)
+
+Ist ein Programm im Limit, kann es seine Übergabenotiz nicht mehr selbst schreiben. OrbitDesk ergänzt sie dann, wenn alles belegt ist:
+Limit frisch gemessen, genau ein Chat verbunden, genau ein Arbeitsordner, fünf Minuten Ruhe in Chat und Dateien, Besitz unverändert.
+Der erste Takt schreibt die Notiz, frühestens der nächste übergibt. Fehlt etwas, bleibt alles stehen und der Grund steht am Shuttle.
+
+Der eingefügte Block nennt Aufgabe und Plan aus dem Issue, Ziel, Branch, HEAD, ungesicherte Dateien (nur die Zahl) und den Pull Request.
+Der übrige Text der Notiz bleibt erhalten, die vorige Fassung liegt unter `notiz_sicherung` im Datenordner. „In X fortführen“ schreibt
+denselben Block vor dem Wechsel; gelingt das nicht, startet nichts.
+
+| Einstellung | Vorgabe | Wirkung |
+|---|---|---|
+| Letzte Wünsche aus dem Chat mitgeben | aus | Die letzten drei Wünsche und die letzte Antwort gehen an den Anbieter des übernehmenden Programms. |
+
+Findet der Filter in diesem Text etwas Persönliches, einen Schlüssel, einen Pfad, eine Mailadresse oder eine Telefonnummer, geht gar nichts
+aus dem Chat mit. Das gilt auch, wenn die Namensliste oder das Prüfprogramm fehlt. Ein Filter kann nicht jede persönliche Formulierung
+erkennen. Aus Hermes und sensiblen Projekten wird nie gelesen, und an Hermes geht nie Chattext.
+
+**Weiter, sobald frei** (am Shuttle im Limit) wartet auf das eigene Programm. OrbitDesk misst nach und weckt den verbundenen Chat genau
+einmal. Übernimmt vorher ein anderer Chat, entfällt das Warten, spätestens nach acht Tagen auch.
+
+Am Shuttle steht die Stufe der Übergabe: vorbereitet, eingereiht, zugestellt, angenommen, arbeitet. „Arbeitet“ erscheint erst mit einem
+frischen Lebenszeichen des Ziels nach der Übergabe.
+
 ## Hermes-Kosten je Chat (#375)
 
 Die Hermes-Karte nennt die Kosten für heute, 7 Tage und den Monat. **Kosten je Chat** öffnet die Liste aller Chats mit

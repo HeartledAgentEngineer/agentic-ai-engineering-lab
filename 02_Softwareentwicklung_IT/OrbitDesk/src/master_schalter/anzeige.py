@@ -401,6 +401,17 @@ def kaskade_rueckweg_setzen(an: bool, datei: Path | None = None) -> bool:
     return wert
 
 
+def chat_zusammenhang_an(datei: Path | None = None) -> bool:
+    """Darf bei einer Übergabe Text aus dem alten Chat mitgehen (#279)? Standard: nein."""
+    return _einstellungen_lesen(datei).get("chat_zusammenhang") is True
+
+
+def chat_zusammenhang_setzen(an: bool, datei: Path | None = None) -> bool:
+    wert = bool(an)
+    _einstellung_setzen("chat_zusammenhang", wert, datei)
+    return wert
+
+
 def auto_chat_anlegen_lesen(datei: Path | None = None) -> bool:
     """Opt-in zum automatischen Anlegen fehlender Antigravity-Zielchats bei Kaskadenwechsel (Standard: False)."""
     return bool(_einstellungen_lesen(datei).get("auto_chat_anlegen", False))

@@ -859,6 +859,7 @@ def _kandidat_ausfuehren(
     uhr: Callable[[], datetime] | None = None,
     frisch: Callable[[str], HarnessStand | None] | None = None,
 ) -> automatik.Stand:
+    from . import zusammenhang      # erst hier: das Modul liest Board-Daten, und die hängen über die Entscheidungen an der Kaskade
     if kandidat.blocker is not None:
         return automatik.Stand(kandidat.thema, kandidat.grund, kandidat.blocker)
 
@@ -873,6 +874,14 @@ def _kandidat_ausfuehren(
     )
     if not vorab_bereit:
         phase = "sensibel_verstoss_wartet_auf_abgabe" if kandidat.aktion == "sensibel_einzug" else None
+        if kandidat.aktion == "limit_wechsel":      # #279: Das alte Programm kann keine Notiz mehr schreiben
+            with zustand.thema_sperre(kandidat.thema, frist=frist) as frei:
+                grund = zusammenhang.notiz_sichern(
+                    kandidat.thema, kandidat.von, kandidat.ziel, repo, jetzt, head_lesen=head_lesen,
+                    im_limit=lambda: getattr(frisch(kandidat.von), "zustand", "") == LIMIT) if frei else "Sperre belegt"
+            if not grund:      # die Kopfzeile muss älter sein als der Vergleichszeitpunkt, deshalb erst im nächsten Takt
+                return automatik.Stand(kandidat.thema, "Notiz vorbereitet, Übergabe im nächsten Takt", "notiz_vorbereitet")
+            zusammenhang.grund_merken(kandidat.thema, grund, jetzt)
         return automatik.Stand(kandidat.thema, vorab_status, phase)
 
     ziel_chat = kandidat.ziel_chat
@@ -959,6 +968,15 @@ def _kandidat_ausfuehren(
             phase = "sensibel_verstoss_wartet_auf_abgabe" if kandidat.aktion == "sensibel_einzug" else None
             return automatik.Stand(kandidat.thema, status, phase)
 
+        if kandidat.aktion == "limit_wechsel":
+            # #279: Seit dem Schreiben der Notiz kann der alte Chat weitergemacht haben
+            if grund := zusammenhang.noch_ruhig(kandidat.thema, kandidat.von, repo, laufend_datei, jetzt):
+                zusammenhang.grund_merken(kandidat.thema, grund, jetzt)
+                return automatik.Stand(kandidat.thema, automatik.STATUS_UEBERGABEPUNKT)
+        # Schalter, Ziel oder Einstufung können sich seitdem geändert haben: dann geht kein Chattext mit
+        if not zusammenhang.vor_zustellung(kandidat.thema, kandidat.ziel, repo):
+            return automatik.Stand(kandidat.thema, "Notiz wird gerade geändert, nächster Versuch im nächsten Takt")
+
         text = automatik._reservierung_aufloesen(master_pfad, jetzt, thema=kandidat.thema)
         if besitz.besitzer(text) == besitz.RESERVIERT:
             return automatik.Stand(kandidat.thema, automatik.STATUS_RESERVIERT)
@@ -982,6 +1000,11 @@ def _kandidat_ausfuehren(
             laufend_datei, head_lesen(), jetzt, vor=jetzt, thema=kandidat.thema, repo=repo, git=git,
             ohne_altersgrenze_ab=ab,
         )
+        grund = zusammenhang.noch_ruhig(kandidat.thema, kandidat.von, repo, laufend_datei, jetzt) \
+            if bereit and kandidat.aktion == "limit_wechsel" else ""
+        if grund:
+            zusammenhang.grund_merken(kandidat.thema, grund, jetzt)
+            bereit, status = False, automatik.STATUS_UEBERGABEPUNKT
         if not bereit:
             besitz.vergleiche_und_schreibe(master_pfad, reservierung, text)
             phase = "sensibel_verstoss_wartet_auf_abgabe" if kandidat.aktion == "sensibel_einzug" else None
