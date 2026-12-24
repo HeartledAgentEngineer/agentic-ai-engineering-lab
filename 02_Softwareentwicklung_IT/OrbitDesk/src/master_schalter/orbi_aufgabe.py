@@ -65,6 +65,7 @@ def laufende(board: dict[str, Any]) -> list[dict[str, Any]]:
             "projekt": projekt, "nummer": nr, "issue": issues.get(nr) or {},
             "pr": next((p for p in board.get("prs") or [] if p.get("branch") == branch), None),
             "ungesichert": w.get("ungesichert"), "ungepusht": w.get("ungepusht"),
+            "eigene": w.get("eigene"), "commits": w.get("commits") or [],
             "signal": platz if platz.get("status") == "aktiv" and platz.get("branch") == branch else {},
         })
     return ergebnis

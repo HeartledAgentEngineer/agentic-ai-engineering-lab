@@ -1547,6 +1547,23 @@ Anteil am Verbrauch. Aufgeklappt stehen je Modell Eingabe, Zwischenspeicher, Aus
 - **Preise:** die neuere aus der Liste von Hermes und der eigenen (`hermes_preise.json` im Datenordner). Sind beide älter
   als ein Tag, ruft der Webserver die öffentliche Modellliste von OpenRouter ohne Schlüssel ab.
 
+## Orbi überblickt OrbitDesk (#430)
+
+Diese Fragen beantwortet Orbi im Chat und im Anruf direkt aus der Leitwarte, ohne Sprachmodell (`orbi_ueberblick.py`):
+
+| Frage, zum Beispiel | Antwort |
+|---|---|
+| „Was machen alle gerade?“ | je Aufgabe Programm, Tätigkeit, letztes Signal, Hindernis, nächster Schritt |
+| „Was macht der Chat von Projekt X?“ | Aufgabe, Ziel, Stand, was hakt, was kommt. Issue, Commits, Dateien, Pull Request und Chat zum Aufklappen |
+| „Wer darf landen?“, „Warum landet #21 nicht?“ | Landereihe und Gründe |
+| „Was ist heute gelandet?“ | zuletzt gemergte Pull Requests |
+| „Was hat Hermes heute gekostet?“ | geschätzte Kosten für heute, 7 Tage und den Monat |
+| „Was hatte ich vorhin gesagt?“ | deine letzten Fragen und Orbis letzte Antwort |
+
+Was nicht belegt ist, sagt Orbi auch so. Sensible Projekte fehlen. Der letzte Chatbeitrag wird erst auf Klick geladen und geht
+nicht an das Sprachmodell. Das Gespräch bleibt nach dem Neuladen der Seite stehen. Ein Neustart von OrbitDesk leert es, weil es
+nur im Arbeitsspeicher liegt.
+
 ## Vom Pull Request bis zur Landung (#431)
 
 | Auf GitHub | In der Leitwarte |
