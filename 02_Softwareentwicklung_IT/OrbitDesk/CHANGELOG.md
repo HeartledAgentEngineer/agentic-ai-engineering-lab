@@ -7,6 +7,11 @@
 - #440: Vor dem Commit laufen nur noch die zur Änderung passenden Tests und ein kurzer Grundtest
   (`scripts/testbereiche.py --passend`). Die volle Suite prüft GitHub vor jedem Merge.
 
+## [0.10.102] - 2026-12-24
+
+- #429: Klick auf die Karte „Hermes · API-Kosten“ öffnet die Chats. Jeder Chat zeigt seinen Anteil als Balken und lässt sich
+  aufklappen: je Modell Eingabe, Zwischenspeicher, Ausgabe, Aufrufe und geschätzte Kosten. Fehlendes heißt „unbekannt“.
+
 ## [0.10.101] - 2026-12-24
 
 - #427: In der Landereihe stehen nur noch Pull Requests, die wirklich landen dürfen. Entwürfe, Konflikte, fehlende
