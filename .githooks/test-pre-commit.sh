@@ -553,6 +553,22 @@ git -C "$WT2" rm -q -- "$P_CO/p1.py"
 run_commit "$WT2" -m "P1a nur loeschen"
 pruefe_fall "P1a-nur-loeschen" 1 "PRÜFBEFEHL ROT"
 
+# T1/T2 (#440): OrbitDesk prüft vor dem Commit nur passende Tests und bekommt die geänderten Pfade über die Standardeingabe.
+# Kennt der ausgecheckte Stand --passend nicht oder ist ORBITDESK_ALLE_TESTS=1 gesetzt, läuft die volle Suite.
+branch_frisch ci/t1-kuerzel-egal
+mkdir -p "$WT2/$P_MS/.venv/Scripts" "$WT2/$P_MS/scripts"
+printf '#!/bin/sh\necho "aufruf: $*"\ncase "$*" in *--passend*) sed "s/^/pfad: /";; esac\nexit 1\n' > "$WT2/$P_MS/.venv/Scripts/python.exe"
+chmod +x "$WT2/$P_MS/.venv/Scripts/python.exe"
+echo 'x = "--passend"' > "$WT2/$P_MS/scripts/testbereiche.py"
+datei_neu "$P_MS/t1.py"
+run_commit "$WT2" -m "T1 passende Tests"
+pruefe_fall "T1-passend" 1 "pfad: $P_MS/t1.py"
+pruefe_ohne_text "T1-passend" "aufruf: -m pytest"
+export ORBITDESK_ALLE_TESTS=1
+run_commit "$WT2" -m "T2 alle Tests"
+unset ORBITDESK_ALLE_TESTS
+pruefe_fall "T2-alle" 1 "aufruf: -m pytest -q"
+
 # P1b: Commit verschiebt eine .py-Datei aus dem Projekt hinaus -> Abbruch.
 # Ohne '--no-renames' erkennt Git die Verschiebung und nennt nur den neuen Pfad
 # (außerhalb des Projekts); der alte Projektpfad entging so dem Prüftor.

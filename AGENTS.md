@@ -76,6 +76,10 @@ Aufgaben-Branch nach grünem Prüfbefehl pushen — sofort, ohne Nachfrage (ein 
   `Abnahme-Waechter ok`, `Personal AI Agent ok`. Die projektbezogenen Workflows testen nur, wenn ihr Projekt betroffen
   ist; `pii-schranke.yml` und `abnahme-waechter.yml` prüfen jeden Pull Request vollständig. Der
   lokale Prüfbefehl bleibt vor dem Push Pflicht.
+- **Rechenlast gehört nach GitHub** (24.12.2026, gilt für alle Softwareprojekte und Werkzeuge). Auf dem PC laufen nur die
+  Tests, die zur Änderung passen, und ein kurzer Grundtest. Die volle Suite läuft auf GitHub und bleibt Pflicht vor dem
+  Merge. Voraussetzung ist ein Pflicht-Check, der die volle Suite des Projekts ausführt; ohne ihn läuft lokal weiter alles.
+  Umgestellt ist OrbitDesk (`scripts/testbereiche.py --passend`), die übrigen Projekte folgen einzeln.
 - Nie `git add -A`, nie `git commit -a` in einem geteilten Arbeitsbaum; nie `--force`. Nach dem
   Push `git rev-list --left-right --count '@{u}...HEAD'` prüfen (`0 0`).
 - **Rückfrage bleibt Pflicht** (es geht um Datenverlust) bei rotem oder fehlendem Prüfbefehl

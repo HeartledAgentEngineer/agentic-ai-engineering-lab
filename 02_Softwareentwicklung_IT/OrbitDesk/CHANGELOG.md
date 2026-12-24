@@ -4,6 +4,8 @@
   wieder geweckt. `claude_hook.py` meldet den Weckpfad bei `CwdChanged`
   neu an. Dafür muss `CwdChanged` in den Claude-Einstellungen
   eingetragen sein (siehe README).
+- #440: Vor dem Commit laufen nur noch die zur Änderung passenden Tests und ein kurzer Grundtest
+  (`scripts/testbereiche.py --passend`). Die volle Suite prüft GitHub vor jedem Merge.
 
 ## [0.10.89] - 2026-12-24
 

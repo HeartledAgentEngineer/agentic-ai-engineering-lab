@@ -85,7 +85,7 @@ bash .githooks/hooks-testen.sh
 
 | Projekt | Ordner | Farbe | Prüfbefehl (Projekt-venv) | Start | Tag |
 |---|---|---|---|---|---|
-| OrbitDesk | `02_Softwareentwicklung_IT/OrbitDesk` | `#4DA3FF` | `.venv/Scripts/python.exe -m pytest -q` | `orbitdesk.cmd` / `orbitdesk.ps1` | `orbitdesk-v*` |
+| OrbitDesk | `02_Softwareentwicklung_IT/OrbitDesk` | `#4DA3FF` | Vor dem Commit passende Tests (`scripts/testbereiche.py --passend`), voller Lauf auf GitHub. Lokal alles: `scripts/testbereiche.py --alle` | `orbitdesk.cmd` / `orbitdesk.ps1` | `orbitdesk-v*` |
 | personal-ai-agent | `02_Softwareentwicklung_IT/personal_ai_agent` | `#7DD3FC` | `backend/.venv/Scripts/python.exe -m pytest tests/ -q` | Backend `uvicorn app.main:app` (8080) | `paa-v*` |
 | typeFREE | `02_Softwareentwicklung_IT/typeFREE` | `#F59E0B` | `PYTHONPATH=. py -3.12 -m pytest windows/tests -q` | `typeFREE.exe` (Tray) | `typefree-v*` |
 | readFREE | `02_Softwareentwicklung_IT/readfree` | `#34D399` | `py -3.12 -m pytest tests -q` | `installieren.ps1` / `pythonw readfree.py` | — |
