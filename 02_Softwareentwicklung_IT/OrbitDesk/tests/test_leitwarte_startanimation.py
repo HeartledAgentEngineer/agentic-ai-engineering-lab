@@ -29,8 +29,8 @@ def test_hangar_massstab_und_waagerechte_landung():
     assert "hangarPlatz(b,dpr,false)" in js
     assert "hangarPlatz(b,dpr,true)" in js
     assert "shuttleRumpf(s.px,s.py,groesse,weich((t-0.5)*2),0,0,true)" in js
-    assert "groesse *= 1 + 1.8 * naehe" in js
-    assert "breite * 2.2 * naehe" in js
+    assert "groesse *= 1 + 1.6 * naehe" in js and "breite * 2.5 * naehe" in js
+    assert "+ breite * 0.14 * naehe;" in js and "0.30 * weich(abfahrt" not in js      # #435: kein Anheben
 
 
 def test_nur_aktive_fluege_oeffnen_terminal():

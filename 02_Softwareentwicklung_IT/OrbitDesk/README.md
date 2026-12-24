@@ -83,8 +83,8 @@ OrbitDesk ist die verlässliche Steuerzentrale für mehrere parallele Coding-Pro
 - **Orbi-Programme (#391):** Im Orbi-Feld wählst du Claude, Codex, Antigravity, Hermes oder die Automatik (erstes freies).
   Die ersten drei nutzen das Abo, Hermes kostet wenige Cent. Frag zum Beispiel „Wie weit ist der Plan?“ oder „Was kommt
   danach?“. Sensible Themen gehen an keines der drei Programme.
-- **Start (#370):** Das Shuttle fliegt in 2,8 Sekunden in einer Kurve vom Dock in den Orbit, danach schwebt in 1,8 Sekunden
-  das nächste von links hinten ans Dock. Mehrere Starts laufen nacheinander.
+- **Start (#370):** Das Shuttle fliegt in 2,8 Sekunden in einer Kurve vom Dock in den Orbit, danach schwebt in 2,6 Sekunden
+  das nächste von links hinten an uns vorbei nach vorn auf den Startplatz (#435). Mehrere Starts laufen nacheinander.
 - **Sparmodus und Bewegung (#345):** Beides steht in den Einstellungen unter „Darstellung“. „automatisch“ zeichnet in Ruhe 20 Bilder je Sekunde
   und nur 10, solange ein anderes Programm vorn ist. Start, Flug, Landung, Maus und Anruf laufen mit voller Bildrate, bei
   „an“ mit der halben.
@@ -1538,7 +1538,7 @@ Aufrufen, Tokens und Betrag, höchstens 500 je Zeitraum. Quelle ist das lokale P
 | Prüfung bestanden, kein Hindernis | fliegt durch das Schild und schwebt im Hangar, immer nur eins |
 | Prüfung rot, Konflikt, Entwurf, blockiert | bleibt vor dem Schild, der Grund steht an der Plakette |
 | noch einmal geprüft nach dem Nachziehen von `main` | bleibt im Hangar: „wird noch einmal geprüft“ |
-| Merge bestätigt | setzt auf und wird entladen |
+| Merge bestätigt | setzt auf, wird entladen und fliegt an uns vorbei nach hinten rechts, immer nur eins |
 
 Das ist nur Anzeige. Sie mergt nichts und ändert nichts an der Prüfung.
 

@@ -22,7 +22,7 @@ def _node(code: str):
     function landePlatz(n) { return plaetze[n] ? { platz: plaetze[n] } : null; } function orbitAnflugAktiv() { return false; } function orbitSchritt() {}
     function pr(n, fort, ci, merge) { return { name: "s" + n, zustand: "schild", state: "APPROACH_RIGHT", fort: fort, ziel: 0.8, ci: ci, orbit: {},
       pr: { nummer: n, ci: ci, merge: merge || "bereit", entwurf: merge === "entwurf" } }; }
-    function schritt(alle, sekunden) { for (var i = 0; i < sekunden * 30; i++) { rampeRegeln(alle, i * 33); alle.forEach(function (sh) {
+    function schritt(alle, sekunden) { for (var i = 0; i < sekunden * 30; i++) { rampeRegeln(alle, i * 33); var rampe = rampenSchiff(alle); alle.forEach(function (sh) {
       var echtS = 1 / 30, dtS = echtS, leer = !!sh.limit; """ + flug + """ }); } }
     function pruefung(s, ci) { s.ci = ci; s.pr.ci = ci; }
     """
@@ -56,6 +56,12 @@ def test_nur_eins_im_hangar_und_jeder_mit_eigenem_platz():
     draussen = sorted([erst[0], erst[2], erst[3]])
     assert draussen[-1] < 0.88 and all(b - a > 0.03 for a, b in zip(draussen, draussen[1:]))
     assert waehrend < 0.88 and danach == pytest.approx(0.95, abs=0.002)      # der Nächste erst, wenn der Platz frei ist
+
+
+def test_rechts_landet_immer_nur_eins():
+    beide, danach = _node("""var a = pr(1, 0.95, "gruen"), b = pr(2, 0.6, "gruen"); a.zustand = b.zustand = "gelandet"; var alle = [b, a];
+      schritt(alle, 12); var beide = [a.fort, b.fort]; kranFertig.s1 = true; schritt([b], 12); console.log(JSON.stringify([beide, b.fort]));""")
+    assert beide == [1, pytest.approx(0.86)] and danach == 1
 
 
 def test_im_limit_und_ohne_bewegung():

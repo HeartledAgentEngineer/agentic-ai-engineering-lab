@@ -7,6 +7,12 @@
 - #440: Vor dem Commit laufen nur noch die zur Änderung passenden Tests und ein kurzer Grundtest
   (`scripts/testbereiche.py --passend`). Die volle Suite prüft GitHub vor jedem Merge.
 
+## [0.10.95] - 2026-12-24
+
+- #435: Hinter dem Betrachter liegt ein unsichtbarer Parkplatz. Das nächste Shuttle schwebt von links hinten an uns vorbei auf
+  den Startplatz. Nach dem Entladen fliegt es an uns vorbei nach hinten rechts. Das Anheben am Ende entfällt.
+- #435: Werden zwei Aufgaben gleichzeitig gemergt, landen sie nacheinander.
+
 ## [0.10.94] - 2026-12-24
 
 - #431: Der Flug zeigt die Schritte auf GitHub. Pull Request: Das Shuttle fragt „Darf ich landen?“ und wartet vor dem Schild.

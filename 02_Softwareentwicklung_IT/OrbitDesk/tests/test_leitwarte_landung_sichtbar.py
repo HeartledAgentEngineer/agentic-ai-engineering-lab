@@ -24,7 +24,7 @@ function laden(branch, gelandet = [], prs = []) {
 function neuGeladen() { shuttles = []; bekannt = new Set(); ersterBau = true; kranFertig = {}; landungenGesehen = null; }
 function landen(s) {
   zustandWeiter(s, uhr); assert.equal(s.state, "APPROACH_RIGHT"); s.fort = 1;
-  zustandWeiter(s, uhr); uhr += 6100; zustandWeiter(s, uhr); assert.equal(s.state, "CRANE_EXIT"); uhr += 1600; rampeRegeln(shuttles, uhr);
+  zustandWeiter(s, uhr); uhr += 6100; zustandWeiter(s, uhr); assert.equal(s.state, "CRANE_EXIT"); uhr += 2700; rampeRegeln(shuttles, uhr);
 }
 laden("detached", [pr(1, "feat/alt-9")]);          // erster Start ueberhaupt: Altbestand gilt als gezeigt
 assert.equal(shuttles.length, 0);
@@ -130,7 +130,7 @@ def test_landung_dauert_auch_bei_wenigen_bildern_gleich_lang(bilder):
     if not node:
         pytest.skip("node fehlt")
     code = f"""
-const FELD_EIN = 0.88, startRuhe = () => false; let letztes = 1000, jetzt = 1000; const sh = {{ fort: 0.3 }};
+const FELD_EIN = 0.88, startRuhe = () => false; let letztes = 1000, jetzt = 1000; const sh = {{ fort: 0.3 }}, bis = 1;
 while (sh.fort < 1) {{ jetzt += 1000 / {bilder};
 {zeit}
 letztes = jetzt;
