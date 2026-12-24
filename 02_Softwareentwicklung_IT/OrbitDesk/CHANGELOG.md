@@ -7,6 +7,12 @@
 - #440: Vor dem Commit laufen nur noch die zur Änderung passenden Tests und ein kurzer Grundtest
   (`scripts/testbereiche.py --passend`). Die volle Suite prüft GitHub vor jedem Merge.
 
+## [0.10.103] - 2026-12-24
+
+- #430: Orbi beantwortet „Was machen alle gerade?“, „Was macht der Chat von Projekt X?“, Fragen zur Landereihe, zu gemergten
+  Pull Requests und zu den Hermes-Kosten direkt aus der Leitwarte. Die Quellen lassen sich aufklappen. „Was hatte ich vorhin
+  gesagt?“ geht jetzt auch, und das Gespräch bleibt nach dem Neuladen der Seite stehen.
+
 ## [0.10.102] - 2026-12-24
 
 - #429: Klick auf die Karte „Hermes · API-Kosten“ öffnet die Chats. Jeder Chat zeigt seinen Anteil als Balken und lässt sich

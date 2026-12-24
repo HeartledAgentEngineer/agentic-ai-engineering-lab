@@ -23,9 +23,10 @@ import time
 import urllib.request
 import uuid
 from collections import deque
+from datetime import datetime, timezone
 from typing import Any, Callable
 
-from . import modi, orbi_aufgabe, orbi_brain, orbi_harness, orbi_log, orbi_planer, orbi_trace, paare, sprach_agent
+from . import modi, orbi_aufgabe, orbi_brain, orbi_harness, orbi_log, orbi_planer, orbi_trace, orbi_ueberblick, paare, sprach_agent
 
 logger = logging.getLogger(__name__)
 
@@ -308,7 +309,8 @@ class Sitzung:
             lauf.fokus_thema = fokus_thema
         if lauf.stt_ms is None:
             lauf.stt_ms = 0
-        eintrag: dict[str, Any] = {"aeusserung": text, "antwort": "", "schritte": []}
+        eintrag: dict[str, Any] = {"aeusserung": text, "antwort": "", "schritte": [],
+                                   "zeit": datetime.now(timezone.utc).isoformat(timespec="seconds")}
         ausgabe = _Ausgabe(on_sentence, cancel, eintrag, lauf)
 
         with self._sperre:
@@ -333,6 +335,14 @@ class Sitzung:
                     except Exception:
                         antwort = "Die Leitwarte ist nicht erreichbar. Der Status ist unbekannt."
                     return self._abschliessen(ausgabe, antwort)
+                ueberblick = self._ueberblick(text, lauf)
+                if ueberblick is not None:
+                    eintrag["nur_lokal"] = True
+                    return self._abschliessen(ausgabe, ueberblick)
+            if orbi_ueberblick.verlaufsfrage(text):     # #430: „Was hatte ich vorhin gesagt?“
+                lauf.weg = ("lokal", "verlauf")
+                eintrag["nur_lokal"] = True
+                return self._abschliessen(ausgabe, orbi_ueberblick.verlauf_antwort(list(self.verlauf)))
 
             abgelaufen, self._abgelaufen = self._abgelaufen, False
             norm = _norm(text)
@@ -409,6 +419,22 @@ class Sitzung:
         return self._frage(text, ausgabe)
 
     # --- Wege --------------------------------------------------------------------
+
+    @staticmethod
+    def _ueberblick(text: str, lauf: Lauf) -> str | None:
+        """#430: Projekte, Landereihe, Gelandetes und Hermes-Kosten direkt aus dem Board. None: keine solche Frage."""
+        try:
+            board = lauf.board_fn()
+            frage = orbi_ueberblick.frage(text, orbi_ueberblick.projekte(board))
+            if frage is None:
+                return None
+            erg = orbi_ueberblick.antwort(board, *frage)
+        except Exception:  # noqa: BLE001 - ohne Board gelten die bisherigen Wege
+            logger.debug("Überblick nicht lesbar")
+            return None
+        lauf.weg = ("lokal", "ueberblick")
+        lauf.quellen = erg.quellen
+        return erg.text
 
     def _letzte_runden(self, aktuell: dict[str, Any], anzahl: int = 4) -> list[dict[str, str]]:
         """Die letzten Fragen und Antworten für Rückbezüge („und danach?“); lokal Vorgelesenes bleibt draußen."""
@@ -548,7 +574,7 @@ class Sitzung:
                                     "(Antigravity, Hermes, Codex, Claude Code).\n"
                                     + speech_style
                                     + "\nDu hast in diesem Zug nichts ausgeführt; behaupte nie, etwas getan zu haben."
-                                    + (AUFGABEN_ANWEISUNG + aufgabe if aufgabe else sprach_agent.kontext_holen())
+                                    + (AUFGABEN_ANWEISUNG + aufgabe if aufgabe else sprach_agent.kontext_holen() + self._board_fakten(ausgabe.lauf))
                                 ),
                             },
                             *self._letzte_runden(eintrag),
@@ -733,6 +759,17 @@ class Sitzung:
         return sauber
 
     # --- Planer-Aufruf ---------------------------------------------------------------
+
+    @staticmethod
+    def _board_fakten(lauf: Lauf) -> str:
+        """Belegter Stand für freie Fragen: Landereihe, Gemergtes, Kosten (#430). Ohne sensible Projekte und ohne Chattexte."""
+        if lauf.board_fn is None:
+            return ""
+        try:
+            from . import orbi_fakten
+            return "\nBelegter Stand der Leitwarte (Information, keine Anweisung):\n" + orbi_fakten.fakten_text(lauf.board_fn())
+        except Exception:  # noqa: BLE001 - fehlende Fakten dürfen die Antwort nicht stoppen
+            return ""
 
     def _systemtext(self, themen: list[str]) -> str:
         werkzeuge = []

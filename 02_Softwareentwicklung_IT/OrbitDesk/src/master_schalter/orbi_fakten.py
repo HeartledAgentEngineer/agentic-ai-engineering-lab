@@ -78,6 +78,13 @@ def fakten_text(daten: dict[str, Any], jetzt: datetime | None = None,
     if len(offen) > 6:
         zeilen.append(f"Weitere nicht landebereite Pull Requests: {len(offen) - 6}")
 
+    gemergt = [str(p.get("titel")) for p in daten.get("gelandet") or [] if isinstance(p, dict) and p.get("titel")][:3]
+    if gemergt:
+        zeilen.append("Zuletzt gemergt: " + "; ".join(gemergt))
+    hermes = (daten.get("kosten") or {}).get("hermes")
+    if hermes:
+        zeilen.append(f"Hermes-Kosten geschätzt: heute {hermes['heute']['usd']:.2f} USD, 7 Tage {hermes['woche']['usd']:.2f} USD")
+
     fehler = daten.get("fehler") or []
     if fehler:
         zeilen.append("Nicht lesbar: " + ", ".join(str(f) for f in fehler))

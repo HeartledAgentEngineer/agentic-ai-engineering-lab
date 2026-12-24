@@ -141,6 +141,7 @@ def frage(
         **antwortgeber(getattr(lauf, "_brain_meta", None)),
         **({"board_veraltet": True} if getattr(lauf, "board_veraltet", False) else {}),
         "schritte": _schritte(eintrag.get("schritte")),
+        **({"quellen": lauf.quellen} if getattr(lauf, "quellen", None) else {}),
     }
 
 
@@ -156,7 +157,7 @@ def verlauf(
     else:
         roh_verlauf = verlauf_fn()
     eintraege = [{"aeusserung": str(e.get("aeusserung") or ""), "antwort": str(e.get("antwort") or ""),
-                  "schritte": _schritte(e.get("schritte"))}
+                  "schritte": _schritte(e.get("schritte")), **({"zeit": str(e["zeit"])} if e.get("zeit") else {})}
                  for e in roh_verlauf[-VERLAUF_MAX:] if isinstance(e, dict)]
     roh_traces = traces_fn() if traces_fn else orbi_trace.lesen(letzte=TRACE_MAX)
     traces = [{k: t.get(k) for k in TRACE_FELDER if k in t} for t in roh_traces[-TRACE_MAX:] if isinstance(t, dict)]

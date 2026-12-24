@@ -521,6 +521,8 @@ _SEITE = """<!doctype html>
     .blase.wechsel { border-left:3px solid var(--akzent2); background:rgba(159,140,240,.13); font-size:.83rem; }
     .blase a { display:block; margin-top:4px; color:#9fd2ff; }
     .weg { font-size:.75rem; color:var(--muted); margin-top:3px; }
+    .quellen { margin-top:5px; font-size:.78rem; color:var(--muted); } .quellen summary { cursor:pointer; color:#9fd2ff; }
+    .quellen b { display:block; margin-top:6px; color:var(--text); } .quellen button { font-size:.76rem; padding:2px 8px; margin-top:3px; }
     .trace { font-size:.78rem; color:var(--muted); border-bottom:1px solid rgba(120,190,255,.16); padding:4px 0; }
     .trace b { color:var(--text); font-weight:600; }
     #orbi form { display:flex; gap:6px; }
@@ -754,6 +756,7 @@ _SEITE = """<!doctype html>
             <button id="reiter-log" type="button">Flug- &amp; Werkzeug-Log</button>
           </div>
           <div id="schnell" class="schnell">
+            <button type="button" data-frage="Was machen alle gerade?">Was machen alle?</button>
             <button type="button" data-frage="Welche Chats arbeiten gerade?">Welche Arbeiten laufen?</button>
             <button type="button" data-frage="Wer hat noch Kontingent?">Wer hat Kontingent?</button>
             <button type="button" data-frage="Welche Chats warten auf mich?">Was wartet auf mich?</button>
@@ -5594,10 +5597,50 @@ def render_js() -> str:
     return b;
   }
   function wegInfo(d) {
-    if (d.weg === "lokal" && d.intent === "orbitstatus") return "Direkt aus der Leitwarte";
+    if (d.weg === "lokal" && (d.intent === "orbitstatus" || d.intent === "ueberblick")) return "Direkt aus der Leitwarte";
     var teile = [d.antwortgeber, d.ersatz, "Weg: " + (WEG_TEXT[d.weg] || d.weg || "?") + (d.intent && d.intent !== "-" ? " (" + d.intent + ")" : "")];
     (d.schritte || []).forEach(function (s) { teile.push("Werkzeug " + s.werkzeug + (s.ergebnis ? ": " + s.ergebnis : "")); });
     return teile.filter(Boolean).join(" · ");
+  }
+  // #430: worauf sich die Antwort stützt. Der Chatbeitrag kommt erst auf Klick, über denselben Weg wie das Mitlesen.
+  function quellenZeigen(b, quellen) {
+    if (!quellen || !quellen.length) { return; }
+    var auf = knoten("details", undefined, b, "quellen");
+    knoten("summary", "Quellen (" + quellen.length + ")", auf);
+    quellen.forEach(function (q) {
+      knoten("b", q.titel, auf);
+      (q.zeilen || []).forEach(function (z) { knoten("div", z, auf); });
+      if (q.url) { var a = knoten("a", "auf GitHub öffnen", auf); a.href = q.url; a.target = "_blank"; a.rel = "noopener"; }
+      if (!q.chat) { return; }
+      var platz = knoten("div", undefined, auf), k = knoten("button", "Letzten Beitrag zeigen", platz);
+      k.type = "button";
+      k.addEventListener("click", async function () {
+        k.disabled = true;
+        try {
+          var r = await fetch("/api/chat/mitlesen?thema=" + encodeURIComponent(q.chat), { headers: { Authorization: "Bearer " + token() } });
+          var d = await r.json(), letzter = (d.beitraege || []).filter(function (x) { return x.rolle === "agent"; }).pop();
+          leeren(platz);
+          platz.textContent = letzter ? letzter.text.slice(0, 600) + (letzter.text.length > 600 ? " …" : "") : d.grund || d.fehler || "Kein Beitrag lesbar.";
+        } catch (e) { k.disabled = false; k.textContent = "Nicht erreichbar, noch einmal"; }
+      });
+    });
+  }
+  // #430: Das Gespräch bleibt nach dem Neuladen der Seite stehen (letzte zehn Wechsel seit dem Start von OrbitDesk).
+  var verlaufGeladen = false, verlaufTexte = {};
+  async function verlaufLaden() {
+    if (!token() || verlaufGeladen) { return; }
+    verlaufGeladen = true;
+    try {
+      var r = await fetch("/api/orbi/verlauf", { headers: { Authorization: "Bearer " + token() } });
+      if (!r.ok) { verlaufGeladen = false; return; }
+      var d = await r.json(), liste = el("orbi-liste"), erste = liste.firstChild;
+      (d.verlauf || []).forEach(function (e) {
+        verlaufTexte[e.aeusserung] = verlaufTexte[e.antwort] = true;
+        [blase(e.aeusserung, "ich", "", e.zeit), e.antwort && blase(e.antwort, "orbi", "", e.zeit)].forEach(function (b) {
+          if (b && erste) { liste.insertBefore(b, erste); }
+        });
+      });
+    } catch (e) { verlaufGeladen = false; }
   }
   var wechselGesehen = {}, ersterWechsel = true;
   function wechselMelden(liste) {
@@ -5677,7 +5720,7 @@ def render_js() -> str:
         clearTimeout(geduld);
         el("orbi-liste").removeChild(warte);
         if (!x.ok) { blase("Fehler: " + (x.d.fehler || "unbekannt"), "orbi"); return; }
-        blase(x.d.antwort || "(keine Antwort)", "orbi", wegInfo(x.d));
+        quellenZeigen(blase(x.d.antwort || "(keine Antwort)", "orbi", wegInfo(x.d)), x.d.quellen);
         if (!el("orbi-log").classList.contains("hidden")) { logLaden(); }
         // #301: Bei erfolgloser Erneuerung keinen zweiten externen Abruf auslösen.
         if (x.d.board_veraltet) { signaleLaden(); } else { laden(); }
@@ -5686,7 +5729,7 @@ def render_js() -> str:
   }
   el("token-ok").addEventListener("click", function () {
     tokenMerken(el("token").value.trim());
-    anmeldungZeigen(false); laden(); hinweiseLaden();
+    anmeldungZeigen(false); laden(); verlaufLaden(); hinweiseLaden();
   });
 
   // Einmal-Code aus dem Fragment gegen das Token tauschen (#94), Fragment sofort weg
@@ -5720,6 +5763,7 @@ def render_js() -> str:
     st.textContent = (ANRUF_TEXT[d.zustand] || d.zustand || "") + (d.info && !ANRUF_TEXT[d.zustand] ? " · " + d.info : "");
     (d.zeilen || []).forEach(function (z) {
       anrufAb = Math.max(anrufAb, z.nr);
+      if (verlaufTexte[z.text]) { delete verlaufTexte[z.text]; return; }      // steht nach dem Neuladen schon im Verlauf
       blase(z.text, z.wer === "du" ? "ich" : "orbi", z.wer === "du" ? "🎙 gesprochen" : "🔊 Anruf", z.zeit);
     });
     if (an && !anrufTakt) { anrufTakt = setInterval(anrufAbholen, 1000); }
@@ -5759,7 +5803,7 @@ def render_js() -> str:
   }
 
   energieZeigen([], [], {});
-  anmeldungAusCode(function () { anmeldungZeigen(false); laden(); hinweiseLaden(); anrufAbholen(); versionPruefen(); fragenLaden(); });
+  anmeldungAusCode(function () { anmeldungZeigen(false); laden(); verlaufLaden().then(anrufAbholen); hinweiseLaden(); versionPruefen(); fragenLaden(); });
   aktivTakt(signaleLaden, 4000);
   setInterval(hinweiseLaden, 60000);
   setInterval(fragenLaden, 60000);
