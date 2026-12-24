@@ -47,6 +47,7 @@ function stand() { return [klassen.has("klein"), pult.style.height, pult.style.w
 function melde(n, y) { (fenster[n] || []).forEach(function (f) { f({ clientY: y }); }); }
 function ziehen(von, nach) { teile["pult-griff"].h.mousedown({ clientY: von, preventDefault: function () {} });
   nach.forEach(function (y) { melde("mousemove", y); }); melde("mouseup", 0); return stand(); }
+function symbole() { return [teile["pult-klein"], teile["pult-original"]].map(function (k) { return k.textContent + " " + k.a["aria-label"]; }); }
 """
 
 
@@ -76,7 +77,7 @@ console.log(JSON.stringify(e));
 """)
     assert e == {
         "start": [False, "", ""], "gezogen": [False, "380px", ""],
-        "minimiert": [True, "380px", ""], "text": "▣ Wiederherstellen", "aria": "false", "merkt": "1",
+        "minimiert": [True, "380px", ""], "text": "□", "aria": "false", "merkt": "1",
         "zurueck": [False, "380px", ""], "merktNicht": False,
         "ganzRunter": [True, "380px", ""],      # ganz nach unten gezogen: eingerastet, Größe vor dem Zug gemerkt
         "nachZug": [False, "380px", ""],
@@ -90,3 +91,13 @@ def test_zustand_gilt_nach_neuladen():
     e = _lauf("console.log(JSON.stringify(stand()));",
               '{ orbitdesk_pult_klein: "1", orbitdesk_pult_hoehe: "400", orbitdesk_pult_breite: "900" }')
     assert e == [True, "400px", "900px"]
+
+
+@pytest.mark.skipif(shutil.which("node") is None, reason="node fehlt")
+def test_symbole_zeigen_was_der_klick_bewirkt():
+    e = _lauf("""
+var e = [symbole()]; teile["pult-original"].h.click(); e.push(symbole(), pult.style.height);
+teile["pult-klein"].h.click(); e.push(symbole()); teile["pult-original"].h.click(); e.push(symbole(), stand());
+console.log(JSON.stringify(e));""")
+    normal, offen = ["─ Minimieren", "□ Vergrößern"], ["─ Minimieren", "❐ Originalgröße"]
+    assert e == [normal, offen, "730px", ["□ Vergrößern", "❐ Originalgröße"], normal, [False, "", ""]]

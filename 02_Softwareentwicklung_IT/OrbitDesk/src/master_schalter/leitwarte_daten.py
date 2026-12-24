@@ -669,6 +669,13 @@ def board_daten(
     if gelandet:
         ergebnis["gelandet"], g_sensibel = _filtern(quelle("gelandet", lambda: gelandet_lesen(repo, runner, uhr)))
         ergebnis["sensibel_anzahl"] += g_sensibel
+        try:
+            hier = set(runner(["git", "for-each-ref", "--format=%(refname:short)", "refs/heads"], repo).split())
+        except Exception:  # noqa: BLE001 - ohne Branchliste zählen nur die Arbeitsordner
+            hier = set()
+        hier |= {w["branch"] for w in worktrees}
+        for p in ergebnis["gelandet"]:      # #426: Arbeitsordner oder Branch liegt noch auf diesem PC
+            p["aufzuraeumen"] = p["branch"] in hier
     if kontingent_fn is not None:
         ergebnis["kontingente"] = quelle("kontingente", kontingent_fn)
     if abos_fn is not None:
