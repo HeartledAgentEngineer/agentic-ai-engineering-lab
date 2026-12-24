@@ -47,7 +47,7 @@ class Kosten:
 
     def _leeren(self) -> None:
         self._stelle, self._datei = 0, 0
-        # (Tag, Chat, Modell) -> [Tokens je Feld ..., Aufrufe, letzter Zeitstempel]
+        # (Tag, Chat, Modell) -> [Tokens je Feld ..., Aufrufe, letzter Zeitstempel, Aufrufe ohne Angabe je Feld ...]
         self._werte: dict[tuple[str, str, str], list[float]] = {}
 
     def _nachlesen(self) -> bool:
@@ -81,9 +81,10 @@ class Kosten:
         except (ValueError, TypeError, OverflowError, OSError):
             return
         schluessel = (tag, str(z.get("session_id") or ""), str(z.get("model") or z.get("model_gewuenscht") or ""))
-        w = self._werte.setdefault(schluessel, [0, 0, 0, 0, 0, 0.0])
+        w = self._werte.setdefault(schluessel, [0, 0, 0, 0, 0, 0.0, 0, 0, 0, 0])
         for i, (feld, _preis) in enumerate(_FELDER):
             w[i] += _zahl(z.get(feld))
+            w[6 + i] += not isinstance(z.get(feld), (int, float))
         w[4] += 1
         w[5] = max(w[5], ts)
 
@@ -128,7 +129,7 @@ class Kosten:
         for (tag, sid, modell), w in self._werte.items():
             if tag < ab:
                 continue
-            c = chats.setdefault(sid, {"usd": 0.0, "tokens": 0, "aufrufe": 0, "ohne_preis": 0, "zuletzt": 0.0, "modelle": set()})
+            c = chats.setdefault(sid, {"usd": 0.0, "tokens": 0, "aufrufe": 0, "ohne_preis": 0, "zuletzt": 0.0, "modelle": {}})
             preis = preise.get(modell)
             if preis:
                 c["usd"] += sum(w[i] * float(preis.get(p) or 0) for i, (_f, p) in enumerate(_FELDER))
@@ -137,8 +138,25 @@ class Kosten:
             c["tokens"] += int(sum(w[:4]))
             c["aufrufe"] += int(w[4])
             c["zuletzt"] = max(c["zuletzt"], w[5])
-            c["modelle"].add(modell)
+            m = c["modelle"].setdefault(modell, [0] * 9)
+            for ziel, feld in enumerate((0, 1, 2, 3, 4, 6, 7, 8, 9)):
+                m[ziel] += w[feld]
         return chats
+
+    @staticmethod
+    def _aufschluesselung(modelle: dict[str, list[int]], preise: dict[str, dict[str, float]]) -> list[dict[str, Any]]:
+        """Je Modell, teuerstes zuerst (#429). Ein Wert, den das Protokoll bei keinem Aufruf nennt, ist `None`, nie 0."""
+        zeilen = []
+        for name, m in modelle.items():
+            tokens, aufrufe, fehlt = m[:4], m[4], m[5:]
+            preis = preise.get(name)
+
+            def wert(*felder: int) -> int | None:
+                return None if any(fehlt[f] >= aufrufe for f in felder) else int(sum(tokens[f] for f in felder))
+            zeilen.append({"modell": name, "aufrufe": int(aufrufe), "eingabe": wert(0, 1, 2), "zwischenspeicher": wert(1),
+                           "ausgabe": wert(3), "lueckenhaft": any(0 < f < aufrufe for f in fehlt),
+                           "usd": round(sum(tokens[i] * float(preis.get(p) or 0) for i, (_f, p) in enumerate(_FELDER)), 6) if preis else None})
+        return sorted(zeilen, key=lambda z: (-(z["usd"] or 0), -z["aufrufe"]))
 
     @staticmethod
     def _summe(chats: Any) -> dict[str, Any]:
@@ -193,7 +211,8 @@ class Kosten:
         with self._sperre:
             if not self._nachlesen():
                 return dict(leer, grund="Kein Kostenprotokoll von Hermes gefunden.")
-            je_chat = self._je_chat(zeitraum, self._preise())
+            preise = self._preise()
+            je_chat = self._je_chat(zeitraum, preise)
         summe, titel = self._summe(je_chat.values()), self._titel()
         if titel is None:
             return dict(leer, summe=summe, hinweis="Chatliste von Hermes gerade nicht lesbar. Es wird nur die Summe gezeigt.")
@@ -203,6 +222,7 @@ class Kosten:
         liste = [{"titel": (titel[sid][0] or "Ohne Titel")[:120] if sid in titel else "Gelöschter Chat",
                   "herkunft": titel[sid][1] if sid in titel else "", "usd": round(c["usd"], 6), "tokens": c["tokens"],
                   "aufrufe": c["aufrufe"], "ohne_preis": c["ohne_preis"], "modelle": sorted(m for m in c["modelle"] if m)[:4],
+                  "je_modell": self._aufschluesselung(c["modelle"], preise),
                   "zuletzt": datetime.fromtimestamp(c["zuletzt"]).astimezone().isoformat(timespec="minutes")}
                  for sid, c in offen[:CHATS_MAX]]
         return dict(leer, summe=summe, chats=liste, weitere=max(0, len(offen) - CHATS_MAX),

@@ -1538,7 +1538,8 @@ der Prüfung des echten Laufs unter der Annahme, das jetzige Programm sei im Lim
 ## Hermes-Kosten je Chat (#375)
 
 Die Hermes-Karte nennt die Kosten für heute, 7 Tage und den Monat. **Kosten je Chat** öffnet die Liste aller Chats mit
-Aufrufen, Tokens und Betrag, höchstens 500 je Zeitraum. Quelle ist das lokale Protokoll `hermes/kosten/api_calls.jsonl`
+Aufrufen, Tokens und Betrag, höchstens 500 je Zeitraum. Ein Klick auf die Karte öffnet sie ebenfalls. Der Balken zeigt den
+Anteil am Verbrauch. Aufgeklappt stehen je Modell Eingabe, Zwischenspeicher, Ausgabe, Aufrufe und Kosten (#429). Quelle ist das lokale Protokoll `hermes/kosten/api_calls.jsonl`
 (`hermes_kosten.py`, Route `/api/hermes/kosten`). Gelesen werden Zahlen, Modell, Zeit und Chattitel, keine Inhalte.
 
 - **Schätzung:** Tokens mal Preisliste, keine Abrechnung. Aufrufe ohne bekannten Preis stehen gesondert dabei.
