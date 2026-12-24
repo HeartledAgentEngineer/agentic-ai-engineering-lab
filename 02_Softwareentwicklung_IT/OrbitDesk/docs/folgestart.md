@@ -52,6 +52,31 @@ verschickt ist, bleibt der Start von Hand möglich und beendet die Vormerkung. A
 beendet sie ebenfalls, bereits Verschicktes bleibt. Ein neuerer Merge der verschickten
 Aufgabe gilt als Beleg, dass sie erledigt ist, auch wenn die Quittung fehlt.
 
+## Pull Requests zu Ende bringen
+
+Seit 0.10.110 gibt es je Projekt den Schalter „Pull Requests zu Ende bringen“ (`landung.py`), Vorgabe nein. Er ist
+unabhängig vom Schalter für die nächste Aufgabe. Im selben 30-Sekunden-Takt liest OrbitDesk die offenen Pull Requests und
+schickt dem gebundenen Chat eine feste Nachricht:
+
+| Zustand | Auftrag an den Chat |
+|---|---|
+| Prüfung rot | Ursache suchen, im selben Branch beheben, neu hochladen |
+| main fehlt | `gh pr update-branch`, danach nicht warten |
+| Prüfung grün | Gegenprüfung nach Risikostufe feststellen, dann mit `--match-head-commit` zusammenführen und aufräumen |
+
+- Gesendet wird frühestens zwei Minuten nach dem ersten Sehen und nur, wenn der Chat nicht arbeitet, sein Programm frisch
+  gemessen frei ist und GitHub denselben Commit und Zustand gerade noch einmal bestätigt.
+- Der Versand ist vorher in SQLite reserviert. Derselbe Zustand desselben Commits geht nie zweimal an denselben Chat.
+  Einen zweiten Versuch gibt es nur, wenn das Projekt nach einer halben Stunde ohne Regung einen anderen Chat hat.
+- Für „grün“ und „main fehlt“ ist immer nur ein Pull Request zugleich dran, höchstens eine halbe Stunde lang.
+- Im Limit wartet OrbitDesk. Den Wechsel des Programms macht nur „Wechselt bei Limit“.
+- Hermes wird nicht geweckt, weil jede Nachricht Geld kostet. Entwurf, Konflikt, fehlende Freigabe oder Pflichtprüfung
+  werden nur angezeigt. Fremde Repositories, andere Zielbranches und sensible Projekte bleiben außen vor.
+- Automatische Updates (Dependabot) kommen einmal als Aufgabe in die Warteschlange ihres Projekts. Updates ohne eigenen
+  Projektordner werden nur angezeigt.
+
+OrbitDesk kann nicht sehen, ob eine Gegenprüfung vorliegt. Das stellt der Chat vor dem Zusammenführen fest.
+
 ## Reihenfolge und Quittung
 
 Die erste wartende Aufgabe zählt. Bei einer nicht freigegebenen Aufgabe wartet

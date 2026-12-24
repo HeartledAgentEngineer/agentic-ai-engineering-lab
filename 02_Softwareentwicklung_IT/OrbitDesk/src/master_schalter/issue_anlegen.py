@@ -77,12 +77,12 @@ def _voller_titel(projekt: str, titel: str, offene: list[dict[str, Any]]) -> str
     return f"{letzte[1]} v{letzte[2]}.{letzte[3]}.{int(letzte[4]) + 1}: {titel}"
 
 
-def _text(titel: str, text: str) -> str:
+def _text(titel: str, text: str, herkunft: str = "Über Orbi") -> str:
     return (f"## Kurzfassung\n**Worum geht es?** {text or titel}\n\n**Plan**\n- [ ] Umfang klären\n- [ ] Bauen und testen\n\n"
-            f"## Einzelheiten\nÜber Orbi angelegt am {date.today().strftime('%d.%m.%Y')}. Der Umfang ist noch nicht ausgearbeitet.\n")
+            f"## Einzelheiten\n{herkunft} angelegt am {date.today().strftime('%d.%m.%Y')}. Der Umfang ist noch nicht ausgearbeitet.\n")
 
 
-def anlegen(projekt: str, titel: str, text: str = "", *, repo: Path | None = None,
+def anlegen(projekt: str, titel: str, text: str = "", *, repo: Path | None = None, herkunft: str = "Über Orbi",
             runner: Callable[[list[str], Path], str] = issue_aktionen._ausfuehren,
             pii_fn: Callable[[str, Path], list[str]] = _pii_funde) -> tuple[int, str]:
     """Legt genau eine Aufgabe an und liefert Nummer und Titel. Wiederholt nie von allein."""
@@ -99,7 +99,7 @@ def anlegen(projekt: str, titel: str, text: str = "", *, repo: Path | None = Non
             raise Abgelehnt(f"Diese Aufgabe gibt es schon als Nummer {i['number']}.")
     voll = _voller_titel(d["thema"], d["titel"], offene)
     try:
-        ausgabe = runner(["gh", "issue", "create", "--title", voll, "--body", _text(d["titel"], d["text"]), "--label", labels[0]], repo)
+        ausgabe = runner(["gh", "issue", "create", "--title", voll, "--body", _text(d["titel"], d["text"], herkunft), "--label", labels[0]], repo)
         ld.issues_verwerfen()
     except subprocess.TimeoutExpired:
         raise Abgelehnt("GitHub hat nicht rechtzeitig geantwortet. Schau bitte nach, ob die Aufgabe trotzdem da ist.") from None

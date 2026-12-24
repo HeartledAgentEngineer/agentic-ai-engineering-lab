@@ -30,30 +30,52 @@ def _gespeichert() -> tuple[list[tuple[str, int | None, int]], int]:
     return zeilen, grenze[0] if grenze and grenze[0] in GRENZEN else STANDARD_GRENZE
 
 
-def weiter() -> dict[str, str]:
-    """Projekte, die nach einer Aufgabe selbst mit der nächsten weitermachen, mit dem Zeitpunkt des Einschaltens."""
+def _freigaben(tabelle: str) -> dict[str, str]:
     if not ir.PFAD.exists():
         return {}
     with closing(sqlite3.connect(ir.PFAD)) as db:
-        if not db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='projektweiter'").fetchone():
+        if not db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name=?", (tabelle,)).fetchone():
             return {}
-        return dict(db.execute("SELECT projekt,seit FROM projektweiter"))
+        return dict(db.execute(f"SELECT projekt,seit FROM {tabelle}"))
 
 
-def weiter_setzen(projekt: str, an: bool) -> None:
-    """Bewusste Freigabe je Projekt. Beim Ausschalten entfällt auch ein noch nicht versandter Auftrag."""
-    from . import folgestart
+def weiter() -> dict[str, str]:
+    """Projekte, die nach einer Aufgabe selbst mit der nächsten weitermachen, mit dem Zeitpunkt des Einschaltens."""
+    return _freigaben("projektweiter")
+
+
+def landen() -> dict[str, str]:
+    """Projekte, deren Chat OrbitDesk für offene Pull Requests weckt (#432), mit dem Zeitpunkt des Einschaltens."""
+    return _freigaben("projektlanden")
+
+
+def _freigabe_setzen(tabelle: str, projekt: str, an: bool) -> str:
     name = bindung.projekt(projekt)
     if not MUSTER.fullmatch(name):
         raise ValueError("Projekt ist ungültig.")
     ir.PFAD.parent.mkdir(parents=True, exist_ok=True)
     with closing(sqlite3.connect(ir.PFAD)) as db, db:
-        db.execute("CREATE TABLE IF NOT EXISTS projektweiter (projekt TEXT PRIMARY KEY, seit TEXT NOT NULL)")
+        db.execute(f"CREATE TABLE IF NOT EXISTS {tabelle} (projekt TEXT PRIMARY KEY, seit TEXT NOT NULL)")
         if an:
-            db.execute("INSERT OR IGNORE INTO projektweiter VALUES (?,?)",
+            db.execute(f"INSERT OR IGNORE INTO {tabelle} VALUES (?,?)",
                        (name, datetime.now(timezone.utc).isoformat(timespec="seconds")))
         else:
-            db.execute("DELETE FROM projektweiter WHERE projekt=?", (name,))
+            db.execute(f"DELETE FROM {tabelle} WHERE projekt=?", (name,))
+    return name
+
+
+def landen_setzen(projekt: str, an: bool) -> None:
+    """Bewusste Freigabe je Projekt, dass sein Chat für Prüfung, Nachziehen und Merge geweckt wird (#432)."""
+    from . import landung
+    name = _freigabe_setzen("projektlanden", projekt, an)
+    if not an:
+        landung.zuruecknehmen(name)
+
+
+def weiter_setzen(projekt: str, an: bool) -> None:
+    """Bewusste Freigabe je Projekt. Beim Ausschalten entfällt auch ein noch nicht versandter Auftrag."""
+    from . import folgestart
+    name = _freigabe_setzen("projektweiter", projekt, an)
     if not an:
         folgestart.zuruecknehmen(name)
 

@@ -7,6 +7,14 @@
 - #440: Vor dem Commit laufen nur noch die zur Änderung passenden Tests und ein kurzer Grundtest
   (`scripts/testbereiche.py --passend`). Die volle Suite prüft GitHub vor jedem Merge.
 
+## [0.10.110] - 2026-12-24
+
+- #432: Neuer Schalter je Projekt „Pull Requests zu Ende bringen“, Vorgabe nein. Ist er an, weckt OrbitDesk den verbundenen Chat,
+  sobald die Prüfung grün oder rot ist oder main fehlt. Je Pull Request, Commit und Zustand geht genau eine Nachricht hinaus, auch nach
+  einem Neustart. Zusammenführen macht der Chat, gebunden an den geprüften Commit. Im Limit wartet OrbitDesk. Meldet sich der Chat eine
+  halbe Stunde nicht, steht das an der Karte und Orbi sagt es. Entwurf, Konflikt, fehlende Freigabe und sensible Projekte wecken nie.
+  Automatische Updates werden einmal als Aufgabe ihres Projekts angelegt. Orbi meldet Pull Requests je Zustand nur noch einmal.
+
 ## [0.10.109] - 2026-12-24
 
 - #443: Neue Form des Shuttles (Entwurf A). Die Gondeln sitzen tief und dicht am Rumpf, der Einstieg ist hinten, die Seitentür ist weg.

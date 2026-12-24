@@ -2521,6 +2521,9 @@ def render_js() -> str:
     if (typeof t.weiter === "boolean") {      // #200
       feld("Nach einer Aufgabe die nächste starten", [{ wert: true, text: "ja" }, { wert: false, text: "nein" }], t.weiter, "weiter", function (v) { return v === "true"; });
     }
+    if (typeof t.landen === "boolean") {      // #432
+      feld("Pull Requests zu Ende bringen", [{ wert: true, text: "ja" }, { wert: false, text: "nein" }], t.landen, "landen", function (v) { return v === "true"; });
+    }
     if ((t.programme || []).length) { programmFolge(eltern, t); }
   }
   function fokusWer(projekt) {      // im Projekt-Fokus: wer ist zuständig, und hier umstellen
@@ -3364,6 +3367,8 @@ def render_js() -> str:
           jetzt: function () { return arbeitsLage(arbeit).text + " · " + wasFehlt(arbeit); }
         });
       worumZeigen(kp, zuIssue);
+      var wache = (b.landungen || {})[p.nummer];      // #432: was OrbitDesk dafür getan hat
+      if (wache) { knoten("div", "Wache · " + wache.text, kp, "unter"); }
       if (!fliegt[p.branch]) { knoten("div", "Wartet · " + parkGrund(p), kp, "unter"); }
     }
     var warOffen = !!el("sp-schild").querySelector("details.wartende-prs[open]");
@@ -3387,7 +3392,7 @@ def render_js() -> str:
           knoten("div", aufgabeNr(p) + " " + p.landung.stand.join(", ") + " → " + p.landung.schritt, streifen);
         });
       }
-      knoten("div", "OrbitDesk führt nicht selbst zusammen. Das macht der Chat des Projekts, auch bei grüner Prüfung.", streifen, "unter");
+      knoten("div", "OrbitDesk führt nicht selbst zusammen. Das macht der Chat des Projekts, auch bei grüner Prüfung. Ist „Pull Requests zu Ende bringen“ an, weckt OrbitDesk ihn dafür.", streifen, "unter");
       lr.insertBefore(streifen, lr.firstChild);
     }
     // #426: „Noch aufzuräumen“ heißt, Arbeitsordner oder Branch liegen noch auf diesem PC (`aufzuraeumen` vom Server).

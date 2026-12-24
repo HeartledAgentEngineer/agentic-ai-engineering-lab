@@ -68,9 +68,9 @@ def abraeumen(repo: Path, wt: Path, r: dict, branch: str, merge: str, run=ld._au
     return main
 
 
-def _bindung(repo, thema):
-    # #200: Der Schalter je Projekt ist eine eigene Freigabe. Der Wechsel bei Limit muss dafür nicht an sein.
-    auto = fs.automatisch(thema)
+def _bindung(repo, thema, freigegeben=False):
+    # #200, #432: Der Schalter je Projekt ist eine eigene Freigabe. Der Wechsel bei Limit muss dafür nicht an sein.
+    auto = freigegeben or fs.automatisch(thema)
     if chat_inspektor.ist_sensibles_thema(thema) or not (auto or anzeige.automatik_an()):
         raise fs.Warten("Automatik nicht freigegeben")
     paar = [p for p in (paare.lesen() if auto else paare.aktive()) if p.thema == thema]
@@ -189,7 +189,7 @@ def beobachten(stop: threading.Event):
     """Eigener Takt im Webprozess. Ohne explizite Freigabe kein GitHub- oder Agentenaufruf."""
     while not stop.wait(30):
         try:
-            if not fs.status() and not projekt_folge.weiter():
+            if not fs.status() and not projekt_folge.weiter() and not projekt_folge.landen():
                 continue
             repo = ld.repo_wurzel()
             if ld._ausfuehren(["git", "branch", "--show-current"], repo).strip() != "main":
@@ -198,6 +198,11 @@ def beobachten(stop: threading.Event):
                 nach_merge(repo)
             except Exception:
                 pass      # GitHub nicht erreichbar: bereits Vorgemerktes läuft trotzdem weiter
+            try:
+                from . import landung      # erst hier, weil landung die Prüfungen dieses Moduls benutzt
+                landung.takt(repo)
+            except Exception:
+                pass      # Ein Fehler in der Landung hält die Folgeaufträge nicht auf
             fs.takt(lambda r: _stand(repo, r), lambda r, nr: _senden(repo, r, nr), lambda r: _weckung(repo, r))
         except Exception:
             continue  # Keine privaten Fehlertexte und keine Wiederholung reservierter Sendungen.
