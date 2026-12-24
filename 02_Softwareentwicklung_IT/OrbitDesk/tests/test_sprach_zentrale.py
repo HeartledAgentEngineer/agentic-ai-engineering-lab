@@ -4,7 +4,7 @@ from __future__ import annotations
 from pathlib import Path
 import pytest
 
-from master_schalter import kosten_budget, paare, sprach_zentrale, ziele
+from orbitdesk import kosten_budget, paare, sprach_zentrale, ziele
 
 THEMA = "orbitdesk"
 
@@ -14,8 +14,8 @@ def umgebung(tmp_path, monkeypatch):
     daten = tmp_path / "daten"
     repo = tmp_path / "repo"
     (repo / ".git").mkdir(parents=True)
-    monkeypatch.setenv("MASTER_SCHALTER_DATEN", str(daten))
-    monkeypatch.setenv("MASTER_SCHALTER_REPO", str(repo))
+    monkeypatch.setenv("ORBITDESK_DATEN", str(daten))
+    monkeypatch.setenv("ORBITDESK_REPO", str(repo))
     paare.setzen(THEMA, "015accde-1234-7000-8000-000000000000", paare.laufend_bilden(THEMA), aktiv=True)
     return repo
 
@@ -86,7 +86,7 @@ def test_limit_reset_und_wartende_tasks_berichte(umgebung):
 
 
 def test_thema_umbenennen_sprachausgabe(umgebung):
-    from master_schalter import assistent
+    from orbitdesk import assistent
     # Vorhandenes Thema THEMA ("orbitdesk") nach "orbit-core" umbenennen
     ansage = sprach_zentrale.thema_umbenennen(THEMA, "orbit-core")
     assert "orbitdesk" in ansage
@@ -100,7 +100,7 @@ def test_thema_umbenennen_sprachausgabe(umgebung):
 
 def test_wer_arbeitet_gerade_sprachausgabe():
     from unittest.mock import patch
-    from master_schalter import chat_inspektor
+    from orbitdesk import chat_inspektor
 
     # Fall 1: Keine rechnenden Agenten und keine offenen Chats
     with patch.object(chat_inspektor, "wer_rechnet_gerade", return_value=[]), \
@@ -133,7 +133,7 @@ def test_wer_arbeitet_gerade_sprachausgabe():
 
 def test_chat_inhalt_bericht_sprachausgabe():
     from unittest.mock import patch
-    from master_schalter import chat_inspektor
+    from orbitdesk import chat_inspektor
 
     with patch.object(chat_inspektor, "chat_inhalt_zusammenfassung", return_value="In orbitdesk bat Sebastian um Umbenennung."):
         ansage = sprach_zentrale.chat_inhalt_bericht("orbitdesk")
@@ -144,13 +144,13 @@ def test_chat_inhalt_bericht_sprachausgabe():
 
 
 def _chat(quelle, titel, thema, zeit):
-    from master_schalter import chat_discovery
+    from orbitdesk import chat_discovery
     return chat_discovery.ChatVorschlag(thema=thema, titel=titel, quelle=quelle, sitzung_id="sess-" + thema, zeit=zeit)
 
 
 def test_welche_chats_arbeiten_nennt_live_rechner_und_alter():
     from unittest.mock import patch
-    from master_schalter import chat_inspektor
+    from orbitdesk import chat_inspektor
     from datetime import datetime, timedelta, timezone
 
     jetzt = datetime.now(timezone.utc)
@@ -178,7 +178,7 @@ def test_welche_chats_arbeiten_nennt_live_rechner_und_alter():
 def test_aktivbericht_ohne_rechner_aber_frischer_sitzung_nennt_juengste_aktivitaet():
     """Sebastian sah den Personal AI Agent laufen; der Bericht darf dann nicht „alles ist ruhig" wirken."""
     from unittest.mock import patch
-    from master_schalter import chat_inspektor
+    from orbitdesk import chat_inspektor
     from datetime import datetime, timedelta, timezone
 
     frisch = (datetime.now(timezone.utc) - timedelta(seconds=120)).strftime("%Y-%m-%dT%H:%M:%S")
@@ -195,7 +195,7 @@ def test_aktivbericht_ohne_rechner_aber_frischer_sitzung_nennt_juengste_aktivita
 
 def test_aktivbericht_bei_lauter_alten_sitzungen_bleibt_beim_warte_text():
     from unittest.mock import patch
-    from master_schalter import chat_inspektor
+    from orbitdesk import chat_inspektor
     from datetime import datetime, timedelta, timezone
 
     alt = (datetime.now(timezone.utc) - timedelta(hours=30)).strftime("%Y-%m-%dT%H:%M:%S")
@@ -209,7 +209,7 @@ def test_aktivbericht_bei_lauter_alten_sitzungen_bleibt_beim_warte_text():
 
 def test_welche_chats_arbeiten_ohne_rechner_und_ohne_chats():
     from unittest.mock import patch
-    from master_schalter import chat_inspektor
+    from orbitdesk import chat_inspektor
 
     with patch.object(chat_inspektor, "wer_rechnet_gerade", return_value=[]), \
          patch.object(chat_inspektor, "aktive_chats_aller_harnesse", return_value=[]):
@@ -220,7 +220,7 @@ def test_welche_chats_arbeiten_ohne_rechner_und_ohne_chats():
 
 def test_protokoll_bericht_uebersetzt_begriffe_und_nennt_alter():
     """„Was hast du zuletzt geändert?" wird in Klartext übersetzt, mit Alter, ohne Rohbegriffe."""
-    from master_schalter import protokoll
+    from orbitdesk import protokoll
 
     protokoll.schreiben("", "typefree", "orbi_master_setzen", "ok")
     protokoll.schreiben("", "orbitdesk", "orbi_ziel_setzen", "ok")
@@ -237,7 +237,7 @@ def test_protokoll_bericht_leer_sagt_das_ehrlich():
 
 
 def test_protokoll_bericht_zeigt_fehler_grund():
-    from master_schalter import protokoll
+    from orbitdesk import protokoll
 
     protokoll.schreiben("", "typefree", "orbi_thema_uebergeben", "Thema gerade belegt")
     bericht = sprach_zentrale.protokoll_bericht()
@@ -246,7 +246,7 @@ def test_protokoll_bericht_zeigt_fehler_grund():
 
 def test_chat_haengt_bericht_nennt_volles_fenster_und_stillen_chat():
     from unittest.mock import patch
-    from master_schalter import chat_inspektor, signale
+    from orbitdesk import chat_inspektor, signale
     from datetime import datetime, timedelta, timezone
 
     alt = (datetime.now(timezone.utc) - timedelta(hours=2)).strftime("%Y-%m-%dT%H:%M:%S")
@@ -265,7 +265,7 @@ def test_chat_haengt_bericht_nennt_volles_fenster_und_stillen_chat():
 
 def test_chat_haengt_bericht_ohne_volles_fenster_und_ohne_chat():
     from unittest.mock import patch
-    from master_schalter import chat_inspektor, signale
+    from orbitdesk import chat_inspektor, signale
 
     fenster = type("F", (), {"name": "5h", "prozent": 42.0})()
     limit = type("L", (), {"anbieter": "Codex", "titel": "OpenAI ChatGPT Plus (Codex)", "fenster": (fenster,)})()
@@ -282,7 +282,7 @@ def test_lage_bericht_buendelt_rechner_fenster_messfehler_und_sperren(tmp_path):
     import json
     from unittest.mock import patch
     from datetime import datetime, timezone
-    from master_schalter import chat_inspektor, signale, wartet, zustand
+    from orbitdesk import chat_inspektor, signale, wartet, zustand
 
     (tmp_path / "messfehler.json").write_text(json.dumps({
         "claude": {"kategorie": "anmeldung_abgelaufen", "text": "Claude-Messzugang abgelaufen"},
@@ -306,7 +306,7 @@ def test_lage_bericht_buendelt_rechner_fenster_messfehler_und_sperren(tmp_path):
 
 def test_lage_bericht_ohne_alles_meldet_ruhe(tmp_path):
     from unittest.mock import patch
-    from master_schalter import chat_inspektor, signale, wartet
+    from orbitdesk import chat_inspektor, signale, wartet
 
     with patch.object(chat_inspektor, "wer_rechnet_gerade", return_value=[]), \
          patch.object(signale, "alle_limits_lesen", return_value=[]), \
@@ -320,7 +320,7 @@ def test_lage_bericht_ohne_alles_meldet_ruhe(tmp_path):
 
 def test_themen_bericht_nennt_namen_mit_master():
     from unittest.mock import patch
-    from master_schalter import modi, paare
+    from orbitdesk import modi, paare
 
     themen = [type("P", (), {"thema": "orbitdesk"})(), type("P", (), {"thema": "typefree"})()]
     profile = {"orbitdesk": type("M", (), {"master": "claude"})(), "typefree": type("M", (), {"master": "codex"})()}
@@ -336,7 +336,7 @@ def test_themen_bericht_nennt_namen_mit_master():
 def test_wann_frei_bericht_nennt_fenster_und_restzeit():
     from unittest.mock import patch
     from datetime import datetime, timedelta, timezone
-    from master_schalter import signale
+    from orbitdesk import signale
 
     jetzt = datetime.now(timezone.utc)
     f5 = type("F", (), {"name": "5h", "prozent": 100.0, "reset": jetzt + timedelta(minutes=6, seconds=30)})()
@@ -359,7 +359,7 @@ def test_wann_frei_bericht_hermes_hat_kein_abo_fenster():
 def test_fehler_bericht_liest_messfehler(tmp_path):
     import json
     from unittest.mock import patch
-    from master_schalter import signale
+    from orbitdesk import signale
 
     (tmp_path / "messfehler.json").write_text(json.dumps({
         "claude": {"text": "Claude-Messzugang abgelaufen – auth login nötig"},
@@ -371,7 +371,7 @@ def test_fehler_bericht_liest_messfehler(tmp_path):
 
 def test_fehler_bericht_ohne_datei_meldet_sauber(tmp_path):
     from unittest.mock import patch
-    from master_schalter import signale
+    from orbitdesk import signale
 
     with patch.object(signale, "daten_ordner", return_value=tmp_path):
         ansage = sprach_zentrale.fehler_bericht()
@@ -384,7 +384,7 @@ def test_neuigkeiten_bericht_nennt_letzte_commits_mit_alter():
 
     ct = int((datetime.now(timezone.utc) - timedelta(hours=2)).timestamp())
     fake = type("P", (), {"returncode": 0, "stdout": f"abc1234|{ct}|fix(orbitdesk): v0.7.7 fertig\n"})()
-    with patch("master_schalter.sprach_zentrale.subprocess.run", return_value=fake):
+    with patch("orbitdesk.sprach_zentrale.subprocess.run", return_value=fake):
         ansage = sprach_zentrale.neuigkeiten_bericht()
     assert "fix(orbitdesk): v0.7.7 fertig" in ansage
     assert "vor 2 Stunden" in ansage
@@ -394,7 +394,7 @@ def test_master_wirklichkeit_und_bericht_nennen_abweichungen():
     from unittest.mock import patch
     from types import SimpleNamespace
     from datetime import datetime, timedelta, timezone
-    from master_schalter import chat_inspektor, chat_zuordnung, modi, paare
+    from orbitdesk import chat_inspektor, chat_zuordnung, modi, paare
 
     jetzt = datetime.now(timezone.utc)
     frisch = (jetzt - timedelta(minutes=30)).strftime("%Y-%m-%dT%H:%M:%S")
@@ -425,7 +425,7 @@ def test_master_wirklichkeit_bericht_ohne_abweichung():
     from unittest.mock import patch
     from types import SimpleNamespace
     from datetime import datetime, timedelta, timezone
-    from master_schalter import chat_inspektor, chat_zuordnung, modi, paare
+    from orbitdesk import chat_inspektor, chat_zuordnung, modi, paare
 
     jetzt = datetime.now(timezone.utc)
     frisch = (jetzt - timedelta(minutes=10)).strftime("%Y-%m-%dT%H:%M:%S")
@@ -448,7 +448,7 @@ def test_ziel_arbeitet_bereits_erkennt_frischen_registrierten_chat():
     from unittest.mock import patch
     from types import SimpleNamespace
     from datetime import datetime, timedelta, timezone
-    from master_schalter import chat_inspektor, chat_zuordnung
+    from orbitdesk import chat_inspektor, chat_zuordnung
 
     jetzt = datetime.now(timezone.utc)
     frisch = (jetzt - timedelta(minutes=30)).strftime("%Y-%m-%dT%H:%M:%S")
@@ -466,7 +466,7 @@ def test_master_wirklichkeit_beruecksichtigt_codex_thread_aus_paar_allein():
     from unittest.mock import patch
     from types import SimpleNamespace
     from datetime import datetime, timezone
-    from master_schalter import chat_inspektor, chat_zuordnung, modi, paare
+    from orbitdesk import chat_inspektor, chat_zuordnung, modi, paare
 
     thread = "015accde-1234-7000-8000-000000000000"
     paar = SimpleNamespace(thema="portfolio-optimierung", codex_thread=thread)
@@ -486,7 +486,7 @@ def test_ziel_codex_nimmt_nur_den_exakten_thread_aus_dem_paar():
     from unittest.mock import patch
     from types import SimpleNamespace
     from datetime import datetime, timezone
-    from master_schalter import chat_inspektor, chat_zuordnung, paare
+    from orbitdesk import chat_inspektor, chat_zuordnung, paare
 
     thread = "015accde-1234-7000-8000-000000000000"
     paar = SimpleNamespace(thema="portfolio-optimierung", codex_thread=thread)
@@ -508,7 +508,7 @@ def test_ziel_codex_nimmt_nur_den_exakten_thread_aus_dem_paar():
 
 def test_was_laeuft_wo_nennt_fremd_rechnende_agenten():
     from unittest.mock import patch
-    from master_schalter import chat_inspektor
+    from orbitdesk import chat_inspektor
 
     rechnend = [{"thema": "fremdprojekt", "harness": "Hermes", "detail": "Rechnet"}]
     with patch.object(chat_inspektor, "wer_rechnet_gerade", return_value=rechnend):
@@ -521,7 +521,7 @@ def test_haengende_arbeiten_meldet_alte_sperrdatei(umgebung):
     import os
     from datetime import datetime, timedelta, timezone
 
-    daten = Path(os.environ["MASTER_SCHALTER_DATEN"])
+    daten = Path(os.environ["ORBITDESK_DATEN"])
     daten.mkdir(parents=True, exist_ok=True)
     p = daten / "automatik-altprojekt.lock"
     p.write_text("", encoding="utf-8")
@@ -536,9 +536,9 @@ def test_haengende_arbeiten_meldet_alte_sperrdatei(umgebung):
 def test_haengende_arbeiten_ignoriert_junge_und_gehaltene_sperren(umgebung):
     import os
     from datetime import datetime, timedelta, timezone
-    from master_schalter import zustand
+    from orbitdesk import zustand
 
-    daten = Path(os.environ["MASTER_SCHALTER_DATEN"])
+    daten = Path(os.environ["ORBITDESK_DATEN"])
     daten.mkdir(parents=True, exist_ok=True)
     (daten / "automatik-frisch.lock").write_text("", encoding="utf-8")
     gehalten = daten / "automatik-laeuft.lock"
@@ -555,7 +555,7 @@ def test_haengende_arbeiten_ignoriert_junge_und_gehaltene_sperren(umgebung):
 
 def test_haengende_arbeiten_meldet_wartende_meldung(umgebung):
     from datetime import datetime, timedelta, timezone
-    from master_schalter import wartet
+    from orbitdesk import wartet
 
     wartet.setzen(THEMA, "auf Freigabe von Codex", jetzt=datetime.now(timezone.utc) - timedelta(days=4))
     ansage = sprach_zentrale.haengende_arbeiten_bericht()

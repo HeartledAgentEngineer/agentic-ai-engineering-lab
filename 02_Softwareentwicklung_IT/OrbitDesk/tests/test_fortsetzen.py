@@ -8,7 +8,7 @@ from types import SimpleNamespace
 
 import pytest
 
-from master_schalter import (besitz, chat_inspektor, chat_nachricht, chat_zuordnung, entscheidungen, fortsetzen as fo, kaskade, leitwarte_daten as ld,
+from orbitdesk import (besitz, chat_inspektor, chat_nachricht, chat_zuordnung, entscheidungen, fortsetzen as fo, kaskade, leitwarte_daten as ld,
                              leitwarte_orbi, leitwarte_ui, modi, orbi_sitzung, sprach_agent)
 
 PROJEKTE = ["shotreader", "readfree", "orbitdesk", "personal-ai-agent"]

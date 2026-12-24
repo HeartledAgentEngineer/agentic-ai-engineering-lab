@@ -5,8 +5,8 @@ from types import SimpleNamespace
 
 import pytest
 
-from master_schalter import assistent_vorgaenge as av
-from master_schalter import abgabe_nachweis, assistent, paare
+from orbitdesk import assistent_vorgaenge as av
+from orbitdesk import abgabe_nachweis, assistent, paare
 
 
 def _eintrag(**felder):
@@ -99,7 +99,7 @@ def test_wartemodus_verlangt_beide_chatreferenzen_vor_pruefungen():
 @pytest.fixture
 def registrierte_uebergabe(tmp_path, monkeypatch):
     (tmp_path / ".git").mkdir()
-    monkeypatch.setenv("MASTER_SCHALTER_DATEN", str(tmp_path / "daten"))
+    monkeypatch.setenv("ORBITDESK_DATEN", str(tmp_path / "daten"))
     laufend = paare.laufend_bilden("engineering")
     paare.setzen("engineering", "016bccde-1234-7000-8000-000000000001", laufend, aktiv=True)
     datei = tmp_path / laufend

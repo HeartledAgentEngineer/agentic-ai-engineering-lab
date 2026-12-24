@@ -8,8 +8,8 @@ from unittest.mock import patch
 
 import pytest
 
-from master_schalter import chat_discovery
-from master_schalter import chat_inspektor
+from orbitdesk import chat_discovery
+from orbitdesk import chat_inspektor
 
 
 def test_aktive_chats_chronologisch_sortiert():
@@ -217,7 +217,7 @@ def test_chat_inhalt_zusammenfassung(tmp_path: Path, monkeypatch):
     daten = tmp_path / "daten"
     daten.mkdir(parents=True, exist_ok=True)
     (daten / "zuordnung.json").write_text(json.dumps({"agy:sess-chat": "orbitdesk"}), encoding="utf-8")
-    monkeypatch.setenv("MASTER_SCHALTER_DATEN", str(daten))
+    monkeypatch.setenv("ORBITDESK_DATEN", str(daten))
     monkeypatch.setattr(Path, "home", lambda: tmp_path)
 
     zusammenfassung = chat_inspektor.chat_inhalt_zusammenfassung("orbitdesk")

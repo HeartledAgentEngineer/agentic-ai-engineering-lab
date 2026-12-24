@@ -10,11 +10,13 @@ import json
 import os
 from pathlib import Path
 
-STANDARD_PFAD = Path.home() / ".master-schalter" / "issue-thema.json"
+from . import signale
 
 
 def _pfad(pfad: Path | None = None) -> Path:
-    return Path(pfad) if pfad is not None else Path(os.environ.get("ORBITSESK_ISSUE_THEMA", str(STANDARD_PFAD)))
+    if pfad is not None:
+        return Path(pfad)
+    return Path(os.environ.get("ORBITSESK_ISSUE_THEMA") or signale.daten_ordner() / "issue-thema.json")
 
 
 def laden(pfad: Path | None = None) -> dict[int, str]:

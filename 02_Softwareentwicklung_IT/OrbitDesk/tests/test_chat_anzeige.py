@@ -7,8 +7,8 @@ from urllib.request import Request, urlopen
 
 import pytest
 
-from master_schalter import chat_inspektor, issue_thema, leitwarte_bindung as lb, leitwarte_live as live
-from master_schalter import mobile_server, terminal_backend
+from orbitdesk import chat_inspektor, issue_thema, leitwarte_bindung as lb, leitwarte_live as live
+from orbitdesk import mobile_server, terminal_backend
 
 
 @pytest.fixture

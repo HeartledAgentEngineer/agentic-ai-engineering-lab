@@ -7,7 +7,7 @@ from __future__ import annotations
 
 import re
 
-from master_schalter import leitwarte_ui
+from orbitdesk import leitwarte_ui
 
 
 def test_in_arbeit_sitzt_im_orbi_kopf_und_einstellungen_oben_rechts():

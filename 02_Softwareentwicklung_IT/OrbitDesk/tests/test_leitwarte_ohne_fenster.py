@@ -3,7 +3,7 @@ from pathlib import Path
 
 
 def _quelle() -> str:
-    import master_schalter.leitwarte_daten as ld
+    import orbitdesk.leitwarte_daten as ld
     return Path(ld.__file__).read_text(encoding="utf-8")
 
 
@@ -14,7 +14,7 @@ def test_gh_und_git_starten_ohne_fenster():
 
 
 def test_gh_haenger_behaelt_den_alten_stand():
-    from master_schalter import leitwarte_daten as ld
+    from orbitdesk import leitwarte_daten as ld
     ld._cache.clear()
     uhr = [0.0]
 

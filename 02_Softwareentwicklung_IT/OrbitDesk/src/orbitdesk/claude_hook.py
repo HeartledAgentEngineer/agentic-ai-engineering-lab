@@ -1,4 +1,4 @@
-"""Claude-Empfang per Hook (P3a, v0.5.0): `python -m master_schalter.claude_hook`.
+"""Claude-Empfang per Hook (P3a, v0.5.0): `python -m orbitdesk.claude_hook`.
 
 Claude Code ruft das Modul als Command-Hook auf und gibt das Ereignis als JSON auf stdin (höchstens 1 MB
 werden gelesen; ausgewertet werden nur `hook_event_name`, `session_id` und `stop_hook_active`, nichts sonst – auch

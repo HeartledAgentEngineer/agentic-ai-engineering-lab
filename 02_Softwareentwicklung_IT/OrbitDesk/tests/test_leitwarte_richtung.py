@@ -2,7 +2,7 @@
 
 
 def _js():
-    from master_schalter import leitwarte_ui
+    from orbitdesk import leitwarte_ui
     return leitwarte_ui.render_js()
 
 
@@ -19,7 +19,7 @@ def test_3d_triebwerk_leuchtet_hinten():
     from pathlib import Path
 
     import pytest
-    from master_schalter import leitwarte_ui
+    from orbitdesk import leitwarte_ui
 
     js = _js()
     assert "strahl.position.set(-1.8,DUESE_Y,z)" in js

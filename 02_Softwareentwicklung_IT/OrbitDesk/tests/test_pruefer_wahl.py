@@ -11,7 +11,7 @@ from pathlib import Path
 
 import pytest
 
-from master_schalter import alle, anzeige, automatik, cli, kurz, modi, paare, pruefer_wahl, signale
+from orbitdesk import alle, anzeige, automatik, cli, kurz, modi, paare, pruefer_wahl, signale
 
 THEMA = "engineering"
 SRC = Path(pruefer_wahl.__file__).resolve().parent

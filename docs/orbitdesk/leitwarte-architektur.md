@@ -105,7 +105,7 @@ Räumlicher Fluss: **Links (Beladen/Start) → Orbit (Links nach Rechts) → Rec
 ## 8. Datenmodell (Vertrag)
 
 Die Spec führt das Modell als TypeScript. Die Leitwarte ist heute ES5 in
-`src/master_schalter/leitwarte_ui.py` ohne Build-Schritt. Bis zu einer anderen Entscheidung gilt:
+`src/orbitdesk/leitwarte_ui.py` ohne Build-Schritt. Bis zu einer anderen Entscheidung gilt:
 **die Namen und Strukturen aus diesem Modell sind verbindlich**, auch in JavaScript
 (`missionState`, `ciStatus`, `orbit.progress`, `targetProgress`, `maneuver`).
 

@@ -7,7 +7,7 @@ import subprocess
 
 import pytest
 
-from master_schalter import leitwarte_daten as ld, leitwarte_ui
+from orbitdesk import leitwarte_daten as ld, leitwarte_ui
 
 pytestmark = pytest.mark.skipif(shutil.which("node") is None, reason="node fehlt")
 

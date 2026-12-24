@@ -3,7 +3,7 @@ import json
 
 import pytest
 
-from master_schalter import leitwarte_orbi as lo, leitwarte_aktivitaet as la
+from orbitdesk import leitwarte_orbi as lo, leitwarte_aktivitaet as la
 
 
 def daten():
@@ -19,7 +19,7 @@ def daten():
 
 
 def test_aktiver_chat_und_issue_ohne_durchsickern():
-    from master_schalter.leitwarte_bindung import belegungen
+    from orbitdesk.leitwarte_bindung import belegungen
     b = daten()
     row = belegungen(b)["orbitdesk"]
     assert row["issue"] == 17 and row["pr"] == 50 and row["worktree"] == "wt-orbitdesk"
@@ -30,7 +30,7 @@ def test_aktiver_chat_und_issue_ohne_durchsickern():
 
 
 def test_zwei_chats_und_keine_namensvermutung():
-    from master_schalter.leitwarte_bindung import belegungen
+    from orbitdesk.leitwarte_bindung import belegungen
     b = daten()
     aktiv = b["aktivitaet"]
     aktiv.append(dict(aktiv[0], harness="Claude", worktree=""))
@@ -72,7 +72,7 @@ def test_keine_aktivitaet_aus_unbestaetigtem_titel(monkeypatch):
 
 
 def test_reihenfolge_je_projekt_persistent_ohne_neustart(tmp_path):
-    from master_schalter import issue_reihenfolge as ir
+    from orbitdesk import issue_reihenfolge as ir
     pfad = tmp_path / "folge.sqlite"
     b = daten()
     b["issues"].extend([{"nummer": 20, "labels": ["projekt:orbitdesk"]},
@@ -92,14 +92,14 @@ def test_reihenfolge_je_projekt_persistent_ohne_neustart(tmp_path):
 
 
 def test_sortierung_gilt_nur_fuer_eindeutige_etiketten(tmp_path):
-    from master_schalter import issue_reihenfolge as ir
+    from orbitdesk import issue_reihenfolge as ir
     b = daten()
     b["issues"][1]["labels"].append("projekt:typefree")
     assert ir.lesen(b, tmp_path / "sort.sqlite") == {"typefree": [19]}
 
 
 def test_rueckfrage_zeit_bis_ins_board(tmp_path, monkeypatch):
-    from master_schalter.leitwarte_bindung import belegungen
+    from orbitdesk.leitwarte_bindung import belegungen
     monkeypatch.setattr(la, "hermes_aktivitaet", lambda: [])
     monkeypatch.setattr(la.chat_inspektor, "ist_sensibles_thema", lambda thema: False)
     f = tmp_path / "test.jsonl"

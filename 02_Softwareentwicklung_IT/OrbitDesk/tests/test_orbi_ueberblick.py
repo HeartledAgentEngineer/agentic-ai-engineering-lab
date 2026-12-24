@@ -5,7 +5,7 @@ from datetime import datetime, timedelta, timezone
 
 import pytest
 
-from master_schalter import chat_inspektor, leitwarte_daten as ld, leitwarte_orbi, leitwarte_ui, orbi_fakten, orbi_sitzung, orbi_ueberblick as ou
+from orbitdesk import chat_inspektor, leitwarte_daten as ld, leitwarte_orbi, leitwarte_ui, orbi_fakten, orbi_sitzung, orbi_ueberblick as ou
 
 JETZT = datetime.now(timezone.utc)
 SUMME = dict(usd=1.234, tokens=1, aufrufe=2, ohne_preis=0)
@@ -102,7 +102,7 @@ def test_luecken_und_alter_stand_werden_genannt(board):
 
 @pytest.fixture
 def gespraech(monkeypatch, tmp_path):
-    monkeypatch.setenv("MASTER_SCHALTER_DATEN", str(tmp_path))
+    monkeypatch.setenv("ORBITDESK_DATEN", str(tmp_path))
     s = orbi_sitzung.Sitzung()
     monkeypatch.setattr(orbi_sitzung, "_SITZUNG", s)
     monkeypatch.setattr(s, "_roh_vom_modell", lambda *a, **k: pytest.fail("kein Modell"))

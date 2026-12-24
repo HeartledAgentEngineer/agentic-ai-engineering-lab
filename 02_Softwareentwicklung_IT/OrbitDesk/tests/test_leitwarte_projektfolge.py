@@ -7,7 +7,7 @@ import subprocess
 
 import pytest
 
-from master_schalter import issue_reihenfolge as ir, leitwarte_bindung as lb, leitwarte_orbi as lo, leitwarte_ui, mobile_server, projekt_folge as pf
+from orbitdesk import issue_reihenfolge as ir, leitwarte_bindung as lb, leitwarte_orbi as lo, leitwarte_ui, mobile_server, projekt_folge as pf
 
 TOKEN = "p" * 40   # pii-schranke: erlaubt (synthetisches Test-Token)
 

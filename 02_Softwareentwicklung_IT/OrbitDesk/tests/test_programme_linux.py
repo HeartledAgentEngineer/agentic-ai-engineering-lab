@@ -3,14 +3,14 @@ from __future__ import annotations
 
 import pytest
 
-from master_schalter import codex_senden, modelle, orbi_harness
+from orbitdesk import codex_senden, modelle, orbi_harness
 
 PROGRAMM = orbi_harness.programm      # conftest ersetzt die Erkennung in Tests sonst durch „nichts installiert“
 
 
 @pytest.fixture(autouse=True)
 def leer(monkeypatch, tmp_path):
-    for name in ("MASTER_SCHALTER_CODEX", "MASTER_SCHALTER_CLAUDE_CLI", "MASTER_SCHALTER_AGY_CLI", "APPDATA"):
+    for name in ("ORBITDESK_CODEX", "ORBITDESK_CLAUDE_CLI", "ORBITDESK_AGY_CLI", "APPDATA"):
         monkeypatch.delenv(name, raising=False)
     monkeypatch.setenv("LOCALAPPDATA", str(tmp_path))
     monkeypatch.setattr(modelle, "_claude_kandidaten", lambda: ())

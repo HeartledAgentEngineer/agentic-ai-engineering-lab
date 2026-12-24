@@ -7,6 +7,14 @@
 - #440: Vor dem Commit laufen nur noch die zur Änderung passenden Tests und ein kurzer Grundtest
   (`scripts/testbereiche.py --passend`). Die volle Suite prüft GitHub vor jedem Merge.
 
+## [0.11.0] - 2026-12-24
+
+- #212: Das Python-Modul heißt `orbitdesk` statt `master_schalter`. Startdateien, Hook, Paketbau und Tests sind umgestellt. Der alte Modulname
+  leitet weiter, damit eingetragene Hooks, installierte Befehle und andere Projekte weiterlaufen. Umgebungsvariablen heißen `ORBITDESK_…`,
+  die alten `MASTER_SCHALTER_…` wirken weiter. Nach einem Pull startet auch das Taskleisten-Symbol neu, nicht nur der Webserver.
+  `neustart.ps1` rief eine Datei auf, die es nicht mehr gibt, und startet jetzt `orbitdesk.ps1`. Der Datenordner bleibt `~/.master-schalter`:
+  Andere Projekte schreiben noch dort hinein, eine Kopie ergäbe zwei verschiedene Stände.
+
 ## [0.10.112] - 2026-12-24
 
 - #269: Orbi-Verlauf für das Handy. Neues Werkzeug `orbitdesk_orbi_verlauf` (MCP über HTTP mit Token) liefert denselben Verlauf wie am PC,

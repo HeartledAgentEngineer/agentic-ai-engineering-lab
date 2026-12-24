@@ -1,7 +1,7 @@
 """Tests für die Paare (`paare.json`): Prüfung von Thema, Kennung und laufendem Pfad."""
 import pytest
 
-from master_schalter import besitz, paare
+from orbitdesk import besitz, paare
 
 THREAD_A = "016bccde-1234-7000-8000-000000000001"
 THREAD_B = "016accde-1234-7000-8000-000000000001"
@@ -9,7 +9,7 @@ THREAD_B = "016accde-1234-7000-8000-000000000001"
 
 @pytest.fixture
 def daten(tmp_path, monkeypatch):
-    monkeypatch.setenv("MASTER_SCHALTER_DATEN", str(tmp_path / "daten"))
+    monkeypatch.setenv("ORBITDESK_DATEN", str(tmp_path / "daten"))
     return tmp_path / "daten"
 
 

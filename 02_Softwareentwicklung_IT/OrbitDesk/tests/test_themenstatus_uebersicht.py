@@ -3,8 +3,8 @@ from __future__ import annotations
 
 from datetime import datetime, timedelta, timezone
 
-from master_schalter import kurz, modi, paare, wartet
-from master_schalter import uebersicht_modell as um
+from orbitdesk import kurz, modi, paare, wartet
+from orbitdesk import uebersicht_modell as um
 
 UTC = timezone.utc
 JETZT = datetime(2026, 11, 26, 12, 0, tzinfo=UTC)

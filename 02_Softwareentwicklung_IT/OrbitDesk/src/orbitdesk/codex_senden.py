@@ -31,7 +31,7 @@ from datetime import datetime
 from pathlib import Path
 from typing import Callable
 
-from . import besitz, uebergabe, vorgaenge, zustand
+from . import besitz, uebergabe, vorgaenge, zustand, umgebungsvariablen
 from .auftrag import Auftrag
 
 TIMEOUT_SEKUNDEN = 60
@@ -49,8 +49,8 @@ class Ergebnis:
 
 
 def programm() -> str | None:
-    """Neuestes `codex.exe` der Codex-App; `MASTER_SCHALTER_CODEX` hat Vorrang (wie `pruefkreis.py`)."""
-    eigen = os.environ.get("MASTER_SCHALTER_CODEX")
+    """Neuestes `codex.exe` der Codex-App; `ORBITDESK_CODEX` hat Vorrang (wie `pruefkreis.py`)."""
+    eigen = umgebungsvariablen.lesen("CODEX")
     if eigen:
         return eigen
     if sys.platform != "win32":      # #346

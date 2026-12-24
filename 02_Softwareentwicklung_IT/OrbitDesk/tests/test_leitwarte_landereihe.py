@@ -6,8 +6,8 @@ import subprocess
 
 import pytest
 
-from master_schalter import leitwarte_daten as ld
-from master_schalter import leitwarte_ui
+from orbitdesk import leitwarte_daten as ld
+from orbitdesk import leitwarte_ui
 
 
 @pytest.mark.parametrize("roh, erwartet", [
@@ -120,7 +120,7 @@ def test_darf_landen_sagt_wer_zusammenfuehrt():
 
 
 def test_alter_stand_verspricht_keine_landung(tmp_path, monkeypatch):
-    monkeypatch.setenv("MASTER_SCHALTER_DATEN", str(tmp_path / "daten"))
+    monkeypatch.setenv("ORBITDESK_DATEN", str(tmp_path / "daten"))
     frisch = _board(tmp_path, [_gh_pr(7), _gh_pr(8, "b" * 40)])
     assert frisch["landereihe"][0]["hinweis"] == ld.DARF_LANDEN and not frisch["landereihe"][0]["alt"]
     alt = _board(tmp_path, None)
@@ -131,7 +131,7 @@ def test_alter_stand_verspricht_keine_landung(tmp_path, monkeypatch):
 
 
 def test_schon_in_main_enthaltener_pr_verlaesst_die_reihe(tmp_path, monkeypatch):
-    monkeypatch.setenv("MASTER_SCHALTER_DATEN", str(tmp_path / "daten"))
+    monkeypatch.setenv("ORBITDESK_DATEN", str(tmp_path / "daten"))
     _board(tmp_path, [_gh_pr(7), _gh_pr(8, "b" * 40)])
     alt = _board(tmp_path, None, enthalten={OID})
     assert [r["nummer"] for r in alt["landereihe"]] == [8]
@@ -141,7 +141,7 @@ def test_schon_in_main_enthaltener_pr_verlaesst_die_reihe(tmp_path, monkeypatch)
 
 @pytest.mark.parametrize("oid", ["", None, "--help", "xyz"])
 def test_unbrauchbare_kennung_gilt_nie_als_gelandet(tmp_path, monkeypatch, oid):
-    monkeypatch.setenv("MASTER_SCHALTER_DATEN", str(tmp_path / "daten"))
+    monkeypatch.setenv("ORBITDESK_DATEN", str(tmp_path / "daten"))
     board = _board(tmp_path, [_gh_pr(7, oid)], enthalten={oid})
     assert [r["nummer"] for r in board["landereihe"]] == [7]
 

@@ -8,7 +8,7 @@ from types import SimpleNamespace
 
 import pytest
 
-from master_schalter import (anzeige, assistent, besitz, chat_mitlesen, fortsetzen as fo, issue_anlegen, issue_reihenfolge as ir, kaskade,
+from orbitdesk import (anzeige, assistent, besitz, chat_mitlesen, fortsetzen as fo, issue_anlegen, issue_reihenfolge as ir, kaskade,
                              leitwarte_daten as ld, leitwarte_steuerung as ls, leitwarte_ui, status, weiter_wenn_frei as wf, ziele, zusammenhang as zh)
 from test_fortsetzen import eintrag, vor, welt  # noqa: F401
 from test_leitwarte_weiter import _snap

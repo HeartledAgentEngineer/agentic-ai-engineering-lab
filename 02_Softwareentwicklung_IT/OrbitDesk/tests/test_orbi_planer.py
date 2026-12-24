@@ -6,7 +6,7 @@ from types import SimpleNamespace
 
 import pytest
 
-from master_schalter import assistent, chat_register, chat_zuordnung, modi, orbi_planer as op
+from orbitdesk import assistent, chat_register, chat_zuordnung, modi, orbi_planer as op
 
 THEMEN = ["master-schalter", "personal-ai-agent", "portfolio-optimierung", "typefree"]
 
@@ -98,7 +98,7 @@ def test_ziel_setzen_validiert_thema_und_text():
 
 
 def test_master_abgleichen_nennt_und_setzt_nur_abweichungen(monkeypatch):
-    from master_schalter import sprach_zentrale
+    from orbitdesk import sprach_zentrale
 
     monkeypatch.setattr(sprach_zentrale, "master_wirklichkeit", lambda: [
         {"thema": "typefree", "master": "claude", "wirklich": "agy", "wirklich_alter": 600.0, "chats": 1},
@@ -113,7 +113,7 @@ def test_master_abgleichen_nennt_und_setzt_nur_abweichungen(monkeypatch):
     assert "orbitdesk" not in text and "personal-ai-agent" not in text   # passend bzw. „kontingent“ bleibt außen vor
 
     aufrufe = []
-    monkeypatch.setattr("master_schalter.modi.master_setzen",
+    monkeypatch.setattr("orbitdesk.modi.master_setzen",
                         lambda thema, master, **k: aufrufe.append((thema, master)))
     lauf = op.ausfuehren(plan)
     assert aufrufe == [("typefree", "agy")]
@@ -121,7 +121,7 @@ def test_master_abgleichen_nennt_und_setzt_nur_abweichungen(monkeypatch):
 
 
 def test_master_abgleichen_ohne_abweichung_sagt_das_ehrlich(monkeypatch):
-    from master_schalter import sprach_zentrale
+    from orbitdesk import sprach_zentrale
 
     monkeypatch.setattr(sprach_zentrale, "master_wirklichkeit", lambda: [
         {"thema": "orbitdesk", "master": "claude", "wirklich": "claude", "wirklich_alter": 60.0, "chats": 1},
@@ -289,9 +289,9 @@ def test_uebergeben_ohne_chat_sagt_rolle_gesetzt_chat_nicht_angestossen(monkeypa
 
 def test_ausfuehren_schreibt_aktionen_ins_entscheidungsprotokoll(monkeypatch):
     """Jede bestätigt ausgeführte Orbi-Aktion landet im Entscheidungsprotokoll (feste Begriffe, kein Inhalt)."""
-    from master_schalter import protokoll
+    from orbitdesk import protokoll
 
-    monkeypatch.setattr("master_schalter.modi.master_setzen", lambda thema, master, **k: None)
+    monkeypatch.setattr("orbitdesk.modi.master_setzen", lambda thema, master, **k: None)
     lauf = op.ausfuehren(pruefen([roh("master_setzen", thema="typefree", rolle="claude")], "setze den master auf claude"))
     assert lauf.ok
     eintraege = protokoll.lesen(limit=10)
@@ -303,7 +303,7 @@ def test_ausfuehren_schreibt_aktionen_ins_entscheidungsprotokoll(monkeypatch):
 
 
 def test_ausfuehren_protokolliert_fehler_mit_grund(monkeypatch):
-    from master_schalter import protokoll
+    from orbitdesk import protokoll
 
     def kaputt(*a, **k):
         raise assistent.AssistentFehler("Thema gerade belegt")

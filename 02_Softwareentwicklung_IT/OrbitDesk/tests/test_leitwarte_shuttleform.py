@@ -2,7 +2,7 @@
 
 
 def _js():
-    from master_schalter import leitwarte_ui
+    from orbitdesk import leitwarte_ui
     return leitwarte_ui.render_js()
 
 
@@ -33,7 +33,7 @@ def test_kabine_und_gondeln_in_beiden_detailstufen():
     import subprocess
     from pathlib import Path
     import pytest
-    from master_schalter import leitwarte_ui
+    from orbitdesk import leitwarte_ui
 
     node = shutil.which("node")
     if not node:
@@ -75,7 +75,7 @@ def test_beide_hangarkameras_zeigen_alle_modellpunkte():
     import subprocess
     from pathlib import Path
     import pytest
-    from master_schalter import leitwarte_ui
+    from orbitdesk import leitwarte_ui
 
     node = shutil.which("node")
     if not node:

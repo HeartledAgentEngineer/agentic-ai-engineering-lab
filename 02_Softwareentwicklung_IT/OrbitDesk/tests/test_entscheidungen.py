@@ -8,14 +8,14 @@ from unittest import mock
 
 import pytest
 
-from master_schalter import chat_nachricht, cli, entscheidungen, kaskade
+from orbitdesk import chat_nachricht, cli, entscheidungen, kaskade
 
 
 @pytest.fixture()
 def daten_ordner(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     ordner = tmp_path / "daten"
     ordner.mkdir()
-    monkeypatch.setattr("master_schalter.signale.daten_ordner", lambda: ordner)
+    monkeypatch.setattr("orbitdesk.signale.daten_ordner", lambda: ordner)
     return ordner
 
 
@@ -159,7 +159,7 @@ def test_sensible_themen_sperre_fail_closed(daten_ordner: Path, monkeypatch: pyt
     with pytest.raises(entscheidungen.EntscheidungFehler, match="sensibel"):
         _standard_karte(thema="personal-ai-agent", absender_werkzeug="hermes")
 
-    monkeypatch.setattr("master_schalter.anzeige.sensible_themen_lesen", lambda: ("bewerbung",))
+    monkeypatch.setattr("orbitdesk.anzeige.sensible_themen_lesen", lambda: ("bewerbung",))
     with pytest.raises(entscheidungen.EntscheidungFehler, match="sensibel"):
         _standard_karte(thema="bewerbung", absender_werkzeug="hermes")
 

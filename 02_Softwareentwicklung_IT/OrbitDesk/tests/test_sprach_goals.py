@@ -1,6 +1,6 @@
 """Tests für die symmetrische Sprachsteuerung von Zielen und Goals in OrbitDesk."""
 import pytest
-from master_schalter import sprach_agent
+from orbitdesk import sprach_agent
 
 
 def test_re_ziel_setzen_symmetrie_ziel_und_goal():
@@ -71,7 +71,7 @@ def test_re_naechster_schritt_mit_umlaut_und_ae_und_allen_gruppen():
 def test_leiste_wirklichkeit_takt_pruefen(monkeypatch):
     """Verifiziert, dass der Leisten-Takt Wirklichkeitsabweichungen im Log protokolliert (kein stiller Wechsel)."""
     pytest.importorskip("pystray", reason="Taskleiste nur unter Windows")
-    from master_schalter import leiste
+    from orbitdesk import leiste
     geloggt = []
     monkeypatch.setattr(leiste, "_protokoll", lambda text: geloggt.append(text))
 

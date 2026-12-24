@@ -2,7 +2,7 @@
 import json
 from datetime import datetime, timedelta, timezone
 
-from master_schalter import codex_aktivitaet as ca
+from orbitdesk import codex_aktivitaet as ca
 
 
 def _ereignis(signal: str, zeit: datetime, *, art: str = "event_msg") -> bytes:

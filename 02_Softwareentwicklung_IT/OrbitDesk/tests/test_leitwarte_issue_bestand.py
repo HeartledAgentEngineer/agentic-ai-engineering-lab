@@ -5,16 +5,16 @@ import subprocess
 
 import pytest
 
-from master_schalter import leitwarte_bindung as lb
-from master_schalter import leitwarte_daten as ld
-from master_schalter import leitwarte_ui
+from orbitdesk import leitwarte_bindung as lb
+from orbitdesk import leitwarte_daten as ld
+from orbitdesk import leitwarte_ui
 
 ISSUES = [{"number": 1, "title": "Eins", "labels": [{"name": "projekt:probe"}]}]
 
 
 @pytest.fixture(autouse=True)
 def leer(tmp_path, monkeypatch):
-    monkeypatch.setenv("MASTER_SCHALTER_DATEN", str(tmp_path / "daten"))
+    monkeypatch.setenv("ORBITDESK_DATEN", str(tmp_path / "daten"))
     ld._cache.clear()
     yield
     ld._cache.clear()

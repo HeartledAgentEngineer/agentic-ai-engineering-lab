@@ -9,14 +9,14 @@ from pathlib import Path
 
 import pytest
 
-from master_schalter import leitwarte_orbi, mcp_server, mobile_server
+from orbitdesk import leitwarte_orbi, mcp_server, mobile_server
 
 TOKEN = "m" * 40
 
 
 @pytest.fixture()
 def server(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
-    monkeypatch.setattr("master_schalter.signale.daten_ordner", lambda: tmp_path)
+    monkeypatch.setattr("orbitdesk.signale.daten_ordner", lambda: tmp_path)
     srv = mobile_server.server_erstellen(
         "127.0.0.1", 0, token=TOKEN, status_fn=lambda: {}, board_fn=lambda: {}, zustellen_async=False
     )
@@ -123,7 +123,7 @@ def test_handy_titel_allein_erlaubt_keinen_start(server, monkeypatch):
 
 
 def test_mcp_board_meldet_projektzahlen_und_sperre(monkeypatch):
-    from master_schalter import folgestart, leitwarte_daten
+    from orbitdesk import folgestart, leitwarte_daten
     monkeypatch.setattr(leitwarte_orbi.issue_thema, "laden", lambda: {})
     monkeypatch.setattr(leitwarte_daten, "repo_wurzel", lambda: None)
     monkeypatch.setattr(leitwarte_daten, "board_daten", lambda *a, **k: BOARD_START)

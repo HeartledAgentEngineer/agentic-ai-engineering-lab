@@ -37,13 +37,13 @@ def main() -> int:
     if not (os.environ.get("CI") or args.hier_erlaubt):
         print("Nur in der CI oder mit --hier-erlaubt.", file=sys.stderr)
         return 2
-    start = [str(args.paket.resolve()) if args.paket else sys.executable, "-m", "master_schalter.cli"]
+    start = [str(args.paket.resolve()) if args.paket else sys.executable, "-m", "orbitdesk.cli"]
     with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as ordner:
-        umgebung = {**os.environ, "MASTER_SCHALTER_DATEN": ordner, "PYTHONIOENCODING": "utf-8"}
+        umgebung = {**os.environ, "ORBITDESK_DATEN": ordner, "PYTHONIOENCODING": "utf-8"}
         if args.paket:      # das Paket liegt in keinem Repo: eigener leerer Repo-Ordner
             repo = Path(ordner) / "repo"
             subprocess.run(["git", "init", "-q", str(repo)], check=True)
-            umgebung["MASTER_SCHALTER_REPO"] = str(repo)
+            umgebung["ORBITDESK_REPO"] = str(repo)
 
         def cli(*befehl: str) -> str:
             lauf = subprocess.run([*start, *befehl], env=umgebung, capture_output=True,
@@ -55,7 +55,7 @@ def main() -> int:
         cli("goal-setzen", THEMA, "--titel", "Probe", "--ziel", "Erfundenes Ziel für die Probe")
         assert "Erfundenes Ziel" in cli("goal", THEMA), "Ziel nicht lesbar"
         if args.harness:
-            erkannt = subprocess.run([sys.executable, "-c", "import sys; from master_schalter import orbi_harness as h; "
+            erkannt = subprocess.run([sys.executable, "-c", "import sys; from orbitdesk import orbi_harness as h; "
                                       "print(h.programm(sys.argv[1]) or '')", args.harness], env=umgebung, capture_output=True,
                                      text=True, timeout=60).stdout.strip()
             assert erkannt, f"{args.harness} nicht erkannt"

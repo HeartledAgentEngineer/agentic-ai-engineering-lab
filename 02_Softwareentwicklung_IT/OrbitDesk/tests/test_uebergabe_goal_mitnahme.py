@@ -3,8 +3,8 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 import pytest
 
-from master_schalter import besitz, codex_senden, uebergabe, vorgaenge, ziele
-from master_schalter.auftrag import Auftrag
+from orbitdesk import besitz, codex_senden, uebergabe, vorgaenge, ziele
+from orbitdesk.auftrag import Auftrag
 
 THREAD = "016bccde-1234-7000-8000-000000000001"
 JETZT = datetime(2026, 11, 20, 12, 0, tzinfo=timezone.utc)
@@ -18,9 +18,9 @@ def umgebung(tmp_path, monkeypatch):
     (repo / ".git").mkdir(parents=True)
     daten = tmp_path / "daten"
     daten.mkdir(parents=True)
-    monkeypatch.setenv("MASTER_SCHALTER_DATEN", str(daten))
-    monkeypatch.setenv("MASTER_SCHALTER_REPO", str(repo))
-    monkeypatch.setenv("MASTER_SCHALTER_CODEX", PROGRAMM)
+    monkeypatch.setenv("ORBITDESK_DATEN", str(daten))
+    monkeypatch.setenv("ORBITDESK_REPO", str(repo))
+    monkeypatch.setenv("ORBITDESK_CODEX", PROGRAMM)
     return repo
 
 

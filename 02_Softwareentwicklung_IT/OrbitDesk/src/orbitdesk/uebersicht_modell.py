@@ -773,13 +773,13 @@ def kaskade_rueckweg_aktion(snap: Uebersicht) -> Aktion:
 # --- Modul als eigenen Prozess starten ---------------------------------------------------------------------
 
 def modul_befehl(modul: str, *args: str) -> list[str]:
-    """Befehl, der `master_schalter.<modul>` als eigenen Prozess startet: `pythonw.exe` neben `sys.executable`,
+    """Befehl, der `orbitdesk.<modul>` als eigenen Prozess startet: `pythonw.exe` neben `sys.executable`,
     sonst dieses Python."""
     programm = Path(sys.executable)
     ohne_konsole = programm.with_name("pythonw.exe")
     if ohne_konsole.is_file():
         programm = ohne_konsole
-    cmd = [str(programm), "-m", f"master_schalter.{modul}"]
+    cmd = [str(programm), "-m", f"orbitdesk.{modul}"]
     cmd.extend(args)
     return cmd
 

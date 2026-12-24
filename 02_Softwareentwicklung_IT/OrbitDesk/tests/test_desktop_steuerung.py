@@ -5,7 +5,7 @@ from unittest.mock import MagicMock, patch
 
 import pytest
 
-from master_schalter import desktop_steuerung
+from orbitdesk import desktop_steuerung
 
 
 def test_monitore_ermitteln():

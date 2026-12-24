@@ -6,7 +6,7 @@ from datetime import datetime, timedelta, timezone
 
 import pytest
 
-from master_schalter import codex_aktivitaet as ca
+from orbitdesk import codex_aktivitaet as ca
 
 
 def signal(art, zeit):

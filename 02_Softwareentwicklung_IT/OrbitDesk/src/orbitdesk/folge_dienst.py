@@ -169,7 +169,7 @@ def _senden(repo, r, nr):
         return False
     text = (f"OrbitDesk Folgeauftrag nach PR #{r['pr']}. Prüfe die Zuständigkeit für {thema} und Issue #{nr}. "
             f"Quittiere bei gültiger Bindung im OrbitDesk-Paket mit "
-            f"python -m master_schalter.folge_dienst quittieren {thema} {r['pr']} {nr}. "
+            f"python -m orbitdesk.folge_dienst quittieren {thema} {r['pr']} {nr}. "
             f"Nur bei erfolgreicher Quittung Issue #{nr} gemäß AGENTS.md im bestehenden wt-{thema} bearbeiten. "
             f"Der Branch muss mit -{nr} enden. Bei Konflikten stoppen. Keine zweite Arbeitskopie.")
     versand = chat_nachricht.senden(*ziel, thema, text, hintergrund=True, als_user=ziel[0] == "agy")

@@ -2,7 +2,7 @@
 import os
 import time
 
-from master_schalter import leitwarte_aktivitaet as la
+from orbitdesk import leitwarte_aktivitaet as la
 
 
 def test_frische_kostenzeile_zaehlt_als_aktivitaet(tmp_path):

@@ -8,7 +8,7 @@ from types import SimpleNamespace
 
 import pytest
 
-from master_schalter import leitwarte_orbi as lo, mcp_server as ms, orbi_sitzung, sprach_agent
+from orbitdesk import leitwarte_orbi as lo, mcp_server as ms, orbi_sitzung, sprach_agent
 from test_mcp_http import TOKEN, _rpc, server  # noqa: F401
 
 
@@ -160,7 +160,7 @@ def test_thema_im_abgeschnittenen_teil_sperrt_trotzdem(sitzung):
 
 
 def test_grund_eines_fehlschlags_bleibt_am_pc(sitzung, monkeypatch):
-    from master_schalter import orbi_planer
+    from orbitdesk import orbi_planer
     plan = SimpleNamespace(fortsetzen="", startprojekt="", startnummer=0, nur_lesend=False, schritte=[])
     schritt = SimpleNamespace(zusammenfassung=lambda: {"werkzeug": "x"})
     aus = orbi_planer.Ausfuehrung()
@@ -201,7 +201,7 @@ def test_zurueckgenommener_satz_und_neustart(sitzung):
 
 def test_board_kommt_im_webserver_aus_dem_vorrat(monkeypatch):
     """Neu lesen dauert bis zu einer Minute, das Handy wartet höchstens 15 Sekunden."""
-    from master_schalter import leitwarte_daten
+    from orbitdesk import leitwarte_daten
     monkeypatch.setattr(leitwarte_daten, "board_daten", lambda *a, **k: pytest.fail("nicht neu lesen"))
     vorrat = {"issues": [], "gelandet": [{"nummer": 3}], "stand_alter_s": 3600, "aktivitaet": ["PC-intern"], "kosten": {"usd": 5}}
     ruf = {"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": {"name": "orbitdesk_board", "arguments": {}}}

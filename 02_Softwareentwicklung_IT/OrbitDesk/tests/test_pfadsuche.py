@@ -5,7 +5,7 @@ from pathlib import Path
 
 import pytest
 
-from master_schalter import chat_inspektor as ci, leitwarte_aktivitaet as la, pfadsuche
+from orbitdesk import chat_inspektor as ci, leitwarte_aktivitaet as la, pfadsuche
 
 SID = "11111111-0000-4000-8000-000000000001"
 

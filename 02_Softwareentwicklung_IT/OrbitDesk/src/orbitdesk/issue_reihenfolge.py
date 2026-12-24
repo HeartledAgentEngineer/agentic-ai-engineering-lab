@@ -6,11 +6,11 @@ import sqlite3
 from contextlib import closing
 from pathlib import Path
 
-from . import issue_thema
+from . import issue_thema, signale
 from .leitwarte_bindung import belegungen, zuordnung
 
 SCHEMA = "CREATE TABLE IF NOT EXISTS folge (projekt TEXT, nr INTEGER, position INTEGER, PRIMARY KEY(projekt,nr))"
-PFAD = Path.home() / ".master-schalter" / "issue-reihenfolge.sqlite"
+PFAD = signale.daten_ordner() / "issue-reihenfolge.sqlite"
 
 
 def _version(titel: object) -> tuple[float, ...]:

@@ -34,6 +34,8 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any, Iterator
 
+from . import umgebungsvariablen
+
 CODEX_LIMIT_ID = "codex"
 ANFANG_BYTES = 4096  # Dateianfang als Fingerabdruck: erkennt neu geschriebene Sitzungsdateien
 CLAUDE_FENSTER = (("five_hour", "5h"), ("seven_day", "Woche"))
@@ -123,10 +125,10 @@ def daten_ordner() -> Path:
     Liegt standardmäßig unter `%USERPROFILE%/.master-schalter/`. Bewusst **nicht** unter
     `%LOCALAPPDATA%`: Claude- und Codex-App sind MSIX-Pakete, ihre Kindprozesse werden von
     Windows in `AppData/Local/Packages/<App>/LocalCache/…` umgeleitet. Dort läse jeder
-    Starter einen anderen Zustand (Autostart, Codex-Start, Claude-CLI). `MASTER_SCHALTER_DATEN`
+    Starter einen anderen Zustand (Autostart, Codex-Start, Claude-CLI). `ORBITDESK_DATEN`
     hat weiterhin Vorrang (Tests, Umlenkung).
     """
-    eigen = os.environ.get("MASTER_SCHALTER_DATEN")
+    eigen = umgebungsvariablen.lesen("DATEN")
     if eigen:
         return Path(eigen)
     return Path.home() / ".master-schalter"
@@ -135,7 +137,7 @@ def daten_ordner() -> Path:
 # --- Codex -------------------------------------------------------------------
 
 def codex_ordner() -> Path:
-    eigen = os.environ.get("MASTER_SCHALTER_CODEX_SESSIONS")
+    eigen = umgebungsvariablen.lesen("CODEX_SESSIONS")
     return Path(eigen) if eigen else Path.home() / ".codex" / "sessions"
 
 
@@ -528,7 +530,7 @@ def _antigravity_server_kandidaten(
     """Findet lokale Antigravity-Language-Server-Kandidaten `(adresse, csrf)` ohne Token/Pfade zu loggen."""
     kandidaten: list[tuple[str, str]] = []
     gesehen: set[tuple[str, str]] = set()
-    isoliert = bool(os.environ.get("MASTER_SCHALTER_DATEN"))
+    isoliert = bool(umgebungsvariablen.lesen("DATEN"))
 
     def _hinzufuegen(adresse: object, csrf: object) -> None:
         if not isinstance(adresse, str) or not isinstance(csrf, str):

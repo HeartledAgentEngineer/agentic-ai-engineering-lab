@@ -8,7 +8,7 @@ from unittest.mock import patch
 
 import pytest
 
-from master_schalter import (
+from orbitdesk import (
     anzeige,
     chat_discovery,
     chat_inspektor,
@@ -24,7 +24,7 @@ from master_schalter import (
 def daten_env(tmp_path: Path, monkeypatch):
     daten = tmp_path / "daten"
     daten.mkdir()
-    monkeypatch.setenv("MASTER_SCHALTER_DATEN", str(daten))
+    monkeypatch.setenv("ORBITDESK_DATEN", str(daten))
     monkeypatch.setattr(Path, "home", lambda: tmp_path)
     return daten
 

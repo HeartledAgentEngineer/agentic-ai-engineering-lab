@@ -8,7 +8,7 @@ from types import SimpleNamespace
 
 import pytest
 
-from master_schalter import leitwarte_daten as ld, leitwarte_start, leitwarte_ui
+from orbitdesk import leitwarte_daten as ld, leitwarte_start, leitwarte_ui
 
 REPO = Path("repo")
 GEMERGT = [
@@ -113,9 +113,9 @@ def test_kaputte_kontingentquelle_leert_das_board_nicht():
 
 def test_start_skript_oeffnet_nur_die_weboberflaeche():
     cmd = (Path(__file__).resolve().parents[1] / "orbitdesk.cmd").read_text(encoding="utf-8")
-    assert "-m master_schalter.leitwarte_start" in cmd
-    assert "-m master_schalter.uebersicht" not in cmd
-    assert "-m master_schalter.leiste" in cmd                     # Tray startet weiter
+    assert "-m orbitdesk.leitwarte_start" in cmd
+    assert "-m orbitdesk.uebersicht" not in cmd
+    assert "-m orbitdesk.leiste" in cmd                     # Tray startet weiter
     assert r"cli\s+web\b" in cmd                                 # Alt-Webserver beim Neustart mitbeenden (#138)
 
 
@@ -141,7 +141,7 @@ def test_hangar_seite_hat_die_bereiche():
 
 
 def test_abos_und_kosten_uebernehmen_1_zu_1_alte_app(tmp_path):
-    from master_schalter import kosten_budget, uebersicht_modell as um
+    from orbitdesk import kosten_budget, uebersicht_modell as um
 
     snap = SimpleNamespace(abos=(
         um.Abo("Claude", (

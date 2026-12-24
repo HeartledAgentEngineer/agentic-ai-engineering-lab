@@ -9,7 +9,7 @@ from html.parser import HTMLParser
 import pytest
 import test_kaskade
 
-from master_schalter import chat_inspektor, chat_zuordnung, kaskade, leitwarte_steuerung as ls, leitwarte_ui, matrix_konfiguration, paare
+from orbitdesk import chat_inspektor, chat_zuordnung, kaskade, leitwarte_steuerung as ls, leitwarte_ui, matrix_konfiguration, paare
 from test_kaskade import _stand, umgebung  # noqa: F401
 
 FREI = {h: _stand(h, kaskade.FREI) for h in ("claude", "codex", "agy", "hermes")}

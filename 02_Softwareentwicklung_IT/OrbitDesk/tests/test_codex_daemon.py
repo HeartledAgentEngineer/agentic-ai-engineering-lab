@@ -3,7 +3,7 @@ from __future__ import annotations
 
 import pytest
 
-from master_schalter import assistent, chat_nachricht, codex_daemon, codex_senden
+from orbitdesk import assistent, chat_nachricht, codex_daemon, codex_senden
 
 EXE = "C:/werkzeuge/codex.exe"
 
@@ -92,14 +92,14 @@ def test_misserfolg_wird_nicht_gedrosselt():
 # --- Einbindung in die Sendewege ------------------------------------------------------
 
 def test_codex_senden_haengt_resume_auch_bei_resume_false_an(monkeypatch):
-    monkeypatch.setenv("MASTER_SCHALTER_CODEX", EXE)
+    monkeypatch.setenv("ORBITDESK_CODEX", EXE)
     gesehen = []
     assert assistent._codex_senden("k1", "Text", lambda l, t: gesehen.append(list(l)) or 0, resume=False) == "ok"
     assert gesehen == [[EXE, "queue", "--thread", "k1", "--message", "Text", "--resume"]]
 
 
 def test_mit_test_transport_wird_sicherstellen_nicht_aufgerufen(monkeypatch):
-    monkeypatch.setenv("MASTER_SCHALTER_CODEX", EXE)
+    monkeypatch.setenv("ORBITDESK_CODEX", EXE)
 
     def verboten(*a, **k):
         raise AssertionError("sicherstellen darf mit Test-Transport nicht laufen")
@@ -109,7 +109,7 @@ def test_mit_test_transport_wird_sicherstellen_nicht_aufgerufen(monkeypatch):
 
 
 def test_ohne_transport_laeuft_sicherstellen_vor_dem_transport(monkeypatch):
-    monkeypatch.setenv("MASTER_SCHALTER_CODEX", EXE)
+    monkeypatch.setenv("ORBITDESK_CODEX", EXE)
     reihenfolge = []
     monkeypatch.setattr(codex_daemon, "sicherstellen", lambda *a, **k: reihenfolge.append("daemon") or True)
     monkeypatch.setattr(codex_senden, "_transport", lambda l, t: reihenfolge.append("transport") or 0)
@@ -118,15 +118,15 @@ def test_ohne_transport_laeuft_sicherstellen_vor_dem_transport(monkeypatch):
 
 
 def test_daemon_fehlschlag_blockiert_den_versand_nicht(monkeypatch):
-    monkeypatch.setenv("MASTER_SCHALTER_CODEX", EXE)
+    monkeypatch.setenv("ORBITDESK_CODEX", EXE)
     monkeypatch.setattr(codex_daemon, "sicherstellen", lambda *a, **k: False)
     monkeypatch.setattr(codex_senden, "_transport", lambda l, t: 0)
     assert assistent._codex_senden("k1", "Text", None) == "ok"
 
 
 def test_chat_nachricht_codex_ruft_sicherstellen_nur_ohne_transport(monkeypatch, tmp_path):
-    monkeypatch.setenv("MASTER_SCHALTER_DATEN", str(tmp_path))
-    monkeypatch.setenv("MASTER_SCHALTER_CODEX", EXE)
+    monkeypatch.setenv("ORBITDESK_DATEN", str(tmp_path))
+    monkeypatch.setenv("ORBITDESK_CODEX", EXE)
     aufrufe = []
     monkeypatch.setattr(codex_daemon, "sicherstellen", lambda *a, **k: aufrufe.append(a) or True)
     sitzung = "016bdcde-1234-7000-8000-000000000002"
@@ -143,7 +143,7 @@ def test_chat_nachricht_codex_ruft_sicherstellen_nur_ohne_transport(monkeypatch,
 
 def test_leiste_daemon_pruefen_protokolliert_nur_bei_zustandswechsel(monkeypatch):
     pytest.importorskip("pystray", reason="Taskleiste nur unter Windows")
-    from master_schalter import leiste
+    from orbitdesk import leiste
     zeilen = []
     monkeypatch.setattr(leiste, "_protokoll", zeilen.append)
     l = leiste.Leiste.__new__(leiste.Leiste)
@@ -161,7 +161,7 @@ def test_leiste_daemon_pruefen_protokolliert_nur_bei_zustandswechsel(monkeypatch
 
 def test_leiste_daemon_pruefen_wirft_nie(monkeypatch):
     pytest.importorskip("pystray", reason="Taskleiste nur unter Windows")
-    from master_schalter import leiste
+    from orbitdesk import leiste
     monkeypatch.setattr(leiste, "_protokoll", lambda t: None)
     l = leiste.Leiste.__new__(leiste.Leiste)
     l._codex_daemon_ok = None

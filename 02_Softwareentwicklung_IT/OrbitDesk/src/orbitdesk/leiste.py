@@ -17,7 +17,7 @@ seiner Klasse protokolliert und beendet nichts. Danach erscheinen Windows-Hinwei
 Vorgänge als `fenster_modell.HINWEIS_ALTER` melden nichts). Beim Start ordnet `wiederaufnehmen()` Absturzreste einmal ein
 (Ergebnis nur als Zähler im Log).
 
-Start ohne Konsolenfenster: `.venv\\Scripts\\pythonw.exe -m master_schalter.leiste`
+Start ohne Konsolenfenster: `.venv\\Scripts\\pythonw.exe -m orbitdesk.leiste`
 """
 from __future__ import annotations
 

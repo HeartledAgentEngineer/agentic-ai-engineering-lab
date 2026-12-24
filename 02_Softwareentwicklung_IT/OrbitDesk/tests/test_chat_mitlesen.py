@@ -8,7 +8,7 @@ from threading import Thread
 
 import pytest
 
-from master_schalter import chat_discovery, chat_inspektor, chat_mitlesen as cm, leitwarte_ui, mobile_server, terminal_backend
+from orbitdesk import chat_discovery, chat_inspektor, chat_mitlesen as cm, leitwarte_ui, mobile_server, terminal_backend
 
 CLAUDE = "11111111-0000-4000-8000-000000000001"
 CODEX = "22222222-0000-4000-8000-000000000002"

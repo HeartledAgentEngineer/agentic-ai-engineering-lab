@@ -10,10 +10,10 @@ from pathlib import Path
 
 import pytest
 
-from master_schalter import alle, anzeige, besitz, modi, paare, signale, symbol
-from master_schalter import assistent_vorgaenge as av
-from master_schalter import uebersicht_modell as um
-from master_schalter.signale import Fenster, Kontingent
+from orbitdesk import alle, anzeige, besitz, modi, paare, signale, symbol
+from orbitdesk import assistent_vorgaenge as av
+from orbitdesk import uebersicht_modell as um
+from orbitdesk.signale import Fenster, Kontingent
 
 UTC = timezone.utc
 JETZT = datetime(2026, 10, 28, 9, 0, tzinfo=UTC)
@@ -32,8 +32,8 @@ def umgebung(tmp_path, monkeypatch):
     daten.mkdir()
     repo = tmp_path / "repo"
     (repo / ".git").mkdir(parents=True)
-    monkeypatch.setenv("MASTER_SCHALTER_DATEN", str(daten))
-    monkeypatch.setenv("MASTER_SCHALTER_REPO", str(repo))
+    monkeypatch.setenv("ORBITDESK_DATEN", str(daten))
+    monkeypatch.setenv("ORBITDESK_REPO", str(repo))
     monkeypatch.setattr(signale, "alle_lesen", lambda jetzt=None: [_k("Claude", 62, 80), _k("Codex", 1, 32)])
     paare.setzen(THEMA, THREAD, paare.laufend_bilden(THEMA), aktiv=True)
     return tmp_path
@@ -48,7 +48,7 @@ def _worktree(tmp_path, monkeypatch, *, commondir_ok=True):
     baum = tmp_path / "baum"
     baum.mkdir()
     (baum / ".git").write_text(f"gitdir: {haupt / '.git' / 'worktrees' / 'w'}", encoding="utf-8")
-    monkeypatch.setenv("MASTER_SCHALTER_REPO", str(baum))
+    monkeypatch.setenv("ORBITDESK_REPO", str(baum))
     return haupt, baum
 
 
@@ -147,7 +147,7 @@ def test_kaputte_messfehlerdatei_und_unlesbarer_datenordner_stuerzen_nicht_ab(um
 
 
 def test_wartet_und_sitzungen_kommen_aus_den_kurz_bausteinen(umgebung):
-    from master_schalter import status, wartet
+    from orbitdesk import status, wartet
     status.schreiben("claude", "eins-sitzung", status.RUHT, "Stop")
     wartet.setzen(THEMA, "auf Freigabe")
     snap = um.aufnehmen(datetime.now(UTC), UTC)
@@ -218,7 +218,7 @@ def test_gescheiterte_commondir_aufloesung_sperrt_alle_schreibaktionen(umgebung,
 
 
 def test_repo_nicht_bestimmbar_sperrt_schreiben(umgebung, monkeypatch):
-    monkeypatch.setenv("MASTER_SCHALTER_REPO", str(umgebung / "gibt-es-nicht"))
+    monkeypatch.setenv("ORBITDESK_REPO", str(umgebung / "gibt-es-nicht"))
     snap = um.aufnehmen(JETZT, UTC)
     assert snap.repo is None and not snap.schreiben and snap.schreib_hinweis == um.NUR_ANZEIGE
     assert "Repo nicht gefunden" in " ".join(snap.hinweise)
@@ -330,9 +330,9 @@ def test_automatik_schreibfehler_wird_ergebnis(umgebung, monkeypatch):
 def test_modul_befehl_bevorzugt_pythonw(tmp_path, monkeypatch):
     (tmp_path / "python.exe").write_text("", encoding="utf-8")
     monkeypatch.setattr(um.sys, "executable", str(tmp_path / "python.exe"))
-    assert um.modul_befehl("leiste") == [str(tmp_path / "python.exe"), "-m", "master_schalter.leiste"]
+    assert um.modul_befehl("leiste") == [str(tmp_path / "python.exe"), "-m", "orbitdesk.leiste"]
     (tmp_path / "pythonw.exe").write_text("", encoding="utf-8")
-    assert um.modul_befehl("cli", "web") == [str(tmp_path / "pythonw.exe"), "-m", "master_schalter.cli", "web"]
+    assert um.modul_befehl("cli", "web") == [str(tmp_path / "pythonw.exe"), "-m", "orbitdesk.cli", "web"]
 
 
 def test_modul_starten_ist_ein_eigener_prozess_ohne_konsole(monkeypatch):
@@ -341,7 +341,7 @@ def test_modul_starten_ist_ein_eigener_prozess_ohne_konsole(monkeypatch):
     um.modul_starten("cli", "web")
     assert len(aufrufe) == 1
     befehl, kw = aufrufe[0]
-    assert befehl[-3:] == ["-m", "master_schalter.cli", "web"]
+    assert befehl[-3:] == ["-m", "orbitdesk.cli", "web"]
     assert kw["stdin"] is kw["stdout"] is kw["stderr"] is subprocess.DEVNULL
     assert kw["env"]["PYTHONPATH"].split(um.os.pathsep)[0] == str(Path(um.__file__).resolve().parent.parent)
 
@@ -365,7 +365,7 @@ def test_balkenfarbe_kommt_aus_dem_ungerundeten_wert_wie_beim_symbol(umgebung, m
 
 
 def test_sensible_befunde_erscheinen_in_kurz_und_uebersicht_hinweisen(umgebung):
-    from master_schalter import kurz
+    from orbitdesk import kurz
 
     repo = umgebung / "repo"
     modi.thema_anlegen("personal-ai-agent", master="agy", repo=repo)

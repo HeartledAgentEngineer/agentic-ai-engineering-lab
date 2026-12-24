@@ -6,14 +6,14 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 import pytest
 
-from master_schalter import limit_waechter, signale
+from orbitdesk import limit_waechter, signale
 
 
 @pytest.fixture
 def test_umgebung(tmp_path, monkeypatch):
     daten_ordner = tmp_path / "daten"
     daten_ordner.mkdir(parents=True, exist_ok=True)
-    monkeypatch.setenv("MASTER_SCHALTER_DATEN", str(daten_ordner))
+    monkeypatch.setenv("ORBITDESK_DATEN", str(daten_ordner))
     return daten_ordner
 
 

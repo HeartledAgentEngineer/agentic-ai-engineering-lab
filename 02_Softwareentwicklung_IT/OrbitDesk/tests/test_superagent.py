@@ -5,8 +5,8 @@ from pathlib import Path
 
 import pytest
 
-from master_schalter import chat_nachricht, orbi_planer, superagent
-from master_schalter.kaskade import FREI, LIMIT, UNBEKANNT, HarnessStand
+from orbitdesk import chat_nachricht, orbi_planer, superagent
+from orbitdesk.kaskade import FREI, LIMIT, UNBEKANNT, HarnessStand
 
 KETTE = ("claude", "codex", "agy", "hermes")
 
@@ -15,7 +15,7 @@ KETTE = ("claude", "codex", "agy", "hermes")
 def daten_env(tmp_path: Path, monkeypatch):
     daten = tmp_path / "daten"
     daten.mkdir()
-    monkeypatch.setenv("MASTER_SCHALTER_DATEN", str(daten))
+    monkeypatch.setenv("ORBITDESK_DATEN", str(daten))
     return daten
 
 
@@ -115,7 +115,7 @@ def test_laengere_nachricht_an_den_chat_wird_angenommen(werkzeug):
 
 
 def test_planer_antwort_waechst_nur_mit_langem_auftrag():
-    from master_schalter import orbi_brain
+    from orbitdesk import orbi_brain
     system = {"role": "system", "content": "s" * 9000}
     assert orbi_brain.antwort_grenze([system, {"role": "user", "content": "kurz"}, {"role": "user", "content": "Setze Claude"}]) == 400
     assert orbi_brain.antwort_grenze([system, {"role": "user", "content": "a"}, {"role": "user", "content": "x" * 2000}]) == 1300

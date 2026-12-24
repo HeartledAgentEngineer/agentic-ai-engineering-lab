@@ -41,7 +41,7 @@ def _hash(code: str) -> str:
 
 
 def main() -> int:
-    """`python -m master_schalter.leitwarte_start`: OrbitDesk Web öffnen (Start über `orbitdesk.cmd`)."""
+    """`python -m orbitdesk.leitwarte_start`: OrbitDesk Web öffnen (Start über `orbitdesk.cmd`)."""
     ergebnis = oeffnen()
     print(ergebnis.text)
     return 0 if ergebnis.ok else 1

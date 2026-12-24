@@ -8,9 +8,9 @@ from pathlib import Path
 
 import pytest
 
-from master_schalter import agy_senden, assistent, besitz, modi, paare, postfach, protokoll
-from master_schalter import assistent_vorgaenge as av
-from master_schalter.assistent import ChatRef
+from orbitdesk import agy_senden, assistent, besitz, modi, paare, postfach, protokoll
+from orbitdesk import assistent_vorgaenge as av
+from orbitdesk.assistent import ChatRef
 
 THEMA = "engineering"
 LAUFEND = paare.laufend_bilden(THEMA)
@@ -25,8 +25,8 @@ def umgebung(tmp_path, monkeypatch):
     repo = tmp_path / "repo"
     (repo / ".git").mkdir(parents=True)
     daten = tmp_path / "daten"
-    monkeypatch.setenv("MASTER_SCHALTER_DATEN", str(daten))
-    monkeypatch.setenv("MASTER_SCHALTER_REPO", str(repo))
+    monkeypatch.setenv("ORBITDESK_DATEN", str(daten))
+    monkeypatch.setenv("ORBITDESK_REPO", str(repo))
     paare.setzen(THEMA, THREAD_CODEX, LAUFEND, aktiv=True)
     marke_datei = repo / besitz.pfad(repo, LAUFEND)
     marke_datei.parent.mkdir(parents=True, exist_ok=True)
@@ -310,7 +310,7 @@ def test_neues_gespraech_heilt_veraltete_adresse_und_wiederholt_nicht_bei_timeou
 
 
 def test_gemini_messen_synchronisiert_agy_server_json_auf_lebenden_server(tmp_path):
-    from master_schalter import signale
+    from orbitdesk import signale
 
     daten = tmp_path / "daten"
     daten.mkdir()
@@ -393,7 +393,7 @@ def test_nachricht_senden_bei_fehlender_datei_probt_genau_einmal(tmp_path, monke
 
 
 def test_gemini_messen_sync_schreibt_nicht_neben_abweichende_quotendatei(tmp_path, monkeypatch):
-    from master_schalter import signale
+    from orbitdesk import signale
 
     daten = tmp_path / "daten"
     daten.mkdir()
@@ -401,7 +401,7 @@ def test_gemini_messen_sync_schreibt_nicht_neben_abweichende_quotendatei(tmp_pat
     anderer.mkdir()
     daemon_dir = tmp_path / "daemon"
     _hub_schreiben(daemon_dir, 64016, "token-neu")
-    monkeypatch.setenv("MASTER_SCHALTER_DATEN", str(daten))
+    monkeypatch.setenv("ORBITDESK_DATEN", str(daten))
 
     def transport(adr: str, csrf: str, timeout: float):
         return [

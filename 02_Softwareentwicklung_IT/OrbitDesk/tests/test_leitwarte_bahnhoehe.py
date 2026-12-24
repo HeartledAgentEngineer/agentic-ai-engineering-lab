@@ -3,7 +3,7 @@ from __future__ import annotations
 
 import pytest
 
-from master_schalter import leitwarte_ui
+from orbitdesk import leitwarte_ui
 from test_leitwarte_fluglage import _node, pytestmark  # noqa: F401
 
 ZIEL = """

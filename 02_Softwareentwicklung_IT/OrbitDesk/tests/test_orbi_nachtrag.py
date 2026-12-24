@@ -5,8 +5,8 @@ from types import SimpleNamespace
 
 import pytest
 
-from master_schalter import chat_inspektor, chat_nachricht, issue_thema, zustand
-from master_schalter import orbi_nachtrag as n
+from orbitdesk import chat_inspektor, chat_nachricht, issue_thema, zustand
+from orbitdesk import orbi_nachtrag as n
 
 
 @pytest.fixture
@@ -147,7 +147,7 @@ def test_doppelte_chatbindung_sperrt(flug, monkeypatch, zweites):
 @pytest.fixture
 def beleg(flug, tmp_path, monkeypatch):
     import json
-    from master_schalter import nachtrag_beleg as b
+    from orbitdesk import nachtrag_beleg as b
     f = flug
     datei = tmp_path / "ziel.jsonl"
     datei.write_bytes(b"")
@@ -210,7 +210,7 @@ def test_nachtrag_beleg_verfaellt(beleg, fall, monkeypatch):
 
 
 def test_nachtrag_nur_echte_antworten():
-    from master_schalter.nachtrag_beleg import stufe
+    from orbitdesk.nachtrag_beleg import stufe
     text = "ORBI-ACK probe"
     msg = dict(role="assistant", content=[dict(type="text", text=text)])
     c = dict(type="assistant", message=msg)
@@ -229,7 +229,7 @@ def test_nachtrag_nur_echte_antworten():
 def test_nachtrag_ack_nach_gespiegelter_herkunftszeile():
     """Browserprobe #341: Der Versandkopf bittet, die Herkunft in der Kopfzeile zu spiegeln. Steht die Spiegelzeile
     vor ORBI-ACK, muss die Bestätigung trotzdem zählen; jede andere vorangestellte Zeile nicht."""
-    from master_schalter.nachtrag_beleg import stufe
+    from orbitdesk.nachtrag_beleg import stufe
     def codex(text):
         return dict(type="response_item", payload=dict(type="message", role="assistant", content=text))
     assert stufe("codex", codex(":Codex | Von: Orbi | An: Codex (alpha)\nORBI-ACK probe\nPrüfe."), "probe") == "bestaetigt"
