@@ -350,6 +350,13 @@ class OrbitDeskWebServer(ThreadingHTTPServer):
             return self.leitwartenstand()
         return dict(board, aktualisierung=status)
 
+    def neu_lesen(self) -> bool:
+        """Knopf „Aktualisieren“ (#434): GitHub, Arbeitsordner, Branches und Chats neu lesen. Ändert nichts."""
+        if self.board_vorhalter is None:
+            return True
+        self.erkannt_vorhalter.neu()
+        return self.board_vorhalter.neu(lambda: leitwarte_daten.github_verwerfen(leitwarte_daten.repo_wurzel()))
+
     def leitwartenstand(self) -> dict:
         """Ein Lesepfad für Issue-Karten, Chat und Live-Anruf."""
         from . import folgestart, issue_reihenfolge, projekt_folge
@@ -1030,6 +1037,13 @@ class _OrbitDeskHandler(BaseHTTPRequestHandler):
             if self.server.board_vorhalter is not None:
                 self.server.board_vorhalter.ergaenzen(**frisch)
             self._sende_json(HTTPStatus.OK, {"gemessen": gemessen, **frisch})
+            return
+        if pfad == "/api/board/neu":   # #434: alles neu lesen, nichts ändern
+            try:
+                gelungen = self.server.neu_lesen()
+                self._sende_json(HTTPStatus.OK, dict(self.server.leitwartenstand(), neu_gelesen=gelungen))
+            except Exception:  # noqa: BLE001 - saubere Antwort statt Verbindungsabbruch
+                self._sende_json(HTTPStatus.SERVICE_UNAVAILABLE, {"fehler": "Der Stand lässt sich gerade nicht neu lesen."})
             return
         if pfad == "/api/orbi/brain":   # #198: Profil setzen
             body, err_code, err_msg = self._json_body_lesen()
