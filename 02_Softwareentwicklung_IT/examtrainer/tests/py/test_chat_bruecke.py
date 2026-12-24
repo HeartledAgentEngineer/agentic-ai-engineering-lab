@@ -60,6 +60,27 @@ class ZuordnungTest(Umgebung):
         self.assertNotIn("master_schalter", quelle)
 
 
+class StatusTest(Umgebung):
+    def test_autonom(self):
+        self.chat.mkdir()
+        datei = self.chat / "bindungen.json"
+        datei.write_text(json.dumps({"sensibel": False, "agy": SID, "claude": SID}))
+        with mock.patch.object(cb, "orbitdesk_daten", side_effect=AssertionError):
+            self.assertEqual(cb.claude_thema(SID), "weiterbildung")
+            self.assertIsNone(cb.gebundene_sitzung("weiterbildung", "codex"))
+            with mock.patch.object(cb, "senden_agy", return_value={"ok":True, "status":"eingereiht"}) as send:
+                self.assertTrue(an_chat_bridge.zustellen("agy", "Test")["ok"])
+                send.assert_called_once_with(SID, "Test")
+            datei.write_text("{}")
+            self.assertIsNone(cb.gebundene_sitzung("weiterbildung", "claude"))
+
+    def test_abholung(self):
+        cb.senden_claude(SID, "weiterbildung", "Test\nExamTrainer-Status: Melde den Beginn sofort mit curl -s -X POST http://127.0.0.1:4173/api/fortschritt/lw-123456789012/arbeitet\nNur Status.")
+        with mock.patch("http.client.HTTPConnection") as conn:
+            claude_hook.melde_abholung(cb.offene_nachrichten(SID)[0])
+            conn.return_value.request.assert_called_once_with("POST", "/api/fortschritt/lw-123456789012/abgeholt")
+
+
 class ClaudeZustellungTest(Umgebung):
     def test_wecken_hakt_nicht_ab_ausgabe_hakt_ab(self) -> None:
         erg = cb.senden_claude(SID, "weiterbildung", "Frage 28: Power Fx")
@@ -91,6 +112,17 @@ class ClaudeZustellungTest(Umgebung):
         self.assertTrue(aus["watchPaths"][0].endswith("wake.json"))
         self.assertIn("Frage 22", aus["additionalContext"])
         self.assertEqual(cb.offene_nachrichten(SID), [])
+
+    def test_ordnerwechsel_meldet_weckpfad_neu_an(self) -> None:
+        # Claude Code verwirft die watchPaths bei jedem Ordnerwechsel; ohne Neuanmeldung bleibt der Chat stumm.
+        cb.senden_claude(SID, "weiterbildung", "Frage 23")
+        stdout, stderr, code = self.hook({"hook_event_name": "CwdChanged", "session_id": SID})
+        self.assertEqual((stderr, code), ("", 0))
+        aus = json.loads(stdout)["hookSpecificOutput"]
+        self.assertEqual(aus, {"hookEventName": "CwdChanged", "watchPaths": [str(cb.weckpfad(SID).resolve(strict=False))]})
+        self.assertEqual(len(cb.offene_nachrichten(SID)), 1)  # nur anmelden, nicht abhaken
+        fremd, _, _ = self.hook({"hook_event_name": "CwdChanged", "session_id": "fremd-123"})
+        self.assertEqual(fremd, "")
 
     def test_ohne_offene_nachricht_keine_ausgabe(self) -> None:
         self.assertEqual(self.hook({"hook_event_name": "Stop", "session_id": SID}), ("", "", 0))

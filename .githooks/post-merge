@@ -1,0 +1,60 @@
+#!/usr/bin/env bash
+# ==============================================================================
+# post-merge — OrbitDesk Auto-Neustart nach git pull auf main (#179)
+# ==============================================================================
+# Zweck: Wenn im Hauptarbeitsbaum auf 'main' per git pull neue Aenderungen unter
+# 02_Softwareentwicklung_IT/OrbitDesk/ eintreffen, wird ein laufender
+# OrbitDesk-Webserver (master_schalter.cli web) im Hintergrund auf den neuen
+# Stand neu gestartet. Offene Leitwarte-Fenster laden ueber /api/version neu.
+#
+# Schutz:
+#   * ORBITDESK_KEIN_AUTO_NEUSTART=1 schaltet den Hook ab (Tests / CI).
+#   * Laeuft nur im Hauptarbeitsbaum (.git ist Verzeichnis) und nur auf 'main'.
+#   * Reagiert nur, wenn OrbitDesk/ im Pull geaendert wurde.
+#   * Blockiert git pull nie und endet immer mit Exit 0.
+# ==============================================================================
+set -u
+
+if [[ "${ORBITDESK_KEIN_AUTO_NEUSTART:-0}" == "1" ]]; then
+    exit 0
+fi
+
+REPO_ROOT="$(git rev-parse --show-toplevel 2>/dev/null || true)"
+if [[ -z "$REPO_ROOT" || ! -d "$REPO_ROOT/.git" ]]; then
+    exit 0
+fi
+
+BRANCH="$(git symbolic-ref --short HEAD 2>/dev/null || true)"
+if [[ "$BRANCH" != "main" ]]; then
+    exit 0
+fi
+
+if ! git rev-parse --verify -q ORIG_HEAD >/dev/null 2>&1; then
+    exit 0
+fi
+
+if ! git diff --name-only ORIG_HEAD HEAD 2>/dev/null | grep -q '^02_Softwareentwicklung_IT/OrbitDesk/'; then
+    exit 0
+fi
+
+OD_DIR="$REPO_ROOT/02_Softwareentwicklung_IT/OrbitDesk"
+PYW="$OD_DIR/.venv/Scripts/pythonw.exe"
+if [[ ! -f "$PYW" ]]; then
+    exit 0
+fi
+
+if command -v powershell.exe >/dev/null 2>&1; then
+    WIN_OD="$(cygpath -w "$OD_DIR" 2>/dev/null || printf '%s' "$OD_DIR")"
+    WIN_PYW="$(cygpath -w "$PYW" 2>/dev/null || printf '%s' "$PYW")"
+    powershell.exe -NoProfile -ExecutionPolicy Bypass -Command "
+        \$alt = Get-CimInstance Win32_Process | Where-Object { \$_.CommandLine -match 'master_schalter\.cli\s+web\b' };
+        if (\$alt) {
+            foreach (\$p in \$alt) { Stop-Process -Id \$p.ProcessId -Force -ErrorAction SilentlyContinue }
+            Start-Sleep -Milliseconds 600;
+            Start-Process -FilePath '$WIN_PYW' -ArgumentList '-m','master_schalter.cli','web' -WorkingDirectory '$WIN_OD' -WindowStyle Hidden
+        }
+    " >/dev/null 2>&1 || true
+    echo "[OrbitDesk] Webserver nach main-Pull automatisch auf neuen Stand aktualisiert."
+fi
+
+exit 0

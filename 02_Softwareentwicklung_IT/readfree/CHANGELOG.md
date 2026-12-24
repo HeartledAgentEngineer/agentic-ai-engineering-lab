@@ -10,7 +10,15 @@ der Pull-Request-Nummer oder, wenn keine genannt ist, dem Kurz-SHA; immer mit Da
 
 ## [Unveröffentlicht]
 
+- Die Originalmarkierung bleibt bei zusätzlichen Browser-Umbrüchen am Absatzrand aktiv (#318).
+
 ### Hinzugefügt
+
+- Die schwebende Bedienleiste enthält jetzt ein fokusfreies Stimmen-Dropdown
+  (`Klaus ▾`, `Sadaltager`, `Erinome`) anstelle des statischen „… liest“-Textes.
+  Ein Stimmenwechsel während einer laufenden Sitzung greift ab dem nächsten noch
+  nicht vorgepufferten Absatz, ohne bereits gepufferte Blöcke doppelt zu erzeugen
+  (feat/readfree-leiste-stimmenwahl, 2026-12-16).
 
 - Das Vorlesefenster hat Knöpfe ⏮ und ⏭ zum Springen zwischen Absätzen, zeigt
   den laufenden Absatz mit mitwandernder Wortmarkierung (geschätzt aus der
@@ -55,6 +63,15 @@ der Pull-Request-Nummer oder, wenn keine genannt ist, dem Kurz-SHA; immer mit Da
   (640f817d, 2026-11-09).
 
 ### Behoben
+
+- Die Wortmarkierung im Originalprogramm (Chrome/Chromium/Electron) bricht nach dem ersten Wort
+  der zweiten Zeile nicht mehr ab: `Originalauswahl` prüft die exakte Textspanne auch bei
+  normalisierten Zeilenumbruch-Endpunkten (`Compare() == False`) und fehlendem Block-Umbruch
+  im Präfix, toleriert kurzzeitig die direkt vorige eigene Auswahl bei asynchronem `Select()`,
+  sucht `TextPattern` bis 20 Ebenen tief (überspringt leere Kind-Patterns), akzeptiert
+  Elementfokus-Wechsel innerhalb desselben Dokumentcontainers, scrollt beim Start und bei
+  Wörtern außerhalb des Sichtbereichs automatisch per `ScrollIntoView` zum markierten Wort
+  und protokolliert bei Rückfall den konkreten technischen Grund ohne Textinhalt (2026-12-16).
 
 - Der Rauchtest meldet außerhalb von Windows die fremde Plattform und endet
   sauber; außerdem setzt er die Windows-Funktionstypen vor dem Aufruf

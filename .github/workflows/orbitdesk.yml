@@ -5,7 +5,7 @@ on:
   push:
     branches: [main]
     paths:
-      - "02_Softwareentwicklung_IT/master-schalter/**"
+      - "02_Softwareentwicklung_IT/OrbitDesk/**"
       - ".github/workflows/orbitdesk.yml"
     tags: ["orbitdesk-v*"]
   # Jeder PR startet diesen Workflow, damit der Sammel-Check `OrbitDesk ok` immer ein Ergebnis meldet
@@ -44,7 +44,7 @@ jobs:
           # Schlägt git diff fehl, bricht der Schritt ab (bash -e) und der Sammel-Check wird rot: nie still überspringen.
           # --no-renames: ein Verschieben zählt mit Quell- UND Zielpfad. -z: Pfade roh (Umlaute ohne Anführungszeichen).
           git diff --name-only --no-renames -z "$BASIS...$KOPF" > "$RUNNER_TEMP/geaenderte_dateien"
-          if grep -qzE '^(02_Softwareentwicklung_IT/master-schalter/|\.github/workflows/orbitdesk\.yml$)' "$RUNNER_TEMP/geaenderte_dateien"; then
+          if grep -qzE '^(02_Softwareentwicklung_IT/OrbitDesk/|\.github/workflows/orbitdesk\.yml$)' "$RUNNER_TEMP/geaenderte_dateien"; then
             echo "relevant=true" >> "$GITHUB_OUTPUT"
           else
             echo "relevant=false" >> "$GITHUB_OUTPUT"
@@ -62,14 +62,14 @@ jobs:
         bereich: [uebersicht_github, uebergaben, quoten, orbi]
     defaults:
       run:
-        working-directory: 02_Softwareentwicklung_IT/master-schalter
+        working-directory: 02_Softwareentwicklung_IT/OrbitDesk
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
           cache: pip
-          cache-dependency-path: 02_Softwareentwicklung_IT/master-schalter/pyproject.toml
+          cache-dependency-path: 02_Softwareentwicklung_IT/OrbitDesk/pyproject.toml
       # Extra `leiste` bringt Pillow und pystray: ohne sie lassen sich 9 Testdateien nicht einmal importieren.
       # httpx (aus dem Extra `voice`) brauchen die Sprach-Tests; sounddevice bleibt draußen (kein Audiogerät im Runner).
       - run: python -m pip install -e ".[leiste]" pytest "httpx>=0.27.0"
@@ -78,16 +78,42 @@ jobs:
       - name: pytest (Bereich ${{ matrix.bereich }})
         run: python scripts/testbereiche.py --run ${{ matrix.bereich }}
 
-  release:
-    name: Build OrbitDesk EXE and create GitHub Release
-    if: startsWith(github.ref, 'refs/tags/orbitdesk-v')
-    needs: test
-    runs-on: windows-latest
-    permissions:
-      contents: write
+  # #346: OrbitDesk Web unter Linux. Die Probe startet den echten Server und erkennt ein echt installiertes Programm.
+  linux:
+    name: Web unter Linux
+    needs: changes
+    if: needs.changes.outputs.relevant == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
     defaults:
       run:
-        working-directory: 02_Softwareentwicklung_IT/master-schalter
+        working-directory: 02_Softwareentwicklung_IT/OrbitDesk
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: 02_Softwareentwicklung_IT/OrbitDesk/pyproject.toml
+      - run: python -m pip install -e . pytest "httpx>=0.27.0" "Pillow>=10.4"
+      - run: npm install -g @openai/codex
+      - name: Server starten und von außen prüfen
+        run: python scripts/web_probe.py --harness codex
+      # #409: Tests für reine Windows-Teile überspringen sich selbst; alles andere muss auch hier grün sein.
+      - name: Alle Tests
+        timeout-minutes: 20
+        run: python -m pytest -q --tb=short -p no:cacheprovider
+
+  # #412: Das Paket wird bei jeder Änderung gebaut und gestartet, damit ein kaputtes nicht erst beim Release auffällt.
+  paket:
+    name: Programm-Paket bauen und starten
+    needs: changes
+    if: needs.changes.outputs.relevant == 'true'
+    runs-on: windows-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: 02_Softwareentwicklung_IT/OrbitDesk
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -102,10 +128,33 @@ jobs:
         run: |
           $fehlt = Select-String -Path build/orbitdesk/warn-orbitdesk.txt -Pattern "missing module named '?(PIL|pystray)\b"
           if ($fehlt) { $fehlt | ForEach-Object { $_.Line }; exit 1 }
+      - name: Paket starten und von außen prüfen
+        run: python scripts/web_probe.py --paket dist/orbitdesk.exe
+      - uses: actions/upload-artifact@v4
+        if: startsWith(github.ref, 'refs/tags/orbitdesk-v')
+        with:
+          name: orbitdesk-exe
+          path: 02_Softwareentwicklung_IT/OrbitDesk/dist/orbitdesk.exe
+          if-no-files-found: error
+
+  release:
+    name: Create GitHub Release
+    if: startsWith(github.ref, 'refs/tags/orbitdesk-v')
+    needs: [test, paket]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      # genau die Datei, die der Job `paket` gestartet hat
+      - uses: actions/download-artifact@v4
+        with:
+          name: orbitdesk-exe
+          path: dist
       - name: Create Release
         uses: softprops/action-gh-release@v2
         with:
-          files: 02_Softwareentwicklung_IT/master-schalter/dist/orbitdesk.exe
+          files: dist/orbitdesk.exe
+          fail_on_unmatched_files: true
           name: OrbitDesk ${{ github.ref_name }}
           draft: true
           generate_release_notes: true
@@ -114,7 +163,7 @@ jobs:
     # Sammel-Check: grün, wenn `changes` lief und die Tests grün waren oder nicht nötig.
     # Diesen Namen trägt man in der Branch-Regel für `main` als Pflicht-Check ein.
     name: OrbitDesk ok
-    needs: [changes, test]
+    needs: [changes, test, linux, paket]
     if: always()
     runs-on: ubuntu-latest
     steps:
@@ -122,9 +171,11 @@ jobs:
           CHANGES: ${{ needs.changes.result }}
           RELEVANT: ${{ needs.changes.outputs.relevant }}
           TEST: ${{ needs.test.result }}
+          LINUX: ${{ needs.linux.result }}
+          PAKET: ${{ needs.paket.result }}
         run: |
-          echo "changes=$CHANGES relevant=$RELEVANT tests=$TEST"
+          echo "changes=$CHANGES relevant=$RELEVANT tests=$TEST linux=$LINUX paket=$PAKET"
           [ "$CHANGES" = "success" ] || exit 1
           case "$RELEVANT" in true|false) ;; *) echo "Invalid relevance flag" >&2; exit 1 ;; esac
-          if [ "$RELEVANT" = "true" ]; then [ "$TEST" = "success" ] || exit 1; fi
+          if [ "$RELEVANT" = "true" ]; then [ "$TEST" = "success" ] && [ "$LINUX" = "success" ] && [ "$PAKET" = "success" ] || exit 1; fi
           case "$TEST" in success|skipped) ;; *) exit 1 ;; esac

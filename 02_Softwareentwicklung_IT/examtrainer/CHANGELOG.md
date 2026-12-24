@@ -3,6 +3,27 @@
 ## [Unreleased]
 
 ### Neu
+- **Prüfungsreife mit geübten Fragen, falsche Fragen direkt üben (#379, 1.8.2):**
+  - Für „2 × hintereinander ≥ 850“ zählt jede Simulation ab 850 internen Punkten. Die Bedingung „mindestens 60 % neue Fragen“ entfällt, weil der Fragenvorrat begrenzt ist. Frühere Läufe zählen nach ihrer Punktzahl mit. Der Hinweis nennt weiterhin den Anteil neuer Fragen.
+  - Die Auswertung eines Versuchs hat den Knopf „… falsche Fragen im Lernmodus üben“. Er startet genau diese Fragen neu, mit Auflösung, Lösungsweg und Rückfragen an die KI.
+- **Simulation in Microsoft-Prüfungslänge (#376, 1.8.1):** Voreinstellung sind 100 Minuten. Bleibt das Feld „Fragen“ leer, hat jede Prüfung zufällig 40 bis 60 Fragen. Eine eingetragene Zahl gilt genau. Ersetzt die Voreinstellung von 120 Minuten und 64 Fragen aus 1.8.0.
+- **Ja/Nein-Fälle als Prüfungsblock, Simulation in Prüfungslänge (#366, 1.8.0):**
+  - Fragen nach dem Muster „gleicher Fall, andere Lösung – erfüllt das das Ziel?“ werden beim Laden lokaler Pakete als Serie erkannt und stehen in jeder Sitzung je Fall direkt hintereinander. Die gespeicherten Pakete bleiben unverändert.
+  - In der Simulation bilden sie einen eigenen Abschnitt: nach dem Bestätigen kein Zurück, kein Markieren, keine Überprüfungsseite. Die Sperre wird sofort gesichert und übersteht das Neuladen.
+  - Die Auswahl für die Simulation nimmt Fallstudien und Ja/Nein-Fälle nur vollständig (eine Fallstudie, ab 40 Fragen bis zu zwei; bis zu drei Ja/Nein-Fälle). Dieselbe Frage aus zwei Quellen kommt nur vor, wenn der Vorrat sonst nicht reicht.
+  - Voreinstellung für AI-103: 120 Minuten, 64 Fragen, zufällig. Andere Profile nutzen jetzt ihre eigene Voreinstellung statt fest 35 Minuten und 15 Fragen.
+  - Neue Datei: `src/domain/pruefungsbloecke.js`, Test: `tests/pruefungsbloecke.test.mjs`.
+- **Fallstudien farbig sortiert (#362, 1.7.0):** Nach dem Auflösen zeigt der Fallstudientext, welche Zeile zu welchem Projekt gehört (🔵 🟠 ⚪), und hebt die Signalwörter der Frage mit ⭐ hervor. Die Reiter nennen die Zahl dieser Stellen. Die Zuordnung ist automatisch und stützt sich nur auf Namen und Überschriften im Text. Vor dem Auflösen und in der Simulation bleibt der Text unmarkiert. Neue Datei: `src/domain/fallstudien-farben.js`, Test: `tests/fallstudien-farben.test.mjs`.
+- **Fortsetzen verliert keine Fragen mehr (#358, 1.6.1):** „Fortsetzen“ wartet nach dem Neuladen auf die lokalen Fragenpakete. Vorher fielen noch nicht geladene Fragen aus der Liste, und die gekürzte Liste wurde gespeichert. Lässt sich ein Paket nicht laden, bleibt der Durchlauf unverändert gespeichert. Test: `tests/fortsetzen.test.mjs`.
+- **Schwächen-Training mit nur einem Knopf (#335, 1.5.5):** Die frühere Auswahl von bis zu 12 Varianten je Kompetenz ist nicht mehr erreichbar. Fast alle Fragen sind geübt, sie brachte deshalb kaum Neues.
+- **Falsche Fragen der letzten Durchläufe trainieren (#333, 1.5.4):** Die Karte „Schwächen-Training“ startet alle Fragen, die in den letzten drei Durchläufen (Simulation oder Lernlauf ab 20 Fragen) zuletzt falsch oder teilweise richtig waren, ohne Obergrenze und auch aus ausgeschalteten Sammlungen. Richtig Beantwortetes fällt heraus.
+- **Meldungen direkt beim Knopf (#328, 1.5.3):** Fehler und Bestätigungen zu „Rückfrage senden“, „Einreichen & auflösen“, „Einsprechen“ und „Auflösen“ stehen direkt bei diesen Knöpfen statt oben auf der Seite. Liegt die Meldung außerhalb des Bildes, scrollt die Seite nur so weit wie nötig. Das Rückfragefeld behält beim Neuzeichnen den Cursor.
+- **Vorlesetempo per Schieberegler (#326, 1.5.2):** 0,6- bis 2-fach, wirkt sofort und bleibt gespeichert. Das Mitlesefenster über Pause und Stopp entfällt, markiert wird nur noch direkt im Originaltext. Beim Mitscrollen verdeckt die Kopfleiste das gelesene Wort auf schmalen Bildschirmen nicht mehr.
+- **Mitlesen beim Vorlesen (#322, 1.5.1):**
+  - Das gerade gelesene Wort ist im Originaltext orange markiert, die Seite scrollt bei Bedarf mit. Ein Mitlesefenster unten rechts zeigt den Text zusätzlich, auch bei Browsern ohne CSS Custom Highlight API.
+  - Pause hält die Position. Stopp und Fragenwechsel entfernen die Anzeige. In der Prüfungssimulation gibt es kein Vorlesen.
+  - Die Wortzeiten sind geschätzt, weil die Sprachanbieter keine liefern.
+  - Behoben: Beim Vorlesen der Lösung klebten Überschrift und Listenpunkt zu einem Wort zusammen.
 - **Einreichen des Lösungswegs löst auf und kreuzt die erkannte Antwort an (#83):**
   - Der Knopf heißt „Einreichen & auflösen“. Die im Text genannte Antwort wird angekreuzt (Buchstaben, eindeutiger Optionstext, Ja/Nein-Folge im Raster). Nach bestätigter Zustellung wird die Frage aufgelöst und als Übungsergebnis gezählt.
   - Ein Live-Hinweis unter dem Feld zeigt die erkannte Antwort. Ohne erkannte oder angeklickte Antwort wird nicht eingereicht.
@@ -20,6 +41,10 @@
 - **Tests:** `tests/fallstudien_abschnitte.test.mjs` (11 synthetische Tests).
 
 ### Behoben
+- **Claude wachte nach einem Ordnerwechsel nicht mehr auf (#308):** Claude Code verwirft die Beobachtung von `wake.json`, sobald ein Shell-Befehl das Verzeichnis wechselt. `claude_hook.py` meldet sie jetzt auch bei `CwdChanged` neu an. Dafür muss das Ereignis `CwdChanged` in den Claude-Einstellungen eingetragen sein (siehe README).
+- **Punktabzug bei Mehrfachauswahl entfernt, Auswahl begrenzt:** Jede richtige Auswahl zählt einen Punkt; falsche Zusatzauswahl zieht keinen Punkt mehr ab. Damit „alles ankreuzen“ trotzdem nicht die volle Punktzahl bringt, ist die Zahl der Ankreuzungen jetzt auf die geforderte Anzahl begrenzt (wie im Testcenter, „Wählen Sie zwei“). Der Hinweistext unter den Optionen nennt nur noch die Formulierung der Prüfung; der selbst erfundene Zusatz „falsche Zusatzauswahl mindert die Punktzahl“ ist entfernt. Tests: `tests/scoring.test.mjs` angepasst und um den Fall „zwei richtig, einer falsch“ erweitert.
+- **Aufblitzende Konsolenfenster beim Senden behoben:** Der Hermes-Auftrag wurde mit `DETACHED_PROCESS | CREATE_NO_WINDOW` gestartet. `DETACHED_PROCESS` hebt `CREATE_NO_WINDOW` auf, deshalb öffnete Windows für das Konsolenprogramm jedes Mal ein sichtbares Fenster. Jetzt wird nur `CREATE_NO_WINDOW` (plus eigene Prozessgruppe) gesetzt; das Kind bekommt eine versteckte Konsole. Tests: `tests/py/test_chat_bruecke.py` (10 grün).
+- **„Frage an KI“ meldete fälschlich einen fehlenden Python-Interpreter:** Die Brücke wurde mit dem Arbeitsordner `../master-schalter` gestartet. Existiert der Ordner nicht, scheitert der Start mit `ENOENT`, was als „Interpreter nicht gefunden“ angezeigt wurde. Der Arbeitsordner fällt jetzt auf den Projektordner zurück, und die Meldung prüft zusätzlich, ob der Interpreter wirklich fehlt.
 - **„Frage an KI“ sperrte dauerhaft:** Nach einer nicht bestätigten Zustellung blieb der Knopf bis zum Serverneustart gesperrt. Eine erfolgreiche Zustellung hebt die Sperre jetzt selbst auf; zusätzlich gibt es `POST /api/an-chat/freigeben`, das die Oberfläche beim Schließen der Fehlermeldung aufruft (nur vom lokalen Origin). Tests: `tests/an_chat_freigabe.test.mjs`.
 
 ### Verbessert

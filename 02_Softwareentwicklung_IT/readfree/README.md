@@ -3,7 +3,7 @@
 Änderungen und belegte Entwicklungsgeschichte stehen im
 [Änderungsprotokoll](CHANGELOG.md).
 
-Text in einem Windows-Programm markieren, **AltGr + Ö** drücken (auch Alt + Ö und Alt + Shift + Ö gehen), und Klaus liest ihn vor. Stimme `de-DE-Klaus:MAI-Voice-2`, Modell `microsoft/mai-voice-2-flash` über OpenRouter. Im Tray-Menü lassen sich bis zum Neustart auch die Google-Stimmen **Sadaltager** und **Erinome** wählen (siehe [Stimmen](#stimmen)).
+Text in einem Windows-Programm markieren, **AltGr + Ö** drücken (auch Alt + Ö und Alt + Shift + Ö gehen), und Klaus liest ihn vor. Stimme `de-DE-Klaus:MAI-Voice-2`, Modell `microsoft/mai-voice-2-flash` über OpenRouter. Direkt im Stimmen-Dropdown der Bedienleiste sowie im Tray-Menü lassen sich bis zum Neustart auch die Google-Stimmen **Sadaltager** und **Erinome** wählen (siehe [Stimmen](#stimmen)).
 
 ## Warum es das Werkzeug gibt
 
@@ -23,9 +23,9 @@ Der Name ist das Gegenstück zu [typeFREE](../../02_Softwareentwicklung_IT/typeF
 | Knopf **⏮** im Fenster | Springt zum Anfang des laufenden Absatzes; innerhalb von 2 s nach einem Sprung oder Absatzbeginn zum vorigen Absatz |
 | Fenster mit gedrückter linker Maustaste ziehen | Verschiebt das Fenster; es bleibt bis zum Neustart dort und nimmt nie den Fokus |
 | Knopf **Stopp** im Fenster oder Tray-Menü | Stopp, es wird nichts mehr angefordert |
-| Tray-Menü **Stimme** | Klaus, Sadaltager oder Erinome; gilt ab dem nächsten Vorlesen und bis zum Neustart |
+| Stimmen-Dropdown in der Leiste (z. B. **Klaus ▾**) oder Tray-Menü **Stimme** | Klaus, Sadaltager oder Erinome; greift ab dem nächsten noch nicht vorgepufferten Absatz und gilt bis zum Neustart (nimmt keinen Fokus) |
 
-Die kleine Bedienleiste zeigt Wiedergabestatus und Absatznummer. Unterstützt das Originalprogramm eine per Windows-UI-Automation steuerbare Textauswahl, ersetzt readFREE die Vorauswahl beim ersten gesprochenen Wort durch die normale Auswahl des Programms. Die Auswahl wandert mit, bleibt beim Pausieren stehen und wird bei Stopp oder Ende aufgehoben, sofern das ursprüngliche Textfeld noch aktiv ist und die Auswahl weiterhin von readFREE stammt. Wechselt der Fokus oder setzt der Nutzer eine andere Auswahl, gibt readFREE die Steuerung für die Sitzung ab.
+Die kleine Bedienleiste zeigt Wiedergabestatus und Absatznummer. Unterstützt das Originalprogramm eine per Windows-UI-Automation steuerbare Textauswahl, ersetzt readFREE die Vorauswahl beim ersten gesprochenen Wort durch die normale Auswahl des Programms und scrollt zum Startwort (sowie bei Wörtern außerhalb des Sichtbereichs per `ScrollIntoView` automatisch nach). Die Auswahl wandert mit, bleibt beim Pausieren stehen und wird bei Stopp oder Ende aufgehoben, sofern das ursprüngliche Textfeld noch aktiv ist und die Auswahl weiterhin von readFREE stammt. Wechselt der Fokus oder setzt der Nutzer eine andere Auswahl, gibt readFREE die Steuerung für die Sitzung ab.
 
 Kann readFREE den Originaltext nicht markieren (Programm ohne steuerbare Textauswahl, Kopier-Rückfall, anderes Fenster im Vordergrund, neue Auswahl), erscheint der laufende Absatz in der Leiste selbst: Das gesprochene Wort ist gelb markiert und wandert mit, Gesprochenes ist gedimmt, die Stimme liest ohne Unterbrechung weiter. Das Fenster lässt sich auf einen anderen Bildschirm ziehen. Es bleibt bis zum Ende der Sitzung beim Textfeld, auch wenn man ins Quellprogramm zurückkehrt. Die Sprachsynthese liefert keine Wortzeiten. Die Wortposition ist deshalb eine Schätzung aus der Abspielposition und der Länge des aktuellen Audioblocks, gewichtet nach Wortlänge und Satzzeichen.
 
@@ -43,7 +43,7 @@ Einen Rechtsklick „Vorlesen“ für markierten Text gibt es nicht: Windows hat
 | **Sadaltager** | `google/gemini-3.8-flash-lite-tts`, Stimme `Sadaltager`, direkt an OpenRouter `/api/v1/audio/speech` | rohes PCM, als WAV verpackt (16 Bit, mono, 24 kHz) |
 | **Erinome** | wie Sadaltager, Stimme `Erinome` | wie Sadaltager |
 
-- Die Wahl steht im Tray-Menü unter **Stimme**. Sie lebt nur im Speicher (`TtsWahl` in `readfree.py`): Nach jedem Start liest wieder Klaus. Eine laufende Ausgabe behält ihre Stimme, die neue gilt ab dem nächsten Vorlesen. Tooltip und Fenster nennen die aktive Stimme.
+- Die Wahl steht direkt als fokusfreies Dropdown-Menü in der Bedienleiste (z. B. **Klaus ▾**) sowie im Tray-Menü unter **Stimme**; beide Ansichten bleiben synchron. Sie lebt nur im Speicher (`TtsWahl` in `readfree.py`): Nach jedem Start liest wieder Klaus. Wechselt man während einer laufenden Sitzung die Stimme, werden bereits gepufferte Blöcke nicht doppelt erzeugt; die neue Stimme übernimmt nahtlos ab dem nächsten noch nicht vorgepufferten Absatz (ein laufender Absatz bleibt in einer Stimme). Tooltip und Leiste zeigen die aktive Stimme.
 - Die Google-Punkte tragen im Menü den Zusatz „(Google, nichts Persönliches)“. Sie sind für Kursstoff und Öffentliches gedacht, nicht für persönliche Texte.
 - Alle Stimmen nutzen denselben `OPENROUTER_TTS_KEY`. Die Google-Anfrage verlangt `provider: {"zdr": true}`. Laut der öffentlichen ZDR-Liste von OpenRouter (Abruf 24.11.2026) erfüllt das nur Google Vertex, dort mit „Safety Retention“: Google darf markierte Anfragen bis zu 90 Tage aufbewahren, ohne damit zu trainieren. Google AI Studio steht nicht in der Liste.
 - Scheitert die Google-Stimme (HTTP-Fehler, keine Verbindung, leere Antwort), meldet readFREE den Fehler im Fenster. Es gibt **keinen** stillen Rückfall auf Klaus, damit immer klar ist, welcher Weg lief. Bei HTTP 429, 500, 502, 503, 504 und Netzfehlern wird zweimal wiederholt (nach 2 s und 4 s). Fehlermeldungen nennen nur den HTTP-Code, nie Text oder Schlüssel.

@@ -337,6 +337,9 @@ class Auswahlbereich:
     def Select(self):
         self.app.auswahl = self.Clone()
 
+    def GetBoundingRectangles(self):
+        return ()
+
 
 class TextApp:
     text = 'Eins zwei Eins drei'
@@ -455,3 +458,393 @@ def test_leere_auswahlmeldung_nach_dem_ersten_wort_ist_kein_fremdeingriff():
     app.leer = True   # Chrome: nach dem ersten Markieren "keine Auswahl"
     assert markierung._wort_setzen(5, 9)
     assert (app.auswahl.start, app.auswahl.ende) == (5, 9)
+
+
+def test_normalisierter_zeilenumbruch_endpunkt_bricht_verfolgen_nicht_ab():
+    """Chrome liefert nach Select() am Anfang von Zeile 2 oft Compare()==False trotz gleicher Spanne."""
+    from erfassen import Originalauswahl
+
+    class NormalisierenderBereich(Auswahlbereich):
+        def __init__(self, app, start, ende, kanonisch=False):
+            super().__init__(app, start, ende)
+            self.kanonisch = kanonisch
+
+        def Clone(self):
+            return NormalisierenderBereich(self.app, self.start, self.ende, self.kanonisch)
+
+        def Compare(self, anderer):
+            return super().Compare(anderer) and self.kanonisch == getattr(anderer, 'kanonisch', False)
+
+        def Select(self):
+            # Ab Zeile 2 normalisiert Chromium den Start-Endpunkt: neuer kanonischer Bereich.
+            self.app.auswahl = NormalisierenderBereich(
+                self.app, self.start, self.ende, kanonisch=self.start >= 13)
+
+    class MehrzeilenApp(TextApp):
+        text = 'Erste Zeile.\nZweite Zeile.'
+
+        def __init__(self):
+            self.auswahl = NormalisierenderBereich(self, 0, len(self.text), kanonisch=False)
+
+    app = MehrzeilenApp()
+    markierung = Originalauswahl(app, app.auswahl.Clone(), app.text, lambda: True)
+    assert markierung._wort_setzen(0, 5)     # 'Erste' (Zeile 1)
+    assert markierung._wort_setzen(6, 12)    # 'Zeile.' (Zeile 1)
+    assert markierung._wort_setzen(13, 19)   # 'Zweite' (1. Wort Zeile 2 -> kanonisch normalisiert)
+    assert not markierung._gesetzt.Compare(app.auswahl) or app.auswahl.GetText(-1) == 'Zweite'
+    # Nachfolge-Wort auf Zeile 2 darf nicht am Compare()==False scheitern:
+    assert markierung._wort_setzen(20, 26)   # 'Zeile.' (2. Wort Zeile 2)
+    assert (app.auswahl.start, app.auswahl.ende) == (20, 26)
+    # Eigene normalisierte Auswahl wird auch beim Aufheben erkannt:
+    markierung._aufheben()
+    assert (app.auswahl.start, app.auswahl.ende) == (26, 26)
+
+
+def test_gleiches_wort_an_anderer_stelle_bleibt_fremde_auswahl():
+    from erfassen import Originalauswahl
+
+    class WiederholteZeilenApp(TextApp):
+        text = 'Zweite Zeile.\nZweite Zeile.'
+
+    app = WiederholteZeilenApp()
+    markierung = Originalauswahl(app, app.auswahl.Clone(), app.text, lambda: True)
+    assert markierung._wort_setzen(14, 20)   # 'Zweite' auf Zeile 2
+    # Nutzer markiert das gleiche Wort 'Zweite' auf Zeile 1 -> muss als Fremdeingriff gelten.
+    app.auswahl = Auswahlbereich(app, 0, 6)
+    assert not markierung._wort_setzen(21, 27)
+    assert (app.auswahl.start, app.auswahl.ende) == (0, 6)
+
+
+def test_verzoegertes_select_mit_voriger_eigener_auswahl_bricht_nicht_ab():
+    """Asynchrones Chrome-Select() meldet kurz noch das vorige eigene Wort, danach erst das neue."""
+    from erfassen import Originalauswahl
+
+    class VerzoegerteApp(TextApp):
+        text = 'Erste Zeile.\nZweite Zeile.'
+
+        def __init__(self):
+            super().__init__()
+            self.verzoegern = False
+
+        def setze_auswahl(self, bereich):
+            if not self.verzoegern:
+                self.auswahl = bereich.Clone()
+
+    class VerzoegerterBereich(Auswahlbereich):
+        def Clone(self):
+            return VerzoegerterBereich(self.app, self.start, self.ende)
+
+        def Select(self):
+            self.app.setze_auswahl(self)
+
+    zeit = [10.0]
+    app = VerzoegerteApp()
+    app.auswahl = VerzoegerterBereich(app, 0, len(app.text))
+    markierung = Originalauswahl(app, app.auswahl.Clone(), app.text, lambda: True, uhr=lambda: zeit[0])
+    assert markierung._wort_setzen(0, 5)     # 'Erste' sofort wirksam
+
+    # Bei 'Zweite' hinkt Chrome-GetSelection() kurz hinterher und meldet noch 'Erste'.
+    app.verzoegern = True
+    assert markierung._wort_setzen(13, 19)   # 'Zweite' angefordert, GetSelection liefert noch 'Erste'
+    zeit[0] = 10.15                          # innerhalb Nachlauffrist
+    assert markierung._auswahl_passt(markierung._gesetzt)
+    app.verzoegern = False
+    assert markierung._wort_setzen(20, 26)   # 'Zeile.' klappt nahtlos
+
+    # Nach Ablauf der Nachlauffrist gilt eine fremde/alte Auswahl wieder als Nutzer-Eingriff:
+    app.verzoegern = True
+    assert markierung._wort_setzen(6, 12)    # GetSelection meldet noch 'Zeile.'
+    zeit[0] = 12.0                           # weit außerhalb Nachlauffrist
+    assert not markierung._auswahl_passt(markierung._gesetzt)
+
+
+def test_fremde_auswahl_waehrend_nachlauf_wird_sofort_erkannt():
+    from erfassen import Originalauswahl
+
+    zeit = [10.0]
+    app = TextApp()
+    markierung = Originalauswahl(app, app.auswahl.Clone(), app.text, lambda: True, uhr=lambda: zeit[0])
+    assert markierung._wort_setzen(0, 4)
+    # Nutzer wählt sofort ein ganz anderes Wort aus -> auch innerhalb Nachlauf sofort False.
+    app.auswahl = Auswahlbereich(app, 15, 19)
+    zeit[0] = 10.05
+    assert not markierung._auswahl_passt(markierung._gesetzt)
+
+
+def test_ist_eigene_auswahl_erkennt_normalisierten_bereich_auf_zeile_2(monkeypatch):
+    import contextlib
+    import erfassen
+
+    monkeypatch.setattr(erfassen, '_uia_com', contextlib.nullcontext)
+
+    class NormalisierenderBereich(Auswahlbereich):
+        def __init__(self, app, start, ende, kanonisch=False):
+            super().__init__(app, start, ende)
+            self.kanonisch = kanonisch
+
+        def Clone(self):
+            return NormalisierenderBereich(self.app, self.start, self.ende, self.kanonisch)
+
+        def Compare(self, anderer):
+            return super().Compare(anderer) and self.kanonisch == getattr(anderer, 'kanonisch', False)
+
+        def Select(self):
+            self.app.auswahl = NormalisierenderBereich(
+                self.app, self.start, self.ende, kanonisch=self.start >= 13)
+
+    class MehrzeilenApp(TextApp):
+        text = 'Erste Zeile.\nZweite Zeile.'
+
+        def __init__(self):
+            self.auswahl = NormalisierenderBereich(self, 0, len(self.text), kanonisch=False)
+
+    app = MehrzeilenApp()
+    markierung = erfassen.Originalauswahl(app, app.auswahl.Clone(), app.text, lambda: True)
+    assert markierung._wort_setzen(13, 19)
+    andere = erfassen.Originalauswahl(app, app.auswahl.Clone(), app.auswahl.GetText(-1), lambda: True)
+    assert markierung.ist_eigene_auswahl(andere)
+
+
+def test_abbruchgrund_nennt_technische_ursache_ohne_textinhalt():
+    from erfassen import Originalauswahl
+
+    app = TextApp()
+    app.text = 'GeheimesWort anderes'
+    app.auswahl = Auswahlbereich(app, 0, len(app.text))
+    fokus = [True]
+    markierung = Originalauswahl(app, app.auswahl.Clone(), app.text, lambda: fokus[0])
+    assert markierung._wort_setzen(0, 12)
+
+    app.auswahl = Auswahlbereich(app, 13, 20)
+    assert not markierung._wort_setzen(13, 20)
+    assert markierung._abbruchgrund.startswith('auswahl_anders(')
+    assert 'GeheimesWort' not in markierung._abbruchgrund
+    assert 'anderes' not in markierung._abbruchgrund
+
+    fokus[0] = False
+    assert not markierung._auswahl_passt(markierung._gesetzt)
+    assert markierung._abbruchgrund == 'fokus'
+
+
+def test_scroll_into_view_beim_ersten_wort_und_ausserhalb_sichtbereich():
+    """Beim Start (nach langem Runterscrollen) wird zum ersten Wort hochgescrollt;
+    sichtbare Folgewörter springen nicht; Wörter außerhalb des Sichtbereichs scrollen nach."""
+    from erfassen import Originalauswahl
+
+    scrolls = []
+
+    class ScrollBereich(Auswahlbereich):
+        def __init__(self, app, start, ende, rechtecke=None):
+            super().__init__(app, start, ende)
+            self._rechtecke = rechtecke
+
+        def Clone(self):
+            return ScrollBereich(self.app, self.start, self.ende, self._rechtecke)
+
+        def GetBoundingRectangles(self):
+            return self.app.wort_rechteck(self.start, self.ende)
+
+        def ScrollIntoView(self, oben):
+            scrolls.append((self.start, self.ende, bool(oben)))
+
+    class ScrollApp(TextApp):
+        text = 'Eins zwei drei vier'
+
+        def __init__(self):
+            self.auswahl = ScrollBereich(self, 0, len(self.text))
+
+        def wort_rechteck(self, start, ende):
+            if start == 0:
+                return (10, -200, 40, 20)   # oberhalb (Nutzer hat beim Markieren runtergescrollt)
+            if start == 5:
+                return (10, 50, 40, 20)     # sichtbar im Fenster [0..300]
+            if start == 10:
+                return (10, 340, 40, 20)    # unterhalb des Sichtbereichs
+            return ()                       # gar nicht sichtbar (off-screen)
+
+    app = ScrollApp()
+    markierung = Originalauswahl(
+        app, app.auswahl.Clone(), app.text, lambda: True,
+        sichtbereich=lambda: (0, 0, 500, 300),
+    )
+    assert markierung._wort_setzen(0, 4)    # erstes Wort -> immer nach oben scrollen
+    assert scrolls == [(0, 4, True)]
+    assert markierung._wort_setzen(5, 9)    # sichtbar -> kein unnötiges Springen
+    assert scrolls == [(0, 4, True)]
+    assert markierung._wort_setzen(10, 14)  # unterhalb -> nachscrollen
+    assert scrolls == [(0, 4, True), (10, 14, True)]
+    assert markierung._wort_setzen(15, 19)  # leeres Rechteck (off-screen) -> nachscrollen
+    assert scrolls == [(0, 4, True), (10, 14, True), (15, 19, True)]
+
+
+def test_scroll_into_view_fehler_bricht_markierung_nicht_ab():
+    from erfassen import Originalauswahl
+
+    class KaputterScrollBereich(Auswahlbereich):
+        def Clone(self):
+            return KaputterScrollBereich(self.app, self.start, self.ende)
+
+        def ScrollIntoView(self, _oben):
+            raise OSError('E_NOTIMPL')
+
+    app = TextApp()
+    app.auswahl = KaputterScrollBereich(app, 0, len(app.text))
+    markierung = Originalauswahl(app, app.auswahl.Clone(), app.text, lambda: True)
+    assert markierung._wort_setzen(0, 4)
+    assert (app.auswahl.start, app.auswahl.ende) == (0, 4)
+
+
+def test_spanne_passt_auch_wenn_zeilenumbruch_im_praefix_wegfaellt():
+    """Zwischen zwei HTML-Blöcken (<p>) liefert Chromium im Präfix bis START teils kein \\n."""
+    from erfassen import Originalauswahl
+
+    class BlockUmbruchBereich(Auswahlbereich):
+        def __init__(self, app, start, ende, kanonisch=False):
+            super().__init__(app, start, ende)
+            self.kanonisch = kanonisch
+
+        def Clone(self):
+            return BlockUmbruchBereich(self.app, self.start, self.ende, self.kanonisch)
+
+        def GetText(self, grenze):
+            text = super().GetText(grenze)
+            # Simuliert Chromium: Präfix bis Block-Start (0..13) verliert das abschließende \n.
+            if self.start == 0 and self.ende == 13 and text.endswith('\n'):
+                return text[:-1]
+            return text
+
+        def Compare(self, anderer):
+            return super().Compare(anderer) and self.kanonisch == getattr(anderer, 'kanonisch', False)
+
+        def Select(self):
+            self.app.auswahl = BlockUmbruchBereich(
+                self.app, self.start, self.ende, kanonisch=self.start >= 13)
+
+    class BlockApp(TextApp):
+        text = 'Erste Zeile.\nZweite Zeile.'
+
+        def __init__(self):
+            self.auswahl = BlockUmbruchBereich(self, 0, len(self.text), kanonisch=False)
+
+    app = BlockApp()
+    markierung = Originalauswahl(app, app.auswahl.Clone(), app.text, lambda: True)
+    assert markierung._wort_setzen(13, 19)   # 'Zweite' auf Zeile 2
+    assert markierung._auswahl_passt(markierung._gesetzt)
+    assert markierung._wort_setzen(20, 26)   # 'Zeile.' auf Zeile 2 klappt weiter
+
+
+def test_elternsuche_findet_textpattern_auch_tief_verschachtelt_und_ueberspringt_leeres():
+    """Electron/Antigravity verschachtelt Elemente > 5 Ebenen tief; leere Kind-Patterns werden übersprungen."""
+    import erfassen
+
+    class FakeElement:
+        def __init__(self, elter=None, muster=None):
+            self.elter = elter
+            self._muster = muster
+
+        def GetCurrentPattern(self, pattern_id):
+            return self._muster if pattern_id == erfassen.UIA_TEXT_PATTERN else None
+
+    class FakeMuster:
+        def __init__(self, text):
+            self._text = text
+            self.SupportedTextSelection = 1
+
+        def QueryInterface(self, _iface):
+            return self
+
+        def GetSelection(self):
+            if not self._text:
+                return type('Leer', (), {'Length': 0})()
+            app = TextApp()
+            app.text = self._text
+            app.auswahl = Auswahlbereich(app, 0, len(self._text))
+            return app
+
+    class FakePruefer:
+        def GetParentElement(self, el):
+            return el.elter
+
+    dokument = FakeElement(elter=None, muster=FakeMuster('Tief verschachtelter Text'))
+    # 9 Zwischenebenen (> altes ELTERN_STUFEN=5), plus ein Kind mit leerem TextPattern
+    aktuell = dokument
+    for _ in range(9):
+        aktuell = FakeElement(elter=aktuell)
+    kind_mit_leerem_pattern = FakeElement(elter=aktuell, muster=FakeMuster(''))
+
+    ergebnis = erfassen._suche_textauswahl(
+        kind_mit_leerem_pattern, FakePruefer(), text_interface=object(),
+        ist_fokus_fabrik=lambda _el: (lambda: True),
+        sichtbereich_fabrik=lambda _el: (lambda: None),
+    )
+    assert ergebnis.text == 'Tief verschachtelter Text'
+    assert ergebnis.originalauswahl is not None
+
+
+def test_kleine_dom_aenderung_im_bereich_ordnet_stellen_neu_zu_statt_abzubrechen():
+    """Live-Befund Antigravity: `bereich_geaendert(alt=2028,neu=2024)` bei UI-Nachrendern."""
+    from erfassen import Originalauswahl
+
+    app = TextApp()
+    app.text = '• Erster Satz mit mehreren Woertern zum Testen.\nZweiter Satz mit weiteren Woertern danach.'
+    app.auswahl = Auswahlbereich(app, 0, len(app.text))
+    markierung = Originalauswahl(app, app.auswahl.Clone(), app.text, lambda: True)
+    markierung._bloecke = (
+        'Erster Satz mit mehreren Woertern zum Testen.',
+        'Zweiter Satz mit weiteren Woertern danach.',
+    )
+    markierung._stellen = __import__('erfassen')._originalstellen(markierung._text, markierung._bloecke)
+    assert markierung._wort_setzen(2, 8)   # 'Erster'
+
+    # UI entfernt z. B. das führende '• ' (2 Zeichen weniger -> wie alt=2028, neu=2024):
+    app.text = 'Erster Satz mit mehreren Woertern zum Testen.\nZweiter Satz mit weiteren Woertern danach.'
+    app.auswahl = Auswahlbereich(app, 0, 6)   # 'Erster' liegt nun auf 0..6
+    markierung._bereich = Auswahlbereich(app, 0, len(app.text))
+    assert markierung._wort_setzen(7, 11)   # 'Satz' nach Neu-Zuordnung klappt weiter
+    assert app.auswahl.GetText(-1) == 'Satz'
+
+
+def test_kollabierter_caret_am_eigenen_wortrand_bricht_nicht_ab_aber_fremdklick_schon():
+    """Live-Befund Chrome: `auswahl_anders(erw_len=10,sel_len=0)` bei kurz kollabiertem Range."""
+    from erfassen import Originalauswahl
+
+    zeit = [10.0]
+    app = TextApp()
+    app.text = 'Erste Zeile.\nZweite Zeile.'
+    app.auswahl = Auswahlbereich(app, 0, len(app.text))
+    markierung = Originalauswahl(app, app.auswahl.Clone(), app.text, lambda: True, uhr=lambda: zeit[0])
+    assert markierung._wort_setzen(13, 19)   # 'Zweite'
+
+    # Chrome kollabiert den Range am Start/Ende des eigenen Wortes (sel_len=0):
+    app.auswahl = Auswahlbereich(app, 13, 13)
+    zeit[0] = 10.5
+    assert markierung._auswahl_passt(markierung._gesetzt)
+
+    # Nutzer klickt dagegen an eine ganz andere Stelle (Offset 3, sel_len=0) -> Fremdklick!
+    app.auswahl = Auswahlbereich(app, 3, 3)
+    zeit[0] = 12.0
+    assert not markierung._auswahl_passt(markierung._gesetzt)
+
+
+
+def test_originalauswahl_toleriert_absatzumbruch_vor_dem_wort():
+    from erfassen import Originalauswahl
+
+    class BrowserBereich(Auswahlbereich):
+        def Clone(self):
+            return BrowserBereich(self.app, self.start, self.ende)
+
+        def GetText(self, grenze):
+            text = super().GetText(grenze)
+            if text and self.start and self.app.text[self.start - 1] == '\n':
+                return '\n' + text
+            return text
+
+    app = TextApp()
+    app.text = 'Eins.\n\nA geht weiter.'
+    app.auswahl = BrowserBereich(app, 0, len(app.text))
+    markierung = Originalauswahl(app, app.auswahl.Clone(), app.text, lambda: True)
+    assert markierung._wort_setzen(0, 5)
+    assert markierung._wort_setzen(7, 8)
+    assert (app.auswahl.start, app.auswahl.ende) == (7, 8)
+    assert markierung._wort_setzen(9, 13)

@@ -6,6 +6,8 @@ ausgegeben wurde:
 - Stop: `{"decision": "block", "reason": …}` – Claude arbeitet mit der Nachricht weiter
 FileChanged (Wecksignal `wake.json`, asyncRewake) weckt nur einen ruhenden Chat (Exit 2 mit kurzem
 Hinweis) und hakt NICHTS ab; die Nachricht selbst folgt spätestens beim Stop des geweckten Zugs.
+CwdChanged meldet das Wecksignal neu an: Claude Code verwirft die `watchPaths` aus SessionStart, sobald
+ein Shell-Befehl das Verzeichnis wechselt (#308).
 
 Der Hook schreibt nie etwas anderes als sein JSON auf stdout und endet bei jedem Fehler still mit 0.
 """
@@ -52,14 +54,14 @@ def verarbeiten(roh: bytes) -> tuple[str, str, int]:
 
     offen = cb.offene_nachrichten(sitzung)
 
-    if art == "SessionStart":
+    if art in ("SessionStart", "CwdChanged"):
         if cb.claude_thema(sitzung) is None:
             return "", "", 0
         weck = cb.weckpfad(sitzung)
         if not weck.exists():
             cb._atomar_schreiben(weck, json.dumps({"sitzung": sitzung, "registriert": True}))
-        ausgabe: dict = {"hookEventName": "SessionStart", "watchPaths": [str(weck.resolve(strict=False))]}
-        if offen:
+        ausgabe: dict = {"hookEventName": art, "watchPaths": [str(weck.resolve(strict=False))]}
+        if offen and art == "SessionStart":  # CwdChanged kennt kein additionalContext
             ausgabe["additionalContext"] = cb.formatieren(offen)
         text = json.dumps({"hookSpecificOutput": ausgabe}, ensure_ascii=False)
         return text, "", 0
@@ -76,6 +78,23 @@ def verarbeiten(roh: bytes) -> tuple[str, str, int]:
     return "", "", 0
 
 
+def melde_abholung(eintrag):
+    import http.client
+    import re
+    port = eintrag.get("status_port")
+    auftrag = eintrag.get("auftrag")
+    if not isinstance(port, int) or not 1 <= port <= 65535 or not re.fullmatch(r"lw-[\w-]{12}", str(auftrag)):
+        return
+    conn = http.client.HTTPConnection("127.0.0.1", port, timeout=0.25)
+    try:
+        conn.request("POST", f"/api/fortschritt/{auftrag}/abgeholt")
+        conn.getresponse().read()
+    except (OSError, http.client.HTTPException):
+        pass
+    finally:
+        conn.close()
+
+
 def main() -> int:
     try:
         roh = sys.stdin.buffer.read(MAX_EINGABE + 1)
@@ -89,6 +108,8 @@ def main() -> int:
             offen = cb.offene_nachrichten(sitzung)
             ausgegeben = [e for e in offen if str(e.get("id")) in stdout]
             cb.abhaken(sitzung, ausgegeben)
+            for eintrag in ausgegeben:
+                melde_abholung(eintrag)
         if stderr:
             sys.stderr.buffer.write(stderr.encode("utf-8"))
             sys.stderr.flush()

@@ -44,21 +44,29 @@ Aufgaben-Branch nach grünem Prüfbefehl pushen — sofort, ohne Nachfrage (ein 
 2. Offene GitHub-Issues lesen (Labels `claude-pc`, `cloud`, `hermes`). Issue anlegen oder
    übernehmen und mit dem eigenen Label belegen. Ist das Thema belegt: nicht anfangen, im Issue
    nachfragen. Ein Issue = eine prüfbare Änderung; große Aufgaben werden geteilt.
-3. Eigener Worktree (z. B. `C:\Users\<user>\.cisim\wt-<thema>`) mit eigenem Branch frisch ab
-   `origin/main`. Branchname `<typ>/<projekt>-<kurzname>`; ein Issue = ein Branch = ein Projekt.
-   Übergreifendes (Regeln, CI, Doku, Pflege) läuft auf `docs/…`, `chore/…`, `ci/…`, `build/…`.
-4. Ein Worktree je Sitzung (Chat, Codex-Lauf, Hermes-Auftrag, Cron). Zwei Sitzungen teilen nie
-   einen Arbeitsbaum, auch nicht den Hauptordner.
+3. Ein Projekt nutzt genau einen stehenden Arbeitsbaum und bearbeitet darin ein Issue zur Zeit.
+   Mit `python werkzeuge/auftrag.py stand` nachsehen. Nur bei freiem Baum einen neuen Zweig ab
+   `origin/main` mit `python werkzeuge/auftrag.py start <projekt> <nr> <kurzname> --typ <typ>`
+   anlegen. Der Branch heißt `<typ>/<projekt>-<kurzname>-<nr>`. Für Regeln, CI, Doku oder
+   Pflege gelten die Typen `docs`, `chore`, `ci` oder `build`.
+4. **Ein Chat, ein Projekt.** Jeder Chat arbeitet nur an seinem Projekt. Aufgaben für andere
+   Projekte gibt er als Issue an den zuständigen Chat weiter. Nie gleichzeitig in denselben
+   Arbeitsbaum schreiben. Eine Pause reserviert den Arbeitsbaum für das laufende Issue.
 5. Prüfbefehl grün → Push → Pull Request mit `Closes #<nr>` → grüne CI und Gegenprüfung nach
    Risikostufe → Merge → `git pull --ff-only` im Hauptordner. Das Issue schließt erst mit dem Merge.
-6. **Aufräumen nach dem Merge ist Pflicht:** `git worktree remove <pfad>`, `git branch -d <name>`,
-   `git push origin --delete <name>`. Ein Worktree mit ungesicherten Änderungen wird erst
-   gesichert, nie einfach entfernt.
+6. Nach dem Merge `python werkzeuge/auftrag.py fertig <projekt> <nr>` ausführen. Den
+   veröffentlichten und lokalen Aufgabenbranch aufräumen. Der saubere Arbeitsbaum bleibt
+   ohne ausgecheckten Branch (detached) auf `origin/main` stehen. Ungesichertes nie verwerfen.
 
 **Weitere Regeln:**
 
 - Der Hauptordner bleibt dauerhaft auf `main`: dort nur `git pull --ff-only` und Lesen von
   `.hermes/`, keine Commits, kein Branch-Wechsel.
+- **Übernahme auf Ansage.** Sagt Sebastian „übernimm die Aufgabe“, übernimmt der zuständige
+  Chat sofort die Masterrolle über den vorgesehenen Rollenwechsel. Besitz prüfen, den
+  bisherigen Schreiber stoppen lassen, mit `stand` und `git status` offene Änderungen prüfen,
+  lokal sichern und im selben Arbeitsbaum auf demselben Branch weiterarbeiten. Bei unklarer
+  Besitzlage oder möglichem Datenverlust anhalten. Die Datenschutzgrenzen gelten weiterhin.
 - `main` ist der Stand, der auf dem Handy läuft, und bleibt grün. Änderungen erreichen `main` nur
   per Pull Request. Gilt für alle Werkzeuge und alle Projekte.
 - **CI ist Merge-Gate.** Branch-Schutz für `main`: Pull Request Pflicht (0 Freigaben nötig), gilt
@@ -86,6 +94,9 @@ Meldungen und Ausnahmen: `docs/regeln/git-und-schranken.md`.
 
 - **WORKTREE-SCHRANKE:** kein Commit im Hauptordner.
 - **BRANCH-SCHRANKE:** kein Commit auf `main`, auch kein kleiner Fix.
+- **ISSUE-SCHRANKE.** Bereits der erste Commit auf einem neuen Branch braucht eine positive
+  Issue-Nummer am Ende des Branchnamens (`-<nr>`). Für bestehende Zweige mit gleichnamigem
+  lokal bekanntem `origin`-Zweig ohne Nummer gibt der Hook nur einen Hinweis.
 - **PROJEKT-SCHRANKE:** Ein Branch `feat|fix|test|refactor|perf|style|revert/<projekt>-…`
   committet nur Dateien seines Projekts laut `.githooks/branch-projekte.txt` (plus Regeldateien).
   `docs/…`, `chore/…`, `ci/…`, `build/…`, Merge-Abschluss und detached HEAD sind ausgenommen.
@@ -181,6 +192,43 @@ Jede Änderung an Code, Werkzeugen oder Konfiguration wird in der zugehörigen D
 der Bewerbungsmappe und muss codegenau sein: Sie behauptet nichts, was der Code nicht tut, und
 beschreibt immer den neuen Stand — nie „später“.
 
+## Neustart nach jeder Änderung (Routine, 15.12.2026)
+
+Sebastian muss jede neue Version **sehen und testen können**, ohne zu raten, ob es
+sie schon gibt. Deshalb gehört zum Abschluss jeder Änderung, die Laufzeitcode
+erreicht (fertiger PR, geschlossenes Issue, gemergter Branch/Worktree, Änderung im
+Hauptarbeitsbaum):
+
+1. Betroffene App **ohne Rückfrage neu starten** — alte Instanz gezielt beenden
+   (PID über Port/Kommandozeile), aus dem **aktuellen** Stand starten; lief sie
+   vorher nicht, jetzt starten.
+2. **Belegen, dass die neue Version läuft** (Versionsnummer, neue Route, Logzeile,
+   Fenstertitel — nicht nur „Port offen").
+3. Im Bericht eine Pflichtzeile: App, Quellordner, Stand (Commit/Version), PID,
+   und was zu tun ist (Fenster offen / Seite neu laden).
+
+Details je App: Skill `app-neustart-nach-update`. Nicht nötig bei reinen Doku-/
+Regeländerungen ohne Laufzeitbezug. Laufende Aufnahmen/Gespräche (typeFREE-Diktat,
+OrbitDesk-Live-Anruf) nicht mitten drin abschießen — kurz warten, dann neu starten.
+
+- **Sebastian testet vom Hauptordner** (17.12.2026): Die Worktree-Ordner sind für ihn
+  nicht sichtbar. Start-, Test- und Dateipfade nennen wir in Berichten deshalb immer
+  aus dem Hauptordner; von dort startet Sebastian auch Tests. Agenten testen in ihren
+  Worktrees so viel sie wollen — der sichtbare Weg bleibt der Hauptordner.
+
+## Workflow-Kontrakt (17.12.2026)
+
+Technischer Ablauf und Zuordnung stehen verbindlich in `docs/agentic-workflow.md` (gilt für
+alle Harnesses). Drei Regeln daraus direkt hier:
+
+- **Projekt = ein stehender Arbeitsbaum** (`~/.cisim/wt-<projekt>`, detached auf `origin/main`);
+  eine Aufgabe bekommt einen Branch darin. Nach dem Merge den Branch löschen und den Baum ohne
+  ausgecheckten Zweig auf `origin/main` stehen lassen — keine Worktree- oder Branch-Leichen.
+- **Keine Aufgabe ohne Projekt**; jedes Projekt hängt am Workspace (oberste Ebene).
+  GitHub-Issues tragen `projekt:<name>`, Kanban-Aufgaben eine `project_id`.
+- **Issue-Titel:** `<Projekt> v<Zielversion>: <Kurzthema>` — die Nummer bleibt intern und
+  steht nicht im Titel.
+
 ## Fertig ist, was verifiziert ist
 
 Ein Schritt gilt als fertig, wenn der Prüfbefehl des Projekts Exit-Code 0 liefert. Ohne
@@ -222,7 +270,7 @@ OT-/SPS-Code. Ohne Prüfbefehl wird jede Änderung einzeln vorgelegt.
 
 Kaskaden-Matrix (Sebastian, 14.10.2026). Die Lage richtet sich danach, welches
 Abo im Nutzungslimit ist (Anzeige: OrbitDesk in
-`02_Softwareentwicklung_IT/master-schalter`, Taskleisten-Symbol).
+`02_Softwareentwicklung_IT/OrbitDesk`, Taskleisten-Symbol).
 
 | Lage | Thinker (plant, prüft Ergebnisse gegen den Plan) | Reviewer (Plan- und Ergebnisprüfung) | Worker (setzt um) |
 |---|---|---|---|

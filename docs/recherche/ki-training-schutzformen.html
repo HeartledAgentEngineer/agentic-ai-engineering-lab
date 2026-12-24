@@ -1,0 +1,159 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="UTF-8">
+<meta name="color-scheme" content="light dark">
+<title>KI-Training &amp; Recht — die fünf Schutzebenen</title>
+<style>
+  :root {
+    --fg: var(--foreground, #1a1a1a);
+    --mut: var(--muted-foreground, #5c5c66);
+    --bor: var(--border, #dde5ed);
+    --card: var(--card, #f1f5f9);
+    --acc: var(--accent, #2563eb);
+    --ok: #15803d;
+    --warn: #b45309;
+    --no: #b91c1c;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root { --ok:#4ade80; --warn:#fbbf24; --no:#f87171; }
+  }
+  .tafel { width: min(940px, 100%); color: var(--fg); font-size: 13.5px; line-height: 1.5; }
+  .tafel h1 { font-size: 19px; margin: 0 0 2px; letter-spacing: .2px; }
+  .tafel .kicker { color: var(--mut); font-size: 12px; margin-bottom: 14px; }
+  .tafel h2 { font-size: 14px; margin: 22px 0 8px; color: var(--acc); text-transform: uppercase; letter-spacing: .8px; }
+  .lead { border-left: 3px solid var(--acc); padding: 2px 0 2px 12px; margin: 0 0 4px; }
+  .tl { display: grid; grid-template-columns: 62px 1fr; gap: 6px 12px; align-items: start; }
+  .tl .d { font-weight: 700; color: var(--mut); font-variant-numeric: tabular-nums; }
+  .cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 10px; }
+  .c { border: 1px solid var(--bor); background: var(--card); border-radius: 10px; padding: 10px 12px; }
+  .c .t { font-weight: 700; margin-bottom: 2px; }
+  .c .n { color: var(--mut); font-size: 11.5px; margin-bottom: 7px; }
+  .c ul { margin: 0; padding-left: 16px; }
+  .c li { margin-bottom: 4px; }
+  .tag { display: inline-block; font-size: 11px; font-weight: 700; border-radius: 999px; padding: 1px 8px; margin-right: 5px; vertical-align: 1px; }
+  .t-ok  { color: var(--ok);  border: 1px solid var(--ok); }
+  .t-wry { color: var(--warn); border: 1px solid var(--warn); }
+  .t-no  { color: var(--no);  border: 1px solid var(--no); }
+  .vs { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  .vs .c li b { font-weight: 700; }
+  .fazit { border: 1px solid var(--acc); border-radius: 10px; padding: 10px 12px; margin-top: 12px; }
+  .fazit b { color: var(--acc); }
+  .fuss { color: var(--mut); font-size: 11.5px; margin-top: 16px; border-top: 1px solid var(--bor); padding-top: 8px; }
+  @media (max-width: 620px) { .vs { grid-template-columns: 1fr; } }
+</style>
+</head>
+<body>
+<div class="tafel">
+
+  <h1>KI-Training &amp; Recht — die fünf Schutzebenen</h1>
+  <div class="kicker">Stand 25.09.2026 · keine Rechtsberatung · Quellen unten · Anlass: der Navier-Stokes-Fall (Sept. 2026)</div>
+
+  <div class="lead">
+    <b>In einem Satz:</b> OpenAI ließ rund 10.000 Agenten 88 Stunden an Navier-Stokes rechnen, während die
+    Ergebnisse zweier Mathematiker in <i>denselben</i> Codex-Sessions lagen. Ob diese Daten ins Training
+    eingeflossen sind, ist bis heute nicht beantwortet — und genau dafür gibt es keine Regel.
+  </div>
+
+  <h2>Der Fall in sechs Schritten</h2>
+  <div class="tl">
+    <div class="d">15.08.</div><div>Buckmaster &amp; Alpöge beweisen Blow-up für Boussinesq und Euler — mit erheblicher LLM-Hilfe (Claude, Codex, Astra).</div>
+    <div class="d">22.08.</div><div>Lean-Verifikation abgeschlossen. Jeder Entwurf des Projekts liegt in OpenAI-Codex-Sessions.</div>
+    <div class="d">01.09.</div><div>OpenAI hört „Gerüchte“, zwei Millenniumsprobleme seien gelöst — und startet ein eigenes Programm.</div>
+    <div class="d">05.09.</div><div>Internes Modell + ~10.000 Agenten: Navier-Stokes gelöst (Aussagen C und D), 88 Stunden, ~130 Mrd. Tokens.</div>
+    <div class="d">08.09.</div><div>OpenAI veröffentlicht Proof (165 Seiten) + Lean. Buckmaster/Alpöge veröffentlichen parallel ihre drei Ergebnisse.</div>
+    <div class="d">11.09.</div><div>Clay: „apparently been settled“ — Prüfung absichtlich ohne Eile. 25 Fields-Medaillen-Träger: „severe misalignment“.</div>
+  </div>
+
+  <h2>Fünf Schutzebenen — und was jede leistet</h2>
+  <div class="cards">
+
+    <div class="c">
+      <div class="t">1 · Urheberrecht</div>
+      <div class="n">§§ 15 ff. UrhG · Berner Übereinkunft</div>
+      <ul>
+        <li><span class="tag t-ok">schützt</span>die konkrete <b>Form</b>: Wortlaut, Auswahl, Aufbau.</li>
+        <li><span class="tag t-no">schützt nicht</span>Ideen, Fakten, Methoden, Stil.</li>
+        <li>Verboten sind <b>Handlungen</b>: Vervielfältigung, Verbreitung, öffentliche Wiedergabe.</li>
+      </ul>
+    </div>
+
+    <div class="c">
+      <div class="t">2 · TDM-Schranke</div>
+      <div class="n">§ 44b (kommerziell) · § 60d (Forschung)</div>
+      <ul>
+        <li><span class="tag t-wry">erlaubt</span>Kopien fürs Training — auch kommerziell.</li>
+        <li>Hebel: <b>Nutzungsvorbehalt</b> (§ 44b Abs. 3) — maschinenlesbar, wirkt nur nach vorn. Forschung: kein Opt-out.</li>
+        <li>Offen: Fällt generative KI überhaupt unter TDM? BGH-Revision (LAION) anhängig.</li>
+      </ul>
+    </div>
+
+    <div class="c">
+      <div class="t">3 · EU AI Act</div>
+      <div class="n">Art. 53 KI-VO (GPAI) · seit 02.08.2025</div>
+      <ul>
+        <li>Urheberrechts-Policy + <b>Vorbehalte beachten</b> („modernste Technologien“).</li>
+        <li><b>Öffentliche Zusammenfassung</b> der Trainingsinhalte.</li>
+        <li>2026: Omnibus verschiebt Hochrisiko-Fristen; Transparenz (Art. 50) scharf, bis 15 Mio. € Bußgeld.</li>
+      </ul>
+    </div>
+
+    <div class="c">
+      <div class="t">4 · DSGVO</div>
+      <div class="n">Art. 4 Nr. 2 · nur Personen</div>
+      <ul>
+        <li><span class="tag t-ok">schützt</span><b>personenbezogene Daten</b> natürlicher Personen.</li>
+        <li><span class="tag t-no">schützt nicht</span>Werke, Bücher, Ideen — ein Buch ist kein personenbezogenes Datum.</li>
+        <li>Rechte: Auskunft, Löschung, Widerspruch — gegen Verarbeitung von <i>Daten</i>, nicht von Wissen.</li>
+      </ul>
+    </div>
+
+    <div class="c">
+      <div class="t">5 · Vertraulichkeit / Vertrag</div>
+      <div class="n">NDA · § 17 UWG · Vertrag</div>
+      <ul>
+        <li>Der eigentliche Hebel bei <b>unveröffentlichtem Material</b> („Work in Progress“).</li>
+        <li>Greift nur, wenn eine Vereinbarung existiert.</li>
+        <li>Im Navier-Stokes-Fall: keine — reine Privatkollaboration, Tools aus eigenen Mitteln bezahlt.</li>
+      </ul>
+    </div>
+
+  </div>
+
+  <h2>Mensch vs. Maschine — wo die Analogie trägt</h2>
+  <div class="vs">
+    <div class="c">
+      <div class="t">Trägt</div>
+      <ul>
+        <li>Buch lesen ist erlaubt.</li>
+        <li>Ideen und Fakten sind frei.</li>
+        <li>Merken und Aufschreiben ist erlaubt.</li>
+      </ul>
+    </div>
+    <div class="c">
+      <div class="t">Kippt (juristisch entscheidend)</div>
+      <ul>
+        <li><b>Kopien:</b> Der Mensch legt beim Lesen kein Vervielfältigungsstück an — die Maschine kopiert (Datensatz, Modell). Deshalb braucht sie überhaupt eine Schranke.</li>
+        <li><b>Ausgabe:</b> Der Mensch gibt selten wörtlich wieder — die Maschine kann es (GEMA-Fall: Songtexte auf einfache Prompts).</li>
+        <li><b>Maßstab:</b> ein Buch gegen Milliarden Werke, ohne Vergütung.</li>
+      </ul>
+    </div>
+  </div>
+
+  <div class="fazit">
+    <b>Der Kern:</b> Streitpunkt ist nicht das „Verarbeiten“. Streitpunkt sind drei Dinge —
+    das <b>Speichern</b>, das <b>Wiedergeben</b> und der Umgang mit <b>unveröffentlichtem Material in fremden Tools</b>.
+    Für die ersten zwei entsteht gerade Rechtsprechung (LG München I 11.11.2025, OLG Hamburg 10.12.2025,
+    US-Vergleich 1,5 Mrd. $). Für das dritte gibt es bislang nichts.
+  </div>
+
+  <div class="fuss">
+    Quellen: gema.de (Grundsatzurteil) · dejure.org (§ 44b UrhG, Rechtsprechungsübersicht) ·
+    ki-kanzlei.de (TDM/LAION) · ai-act-service-desk.ec.europa.eu (Art. 53) · claymath.org ·
+    mathandai.org · BBC/NPR/Boston Herald · cims.nyu.edu (Buckmaster-Erklärung).
+    Keine Rechtsberatung.
+  </div>
+
+</div>
+</body>
+</html>

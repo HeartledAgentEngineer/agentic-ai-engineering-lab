@@ -41,8 +41,8 @@ cd "$REPO_ROOT" || exit 1
 # --- Worktree-Schranke: Hauptarbeitsbaum (.git ist Verzeichnis) bleibt auf main ---
 if [[ -d "$REPO_ROOT/.git" ]]; then
     echo "  ⛔ WORKTREE-SCHRANKE: Im Hauptordner wird nicht committet (er bleibt auf main)."
-    echo "     Lege für deine Aufgabe einen isolierten Worktree an:"
-    echo "     git worktree add C:/Users/<user>/.cisim/wt-<thema> -b <typ>/<kurzname> origin/main"
+    echo "     Nutze den stehenden Arbeitsbaum des Projekts:"
+    echo "     python werkzeuge/auftrag.py start <projekt> <nr> <kurzname>"
     echo "     (Notfall-Bypass für ausdrückliche Ausnahmen: 'git commit --no-verify')"
     exit 1
 fi
@@ -53,9 +53,20 @@ AKTUELLER_BRANCH="$(git symbolic-ref --quiet HEAD 2>/dev/null || true)"
 AKTUELLER_BRANCH="${AKTUELLER_BRANCH#refs/heads/}"
 if [[ "$AKTUELLER_BRANCH" == "main" ]]; then
     echo "  ⛔ BRANCH-SCHRANKE: Direkt-Commits auf 'main' sind gesperrt (nur über Branch + PR)."
-    echo "     Zweige einen Feature-Branch ab: git checkout -b <typ>/<kurzname>"
+    echo "     Zweige einen Feature-Branch ab: python werkzeuge/auftrag.py start <projekt> <nr> <kurzname>"
     echo "     (Notfall-Bypass für ausdrückliche Ausnahmen: 'git commit --no-verify')"
     exit 1
+fi
+
+# Nur neue benannte Zweige. Bereits veröffentlichte Arbeit bleibt fortsetzbar.
+if [[ -n "$AKTUELLER_BRANCH" && ! "$AKTUELLER_BRANCH" =~ -[1-9][0-9]*$ ]]; then
+    if git show-ref --verify --quiet "refs/remotes/origin/$AKTUELLER_BRANCH"; then
+        echo "  HINWEIS: Bereits gepushter Altzweig ohne Issue-Nummer. Neue Zweige enden auf -<nr>." >&2
+    else
+        echo "  ISSUE-SCHRANKE: Der Branch muss auf -<nr> enden, z. B. fix/orbitdesk-signal-331." >&2
+        echo "  Arbeit bleibt erhalten. Prüfe das Issue und benenne den Zweig mit git branch -m um." >&2
+        exit 1
+    fi
 fi
 
 # --- Vermerk übersprungener Prüfläufe ------------------------------------------
@@ -275,13 +286,13 @@ if hat_code "$P_CONCERTIFY"; then
     fi
 fi
 
-P_SCHALTER="02_Softwareentwicklung_IT/master-schalter"
+P_SCHALTER="02_Softwareentwicklung_IT/OrbitDesk"
 if hat_code "$P_SCHALTER"; then
     PY="$(venv_python "$P_SCHALTER/.venv")"
     if [[ -n "$PY" ]]; then
-        run_gate "master-schalter" "$P_SCHALTER" "\"$PY\" -m pytest -q"
+        run_gate "orbitdesk" "$P_SCHALTER" "\"$PY\" -m pytest -q"
     else
-        nicht_geprueft "master-schalter" "$P_SCHALTER/.venv/Scripts/python.exe"
+        nicht_geprueft "orbitdesk" "$P_SCHALTER/.venv/Scripts/python.exe"
     fi
 fi
 

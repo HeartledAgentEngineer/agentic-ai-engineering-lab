@@ -1,0 +1,32 @@
+{
+  "trigger_apps": [
+    "antigravity.exe",
+    "chatgpt.exe",
+    "claude.exe",
+    "gemini.exe",
+    "hermes.exe",
+    "msedge.exe",
+    "powershell.exe",
+    "pythonw.exe",
+    "zoom.exe"
+  ],
+  "threshold": 0.05,
+  "hold_time_seconds": 1.0,
+  "mode": "duck",
+  "duck_volume_percent": 3,
+  "spotify_duck_percent": 15,
+  "restore_ramp_seconds": 0.8,
+  "sonos_enabled": true,
+  "spotify_local_enabled": true,
+  "master_active": true,
+  "sonos_all_groups": true,
+  "sonos_groups": [
+    "RINCON_F0F6C151DDB801400"
+  ],
+  "sonos_ips": [],
+  "stream_port": 8765,
+  "stream_bitrate": "192k",
+  "mic_enabled": true,
+  "mic_threshold": 0.031,
+  "mic_hold_seconds": 1.8
+}

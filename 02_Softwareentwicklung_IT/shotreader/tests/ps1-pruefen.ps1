@@ -18,11 +18,11 @@ foreach ($erwartet in @('Test', 'AutoStart')) {
   if ($namen -notcontains $erwartet) { Write-Output "Parameter fehlt: -$erwartet"; exit 1 }
 }
 $funktionen = @($ast.FindAll({ param($n) $n -is [System.Management.Automation.Language.FunctionDefinitionAst] }, $true) | ForEach-Object { $_.Name })
-foreach ($erwartet in @('Get-FileFactor', 'Get-PlayerRate', 'Read-Image', 'Get-BildKennung', 'Test-NurBild', 'Get-AutomatikEntscheidung', 'Add-BekanntesBild', 'Write-Protokoll')) {
+foreach ($erwartet in @('Get-FileFactor', 'Get-PlayerRate', 'Read-Image', 'Get-BildKennung', 'Test-NurBild', 'Get-AutomatikEntscheidung', 'Add-BekanntesBild', 'Write-Protokoll', 'Get-WortNorm', 'Get-WortGewicht', 'Finde-WortBereich', 'Get-WortBeiAnteil', 'Finde-PlanEintrag')) {
   if ($funktionen -notcontains $erwartet) { Write-Output "Funktion fehlt: $erwartet"; exit 1 }
 }
 $text = Get-Content -LiteralPath $pfad -Raw -Encoding UTF8
-foreach ($erwartet in @('shotreader_tts.py', 'WMPlayer.OCX')) {
+foreach ($erwartet in @('shotreader_tts.py', 'WMPlayer.OCX', '--stimme', 'Sadaltager', 'Erinome', 'vorbereitet.txt', 'bildPanel')) {
   if ($text -notlike "*$erwartet*") { Write-Output "Verweis fehlt: $erwartet"; exit 1 }
 }
 Write-Output 'PS1 ok'

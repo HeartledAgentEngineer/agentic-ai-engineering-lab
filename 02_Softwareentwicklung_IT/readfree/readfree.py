@@ -113,7 +113,7 @@ class TtsWahl:
         self._tts = None
 
     def waehlen(self, name) -> None:
-        """Gilt ab dem nächsten Vorlesen; eine laufende Ausgabe behält ihre Stimme."""
+        """Gilt ab dem nächsten noch nicht vorgepufferten Absatz (und für künftige Sitzungen)."""
         name = name if name in ausgabe.STIMMEN else ausgabe.STANDARD_STIMME
         with self._sperre:
             if name == self.stimme:
@@ -141,6 +141,10 @@ def tooltip(name) -> str:
 
 
 def baue_sitzung_fabrik(tts_holen, signal, ordner):
+    def tts_fuer_absatz():
+        aktuell = tts_holen()
+        return aktuell.erzeuge, aktuell.dateiendung
+
     def fabrik(bloecke, melde):
         tts = tts_holen()
         handle = signal.belegen()
@@ -152,7 +156,7 @@ def baue_sitzung_fabrik(tts_holen, signal, ordner):
 
         return kern.Sitzung(bloecke, tts.erzeuge, ausgabe.MciSpieler, ordner,
                             melde_mit_freigabe, von_aussen_gestoppt=signal.stopp_gesetzt,
-                            endung=tts.dateiendung)
+                            endung=tts.dateiendung, tts_quelle=tts_fuer_absatz)
     return fabrik
 
 
@@ -222,17 +226,23 @@ def main() -> int:
     audio_ordner_leeren(audio)
     erfassen.uia_vorbereiten()
 
-    anzeige = fenster.Anzeige(lambda: vorleser.pause_umschalten(), lambda: vorleser.stoppen(),
-                              lambda: vorleser.springen(-1), lambda: vorleser.springen(+1))
     icon_halter = {}
+    anzeige_halter = {}
 
     def stimme_gewechselt(name):
-        anzeige.sprecher = ausgabe.STIMMEN[name].anzeige
+        anzeige_obj = anzeige_halter.get('anzeige')
+        if anzeige_obj is not None:
+            anzeige_obj.stimme_setzen(ausgabe.STIMMEN[name].anzeige, name)
         icon = icon_halter.get('icon')
         if icon is not None:
             icon.title = tooltip(name)
 
     wahl = TtsWahl(bei_wechsel=stimme_gewechselt)
+    stimmen_optionen = [(name, s.anzeige, menue_text(name)) for name, s in ausgabe.STIMMEN.items()]
+    anzeige = fenster.Anzeige(lambda: vorleser.pause_umschalten(), lambda: vorleser.stoppen(),
+                              lambda: vorleser.springen(-1), lambda: vorleser.springen(+1),
+                              stimmen=stimmen_optionen, bei_stimme=wahl.waehlen)
+    anzeige_halter['anzeige'] = anzeige
     vorleser = kern.Vorleser(
         erfassen.echter_erfasser(),
         lambda text: wahl.holen().vorbereiten(text),

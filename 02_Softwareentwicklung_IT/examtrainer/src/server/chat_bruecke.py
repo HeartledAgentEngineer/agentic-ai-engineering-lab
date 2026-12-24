@@ -86,10 +86,24 @@ def _json_lesen(pfad: Path) -> Any:
         return None
 
 
+def eigene_bindungen():
+    pfad = examtrainer_chat() / "bindungen.json"
+    if not pfad.exists():
+        return None
+    daten = _json_lesen(pfad)
+    if not isinstance(daten, dict) or daten.get("sensibel") is not False:
+        return {}
+    return {k: v for k, v in daten.items() if k in {"claude", "codex", "hermes", "agy"}
+            and isinstance(v, str) and KENNUNG_MUSTER.fullmatch(v) and v != NULL_THREAD and not v.startswith("-")}
+
+
 def gebundene_sitzungen(thema: str, harness: str | None = None) -> list[tuple[str, str]]:
     """Alle `(harness, sitzung)` für ein Thema aus `zuordnung.json` (claude/hermes/agy) und `paare.json` (codex)."""
     norm = normalisiere_thema(thema)
     ziel = HARNESS_KANONISCH.get((harness or "").strip().lower()) if harness else None
+    lokal = eigene_bindungen()
+    if lokal is not None:
+        return [(k, v) for k, v in lokal.items() if norm == "weiterbildung" and (not ziel or ziel == k)]
     treffer: list[tuple[str, str]] = []
     zuordnung = _json_lesen(orbitdesk_daten() / "zuordnung.json")
     if isinstance(zuordnung, dict):
@@ -122,6 +136,9 @@ def gebundene_sitzung(thema: str, harness: str) -> tuple[str, str] | None:
 
 def claude_thema(sitzung: str) -> str | None:
     """Thema, an das eine Claude-Sitzung gebunden ist (für den Hook)."""
+    lokal = eigene_bindungen()
+    if lokal is not None:
+        return "weiterbildung" if lokal.get("claude") == sitzung else None
     zuordnung = _json_lesen(orbitdesk_daten() / "zuordnung.json")
     if not isinstance(zuordnung, dict):
         return None
@@ -200,7 +217,10 @@ def _hermes_abgekoppelt(befehl: list[str]) -> None:
     log.parent.mkdir(parents=True, exist_ok=True)
     zusatz: dict[str, Any] = {}
     if os.name == "nt":
-        zusatz["creationflags"] = subprocess.DETACHED_PROCESS | subprocess.CREATE_NO_WINDOW
+        # Kein DETACHED_PROCESS: das hebt CREATE_NO_WINDOW auf, und Windows oeffnet
+        # fuer das Konsolenprogramm ein neues, sichtbares Fenster. CREATE_NO_WINDOW
+        # allein gibt dem Kind eine versteckte Konsole.
+        zusatz["creationflags"] = subprocess.CREATE_NO_WINDOW | subprocess.CREATE_NEW_PROCESS_GROUP
     else:
         zusatz["start_new_session"] = True
     with open(log, "ab") as ausgabe:
@@ -214,6 +234,10 @@ def senden_claude(sitzung: str, thema: str, text: str) -> dict[str, Any]:
     nid = "msg-" + uuid.uuid4().hex[:12]
     jetzt = datetime.now(timezone.utc).isoformat(timespec="seconds")
     eintrag = {"art": "examtrainer", "id": nid, "thema": thema, "sitzung_id": sitzung, "nachricht": text, "zeit": jetzt}
+    status = re.search(r"\nExamTrainer-Status: Melde den Beginn sofort mit curl -s -X POST http://127\.0\.0\.1:(\d{1,5})/api/fortschritt/(lw-[\w-]{12})/arbeitet\n[^\n]+\Z", text)
+    if status:
+        eintrag["status_port"] = int(status[1])
+        eintrag["auftrag"] = status[2]
     _atomar_schreiben(ordner / f"{nid}.json", json.dumps(eintrag, ensure_ascii=False, indent=2))
     _atomar_schreiben(ordner / WECKDATEI, json.dumps({"sitzung": sitzung, "zeit": jetzt}, separators=(",", ":")))
     return _ergebnis(True, "eingereiht",
@@ -264,3 +288,14 @@ def formatieren(eintraege: list[dict[str, Any]]) -> str:
         kopf = f"ExamTrainer-Nachricht ({e.get('thema') or 'weiterbildung'}, {e.get('id')}):"
         teile.append(f"{kopf}\n{str(e.get('nachricht') or '').strip()}")
     return "\n\n".join(teile)
+
+def senden_agy(sitzung: str, text: str, *, transport: Transport | None = None):
+    """Optionaler direkter Aufruf bei bereits eingerichteter Agent-API-Umgebung."""
+    exe = Path(os.environ.get("EXAMTRAINER_AGY_SERVER", ""))
+    if not exe.is_absolute() or exe.name.lower() not in ("language_server.exe", "language_server") or not exe.is_file():
+        return _ergebnis(False, "fehler", "Antigravity: EXAMTRAINER_AGY_SERVER ist nicht eingerichtet.")
+    lauf = transport or _standard_transport
+    status = lauf([str(exe), "agentapi", "send-message", sitzung, text], TIMEOUT_SEKUNDEN)
+    if status != 0:
+        return _ergebnis(False, "fehler", "Antigravity: Übergabe nicht bestätigt.")
+    return _ergebnis(True, "eingereiht", "An Antigravity übergeben. Arbeitsbeginn noch unbestätigt.")
