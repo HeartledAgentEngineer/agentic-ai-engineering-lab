@@ -30,31 +30,10 @@ const zeitgrenzeWunsch = Number(process.env.CRITIC_ZEITGRENZE_S);
 // Endlich, positiv und hoechstens eine Stunde; sonst Standard (Infinity o. ae. liesse AbortSignal.timeout scheitern).
 const ZEITGRENZE_S =
   Number.isFinite(zeitgrenzeWunsch) && zeitgrenzeWunsch > 0 ? Math.min(zeitgrenzeWunsch, 3600) : 300;
-// Obergrenze fuer Nachdenken plus Antwort. Das Denkbudget wird getrennt begrenzt (#36), damit
-// Reasoning-Modelle wie DeepSeek V4.1 Flash nicht alle 32.000 Tokens fuer internes Denken verbrauchen
-// und 0 Tokens fuer die Befundliste uebrig lassen. Ueberschreibbar mit CRITIC_DENKEN_TOKENS.
+// Obergrenze fuer Nachdenken plus Antwort. Sie ist kein Anbieterfilter: Ein Anbieter (OpenInference) brach
+// am 23.11.2026 trotzdem bei rund 19.500 Tokens ohne Inhalt ab (finish_reason "length"); River, Cohere
+// und Venice lieferten mit demselben Diff vollstaendige Antworten.
 const MAX_AUSGABE_TOKENS = 32000;
-const STANDARD_DENKEN_TOKENS = 16000;
-const MIN_ANTWORT_RESERVE = 4000;
-
-export function denkenBudget(wunsch) {
-  const zahl = Number(wunsch);
-  if (!Number.isFinite(zahl) || zahl <= 0) return STANDARD_DENKEN_TOKENS;
-  return Math.min(Math.max(Math.trunc(zahl), 1024), MAX_AUSGABE_TOKENS - MIN_ANTWORT_RESERVE);
-}
-
-const DENKEN_TOKENS = denkenBudget(process.env.CRITIC_DENKEN_TOKENS);
-
-export function anfrageKoerper({ modell, inhalt, denkenTokens = DENKEN_TOKENS }) {
-  return {
-    model: modell,
-    messages: [{ role: "user", content: ANWEISUNG + inhalt }],
-    temperature: 0.1,
-    max_tokens: MAX_AUSGABE_TOKENS,
-    reasoning: { max_tokens: denkenTokens },
-    provider: DATENSCHUTZ,
-  };
-}
 
 const ANWEISUNG = `Du bist ein strenger Senior Code Reviewer. Pruefe den folgenden Code.
 
@@ -158,6 +137,17 @@ export function inhaltSammeln(argumente, { ausfuehren = execSync, lesen = readFi
   }
   if (dateien.length === 0) throw new Error("Keine Dateien angegeben. --diff oder Dateipfade nutzen.");
   return dateien.map((pfad) => `### ${pfad}\n${zeilenNummerieren(lesen(pfad, "utf8"))}`).join("\n\n");
+}
+
+// Bewusst ohne temperature (#36): Mit 0.1 drehte sich DeepSeek V4.1 Flash am 24.12.2026 beim Denken im Kreis und
+// verbrauchte das ganze Budget (8 von 8 Laeufen); mit der Voreinstellung kam immer ein Urteil (3 von 3).
+export function anfrageKoerper({ modell, inhalt }) {
+  return {
+    model: modell,
+    messages: [{ role: "user", content: ANWEISUNG + inhalt }],
+    max_tokens: MAX_AUSGABE_TOKENS,
+    provider: DATENSCHUTZ,
+  };
 }
 
 async function pruefen({ key, modell, inhalt }) {
