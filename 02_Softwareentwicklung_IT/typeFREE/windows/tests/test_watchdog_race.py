@@ -19,7 +19,7 @@ def wachtstand(monkeypatch):
     monkeypatch.setattr(typefree, 'report_error',
                         lambda n: protokoll.append(f'ALARM: {n[:30]}'))
     monkeypatch.setattr(typefree, '_close_stream',
-                        lambda: protokoll.append('close'))
+                        lambda *a: protokoll.append('close'))
     monkeypatch.setattr(typefree, '_reconnect_microphone',
                         lambda: protokoll.append('reconnect') or False)
     monkeypatch.setattr(typefree, 'stop_and_transcribe',

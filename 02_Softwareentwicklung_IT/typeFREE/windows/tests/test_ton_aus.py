@@ -525,7 +525,7 @@ def aufnahme_stand(monkeypatch):
     monkeypatch.setattr(typefree, '_open_stream',
                         lambda: protokoll.append('open'))
     monkeypatch.setattr(typefree, '_close_stream',
-                        lambda: protokoll.append('close'))
+                        lambda *a: protokoll.append('close'))
     monkeypatch.setattr(typefree, '_status_recording', lambda: None)
     monkeypatch.setattr(typefree, '_status_transcribing', lambda: None)
     monkeypatch.setattr(typefree, '_status_idle', lambda: None)
@@ -591,7 +591,7 @@ def test_waechter_toter_pfad_stellt_den_ton_zurueck(monkeypatch):
     protokoll = []
     monkeypatch.setattr(typefree, 'ton', FakeTon(protokoll))
     monkeypatch.setattr(typefree, 'report_error', lambda n: protokoll.append('ALARM'))
-    monkeypatch.setattr(typefree, '_close_stream', lambda: protokoll.append('close'))
+    monkeypatch.setattr(typefree, '_close_stream', lambda *a: protokoll.append('close'))
     monkeypatch.setattr(typefree, '_reconnect_microphone', lambda: False)
     monkeypatch.setattr(typefree, 'is_microphone_dead', lambda *a, **k: True)
     monkeypatch.setattr(typefree, 'audio_frames', [])
@@ -605,7 +605,7 @@ def test_waechter_toter_pfad_stellt_den_ton_zurueck(monkeypatch):
 def test_neu_verbinden_beruehrt_den_ton_nicht(monkeypatch):
     protokoll = []
     monkeypatch.setattr(typefree, 'ton', FakeTon(protokoll))
-    monkeypatch.setattr(typefree, '_close_stream', lambda: None)
+    monkeypatch.setattr(typefree, '_close_stream', lambda *a: None)
     monkeypatch.setattr(typefree, '_open_stream', lambda: None)
     typefree._reconnect_microphone()
     assert protokoll == []
@@ -614,7 +614,7 @@ def test_neu_verbinden_beruehrt_den_ton_nicht(monkeypatch):
 def test_beenden_stellt_alles_zurueck_und_wartet(monkeypatch):
     protokoll = []
     monkeypatch.setattr(typefree, 'ton', FakeTon(protokoll))
-    monkeypatch.setattr(typefree, '_close_stream', lambda: None)
+    monkeypatch.setattr(typefree, '_close_stream', lambda *a: None)
 
     class Icon:
         def stop(self):
@@ -628,7 +628,7 @@ def test_beenden_stellt_alles_zurueck_und_wartet(monkeypatch):
 
 def test_beenden_ohne_sperre_stuerzt_nicht_ab(monkeypatch):
     monkeypatch.setattr(typefree, 'ton', None)
-    monkeypatch.setattr(typefree, '_close_stream', lambda: None)
+    monkeypatch.setattr(typefree, '_close_stream', lambda *a: None)
 
     class Icon:
         def stop(self):

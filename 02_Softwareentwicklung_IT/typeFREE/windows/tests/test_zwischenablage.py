@@ -793,7 +793,7 @@ def test_mindestdauer_beruehrt_die_zwischenablage_nicht(monkeypatch, ablauf):
     monkeypatch.setattr(typefree, 'audio_frames', [sprache(0.2).reshape(-1, 1)])
     monkeypatch.setattr(typefree, 'is_recording', True)
     monkeypatch.setattr(typefree, '_live_lief', False)
-    monkeypatch.setattr(typefree, '_close_stream', lambda: None)
+    monkeypatch.setattr(typefree, '_close_stream', lambda *a: None)
     monkeypatch.setattr(typefree, '_ton_zurueck_melden', lambda sitzung: None)
     typefree.stop_and_transcribe()
 

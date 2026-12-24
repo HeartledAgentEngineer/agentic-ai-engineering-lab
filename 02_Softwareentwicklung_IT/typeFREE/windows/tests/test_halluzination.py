@@ -172,7 +172,7 @@ def stand(monkeypatch):
     monkeypatch.setattr(typefree, '_status_polishing', lambda: None)
     monkeypatch.setattr(typefree, '_status_idle', lambda: None)
     monkeypatch.setattr(typefree, 'report_error', lambda text: None)
-    monkeypatch.setattr(typefree, '_close_stream', lambda: None)
+    monkeypatch.setattr(typefree, '_close_stream', lambda *a: None)
     monkeypatch.setattr(typefree, '_ton_zurueck_melden', lambda sitzung: None)
 
     def polieren(text, *a, **k):
@@ -364,7 +364,7 @@ def test_stop_ruft_nach_verworfenem_live_keine_normale_verarbeitung(monkeypatch,
     _abschluss_ruhig(monkeypatch, 'Thanks for watching.')
     normal = []
     monkeypatch.setattr(typefree, '_verarbeite_audio', lambda *a, **k: normal.append(a))
-    monkeypatch.setattr(typefree, '_close_stream', lambda: None)
+    monkeypatch.setattr(typefree, '_close_stream', lambda *a: None)
     monkeypatch.setattr(typefree, '_ton_zurueck_melden', lambda sitzung: None)
     monkeypatch.setattr(typefree, '_status_transcribing', lambda: None)
     monkeypatch.setattr(typefree, '_live_lief', True)
