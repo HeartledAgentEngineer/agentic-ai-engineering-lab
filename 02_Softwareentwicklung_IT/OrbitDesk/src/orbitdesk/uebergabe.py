@@ -14,6 +14,8 @@ from datetime import datetime
 from pathlib import Path
 from typing import Callable
 
+from . import umgebungsvariablen
+
 MARKER = "Einordnung: technisch"
 MARKER_ZEILEN = 20
 MAX_PLAENE = 3
@@ -37,21 +39,21 @@ def _hat_git(ordner: Path) -> bool:
 
 
 def repo_wurzel(quelle: Path | None = None) -> Path:
-    """Repo-Wurzel: `MASTER_SCHALTER_REPO`, sonst erster Elternordner der Quelldatei mit `.git`.
+    """Repo-Wurzel: `ORBITDESK_REPO`, sonst erster Elternordner der Quelldatei mit `.git`.
 
     Die Suche geht von der Quelldatei aus, nicht vom Arbeitsordner (pythonw startet überall).
     """
-    eigen = os.environ.get("MASTER_SCHALTER_REPO")
+    eigen = umgebungsvariablen.lesen("REPO")
     if eigen:
         pfad = Path(eigen)
         if not pfad.is_dir():
-            raise UebergabeFehler(f"Repo nicht gefunden: MASTER_SCHALTER_REPO={eigen} ist kein Ordner")
+            raise UebergabeFehler(f"Repo nicht gefunden: ORBITDESK_REPO={eigen} ist kein Ordner")
         return pfad
     start = (quelle or Path(__file__)).resolve()
     for ordner in start.parents:
         if _hat_git(ordner):
             return ordner
-    raise UebergabeFehler("Repo nicht gefunden (kein Elternordner mit .git, MASTER_SCHALTER_REPO nicht gesetzt)")
+    raise UebergabeFehler("Repo nicht gefunden (kein Elternordner mit .git, ORBITDESK_REPO nicht gesetzt)")
 
 
 def haupt_wurzel(repo: Path) -> Path:

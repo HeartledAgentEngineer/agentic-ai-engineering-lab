@@ -5,9 +5,9 @@ from pathlib import Path
 
 import pytest
 
-from master_schalter import chat_inspektor as ci
-from master_schalter import leitwarte_daten as ld
-from master_schalter import leitwarte_ui
+from orbitdesk import chat_inspektor as ci
+from orbitdesk import leitwarte_daten as ld
+from orbitdesk import leitwarte_ui
 
 SID = "0123abcd-0000-4000-8000-000000000001"
 
@@ -55,7 +55,7 @@ def test_rueckwaerts_liefert_dieselben_zeilen_wie_vorwaerts(tmp_path):
 
 def test_hinweise_laufen_nie_doppelt():
     """Viele Abfragen waehrend eines langsamen Laufs starten keinen zweiten."""
-    from master_schalter import mobile_server
+    from orbitdesk import mobile_server
     start, weiter, laeufe = threading.Event(), threading.Event(), []
 
     def langsam():

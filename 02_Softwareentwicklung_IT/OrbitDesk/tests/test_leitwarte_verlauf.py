@@ -8,7 +8,7 @@ from datetime import datetime, timedelta, timezone
 
 import pytest
 
-from master_schalter import leitwarte_ui, leitwarte_verlauf as lv, leitwarte_verwaltung
+from orbitdesk import leitwarte_ui, leitwarte_verlauf as lv, leitwarte_verwaltung
 
 T0 = datetime(2026, 12, 23, 12, 0, tzinfo=timezone.utc)
 
@@ -48,7 +48,7 @@ class Welt:
 
 @pytest.fixture()
 def welt(tmp_path, monkeypatch):
-    monkeypatch.setenv("MASTER_SCHALTER_DATEN", str(tmp_path / "daten"))
+    monkeypatch.setenv("ORBITDESK_DATEN", str(tmp_path / "daten"))
     w = Welt()
     w.lesen = lambda minuten=0: lv.daten(tmp_path, runner=w, jetzt=T0 + timedelta(minutes=minuten))
     w.datei = lv._datei(tmp_path)

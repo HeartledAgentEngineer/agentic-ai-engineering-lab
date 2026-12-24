@@ -7,8 +7,8 @@ from types import SimpleNamespace
 
 import pytest
 
-from master_schalter import folge_dienst as fd, folgestart as fs, issue_anlegen, issue_reihenfolge as ir, kaskade, landung
-from master_schalter import leitwarte_daten as ld, leitwarte_steuerung as ls, leitwarte_ui, orbi_proaktiv, orbi_ueberblick, projekt_folge as pf
+from orbitdesk import folge_dienst as fd, folgestart as fs, issue_anlegen, issue_reihenfolge as ir, kaskade, landung
+from orbitdesk import leitwarte_daten as ld, leitwarte_steuerung as ls, leitwarte_ui, orbi_proaktiv, orbi_ueberblick, projekt_folge as pf
 from test_leitwarte_weiter import _snap
 
 A, B = "a" * 40, "b" * 40

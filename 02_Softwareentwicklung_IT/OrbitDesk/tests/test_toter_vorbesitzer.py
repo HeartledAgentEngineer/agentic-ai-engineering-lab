@@ -10,7 +10,7 @@ from pathlib import Path
 
 import pytest
 
-from master_schalter import (abgabe_nachweis, anzeige, assistent, assistent_vorgaenge as av, automatik, besitz,
+from orbitdesk import (abgabe_nachweis, anzeige, assistent, assistent_vorgaenge as av, automatik, besitz,
                              chat_zuordnung, kaskade, modi, paare)
 
 JETZT = datetime(2026, 12, 8, 13, 0, tzinfo=timezone.utc)
@@ -72,9 +72,9 @@ def env(tmp_path, monkeypatch) -> Umgebung:
     u.g("add", ".")
     u.g("commit", "-m", "init")
     u.c1 = u.g("rev-parse", "HEAD")
-    monkeypatch.setenv("MASTER_SCHALTER_DATEN", str(tmp_path / "daten"))
-    monkeypatch.setenv("MASTER_SCHALTER_CODEX_SESSIONS", str(tmp_path / "codex"))
-    monkeypatch.setenv("MASTER_SCHALTER_REPO", str(repo))
+    monkeypatch.setenv("ORBITDESK_DATEN", str(tmp_path / "daten"))
+    monkeypatch.setenv("ORBITDESK_CODEX_SESSIONS", str(tmp_path / "codex"))
+    monkeypatch.setenv("ORBITDESK_REPO", str(repo))
     anzeige.automatik_setzen(True)
     modi.thema_anlegen(THEMA, master="kontingent", repo=repo)
     u.laufend.parent.mkdir(parents=True, exist_ok=True)

@@ -5,8 +5,8 @@ from datetime import datetime, timedelta, timezone
 
 import pytest
 
-from master_schalter import assistent, automatik, besitz, codex_senden, uebergabe, vorgaenge
-from master_schalter.auftrag import Auftrag
+from orbitdesk import assistent, automatik, besitz, codex_senden, uebergabe, vorgaenge
+from orbitdesk.auftrag import Auftrag
 
 THREAD = "016bccde-1234-7000-8000-000000000001"
 JETZT = datetime(2026, 10, 15, 12, 0, tzinfo=timezone.utc)
@@ -20,9 +20,9 @@ DATEI = "geheime_datei.py"
 def umgebung(tmp_path, monkeypatch):
     repo = tmp_path / "repo"
     (repo / ".git").mkdir(parents=True)
-    monkeypatch.setenv("MASTER_SCHALTER_DATEN", str(tmp_path / "daten"))
-    monkeypatch.setenv("MASTER_SCHALTER_REPO", str(repo))
-    monkeypatch.setenv("MASTER_SCHALTER_CODEX", PROGRAMM)
+    monkeypatch.setenv("ORBITDESK_DATEN", str(tmp_path / "daten"))
+    monkeypatch.setenv("ORBITDESK_REPO", str(repo))
+    monkeypatch.setenv("ORBITDESK_CODEX", PROGRAMM)
     return repo
 
 
@@ -235,7 +235,7 @@ def test_programm_aus_der_umgebung(umgebung):
 
 @pytest.mark.skipif(sys.platform != "win32", reason="Ordner der Codex-App gibt es nur unter Windows")
 def test_programm_sucht_neuestes_codex_exe(umgebung, monkeypatch, tmp_path):
-    monkeypatch.delenv("MASTER_SCHALTER_CODEX")
+    monkeypatch.delenv("ORBITDESK_CODEX")
     monkeypatch.setenv("LOCALAPPDATA", str(tmp_path / "appdata"))
     alt = tmp_path / "appdata" / "OpenAI" / "Codex" / "bin" / "alt" / "codex.exe"
     neu = tmp_path / "appdata" / "OpenAI" / "Codex" / "bin" / "neu" / "codex.exe"

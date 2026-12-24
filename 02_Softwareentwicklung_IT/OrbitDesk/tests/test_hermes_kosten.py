@@ -8,7 +8,7 @@ from threading import Thread
 
 import pytest
 
-from master_schalter import chat_inspektor, hermes_kosten as hk, leitwarte_ui, mobile_server
+from orbitdesk import chat_inspektor, hermes_kosten as hk, leitwarte_ui, mobile_server
 
 TOKEN = "kosten-test-token-0123456789abcdef"  # pii-schranke: erlaubt
 JETZT = datetime(2026, 12, 22, 15, 0).astimezone()

@@ -8,7 +8,7 @@ from pathlib import Path
 
 import pytest
 
-from master_schalter import leitwarte_daten as ld, leitwarte_ui
+from orbitdesk import leitwarte_daten as ld, leitwarte_ui
 
 
 def _node(code: str):

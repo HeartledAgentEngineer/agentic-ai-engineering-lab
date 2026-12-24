@@ -1,8 +1,8 @@
 """Tests: Issue einem Projekt (Thema) zuordnen (#235)."""
 import pytest
 
-from master_schalter import issue_thema
-from master_schalter import leitwarte_orbi
+from orbitdesk import issue_thema
+from orbitdesk import leitwarte_orbi
 
 
 @pytest.fixture()

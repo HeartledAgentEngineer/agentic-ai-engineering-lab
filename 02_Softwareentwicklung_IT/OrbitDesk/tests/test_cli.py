@@ -9,23 +9,23 @@ from pathlib import Path
 
 import pytest
 
-from master_schalter import anzeige, automatik, besitz, cli, kurz, modi, modelle, paare, signale
+from orbitdesk import anzeige, automatik, besitz, cli, kurz, modi, modelle, paare, signale
 
 
 @pytest.fixture
 def daten(tmp_path, monkeypatch):
-    monkeypatch.setenv("MASTER_SCHALTER_DATEN", str(tmp_path / "daten"))
-    monkeypatch.setenv("MASTER_SCHALTER_CODEX_SESSIONS", str(tmp_path / "codex"))
+    monkeypatch.setenv("ORBITDESK_DATEN", str(tmp_path / "daten"))
+    monkeypatch.setenv("ORBITDESK_CODEX_SESSIONS", str(tmp_path / "codex"))
     return tmp_path / "daten"
 
 
 @pytest.fixture
 def rollen(tmp_path, monkeypatch):
     """Synthetisches Thema mit Paar und Repository – keine echten Prozesse, kein Netz."""
-    monkeypatch.setenv("MASTER_SCHALTER_DATEN", str(tmp_path / "daten"))
+    monkeypatch.setenv("ORBITDESK_DATEN", str(tmp_path / "daten"))
     repo = tmp_path / "repo"
     (repo / ".git").mkdir(parents=True)
-    monkeypatch.setenv("MASTER_SCHALTER_REPO", str(repo))
+    monkeypatch.setenv("ORBITDESK_REPO", str(repo))
     paare.setzen("engineering", "016bccde-1234-7000-8000-000000000001",
                  paare.laufend_bilden("engineering"), aktiv=True)
     return tmp_path
@@ -113,7 +113,7 @@ def test_kurz_ist_stiller_alias_von_status(daten, monkeypatch, capsys):
 def test_status_und_kurz_schreiben_utf8_ueber_pipe(rollen, befehl):
     quelle = Path(cli.__file__).resolve().parents[1]
     lauf = subprocess.run([sys.executable, "-c",
-                           f"import sys; from master_schalter import cli; sys.exit(cli.main([{befehl!r}]))"],
+                           f"import sys; from orbitdesk import cli; sys.exit(cli.main([{befehl!r}]))"],
                           capture_output=True, timeout=60, cwd=str(quelle),
                           env={**os.environ, "PYTHONIOENCODING": "", "PYTHONUTF8": "0"})
     assert lauf.returncode == 0, lauf.stderr
@@ -125,7 +125,7 @@ def test_version(capsys):
     with pytest.raises(SystemExit) as ende:
         cli.main(["--version"])
     assert ende.value.code == 0
-    assert "0.10.112" in capsys.readouterr().out
+    assert "0.11.0" in capsys.readouterr().out
 
 
 def test_claude_messen_cli_ruft_adapter_auf(daten, monkeypatch, capsys):
@@ -435,7 +435,7 @@ def _assistent_vorgang(vorgang_id="v-1", ziel="hermes", phase="rolle_gesetzt", r
     """
     from datetime import datetime, timezone
 
-    from master_schalter import assistent_vorgaenge, zustand
+    from orbitdesk import assistent_vorgaenge, zustand
     assistent_vorgaenge.aendern(lambda alt: [*alt, assistent_vorgaenge.Vorgang(
         vorgang_id, "engineering", ziel, "claude", phase, datetime.now(timezone.utc).isoformat(),
         {"master": "kontingent", "worker": "workflow", "modell": None}, "")])
@@ -505,15 +505,15 @@ KENNUNG_NEU = "GEHEIM-NEU-0815"
 @pytest.fixture
 def codex_attrappe(rollen, monkeypatch):
     """`codex.exe` wird nie gestartet: Programmpfad und Transport sind Attrappen."""
-    from master_schalter import codex_senden
+    from orbitdesk import codex_senden
     aufrufe = []
-    monkeypatch.setenv("MASTER_SCHALTER_CODEX", str(rollen / "codex-attrappe.exe"))
+    monkeypatch.setenv("ORBITDESK_CODEX", str(rollen / "codex-attrappe.exe"))
     monkeypatch.setattr(codex_senden, "_transport", lambda liste, timeout: aufrufe.append(list(liste)) or 0)
     return aufrufe
 
 
 def test_uebergeben_ohne_alten_chat_gibt_nur_id_und_phase_aus(rollen, codex_attrappe, capsys):
-    from master_schalter import assistent_vorgaenge as av
+    from orbitdesk import assistent_vorgaenge as av
 
     assert cli.main(["uebergeben", "engineering", "codex", "--nach", f"codex:{KENNUNG_NEU}"]) == 0
 
@@ -525,7 +525,7 @@ def test_uebergeben_ohne_alten_chat_gibt_nur_id_und_phase_aus(rollen, codex_attr
 
 
 def test_uebergeben_mit_altem_chat_wartet_auf_die_abgabe(rollen, codex_attrappe, capsys):
-    from master_schalter import assistent_vorgaenge as av
+    from orbitdesk import assistent_vorgaenge as av
 
     assert cli.main(["uebergeben", "engineering", "codex", "--von", f"claude:{KENNUNG_ALT}",
                      "--nach", f"codex:{KENNUNG_NEU}"]) == 0
@@ -536,7 +536,7 @@ def test_uebergeben_mit_altem_chat_wartet_auf_die_abgabe(rollen, codex_attrappe,
 
 
 def test_uebergeben_fehler_exit1_ohne_kennung_in_der_ausgabe(rollen, codex_attrappe, capsys):
-    from master_schalter import assistent_vorgaenge as av
+    from orbitdesk import assistent_vorgaenge as av
 
     for argumente in (["--von", f"codex:{KENNUNG_ALT}"],                  # Besitzer ist Claude
                       ["--von", f"gemini:{KENNUNG_ALT}"],                 # unbekanntes Werkzeug
@@ -560,7 +560,7 @@ def test_uebergeben_unbekanntes_ziel_wird_ohne_echo_abgelehnt(rollen, capsys):
 
 
 def test_fortsetzen_ohne_id_zeigt_alle_offenen_vorgaenge(rollen, codex_attrappe, capsys):
-    from master_schalter import assistent_vorgaenge as av
+    from orbitdesk import assistent_vorgaenge as av
 
     cli.main(["uebergeben", "engineering", "codex", "--von", f"claude:{KENNUNG_ALT}", "--nach", f"codex:{KENNUNG_NEU}"])
     vorgang = av.lesen()[0]
@@ -609,7 +609,7 @@ def _chat_attrappe(tmp_path, monkeypatch):
     (ordner / "local_x.json").write_text(json.dumps(
         {"cliSessionId": "abcdef12-0000-4000-8000-000000000000", "title": "GEHEIMTITEL",
          "cwd": "C:/GEHEIMORDNER", "lastActivityAt": zeit}), encoding="utf-8")
-    monkeypatch.setenv("MASTER_SCHALTER_CLAUDE_DESKTOP", str(wurzel))
+    monkeypatch.setenv("ORBITDESK_CLAUDE_DESKTOP", str(wurzel))
 
 
 def test_chats_ohne_liste_nennt_nur_zaehlwerte(daten, tmp_path, monkeypatch, capsys):
@@ -735,7 +735,7 @@ def test_profil_zeigt_pruefer_nach_kontingent_und_ohne_besitzdatei(rollen, capsy
 def test_cli_schreibt_utf8_ueber_pipe_auch_ausserhalb_von_kurz(rollen, befehl, fehlerweg):
     quelle = Path(cli.__file__).resolve().parents[1]
     lauf = subprocess.run([sys.executable, "-c",
-                           f"import sys; from master_schalter import cli; sys.exit(cli.main({befehl!r}))"],
+                           f"import sys; from orbitdesk import cli; sys.exit(cli.main({befehl!r}))"],
                           capture_output=True, timeout=60, cwd=str(quelle),
                           env={**os.environ, "PYTHONIOENCODING": "", "PYTHONUTF8": "0"})
     text = (lauf.stderr if fehlerweg else lauf.stdout).decode("utf-8")   # kein UnicodeDecodeError
@@ -746,7 +746,7 @@ def test_cli_hilfe_ueber_pipe_ist_utf8():
     # Die Hilfe enthält „→“ – unter cp1252 bräche sie ohne Umstellung vor dem Parsen ab.
     quelle = Path(cli.__file__).resolve().parents[1]
     lauf = subprocess.run([sys.executable, "-c",
-                           "import sys; from master_schalter import cli; sys.exit(cli.main(['--help']))"],
+                           "import sys; from orbitdesk import cli; sys.exit(cli.main(['--help']))"],
                           capture_output=True, timeout=60, cwd=str(quelle),
                           env={**os.environ, "PYTHONIOENCODING": "", "PYTHONUTF8": "0"})
     assert lauf.returncode == 0, lauf.stderr
@@ -760,7 +760,7 @@ def test_vorschau_warnt_bei_aufruf_aus_worktree(tmp_path, monkeypatch):
     baum = tmp_path / "baum"
     baum.mkdir()
     (baum / ".git").write_text(f"gitdir: {haupt / '.git' / 'worktrees' / 'w'}", encoding="utf-8")
-    monkeypatch.setenv("MASTER_SCHALTER_REPO", str(baum))
+    monkeypatch.setenv("ORBITDESK_REPO", str(baum))
     besitz.schreiben(besitz.pfad(haupt, paare.laufend_bilden("engineering")), "codex 2026-10-28T00:00:00+00:00 modus x")
     zeilen = kurz.pruefer_vorschau("engineering", "codex")
     assert zeilen[0] == "  Jetzt: Prüfer Hermes (Master Codex)"
@@ -774,7 +774,7 @@ def test_vorschau_ohne_worktree_ohne_hinweis(rollen):
 # --- Kaskaden-CLI, profil --json & Sensibel-Hinweise (#273, Teil von #106) ----
 
 def test_profil_json_enthaelt_abwaertskompatible_kaskaden_und_worker_felder(rollen, monkeypatch, capsys):
-    from master_schalter import kaskade
+    from orbitdesk import kaskade
 
     _besitz_setzen(rollen, "agy")
     monkeypatch.setattr(
@@ -813,7 +813,7 @@ def test_profil_json_enthaelt_abwaertskompatible_kaskaden_und_worker_felder(roll
 
 
 def test_kaskade_status_text_und_json_ohne_chat_kennungen(rollen, monkeypatch, capsys):
-    from master_schalter import chat_zuordnung, kaskade
+    from orbitdesk import chat_zuordnung, kaskade
 
     repo = rollen / "repo"
     geheime_id = "geheim-agy-12345678"
@@ -851,7 +851,7 @@ def test_kaskade_status_text_und_json_ohne_chat_kennungen(rollen, monkeypatch, c
 
 
 def test_kaskade_pruefen_trocken_und_leer_und_fehler(rollen, monkeypatch, capsys):
-    from master_schalter import kaskade
+    from orbitdesk import kaskade
 
     aufrufe = []
     monkeypatch.setattr(

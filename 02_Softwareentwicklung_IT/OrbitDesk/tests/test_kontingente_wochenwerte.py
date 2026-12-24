@@ -6,7 +6,7 @@ from datetime import datetime, timedelta, timezone
 
 import pytest
 
-from master_schalter import frischmessung, kaskade, leitwarte_daten, leitwarte_ui, signale
+from orbitdesk import frischmessung, kaskade, leitwarte_daten, leitwarte_ui, signale
 
 JETZT = datetime(2026, 12, 22, 21, 0, tzinfo=timezone.utc)
 

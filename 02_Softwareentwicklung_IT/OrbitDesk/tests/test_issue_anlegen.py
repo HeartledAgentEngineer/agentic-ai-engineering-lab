@@ -7,7 +7,7 @@ from pathlib import Path
 
 import pytest
 
-from master_schalter import issue_anlegen as ia, leitwarte_daten as ld, orbi_planer as op, sprach_agent
+from orbitdesk import issue_anlegen as ia, leitwarte_daten as ld, orbi_planer as op, sprach_agent
 
 REPO = Path(__file__).resolve().parents[3]
 LABELS = [{"name": "projekt:orbitdesk"}, {"name": "projekt:typefree"}, {"name": "projektidee"}]

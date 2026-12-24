@@ -7,7 +7,7 @@ import subprocess
 
 import pytest
 
-from master_schalter import leitwarte_ui
+from orbitdesk import leitwarte_ui
 
 pytestmark = pytest.mark.skipif(shutil.which("node") is None, reason="node fehlt")
 
@@ -99,7 +99,7 @@ def test_plakette_zeichnet_historisch_nur_dezent_und_ohne_alte_mischanzeige():
 
 
 def test_freigabe_kommt_aus_githubs_freigabestatus(tmp_path):
-    from master_schalter import leitwarte_daten
+    from orbitdesk import leitwarte_daten
 
     def runner(args, _cwd):
         assert "reviewDecision" in args[-1]

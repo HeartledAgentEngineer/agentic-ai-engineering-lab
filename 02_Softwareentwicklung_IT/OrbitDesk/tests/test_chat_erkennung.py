@@ -9,7 +9,7 @@ from datetime import datetime, timezone
 
 import pytest
 
-from master_schalter import chat_erkennung as ce, chat_inspektor, leitwarte_daten as ld
+from orbitdesk import chat_erkennung as ce, chat_inspektor, leitwarte_daten as ld
 
 A, B, C = (f"{n}{n}{n}{n}{n}{n}{n}{n}-1111-4111-8111-111111111111" for n in "abc")
 JETZT = time.time()
@@ -87,8 +87,8 @@ def test_arbeitender_chat_vor_dem_der_zuletzt_schrieb(lesen):
 
 
 def _platz(monkeypatch, erkannt, messung=()):
-    from master_schalter import issue_thema, leitwarte_bindung
-    from master_schalter.leitwarte_live import Signale
+    from orbitdesk import issue_thema, leitwarte_bindung
+    from orbitdesk.leitwarte_live import Signale
     monkeypatch.setattr(issue_thema, "laden", lambda: {})
     monkeypatch.setattr(chat_inspektor, "ist_sensibles_thema", lambda t: t == "privat")
     board = dict(stand_alter_s=1, aktivitaet=[], fehler=[], prs=[], issues=[dict(nummer=31, labels=["projekt:alpha"], titel="x")],

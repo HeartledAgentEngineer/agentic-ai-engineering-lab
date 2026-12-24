@@ -8,7 +8,7 @@ from pathlib import Path
 
 import pytest
 
-from master_schalter import beschreibung as b, leitwarte_ui
+from orbitdesk import beschreibung as b, leitwarte_ui
 
 REPO = Path(".")
 

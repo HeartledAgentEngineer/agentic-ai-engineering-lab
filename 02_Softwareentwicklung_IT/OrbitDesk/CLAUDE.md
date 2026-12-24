@@ -19,7 +19,7 @@ verbindlich für alle Werkzeuge (Claude Code, Codex, Antigravity, Hermes).
 Damit Sebastian jede Änderung an OrbitDesk sofort live sieht und prüfen kann, gilt nach jedem Merge auf `main`:
 
 1. Im Hauptarbeitsbaum `git pull --ff-only` ausführen.
-2. `.githooks/post-merge` startet dabei automatisch den laufenden OrbitDesk-Webserver (`master_schalter.cli web`)
+2. `.githooks/post-merge` startet dabei automatisch den laufenden OrbitDesk-Webserver (`orbitdesk.cli web`)
    im Hintergrund auf den neuen `main`-Stand neu (das Taskleisten-Icon `leiste` bleibt unberührt).
 3. Offene OrbitDesk-Browserfenster erkennen die neue `start_id` über `GET /api/version` (15-s-Takt) und laden sich
    automatisch neu (außer während eines laufenden Live-Anrufs).
@@ -32,6 +32,6 @@ Damit Sebastian jede Änderung an OrbitDesk sofort live sieht und prüfen kann, 
 
 - Für die Leitwarte gilt `docs/orbitdesk/leitwarte-architektur.md` (3-Layer-Hybrid, Performance-Guardrails,
   deterministische Zustandsmaschine, FIFO-Landung, Shuttle-Zyklus).
-- Bei jedem Versionssprung gemeinsam anheben: `pyproject.toml`, `src/master_schalter/__init__.py`, `CHANGELOG.md`,
+- Bei jedem Versionssprung gemeinsam anheben: `pyproject.toml`, `src/orbitdesk/__init__.py`, `CHANGELOG.md`,
   `tests/test_cli.py`, `tests/test_orbi_sprachfluss.py`.
 

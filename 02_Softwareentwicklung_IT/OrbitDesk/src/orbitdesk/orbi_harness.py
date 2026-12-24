@@ -25,6 +25,8 @@ from collections.abc import Mapping
 from pathlib import Path
 from typing import Any, Callable
 
+from . import umgebungsvariablen
+
 HARNESSE = ("claude", "codex", "agy")
 NAMEN = {"claude": "Claude", "codex": "Codex", "agy": "Antigravity", "hermes": "Hermes"}
 FRIST_S = 60.0            # eine Antwort; die Programme brauchen beim ersten Mal bis zu 20 s
@@ -51,7 +53,7 @@ def umgebung(quelle: Mapping[str, str] | None = None) -> dict[str, str]:
 
 
 def _agy_programm() -> str | None:
-    eigen = os.environ.get("MASTER_SCHALTER_AGY_CLI")
+    eigen = umgebungsvariablen.lesen("AGY_CLI")
     if eigen:
         return eigen
     if sys.platform != "win32":      # #346

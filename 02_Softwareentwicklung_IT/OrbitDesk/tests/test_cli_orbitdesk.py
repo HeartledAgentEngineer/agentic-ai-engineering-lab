@@ -2,11 +2,11 @@
 import json
 import pytest
 
-from master_schalter import cli, ziele, kosten_budget
+from orbitdesk import cli, ziele, kosten_budget
 
 
 def test_cli_goal_setzen_und_lesen(tmp_path, monkeypatch, capsys):
-    monkeypatch.setenv("MASTER_SCHALTER_DATEN", str(tmp_path / "daten"))
+    monkeypatch.setenv("ORBITDESK_DATEN", str(tmp_path / "daten"))
     
     # Goal setzen
     code = cli.main([
@@ -41,7 +41,7 @@ def test_cli_goal_setzen_und_lesen(tmp_path, monkeypatch, capsys):
 
 
 def test_cli_kosten(tmp_path, monkeypatch, capsys):
-    monkeypatch.setenv("MASTER_SCHALTER_DATEN", str(tmp_path / "daten"))
+    monkeypatch.setenv("ORBITDESK_DATEN", str(tmp_path / "daten"))
     
     # Kosten abfragen (Text)
     code = cli.main(["kosten"])
@@ -58,7 +58,7 @@ def test_cli_kosten(tmp_path, monkeypatch, capsys):
 
 
 def test_cli_sprache(tmp_path, monkeypatch, capsys):
-    monkeypatch.setenv("MASTER_SCHALTER_DATEN", str(tmp_path / "daten"))
+    monkeypatch.setenv("ORBITDESK_DATEN", str(tmp_path / "daten"))
     
     # was-laeuft-wo
     code = cli.main(["sprache", "was-laeuft-wo"])
@@ -86,7 +86,7 @@ def test_cli_goal_setzen_jeder_status_ist_lesbar(tmp_path, monkeypatch, capsys, 
     """Regression #332: Der Setzer bot 'aktiv'/'fertig' an, der Leser verwarf
     sie — das Goal war unsichtbar. Jetzt gilt eine Quelle, jeder Status liest
     sich sauber zurück."""
-    monkeypatch.setenv("MASTER_SCHALTER_DATEN", str(tmp_path / "daten"))
+    monkeypatch.setenv("ORBITDESK_DATEN", str(tmp_path / "daten"))
     code = cli.main(["goal-setzen", "test-projekt-status", "--titel", "T",
                      "--ziel", "Z", "--status", status])
     assert code == 0
@@ -102,7 +102,7 @@ def test_cli_goal_setzen_jeder_status_ist_lesbar(tmp_path, monkeypatch, capsys, 
 def test_cli_goal_kurzformen_werden_abgebildet(tmp_path, monkeypatch, capsys,
                                                kurzform, gespeichert):
     """Die alten Schreibweisen bleiben erlaubt und werden abgebildet."""
-    monkeypatch.setenv("MASTER_SCHALTER_DATEN", str(tmp_path / "daten"))
+    monkeypatch.setenv("ORBITDESK_DATEN", str(tmp_path / "daten"))
     code = cli.main(["goal-setzen", "test-projekt-kurz", "--titel", "T",
                      "--ziel", "Z", "--status", kurzform])
     assert code == 0

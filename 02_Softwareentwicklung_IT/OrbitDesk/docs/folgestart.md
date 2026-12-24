@@ -20,7 +20,7 @@ Platzhalter. Jede Vormerkung gilt für genau einen PR. Die Nummern nach
 `--erlaubt` grenzen die auswählbaren Folge-Issues ein.
 
 ```text
-python -m master_schalter.folge_dienst vormerken probe 80 42 --stand <40-stellige-Commit-ID> --autoren gpt-6-sol gpt-6-luna --pruefer deepseek-v4.1-flash --urteil FREI --erlaubt 43 44
+python -m orbitdesk.folge_dienst vormerken probe 80 42 --stand <40-stellige-Commit-ID> --autoren gpt-6-sol gpt-6-luna --pruefer deepseek-v4.1-flash --urteil FREI --erlaubt 43 44
 ```
 
 Der lokale Dienst verlangt die aktive globale Automatik, ein aktives Projektpaar,

@@ -76,7 +76,7 @@ def test_wartender_pull_request_nennt_seinen_grund():
 
 
 def test_pult_buendelt_wartende_pull_requests():
-    from master_schalter import leitwarte_ui
+    from orbitdesk import leitwarte_ui
     js = leitwarte_ui.render_js()
     dock = js[js.index("  function dockZeigen("):js.index('  [["ge-offen", "offen"]')]
     assert "Wartende Pull Requests (" in dock and "parkGrund(p)" in dock

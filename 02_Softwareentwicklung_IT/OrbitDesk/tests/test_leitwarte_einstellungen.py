@@ -11,14 +11,14 @@ import pytest
 
 pystray = pytest.importorskip("pystray")   # Taskleisten-Symbol gibt es nur unter Windows
 
-from master_schalter import (anzeige, leiste, leiste_auftrag, leitwarte_steuerung as ls, leitwarte_ui,  # noqa: E402
+from orbitdesk import (anzeige, leiste, leiste_auftrag, leitwarte_steuerung as ls, leitwarte_ui,  # noqa: E402
                              matrix_konfiguration, modi, zustand)
-from master_schalter import uebersicht_modell as um  # noqa: E402
+from orbitdesk import uebersicht_modell as um  # noqa: E402
 
 
 @pytest.fixture(autouse=True)
 def daten(tmp_path, monkeypatch):
-    monkeypatch.setenv("MASTER_SCHALTER_DATEN", str(tmp_path / "daten"))
+    monkeypatch.setenv("ORBITDESK_DATEN", str(tmp_path / "daten"))
     return tmp_path
 
 
@@ -103,7 +103,7 @@ def test_ohne_symbol_sagt_die_antwort_was_zu_tun_ist(tmp_path, monkeypatch):
 
 
 def test_standard_programm_erst_nach_ja_und_rueckgabe_nur_bei_codex(tmp_path, monkeypatch):
-    from master_schalter import wechsel
+    from orbitdesk import wechsel
     gewechselt, rueck = [], threading.Event()
     monkeypatch.setattr(zustand, "lesen", lambda: zustand.Zustand(master="claude"))
     monkeypatch.setattr(wechsel, "wechseln", lambda wert: gewechselt.append(wert) or wechsel.Ergebnis("gewechselt", wert, None, ""))

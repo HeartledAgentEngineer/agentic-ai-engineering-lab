@@ -9,7 +9,7 @@ from pathlib import Path
 
 import pytest
 
-from master_schalter import leitwarte_daten as ld, leitwarte_ui
+from orbitdesk import leitwarte_daten as ld, leitwarte_ui
 
 REPO = Path(".")
 
@@ -24,7 +24,7 @@ def _runner(antworten):
 
 @pytest.fixture(autouse=True)
 def _leer(monkeypatch, tmp_path):
-    monkeypatch.setenv("MASTER_SCHALTER_DATEN", str(tmp_path))
+    monkeypatch.setenv("ORBITDESK_DATEN", str(tmp_path))
     monkeypatch.setattr(ld, "_sichern", lambda *a: None)
     monkeypatch.setattr(ld, "_gesichert", lambda *a: None)
     ld._cache.clear()

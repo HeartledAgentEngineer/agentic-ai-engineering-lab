@@ -6,9 +6,9 @@ from dataclasses import replace
 
 import pytest
 
-from master_schalter import folge_dienst as fd, folgestart as fs, issue_reihenfolge as ir, kaskade, leitwarte_bindung as lb
-from master_schalter import leitwarte_steuerung as ls, leitwarte_ui, matrix_konfiguration as mk, projekt_folge as pf
-from master_schalter import uebersicht_modell as um
+from orbitdesk import folge_dienst as fd, folgestart as fs, issue_reihenfolge as ir, kaskade, leitwarte_bindung as lb
+from orbitdesk import leitwarte_steuerung as ls, leitwarte_ui, matrix_konfiguration as mk, projekt_folge as pf
+from orbitdesk import uebersicht_modell as um
 
 ZIEL = ("claude", "chat-eins")
 

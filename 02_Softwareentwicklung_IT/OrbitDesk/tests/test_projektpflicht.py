@@ -3,8 +3,8 @@ import json
 
 import pytest
 
-from master_schalter import issue_thema, leitwarte_bindung as lb, leitwarte_daten as ld
-from master_schalter import leitwarte_orbi as lo, orbi_fakten
+from orbitdesk import issue_thema, leitwarte_bindung as lb, leitwarte_daten as ld
+from orbitdesk import leitwarte_orbi as lo, orbi_fakten
 
 
 @pytest.fixture
@@ -52,7 +52,7 @@ def test_sperre_auf_karte_und_direkt(board, baeume):
 
 
 def test_bestaetigung_nach_umhaengen_oder_schliessen(board, monkeypatch):
-    from master_schalter import folgestart
+    from orbitdesk import folgestart
     monkeypatch.setattr(folgestart, "status", lambda: {})
     monkeypatch.setattr(ld, "worktrees_lesen", lambda _: board["worktrees"])
     monkeypatch.setattr(ld, "repo_wurzel", lambda: Path("."))
@@ -92,7 +92,7 @@ def test_alter_stand_sichtbar_und_start_mit_bestandspruefung(board, tmp_path):
 
 
 def test_lokal_zugeordnet_ist_sortierbar_aber_widerspruch_nicht(board, tmp_path):
-    from master_schalter import issue_reihenfolge as ir
+    from orbitdesk import issue_reihenfolge as ir
     board["issues"].append(dict(nummer=2, labels=[]))
     issue_thema.setzen(2, "probe")
     assert ir.tauschen(board, 1, 2, tmp_path / "sort.sqlite") == {"probe": [2, 1]}

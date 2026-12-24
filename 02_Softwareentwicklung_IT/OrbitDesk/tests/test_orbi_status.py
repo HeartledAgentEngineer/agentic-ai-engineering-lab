@@ -1,12 +1,12 @@
 """Status aus demselben lokalen Board wie das Shuttle (#295)."""
 import pytest
 
-from master_schalter import leitwarte_bindung as bindung, leitwarte_orbi, orbi_sitzung
+from orbitdesk import leitwarte_bindung as bindung, leitwarte_orbi, orbi_sitzung
 
 
 @pytest.fixture
 def board(monkeypatch):
-    from master_schalter import chat_inspektor, issue_thema
+    from orbitdesk import chat_inspektor, issue_thema
     monkeypatch.setattr(issue_thema, "laden", lambda: {})
     monkeypatch.setattr(chat_inspektor, "ist_sensibles_thema", lambda t: t == "gesperrt")
     daten = dict(stand_alter_s=2, worktrees=[], issues=[], aktivitaet=[], prs=[], fehler=[])
@@ -23,7 +23,7 @@ def board(monkeypatch):
 
 
 def test_status_enthaelt_nur_belegte_daten(board):
-    from master_schalter.orbi_status import antwort
+    from orbitdesk.orbi_status import antwort
     alle = antwort(board, "aktiv")
     for wort in ("alpha", "#31", "Codex", "testet", "14.07.", "beta", "#42", "Claude Code", "wartet"):
         assert wort in alle
@@ -38,7 +38,7 @@ def test_status_enthaelt_nur_belegte_daten(board):
 
 
 def test_unsicherheit_und_mehrdeutigkeit(board):
-    from master_schalter.orbi_status import antwort
+    from orbitdesk.orbi_status import antwort
     alt = antwort(dict(board, stand_alter_s=61), 31)
     assert "veraltet" in alt and "testet" not in alt
     fehler = antwort(dict(board, fehler=["aktivitaet: INTERN"]), "aktiv")
@@ -51,7 +51,7 @@ def test_unsicherheit_und_mehrdeutigkeit(board):
 
 
 def test_statusfragen_sind_keine_befehle():
-    from master_schalter.orbi_status import statusfrage
+    from orbitdesk.orbi_status import statusfrage
     for text in ("Starte Issue 31", "Status #31 und #42", "Issue 31 schließen", "Status #31 und stoppe"):
         assert statusfrage(text) is None
     assert statusfrage("Wie läuft Issue 31?") == 31
@@ -60,7 +60,7 @@ def test_statusfragen_sind_keine_befehle():
 
 
 def test_orbi_lokal_auch_bei_offener_bestaetigung(board, monkeypatch):
-    from master_schalter import orbi_trace, orbi_log
+    from orbitdesk import orbi_trace, orbi_log
     def verboten(*args, **kwargs):
         pytest.fail("Status darf weder planen noch ein Modell fragen")
     monkeypatch.setattr(orbi_log, "ereignis", lambda *a, **k: None)
@@ -90,7 +90,7 @@ def test_orbi_lokal_auch_bei_offener_bestaetigung(board, monkeypatch):
 
 
 def test_offen_ist_nicht_aktiv_und_ci_ist_belegt(board):
-    from master_schalter.orbi_status import antwort
+    from orbitdesk.orbi_status import antwort
     board["issues"].extend([dict(nummer=17, labels=["projekt:gamma"]), dict(nummer=12, labels=[])])
     assert "gamma #17 · offen" in antwort(board, 17)
     assert "Projektzuordnung" in antwort(board, 12)
@@ -103,7 +103,7 @@ def test_offen_ist_nicht_aktiv_und_ci_ist_belegt(board):
 
 
 def test_wartender_ausfuehrer_verwechselt_den_master_nicht(board):
-    from master_schalter.orbi_status import antwort
+    from orbitdesk.orbi_status import antwort
     board["aktivitaet"].append(dict(board["aktivitaet"][0], harness="agy", worker=True, art="wartet"))
     board["belegungen"] = bindung.belegungen(board)
     text = antwort(board, "wartet")
@@ -111,7 +111,7 @@ def test_wartender_ausfuehrer_verwechselt_den_master_nicht(board):
 
 
 def test_sprachweg_liefert_denselben_stand(board, monkeypatch):
-    from master_schalter import leitwarte_anruf, orbi_log, orbi_trace
+    from orbitdesk import leitwarte_anruf, orbi_log, orbi_trace
     from types import SimpleNamespace
     monkeypatch.setattr(orbi_log, "ereignis", lambda *a, **k: None)
     monkeypatch.setattr(orbi_trace, "schreiben", lambda **k: None)
@@ -128,7 +128,7 @@ def test_sprachweg_liefert_denselben_stand(board, monkeypatch):
 
 
 def test_wartesignal_ohne_rueckfrage_ist_kein_beleg_fuer_eingabebedarf(board):
-    from master_schalter.orbi_status import antwort
+    from orbitdesk.orbi_status import antwort
     board["belegungen"]["beta"]["wartet_seit"] = ""
     text = antwort(board, "wartet")
     assert "Wartesignal" in text and "unklar" in text
@@ -137,7 +137,7 @@ def test_wartesignal_ohne_rueckfrage_ist_kein_beleg_fuer_eingabebedarf(board):
 
 def test_gleiche_folgeauftragssperre_wie_die_karte(board, monkeypatch):
     from types import SimpleNamespace
-    from master_schalter import folgestart, issue_reihenfolge, mobile_server, orbi_status
+    from orbitdesk import folgestart, issue_reihenfolge, mobile_server, orbi_status
     monkeypatch.setattr(folgestart, "status", lambda: {"gamma": {"text": "INTERN"}})
     monkeypatch.setattr(issue_reihenfolge, "lesen", lambda b: {})
     board["issues"].append(dict(nummer=17, labels=["projekt:gamma"]))

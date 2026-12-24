@@ -7,7 +7,7 @@ from unittest.mock import patch
 
 import pytest
 
-from master_schalter import (
+from orbitdesk import (
     anzeige,
     chat_inspektor,
     orbi_brain,
@@ -25,7 +25,7 @@ from master_schalter import (
 def daten_env(tmp_path: Path, monkeypatch):
     daten = tmp_path / "daten"
     daten.mkdir()
-    monkeypatch.setenv("MASTER_SCHALTER_DATEN", str(daten))
+    monkeypatch.setenv("ORBITDESK_DATEN", str(daten))
     for k in ("OPENROUTER_API_KEY", "OPENROUTER_TTS_KEY", "GEMINI_API_KEY", "GOOGLE_API_KEY", "OPENAI_API_KEY"):
         monkeypatch.delenv(k, raising=False)
     orbi_sitzung.zuruecksetzen()
@@ -204,8 +204,8 @@ GOLDEN_EVAL_SZENARIEN = [
 
 def test_ai300_golden_eval_metriken_erfuellt(daten_env: Path, tmp_path: Path, monkeypatch):
     monkeypatch.setattr(Path, "home", lambda: tmp_path)
-    monkeypatch.setenv("MASTER_SCHALTER_CODEX_SESSIONS", str(tmp_path / ".codex" / "sessions"))
-    monkeypatch.setenv("MASTER_SCHALTER_CLAUDE_PROJEKTE", str(tmp_path / ".claude" / "projects"))
+    monkeypatch.setenv("ORBITDESK_CODEX_SESSIONS", str(tmp_path / ".codex" / "sessions"))
+    monkeypatch.setenv("ORBITDESK_CLAUDE_PROJEKTE", str(tmp_path / ".claude" / "projects"))
     paare.schreiben([
         paare.Paar("orbitdesk", "11111111-1111-1111-1111-111111111111", ".hermes/uebergabe/laufend/orbitdesk.md", True),
         paare.Paar("typefree", "22222222-2222-2222-2222-222222222222", ".hermes/uebergabe/laufend/typefree.md", True),

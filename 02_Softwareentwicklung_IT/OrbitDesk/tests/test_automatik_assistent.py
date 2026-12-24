@@ -9,7 +9,7 @@ from datetime import datetime, timedelta, timezone
 
 import pytest
 
-from master_schalter import (ack, anzeige, assistent, assistent_vorgaenge as av, automatik, besitz, codex_senden, modi,
+from orbitdesk import (ack, anzeige, assistent, assistent_vorgaenge as av, automatik, besitz, codex_senden, modi,
                              paare, protokoll, signale, vorgaenge, zustand)
 
 THREAD = "016bccde-1234-7000-8000-000000000001"
@@ -25,10 +25,10 @@ KENNUNG = f"engineering@{int(ENDE.timestamp())}"
 def umgebung(tmp_path, monkeypatch):
     repo = tmp_path / "repo"
     (repo / ".git").mkdir(parents=True)
-    monkeypatch.setenv("MASTER_SCHALTER_DATEN", str(tmp_path / "daten"))
-    monkeypatch.setenv("MASTER_SCHALTER_CODEX_SESSIONS", str(tmp_path / "codex"))
-    monkeypatch.setenv("MASTER_SCHALTER_REPO", str(repo))
-    monkeypatch.setenv("MASTER_SCHALTER_CODEX", "C:/werkzeuge/codex.exe")
+    monkeypatch.setenv("ORBITDESK_DATEN", str(tmp_path / "daten"))
+    monkeypatch.setenv("ORBITDESK_CODEX_SESSIONS", str(tmp_path / "codex"))
+    monkeypatch.setenv("ORBITDESK_REPO", str(repo))
+    monkeypatch.setenv("ORBITDESK_CODEX", "C:/werkzeuge/codex.exe")
     paare.setzen("engineering", THREAD, paare.laufend_bilden("engineering"), aktiv=True)
     return repo
 
@@ -468,7 +468,7 @@ def test_status_zeile_und_menue_nennen_den_weg_nur_bei_assistent():
 
 
 def test_protokoll_klartext_der_automatik():
-    from master_schalter import fenster_modell as fm
+    from orbitdesk import fenster_modell as fm
     ok = fm.protokoll_klartext({"zeit": JETZT.isoformat(), "thema": "engineering",
                                 "entscheidung": "automatik_ausgeloest", "grund": "wechselassistent",
                                 "vorgang": "wechsel-1"}, JETZT)
@@ -848,7 +848,7 @@ def test_quittung_nach_ueberholendem_wechsel_wird_abgelehnt(umgebung):
 
 
 def test_argumentliste_mit_resume_nur_fuer_automatische_ziele(monkeypatch):
-    monkeypatch.setenv("MASTER_SCHALTER_CODEX", "C:/werkzeuge/codex.exe")
+    monkeypatch.setenv("ORBITDESK_CODEX", "C:/werkzeuge/codex.exe")
     gesehen = []
 
     def transport(liste, timeout):
@@ -915,7 +915,7 @@ def test_geaendertes_paar_nach_versandabsicht_blockiert_transport(umgebung, monk
 
 
 def test_statuskreis_belegt_einreihung_aktivierung_quittung_und_start(umgebung, monkeypatch):
-    from master_schalter import aktivierung, uebersicht_modell
+    from orbitdesk import aktivierung, uebersicht_modell
 
     _laufend(umgebung)
     versandt = []
@@ -964,7 +964,7 @@ def test_statuskreis_belegt_einreihung_aktivierung_quittung_und_start(umgebung, 
 
 @pytest.mark.parametrize("hindernis", ["ungueltige_datei", "schreibfehler"])
 def test_aktivierungsbeleg_kann_quittung_nicht_blockieren(umgebung, monkeypatch, hindernis):
-    from master_schalter import aktivierung
+    from orbitdesk import aktivierung
 
     _laufend(umgebung)
     monkeypatch.setattr(codex_senden, "_transport", lambda liste, timeout: 0)

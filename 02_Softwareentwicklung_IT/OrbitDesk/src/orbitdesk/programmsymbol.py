@@ -2,7 +2,7 @@
 
 Fenster, Taskleiste und Desktop-Verknüpfung brauchen dasselbe Bild in vielen Größen. Jede Größe wird für sich
 achtfach überabgetastet gezeichnet; kleine Größen bekommen dickere Linien und bleiben dadurch lesbar.
-`python -m master_schalter.programmsymbol` schreibt die ausgelieferte `vendor/orbitdesk.ico` neu.
+`python -m orbitdesk.programmsymbol` schreibt die ausgelieferte `vendor/orbitdesk.ico` neu.
 """
 from __future__ import annotations
 

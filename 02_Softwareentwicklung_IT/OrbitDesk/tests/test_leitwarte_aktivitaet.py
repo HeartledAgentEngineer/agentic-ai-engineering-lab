@@ -6,7 +6,7 @@ from pathlib import Path
 
 import pytest
 
-from master_schalter import leitwarte_aktivitaet as la
+from orbitdesk import leitwarte_aktivitaet as la
 
 
 def _claude(*eintraege) -> list[dict]:
@@ -98,7 +98,7 @@ def test_protokoll_finden_lehnt_fremde_kennungen_ab():
 
 
 def test_board_liefert_aktivitaet_und_scheitert_einzeln(tmp_path):
-    from master_schalter import leitwarte_daten as ld
+    from orbitdesk import leitwarte_daten as ld
 
     def runner(args, cwd):
         return ""
@@ -112,7 +112,7 @@ def test_board_liefert_aktivitaet_und_scheitert_einzeln(tmp_path):
 
 
 def test_ui_zeigt_taetigkeit_an_shuttle_und_karte():
-    from master_schalter import leitwarte_ui
+    from orbitdesk import leitwarte_ui
     js = leitwarte_ui.render_js()
     for teil in ("function taetigkeitVon", "function taetigWort", "if (!pr && !angefangen(w)) { return; }",
                  "Lage: "):
@@ -141,7 +141,7 @@ def test_worktree_zuordnung_ohne_pfad_im_ergebnis():
 
 
 def test_board_entfernt_pfad_und_ordnet_worktree_zu(tmp_path):
-    from master_schalter import leitwarte_daten as ld
+    from orbitdesk import leitwarte_daten as ld
     porcelain = f"worktree {tmp_path / 'wt-orbitdesk-a'}\nbranch refs/heads/feat/orbitdesk-a\n\n"
 
     def runner(args, cwd):
@@ -154,6 +154,6 @@ def test_board_entfernt_pfad_und_ordnet_worktree_zu(tmp_path):
 
 
 def test_ui_ordnet_taetigkeit_dem_worktree_zu():
-    from master_schalter import leitwarte_ui
+    from orbitdesk import leitwarte_ui
     js = leitwarte_ui.render_js()
     assert "a.worktree === worktree" in js and "taetigkeitVon(w.projekt, w.name)" in js

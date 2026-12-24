@@ -12,7 +12,7 @@ from pathlib import Path
 
 import pytest
 
-from master_schalter import chat_nachricht as cn, claude_hook, claude_vorlauf, folgestart
+from orbitdesk import chat_nachricht as cn, claude_hook, claude_vorlauf, folgestart
 
 SID = "sess-abholung-1"
 SRC = str(Path(cn.__file__).resolve().parents[1])
@@ -20,7 +20,7 @@ SRC = str(Path(cn.__file__).resolve().parents[1])
 
 @pytest.fixture(autouse=True)
 def daten(tmp_path, monkeypatch):
-    monkeypatch.setenv("MASTER_SCHALTER_DATEN", str(tmp_path))
+    monkeypatch.setenv("ORBITDESK_DATEN", str(tmp_path))
     (tmp_path / "zuordnung.json").write_text(json.dumps({f"claude:{SID}": "orbitdesk"}), encoding="utf-8")
     claude_hook.verarbeiten(_ereignis("SessionStart"), ausgabe=lambda _t: None)
     return tmp_path
@@ -40,7 +40,7 @@ def _senden(text="Bitte Grün prüfen"):
 
 
 def _hook(name: str, **extra) -> tuple[int, str]:
-    r = subprocess.run([sys.executable, "-m", "master_schalter.claude_hook"], input=_ereignis(name, **extra), capture_output=True,
+    r = subprocess.run([sys.executable, "-m", "orbitdesk.claude_hook"], input=_ereignis(name, **extra), capture_output=True,
                        env={**os.environ, "PYTHONPATH": SRC}, timeout=60)
     return r.returncode, (r.stdout + r.stderr).decode("utf-8")
 
@@ -56,7 +56,7 @@ def test_ueberlappende_prozesse_geben_den_auftrag_genau_einmal_aus(tmp_path):
     nid = _senden()
     # Beide lesen den offenen Auftrag, warten aufeinander und gehen erst dann weiter, wie im Befund.
     code = """import sys, time, pathlib
-from master_schalter import chat_nachricht as cn, claude_hook
+from orbitdesk import chat_nachricht as cn, claude_hook
 echt, tor = cn.file_changed_vormerken, pathlib.Path(sys.argv[1])
 def warten(e):
     t = echt(e); (tor / sys.argv[2]).touch()

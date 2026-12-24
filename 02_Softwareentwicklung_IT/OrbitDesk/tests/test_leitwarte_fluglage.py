@@ -12,7 +12,7 @@ from pathlib import Path
 
 import pytest
 
-from master_schalter import leitwarte_ui
+from orbitdesk import leitwarte_ui
 
 pytestmark = pytest.mark.skipif(shutil.which("node") is None, reason="node fehlt")
 

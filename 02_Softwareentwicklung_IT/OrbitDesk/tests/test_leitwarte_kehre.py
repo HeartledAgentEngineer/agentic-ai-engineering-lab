@@ -7,7 +7,7 @@ import subprocess
 import pytest
 from test_leitwarte_fluglage import _node, pytestmark  # noqa: F401
 
-from master_schalter import leitwarte_ui
+from orbitdesk import leitwarte_ui
 
 MESSEN = """
 // Fliegt bis zum Ende und noch 60 Bilder weiter; misst Dach, Drehung je Bild und Nase gegen Flugrichtung.

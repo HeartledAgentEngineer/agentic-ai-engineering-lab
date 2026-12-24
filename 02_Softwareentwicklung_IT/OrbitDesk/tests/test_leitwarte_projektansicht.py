@@ -7,7 +7,7 @@ import subprocess
 
 import pytest
 
-from master_schalter import issue_reihenfolge as ir, leitwarte_ui, projekt_folge as pf
+from orbitdesk import issue_reihenfolge as ir, leitwarte_ui, projekt_folge as pf
 
 
 @pytest.fixture(autouse=True)

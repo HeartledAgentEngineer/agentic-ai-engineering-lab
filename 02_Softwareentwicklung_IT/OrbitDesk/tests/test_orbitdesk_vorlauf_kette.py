@@ -5,7 +5,7 @@ from datetime import timedelta
 
 import pytest
 
-from master_schalter import (
+from orbitdesk import (
     anzeige, assistent, assistent_vorgaenge as av, automatik, claude_vorlauf, codex_senden,
 )
 
@@ -19,8 +19,8 @@ def test_vorlauf_und_limitwechsel_bis_zur_quittung(tmp_path, monkeypatch, ausloe
     kopf_hash = automatik.kopf_hash
     repo, _ = _setup(tmp_path, monkeypatch)
     monkeypatch.setattr(anzeige, "schwelle", lambda: 95)
-    monkeypatch.setenv("MASTER_SCHALTER_CODEX", "C:/werkzeuge/codex.exe")
-    monkeypatch.setenv("MASTER_SCHALTER_CODEX_SESSIONS", str(tmp_path / "codex"))
+    monkeypatch.setenv("ORBITDESK_CODEX", "C:/werkzeuge/codex.exe")
+    monkeypatch.setenv("ORBITDESK_CODEX_SESSIONS", str(tmp_path / "codex"))
     aufrufe = []
     monkeypatch.setattr(codex_senden, "_transport", lambda args, timeout: aufrufe.append(args) or 0)
     messung = _messung()

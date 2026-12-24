@@ -1,7 +1,7 @@
 """Tests: Chat im Terminal fortsetzen (#232)."""
 import pytest
 
-from master_schalter import terminal_backend as tb
+from orbitdesk import terminal_backend as tb
 
 
 def test_resume_haengt_die_kennung_an_den_befehl(monkeypatch):

@@ -3,7 +3,7 @@ from __future__ import annotations
 
 import pytest
 
-from master_schalter import (beschreibung, chat_inspektor, chat_mitlesen, issue_reihenfolge, leitwarte_anruf, leitwarte_daten, leitwarte_orbi,
+from orbitdesk import (beschreibung, chat_inspektor, chat_mitlesen, issue_reihenfolge, leitwarte_anruf, leitwarte_daten, leitwarte_orbi,
                              leitwarte_ui, orbi_durchgang as od, orbi_sitzung, sprach_agent)
 
 TEXTE = {("issue", 11): ("Alpha v0.1: Suche", "Die **Suche** findet alles.\n\n- [x] Feld\n- [ ] Treffer [Doku](https://x.test/a)"),

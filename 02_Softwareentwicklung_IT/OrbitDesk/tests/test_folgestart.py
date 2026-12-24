@@ -3,7 +3,7 @@ from concurrent.futures import ThreadPoolExecutor
 
 import pytest
 
-from master_schalter import folgestart as fs, issue_reihenfolge as ir
+from orbitdesk import folgestart as fs, issue_reihenfolge as ir
 
 
 @pytest.fixture
@@ -103,7 +103,7 @@ def test_keine_automatische_uebernahme_unbekannter_issues(welt):
 
 def test_vom_merge_zum_gebundenen_chat_und_start(welt, monkeypatch, tmp_path):
     from types import SimpleNamespace
-    from master_schalter import folge_dienst as fd
+    from orbitdesk import folge_dienst as fd
     assert frei()
     ir.tauschen(welt, 2, 3)
     ziel = list(ZIEL)
@@ -148,7 +148,7 @@ def test_vom_merge_zum_gebundenen_chat_und_start(welt, monkeypatch, tmp_path):
 
 
 def test_kurzname_kann_folgestart_nicht_umgehen(welt, monkeypatch):
-    from master_schalter import leitwarte_bindung as lb, leitwarte_orbi as lo
+    from orbitdesk import leitwarte_bindung as lb, leitwarte_orbi as lo
     monkeypatch.setattr(lo.issue_thema, "laden", lambda: {})
     assert frei(projekt="personal-ai")
     assert set(fs.status()) == {"personal-ai-agent"}

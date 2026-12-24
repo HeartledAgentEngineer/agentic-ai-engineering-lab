@@ -27,7 +27,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Callable
 
-from . import chat_inspektor, leitwarte_aktivitaet, leitwarte_bindung, protokoll, signale
+from . import chat_inspektor, leitwarte_aktivitaet, leitwarte_bindung, protokoll, signale, umgebungsvariablen
 from .entscheidungen import atomar_schreiben
 
 Runner = Callable[[list[str], Path], str]
@@ -866,8 +866,8 @@ class Vorhalter:
 
 
 def repo_wurzel() -> Path:
-    """Repo für den Standard-Datensatz des Servers: `MASTER_SCHALTER_REPO`, sonst das Repo, in dem dieses Paket liegt."""
-    if os.environ.get("MASTER_SCHALTER_REPO"):      # #412: das Programm-Paket liegt in keinem Repo
+    """Repo für den Standard-Datensatz des Servers: `ORBITDESK_REPO`, sonst das Repo, in dem dieses Paket liegt."""
+    if umgebungsvariablen.lesen("REPO"):      # #412: das Programm-Paket liegt in keinem Repo
         from . import uebergabe
         return uebergabe.repo_wurzel()
     hier = Path(__file__).resolve().parent

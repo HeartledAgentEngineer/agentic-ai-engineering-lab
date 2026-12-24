@@ -302,7 +302,7 @@ Transportprozesses gibt den Besitz zurück; alles nach dem Start gilt konservati
 zugestellt sein kann.
 
 **Versand und Bestätigung:** Der Transport ruft die neueste `codex.exe` der Codex-App
-(`%LOCALAPPDATA%\OpenAI\Codex\bin\*\codex.exe`; `MASTER_SCHALTER_CODEX` hat Vorrang) mit
+(`%LOCALAPPDATA%\OpenAI\Codex\bin\*\codex.exe`; `ORBITDESK_CODEX` hat Vorrang) mit
 `queue --thread <UUID> --message <Prompt> --resume` auf (Argumentliste, keine Shell, Zeitgrenze 60 s; Exit 0 heißt nur
 „Queue hat angenommen“). Vorher stellt `codex_daemon.sicherstellen()` den lokalen Codex-Daemon sicher
 (`codex app-server daemon version`, bei Bedarf `… daemon start`; ein Fehlschlag blockiert den Versand nicht, die Leiste
@@ -716,7 +716,7 @@ Entscheidend für die Übernahme bleiben der geprüfte Fortsetzungspunkt und die
 
 ## Claude-Empfang (Hook, v0.5.0)
 
-`python -m master_schalter.claude_hook` ist ein Command-Hook für Claude Code. Claude Code gibt das Ereignis als
+`python -m orbitdesk.claude_hook` ist ein Command-Hook für Claude Code. Claude Code gibt das Ereignis als
 JSON auf stdin; das Modul liest höchstens 1 MB. Die normalen Postfachereignisse werten nur
 `hook_event_name`, `session_id` und `stop_hook_active` aus.
 
@@ -772,10 +772,10 @@ JSON auf stdin; das Modul liest höchstens 1 MB. Die normalen Postfachereignisse
   Interpreter beim normalen Beenden erneut leeren und mit Meldung auf stderr und Exit 120 enden. Auf
   Modulebene importiert `claude_hook`
   nur die Standardbibliothek; `modi`, `status` und `postfach` werden innerhalb des Fehlerschutzes geladen
-  (`master_schalter/__init__.py` enthält nur Docstring und `__version__`). Fehlt allein das Statusregister,
+  (`orbitdesk/__init__.py` enthält nur Docstring und `__version__`). Fehlt allein das Statusregister,
   wird trotzdem zugestellt. Eine belegte Sperre lässt die Nachricht liegen, sie kommt beim nächsten Ereignis.
   Existiert der Postfachordner der Sitzung nicht, wird nichts weiter gelesen. Das Repo bestimmt wie sonst
-  `MASTER_SCHALTER_REPO` bzw. der Ordner, in dem das Paket liegt (das `cwd` des Ereignisses wird nicht benutzt).
+  `ORBITDESK_REPO` bzw. der Ordner, in dem das Paket liegt (das `cwd` des Ereignisses wird nicht benutzt).
 - **Laufzeit-Obergrenze:** Der Hook wartet auf Sperren (Themensperre, Dateisperre von `assistent.json`) nur
   `SPERRFRIST` = 0,3 s (ohne diese Angabe gelten die bisherigen 1 s bzw. 5 s). Dazu gibt es Zeitbudgets: das
   Vormerken fasst nach `VORMERK_BUDGET` = 0,6 s keine weitere Datei mehr an, das Bestätigen nach
@@ -798,16 +798,16 @@ nachgewiesen. Beispiel (Pfad des venv-Pythons anpassen):
   "hooks": {
     "UserPromptSubmit": [
       {"hooks": [{"type": "command",
-                  "command": "\"C:/Pfad/zu/OrbitDesk/.venv/Scripts/python.exe\" -m master_schalter.claude_hook"}]}
+                  "command": "\"C:/Pfad/zu/OrbitDesk/.venv/Scripts/python.exe\" -m orbitdesk.claude_hook"}]}
     ],
     "PostToolUse": [
       {"matcher": "*",
        "hooks": [{"type": "command",
-                  "command": "\"C:/Pfad/zu/OrbitDesk/.venv/Scripts/python.exe\" -m master_schalter.claude_hook"}]}
+                  "command": "\"C:/Pfad/zu/OrbitDesk/.venv/Scripts/python.exe\" -m orbitdesk.claude_hook"}]}
     ],
     "Stop": [
       {"hooks": [{"type": "command",
-                  "command": "\"C:/Pfad/zu/OrbitDesk/.venv/Scripts/python.exe\" -m master_schalter.claude_hook"}]}
+                  "command": "\"C:/Pfad/zu/OrbitDesk/.venv/Scripts/python.exe\" -m orbitdesk.claude_hook"}]}
     ]
   }
 }
@@ -827,12 +827,12 @@ je Ereignis einen eigenen Eintrag:
     "enabled": true,
     "PreInvocation": [
       {"type": "command",
-       "command": "\"C:/Pfad/zu/OrbitDesk/.venv/Scripts/python.exe\" -m master_schalter.agy_hook PreInvocation",
+       "command": "\"C:/Pfad/zu/OrbitDesk/.venv/Scripts/python.exe\" -m orbitdesk.agy_hook PreInvocation",
        "timeout": 30}
     ],
     "Stop": [
       {"type": "command",
-       "command": "\"C:/Pfad/zu/OrbitDesk/.venv/Scripts/python.exe\" -m master_schalter.agy_hook Stop",
+       "command": "\"C:/Pfad/zu/OrbitDesk/.venv/Scripts/python.exe\" -m orbitdesk.agy_hook Stop",
        "timeout": 30}
     ]
   }
@@ -905,7 +905,7 @@ masterwechsel claude-auftrag --sitzung <kennung> --thema <thema> --datei .hermes
 - **Auftrag als Datei:** Der Inhalt steht in einer Markdown-Datei unter `.hermes/` (repo-relativ, muss existieren,
   kein `..`, kein absoluter Pfad; auch nach dem Auflösen von Verknüpfungen innerhalb von `.hermes/` und des Repos). Ins Postfach `<datenordner>/auftraege/claude/<kennung>/<id>.json` kommt nur
   `{auftrag, thema, von, datei, zeit}` (höchstens 4 KB, atomar, idempotent je ID).
-- **Gemeinsame Dateibasis:** Pfade gelten im Hauptarbeitsbaum des Repos: `MASTER_SCHALTER_REPO`, sonst der
+- **Gemeinsame Dateibasis:** Pfade gelten im Hauptarbeitsbaum des Repos: `ORBITDESK_REPO`, sonst der
   Elternordner von `git rev-parse --git-common-dir`. Ein Aufruf aus einem Worktree findet so dasselbe `.hermes/`.
   `claude-auftrag` nennt den absoluten Pfad der Ergebnisdatei.
 - **Zustellung:** über den Claude-Hook bei `UserPromptSubmit`/`PostToolUse` (Zusatzkontext) und bei `Stop`
@@ -1137,7 +1137,7 @@ Mikrofon stehen noch aus (Live-Test mit Sebastian, Auswertung aus `orbi.log`).
   Sebastian weiterspricht. Sie geht nicht in den Verlauf; während sie spielt, wird das Mikrofon ignoriert.
 - **Anzeige:** Der Klaus-Text (`on_transkript("Klaus", ...)`) erscheint erst, wenn die Wiedergabe des Satzes beginnt. Wird ein Satz per
   Barge-In unterbrochen, kommt derselbe Text mit „(unterbrochen)“; nicht gesprochene Sätze erscheinen nie.
-- **Log:** `orbi.log` im Datenordner (`%USERPROFILE%\.master-schalter\`, oder `MASTER_SCHALTER_DATEN`), Rotation 1 MB x 3. Zeilen wie
+- **Log:** `orbi.log` im Datenordner (`%USERPROFILE%\.master-schalter\`, oder `ORBITDESK_DATEN`), Rotation 1 MB x 3. Zeilen wie
   `<Zeit> stt_fertig aeusserung=3 dauer_s=1.204 seit_abgabe_s=1.210 zeichen=42 fehler=keiner`. Stufen: `satzende`, `stt_fertig`,
   `erster_satz`, `tts_fertig`, `ton_startet`, `quittung`, `verbinden`, `fehler`, `weg`. Das Ereignis `weg` entsteht je Anfrage in
   `orbi_sitzung.antworten` (`art=lokal|planer|bestaetigung|sperre|llm`, `intent=<Name des Lesebefehls oder ->`, `zeichen=<Länge>`,
@@ -1179,12 +1179,12 @@ Der Start sucht zuerst ein offenes, angemeldetes OrbitDesk-Fenster von Edge oder
 einem Serverneustart lädt es sich selbst neu. Ein Browser-Tab zählt nicht als Fenster. Verlangt das Fenster eine
 Anmeldung, steht das im Titel, und der Start öffnet ein neues mit frischem Einmal-Code.
 
-Das Symbol liegt in `src/master_schalter/vendor/orbitdesk.ico`; `python -m master_schalter.programmsymbol` zeichnet es
+Das Symbol liegt in `src/orbitdesk/vendor/orbitdesk.ico`; `python -m orbitdesk.programmsymbol` zeichnet es
 neu. Für die Desktop-Verknüpfung: Rechtsklick → Eigenschaften → Anderes Symbol → diese Datei wählen.
 
 ## Start und Autostart (Taskleiste)
 
-- Start ohne Konsole: `.venv\Scripts\pythonw.exe -m master_schalter.leiste`
+- Start ohne Konsole: `.venv\Scripts\pythonw.exe -m orbitdesk.leiste`
 - Abgekoppelter Starter (empfohlen; überlebt Terminal-Sitzungen, mit Protokoll und
   Doppelstart-Schutz): `%USERPROFILE%\.master-schalter\leiste_starten.cmd`.
   Protokolle: `leiste.log` (Fehler, u. a. Messfehler mit Zeitstempel; bei Claude mit Fehlerart `http`/`netz`/`antwort`/`speichern` bzw. `anmeldung_fehlt`/`anmeldung_defekt`/`anmeldung_abgelaufen`/`anmeldung_abgelehnt` und ggf. HTTP-Code) und `leiste-ausgabe.log`.
@@ -1301,7 +1301,7 @@ Hauptfenster und zeigt das Symbol in der Taskleiste. Sie liegt in keinem Repo. D
 liegt, sonst bleiben Issues und Projekte leer:
 
 ```powershell
-[Environment]::SetEnvironmentVariable("MASTER_SCHALTER_REPO", "<Pfad zum Repo>", "User")
+[Environment]::SetEnvironmentVariable("ORBITDESK_REPO", "<Pfad zum Repo>", "User")
 ```
 
 **Rückweg:** Die EXE eines älteren Release starten. Entwürfe bis v0.10.31 starten den Webserver nicht. Im Alltag läuft
@@ -1313,7 +1313,7 @@ Für einen Benutzer-Autostart kann eine eigene Verknüpfung im Windows-Ordner f�
 Benutzer-Startprogramme angelegt werden. `Win+R` drücken, `shell:startup` eingeben und
 im geöffneten Ordner eine Verknüpfung mit diesen Eigenschaften erstellen:
 
-- **Ziel:** `"<Projekt>\.venv\Scripts\pythonw.exe" -m master_schalter.leiste`
+- **Ziel:** `"<Projekt>\.venv\Scripts\pythonw.exe" -m orbitdesk.leiste`
 - **Ausführen in:** `<Projekt>` (der Ordner mit `pyproject.toml`)
 
 `pythonw.exe` startet das Taskleistensymbol ohne Konsolenfenster. Zum Deaktivieren nur
@@ -1328,7 +1328,7 @@ v0.3.0 führte die automatische Übergabe ein; die Automatik bleibt standardmä�
 
 ```powershell
 # Taskleisten-Symbol ohne Konsolenfenster starten
-.\.venv\Scripts\pythonw.exe -m master_schalter.leiste
+.\.venv\Scripts\pythonw.exe -m orbitdesk.leiste
 
 # Master-Status (Konsole oder Remote-Sitzung): Verbrauch, Lage, Themen, Sitzungen – nur lesend
 .\.venv\Scripts\masterwechsel.exe status
@@ -1411,8 +1411,8 @@ Einstellungen 80, 90, 95, 97 oder 100; Standard 97), der Messungstakt bei 1–60
 (Standard `alt`). Die Paare liegen unter
 `~/.master-schalter/paare.json`, die Vorgänge unter `~/.master-schalter/vorgaenge.json`.
 Für Tests lassen sich die Ordner per Umgebungsvariable umlenken:
-`MASTER_SCHALTER_DATEN`, `MASTER_SCHALTER_CODEX_SESSIONS`, `MASTER_SCHALTER_REPO`,
-`MASTER_SCHALTER_CODEX`.
+`ORBITDESK_DATEN`, `ORBITDESK_CODEX_SESSIONS`, `ORBITDESK_REPO`,
+`ORBITDESK_CODEX`.
 
 Der Datenordner liegt bewusst unter `%USERPROFILE%` und **nicht** unter `%LOCALAPPDATA%`:
 Claude- und Codex-App sind MSIX-Pakete, deren Kindprozesse je Starter in
@@ -1421,7 +1421,7 @@ Claude- und Codex-App sind MSIX-Pakete, deren Kindprozesse je Starter in
 ## Aufbau
 
 ```
-src/master_schalter/
+src/orbitdesk/
   zustand.py   Aktiven Master und letzten Wechsel lokal speichern; Sperren (global und je Thema)
   modi.py      Rollenprofile v2 je Thema (Master, Ausführer, Modell) und fail-closed Themenbesitz
   arbeitsweise.py  Arbeitsweise je Thema (`protokoll`|`vibe`, `arbeitsweise.json`), nur von Hand geschrieben
@@ -1559,6 +1559,14 @@ einmal. Übernimmt vorher ein anderer Chat, entfällt das Warten, spätestens na
 
 Am Shuttle steht die Stufe der Übergabe: vorbereitet, eingereiht, zugestellt, angenommen, arbeitet. „Arbeitet“ erscheint erst mit einem
 frischen Lebenszeichen des Ziels nach der Übergabe.
+
+## Alte Namen (#212)
+
+Das Modul heißt seit 0.11.0 `orbitdesk`. `python -m master_schalter.<modul>` und `import master_schalter` funktionieren weiter, in
+`src/master_schalter/` liegt nur die Weiterleitung. Ein Prozess benutzt immer nur einen der beiden Namen. Umgebungsvariablen heißen
+`ORBITDESK_<NAME>`; ist sie nicht gesetzt, gilt `MASTER_SCHALTER_<NAME>`. Der Datenordner heißt weiter `~/.master-schalter`. Die Befehle
+`orbitdesk` und `orbitdesk-leiste` gibt es nach der nächsten Installation mit `pip install -e .`, die bisherigen bleiben bis dahin nutzbar.
+`masterwechsel` behält seinen Namen.
 
 ## Orbi-Verlauf für das Handy (#269)
 

@@ -7,7 +7,7 @@ import subprocess
 
 import pytest
 
-from master_schalter import leitwarte_ui
+from orbitdesk import leitwarte_ui
 
 
 def test_beide_raender_haben_einen_griff_und_spalten_keinen_mehr():

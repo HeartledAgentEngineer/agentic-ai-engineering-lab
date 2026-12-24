@@ -38,6 +38,8 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Callable
 
+from . import umgebungsvariablen
+
 KENNUNG_MUSTER = re.compile(r"[A-Za-z0-9_-]{1,80}")
 UUID_DATEINAME = re.compile(r"[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{12}")
 TITEL_MAX = 200
@@ -46,11 +48,11 @@ HERMES_QUELLEN = ("cli", "desktop", "telegram", "api_server")
 QUELLEN = ("claude-desktop", "claude-cli", "codex", "hermes", "agy")
 ZUKUNFT_TOLERANZ = timedelta(minutes=5)
 
-ENV_CLAUDE_DESKTOP = "MASTER_SCHALTER_CLAUDE_DESKTOP"
-ENV_CLAUDE_PROJEKTE = "MASTER_SCHALTER_CLAUDE_PROJEKTE"
-ENV_CODEX_STATE = "MASTER_SCHALTER_CODEX_STATE"
-ENV_HERMES_STATE = "MASTER_SCHALTER_HERMES_STATE"
-ENV_AGY_HEIM = "MASTER_SCHALTER_AGY_HEIM"
+ENV_CLAUDE_DESKTOP = "CLAUDE_DESKTOP"
+ENV_CLAUDE_PROJEKTE = "CLAUDE_PROJEKTE"
+ENV_CODEX_STATE = "CODEX_STATE"
+ENV_HERMES_STATE = "HERMES_STATE"
+ENV_AGY_HEIM = "AGY_HEIM"
 
 CODEX_PFLICHT = ("id", "cwd", "title", "updated_at_ms", "archived")
 HERMES_PFLICHT = ("id", "source", "title", "cwd", "started_at")
@@ -82,7 +84,7 @@ class _Unlesbar(Exception):
 # --- Hilfen ------------------------------------------------------------------
 
 def _umgebung(name: str) -> Path | None:
-    wert = os.environ.get(name)
+    wert = umgebungsvariablen.lesen(name)
     return Path(wert) if wert else None
 
 

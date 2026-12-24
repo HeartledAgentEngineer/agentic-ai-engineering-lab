@@ -4,7 +4,7 @@ import json
 from pathlib import Path
 from unittest.mock import patch
 
-from master_schalter import anzeige, chat_discovery, chat_inspektor, orbi_sitzung, sprach_agent
+from orbitdesk import anzeige, chat_discovery, chat_inspektor, orbi_sitzung, sprach_agent
 
 
 def test_leitwarten_modus_ohne_fokus_sperrt_nicht(monkeypatch):

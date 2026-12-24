@@ -8,7 +8,7 @@ from pathlib import Path
 
 import pytest
 
-from master_schalter import (
+from orbitdesk import (
     anzeige,
     assistent,
     assistent_vorgaenge as av,
@@ -42,9 +42,9 @@ HERMES_CHAT = "local_hermes_20261129_01"
 def umgebung(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     repo = tmp_path / "repo"
     (repo / ".git").mkdir(parents=True)
-    monkeypatch.setenv("MASTER_SCHALTER_DATEN", str(tmp_path / "daten"))
-    monkeypatch.setenv("MASTER_SCHALTER_CODEX_SESSIONS", str(tmp_path / "codex"))
-    monkeypatch.setenv("MASTER_SCHALTER_REPO", str(repo))
+    monkeypatch.setenv("ORBITDESK_DATEN", str(tmp_path / "daten"))
+    monkeypatch.setenv("ORBITDESK_CODEX_SESSIONS", str(tmp_path / "codex"))
+    monkeypatch.setenv("ORBITDESK_REPO", str(repo))
     anzeige.automatik_setzen(True)
     return repo
 
@@ -290,7 +290,7 @@ def test_kaskade_prueft_schutz_vor_vorgangsanlage_erneut(umgebung, monkeypatch, 
 def test_codex_quittiert_profilthema_ohne_paar(umgebung, monkeypatch, zuordnung_nach_versand):
     thema = "orbitdesk"
     _thema_vorbereiten(umgebung, thema, mit_paar=False)
-    monkeypatch.setenv("MASTER_SCHALTER_CODEX", "C:/werkzeuge/codex.exe")
+    monkeypatch.setenv("ORBITDESK_CODEX", "C:/werkzeuge/codex.exe")
     register = chat_zuordnung.zuordnung_datei()
     register.write_text(json.dumps({f"codex:{CODEX_THREAD}": thema}), encoding="utf-8")
     assert not paare.lesen()
@@ -428,7 +428,7 @@ def test_kaskade_alle_zulaessigen_richtungen_zwischen_vier_harnesses(
     chat_zuordnung.bestaetigen("agy", AGY_CHAT, thema)
     chat_zuordnung.bestaetigen("hermes", HERMES_CHAT, thema)
     if ziel == "codex":
-        monkeypatch.setenv("MASTER_SCHALTER_CODEX", "C:/werkzeuge/codex.exe")
+        monkeypatch.setenv("ORBITDESK_CODEX", "C:/werkzeuge/codex.exe")
 
     def _fortsetzer(vid, *, repo=None, jetzt=None, git=None):
         return assistent.fortsetzen(
@@ -512,7 +512,7 @@ def test_kaskade_codex_queue_annahme_quittung_und_arbeitsstart_bleiben_getrennt(
     """Queue Exit 0 (`gesendet`), Quittung (`bestaetigt` erst mit ACK) und Arbeitsstart (`nein`) sind getrennt."""
     thema = "orbitdesk"
     datei = _thema_vorbereiten(umgebung, thema, besitzer="claude", mit_paar=True)
-    monkeypatch.setenv("MASTER_SCHALTER_CODEX", "C:/werkzeuge/codex.exe")
+    monkeypatch.setenv("ORBITDESK_CODEX", "C:/werkzeuge/codex.exe")
 
     staende = kaskade.lauf(
         JETZT, repo=umgebung, schwelle=95, an=True, git=lambda _r, _a: HEAD, warte=lambda _s: None,
@@ -522,7 +522,7 @@ def test_kaskade_codex_queue_annahme_quittung_und_arbeitsstart_bleiben_getrennt(
         ),
     )
 
-    from master_schalter import automatik
+    from orbitdesk import automatik
     stand, = staende
     vorgang, = av.lesen_geprueft()
     # Stufe 1: Queue-Annahme ist weder Bestätigung noch Arbeitsstart.
@@ -569,7 +569,7 @@ def test_kaskade_codex_queue_annahme_quittung_und_arbeitsstart_bleiben_getrennt(
 def test_codex_weckung_frist_und_spaete_quittung(umgebung, monkeypatch, prozessabbruch):
     thema = "orbitdesk"
     _thema_vorbereiten(umgebung, thema, besitzer="claude", mit_paar=True)
-    monkeypatch.setenv("MASTER_SCHALTER_CODEX", "C:/werkzeuge/codex.exe")
+    monkeypatch.setenv("ORBITDESK_CODEX", "C:/werkzeuge/codex.exe")
     aufrufe = 0
 
     def transport(_args, _timeout):
@@ -800,7 +800,7 @@ def test_einwand_a_lesen_streng_fehlende_datei_ist_leer_und_defekte_wirft(umgebu
 
 
 def test_einwand_a_automatik_reservierung_aufloesen_bei_unlesbarer_liste_fail_closed(umgebung):
-    from master_schalter import automatik
+    from orbitdesk import automatik
     thema = "orbitdesk"
     _thema_vorbereiten(umgebung, thema, mit_paar=False)
     _reservierung_schreiben(umgebung, thema, f"claude {KOPF_ZEIT.isoformat()} modus {thema}")
@@ -1129,8 +1129,8 @@ def test_kaskade_uebergabe_bleibt_gueltig_nach_fremdem_monorepo_commit(tmp_path,
     _g("commit", "-m", "init")
     c1 = _g("rev-parse", "HEAD")
 
-    monkeypatch.setenv("MASTER_SCHALTER_DATEN", str(tmp_path / "daten"))
-    monkeypatch.setenv("MASTER_SCHALTER_REPO", str(repo))
+    monkeypatch.setenv("ORBITDESK_DATEN", str(tmp_path / "daten"))
+    monkeypatch.setenv("ORBITDESK_REPO", str(repo))
     thema = "typefree"
     modi.thema_anlegen(thema, master="kontingent", repo=repo)
     laufend = repo / paare.laufend_bilden(thema)
