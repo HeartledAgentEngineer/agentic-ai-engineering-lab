@@ -38,11 +38,11 @@ def test_wartet_vor_dem_schild_und_fliegt_nach_gruen_genau_einmal_hindurch():
       lauf(20); pruefung(s, "gruen"); lauf(20); pruefung(s, "laeuft"); s.pr.merge = "nachziehen"; lauf(10);
       pruefung(s, "gruen"); s.pr.merge = "bereit"; lauf(5); console.log(JSON.stringify([w, quer]));""")
     assert werte[0] == pytest.approx(0.86, abs=0.002)            # vor dem Schild
-    assert werte[1:] == pytest.approx([0.95] * 3, abs=0.002)      # im Hangar, auch wenn noch einmal geprüft wird
+    assert werte[1:] == pytest.approx([0.98] * 3, abs=0.002)      # im Hangar, auch wenn noch einmal geprüft wird
     assert quer == 1                                              # einmal durch das Schild, nie zurück
 
 
-@pytest.mark.parametrize("ci,merge", [("rot", "bereit"), ("gruen", "konflikt"), ("gruen", "entwurf"), ("gruen", "blockiert"), ("", "unbekannt")])
+@pytest.mark.parametrize("ci,merge", [("rot", "bereit"), ("gruen", "konflikt"), ("gruen", "entwurf"), ("gruen", "blockiert"), ("gruen", "nachziehen"), ("gruen", "unbekannt"), ("", "unbekannt")])
 def test_mit_hindernis_bleibt_es_vor_dem_schild(ci, merge):
     assert _node(f"var s = pr(1, 0.5, '{ci}', '{merge}'); schritt([s], 30); console.log(JSON.stringify(s.fort));") < 0.88
 
@@ -52,10 +52,10 @@ def test_nur_eins_im_hangar_und_jeder_mit_eigenem_platz():
       var alle = [pr(3, 0.6, "gruen"), pr(7, 0.4, "gruen"), pr(5, 0.5, "laeuft"), pr(9, 0.5, "rot")];
       schritt(alle, 40); var erst = alle.map(s => s.fort); alle[1].zustand = "gelandet"; schritt(alle, 5); var waehrend = alle[0].fort;
       kranFertig.s7 = true; schritt(alle.filter(s => s.name !== "s7"), 30); console.log(JSON.stringify([erst, waehrend, alle[0].fort]));""")
-    assert erst[1] == pytest.approx(0.95, abs=0.002)              # Platz 1 der Landereihe zuerst
+    assert erst[1] == pytest.approx(0.98, abs=0.002)              # Platz 1 der Landereihe zuerst
     draussen = sorted([erst[0], erst[2], erst[3]])
     assert draussen[-1] < 0.88 and all(b - a > 0.03 for a, b in zip(draussen, draussen[1:]))
-    assert waehrend < 0.88 and danach == pytest.approx(0.95, abs=0.002)      # der Nächste erst, wenn der Platz frei ist
+    assert waehrend < 0.88 and danach == pytest.approx(0.98, abs=0.002)      # der Nächste erst, wenn der Platz frei ist
 
 
 def test_rechts_landet_immer_nur_eins():
@@ -65,11 +65,24 @@ def test_rechts_landet_immer_nur_eins():
 
 
 def test_im_limit_und_ohne_bewegung():
-    assert _node("var s = pr(1, 0.5, 'gruen'); s.limit = true; schritt([s], 30); console.log(JSON.stringify(s.fort));") == pytest.approx(0.95, abs=0.002)
-    assert _node("ruhe = true; var s = pr(1, 0.5, 'gruen'); schritt([s], 0.1); console.log(JSON.stringify(s.fort));") == pytest.approx(0.95)
+    assert _node("var s = pr(1, 0.5, 'gruen'); s.limit = true; schritt([s], 30); console.log(JSON.stringify(s.fort));") == pytest.approx(0.98, abs=0.002)
+    assert _node("ruhe = true; var s = pr(1, 0.5, 'gruen'); schritt([s], 0.1); console.log(JSON.stringify(s.fort));") == pytest.approx(0.98)
 
 
 def test_plakette_sagt_was_der_flug_bedeutet():
     js = leitwarte_ui.render_js()
     for text in ("Darf ich landen? · Prüfung läuft", "wird noch einmal geprüft", "Im Hangar · setzt nach dem Merge auf"):
         assert text in js, text
+
+
+def test_schild_und_bild_sagen_dasselbe():
+    """#466: „Im Hangar“ steht erst da, wenn das Shuttle drinnen ist; „Branch aktualisieren“ wartet draußen."""
+    js = leitwarte_ui.render_js()
+    stand = js[js.index("  function plakettenStand("):js.index("  function plakettenAuswahl(")]
+    stand += js[js.index("  function mergePhase("):js.index("  // Landewarteschlange (#121)")]
+    texte = _node("""function letzterChatBeleg() { return null; } function arbeitsLage() { return { text: "" }; }
+      """ + stand + """
+      function text(fort, ci, merge) { return plakettenStand(Object.assign(pr(1, fort, ci, merge), { ci: ci }), false).github; }
+      console.log(JSON.stringify([text(0.86, "gruen", "nachziehen"), text(0.9, "gruen"), text(0.98, "gruen"), text(0.98, "gruen", "nachziehen"), text(0.98, "laeuft")]));""")
+    assert texte == ["Darf ich landen? · Branch aktualisieren", "Fliegt in den Hangar", "Im Hangar · Wartet auf Merge",
+                     "Im Hangar · main ist weiter, neue Prüfung nötig", "Im Hangar · wird noch einmal geprüft"]

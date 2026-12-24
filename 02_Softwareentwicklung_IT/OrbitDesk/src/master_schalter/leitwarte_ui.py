@@ -3155,12 +3155,13 @@ def render_js() -> str:
       w.eigene === 0 && w.ungesichert === 0 ? "noch nichts geändert" : ""].filter(Boolean).join(" · ");
   }
   var CI_TEXT = { gruen: "CI grün", rot: "CI rot · Nacharbeit nötig", laeuft: "CI läuft" };
-  // #438: Dieselbe Stufe für Shuttle und Projektansicht. „Bereit“ heißt: Prüfung bestanden und nichts dagegen bekannt.
+  // #438: Dieselbe Stufe für Shuttle und Projektansicht. „Bereit“ heißt: Prüfung bestanden, und zwar gegen das heutige main (#466).
   var PR_STUFEN = [["loesen", "Etwas zu lösen"], ["laeuft", "Prüfung läuft"], ["bereit", "Bereit zum Merge"]];
   function prStufe(pr) {
     if (pr.ci === "rot" || pr.entwurf || pr.freigabe_fehlt || pr.merge === "konflikt" || pr.merge === "entwurf") { return "loesen"; }
     if (pr.ci !== "gruen") { return "laeuft"; }
-    return pr.merge === "blockiert" ? "loesen" : "bereit";
+    if (pr.merge === "blockiert" || pr.merge === "nachziehen") { return "loesen"; }
+    return pr.merge === "bereit" ? "bereit" : "laeuft";
   }
   // #343: GitHub-Phase getrennt von CI und Chat. Nur ein belegter Zustand bekommt einen Namen, sonst „offen“.
   // Gelandet wird erst nach nachgewiesenem Merge (board.gelandet), nie wegen grüner CI.
@@ -3652,7 +3653,8 @@ def render_js() -> str:
   }
   // #431: Der Pull Request fragt „Darf ich landen?“ und wartet vor dem Schild. Die bestandene Prüfung öffnet es, erst der
   // Merge setzt das Shuttle auf. Im Hangar schwebt immer nur eins, die übrigen warten davor in der Landereihe.
-  var IM_HANGAR = 0.95;
+  // #466: 0.95 lag noch klein am Fensterrahmen und sah nach draußen aus. Hier ist es groß und knapp über dem Platz.
+  var IM_HANGAR = 0.98, DRINNEN = 0.96;
   function pruefungBestanden(sh) {
     return sh.zustand === "schild" && !!sh.pr && prStufe(sh.pr) === "bereit";
   }
@@ -3662,6 +3664,7 @@ def render_js() -> str:
       .sort(function (a, b) { return b.fort - a.fort || (a.pr ? a.pr.nummer : 0) - (b.pr ? b.pr.nummer : 0); })[0] || null;
   }
   function schwebt(sh) { return sh.zustand === "schild" && sh.fort >= FELD_EIN; }
+  function imHangar(sh) { return schwebt(sh) && sh.fort >= DRINNEN; }      // erst jetzt ist es auch im Bild drinnen
   function rampeRegeln(alle, jetzt) {
     var belegt = alle.some(function (sh) { return schwebt(sh) || (sh.zustand === "gelandet" && sh.pr && !kranFertig[flugKennung(sh)]); });
     var dran = belegt ? null : alle.filter(function (sh) {
@@ -4840,8 +4843,11 @@ def render_js() -> str:
     } else if (s.pr) {
       var ciText = s.ci === "gruen" ? "CI grün" : s.ci === "rot" ? "CI rot" : s.ci === "laeuft" ? "CI läuft" : "ohne CI";
       // #444: eine Aufgabe, eine Nummer. #431: Die Zeile sagt, was der Flug gerade bedeutet.
-      github = schwebt(s) ? "Im Hangar · " + (s.ci === "rot" ? "Prüfung inzwischen rot" : s.ci === "gruen" ? mergePhase(s.pr, aktiv) : "wird noch einmal geprüft") :
-        s.ci === "laeuft" ? "Darf ich landen? · Prüfung läuft" : "Pull Request · " + ciText + " · " + mergePhase(s.pr, aktiv);
+      github = schwebt(s) && !imHangar(s) ? "Fliegt in den Hangar" :
+        schwebt(s) ? "Im Hangar · " + (s.ci === "rot" ? "Prüfung inzwischen rot" : s.ci !== "gruen" ? "wird noch einmal geprüft" :
+          s.pr.merge === "nachziehen" ? "main ist weiter, neue Prüfung nötig" : mergePhase(s.pr, aktiv)) :
+        s.ci === "laeuft" ? "Darf ich landen? · Prüfung läuft" :
+        s.ci === "gruen" && s.pr.merge === "nachziehen" && !s.pr.entwurf ? "Darf ich landen? · Branch aktualisieren" : "Pull Request · " + ciText + " · " + mergePhase(s.pr, aktiv);
     } else {
       github = s.vermisst ? "Arbeitsplatz frei · Merge wird geprüft" :
         s.eigene === 0 && s.ungesichert === 0 ? "Noch nichts geändert" : "";
@@ -5479,7 +5485,7 @@ def render_js() -> str:
   }
   function shuttleGetroffen(sh, x, y, dpr) {
     return (imAktivenOrbit(sh) || schwebt(sh)) && sh.px != null && sh.py != null &&
-      Math.hypot(sh.px - x, sh.py - y) < (schwebt(sh) ? 90 : 26) * dpr;
+      Math.hypot(sh.px - x, sh.py - y) < (schwebt(sh) ? 120 : 26) * dpr;
   }
   function shuttleMalen(s, b, jetzt, dpr) {
     var p = bahnPunkt(b, s, s.fort), p2 = bahnPunkt(b, s, Math.min(s.fort + 0.01, 1));
@@ -5505,7 +5511,7 @@ def render_js() -> str:
       if (s.orbit) {      // Setzt gerade ein anderes auf, macht das schwebende daneben Platz
         var rampe = rampenSchiff(shuttles), gast = !!rampe && rampe !== s && rampe.fort >= FELD_EIN;
         s.orbit.beiseite = Math.max(0, Math.min(1, (s.orbit.beiseite || 0) + (gast ? 0.02 : -0.02)));
-        s.px -= breite * 1.1 * weich(s.orbit.beiseite);
+        s.py -= breite * 0.42 * weich(s.orbit.beiseite);      // nach oben, seitlich läge es wieder vor dem Fenster (#466)
       }
       hangarSchatten(s.px,park.boden,groesse,(s.zustand === "schild" ? 0.35 * weich((t-0.3)/0.3) : weich((t-0.7)/0.3))*(1-weich(abfahrt)));
       shuttleRumpf(s.px,s.py,groesse,weich((t-0.5)*2),0,0,true);
@@ -5575,7 +5581,7 @@ def render_js() -> str:
       hoverShuttle = null; kurzinfoAktualisieren();      // #451: verdeckt sonst die Karte
       var daten = arbeitDetail(treffer);
       if (treffer.zustand === "gelandet") { daten.issue = null; daten.zeilen = daten.zeilen.filter(function (z) { return !/^(Lage|Es fehlt):/.test(z); }); }
-      daten.zeilen.push("Zustand: " + (schwebt(treffer) ? "Im Hangar · setzt nach dem Merge auf" : ZUSTAND_TEXT[treffer.state] || "-"));
+      daten.zeilen.push("Zustand: " + (imHangar(treffer) ? "Im Hangar · setzt nach dem Merge auf" : schwebt(treffer) ? "Fliegt in den Hangar" : ZUSTAND_TEXT[treffer.state] || "-"));
       daten.gelandet = treffer.zustand === "gelandet" && treffer.fort >= 0.999 && treffer.worktreeVorhanden;
       if (treffer.pr) { daten.url = treffer.pr.url; }
       if (treffer.state === "IN_ORBIT" && !ohneTreibstoff(treffer.harness)) { daten.runde = treffer.kennung; }

@@ -1570,6 +1570,7 @@ nur im Arbeitsspeicher liegt.
 |---|---|
 | Pull Request offen, Prüfung läuft | wartet vor dem Schild: „Darf ich landen?“ |
 | Prüfung bestanden, kein Hindernis | fliegt durch das Schild und schwebt im Hangar, immer nur eins |
+| Prüfung bestanden, aber `main` ist inzwischen weiter | wartet vor dem Schild: „Branch aktualisieren“ |
 | Prüfung rot, Konflikt, Entwurf, blockiert | bleibt vor dem Schild, der Grund steht an der Plakette |
 | noch einmal geprüft nach dem Nachziehen von `main` | bleibt im Hangar: „wird noch einmal geprüft“ |
 | Merge bestätigt | setzt auf, wird entladen und fliegt an uns vorbei nach hinten rechts, immer nur eins |

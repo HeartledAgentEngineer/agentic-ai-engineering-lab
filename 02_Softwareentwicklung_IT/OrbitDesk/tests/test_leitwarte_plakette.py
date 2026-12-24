@@ -15,7 +15,7 @@ pytestmark = pytest.mark.skipif(shutil.which("node") is None, reason="node fehlt
 def _lauf(code: str):
     js = leitwarte_ui.render_js()
     teile = [
-        'var NAME = { codex: "Codex", claude: "Claude Code" }, board = null, FELD_EIN = 0.88;',
+        'var NAME = { codex: "Codex", claude: "Claude Code" }, board = null, FELD_EIN = 0.88, DRINNEN = 0.96;',
         'function harnessSchluessel(m) { m = String(m || "").toLowerCase();'
         ' return m.indexOf("codex") >= 0 ? "codex" : m.indexOf("claude") >= 0 ? "claude" : ""; }',
         js[js.index("  var TAETIG_ICON"):js.index("  function issueProjekt(")],
@@ -63,7 +63,7 @@ def test_plakette_chat_aktiv_zuletzt_oder_offen_und_wechsel():
         var ohne = plakettenStand({ projekt: "beta", name: "wt-beta", branch: "fix/beta-42", fort: 0.5, zustand: "orbit" }, false);
         var stufe = function (fort, ci, merge) { return plakettenStand(Object.assign({}, basis, { fort: fort, ci: ci, pr: { nummer: 7, merge: merge, ci: ci } }), false).github; };
         var stufen = [stufe(0.8, "laeuft", "blockiert"), stufe(0.8, "rot", "bereit"), stufe(0.8, "gruen", "konflikt"),
-          stufe(0.95, "gruen", "bereit"), stufe(0.95, "laeuft", "blockiert"), stufe(0.95, "rot", "blockiert")];
+          stufe(0.98, "gruen", "bereit"), stufe(0.98, "laeuft", "blockiert"), stufe(0.98, "rot", "blockiert")];
         var gelandet = plakettenStand(Object.assign({}, basis, { zustand: "gelandet", fort: 1, worktreeVorhanden: true }), false);
         console.log(JSON.stringify({ ruht: ruht, aktiv: aktiv, fremd: fremd, neuerZweig: neuerZweig, ohne: ohne, gelandet: gelandet, stufen: stufen }));
     """)
@@ -73,7 +73,7 @@ def test_plakette_chat_aktiv_zuletzt_oder_offen_und_wechsel():
     r = erg["ruht"]
     assert r["agent"] == "" and r["historisch"] and r["randHarness"] == "codex"
     assert r["chat"].startswith("treibt · zuletzt Codex · ")
-    assert r["github"] == "Pull Request · CI grün · Branch aktualisieren", "grüne CI, aber veralteter Branch ist nicht mergebereit"
+    assert r["github"] == "Darf ich landen? · Branch aktualisieren", "grüne CI, aber veralteter Branch ist nicht mergebereit"
     a = erg["aktiv"]
     assert a["agent"] == "Claude Code" and not a["historisch"] and "zuletzt" not in a["chat"] and "chreibt" in a["chat"]
     assert a["randHarness"] == "claude"
