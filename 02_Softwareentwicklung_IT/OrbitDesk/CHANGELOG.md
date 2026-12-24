@@ -7,6 +7,11 @@
 - #440: Vor dem Commit laufen nur noch die zur Änderung passenden Tests und ein kurzer Grundtest
   (`scripts/testbereiche.py --passend`). Die volle Suite prüft GitHub vor jedem Merge.
 
+## [0.10.97] - 2026-12-24
+
+- #434: Knopf „↻ Stand …“ am Pult liest GitHub und den lokalen Stand auf einen Klick neu. Er ändert nichts.
+- #434: „Projektstand veraltet“ erschien, weil jeder Abruf den Stand des vorigen bekam. Die Seite holt das Ergebnis jetzt ab.
+
 ## [0.10.96] - 2026-12-24
 
 - #426: „Angekommen“ lässt sich ganz einklappen, die Breite bleibt gemerkt. Zwei Reiter trennen „Noch aufzuräumen“ und „Erledigt“.

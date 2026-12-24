@@ -272,6 +272,14 @@ def _gh_json(art: str, felder: str, repo: Path, runner: Runner, uhr: Callable[[]
     return daten
 
 
+def github_verwerfen(repo: Path) -> None:
+    """Vor dem Knopf „Aktualisieren“ (#434): alle Listen neu holen. Der letzte Stand bleibt als Rückfall liegen."""
+    with _cache_sperre:
+        for schluessel, eintrag in list(_cache.items()):
+            if schluessel[0] == str(repo) and len(schluessel) == 5:
+                _cache[schluessel] = (float("-inf"), eintrag[1])
+
+
 def issues_verwerfen() -> None:
     """Nach einer eigenen Änderung die offenen Issues beim nächsten Abruf neu holen (#392)."""
     with _cache_sperre:
@@ -711,6 +719,36 @@ class Vorhalter:
         self._wert: dict[str, Any] | None = None
         self._zeit = 0.0
         self._laeuft = False
+        self._neu_sperre = threading.Lock()
+        self._neu: threading.Event | None = None
+
+    def neu(self, vorher: Callable[[], Any] = lambda: None) -> bool:
+        """Auf Knopfdruck ganz neu lesen und darauf warten (#434). Weitere Klicks warten auf denselben Lauf.
+
+        Ein schon laufender Abruf hat vielleicht vor dem Klick gelesen, deshalb folgt danach immer ein eigener.
+        """
+        with self._neu_sperre:
+            laeuft = self._neu
+            if laeuft is None:
+                eigen = self._neu = threading.Event()
+        if laeuft is not None:
+            laeuft.wait()
+            return bool(getattr(laeuft, "gelungen", False))
+        eigen.gelungen = False
+        try:
+            with self._lauf_sperre:
+                vorher()
+                wert = self._fn()
+                with self._sperre:
+                    self._wert, self._zeit = wert, self._uhr()
+            eigen.gelungen = True
+        except Exception:  # noqa: BLE001 - der alte Stand bleibt stehen, die Antwort nennt den Fehlschlag
+            pass
+        finally:
+            with self._neu_sperre:
+                self._neu = None
+            eigen.set()
+        return eigen.gelungen
 
     def _erneuern(self) -> None:
         try:

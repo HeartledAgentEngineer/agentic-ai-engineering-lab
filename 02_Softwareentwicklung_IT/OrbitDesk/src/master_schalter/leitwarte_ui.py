@@ -200,6 +200,7 @@ _SEITE = """<!doctype html>
     #pult-knoepfe { position:absolute; right:16px; bottom:calc(100% + 1px); display:flex; gap:4px; z-index:4; }
     #pult-knoepfe button { padding:4px 11px; font-size:.78rem; border-radius:9px 9px 0 0; border:1px solid var(--rand);
       border-bottom:0; background:rgba(9,24,44,.86); color:#d7eeff; cursor:pointer; }
+    #stand-neu { font-variant-numeric:tabular-nums; } #stand-neu.warn { color:var(--warn); } #stand-neu:disabled { cursor:default; opacity:.75; }
     #pult-klein, #pult-original { min-width:38px; font-size:.95rem !important; line-height:1; }
     #pult-knoepfe button:hover, #pult-knoepfe button:focus-visible { background:rgba(40,100,160,.95); }
     .pult-rand { position:absolute; top:16px; bottom:16px; width:12px; z-index:6; cursor:ew-resize; touch-action:none; }
@@ -663,6 +664,7 @@ _SEITE = """<!doctype html>
       <div id="pult-griff" role="separator" aria-orientation="horizontal" tabindex="0" aria-label="Pulthöhe ziehen"
            title="Ziehen ändert die Höhe, ganz nach unten minimiert, Doppelklick setzt zurück"></div>
       <div id="pult-knoepfe">
+        <button type="button" id="stand-neu" title="GitHub, Arbeitsordner, Branches und Chats jetzt neu lesen">↻ Aktualisieren</button>
         <button type="button" id="gelandet-toggle" aria-expanded="true" aria-controls="dock"
                 title="Die Spalte „Angekommen“ ein- oder ausblenden">Angekommen ausblenden</button>
         <button type="button" id="pult-klein" aria-expanded="true" aria-controls="konsole-kern"
@@ -3286,9 +3288,33 @@ def render_js() -> str:
     pruefen();
   }
 
+  // #434: Der Knopf zeigt die Uhrzeit des Stands und liest auf Klick alles neu. Er ändert nichts.
+  var standNeuLaeuft = false;
+  function githubFehlt(b) { return (b.fehler || []).some(function (f) { return /^(issues|prs|gelandet):/.test(f); }); }
+  function standKnopfZeigen() {
+    var k = el("stand-neu"), zeit = board ? uhrzeit(new Date(Date.now() - (board.stand_alter_s || 0) * 1000).toISOString()) : "";
+    var fehlt = !!board && githubFehlt(board);
+    k.disabled = standNeuLaeuft;
+    k.textContent = standNeuLaeuft ? "↻ liest neu …" : zeit ? "↻ Stand " + zeit + (fehlt ? " · ohne GitHub" : "") : "↻ Aktualisieren";
+    k.classList.toggle("warn", fehlt && !standNeuLaeuft);
+  }
+  function standNeu() {
+    if (standNeuLaeuft) { return; }
+    standNeuLaeuft = true; standKnopfZeigen();
+    fetch("/api/board/neu", { method: "POST", headers: { Authorization: "Bearer " + token(), "Content-Type": "application/json" }, body: "{}" })
+      .then(function (r) { return r.json().then(function (d) { if (!r.ok) { throw new Error(d.fehler || "HTTP " + r.status); } return d; }); })
+      .then(function (d) {
+        standNeuLaeuft = false; boardUebernehmen(d);
+        if (!d.neu_gelesen) { fehlerZeigen("Neu lesen ist gescheitert, angezeigt wird der letzte Stand."); }
+        else if (githubFehlt(d)) { fehlerZeigen("GitHub antwortet nicht. Arbeitsordner, Branches und Chats sind neu gelesen, Issues und Pull Requests zeigen den letzten Stand."); }
+      })
+      .catch(function (err) { standNeuLaeuft = false; standKnopfZeigen(); fehlerZeigen("Neu lesen ist gescheitert (" + err.message + ")."); });
+  }
+  el("stand-neu").addEventListener("click", standNeu);
+
   function boardUebernehmen(b) {
     board = b;
-    signalZeitZeigen(b);
+    signalZeitZeigen(b); standKnopfZeigen(); ladenPlanen(b.stand_alter_s || 0);
     // #235: bekannte Projekte fuer die Zuordnung im Detail
     themenListe = (b.themen || []).map(function (t) { return t.thema || t.name || String(t); }).filter(Boolean);
     energieZeigen(b.kontingente || [], b.abos || [], b.kosten || {});
@@ -3311,6 +3337,15 @@ def render_js() -> str:
     if (noetig) { el("anmelden").classList.remove("hidden"); document.title = "OrbitDesk – Anmeldung nötig"; }
     else { el("anmelden").classList.add("hidden"); document.title = titelAngemeldet; }
   }
+  // #434: Ein Abruf bekam immer den Stand des vorigen, denn der Server erneuert erst danach im Hintergrund. So wurde der Stand
+  // regelmäßig über 60 s alt. Jetzt fragt die Seite, sobald er 30 s alt ist, und holt das Ergebnis kurz darauf ab.
+  var ladenUhr = null, ladenKurz = 0;
+  function ladenPlanen(alter) {
+    clearTimeout(ladenUhr);
+    ladenKurz = alter > 20 ? ladenKurz + 1 : 0;
+    ladenUhr = setTimeout(laden, alter > 20 && ladenKurz <= 6 ? 5000 : Math.max(5, 30 - (alter > 20 ? 0 : alter)) * 1000);
+  }
+  document.addEventListener("visibilitychange", function () { if (!document.hidden && board) { laden(); } });
   function laden() {
     if (!token()) { anmeldungZeigen(true); return; }
     if (boardLaedt) return;
@@ -3321,7 +3356,7 @@ def render_js() -> str:
         return r.json();
       })
       .then(boardUebernehmen)
-      .catch(function (err) { fehlerZeigen("Laden fehlgeschlagen (" + err.message + ")", true); })
+      .catch(function (err) { ladenPlanen(0); fehlerZeigen("Laden fehlgeschlagen (" + err.message + ")", true); })
       .finally(function () { boardLaedt = false; });
   }
 
@@ -5513,7 +5548,6 @@ def render_js() -> str:
 
   energieZeigen([], [], {});
   anmeldungAusCode(function () { anmeldungZeigen(false); laden(); hinweiseLaden(); anrufAbholen(); versionPruefen(); fragenLaden(); });
-  setInterval(laden, 30000);
   aktivTakt(signaleLaden, 4000);
   setInterval(hinweiseLaden, 60000);
   setInterval(fragenLaden, 60000);

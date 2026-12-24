@@ -66,6 +66,9 @@ OrbitDesk ist die verlässliche Steuerzentrale für mehrere parallele Coding-Pro
   dann (#367): Der Agent prüft zuerst, was am Issue noch offen ist. Automatische Folgeaufträge warten auf eine frische Liste.
 - **Pulthöhe (#352):** Am oberen Griff ziehen. Ganz nach unten gezogen oder mit „Minimieren“ bleiben nur die
   Überschriften, der Hangar ist frei. Das Symbol mit zwei Quadraten setzt Höhe und Breite zurück.
+- **Aktualisieren (#434):** „↻ Stand 08:31“ über dem Pult zeigt die Uhrzeit des Stands. Ein Klick liest GitHub, Arbeitsordner,
+  Branches und Chats neu; Spalten und Shuttles zeigen danach denselben Stand. Antwortet GitHub nicht, steht das am Pult, der
+  lokale Teil ist trotzdem neu. Von allein bleibt der Stand unter einer Minute alt, solange der Abruf klappt.
 - **Aufgeräumtes Pult (#426):** Die Symbole über dem Pult zeigen, was der Klick bewirkt: Strich minimiert, ein Quadrat
   vergrößert, zwei Quadrate stellen die Originalgröße her. „Angekommen ausblenden“ klappt die rechte Spalte ganz ein,
   die beiden übrigen teilen sich den Platz. „Angekommen“ trennt „Noch aufzuräumen“ (Arbeitsordner oder Branch liegt noch
