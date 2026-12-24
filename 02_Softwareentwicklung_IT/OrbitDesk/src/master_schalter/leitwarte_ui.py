@@ -527,6 +527,24 @@ _SEITE = """<!doctype html>
     }
     .detail-kopf { display:flex; justify-content:space-between; align-items:flex-start; gap:8px; margin-bottom:6px; }
     .detail-titel { font-weight:700; font-size:.98rem; color:#fff; }
+    /* #437: Beschreibung lesen und ändern */
+    #detailkarte.breit { width:min(720px, 94vw); }
+    .beschr { margin-top:10px; padding-top:8px; border-top:1px solid rgba(120,190,255,.22); font-size:.88rem; line-height:1.5; }
+    .beschr > b, .beschr label { display:block; font-size:.74rem; letter-spacing:.04em; color:#8fb8dc; margin-top:8px; }
+    .beschr h4 { margin:12px 0 4px; font-size:.95rem; color:#eaf5ff; }
+    .beschr p { margin:5px 0; overflow-wrap:anywhere; white-space:pre-line; }
+    .beschr a { color:#9fd2ff; }
+    .beschr ul, .beschr ol { margin:4px 0; padding-left:20px; }
+    .beschr li { margin:2px 0; overflow-wrap:anywhere; }
+    .beschr li.haken { list-style:none; margin-left:-18px; }
+    .beschr li.fertig { color:var(--muted); }
+    .beschr code, .beschr pre { font-family:Consolas,monospace; font-size:.82rem; background:rgba(120,190,255,.1); border-radius:5px; padding:1px 4px; }
+    .beschr pre { padding:8px; overflow:auto; white-space:pre; }
+    .beschr blockquote { margin:6px 0; padding-left:10px; border-left:3px solid rgba(120,190,255,.4); color:var(--muted); }
+    .beschr input, .beschr textarea { width:100%; box-sizing:border-box; font:inherit; color:var(--text); background:rgba(4,14,27,.9);
+      border:1px solid var(--rand); border-radius:8px; padding:7px 9px; }
+    .beschr textarea { min-height:240px; resize:vertical; line-height:1.45; }
+    .beschr .fremd { border:1px solid var(--warn); border-radius:8px; padding:8px 10px; margin:8px 0; }
     #detailkarte > .detail-kopf { position:sticky; top:-14px; z-index:1; margin-top:-14px; padding:14px 0 6px; background:rgb(6,18,34); }
     .kurz { margin:2px 0 8px; font-size:.88rem; line-height:1.42; }
     .kurz b { display:block; margin-top:8px; font-size:.74rem; letter-spacing:.04em; color:#8fb8dc; }
@@ -1728,8 +1746,107 @@ def render_js() -> str:
     });
     if (d.mehr) { knoten("div", "Ältere Commits stehen auf GitHub.", box, "detail-zeile"); }
   }
+  // #437: Text von GitHub als Seite. Es entstehen nur feste Bausteine mit reinem Text, nie HTML aus dem Text.
+  function textTeile(eltern, text) {
+    var muster = /`([^`\n]+)`|\*\*([^*\n]+)\*\*|\[([^\]\n]+)\]\((https:\/\/[^\s)]+)\)|(https:\/\/[^\s<>)]+)/g, ab = 0, m;
+    while ((m = muster.exec(text))) {
+      if (m.index > ab) { knoten("span", text.slice(ab, m.index), eltern); }
+      if (m[1]) { knoten("code", m[1], eltern); }
+      else if (m[2]) { knoten("strong", m[2], eltern); }
+      else {
+        var a = knoten("a", m[3] || m[5], eltern);
+        a.href = m[4] || m[5]; a.target = "_blank"; a.rel = "noopener noreferrer"; a.title = a.href;
+      }
+      ab = muster.lastIndex;
+    }
+    if (ab < text.length) { knoten("span", text.slice(ab), eltern); }
+  }
+  function textBauen(eltern, text) {
+    var liste = null, art = "", absatz = [], code = null;
+    function absatzZu() { if (absatz.length) { textTeile(knoten("p", undefined, eltern), absatz.join("\n")); absatz = []; } }
+    function zu() { absatzZu(); liste = null; art = ""; }
+    String(text || "").replace(/<!--[\s\S]*?-->/g, "").split("\n").forEach(function (z) {
+      var m;
+      if (/^\s*```/.test(z)) {
+        if (code) { knoten("pre", code.join("\n"), eltern); code = null; } else { zu(); code = []; }
+      } else if (code) { code.push(z); }
+      else if (!z.trim()) { zu(); }
+      else if ((m = /^#{1,6}\s+(.*)$/.exec(z))) { zu(); textTeile(knoten("h4", undefined, eltern), m[1]); }
+      else if ((m = /^>\s?(.*)$/.exec(z))) { zu(); textTeile(knoten("blockquote", undefined, eltern), m[1]); }
+      else if ((m = /^\s*(?:([-*+])|\d+[.)])\s+(.*)$/.exec(z))) {
+        absatzZu();
+        if (!liste || art !== (m[1] ? "ul" : "ol")) { art = m[1] ? "ul" : "ol"; liste = knoten(art, undefined, eltern); }
+        var haken = /^\[([ xX])\]\s+(.*)$/.exec(m[2]), fertig = haken && haken[1] !== " ";
+        var li = knoten("li", undefined, liste, haken ? "haken" + (fertig ? " fertig" : "") : "");
+        textTeile(li, haken ? (fertig ? "☑ " : "☐ ") + haken[2] : m[2]);
+      } else if (liste && /^\s+/.test(z)) { textTeile(liste.lastChild, " " + z.trim()); }      // Fortsetzung eines Punkts
+      else { liste = null; absatz.push(z.trim()); }
+    });
+    if (code) { knoten("pre", code.join("\n"), eltern); }
+    zu();
+  }
+  var beschrEntwurf = {};      // Angefangenes übersteht das Schließen der Karte, gespeichert wird nur auf Klick
+  async function beschreibungZeigen(eltern, ziel) {
+    var box = knoten("div", undefined, eltern, "beschr"), schluessel = ziel.art + "-" + ziel.nummer, d;
+    var name = (ziel.art === "pr" ? "Pull Request #" : "Issue #") + ziel.nummer;
+    knoten("b", "Beschreibung · " + name, box);
+    var hinweis = knoten("div", "wird von GitHub gelesen …", box, "detail-zeile");
+    function kopfzeilen() { return { Authorization: "Bearer " + token(), "Content-Type": "application/json" }; }
+    try {
+      var r = await fetch("/api/beschreibung?art=" + ziel.art + "&nummer=" + ziel.nummer, { headers: kopfzeilen() });
+      d = await r.json();
+      if (!r.ok) { throw new Error(d.fehler); }
+    } catch (e) { if (box.isConnected) { hinweis.textContent = e.message || "Die Beschreibung ließ sich gerade nicht lesen."; } return; }
+    if (!box.isConnected) { return; }
+    function lesen(meldung) {
+      leeren(box); knoten("b", "Beschreibung · " + name, box);
+      if (meldung) { knoten("div", meldung, box, "detail-zeile"); }
+      knoten("p", undefined, box).appendChild(knoten("strong", d.titel));
+      if (d.text.trim()) { textBauen(box, d.text); } else { knoten("div", "Noch keine Beschreibung.", box, "detail-zeile"); }
+      var leiste = knoten("div", undefined, box, "detail-aktionen");
+      steuerKnopf(leiste, beschrEntwurf[schluessel] ? "Entwurf weiterschreiben" : "Bearbeiten", function () { bearbeiten(null); });
+      if (d.url) { var a = knoten("a", "Auf GitHub öffnen ↗", leiste); a.href = d.url; a.target = "_blank"; a.rel = "noopener"; }
+    }
+    function bearbeiten(fremd) {
+      var e = beschrEntwurf[schluessel] || (beschrEntwurf[schluessel] = { titel: d.titel, text: d.text, fassung: d.fassung });
+      leeren(box); knoten("b", "Beschreibung ändern · " + name, box);
+      if (fremd) {
+        var f = knoten("div", undefined, box, "fremd");
+        knoten("strong", "Auf GitHub steht inzwischen ein anderer Text. Es wurde nichts überschrieben.", f);
+        knoten("p", undefined, f).appendChild(knoten("strong", fremd.titel));
+        textBauen(f, fremd.text);
+        var wahl = knoten("div", undefined, f, "detail-aktionen");
+        steuerKnopf(wahl, "Text von GitHub nehmen", function () { delete beschrEntwurf[schluessel]; d = fremd; lesen("Dein Entwurf ist verworfen."); });
+        steuerKnopf(wahl, "Meinen Text behalten und darüber speichern", function () { e.fassung = fremd.fassung; senden(); });
+        knoten("b", "Dein Text", box);
+      }
+      var tl = knoten("label", "Titel", box), ti = knoten("input", undefined, tl), xl = knoten("label", "Beschreibung", box), tx = knoten("textarea", undefined, xl);
+      ti.maxLength = 200; ti.value = e.titel; tx.value = e.text;
+      ti.addEventListener("input", function () { e.titel = ti.value; });
+      tx.addEventListener("input", function () { e.text = tx.value; });
+      var stand = knoten("div", "Das Repo ist öffentlich: Gespeichertes kann jeder lesen.", box, "detail-zeile"); stand.setAttribute("role", "status");
+      var leiste = knoten("div", undefined, box, "detail-aktionen"), ok = steuerKnopf(leiste, "Auf GitHub speichern", senden);
+      steuerKnopf(leiste, "Abbrechen", function () { delete beschrEntwurf[schluessel]; lesen(""); });
+      tx.focus();
+      async function senden() {
+        ok.disabled = true; stand.textContent = "Wird gespeichert …";
+        try {
+          var r = await fetch("/api/beschreibung", { method: "POST", headers: kopfzeilen(),
+            body: JSON.stringify({ art: ziel.art, nummer: ziel.nummer, titel: e.titel, text: e.text, fassung: e.fassung }) });
+          var x = await r.json();
+          if (r.status === 409 && x.stand) { if (box.isConnected) { bearbeiten(x.stand); } return; }
+          if (!r.ok) { throw new Error(x.fehler || "Nicht gespeichert."); }
+          delete beschrEntwurf[schluessel]; d = x;
+          if (box.isConnected) { lesen("Auf GitHub gespeichert."); }
+          laden();
+        } catch (err) { ok.disabled = false; stand.textContent = err.message || "Nicht gespeichert."; stand.classList.add("einst-warnung"); }
+      }
+    }
+    lesen("");
+  }
   function detailZeigen(daten) {
     el("detailkarte").classList.remove("steuerung");
+    el("detailkarte").classList.toggle("breit", !!(daten && daten.beschreibung));
     if (!daten) { el("detailkarte").classList.add("hidden"); return; }
     el("detail-titel").textContent = daten.titel || "";
     var inh = el("detail-inhalt"), akt = el("detail-aktionen");
@@ -1739,6 +1856,7 @@ def render_js() -> str:
       if (daten.wartet) { sortierKnopf(inh, daten.wartet, daten.issue.nummer, function () { detailZeigen(daten); }); }
     }
     (daten.zeilen || []).forEach(function (z) { if (z) { knoten("div", z, inh, "detail-zeile"); } });
+    if (daten.beschreibung) { beschreibungZeigen(inh, daten.beschreibung); }
     if (daten.commitsVon && !daten.gelandet) { commitsZeigen(inh, daten.commitsVon); }
     if (daten.imLimit) {
       var warn = knoten("div", "⚠ Harness im Limit – das Shuttle treibt farblos im Orbit. Du kannst sofort ein anderes Harness übernehmen lassen oder die Automatik aktivieren.", inh, "detail-zeile");
@@ -1851,7 +1969,7 @@ def render_js() -> str:
         fragen("Wie ist der Stand bei " + daten.thema + "?");
       });
     }
-    if (daten.url) {
+    if (daten.url && !daten.beschreibung) {      // sonst steht der Link unter der Beschreibung
       var a = knoten("a", "Auf GitHub öffnen ↗", akt);
       a.href = daten.url; a.target = "_blank"; a.rel = "noopener";
       a.style.color = "#9fd2ff"; a.style.fontSize = ".74rem"; a.style.alignSelf = "center";
@@ -2342,7 +2460,7 @@ def render_js() -> str:
     var stelle = warOffen ? kartei.scrollTop : 0, offeneProjekte = {};
     Array.prototype.forEach.call(warOffen ? inh.querySelectorAll("details[open]") : [], function (x) { offeneProjekte[x.dataset.thema] = true; });
     verwSicht = "";
-    el("detail-titel").textContent = "Einstellungen";
+    el("detail-titel").textContent = "Einstellungen"; kartei.classList.remove("breit");
     leeren(inh); leeren(akt);
     kartei.classList.add("steuerung");
     var frage = knoten("div", undefined, inh); frage.id = "steuer-frage"; frage.classList.add("hidden");
@@ -3010,6 +3128,7 @@ def render_js() -> str:
     var issue = issueVon(w), lage = arbeitsLage(w).text, fehlt = wasFehlt(w);
     return {
       titel: arbeitName(w), issue: issue, jetzt: lage + " · " + fehlt,
+      beschreibung: issue ? { art: "issue", nummer: issue.nummer } : pr ? { art: "pr", nummer: pr.nummer } : null,
       zeilen: (issue ? [] : ["Lage: " + lage, "Stand: " + fehlt]).concat("Branch: " + (w.branch || "–"))
         .concat(/^(pr|landung)-\d+$/.test(w.name) ? [] : ["Arbeitsordner: " + w.name]),
       harness: h, sessionId: terminalZiel(ta), thema: w.projekt, worktree: w.name, imLimit: ohneTreibstoff(h),
@@ -3074,7 +3193,7 @@ def render_js() -> str:
           titel: "Issue #" + e.i.nummer + " · " + e.i.titel,
           zeilen: ["Projekt: " + (e.p || "nicht zugeordnet"), "Labels: " + ((e.i.labels || []).join(", ") || "keine")]
             .concat(thema && taetigkeitVon(thema) ? ["Tätigkeit im Thema: " + taetigText(taetigkeitVon(thema))] : []),
-          thema: thema || "", url: e.i.url, nummer: e.i.nummer, issue: e.i, wartet: e.p, jetzt: function () {
+          thema: thema || "", url: e.i.url, nummer: e.i.nummer, issue: e.i, beschreibung: { art: "issue", nummer: e.i.nummer }, wartet: e.p, jetzt: function () {
             var liste = wartend(e.p), stelle = liste.indexOf(e.i.nummer), davor = stelle > 0 ? liste[stelle - 1] : platz && platz.issue;
             return "Wartet" + (stelle >= 0 ? " auf Platz " + (stelle + 1) + " von " + liste.length : "") + (davor ? ", nach #" + davor : "");
           }
@@ -3134,7 +3253,7 @@ def render_js() -> str:
           zeilen: ["Branch: " + p.branch, "Projekt: " + (p.projekt || "–"), "CI-Stand: " + (CI_TEXT[p.ci] || "keine Prüfung"),
                    "Merge-Zustand: " + (MERGE_TEXT[p.merge] || "wird geprüft"),
                    lp ? "Landereihe: Platz " + lp.platz + " · " + lp.hinweis : p.merge === "gelandet" ? "Landereihe: schon in main" : "Landereihe: noch nicht (CI nicht grün)"],
-          thema: p.projekt, url: p.url, issue: zuIssue,
+          thema: p.projekt, url: p.url, issue: zuIssue, beschreibung: { art: "pr", nummer: p.nummer },
           jetzt: function () { return arbeitsLage(arbeit).text + " · " + wasFehlt(arbeit); }
         });
       worumZeigen(kp, zuIssue);
@@ -3169,7 +3288,8 @@ def render_js() -> str:
           titel: "Gemergt: PR #" + p.nummer + " · " + p.titel,
           zeilen: ["Branch: " + p.branch, "Gemergt am: " + datum(p.gemergt),
                    p.aufzuraeumen ? "Arbeitsordner oder Branch liegt noch auf diesem PC." : "Arbeitsordner und Branch sind aufgeräumt."],
-          thema: p.projekt, worktree: p.aufzuraeumen ? p.branch : "", gelandet: true, url: p.url, landung: p.nummer
+          thema: p.projekt, worktree: p.aufzuraeumen ? p.branch : "", gelandet: true, url: p.url, landung: p.nummer,
+          beschreibung: { art: "pr", nummer: p.nummer }
         });
     }, gelandetReiter === "offen" ? "Alles aufgeräumt." : "noch keine gemergten PRs");
     Object.keys(b.folgestarts || {}).forEach(function (name) {
