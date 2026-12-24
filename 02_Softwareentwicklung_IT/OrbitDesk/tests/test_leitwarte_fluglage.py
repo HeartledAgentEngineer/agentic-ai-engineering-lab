@@ -36,7 +36,7 @@ var FARBE = { claude: "#f0905f", codex: "#46d17a" };
 function farbe(k) { return FARBE[k] || "#8b97a8"; }
 function el() { return { style: {} }; }
 function ohneTreibstoff() { return false; }
-var hoverShuttle = null, szene3dRect = null;
+var hoverShuttle = null, szene3dRect = null, hangarFotoBereit = false;
 var kamera = new THREE.PerspectiveCamera(38, 1, 0.1, 50); kamera.position.z = 2.9;
 var szene3d = { szene: new THREE.Scene(), kamera: kamera, ringe: {}, kurven: {}, teile: {},
   renderer: { setPixelRatio: function () {}, setSize: function () {}, render: function () {} } };
@@ -189,7 +189,7 @@ def test_erneuter_klick_kurz_vor_dem_schiff_schwingt_nicht_ueber():
     erg = _node("""
         var s = { fort: 0.80, ziel: 0.80, bahn: 0.4, phase: 0, state: "IN_ORBIT", orbit: orbitNeu(0.4, 0.80) };
         orbitZielSetzen(s, 0.20);
-        for (var i = 0; i < 30; i++) { orbitSchritt(s, 0.033, false); }
+        for (var i = 0; i < 60; i++) { orbitSchritt(s, 0.033, false); }
         var v = s.orbit.vel, neu = s.orbit.progress - 0.03;          // schnell unterwegs, neues Ziel knapp voraus
         orbitZielSetzen(s, neu);
         var minP = s.orbit.progress;

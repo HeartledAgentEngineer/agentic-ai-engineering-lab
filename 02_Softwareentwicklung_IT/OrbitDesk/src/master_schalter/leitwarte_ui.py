@@ -3229,7 +3229,7 @@ def render_js() -> str:
   function rampeRegeln(alle, jetzt) {
     var rampe = alle.filter(function (sh) { return sh.state === "UNLOADING_RIGHT"; })[0] || null;
     alle.forEach(function (sh) {
-      if (sh.zustand !== "gelandet" && sh.state === "APPROACH_RIGHT" && sh.pr && sh.pr.ci === "gruen") {
+      if (sh.zustand !== "gelandet" && sh.state === "APPROACH_RIGHT" && sh.pr && sh.pr.ci === "gruen" && !(sh.orbit && sh.orbit.wartePlatz)) {
         sh.ziel = rampe ? 0.80 : 0.86;
       }
       if (sh.state === "CRANE_EXIT" && jetzt - sh.stateSeit >= KRAN_DAUER && !kranFertig[flugKennung(sh)]) {
@@ -3718,7 +3718,7 @@ def render_js() -> str:
     blick.position.copy(kamera.position); blick.lookAt(ort);
     return {x: ziel.x, y: ziel.y, kurs: {x: (ziel.x-davor.x)/lang, y: (ziel.y-davor.y)/lang},
             einheit: MODELL_KLEIN * b.h / (2 * Math.tan(kamera.fov * Math.PI/360) * (kamera.position.z - ort.z)),
-            sicht: blick.quaternion.clone().invert().multiply(orbitLage(s, richtung))};
+            sicht: blick.quaternion.clone().invert().multiply(orbitLage(orbitKurs(richtung), Math.asin(Math.max(-1, Math.min(1, richtung.y))), 0))};
   }
   // Ein durchgehender Flug: Ort, Größe und Lage enden genau beim kleinen Modell. t läuft von 0 bis 1.
   function startFlug(platz, anschluss, park, t) {
@@ -3875,7 +3875,7 @@ def render_js() -> str:
         if (n.zustand === "orbit" && n.orbit.wunsch !== undefined && n.startZeit == null) { n.fort = n.orbit.wunsch; }
       }
       // #342: Der angeklickte Platz gilt auch nach dem Neuladen des Boards, bis ein Pull Request den Anflug uebernimmt.
-      if (n.zustand === "orbit" && n.orbit.wunsch !== undefined) { n.ziel = n.orbit.wunsch; }
+      if ((n.zustand === "orbit" || n.zustand === "schild" && n.orbit.wartePlatz) && n.orbit.wunsch !== undefined) { n.ziel = n.orbit.wunsch; }
     });
     bekannt = aktuell;
     shuttles = neu;
@@ -4061,7 +4061,7 @@ def render_js() -> str:
   function orbitNeu(laneIndex, progress, kennung) {
     var p = Math.max(0, Math.min(1, progress || 0));
     var o = { laneIndex: laneIndex || 0, progress: p, targetProgress: null, maneuver: "CRUISE",
-              loopAngle: 0, loopStart: p, loopZiel: p, vel: 0, tiefe: 0, tiefeVel: 0,
+              kehre: null, vel: 0, tiefe: 0,
               hoch: 0, hochZiel: null, hochVel: 0, quer: 0, querZiel: null, querVel: 0 };   // Verschiebung der ganzen Bahn (#368)
     var platz = kennung ? plaetzeLesen()[kennung] : null;
     if (platz && isFinite(platz.p) && isFinite(platz.h) && platz.p !== null) {
@@ -4071,7 +4071,7 @@ def render_js() -> str:
   }
   // #342: Anflug als kritisch gedaempfte Feder - weich anfahren und abbremsen, Geschwindigkeit bleibt bei
   // erneutem Klick erhalten (kein Sprung). Exakte Loesung, daher stabil fuer jede Schrittweite.
-  var ANFLUG_OMEGA = 2.6, TIEFE_OMEGA = 3.6, TIEFE_VOLL = 0.12;
+  var ANFLUG_OMEGA = 2.6, TIEFE_VOLL = 0.12;
   function federSchritt(x, v, ziel, omega, dt) {
     var d = x - ziel, e = Math.exp(-omega * dt), c = v + omega * d;
     return { x: ziel + (d + c * dt) * e, v: (v - omega * c * dt) * e };
@@ -4080,96 +4080,117 @@ def render_js() -> str:
     return bewegungFaktor() === 0 ||
       (typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches);
   }
-  function orbitTiefeZiel(o) {
-    // Rueckflug nach links: Bogen unter der Bahn, voll bis kurz vor dem Ziel, dann weich zurueck nach oben.
-    if (o.maneuver !== "REPOSITION_LOOP" || o.targetProgress === null) { return 0; }
-    return Math.min(1, Math.max(0, (o.progress - o.targetProgress) / TIEFE_VOLL));
+  // #423: Nach links geht es nur über eine Kehre: Halbkreis in die Tiefe, unten zurück, Halbkreis wieder nach vorn.
+  // Der Flug endet mit der Nase nach rechts, das Schiff dreht also nie im Stand. Längen in Bahnanteilen.
+  var KEHRE_RADIUS = 0.055, KEHRE_TEMPO = 0.15, STRECKE_TEMPO = 0.5, KEHRE_SCHUB = 0.6, KEHRE_BREMSE = 0.15;
+  function kehreNeu(o, von, nach, tempo, flach) {
+    o.kehre = { von: von, nach: nach, rechts: 0, q: 0, v: tempo || 0, flach: !!flach, rest: 0, restAb: 0, danach: null };
+    o.maneuver = flach ? "HOLDING_LOOP" : "REPOSITION_LOOP";
+  }
+  function kehreTeile(k) {      // Ende des ersten Halbkreises, der Strecke nach links, des zweiten Halbkreises und des Flugs
+    var A = Math.PI * KEHRE_RADIUS, B = A + Math.max(0, k.von - k.nach);
+    return { A: A, B: B, C: B + A, L: B + A + k.rechts };
+  }
+  function kehreTiefe(k, q) {
+    var T = kehreTeile(k), e = 0.45 * T.C, hub = k.flach ? 0 : Math.min(1, (k.von - k.nach) / TIEFE_VOLL);
+    return q >= T.C ? 0 : hub * weich(q / e) * weich((T.C - q) / e);
+  }
+  function kehreLage(k, q) {      // p: Platz auf der Bahn, dx/dz: seitlicher Versatz und Tiefe des Bogens, gier: Kurs (0 = rechts)
+    var T = kehreTeile(k), R = KEHRE_RADIUS, w, l;
+    if (q < T.A) { w = q / R; l = { p: k.von, dx: R * Math.sin(w), dz: R * (1 - Math.cos(w)), gier: w }; }
+    else if (q < T.B) { l = { p: k.von - (q - T.A), dx: 0, dz: 2 * R, gier: Math.PI }; }
+    else if (q < T.C) { w = (q - T.B) / R; l = { p: k.nach, dx: -R * Math.sin(w), dz: R * (1 + Math.cos(w)), gier: Math.PI + w }; }
+    else { l = { p: k.nach + (q - T.C), dx: 0, dz: 0, gier: 2 * Math.PI }; }
+    l.tiefe = kehreTiefe(k, q) + (k.rest && q < T.C ? k.rest * (1 - weich(2 * (q - k.restAb) / (T.C - k.restAb))) : 0);
+    return l;
+  }
+  function kehreUmlenken(o, ziel) {      // Neues Ziel mitten im Flug: Ort, Kurs und Tempo bleiben, nur der Weg danach ändert sich
+    var k = o.kehre, T = kehreTeile(k), jetzt = kehreLage(k, k.q);
+    if (k.q < T.B) {
+      k.nach = Math.min(jetzt.p, ziel); k.rechts = Math.max(0, ziel - k.nach); k.flach = false; k.danach = null;
+      k.rest = 0; k.rest = jetzt.tiefe - kehreTiefe(k, k.q); k.restAb = k.q;
+      o.maneuver = "REPOSITION_LOOP";
+    } else if (k.q < T.C) {
+      k.danach = ziel < k.nach - 0.015 ? ziel : null;
+      k.rechts = k.danach === null ? Math.max(0, ziel - k.nach) : 0;
+    } else if (ziel >= jetzt.p) { k.rechts = ziel - k.nach; }
+    else { kehreNeu(o, jetzt.p, ziel, k.v); }
+  }
+  function kehreSchritt(s, dt) {
+    var o = s.orbit, k = o.kehre, T = kehreTeile(k), vz = KEHRE_TEMPO, alt = o.progress;
+    if (k.q > T.A && k.q < T.B) { vz = Math.sqrt(vz * vz + 2 * KEHRE_SCHUB * Math.min(k.q - T.A, T.B - k.q)); }
+    else if (k.q > T.C) { vz = Math.sqrt(vz * vz + 2 * KEHRE_SCHUB * (k.q - T.C)); }
+    vz = Math.min(vz, STRECKE_TEMPO, k.danach === null ? Math.sqrt(2 * KEHRE_BREMSE * Math.max(0, T.L - k.q)) : STRECKE_TEMPO);
+    k.v = k.v > vz ? Math.max(vz, k.v - 1.5 * dt) : Math.min(vz, k.v + KEHRE_SCHUB * dt);
+    k.q += Math.max(k.v, 0.01) * dt;
+    if (k.q >= T.L - 0.0002) {
+      if (k.danach !== null) { kehreNeu(o, k.nach, k.danach, k.v); return; }
+      orbitAnkommen(s, k.nach + k.rechts);
+      return;
+    }
+    var l = kehreLage(k, k.q);
+    o.progress = l.p; o.tiefe = l.tiefe; o.vel = (l.p - alt) / dt;
+    s.fort = l.p; s.ziel = o.targetProgress !== null ? o.targetProgress : l.p;
+  }
+  function orbitAnkommen(s, p) {
+    var o = s.orbit;
+    o.kehre = null; o.progress = p; s.fort = p; s.ziel = p;
+    o.targetProgress = null; o.maneuver = "CRUISE"; o.vel = 0; o.tiefe = 0;
   }
   function orbitZielSetzen(s, zielProgress, hoch, quer) {
     if (!s) { return null; }
     if (!s.orbit) { s.orbit = orbitNeu(s.bahn || 0, s.fort || 0.4); }
     var ziel = Math.max(0.14, Math.min(0.84, zielProgress));
     var o = s.orbit;
-    if (o.vel === undefined) { o.vel = 0; o.tiefe = 0; o.tiefeVel = 0; }
     o.targetProgress = ziel; o.wunsch = ziel;   // wunsch bleibt nach der Ankunft: siehe shuttlesBauen
-    o.loopAngle = 0;
-    // Ziel zurueck -> unterer Bogen nach links; Ziel voraus (oder HOLDING_LOOP abgebrochen) -> vorwaerts
-    o.maneuver = ziel < o.progress - 0.015 ? "REPOSITION_LOOP" : "CRUISE";
-    o.loopStart = o.progress; o.loopZiel = ziel;
+    o.wartePlatz = !!s.pr;                      // #423: auch ein wartender Pull Request behält den gewählten Platz
     if (hoch !== undefined) { o.hochZiel = hoch; o.querZiel = quer || 0; }
+    if (bewegungRuhig()) { orbitSofort(s); return o; }      // Bewegung reduziert: ohne Flug direkt an den Zielpunkt
+    if (o.kehre && o.kehre.q > 0) { kehreUmlenken(o, ziel); return o; }
+    if (ziel < o.progress - 0.015) { kehreNeu(o, o.progress, ziel, Math.max(0, o.vel || 0)); return o; }
+    o.kehre = null; o.maneuver = "CRUISE";
     // Faehrt das Schiff schon schnell auf das neue Ziel zu, bremst die Feder entsprechend kraeftiger,
     // damit es nicht ueber den Punkt hinausschwingt (kritisch gedaempft bleibt monoton, wenn |v| <= omega*Weg).
     var weg = Math.abs(o.progress - ziel), aufZiel = (ziel - o.progress) * (o.vel || 0) > 0;
     o.omega = aufZiel && weg > 1e-6 ? Math.max(ANFLUG_OMEGA, Math.abs(o.vel) / weg) : ANFLUG_OMEGA;
-    if (bewegungRuhig()) {
-      // Bewegung reduziert: ohne Flug direkt an den Zielpunkt
-      o.progress = ziel; s.fort = ziel; s.ziel = ziel;
-      o.targetProgress = null; o.maneuver = "CRUISE"; o.vel = 0; o.tiefe = 0; o.tiefeVel = 0;
-      BAHN_ACHSEN.forEach(function (a) { if (o[a + "Ziel"] !== null) { o[a] = o[a + "Ziel"]; o[a + "Ziel"] = null; o[a + "Vel"] = 0; } });
-    }
     return o;
+  }
+  function orbitSofort(s) {
+    var o = s.orbit, k = o.kehre;
+    orbitAnkommen(s, o.targetProgress !== null ? o.targetProgress : k ? k.nach + k.rechts : o.progress);
+    BAHN_ACHSEN.forEach(function (a) { if (o[a + "Ziel"] !== null) { o[a] = o[a + "Ziel"]; o[a + "Ziel"] = null; o[a + "Vel"] = 0; } });
   }
   // #368: Eine Runde fliegt ein Shuttle nur über „Runde drehen“ in seiner Karte, nie von allein.
   function orbitRunde(s) {
-    if (!s || !s.orbit || s.state !== "IN_ORBIT" || bewegungRuhig() || orbitAnflugAktiv(s.orbit) ||
-        s.orbit.maneuver === "HOLDING_LOOP") { return false; }
-    s.orbit.maneuver = "HOLDING_LOOP"; s.orbit.loopAngle = 0;
+    if (!s || !s.orbit || s.state !== "IN_ORBIT" || bewegungRuhig() || orbitAnflugAktiv(s.orbit)) { return false; }
+    kehreNeu(s.orbit, s.orbit.progress, s.orbit.progress, 0, true);      // #423: ein waagerechter Kreis in die Tiefe
     return true;
   }
   function orbitAnflugAktiv(o) { return !!o && (o.hochZiel != null || o.querZiel != null || orbitLaengsAktiv(o)); }
-  function orbitLaengsAktiv(o) {
-    return !!o && (o.targetProgress !== null || o.maneuver === "REPOSITION_LOOP" ||
-      Math.abs(o.tiefe || 0) > 0.002 || Math.abs(o.vel || 0) > 0.0005);
-  }
+  function orbitLaengsAktiv(o) { return !!o && (!!o.kehre || o.targetProgress !== null || Math.abs(o.vel || 0) > 0.0005); }
   function orbitSchritt(s, dtS, imLimit) {
     if (!s) { return; }
     if (!s.orbit) { s.orbit = orbitNeu(s.bahn || 0, s.fort || 0); }
     var o = s.orbit;
+    if (!orbitAnflugAktiv(o)) { o.maneuver = "CRUISE"; o.progress = s.fort; return; }
+    if (bewegungRuhig()) { orbitSofort(s); return; }
     var dt = Math.max(0.001, Math.min(0.1, dtS || 0.033)) * bewegungFaktor();
-    // HOLDING_LOOP nur in IN_ORBIT; bricht bei State-Wechsel sofort sauber ab
-    if (s.state !== "IN_ORBIT" && o.maneuver === "HOLDING_LOOP") {
-      o.maneuver = "CRUISE"; o.loopAngle = 0;
-    }
-    if (imLimit) { o.progress = s.fort; return; }
     BAHN_ACHSEN.forEach(function (a) {
       var ziel = o[a + "Ziel"];
       if (ziel == null) { return; }
       var f = federSchritt(o[a], o[a + "Vel"], ziel, ANFLUG_OMEGA, dt), da = Math.abs(ziel - f.x) < 0.002 && Math.abs(f.v) < 0.01;
       o[a] = da ? ziel : f.x; o[a + "Vel"] = da ? 0 : f.v; o[a + "Ziel"] = da ? null : ziel;
     });
-    if (o.maneuver !== "HOLDING_LOOP" && orbitLaengsAktiv(o)) {
-      if (o.vel === undefined) { o.vel = 0; o.tiefe = 0; o.tiefeVel = 0; }
-      var zielP = o.targetProgress !== null ? o.targetProgress : o.progress;
-      var tz = orbitTiefeZiel(o);
-      var fp = federSchritt(o.progress, o.vel, zielP, o.omega || ANFLUG_OMEGA, dt);
-      var ft = federSchritt(o.tiefe, o.tiefeVel, tz, TIEFE_OMEGA, dt);
-      o.progress = fp.x; o.vel = fp.v; o.tiefe = Math.max(0, ft.x); o.tiefeVel = ft.v;
-      s.fort = o.progress; s.ziel = zielP;
-      if (Math.abs(zielP - o.progress) < 0.002 && Math.abs(o.vel) < 0.01 && o.tiefe < 0.002 &&
-          Math.abs(o.tiefeVel) < 0.02) {
-        o.progress = zielP; s.fort = zielP; s.ziel = zielP;
-        o.targetProgress = null; o.maneuver = "CRUISE"; o.loopAngle = 0;
-        o.vel = 0; o.tiefe = 0; o.tiefeVel = 0;
-      }
-      return;
-    }
-    if (o.maneuver === "HOLDING_LOOP") {
-      o.loopAngle += dt * 1.65;
-      if (o.loopAngle >= Math.PI * 2) {
-        o.maneuver = "CRUISE"; o.loopAngle = 0;
-      }
-      return;
-    }
-    o.progress = s.fort;
+    if (o.kehre) { kehreSchritt(s, dt); return; }
+    if (!orbitLaengsAktiv(o)) { o.progress = s.fort; return; }
+    var zielP = o.targetProgress !== null ? o.targetProgress : o.progress;
+    var fp = federSchritt(o.progress, o.vel || 0, zielP, o.omega || ANFLUG_OMEGA, dt);
+    o.progress = fp.x; o.vel = fp.v; s.fort = o.progress; s.ziel = zielP;
+    if (Math.abs(zielP - o.progress) < 0.002 && Math.abs(o.vel) < 0.01) { orbitAnkommen(s, zielP); }
   }
-  function orbitBanking(s, vx, vy) {
-    if (!s || !s.orbit) { return 0; }
-    if (s.orbit.maneuver === "REPOSITION_LOOP") {
-      // Schraeglage folgt dem Ab- und Aufstieg des unteren Bogens, begrenzt
-      return Math.max(-0.45, Math.min(0.45, (s.orbit.tiefeVel || 0) * 0.5));
-    }
-    if (s.orbit.maneuver === "HOLDING_LOOP") { return Math.sin(s.orbit.loopAngle) * 0.38; }
-    return Math.max(-0.28, Math.min(0.28, (vy || 0) * 1.6));
+  function orbitBanking(s) {      // Schräglage in die Kurve, am Anfang und Ende der Kurve null
+    var k = s && s.orbit && s.orbit.kehre;
+    return k ? -0.3 * Math.abs(Math.sin(kehreLage(k, k.q).gier)) * Math.min(1, k.v / KEHRE_TEMPO) : 0;
   }
   // ende orbitPhysik
   // #273: freier Rand neben dem Pult. Unter 96 px passt kein Text mehr, dann entfällt er.
@@ -4600,16 +4621,10 @@ def render_js() -> str:
   // #368: Grenzen für verschobene Bahnen als Anteil der Bildhöhe (-1 unten, 1 oben): Fensterrand und Pult.
   var BAHN_OBEN = 0.82, BAHN_UNTEN = -0.72, BAHN_SEITE = 0.93;
   function szene3dHalb(z) { return Math.tan(szene3d.kamera.fov * Math.PI / 360) * (szene3d.kamera.position.z - z); }
-  function szene3dWeltPunkt(kurve, s, tOrbit, loopWinkel) {
+  function szene3dWeltPunkt(kurve, s, tOrbit) {
     var t = Math.max(0.001, Math.min(0.999, tOrbit));
     var p = kurve.getPoint(t).clone();
     var o = s && s.orbit;
-    if (o && o.maneuver === "HOLDING_LOOP") {
-      var a = loopWinkel !== undefined ? loopWinkel : (o.loopAngle || 0);
-      p.x += Math.sin(a) * 0.09;
-      p.y += (1 - Math.cos(a)) * 0.065;
-      p.z -= Math.sin(a * 0.5) * 0.12;
-    }
     if (o && (o.hoch || o.quer)) {
       var halb = szene3dHalb(p.z), seite = BAHN_SEITE * halb * szene3d.kamera.aspect;
       if (o.quer) { p.x = Math.max(-seite, Math.min(seite, p.x + o.quer)); }
@@ -4619,9 +4634,11 @@ def render_js() -> str:
   }
   function szene3dFarbwert(schluessel) { return new THREE.Color(farbe(schluessel) || "#8b97a8"); }
   var MODELL_KLEIN = 0.105;
-  function orbitLage(s, richtung) {
-    return new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(1,0,0), richtung)
-      .multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1,0,0), 1.05 + orbitBanking(s, richtung.x, richtung.y)));
+  function orbitKurs(richtung) { return Math.atan2(-richtung.z, richtung.x); }
+  function orbitLage(gier, nick, neigung) {
+    // #423: Kurs, Steigen und Neigung getrennt. Der kürzeste Weg zwischen zwei Richtungen ging bei Gegenkurs über das Dach.
+    // Rechts wie links ist die Oberseite zu sehen; quer dazu liegt das Schiff waagerecht.
+    return new THREE.Quaternion().setFromEuler(new THREE.Euler(1.05 * Math.cos(gier) + neigung, gier, nick, "YZX"));
   }
   function szene3dTeil(s) {
     var teil = szene3d.teile[s.kennung];
@@ -4659,7 +4676,7 @@ def render_js() -> str:
   function szene3dBogenBoden(p, t, aspekt, bahnen) {
     var kam = szene3d.kamera, halb = Math.tan(kam.fov * Math.PI / 360), ndcMin = 1;
     bahnen.forEach(function (b) {
-      ndcMin = Math.min(ndcMin, szene3dWeltPunkt(szene3dBahnKurve(b.bahn || 0, aspekt), b, t, 0).project(kam).y);
+      ndcMin = Math.min(ndcMin, szene3dWeltPunkt(szene3dBahnKurve(b.bahn || 0, aspekt), b, t).project(kam).y);
     });
     var ndcZiel = Math.max(BOGEN_RAND_NDC, ndcMin - BOGEN_ABSTAND_NDC);
     return ndcZiel * halb * (kam.position.z - p.z);
@@ -4668,40 +4685,51 @@ def render_js() -> str:
     if (anteil > 0) { p.y -= anteil * Math.max(0, p.y - szene3dBogenBoden(p, t, aspekt, bahnen)); }
     return p;
   }
-  function szene3dRueckbahn(teil, s, kurve, tOrbit, aspekt, bahnen) {
+  function szene3dFlugPunkt(kurve, s, lage, aspekt, bahnen) {
+    var spanne = FELD_EIN - FELD_AUS, t = Math.max(0, Math.min(1, (lage.p - FELD_AUS) / spanne)), welt = 1.88 * aspekt / spanne;
+    var p = szene3dWeltPunkt(kurve, s, t);
+    p.x += lage.dx * welt; p.z -= lage.dz * welt;
+    return szene3dBogen(p, t, aspekt, bahnen, lage.tiefe);
+  }
+  function szene3dRueckbahn(teil, s, kurve, aspekt, bahnen) {
     // Dezente gestrichelte Vorschau des unteren Bogens bis zum Zielpunkt
-    var o = s.orbit, zeigen = !!o && o.maneuver === "REPOSITION_LOOP" && o.targetProgress !== null;
+    var o = s.orbit, zeigen = !!o && !!o.kehre && !o.kehre.flach;
     if (!zeigen) { if (teil.rueckbahn) { teil.rueckbahn.visible = false; } return; }
     if (!teil.rueckbahn) {
       var geo = new THREE.BufferGeometry();
-      geo.setAttribute("position", new THREE.BufferAttribute(new Float32Array(33 * 3), 3));
+      geo.setAttribute("position", new THREE.BufferAttribute(new Float32Array(65 * 3), 3));
       teil.rueckbahn = new THREE.Line(geo, new THREE.LineDashedMaterial({
         color: farbe(s.harness) || "#8b97a8", dashSize: 0.035, gapSize: 0.03,
         transparent: true, opacity: 0.24, depthWrite: false }));
       szene3d.szene.add(teil.rueckbahn);
     }
-    var tZiel = (o.targetProgress - FELD_AUS) / (FELD_EIN - FELD_AUS), rest = Math.max(0, o.progress - o.targetProgress);
+    var k = o.kehre, ende = kehreTeile(k).L;
     var pos = teil.rueckbahn.geometry.attributes.position;
-    for (var i = 0; i <= 32; i++) {
-      var f = i / 32, t = Math.max(0.001, Math.min(0.999, tOrbit + (tZiel - tOrbit) * f));
-      var plan = Math.min(1, (1 - f) * rest / TIEFE_VOLL), anlauf = f < 0.2 ? weich(f / 0.2) : 1;
-      var q = szene3dBogen(szene3dWeltPunkt(kurve, s, t, 0), t, aspekt, bahnen, (o.tiefe || 0) * (1 - anlauf) + plan * anlauf);
+    for (var i = 0; i <= 64; i++) {
+      var q = szene3dFlugPunkt(kurve, s, kehreLage(k, k.q + (ende - k.q) * i / 64), aspekt, bahnen);
       pos.setXYZ(i, q.x, q.y, q.z);
     }
     pos.needsUpdate = true;
     teil.rueckbahn.computeLineDistances();
     teil.rueckbahn.visible = true;
   }
+  // #423: Der Rahmen ist eine Grenze. 2D-Bild und 3D-Bild werden an derselben Kante abgeschnitten.
+  function fensterKante(fb) {
+    var ein = fb.w * 0.07;
+    return [[ein, 0], [fb.w - ein, 0], [fb.w, fb.h * 0.72], [fb.w - ein * 0.45, fb.h], [ein * 0.45, fb.h], [0, fb.h * 0.72]];
+  }
   function szene3dZeichnen(jetzt, fb, alle, dpr) {
     var cv3 = el("orbit3d");
     var breite = Math.max(1, Math.round(fb.w / dpr)), hoehe = Math.max(1, Math.round(fb.h / dpr));
     var links = Math.round(fb.x / dpr), oben = Math.round(fb.y / dpr);
-    if (!szene3dRect || szene3dRect.dpr !== dpr || szene3dRect.w !== breite || szene3dRect.h !== hoehe || szene3dRect.x !== links || szene3dRect.y !== oben) {
+    if (!szene3dRect || szene3dRect.foto !== hangarFotoBereit || szene3dRect.dpr !== dpr || szene3dRect.w !== breite || szene3dRect.h !== hoehe || szene3dRect.x !== links || szene3dRect.y !== oben) {
       cv3.style.left = links + "px"; cv3.style.top = oben + "px";
       cv3.style.width = breite + "px"; cv3.style.height = hoehe + "px";
+      cv3.style.clipPath = hangarFotoBereit ? "polygon(" + fensterKante(fb).map(function (p) {
+        return (p[0] / dpr).toFixed(1) + "px " + (p[1] / dpr).toFixed(1) + "px"; }).join(",") + ")" : "none";
       szene3d.renderer.setPixelRatio(Math.min(dpr, 1.5)); szene3d.renderer.setSize(breite, hoehe, false);
       szene3d.kamera.aspect = breite / hoehe; szene3d.kamera.updateProjectionMatrix();
-      szene3dRect = { x: links, y: oben, w: breite, h: hoehe, dpr: dpr };
+      szene3dRect = { x: links, y: oben, w: breite, h: hoehe, dpr: dpr, foto: hangarFotoBereit };
     }
     var aspekt = breite / hoehe, sichtbar = {}, bahnen = [];
     alle.forEach(function (s) {
@@ -4719,34 +4747,22 @@ def render_js() -> str:
       var o = s.orbit;
       var dtZ = teil.zeit ? Math.min(0.1, Math.max(0.001, (jetzt - teil.zeit) / 1000)) : 0.033;
       teil.zeit = jetzt;
-      // #342: Kurs aus der Bahnbewegung ohne Grundschweben; der untere Bogen haengt am Anflug-Zustand.
-      var pBasis = szene3dBogen(szene3dWeltPunkt(kurve, s, tOrbit, o ? o.loopAngle : 0), tOrbit, aspekt, bahnen,
-        o ? (o.tiefe || 0) : 0);
-      var alt = teil.zuletzt, bewegt = teil.zuletzt ? pBasis.clone().sub(teil.zuletzt) : null;
+      // #423: Der Kurs folgt der geflogenen Bahn, nicht der Differenz zweier Bilder. Ohne Kehre zeigt die Nase nach rechts.
+      var lage = o && o.kehre ? kehreLage(o.kehre, o.kehre.q) : { p: s.fort, dx: 0, dz: 0, gier: 0, tiefe: 0 };
+      var pBasis = szene3dFlugPunkt(kurve, s, lage, aspekt, bahnen);
+      var bewegt = teil.zuletzt ? pBasis.clone().sub(teil.zuletzt) : null, tempo = bewegt ? bewegt.length() / dtZ : 0;
       teil.zuletzt = pBasis.clone();
-      var tempo = bewegt ? bewegt.length() / dtZ : 0, faehrt = tempo > 0.02;
-      // Im Stillstand gilt der stabile Bahnkurs - kein senkrechtes Aufrichten durch das Schweben.
-      if (faehrt && o && o.hochZiel != null) {
-        // #368: Steigen und Sinken höchstens schräg, nie mit der Nase senkrecht nach oben.
-        var vor = Math.hypot(bewegt.x, bewegt.z), steil = Math.abs(bewegt.y);
-        if (steil > 0.6 * vor) {
-          var quer = kurve.getTangent(Math.max(0.001, Math.min(0.999, tOrbit))).multiplyScalar(bewegt.x < -0.2 * steil ? -1 : 1);
-          bewegt.set(quer.x, 0, quer.z).normalize().multiplyScalar(steil / 0.6).setY(teil.zuletzt.y < alt.y ? -steil : steil);
-        }
-      }
-      var richtung = faehrt ? bewegt.normalize() : kurve.getTangent(Math.max(0.001, Math.min(0.999, tOrbit))).normalize();
-      var zielLage = orbitLage(s, richtung);
-      if (!teil.ausgerichtet) { teil.gruppe.quaternion.copy(zielLage); teil.ausgerichtet = true; }
-      else {
-        // weich und mit begrenzter Drehrate (hoechstens 3,5 rad/s im Flug, 1,2 rad/s im Stillstand)
-        var winkel = teil.gruppe.quaternion.angleTo(zielLage);
-        teil.gruppe.quaternion.rotateTowards(zielLage, Math.min(winkel * (1 - Math.exp(-dtZ * (faehrt ? 6 : 1.5))),
-          (faehrt ? 3.5 : 1.2) * dtZ));
-      }
+      var tangente = kurve.getTangent(Math.max(0.001, Math.min(0.999, tOrbit))).normalize();
+      // Steigen und Sinken höchstens schräg (#368); in Ruhe gilt die Neigung der Bahn.
+      var ruhe = Math.asin(Math.max(-1, Math.min(1, tangente.y))) * Math.cos(lage.gier);
+      var steigen = tempo > 0.02 ? Math.max(-0.6, Math.min(0.6, Math.atan2(bewegt.y, Math.hypot(bewegt.x, bewegt.z)))) : ruhe;
+      var nickZiel = ruhe + (steigen - ruhe) * Math.min(1, tempo / 0.15);
+      teil.nick = teil.nick === undefined ? nickZiel : teil.nick + (nickZiel - teil.nick) * (1 - Math.exp(-dtZ * 5));
+      teil.gruppe.quaternion.copy(orbitLage(lage.gier + orbitKurs(tangente), teil.nick, orbitBanking(s)));
       var pNow = pBasis.clone();
-      pNow.y += Math.sin(jetzt / (imLimit ? 1300 : 900) + s.phase) * 0.008;   // Grundschweben nur in der Hoehe
+      if (!bewegungRuhig()) { pNow.y += Math.sin(jetzt / (imLimit ? 1300 : 900) + s.phase) * 0.008; }   // Grundschweben nur in der Hoehe
       teil.gruppe.position.copy(pNow);
-      szene3dRueckbahn(teil, s, kurve, tOrbit, aspekt, bahnen);
+      szene3dRueckbahn(teil, s, kurve, aspekt, bahnen);
       if (teil.grau !== imLimit) {
         teil.grau = imLimit;
         teil.materialien.forEach(function(m) {
@@ -4788,7 +4804,7 @@ def render_js() -> str:
         szene3d.szene.add(linie); szene3d.ringe[s.kennung] = linie;
       }
       var kurve = szene3dBahnKurve(s.bahn || 0, aspekt), punkte = [];
-      for (var i = 0; i <= 64; i++) { punkte.push(szene3dWeltPunkt(kurve, s, i / 64, 0)); }
+      for (var i = 0; i <= 64; i++) { punkte.push(szene3dWeltPunkt(kurve, s, i / 64)); }
       linie.geometry.setFromPoints(punkte); linie.stand = stand;
     });
     Object.keys(szene3d.ringe).forEach(function (k) {
@@ -4825,14 +4841,14 @@ def render_js() -> str:
       var gewaehlt = alle.filter(function (s) { return s.kennung === hervor; })[0];
       if (gewaehlt) { return gewaehlt.kennung === "probe" || imAktivenOrbit(gewaehlt) ? gewaehlt : null; }
     }
-    return alle.filter(function (s) { return s.state === "IN_ORBIT" || s.kennung === "probe"; })[0] || alle[0] || null;
+    return probe || null;      // #423: Ohne Auswahl fliegt nichts
   }
   szene3d = szene3dBauen();
 
   // Nur was sich wirklich bewegt, braucht viele Bilder. Ein Pull Request, der auf CI oder Merge wartet, gehört nicht dazu:
   // Er hielt die Seite sonst dauerhaft auf höchster Bildrate (#345).
   function inBewegung(sh, jetzt) {
-    if (sh.startZeit != null || ((orbitAnflugAktiv(sh.orbit) || (sh.orbit && sh.orbit.maneuver === "HOLDING_LOOP")) && !bewegungRuhig())) { return true; }
+    if (sh.startZeit != null || (orbitAnflugAktiv(sh.orbit) && !bewegungRuhig())) { return true; }
     if (sh.zustand === "gelandet") { return !kranFertig[flugKennung(sh)]; }
     return sh.state === "APPROACH_RIGHT" && jetzt - (sh.stateSeit || 0) < 8000;
   }
@@ -4890,9 +4906,11 @@ def render_js() -> str:
           return;
         }
       }
-      var ziel = sh.zustand === "gelandet" ? 1 : sh.ci === "rot" ? 0.62 + 0.16 * (0.5 + 0.5 * Math.sin(jetzt / 2500 + sh.phase)) : sh.ziel;
+      // #423: Wer wartet, hält seinen Platz. Von allein geht es nur vorwärts, zurück nur auf einen Klick.
+      var ziel = sh.zustand === "gelandet" ? 1 : Math.max(sh.ziel, Math.min(sh.fort, FELD_EIN));
       var vorher = sh.fort;
-      if (sh.zustand === "gelandet") {
+      if (sh.orbit && sh.orbit.kehre) { orbitSchritt(sh, dtS, leer); }      // auch vor der Landung erst zu Ende fliegen
+      else if (sh.zustand === "gelandet") {
         sh.fort = startRuhe() ? 1 : Math.min(1, sh.fort + echtS * (sh.fort < FELD_EIN ? 0.1 : 0.055));
       } else if (orbitAnflugAktiv(sh.orbit)) {
         orbitSchritt(sh, dtS, leer);
@@ -4923,12 +4941,9 @@ def render_js() -> str:
         lande: { x: Math.min(w - dw * 0.145, gx + dw * 0.85), y: fbY + fbH * 0.42, w: dw * 0.135, h: fbH * 0.54 },
         dock: b.dock
       };
-      var ein = fb.w * 0.07;
       cx.save();
       cx.beginPath();
-      cx.moveTo(fb.x + ein, fb.y); cx.lineTo(fb.x + fb.w - ein, fb.y);
-      cx.lineTo(fb.x + fb.w, fb.y + fb.h * 0.72); cx.lineTo(fb.x + fb.w - ein * 0.45, fb.y + fb.h);
-      cx.lineTo(fb.x + ein * 0.45, fb.y + fb.h); cx.lineTo(fb.x, fb.y + fb.h * 0.72);
+      fensterKante(fb).forEach(function (p, i) { cx[i ? "lineTo" : "moveTo"](fb.x + p[0], fb.y + p[1]); });
       cx.closePath(); cx.clip();
       var sa = 0.025 + 0.018 * Math.sin(jetzt / 800) + blitz * 0.22;
       cx.fillStyle = "rgba(105,195,255," + sa.toFixed(3) + ")"; cx.fillRect(fb.x, fb.y, fb.w, fb.h);
@@ -5016,29 +5031,22 @@ def render_js() -> str:
     }
     s.letzterPunkt = {x:p.x,y:p.y};
     var winkel = (Math.abs(ddx) + Math.abs(ddy) < 0.001) ? 0 : Math.atan2(ddy, ddx);
-    if (imLimit && s.fort > FELD_AUS && s.fort < FELD_EIN) {
-      winkel += Math.sin(jetzt / 1600 + s.phase) * 0.14;
-    }
     if (s.abflug != null) { cx.globalAlpha = s.orbitAnteil; }
     shuttleZeichnen(p, s, jetzt, dpr, winkel, hoverShuttle === s);
     cx.globalAlpha = 1;
     s.px = p.x; s.py = p.y;
   }
 
-  var orbitZiehen = false;
+  var orbitZiehen = null;      // #423: gegriffenes Shuttle; es fliegt erst nach dem Loslassen
   window.addEventListener("mousedown", function (e) {
     if (e.target && e.target.closest && e.target.closest("#konsole, #anmelden, #nachtrag")) { return; }
-    if (orbitZielPunkt(e.clientX, e.clientY, null) !== null) { orbitZiehen = true; maus.bewegt = performance.now(); }
+    var dpr = pixelDichte();
+    orbitZiehen = shuttles.filter(function (sh) { return shuttleGetroffen(sh, e.clientX * dpr, e.clientY * dpr, dpr); })[0] || null;
   });
-  window.addEventListener("mouseup", function () { orbitZiehen = false; });
   window.addEventListener("mousemove", function (e) {
     var dpr = pixelDichte();
     maus.x = e.clientX * dpr; maus.y = e.clientY * dpr; maus.cx = e.clientX; maus.cy = e.clientY;
     maus.bewegt = performance.now();
-    if (orbitZiehen && !(e.target && e.target.closest && e.target.closest("#konsole, #anmelden, #nachtrag"))) {
-      var zielSh = orbitZielAuswahl(), zielDrag = zielSh && orbitZielPunkt(e.clientX, e.clientY, zielSh);
-      if (zielDrag) { orbitZielSetzen(zielSh, zielDrag.fort, zielDrag.hoch, zielDrag.quer); }
-    }
     if (e.target && e.target.closest && e.target.closest("#konsole, #anmelden, #nachtrag")) {
       hoverShuttle = null;
     } else {
@@ -5059,8 +5067,9 @@ def render_js() -> str:
     if (e.target && e.target.closest && e.target.closest("#konsole, #anmelden, #nachtrag")) { return; }
     var dpr = pixelDichte(), x = e.clientX * dpr, y = e.clientY * dpr, treffer = null;
     shuttles.forEach(function (sh) { if (shuttleGetroffen(sh, x, y, dpr)) { treffer = sh; } });
+    var gegriffen = orbitZiehen; orbitZiehen = null;
     if (!treffer) {
-      var zielSh = orbitZielAuswahl(), zielP = zielSh && orbitZielPunkt(e.clientX, e.clientY, zielSh);
+      var zielSh = gegriffen || orbitZielAuswahl(), zielP = zielSh && orbitZielPunkt(e.clientX, e.clientY, zielSh);
       if (zielP) {
         maus.bewegt = performance.now();
         orbitZielSetzen(zielSh, zielP.fort, zielP.hoch, zielP.quer);
