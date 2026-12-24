@@ -7,6 +7,13 @@
 - #440: Vor dem Commit laufen nur noch die zur Änderung passenden Tests und ein kurzer Grundtest
   (`scripts/testbereiche.py --passend`). Die volle Suite prüft GitHub vor jedem Merge.
 
+## [0.10.92] - 2026-12-24
+
+- #436: Der Projekt-Chat zeigt auch Nachrichten, die du Claude Code schreibst, während es arbeitet. Claude speichert sie an
+  anderer Stelle als normale Nachrichten, deshalb fehlten sie. Automatische Meldungen bleiben ausgeblendet.
+- #436: Gedanken des Agenten erscheinen eingeklappt (Claude Code, bei Codex die Zusammenfassung).
+- #436: Arbeitet der Chat, lädt die Ansicht alle 1,5 statt 4 Sekunden nach. Aufgeklapptes und die gelesene Stelle bleiben.
+
 ## [0.10.91] - 2026-12-24
 
 - #444: OrbitDesk erkennt selbst, welcher Claude- oder Codex-Chat in einem Arbeitsordner (`wt-<projekt>`) schreibt, und zeigt

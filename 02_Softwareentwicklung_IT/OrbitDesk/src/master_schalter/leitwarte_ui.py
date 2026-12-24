@@ -101,6 +101,8 @@ _SEITE = """<!doctype html>
     .ml.nutzer { border-left-color:#ffca81; }
     .ml.agent { border-left-color:#6ecdff; }
     .ml.werkzeug { color:var(--muted); font-size:.72rem; }
+    .ml.gedanke { border-left-color:#a78bfa; color:var(--muted); font-size:.74rem; }
+    .ml.gedanke summary { cursor:pointer; }
     .ml b { display:block; font-size:.68rem; color:var(--muted); font-weight:600; }
     #chat-senden { display:flex; gap:8px; align-items:flex-end; }
     #chat-text { flex:1; min-width:0; resize:none; font:inherit; font-size:.84rem; line-height:1.4; color:var(--text);
@@ -1883,15 +1885,37 @@ def render_js() -> str:
     kopf.appendChild(document.createTextNode(" · Sitzung " + d.sitzung + " · zuletzt " + (chatZeit(d.zeit) || "unbekannt")));
     if (d.unveraendert) { return; }
     var unten = liste.scrollHeight - liste.scrollTop - liste.clientHeight < 40 || !mitlesenMarke;
+    // #436: Aufgeklapptes und die gelesene Stelle überstehen das Nachladen. Der erste sichtbare Beitrag ist der Anker.
+    var offen = {}, anker = null, versatz = 0, schon = {};
+    Array.prototype.forEach.call(liste.children, function (z) {
+      if (z.open) { offen[z.dataset.id] = true; }
+      if (!anker && z.offsetTop + z.offsetHeight > liste.scrollTop) { anker = z.dataset.id; versatz = z.offsetTop - liste.scrollTop; }
+    });
     leeren(liste);
     d.beitraege.forEach(function (b) {
+      var id = b.zeit + "|" + b.rolle; schon[id] = (schon[id] || 0) + 1; id += "|" + schon[id];
+      if (b.rolle === "gedanke") {
+        var g = knoten("details", undefined, liste, "ml gedanke");
+        g.dataset.id = id; g.open = !!offen[id];
+        knoten("summary", "Gedanken" + (chatZeit(b.zeit) ? " · " + chatZeit(b.zeit) : ""), g);
+        g.appendChild(document.createTextNode(b.text));
+        return;
+      }
       var z = knoten("div", undefined, liste, "ml " + b.rolle);
+      z.dataset.id = id;
       knoten("b", (MITLESEN_ROLLE[b.rolle] || b.rolle) + (chatZeit(b.zeit) ? " · " + chatZeit(b.zeit) : ""), z);
       z.appendChild(document.createTextNode(b.text));
     });
     if (!d.beitraege.length) { liste.textContent = "Noch kein lesbarer Beitrag."; }
     mitlesenMarke = d.marke;
     if (unten) { liste.scrollTop = liste.scrollHeight; }
+    else {
+      Array.prototype.some.call(liste.children, function (z) {
+        if (z.dataset.id !== anker) { return false; }
+        liste.scrollTop = z.offsetTop - versatz;
+        return true;
+      });
+    }
   }
   // #371: Enter sendet an die gezeigte Sitzung; der Server prüft sie erneut. Kein automatischer zweiter Versuch.
   function chatStatus(text, warn) {
@@ -1933,7 +1957,7 @@ def render_js() -> str:
   }
   el("terminal-auf").addEventListener("click", function () { terminalZeigen(!el("terminal-bereich").classList.contains("auf")); });
   async function mitlesenStart(projekt, harness) {
-    var lauf = ++mitlesenLauf;
+    var lauf = ++mitlesenLauf, takt = 4000;
     mitlesenZiel = null; el("chat-text").value = ""; el("chat-senden").classList.add("hidden");
     chatStatus(""); chatKnopf();
     mitlesenMarke = "";
@@ -1947,12 +1971,13 @@ def render_js() -> str:
             { headers: { Authorization: "Bearer " + token() } });
           var d = await r.json();
           if (lauf !== mitlesenLauf) { return; }
+          takt = d.status === "rechnet" ? 1500 : 4000;     // #436: arbeitet der Chat, zügig nachladen
           if (r.ok) { mitlesenZeigen(d); } else { el("mitlesen-kopf").textContent = d.fehler || "Chat nicht lesbar."; }
         } catch (e) {
           if (lauf === mitlesenLauf) { el("mitlesen-kopf").textContent = "Verbindung unterbrochen – neuer Versuch …"; }
         }
       }
-      await new Promise(function (weiter) { setTimeout(weiter, 4000); });
+      await new Promise(function (weiter) { setTimeout(weiter, takt); });
     }
   }
   function mitlesenStop() { ++mitlesenLauf; }

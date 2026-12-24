@@ -41,7 +41,7 @@ def test_claude_text_und_werkzeuge_ohne_systemtexte_und_ausgaben(heim):
     bindungen.append(("probe", "claude", CLAUDE))
     _zeilen(basis / ".claude" / "projects" / "p" / f"{CLAUDE}.jsonl",
             _claude("user", {"type": "text", "text": "Bitte bauen <system-reminder>intern</system-reminder>"}),
-            _claude("assistant", {"type": "thinking", "thinking": "geheim gedacht"}, {"type": "tool_use", "name": "Bash", "input": {"command": "GEHEIM=1"}}),
+            _claude("assistant", {"type": "thinking", "thinking": "erst denken"}, {"type": "tool_use", "name": "Bash", "input": {"command": "GEHEIM=1"}}),
             _claude("user", {"type": "tool_result", "content": "AUSGABE"}),
             _claude("assistant", {"type": "tool_use", "name": "Edit", "input": {}}),
             _claude("user", {"type": "text", "text": "Meta"}, isMeta=True),
@@ -50,8 +50,36 @@ def test_claude_text_und_werkzeuge_ohne_systemtexte_und_ausgaben(heim):
     d = cm.stand("probe")
     assert (d["harness"], d["sitzung"], d["status"]) == ("claude", CLAUDE, "rechnet")
     assert [(b["rolle"], b["text"]) for b in d["beitraege"]] == [
-        ("nutzer", "Bitte bauen"), ("werkzeug", "Bash, Edit"), ("agent", "Fertig ü")]
-    assert not any(w in json.dumps(d) for w in ("GEHEIM", "AUSGABE", "intern", "geheim gedacht"))
+        ("nutzer", "Bitte bauen"), ("gedanke", "erst denken"), ("werkzeug", "Bash, Edit"), ("agent", "Fertig ü")]
+    assert not any(w in json.dumps(d) for w in ("GEHEIM", "AUSGABE", "intern"))
+
+
+def test_nachricht_waehrend_der_arbeit_erscheint_automatisches_nicht(heim):
+    basis, bindungen = heim
+    bindungen.append(("probe", "claude", CLAUDE))
+
+    def anhang(**a):
+        return {"type": "attachment", "timestamp": "2026-12-22T11:00:01Z", "attachment": {"type": "queued_command", "commandMode": "prompt", **a}}
+    _zeilen(basis / ".claude" / "projects" / "p" / f"{CLAUDE}.jsonl",
+            _claude("assistant", {"type": "tool_use", "name": "Bash", "input": {}}),
+            anhang(prompt="Noch ein Wunsch", origin={"kind": "human"}),
+            anhang(prompt=[{"type": "text", "text": "Schau hier"}, {"type": "image", "source": {"data": "ROHBILD"}}], origin={"kind": "human"}),
+            anhang(prompt="AUTOMATISCH", commandMode="task-notification"),
+            anhang(prompt="FREMDER CHAT", origin={"kind": "peer"}),
+            {"type": "attachment", "attachment": {"type": "file", "content": "DATEI"}},
+            _claude("assistant", {"type": "text", "text": "Mache ich"}))
+    d = cm.stand("probe")
+    assert [(b["rolle"], b["text"]) for b in d["beitraege"]] == [
+        ("werkzeug", "Bash"), ("nutzer", "Noch ein Wunsch"), ("nutzer", "Schau hier"), ("nutzer", cm.BILD), ("agent", "Mache ich")]
+    assert not any(w in json.dumps(d) for w in ("AUTOMATISCH", "FREMDER", "ROHBILD", "DATEI"))
+
+
+def test_nachladen_haelt_aufgeklapptes_und_leseposition():
+    js = leitwarte_ui.render_js()
+    zeigen = js[js.index("  function mitlesenZeigen("):js.index("  // #371: Enter sendet")]
+    assert 'knoten("details"' in zeigen and "g.open = !!offen[id]" in zeigen and "liste.scrollTop = z.offsetTop - versatz" in zeigen
+    start = js[js.index("  async function mitlesenStart("):js.index("  function mitlesenStop(")]
+    assert '"rechnet" ? 1500 : 4000' in start and "!document.hidden" in start
 
 
 def test_codex_antigravity_und_hermes(heim, monkeypatch):
@@ -62,10 +90,11 @@ def test_codex_antigravity_und_hermes(heim, monkeypatch):
     _zeilen(basis / ".codex" / "sessions" / "2026" / f"rollout-x-{CODEX}.jsonl",
             cx(type="message", role="user", content=[{"type": "input_text", "text": "<environment_context>x</environment_context>"}]),
             cx(type="message", role="user", content=[{"type": "input_text", "text": "Prüfe"}]),
+            cx(type="reasoning", summary=[{"type": "summary_text", "text": "Plan"}], encrypted_content="ROH"),
             cx(type="function_call", name="shell", arguments="{}"),
             cx(type="message", role="assistant", content=[{"type": "output_text", "text": "Geprüft"}]))
     assert [(b["rolle"], b["text"]) for b in cm.stand("c")["beitraege"]] == [
-        ("nutzer", "Prüfe"), ("werkzeug", "shell"), ("agent", "Geprüft")]
+        ("nutzer", "Prüfe"), ("gedanke", "Plan"), ("werkzeug", "shell"), ("agent", "Geprüft")]
     _zeilen(basis / ".gemini" / "antigravity" / "brain" / "agy-0001" / ".system_generated" / "logs" / "transcript.jsonl",
             {"type": "USER_INPUT", "content": "Los"}, {"type": "PLANNER_RESPONSE", "content": "Mache ich", "tool_calls": [{"name": "run"}]})
     assert [(b["rolle"], b["text"]) for b in cm.stand("a")["beitraege"]] == [("nutzer", "Los"), ("agent", "Mache ich"), ("werkzeug", "run")]
