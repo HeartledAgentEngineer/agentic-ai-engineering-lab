@@ -12,10 +12,12 @@ alles unter „Unveröffentlicht". Aufbau nach „Keep a Changelog".
 ### Hinzugefügt
 
 - Die Tests laufen jetzt bei jedem Push und Pull Request; ein Tag `typefree-vX.Y.Z` legt automatisch einen Release-Entwurf an. (7a00adab)
+- Fällt das Hauptmodell der Transkription dreimal in Folge aus, erscheint einmalig ein Windows-Hinweis. (#441)
 - Ein Sammel-Check „typeFREE ok" bündelt Tests, Testbericht und einen Wächter gegen liegengebliebene Dateien. (#130)
 
 ### Geändert
 
+- Die Transkription läuft über `mai-transcribe-2.5` (Ausweich Whisper turbo), weil OpenRouter `mai-transcribe-1.5` abgeschaltet hat; 0,10 $/h statt 0,36 $/h. (#441)
 - Das Referenzaudio `de_referenz.wav` liegt nicht mehr im Repo. Es wird nach der Anleitung im README lokal erzeugt und von `.gitignore` ausgeschlossen. (#335)
 - Die Textglättung läuft über eine Modellkette aus drei Herstellern (`deepseek/deepseek-v4.1-flash` vorn); jede Anfrage fordert ZDR an. (eab52991)
 - Testbetrieb stabilisiert: fester Testpfad in `pytest.ini`, `tiktoken` als Testabhängigkeit, und der Zweitanfrage-Test zahlt die Kaltstartkosten vor der Zeitmessung. (194ca802, 078eef55, 3dddd2be)
