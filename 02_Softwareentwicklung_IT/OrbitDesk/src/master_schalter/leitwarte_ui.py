@@ -3748,6 +3748,11 @@ def render_js() -> str:
     cx.fillText("OD-07", 5, -2);
     cx.restore();
   }
+  // #443: Das Shuttle leuchtet in der Farbe des Programms, das gerade daran arbeitet. Wartet es, bleibt es dunkel.
+  function lichtFarbe(s) {
+    if (!s || !s.harness || (!s.bereit && ohneTreibstoff(s.harness)) || (s.taetig && s.taetig.art === "wartet")) { return ""; }
+    return farbe(s.harness) || "";
+  }
   function shuttleModell(THREE, nah) {
     // +X ist der Bug. Beide Detailstufen teilen die Profile und Düsenachsen.
     const gruppe = new THREE.Group();
@@ -3760,6 +3765,7 @@ def render_js() -> str:
     const glas = material(0x07121e, 0.38, 0.14);
     const rot = material(0xb13038, 0.16, 0.42);
     const plasma = material(0x6ce7ff, 0.18, 0.2, { emissive: 0x00b8e6, emissiveIntensity: 1.65 });
+    plasma.name = "Licht";
     function mesh(geo, mat, name) {
       const m = new THREE.Mesh(geo, mat);
       m.name = name || "";
@@ -3961,6 +3967,9 @@ def render_js() -> str:
     return gruppe;
   }
 
+  function lichtSetzen(mat, ton) {
+    mat.color.set(ton || "#22303b"); mat.emissive.set(ton || "#000000"); mat.emissiveIntensity = ton ? 1.1 : 0;
+  }
   // Eigene Kamera für die Halle. Ruhende Ansichten nur einmal pro Seite rendern.
   var hangarModell = null;
   function duesenPositionen(kamera, breite) {
@@ -3989,15 +3998,27 @@ def render_js() -> str:
       strahler(0xffedd7,1.05,-3,4,-2);
       strahler(0xbdeaff,1.45,3,2,1);
       strahler(0x75baff,0.54,-2,-1,3);
-      hangarModell = {renderer:renderer, halle:halle, kamera:kamera, park:[]};
+      hangarModell = {renderer:renderer, halle:halle, kamera:kamera, park:{}, lichter:new Set(), ton:null};
+      halle.traverse(function (m) { if (m.material && m.material.name === "Licht") { hangarModell.lichter.add(m.material); } });
     }
     return hangarModell;
   }
+  function hangarLicht(h, ton) {
+    ton = ton || "";
+    if (h.ton !== ton) { h.ton = ton; h.lichter.forEach(function (m) { lichtSetzen(m, ton); }); }
+  }
+  // Schubglut: heller Kern, außen die Programmfarbe. Ohne Programm ein neutrales Weißblau.
+  function glut(x, y, r, ton) {
+    var licht = cx.createRadialGradient(x,y,0,x,y,r), f = ton || "#9fc4d8";
+    licht.addColorStop(0,"#f4ffff"); licht.addColorStop(0.35,f); licht.addColorStop(1,/^#[0-9a-f]{6}$/i.test(f) ? f + "00" : "rgba(0,0,0,0)");
+    return licht;
+  }
   // #370: Das Shuttle in beliebiger Lage. sicht = Drehung des Modells, wie der Betrachter es sieht.
   var LAGE_ZOOM = 0.5;
-  function lageAnsicht(sicht) {
+  function lageAnsicht(sicht, ton) {
     var h = hangarHolen();
     if (!h) { return null; }
+    hangarLicht(h, ton);
     h.kamera.quaternion.copy(sicht).invert();
     h.kamera.position.set(0,0,5).applyQuaternion(h.kamera.quaternion);
     h.kamera.zoom = LAGE_ZOOM; h.kamera.updateProjectionMatrix();
@@ -4011,8 +4032,8 @@ def render_js() -> str:
     return h.kamera.quaternion.clone().invert();
   }
   // einheit = Bildpunkte je Modelleinheit; so passen großes und kleines Modell genau aufeinander.
-  function lageMalen(x, y, einheit, sicht, schub) {
-    var bild = lageAnsicht(sicht);
+  function lageMalen(x, y, einheit, sicht, schub, ton) {
+    var bild = lageAnsicht(sicht, ton);
     if (!bild) { return; }
     var weite = einheit * 2.1 / LAGE_ZOOM, hoch = weite * 0.5625, h = hangarModell;
     cx.drawImage(bild, x - weite/2, y - hoch/2, weite, hoch);
@@ -4020,15 +4041,15 @@ def render_js() -> str:
     cx.save(); cx.globalAlpha *= schub;
     [-0.82,0.82].forEach(function (z) {
       var n = new THREE.Vector3(-1,-0.035,z).project(h.kamera), r = einheit * 0.32;
-      var xD = x + n.x * weite/2, yD = y - n.y * hoch/2, licht = cx.createRadialGradient(xD,yD,0,xD,yD,r);
-      licht.addColorStop(0,"#efffff"); licht.addColorStop(0.35,"#44dfff"); licht.addColorStop(1,"rgba(0,145,255,0)");
-      cx.fillStyle = licht; cx.fillRect(xD-r,yD-r,2*r,2*r);
+      var xD = x + n.x * weite/2, yD = y - n.y * hoch/2;
+      cx.fillStyle = glut(xD,yD,r,ton); cx.fillRect(xD-r,yD-r,2*r,2*r);
     });
     cx.restore();
   }
-  function hangarAnsicht(vorne, distanz) {
-    var h = hangarHolen(), index = vorne ? 1 : 0;
+  function hangarAnsicht(vorne, distanz, ton) {
+    var h = hangarHolen(), index = (vorne ? "v" : "h") + (ton || "");
     if (!h) { return null; }
+    hangarLicht(h, ton);
     if (distanz === 0 && h.park[index]) { return h.park[index]; }
     h.kamera.position.set(vorne ? 5 : -5, 0.75 + 0.45*distanz, (vorne ? -1 : 1)*(0.55 + 1.8*distanz));
     h.kamera.lookAt(0,0,0);
@@ -4046,19 +4067,17 @@ def render_js() -> str:
   function shuttleHeck(x, y, breite, nah, schub, neigung) {
     shuttleRumpf(x,y,breite,nah,schub,neigung,false);
   }
-  function shuttleRumpf(x, y, breite, nah, schub, neigung, vorne) {
+  function shuttleRumpf(x, y, breite, nah, schub, neigung, vorne, ton) {
     cx.save();
     cx.translate(x, y); cx.rotate(neigung);
-    var ansicht = hangarAnsicht(vorne, 1 - nah);
+    var ansicht = hangarAnsicht(vorne, 1 - nah, ton);
     if (ansicht) {
       cx.drawImage(ansicht,-breite*0.525,-breite*0.2953,breite*1.05,breite*0.5906);
       if (!vorne && schub > 0) {
         cx.globalAlpha *= schub;
         duesenPositionen(hangarModell.kamera, breite).forEach(function (punkt) {
           var xD = punkt.x, yD = punkt.y;
-          var licht = cx.createRadialGradient(xD,yD,0,xD,yD,breite*0.14);
-          licht.addColorStop(0,"#efffff"); licht.addColorStop(0.35,"#44dfff"); licht.addColorStop(1,"rgba(0,145,255,0)");
-          cx.fillStyle=licht; cx.fillRect(xD-breite*0.15,yD-breite*0.15,breite*0.3,breite*0.3);
+          cx.fillStyle=glut(xD,yD,breite*0.14,ton); cx.fillRect(xD-breite*0.15,yD-breite*0.15,breite*0.3,breite*0.3);
         });
       }
       cx.restore(); return;
@@ -4218,13 +4237,13 @@ def render_js() -> str:
         belegt = true; parkSeit = jetzt;
         var f = startFlug(platz, orbitAnschluss(b,s,0.22,dpr), park, s.abflug);
         hangarSchatten(platz.x,platz.boden,platz.breite,1 - weich(s.abflug * 3));
-        lageMalen(f.x, f.y, f.einheit, f.sicht, Math.min(0.85, s.abflug * 5));
+        lageMalen(f.x, f.y, f.einheit, f.sicht, Math.min(0.85, s.abflug * 5), lichtFarbe(s));
         s.px = f.x; s.py = f.y;
       } else if (s.ankunft && jetzt - s.ankunft < 300 && s.fort > FELD_AUS && s.fort < FELD_EIN) {
         // Kurz nachblenden: Licht und Farbe des großen Modells gehen weich in das kleine über.
         var an = orbitAnschluss(b,s,s.fort,dpr);
         cx.save(); cx.globalAlpha = 1 - (jetzt - s.ankunft) / 300;
-        lageMalen(s.px, s.py, an.einheit, an.sicht, 0.85);
+        lageMalen(s.px, s.py, an.einheit, an.sicht, 0.85, lichtFarbe(s));
         cx.restore();
       }
     });
@@ -5243,7 +5262,7 @@ def render_js() -> str:
       var teil = szene3dTeil(s);
       teil.gruppe.scale.setScalar(MODELL_KLEIN);
       sichtbar[s.kennung] = true;
-      var imLimit = !s.bereit && ohneTreibstoff(s.harness);
+      var imLimit = !s.bereit && ohneTreibstoff(s.harness), ton = lichtFarbe(s);
       var kurve = szene3dBahnKurve(s.bahn || 0, aspekt);
       var tOrbit = Math.max(0, Math.min(1, (s.fort - FELD_AUS) / (FELD_EIN - FELD_AUS)));
       var o = s.orbit;
@@ -5265,16 +5284,17 @@ def render_js() -> str:
       if (!bewegungRuhig()) { pNow.y += Math.sin(jetzt / (imLimit ? 1300 : 900) + s.phase) * 0.008; }   // Grundschweben nur in der Hoehe
       teil.gruppe.position.copy(pNow);
       szene3dRueckbahn(teil, s, kurve, aspekt, bahnen);
-      if (teil.grau !== imLimit) {
-        teil.grau = imLimit;
+      if (teil.grau !== imLimit || teil.ton !== ton) {
+        teil.grau = imLimit; teil.ton = ton;
         teil.materialien.forEach(function(m) {
           m.mat.color.copy(m.farbe);
           if (imLimit) { m.mat.color.setHSL(0,0,m.mat.color.getHSL({}).l * 0.6); }
           m.mat.emissiveIntensity = imLimit ? 0 : m.leuchten;
+          if (m.mat.name === "Licht" && !imLimit) { lichtSetzen(m.mat, ton); }
         });
       }
-      teil.duese.uniforms.ton.value.set(farbe(s.harness) || "#8b97a8");
-      var schubZiel = imLimit ? 0 : (hoverShuttle === s ? 1 : 0.68);           // ruhiger Antrieb ohne Flackern
+      teil.duese.uniforms.ton.value.set(ton || "#8b97a8");
+      var schubZiel = !ton ? 0 : (hoverShuttle === s ? 1 : 0.68);           // ruhiger Antrieb ohne Flackern
       teil.schub = (imLimit || teil.schub === undefined) ? schubZiel : teil.schub + (schubZiel - teil.schub) * Math.min(1, dtZ * 5);
       teil.duese.uniforms.staerke.value = teil.schub;
       var ndc = pNow.clone().project(szene3d.kamera);
@@ -5531,7 +5551,7 @@ def render_js() -> str:
         s.py -= breite * 0.42 * weich(s.orbit.beiseite);      // nach oben, seitlich läge es wieder vor dem Fenster (#466)
       }
       hangarSchatten(s.px,park.boden,groesse,(s.zustand === "schild" ? 0.35 * weich((t-0.3)/0.3) : weich((t-0.7)/0.3))*(1-weich(abfahrt)));
-      shuttleRumpf(s.px,s.py,groesse,weich((t-0.5)*2),0,0,true);
+      shuttleRumpf(s.px,s.py,groesse,weich((t-0.5)*2),0,0,true,lichtFarbe(s));
       return;
     }
     if (s.fort > FELD_AUS && s.fort < FELD_EIN) {

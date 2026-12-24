@@ -101,3 +101,26 @@ if(!(maxX>0 && maxY>0 && Math.max(maxX,maxY)<1))process.exitCode=1;
 """
     subprocess.run([node, "-"], input=(source+probe).encode(), cwd=Path(leitwarte_ui.__file__).parent / "vendor",
                    check=True)
+
+
+def test_licht_nur_bei_arbeitendem_programm():
+    """#443: Farbe des arbeitenden Programms; wartend, treibend oder im Limit bleibt das Shuttle dunkel."""
+    import shutil
+    import subprocess
+    import pytest
+
+    node = shutil.which("node")
+    if not node:
+        pytest.skip("benötigt Node")
+    js = _js()
+    quelle = js[js.index("function lichtFarbe("):js.index("function shuttleModell(")]
+    probe = """
+const assert=require('assert'); let limit=false;
+const ohneTreibstoff=()=>limit, farbe=h=>({claude:'#f0905f',codex:'#46d17a'})[h];
+assert.equal(lichtFarbe({harness:'claude',taetig:{art:'testen'}}),'#f0905f');
+assert.equal(lichtFarbe({harness:'codex',taetig:{art:'schreiben'}}),'#46d17a');
+assert.equal(lichtFarbe({harness:'claude',taetig:{art:'wartet'}}),'');
+assert.equal(lichtFarbe({harness:''}),''); assert.equal(lichtFarbe({harness:'fremd'}),'');
+limit=true; assert.equal(lichtFarbe({harness:'claude',taetig:{art:'testen'}}),'');
+"""
+    subprocess.run([node, "-"], input=(quelle + probe).encode(), check=True, timeout=30)

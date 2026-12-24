@@ -42,6 +42,7 @@ const szene3dBahnKurve=()=>({getTangent:()=>kurs.clone(), getPoint:()=>new THREE
 let punkt, limit=false, kurs=new THREE.Vector3(1,0,0);
 const kehreLage=k=>k;
 const szene3dWeltPunkt=()=>punkt.clone(), ohneTreibstoff=()=>limit;
+let ton='#46d17a'; const lichtFarbe=()=>limit?'':ton;
 const s={kennung:'probe',fort:0.5,phase:0}, rect={x:0,y:0,w:100,h:100};
 // #423: Der Kurs kommt aus der Bahn und der Kehre; nach links (gier = PI) gilt die Gegenrichtung.
 let jetzt=1000;
@@ -78,7 +79,14 @@ for(const m of szene3d.teile.probe.materialien) {
 }
 limit=false;
 szene3dZeichnen(0,rect,[s],1);
-assert.ok(szene3d.teile.probe.materialien.every(m=>m.mat.color.equals(m.farbe)));
+assert.ok(szene3d.teile.probe.materialien.every(m=>m.mat.name==='Licht' || m.mat.color.equals(m.farbe)));
+// #443: Triebwerk und Lichter tragen die Programmfarbe; ohne arbeitendes Programm sind sie aus.
+const licht=szene3d.teile.probe.materialien.find(m=>m.mat.name==='Licht').mat;
+assert.equal(licht.emissive.getHexString(),'46d17a'); assert.ok(licht.emissiveIntensity>0);
+ton='#5fb0ff'; szene3dZeichnen(0,rect,[s],1);
+assert.equal(licht.emissive.getHexString(),'5fb0ff');
+ton=''; for(let i=0;i<60;i++) szene3dZeichnen(jetzt+=33,rect,[s],1);
+assert.equal(licht.emissiveIntensity,0); assert.ok(szene3d.teile.probe.duese.uniforms.staerke.value<0.01);
 szene3dZeichnen(0,rect,[],1);
 assert.equal(Object.keys(szene3d.teile).length,0);
 """
