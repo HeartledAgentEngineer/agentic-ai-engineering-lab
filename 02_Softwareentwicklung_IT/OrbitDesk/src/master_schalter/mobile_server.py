@@ -935,7 +935,8 @@ class _OrbitDeskHandler(BaseHTTPRequestHandler):
             if "id" not in body:   # JSON-RPC-Notification (z. B. notifications/initialized): angenommen, keine Antwort
                 self._sende_text(HTTPStatus.ACCEPTED, "", "application/json; charset=utf-8")
                 return
-            self._sende_json(HTTPStatus.OK, mcp_server.handle_rpc_anfrage(body, erlaubt=mcp_server.FERN_ERLAUBT))
+            self._sende_json(HTTPStatus.OK, mcp_server.handle_rpc_anfrage(body, erlaubt=mcp_server.FERN_ERLAUBT,
+                                                                              board_fn=self.server.leitwartenstand))
             return
         if pfad == "/api/orbi/anruf":   # #101: Anruf starten/beenden; Mikrofon und Lautsprecher sind die des PCs
             if not self._vom_pc():

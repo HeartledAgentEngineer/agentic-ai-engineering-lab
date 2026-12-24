@@ -13,6 +13,7 @@ den direkten Zugriff auf den konsistenten OrbitDesk-Projektzustand:
 - `orbitdesk_board`: Leitwarten-Daten (Themen, Worktrees, offene PRs/Issues, Harness-Wechsel; sensible Projekte nur als Anzahl)
 - `orbitdesk_hinweise`: proaktive Hinweise (Limit, wartende Chats, offene PRs; #421)
 - `orbitdesk_orbi`: Frage oder Auftrag an Orbi – derselbe Eingang wie Sprache; Pläne laufen erst nach „ja“
+- `orbitdesk_orbi_verlauf`: derselbe Orbi-Verlauf wie am PC, Nachricht für Nachricht (#269)
 
 Über HTTP (`POST /api/mcp` im geschützten Webserver, #410) gilt die Allowlist `FERN_ERLAUBT`: Lesen frei,
 Aufträge nur über Orbi mit Bestätigung; `orbitdesk_chat_wecken` und `orbitdesk_goal_aktualisieren` bleiben lokal.
@@ -20,7 +21,13 @@ Aufträge nur über Orbi mit Bestätigung; `orbitdesk_chat_wecken` und `orbitdes
 from __future__ import annotations
 
 import json
+import re
 import sys
+import threading
+from collections import OrderedDict
+from contextvars import ContextVar
+from concurrent.futures import Future, TimeoutError as FutureTimeout
+from datetime import datetime, timedelta, timezone
 from typing import Any, Callable
 
 from . import agy_senden, assistent, entscheidungen, kosten_budget, modi, orbi_sortierer, paare, signale, ziele
@@ -312,12 +319,23 @@ def tool_ansage_sortieren(args: dict[str, Any]) -> dict[str, Any]:
     return antwort
 
 
+BOARD_FELDER = ("themen", "worktrees", "prs", "issues", "wechsel", "gelandet", "sensibel_anzahl", "landereihe", "belegungen", "fehler",
+                "issues_zeit", "folgestarts", "landungen", "issue_stand", "stand_alter_s")
+_VORRAT: ContextVar[Callable[[], dict[str, Any]] | None] = ContextVar("board_vorrat", default=None)
+
+
 def tool_board(_args: dict[str, Any]) -> dict[str, Any]:
     from . import folgestart, landung, leitwarte_bindung, leitwarte_daten, mobile_server
+    if vorrat := _VORRAT.get():      # im Webserver: der vorgehaltene Stand der PC-Seite. Neu lesen dauert länger, als das Handy wartet
+        board = vorrat()
+        zeit = datetime.now(timezone.utc) - timedelta(seconds=float(board.get("stand_alter_s") or 0))
+        return {**{k: board[k] for k in BOARD_FELDER if k in board}, "abgerufen": zeit.isoformat(timespec="seconds")}
     board = leitwarte_daten.board_daten(
         leitwarte_daten.repo_wurzel(),
         themen_fn=lambda: mobile_server.status_zusammenfassung().get("themen", []),
+        gelandet=True,      # das Handy-Kanban zeigt damit auch „erledigt“ (#269)
     )
+    board = dict(board, abgerufen=datetime.now(timezone.utc).isoformat(timespec="seconds"))
     if auftraege := folgestart.status():
         board = dict(board, folgestarts=auftraege)
     if landungen := landung.status():
@@ -325,10 +343,71 @@ def tool_board(_args: dict[str, Any]) -> dict[str, Any]:
     return dict(board, issue_stand=leitwarte_bindung.issue_stand(board))
 
 
+_ANFRAGEN: OrderedDict[str, tuple[str, Future]] = OrderedDict()
+_VERGESSEN: set[str] = set()      # Kennungen ohne gespeicherte Antwort: Sie wirken trotzdem nie ein zweites Mal
+_ANFRAGEN_SPERRE = threading.Lock()
+ANFRAGEN_MAX, ANFRAGE_WARTEN_S = 64, 3.0
+
+
+def _einmal(werkzeug: str, args: dict[str, Any], fn: Callable[[], dict[str, Any]]) -> dict[str, Any]:
+    """#269: Bricht am Handy die Verbindung ab, schickt es dieselbe `anfrage_id` noch einmal und löst nichts doppelt aus.
+
+    Eine Kennung gilt bis zum Neustart als verbraucht, auch nach einem Fehler: Ein altes „ja“ darf nie einen neueren Plan
+    bestätigen. Nach einem Neustart ist auch ein wartender Plan weg, ein „ja“ trifft dann nichts.
+    """
+    kennung = args.get("anfrage_id")
+    if kennung is None:
+        return fn()
+    if not isinstance(kennung, str) or not re.fullmatch(r"[A-Za-z0-9_-]{8,64}", kennung):
+        raise ValueError("anfrage_id: 8 bis 64 Zeichen aus Buchstaben, Ziffern, _ und -.")
+    inhalt = json.dumps([werkzeug, {k: v for k, v in args.items() if k != "anfrage_id"}], sort_keys=True, ensure_ascii=False)
+    with _ANFRAGEN_SPERRE:
+        if kennung in _VERGESSEN:
+            raise ValueError("Diese Anfrage wurde schon bearbeitet. Die Antwort steht im Verlauf.")
+        alt = _ANFRAGEN.get(kennung)
+        if alt is None:
+            fertige = [k for k, (_, z) in _ANFRAGEN.items() if z.done()]
+            for k in fertige[:max(0, len(_ANFRAGEN) - ANFRAGEN_MAX + 1)]:      # nur beantwortete fallen heraus, nie eine laufende
+                del _ANFRAGEN[k]
+                _VERGESSEN.add(k)
+            if len(_ANFRAGEN) >= ANFRAGEN_MAX:
+                raise ValueError("Zu viele laufende Anfragen.")
+            zukunft: Future = Future()
+            _ANFRAGEN[kennung] = (inhalt, zukunft)
+    if alt is not None:
+        if alt[0] != inhalt:
+            raise ValueError("Diese anfrage_id gehört zu einer anderen Anfrage.")
+        try:
+            return {**alt[1].result(timeout=ANFRAGE_WARTEN_S), "wiederholt": True}
+        except FutureTimeout:
+            if alt[1].done():
+                raise
+            return {"laeuft": True}
+    try:
+        ergebnis = fn()
+    except BaseException as fehler:
+        zukunft.set_exception(fehler)
+        raise
+    zukunft.set_result(ergebnis)
+    return ergebnis
+
+
 def tool_orbi(args: dict[str, Any]) -> dict[str, Any]:
     from . import leitwarte_orbi
-    return leitwarte_orbi.frage(str(args.get("text") or ""))
+    return _einmal("orbitdesk_orbi", args, lambda: leitwarte_orbi.fern_frage(str(args.get("text") or "")))
 
+
+def tool_orbi_verlauf(args: dict[str, Any]) -> dict[str, Any]:
+    from . import leitwarte_orbi
+    try:
+        return leitwarte_orbi.fern_verlauf(nach=args.get("nach") or "", limit=args.get("limit", leitwarte_orbi.FERN_LIMIT))
+    except leitwarte_orbi.FrageFehler:
+        raise
+    except Exception:  # noqa: BLE001 - die Meldung könnte Gesprächstext enthalten
+        raise RuntimeError("Der Orbi-Verlauf ist gerade nicht lesbar.") from None
+
+
+ANFRAGE_ID = {"type": "string", "description": "Eigene Kennung (8 bis 64 Zeichen). Mit derselben Kennung wiederholt, wirkt die Anfrage nur einmal"}
 
 TOOLS.extend([
     {
@@ -342,8 +421,21 @@ TOOLS.extend([
                         "Aufträge erzeugen erst einen Plan; ausgeführt wird er nur, wenn danach 'ja' kommt."),
         "inputSchema": {
             "type": "object",
-            "properties": {"text": {"type": "string", "description": "Frage, Auftrag oder 'ja'/'nein' zum Plan"}},
+            "properties": {"text": {"type": "string", "description": "Frage, Auftrag oder 'ja'/'nein' zum Plan"},
+                           "anfrage_id": ANFRAGE_ID},
             "required": ["text"],
+        },
+    },
+    {
+        "name": "orbitdesk_orbi_verlauf",
+        "description": ("Der gemeinsame Orbi-Verlauf von PC, Anruf und Handy, älteste Nachricht zuerst. Mit 'weiter' aus der "
+                        "letzten Antwort als 'nach' kommt nur Neues. 'neu_beginnen' heißt: OrbitDesk wurde neu gestartet, Anzeige "
+                        "leeren. 'nur_pc' heißt: Inhalt bleibt am PC. Gilt für den laufenden Webserver (HTTP); über stdio "
+                        "ist es ein eigener, leerer Verlauf."),
+        "inputSchema": {
+            "type": "object",
+            "properties": {"nach": {"type": "string", "description": "Marke 'weiter' der letzten Antwort, sonst weglassen"},
+                           "limit": {"type": "integer", "description": "Höchstens so viele Wechsel aus Frage und Antwort (1 bis 20)"}},
         },
     },
 ])
@@ -354,7 +446,8 @@ def tool_auftrag_starten(args: dict[str, Any]) -> dict[str, Any]:
     nummer = args.get("issue")
     if isinstance(nummer, str) and nummer.strip().lstrip("#").isdigit():
         nummer = int(nummer.strip().lstrip("#"))
-    return leitwarte_orbi.starten(nummer, args.get("harness") or "auto", board=tool_board({}))
+    return _einmal("orbitdesk_auftrag_starten", args,
+                   lambda: leitwarte_orbi.starten(nummer, args.get("harness") or "auto", board=tool_board({})))
 
 
 def tool_hinweise(_args: dict[str, Any]) -> dict[str, Any]:
@@ -380,6 +473,7 @@ TOOLS.append({
         "properties": {
             "issue": {"type": "integer", "description": "Issue-Nummer aus orbitdesk_board"},
             "harness": {"type": "string", "enum": ["auto", "claude", "codex", "agy", "hermes"]},
+            "anfrage_id": ANFRAGE_ID,
         },
         "required": ["issue"],
     },
@@ -388,12 +482,13 @@ TOOLS.append({
 FERN_ERLAUBT = frozenset({
     "orbitdesk_status", "orbitdesk_goal_lesen", "orbitdesk_kosten_status", "orbitdesk_entscheidung_einreichen",
     "orbitdesk_entscheidung_status", "orbitdesk_ansage_sortieren", "orbitdesk_board", "orbitdesk_orbi",
-    "orbitdesk_hinweise", "orbitdesk_auftrag_starten",
+    "orbitdesk_hinweise", "orbitdesk_auftrag_starten", "orbitdesk_orbi_verlauf",
 })
 
 TOOL_ROUTER: dict[str, Callable[[dict[str, Any]], dict[str, Any]]] = {
     "orbitdesk_board": tool_board,
     "orbitdesk_orbi": tool_orbi,
+    "orbitdesk_orbi_verlauf": tool_orbi_verlauf,
     "orbitdesk_hinweise": tool_hinweise,
     "orbitdesk_auftrag_starten": tool_auftrag_starten,
     "orbitdesk_status": tool_status,
@@ -407,10 +502,13 @@ TOOL_ROUTER: dict[str, Callable[[dict[str, Any]], dict[str, Any]]] = {
 }
 
 
-def handle_rpc_anfrage(anfrage: dict[str, Any], *, erlaubt: frozenset[str] | None = None) -> dict[str, Any]:
+def handle_rpc_anfrage(anfrage: dict[str, Any], *, erlaubt: frozenset[str] | None = None,
+                       board_fn: Callable[[], dict[str, Any]] | None = None) -> dict[str, Any]:
     """Verarbeitet eine standardkonforme JSON-RPC Anfrage für MCP.
 
-    `erlaubt`: Allowlist für den Fernzugriff (HTTP); `None` = alle Werkzeuge (lokales stdio)."""
+    `erlaubt`: Allowlist für den Fernzugriff (HTTP); `None` = alle Werkzeuge (lokales stdio).
+    `board_fn`: vorgehaltener Stand des Webservers; ohne ihn liest `orbitdesk_board` selbst."""
+    _VORRAT.set(board_fn)
     method = anfrage.get("method")
     req_id = anfrage.get("id")
 
