@@ -24,7 +24,7 @@ def test_uebergaenge_nur_vorwaerts():
 def test_fifo_rampe_haelt_weitere_shuttles_zurueck():
     js = _js()
     assert "function rampeRegeln" in js
-    assert "sh.ziel = rampe ? 0.80 : 0.86;" in js
+    assert "if (sh === dran || schwebt(sh)) { sh.ziel = IM_HANGAR; }" in js      # #431: nur eins im Hangar
     assert 'alle.forEach(function (sh) { if (sh.kennung !== "probe") { zustandWeiter(sh, jetzt); } });' in js
 
 
@@ -37,7 +37,7 @@ def test_kran_raeumt_nach_der_landung_ab():
 
 def test_detailkarte_zeigt_den_zustand():
     js = _js()
-    assert '"Zustand: " + (ZUSTAND_TEXT[treffer.state] || "-")' in js
+    assert 'ZUSTAND_TEXT[treffer.state] || "-")' in js
 
 
 def test_merge_landet_auch_wenn_der_worktree_schon_entfernt_wurde():
@@ -46,7 +46,6 @@ def test_merge_landet_auch_wenn_der_worktree_schon_entfernt_wurde():
     assert "fluege.push(alt)" in js
     assert 'github = s.fort < 0.999 ? "Gemergt · im Landeanflug" :' in js
     assert 's.worktreeVorhanden ? "✓ Gelandet · Worktree aufräumen" : "✓ Gelandet"' in js
-    assert 'sh.zustand !== "gelandet" && sh.state === "APPROACH_RIGHT"' in js
 
 
 def test_neuer_flug_im_selben_arbeitsbaum():

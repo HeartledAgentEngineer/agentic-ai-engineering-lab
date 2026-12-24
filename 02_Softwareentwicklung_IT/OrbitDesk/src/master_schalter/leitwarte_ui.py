@@ -3312,12 +3312,33 @@ def render_js() -> str:
     }
     return s.state;
   }
+  // #431: Der Pull Request fragt „Darf ich landen?“ und wartet vor dem Schild. Die bestandene Prüfung öffnet es, erst der
+  // Merge setzt das Shuttle auf. Im Hangar schwebt immer nur eins, die übrigen warten davor in der Landereihe.
+  var IM_HANGAR = 0.95;
+  function pruefungBestanden(sh) {
+    return sh.zustand === "schild" && !!sh.pr && sh.pr.ci === "gruen" && !sh.pr.entwurf &&
+      ["konflikt", "entwurf", "blockiert"].indexOf(sh.pr.merge) < 0;
+  }
+  function schwebt(sh) { return sh.zustand === "schild" && sh.fort >= FELD_EIN; }
   function rampeRegeln(alle, jetzt) {
-    var rampe = alle.filter(function (sh) { return sh.state === "UNLOADING_RIGHT"; })[0] || null;
+    var belegt = alle.some(function (sh) { return schwebt(sh) || (sh.zustand === "gelandet" && sh.pr && !kranFertig[flugKennung(sh)]); });
+    var dran = belegt ? null : alle.filter(function (sh) {
+      return pruefungBestanden(sh) && !(sh.orbit && (sh.orbit.wartePlatz || sh.orbit.kehre));
+    }).sort(function (a, b) {
+      function platz(sh) { var l = landePlatz(sh.pr.nummer); return l ? l.platz : 999; }
+      return platz(a) - platz(b) || a.pr.nummer - b.pr.nummer;
+    })[0] || null;
     alle.forEach(function (sh) {
-      if (sh.zustand !== "gelandet" && sh.state === "APPROACH_RIGHT" && sh.pr && sh.pr.ci === "gruen" && !(sh.orbit && sh.orbit.wartePlatz)) {
-        sh.ziel = rampe ? 0.80 : 0.86;
-      }
+      if (sh === dran || schwebt(sh)) { sh.ziel = IM_HANGAR; }
+    });
+    // Vor dem Schild hat jeder seinen eigenen Platz. Wer weiter vorn ist, bleibt vorn; wird vorn frei, rückt der nächste nach.
+    alle.filter(function (sh) {
+      return sh.zustand === "schild" && !!sh.pr && sh !== dran && !schwebt(sh) && sh.startZeit == null &&
+        !(sh.orbit && (sh.orbit.wartePlatz || sh.orbit.kehre));
+    }).sort(function (a, b) { return b.fort - a.fort || a.pr.nummer - b.pr.nummer; }).forEach(function (sh, i) {
+      sh.ziel = Math.max(0.66, 0.86 - i * 0.04);
+    });
+    alle.forEach(function (sh) {
       if (sh.state === "CRANE_EXIT" && jetzt - sh.stateSeit >= KRAN_DAUER && !kranFertig[flugKennung(sh)]) {
         kranFertig[flugKennung(sh)] = true;
         landungGezeigt(sh);
@@ -4459,7 +4480,9 @@ def render_js() -> str:
       github = s.fort < 0.999 ? "Gemergt · im Landeanflug" : s.worktreeVorhanden ? "✓ Gelandet · Worktree aufräumen" : "✓ Gelandet";
     } else if (s.pr) {
       var ciText = s.ci === "gruen" ? "CI grün" : s.ci === "rot" ? "CI rot" : s.ci === "laeuft" ? "CI läuft" : "ohne CI";
-      github = "Pull Request · " + ciText + " · " + mergePhase(s.pr, aktiv);     // #444: eine Aufgabe, eine Nummer
+      // #444: eine Aufgabe, eine Nummer. #431: Die Zeile sagt, was der Flug gerade bedeutet.
+      github = schwebt(s) ? "Im Hangar · " + (s.ci === "rot" ? "Prüfung inzwischen rot" : s.ci === "gruen" ? mergePhase(s.pr, aktiv) : "wird noch einmal geprüft") :
+        s.ci === "laeuft" ? "Darf ich landen? · Prüfung läuft" : "Pull Request · " + ciText + " · " + mergePhase(s.pr, aktiv);
     } else {
       github = s.vermisst ? "Arbeitsplatz frei · Merge wird geprüft" :
         s.eigene === 0 && s.ungesichert === 0 ? "Noch nichts geändert" : "";
@@ -4947,6 +4970,7 @@ def render_js() -> str:
   function inBewegung(sh, jetzt) {
     if (sh.startZeit != null || (orbitAnflugAktiv(sh.orbit) && !bewegungRuhig())) { return true; }
     if (sh.zustand === "gelandet") { return !kranFertig[flugKennung(sh)]; }
+    if (sh.pr && sh.ziel - sh.fort > 0.002) { return true; }      // #431: rückt gerade vor
     return sh.state === "APPROACH_RIGHT" && jetzt - (sh.stateSeit || 0) < 8000;
   }
   var zeichenPause = 16;
@@ -5004,7 +5028,7 @@ def render_js() -> str:
         }
       }
       // #423: Wer wartet, hält seinen Platz. Von allein geht es nur vorwärts, zurück nur auf einen Klick.
-      var ziel = sh.zustand === "gelandet" ? 1 : Math.max(sh.ziel, Math.min(sh.fort, FELD_EIN));
+      var ziel = sh.zustand === "gelandet" ? 1 : Math.max(sh.ziel, Math.min(sh.fort, IM_HANGAR));
       var vorher = sh.fort;
       if (sh.orbit && sh.orbit.kehre) { orbitSchritt(sh, dtS, leer); }      // auch vor der Landung erst zu Ende fliegen
       else if (sh.zustand === "gelandet") {
@@ -5017,7 +5041,11 @@ def render_js() -> str:
         if (kreist && sh.fort > 0.999) {
           sh.fort += dtS * 0.18 * bewegungFaktor();
           if (sh.fort >= 2) { sh.fort = 0.01; }
-        } else if (!leer) { sh.fort += (ziel - sh.fort) * 0.02; if (Math.abs(ziel - sh.fort) < 0.0005) { sh.fort = ziel; } }
+        } else if (startRuhe() && sh.pr) { sh.fort = ziel; }
+        else if (!leer || sh.pr) {      // Vorrücken ist Fortschritt auf GitHub, das gilt auch im Limit
+          sh.fort += Math.min((ziel - sh.fort) * (1 - Math.exp(-echtS * 1.2)), echtS * 0.055);
+          if (Math.abs(ziel - sh.fort) < 0.0005) { sh.fort = ziel; }
+        }
         orbitSchritt(sh, dtS, leer);
       }
       if ((vorher < FELD_AUS) !== (sh.fort < FELD_AUS) || (vorher < FELD_EIN) !== (sh.fort < FELD_EIN)) { blitz = 1; }
@@ -5089,15 +5117,15 @@ def render_js() -> str:
       sh.fort > FELD_AUS && sh.fort < FELD_EIN;
   }
   function shuttleGetroffen(sh, x, y, dpr) {
-    return imAktivenOrbit(sh) && sh.px != null && sh.py != null &&
-      Math.hypot(sh.px - x, sh.py - y) < 26 * dpr;
+    return (imAktivenOrbit(sh) || schwebt(sh)) && sh.px != null && sh.py != null &&
+      Math.hypot(sh.px - x, sh.py - y) < (schwebt(sh) ? 90 : 26) * dpr;
   }
   function shuttleMalen(s, b, jetzt, dpr) {
     var p = bahnPunkt(b, s, s.fort), p2 = bahnPunkt(b, s, Math.min(s.fort + 0.01, 1));
     var imLimit = !s.bereit && ohneTreibstoff(s.harness);
     // #194: im Hangar steht kein Shuttle - sichtbar erst knapp hinter der Fensterkante.
     if (s.state !== "CRANE_EXIT" && s.fort <= FELD_AUS + 0.001) { s.px = -9999; s.py = -9999; return; }
-    if (s.zustand === "gelandet" && s.fort >= FELD_EIN) {
+    if ((s.zustand === "gelandet" || s.zustand === "schild") && s.fort >= FELD_EIN) {
       var park = hangarPlatz(b,dpr,true);
       var start = orbitUebergang(b,s,FELD_EIN,dpr);
       var t = (s.fort - FELD_EIN) / (1 - FELD_EIN);
@@ -5112,7 +5140,13 @@ def render_js() -> str:
       s.heckHoehe = groesse * 0.18;
       s.px = start.x + (park.x - start.x) * weich(t / 0.72) + breite * 2.2 * naehe;
       s.py = start.y + (park.y - start.y) * weich((t - 0.18) / 0.82) - breite * 0.30 * weich(abfahrt / 0.65);
-      hangarSchatten(s.px,park.boden,groesse,weich((t-0.7)/0.3)*(1-weich(abfahrt)));
+      if (s.zustand === "schild" && !startRuhe()) { s.py += Math.sin(jetzt / 1100 + s.phase) * 2 * dpr; }      // schwebt über dem Platz
+      if (s.zustand === "schild" && s.orbit) {      // Setzt gerade ein anderes auf, macht das schwebende daneben Platz
+        var gast = shuttles.some(function (x) { return x !== s && x.zustand === "gelandet" && x.fort >= FELD_EIN && !kranFertig[flugKennung(x)]; });
+        s.orbit.beiseite = Math.max(0, Math.min(1, (s.orbit.beiseite || 0) + (gast ? 0.02 : -0.02)));
+        s.px -= breite * 1.1 * weich(s.orbit.beiseite);
+      }
+      hangarSchatten(s.px,park.boden,groesse,(s.zustand === "schild" ? 0.35 * weich((t-0.3)/0.3) : weich((t-0.7)/0.3))*(1-weich(abfahrt)));
       shuttleRumpf(s.px,s.py,groesse,weich((t-0.5)*2),0,0,true);
       return;
     }
@@ -5152,7 +5186,7 @@ def render_js() -> str:
       if (!treffer) {
         shuttles.forEach(function (sh) {
           var p = sh.plakette;
-          if (!p || !imAktivenOrbit(sh)) { return; }
+          if (!p || !(imAktivenOrbit(sh) || schwebt(sh))) { return; }
           if (maus.x >= p.x && maus.x <= p.x + p.w && maus.y >= p.y && maus.y <= p.y + p.h) { treffer = sh; }
         });
       }
@@ -5180,7 +5214,7 @@ def render_js() -> str:
       hoverShuttle = null; kurzinfoAktualisieren();      // #451: verdeckt sonst die Karte
       var daten = arbeitDetail(treffer);
       if (treffer.zustand === "gelandet") { daten.issue = null; daten.zeilen = daten.zeilen.filter(function (z) { return !/^(Lage|Es fehlt):/.test(z); }); }
-      daten.zeilen.push("Zustand: " + (ZUSTAND_TEXT[treffer.state] || "-"));
+      daten.zeilen.push("Zustand: " + (schwebt(treffer) ? "Im Hangar · setzt nach dem Merge auf" : ZUSTAND_TEXT[treffer.state] || "-"));
       daten.gelandet = treffer.zustand === "gelandet" && treffer.fort >= 0.999 && treffer.worktreeVorhanden;
       if (treffer.pr) { daten.url = treffer.pr.url; }
       if (treffer.state === "IN_ORBIT" && !ohneTreibstoff(treffer.harness)) { daten.runde = treffer.kennung; }

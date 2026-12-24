@@ -1530,6 +1530,18 @@ Aufrufen, Tokens und Betrag, höchstens 500 je Zeitraum. Quelle ist das lokale P
 - **Preise:** die neuere aus der Liste von Hermes und der eigenen (`hermes_preise.json` im Datenordner). Sind beide älter
   als ein Tag, ruft der Webserver die öffentliche Modellliste von OpenRouter ohne Schlüssel ab.
 
+## Vom Pull Request bis zur Landung (#431)
+
+| Auf GitHub | In der Leitwarte |
+|---|---|
+| Pull Request offen, Prüfung läuft | wartet vor dem Schild: „Darf ich landen?“ |
+| Prüfung bestanden, kein Hindernis | fliegt durch das Schild und schwebt im Hangar, immer nur eins |
+| Prüfung rot, Konflikt, Entwurf, blockiert | bleibt vor dem Schild, der Grund steht an der Plakette |
+| noch einmal geprüft nach dem Nachziehen von `main` | bleibt im Hangar: „wird noch einmal geprüft“ |
+| Merge bestätigt | setzt auf und wird entladen |
+
+Das ist nur Anzeige. Sie mergt nichts und ändert nichts an der Prüfung.
+
 ## Landungen sehen und erneut abspielen (#382)
 
 Nach dem Merge landet das Shuttle rechts, das Laufband sagt es an. Verpasste Landungen der letzten 12 Stunden holt die
