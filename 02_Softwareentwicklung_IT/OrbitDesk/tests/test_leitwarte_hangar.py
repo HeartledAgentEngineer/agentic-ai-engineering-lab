@@ -177,7 +177,7 @@ def test_github_sprache_und_detailkarte_im_glaspult():
         "Kontingente (5h / Woche / API-Kosten)",
         "Angefangen · noch kein Pull Request",
         "Vor der Landung · Pull Request offen",
-        "Gemergt · Worktree aufräumen",
+        "Noch aufzuräumen",
         "Orbi (Superagent)",
         'id="detailkarte"',
         'id="kurzinfo"',
