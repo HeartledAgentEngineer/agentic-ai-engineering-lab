@@ -7,6 +7,13 @@
 - #440: Vor dem Commit laufen nur noch die zur Änderung passenden Tests und ein kurzer Grundtest
   (`scripts/testbereiche.py --passend`). Die volle Suite prüft GitHub vor jedem Merge.
 
+## [0.10.94] - 2026-12-24
+
+- #431: Der Flug zeigt die Schritte auf GitHub. Pull Request: Das Shuttle fragt „Darf ich landen?“ und wartet vor dem Schild.
+  Prüfung bestanden: Es fliegt durch das Schild und schwebt über dem Platz. Merge: Es setzt auf und wird entladen.
+- #431: Wird nach dem Nachziehen von main noch einmal geprüft, bleibt es im Hangar, und die Plakette sagt es. Vor dem Schild
+  hat jedes wartende Shuttle seinen eigenen Platz. Es wird weiterhin nichts von allein gemergt.
+
 ## [0.10.93] - 2026-12-24
 
 - #451: Fährt man über ein Shuttle, stehen dort die letzten drei Commits mit Uhrzeit und wie viele Dateien seitdem geändert

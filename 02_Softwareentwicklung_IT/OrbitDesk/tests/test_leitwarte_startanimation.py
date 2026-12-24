@@ -40,6 +40,6 @@ def test_nur_aktive_fluege_oeffnen_terminal():
     assert "fokusZeigen(daten.thema);\n        terminalMitResume(daten.harness, daten.sessionId)" in js
     assert 'sh.zustand !== "gelandet" && sh.abflug == null' in js
     assert "sh.fort > FELD_AUS && sh.fort < FELD_EIN;" in js
-    assert "if (!p || !imAktivenOrbit(sh))" in js
+    assert "if (!p || !(imAktivenOrbit(sh) || schwebt(sh)))" in js
     assert 'sessionId: terminalZiel(ta)' in js
     assert 'arbeitDetail(treffer)' in js
