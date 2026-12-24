@@ -673,6 +673,16 @@ class _OrbitDeskHandler(BaseHTTPRequestHandler):
             except Exception:  # noqa: BLE001 - saubere Antwort statt Verbindungsabbruch, ohne Inhalt
                 self._sende_json(HTTPStatus.INTERNAL_SERVER_ERROR, {"fehler": "Chat konnte nicht gelesen werden."})
             return
+        if pfad == "/api/commits":   # #451: Commits einer Aufgabe, nur lokal gelesen
+            if not self._bearer_ok():
+                self._sende_json(HTTPStatus.UNAUTHORIZED, {"fehler": "Nicht autorisiert."})
+                return
+            ordner = parse_qs(urlparse(self.path).query).get("ordner", [""])[0][:200]
+            try:
+                self._sende_json(HTTPStatus.OK, leitwarte_daten.commits_der_aufgabe(leitwarte_daten.repo_wurzel(), ordner))
+            except Exception:  # noqa: BLE001 - saubere Antwort statt Verbindungsabbruch, ohne Inhalt
+                self._sende_json(HTTPStatus.INTERNAL_SERVER_ERROR, {"fehler": "Commits konnten nicht gelesen werden."})
+            return
         if pfad == "/api/hermes/kosten":   # #375: Verbrauch je Chat, nur Zahlen und Titel
             if not self._bearer_ok():
                 self._sende_json(HTTPStatus.UNAUTHORIZED, {"fehler": "Nicht autorisiert."})

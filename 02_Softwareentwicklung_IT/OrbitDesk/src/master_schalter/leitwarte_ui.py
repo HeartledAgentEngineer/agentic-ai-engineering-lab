@@ -133,12 +133,18 @@ _SEITE = """<!doctype html>
 
     /* Schwebende Hover-Kurzinfo am Mauszeiger (Shuttle / Kondensstreifen) */
     #kurzinfo {
-      position:fixed; z-index:8; pointer-events:none; max-width:320px;
+      position:fixed; z-index:8; pointer-events:none; max-width:380px;
       padding:7px 10px; border-radius:9px; background:rgba(5,15,28,.92);
       border:1px solid var(--rand); box-shadow:0 8px 24px rgba(0,0,0,.65);
       font-size:.73rem; line-height:1.38;
     }
     #kurzinfo b { color:#fff; display:block; margin-bottom:2px; }
+    #kurzinfo .worum { margin-bottom:5px; }
+    #kurzinfo .commit { padding-left:8px; border-left:2px solid #6ecdff; margin:2px 0; font-variant-numeric:tabular-nums; }
+    #kurzinfo .leise { color:var(--muted); }
+    .commits { margin-top:9px; max-height:34vh; overflow:auto; }
+    .commits summary { cursor:pointer; padding:3px 0; }
+    .commits .datei { padding-left:18px; color:var(--muted); font-size:.72rem; overflow-wrap:anywhere; }
 
     /* Bühne oben (freies Orbit-Panorama + Start-/Landebucht), großes Glaspult unten */
     #ui {
@@ -1675,6 +1681,26 @@ def render_js() -> str:
       k.insertBefore(knoten("div", issue.kurz.worum, null, "worum"), k.children[1] || null);
     }
   }
+  // #451: das laufende Protokoll der Aufgabe, lokal gelesen
+  async function commitsZeigen(eltern, ordner) {
+    var box = knoten("div", undefined, eltern, "commits");
+    knoten("b", "Commits", box);
+    var hinweis = knoten("div", "werden gelesen …", box, "detail-zeile"), d;
+    try {
+      var r = await fetch("/api/commits?ordner=" + encodeURIComponent(ordner), { headers: { Authorization: "Bearer " + token() } });
+      d = await r.json();
+      if (!r.ok) { d = { commits: [], grund: d.fehler }; }
+    } catch (e) { d = { commits: [], grund: "Die Commits ließen sich gerade nicht lesen." }; }
+    if (!box.isConnected) { return; }
+    hinweis.textContent = d.grund || (d.ordner ? "Dateien unter " + d.ordner : "");
+    d.commits.forEach(function (c) {
+      var z = knoten("details", undefined, box);
+      knoten("summary", zeitKurz(c.zeit) + " · " + commitText(c.betreff) + " (" + c.dateien_anzahl + (c.dateien_anzahl === 1 ? " Datei)" : " Dateien)"), z);
+      c.dateien.forEach(function (name) { knoten("div", name, z, "datei"); });
+      if (c.dateien_anzahl > c.dateien.length) { knoten("div", "und " + (c.dateien_anzahl - c.dateien.length) + " weitere", z, "datei"); }
+    });
+    if (d.mehr) { knoten("div", "Ältere Commits stehen auf GitHub.", box, "detail-zeile"); }
+  }
   function detailZeigen(daten) {
     el("detailkarte").classList.remove("steuerung");
     if (!daten) { el("detailkarte").classList.add("hidden"); return; }
@@ -1686,6 +1712,7 @@ def render_js() -> str:
       if (daten.wartet) { sortierKnopf(inh, daten.wartet, daten.issue.nummer, function () { detailZeigen(daten); }); }
     }
     (daten.zeilen || []).forEach(function (z) { if (z) { knoten("div", z, inh, "detail-zeile"); } });
+    if (daten.commitsVon && !daten.gelandet) { commitsZeigen(inh, daten.commitsVon); }
     if (daten.imLimit) {
       var warn = knoten("div", "⚠ Harness im Limit – das Shuttle treibt farblos im Orbit. Du kannst sofort ein anderes Harness übernehmen lassen oder die Automatik aktivieren.", inh, "detail-zeile");
       warn.style.color = "var(--warn)";
@@ -2839,7 +2866,7 @@ def render_js() -> str:
     var zweig = String(w.branch || "").replace(/^[^/]*\//, "").replace(/-\d+$/, "");
     if (projekt && zweig.toLowerCase().indexOf(projekt.toLowerCase() + "-") === 0) { zweig = zweig.slice(projekt.length + 1); }
     return (projekt ? projekt + " · " : "") + (is ? "#" + is.nummer + " " + kurzTitel(is.titel) :
-      pr ? "#" + pr.nummer + " " + kurzTitel(pr.titel) : zweig.replace(/-/g, " "));
+      pr ? aufgabeNr(pr) + " " + kurzTitel(pr.titel) : zweig.replace(/-/g, " "));
   }
   function kurzTitel(titel) { return String(titel || "").replace(/^[\w-]+ v\d[\d.]*:\s*/i, ""); }
   function wasFehlt(w) {
@@ -2902,6 +2929,7 @@ def render_js() -> str:
       zeilen: (issue ? [] : ["Lage: " + lage, "Stand: " + fehlt]).concat("Branch: " + (w.branch || "–"))
         .concat(/^(pr|landung)-\d+$/.test(w.name) ? [] : ["Arbeitsordner: " + w.name]),
       harness: h, sessionId: terminalZiel(ta), thema: w.projekt, worktree: w.name, imLimit: ohneTreibstoff(h),
+      commitsVon: /^(pr|landung)-\d+$/.test(w.name) ? "" : w.name,
       gelandet: z === "gelandet", url: pr ? pr.url : ""
     };
   }
@@ -3903,7 +3931,7 @@ def render_js() -> str:
       // statt die Projektrolle (z. B. Claude) zu behaupten.
       var aktiverHarness = (taet && harnessSchluessel(taet.harness)) || "";
       neu.push({
-        git: w.landung ? "" : gitStand(w), vermisst: w.vermisst, ohneBaum: w.ohneBaum, landung: w.landung,
+        commits: w.commits, git: w.landung ? "" : gitStand(w), vermisst: w.vermisst, ohneBaum: w.ohneBaum, landung: w.landung,
         ungesichert: w.ungesichert, ungepusht: w.ungepusht, eigene: w.eigene, git_zeit: w.git_zeit,
         worktreeVorhanden: !!namen[flugKennung(w)],
         kennung: (namen[flugKennung(w)] ? "w" + w.name : "l" + w.name + "-" + w.branch).replace(/"/g, ""), name: w.name, branch: w.branch || "detached", projekt: w.projekt || "",
@@ -4618,21 +4646,32 @@ def render_js() -> str:
     }
   }
 
+  // #451: Nur, was nicht schon auf der Plakette steht. Tätigkeit, Programm und Dateizahl stehen dort.
+  function commitText(betreff) { return String(betreff || "").replace(/^\w+(\([^)]*\))?!?:\s*/, ""); }
+  function kurzinfoZeilen(s, issue) {
+    var zeilen = [];
+    if (issue && issue.kurz && issue.kurz.worum) { zeilen.push(["worum", issue.kurz.worum]); }
+    if (s.zustand !== "gelandet" && !s.ohneBaum && Number.isInteger(s.eigene)) {
+      (s.commits || []).forEach(function (c) { zeilen.push(["commit", zeitKurz(c.zeit) + "  " + commitText(c.betreff)]); });
+      if (!s.eigene) { zeilen.push(["commit", "Noch keine Commits."]); }
+      else if (s.ungesichert) {
+        zeilen.push(["leise", "Seitdem " + s.ungesichert + (s.ungesichert === 1 ? " Datei" : " Dateien") + " geändert."]);
+      }
+    }
+    if (s.pr) {
+      var hl = landePlatz(s.pr.nummer);
+      zeilen.push(["leise", "Pull Request " + s.pr.nummer + (hl ? " · 🛬 Landereihe Platz " + hl.platz + " · " + hl.hinweis : "")]);
+    }
+    return zeilen;
+  }
   var hoverShuttle = null;
   function kurzinfoAktualisieren() {
     var box = el("kurzinfo");
     if (!hoverShuttle) { box.classList.add("hidden"); return; }
     leeren(box);
     knoten("b", arbeitName(hoverShuttle), box);
-    if (hoverShuttle.taetig) { knoten("div", "Tätigkeit: " + taetigText(hoverShuttle.taetig), box); }
-    else if (hoverShuttle.zustand !== "gelandet") { knoten("div", arbeitsLage(hoverShuttle).text, box); }
-    if (hoverShuttle.git) { knoten("div", hoverShuttle.git, box); }
-    if (hoverShuttle.pr) {
-      knoten("div", "PR #" + hoverShuttle.pr.nummer + " · " + (CI_TEXT[hoverShuttle.ci] || "ohne Checks"), box);
-      var hl = landePlatz(hoverShuttle.pr.nummer);
-      if (hl) { knoten("div", "🛬 Landereihe Platz " + hl.platz + " · " + hl.hinweis, box); }
-    }
-    box.style.left = Math.min(innerWidth - 330, maus.cx + 14) + "px";
+    kurzinfoZeilen(hoverShuttle, issueVon(hoverShuttle)).forEach(function (z) { knoten("div", z[1], box, z[0]); });
+    box.style.left = Math.min(innerWidth - 400, maus.cx + 14) + "px";
     box.style.top = Math.max(10, maus.cy - 18) + "px";
     box.classList.remove("hidden");
   }
@@ -5138,6 +5177,7 @@ def render_js() -> str:
     hervor = treffer ? treffer.kennung : null;
     dockZeigen();
     if (treffer) {
+      hoverShuttle = null; kurzinfoAktualisieren();      // #451: verdeckt sonst die Karte
       var daten = arbeitDetail(treffer);
       if (treffer.zustand === "gelandet") { daten.issue = null; daten.zeilen = daten.zeilen.filter(function (z) { return !/^(Lage|Es fehlt):/.test(z); }); }
       daten.zeilen.push("Zustand: " + (ZUSTAND_TEXT[treffer.state] || "-"));

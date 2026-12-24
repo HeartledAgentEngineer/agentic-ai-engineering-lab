@@ -7,6 +7,13 @@
 - #440: Vor dem Commit laufen nur noch die zur Änderung passenden Tests und ein kurzer Grundtest
   (`scripts/testbereiche.py --passend`). Die volle Suite prüft GitHub vor jedem Merge.
 
+## [0.10.93] - 2026-12-24
+
+- #451: Fährt man über ein Shuttle, stehen dort die letzten drei Commits mit Uhrzeit und wie viele Dateien seitdem geändert
+  sind. Tätigkeit und Programm stehen nur noch auf der Plakette.
+- #451: Ein Klick auf das Shuttle zeigt alle Commits der Aufgabe, aufklappbar mit ihren Dateien. Gelesen wird auf dem PC,
+  ohne GitHub. Sensible Projekte bleiben ausgenommen.
+
 ## [0.10.92] - 2026-12-24
 
 - #436: Der Projekt-Chat zeigt auch Nachrichten, die du Claude Code schreibst, während es arbeitet. Claude speichert sie an

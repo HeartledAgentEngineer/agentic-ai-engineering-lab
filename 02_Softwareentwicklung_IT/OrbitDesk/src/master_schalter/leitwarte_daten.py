@@ -106,6 +106,7 @@ def anzahl_dateien(roh: bytes) -> int:
     return anzahl
 
 
+COMMITS_MAX, COMMIT_DATEIEN_MAX = 60, 80
 GIT_FRIST_SEKUNDEN = 8        # bei ausgelastetem PC dauerten die Abfragen fast 4 s
 _letzter_arbeitsstand: dict[tuple[str, str], tuple[str, dict]] = {}
 
@@ -121,17 +122,53 @@ def _zuletzt_geaendert(pfad: Path, roh: bytes) -> str:
     return datetime.fromtimestamp(max(zeiten), timezone.utc).isoformat() if zeiten else ""
 
 
+def _git(pfad: Path, *args: str) -> bytes:
+    return subprocess.run(
+        ["git", "--no-optional-locks", *args], cwd=pfad, capture_output=True,
+        check=True, timeout=GIT_FRIST_SEKUNDEN, creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
+    ).stdout
+
+
+def _commits(pfad: Path, anzahl: int, *mehr: str) -> list[dict[str, Any]]:
+    """Eigene Commits eines Branches, neueste zuerst, ohne Zusammenführungen. Mit `--name-only` samt Dateien."""
+    roh = _git(pfad, "log", "-z", f"-{anzahl}", "--no-merges", "--format=%x1e%h%x1f%cI%x1f%s%x1f", *mehr,
+               "HEAD", "--not", "refs/remotes/origin/main").decode("utf-8", "replace")
+    liste = []
+    for block in roh.split("\x1e")[1:]:
+        kurz, zeit, betreff, dateien = block.split("\x1f", 3)
+        liste.append(dict(kurz=kurz, zeit=zeit, betreff=betreff[:200], dateien=[d for d in dateien.strip("\0\n").split("\0") if d]))
+    return liste
+
+
+def commits_der_aufgabe(repo: Path, name: str, runner: Runner = _ausfuehren) -> dict[str, Any]:
+    """Alle Commits eines Arbeitsordners samt Dateien (#451). Der Aufrufer nennt nur den Ordnernamen, nie einen Pfad."""
+    leer: dict[str, Any] = {"commits": [], "ordner": "", "mehr": 0}
+    offen, _ = _filtern(worktrees_lesen(repo, runner, lokal=True))
+    ziel = next((w for w in offen if w["name"] == name and w.get("branch") not in ("", "main", "detached")), None)
+    if ziel is None:
+        return dict(leer, grund="Zu diesem Ordner gibt es gerade keine Aufgabe.")
+    try:
+        commits = _commits(Path(ziel["pfad"]), COMMITS_MAX + 1, "--name-only")
+    except (OSError, ValueError, subprocess.SubprocessError):
+        return dict(leer, grund="Die Commits ließen sich gerade nicht lesen.")
+    mehr, commits = len(commits) > COMMITS_MAX, commits[:COMMITS_MAX]
+    eltern = [d.rpartition("/")[0].split("/") for c in commits for d in c["dateien"] if "/" in d]
+    gemeinsam = "/".join(os.path.commonprefix(eltern)) if eltern else ""
+    for c in commits:
+        c["dateien_anzahl"] = len(c["dateien"])
+        c["dateien"] = [d.removeprefix(gemeinsam + "/") if gemeinsam else d for d in c["dateien"][:COMMIT_DATEIEN_MAX]]
+    return {"commits": commits, "ordner": gemeinsam, "mehr": mehr, "grund": "" if commits else "Noch keine Commits."}
+
+
 def arbeitsstand(pfad: Path, branch: str) -> dict:
     """Nur lokale Git-Daten. Keine Dateinamen, kein Fetch, keine Index-Aktualisierung.
 
     `eigene` zählt Commits, die noch nicht in main sind: Daran erkennt die Leitwarte angefangene Arbeit (#369).
+    `commits` nennt die letzten drei davon mit Zeit und Betreff (#451).
     Antwortet Git nicht rechtzeitig, gilt der letzte Stand mit seiner Uhrzeit (`git_zeit`).
     """
     def git(*args):
-        return subprocess.run(
-            ["git", "--no-optional-locks", *args], cwd=pfad, capture_output=True,
-            check=True, timeout=GIT_FRIST_SEKUNDEN, creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
-        ).stdout
+        return _git(pfad, *args)
 
     schluessel = (str(pfad), branch)
     try:
@@ -145,6 +182,8 @@ def arbeitsstand(pfad: Path, branch: str) -> dict:
         stand = dict(ungesichert=anzahl_dateien(roh), ungepusht=lokal, eigene=eigene)
         if stand["ungesichert"]:
             stand["geaendert"] = _zuletzt_geaendert(pfad, roh)
+        if eigene:
+            stand["commits"] = [dict(zeit=c["zeit"], betreff=c["betreff"]) for c in _commits(pfad, 3)]
         _letzter_arbeitsstand[schluessel] = (datetime.now(timezone.utc).isoformat(), stand)
         return dict(stand)
     except subprocess.TimeoutExpired:
