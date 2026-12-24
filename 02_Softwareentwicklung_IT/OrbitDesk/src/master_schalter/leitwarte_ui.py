@@ -195,12 +195,12 @@ _SEITE = """<!doctype html>
     #konsole.klein #legende-unten, #konsole.klein .trenner::after { display:none !important; }
     #konsole.klein .kappe { margin:0; padding:0; border:0; }
     #konsole.klein #orbi { min-height:0 !important; }        /* sonst 320 px in schmalen Fenstern */
-    #konsole.klein #gelandet-toggle { display:none; }
     #konsole.klein #detailkarte { top:auto; bottom:calc(100% + 34px); }
     #pult-griff:hover, #pult-griff:focus-visible { background:rgba(160,230,255,.9); outline:none; }
     #pult-knoepfe { position:absolute; right:16px; bottom:calc(100% + 1px); display:flex; gap:4px; z-index:4; }
     #pult-knoepfe button { padding:4px 11px; font-size:.78rem; border-radius:9px 9px 0 0; border:1px solid var(--rand);
       border-bottom:0; background:rgba(9,24,44,.86); color:#d7eeff; cursor:pointer; }
+    #pult-klein, #pult-original { min-width:38px; font-size:.95rem !important; line-height:1; }
     #pult-knoepfe button:hover, #pult-knoepfe button:focus-visible { background:rgba(40,100,160,.95); }
     .pult-rand { position:absolute; top:16px; bottom:16px; width:12px; z-index:6; cursor:ew-resize; touch-action:none; }
     #pult-rand-links { left:-6px; }
@@ -225,7 +225,7 @@ _SEITE = """<!doctype html>
     .marke h1 { margin:0; font-size:1.0rem; letter-spacing:.04em; color:#d7eeff; }
     .marke h1 span { display:none; }
     #stand { font-size:.76rem; color:var(--muted); line-height:1.25; }
-    #fehler { color:var(--rot); font-size:.79rem; grid-row:2; }
+    #fehler { color:var(--rot); font-size:.79rem; grid-row:2; display:flex; gap:8px; align-items:center; }
     #fehler:empty { display:none; }
 
     #leiste { display:grid; grid-template-columns:1fr 1fr 2fr 1fr; gap:8px; flex:1; min-width:0; }
@@ -542,6 +542,9 @@ _SEITE = """<!doctype html>
     /* #111, #393: Einstellungen und Limit-Frage */
     #limit-frage { grid-row:1; display:flex; gap:8px; align-items:center; flex-wrap:wrap; margin:0; padding:3px 9px;
       border-radius:8px; border:1px solid var(--warn); background:rgba(245,185,66,.12); font-size:.79rem; }
+    #einst-projekte { scroll-margin-top:56px; outline:none; }
+    #limit-frage > span, #fehler > span { flex:1 1 auto; min-width:0; }
+    #limit-frage .hinweis-zu, #fehler .hinweis-zu { flex:0 0 auto; margin-left:auto; }
     #limit-frage.info { border-color:var(--rand); background:rgba(80,160,255,.08); color:var(--muted); }
     #detailkarte.steuerung { width:min(740px, 94vw); max-height:72vh; }
     .steuer-zeile { display:flex; gap:8px; align-items:center; justify-content:space-between; font-size:.86rem;
@@ -660,9 +663,11 @@ _SEITE = """<!doctype html>
       <div id="pult-griff" role="separator" aria-orientation="horizontal" tabindex="0" aria-label="Pulthöhe ziehen"
            title="Ziehen ändert die Höhe, ganz nach unten minimiert, Doppelklick setzt zurück"></div>
       <div id="pult-knoepfe">
+        <button type="button" id="gelandet-toggle" aria-expanded="true" aria-controls="dock"
+                title="Die Spalte „Angekommen“ ein- oder ausblenden">Angekommen ausblenden</button>
         <button type="button" id="pult-klein" aria-expanded="true" aria-controls="konsole-kern"
-                title="Nur die Überschriften zeigen und den Hangar freigeben">▁ Minimieren</button>
-        <button type="button" id="pult-original" title="Höhe und Breite auf den Standard zurücksetzen">⤢ Originalgröße</button>
+                aria-label="Minimieren" title="Minimieren: nur die Überschriften zeigen">─</button>
+        <button type="button" id="pult-original" aria-label="Vergrößern" title="Vergrößern: Pult bis unter die Kontingente">□</button>
       </div>
       <div id="pult-rand-links" class="pult-rand" role="separator" aria-orientation="vertical" tabindex="0"
            aria-label="Pultbreite am linken Rand ziehen" title="Ziehen ändert die Breite des ganzen Pults, Doppelklick setzt zurück"></div>
@@ -733,9 +738,11 @@ _SEITE = """<!doctype html>
         <main id="dock" class="glas">
           <section id="spalte-gelandet" class="spalte">
             <div class="kappe">
-              <span class="kappe-links">Angekommen · Gemergt · Worktree aufräumen</span>
-              <button id="gelandet-toggle" class="mini-knopf" type="button" aria-pressed="false"
-                      title="Gemergte Einträge ein-/ausblenden">Gemergte ausblenden</button>
+              <span class="kappe-links">Angekommen</span>
+            </div>
+            <div class="reiter" role="tablist" aria-label="Gemergte Aufgaben">
+              <button id="ge-offen" type="button" role="tab" aria-selected="true" aria-controls="sp-gelandet" class="an">Noch aufzuräumen</button>
+              <button id="ge-fertig" type="button" role="tab" aria-selected="false" aria-controls="sp-gelandet">Erledigt</button>
             </div>
             <div id="sp-gelandet" class="liste"></div>
           </section>
@@ -906,7 +913,7 @@ def render_js() -> str:
     if (name && wechselLaeuft[name]) { return { farbe: null, antrieb: 0.25 + 0.6 * Math.abs(Math.sin(jetzt / 260)) }; }
     return null;
   }
-  var board = null, filter = "", hervor = null, gelandetAus = false;
+  var board = null, filter = "", hervor = null, gelandetReiter = "offen";
   var anrufAktiv = false, anrufSpricht = false;
 
   function el(id) { return document.getElementById(id); }
@@ -914,12 +921,27 @@ def render_js() -> str:
   function tokenMerken(wert) { try { localStorage.setItem(TOKEN_KEY, wert); } catch (e) {} try { sessionStorage.setItem(TOKEN_KEY, wert); } catch (e2) {} }
   // #199: Pulthöhe ziehen. #352: unter PULT_KLEIN_AB rastet das Pult auf die Überschriften ein.
   var PULT_KLEIN_AB = 170, pultBreiteZurueck = null;
+  // #426: Symbole wie unter Windows. Gezeigt wird, was der Klick bewirkt: Strich, ein Quadrat, zwei versetzte Quadrate.
+  function pultVeraendert() {
+    var k = el("konsole");
+    return k.classList.contains("klein") || !!k.style.height || !!k.style.width;
+  }
+  function pultSymbole() {
+    var klein = el("konsole").classList.contains("klein"), zurueck = pultVeraendert();
+    function setzen(id, zeichen, name, hilfe) {
+      var b = el(id); b.textContent = zeichen; b.setAttribute("aria-label", name); b.title = name + ": " + hilfe;
+    }
+    setzen("pult-klein", klein ? "□" : "─", klein ? "Vergrößern" : "Minimieren",
+      klein ? "Pult wieder öffnen" : "nur die Überschriften zeigen");
+    setzen("pult-original", zurueck ? "❐" : "□", zurueck ? "Originalgröße" : "Vergrößern",
+      zurueck ? "Höhe und Breite zurücksetzen" : "Pult bis unter die Kontingente");
+  }
   function pultKleinSetzen(an) {
     var k = el("konsole"), knopf = el("pult-klein");
     if (!k || !knopf) { return; }
     k.classList.toggle("klein", an);
     knopf.setAttribute("aria-expanded", String(!an));
-    knopf.textContent = an ? "▣ Wiederherstellen" : "▁ Minimieren";
+    pultSymbole();
     try { if (an) { localStorage.setItem("orbitdesk_pult_klein", "1"); } else { localStorage.removeItem("orbitdesk_pult_klein"); } }
     catch (e) {}
   }
@@ -937,6 +959,7 @@ def render_js() -> str:
     el("konsole").style.height = wert;
     try { if (wert) { localStorage.setItem("orbitdesk_pult_hoehe", String(parseInt(wert, 10))); }
           else { localStorage.removeItem("orbitdesk_pult_hoehe"); } } catch (e) {}
+    pultSymbole();
   }
   (function pultGriffDrahten() {
     var griff = el("pult-griff"), k = el("konsole");
@@ -965,6 +988,7 @@ def render_js() -> str:
     griff.addEventListener("dblclick", function () { pultKleinSetzen(false); pultHoeheMerken(""); });
     el("pult-klein").addEventListener("click", function () { pultKleinSetzen(!k.classList.contains("klein")); });
     el("pult-original").addEventListener("click", function () {
+      if (!pultVeraendert()) { pultHoeheSetzen(window.innerHeight - 170); return; }      // Kontingentkarten bleiben frei
       pultKleinSetzen(false); pultHoeheMerken("");
       if (pultBreiteZurueck) { pultBreiteZurueck(); }
     });
@@ -988,6 +1012,7 @@ def render_js() -> str:
         r[0].setAttribute("aria-valuemax", String(Math.round(p)));
         r[0].setAttribute("aria-valuenow", String(Math.round(k.getBoundingClientRect().width)));
       });
+      pultSymbole();
     }
     function setzen(px) {
       var breite = pultBreiteBegrenzen(px, platz());
@@ -2347,7 +2372,7 @@ def render_js() -> str:
       steuerKnopf(einstZeile(inh, "Offene Übergabe: " + v.thema, v.phase), "Weiterführen", function () { steuerAktion("fortsetzen", null, v.id); });
     });
 
-    einstAbschnitt(inh, "Wer arbeitet woran");
+    var projekte = einstAbschnitt(inh, "Wer arbeitet woran"); projekte.id = "einst-projekte"; projekte.tabIndex = -1;
     (d.themen || []).forEach(function (t) {
       var p = knoten("details", undefined, inh, "einst-projekt"); p.dataset.thema = t.thema; p.open = !!offeneProjekte[t.thema];
       var kopf = knoten("summary", undefined, p);
@@ -2558,20 +2583,70 @@ def render_js() -> str:
     steuerAbrufen(steuerungOeffnen);
   });
 
+  // #426: × an Hinweiszeilen. Weggeklickt bleibt ein Hinweis weg, bis sich die Lage ändert; Uhrzeiten allein zählen nicht.
+  var hinweisZu = {};
+  try { hinweisZu = JSON.parse(localStorage.getItem("orbitdesk_hinweis_zu") || "{}") || {}; } catch (e) {}
+  function hinweisLage(text) { return String(text).replace(/[0-9]+/g, "0"); }
+  function hinweisMerken(art, lage) {
+    if (lage) { hinweisZu[art] = lage; } else if (art in hinweisZu) { delete hinweisZu[art]; } else { return; }
+    try { localStorage.setItem("orbitdesk_hinweis_zu", JSON.stringify(hinweisZu)); } catch (e) {}
+  }
+  function hinweisKnopf(eltern, fn) {
+    var b = knoten("button", "×", eltern, "mini-knopf hinweis-zu");
+    b.type = "button"; b.title = "Hinweis schließen"; b.setAttribute("aria-label", "Hinweis schließen");
+    b.addEventListener("click", fn);
+  }
+  // Ohne `lage` ist es die Antwort auf einen Klick, die immer erscheint; mit `lage` ein Hinweis, der sich wiederholt.
+  function fehlerZeigen(text, lage) {
+    var z = el("fehler");
+    if (lage && !text) { hinweisMerken("quelle", ""); }
+    leeren(z);
+    if (!text || (lage && hinweisZu.quelle === hinweisLage(text))) { return; }
+    knoten("span", text, z);
+    hinweisKnopf(z, function () { if (lage) { hinweisMerken("quelle", hinweisLage(text)); } leeren(z); });
+  }
+  // „Selbst wählen“ (#426): Ein offenes Projektfenster lag über den Einstellungen, der Klick schien wirkungslos.
+  function selbstWaehlen() {
+    if (!el("fokus").classList.contains("hidden")) { fokusSchliessen(); }
+    steuerungOeffnen();
+    var ziel = el("einst-projekte");
+    if (ziel) { ziel.scrollIntoView({ block: "start" }); ziel.focus({ preventScroll: true }); }
+  }
+
   // #387: Was die Automatik bei diesem Limit wirklich bewirkt; Auskunft je Thema kommt vom Server (kaskade.wechsel_aussicht).
   function limitWirkung(automatik, themen, limit) {
-    var kopf = automatik ? "Automatik an · " : "Automatisch wechseln? ";
+    var frage = automatik ? "" : " Automatisch weitermachen?";
     var bekannt = themen.filter(function (t) { return t.aussicht; });
-    if (!bekannt.length) { return { text: kopf + "nicht prüfbar, welche Themen wechseln", liste: [], bleibt: 0 }; }
+    if (!bekannt.length) { return { text: "Welche Projekte weiterlaufen, ist gerade nicht prüfbar." + frage, liste: [], bleibt: 0 }; }
     var betroffen = bekannt.filter(function (t) { return limit.indexOf(t.aussicht.von) >= 0; });
-    if (!betroffen.length) { return { text: kopf + "kein Thema betroffen", liste: [], bleibt: 0 }; }
-    var geht = betroffen.filter(function (t) { return t.aussicht.wechselt; }).length;
+    if (!betroffen.length) { return { text: "Kein Projekt ist betroffen." + frage, liste: [], bleibt: 0 }; }
+    function gruppen(liste, schluessel) {      // gleiche Fortsetzung oder gleicher Grund: ein Satz für alle
+      var folge = [], nach = {};
+      liste.forEach(function (t) {
+        var s = schluessel(t);
+        if (!nach[s]) { nach[s] = []; folge.push(s); }
+        nach[s].push(t.thema);
+      });
+      return folge.map(function (s) { return { was: s, namen: nach[s] }; });
+    }
+    function reihe(namen) {
+      if (namen.length > 3) { return namen.slice(0, 3).join(", ") + " und " + (namen.length - 3) + " weitere"; }
+      return namen.length > 1 ? namen.slice(0, -1).join(", ") + " und " + namen[namen.length - 1] : namen[0];
+    }
+    function grund(t) { return t.aussicht.grund.replace(/fester Master (.+?)(?= · |$)/, "$1 ist fest gewählt"); }
+    var geht = betroffen.filter(function (t) { return t.aussicht.wechselt; });
+    var bleibt = betroffen.filter(function (t) { return !t.aussicht.wechselt; });
+    var saetze = gruppen(geht, function (t) { return NAME[t.aussicht.ziel] || t.aussicht.ziel; }).map(function (g) {
+      return reihe(g.namen) + (automatik ? (g.namen.length > 1 ? " machen" : " macht") : (g.namen.length > 1 ? " könnten" : " könnte")) +
+        " mit " + g.was + " weiter" + (automatik ? "." : "machen.");
+    }).concat(gruppen(bleibt, grund).map(function (g) {
+      return reihe(g.namen) + (g.namen.length > 1 ? " bleiben" : " bleibt") + " stehen: " + g.was + ".";
+    }));
     return {
-      text: kopf + (automatik ? "betroffene Themen: " + betroffen.length + " · wechseln: " + geht + " · bleiben stehen: " + (betroffen.length - geht)
-                              : "Betroffene Themen: " + betroffen.length + " · könnten wechseln: " + geht),
-      bleibt: betroffen.length - geht,
+      text: saetze.join(" ") + frage,
+      bleibt: bleibt.length,
       liste: betroffen.map(function (t) {
-        return t.thema + ": " + (t.aussicht.wechselt ? "wechselt zu " + (NAME[t.aussicht.ziel] || t.aussicht.ziel) : "bleibt, " + t.aussicht.grund);
+        return t.thema + ": " + (t.aussicht.wechselt ? "macht mit " + (NAME[t.aussicht.ziel] || t.aussicht.ziel) + " weiter" : "bleibt stehen, " + grund(t));
       })
     };
   }
@@ -2580,23 +2655,30 @@ def render_js() -> str:
     leeren(z); z.classList.add("hidden"); z.classList.remove("info");
     if (!steuer || !board) { return; }
     var limit = (board.kontingente || []).filter(function (k) { return k.zustand === "LIMIT"; });
-    if (!limit.length) { return; }
+    if (!limit.length) { hinweisMerken("limit", ""); return; }
     var namen = limit.map(function (k) { return (NAME[k.harness] || k.harness) + (k.reset ? " (frei ab " + uhrzeit(k.reset) + ")" : ""); });
     var wirkung = limitWirkung(steuer.automatik === true, steuer.themen || [], limit.map(function (k) { return k.harness; }));
+    var text = namen.join(", ") + (namen.length > 1 ? " sind" : " ist") + " im Limit. " + wirkung.text;
+    // Die Lage: wer im Limit ist und was aus jedem Projekt wird. Eine neue Uhrzeit allein holt den Hinweis nicht zurück.
+    var lage = hinweisLage(limit.map(function (k) { return k.harness; }).sort().join(",") + "|" + wirkung.liste.slice().sort().join("|") + "|" + (steuer.automatik === true));
+    if (hinweisZu.limit === lage) { return; }
+    function zu() { hinweisMerken("limit", lage); limitFrage(); }
     z.title = wirkung.liste.join("\n");
     if (steuer.automatik === true) {
       if (!wirkung.bleibt) { z.classList.add("info"); }
       z.classList.remove("hidden");
-      knoten("span", namen.join(", ") + " im Limit. " + wirkung.text, z);
-      steuerKnopf(z, "Selbst wählen", function () { steuerungOeffnen(); });
+      knoten("span", text, z);
+      steuerKnopf(z, "Selbst wählen", selbstWaehlen);
+      hinweisKnopf(z, zu);
       return;
     }
     var schluessel = limit.map(function (k) { return k.harness; }).sort().join(",");
     if (limitAbgelehnt[schluessel]) { return; }
     z.classList.remove("hidden");
-    knoten("span", namen.join(", ") + " im Limit. " + wirkung.text, z);
+    knoten("span", text, z);
     steuerKnopf(z, "Ja, Automatik an", function () { steuerAktion("automatik", null, true); });
-    steuerKnopf(z, "Nein, selbst wählen", function () { limitAbgelehnt[schluessel] = true; limitFrage(); steuerungOeffnen(); });
+    steuerKnopf(z, "Nein, selbst wählen", function () { limitAbgelehnt[schluessel] = true; limitFrage(); selbstWaehlen(); });
+    hinweisKnopf(z, zu);
   }
 
   // --- Karten & Spalten in GitHub-Sprache --------------------------------------------------------
@@ -2716,7 +2798,7 @@ def render_js() -> str:
             dockZeigen();
             if (fertig) { fertig(); }
           }); })
-          .catch(function(err) { btn.disabled = false; el("fehler").textContent = err.message; });
+          .catch(function(err) { btn.disabled = false; fehlerZeigen(err.message); });
       });
     });
   }
@@ -2731,7 +2813,7 @@ def render_js() -> str:
         if (!r.ok || !x[feld]) { throw new Error(x.fehler || "Nicht gespeichert"); }
         board[feld] = x[feld]; dockZeigen();
       }); })
-      .catch(function (err) { el("fehler").textContent = err.message; dockZeigen(); });
+      .catch(function (err) { fehlerZeigen(err.message); dockZeigen(); });
   }
   function anStelle(liste, wert, ziel, danach) {     // neue Reihenfolge, wenn wert vor oder hinter ziel landet
     var rest = liste.filter(function (x) { return x !== wert; }), i = rest.indexOf(ziel);
@@ -3072,16 +3154,24 @@ def render_js() -> str:
         " · nacheinander, weil main strikt geschützt ist", streifen);
       lr.insertBefore(streifen, lr.firstChild);
     }
-    spalte("sp-gelandet", gelandetAus ? [] : gelandet, function (l, p) {
+    // #426: „Noch aufzuräumen“ heißt, Arbeitsordner oder Branch liegen noch auf diesem PC (`aufzuraeumen` vom Server).
+    var geOffen = gelandet.filter(function (p) { return p.aufzuraeumen; }), geFertig = gelandet.filter(function (p) { return !p.aufzuraeumen; });
+    [["ge-offen", "Noch aufzuräumen", geOffen, "offen"], ["ge-fertig", "Erledigt", geFertig, "fertig"]].forEach(function (r) {
+      var an = gelandetReiter === r[3], knopf = el(r[0]);
+      knopf.textContent = r[1] + " (" + r[2].length + ")";
+      knopf.classList.toggle("an", an); knopf.setAttribute("aria-selected", String(an));
+    });
+    spalte("sp-gelandet", gelandetReiter === "offen" ? geOffen : geFertig, function (l, p) {
       karte(l, aufgabeNr(p) + " " + p.titel.replace(/\s*\(#\d+\)$/, ""), "gemergt " + datum(p.gemergt), p.url, harnessVon(p.projekt),
         "g" + p.nummer, "MERGED", "", {
           titel: "Gemergt: PR #" + p.nummer + " · " + p.titel,
-          zeilen: ["Branch: " + p.branch, "Gemergt am: " + datum(p.gemergt)],
-          thema: p.projekt, worktree: p.branch, gelandet: true, url: p.url, landung: p.nummer
+          zeilen: ["Branch: " + p.branch, "Gemergt am: " + datum(p.gemergt),
+                   p.aufzuraeumen ? "Arbeitsordner oder Branch liegt noch auf diesem PC." : "Arbeitsordner und Branch sind aufgeräumt."],
+          thema: p.projekt, worktree: p.aufzuraeumen ? p.branch : "", gelandet: true, url: p.url, landung: p.nummer
         });
-    }, gelandetAus ? "ausgeblendet" : "noch keine gemergten PRs");
+    }, gelandetReiter === "offen" ? "Alles aufgeräumt." : "noch keine gemergten PRs");
     Object.keys(b.folgestarts || {}).forEach(function (name) {
-      if (!sichtbar(name) || gelandetAus) { return; }
+      if (!sichtbar(name)) { return; }
       var f = b.folgestarts[name], dock = el("sp-gelandet");
       var leer = dock.querySelector(".leer");
       if (leer) { leer.remove(); }
@@ -3092,11 +3182,8 @@ def render_js() -> str:
     });
   }
 
-  el("gelandet-toggle").addEventListener("click", function () {
-    gelandetAus = !gelandetAus;
-    el("gelandet-toggle").textContent = gelandetAus ? "Gemergte einblenden" : "Gemergte ausblenden";
-    el("gelandet-toggle").setAttribute("aria-pressed", String(gelandetAus));
-    dockZeigen();
+  [["ge-offen", "offen"], ["ge-fertig", "fertig"]].forEach(function (r) {
+    el(r[0]).addEventListener("click", function () { gelandetReiter = r[1]; dockZeigen(); });
   });
 
   function zeigen() {
@@ -3211,7 +3298,7 @@ def render_js() -> str:
       " sensibel ausgeblendet" : "") + alter + " ";
     var hinweis = (b.issue_stand || {}).hinweis || "";
     var quellen = (b.fehler || []).filter(function (f) { return !hinweis || !/^(issues|prs):/.test(f); });
-    el("fehler").textContent = [hinweis, quellen.length ? "Quelle fehlt: " + quellen.join(", ") : ""].filter(Boolean).join(" · ");
+    fehlerZeigen([hinweis, quellen.length ? "Quelle fehlt: " + quellen.join(", ") : ""].filter(Boolean).join(" · "), true);
     wechselMelden(b.wechsel || []);
     uebergabenErkennen(b, performance.now());
     zeigen();
@@ -3234,7 +3321,7 @@ def render_js() -> str:
         return r.json();
       })
       .then(boardUebernehmen)
-      .catch(function (err) { el("fehler").textContent = "Laden fehlgeschlagen (" + err.message + ")"; })
+      .catch(function (err) { fehlerZeigen("Laden fehlgeschlagen (" + err.message + ")", true); })
       .finally(function () { boardLaedt = false; });
   }
 
@@ -4110,7 +4197,8 @@ def render_js() -> str:
   function layoutRegler() {
     var kern = el("konsole-kern");
     if (!kern) { return; }
-    var spalten = [];
+    var spalten = [], griffe = [], rechtsZu = false, knopf = el("gelandet-toggle");
+    try { rechtsZu = localStorage.getItem("orbitdesk_rechts_zu") === "1"; } catch (e0) {}
     Array.prototype.forEach.call(kern.children, function (k) {
       if (String(k.className || "").indexOf("trenner") < 0) { spalten.push(k); }
     });
@@ -4124,14 +4212,24 @@ def render_js() -> str:
     function anwenden() {
       // #194: Trenner (je 14 px) liegen im selben Flex-Fluss - ohne Abzug laeuft die letzte Spalte
       // ueber den Pultrand hinaus ("nur der Vordergrund bewegt sich").
+      // #426: Ist die rechte Spalte zu, teilen sich die übrigen ihren Platz im bisherigen Verhältnis; ihre Breite bleibt gemerkt.
+      var letzte = spalten.length - 1 - (rechtsZu ? 1 : 0), voll = sichtbarerAnteil();
       spalten.forEach(function (sp, i) {
-        var abzug = i < spalten.length - 1 ? 14 : 0;
-        sp.style.flex = "0 0 calc(" + breiten[i].toFixed(2) + "% - " + abzug + "px)";
+        var abzug = i < letzte ? 14 : 0;
+        sp.style.display = i > letzte ? "none" : "";
+        sp.style.flex = "0 0 calc(" + (breiten[i] * 100 / voll).toFixed(2) + "% - " + abzug + "px)";
       });
+      griffe.forEach(function (g) { g.teil.style.display = g.i < letzte ? "" : "none"; });
+      knopf.textContent = rechtsZu ? "Angekommen einblenden" : "Angekommen ausblenden";
+      knopf.setAttribute("aria-expanded", String(!rechtsZu));
       try { localStorage.setItem("orbitdesk_spalten", JSON.stringify(breiten)); } catch (e2) {}
+    }
+    function sichtbarerAnteil() {
+      return breiten.reduce(function (s, b, i) { return s + (rechtsZu && i === breiten.length - 1 ? 0 : b); }, 0) || 100;
     }
     function trennerNach(i) {
       var griff = document.createElement("div");
+      griffe.push({ i: i, teil: griff });
       griff.className = "trenner";
       griff.setAttribute("role", "separator");
       griff.title = "Ziehen: Breite aendern";
@@ -4139,7 +4237,7 @@ def render_js() -> str:
         ev.preventDefault();
         var startX = ev.clientX, start = breiten.slice(), gesamt = kern.getBoundingClientRect().width || 1;
         function bewegen(e2) {
-          var d = (e2.clientX - startX) / gesamt * 100;
+          var d = (e2.clientX - startX) / gesamt * sichtbarerAnteil();
           var a = start[i] + d, b = start[i + 1] - d, summe = start[i] + start[i + 1];
           if (a < 10) { a = 10; b = summe - 10; }
           if (b < 10) { b = 10; a = summe - 10; }
@@ -4154,8 +4252,13 @@ def render_js() -> str:
       });
       kern.insertBefore(griff, spalten[i + 1]);
     }
-    anwenden();
     for (var i = spalten.length - 2; i >= 0; i--) { trennerNach(i); }
+    anwenden();
+    knopf.addEventListener("click", function () {      // derselbe Knopf öffnet und schließt, der Fokus bleibt also stehen
+      rechtsZu = !rechtsZu;
+      try { if (rechtsZu) { localStorage.setItem("orbitdesk_rechts_zu", "1"); } else { localStorage.removeItem("orbitdesk_rechts_zu"); } } catch (e3) {}
+      anwenden();
+    });
   }
   // #368: Angeklickte Plätze (Lage und Höhe der Bahn) je Shuttle, damit sie auch ein Neuladen überstehen.
   function plaetzeLesen() {

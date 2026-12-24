@@ -65,7 +65,11 @@ OrbitDesk ist die verlässliche Steuerzentrale für mehrere parallele Coding-Pro
   Sicherung liegt nur lokal im Datenordner (`leitwarte_gh_*.json`). Starten geht auch
   dann (#367): Der Agent prüft zuerst, was am Issue noch offen ist. Automatische Folgeaufträge warten auf eine frische Liste.
 - **Pulthöhe (#352):** Am oberen Griff ziehen. Ganz nach unten gezogen oder mit „Minimieren“ bleiben nur die
-  Überschriften, der Hangar ist frei. „Originalgröße“ setzt Höhe und Breite zurück.
+  Überschriften, der Hangar ist frei. Das Symbol mit zwei Quadraten setzt Höhe und Breite zurück.
+- **Aufgeräumtes Pult (#426):** Die Symbole über dem Pult zeigen, was der Klick bewirkt: Strich minimiert, ein Quadrat
+  vergrößert, zwei Quadrate stellen die Originalgröße her. „Angekommen ausblenden“ klappt die rechte Spalte ganz ein,
+  die beiden übrigen teilen sich den Platz. „Angekommen“ trennt „Noch aufzuräumen“ (Arbeitsordner oder Branch liegt noch
+  auf diesem PC) von „Erledigt“. Hinweiszeilen lassen sich mit × schließen und kommen erst bei neuer Lage wieder.
 - **Kurzfassung je Aufgabe (#395):** Ein Klick auf Aufgabe, Shuttle oder Pull Request zeigt „Worum geht es?“, „Was hast
   du davon?“, „Plan“, „Jetzt gerade“ und „Danach“. Die ersten drei stehen in der GitHub-Aufgabe und werden vom
   arbeitenden Agenten gepflegt, der Rest kommt aus Git, Chat-Signal und Reihenfolge. Aufbau in der Aufgabe:

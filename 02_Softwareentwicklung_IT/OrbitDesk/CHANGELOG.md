@@ -7,6 +7,12 @@
 - #440: Vor dem Commit laufen nur noch die zur Änderung passenden Tests und ein kurzer Grundtest
   (`scripts/testbereiche.py --passend`). Die volle Suite prüft GitHub vor jedem Merge.
 
+## [0.10.96] - 2026-12-24
+
+- #426: „Angekommen“ lässt sich ganz einklappen, die Breite bleibt gemerkt. Zwei Reiter trennen „Noch aufzuräumen“ und „Erledigt“.
+- #426: Pultknöpfe als Windows-Symbole, × an Hinweiszeilen, Limit-Hinweis in Alltagssprache mit Projektnamen und Grund.
+- #426: „Selbst wählen“ schließt ein offenes Projektfenster, das die Einstellungen verdeckte, und springt zu den Projekten.
+
 ## [0.10.95] - 2026-12-24
 
 - #435: Hinter dem Betrachter liegt ein unsichtbarer Parkplatz. Das nächste Shuttle schwebt von links hinten an uns vorbei auf
