@@ -58,7 +58,7 @@ def test_stufen_der_pull_requests_gelten_auch_fuer_das_shuttle():
       var f = (ci, merge, x) => { var pr = Object.assign({ ci, merge }, x); return [prStufe(pr), pruefungBestanden({ zustand: "schild", pr })]; };
       console.log(JSON.stringify([f("laeuft", "blockiert"), f(null, "unbekannt"), f("rot", "blockiert"), f("gruen", "konflikt"), f("laeuft", "konflikt"),
         f("gruen", "bereit", { entwurf: true }), f("gruen", "bereit"), f("gruen", "nachziehen"), f("gruen", "blockiert"), f("gruen", "bereit", { freigabe_fehlt: true })]));""")
-    assert [x[0] for x in e] == ["laeuft", "laeuft", "loesen", "loesen", "loesen", "loesen", "bereit", "bereit", "loesen", "loesen"]
+    assert [x[0] for x in e] == ["laeuft", "laeuft", "loesen", "loesen", "loesen", "loesen", "bereit", "loesen", "loesen", "loesen"]
     assert all(tor == (stufe == "bereit") for stufe, tor in e)
 
 

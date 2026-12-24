@@ -7,6 +7,11 @@
 - #440: Vor dem Commit laufen nur noch die zur Änderung passenden Tests und ein kurzer Grundtest
   (`scripts/testbereiche.py --passend`). Die volle Suite prüft GitHub vor jedem Merge.
 
+## [0.10.104] - 2026-12-24
+
+- #466: Schild und Flugbild beim Landen stimmen überein. Wer den Branch erst aktualisieren muss, wartet draußen. „Im Hangar“
+  steht erst da, wenn das Shuttle groß und sichtbar drinnen über dem Platz schwebt.
+
 ## [0.10.103] - 2026-12-24
 
 - #430: Orbi beantwortet „Was machen alle gerade?“, „Was macht der Chat von Projekt X?“, Fragen zur Landereihe, zu gemergten
