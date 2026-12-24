@@ -66,6 +66,10 @@ OrbitDesk ist die verlässliche Steuerzentrale für mehrere parallele Coding-Pro
   dann (#367): Der Agent prüft zuerst, was am Issue noch offen ist. Automatische Folgeaufträge warten auf eine frische Liste.
 - **Pulthöhe (#352):** Am oberen Griff ziehen. Ganz nach unten gezogen oder mit „Minimieren“ bleiben nur die
   Überschriften, der Hangar ist frei. Das Symbol mit zwei Quadraten setzt Höhe und Breite zurück.
+- **Beschreibung lesen und ändern (#437):** Ein Klick auf eine Karte oder ein Shuttle zeigt den Text des Issues oder Pull
+  Requests mit Häkchenliste. „Bearbeiten“ ändert Titel und Text, geschrieben wird erst mit „Auf GitHub speichern“. Hat sich
+  der Text dort inzwischen geändert, bleibt er stehen und beide Fassungen erscheinen. Ein Entwurf übersteht das Schließen
+  der Karte, nicht das Neuladen der Seite.
 - **Aktualisieren (#434):** „↻ Stand 08:31“ über dem Pult zeigt die Uhrzeit des Stands. Ein Klick liest GitHub, Arbeitsordner,
   Branches und Chats neu; Spalten und Shuttles zeigen danach denselben Stand. Antwortet GitHub nicht, steht das am Pult, der
   lokale Teil ist trotzdem neu. Von allein bleibt der Stand unter einer Minute alt, solange der Abruf klappt.

@@ -29,7 +29,7 @@ from pathlib import Path
 from typing import Any, Callable
 from urllib.parse import parse_qs, urlparse
 
-from . import anzeige, chat_inspektor, chat_mitlesen, entscheidungen, hermes_kosten, issue_aktionen, kaskade, leitwarte_aktivitaet, leitwarte_anruf, leitwarte_daten, leitwarte_orbi, leitwarte_start, leitwarte_steuerung, leitwarte_ui, leitwarte_verwaltung, mcp_server, orbi_brain, orbi_proaktiv, mobile_ui, orbi_sortierer, programmsymbol, signale, terminal_backend, uebersicht_modell as um, zustand
+from . import anzeige, beschreibung, chat_inspektor, chat_mitlesen, entscheidungen, hermes_kosten, issue_aktionen, kaskade, leitwarte_aktivitaet, leitwarte_anruf, leitwarte_daten, leitwarte_orbi, leitwarte_start, leitwarte_steuerung, leitwarte_ui, leitwarte_verwaltung, mcp_server, orbi_brain, orbi_proaktiv, mobile_ui, orbi_sortierer, programmsymbol, signale, terminal_backend, uebersicht_modell as um, zustand
 
 STANDARD_HOST = "127.0.0.1"
 STANDARD_PORT = 8765
@@ -680,6 +680,19 @@ class _OrbitDeskHandler(BaseHTTPRequestHandler):
             except Exception:  # noqa: BLE001 - saubere Antwort statt Verbindungsabbruch, ohne Inhalt
                 self._sende_json(HTTPStatus.INTERNAL_SERVER_ERROR, {"fehler": "Chat konnte nicht gelesen werden."})
             return
+        if pfad == "/api/beschreibung":   # #437: Text eines Issues oder Pull Requests, nur gelesen
+            if not self._bearer_ok():
+                self._sende_json(HTTPStatus.UNAUTHORIZED, {"fehler": "Nicht autorisiert."})
+                return
+            wahl = parse_qs(urlparse(self.path).query)
+            try:
+                self._sende_json(HTTPStatus.OK, beschreibung.lesen(
+                    wahl.get("art", [""])[0], wahl.get("nummer", [""])[0], repo=leitwarte_daten.repo_wurzel()))
+            except ValueError as fehler:
+                self._sende_json(HTTPStatus.BAD_REQUEST, {"fehler": str(fehler)})
+            except Exception:  # noqa: BLE001 - saubere Antwort statt Verbindungsabbruch
+                self._sende_json(HTTPStatus.SERVICE_UNAVAILABLE, {"fehler": "GitHub antwortet gerade nicht."})
+            return
         if pfad == "/api/commits":   # #451: Commits einer Aufgabe, nur lokal gelesen
             if not self._bearer_ok():
                 self._sende_json(HTTPStatus.UNAUTHORIZED, {"fehler": "Nicht autorisiert."})
@@ -1007,6 +1020,30 @@ class _OrbitDeskHandler(BaseHTTPRequestHandler):
                 self._sende_json(HTTPStatus.INTERNAL_SERVER_ERROR, {"fehler": "Nicht gespeichert."})
                 return
             self._sende_json(HTTPStatus.OK, {"projektfolge": stand})
+            return
+        if pfad == "/api/beschreibung":   # #437: nur auf ausdrücklichen Klick, nie über eine fremde Änderung hinweg
+            body, err_code, err_msg = self._json_body_lesen(400_000)
+            if err_code is not None or body is None:
+                self._sende_json(err_code or HTTPStatus.BAD_REQUEST, {"fehler": err_msg})
+                return
+            try:
+                stand = beschreibung.speichern(
+                    body.get("art"), body.get("nummer"), titel=body.get("titel"), text=body.get("text"),
+                    fassung=body.get("fassung"), repo=leitwarte_daten.repo_wurzel())
+            except beschreibung.Konflikt as fehler:
+                self._sende_json(HTTPStatus.CONFLICT, {"fehler": str(fehler), "stand": fehler.stand})
+                return
+            except ValueError as fehler:
+                self._sende_json(HTTPStatus.BAD_REQUEST, {"fehler": str(fehler)})
+                return
+            except Exception:  # noqa: BLE001
+                self._sende_json(HTTPStatus.SERVICE_UNAVAILABLE, {
+                    "fehler": "GitHub hat nicht bestätigt. Dein Text bleibt hier stehen; bitte vor dem nächsten Versuch auf GitHub nachsehen."})
+                return
+            leitwarte_daten.github_verwerfen(leitwarte_daten.repo_wurzel())
+            if self.server.board_vorhalter is not None:
+                self.server.board_vorhalter.vorwaermen()
+            self._sende_json(HTTPStatus.OK, stand)
             return
         if pfad == "/api/issue/aktion":   # #235: Issue schliessen oder umbenennen
             body, err_code, err_msg = self._json_body_lesen()
