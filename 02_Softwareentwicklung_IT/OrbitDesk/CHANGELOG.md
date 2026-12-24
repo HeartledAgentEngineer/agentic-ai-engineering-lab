@@ -7,6 +7,16 @@
 - #440: Vor dem Commit laufen nur noch die zur Änderung passenden Tests und ein kurzer Grundtest
   (`scripts/testbereiche.py --passend`). Die volle Suite prüft GitHub vor jedem Merge.
 
+## [0.10.90] - 2026-12-24
+
+- #423: Wartende Shuttles halten ihren Platz. Bei roter Prüfung pendelten sie bisher ständig hin und her. Von allein geht es
+  nur noch vorwärts, zurück nur auf einen Klick.
+- #423: Nach links fliegt ein Shuttle eine waagerechte Kehre: Halbkreis in die Tiefe, unten zurück, Halbkreis nach vorn. Das
+  Dach bleibt oben, die Nase folgt der Kurve, am Ziel dreht sich nichts nach. „Runde drehen“ ist jetzt ein solcher Kreis.
+- #423: Ein Klick in die Flugfläche bewegt nur noch das ausgewählte Shuttle. Beim Ziehen fliegt es nach dem Loslassen los.
+- #423: Der Fensterrahmen ist eine Grenze. Fliegt ein Shuttle an den Rand, verschwindet es hinter der Wand. Bisher wurde das
+  3D-Bild nicht am Rahmen abgeschnitten und lag davor.
+
 ## [0.10.89] - 2026-12-24
 
 - #424: Pro Projekt fliegt höchstens ein Shuttle. Bisher flog jeder offene Pull Request, auch wochenalte mit Konflikt und

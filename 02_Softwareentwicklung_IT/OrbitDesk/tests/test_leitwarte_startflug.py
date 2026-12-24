@@ -71,7 +71,7 @@ def test_groesse_und_lage_passen_zur_orbitkamera():
     """Bug und Heck des großen Modells liegen am Ende dort, wo die Orbitkamera sie zeigt."""
     erg = _node("""
       var kurve = szene3dBahnKurve(0.4, 900/250), t = 0.10/0.76, ort = szene3dWeltPunkt(kurve, s, t, 0);
-      var lage = orbitLage(s, kurve.getTangent(t).normalize());
+      var r = kurve.getTangent(t).normalize(), lage = orbitLage(orbitKurs(r), Math.asin(r.y), 0);
       function orbit(p) { var n = p.clone().multiplyScalar(MODELL_KLEIN).applyQuaternion(lage).add(ort).project(kamera);
         return [b.x + (n.x+1)*b.w/2, b.y + (1-n.y)*b.h/2]; }
       function gross(p) { var q = p.clone().applyQuaternion(an.sicht); return [an.x + q.x*an.einheit, an.y - q.y*an.einheit]; }

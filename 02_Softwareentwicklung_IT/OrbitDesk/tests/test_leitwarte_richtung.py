@@ -23,8 +23,6 @@ def test_3d_triebwerk_leuchtet_hinten():
 
     js = _js()
     assert "strahl.position.set(-1.8,-0.035,z)" in js
-    assert "pBasis.clone().sub(teil.zuletzt)" in js            # #342: Kurs ohne Grundschweben
-    assert "teil.gruppe.quaternion.rotateTowards(zielLage" in js  # #342: weich, mit begrenzter Drehrate
     node = shutil.which("node")
     if not node:
         pytest.skip("Für den Geometrietest ist Node.js erforderlich")
@@ -35,22 +33,25 @@ def test_3d_triebwerk_leuchtet_hinten():
     szene = js[js.index("function szene3dFarbwert("):js.index("function orbitZielPunkt(")]
     probe = """
 const THREE = require('./three.min.js'), assert = require('node:assert/strict');
-const farbe = () => '#16b777', el = () => ({style:{}}), orbitBanking = () => 0.31;
+const farbe = () => '#16b777', el = () => ({style:{}}), orbitBanking = () => -0.31, bewegungRuhig = () => false;
 const szene3d = {szene:new THREE.Scene(), kamera:new THREE.PerspectiveCamera(),
     renderer:{render(){}}, ringe:{}, teile:{}};
-const szene3dRect={x:0,y:0,w:100,h:100,dpr:1}, hoverShuttle=null;
+const szene3dRect={x:0,y:0,w:100,h:100,dpr:1,foto:false}, hangarFotoBereit=false, hoverShuttle=null;
 const FELD_AUS=0.1, FELD_EIN=0.9;
-const szene3dBahnKurve=()=>({getTangent:()=>new THREE.Vector3(1,0,0), getPoint:()=>new THREE.Vector3()});
-let punkt, limit=false;
+const szene3dBahnKurve=()=>({getTangent:()=>kurs.clone(), getPoint:()=>new THREE.Vector3()});
+let punkt, limit=false, kurs=new THREE.Vector3(1,0,0);
+const kehreLage=k=>k;
 const szene3dWeltPunkt=()=>punkt.clone(), ohneTreibstoff=()=>limit;
 const s={kennung:'probe',fort:0.5,phase:0}, rect={x:0,y:0,w:100,h:100};
-// #342: Die Lage dreht weich und mit begrenzter Rate - nach kurzer gleichmaessiger Fahrt zeigt sie exakt.
+// #423: Der Kurs kommt aus der Bahn und der Kehre; nach links (gier = PI) gilt die Gegenrichtung.
 let jetzt=1000;
 punkt=new THREE.Vector3(0,0,0);
 szene3dZeichnen(jetzt,rect,[s],1);
-for(const xyz of [[1,0,0],[-1,0,0],[-1,0.3,0.5],[1,0.7,-1.5]]) {
-    const v=new THREE.Vector3(...xyz).normalize();
-    for(let i=0;i<90;i++) { punkt=punkt.clone().addScaledVector(v,0.01); jetzt+=33; szene3dZeichnen(jetzt,rect,[s],1); }
+for(const [links,...xyz] of [[0,1,0,0],[1,1,0,0],[1,1,0.3,0.5],[0,1,0.4,-1.5]]) {
+    kurs=new THREE.Vector3(...xyz).normalize();
+    s.orbit=links ? {kehre:{p:0.5,dx:0,dz:0,gier:Math.PI,tiefe:0,flach:true}} : null;
+    const v=kurs.clone().multiplyScalar(links ? -1 : 1);
+    for(let i=0;i<90;i++) { jetzt+=33; szene3dZeichnen(jetzt,rect,[s],1); }
     const teil=szene3d.teile.probe, gruppe=teil.gruppe;
     gruppe.updateMatrixWorld(true);
     const jets=gruppe.children.filter(m=>m.material===teil.duese);
