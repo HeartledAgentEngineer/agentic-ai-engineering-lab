@@ -7,7 +7,7 @@ import { join } from "node:path";
 const originalFetch = globalThis.fetch;
 let fetchAufrufe = 0;
 globalThis.fetch = () => { fetchAufrufe++; throw new Error("fetch darf in Tests nicht aufgerufen werden"); };
-const { keyHolen, inhaltSammeln, modellPruefen, argumenteTrennen, ergebnisText, zeilenNummerieren, istBinaer, main, modellAuswerten, verbrauchText, endegrund, anbieterName } =
+const { keyHolen, inhaltSammeln, modellPruefen, argumenteTrennen, ergebnisText, zeilenNummerieren, istBinaer, main, modellAuswerten, verbrauchText, endegrund, anbieterName, anfrageKoerper } =
   await import("./pruefe.mjs");
 
 test.after(() => { globalThis.fetch = originalFetch; });
@@ -220,4 +220,12 @@ test("#35 Abbruch mit finish_reason length zeigt den Anbieter nur als sicheren N
   assert.equal(code, 1);
   assert.match(text, /finish_reason "length", Anbieter \?\)/);
   assert.doesNotMatch(text, /XQZ-MARKE/);
+});
+
+test("#36 Anfrage gibt keine Temperatur vor, sonst dreht sich das Denken im Kreis", () => {
+  const koerper = anfrageKoerper({ modell: "deepseek/deepseek-v4.1-flash", inhalt: "const x = 1;" });
+  assert.equal("temperature" in koerper, false);
+  assert.equal(koerper.max_tokens, 32000);
+  assert.deepEqual(koerper.provider, { zdr: true, data_collection: "deny" });
+  assert.match(koerper.messages[0].content, /const x = 1;$/);
 });
