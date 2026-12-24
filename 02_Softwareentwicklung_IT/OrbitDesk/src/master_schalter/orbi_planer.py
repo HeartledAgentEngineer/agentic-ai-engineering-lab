@@ -80,10 +80,11 @@ class Plan:
     schritte: tuple[Schritt, ...]
     startnummer: int | None = None
     startprojekt: str = ""  # nur intern bei einem geprüften Kartenstart gesetzt
+    fortsetzen: str = ""    # nur intern (#428): die in der Vorschau gezeigte Auswahl, nie vom Modell
 
     @property
     def nur_lesend(self) -> bool:
-        return all(WERKZEUGE[s.werkzeug].art == LESEN for s in self.schritte)
+        return not self.fortsetzen and all(WERKZEUGE[s.werkzeug].art == LESEN for s in self.schritte)
 
     @property
     def hat_loeschen(self) -> bool:

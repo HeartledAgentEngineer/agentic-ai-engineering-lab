@@ -1547,6 +1547,22 @@ Anteil am Verbrauch. Aufgeklappt stehen je Modell Eingabe, Zwischenspeicher, Aus
 - **Preise:** die neuere aus der Liste von Hermes und der eigenen (`hermes_preise.json` im Datenordner). Sind beide älter
   als ein Tag, ruft der Webserver die öffentliche Modellliste von OpenRouter ohne Schlüssel ab.
 
+## Wartende Shuttles fortsetzen (#428)
+
+„Alle wartenden Shuttles fortsetzen“ oder „ShotReader in Claude fortführen“, getippt, gesprochen oder am Shuttle geklickt.
+
+1. **Vorschau:** Projekt, Aufgabe, Wartezeit, letzter Chat, Ziel mit Kontingent und bei jedem übersprungenen Projekt der Grund.
+   Die Vorschau ändert nichts.
+2. **Ein „Ja“** startet genau diese Auswahl. Vor jedem Start prüft OrbitDesk Belegung, Rückfragen, Kontingent und Ziel neu.
+3. **Belege:** „Was wurde fortgesetzt?“ trennt eingereiht, zugestellt, abgeholt und „arbeitet wirklich weiter“.
+   „Die fehlgeschlagenen noch einmal versuchen“ wiederholt nur, was sicher nicht gestartet ist.
+
+Übersprungen werden laufende, unklare, gesperrte und gemergte Aufgaben, offene Rückfragen und alles, was nur auf Prüfung oder Merge
+wartet. Hermes startet nur, wenn du ihn nennst, weil er Geld kostet. Fehlt im genannten Programm ein Chat, legt OrbitDesk ihn nach
+derselben Bestätigung an: Antigravity direkt, Claude und Codex in einem eigenen Fenster im Arbeitsordner. Einen neuen Codex-Chat
+verbindest du danach einmal am Shuttle. Ein Projekt, das „nach Kontingent“ läuft, bleibt darauf eingestellt. Ungesicherte Dateien
+bleiben unberührt.
+
 ## Orbi überblickt OrbitDesk (#430)
 
 Diese Fragen beantwortet Orbi im Chat und im Anruf direkt aus der Leitwarte, ohne Sprachmodell (`orbi_ueberblick.py`):

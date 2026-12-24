@@ -7,6 +7,12 @@
 - #440: Vor dem Commit laufen nur noch die zur Änderung passenden Tests und ein kurzer Grundtest
   (`scripts/testbereiche.py --passend`). Die volle Suite prüft GitHub vor jedem Merge.
 
+## [0.10.105] - 2026-12-24
+
+- #428: „Alle wartenden Shuttles fortsetzen“ oder „ShotReader in Claude fortführen“, gesprochen, getippt oder am Shuttle geklickt.
+  Orbi zeigt erst eine Vorschau mit Ziel, Kontingent und Gründen und startet nach einem „Ja“. Vor jedem Start wird neu geprüft,
+  doppelt startet nichts. Fehlt ein Chat, legt Orbi ihn nach derselben Bestätigung an.
+
 ## [0.10.104] - 2026-12-24
 
 - #466: Schild und Flugbild beim Landen stimmen überein. Wer den Branch erst aktualisieren muss, wartet draußen. „Im Hangar“

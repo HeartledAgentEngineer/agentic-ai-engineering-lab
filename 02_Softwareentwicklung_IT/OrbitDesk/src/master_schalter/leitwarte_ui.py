@@ -760,6 +760,7 @@ _SEITE = """<!doctype html>
             <button type="button" data-frage="Welche Chats arbeiten gerade?">Welche Arbeiten laufen?</button>
             <button type="button" data-frage="Wer hat noch Kontingent?">Wer hat Kontingent?</button>
             <button type="button" data-frage="Welche Chats warten auf mich?">Was wartet auf mich?</button>
+            <button type="button" data-frage="Alle wartenden Shuttles fortsetzen" title="Zeigt erst eine Vorschau">Wartende fortsetzen …</button>
           </div>
           <div id="orbi-liste"></div>
           <div id="orbi-log" class="hidden"></div>
@@ -1970,6 +1971,13 @@ def render_js() -> str:
         knoten("div", "Ein Chat in " + (NAME[harnessSchluessel(flug.erkannt.harness)] || flug.erkannt.harness) + " schreibt in diesem Arbeitsordner" +
           (fremd ? ". Er gehört zum Projekt " + fremd + "." : ", ist aber nicht mit dem Projekt verbunden."), inh, "unter");
         if (!fremd) { steuerKnopf(akt, "Diesen Chat verbinden …", function () { steuerAktion("chat_verbinden", daten.thema, flug.erkannt.id); }); }
+      }
+      if (flug.status !== "aktiv") {      // #428: Orbi zeigt erst eine Vorschau, ungesicherte Dateien bleiben unberührt
+        ["claude", "codex", "agy"].forEach(function (h) {
+          steuerKnopf(akt, "In " + (h === "claude" ? "Claude" : NAME[h]) + " fortführen …", function () {
+            detailZeigen(null); pultKleinSetzen(false); fragen(daten.thema + " in " + (h === "claude" ? "Claude" : NAME[h]) + " fortführen");
+          });
+        });
       }
       ["codex", "claude", "agy"].forEach(function (h) {
         var z = {thema:flug.thema, issue:flug.issue, branch:flug.branch, worktree:flug.worktree, harness:h};
@@ -5603,7 +5611,7 @@ def render_js() -> str:
     return b;
   }
   function wegInfo(d) {
-    if (d.weg === "lokal" && (d.intent === "orbitstatus" || d.intent === "ueberblick")) return "Direkt aus der Leitwarte";
+    if (d.weg === "lokal" && ["orbitstatus", "ueberblick", "fortsetzen"].indexOf(d.intent) >= 0) return "Direkt aus der Leitwarte";
     var teile = [d.antwortgeber, d.ersatz, "Weg: " + (WEG_TEXT[d.weg] || d.weg || "?") + (d.intent && d.intent !== "-" ? " (" + d.intent + ")" : "")];
     (d.schritte || []).forEach(function (s) { teile.push("Werkzeug " + s.werkzeug + (s.ergebnis ? ": " + s.ergebnis : "")); });
     return teile.filter(Boolean).join(" · ");
@@ -5726,7 +5734,9 @@ def render_js() -> str:
         clearTimeout(geduld);
         el("orbi-liste").removeChild(warte);
         if (!x.ok) { blase("Fehler: " + (x.d.fehler || "unbekannt"), "orbi"); return; }
-        quellenZeigen(blase(x.d.antwort || "(keine Antwort)", "orbi", wegInfo(x.d)), x.d.quellen);
+        var antwort = blase(x.d.antwort || "(keine Antwort)", "orbi", wegInfo(x.d));
+        quellenZeigen(antwort, x.d.quellen);
+        if (x.d.wartet) { bestaetigen(antwort); }      // #428: erst die Vorschau, dann ein Klick
         if (!el("orbi-log").classList.contains("hidden")) { logLaden(); }
         // #301: Bei erfolgloser Erneuerung keinen zweiten externen Abruf auslösen.
         if (x.d.board_veraltet) { signaleLaden(); } else { laden(); }
