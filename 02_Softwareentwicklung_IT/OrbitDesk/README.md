@@ -33,7 +33,10 @@ OrbitDesk ist die verlässliche Steuerzentrale für mehrere parallele Coding-Pro
 - **Landereihe (#121):** Weil `main` strikt geschützt ist, landet immer nur ein PR. Das Pult reiht CI-grüne PRs auf
   („🛬 Landereihe: 1. #… darf landen, der zuständige Chat führt zusammen → 2. #… wartet auf Platz 1; danach main nachziehen“), zeigt `LANDEN n` an
   der Karte und stellt die Shuttles hintereinander vor die Landebucht.
-- **Tätigkeit je Shuttle (#120):** Am Shuttle, in der Kurzinfo und in Worktree- und Issue-Karte steht, was der
+- **Commits am Shuttle (#451):** Die Kurzinfo beim Überfahren zeigt die Kurzbeschreibung der Aufgabe, die letzten drei Commits
+  mit Uhrzeit und wie viele Dateien seitdem geändert sind. Ein Klick zeigt bis zu 60 Commits der Aufgabe, aufklappbar mit ihren
+  Dateien (`/api/commits`). Gelesen wird der Arbeitsordner auf dem PC, ohne GitHub. Sensible Projekte bleiben ausgenommen.
+- **Tätigkeit je Shuttle (#120):** Am Shuttle und in Worktree- und Issue-Karte steht, was der
   Chat des Themas gerade tut (🔎 durchsucht Dateien, 🗺 plant, ⌨ schreibt Code, 🧪 testet, ▶ führt Befehl aus,
   🌐 recherchiert, 🤝 delegiert, 📥 wertet aus, ⏸ wartet auf dich). Gelesen wird nur der Werkzeugname am Ende
   des Sitzungsprotokolls, nie Inhalte; sensible Themen erscheinen nicht. Am Shuttle erscheint sie nur, wenn der Chat
