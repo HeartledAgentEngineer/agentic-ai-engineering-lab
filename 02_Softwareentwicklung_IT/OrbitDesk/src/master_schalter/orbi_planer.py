@@ -183,6 +183,15 @@ def _anzeige(rolle: str) -> str:
     return modi.ANZEIGE.get(rolle, rolle)
 
 
+NACHRICHT_MAX = 2000        # #449: so viel, wie das Orbi-Textfeld annimmt
+
+
+def _nachricht_kurz(text: Any) -> str:
+    """Vorschau einer Nachricht; bei gekürztem Text steht dabei, wie lang sie wirklich ist."""
+    voll = str(text).strip()
+    return f"„{_kurz(voll, 80)}“" + (f" (ganze Nachricht: {len(voll)} Zeichen)" if len(voll) > 80 else "")
+
+
 def _kurz(text: Any, grenze: int = 60) -> str:
     s = re.sub(r"\s+", " ", str(text)).strip()
     return s if len(s) <= grenze else s[:grenze - 1] + "…"
@@ -515,12 +524,12 @@ WERKZEUGE: dict[str, Werkzeug] = dict([
     _w("chat_detail_lesen", LESEN, {"thema": True, "harness": False},
        lambda a: f"den aktuellen Chat-Stand von {a['thema']} vorlesen", _lesen_chat_detail),
     _w("chat_anweisen", AENDERN, {"thema": True, "nachricht": True, "harness": False},
-       lambda a: f"dem Chat zu {a['thema']} antworten: „{_kurz(a['nachricht'], 80)}“", _aender_chat_anweisen),
+       lambda a: f"dem Chat zu {a['thema']} antworten: {_nachricht_kurz(a['nachricht'])}", _aender_chat_anweisen),
     _w("delegieren_vorschau", LESEN, {"thema": True},
        lambda a: f"prüfen, an welchen Harness ein Auftrag zu {a['thema']} gerade ginge", _lesen_delegieren_vorschau),
     _w("auftrag_delegieren", AENDERN, {"thema": True, "nachricht": True},
-       lambda a: (f"den Auftrag zu {a['thema']} an den Harness mit freier Kapazität geben: "
-                  f"„{_kurz(a['nachricht'], 80)}“"), _aender_auftrag_delegieren),
+       lambda a: (f"den Auftrag zu {a['thema']} an den Harness mit freier Kapazität geben: " +
+                  _nachricht_kurz(a['nachricht'])), _aender_auftrag_delegieren),
     _w("thema_umbenennen", AENDERN, {"alt": True, "neu": True},
        lambda a: f"das Thema {a['alt']} in {a['neu']} umbenennen", _aender_umbenennen),
     _w("master_setzen", AENDERN, {"thema": True, "rolle": True},
@@ -706,8 +715,9 @@ def validieren(roh: Any, themen: list[str] | set[str] | tuple[str, ...], aeusser
                 return Rueckfrage(f"Den Harness {_kurz(sauber['harness'])} kenne ich nicht. Ich habe nichts geändert.")
             sauber["harness"] = ziel_h
         if name in ("chat_anweisen", "auftrag_delegieren"):
-            if len(sauber["nachricht"]) > 500:
-                return Rueckfrage("Die Nachricht an den Chat ist zu lang. Ich habe nichts geändert.")
+            if len(sauber["nachricht"]) > NACHRICHT_MAX:
+                return Rueckfrage(f"Die Nachricht an den Chat hat {len(sauber['nachricht'])} Zeichen, erlaubt sind {NACHRICHT_MAX}. "
+                                  "Nenne am besten nur die Issue-Nummer und den Auftrag in einem Satz. Ich habe nichts geändert.")
             if chat_inspektor.ist_sensibles_thema(sauber["thema"]):
                 return Rueckfrage(
                     f"Das Thema {sauber['thema']} ist sensibel. Anweisungen bleiben exklusiv bei Hermes; "

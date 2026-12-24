@@ -98,3 +98,27 @@ def test_vorschau_ist_lesend(monkeypatch):
     monkeypatch.setattr(superagent, "ziel_waehlen",
                         lambda thema: superagent.Wahl(None, None, "kein Harness mit freier Kapazität"))
     assert "nicht delegieren" in orbi_planer.ausfuehren(plan).ergebnisse[0][1].text
+
+
+@pytest.mark.parametrize("werkzeug", ["auftrag_delegieren", "chat_anweisen"])
+def test_laengere_nachricht_an_den_chat_wird_angenommen(werkzeug):
+    """#449: 500 Zeichen waren für einen Auftrag zu wenig; die Vorschau nennt die volle Länge."""
+    def plan(laenge):
+        return orbi_planer.validieren([{"werkzeug": werkzeug, "args": {"thema": "orbitdesk", "nachricht": "x" * laenge}}],
+                                      ("orbitdesk",), "gib das weiter")
+    lang = plan(orbi_planer.NACHRICHT_MAX)
+    assert isinstance(lang, orbi_planer.Plan) and lang.schritte[0].args["nachricht"] == "x" * 2000
+    assert "ganze Nachricht: 2000 Zeichen" in lang.vorlesen()
+    zu_lang = plan(2001)
+    assert isinstance(zu_lang, orbi_planer.Rueckfrage)
+    assert "2001 Zeichen, erlaubt sind 2000" in zu_lang.text and "nichts geändert" in zu_lang.text
+
+
+def test_planer_antwort_waechst_nur_mit_langem_auftrag():
+    from master_schalter import orbi_brain
+    system = {"role": "system", "content": "s" * 9000}
+    assert orbi_brain.antwort_grenze([system, {"role": "user", "content": "kurz"}, {"role": "user", "content": "Setze Claude"}]) == 400
+    assert orbi_brain.antwort_grenze([system, {"role": "user", "content": "a"}, {"role": "user", "content": "x" * 2000}]) == 1300
+    assert orbi_brain.antwort_grenze([system, {"role": "user", "content": "Setze Claude"}]) == 400
+    offen = {"role": "system", "content": orbi_brain.OFFENER_PLAN + "x" * 1500}
+    assert orbi_brain.antwort_grenze([system, offen, {"role": "user", "content": "nimm Codex"}]) > 1000
