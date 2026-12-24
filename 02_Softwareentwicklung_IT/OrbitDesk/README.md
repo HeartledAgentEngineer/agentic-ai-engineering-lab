@@ -1449,6 +1449,7 @@ Schnelle **Bereichstests** (`scripts/testbereiche.py`, #176) für gezielte Ände
 
 ```powershell
 .\.venv\Scripts\python.exe scripts\testbereiche.py --alle      # alle vier Bereiche gleichzeitig
+git diff --name-only HEAD | .\.venv\Scripts\python.exe scripts\testbereiche.py --passend   # wie vor dem Commit (#440)
 .\.venv\Scripts\python.exe scripts\testbereiche.py --pruefen
 .\.venv\Scripts\python.exe scripts\testbereiche.py --run uebersicht_github
 .\.venv\Scripts\python.exe scripts\testbereiche.py --run uebergaben
