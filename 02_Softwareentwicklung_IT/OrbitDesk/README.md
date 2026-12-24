@@ -29,6 +29,7 @@ OrbitDesk ist die verlässliche Steuerzentrale für mehrere parallele Coding-Pro
 - **Hangar-Ansicht:** OrbitDesk Web zeigt oben den Orbit mit einem Shuttle je Worktree (Farbe = Master-Harness, Bahn je Projekt; PR = am CI-Schild, gemergt = Landedeck, Limit = steht und blinkt rot), unten Mitte die Glasscheibe mit Aufträgen (nach Projekt), Im Flug, Schildcheck (CI-Stand) und Gelandet, oben die Energieleiste mit den Kontingenten, rechts Orbi mit Zeitstempeln und Schnellknöpfen. Der Desktop-Start (`orbitdesk.cmd`) öffnet nur noch diese Oberfläche.
 - **Harness-Wechsel sichtbar (#124):** Wechselt ein Thema den Harness, fährt sein Shuttle den Antrieb herunter,
   nimmt die neue Harness-Farbe an und fährt wieder hoch; ein Ticker oben meldet „Batterie leer → Übergabe an …“.
+  Triebwerke und Lichter tragen die Farbe des Programms, das gerade arbeitet; wartet oder treibt ein Shuttle, bleibt es dunkel.
   Laufende Übergaben lassen das Shuttle pulsieren.
 - **Landereihe (#121, #427):** Weil `main` strikt geschützt ist, landet immer nur ein PR. Entwürfe, Konflikte und fehlende
   Prüfungen oder Freigaben stehen darunter mit dem nächsten Schritt. OrbitDesk führt nie selbst zusammen. Das Pult reiht PRs auf, die landen dürfen

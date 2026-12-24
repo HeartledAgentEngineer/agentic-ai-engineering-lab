@@ -7,6 +7,11 @@
 - #440: Vor dem Commit laufen nur noch die zur Änderung passenden Tests und ein kurzer Grundtest
   (`scripts/testbereiche.py --passend`). Die volle Suite prüft GitHub vor jedem Merge.
 
+## [0.10.107] - 2026-12-24
+
+- #443 (Teil 1): Triebwerke und Lichter des Shuttles leuchten in der Farbe des Programms, das gerade daran arbeitet, im Orbit, beim
+  Start und im Hangar. Wartet ein Shuttle, treibt es oder ist das Programm im Limit, bleibt es dunkel.
+
 ## [0.10.106] - 2026-12-24
 
 - #439: „Geh die Issues von OrbitDesk mit mir durch“: Orbi liest vor, zeigt es auf dem Bildschirm und fragt „Passt das so?“.
