@@ -165,9 +165,16 @@ def _reservieren(r, board):
     return None
 
 
-def takt(stand_fn, senden_fn):
+def takt(stand_fn, senden_fn, weck_fn=None):
     for r in _offen():
         if r["phase"] == "versand":
+            grund = ""
+            try:
+                grund = weck_fn(r) if weck_fn else ""
+            except Exception:
+                pass
+            if grund and r["text"] != grund:
+                _melden(r, grund)
             continue
         try:
             board = stand_fn(r)

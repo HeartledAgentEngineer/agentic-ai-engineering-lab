@@ -99,6 +99,7 @@ _SEITE = """<!doctype html>
       border-top:1px solid var(--rand-weich); padding-top:10px; }
     #mitlesen-kopf { font-size:.78rem; color:var(--muted); overflow-wrap:anywhere; }
     #mitlesen-kopf b { color:var(--text); }
+    .ml-auftrag.wartet_auf_weckung { color:var(--warn); } .ml-auftrag.begonnen { color:var(--ok); }
     #mitlesen-liste { flex:1; min-height:0; overflow:auto; background:#04080f; border:1px solid var(--rand-weich);
       border-radius:10px; padding:10px 12px; font-size:.8rem; line-height:1.45; }
     .ml { white-space:pre-wrap; overflow-wrap:anywhere; margin:0 0 9px; padding-left:10px; border-left:2px solid var(--rand-weich); }
@@ -2079,6 +2080,9 @@ def render_js() -> str:
     if (!d.sitzung) { kopf.textContent = d.grund || d.fehler || "Kein Chat gefunden."; leeren(liste); return; }
     knoten("b", (NAME[d.harness] || d.harness) + " · " + (MITLESEN_STATUS[d.status] || "Zustand unbekannt"), kopf);
     kopf.appendChild(document.createTextNode(" · Sitzung " + d.sitzung + " · zuletzt " + (chatZeit(d.zeit) || "unbekannt")));
+    var a = d.auftrag;      // #425: eingereiht, abgeholt und begonnen sind drei verschiedene Dinge
+    if (a && a.meldung) { knoten("div", "Letzte Nachricht" + (chatZeit(a.zeit) ? " · " + chatZeit(a.zeit) : "") + ": " + a.meldung, kopf,
+      "ml-auftrag " + a.status); }
     if (d.unveraendert) { return; }
     var unten = liste.scrollHeight - liste.scrollTop - liste.clientHeight < 40 || !mitlesenMarke;
     // #436: Aufgeklapptes und die gelesene Stelle überstehen das Nachladen. Der erste sichtbare Beitrag ist der Anker.

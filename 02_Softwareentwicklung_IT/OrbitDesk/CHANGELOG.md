@@ -7,6 +7,12 @@
 - #440: Vor dem Commit laufen nur noch die zur Änderung passenden Tests und ein kurzer Grundtest
   (`scripts/testbereiche.py --passend`). Die volle Suite prüft GitHub vor jedem Merge.
 
+## [0.10.100] - 2026-12-24
+
+- #425: Nachrichten an einen Claude-Chat zeigen, ob sie eingereiht, abgeholt oder nachweislich begonnen sind. Nach 60
+  Sekunden ohne Abholung steht „Wartet auf Weckung“ mit dem Grund da. Zwei gleichzeitige Hooks geben einen Auftrag nur
+  noch einmal aus, und Umlaute kommen beim Weckruf richtig an.
+
 ## [0.10.99] - 2026-12-24
 
 - #438: Projektansicht mit sortierbarem „Was noch kommt“, getrennten Stufen für Pull Requests und eigener Spalte

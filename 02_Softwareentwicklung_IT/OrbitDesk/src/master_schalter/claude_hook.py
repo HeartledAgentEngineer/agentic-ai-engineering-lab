@@ -26,6 +26,10 @@ einmal – lieber doppelt als verloren; gültig bleibt sie nur über die Quittun
 und Bestätigung ungültig (Master gewechselt), steht sie im Chat, `bestaetigen` verwirft sie aber und setzt den
 Vorgang nicht auf `im_chat`; die Quittung scheitert dann, und der Text sagt „beginne keinen Schritt“.
 
+Chat-Rückmeldungen (`chat_nachricht`) werden seit #425 zuerst beansprucht (`unterwegs/`), dann ausgegeben, dann bestätigt.
+So geben zwei gleichzeitige Hooks einen Auftrag nur einmal aus. Bricht der Hook dazwischen ab, wird der Anspruch nach
+`ANSPRUCH_FRIST` frei und das nächste Ereignis bringt den Auftrag.
+
 Robustheit (K3): jeder Fehler (kaputtes JSON, fehlende oder unzulässige Sitzungskennung nach dem Muster aus G6,
 belegte Sperre, `OSError`, Importfehler, jede andere Ausnahme) endet mit Rückgabewert 0 ohne Ausgabe – der Hook
 darf den Chat nie blockieren. Das Prozessende (`python -m`) ist hart (`os._exit(0)`), damit ein geschlossenes stdout nicht beim Interpreter-Ende Meldung und Exit 120 erzeugt. Auf Modulebene wird nur die Standardbibliothek importiert; alle Pakete-Module
@@ -85,6 +89,18 @@ def _ausgeben(text: str) -> None:
     sys.stdout.flush()
 
 
+def _fehlerkanal(text: str) -> None:
+    """Als UTF-8. Mit der Windows-Kodierung kamen Umlaute beim Weckruf kaputt im Chat an (#425)."""
+    roh = getattr(sys.stderr, "buffer", None)
+    if roh is None:
+        sys.stderr.write(text)
+    else:
+        sys.stderr.flush()
+        roh.write(text.encode("utf-8"))
+        roh.flush()
+    sys.stderr.flush()
+
+
 def _hook_event(eingabe: bytes) -> str | None:
     """Hook-Ereignisname für SessionStart/CwdChanged/FileChanged; ungültige oder zu große JSON-Daten ablehnen."""
     if len(eingabe) > MAX_EINGABE:
@@ -130,15 +146,16 @@ def verarbeiten(eingabe: bytes, jetzt: datetime | None = None,
                 return 2
             nachrichten = chat_nachricht.file_changed_vormerken(eingabe)
             if nachrichten:
-                hinweis = chat_nachricht.formatiere_hinweis(nachrichten)
-                if hinweis:
-                    sys.stderr.write(hinweis + ("\n" if not hinweis.endswith("\n") else ""))
-                    sys.stderr.flush()
+                sitzung = nachrichten[0]["sitzung_id"]
+                nachrichten = chat_nachricht.beanspruchen(sitzung, nachrichten)
+            if nachrichten:
                 try:
-                    roh = json.loads(eingabe.decode("utf-8"))
-                    sitzung = roh.get("session_id") if isinstance(roh, dict) else None
-                    if isinstance(sitzung, str):
-                        chat_nachricht.bestaetigen(sitzung, nachrichten)
+                    _fehlerkanal(chat_nachricht.formatiere_hinweis(nachrichten) + "\n")
+                except BaseException:
+                    chat_nachricht.freigeben(sitzung, nachrichten)
+                    raise
+                try:
+                    chat_nachricht.bestaetigen(sitzung, nachrichten)
                 except Exception:
                     pass
                 return 2
@@ -150,8 +167,7 @@ def verarbeiten(eingabe: bytes, jetzt: datetime | None = None,
                 vorgemerkt = _postfach_vormerken(sitzung)
                 if vorgemerkt:
                     ausgabe_text = "\n".join([EINLEITUNG, *(v.nachricht.text for v in vorgemerkt)]) + "\n"
-                    sys.stderr.write(ausgabe_text)
-                    sys.stderr.flush()
+                    _fehlerkanal(ausgabe_text)
                     try:
                         postfach.bestaetigen(vorgemerkt, frist=SPERRFRIST, bis=time.monotonic() + BESTAETIGEN_BUDGET)
                     except Exception:
@@ -191,7 +207,8 @@ def _empfangen(ereignis: str, kennung: str, ausgabe: Callable[[str], None]) -> N
         if hinweis:
             zeilen.append(hinweis)
     kontext = "\n".join(zeilen)
-    ausgabe(json.dumps({"hookSpecificOutput": {"hookEventName": ereignis, "additionalContext": kontext}}))
+    _ausgeben_oder_freigeben(ausgabe, {"hookSpecificOutput": {"hookEventName": ereignis, "additionalContext": kontext}},
+                             kennung, nachrichten)
     # Erst nach erfolgreicher Ausgabe zustellen (Datei verschieben, Vorgang vermerken).
     if vorgemerkt:
         from . import postfach
@@ -204,11 +221,21 @@ def _empfangen(ereignis: str, kennung: str, ausgabe: Callable[[str], None]) -> N
         chat_nachricht.bestaetigen(kennung, nachrichten)
 
 
+def _ausgeben_oder_freigeben(ausgabe: Callable[[str], None], paket: dict, kennung: str, nachrichten: list) -> None:
+    try:
+        ausgabe(json.dumps(paket))
+    except BaseException:
+        if nachrichten:
+            from . import chat_nachricht
+            chat_nachricht.freigeben(kennung, nachrichten)
+        raise
+
+
 def _nachrichten_vormerken(kennung: str) -> list:
-    """Offene Chat-Rückmeldungen der Sitzung (`chat_nachricht.py`)."""
+    """Chat-Rückmeldungen, die dieser Hook allein ausgeben darf (`chat_nachricht.beanspruchen`)."""
     try:
         from . import chat_nachricht
-        return chat_nachricht.vormerken(WERKZEUG, kennung)
+        return chat_nachricht.beanspruchen(kennung, chat_nachricht.vormerken(WERKZEUG, kennung))
     except Exception:
         return []
 
@@ -246,7 +273,7 @@ def _auftrag_bei_stop(kennung: str, ausgabe: Callable[[str], None]) -> bool:
         if hinweis:
             zeilen.append(hinweis)
     kontext = "\n".join(zeilen)
-    ausgabe(json.dumps({"decision": "block", "reason": kontext}))
+    _ausgeben_oder_freigeben(ausgabe, {"decision": "block", "reason": kontext}, kennung, nachrichten)
     if vorgemerkt:
         from . import auftraege
         auftraege.bestaetigen(vorgemerkt)
