@@ -403,11 +403,23 @@ def landereihe(prs: list[dict[str, Any]], alt_seit: str | None = None) -> list[d
     return reihe
 
 
-def prs_lesen(repo: Path, runner: Runner = _ausfuehren, uhr: Callable[[], float] = time.monotonic,
-              bei_alt: Callable[[str, Exception], None] | None = None) -> list[dict[str, Any]]:
-    roh = _gh_json("pr", "number,title,headRefName,isDraft,updatedAt,url,statusCheckRollup,mergeStateStatus,"
-                   "reviewDecision,headRefOid", repo, runner, uhr, bei_alt=bei_alt)
-    return [{
+def landezustand(p: dict[str, Any]) -> str:
+    """Wie `landestand`, aber als fester Code für die Wache (#432). Was nie wecken darf, steht vor der Prüfung."""
+    ci, merge = p.get("ci"), p.get("merge", "unbekannt")
+    regeln = [
+        (merge == "gelandet", "gelandet"), (bool(p.get("entwurf")) or merge == "entwurf", "entwurf"), (merge == "konflikt", "konflikt"),
+        (bool(p.get("freigabe_fehlt")), "freigabe_fehlt"), (ci == "rot", "rot"), (ci == "laeuft", "laeuft"), (not ci, "keine_pruefung"),
+        (merge == "blockiert", "pflicht_fehlt"), (merge == "nachziehen", "main_fehlt"), (merge == "bereit" and ci == "gruen", "gruen"),
+    ]
+    return next((code for gilt, code in regeln if gilt), "unbekannt")
+
+
+PR_FELDER = ("number,title,headRefName,isDraft,updatedAt,url,statusCheckRollup,mergeStateStatus,reviewDecision,headRefOid,"
+             "isCrossRepository,baseRefName,author")
+
+
+def pr_eintrag(p: dict[str, Any]) -> dict[str, Any]:
+    return {
         "nummer": p.get("number"),
         "titel": p.get("title", ""),
         "branch": p.get("headRefName", ""),
@@ -420,7 +432,16 @@ def prs_lesen(repo: Path, runner: Runner = _ausfuehren, uhr: Callable[[], float]
         # #343: BLOCKED allein sagt nicht, warum - eine fehlende Freigabe belegt nur GitHubs Freigabestatus
         "freigabe_fehlt": p.get("reviewDecision") in ("REVIEW_REQUIRED", "CHANGES_REQUESTED"),
         "oid": p.get("headRefOid", ""),
-    } for p in roh]
+        # #432: Die Wache weckt nur für eigene Branches nach main
+        "fremd": p.get("isCrossRepository"),
+        "ziel": p.get("baseRefName", ""),
+        "autor": (p.get("author") or {}).get("login", ""),
+    }
+
+
+def prs_lesen(repo: Path, runner: Runner = _ausfuehren, uhr: Callable[[], float] = time.monotonic,
+              bei_alt: Callable[[str, Exception], None] | None = None) -> list[dict[str, Any]]:
+    return [pr_eintrag(p) for p in _gh_json("pr", PR_FELDER, repo, runner, uhr, bei_alt=bei_alt)]
 
 
 _KURZ_ABSCHNITT = re.compile(r"^#{2,3}[ \t]*Kurzfassung[ \t]*$(.*?)(?=^#{1,3}[ \t]|\Z)", re.M | re.S | re.I)

@@ -234,6 +234,10 @@ def _landung(board: dict[str, Any], nummer: int | None) -> Antwort:
     reihe = {r.get("nummer"): r for r in board.get("landereihe") or []}
 
     def satz(p: dict[str, Any]) -> str:
+        wache = (board.get("landungen") or {}).get(str(p.get("nummer"))) or {}
+        return lage(p) + (f" OrbitDesk: {wache['text']}." if wache.get("text") else "")
+
+    def lage(p: dict[str, Any]) -> str:
         name = f"{p.get('projekt') or 'ohne Projekt'} #{orbi_aufgabe._nummer(p.get('branch')) or p.get('nummer')}"
         if p.get("nummer") in reihe:
             return f"{name}: Platz {reihe[p['nummer']]['platz']}, {reihe[p['nummer']]['hinweis']}."

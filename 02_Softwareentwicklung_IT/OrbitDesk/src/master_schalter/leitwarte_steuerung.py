@@ -24,8 +24,10 @@ from . import uebersicht_modell as um
 
 ARTEN = ("automatik", "rueckweg", "schwelle", "alle", "master", "ausfuehrer", "pruefer", "auto", "arbeitsweise",
          "weg", "modell", "fortsetzen", "thema_anlegen",
-         "standard_master", "anmelden", "modelle", "beenden", "weiter", "programme", *verwaltung.ARTEN)
-THEMEN_ARTEN = ("master", "ausfuehrer", "pruefer", "auto", "arbeitsweise", "modell", "weiter", "programme", *verwaltung.THEMEN_ARTEN)
+         "standard_master", "anmelden", "modelle", "beenden", "weiter", "landen", "programme",
+         *verwaltung.ARTEN)
+THEMEN_ARTEN = ("master", "ausfuehrer", "pruefer", "auto", "arbeitsweise", "modell", "weiter", "landen", "programme",
+                *verwaltung.THEMEN_ARTEN)
 ALLE_WERTE = ("kontingent", "zurueck")
 OHNE_FRAGE = ("anmelden", "modelle", *verwaltung.OHNE_FRAGE)       # ändert nichts an der Arbeit: ein Klick genügt
 
@@ -76,9 +78,9 @@ def stand(aufnehmen: Callable[[], um.Uebersicht] = um.aufnehmen,
     """Schaltzustand für das Glaspult (nur lesen)."""
     snap = aufnehmen()
     try:
-        weiter = projekt_folge.weiter()
+        weiter, landen = projekt_folge.weiter(), projekt_folge.landen()
     except projekt_folge.sqlite3.Error:
-        weiter = None                 # nicht lesbar: die Oberfläche zeigt den Schalter dann nicht
+        weiter = landen = None        # nicht lesbar: die Oberfläche zeigt den Schalter dann nicht
     try:
         aussicht = {t: asdict(a) for t, a in aussicht_fn().items()}
     except Exception:  # noqa: BLE001 - nicht prüfbar: die Oberfläche sagt das, statt etwas zu versprechen
@@ -115,6 +117,7 @@ def stand(aufnehmen: Callable[[], um.Uebersicht] = um.aufnehmen,
             "aussicht": aussicht.get(t.thema),
             "arbeitsweise": t.arbeitsweise, "wartet_auf": t.wartet_auf, "aktivitaet": t.aktivitaet,
             "weiter": None if weiter is None or chat_inspektor.ist_sensibles_thema(t.thema) else projekt(t.thema) in weiter,
+            "landen": None if landen is None or chat_inspektor.ist_sensibles_thema(t.thema) else projekt(t.thema) in landen,
             "programme": list(matrix_konfiguration.kaskade_reihenfolge(t.thema)),
             **_modelle(t, snap),
         } for t in snap.themen],
@@ -266,6 +269,31 @@ def _weiter_aktion(thema: str, wert: Any) -> um.Aktion:
     return um.Aktion("Nächste Aufgabe starten", frage, lauf)
 
 
+def _landen_aktion(thema: str, wert: Any) -> um.Aktion:
+    """#432: Den verbundenen Chat für offene Pull Requests wecken. Zusammenführen macht der Chat. Vorgabe ist aus."""
+    if not isinstance(wert, bool):
+        raise SteuerFehler("Pull Requests zu Ende bringen: Wert an/aus (true/false) erforderlich.")
+    if chat_inspektor.ist_sensibles_thema(thema):
+        raise SteuerFehler("Für dieses Projekt weckt OrbitDesk nie einen Chat.")
+    if wert:
+        frage = (f"{thema}: Pull Requests von allein zu Ende bringen?\n\nWird die Prüfung grün oder rot oder fehlt main, weckt OrbitDesk "
+                 "den verbundenen Chat. Er repariert, holt main nach und darf selbst zusammenführen. Das verbraucht Kontingent, auch wenn "
+                 "du nicht am PC bist. Schon offene Pull Requests zählen mit. Für automatische Updates entsteht je eine öffentliche "
+                 "Aufgabe auf GitHub.")
+    else:
+        frage = f"{thema}: Chat nicht mehr für Pull Requests wecken?\n\nWas schon verschickt ist, bleibt verschickt."
+
+    def lauf() -> um.Ergebnis:
+        try:
+            projekt_folge.landen_setzen(thema, wert)
+        except (OSError, ValueError, projekt_folge.sqlite3.Error):
+            return um.Ergebnis(False, f"{thema}: nicht gespeichert.")
+        return um.Ergebnis(True, f"{thema}: " + ("OrbitDesk weckt den Chat ab jetzt für offene Pull Requests." if wert else
+                                                 "OrbitDesk weckt den Chat nicht mehr für Pull Requests."))
+
+    return um.Aktion("Pull Requests zu Ende bringen", frage, lauf)
+
+
 def _programme_aktion(thema: str, wert: Any) -> um.Aktion:
     """#200: Wer springt in welcher Reihenfolge ein, wenn ein Programm im Limit ist."""
     if (not isinstance(wert, list) or not wert or not all(isinstance(h, str) and h in matrix_konfiguration.PROGRAMM_NAMEN for h in wert)
@@ -335,6 +363,8 @@ def _aktion(snap: um.Uebersicht, art: Any, thema: Any, wert: Any) -> um.Aktion:
             return _thema_anlegen_aktion(snap, wert)
         if art == "weiter":
             return _weiter_aktion(thema, wert)
+        if art == "landen":
+            return _landen_aktion(thema, wert)
         if art == "programme":
             return _programme_aktion(thema, wert)
         if art == "modell":

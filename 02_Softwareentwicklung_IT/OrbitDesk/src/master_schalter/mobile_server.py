@@ -359,7 +359,7 @@ class OrbitDeskWebServer(ThreadingHTTPServer):
 
     def leitwartenstand(self) -> dict:
         """Ein Lesepfad für Issue-Karten, Chat und Live-Anruf."""
-        from . import folgestart, issue_reihenfolge, projekt_folge
+        from . import folgestart, issue_reihenfolge, landung, projekt_folge
         board = self.signale.board() if getattr(self, "signale", None) else self.board_fn()
         if (board.get("stand_alter_s") or 0) > 60 and board.get("belegungen"):
             from .leitwarte_bindung import belegungen
@@ -367,6 +367,8 @@ class OrbitDeskWebServer(ThreadingHTTPServer):
         try:
             if auftraege := folgestart.status():
                 board = dict(board, folgestarts=auftraege)
+            if landungen := landung.status():
+                board = dict(board, landungen=landungen)
             folge = issue_reihenfolge.lesen(board)
             if folge:
                 board = dict(board, reihenfolge=folge)

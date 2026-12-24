@@ -57,10 +57,28 @@ def _github_link(wert: Any) -> str:
     return url if url.startswith("https://github.com/") else ""
 
 
-def pr_hinweise(prs: list[dict[str, Any]]) -> list[dict[str, Any]]:
-    return [{"art": "pr", "stufe": 1, "text": f"PR #{p.get('nummer')} wartet auf Prüfung/Merge: {p.get('titel', '')}",
-             "link": _github_link(p.get("url")), "kennung": _kennung("pr", p.get("nummer"), p.get("aktualisiert"))}
-            for p in prs if not p.get("entwurf")]
+def pr_hinweise(prs: list[dict[str, Any]], landungen: Mapping[str, Any] | None = None) -> list[dict[str, Any]]:
+    """Je Pull Request, Commit und Zustand genau ein Hinweis (#432). Laufende Prüfungen und Entwürfe melden nichts."""
+    from . import landung, leitwarte_daten
+    liste = []
+    for p in prs:
+        zustand, wache = leitwarte_daten.landezustand(p), (landungen or {}).get(str(p.get("nummer"))) or {}
+        if zustand not in landung.ANZEIGE or zustand == "entwurf":
+            continue
+        klemmt = wache.get("phase") in ("schweigt", "ungeklaert")
+        lage = wache["text"] if klemmt else landung.ANZEIGE[zustand]
+        liste.append({"art": "pr", "stufe": 2 if klemmt else 1, "text": f"PR #{p.get('nummer')}: {lage}. {p.get('titel', '')}",
+                      "link": _github_link(p.get("url")),
+                      "kennung": _kennung("pr", p.get("nummer"), p.get("oid"), zustand, wache.get("phase") if klemmt else "")})
+    return liste
+
+
+def _standard_landungen() -> dict[str, Any]:
+    from . import landung
+    try:
+        return landung.status()
+    except (OSError, landung.projekt_folge.sqlite3.Error):
+        return {}
 
 
 def _standard_staende() -> tuple[Mapping[str, Any], float]:
@@ -83,6 +101,7 @@ def hinweise(
     staende_fn: Callable[[], tuple[Mapping[str, Any], float]] = _standard_staende,
     wartende_fn: Callable[[], list[str]] = _standard_wartende,
     prs_fn: Callable[[], list[dict[str, Any]]] = _standard_prs,
+    landungen_fn: Callable[[], Mapping[str, Any]] = _standard_landungen,
 ) -> dict[str, Any]:
     """Alle Hinweise, wichtigste zuerst (`stufe` 2 vor 1), höchstens `MAX_HINWEISE`."""
     liste: list[dict[str, Any]] = []
@@ -90,7 +109,7 @@ def hinweise(
     quellen: list[tuple[str, Callable[[], list[dict[str, Any]]]]] = [
         ("harness", lambda: harness_hinweise(*staende_fn())),
         ("chats", lambda: chat_hinweise(wartende_fn())),
-        ("prs", lambda: pr_hinweise(prs_fn())),
+        ("prs", lambda: pr_hinweise(prs_fn(), landungen_fn())),
     ]
     for name, fn in quellen:
         try:
