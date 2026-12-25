@@ -3928,10 +3928,15 @@ def render_js() -> str:
           return (2*u3-3*u2+1)*a[k] + (u3-2*u2+u)*h*m0 + (3*u2-2*u3)*b[k] + (u3-u2)*h*m1;
         });
       }
-      return { von: st[0][0], bis: st[st.length-1][0], punkt(x, w, ab = 0) {      // w: 0 oben, 0.25 rechts, 0.5 unten
+      function punkt(x, w, ab = 0) {      // w: 0 oben, 0.25 rechts, 0.5 unten
         const [y, hoch, breit, n] = wert(x), s = Math.sin(w*2*Math.PI), c = Math.cos(w*2*Math.PI);
         return [x, y + Math.sign(c)*Math.pow(Math.abs(c), 2/n)*(hoch+ab), Math.sign(s)*Math.pow(Math.abs(s), 2/n)*(breit+ab)];
-      }};
+      }
+      // #501: Der Lack folgt der echten Länge um den Rumpf. Nach dem Winkel verteilt, zog er sich auf dem Dach zu Streifen.
+      const weg = [0], mitte = (st[0][0] + st[1][0]) / 2;
+      for (let i=1; i<=720; i++) { const a = punkt(mitte, (i-1)/720), b = punkt(mitte, i/720); weg.push(weg[i-1] + Math.hypot(b[1]-a[1], b[2]-a[2])); }
+      const lauf = w => { const k = Math.max(0, Math.min(720, w*720)), i = Math.min(719, Math.floor(k)); return (weg[i] + (weg[i+1]-weg[i])*(k-i)) / weg[720]; };
+      return { von: st[0][0], bis: st[st.length-1][0], punkt, lauf };
     }
     function geometrie(p, uv, idx) {
       const g = new THREE.BufferGeometry();
@@ -3944,7 +3949,7 @@ def render_js() -> str:
       for (let i=0; i<=nx; i++) {
         for (let j=0; j<=nw; j++) {
           const x = x0+(x1-x0)*i/nx, w = w0+(w1-w0)*j/nw;
-          p.push(...f.punkt(x, w, ab)); uv.push((x-f.von)/(f.bis-f.von), w);
+          p.push(...f.punkt(x, w, ab)); uv.push((x-f.von)/(f.bis-f.von), f.lauf(w));
           if (i < nx && j < nw) { const a = i*(nw+1)+j, b = a+nw+1; idx.push(a,b,a+1, b,b+1,a+1); }
         }
       }
@@ -3963,24 +3968,27 @@ def render_js() -> str:
     const ring = (x, y, z, r, d, mat) => mesh(new THREE.TorusGeometry(r, d, nah ? 14 : 6, nah ? 44 : 14).rotateY(Math.PI/2), mat, "", x, y, z);
     const scheibe = (x, y, z, r0, r1, mat, name) => mesh(new THREE.RingGeometry(r0, r1, nah ? 44 : 14).rotateY(-Math.PI/2), mat, name, x, y, z);
 
-    // #492: Der Rumpf endet über den Gondeln. Darunter liegt ein schmaler Unterboden, an dem die Träger der Gondeln sitzen.
-    const rumpf = form([[-0.94,0.105,0.225,0.45,7],[-0.80,0.11,0.25,0.485,8],[0.12,0.11,0.25,0.485,8],[0.32,0.08,0.22,0.48,7],
-      [0.72,-0.10,0.175,0.45,6],[0.93,-0.155,0.095,0.39,5],[1,-0.17,0.05,0.35,4]]);
+    // #492: Unter dem Rumpf liegt ein schmaler Unterboden, an dem die Träger der Gondeln sitzen. #501: Die Gondeln schließen unten mit ihm ab.
+    const rumpf = form([[-0.94,0.105,0.225,0.45,7],[-0.80,0.11,0.25,0.485,8],[0.05,0.11,0.25,0.485,8],[0.32,0.085,0.225,0.475,5],
+      [0.62,-0.035,0.195,0.43,3.6],[0.82,-0.115,0.135,0.345,3],[0.93,-0.15,0.085,0.245,2.7],[0.985,-0.163,0.045,0.13,2.4],[1,-0.166,0.004,0.012,2.2]]);      // #501: Bug von oben gesehen rund
     const boden = form([[-0.90,-0.20,0.08,0.33,6],[-0.82,-0.21,0.09,0.355,6],[0.45,-0.21,0.09,0.355,6],[0.72,-0.19,0.07,0.32,5],[0.80,-0.18,0.04,0.28,4]]);
     const gondel = form([[-0.98,DUESE_Y,0.100,0.125,3.6],[-0.90,DUESE_Y,0.115,0.145,3.6],[-0.20,DUESE_Y,0.115,0.145,3.6],
       [0.30,DUESE_Y,0.095,0.12,3.2],[0.56,DUESE_Y,0.05,0.065,2.6],[0.64,DUESE_Y,0.01,0.012,2]]);
     haut(rumpf, nah ? 72 : 22, nah ? 96 : 40, lack, "Kabine", 0, nah ? "bug" : true);
     haut(boden, nah ? 30 : 8, nah ? 48 : 20, stahl, "Unterboden");
-    fleck(rumpf, 0.29, 0.74, -0.108, 0.108, 0.006, glas, "Frontglas");
+    // #501: Eine Scheibe aus einem Stück. Zu den Seiten läuft sie nach hinten, so sieht man vom Steuer auch nach rechts und links.
+    const kanzel = { von:-0.94, bis:1, lauf:rumpf.lauf, punkt:(x, w, ab) => rumpf.punkt(x - 0.30*Math.pow(Math.abs(w)/0.2, 2.2), w, ab) };
+    const scheibeVorn = (x0, x1, w, ab, mat, name) => mesh(netz(kanzel, x0, x1, -w, w, nah ? 28 : 10, nah ? 64 : 24, ab), mat, name);
+    scheibeVorn(0.265, 0.725, 0.215, 0.006, naht, "Dichtung"); scheibeVorn(0.285, 0.705, 0.209, 0.011, glas, "Frontglas");
     for (const s of [-1,1]) {
       const w = a => s > 0 ? a : 1-a, z = s*DUESE_Z;
-      fleck(rumpf, 0.14, 0.52, w(0.165), w(0.212), 0.005, glas); fleck(rumpf, -0.12, 0.10, w(0.165), w(0.212), 0.005, glas);
+      fleck(rumpf, -0.36, -0.12, w(0.17), w(0.209), 0.005, glas);
       haut(gondel, nah ? 44 : 14, nah ? 44 : 20, gondelLack, "Gondel", z);
       fleck(gondel, -0.72, 0.18, w(0.225), w(0.245), 0.004, plasma, "", z);
       scheibe(-0.986, DUESE_Y, z, 0, DUESE_R, dunkel, "Duese"); scheibe(-0.992, DUESE_Y, z, DUESE_R*0.1, DUESE_R*0.93, plasma, "Plasmaduese");
       ring(-0.986, DUESE_Y, z, DUESE_R*1.02, DUESE_R*0.13, stahl);
-      for (const x of [-0.60, 0.06]) {      // zwei Träger je Gondel: seitlich in den Unterboden, oben in den Rumpf
-        box(x, -0.245, s*0.39, 0.24, 0.075, 0.12, naht); box(x, -0.155, s*0.50, 0.20, 0.11, 0.075, stahl);
+      for (const x of [-0.60, 0.06]) {      // zwei Träger je Gondel, waagerecht aus dem Unterboden
+        box(x, -0.205, s*0.44, 0.22, 0.075, 0.24, stahl); box(x, -0.205, s*0.44, 0.26, 0.035, 0.22, naht);
       }
     }
     box(-0.42, 0.372, 0, 0.62, 0.03, 0.52, naht);
@@ -3998,20 +4006,45 @@ def render_js() -> str:
       f.lineTo(z+r-l,y+u); f.quadraticCurveTo(z-l,y+u,z-l,y+u-r); f.lineTo(z-l,y+r-u); f.quadraticCurveTo(z-l,y-u,z+r-l,y-u);
       return f;
     }
-    function platte(f, x, tiefe, mat, loecher) {
+    // #501: Eine gerundete Kante fängt das Licht, dadurch wirkt das Teil als Körper.
+    function platte(f, x, tiefe, mat, loecher, kante = 0) {
       for (const l of loecher || []) { f.holes.push(rechteckForm(new THREE.Path(), ...l)); }
-      return mesh(new THREE.ExtrudeGeometry(f, { depth:tiefe, bevelEnabled:false, curveSegments:8 }).rotateY(-Math.PI/2), mat, "", x, 0, 0);
+      return mesh(new THREE.ExtrudeGeometry(f, { depth:tiefe-kante, bevelEnabled:kante > 0, bevelThickness:kante, bevelSize:kante, bevelOffset:-kante,
+        bevelSegments:4, curveSegments:8 }).rotateY(-Math.PI/2), mat, "", x, 0, 0);
+    }
+    // #501: Rückwand und Klappe tragen gemalte Fugen und weiche Schatten. Ein Einheitsmaß entspricht der ganzen Bildkante.
+    function bemalen(m, name, hoehe, malen) {
+      m.name = name;
+      if (!zeichnen) { return; }
+      const c = document.createElement("canvas"), x = c.getContext("2d"), p = m.geometry.attributes.position, uv = [];
+      c.width = c.height = 1024;
+      for (let i=0; i<p.count; i++) { uv.push(p.getZ(i)+0.5, p.getY(i)+hoehe+0.45); }
+      m.geometry.setAttribute("uv", new THREE.Float32BufferAttribute(uv, 2));
+      const g = x.createLinearGradient(0,110,0,620); g.addColorStop(0,"#d5dbe0"); g.addColorStop(0.55,"#bac3cb"); g.addColorStop(1,"#8e99a4");
+      x.fillStyle = g; x.fillRect(0,0,1024,1024);
+      malen(x, (z, y, b, h) => [(z-b/2+0.5)*1024, (1-(y+h/2+0.45))*1024, b*1024, h*1024]);
+      const t = new THREE.CanvasTexture(c); t.anisotropy = 8; if (THREE.SRGBColorSpace) { t.colorSpace = THREE.SRGBColorSpace; }
+      m.material = m.material.clone(); m.material.color.set(0xffffff); m.material.map = t;
+    }
+    function fuge(x, r, rund) {      // dunkle Fuge mit heller Unterkante
+      for (const [ton, ab] of [["rgba(255,255,255,.55)",2.5],["rgba(28,40,52,.75)",0]]) { x.strokeStyle = ton; x.lineWidth = 2.5; x.beginPath(); x.roundRect(r[0], r[1]+ab, r[2], r[3], rund); x.stroke(); }
+    }
+    function schatten(x, r, rund, weite) {
+      x.save(); x.shadowColor = "rgba(18,28,38,.75)"; x.shadowBlur = weite; x.shadowOffsetY = weite*0.3; x.fillStyle = "#5c6872"; x.beginPath(); x.roundRect(...r, rund); x.fill(); x.restore();
     }
     const flaeche = (...m) => rechteckForm(new THREE.Shape(), ...m);
     const walze = (x, y, z, r, lang, mat) => mesh(new THREE.CylinderGeometry(r, r, lang, 18), mat, "", x, y, z);
-    fleck(rumpf, 0.265, 0.285, -0.115, 0.115, 0.012, naht); fleck(rumpf, 0.745, 0.765, -0.115, 0.115, 0.012, naht);
-    fleck(rumpf, 0.28, 0.75, -0.006, 0.006, 0.012, naht);      // geteilte Frontscheibe
     // #492: Rückwand mit Türöffnung und zwei Schächten für die Leuchten, dahinter ein beleuchteter Laderaum.
     const TUER = [0, 0.0825, 0.60, 0.385, 0.035], SCHACHT = [0.10, 0.068, 0.27, 0.022], wand = material(0xb4bcc2, 0.35, 0.45);
     const innen = material(0x59636c, 0.3, 0.6, { emissive: 0x6b5b45, emissiveIntensity: 0.35 }), lampe = material(0xffffff, 0, 0.5, { emissive: 0xffdfb0, emissiveIntensity: 1.6 });
     const umriss = new THREE.Shape(Array.from({ length:96 }, (_, i) => { const p = rumpf.punkt(-0.94, i/96); return new THREE.Vector2(p[2], p[1]); }));
-    platte(umriss, -0.915, 0.03, wand, [TUER, [-0.387, ...SCHACHT], [0.387, ...SCHACHT]]);
-    platte(flaeche(0, 0.0825, 0.645, 0.43, 0.05), -0.945, 0.008, naht, [TUER]);      // Türrahmen
+    bemalen(platte(umriss, -0.910, 0.035, wand, [TUER, [-0.387, ...SCHACHT], [0.387, ...SCHACHT]], 0.012), "Rueckwand", 0, (x, r) => {
+      for (const s of [-1,1]) { fuge(x, r(s*0.387, 0.10, 0.10, 0.315), 14); schatten(x, r(s*0.387, ...SCHACHT.slice(0,3)), 22, 16); fuge(x, r(s*0.17, 0.307, 0.32, 0.022), 5); }
+      schatten(x, r(0, 0.0825, 0.645, 0.43), 50, 26);
+    });
+    platte(flaeche(0, 0.0825, 0.645, 0.43, 0.05), -0.943, 0.014, naht, [TUER], 0.006);      // Türrahmen
+    platte(flaeche(0, -0.215, 0.50, 0.10, 0.03), -0.900, 0.010, naht, [], 0.004);      // Lüftung im Unterboden
+    for (let i=0; i<4; i++) { box(-0.914, -0.182-i*0.022, 0, 0.012, 0.008, 0.44, stahl); }
     box(-0.66, -0.115, 0, 0.52, 0.012, 0.62, naht); box(-0.66, 0.28, 0, 0.52, 0.012, 0.62, innen); box(-0.40, 0.08, 0, 0.012, 0.40, 0.62, innen);
     box(-0.66, 0.271, 0, 0.44, 0.008, 0.07, lampe); box(-0.408, 0.06, 0, 0.012, 0.30, 0.20, dunkel);
     box(-0.56, -0.045, -0.17, 0.17, 0.13, 0.17, warn); box(-0.56, -0.045, -0.17, 0.178, 0.02, 0.178, dunkel); box(-0.52, -0.06, 0.18, 0.20, 0.10, 0.15, tuer);
@@ -4023,13 +4056,16 @@ def render_js() -> str:
     }
     // Heckklappe: eigenes Teil, dreht um die Scharniere an der Unterkante und wird zur Rampe.
     const klappe = new THREE.Group(); klappe.name = "Klappe"; klappe.position.set(-0.932, -0.105, 0); gruppe.add(klappe); ziel = klappe;
-    platte(flaeche(0, 0.188, 0.584, 0.366, 0.03), 0.013, 0.026, tuer, [[0, 0.285, 0.43, 0.085, 0.025], [0, 0.045, 0.16, 0.026, 0.010]]);
+    bemalen(platte(flaeche(0, 0.188, 0.584, 0.366, 0.03), 0.013, 0.026, tuer, [[0, 0.285, 0.43, 0.085, 0.025], [0, 0.045, 0.16, 0.026, 0.010]], 0.007), "Tuerblatt", -0.105, (x, r) => {
+      schatten(x, r(0, 0.18, 0.43, 0.085), 25, 18); schatten(x, r(0, 0.045, 0.42, 0.105), 18, 14); schatten(x, r(0, -0.06, 0.16, 0.026), 10, 10);
+      for (const s of [-1,1]) { fuge(x, r(s*0.252, 0.083, 0.035, 0.30), 10); }
+    });
+    platte(flaeche(0, 0.15, 0.42, 0.105, 0.018), -0.010, 0.012, tuer, [], 0.006);      // erhabenes Feld mit der Kennung
     box(0.004, 0.285, 0, 0.006, 0.10, 0.45, glas); box(0.006, 0.045, 0, 0.006, 0.04, 0.18, dunkel); box(-0.004, 0.045, 0, 0.008, 0.008, 0.13, stahl);
     box(0.016, 0.188, 0, 0.006, 0.35, 0.56, naht);
     for (let i=0; i<9; i++) { if (i < 6 || i > 7) { box(0.021, 0.035+i*0.038, 0, 0.008, 0.010, 0.46, stahl); } }      // Trittleisten der Rampe
     for (const s of [-1,1]) {
       box(0.021, 0.188, s*0.268, 0.008, 0.35, 0.014, warn);
-      box(-0.0125, 0.20, s*0.252, 0.002, 0.27, 0.006, naht);      // Fuge
     }
     for (const z of [-0.2,0,0.2]) { walze(0, 0, z, 0.014, 0.10, stahl).rotation.x = Math.PI/2; }
     if (zeichnen) {
@@ -4037,7 +4073,7 @@ def render_js() -> str:
       c.width = 512; c.height = 128; x.font = "700 92px Bahnschrift, Arial"; x.textAlign = "center"; x.textBaseline = "middle";
       x.fillStyle = "#26333f"; x.fillText("OD-07", 256, 68);
       mesh(new THREE.PlaneGeometry(0.252,0.063).rotateY(-Math.PI/2), new THREE.MeshBasicMaterial({ map:new THREE.CanvasTexture(c),
-        transparent:true, depthWrite:false }), "Schrift", -0.0145, 0.15, 0);
+        transparent:true, depthWrite:false }), "Schrift", -0.0235, 0.15, 0);
     }
     buendeln(); ziel = gruppe;
     for (const s of [-1,1]) { mesh(new THREE.CylinderGeometry(0.007,0.007,1,10), stahl, "Stange", 0, 0, s*0.283); }
@@ -4047,8 +4083,7 @@ def render_js() -> str:
     mesh(new THREE.SphereGeometry(0.05,20,10,0,7,0,1.57), stahl, "", 0.02, 0.355, -0.18);
     for (const s of [-1,1]) {
       const w = a => s > 0 ? a : 1-a, z = s*DUESE_Z;
-      fleck(rumpf, 0.29, 0.75, w(0.108), w(0.115), 0.012, naht); fleck(rumpf, 0.86, 0.91, w(0.17), w(0.215), 0.006, warm);
-      box(-0.35, -0.42, z, 0.75, 0.025, 0.07, stahl);
+      fleck(rumpf, 0.86, 0.91, w(0.17), w(0.215), 0.006, warm);
       mesh(new THREE.SphereGeometry(0.016,14,10), s > 0 ? signalGruen : signalRot, "", 0.05, 0.06, s*0.492);
       ring(-0.996, DUESE_Y, z, DUESE_R*0.68, DUESE_R*0.035, dunkel); ring(-0.996, DUESE_Y, z, DUESE_R*0.42, DUESE_R*0.035, dunkel);
       scheibe(-1.002, DUESE_Y, z, 0, DUESE_R*0.17, stahl);
@@ -4058,42 +4093,41 @@ def render_js() -> str:
     }
     if (zeichnen) {
       lackieren(lack, 1024, 11, "#d9dcdb", "#b4bec6", [0,0.09,0.24,0.40,0.545,0.70,0.85,1],
-        [0,0.09,0.15,0.215,0.285,0.35,0.41,0.5,0.59,0.65,0.715,0.785,0.85,0.91,1]);
-      lackieren(gondelLack, 512, 23, "#c3cad0", "#9aa6b0", [0,0.12,0.36,0.6,0.8,1], [0,0.2,0.3,0.5,0.7,0.8,1]);
+        [0,0.065,0.145,0.185,0.25,0.315,0.355,0.435,0.5,0.565,0.645,0.685,0.75,0.815,0.855,0.935,1]);
+      lackieren(gondelLack, 512, 23, "#c3cad0", "#9aa6b0", [0,0.12,0.36,0.6,0.8,1], [0,0.11,0.17,0.33,0.39,0.5,0.61,0.67,0.83,0.89,1]);
     }
     buendeln();
     return gruppe;
 
-    // Lack mit Platten, Fugen, Nieten und Einsatzspuren. Dieselbe Zeichnung dient als Relief.
+    // Lack mit Platten, Fugen, Nieten und Einsatzspuren. #501: Helle Kanten ersetzen das Relief; es wurde auf dem Tablet zu dunklen Zacken.
     function lackieren(mat, n, saat, grund, zweit, quer, laengs) {
       let r; const wuerfel = () => { r = r * 16807 % 2147483647; return r / 2147483647; };
-      function bild(relief) {
+      {
         const c = document.createElement("canvas"), x = c.getContext("2d");
         c.width = c.height = n; r = saat;
-        x.scale(n/2048, n/2048); x.fillStyle = relief ? "#b0b0b0" : grund; x.fillRect(0,0,2048,2048);
+        x.scale(n/2048, n/2048); x.fillStyle = grund; x.fillRect(0,0,2048,2048);
         for (let i=0; i<quer.length-1; i++) {
           for (let j=0; j<laengs.length-1; j++) {
             const teilen = wuerfel() < 0.45, mitte = quer[i]+(quer[i+1]-quer[i])*(0.35+0.3*wuerfel());
             for (const [a,b] of teilen ? [[quer[i],mitte],[mitte,quer[i+1]]] : [[quer[i],quer[i+1]]]) {
               const z = wuerfel(), l = a*2048, o = (1-laengs[j+1])*2048, w = (b-a)*2048, h = (laengs[j+1]-laengs[j])*2048;
-              if (!relief) { x.fillStyle = z > 0.86 ? zweit : (z > 0.5 ? "rgba(255,255,255," : "rgba(20,34,48,") + (0.1*Math.abs(z-0.5)).toFixed(3)+")"; x.fillRect(l,o,w,h); }
-              x.strokeStyle = relief ? "#303030" : "rgba(28,40,52,.8)"; x.lineWidth = 4; x.strokeRect(l,o,w,h);
-              x.fillStyle = relief ? "#606060" : "rgba(40,54,68,.5)";
+              x.fillStyle = z > 0.86 ? zweit : (z > 0.5 ? "rgba(255,255,255," : "rgba(20,34,48,") + (0.1*Math.abs(z-0.5)).toFixed(3)+")"; x.fillRect(l,o,w,h);
+              x.lineWidth = 4; x.strokeStyle = "rgba(255,255,255,.6)"; x.strokeRect(l+4,o+4,w-8,h-8); x.strokeStyle = "rgba(28,40,52,.7)"; x.strokeRect(l,o,w,h);
+              x.fillStyle = "rgba(40,54,68,.4)";
               if (z > 0.35) { for (let k=0; k<=5; k++) { x.fillRect(l+10+(w-24)*k/5,o+9,5,5); x.fillRect(l+10+(w-24)*k/5,o+h-14,5,5); } }
               if (z < 0.2) { for (let k=0; k<5; k++) { x.fillRect(l+w*0.3,o+h*0.3+k*9,w*0.4,4); } }
             }
           }
         }
-        for (let k=0; !relief && k<220; k++) {      // Schlieren nach hinten, dichter am Heck
+        for (let k=0; k<220; k++) {      // Schlieren nach hinten, dichter am Heck
           const l = Math.pow(wuerfel(),1.7)*2048, o = wuerfel()*2048, w = 30+wuerfel()*180, g = x.createLinearGradient(l,0,l-w,0);
           g.addColorStop(0,"rgba(52,44,38,"+(0.05+0.12*wuerfel()).toFixed(3)+")"); g.addColorStop(1,"rgba(52,44,38,0)");
           x.fillStyle = g; x.fillRect(l-w,o,w,2+wuerfel()*5);
         }
         const t = new THREE.CanvasTexture(c); t.anisotropy = 8;
-        if (!relief && THREE.SRGBColorSpace) { t.colorSpace = THREE.SRGBColorSpace; }
-        return t;
+        if (THREE.SRGBColorSpace) { t.colorSpace = THREE.SRGBColorSpace; }
+        mat.color.set(0xffffff); mat.map = t;
       }
-      mat.color.set(0xffffff); mat.map = bild(false); mat.bumpMap = bild(true); mat.bumpScale = 1.6;
     }
     // Nur unbenannte Teile: pro Material ein Zeichenauftrag.
     function buendeln() {
@@ -4120,7 +4154,7 @@ def render_js() -> str:
   function klappeStellen(THREE, modell, auf) {
     var klappe = modell.getObjectByName("Klappe");
     if (!klappe) { return; }
-    klappe.rotation.z = 2.42 * auf;
+    klappe.rotation.z = 2.10 * auf;
     klappe.updateMatrix();
     modell.children.forEach(function (m) {
       if (m.name !== "Stange") { return; }
@@ -4130,7 +4164,7 @@ def render_js() -> str:
       m.quaternion.setFromUnitVectors(new THREE.Vector3(0,1,0), weg.normalize());
     });
   }
-  var DUESE_Y = -0.30, DUESE_Z = 0.545, DUESE_R = 0.10;      // Düsenachsen beider Detailstufen
+  var DUESE_Y = -0.185, DUESE_Z = 0.66, DUESE_R = 0.10;      // Düsenachsen beider Detailstufen
 
   function lichtSetzen(mat, ton) {
     mat.color.set("#10161c"); mat.emissive.set(ton || "#000000"); mat.emissiveIntensity = ton ? 1 : 0;
