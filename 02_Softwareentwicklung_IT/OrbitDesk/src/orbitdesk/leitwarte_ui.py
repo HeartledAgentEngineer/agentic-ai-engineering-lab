@@ -19,10 +19,13 @@ Umsetzung nach `.hermes/plans/2026-12-16_orbitdesk-zielbild-fotorealistisch.md`:
 from __future__ import annotations
 
 
-def render_html() -> str:
+_ANMELDETEXT = "Bearer-Token (aus <code>masterwechsel web --token-anzeigen</code>):"
+
+
+def render_html(anmeldetext: str = _ANMELDETEXT) -> str:
     """Seite mit Namen „OrbitDesk <Version>“ (die Weboberfläche heißt wie das Programm)."""
     from . import __version__
-    return _SEITE.replace("__VERSION__", __version__)
+    return _SEITE.replace("__VERSION__", __version__).replace("__ANMELDETEXT__", anmeldetext)
 
 
 _SEITE = """<!doctype html>
@@ -884,7 +887,7 @@ _SEITE = """<!doctype html>
   </div>
 
   <div id="anmelden" class="glas hidden">
-    <div>Bearer-Token (aus <code>masterwechsel web --token-anzeigen</code>):</div>
+    <div>__ANMELDETEXT__</div>
     <input id="token" type="password" autocomplete="off">
     <button id="token-ok" type="button">Verbinden</button>
   </div>

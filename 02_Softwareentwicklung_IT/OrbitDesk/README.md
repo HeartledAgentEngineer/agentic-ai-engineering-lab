@@ -1581,7 +1581,7 @@ Das Modul heißt seit 0.11.0 `orbitdesk`. `python -m master_schalter.<modul>` un
 Webserver weitergibt: Bilder, Board, Tätigkeit, Commits, Beschreibungen und Hermes-Kosten je Chat (sensible Chats nur als Summe). Die Seite liefert er selbst. `tailscale serve --bg --https=8443 http://127.0.0.1:8766` macht ihn im
 eigenen Tailscale-Netz erreichbar. Zugelassen ist nur das angegebene Gerät, und Daten gibt es nur mit dem Schlüssel aus
 `masterwechsel tablet schluessel`. `masterwechsel tablet sperren` sperrt ihn sofort. Orbi, Chatinhalte und jede Bedienung sind dort
-gesperrt, bis der Dienst mit `--steuern` startet. Dann gehen Orbi, Chats, Steuerung, Reihenfolge und Aufgaben wie am PC, mit denselben Rückfragen. Terminal,
+gesperrt, bis der Dienst mit `--steuern` startet. Dann gehen Orbi, Chats, Steuerung, Reihenfolge und Aufgaben wie am PC; vor Änderungen fragt die Oberfläche nach. Terminal,
 Live-Anruf (Mikrofon des PCs), Anmeldecode und MCP bleiben auch dann am PC. Der Dienst startet nicht von selbst mit. Nie Port 8765 direkt weiterleiten: Der Webserver hielte das Gerät für diesen PC.
 
 ## Orbi-Verlauf für das Handy (#269)

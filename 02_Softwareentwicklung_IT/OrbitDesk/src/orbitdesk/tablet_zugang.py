@@ -5,7 +5,7 @@ Webserver selbst: Der hielte das Gerät sonst für diesen PC. Der Dienst lässt 
 
 - Die Seite kommt aus diesem Dienst, Bilder und Daten vom Webserver.
 - Ohne `--steuern` nur `GET` und nur `ERLAUBT`. Mit `--steuern` kommen `STEUERN_LESEN` und `STEUERN_SENDEN` dazu:
-  Orbi, Chats, Steuerung, Reihenfolge, Aufgaben. Die Rückfragen von OrbitDesk („Ja“) gelten dort genauso.
+  Orbi, Chats, Steuerung, Reihenfolge, Aufgaben. Die Oberfläche fragt vor Änderungen nach wie am PC („Ja“).
 - Nie: Anmeldecode (gäbe den Schlüssel des PCs heraus), Terminal (freie Befehle auf dem PC), Live-Anruf (Mikrofon des
   PCs) und MCP.
 - Nur das eingetragene Gerät: `tailscale serve` setzt dessen Adresse in `X-Forwarded-For`.
@@ -43,6 +43,8 @@ STEUERN_SENDEN = frozenset({"/api/steuerung", "/api/chat/senden", "/api/anzeige/
                             "/api/orbi/frage", "/api/orbi/brain", "/api/orbi/starten", "/api/orbi/nachtrag/vorschau",
                             "/api/orbi/nachtrag/freigeben", "/api/orbi/nachtrag/status"})
 _ENTSCHEIDUNG = re.compile(r"/api/entscheidungen/[a-f0-9]{32}/(antworten|spaeter)")
+# Hier zählt der eigene Schlüssel des Geräts. Der des PCs soll nie auf dem Tablet eingegeben werden.
+ANMELDETEXT = "Geräteschlüssel für dieses Tablet (nicht der Schlüssel des PCs):"
 MAX_INHALT = 64 * 1024      # der Webserver prüft je Adresse strenger
 WARTEN_LESEN_S, WARTEN_SENDEN_S = 25.0, 180.0      # Orbi denkt mitunter länger nach
 MAX_FEHLVERSUCHE = 10
@@ -161,7 +163,7 @@ class _Handler(BaseHTTPRequestHandler):
             return
         if teile.path in ("/leitwarte", "/leitwarte.js"):
             seite = teile.path == "/leitwarte"
-            self._antwort(200, (leitwarte_ui.render_html() if seite else leitwarte_ui.render_js()).encode("utf-8"), {
+            self._antwort(200, (leitwarte_ui.render_html(ANMELDETEXT) if seite else leitwarte_ui.render_js()).encode("utf-8"), {
                 "Content-Type": ("text/html" if seite else "application/javascript") + "; charset=utf-8",
                 "Content-Security-Policy": mobile_server._CSP_HEADER, "X-Content-Type-Options": "nosniff",
                 "Referrer-Policy": "no-referrer", "Cache-Control": "no-store"})

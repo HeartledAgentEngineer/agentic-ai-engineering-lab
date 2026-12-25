@@ -1,5 +1,7 @@
 ## Unveröffentlicht
 
+## [0.11.7] - 2026-12-25
+
 - #481: OrbitDesk auf einem Tablet oder Handy ansehen (`masterwechsel tablet start|schluessel|sperren`). Ein eigener Dienst lässt nur
   das eingetragene Gerät aus dem privaten Tailscale-Netz zu, nur mit eigenem Schlüssel und zunächst nur zum Lesen. Mit `--steuern` gehen dort auch Orbi, Chats, Steuerung und Aufgaben.
   Die Hermes-Kosten je Chat sind auch dort lesbar; den Zeitraum wechselt jetzt ein Knopfdruck (Heute, 7 Tage, Dieser Monat, Gesamt).

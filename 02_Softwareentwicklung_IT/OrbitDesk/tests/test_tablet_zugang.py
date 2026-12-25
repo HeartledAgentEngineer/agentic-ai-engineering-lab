@@ -136,6 +136,7 @@ def test_seite_startet_und_nur_tailscale_adressen(aufbau):
     assert ruf("/")[0] == 302
     status, seite = ruf("/leitwarte?x=1")
     assert status == 200 and "<title>OrbitDesk" in seite
+    assert "Geräteschlüssel für dieses Tablet" in seite and "--token-anzeigen" not in seite
     assert gesehen == []                       # eigene Seite, nicht die des Webservers
     assert ruf("/assets/hangar.jpg")[0] == 200
     assert gesehen == [("/assets/hangar.jpg", None)]
