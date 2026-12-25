@@ -4163,18 +4163,38 @@ def render_js() -> str:
     for (let i=0; i<6; i++) { const t = box(-0.512, 0.040, 0.133+i*0.026, 0.020, 0.006, 0.016, i%3 ? lichtKalt : lichtWarm); t.rotation.z = 0.45; }
     platte(flaeche(0.190, 0.020, 0.072, 0.100, 0.020), -0.600, 0.018, rahmen, [], 0.006); box(-0.585, -0.040, 0.190, 0.085, 0.018, 0.080, dunkel);      // Sitz
     platte(flaeche(0.190, 0.020, 0.042, 0.066, 0.012), -0.616, 0.006, dunkel, [], 0.002); walze(-0.585, -0.075, 0.190, 0.012, 0.060, stahl);
-    // #505: Krankenstation in der Mitte: Liege mit hochgestelltem Kopfteil, Scannerbogen, Pulsanzeige. Das weiße Kreuz auf Grün steht für Erste Hilfe.
-    const polster = material(0x2c8f96, 0.05, 0.6), gruen = material(0x0a8f55, 0, 0.5, { emissive: 0x0a8f55, emissiveIntensity: 0.6 }), kreuzWeiss = material(0xffffff, 0, 0.5, { emissive: 0xffffff, emissiveIntensity: 0.6 });
-    platte(flaeche(0, -0.062, 0.088, 0.084, 0.014), -0.430, 0.200, weiss, [], 0.006);
-    platte(flaeche(0, -0.010, 0.130, 0.026, 0.012), -0.425, 0.225, polster, [], 0.006);
-    const kopf = box(-0.470, 0.020, 0, 0.085, 0.018, 0.120, polster); kopf.rotation.z = 0.65; const kissen = box(-0.482, 0.034, 0, 0.040, 0.014, 0.080, weiss); kissen.rotation.z = 0.65;
-    box(-0.632, -0.060, 0, 0.004, 0.050, 0.050, gruen); box(-0.635, -0.060, 0, 0.004, 0.032, 0.010, kreuzWeiss); box(-0.635, -0.060, 0, 0.004, 0.010, 0.032, kreuzWeiss);
-    for (const [r, d, x, mat] of [[0.080,0.009,-0.520,rahmen],[0.070,0.004,-0.526,lichtKalt]]) { mesh(new THREE.TorusGeometry(r, d, 10, 30, Math.PI).rotateY(Math.PI/2), mat, "", x, -0.004, 0); }
-    for (const s of [-1,1]) { box(-0.520, -0.054, s*0.080, 0.026, 0.100, 0.018, rahmen); }
-    schirm(-0.420, 0.140, 0, 0.150, 0.080, (k,b,h) => { k.strokeStyle = "#5dff9a"; k.lineWidth = 8; k.lineJoin = "round"; k.beginPath();
-      for (const [x,y] of [[0.05,0.6],[0.25,0.6],[0.31,0.48],[0.37,0.6],[0.42,0.6],[0.47,0.14],[0.53,0.88],[0.58,0.6],[0.68,0.6]]) { k.lineTo(b*x,h*y); } k.stroke();
-      k.fillStyle = "#0fae68"; k.fillRect(b*0.75,h*0.12,b*0.2,b*0.2); k.fillStyle = "#fff"; k.fillRect(b*0.83,h*0.12+b*0.035,b*0.04,b*0.13); k.fillRect(b*0.785,h*0.12+b*0.08,b*0.13,b*0.04);
-      k.fillStyle = "#5cc8ff"; for (let i=0; i<3; i++) { k.fillRect(b*0.75,h*(0.62+i*0.11),b*(0.2-0.04*i),h*0.06); } });
+    // #508: Krankenstation in der Mitte: Liege aus einem Guss auf schmalem Sockel, Scannerring unter der Decke, breite Wandanzeige mit Körperscan.
+    const schale = material(0xcfd8de, 0.25, 0.3), polster = material(0x0d1219, 0, 0.9), dunkelglas = material(0x05090e, 0.2, 0.12), wandDunkel = material(0x141b24, 0.1, 0.8);
+    const glimm = f => new THREE.MeshBasicMaterial({ color:f, toneMapped:false }), eis = glimm(0x4fc3ff), bernstein = glimm(0xff9a3c);
+    box(-0.412, 0.085, 0, 0.012, 0.380, 0.184, wandDunkel);
+    function laengs(punkte, breite, mat, fase) {      // Seitenriss in x/y, quer über die Breite gezogen
+      const form = new THREE.Shape(); form.moveTo(...punkte[0]); form.splineThru(punkte.slice(1).map(p => new THREE.Vector2(...p))); form.closePath();
+      return mesh(new THREE.ExtrudeGeometry(form, { depth:breite-2*fase, bevelEnabled:true, bevelThickness:fase, bevelSize:fase, bevelSegments:3, curveSegments:20 }).translate(0,0,-breite/2+fase), mat);
+    }
+    laengs([[-0.655,-0.036],[-0.600,-0.026],[-0.530,-0.026],[-0.480,-0.006],[-0.436,0.036],[-0.430,0.026],[-0.462,-0.024],[-0.520,-0.052],[-0.610,-0.054]], 0.146, schale, 0.006);
+    laengs([[-0.642,-0.024],[-0.600,-0.015],[-0.530,-0.015],[-0.482,0.004],[-0.446,0.038],[-0.452,0.026],[-0.486,-0.006],[-0.530,-0.026],[-0.600,-0.026]], 0.112, polster, 0.004);
+    platte(flaeche(0, -0.078, 0.046, 0.056, 0.010), -0.470, 0.110, dunkel, [], 0.006); box(-0.530, -0.102, 0, 0.170, 0.006, 0.100, dunkel);
+    for (const s of [-1,1]) { box(-0.545, -0.040, s*0.0765, 0.150, 0.004, 0.003, eis); }      // Lichtkante an der Liege
+    box(-0.664, -0.042, 0, 0.003, 0.004, 0.090, eis); box(-0.582, -0.078, 0, 0.003, 0.034, 0.012, bernstein);
+    const scannerRing = (r, d, y, mat) => mesh(new THREE.TorusGeometry(r, d, 10, 40).rotateX(Math.PI/2).scale(1.25,1,1), mat, "Scannerring", -0.545, y, 0);
+    scannerRing(0.074, 0.010, 0.236, dunkel); scannerRing(0.074, 0.004, 0.226, eis); walze(-0.545, 0.258, 0, 0.012, 0.040, dunkel); box(-0.545, 0.240, 0, 0.016, 0.008, 0.140, dunkel);
+    box(-0.424, 0.118, 0, 0.008, 0.170, 0.186, dunkelglas); for (const y of [0.030, 0.206]) { box(-0.430, y, 0, 0.006, 0.004, 0.170, bernstein); }
+    schirm(-0.432, 0.118, 0, 0.170, 0.150, (k,b,h) => {
+      k.fillStyle = "#03080e"; k.fillRect(0,0,b,h);
+      const feld = (x,y,w,o,ton) => { k.fillStyle = ton; k.beginPath(); if (k.roundRect) { k.roundRect(b*x,h*y,b*w,h*o,h*0.02); } else { k.rect(b*x,h*y,b*w,h*o); } k.fill(); };
+      ["#e8965a","#7f9fe0","#b9a2e6","#e8965a"].forEach((ton,i) => { feld(0.03,0.05+i*0.235,0.10,0.20,ton); });
+      const x = b*0.42, mitte = k.createRadialGradient(x,h*0.5,h*0.05,x,h*0.5,h*0.5);
+      mitte.addColorStop(0,"rgba(60,150,220,.45)"); mitte.addColorStop(1,"rgba(60,150,220,0)"); k.fillStyle = mitte; k.fillRect(b*0.14,0,b*0.55,h);
+      const halb = [[0.026,0.235],[0.030,0.265],[0.090,0.295],[0.108,0.34],[0.118,0.45],[0.128,0.565],[0.112,0.565],[0.092,0.45],[0.080,0.375],[0.066,0.47],[0.074,0.55],[0.068,0.72],[0.052,0.93],[0.026,0.93],[0.024,0.74],[0.008,0.58]];
+      k.beginPath();      // Körperscan: Umriss aus einer Hälfte, die andere gespiegelt
+      halb.forEach(([dx,y]) => k.lineTo(x+b*dx,h*y)); halb.slice().reverse().forEach(([dx,y]) => k.lineTo(x-b*dx,h*y)); k.closePath();
+      k.moveTo(x+b*0.036,h*0.165); k.ellipse(x,h*0.165,b*0.036,h*0.060,0,0,7);
+      k.fillStyle = "rgba(88,214,240,.34)"; k.fill(); k.strokeStyle = "#7be4fa"; k.lineWidth = 2.5; k.lineJoin = "round"; k.stroke();
+      k.strokeStyle = "rgba(140,190,255,.55)"; k.lineWidth = 1.5; for (const y of [0.30,0.44,0.58,0.72,0.86]) { k.beginPath(); k.ellipse(x,h*y,b*0.17,h*0.028,0,0,7); k.stroke(); }
+      k.fillStyle = "#ffd08a"; k.beginPath(); k.arc(x+b*0.016,h*0.35,b*0.014,0,7); k.fill();
+      k.strokeStyle = "#ff9a3c"; k.lineWidth = 3.5; k.beginPath(); k.ellipse(x,h*0.44,b*0.20,h*0.034,0,0,7); k.stroke();
+      for (let i=0; i<7; i++) { feld(0.70,0.06+i*0.13,0.10+0.16*Math.abs(Math.sin(i*1.7+0.6)),0.07,["#58d6f0","#7f9fe0","#e8965a"][i%3]); }
+    });
     // Kiste wie im Hangarbild: dunkler Korpus mit schrägen Oberkanten, helle Rahmen an beiden Enden, warme Lichtlinie, Füße.
     function kiste(x, z, lang, b, h) {
       const u = -0.099, f = 0.024, quer = (m, r) => { const l = b/2-r, o = u+h-r; return new THREE.Shape([[z-l,u+r],[z+l,u+r],[z+l,o-f],[z+l-f,o],[z-l+f,o],[z-l,o-f]].map(p => new THREE.Vector2(...p))); };

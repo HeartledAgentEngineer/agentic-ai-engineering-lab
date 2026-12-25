@@ -1,5 +1,9 @@
 ## Unveröffentlicht
 
+## [0.11.18] - 2026-12-25
+
+- #508: Krankenstation im Shuttle neu gestaltet: geschwungene Liege mit Lichtkanten, Scannerring unter der Decke, Wandanzeige mit Körperscan.
+
 ## [0.11.17] - 2026-12-25
 
 - #507: Die Hermes-Karte hat auch auf dem Tablet den Knopf „Alle Chats“. Zeitspannen wechseln wie in der Hermes-Erweiterung: Ein Klick schaltet
