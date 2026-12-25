@@ -1,5 +1,11 @@
 ## Unveröffentlicht
 
+## [0.11.8] - 2026-12-25
+
+- #491: Große Shuttles stehen und fliegen im Raum des Hangarbilds: gleicher Fluchtpunkt wie die Schienen, parallel zur Landebahn, nach vorn
+  schmaler. Landung, Abflug, Andocken von hinten und Start gehen geradeaus entlang der Nase statt seitlich zu driften. Vor dem Merge
+  wartet das Shuttle dicht über der Landeposition; erst wenn GitHub den Merge meldet, setzt es auf und fliegt nach hinten weg.
+
 ## [0.11.7] - 2026-12-25
 
 - #481: OrbitDesk auf einem Tablet oder Handy ansehen (`masterwechsel tablet start|schluessel|sperren`). Ein eigener Dienst lässt nur

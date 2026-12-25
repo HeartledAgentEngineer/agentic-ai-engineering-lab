@@ -4088,12 +4088,6 @@ def render_js() -> str:
     h.renderer.render(h.halle,h.kamera);
     return h.renderer.domElement;
   }
-  function parkLage() {
-    var h = hangarHolen();
-    if (!h) { return null; }
-    h.kamera.position.set(-5,0.75,0.55); h.kamera.lookAt(0,0,0);
-    return h.kamera.quaternion.clone().invert();
-  }
   // einheit = Bildpunkte je Modelleinheit; so passen großes und kleines Modell genau aufeinander.
   function lageMalen(x, y, einheit, sicht, schub, ton) {
     var bild = lageAnsicht(sicht, ton);
@@ -4234,11 +4228,15 @@ def render_js() -> str:
     return bewegungFaktor() === 0 || (typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches);
   }
 
+  // #491: Das Hangarbild (16:9) füllt die Breite, oben bündig. Seine Schienen laufen in der Mitte auf 37,9 % der Höhe zusammen.
+  function hallenBild() {
+    var breit = Math.max(cv.width, cv.height * 16 / 9);
+    return {x: (cv.width - breit) / 2, b: breit, h: breit * 9 / 16};
+  }
   function hangarPlatz(b, dpr, rechts) {
-    var k = b.dock || rechteck("konsole");
-    var breite = Math.min(cv.width * 0.335, cv.height * 0.64);
-    var rand = breite * 0.55;
-    var boden = cv.height * 0.60;
+    var bild = hallenBild(), breite = Math.min(cv.width * 0.335, bild.b * 0.22);
+    var rand = breite * 0.8;
+    var boden = bild.h * 0.56;      // #491: steht auf dem Boden des Hangarbilds, auf jedem Bildformat an derselben Stelle
     return {x: rechts ? cv.width - rand : rand, y: boden - breite * 0.205, boden: boden, breite: breite};
   }
   function hangarSchatten(x, boden, breite, a) {
@@ -4267,40 +4265,116 @@ def render_js() -> str:
     var ziel = bild(ort), davor = bild(ort.clone().addScaledVector(richtung, -0.1)), lang = Math.hypot(ziel.x-davor.x, ziel.y-davor.y) || 1;
     var blick = new THREE.PerspectiveCamera();
     blick.position.copy(kamera.position); blick.lookAt(ort);
-    return {x: ziel.x, y: ziel.y, kurs: {x: (ziel.x-davor.x)/lang, y: (ziel.y-davor.y)/lang},
+    return {x: ziel.x, y: ziel.y, richtung: richtung, kurs: {x: (ziel.x-davor.x)/lang, y: (ziel.y-davor.y)/lang},
             einheit: MODELL_KLEIN * b.h / (2 * Math.tan(kamera.fov * Math.PI/360) * (kamera.position.z - ort.z)),
             sicht: blick.quaternion.clone().invert().multiply(orbitLage(orbitKurs(richtung), Math.asin(Math.max(-1, Math.min(1, richtung.y))), 0))};
   }
-  // Ein durchgehender Flug: Ort, Größe und Lage enden genau beim kleinen Modell. t läuft von 0 bis 1.
-  function startFlug(platz, anschluss, park, t) {
-    var weit = Math.hypot(anschluss.x - platz.x, anschluss.y - platz.y), u = t*t*(2.6-1.6*t), v = 1-u;
-    var p1 = {x: platz.x - platz.breite*0.06, y: platz.y - weit*0.42};
-    var p2 = {x: anschluss.x - anschluss.kurs.x*weit*0.35, y: anschluss.y - anschluss.kurs.y*weit*0.35};
-    function auf(achse) {
-      return v*v*v*platz[achse] + 3*v*v*u*p1[achse] + 3*v*u*u*p2[achse] + u*u*u*anschluss[achse];
-    }
-    var gross = platz.breite * PARK_EINHEIT, ferne = Math.pow(t, 1.5);
-    return {x: auf("x"), y: auf("y"), einheit: gross * Math.pow(anschluss.einheit/gross, ferne),
-            sicht: park.clone().slerp(anschluss.sicht, weich((t-0.1)/0.9))};
+  // #491: Große Shuttles stehen und fliegen im Raum des Hangarbilds. Der Betrachter ist im Ursprung und schaut nach -z zum Fenster,
+  // die Plätze liegen eine Einheit vor ihm. Der Bug zeigt immer entlang der Bahn, deshalb driftet nichts zur Seite.
+  function raumMitte() { var bild = hallenBild(); return {x: bild.x + bild.b / 2, y: bild.h * 0.379, f: bild.b * 0.65}; }
+  function raumOrt(x, y, tiefe) {
+    var m = raumMitte();
+    return new THREE.Vector3((x - m.x) / m.f * tiefe, -(y - m.y) / m.f * tiefe, -tiefe);
   }
-  // #435: Hinter dem Betrachter liegt der Parkplatz. Von dort schwebt das nächste Shuttle groß von links hinten an uns vorbei
-  // nach vorn auf den Startplatz; deshalb ist es am Anfang größer und außerhalb des Bildes.
-  function andockFlug(platz, park, t) {
-    var a = 1 - Math.pow(1 - Math.max(0, Math.min(1, t)), 3), rest = 1 - a;
-    return {x: platz.x - platz.breite*2.1*rest, y: platz.y + platz.breite*0.16*rest, einheit: platz.breite * PARK_EINHEIT * (1 + 1.1*rest),
-            sicht: new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0,1,0), 0.3*rest).multiply(park), anteil: a};
+  function raumBlick(ort) {
+    var blick = new THREE.PerspectiveCamera();
+    blick.lookAt(ort);
+    return blick.quaternion;
+  }
+  function raumBild(platz, ort, richtung, rolle) {      // rolle: 1 wie im Orbit zur Seite geneigt, 0 waagerecht
+    var m = raumMitte(), tiefe = -ort.z, r = richtung.clone().normalize(), nick = Math.asin(Math.max(-1, Math.min(1, r.y)));
+    return {x: m.x + ort.x / tiefe * m.f, y: m.y - ort.y / tiefe * m.f, einheit: platz.breite * PARK_EINHEIT / tiefe, tiefe: tiefe,
+            boden: m.y + (platz.boden - m.y) / tiefe, ort: ort,
+            lage: orbitLage(orbitKurs(r), nick, -1.05 * Math.cos(orbitKurs(r)) * (1 - rolle))};
+  }
+  function raumAnschluss(platz, anschluss) {
+    var weit = platz.breite * PARK_EINHEIT / anschluss.einheit, ort = raumOrt(anschluss.x, anschluss.y, weit);
+    return {weit: weit, ort: ort, lage: raumBlick(ort).clone().multiply(anschluss.sicht)};
+  }
+  // Kamera mit dem Fluchtpunkt des Hangarbilds, nur auf den Ausschnitt um das Shuttle gerichtet. Gerechnet wird in Modelleinheiten.
+  function raumKamera(flug) {
+    var m = raumMitte(), einheit = flug.einheit * flug.tiefe / m.f, fern = flug.tiefe / einheit, um = flug.lage.clone().invert();
+    var halb = 1.5 * m.f / Math.max(0.5, fern - 1.3), k = raumKamera.k || (raumKamera.k = new THREE.PerspectiveCamera());
+    var x0 = Math.max(0, flug.x - halb), x1 = Math.min(cv.width, flug.x + halb);
+    var y0 = Math.max(0, flug.y - halb * 0.8), y1 = Math.min(cv.height, flug.y + halb * 0.8);
+    if (x1 - x0 < 1 || y1 - y0 < 1) { return null; }
+    var nah = Math.max(0.05, fern - 2.5), z = nah / m.f;
+    k.position.copy(flug.ort).multiplyScalar(-1 / einheit).applyQuaternion(um);
+    k.quaternion.copy(um);
+    k.projectionMatrix.makePerspective((x0 - m.x) * z, (x1 - m.x) * z, (m.y - y0) * z, (m.y - y1) * z, nah, fern + 3);
+    k.projectionMatrixInverse.copy(k.projectionMatrix).invert();
+    k.updateMatrixWorld();
+    return {kamera: k, x: x0, y: y0, b: x1 - x0, h: y1 - y0};
+  }
+  // merken: ein stehendes Shuttle wird nur einmal gerechnet.
+  function raumMalen(flug, versatz, schub, ton, merken) {
+    var h = hangarHolen(), a = raumKamera(flug);
+    if (!h || !a) { return; }
+    var index = merken ? merken + (ton || "") : "", passt = [flug.x, flug.y, flug.einheit, cv.width, cv.height].join(), bild = index && h.park[index];
+    if (!bild || bild.passt !== passt) {
+      hangarLicht(h, ton);
+      h.renderer.render(h.halle, a.kamera);
+      bild = h.renderer.domElement;
+      if (index) {
+        bild = document.createElement("canvas"); bild.width = 1024; bild.height = 576; bild.passt = passt;
+        bild.getContext("2d").drawImage(h.renderer.domElement, 0, 0);
+        h.park[index] = bild;
+      }
+    }
+    cx.drawImage(bild, a.x, a.y + versatz, a.b, a.h);
+    if (!(schub > 0)) { return; }
+    cx.save(); cx.globalAlpha *= schub;
+    [-DUESE_Z,DUESE_Z].forEach(function (z) {
+      var n = new THREE.Vector3(-1,DUESE_Y,z).project(a.kamera), r = flug.einheit * 0.26;
+      var xD = a.x + (n.x + 1) * a.b / 2, yD = a.y + versatz + (1 - n.y) * a.h / 2;
+      if (Math.abs(n.z) > 1) { return; }
+      cx.fillStyle = glut(xD,yD,r,ton); cx.fillRect(xD-r,yD-r,2*r,2*r);
+    });
+    cx.restore();
+  }
+  function parkFlug(platz) { return raumBild(platz, raumOrt(platz.x, platz.y, 1), new THREE.Vector3(0,0,-1), 0); }
+  // Geradeaus zum Fenster hinaus, dann in einer Kurve genau auf Ort, Größe und Lage des kleinen Modells. t: 0 bis 1.
+  function startFlug(platz, anschluss, t) {
+    var ziel = raumAnschluss(platz, anschluss), von = raumOrt(platz.x, platz.y, 1);
+    var quer = anschluss.richtung.clone(); quer.z = Math.min(0, quer.z);      // kommt am Ende nicht noch einmal auf uns zu
+    var hinaus = von.clone().add(new THREE.Vector3(0, 0, -0.3 * ziel.weit));
+    var bahn = new THREE.CubicBezierCurve3(von, hinaus, ziel.ort.clone().addScaledVector(quer, -0.12 * ziel.weit), ziel.ort);
+    if (t <= 0) { return parkFlug(platz); }
+    var u = Math.min(1, t * t * (2.2 - 1.2 * t)), f = raumBild(platz, bahn.getPoint(u), bahn.getTangent(u), weich((t - 0.3) / 0.7));
+    f.lage.slerp(ziel.lage, weich((t - 0.5) / 0.5));
+    return f;
+  }
+  // Vom Ende der Umlaufbahn in einer Kurve herein, das letzte Stück geradeaus auf uns zu; der Abflug geht genauso weiter,
+  // rechts an uns vorbei nach hinten. t: Anflug 0 bis 1, abfahrt: 0 bis 1.
+  function landeFlug(platz, anschluss, t, abfahrt) {
+    var vorn = new THREE.Vector3(0,0,1), ziel = raumOrt(platz.x, platz.y, 1);
+    if (abfahrt > 0) { return raumBild(platz, ziel.addScaledVector(vorn, 0.9 * abfahrt * abfahrt), vorn, 0); }
+    var start = raumAnschluss(platz, anschluss);
+    var bahn = new THREE.CubicBezierCurve3(start.ort, start.ort.clone().addScaledVector(anschluss.richtung, start.weit * 0.12),
+                                           ziel.clone().addScaledVector(vorn, -2.2), ziel);
+    var u = 1 - Math.pow(1 - Math.max(0, Math.min(1, t)), 2.4), f = raumBild(platz, bahn.getPoint(u), bahn.getTangent(u), 1 - weich(t / 0.45));
+    f.lage = start.lage.slerp(f.lage, weich(t / 0.12));
+    return f;
+  }
+  // #435: Hinter dem Betrachter liegt der Parkplatz. Von dort fliegt das nächste Shuttle links an uns vorbei geradeaus nach vorn
+  // auf den Startplatz; deshalb ist es am Anfang größer und außerhalb des Bildes.
+  function andockFlug(platz, t) {
+    var a = 1 - Math.pow(1 - Math.max(0, Math.min(1, t)), 2), ort = raumOrt(platz.x, platz.y, 1);
+    ort.z = -0.1 - 0.9 * a;
+    var f = raumBild(platz, ort, new THREE.Vector3(0,0,-1), 0);
+    f.anteil = a;
+    return f;
   }
   function dockt(jetzt) { return parkSeit > 0 && jetzt - parkSeit < ANDOCK_DAUER; }
   function ladeshuttleZeichnen(b, dpr, jetzt) {
-    var park = szene3d ? parkLage() : null;
-    if (!park) { ladeshuttleFlach(b, dpr, jetzt); return; }
+    if (!hangarHolen()) { ladeshuttleFlach(b, dpr, jetzt); return; }
     var platz = hangarPlatz(b,dpr,false), belegt = false, ruhe = startRuhe();
     shuttles.forEach(function (s) {
       if (s.abflug != null && s.abflug > 0) {
         belegt = true; parkSeit = jetzt;
-        var f = startFlug(platz, orbitAnschluss(b,s,0.22,dpr), park, s.abflug);
+        var f = startFlug(platz, orbitAnschluss(b,s,0.22,dpr), s.abflug);
         hangarSchatten(platz.x,platz.boden,platz.breite,1 - weich(s.abflug * 3));
-        lageMalen(f.x, f.y, f.einheit, f.sicht, Math.min(0.85, s.abflug * 5), lichtFarbe(s));
+        raumMalen(f, 0, Math.min(0.85, s.abflug * 5), lichtFarbe(s));
         s.px = f.x; s.py = f.y;
       } else if (s.ankunft && jetzt - s.ankunft < 300 && s.fort > FELD_AUS && s.fort < FELD_EIN) {
         // Kurz nachblenden: Licht und Farbe des großen Modells gehen weich in das kleine über.
@@ -4312,14 +4386,14 @@ def render_js() -> str:
     });
     if (belegt) { return; }
     if (!ruhe && dockt(jetzt)) {
-      var d = andockFlug(platz, park, (jetzt - parkSeit) / ANDOCK_DAUER);
-      hangarSchatten(d.x,platz.boden + (d.y - platz.y),platz.breite * (1 + 1.1*(1 - d.anteil)),d.anteil);
-      lageMalen(d.x, d.y, d.einheit, d.sicht, 0.35 * (1 - d.anteil));
+      var d = andockFlug(platz, (jetzt - parkSeit) / ANDOCK_DAUER);
+      hangarSchatten(d.x,d.boden,platz.breite / d.tiefe,d.anteil);
+      raumMalen(d, 0, 0.35 * (1 - d.anteil));
       return;
     }
     var wippen = ruhe ? 0 : 1.4*dpr*Math.sin(jetzt/820) * Math.max(0, Math.min(1, (jetzt - parkSeit - ANDOCK_DAUER) / 1500));
     hangarSchatten(platz.x,platz.boden,platz.breite,1);
-    shuttleHeck(platz.x,platz.y + wippen,platz.breite,1,0,0);
+    raumMalen(parkFlug(platz), wippen, 0, "", "start");
   }
   // Ersatz ohne WebGL: gezeichnetes Heck mit Überblendung.
   function ladeshuttleFlach(b, dpr, jetzt) {
@@ -5646,8 +5720,16 @@ def render_js() -> str:
         s.orbit.beiseite = Math.max(0, Math.min(1, (s.orbit.beiseite || 0) + (gast ? 0.02 : -0.02)));
         s.py -= breite * 0.42 * weich(s.orbit.beiseite);      // nach oben, seitlich läge es wieder vor dem Fenster (#466)
       }
-      hangarSchatten(s.px,park.boden,groesse,(s.zustand === "schild" ? 0.35 * weich((t-0.3)/0.3) : weich((t-0.7)/0.3))*(1-weich(abfahrt)));
-      shuttleRumpf(s.px,s.py,groesse,weich((t-0.5)*2),0,0,true,lichtFarbe(s));
+      var flug = szene3d && hangarHolen() ? landeFlug(park, orbitAnschluss(b,s,FELD_EIN,dpr), t, abfahrt) : null, boden = park.boden, versatz = 0;
+      if (flug) {
+        versatz = s.zustand === "schild" && !startRuhe() ? Math.sin(jetzt / 1100 + s.phase) * 2 * dpr : 0;
+        if (s.orbit) { versatz -= breite * 0.42 * weich(s.orbit.beiseite); }
+        groesse = breite / flug.tiefe; boden = flug.boden;
+        s.heckHoehe = groesse * 0.18; s.px = flug.x; s.py = flug.y + versatz;
+      }
+      hangarSchatten(s.px,boden,groesse,(s.zustand === "schild" ? 0.35 * weich((t-0.3)/0.3) : weich((t-0.7)/0.3))*(1-weich(abfahrt)));
+      if (flug) { raumMalen(flug, versatz, 0, lichtFarbe(s), t >= 1 && !abfahrt ? "lande" : ""); }
+      else { shuttleRumpf(s.px,s.py,groesse,weich((t-0.5)*2),0,0,true,lichtFarbe(s)); }
       return;
     }
     if (s.fort > FELD_AUS && s.fort < FELD_EIN) {

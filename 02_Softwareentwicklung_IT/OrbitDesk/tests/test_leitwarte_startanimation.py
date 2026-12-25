@@ -25,7 +25,7 @@ def test_heck_schwebt_und_wird_mit_entfernung_kleiner():
 
 def test_hangar_massstab_und_waagerechte_landung():
     js = _js()
-    assert "Math.min(cv.width * 0.335, cv.height * 0.64)" in js
+    assert "Math.min(cv.width * 0.335, bild.b * 0.22)" in js
     assert "hangarPlatz(b,dpr,false)" in js
     assert "hangarPlatz(b,dpr,true)" in js
     assert "shuttleRumpf(s.px,s.py,groesse,weich((t-0.5)*2),0,0,true,lichtFarbe(s))" in js
