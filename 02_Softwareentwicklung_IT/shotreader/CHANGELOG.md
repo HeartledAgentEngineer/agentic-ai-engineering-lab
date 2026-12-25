@@ -16,6 +16,13 @@ der Pull-Request-Nummer oder, wenn keine genannt ist, dem Kurz-SHA; immer mit Da
   überein“ (PowerShell 5.1 wirft das bei `@()` um eine generische Liste); die OCR-Wörter kommen
   jetzt als echtes Array, und der Selbsttest prüft genau das (#261, 2026-12-17).
 
+### Geändert
+
+- Der Screenshot füllt jetzt das Fenster; der erkannte Text ist zuerst ausgeblendet und kommt mit dem Knopf „Text“
+  oder einem Doppelklick ins Bild. Das Fenster öffnet groß auf dem Bildschirm mit der Maus, die Markierung wächst
+  im gesprochenen Wort mit, und ShotReader hat ein eigenes Symbol (`shotreader.ico`, gebaut von
+  `werkzeuge/icon-bauen.ps1`) (#486, 2026-12-25).
+
 ### Hinzugefügt
 
 - Der Screenshot bleibt im Fenster sichtbar (Bildfläche links, Bedienung rechts) und wird beim
