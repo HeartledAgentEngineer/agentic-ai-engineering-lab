@@ -238,3 +238,10 @@ for (let j=0; j<96; j++) { const a = 10*je+j, b = a+1, d = Math.hypot(p.getY(b)-
 console.log(JSON.stringify(Math.max(...r) / Math.min(...r)));""")
     assert verhaeltnis < 1.25
     assert "bumpMap" not in _js()
+
+
+def test_krankenstation_mit_scannerring_und_koerperscan():
+    """#508: keine Krankenhaus-Zeichen mehr, der Scannerring hängt über der Liege."""
+    js = _js()
+    teil = js[js.index("// #508: Krankenstation"):js.index("// Kiste wie im Hangarbild")]
+    assert "Scannerring" in teil and "Körperscan" in teil and "kreuz" not in teil.lower() and "kissen" not in teil.lower()
