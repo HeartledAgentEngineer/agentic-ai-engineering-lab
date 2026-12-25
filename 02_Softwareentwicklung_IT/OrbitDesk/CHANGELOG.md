@@ -1,5 +1,10 @@
 ## Unveröffentlicht
 
+## [0.11.16] - 2026-12-25
+
+- #505: Die Frontscheibe des Shuttles reicht weiter nach vorne und bis auf beide Seitenwände. Im Laderaum steht zwischen Labor und Rechnerplatz
+  eine Krankenstation mit Liege, Scannerbogen und Pulsanzeige.
+
 ## [0.11.15] - 2026-12-25
 
 - #503: Der Laderaum des Shuttles ist ein kleines Forschungsschiff: links Labortisch mit Proben, Mikroskop und Probenkammer, rechts Rechnerplatz

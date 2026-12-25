@@ -210,6 +210,15 @@ console.log(JSON.stringify([bei(0), bei(0.44), Math.max(...p.map(v => v.z)) - Ma
     assert mitte - seite > 0.12 and breite > 0.9 and teile == 1
 
 
+def test_frontscheibe_reicht_auf_die_seitenwaende_und_hat_keinen_knick():
+    """#505: Seitlich liegt ein breites Stück Glas auf der Wand, die Unterkante läuft in der Mitte glatt durch."""
+    laenge, tiefe, knick = _modell("""
+const p = punkte(m.getObjectByName("Frontglas")), r = p.filter(v => v.z > 0.42), unten = p.slice(-97);
+const st = i => (unten[i+1].x-unten[i].x) / (unten[i+1].z-unten[i].z);
+console.log(JSON.stringify([Math.max(...r.map(v => v.x)) - Math.min(...r.map(v => v.x)), Math.max(...p.map(v => v.y)) - Math.min(...r.map(v => v.y)), Math.abs(st(48)-st(47))]));""")
+    assert laenge > 0.35 and tiefe > 0.2 and knick < 0.05
+
+
 def test_einrichtung_bleibt_hinter_der_geschlossenen_klappe():
     """#503: Labor, Rechnerplatz und Kisten stehen im Laderaum und stoßen weder an die Klappe noch durch die Rückwand."""
     schirme, klappe_innen, davor, kisten = _modell("""
@@ -217,7 +226,7 @@ const raum = v => Math.abs(v.z) < 0.28 && v.y > -0.09 && v.y < 0.26;
 const p = punkte(m, o => /Kabine|Duese|duese|Gondel|Stange|Rueckwand/.test(o.name) || k.getObjectById(o.id)).filter(raum).filter(v => v.x < -0.45);
 const kiste = s => p.filter(v => s*v.z > 0.15 && v.x < -0.62 && v.y < 0).length;
 console.log(JSON.stringify([m.children.filter(o => o.name === "Anzeige").length, Math.max(...punkte(k).filter(raum).map(v => v.x)), Math.min(...p.map(v => v.x)), [kiste(-1), kiste(1)]]));""")
-    assert schirme == 3 and min(kisten) > 50
+    assert schirme == 4 and min(kisten) > 50
     assert davor > klappe_innen + 0.03
 
 
