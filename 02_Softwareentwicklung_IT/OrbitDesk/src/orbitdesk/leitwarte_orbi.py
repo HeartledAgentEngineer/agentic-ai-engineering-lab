@@ -87,6 +87,7 @@ def starten(
         "weg": "karte",
         "intent": "starten",
         "wartet": bool(erg.get("wartet")),
+        "vorschlag": str(erg.get("vorschlag") or ""),
         "thema": thema,
         "schritte": _schritte(erg.get("schritte")),
     }
@@ -113,12 +114,16 @@ def antwortgeber(meta: Any) -> dict[str, str]:
 
 def frage(
     text: str,
+    vorschlag: str = "",
     *,
     antworten_fn: Callable[..., str] | None = None,
     lauf_fn: Callable[[], Any] | None = None,
     board_fn: Callable[[], dict] | None = None,
 ) -> dict[str, Any]:
-    """Eine Textfrage an Orbi; liefert Antwort, Weg (Art, Lesebefehl) und Werkzeugschritte."""
+    """Eine Textfrage an Orbi; liefert Antwort, Weg (Art, Lesebefehl) und Werkzeugschritte.
+
+    `vorschlag` ist die Kennung des Vorschlags, den das Gerät zeigt: „ja“ gilt nur diesem (#475).
+    """
     if antworten_fn is None or lauf_fn is None:
         from . import orbi_sitzung   # spät: lädt den Sprachagenten erst beim ersten Chat
         antworten_fn = antworten_fn or orbi_sitzung.antworten
@@ -130,6 +135,7 @@ def frage(
         raise FrageFehler(f"Frage zu lang (höchstens {TEXT_MAX} Zeichen).")
     saetze: list[str] = []
     lauf = lauf_fn()
+    lauf.nur_hier, lauf.vorschlag_soll = True, vorschlag[:64]
     if board_fn is not None:
         lauf.board_fn = board_fn
     rueckgabe = antworten_fn(text, saetze.append, None, lauf=lauf)
@@ -146,6 +152,7 @@ def frage(
         **{k: True for k in ("nur_lokal", "nicht_fern", "fehlertext") if eintrag.get(k)},
         **({"zeigen": lauf.zeigen} if getattr(lauf, "zeigen", None) else {}),
         **({"wartet": True} if getattr(lauf, "wartet", False) else {}),
+        **({"vorschlag": lauf.vorschlag} if getattr(lauf, "vorschlag", "") else {}),
         **({"quellen": lauf.quellen} if getattr(lauf, "quellen", None) else {}),
     }
 

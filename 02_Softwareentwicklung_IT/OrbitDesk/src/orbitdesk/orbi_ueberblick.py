@@ -84,6 +84,8 @@ def verlauf_antwort(eintraege: list[dict[str, Any]]) -> str:
     alte = [e for e in eintraege if e.get("aeusserung") and not verlaufsfrage(str(e["aeusserung"]))][-3:]
     if not alte:
         return "Seit dem letzten Start von OrbitDesk haben wir noch nicht gesprochen. Ältere Gespräche speichere ich nicht."
+    alte = [{"aeusserung": "etwas zu einem sensiblen Projekt"} if chat_inspektor._ist_sensibler_kontext(str(e["aeusserung"])) else e
+            for e in alte]      # #475: der Name bleibt ungenannt
     letzte = alte[-1]
     text = f"Zuletzt hast du gesagt: „{letzte['aeusserung']}“. Meine Antwort war: {letzte.get('antwort') or 'keine'}"
     if len(alte) > 1:

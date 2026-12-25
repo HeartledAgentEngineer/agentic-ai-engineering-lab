@@ -1,5 +1,10 @@
 ## Unveröffentlicht
 
+## [0.11.12] - 2026-12-25
+
+- #475: Orbi bedient OrbitDesk. Ansichten öffnen sich auf dem Gerät, das gefragt hat; Automatik, Schwelle, Programmwechsel, nächste Aufgabe,
+  Pull Requests, Reihenfolgen und die Grenze für gleichzeitige Projekte stellt Orbi nach „Ja“. Feste Sätze brauchen kein Sprachmodell.
+
 ## [0.11.11] - 2026-12-25
 
 - #492: Neues Heck am großen Shuttle: beleuchteter Laderaum, Klappe mit Scharnieren als Rampe, Leuchten in Schächten statt aufgesetzter

@@ -310,7 +310,7 @@ class OrbitDeskWebServer(ThreadingHTTPServer):
             self.board_fn, baeume=lambda: leitwarte_daten._filtern(
                 leitwarte_daten.worktrees_lesen(leitwarte_daten.repo_wurzel()))[0],
             erkannt=lambda: self.erkannt_vorhalter.ohne_warten().get("liste", []))
-        self.orbi_frage_fn = orbi_frage_fn or (lambda text: leitwarte_orbi.frage(text, board_fn=self.orbi_stand))
+        self.orbi_frage_fn = orbi_frage_fn or (lambda text, *vorschlag: leitwarte_orbi.frage(text, *vorschlag, board_fn=self.orbi_stand))
         if orbi_frage_fn is None:
             # #201: Orbi bekommt den belegten Zustand aus dem vorgehaltenen Board.
             from . import orbi_fakten, orbi_sitzung as _orbi_sitzung
@@ -1151,7 +1151,8 @@ class _OrbitDeskHandler(BaseHTTPRequestHandler):
                 self._sende_json(HTTPStatus.BAD_REQUEST, {"fehler": "Feld 'text' (string) erforderlich."})
                 return
             try:
-                self._sende_json(HTTPStatus.OK, self.server.orbi_frage_fn(text))
+                vorschlag = body.get("vorschlag")      # #475: „ja“ gilt nur dem Vorschlag, den dieses Gerät zeigt
+                self._sende_json(HTTPStatus.OK, self.server.orbi_frage_fn(text, *([vorschlag] if vorschlag and isinstance(vorschlag, str) else [])))
             except leitwarte_orbi.FrageFehler as fehler:
                 self._sende_json(HTTPStatus.BAD_REQUEST, {"fehler": str(fehler)})
             except Exception:  # noqa: BLE001 - saubere 500-Antwort statt Verbindungsabbruch

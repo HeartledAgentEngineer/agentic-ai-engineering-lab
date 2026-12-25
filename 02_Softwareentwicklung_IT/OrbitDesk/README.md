@@ -1689,6 +1689,27 @@ nur im Arbeitsspeicher liegt.
 
 Das ist nur Anzeige. Sie mergt nichts und ändert nichts an der Prüfung.
 
+## OrbitDesk über Orbi bedienen (#475)
+
+Getippt oder im Anruf, am PC und am Tablet. Ansichten öffnen sich sofort, und zwar auf dem Gerät mit dem Textfeld, aus dem die Frage kam; bei
+einem Anruf am PC. Änderungen liest Orbi mit ihrer Folge vor und führt sie erst nach „Ja“ aus. „Ja“ gilt nur dem Vorschlag,
+den dieses Gerät zeigt; gehört der offene Vorschlag zu einem anderen Gerät, sagt Orbi das und ändert nichts. Es gelten dieselben Prüfungen wie beim Klick.
+
+| Was | Beispielsatz |
+|---|---|
+| Kosten, auch mit Zeitraum | „Zeig mir die Kosten von diesem Monat“ |
+| In Arbeit, Landeplatz, Einstellungen, offene Fragen | „Öffne die Einstellungen“ |
+| Aufräumen, Erledigt, Protokoll, Gespräch, Projekt | „Zeig mir das Projekt OrbitDesk“ |
+| Texte im Orbit, Spalte „Angekommen“, Pult | „Blende die Texte aus“, „Mach das Pult klein“ |
+| Neu lesen, neu messen, schließen | „Aktualisiere die Tafel“, „Miss die Kontingente neu“, „Schließ das Fenster“ |
+| Automatik, Rückweg, Chat mitgeben | „Schalte die Automatik aus“ |
+| Je Projekt: Programmwechsel, nächste Aufgabe, Pull Requests, weiter sobald frei | „Schalte nächste Aufgabe starten bei typeFREE an“ |
+| Schwelle, Standard-Programm, Reihenfolge, gleichzeitige Projekte | „Stell die Schwelle auf 90 Prozent“, „Lass höchstens zwei Projekte gleichzeitig arbeiten“ |
+| Projekte und Aufgaben ordnen | „Schieb das Projekt ShotReader nach oben“, „Schieb Aufgabe 12 vor Aufgabe 10“ |
+
+Sensible Projekte steuert und nennt Orbi hier nicht. Nur von Hand gehen Modellwahl, Chats verbinden, Anmelden und OrbitDesk beenden; dafür
+öffnet Orbi die Einstellungen. Das Terminal öffnet sich nur am PC.
+
 ## Heckklappe des Shuttles (#492)
 
 Das Shuttle auf dem Startplatz steht mit offener Klappe da: Sie dreht um ihre Unterkante und liegt als Rampe vor dem Laderaum. Kommt eine

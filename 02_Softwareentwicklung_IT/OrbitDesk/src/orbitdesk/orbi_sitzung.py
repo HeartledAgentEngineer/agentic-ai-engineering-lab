@@ -14,6 +14,7 @@
 from __future__ import annotations
 
 import copy
+import hashlib
 import json
 import logging
 import os
@@ -28,7 +29,7 @@ from datetime import datetime, timezone
 from typing import Any, Callable
 from uuid import uuid4
 
-from . import modi, orbi_aufgabe, orbi_brain, orbi_harness, orbi_log, orbi_planer, orbi_trace, orbi_ueberblick, paare, sprach_agent
+from . import modi, orbi_aufgabe, orbi_app, orbi_brain, orbi_harness, orbi_log, orbi_planer, orbi_trace, orbi_ueberblick, paare, sprach_agent
 
 logger = logging.getLogger(__name__)
 
@@ -90,6 +91,9 @@ def ist_bestaetigung(text: str) -> bool:
     return norm in JA or norm in JA_LOESCHEN or norm in NEIN
 
 
+KEIN_VORSCHLAG = "keiner"
+
+
 class Lauf:
     """Ein Aufruf von `antworten`: merkt sich, was er verändert hat, damit er zurückgenommen werden kann.
 
@@ -120,6 +124,9 @@ class Lauf:
         self.ton_bereit: threading.Event | None = None
         self.board_fn: Callable[[], dict] | None = None
         self.board_veraltet = False
+        self.nur_hier = False      # #475: Textfeld eines Geräts; ein laufender Anruf zeigt die Ansicht dann nicht mit
+        self.vorschlag = ""        # #475: Kennung des Vorschlags, den dieser Lauf vorgelesen hat
+        self.vorschlag_soll = ""   # #475: Kennung des Vorschlags, den das fragende Gerät zeigt
         self.durchgang_vorher: tuple[Any] | None = None   # #439: Schnappschuss, sobald dieser Lauf den Durchgang bewegt
 
 
@@ -246,6 +253,34 @@ class Sitzung:
         """Jede Änderung an `ausstehend` merkt sich den Lauf, der sie gesetzt hat (für die Rücknahme)."""
         self.ausstehend = wert
         self._ausstehend_lauf = lauf
+        if wert is not None:
+            self._abgelaufen = False      # ein neuer Vorschlag: der Ablauf des alten zählt nicht mehr
+
+    def _vorschlag_kennung(self) -> str:
+        """#475: Welcher Vorschlag gerade auf „ja“ wartet. PC und Tablet teilen sich die Sitzung, „ja“ gilt nur dem gezeigten."""
+        if self.ausstehend is not None:
+            wert: Any = (self.ausstehend[1], self.ausstehend[2])
+        elif self.durchgang is not None and self.durchgang.entwurf:
+            wert = (self.durchgang.punkt, self.durchgang.entwurf)
+        else:
+            return ""
+        return hashlib.sha256(repr(wert).encode("utf-8")).hexdigest()[:16]
+
+    def _fremde_bestaetigung(self, text: str, soll: str) -> str:
+        """#475: Grund, wenn „ja“ oder „nein“ einem anderen Vorschlag gilt als dem wartenden, sonst leer.
+
+        Ohne Kennung (Anruf, Handy) gilt der bisherige Weg. `KEIN_VORSCHLAG` heißt: Dieses Gerät zeigt keinen.
+        """
+        if not soll or _norm(text) not in (*JA, *JA_LOESCHEN, *NEIN):
+            return ""
+        wartet = self._vorschlag_kennung()
+        if wartet == soll:
+            return ""
+        if soll == KEIN_VORSCHLAG:
+            return "Der offene Vorschlag kommt von einem anderen Gerät. Ich habe nichts geändert." if wartet else ""
+        if not wartet and self._abgelaufen:
+            return ""      # der übliche Weg sagt gleich, dass er abgelaufen ist
+        return "Dieser Vorschlag gilt nicht mehr. Ich habe nichts geändert."
 
     def _ausstehender_plan(self, lauf: Lauf) -> tuple[orbi_planer.Plan, str] | None:
         if self.ausstehend is None:
@@ -349,6 +384,14 @@ class Sitzung:
             lauf.abgelaufen_vorher = self._abgelaufen
             lauf.gestartet = True
             ausstehend = self._ausstehender_plan(lauf)
+            orbi_app.BOARD.set(lauf.board_fn)
+            fremd = self._fremde_bestaetigung(text, lauf.vorschlag_soll)
+            if fremd:
+                lauf.weg = ("bestaetigung", "abgewiesen")
+                return self._abschliessen(ausgabe, fremd)
+            bedient = self._bedienen(text, ausgabe, frei=ausstehend is None)     # #475
+            if bedient is not None:
+                return bedient
             # Reine Boardfragen verändern oder bestätigen keinen wartenden Plan.
             if lauf.board_fn is not None:
                 from . import orbi_status
@@ -456,6 +499,22 @@ class Sitzung:
 
     # --- Wege --------------------------------------------------------------------
 
+    def _bedienen(self, text: str, ausgabe: _Ausgabe, *, frei: bool) -> str | None:
+        """#475: Feste Sätze für OrbitDesk selbst, ohne Modell. Ansichten sofort, Änderungen erst nach „ja“."""
+        roh = orbi_app.erkennen(text)
+        if roh is None:
+            return None
+        plan = orbi_planer.validieren([roh], self._themen(), text)
+        ausgabe.lauf.weg = ("lokal", "bedienen")
+        if isinstance(plan, orbi_planer.Rueckfrage):
+            return self._abschliessen(ausgabe, plan.text)
+        if plan.nur_lesend:
+            return self._ausfuehren(plan, ausgabe)
+        self._setze_ausstehend((plan, _uhr(), text), ausgabe.lauf)
+        ausgabe.lauf.wartet = True
+        vorher = "" if frei else "Den vorigen Vorschlag habe ich verworfen. "      # „ja“ gilt immer nur dem letzten
+        return self._abschliessen(ausgabe, vorher + plan.vorlesen(), [{**s.zusammenfassung(), "ok": None} for s in plan.schritte])
+
     @staticmethod
     def _ueberblick(text: str, lauf: Lauf) -> str | None:
         """#430: Projekte, Landereihe, Gelandetes und Hermes-Kosten direkt aus dem Board. None: keine solche Frage."""
@@ -476,6 +535,10 @@ class Sitzung:
 
     def _anzeigen(self, lauf: Lauf, was: dict[str, Any], *, nur_anruf: bool = False) -> None:
         """#439: Worüber Orbi gerade spricht. Der Anruf holt es beim Abfragen ab, das Textfeld mit der Antwort."""
+        if lauf.nur_hier:      # Frage aus dem Textfeld: nur dieses Gerät, nicht der Bildschirm eines laufenden Anrufs
+            if not nur_anruf:
+                lauf.zeigen = {**was, "nr": self.anzeige["nr"]}
+            return
         self.anzeige = {**was, "nr": self.anzeige["nr"] + 1}
         if not nur_anruf:
             lauf.zeigen = self.anzeige
@@ -599,8 +662,10 @@ class Sitzung:
     def _abschliessen(self, ausgabe: _Ausgabe, antwort: str, schritte: list[dict[str, Any]] | None = None,
                       verlauf_text: str | None = None, *, ergebnis_status: str = "ok",
                       bestaetigung: str = "") -> str:
-        if self.durchgang is not None and ausgabe.lauf.weg[1] != "durchgang":
+        if self.durchgang is not None and ausgabe.lauf.weg[1] not in ("durchgang", "abgewiesen"):
             self.durchgang.entwurf = None      # #439: nach einer anderen Antwort speichert „ja“ keinen alten Vorschlag
+        if getattr(ausgabe.lauf, "wartet", False) or (self.ausstehend is not None and self._ausstehend_lauf is ausgabe.lauf):
+            ausgabe.lauf.vorschlag = self._vorschlag_kennung()
         ausgabe.text(antwort)
         _antwort_merken(ausgabe.eintrag, verlauf_text if verlauf_text is not None else antwort)
         if schritte is not None:
@@ -821,6 +886,9 @@ class Sitzung:
                 pass
         if not plan.nur_lesend:
             sprach_agent.kontext_neu_anstossen()   # der Stand hat sich geändert: Kontext-Cache sofort neu
+        for schritt, einzeln in ergebnis.ergebnisse:
+            if einzeln.ok and schritt.werkzeug == "ansicht_oeffnen":
+                self._anzeigen(ausgabe.lauf, orbi_app.zeigen(schritt.args))      # öffnet sich dort, woher die Frage kam
         antwort = ergebnis.text()
         schritte = [{**s.zusammenfassung(), "ok": e.ok} for s, e in ergebnis.ergebnisse]
         schritte += [{**s.zusammenfassung(), "ok": None} for s in ergebnis.offen]
@@ -906,7 +974,7 @@ class Sitzung:
             self._setze_ausstehend((karte, _uhr(), aeusserung), lauf)
             schritte = [{**s.zusammenfassung(), "ok": None} for s in ergebnis.schritte]
             antwort = self._abschliessen(ausgabe, ergebnis.vorlesen(), schritte)
-            return {"antwort": antwort, "wartet": True, "schritte": schritte}
+            return {"antwort": antwort, "wartet": True, "vorschlag": lauf.vorschlag, "schritte": schritte}
 
     @staticmethod
     def _ohne_behauptung(text: str) -> str:
@@ -964,6 +1032,7 @@ class Sitzung:
             "Erzählt er eine neue Idee oder will er sich etwas für später vormerken, nimm aufgabe_anlegen: titel höchstens 80 Zeichen, "
             "text in ein bis drei Sätzen nur aus dem Gesagten, ohne Namen von Personen und ohne persönliche Angaben. Fehlt das "
             "Projekt, frag danach."
+            + orbi_app.ANWEISUNG
         )
 
     def _nachrichten(self, text: str, themen: list[str], alter_plan: orbi_planer.Plan | None) -> list[dict[str, str]]:

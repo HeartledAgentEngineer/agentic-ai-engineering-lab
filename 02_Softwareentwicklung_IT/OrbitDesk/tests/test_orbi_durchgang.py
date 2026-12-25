@@ -156,7 +156,11 @@ def test_chat_kurz_liest_nur_und_schuetzt_sensibles(welt, monkeypatch):
     antwort = welt.frage("Was macht der Chat von Alpha?")["antwort"]
     assert antwort.startswith("Bei alpha läuft gerade keine Aufgabe.") and antwort.endswith("Die Tests sind grün. Ich lande jetzt.") and "Zuletzt schrieb Claude" in antwort
     assert "bleibt bei Hermes" in welt.frage("Was macht der Chat von geheim?")["antwort"] and gelesen == ["alpha"]
-    assert welt.s.anzeige["art"] == "projekt" and welt.s.verlauf[-1]["nur_lokal"]
+    assert "art" not in welt.s.anzeige and welt.s.verlauf[-1]["nur_lokal"]      # Textfrage: der Bildschirm eines Anrufs bleibt (#475)
+    lauf = orbi_sitzung.neuer_lauf()
+    lauf.board_fn = lambda: welt.board
+    welt.s.antworten("Was macht der Chat von Alpha?", lambda _s: None, lauf=lauf)
+    assert welt.s.anzeige["art"] == "projekt"      # im Anruf gefragt
 
 
 def test_anruf_zeigt_nur_was_in_ihm_besprochen_wird():
@@ -170,4 +174,4 @@ def test_anruf_zeigt_nur_was_in_ihm_besprochen_wird():
 
 def test_oberflaeche():
     js = leitwarte_ui.render_js()
-    assert "orbiZeigen(x.d.zeigen);" in js and "if (an) { orbiZeigen(d.zeigen); }" in js and "Vorschlag, noch nicht gespeichert" in js
+    assert "orbiZeigen(x.d.zeigen, true);" in js and "if (an) { orbiZeigen(d.zeigen); }" in js and "Vorschlag, noch nicht gespeichert" in js
