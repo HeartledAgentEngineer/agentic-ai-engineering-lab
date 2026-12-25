@@ -150,6 +150,11 @@ tray_icon     = None
 ton           = None    # TonSperre — wird in main() angelegt (Ton aus beim Diktat)
 verbrauch     = {}      # Whisper-Kosten, wird in main() aus der Datei geladen
 _stream       = None    # sounddevice.InputStream — nur während der Aufnahme
+_stream_sitzung = 0     # Aufnahme, zu der `_stream` gehört
+# Öffnen und Schließen laufen nacheinander, nie verschränkt. Reihenfolge der
+# Sperren: erst `_stream_lock`, dann `lock` — nie umgekehrt.
+_stream_lock  = threading.RLock()
+_haengende_streams = []  # ließen sich nicht anhalten; Referenz hält ihren Speicher
 
 # ── Audio-Einstellungen ──────────────────────────────────────────────────────
 SAMPLE_RATE = 16000
@@ -998,34 +1003,88 @@ def _uhren_lesen():
 
 
 def _open_stream():
-    """Öffnet das Mikrofon. Kostet ca. 0,2 s — bewusst in Kauf genommen."""
-    global _stream
-    _stream = sd.InputStream(
-        samplerate=SAMPLE_RATE,
-        channels=CHANNELS,
-        dtype='float32',
-        callback=audio_callback,
-    )
-    _stream.start()
+    """Öffnet das Mikrofon. Kostet ca. 0,2 s — bewusst in Kauf genommen.
+
+    Es gibt höchstens eine Verbindung: Eine noch offene wird vorher geschlossen,
+    nie überschrieben. Sonst liefern zwei in denselben Puffer (jede Passage
+    doppelt), und räumt Python die verwaiste weg, ruft PortAudio in freigegebenen
+    Speicher — Absturz c0000005 (#442, Log 09.–24.12.2026).
+    """
+    global _stream, _stream_sitzung
+    with _stream_lock:
+        _close_stream()
+        kennung = object()
+
+        def rueckruf(indata, frames, time_info, status):
+            # Nur die aktuelle Verbindung darf in die Aufnahme schreiben.
+            if getattr(_stream, 'typefree_kennung', None) is kennung:
+                audio_callback(indata, frames, time_info, status)
+
+        stream = sd.InputStream(
+            samplerate=SAMPLE_RATE,
+            channels=CHANNELS,
+            dtype='float32',
+            callback=rueckruf,
+        )
+        stream.typefree_kennung = kennung
+        stream.typefree_gestartet = False
+        with lock:
+            _stream = stream
+            _stream_sitzung = _session
+        try:
+            stream.start()
+            stream.typefree_gestartet = True
+        except Exception:
+            _close_stream()
+            raise
 
 
-def _close_stream():
+def _close_stream(sitzung=None):
     """Gibt das Mikrofon frei. Mehrfacher Aufruf ist unschädlich.
+
+    Mit `sitzung` nur, wenn die Verbindung zu dieser Aufnahme gehört: Schließt
+    Aufnahme 1 verspätet, darf sie Aufnahme 2 nicht das Mikrofon nehmen.
 
     Der Tausch läuft unter `lock`, damit von zwei Threads gleichzeitig nur
     einer den Stream in die Hand bekommt. Niemals aus einem Abschnitt heraus
     aufrufen, der `lock` schon hält — `threading.Lock` ist nicht reentrant.
     """
     global _stream
-    with lock:
-        stream, _stream = _stream, None
-    if stream is None:
-        return
-    try:
-        stream.stop()
-        stream.close()
-    except Exception:
-        log.exception('Mikrofon schließen fehlgeschlagen')
+    with _stream_lock:
+        with lock:
+            if sitzung is not None and sitzung != _stream_sitzung:
+                return
+            stream, _stream = _stream, None
+        if stream is None:
+            return
+        if not _stream_anhalten(stream):
+            # Der Audio-Faden läuft womöglich noch. close() gäbe seinen Speicher
+            # frei und risse das Programm mit — lieber die Verbindung behalten.
+            _haengende_streams.append(stream)
+            log.error('Mikrofon-Verbindung hält nicht an — wird nicht '
+                      'freigegeben (%d hängend)', len(_haengende_streams))
+            return
+        try:
+            stream.close()
+        except Exception:
+            log.exception('Mikrofon schließen fehlgeschlagen')
+
+
+def _stream_anhalten(stream):
+    """Hält die Verbindung an; False, wenn PortAudio das nicht bestätigt.
+
+    sounddevice verschluckt Fehler beim Anhalten von sich aus
+    (`ignore_errors=True`) — ein Zeitablauf bliebe sonst unbemerkt.
+    """
+    for anhalten in (stream.stop, stream.abort):
+        try:
+            anhalten(ignore_errors=False)
+            return True
+        except Exception as e:
+            log.warning('Mikrofon anhalten (%s) fehlgeschlagen: %s',
+                        getattr(anhalten, '__name__', '?'), e)
+    # Nie gestartet (Start gescheitert): Es läuft kein Audio-Faden, close() ist sicher.
+    return not getattr(stream, 'typefree_gestartet', True)
 
 
 def block_is_silent(block):
@@ -1726,14 +1785,26 @@ def _live_abschluss(audio_data):
 
 
 def _reconnect_microphone():
-    """Einmaliger Versuch, das Mikrofon neu zu öffnen. Setzt die Uhren zurück."""
+    """Einmaliger Versuch, das Mikrofon neu zu öffnen. Setzt die Uhren zurück.
+
+    Wird die Taste währenddessen losgelassen, ist die Aufnahme vorbei. Dann
+    bleibt das Mikrofon zu — sonst liefe es unbemerkt weiter (#442).
+    """
     log.warning('Mikrofon antwortet nicht — neu verbinden')
-    _close_stream()
-    try:
-        _open_stream()
-    except Exception:
-        log.exception('Neu verbinden fehlgeschlagen')
-        return False
+    with _stream_lock:
+        with lock:
+            sitzung = _session
+        _close_stream(sitzung)
+        with lock:
+            vorbei = not is_recording or sitzung != _session
+        if vorbei:
+            log.info('Aufnahme beim Neu-Verbinden beendet — Mikrofon bleibt zu')
+            return False
+        try:
+            _open_stream()
+        except Exception:
+            log.exception('Neu verbinden fehlgeschlagen')
+            return False
     _uhren_stellen(time.monotonic())
     return True
 
@@ -1772,10 +1843,10 @@ def _watch_recording(session):
             # Diktat schon erfolgreich verschickt — Text käme an und daneben
             # stünde eine Fehlermeldung.
             with lock:
-                if not is_recording:
+                if not is_recording or session != _session:
                     return
                 is_recording = False
-            _close_stream()
+            _close_stream(session)
             _ton_zurueck_melden(session)
             report_error('Mikrofon liefert keine Daten. Bitte Gerät in den '
                          'Windows-Einstellungen prüfen.')
@@ -2655,7 +2726,7 @@ def stop_and_transcribe():
         frames = list(audio_frames)
         sitzung = _session   # im selben Abschnitt wie is_recording: gehört zu DIESER Aufnahme
 
-    _close_stream()          # Mikrofon SOFORT freigeben, vor dem Netzaufruf
+    _close_stream(sitzung)   # Mikrofon SOFORT freigeben, vor dem Netzaufruf
     _ton_zurueck_melden(sitzung)   # Ton sofort zurück, nicht erst nach der Transkription
     _status_transcribing()
     dauer = recorded_seconds(frames)
