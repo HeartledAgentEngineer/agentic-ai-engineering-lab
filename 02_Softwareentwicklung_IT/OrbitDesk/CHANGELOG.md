@@ -1,5 +1,10 @@
 ## Unveröffentlicht
 
+## [0.11.13] - 2026-12-25
+
+- #488: Der Tablet-Zugang startet mit OrbitDesk und steht in den Einstellungen: aus, nur ansehen, ansehen und bedienen, Gerät und neuer Schlüssel.
+  „Aus“ sperrt sofort. Schalten geht nur am PC.
+
 ## [0.11.12] - 2026-12-25
 
 - #475: Orbi bedient OrbitDesk. Ansichten öffnen sich auf dem Gerät, das gefragt hat; Automatik, Schwelle, Programmwechsel, nächste Aufgabe,

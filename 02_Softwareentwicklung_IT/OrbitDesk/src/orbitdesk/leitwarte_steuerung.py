@@ -18,14 +18,15 @@ from dataclasses import asdict
 from typing import Any, Callable
 
 from . import anzeige, assistent, assistent_vorgaenge, chat_inspektor, kaskade, leiste_auftrag, modelle, modi, paare
-from . import leitwarte_verwaltung as verwaltung, matrix_konfiguration, projekt_folge, rueckgabe, wechsel, weiter_wenn_frei, zustand
+from . import leitwarte_verwaltung as verwaltung, matrix_konfiguration, projekt_folge, rueckgabe, tablet_dienst, tablet_zugang, wechsel
+from . import weiter_wenn_frei, zustand
 from .leitwarte_bindung import projekt
 from . import uebersicht_modell as um
 
 ARTEN = ("automatik", "rueckweg", "chat_zusammenhang", "weiter_frei", "schwelle", "alle", "master", "ausfuehrer", "pruefer", "auto", "arbeitsweise",
          "weg", "modell", "fortsetzen", "thema_anlegen",
          "standard_master", "anmelden", "modelle", "beenden", "weiter", "landen", "programme",
-         *verwaltung.ARTEN)
+         *tablet_dienst.ARTEN, *verwaltung.ARTEN)
 THEMEN_ARTEN = ("weiter_frei", "master", "ausfuehrer", "pruefer", "auto", "arbeitsweise", "modell", "weiter", "landen", "programme",
                 *verwaltung.THEMEN_ARTEN)
 ALLE_WERTE = ("kontingent", "zurueck")
@@ -94,6 +95,7 @@ def stand(aufnehmen: Callable[[], um.Uebersicht] = um.aufnehmen,
         "kaskade_rueckweg": snap.kaskade_rueckweg,
         "chat_zusammenhang": anzeige.chat_zusammenhang_an(),
         "schwelle": snap.schwelle,
+        "tablet": tablet_dienst.stand(),
         "standard_master": zustand.lesen().master,
         "standard_wahl": _wahl(zustand.MASTER, anzeige.MASTER_NAMEN),
         "schwellen": list(anzeige.SCHWELLEN),
@@ -289,6 +291,38 @@ def _zusammenhang_aktion(wert: Any) -> um.Aktion:
     return um.Aktion("Chat bei Übergabe mitgeben", frage, lauf)
 
 
+def _tablet_aktion(art: str, wert: Any) -> um.Aktion:
+    """#488: Zugang für ein Gerät im eigenen Tailscale-Netz. Nur vom PC aus erreichbar."""
+    if art == "tablet_schluessel":
+        return um.Aktion("Neuer Tablet-Schlüssel", "Einen neuen Schlüssel anlegen?\n\nDer bisherige gilt dann sofort nicht mehr; das Tablet fragt "
+                         "nach dem neuen.", lambda: um.Ergebnis(True, "Diesen Schlüssel am Tablet eingeben, er wird nur jetzt angezeigt: "
+                                                                + tablet_zugang.schluessel_anlegen()))
+    if not isinstance(wert, str):
+        raise SteuerFehler("Tablet: Text erforderlich.")
+    if art == "tablet" and wert not in tablet_dienst.UMFANG:
+        raise SteuerFehler("Tablet: aus, ansehen oder bedienen.")
+    if art == "tablet_geraet":
+        try:
+            wert = tablet_zugang.geraet_pruefen(wert)
+        except ValueError as fehler:
+            raise SteuerFehler(str(fehler)) from None
+    elif wert != "aus" and not tablet_dienst.lesen()["geraet"]:
+        raise SteuerFehler("Trag zuerst die Tailscale-Adresse des Tablets ein.")
+    frage = {"aus": "Tablet-Zugang ausschalten?\n\nDas Tablet ist sofort gesperrt.",
+             "ansehen": "Das Tablet darf OrbitDesk ansehen, aber nichts ändern?\n\nDer Zugang startet mit OrbitDesk.",
+             "bedienen": "Das Tablet darf OrbitDesk ansehen und bedienen?\n\nWer Tablet und Schlüssel hat, kann damit Orbi und die Chats steuern. "
+                         "Der Zugang startet mit OrbitDesk."}.get(wert, f"Nur noch das Gerät {wert} zulassen?")
+
+    def lauf() -> um.Ergebnis:
+        try:
+            tablet_dienst.setzen(**({"geraet": wert} if art == "tablet_geraet" else {"umfang": wert}))
+        except (OSError, ValueError):
+            return um.Ergebnis(False, "Nicht gespeichert.")
+        return um.Ergebnis(True, "Gerät gespeichert." if art == "tablet_geraet" else f"Tablet-Zugang: {tablet_dienst.UMFANG[wert]}.")
+
+    return um.Aktion("Tablet-Zugang", frage, lauf)
+
+
 def _weiter_frei_aktion(repo: Any, thema: str, wert: Any) -> um.Aktion:
     """#279: Auf das eigene Programm warten und den Chat danach einmal wecken."""
     if not isinstance(wert, bool):
@@ -407,6 +441,8 @@ def _aktion(snap: um.Uebersicht, art: Any, thema: Any, wert: Any) -> um.Aktion:
             return _thema_anlegen_aktion(snap, wert)
         if art == "weiter":
             return _weiter_aktion(thema, wert)
+        if art in tablet_dienst.ARTEN:
+            return _tablet_aktion(art, wert)
         if art == "chat_zusammenhang":
             return _zusammenhang_aktion(wert)
         if art == "weiter_frei":

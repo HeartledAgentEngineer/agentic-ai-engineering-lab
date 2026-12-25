@@ -29,7 +29,7 @@ from pathlib import Path
 from typing import Callable
 from urllib.parse import parse_qs, urlsplit
 
-from . import entscheidungen, hermes_kosten, leitwarte_ui, mobile_server, signale
+from . import entscheidungen, hermes_kosten, leitwarte_ui, signale
 
 STANDARD_PORT = 8766
 SEITEN = frozenset({"/leitwarte", "/leitwarte.js", "/three.min.js", "/orbitdesk.ico", "/favicon.ico",
@@ -84,6 +84,13 @@ def schluessel_gueltig(schluessel: str, pfad: Path | None = None) -> bool:
     return isinstance(soll, str) and len(soll) == 64 and hmac.compare_digest(_summe(schluessel), soll)
 
 
+def schluessel_vorhanden(pfad: Path | None = None) -> bool:
+    try:
+        return len(json.loads((pfad or datei()).read_text(encoding="utf-8"))["sha256"]) == 64
+    except (OSError, ValueError, KeyError, TypeError):
+        return False
+
+
 def geraet_pruefen(adresse: str) -> str:
     try:
         ip = ipaddress.ip_address(adresse.strip())
@@ -96,18 +103,26 @@ def geraet_pruefen(adresse: str) -> str:
 
 class TabletZugang(ThreadingHTTPServer):
     daemon_threads = True
+    allow_reuse_address = False      # Windows ließe sonst zwei Dienste auf demselben Port zu (#488)
 
-    def __init__(self, geraet: str, port: int = STANDARD_PORT, *, ziel_port: int = mobile_server.STANDARD_PORT,
+    def __init__(self, geraet: str, port: int = STANDARD_PORT, *, ziel_port: int | None = None,
                  pfad: Path | None = None, ziel_token_fn: Callable[[], str] | None = None,
-                 steuern: bool = False) -> None:
+                 steuern: bool = False, umfang_fn: Callable[[], str] | None = None,
+                 geraet_fn: Callable[[], str] | None = None) -> None:
+        from . import mobile_server      # spät: der Webserver lädt über die Steuerung auch dieses Modul
         self.geraet = geraet_pruefen(geraet)
-        self.ziel_port = ziel_port
-        self.steuern = steuern
+        self.ziel_port = ziel_port or mobile_server.STANDARD_PORT
+        self.geraet_fn = geraet_fn or (lambda: self.geraet)
+        self.umfang_fn = umfang_fn or (lambda: "bedienen" if steuern else "ansehen")      # je Anfrage neu gelesen (#488)
         self.pfad = pfad
         self.ziel_token_fn = ziel_token_fn or mobile_server.token_laden_oder_erzeugen
         self._fehlversuche: list[float] = []
         self._sperre = threading.Lock()
         super().__init__(("127.0.0.1", port), _Handler)
+
+    @property
+    def steuern(self) -> bool:
+        return self.umfang_fn() == "bedienen"
 
     def anmelden(self, schluessel: str) -> int:
         """200 gültig, 401 falsch, 429 nach zu vielen falschen Versuchen. Der richtige Schlüssel geht immer."""
@@ -148,7 +163,7 @@ class _Handler(BaseHTTPRequestHandler):
                       {"Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store"})
 
     def _geraet_ok(self) -> bool:
-        return self.headers.get_all("X-Forwarded-For") == [self.server.geraet]
+        return self.headers.get_all("X-Forwarded-For") == [self.server.geraet_fn()] and self.server.umfang_fn() != "aus"
 
     def do_GET(self) -> None:  # noqa: N802
         if not self._geraet_ok():
@@ -211,6 +226,14 @@ class _Handler(BaseHTTPRequestHandler):
             return
         if len(inhalt) != int(laenge):      # abgerissene Übertragung nie ausführen
             return
+        if not self._geraet_ok() or not self.server.steuern:      # inzwischen gesperrt: nichts mehr ausführen (#488)
+            self._fehler(403, "Dieses Gerät ist nicht freigegeben.")
+            return
+        if not self._angemeldet():
+            return
+        if pfad == "/api/steuerung" and not _steuerung_erlaubt(inhalt):
+            self._fehler(403, "Den Tablet-Zugang schaltest du nur am PC.")
+            return
         self._weiterreichen(pfad, {"Host": f"127.0.0.1:{self.server.ziel_port}", "Content-Type": self.headers.get("Content-Type") or "",
                                    "Authorization": "Bearer " + self.server.ziel_token_fn()}, inhalt)
 
@@ -240,6 +263,15 @@ class _Handler(BaseHTTPRequestHandler):
     do_PUT = do_PATCH = do_DELETE = _nur_ansehen
 
 
+def _steuerung_erlaubt(inhalt: bytes) -> bool:
+    """Das Tablet darf den eigenen Zugang nicht ändern und keinen Schlüssel anlegen (#488). Unlesbares geht nicht weiter."""
+    try:
+        art = json.loads(inhalt)["art"]
+    except (ValueError, KeyError, TypeError):
+        return False
+    return isinstance(art, str) and not art.startswith("tablet")
+
+
 def cli(aktion: str, geraet: str | None, port: int, steuern: bool = False) -> int:
     if aktion == "schluessel":
         print(f"Neuer Geräteschlüssel (der alte gilt nicht mehr): {schluessel_anlegen()}")
@@ -247,6 +279,15 @@ def cli(aktion: str, geraet: str | None, port: int, steuern: bool = False) -> in
     if aktion == "sperren":
         sperren()
         print("Tablet-Zugang gesperrt.")
+        return 0
+    if aktion == "einrichten":
+        from . import tablet_dienst
+        try:
+            neu = tablet_dienst.setzen(geraet=geraet, umfang="bedienen" if steuern else "ansehen")
+        except (OSError, ValueError) as fehler:
+            print(f"Nicht gespeichert: {fehler}")
+            return 1
+        print(f"Tablet-Zugang startet mit OrbitDesk, {tablet_dienst.UMFANG[neu['umfang']]}.")
         return 0
     try:
         server = TabletZugang(geraet or "", port, steuern=steuern)
