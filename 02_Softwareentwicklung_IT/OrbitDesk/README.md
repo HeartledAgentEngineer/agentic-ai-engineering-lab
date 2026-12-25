@@ -1720,7 +1720,7 @@ Sensible Projekte steuert und nennt Orbi hier nicht. Nur von Hand gehen Tablet-Z
 
 ## Heckklappe des Shuttles (#492)
 
-Das Shuttle auf dem Startplatz steht mit offener Klappe da: Sie dreht um ihre Unterkante und liegt als Rampe vor dem Laderaum. Kommt eine
+Das Shuttle auf dem Startplatz steht mit offener Klappe da: Sie dreht um ihre Unterkante, fährt ein zweites Stück aus und liegt als Rampe eben auf dem Hallenboden, auch wenn das Shuttle wippt (#513). Kommt eine
 Aufgabe hinein, schließt sie in 1,3 Sekunden, erst dann fliegt das Shuttle ab. Beim nächsten Shuttle öffnet sie nach dem Andocken. Bei
 ausgeschalteter Bewegung bleibt sie offen stehen.
 

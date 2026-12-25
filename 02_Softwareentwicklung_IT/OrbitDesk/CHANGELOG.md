@@ -1,5 +1,10 @@
 ## Unveröffentlicht
 
+## [0.11.20] - 2026-12-25
+
+- #513: Die Laderampe reicht bis auf den Hallenboden. Das Shuttle senkt sich zum Laden ab, aus der Klappe fährt ein zweites Stück aus.
+  Wippt das Shuttle, bleibt die Rampenkante am Boden.
+
 ## [0.11.19] - 2026-12-25
 
 - #511: Die Liege der Krankenstation ist verstellbar: Kopfstütze, Rückenlehne, Beinteil und Hubsäule stellen sich beim Öffnen der Heckklappe ein.

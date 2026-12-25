@@ -161,8 +161,20 @@ const zu = mass(), a0 = k.position.toArray(); klappeStellen(THREE, m, 1); const 
 const st = m.children.filter(o => o.name === "Stange").map(o => o.scale.y); klappeStellen(THREE, m, 0);
 console.log(JSON.stringify([zu, auf, [a0, a1], st, k.rotation.z]));""")
     assert achse[0] == achse[1] and abs(achse[0][1] - zu[1]) < 0.02      # Scharnier an der Unterkante
-    assert zu[0] > -0.96 and auf[0] < -1.1 and -0.35 < auf[1] < -0.29 and auf[2] < 0
+    assert zu[0] > -0.96 and auf[0] < -1.4 and -0.375 < auf[1] < -0.360 and auf[2] < 0      # #513: Boden, um die Absenkung verschoben
     assert len(stangen) == 2 and all(0.1 < s < 0.6 for s in stangen) and wieder == 0
+
+
+def test_laderampe_liegt_beim_wippen_auf_dem_hallenboden():
+    """#513: Die Kante bleibt auf dem Boden, die Rampe ist flach genug zum Beladen und beim Öffnen taucht nichts ein."""
+    boden, wippen, oeffnen, zu = _modell("""
+const tief = (auf, hoehe) => { klappeStellen(THREE, m, auf, hoehe); m.updateMatrixWorld(true); return [Math.min(...punkte(k).map(v => v.y)), k.rotation.z, m.position.y]; };
+const w = [-0.016, 0, 0.016].map(h => tief(1, h)), o = [0.2, 0.45, 0.6, 0.7, 0.85, 0.95].map(a => tief(a, 0)[0]), z = tief(0, 0);
+console.log(JSON.stringify([HALLENBODEN, w, o, [z[2], m.getObjectByName("Auszug").position.y]]));""")
+    assert all(abs(kante - boden) < 0.006 for kante, _winkel, _hoehe in wippen)
+    assert len({round(winkel, 4) for _kante, winkel, _hoehe in wippen}) == 3 and all(1.57 < winkel < 2.05 for _kante, winkel, _hoehe in wippen)
+    assert min(oeffnen) > boden - 0.006 and zu == [0, 0]
+    assert "boden - breite * 0.205" in _js() and abs(0.205 / (0.895 / 2) + boden) < 0.001      # derselbe Boden wie im Hangarbild
 
 
 def test_heckteile_sind_eingelassen():
