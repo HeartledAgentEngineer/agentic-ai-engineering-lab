@@ -1,5 +1,11 @@
 ## Unveröffentlicht
 
+## [0.11.14] - 2026-12-25
+
+- #501: Das Shuttle hat einen runden Bug und eine gebogene Frontscheibe aus einem Stück, die bis um die Ecken reicht. Die Gondeln sitzen
+  höher und schließen unten mit dem Rumpf ab. Am Heck haben Rückwand, Klappe und Kennungsfeld gerundete Kanten und weiche Schatten; die
+  verzerrten Streifen auf dem Dach und die dunklen Zacken im Lack sind weg.
+
 ## [0.11.13] - 2026-12-25
 
 - #488: Der Tablet-Zugang startet mit OrbitDesk und steht in den Einstellungen: aus, nur ansehen, ansehen und bedienen, Gerät und neuer Schlüssel.

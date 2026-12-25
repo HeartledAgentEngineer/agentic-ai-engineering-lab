@@ -1723,6 +1723,9 @@ Das Shuttle auf dem Startplatz steht mit offener Klappe da: Sie dreht um ihre Un
 Aufgabe hinein, schließt sie in 1,3 Sekunden, erst dann fliegt das Shuttle ab. Beim nächsten Shuttle öffnet sie nach dem Andocken. Bei
 ausgeschalteter Bewegung bleibt sie offen stehen.
 
+Die Frontscheibe ist ein durchgehendes, gebogenes Stück und läuft an beiden Seiten nach hinten. Gondeln und Rumpf schließen unten auf einer
+Höhe ab, dort setzt auch die Rampe auf (#501).
+
 ## Shuttle markieren und öffnen (#494)
 
 Der erste Klick oder Tipp auf ein Shuttle markiert es und zeigt die kleine Karte daneben. Der zweite auf dasselbe Shuttle öffnet das große

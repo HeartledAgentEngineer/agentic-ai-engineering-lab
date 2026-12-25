@@ -17,7 +17,7 @@ def test_3d_shuttle_hat_gondeln_mit_leuchtspitze():
     js = _js()
     assert "shuttleModell(THREE,true)" in js
     assert "shuttleModell(THREE,false)" in js
-    assert "DUESE_Y = -0.30, DUESE_Z = 0.545" in js      # #443: tief und dicht am Rumpf
+    assert "DUESE_Y = -0.185, DUESE_Z = 0.66" in js      # #501: neben dem Rumpf, unten bündig
     assert "Plasmaduese" in js
     assert "duesenPositionen(hangarModell.kamera, breite)" in js
     assert "emissive: 0x00b8e6" in js
@@ -48,7 +48,7 @@ function messen(obj) {
     assert.ok(rumpf && fenster);
     const geo=rumpf.geometry.attributes.position, bug=[];
     for (let i=0;i<geo.count;i++) if (geo.getX(i)>0.99) bug.push(geo.getZ(i));
-    assert.ok(Math.max(...bug)-Math.min(...bug)>0.62);
+    assert.ok(Math.max(...bug)-Math.min(...bug)<0.35);      // #501: runder Bug
     let box=new THREE.Box3().setFromObject(rumpf);
     assert.ok(box.max.y-box.min.y>0.49);
     assert.ok(new THREE.Box3().setFromObject(fenster).getSize(new THREE.Vector3()).z>0.65);
@@ -59,7 +59,9 @@ function messen(obj) {
         assert.ok(Math.abs(c.z-[-DUESE_Z,DUESE_Z][i])<0.001 && Math.abs(c.y-DUESE_Y)<0.001 && c.x<-0.98);
     }
     const g=new THREE.Box3().setFromObject(obj.children.filter(m=>m.name==='Gondel')[1]);
-    assert.ok(g.min.z<box.max.z && g.max.z<0.70 && g.max.y<-0.15);      // anliegend und tief, kein Steg nach außen
+    assert.ok(g.min.z>box.max.z && g.min.z-box.max.z<0.05 && g.max.z<0.82);      // dicht neben dem Rumpf
+    const b=new THREE.Box3().setFromObject(obj.getObjectByName('Unterboden'));
+    assert.ok(Math.abs(g.min.y-b.min.y)<0.005);      // #501: Gondeln und Rumpf schließen unten auf einer Höhe ab
     return [...box.min.toArray(),...box.max.toArray()].map(v=>+v.toFixed(2));
 }
 assert.deepEqual(messen(nah),messen(fern));
@@ -159,14 +161,14 @@ const zu = mass(), a0 = k.position.toArray(); klappeStellen(THREE, m, 1); const 
 const st = m.children.filter(o => o.name === "Stange").map(o => o.scale.y); klappeStellen(THREE, m, 0);
 console.log(JSON.stringify([zu, auf, [a0, a1], st, k.rotation.z]));""")
     assert achse[0] == achse[1] and abs(achse[0][1] - zu[1]) < 0.02      # Scharnier an der Unterkante
-    assert zu[0] > -0.96 and auf[0] < -1.15 and -0.43 < auf[1] < -0.33 and auf[2] < 0
+    assert zu[0] > -0.96 and auf[0] < -1.1 and -0.35 < auf[1] < -0.29 and auf[2] < 0
     assert len(stangen) == 2 and all(0.1 < s < 0.6 for s in stangen) and wieder == 0
 
 
 def test_heckteile_sind_eingelassen():
     """#492: Hinter der Rumpfkante (x = -0,945) steht außer den Düsen nichts weiter als eine Fuge vor."""
     assert _modell("""
-const p = punkte(m, o => /Duese|duese|Gondel/.test(o.name)).filter(v => v.y > -0.17);
+const p = punkte(m, o => /Duese|duese|Gondel/.test(o.name)).filter(v => v.y > -0.17 && Math.abs(v.z) < 0.5);
 console.log(JSON.stringify(Math.min(...p.map(v => v.x))));""") > -0.965
 
 
@@ -175,7 +177,7 @@ def test_rumpf_und_gondeln_beruehren_sich_nur_an_den_traegern():
 const nur = n => punkte(m, o => !n.includes(o.name)), rumpf = nur(["Kabine","Unterboden"]), g = nur(["Gondel"]).filter(v => v.z > 0);
 const r = rumpf.filter(v => v.z > 0); let nah = 9;
 for (const a of g) { for (const b of r) { const d = a.distanceToSquared(b); if (d < nah) { nah = d; } } }
-const tr = nur(["Details"]).filter(v => v.z > 0.42 && v.z < 0.56 && v.y > -0.22 && v.y < -0.09 && v.x > -0.72 && v.x < 0.18);
+const tr = nur(["Details"]).filter(v => v.z > 0.42 && v.z < 0.60 && v.y > -0.26 && v.y < -0.15 && v.x > -0.72 && v.x < 0.18);
 console.log(JSON.stringify([Math.sqrt(nah), tr.length]));""")
     assert abstand > 0.02 and traeger > 0
 
@@ -198,3 +200,21 @@ console.log(JSON.stringify([vorher, [99000, 100650, 101300].map(klappeAuf)]));""
     lauf = subprocess.run([node, "-"], input=code.encode(), capture_output=True, check=True, timeout=30)
     assert json.loads(lauf.stdout) == [[0, 0.5, 1, 1], [1, 0.5, 0]]
     assert "Math.max(performance.now() + KLAPPE_DAUER, startFrei)" in js
+
+
+def test_frontscheibe_ist_ein_stueck_und_laeuft_um_die_ecken():
+    """#501: Die Scheibe reicht ohne Lücke von Seite zu Seite, ist gewölbt und liegt überall vor dem Rumpf."""
+    mitte, seite, breite, teile = _modell("""
+const g = m.getObjectByName("Frontglas"), p = punkte(g), bei = z => Math.max(...p.filter(v => Math.abs(Math.abs(v.z)-z) < 0.03).map(v => v.x));
+console.log(JSON.stringify([bei(0), bei(0.44), Math.max(...p.map(v => v.z)) - Math.min(...p.map(v => v.z)), m.children.filter(o => o.name === "Frontglas").length]));""")
+    assert mitte - seite > 0.12 and breite > 0.9 and teile == 1
+
+
+def test_lack_folgt_der_echten_laenge_um_den_rumpf():
+    """#501: Gleicher Weg auf dem Rumpf heißt gleicher Weg im Bild, sonst entstehen Zerrstreifen auf dem Dach."""
+    verhaeltnis = _modell("""
+const g = m.getObjectByName("Kabine").geometry, p = g.attributes.position, uv = g.attributes.uv, je = 97, r = [];
+for (let j=0; j<96; j++) { const a = 10*je+j, b = a+1, d = Math.hypot(p.getY(b)-p.getY(a), p.getZ(b)-p.getZ(a)); if (d > 0.004) { r.push((uv.getY(b)-uv.getY(a))/d); } }
+console.log(JSON.stringify(Math.max(...r) / Math.min(...r)));""")
+    assert verhaeltnis < 1.25
+    assert "bumpMap" not in _js()
