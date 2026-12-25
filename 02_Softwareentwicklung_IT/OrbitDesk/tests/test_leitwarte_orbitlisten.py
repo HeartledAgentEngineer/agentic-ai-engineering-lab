@@ -19,8 +19,8 @@ def test_in_arbeit_sitzt_im_orbi_kopf_und_einstellungen_oben_rechts():
     # nicht mehr im (ausgeblendeten) Energie-Kopf und nicht mehr in die Pult-Ecke verschoben
     assert html.count('id="steuerung-knopf"') == 1
     assert "mini-ecke\"); el(\"konsole\").appendChild(st)" not in leitwarte_ui.render_js()
-    assert "grid-template-columns:minmax(0,1fr) auto minmax(0,1fr)" in html
-    assert "@container (max-width: 330px)" in html
+    assert 'id="anruf"' in kopf and 'id="orbi-brain"' in kopf      # #481: eine Zeile für Titel, Liste, Anruf und Programm
+    assert ".orbi-kopf #signal-abruf:not(.warn) { display:none; }" in html
 
 
 def test_rechte_spalte_hat_schalter_am_pult_und_zwei_reiter():

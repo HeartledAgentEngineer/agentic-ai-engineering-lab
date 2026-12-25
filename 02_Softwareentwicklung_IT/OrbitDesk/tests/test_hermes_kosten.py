@@ -140,6 +140,8 @@ def test_karte_oeffnet_die_liste():
     assert 'id="kosten-fenster"' in html and 'id="kosten-zeitraum"' in html
     assert "/api/hermes/kosten?zeitraum=" in js
     assert "Schätzung" in html
+    from orbitdesk.hermes_kosten import ZEITRAEUME
+    assert all(f'data-zeitraum="{z}"' in html for z in ZEITRAEUME)      # jeder Zeitraum ein Knopf
 
 
 def test_aufschluesselung_je_modell_und_unbekanntes_bleibt_unbekannt(quelle):

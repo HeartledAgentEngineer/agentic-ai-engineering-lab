@@ -19,10 +19,13 @@ Umsetzung nach `.hermes/plans/2026-12-16_orbitdesk-zielbild-fotorealistisch.md`:
 from __future__ import annotations
 
 
+ANMELDETEXT = "Bearer-Token (aus <code>masterwechsel web --token-anzeigen</code>):"
+
+
 def render_html() -> str:
     """Seite mit Namen „OrbitDesk <Version>“ (die Weboberfläche heißt wie das Programm)."""
     from . import __version__
-    return _SEITE.replace("__VERSION__", __version__)
+    return _SEITE.replace("__VERSION__", __version__).replace("__ANMELDETEXT__", ANMELDETEXT)
 
 
 _SEITE = """<!doctype html>
@@ -195,10 +198,14 @@ _SEITE = """<!doctype html>
     #konsole { max-width:100%; box-sizing:border-box; }
     /* #352: Das Pult steht unten fest - Ziehen am oberen Griff gibt den Hangar frei. Minimiert bleiben die Überschriften. */
     #konsole { align-self:end; height:100%; max-height:94vh; }   /* gemerkte Höhe: Griff bleibt in kleinen Fenstern im Bild */
+    /* #476: nie über die Kontingentkarten - --pult-max misst pultPlatzMessen. */
+    #konsole { max-height:min(94vh, var(--pult-max, 94vh)); }
+    #pult-griff { touch-action:none; }
     #konsole.klein { height:auto !important; }
     #konsole.klein #konsole-kern .glas > :not(.kappe):not(.spalte), #konsole.klein #spalte-gelandet > :not(.kappe),
     #konsole.klein #legende-unten, #konsole.klein .trenner::after { display:none !important; }
     #konsole.klein .kappe { margin:0; padding:0; border:0; }
+    #konsole.klein .voice-box, #konsole.klein .kappe .reiter { display:none; }
     #konsole.klein #orbi { min-height:0 !important; }        /* sonst 320 px in schmalen Fenstern */
     #konsole.klein #detailkarte { top:auto; bottom:calc(100% + 34px); }
     #pult-griff:hover, #pult-griff:focus-visible { background:rgba(160,230,255,.9); outline:none; }
@@ -315,6 +322,7 @@ _SEITE = """<!doctype html>
     }
     .kappe-links { display:flex; align-items:center; gap:7px; }
     .kappe-links::before { content:""; width:16px; height:6px; border-radius:3px; background:var(--akzent1); display:inline-block; }
+    .kappe .reiter { display:flex; flex-wrap:wrap; gap:5px; } .kappe .reiter button { text-transform:none; letter-spacing:normal; }
     .kappe.b .kappe-links::before { background:var(--akzent2); }
     .kappe.c .kappe-links::before { background:var(--akzent3); }
 
@@ -332,6 +340,8 @@ _SEITE = """<!doctype html>
     #kosten-kopf select, #kosten-kopf button { font:inherit; font-size:.82rem; color:#e4f2ff; background:#12304b;
       border:1px solid #488ebc; border-radius:9px; padding:7px 11px; }
     #kosten-kopf option { background:#0b1c2f; }
+    #kosten-zeitraum { display:flex; flex-wrap:wrap; gap:6px; }
+    #kosten-zeitraum button[aria-pressed="true"] { background:#2f7fb5; border-color:#8dd3ff; font-weight:700; }
     #kosten-summe { font-size:.86rem; color:#bcd8ef; }
     #kosten-liste { flex:1; min-height:0; overflow:auto; }
     #kosten-liste table { width:100%; border-collapse:collapse; font-size:.82rem; }
@@ -358,9 +368,9 @@ _SEITE = """<!doctype html>
     #zuordnen-dialog p { line-height:1.45; color:#bcd8ef; font-size:.9rem; }
     #zuordnen-wahl { width:100%; padding:8px; background:#112d48; color:white; border:1px solid #427697; border-radius:6px; }
     #zuordnen-dialog form { display:flex; gap:8px; justify-content:flex-end; margin-top:16px; }
-    .issue-zahlen { display:flex; flex-wrap:wrap; gap:4px 8px; align-items:center; justify-content:space-between;
-      color:#bcd8ef; font-size:.8rem; padding:2px 3px 6px; border-bottom:1px solid #224258; }
-    #issue-ohne { font-size:inherit; padding:3px 8px; color:#ffca81; }
+    .issue-zahlen { display:flex; flex-wrap:wrap; gap:2px 6px; align-items:center; justify-content:flex-end;
+      color:#bcd8ef; font-size:.74rem; font-weight:500; letter-spacing:normal; text-transform:none; }
+    #issue-ohne { font-size:inherit; padding:1px 7px; color:#ffca81; } #issue-ohne[hidden] { display:none; }
     #issue-ohne[aria-pressed="true"] { background:#64411f; color:white; }
     .starthinweis { color:var(--muted); font-size:.76rem; line-height:1.35; margin-top:5px; }
     .sperrgrund { color:#ffca81; font-size:.8rem; margin-top:5px; }
@@ -442,7 +452,7 @@ _SEITE = """<!doctype html>
     #sp-auftraege .ziel-davor { box-shadow:0 -3px 0 0 var(--akzent1); }
     #sp-auftraege .ziel-danach { box-shadow:0 3px 0 0 var(--akzent1); }
     #sp-auftraege .gezogen { opacity:.45; }
-    #issue-ueberblick { flex-basis:100%; color:var(--muted); font-size:.74rem; }
+    #issue-ueberblick { color:var(--muted); }
 
     /* Startleiste & Knöpfe */
     .folge { display:flex; gap:5px; align-items:center; justify-content:flex-end; color:var(--muted); font-size:.72rem; }
@@ -464,26 +474,21 @@ _SEITE = """<!doctype html>
 
     /* Mitte: Orbi (Superagent) mit Sprach-Wellenform, Live-Anruf, Chat & Logs */
     #orbi { padding:9px 10px; display:flex; flex-direction:column; min-height:0; gap:6px; }
-    .voice-box {
-      display:flex; align-items:center; gap:8px; padding:5px 8px; border-radius:9px;
-      background:rgba(8,18,34,.72); border:1px solid rgba(242,166,90,.32);
-    }
+    .voice-box { display:flex; align-items:center; gap:6px; flex:1 1 130px; min-width:0; justify-content:flex-end; }
+    .voice-box:not(:has(#anruf.an)) #wellenform { display:none; }      /* die Welle gehört zum Anruf */
+    .voice-box #anruf { font-size:.72rem; padding:3px 8px; letter-spacing:normal; text-transform:none; }
     #wellenform { flex:1 1 30px; width:30px; min-width:0; max-width:120px; height:18px; display:block; }
-    #orbi-brain { flex:1 1 118px; min-width:0; font:inherit; font-size:.68rem; background:rgba(8,18,34,.72);
+    #orbi-brain { flex:0 1 118px; min-width:0; font:inherit; font-size:.68rem; background:rgba(8,18,34,.72);
       color:var(--text); border:1px solid var(--rand-weich); border-radius:7px; padding:2px 5px; }
     #orbi .kappe { font-size:.72rem; }
-    /* #344: Steuerung fest in der Mitte, unabhängig von der Länge der Statusmeldung rechts */
-    #orbi .kappe.orbi-kopf { display:grid; grid-template-columns:minmax(0,1fr) auto minmax(0,1fr); }
-    .orbi-mitte { display:flex; gap:6px; justify-self:center; text-transform:none; letter-spacing:normal; }
-    .orbi-kopf #signal-abruf { justify-self:end; min-width:0; max-width:100%; overflow:hidden;
-      text-overflow:ellipsis; white-space:nowrap; }
+    /* #481: alles in einer Zeile; der Abruf meldet sich nur, wenn etwas nicht stimmt (eigene Zeile darunter) */
+    #orbi .kappe.orbi-kopf { flex-wrap:wrap; justify-content:flex-start; gap:5px 8px; }
+    .orbi-mitte { display:flex; gap:6px; text-transform:none; letter-spacing:normal; }
+    .orbi-kopf #signal-abruf { flex-basis:100%; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+    .orbi-kopf #signal-abruf:not(.warn) { display:none; }
     #orbi { container-type:inline-size; }
     .orbi-kopf .kappe-links { white-space:nowrap; }
-    /* Schmale Orbi-Spalte: Titel und Status oben, Steuerung mittig in eigener Zeile darunter */
-    @container (max-width: 330px) {
-      #orbi .kappe.orbi-kopf { grid-template-columns:auto minmax(0,1fr); row-gap:5px; }
-      .orbi-mitte { grid-column:1 / -1; grid-row:2; }
-    }
+    @container (max-width: 330px) { .orbi-kopf .kappe-links::before { display:none; } }
     #signal-abruf { margin-left:auto; color:#98c4da; font-size:.69rem; font-weight:500;
       letter-spacing:normal; text-transform:none; font-variant-numeric:tabular-nums; }
     #chatstand { font-size:.75rem; color:#b8d9f8; padding:4px 9px; max-height:3.6em;
@@ -508,7 +513,8 @@ _SEITE = """<!doctype html>
     .anruf-stand.spricht { background:rgba(95,176,255,.16); border-left-color:#5fb0ff; }
     #orbi .reiter { display:flex; gap:6px; }
     #orbi .reiter button { flex:1; padding:4px 9px; font-size:.82rem; }
-    .schnell { display:flex; gap:5px; flex-wrap:wrap; }
+    .schnell { display:flex; gap:5px; overflow-x:auto; scrollbar-width:none; flex:none; }      /* eine Zeile, seitlich wischen */
+    .schnell::-webkit-scrollbar { display:none; } .schnell button { flex:none; white-space:nowrap; }
     .schnell button { font-size:.77rem; padding:3px 9px; }
     #orbi-liste, #orbi-log {
       flex:1; overflow:auto; font-size:.88rem; display:flex; flex-direction:column; gap:6px; min-height:0;
@@ -632,6 +638,42 @@ _SEITE = """<!doctype html>
       #dock { grid-template-columns:1fr; }
       #orbi { min-height:320px; }
     }
+    /* #481: Tablet und niedrige Fenster - flacher Streifen auf dem Hangarrahmen, er ragt nicht in den Orbit.
+       Tippen auf eine Karte zeigt Reset und Hinweise (.offen). */
+    @media (max-height:820px), (max-width:1180px) {
+      #leiste-links, #leiste-rechts { top:5px; gap:5px; align-items:stretch; width:calc((100vw - 71px) * .57); }
+      #leiste-links { left:8px; width:calc((100vw - 71px) * .43); }
+      #leiste-links > .kont, #leiste-rechts > .kont { box-sizing:border-box; width:auto; min-width:0; padding:2px 7px 3px; gap:1px; cursor:pointer; }
+      #leiste-links .kont-titel, #leiste-rechts .kont-titel { font-size:.76rem; line-height:1.25; white-space:nowrap; }
+      #leiste-links .kont-neu { font-size:.64rem; padding:0 5px; } #leiste-rechts .kont-neu { font-size:.64rem; padding:0 5px; }
+      .kont-balken-grid { gap:1px 10px; } .kont-spalte { gap:1px; }
+      .fenster-zeile { display:flex; flex-flow:row wrap; align-items:center; gap:0 6px; line-height:1.25; }
+      .fenster-kopf { display:contents; font-size:.68rem; }
+      .fenster-name, .fenster-wert { font-size:.68rem; white-space:nowrap; }
+      .fenster-zeile .balken { flex:1 1 20px; height:4px; } .fenster-wert { order:2; } .fenster-reset { order:3; }
+      .wert-lang { display:none; }
+      #leiste-rechts .kont-zeit { font-size:.66rem; line-height:1.3; overflow:hidden; text-overflow:ellipsis; }
+      .kont:not(.offen) > .fenster-reset:not(:nth-child(2)), .kont:not(.offen) .fenster-zeile .fenster-reset,
+      .kont:not(.offen) > .kont-knopf, .kont:not(.offen) > .kosten-projekte { display:none; }
+      .kont.offen { z-index:2; background:rgba(8,24,44,.96); } .kont.offen .fenster-reset { flex-basis:100%; white-space:normal; }
+      #fenster { padding-top:60px; }
+      /* Pult: volle Breite, schmale Ränder, keine Legende - der Platz gehört Aufgaben und Chat */
+      #konsole { width:calc(100vw - 20px); padding:6px 8px 7px; gap:3px; }
+      #konsole-kern > .glas { padding:6px 8px; } #legende-unten { display:none; }
+      #orbi { min-height:0; gap:4px; }
+      #konsole-kern .kappe { font-size:.7rem; letter-spacing:.04em; margin-bottom:2px; padding-bottom:4px; }
+      #konsole-kern .kappe-links::before { width:8px; }
+      #konsole-kern .kappe button, #konsole-kern .kappe select { font-size:.66rem; padding:2px 6px; }
+      .orbi-kopf .voice-box { flex-basis:100px; gap:5px; }
+      #orbi-form input, #orbi-form button { padding-top:5px; padding-bottom:5px; }
+    }
+    @media (min-width:981px) and (max-height:820px), (min-width:981px) and (max-width:1180px) {
+      #ui { grid-template-rows:50vh minmax(0,1fr); overflow:hidden; }     /* die obere Haelfte gehoert dem Orbit */
+      #leiste-links, #leiste-rechts { flex-direction:row; align-items:flex-start; }
+      #leiste-links > .kont, #leiste-rechts > .kont { flex:1 1 0; }
+      #leiste-rechts > .kont:first-child { flex-grow:1.5; }
+    }
+    @media (max-width:980px) { #fenster { padding-top:112px; } }
   </style>
 </head>
 <body>
@@ -730,10 +772,10 @@ _SEITE = """<!doctype html>
 
       <div id="konsole-kern">
         <section id="auftraege-panel" class="glas">
-          <div class="kappe"><span class="kappe-links">Was noch kommt</span></div>
-          <div class="issue-zahlen"><span id="issue-gesamt" aria-live="polite">Lade Issues …</span>
-            <button type="button" id="issue-ohne" disabled>Ohne Projekt</button>
-            <span id="issue-ueberblick"></span></div>
+          <div class="kappe"><span class="kappe-links">Was noch kommt</span>
+            <span class="issue-zahlen"><span id="issue-gesamt" aria-live="polite">lädt …</span>
+              <span id="issue-ueberblick"></span>
+              <button type="button" id="issue-ohne" hidden>Ohne Projekt</button></span></div>
           <div id="sp-auftraege" class="liste"></div>
         </section>
 
@@ -743,14 +785,14 @@ _SEITE = """<!doctype html>
               <button id="laufend-toggle" class="mini-knopf" type="button" aria-haspopup="dialog" aria-expanded="false"
                       aria-controls="orbitlisten" title="Alles Angefangene als Liste öffnen">In Arbeit (0)</button>
             </span>
+            <span class="voice-box">
+              <canvas id="wellenform" width="240" height="36" aria-hidden="true"></canvas>
+              <button id="anruf" type="button" title="Live-Anruf über Mikrofon und Lautsprecher am PC (Telefonmodus)">📞 Anruf</button>
+              <label class="hidden" for="orbi-brain">Gehirn</label>
+              <select id="orbi-brain" aria-label="Harness fuer Orbi"></select>
+            </span>
             <span id="signal-abruf"></span></div>
           <div id="chatstand" class="hidden" aria-label="Chats außerhalb des Orbits"></div>
-          <div class="voice-box">
-            <canvas id="wellenform" width="240" height="36" aria-hidden="true"></canvas>
-            <button id="anruf" type="button" title="Live-Anruf über Mikrofon und Lautsprecher am PC (Telefonmodus)">📞 Anruf</button>
-            <label class="hidden" for="orbi-brain">Gehirn</label>
-            <select id="orbi-brain" aria-label="Harness fuer Orbi"></select>
-          </div>
           <div id="anruf-stand" class="anruf-stand hidden" role="status" aria-live="polite"></div>
           <div class="reiter">
             <button id="reiter-chat" type="button" class="an">Chat &amp; Meldungen</button>
@@ -775,10 +817,10 @@ _SEITE = """<!doctype html>
           <section id="spalte-gelandet" class="spalte">
             <div class="kappe">
               <span class="kappe-links">Angekommen</span>
-            </div>
-            <div class="reiter" role="tablist" aria-label="Gemergte Aufgaben">
-              <button id="ge-offen" type="button" role="tab" aria-selected="true" aria-controls="sp-gelandet" class="an">Noch aufzuräumen</button>
-              <button id="ge-fertig" type="button" role="tab" aria-selected="false" aria-controls="sp-gelandet">Erledigt</button>
+              <span class="reiter" role="tablist" aria-label="Gemergte Aufgaben">
+                <button id="ge-offen" type="button" role="tab" aria-selected="true" aria-controls="sp-gelandet" class="an mini-knopf" title="Noch aufzuräumen: Arbeitsordner oder Branch liegt noch auf diesem PC">Aufräumen</button>
+                <button id="ge-fertig" type="button" role="tab" aria-selected="false" aria-controls="sp-gelandet" class="mini-knopf">Erledigt</button>
+              </span>
             </div>
             <div id="sp-gelandet" class="liste"></div>
           </section>
@@ -845,7 +887,7 @@ _SEITE = """<!doctype html>
   </div>
 
   <div id="anmelden" class="glas hidden">
-    <div>Bearer-Token (aus <code>masterwechsel web --token-anzeigen</code>):</div>
+    <div>__ANMELDETEXT__</div>
     <input id="token" type="password" autocomplete="off">
     <button id="token-ok" type="button">Verbinden</button>
   </div>
@@ -862,9 +904,8 @@ _SEITE = """<!doctype html>
   </dialog>
   <dialog id="kosten-fenster" aria-labelledby="kosten-titel">
     <div id="kosten-kopf"><strong id="kosten-titel">Hermes-Kosten je Chat</strong>
-      <select id="kosten-zeitraum" aria-label="Zeitraum"><option value="heute">Heute</option>
-        <option value="woche" selected>7 Tage</option><option value="monat">Dieser Monat</option>
-        <option value="gesamt">Gesamt</option></select>
+      <div id="kosten-zeitraum" role="group" aria-label="Zeitraum">
+        <button type="button" data-zeitraum="heute" aria-pressed="false">Heute</button><button type="button" data-zeitraum="woche" aria-pressed="true">7 Tage</button><button type="button" data-zeitraum="monat" aria-pressed="false">Dieser Monat</button><button type="button" data-zeitraum="gesamt" aria-pressed="false">Gesamt</button></div>
       <select id="kosten-ordnung" aria-label="Sortierung"><option value="usd">Teuerste zuerst</option>
         <option value="zuletzt">Neueste zuerst</option></select>
       <button type="button" id="kosten-zu">Schließen</button></div>
@@ -1283,12 +1324,19 @@ def render_js() -> str:
       });
   }
   if (typeof document !== "undefined") { setInterval(messKnoepfe, 15000); }
+  var karteOffen = {};
   function aboKarteZeichnen(eltern, abo) {
     var box = knoten("div", undefined, eltern, "kont");
     box.style.borderLeft = "3px solid " + farbe(abo.harness);
     var kopf = knoten("div", undefined, box, "kont-titel");
     knoten("span", abo.name || NAME[abo.harness] || abo.harness, kopf);
     messKnopf(kopf, abo);
+    // #481: Im flachen Streifen zeigt ein Tippen Reset und Hinweise; die Karten entstehen bei jedem Abruf neu.
+    box.classList.toggle("offen", !!karteOffen[abo.harness]);
+    box.addEventListener("click", function (ev) {
+      if (ev.target.closest("button")) { return; }
+      karteOffen[abo.harness] = !karteOffen[abo.harness]; box.classList.toggle("offen", karteOffen[abo.harness]);
+    });
     if (abo.fehler) {
       knoten("div", abo.fehler, box, "fenster-reset");
       return;
@@ -1297,7 +1345,9 @@ def render_js() -> str:
       var z = knoten("div", undefined, ziel, "fenster-zeile");
       var fk = knoten("div", undefined, z, "fenster-kopf");
       knoten("span", b.fenster, fk, "fenster-name");
-      knoten("span", b.text || (b.bekannt ? b.prozent + " %" : "unbekannt"), fk, "fenster-wert");
+      var wert = b.text || (b.bekannt ? b.prozent + " %" : "unbekannt"), lang = / verbraucht$/.test(wert);
+      var wf = knoten("span", lang ? wert.slice(0, -11) : wert, fk, "fenster-wert");
+      if (lang) { knoten("span", " verbraucht", wf, "wert-lang"); }
       var bar = knoten("div", undefined, z, "balken");
       var fill = knoten("div", undefined, bar, "fuellung");
       var pct = typeof b.prozent === "number" ? Math.max(0, Math.min(100, b.prozent)) : 0;
@@ -1339,10 +1389,13 @@ def render_js() -> str:
     return tokens >= 1e6 ? (tokens / 1e6).toFixed(1).replace(".", ",") + " Mio. Tok" : Math.round(tokens / 1000) + "k Tok";
   }
   var kostenStand = null, kostenLauf = 0;
-  var kostenOffen = {};
+  var kostenOffen = {}, kostenZeitraum = "woche";
   function kostenBetrag(wert) { return wert === null || wert === undefined ? "unbekannt" : wert > 0 && wert < 0.01 ? "< $0.01" : usd(wert); }
   function kostenModelle(eltern, c, anteil) {
     knoten("div", anteil, eltern, "kont-zeit");
+    if (!c.je_modell) {       // älterer Webserver ohne Aufschlüsselung (#429)
+      knoten("div", "Modelle: " + ((c.modelle || []).join(", ") || "unbekannt"), eltern, "kont-zeit"); return;
+    }
     var tab = knoten("table", undefined, eltern), kopf = knoten("tr", undefined, knoten("thead", undefined, tab)), rumpf = knoten("tbody", undefined, tab);
     ["Modell", "Eingabe", "davon Zwischenspeicher", "Ausgabe", "Aufrufe", "Kosten, geschätzt"].forEach(function (t, i) { knoten("th", t, kopf, i ? "zahl" : ""); });
     (c.je_modell || []).forEach(function (m) {
@@ -1386,7 +1439,7 @@ def render_js() -> str:
     var lauf = ++kostenLauf, kopf = el("kosten-summe");
     kostenStand = null; leeren(el("kosten-liste")); kopf.textContent = "Wird gelesen …";
     try {
-      var r = await fetch("/api/hermes/kosten?zeitraum=" + el("kosten-zeitraum").value, { headers: { Authorization: "Bearer " + token() } });
+      var r = await fetch("/api/hermes/kosten?zeitraum=" + kostenZeitraum, { headers: { Authorization: "Bearer " + token() } });
       var d = await r.json();
       if (lauf !== kostenLauf) { return; }
       if (!r.ok || !d.summe) { kopf.textContent = d.fehler || d.grund || "Kosten nicht lesbar."; return; }
@@ -1401,7 +1454,13 @@ def render_js() -> str:
   }
   function kostenOeffnen() { if (!el("kosten-fenster").open) { el("kosten-fenster").showModal(); } kostenLaden(); }
   el("kosten-zu").addEventListener("click", function () { el("kosten-fenster").close(); });
-  el("kosten-zeitraum").addEventListener("change", kostenLaden);
+  el("kosten-zeitraum").addEventListener("click", function (ev) {       // ein Tipp wechselt den Zeitraum
+    var k = ev.target.closest("button[data-zeitraum]");
+    if (!k) { return; }
+    kostenZeitraum = k.dataset.zeitraum;
+    this.querySelectorAll("button").forEach(function (b) { b.setAttribute("aria-pressed", String(b === k)); });
+    kostenLaden();
+  });
   el("kosten-ordnung").addEventListener("change", kostenListeZeichnen);
 
   function kostenKarteZeichnen(eltern, kosten, hermesStand) {
@@ -1753,16 +1812,20 @@ def render_js() -> str:
     return folge ? "#" + folge.nummer + " " + kurzTitel(folge.titel) : "";
   }
   function kurzZeigen(eltern, issue, projekt, jetzt) {
-    var box = knoten("div", undefined, eltern, "kurz"), k = issue.kurz || {}, plan = k.plan || [];
+    var box = knoten("div", undefined, eltern, "kurz"), k = issue.kurz || {};
     function zeile(frage, text) { if (text) { knoten("b", frage, box); knoten("div", text, box); } }
     if (!issue.kurz) { knoten("div", "Für diese Aufgabe gibt es noch keine Kurzfassung.", box); }
     zeile("Worum geht es?", k.worum);
     zeile("Was hast du davon?", k.davon);
-    if (plan.length) {
-      knoten("b", "Plan · " + plan.filter(function (s) { return s.fertig; }).length + " von " + plan.length + " erledigt", box);
+    zeile("Wie funktioniert es?", k.wie);
+    function haken(frage, punkte, wort) {
+      if (!punkte || !punkte.length) { return; }
+      knoten("b", frage + " · " + punkte.filter(function (s) { return s.fertig; }).length + " von " + punkte.length + " " + wort, box);
       var liste = knoten("ul", undefined, box);
-      plan.forEach(function (s) { knoten("li", (s.fertig ? "✓ " : "○ ") + s.text, liste, s.fertig ? "fertig" : ""); });
+      punkte.forEach(function (s) { knoten("li", (s.fertig ? "✓ " : "○ ") + s.text, liste, s.fertig ? "fertig" : ""); });
     }
+    haken("Plan", k.plan, "erledigt");
+    haken("Testkriterien", k.test, "belegt");
     zeile("Jetzt gerade", jetzt);
     zeile("Danach", danach(projekt, issue.nummer));
   }
@@ -3214,7 +3277,7 @@ def render_js() -> str:
     if (!stand.verfuegbar && !anzahl) {
       return { gesamt: "Stand unbekannt", ohne: "", leer: stand.hinweis || "Issue-Liste wird geladen" };
     }
-    var text = stand.gesamt + " kommen noch", zeit = stand.stand_zeit ? new Date(stand.stand_zeit) : null;
+    var text = String(stand.gesamt), zeit = stand.stand_zeit ? new Date(stand.stand_zeit) : null;
     if (!stand.verfuegbar) {
       text += zeit && !isNaN(zeit) ? " · Stand von " +
         (zeit.toDateString() === jetzt.toDateString() ? "" : zeit.toLocaleDateString("de-DE", { day: "2-digit", month: "2-digit" }) + " ") +
@@ -3261,8 +3324,8 @@ def render_js() -> str:
     var laufend = (b.issues || []).length - wartet.length;
     var kopf = issueKopf(Object.assign({}, stand, { gesamt: stand.gesamt - laufend }), (b.issues || []).length, new Date());
     el("issue-gesamt").textContent = kopf.gesamt;
-    el("issue-gesamt").title = stand.hinweis || "";
-    ohne.hidden = !kopf.ohne;
+    el("issue-gesamt").title = stand.hinweis || "So viele Aufgaben kommen noch";
+    ohne.hidden = !kopf.ohne || !stand.ohne;      // „0 ohne Projekt“ sagt nichts
     ohne.textContent = nurUngeklaert ? "Alle anzeigen" : kopf.ohne;
     ohne.title = "Fehlende oder widersprüchliche Projektzuordnungen";
     ohne.disabled = !stand.ohne;
@@ -3281,7 +3344,8 @@ def render_js() -> str:
     var gruppe = null, zugeklappt = false, pf = projektfolge();
     var fliegen = flug.filter(function (w) { return fliegt[w.branch]; }).length + startend.length;
     var projekte = Object.keys(issues.reduce(function (m, e) { if (e.p) { m[e.p] = 1; } return m; }, {})).length;
-    el("issue-ueberblick").textContent = projekte + (projekte === 1 ? " Projekt" : " Projekte") + " · " + fliegen +
+    el("issue-ueberblick").textContent = "in " + projekte + (projekte === 1 ? " Projekt" : " Projekten");
+    el("issue-ueberblick").title = fliegen +
       (fliegen === 1 ? " Shuttle fliegt" : " Shuttles fliegen") + " · " + pf.arbeiten + " von höchstens " + pf.grenze + " arbeiten";
     spalte("sp-auftraege", issues, function (l, e) {
       if (e.p !== gruppe) {
@@ -3404,7 +3468,7 @@ def render_js() -> str:
     }
     // #426: „Noch aufzuräumen“ heißt, Arbeitsordner oder Branch liegen noch auf diesem PC (`aufzuraeumen` vom Server).
     var geOffen = gelandet.filter(function (p) { return p.aufzuraeumen; }), geFertig = gelandet.filter(function (p) { return !p.aufzuraeumen; });
-    [["ge-offen", "Noch aufzuräumen", geOffen, "offen"], ["ge-fertig", "Erledigt", geFertig, "fertig"]].forEach(function (r) {
+    [["ge-offen", "Aufräumen", geOffen, "offen"], ["ge-fertig", "Erledigt", geFertig, "fertig"]].forEach(function (r) {
       var an = gelandetReiter === r[3], knopf = el(r[0]);
       knopf.textContent = r[1] + " (" + r[2].length + ")";
       knopf.classList.toggle("an", an); knopf.setAttribute("aria-selected", String(an));
@@ -4708,6 +4772,39 @@ def render_js() -> str:
     randWache.observe(el("konsole")); randWache.observe(el("ui"));
   }
   pultRandMessen();
+  // #476: So hoch darf das Pult werden, ohne die Karten darüber zu verdecken. 34 px brauchen seine Knöpfe.
+  function pultPlatz(pult, karten) {
+    var unten = 0;
+    karten.forEach(function (r) {
+      if (r.height > 0 && r.right > pult.left && r.left < pult.right) { unten = Math.max(unten, r.bottom); }
+    });
+    return Math.max(PULT_KLEIN_AB, Math.floor(pult.bottom - unten - 34));
+  }
+  function pultPlatzMessen() {
+    var karten = Array.prototype.map.call(document.querySelectorAll("#leiste-links .kont:not(.offen), #leiste-rechts .kont:not(.offen)"),
+      function (k) { return k.getBoundingClientRect(); });
+    el("konsole").style.setProperty("--pult-max", pultPlatz(el("konsole").getBoundingClientRect(), karten) + "px");
+  }
+  if (window.ResizeObserver) {
+    var platzWache = new ResizeObserver(pultPlatzMessen);
+    ["konsole", "ui", "leiste-links", "leiste-rechts"].forEach(function (id) { platzWache.observe(el(id)); });
+  }
+  pultPlatzMessen();
+  // #481: Griff und Trenner hören auf die Maus. Der Finger zieht sie über dieselben Ereignisse.
+  (function fingerZiehen() {
+    var aktiv = null;
+    function maus(ziel, art, ev) {
+      ziel.dispatchEvent(new MouseEvent(art, { bubbles: true, cancelable: true, clientX: ev.clientX, clientY: ev.clientY, button: 0 }));
+    }
+    document.addEventListener("pointerdown", function (ev) {
+      var griff = ev.pointerType !== "mouse" && ev.target.closest && ev.target.closest("#pult-griff, .trenner");
+      if (griff && aktiv === null) { aktiv = ev.pointerId; maus(griff, "mousedown", ev); }
+    });
+    window.addEventListener("pointermove", function (ev) { if (ev.pointerId === aktiv) { maus(window, "mousemove", ev); } });
+    ["pointerup", "pointercancel"].forEach(function (art) {
+      window.addEventListener(art, function (ev) { if (ev.pointerId === aktiv) { aktiv = null; maus(window, "mouseup", ev); } });
+    });
+  })();
   function rechteck(id) {
     var r = el(id).getBoundingClientRect(), dpr = pixelDichte();
     return { x: r.left * dpr, y: r.top * dpr, w: r.width * dpr, h: r.height * dpr };

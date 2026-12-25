@@ -81,7 +81,7 @@ OrbitDesk ist die verlässliche Steuerzentrale für mehrere parallele Coding-Pro
   lokale Teil ist trotzdem neu. Von allein bleibt der Stand unter einer Minute alt, solange der Abruf klappt.
 - **Aufgeräumtes Pult (#426):** Die Symbole über dem Pult zeigen, was der Klick bewirkt: Strich minimiert, ein Quadrat
   vergrößert, zwei Quadrate stellen die Originalgröße her. „Angekommen ausblenden“ klappt die rechte Spalte ganz ein,
-  die beiden übrigen teilen sich den Platz. „Angekommen“ trennt „Noch aufzuräumen“ (Arbeitsordner oder Branch liegt noch
+  die beiden übrigen teilen sich den Platz. „Angekommen“ trennt „Aufräumen“ (Arbeitsordner oder Branch liegt noch
   auf diesem PC) von „Erledigt“. Hinweiszeilen lassen sich mit × schließen und kommen erst bei neuer Lage wieder.
 - **Kurzfassung je Aufgabe (#395):** Ein Klick auf Aufgabe, Shuttle oder Pull Request zeigt „Worum geht es?“, „Was hast
   du davon?“, „Plan“, „Jetzt gerade“ und „Danach“. Die ersten drei stehen in der GitHub-Aufgabe und werden vom
@@ -93,10 +93,17 @@ OrbitDesk ist die verlässliche Steuerzentrale für mehrere parallele Coding-Pro
 
   **Was hast du davon?** Was danach anders ist.
 
+  **Wie funktioniert es?** Der Weg zum Ziel in ein, zwei Sätzen.
+
   **Plan**
   - [x] erledigter Schritt
   - [ ] offener Schritt
+
+  **Testkriterien**
+  - [ ] woran man sieht, dass das Ziel erreicht ist
   ```
+
+  Ohne diesen Abschnitt zeigt die Karte `**Ziel:**` und die Haken aus der Aufgabe. Darunter steht immer die ganze Beschreibung.
 - **Orbi-Programme (#391):** Im Orbi-Feld wählst du Claude, Codex, Antigravity, Hermes oder die Automatik (erstes freies).
   Die ersten drei nutzen das Abo, Hermes kostet wenige Cent. Frag zum Beispiel „Wie weit ist der Plan?“ oder „Was kommt
   danach?“. Sensible Themen gehen an keines der drei Programme.
@@ -1567,6 +1574,15 @@ Das Modul heißt seit 0.11.0 `orbitdesk`. `python -m master_schalter.<modul>` un
 `ORBITDESK_<NAME>`; ist sie nicht gesetzt, gilt `MASTER_SCHALTER_<NAME>`. Der Datenordner heißt weiter `~/.master-schalter`. Die Befehle
 `orbitdesk` und `orbitdesk-leiste` gibt es nach der nächsten Installation mit `pip install -e .`, die bisherigen bleiben bis dahin nutzbar.
 `masterwechsel` behält seinen Namen.
+
+## OrbitDesk auf dem Tablet ansehen (#481)
+
+`masterwechsel tablet start --geraet 100.x.y.z` startet auf `127.0.0.1:8766` einen kleinen Dienst, der nur wenige Leseadressen an den
+Webserver weitergibt: Bilder, Board, Tätigkeit, Commits, Beschreibungen und Hermes-Kosten je Chat (sensible Chats nur als Summe). Die Seite ist dieselbe wie am PC und lädt sich nach einem Update selbst neu. `tailscale serve --bg --https=8443 http://127.0.0.1:8766` macht ihn im
+eigenen Tailscale-Netz erreichbar. Zugelassen ist nur das angegebene Gerät, und Daten gibt es nur mit dem Schlüssel aus
+`masterwechsel tablet schluessel`. `masterwechsel tablet sperren` sperrt ihn sofort. Orbi, Chatinhalte und jede Bedienung sind dort
+gesperrt, bis der Dienst mit `--steuern` startet. Dann gehen Orbi, Chats, Steuerung, Reihenfolge und Aufgaben wie am PC; vor Änderungen fragt die Oberfläche nach. Terminal,
+Live-Anruf (Mikrofon des PCs), Anmeldecode und MCP bleiben auch dann am PC. Der Dienst startet nicht von selbst mit. Nie Port 8765 direkt weiterleiten: Der Webserver hielte das Gerät für diesen PC.
 
 ## Orbi-Verlauf für das Handy (#269)
 

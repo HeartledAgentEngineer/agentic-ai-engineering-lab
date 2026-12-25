@@ -22,4 +22,4 @@ def test_ueberschrift_ist_kurz():
 def test_schnellfragen_kleiner():
     html = _html()
     assert "#orbi .schnell button { font-size:.66rem" in html
-    assert "#orbi-brain { flex:1 1 118px" in html
+    assert "#orbi-brain { flex:0 1 118px" in html
