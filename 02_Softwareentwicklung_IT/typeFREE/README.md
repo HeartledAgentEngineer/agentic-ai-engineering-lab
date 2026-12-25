@@ -2,7 +2,7 @@
 
 typeFREE ist ein Diktier-Assistent, der als Hintergrundprozess auf dem Windows-Desktop läuft: Hotkey halten → sprechen → loslassen → der transkribierte und sprachlich geglättete Text landet direkt im aktiven Eingabefeld — egal ob Terminal, Browser oder Office.
 
-**Status:** Produktiv im Eigeneinsatz (täglicher Diktat-Workflow) · 660 automatisierte Prüfungen · **drei wählbare Transkriptionswege** (`eu` = reine OpenRouter-Kette mit `mai-transcribe-2.5` an erster Stelle, `whisper-large-v3-turbo` als Rückfall, `beste` = ElevenLabs Scribe v2 mit Keyterms, `schnell` = Groq whisper-large-v3) · Wiederholung bei Drosselung + Rückfall auf den nächsten verfügbaren Weg · Glättung über eine Modellkette mit Ausfallmeldung · Prompt-Verschärfung gegen Füllwörter · Einzelinstanz-Sperre · Betriebshärtung abgeschlossen · Installer-Paket für Weitergabe · DSGVO-konforme Einrichtung.
+**Status:** Produktiv im Eigeneinsatz (täglicher Diktat-Workflow) · 668 automatisierte Prüfungen · **drei wählbare Transkriptionswege** (`eu` = reine OpenRouter-Kette mit `mai-transcribe-2.5` an erster Stelle, `whisper-large-v3-turbo` als Rückfall, `beste` = ElevenLabs Scribe v2 mit Keyterms, `schnell` = Groq whisper-large-v3) · Wiederholung bei Drosselung + Rückfall auf den nächsten verfügbaren Weg · Glättung über eine Modellkette mit Ausfallmeldung · Prompt-Verschärfung gegen Füllwörter · Einzelinstanz-Sperre · Betriebshärtung abgeschlossen · Installer-Paket für Weitergabe · DSGVO-konforme Einrichtung.
 
 Änderungen: siehe [CHANGELOG.md](CHANGELOG.md).
 
@@ -180,13 +180,13 @@ typeFREE/
     ├── config.json            # Persistierte Hotkey-Wahl (Standard: Alt + Ä)
     ├── einrichten.cmd         # Setup für Python-Skript-Modus (pythonw)
     ├── einrichten_exe.cmd      # Setup für EXE-Modus (Admin, Aufgabenplanung)
-    └── tests/                 # 660 automatisierte Prüfungen in 28 Dateien (pytest)
+    └── tests/                 # 668 automatisierte Prüfungen in 28 Dateien (pytest)
 ```
 
 Die Prüfungen richten sich auf reine Funktionen — Hotkey-Entscheidung, Mikrofon-Erkennung, Zeitgrenze, Anbieter- und Modellketten, Textglättung, Installations-Logik —, damit sie ohne Mikrofon, Tastatur oder Netzzugang laufen. Sie brauchen **Python 3.12** (dort liegen die Abhängigkeiten); das Projekt-venv gibt es nicht, der Aufruf ist reproduzierbar aus dem Projektverzeichnis:
 
 ```powershell
-$env:PYTHONPATH="."; py -3.12 -m pytest windows/tests -q      # Stand 24.12.2026: 660 passed
+$env:PYTHONPATH="."; py -3.12 -m pytest windows/tests -q      # Stand 24.12.2026: 668 passed
 ```
 
 ---

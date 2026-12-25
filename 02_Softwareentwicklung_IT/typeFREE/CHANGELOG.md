@@ -24,6 +24,7 @@ alles unter „Unveröffentlicht". Aufbau nach „Keep a Changelog".
 
 ### Behoben
 
+- Wurde die Taste während „neu verbinden“ losgelassen, blieb eine zweite Mikrofon-Verbindung offen: Jede Tonpassage kam danach doppelt an, und typeFREE konnte abstürzen. Jetzt gibt es höchstens eine Verbindung, und eine, die nicht anhält, wird nicht freigegeben. (#442)
 - Die Restzeit der Zweitanfrage wird aus der verstrichenen Zeit berechnet und liegt dadurch nie über der Höchstdauer. (#239)
 - Abhängigkeiten korrigiert: `httpx` und `certifi` in `requirements` aufgenommen, `openai` auf `<3` begrenzt. (a6483d68)
 

@@ -137,8 +137,9 @@ function Finde-WortBereich([string]$abschnitt,[object[]]$woerter,[int]$ab) {
   }
   return [pscustomobject]@{ Indizes=$indizes.ToArray(); Zeiger=$zeiger }
 }
-# Welches Wort des Abschnitts laeuft bei diesem Anteil (0 bis 1) gerade?
-function Get-WortBeiAnteil([object[]]$indizes,[object[]]$woerter,[double]$anteil) {
+# Welches Wort des Abschnitts laeuft bei diesem Anteil (0 bis 1) gerade - und wie weit drin?
+# Der zweite Wert laesst die Markierung im Wort mitwachsen statt nur zu springen.
+function Get-WortMitAnteil([object[]]$indizes,[object[]]$woerter,[double]$anteil) {
   if (-not $indizes -or $indizes.Count -eq 0) { return $null }
   $gewichte=@()
   $summe=0.0
@@ -147,14 +148,24 @@ function Get-WortBeiAnteil([object[]]$indizes,[object[]]$woerter,[double]$anteil
     $gewichte+=$g
     $summe+=$g
   }
-  if ($summe -le 0) { return $indizes[0] }
+  if ($summe -le 0) { return [pscustomobject]@{Index=$indizes[0];Anteil=0.0} }
   $ziel=$anteil*$summe
   $lauf=0.0
   for ($k=0; $k -lt $indizes.Count; $k++) {
+    $vor=$lauf
     $lauf+=$gewichte[$k]
-    if ($lauf -ge $ziel) { return $indizes[$k] }
+    if ($lauf -ge $ziel) {
+      $innen=0.0
+      if ($gewichte[$k] -gt 0) { $innen=($ziel-$vor)/$gewichte[$k] }
+      return [pscustomobject]@{Index=$indizes[$k];Anteil=[Math]::Min(1.0,[Math]::Max(0.0,$innen))}
+    }
   }
-  return $indizes[$indizes.Count-1]
+  return [pscustomobject]@{Index=$indizes[$indizes.Count-1];Anteil=1.0}
+}
+function Get-WortBeiAnteil([object[]]$indizes,[object[]]$woerter,[double]$anteil) {
+  $treffer=Get-WortMitAnteil $indizes $woerter $anteil
+  if (-not $treffer) { return $null }
+  return $treffer.Index
 }
 # Der Plan haelt je erzeugter Audiodatei die Wortnummern. Aktiv ist der Eintrag der Datei, die
 # der Player gerade spielt - die Abschnitte entstehen schneller als sie gesprochen werden.
@@ -254,73 +265,165 @@ if ($Test) {
   Write-Output 'Wortmarke: ok'
   exit 0
 }
-$form=New-Object System.Windows.Forms.Form; $form.Text='ShotReader'; $form.Width=1120; $form.Height=700; $form.MinimumSize=New-Object System.Drawing.Size(900,560); $form.StartPosition='CenterScreen'
-$form.BackColor=[System.Drawing.Color]::FromArgb(30,31,36); $form.ForeColor=[System.Drawing.Color]::White
-# Links der Screenshot mit Wortmarkierung, rechts die Bedienung.
-$bildLabel=New-Object System.Windows.Forms.Label; $bildLabel.Text='Screenshot'; $bildLabel.SetBounds(15,12,200,20); $bildLabel.ForeColor=[System.Drawing.Color]::White; $form.Controls.Add($bildLabel)
-$bildPanel=New-Object System.Windows.Forms.Panel; $bildPanel.SetBounds(15,34,430,606); $bildPanel.BackColor=[System.Drawing.Color]::FromArgb(20,21,25); $bildPanel.BorderStyle='FixedSingle'; $bildPanel.Anchor='Top,Bottom,Left'; $form.Controls.Add($bildPanel)
-$tip=New-Object System.Windows.Forms.Label; $tip.Text='Screenshot kopieren und hier mit Strg+V einfuegen. Text pruefen, dann vorlesen - die Markierung im Bild folgt der Stimme.'; $tip.SetBounds(460,12,645,30); $form.Controls.Add($tip)
-$tempoLabel=New-Object System.Windows.Forms.Label; $tempoLabel.Text=('Tempo: {0:N2}x' -f 1.0); $tempoLabel.SetBounds(460,50,110,26); $form.Controls.Add($tempoLabel)
-$tempo=New-Object System.Windows.Forms.TrackBar; $tempo.Minimum=4; $tempo.Maximum=12; $tempo.Value=4; $tempo.TickFrequency=1; $tempo.SmallChange=1; $tempo.LargeChange=1; $tempo.BackColor=$form.BackColor; $tempo.SetBounds(575,44,530,45); $tempo.Anchor='Top,Left,Right'; $form.Controls.Add($tempo)
-$lang=New-Object System.Windows.Forms.ComboBox; $lang.DropDownStyle='DropDownList'; $lang.Items.AddRange(@('Deutsch','English')); $lang.SelectedIndex=0; $lang.SetBounds(460,92,100,32); $form.Controls.Add($lang)
-$paste=New-Object System.Windows.Forms.Button; $paste.Text='Einfuegen (Strg+V)'; $paste.SetBounds(565,92,140,32); $form.Controls.Add($paste)
-$read=New-Object System.Windows.Forms.Button; $read.Text='Klaus vorlesen'; $read.SetBounds(710,92,130,32); $form.Controls.Add($read)
-$pause=New-Object System.Windows.Forms.Button; $pause.Text='Pause'; $pause.SetBounds(845,92,95,32); $pause.Enabled=$false; $form.Controls.Add($pause)
-$stop=New-Object System.Windows.Forms.Button; $stop.Text='Stopp'; $stop.SetBounds(945,92,95,32); $form.Controls.Add($stop)
-
-foreach ($button in @($paste, $read, $pause, $stop)) {
-  $button.UseVisualStyleBackColor=$false
-  $button.FlatStyle=[System.Windows.Forms.FlatStyle]::Flat
-  $button.BackColor=[System.Drawing.Color]::FromArgb(235,239,245)
-  $button.ForeColor=[System.Drawing.Color]::FromArgb(19,26,38)
-  $button.FlatAppearance.BorderColor=[System.Drawing.Color]::FromArgb(150,165,185)
-  $button.FlatAppearance.MouseOverBackColor=[System.Drawing.Color]::FromArgb(211,222,238)
-  $button.FlatAppearance.MouseDownBackColor=[System.Drawing.Color]::FromArgb(190,207,229)
-  $button.Font=New-Object System.Drawing.Font('Segoe UI',9,[System.Drawing.FontStyle]::Bold)
+# ---- Fenster: gross auf dem Bildschirm des Screenshots, Bild im Hauptfeld ----------------
+function New-Knopf([string]$beschriftung,[int]$breite) {
+  $k=New-Object System.Windows.Forms.Button
+  $k.Text=$beschriftung; $k.Size=New-Object System.Drawing.Size($breite,30)
+  $k.Margin=New-Object System.Windows.Forms.Padding(0,2,6,2)
+  $k.UseVisualStyleBackColor=$false; $k.FlatStyle=[System.Windows.Forms.FlatStyle]::Flat
+  $k.BackColor=[System.Drawing.Color]::FromArgb(235,239,245); $k.ForeColor=[System.Drawing.Color]::FromArgb(19,26,38)
+  $k.FlatAppearance.BorderColor=[System.Drawing.Color]::FromArgb(150,165,185)
+  $k.FlatAppearance.MouseOverBackColor=[System.Drawing.Color]::FromArgb(211,222,238)
+  $k.FlatAppearance.MouseDownBackColor=[System.Drawing.Color]::FromArgb(190,207,229)
+  $k.Font=New-Object System.Drawing.Font('Segoe UI',9,[System.Drawing.FontStyle]::Bold)
+  return $k
 }
-$lang.BackColor=[System.Drawing.Color]::FromArgb(235,239,245); $lang.ForeColor=[System.Drawing.Color]::FromArgb(19,26,38)
-$status=New-Object System.Windows.Forms.Label; $status.Text='OCR lokal. Vorlesen: Text gestreamt ueber OpenRouter / Microsoft.'; $status.SetBounds(460,134,645,28); $form.Controls.Add($status)
-$auto=New-Object System.Windows.Forms.CheckBox; $auto.Text='Automatisch vorlesen (neue Screenshots)'; $auto.SetBounds(460,162,400,26); $auto.ForeColor=[System.Drawing.Color]::White; $auto.BackColor=$form.BackColor; $auto.Checked=$false; $form.Controls.Add($auto)
+$form=New-Object System.Windows.Forms.Form; $form.Text='ShotReader'
+$form.MinimumSize=New-Object System.Drawing.Size(1240,680); $form.StartPosition='Manual'
+$form.BackColor=[System.Drawing.Color]::FromArgb(30,31,36); $form.ForeColor=[System.Drawing.Color]::White
+# Eigenes Icon. Es liegt neben dem Skript (Repo) oder installiert in hermes\werkzeuge.
+# Ueber einen Speicherstrom laden, damit die Datei nicht gesperrt bleibt.
+$iconPfad=Join-Path $PSScriptRoot 'shotreader.ico'
+if (-not (Test-Path -LiteralPath $iconPfad)) { $iconPfad=Join-Path $env:LOCALAPPDATA 'hermes\werkzeuge\shotreader.ico' }
+if (Test-Path -LiteralPath $iconPfad) {
+  try { $form.Icon=New-Object System.Drawing.Icon((New-Object System.IO.MemoryStream(,[System.IO.File]::ReadAllBytes($iconPfad)))) } catch {}
+}
+# Bedienleiste oben; das Bild bekommt den ganzen Rest des Fensters.
+$leiste=New-Object System.Windows.Forms.FlowLayoutPanel
+$leiste.FlowDirection='LeftToRight'; $leiste.WrapContents=$false; $leiste.BackColor=$form.BackColor
+$leiste.SetBounds(12,8,1156,34); $form.Controls.Add($leiste)
+$paste=New-Knopf 'Einfuegen (Strg+V)' 132
+$read=New-Knopf 'Klaus vorlesen' 116
+$pause=New-Knopf 'Pause' 68; $pause.Enabled=$false
+$stop=New-Knopf 'Stopp' 62
+$tempoLabel=New-Object System.Windows.Forms.Label; $tempoLabel.Text=('Tempo {0:N2}x' -f 1.0)
+$tempoLabel.Size=New-Object System.Drawing.Size(92,30); $tempoLabel.TextAlign='MiddleLeft'; $tempoLabel.Margin=New-Object System.Windows.Forms.Padding(12,2,0,2)
+$tempo=New-Object System.Windows.Forms.TrackBar
+$tempo.Minimum=4; $tempo.Maximum=12; $tempo.Value=4; $tempo.TickFrequency=4; $tempo.SmallChange=1; $tempo.LargeChange=1
+$tempo.BackColor=$form.BackColor; $tempo.Size=New-Object System.Drawing.Size(130,30); $tempo.TickStyle='None'; $tempo.Margin=New-Object System.Windows.Forms.Padding(2,2,6,2)
+$lang=New-Object System.Windows.Forms.ComboBox; $lang.DropDownStyle='DropDownList'; $lang.Items.AddRange(@('Deutsch','English')); $lang.SelectedIndex=0
+$lang.Size=New-Object System.Drawing.Size(96,26); $lang.Margin=New-Object System.Windows.Forms.Padding(12,4,6,2)
 # Stimmenwahl wie in readFREE: Klaus bleibt Standard; die Google-Stimmen sind fuer Kursstoff
 # und Oeffentliches gedacht (Google darf markierte Texte bis 90 Tage aufbewahren, kein Training).
-$voiceLabel=New-Object System.Windows.Forms.Label; $voiceLabel.Text='Stimme'; $voiceLabel.SetBounds(870,166,50,22); $voiceLabel.ForeColor=[System.Drawing.Color]::White; $voiceLabel.BackColor=$form.BackColor; $form.Controls.Add($voiceLabel)
-$voice=New-Object System.Windows.Forms.ComboBox; $voice.DropDownStyle='DropDownList'; $voice.Items.AddRange(@('Klaus','Sadaltager (Google)','Erinome (Google)')); $voice.SelectedIndex=0; $voice.SetBounds(925,162,180,26); $voice.BackColor=[System.Drawing.Color]::FromArgb(235,239,245); $voice.ForeColor=[System.Drawing.Color]::FromArgb(19,26,38); $form.Controls.Add($voice)
+$voice=New-Object System.Windows.Forms.ComboBox; $voice.DropDownStyle='DropDownList'; $voice.Items.AddRange(@('Klaus','Sadaltager (Google)','Erinome (Google)')); $voice.SelectedIndex=0
+$voice.Size=New-Object System.Drawing.Size(168,26); $voice.Margin=New-Object System.Windows.Forms.Padding(0,4,6,2)
+$auto=New-Object System.Windows.Forms.CheckBox; $auto.Text='Automatisch vorlesen'; $auto.Checked=$false
+$auto.Size=New-Object System.Drawing.Size(160,26); $auto.Margin=New-Object System.Windows.Forms.Padding(12,5,6,2); $auto.BackColor=$form.BackColor
+$textKnopf=New-Knopf 'Text' 62; $textKnopf.Margin=New-Object System.Windows.Forms.Padding(6,2,0,2)
+foreach ($teil in @($paste,$read,$pause,$stop,$tempoLabel,$tempo,$lang,$voice,$auto,$textKnopf)) { $leiste.Controls.Add($teil) }
+$lang.BackColor=[System.Drawing.Color]::FromArgb(235,239,245); $lang.ForeColor=[System.Drawing.Color]::FromArgb(19,26,38)
+$voice.BackColor=[System.Drawing.Color]::FromArgb(235,239,245); $voice.ForeColor=[System.Drawing.Color]::FromArgb(19,26,38)
+# Das Bild sitzt genau dort, wo frueher der erkannte Text stand - gross und seitenverhaeltnistreu.
+$bildPanel=New-Object System.Windows.Forms.Panel; $bildPanel.SetBounds(12,50,1156,560)
+$bildPanel.BackColor=[System.Drawing.Color]::FromArgb(20,21,25); $bildPanel.BorderStyle='FixedSingle'; $form.Controls.Add($bildPanel)
+# Der erkannte Text ist ein- und ausblendbar (Knopf "Text"), damit das Bild den Platz hat.
+$textPanel=New-Object System.Windows.Forms.Panel; $textPanel.SetBounds(880,50,288,560)
+$textPanel.BackColor=[System.Drawing.Color]::FromArgb(26,27,32); $textPanel.Visible=$false; $form.Controls.Add($textPanel)
+$status=New-Object System.Windows.Forms.Label; $status.Text='Screenshot einfuegen (Strg+V) - erkannt wird lokal, vorgelesen gestreamt.'
+$status.SetBounds(12,620,1156,24); $form.Controls.Add($status)
 $hilfe=New-Object System.Windows.Forms.ToolTip
 $hilfe.SetToolTip($voice,'Stimme fuer das Vorlesen. Sadaltager und Erinome sind Google-Stimmen: nur fuer Kursstoff und Oeffentliches.')
 $hilfe.SetToolTip($read,'Startet das Vorlesen mit der gewaehlten Stimme.')
 $hilfe.SetToolTip($bildPanel,'Der eingefuegte Screenshot. Die Markierung zeigt das Wort, das gerade gesprochen wird.')
+$hilfe.SetToolTip($textKnopf,'Zeigt oder versteckt den erkannten Text. Er ist bearbeitbar; gesprochen wird, was hier steht.')
 # Flimmerfreies Neuzeichnen der Bildflaeche (DoubleBuffered ist geschuetzt und wird per Reflection gesetzt).
 $panelEigenschaft=[System.Windows.Forms.Panel].GetProperty('DoubleBuffered',[System.Reflection.BindingFlags]'Instance,NonPublic')
 $panelEigenschaft.SetValue($bildPanel,$true)
+# Skalierung einmal je Bild und Fenstergroesse rechnen und zwischenspeichern: das Zeichnen ist
+# dann nur noch ein fertiges Bild plus Markierung - das laeuft fluessig, auch bei 60 Bildern/s.
+$script:skaliert=$null; $script:skalX=0; $script:skalY=0; $script:skalF=1.0; $script:skalGroesse=''
+function Baue-Skalierung {
+  if ($script:skaliert) { $script:skaliert.Dispose(); $script:skaliert=$null }
+  if (-not $script:bild) { $script:skalGroesse=''; return }
+  $cw=$bildPanel.ClientSize.Width; $ch=$bildPanel.ClientSize.Height
+  if ($cw -le 2 -or $ch -le 2) { return }
+  $f=[Math]::Min($cw/$script:bild.Width, $ch/$script:bild.Height)
+  $bw=[Math]::Max(1,[int][Math]::Round($script:bild.Width*$f)); $bh=[Math]::Max(1,[int][Math]::Round($script:bild.Height*$f))
+  $ziel=New-Object System.Drawing.Bitmap($bw,$bh)
+  $g=[System.Drawing.Graphics]::FromImage($ziel)
+  $g.InterpolationMode=[System.Drawing.Drawing2D.InterpolationMode]::HighQualityBicubic
+  $g.PixelOffsetMode=[System.Drawing.Drawing2D.PixelOffsetMode]::HighQuality
+  $g.DrawImage($script:bild,(New-Object System.Drawing.Rectangle(0,0,$bw,$bh)))
+  $g.Dispose()
+  $script:skaliert=$ziel
+  $script:skalF=($bw/$script:bild.Width)
+  $script:skalX=[int](($cw-$bw)/2); $script:skalY=[int](($ch-$bh)/2)
+  $script:skalGroesse=("$cw x $ch")
+}
+# Bild im Hauptfeld, Text rechts daneben (nur wenn eingeblendet), Status unten.
+function Setze-Layout {
+  if ($form.WindowState -eq 'Minimized') { return }
+  $b=$form.ClientSize; $rand=12; $oben=50; $statusH=24
+  $leiste.SetBounds($rand,8,[Math]::Max(200,$b.Width-2*$rand),34)
+  $textBreite=0
+  if ($textPanel.Visible) { $textBreite=[Math]::Max(260,[int]($b.Width*0.28)) }
+  $bildBreite=$b.Width-2*$rand
+  if ($textBreite -gt 0) { $bildBreite=$bildBreite-$textBreite-12 }
+  $hoehe=[Math]::Max(160,$b.Height-$oben-$statusH-8)
+  $bildPanel.SetBounds($rand,$oben,$bildBreite,$hoehe)
+  if ($textPanel.Visible) {
+    $textPanel.SetBounds($rand+$bildBreite+12,$oben,$textBreite,$hoehe)
+    $text.SetBounds(8,8,[Math]::Max(40,$textBreite-16),[Math]::Max(40,$hoehe-16))
+    $textPanel.BringToFront()
+  }
+  $status.SetBounds($rand,$b.Height-$statusH-4,[Math]::Max(200,$b.Width-2*$rand),$statusH)
+  Baue-Skalierung
+  $bildPanel.Invalidate()
+}
+# Das Fenster oeffnet dort, wo der Screenshot entstanden ist: die Maus steht beim Aufnehmen
+# auf dem gemeinten Bildschirm. Ist das Fenster auf einem anderen, zieht es dorthin und wird gross.
+function Setze-AufScreenshotBildschirm {
+  try {
+    $ziel=[System.Windows.Forms.Screen]::FromPoint([System.Windows.Forms.Cursor]::Position)
+    $jetzt=[System.Windows.Forms.Screen]::FromHandle($form.Handle)
+    if ($jetzt -and $ziel.DeviceName -eq $jetzt.DeviceName) { return }
+    $b=$ziel.WorkingArea
+    if ($form.WindowState -eq 'Maximized') { $form.WindowState='Normal' }
+    $form.Bounds=New-Object System.Drawing.Rectangle($b.X,$b.Y,$b.Width,$b.Height)
+    $form.WindowState='Maximized'
+  } catch {}
+}
 $bildPanel.Add_Paint({
   param($sender,$e)
   $g=$e.Graphics
   if (-not $script:bild) {
     $pinsel=New-Object System.Drawing.SolidBrush([System.Drawing.Color]::FromArgb(115,125,140))
-    $schrift=New-Object System.Drawing.Font('Segoe UI',10)
-    $g.DrawString('Screenshot mit Strg+V einfuegen', $schrift, $pinsel, 12, 12)
+    $schrift=New-Object System.Drawing.Font('Segoe UI',11)
+    $g.DrawString('Screenshot aufnehmen und hier mit Strg+V einfuegen', $schrift, $pinsel, 16, 16)
     $schrift.Dispose(); $pinsel.Dispose()
     return
   }
-  $iw=$script:bild.Width; $ih=$script:bild.Height
-  if ($iw -le 0 -or $ih -le 0) { return }
-  $sk=[Math]::Min($sender.ClientSize.Width/$iw, $sender.ClientSize.Height/$ih)
-  $bw=[int]($iw*$sk); $bh=[int]($ih*$sk)
-  $ox=[int](($sender.ClientSize.Width-$bw)/2); $oy=[int](($sender.ClientSize.Height-$bh)/2)
-  $g.InterpolationMode=[System.Drawing.Drawing2D.InterpolationMode]::HighQualityBicubic
-  $g.DrawImage($script:bild,$ox,$oy,$bw,$bh)
+  if (-not $script:skaliert) { return }
+  $g.DrawImageUnscaled($script:skaliert,$script:skalX,$script:skalY)
   if ($script:markWort) {
     $w=$script:markWort
-    $x=[int]($ox+$w.X*$sk)-1; $y=[int]($oy+$w.Y*$sk)-1
-    $breite=[Math]::Max(3,[int]($w.W*$sk)+2); $hoehe=[Math]::Max(3,[int]($w.H*$sk)+2)
-    $pinsel=New-Object System.Drawing.SolidBrush([System.Drawing.Color]::FromArgb(150,255,196,0))
-    $g.FillRectangle($pinsel,$x,$y,$breite,$hoehe)
-    $pinsel.Dispose()
+    $x=[int]($script:skalX+$w.X*$script:skalF)-1; $y=[int]($script:skalY+$w.Y*$script:skalF)-1
+    $breite=[Math]::Max(3,[int]($w.W*$script:skalF)+2); $hoehe=[Math]::Max(3,[int]($w.H*$script:skalF)+2)
+    # Grundton fuer das ganze Wort, darueber ein heller Balken, der im Wort mitwaechst -
+    # so sieht man, dass die Stimme mitten im Wort ist, nicht erst beim Wechsel springt.
+    $pinsel=New-Object System.Drawing.SolidBrush([System.Drawing.Color]::FromArgb(70,255,196,0))
+    $g.FillRectangle($pinsel,$x,$y,$breite,$hoehe); $pinsel.Dispose()
+    if ($script:markAnteil -gt 0.02) {
+      $pw=[int]($breite*[Math]::Min(1.0,$script:markAnteil))
+      if ($pw -lt 1) { $pw=1 }
+      $pinsel=New-Object System.Drawing.SolidBrush([System.Drawing.Color]::FromArgb(185,255,196,0))
+      $g.FillRectangle($pinsel,$x,$y,$pw,$hoehe); $pinsel.Dispose()
+    }
   }
 })
+$bildPanel.Add_Resize({
+  if (-not $script:skaliert -or $script:skalGroesse -ne "$($bildPanel.ClientSize.Width) x $($bildPanel.ClientSize.Height)") { Baue-Skalierung }
+})
+$form.Add_Resize({ Setze-Layout })
+$form.Add_Load({ Setze-Layout })
+$bildPanel.Add_MouseDoubleClick({ $textPanel.Visible=-not $textPanel.Visible; Setze-Layout })
+$textKnopf.Add_Click({ $textPanel.Visible=-not $textPanel.Visible; Setze-Layout })
 $script:StimmSchluessel=@('klaus','sadaltager','erinome')
 $script:StimmAnzeige=@('Klaus','Sadaltager','Erinome')
-$text=New-Object System.Windows.Forms.TextBox; $text.Multiline=$true; $text.ScrollBars='Vertical'; $text.SetBounds(460,192,645,470); $text.Anchor='Top,Bottom,Left,Right'; $text.BackColor=[System.Drawing.Color]::FromArgb(45,46,52); $text.ForeColor=[System.Drawing.Color]::White; $text.Font=New-Object System.Drawing.Font('Segoe UI',11); $form.Controls.Add($text)
+$text=New-Object System.Windows.Forms.TextBox; $text.Multiline=$true; $text.ScrollBars='Vertical'; $text.BorderStyle='None'
+$text.SetBounds(8,8,272,544); $text.Anchor='Top,Bottom,Left,Right'
+$text.BackColor=[System.Drawing.Color]::FromArgb(45,46,52); $text.ForeColor=[System.Drawing.Color]::White
+$text.Font=New-Object System.Drawing.Font('Segoe UI',10); $textPanel.Controls.Add($text)
 $form.KeyPreview=$true
 
 if (-not ('ScreenshotClipboard.Sequence' -as [type])) {
@@ -344,6 +447,7 @@ $script:vorbereitet=''
 $script:ocrWoerter=@()
 $script:bild=$null
 $script:markWort=$null
+$script:markAnteil=0.0
 $script:letzterMarkStart=-1
 $script:abschnittWoerter=@()
 $script:suchZeiger=0
@@ -363,6 +467,7 @@ function Stop-Playback {
   $pause.Text='Pause'
   $pause.Enabled=$false
   $script:markWort=$null
+  $script:markAnteil=0.0
   $script:letzterMarkStart=-1
   $script:abschnittWoerter=@()
   $script:wortPlan.Clear()
@@ -387,7 +492,7 @@ function Cleanup-Audio {
   $script:sessionDir=$null
 }
 
-$timer=New-Object System.Windows.Forms.Timer; $timer.Interval=100
+$timer=New-Object System.Windows.Forms.Timer; $timer.Interval=60
 $timer.Add_Tick({
   while ($script:stdoutTask -and $script:stdoutTask.IsCompleted) {
     $line=$script:stdoutTask.Result
@@ -436,6 +541,7 @@ $timer.Add_Tick({
       $eintrag=Finde-PlanEintrag $script:wortPlan $titel
       $script:abschnittWoerter=if ($eintrag) { @($eintrag.Woerter) } else { @() }
       $script:markWort=$null
+      $script:markAnteil=0.0
       $script:letzterMarkStart=-1
       $bildPanel.Invalidate()
     }
@@ -447,11 +553,12 @@ $timer.Add_Tick({
       $pos=0.0
       try { $pos=[double]$script:player.controls.currentPosition } catch {}
       $anteil=[Math]::Min(1.0,[Math]::Max(0.0,$pos/$dauer))
-      $index=Get-WortBeiAnteil $script:abschnittWoerter $script:ocrWoerter $anteil
-      if ($null -ne $index) {
-        $wort=$script:ocrWoerter[$index]
-        if ([int]$wort.Start -ne $script:letzterMarkStart) {
+      $treffer=Get-WortMitAnteil $script:abschnittWoerter $script:ocrWoerter $anteil
+      if ($treffer) {
+        $wort=$script:ocrWoerter[$treffer.Index]
+        if ([int]$wort.Start -ne $script:letzterMarkStart -or [Math]::Abs($treffer.Anteil-$script:markAnteil) -gt 0.02) {
           $script:markWort=$wort
+          $script:markAnteil=[double]$treffer.Anteil
           $script:letzterMarkStart=[int]$wort.Start
           $bildPanel.Invalidate()
         }
@@ -509,11 +616,14 @@ function Paste-Content {
     $script:bild=$neuesBild
     $script:ocrWoerter=$neueWoerter
     $script:markWort=$null
+    $script:markAnteil=0.0
     $script:letzterMarkStart=-1
     $script:suchZeiger=0
     $script:abschnittWoerter=@()
     $script:wortPlan.Clear()
     $script:letzterTitel=''
+    Baue-Skalierung
+    Setze-AufScreenshotBildschirm
     $bildPanel.Invalidate()
     $text.Text=$value; $status.Text='Eingefuegt. Text pruefen und auf Vorlesen klicken.'
     return $true
@@ -580,7 +690,7 @@ $read.Add_Click({
     $pause.Enabled=$true
     $pause.Text='Pause'
     $status.Text="$($script:stimmeAnzeige) generiert Sprache (Abschnitte werden sofort gestreamt) ..."
-    $timer.Interval=100
+    $timer.Interval=60
     $timer.Start()
   } catch {
     $read.Enabled=$true
@@ -675,8 +785,18 @@ $watch.Add_Tick({
 $form.Add_FormClosed({
   $watch.Stop()
   Cleanup-Audio
+  if ($script:skaliert) { $script:skaliert.Dispose(); $script:skaliert=$null }
   if ($script:bild) { $script:bild.Dispose(); $script:bild=$null }
 })
+
+# Beim Start gross auf dem Bildschirm, auf dem die Maus steht: dort wird meist auch der
+# Screenshot aufgenommen (jeder neue Screenshot zieht das Fenster bei Bedarf dorthin).
+$startBildschirm=[System.Windows.Forms.Screen]::FromPoint([System.Windows.Forms.Cursor]::Position)
+if ($startBildschirm) {
+  $sb=$startBildschirm.WorkingArea
+  $form.Bounds=New-Object System.Drawing.Rectangle($sb.X,$sb.Y,$sb.Width,$sb.Height)
+  $form.WindowState='Maximized'
+}
 
 # -AutoStart startet mit sofort aktiver Automatik (fuer Prueflaeufe).
 if ($AutoStart) { $auto.Checked=$true }
