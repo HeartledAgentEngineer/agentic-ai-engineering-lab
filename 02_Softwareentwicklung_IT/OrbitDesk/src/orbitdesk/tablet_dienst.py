@@ -1,7 +1,7 @@
 """Tablet-Zugang als Teil von OrbitDesk (#488): startet mit dem Webserver und lässt sich in den Einstellungen schalten.
 
 Gerät und Umfang stehen in `einstellungen.json` (Feld `tablet`). Der Dienst läuft im selben Prozess wie der Webserver; nach einem
-Update gilt deshalb für beide derselbe Stand. Den Umfang liest er bei jeder Anfrage neu: „Aus“ sperrt sofort, auch bei offener Seite.
+Update gilt deshalb für beide derselbe Stand. Gerät und Umfang liest er bei jeder Anfrage neu: „Aus“ sperrt sofort, auch bei offener Seite.
 Schalten kann nur der PC (`tablet_zugang` lässt die Aktionen `tablet*` nicht durch).
 """
 from __future__ import annotations
@@ -25,7 +25,7 @@ def lesen() -> dict[str, str]:
     except ValueError:
         geraet = ""
     umfang = roh.get("umfang")
-    return {"geraet": geraet, "umfang": umfang if geraet and umfang in UMFANG else "aus"}
+    return {"geraet": geraet, "umfang": umfang if geraet and isinstance(umfang, str) and umfang in UMFANG else "aus"}
 
 
 def setzen(*, geraet: str | None = None, umfang: str | None = None) -> dict[str, str]:
@@ -58,11 +58,12 @@ def beobachten(stop: threading.Event, port: int = tablet_zugang.STANDARD_PORT, *
     while True:
         try:
             soll = lesen()
-            if dienst is not None and (soll["umfang"] == "aus" or soll["geraet"] != dienst.geraet):
+            if dienst is not None and soll["umfang"] == "aus":
                 beenden()
                 dienst = None
             if dienst is None and soll["umfang"] != "aus":
-                dienst = tablet_zugang.TabletZugang(soll["geraet"], port, umfang_fn=lambda: lesen()["umfang"], **mehr)
+                dienst = tablet_zugang.TabletZugang(soll["geraet"], port, umfang_fn=lambda: lesen()["umfang"],
+                                                    geraet_fn=lambda: lesen()["geraet"], **mehr)
                 threading.Thread(target=dienst.serve_forever, daemon=True, name="Tablet-Zugang").start()
         except (OSError, ValueError):
             pass

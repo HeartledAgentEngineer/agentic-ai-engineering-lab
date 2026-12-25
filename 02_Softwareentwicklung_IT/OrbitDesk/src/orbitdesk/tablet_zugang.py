@@ -107,10 +107,12 @@ class TabletZugang(ThreadingHTTPServer):
 
     def __init__(self, geraet: str, port: int = STANDARD_PORT, *, ziel_port: int | None = None,
                  pfad: Path | None = None, ziel_token_fn: Callable[[], str] | None = None,
-                 steuern: bool = False, umfang_fn: Callable[[], str] | None = None) -> None:
+                 steuern: bool = False, umfang_fn: Callable[[], str] | None = None,
+                 geraet_fn: Callable[[], str] | None = None) -> None:
         from . import mobile_server      # spät: der Webserver lädt über die Steuerung auch dieses Modul
         self.geraet = geraet_pruefen(geraet)
         self.ziel_port = ziel_port or mobile_server.STANDARD_PORT
+        self.geraet_fn = geraet_fn or (lambda: self.geraet)
         self.umfang_fn = umfang_fn or (lambda: "bedienen" if steuern else "ansehen")      # je Anfrage neu gelesen (#488)
         self.pfad = pfad
         self.ziel_token_fn = ziel_token_fn or mobile_server.token_laden_oder_erzeugen
@@ -161,7 +163,7 @@ class _Handler(BaseHTTPRequestHandler):
                       {"Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store"})
 
     def _geraet_ok(self) -> bool:
-        return self.headers.get_all("X-Forwarded-For") == [self.server.geraet] and self.server.umfang_fn() != "aus"
+        return self.headers.get_all("X-Forwarded-For") == [self.server.geraet_fn()] and self.server.umfang_fn() != "aus"
 
     def do_GET(self) -> None:  # noqa: N802
         if not self._geraet_ok():
@@ -223,6 +225,11 @@ class _Handler(BaseHTTPRequestHandler):
         except OSError:
             return
         if len(inhalt) != int(laenge):      # abgerissene Übertragung nie ausführen
+            return
+        if not self._geraet_ok() or not self.server.steuern:      # inzwischen gesperrt: nichts mehr ausführen (#488)
+            self._fehler(403, "Dieses Gerät ist nicht freigegeben.")
+            return
+        if not self._angemeldet():
             return
         if pfad == "/api/steuerung" and not _steuerung_erlaubt(inhalt):
             self._fehler(403, "Den Tablet-Zugang schaltest du nur am PC.")

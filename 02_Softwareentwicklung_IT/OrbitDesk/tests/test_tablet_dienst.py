@@ -8,7 +8,7 @@ from types import SimpleNamespace
 
 import pytest
 
-from orbitdesk import anzeige, leiste, leitwarte_start, leitwarte_steuerung as ls, leitwarte_ui, tablet_dienst as td, tablet_zugang as tz
+from orbitdesk import anzeige, leitwarte_start, leitwarte_steuerung as ls, leitwarte_ui, tablet_dienst as td, tablet_zugang as tz
 
 GERAET = "100.64.0.7"
 
@@ -27,7 +27,8 @@ def schalten(art, wert=None, ja=True):
 
 def test_vorgabe_ist_aus_und_kaputtes_heisst_aus(ordner):
     assert td.lesen() == {"geraet": "", "umfang": "aus"}
-    for roh in ({"umfang": "bedienen"}, {"geraet": "8.8.8.8", "umfang": "bedienen"}, {"geraet": GERAET, "umfang": "alles"}, "x"):
+    for roh in ({"umfang": "bedienen"}, {"geraet": "8.8.8.8", "umfang": "bedienen"}, {"geraet": GERAET, "umfang": "alles"}, {"geraet": GERAET, "umfang": ["bedienen"]},
+                {"geraet": GERAET, "umfang": {}}, "x"):
         (ordner / "einstellungen.json").write_text(json.dumps({"tablet": roh}), encoding="utf-8")
         assert td.lesen()["umfang"] == "aus"
 
@@ -84,7 +85,17 @@ def test_dienst_folgt_der_einstellung_und_aus_sperrt_sofort():
         for art in ("tablet", "tablet_geraet", "tablet_schluessel"):
             assert ruf("/api/steuerung", json.dumps({"art": art, "wert": "aus", "bestaetigt": True})) == 403
         assert ruf("/api/steuerung", "kein json") == 403 and ruf("/api/steuerung", '{"art": "automatik"}') == 502
-        td.setzen(umfang="aus")
+        td.setzen(geraet="100.64.0.8")
+        assert ruf() == 403                             # das bisherige Gerät ist mit dem Speichern draußen
+        td.setzen(geraet=GERAET)
+        assert ruf() == 502
+        with socket.create_connection(("127.0.0.1", port), timeout=5) as halb:      # Anfrage läuft schon, dann „Aus“
+            halb.sendall(f"POST /api/orbi/frage HTTP/1.1\r\nHost: x\r\nX-Forwarded-For: {GERAET}\r\nAuthorization: Bearer {schluessel}\r\n"
+                         "Content-Length: 2\r\n\r\n".encode())
+            time.sleep(0.3)
+            td.setzen(umfang="aus")
+            halb.sendall(b"{}")
+            assert b" 403 " in halb.recv(200)
         assert ruf() in (403, None)                     # sofort, auch bevor der Dienst beendet ist
         warten(None)
     finally:
@@ -95,6 +106,7 @@ def test_dienst_folgt_der_einstellung_und_aus_sperrt_sofort():
 
 @pytest.mark.parametrize("umfang, laeuft, starts", [("bedienen", False, 1), ("bedienen", True, 0), ("aus", False, 0)])
 def test_symbol_startet_den_webserver_nur_mit_tablet(monkeypatch, umfang, laeuft, starts):
+    leiste = pytest.importorskip("orbitdesk.leiste")      # das Symbol gibt es nur unter Windows
     gestartet = []
     td.setzen(geraet=GERAET, umfang=umfang)
     monkeypatch.setattr(leitwarte_start, "server_laeuft", lambda port: laeuft)
