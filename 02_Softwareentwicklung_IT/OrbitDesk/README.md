@@ -1723,6 +1723,9 @@ Das Shuttle auf dem Startplatz steht mit offener Klappe da: Sie dreht um ihre Un
 Aufgabe hinein, schließt sie in 1,3 Sekunden, erst dann fliegt das Shuttle ab. Beim nächsten Shuttle öffnet sie nach dem Andocken. Bei
 ausgeschalteter Bewegung bleibt sie offen stehen.
 
+Im Laderaum stehen links ein Laborplatz, rechts ein Rechnerplatz und davor zwei Transportkisten im Stil der Halle (#503). Die Bildschirme
+sind gezeichnete Dekoration und zeigen keine echten Werte.
+
 Die Frontscheibe ist ein durchgehendes, gebogenes Stück und läuft an beiden Seiten nach hinten. Gondeln und Rumpf schließen unten auf einer
 Höhe ab, dort setzt auch die Rampe auf (#501).
 

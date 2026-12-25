@@ -1,5 +1,10 @@
 ## Unveröffentlicht
 
+## [0.11.15] - 2026-12-25
+
+- #503: Der Laderaum des Shuttles ist ein kleines Forschungsschiff: links Labortisch mit Proben, Mikroskop und Probenkammer, rechts Rechnerplatz
+  mit zwei Bildschirmen, Pult und Sitz. Davor stehen links und rechts Transportkisten wie in der Halle.
+
 ## [0.11.14] - 2026-12-25
 
 - #501: Das Shuttle hat einen runden Bug und eine gebogene Frontscheibe aus einem Stück, die bis um die Ecken reicht. Die Gondeln sitzen
