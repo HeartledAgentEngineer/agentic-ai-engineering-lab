@@ -335,6 +335,8 @@ _SEITE = """<!doctype html>
     #kosten-kopf select, #kosten-kopf button { font:inherit; font-size:.82rem; color:#e4f2ff; background:#12304b;
       border:1px solid #488ebc; border-radius:9px; padding:7px 11px; }
     #kosten-kopf option { background:#0b1c2f; }
+    #kosten-zeitraum { display:flex; flex-wrap:wrap; gap:6px; }
+    #kosten-zeitraum button[aria-pressed="true"] { background:#2f7fb5; border-color:#8dd3ff; font-weight:700; }
     #kosten-summe { font-size:.86rem; color:#bcd8ef; }
     #kosten-liste { flex:1; min-height:0; overflow:auto; }
     #kosten-liste table { width:100%; border-collapse:collapse; font-size:.82rem; }
@@ -892,9 +894,8 @@ _SEITE = """<!doctype html>
   </dialog>
   <dialog id="kosten-fenster" aria-labelledby="kosten-titel">
     <div id="kosten-kopf"><strong id="kosten-titel">Hermes-Kosten je Chat</strong>
-      <select id="kosten-zeitraum" aria-label="Zeitraum"><option value="heute">Heute</option>
-        <option value="woche" selected>7 Tage</option><option value="monat">Dieser Monat</option>
-        <option value="gesamt">Gesamt</option></select>
+      <div id="kosten-zeitraum" role="group" aria-label="Zeitraum">
+        <button type="button" data-zeitraum="heute" aria-pressed="false">Heute</button><button type="button" data-zeitraum="woche" aria-pressed="true">7 Tage</button><button type="button" data-zeitraum="monat" aria-pressed="false">Dieser Monat</button><button type="button" data-zeitraum="gesamt" aria-pressed="false">Gesamt</button></div>
       <select id="kosten-ordnung" aria-label="Sortierung"><option value="usd">Teuerste zuerst</option>
         <option value="zuletzt">Neueste zuerst</option></select>
       <button type="button" id="kosten-zu">Schließen</button></div>
@@ -1378,10 +1379,13 @@ def render_js() -> str:
     return tokens >= 1e6 ? (tokens / 1e6).toFixed(1).replace(".", ",") + " Mio. Tok" : Math.round(tokens / 1000) + "k Tok";
   }
   var kostenStand = null, kostenLauf = 0;
-  var kostenOffen = {};
+  var kostenOffen = {}, kostenZeitraum = "woche";
   function kostenBetrag(wert) { return wert === null || wert === undefined ? "unbekannt" : wert > 0 && wert < 0.01 ? "< $0.01" : usd(wert); }
   function kostenModelle(eltern, c, anteil) {
     knoten("div", anteil, eltern, "kont-zeit");
+    if (!c.je_modell) {       // älterer Webserver ohne Aufschlüsselung (#429)
+      knoten("div", "Modelle: " + ((c.modelle || []).join(", ") || "unbekannt"), eltern, "kont-zeit"); return;
+    }
     var tab = knoten("table", undefined, eltern), kopf = knoten("tr", undefined, knoten("thead", undefined, tab)), rumpf = knoten("tbody", undefined, tab);
     ["Modell", "Eingabe", "davon Zwischenspeicher", "Ausgabe", "Aufrufe", "Kosten, geschätzt"].forEach(function (t, i) { knoten("th", t, kopf, i ? "zahl" : ""); });
     (c.je_modell || []).forEach(function (m) {
@@ -1425,7 +1429,7 @@ def render_js() -> str:
     var lauf = ++kostenLauf, kopf = el("kosten-summe");
     kostenStand = null; leeren(el("kosten-liste")); kopf.textContent = "Wird gelesen …";
     try {
-      var r = await fetch("/api/hermes/kosten?zeitraum=" + el("kosten-zeitraum").value, { headers: { Authorization: "Bearer " + token() } });
+      var r = await fetch("/api/hermes/kosten?zeitraum=" + kostenZeitraum, { headers: { Authorization: "Bearer " + token() } });
       var d = await r.json();
       if (lauf !== kostenLauf) { return; }
       if (!r.ok || !d.summe) { kopf.textContent = d.fehler || d.grund || "Kosten nicht lesbar."; return; }
@@ -1440,7 +1444,13 @@ def render_js() -> str:
   }
   function kostenOeffnen() { if (!el("kosten-fenster").open) { el("kosten-fenster").showModal(); } kostenLaden(); }
   el("kosten-zu").addEventListener("click", function () { el("kosten-fenster").close(); });
-  el("kosten-zeitraum").addEventListener("change", kostenLaden);
+  el("kosten-zeitraum").addEventListener("click", function (ev) {       // ein Tipp wechselt den Zeitraum
+    var k = ev.target.closest("button[data-zeitraum]");
+    if (!k) { return; }
+    kostenZeitraum = k.dataset.zeitraum;
+    this.querySelectorAll("button").forEach(function (b) { b.setAttribute("aria-pressed", String(b === k)); });
+    kostenLaden();
+  });
   el("kosten-ordnung").addEventListener("change", kostenListeZeichnen);
 
   function kostenKarteZeichnen(eltern, kosten, hermesStand) {

@@ -2,6 +2,7 @@
 
 - #481: OrbitDesk auf einem Tablet oder Handy ansehen (`masterwechsel tablet start|schluessel|sperren`). Ein eigener Dienst lässt nur
   das eingetragene Gerät aus dem privaten Tailscale-Netz zu, nur mit eigenem Schlüssel und nur zum Lesen. Orbi und Bedienung fehlen dort noch.
+  Die Hermes-Kosten je Chat sind auch dort lesbar; den Zeitraum wechselt jetzt ein Knopfdruck (Heute, 7 Tage, Dieser Monat, Gesamt).
 - #476: Das Pult reicht höchstens bis unter die Kontingentkarten, auch vergrößert. Auf dem Tablet und in niedrigen Fenstern
   sind die Karten ein flacher Streifen auf dem Hangarrahmen, ein Tippen zeigt Reset und Hinweise. Griff und Spaltentrenner lassen sich mit dem Finger ziehen.
 

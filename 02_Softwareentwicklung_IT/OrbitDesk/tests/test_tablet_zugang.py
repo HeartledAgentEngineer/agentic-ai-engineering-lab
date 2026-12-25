@@ -77,13 +77,22 @@ def test_fremdes_geraet_bekommt_nichts(aufbau, von):
     assert gesehen == []
 
 
-@pytest.mark.parametrize("weg", ["/api/verwaltung", "/api/chat/mitlesen", "/api/hermes/kosten", "/api/orbi/verlauf",
+@pytest.mark.parametrize("weg", ["/api/verwaltung", "/api/chat/mitlesen", "/api/hermes/kosten/alle", "/api/orbi/verlauf",
                                  "/api/steuerung", "/api/entscheidungen", "/api/terminal/0123456789ab", "/api/board/neu",
                                  "/api/board/", "/api/%62oard"])
 def test_nicht_freigegebene_adressen_enden_hier(aufbau, weg):
     ruf, gesehen, pfad = aufbau
     assert ruf(weg, schluessel=tz.schluessel_anlegen(pfad))[0] == 403
     assert gesehen == []
+
+
+@pytest.mark.parametrize("frage, weiter", [("?zeitraum=monat", "monat"), ("", "woche"), ("?zeitraum=x%26y=1&z=2", "woche")])
+def test_kosten_je_chat_nur_mit_schluessel_und_bekanntem_zeitraum(aufbau, frage, weiter):
+    ruf, gesehen, pfad = aufbau
+    neu = tz.schluessel_anlegen(pfad)
+    assert ruf("/api/hermes/kosten" + frage)[0] == 401 and gesehen == []
+    assert ruf("/api/hermes/kosten" + frage, schluessel=neu)[0] == 200
+    assert gesehen == [("/api/hermes/kosten?zeitraum=" + weiter, "Bearer pc-token")]
 
 
 @pytest.mark.parametrize("methode", ["POST", "PUT", "PATCH", "DELETE"])

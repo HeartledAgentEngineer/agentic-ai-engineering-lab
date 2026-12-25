@@ -22,14 +22,14 @@ import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from typing import Callable
-from urllib.parse import urlsplit
+from urllib.parse import parse_qs, urlsplit
 
-from . import entscheidungen, leitwarte_ui, mobile_server, signale
+from . import entscheidungen, hermes_kosten, leitwarte_ui, mobile_server, signale
 
 STANDARD_PORT = 8766
 SEITEN = frozenset({"/leitwarte", "/leitwarte.js", "/three.min.js", "/orbitdesk.ico", "/favicon.ico",
                     "/assets/hangar.jpg", "/assets/shuttle.png"})
-DATEN = frozenset({"/api/version", "/api/board", "/api/aktivitaet", "/api/commits"})
+DATEN = frozenset({"/api/version", "/api/board", "/api/aktivitaet", "/api/commits", "/api/hermes/kosten"})
 ERLAUBT = SEITEN | DATEN
 MAX_FEHLVERSUCHE = 10
 SPERRZEIT_S = 60.0
@@ -157,7 +157,11 @@ class _Handler(BaseHTTPRequestHandler):
                 self._fehler(status, "Schlüssel ungültig." if status == 401 else "Zu viele Versuche, bitte eine Minute warten.")
                 return
             kopf["Authorization"] = "Bearer " + self.server.ziel_token_fn()
-        self._weiterreichen(teile.path + (f"?{teile.query}" if teile.path == "/api/commits" and teile.query else ""), kopf)
+        frage = teile.query if teile.path == "/api/commits" else ""
+        if teile.path == "/api/hermes/kosten":        # nur die bekannten Zeiträume, sensible Chats bleiben eine Summe
+            zeitraum = parse_qs(teile.query).get("zeitraum", [""])[0]
+            frage = "zeitraum=" + (zeitraum if zeitraum in hermes_kosten.ZEITRAEUME else "woche")
+        self._weiterreichen(teile.path + (f"?{frage}" if frage else ""), kopf)
 
     def _weiterreichen(self, ziel: str, kopf: dict[str, str]) -> None:
         verbindung = http.client.HTTPConnection("127.0.0.1", self.server.ziel_port, timeout=25)
