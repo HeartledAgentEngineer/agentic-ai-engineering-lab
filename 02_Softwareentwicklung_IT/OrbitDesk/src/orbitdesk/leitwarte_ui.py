@@ -2519,7 +2519,7 @@ def render_js() -> str:
     steuerNeuZeigen();
     var f = steuerFrageFeld();     // Das Ergebnis steht dort, wo gerade geklickt wurde, und zusätzlich im Verlauf
     if (f) { leeren(f); f.classList.remove("hidden"); knoten("div", text, f); steuerKnopf(f, "OK", steuerNeuZeigen); }
-    blase("⚙ " + titel + ": " + text, "orbi hinweis");
+    blase("⚙ " + titel + (art === "tablet_schluessel" && y.ok ? ": angelegt." : ": " + text), "orbi hinweis");      // der Schlüssel bleibt aus dem Verlauf
     limitFrage();
     setTimeout(function () { steuerAbrufen(); }, 15000);
     laden();
@@ -2557,6 +2557,9 @@ def render_js() -> str:
     else if (art === "schwelle") { steuer.schwelle = wert; }
     else if (art === "weg") { steuer.automatik_weg = wert; }
     else if (art === "standard_master") { steuer.standard_master = wert; }
+    else if (art === "tablet") { steuer.tablet.umfang = wert; }
+    else if (art === "tablet_geraet") { steuer.tablet.geraet = wert; }
+    else if (art === "tablet_schluessel") { steuer.tablet.schluessel = true; }
     else if (["stimme", "hinweise", "sensibel", "master_folgt"].indexOf(art) >= 0) { if (steuer.orbi) { steuer.orbi[art] = wert; } }
     else if (art === "projekt_loeschen") { steuer.themen = (steuer.themen || []).filter(function (t) { return t.thema !== thema; }); }
     else if (art === "modell") {
@@ -2733,6 +2736,18 @@ def render_js() -> str:
       einstSchalter(inh, "Nur über Hermes antworten", "Für Gespräche über persönliche Dinge.", d.orbi.sensibel, "sensibel");
       einstSchalter(inh, "Zuständigkeit folgt dem Chat", "Arbeitest du in einem anderen Programm weiter, wird dieses zuständig.", d.orbi.master_folgt, "master_folgt");
       steuerKnopf(einstZeile(inh, "Letzten Wechsel dadurch zurücknehmen"), "Zurücknehmen", function () { steuerAktion("master_folgt_zurueck", null, null); });
+    }
+
+    if (d.tablet && /^(127\.0\.0\.1|localhost)$/.test(location.hostname)) {      // #488: schalten kann nur der PC
+      einstAbschnitt(inh, "Tablet");
+      auswahl(einstZeile(inh, "Zugang vom Tablet", "Startet mit OrbitDesk. „Aus“ sperrt sofort."), d.tablet.wahl, d.tablet.umfang,
+        function (v) { steuerAktion("tablet", null, v); }).setAttribute("aria-label", "Zugang vom Tablet");
+      var geraet = knoten("span", undefined, einstZeile(inh, "Adresse des Tablets", "Steht in der Tailscale-App auf dem Tablet, etwa 100.x.y.z."));
+      var geraetFeld = knoten("input", undefined, geraet); geraetFeld.value = d.tablet.geraet; geraetFeld.maxLength = 15;
+      geraetFeld.setAttribute("aria-label", "Adresse des Tablets");
+      steuerKnopf(geraet, "Speichern", function () { steuerAktion("tablet_geraet", null, geraetFeld.value.trim()); });
+      steuerKnopf(einstZeile(inh, "Schlüssel", d.tablet.schluessel ? "Ist angelegt. Ein neuer macht ihn ungültig." : "Fehlt noch, ohne ihn kommt das Tablet nicht hinein."),
+        "Neuen anlegen", function () { steuerAktion("tablet_schluessel", null, null); });
     }
 
     einstAbschnitt(inh, "Darstellung");

@@ -634,6 +634,17 @@ class Leiste:
             self._assistent_thread.start()
         threading.Thread(target=self._auftrag_takt, daemon=True).start()
         self._modellabgleich_pruefen()   # fehlende/veraltete Modellkataloge gleich im Hintergrund holen
+        threading.Thread(target=self._tablet_mitstarten, daemon=True).start()
+
+    def _tablet_mitstarten(self) -> None:
+        """#488: Ist der Tablet-Zugang an, läuft der Webserver gleich nach der Windows-Anmeldung, ohne Fenster."""
+        try:
+            from . import leitwarte_start, mobile_server, tablet_dienst
+            if tablet_dienst.lesen()["umfang"] != "aus" and not self._stopp.wait(5) and not leitwarte_start.server_laeuft(
+                    mobile_server.STANDARD_PORT):
+                leitwarte_start.server_starten()
+        except Exception as fehler:  # noqa: BLE001 - die Leiste läuft auch ohne Tablet
+            _protokoll(f"Tablet-Zugang nicht mitgestartet ({type(fehler).__name__})")
 
     def run(self) -> None:
         self.icon.run(setup=self._start)

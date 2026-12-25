@@ -1581,8 +1581,8 @@ Das Modul heißt seit 0.11.0 `orbitdesk`. `python -m master_schalter.<modul>` un
 Webserver weitergibt: Bilder, Board, Tätigkeit, Commits, Beschreibungen und Hermes-Kosten je Chat (sensible Chats nur als Summe). Die Seite ist dieselbe wie am PC und lädt sich nach einem Update selbst neu. `tailscale serve --bg --https=8443 http://127.0.0.1:8766` macht ihn im
 eigenen Tailscale-Netz erreichbar. Zugelassen ist nur das angegebene Gerät, und Daten gibt es nur mit dem Schlüssel aus
 `masterwechsel tablet schluessel`. `masterwechsel tablet sperren` sperrt ihn sofort. Orbi, Chatinhalte und jede Bedienung sind dort
-gesperrt, bis der Dienst mit `--steuern` startet. Dann gehen Orbi, Chats, Steuerung, Reihenfolge und Aufgaben wie am PC; vor Änderungen fragt die Oberfläche nach. Terminal,
-Live-Anruf (Mikrofon des PCs), Anmeldecode und MCP bleiben auch dann am PC. Der Dienst startet nicht von selbst mit. Nie Port 8765 direkt weiterleiten: Der Webserver hielte das Gerät für diesen PC.
+gesperrt, bis der Umfang „ansehen und bedienen“ gewählt ist. Dann gehen Orbi, Chats, Steuerung, Reihenfolge und Aufgaben wie am PC; vor Änderungen fragt die Oberfläche nach. Terminal,
+Live-Anruf (Mikrofon des PCs), Anmeldecode und MCP bleiben auch dann am PC. Nie Port 8765 direkt weiterleiten: Der Webserver hielte das Gerät für diesen PC.
 
 ## Orbi-Verlauf für das Handy (#269)
 
@@ -1689,6 +1689,13 @@ nur im Arbeitsspeicher liegt.
 
 Das ist nur Anzeige. Sie mergt nichts und ändert nichts an der Prüfung.
 
+## Tablet-Zugang startet mit (#488)
+
+Einstellungen → „Tablet“: aus, nur ansehen oder ansehen und bedienen, dazu die Adresse des Geräts und ein neuer Schlüssel. Der Zugang läuft im
+Webserver mit und hat nach einem Update denselben Stand. Ist er an, startet das Symbol nach der Windows-Anmeldung auch den Webserver, ohne ein
+Fenster zu öffnen. „Aus“ sperrt sofort. Geschaltet wird nur am PC; das Tablet kann den eigenen Zugang nicht ändern. Auf der Kommandozeile:
+`masterwechsel tablet einrichten --geraet 100.x.y.z --steuern`. `tailscale serve` merkt sich seine Weiterleitung selbst.
+
 ## OrbitDesk über Orbi bedienen (#475)
 
 Getippt oder im Anruf, am PC und am Tablet. Ansichten öffnen sich sofort, und zwar auf dem Gerät mit dem Textfeld, aus dem die Frage kam; bei
@@ -1707,7 +1714,7 @@ den dieses Gerät zeigt; gehört der offene Vorschlag zu einem anderen Gerät, s
 | Schwelle, Standard-Programm, Reihenfolge, gleichzeitige Projekte | „Stell die Schwelle auf 90 Prozent“, „Lass höchstens zwei Projekte gleichzeitig arbeiten“ |
 | Projekte und Aufgaben ordnen | „Schieb das Projekt ShotReader nach oben“, „Schieb Aufgabe 12 vor Aufgabe 10“ |
 
-Sensible Projekte steuert und nennt Orbi hier nicht. Nur von Hand gehen Modellwahl, Chats verbinden, Anmelden und OrbitDesk beenden; dafür
+Sensible Projekte steuert und nennt Orbi hier nicht. Nur von Hand gehen Tablet-Zugang, Modellwahl, Chats verbinden, Anmelden und OrbitDesk beenden; dafür
 öffnet Orbi die Einstellungen. Das Terminal öffnet sich nur am PC.
 
 ## Heckklappe des Shuttles (#492)

@@ -161,14 +161,14 @@ HOST = {"Host": "pc.example.ts.net:8443", "Origin": "https://pc.example.ts.net:8
 def test_mit_steuern_kommen_orbi_chats_und_bedienung_durch(aufbau):
     ruf, gesehen, pfad = aufbau
     neu = tz.schluessel_anlegen(pfad)
-    ruf.dienst.steuern = True
+    ruf.dienst.umfang_fn = lambda: "bedienen"
     for weg in tz.STEUERN_LESEN:
         assert ruf(weg)[0] == 401 and ruf(weg + "?a=1", schluessel=neu)[0] == 200
         assert gesehen[-1] == (weg + "?a=1", "Bearer pc-token")
     for weg in [*tz.STEUERN_SENDEN, "/api/entscheidungen/" + "a" * 32 + "/antworten"]:
         assert ruf(weg, methode="POST", inhalt=b"{}", mehr=HOST)[0] == 401
-        assert ruf(weg, methode="POST", inhalt=b'{"x": 1}', mehr=HOST, schluessel=neu)[0] == 200
-        assert ruf.gesendet[-1] == (weg, "Bearer pc-token", None, b'{"x": 1}')
+        assert ruf(weg, methode="POST", inhalt=b'{"art": "automatik"}', mehr=HOST, schluessel=neu)[0] == 200
+        assert ruf.gesendet[-1] == (weg, "Bearer pc-token", None, b'{"art": "automatik"}')
     assert len(ruf.gesendet) == len(tz.STEUERN_SENDEN) + 1
 
 
@@ -177,7 +177,7 @@ def test_mit_steuern_kommen_orbi_chats_und_bedienung_durch(aufbau):
 def test_auch_mit_steuern_bleiben_token_terminal_und_mikrofon_am_pc(aufbau, weg):
     ruf, gesehen, pfad = aufbau
     neu = tz.schluessel_anlegen(pfad)
-    ruf.dienst.steuern = True
+    ruf.dienst.umfang_fn = lambda: "bedienen"
     assert ruf(weg, methode="POST", inhalt=b"{}", mehr=HOST, schluessel=neu)[0] == 403
     assert ruf("/api/terminal/0123456789ab", schluessel=neu)[0] == 403
     assert gesehen == [] and ruf.gesendet == []
@@ -186,7 +186,7 @@ def test_auch_mit_steuern_bleiben_token_terminal_und_mikrofon_am_pc(aufbau, weg)
 def test_steuern_nur_vom_geraet_von_der_eigenen_seite_und_nicht_beliebig_gross(aufbau):
     ruf, gesehen, pfad = aufbau
     neu = tz.schluessel_anlegen(pfad)
-    ruf.dienst.steuern = True
+    ruf.dienst.umfang_fn = lambda: "bedienen"
     sende = dict(methode="POST", schluessel=neu)
     assert ruf("/api/steuerung", inhalt=b"{}", mehr=HOST, von="100.64.0.8", **sende)[0] == 403
     assert ruf("/api/steuerung", inhalt=b"{}", mehr=dict(HOST, Origin="https://boese.example"), **sende)[0] == 403

@@ -66,7 +66,7 @@
                                       Entscheidungskarten (Decision Deck) anzeigen, einreichen oder interaktiv beantworten
     masterwechsel web [--host 127.0.0.1] [--port 8765] [--token-anzeigen]
                                       Lokalen geschützten Web-/Mobile-Server starten (nur Loopback oder privates VPN)
-    masterwechsel tablet start|schluessel|sperren [--geraet 100.x.y.z] [--port 8766] [--steuern]
+    masterwechsel tablet einrichten|start|schluessel|sperren [--geraet 100.x.y.z] [--port 8766] [--steuern]
                                       OrbitDesk auf einem Gerät im Tailscale-Netz ansehen (#481)
     masterwechsel mcp                 OrbitDesk MCP-Server über stdio starten
 
@@ -987,8 +987,10 @@ def _web_cli(args: argparse.Namespace) -> int:
     else:
         print("Hinweis: Token liegt in mobile-token.json (oder mit --token-anzeigen einmalig ausgeben).")
     import threading
-    from . import folge_dienst, hermes_kosten, leitwarte_verlauf, leitwarte_verwaltung
+    from . import folge_dienst, hermes_kosten, leitwarte_verlauf, leitwarte_verwaltung, tablet_dienst
     stop = threading.Event()
+    if port == mobile_server.STANDARD_PORT:      # Testserver mit eigenem Port öffnen keinen Zugang nach draußen
+        threading.Thread(target=tablet_dienst.beobachten, args=(stop,), daemon=True, name="Tablet-Wächter").start()
     threading.Thread(target=folge_dienst.beobachten, args=(stop,), daemon=True, name="Folgestart").start()
     threading.Thread(target=hermes_kosten.preise_pflegen, args=(stop,), daemon=True, name="Hermes-Preise").start()
     threading.Thread(target=leitwarte_verlauf.beobachten, args=(stop,), daemon=True, name="Aufräumverlauf").start()
@@ -1336,8 +1338,8 @@ def _parser() -> argparse.ArgumentParser:
     web_parser.add_argument("--port", type=int, default=8765, help="Port (Standard: 8765)")
     web_parser.add_argument("--token-anzeigen", action="store_true", help="Bearer-Token einmalig im Terminal anzeigen")
     tablet_parser = unter.add_parser("tablet", help="OrbitDesk auf einem Gerät im Tailscale-Netz ansehen")
-    tablet_parser.add_argument("aktion", choices=("start", "schluessel", "sperren"))
-    tablet_parser.add_argument("--geraet", default=None, help="Tailscale-Adresse des Geräts (für 'start')")
+    tablet_parser.add_argument("aktion", choices=("einrichten", "start", "schluessel", "sperren"))
+    tablet_parser.add_argument("--geraet", default=None, help="Tailscale-Adresse des Geräts (für 'einrichten' und 'start')")
     tablet_parser.add_argument("--port", type=int, default=8766, help="Port auf diesem PC (Standard: 8766)")
     tablet_parser.add_argument("--steuern", action="store_true", help="Auch bedienen: Orbi, Chats, Steuerung, Aufgaben (sonst nur ansehen)")
     entsch_parser = unter.add_parser("entscheidung", help="Entscheidungskarten (Decision Deck) verwalten")
