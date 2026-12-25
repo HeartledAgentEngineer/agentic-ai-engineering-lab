@@ -170,6 +170,14 @@ async def sprachbefehl_analysieren(req: BefehlAnalyseRequest) -> Dict[str, Any]:
     return analysiere_sprachbefehl(req.text)
 
 
+@router.get("/pc-kanban")
+def pc_kanban():
+    """Nur die freigegebenen Karten des PC-Boards abrufen."""
+    from app.services.orbit_kanban import board_lesen
+
+    return board_lesen()
+
+
 @router.get("/pc-jobs")
 async def pc_jobs_abfragen(
     erfrischen: bool = Query(True),
