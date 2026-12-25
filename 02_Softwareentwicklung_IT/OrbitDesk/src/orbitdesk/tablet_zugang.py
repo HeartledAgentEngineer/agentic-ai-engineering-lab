@@ -3,6 +3,7 @@
 `tailscale serve` nimmt die Verbindung an und reicht sie an diesen kleinen Dienst auf `127.0.0.1` weiter, nie an den
 Webserver selbst: Der hielte das Gerät sonst für diesen PC. Der Dienst lässt nur wenige Leseadressen durch.
 
+- Die Seite kommt aus diesem Dienst, Bilder und Daten vom Webserver.
 - Nur `GET` und nur `ERLAUBT`; alles andere endet hier, auch jede Bedienung.
 - Nur das eingetragene Gerät: `tailscale serve` setzt dessen Adresse in `X-Forwarded-For`.
 - Daten nur mit eigenem Geräteschlüssel. Gespeichert ist allein dessen Prüfsumme. Der Schlüssel des Webservers verlässt
@@ -23,7 +24,7 @@ from pathlib import Path
 from typing import Callable
 from urllib.parse import urlsplit
 
-from . import entscheidungen, mobile_server, signale
+from . import entscheidungen, leitwarte_ui, mobile_server, signale
 
 STANDARD_PORT = 8766
 SEITEN = frozenset({"/leitwarte", "/leitwarte.js", "/three.min.js", "/orbitdesk.ico", "/favicon.ico",
@@ -90,14 +91,14 @@ class TabletZugang(ThreadingHTTPServer):
         super().__init__(("127.0.0.1", port), _Handler)
 
     def anmelden(self, schluessel: str) -> int:
-        """200 gültig, 401 falsch, 429 nach zu vielen falschen Versuchen."""
+        """200 gültig, 401 falsch, 429 nach zu vielen falschen Versuchen. Der richtige Schlüssel geht immer."""
+        if schluessel_gueltig(schluessel, self.pfad):
+            return 200
         with self._sperre:
             jetzt = time.monotonic()
             self._fehlversuche = [t for t in self._fehlversuche if jetzt - t < SPERRZEIT_S]
             if len(self._fehlversuche) >= MAX_FEHLVERSUCHE:
                 return 429
-            if schluessel_gueltig(schluessel, self.pfad):
-                return 200
             if schluessel:
                 self._fehlversuche.append(jetzt)
             return 401
@@ -140,6 +141,13 @@ class _Handler(BaseHTTPRequestHandler):
             return
         if teile.path not in ERLAUBT:
             self._fehler(403, "Nur am PC verfügbar.")
+            return
+        if teile.path in ("/leitwarte", "/leitwarte.js"):
+            seite = teile.path == "/leitwarte"
+            self._antwort(200, (leitwarte_ui.render_html() if seite else leitwarte_ui.render_js()).encode("utf-8"), {
+                "Content-Type": ("text/html" if seite else "application/javascript") + "; charset=utf-8",
+                "Content-Security-Policy": mobile_server._CSP_HEADER, "X-Content-Type-Options": "nosniff",
+                "Referrer-Policy": "no-referrer", "Cache-Control": "no-store"})
             return
         kopf = {"Host": f"127.0.0.1:{self.server.ziel_port}"}
         if teile.path in DATEN:

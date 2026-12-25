@@ -195,6 +195,15 @@ _SEITE = """<!doctype html>
     #konsole { max-width:100%; box-sizing:border-box; }
     /* #352: Das Pult steht unten fest - Ziehen am oberen Griff gibt den Hangar frei. Minimiert bleiben die Überschriften. */
     #konsole { align-self:end; height:100%; max-height:94vh; }   /* gemerkte Höhe: Griff bleibt in kleinen Fenstern im Bild */
+    /* #476: nie über die Kontingentkarten - --pult-max misst pultPlatzMessen. */
+    #konsole { max-height:min(94vh, var(--pult-max, 94vh)); }
+    #pult-griff { touch-action:none; }
+    /* #481: niedriges Fenster (Tablet quer) - Karten nebeneinander, damit dem Pult Höhe bleibt. */
+    @media (min-width:1181px) and (max-height:820px) {
+      #leiste-links, #leiste-rechts { flex-direction:row; align-items:flex-start; width:calc(50vw - 37px); }
+      #leiste-links > .kont, #leiste-rechts > .kont { flex:1 1 0; width:auto; min-width:0; }
+      #leiste-rechts > .kont:first-child { flex-grow:1.5; }
+    }
     #konsole.klein { height:auto !important; }
     #konsole.klein #konsole-kern .glas > :not(.kappe):not(.spalte), #konsole.klein #spalte-gelandet > :not(.kappe),
     #konsole.klein #legende-unten, #konsole.klein .trenner::after { display:none !important; }
@@ -4708,6 +4717,39 @@ def render_js() -> str:
     randWache.observe(el("konsole")); randWache.observe(el("ui"));
   }
   pultRandMessen();
+  // #476: So hoch darf das Pult werden, ohne die Karten darüber zu verdecken. 34 px brauchen seine Knöpfe.
+  function pultPlatz(pult, karten) {
+    var unten = 0;
+    karten.forEach(function (r) {
+      if (r.height > 0 && r.right > pult.left && r.left < pult.right) { unten = Math.max(unten, r.bottom); }
+    });
+    return Math.max(PULT_KLEIN_AB, Math.floor(pult.bottom - unten - 34));
+  }
+  function pultPlatzMessen() {
+    var karten = Array.prototype.map.call(document.querySelectorAll("#leiste-links .kont, #leiste-rechts .kont"),
+      function (k) { return k.getBoundingClientRect(); });
+    el("konsole").style.setProperty("--pult-max", pultPlatz(el("konsole").getBoundingClientRect(), karten) + "px");
+  }
+  if (window.ResizeObserver) {
+    var platzWache = new ResizeObserver(pultPlatzMessen);
+    ["konsole", "ui", "leiste-links", "leiste-rechts"].forEach(function (id) { platzWache.observe(el(id)); });
+  }
+  pultPlatzMessen();
+  // #481: Griff und Trenner hören auf die Maus. Der Finger zieht sie über dieselben Ereignisse.
+  (function fingerZiehen() {
+    var aktiv = null;
+    function maus(ziel, art, ev) {
+      ziel.dispatchEvent(new MouseEvent(art, { bubbles: true, cancelable: true, clientX: ev.clientX, clientY: ev.clientY, button: 0 }));
+    }
+    document.addEventListener("pointerdown", function (ev) {
+      var griff = ev.pointerType !== "mouse" && ev.target.closest && ev.target.closest("#pult-griff, .trenner");
+      if (griff && aktiv === null) { aktiv = ev.pointerId; maus(griff, "mousedown", ev); }
+    });
+    window.addEventListener("pointermove", function (ev) { if (ev.pointerId === aktiv) { maus(window, "mousemove", ev); } });
+    ["pointerup", "pointercancel"].forEach(function (art) {
+      window.addEventListener(art, function (ev) { if (ev.pointerId === aktiv) { aktiv = null; maus(window, "mouseup", ev); } });
+    });
+  })();
   function rechteck(id) {
     var r = el(id).getBoundingClientRect(), dpr = pixelDichte();
     return { x: r.left * dpr, y: r.top * dpr, w: r.width * dpr, h: r.height * dpr };

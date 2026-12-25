@@ -111,14 +111,18 @@ def test_raten_wird_gebremst(aufbau):
     neu = tz.schluessel_anlegen(pfad)
     for _ in range(tz.MAX_FEHLVERSUCHE):
         assert ruf("/api/version", schluessel="falsch")[0] == 401
-    assert ruf("/api/version", schluessel=neu)[0] == 429
+    assert ruf("/api/version", schluessel="falsch")[0] == 429
+    assert ruf("/api/version", schluessel=neu)[0] == 200      # der richtige bleibt frei
 
 
 def test_seite_startet_und_nur_tailscale_adressen(aufbau):
     ruf, gesehen, _ = aufbau
     assert ruf("/")[0] == 302
-    assert ruf("/leitwarte?x=1")[0] == 200
-    assert gesehen == [("/leitwarte", None)]
+    status, seite = ruf("/leitwarte?x=1")
+    assert status == 200 and "<title>OrbitDesk" in seite
+    assert gesehen == []                       # eigene Seite, nicht die des Webservers
+    assert ruf("/assets/hangar.jpg")[0] == 200
+    assert gesehen == [("/assets/hangar.jpg", None)]
     for falsch in ("", "192.168.0.5", "8.8.8.8", "tablet"):
         with pytest.raises(ValueError):
             tz.geraet_pruefen(falsch)
@@ -128,7 +132,7 @@ def test_ohne_webserver_klare_meldung(tmp_path):
     dienst = tz.TabletZugang(GERAET, 0, ziel_port=1, pfad=tmp_path / "x.json", ziel_token_fn=lambda: "t")
     threading.Thread(target=dienst.serve_forever, daemon=True).start()
     v = http.client.HTTPConnection("127.0.0.1", dienst.server_address[1], timeout=10)
-    v.request("GET", "/leitwarte", headers={"X-Forwarded-For": GERAET})
+    v.request("GET", "/three.min.js", headers={"X-Forwarded-For": GERAET})
     a = v.getresponse()
     assert a.status == 502 and "antwortet" in json.loads(a.read())["fehler"]
     dienst.shutdown()

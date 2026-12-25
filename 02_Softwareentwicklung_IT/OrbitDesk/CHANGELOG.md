@@ -2,6 +2,8 @@
 
 - #481: OrbitDesk auf einem Tablet oder Handy ansehen (`masterwechsel tablet start|schluessel|sperren`). Ein eigener Dienst lässt nur
   das eingetragene Gerät aus dem privaten Tailscale-Netz zu, nur mit eigenem Schlüssel und nur zum Lesen. Orbi und Bedienung fehlen dort noch.
+- #476: Das Pult reicht höchstens bis unter die Kontingentkarten, auch vergrößert. In niedrigen Fenstern (Tablet quer) stehen die Karten
+  nebeneinander. Griff und Spaltentrenner lassen sich mit dem Finger ziehen.
 
 - #323: Ein ruhender Claude-Chat wird auch nach einem Verzeichniswechsel
   wieder geweckt. `claude_hook.py` meldet den Weckpfad bei `CwdChanged`
