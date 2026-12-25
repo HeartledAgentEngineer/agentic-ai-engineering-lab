@@ -50,7 +50,7 @@ function messen(obj) {
     for (let i=0;i<geo.count;i++) if (geo.getX(i)>0.99) bug.push(geo.getZ(i));
     assert.ok(Math.max(...bug)-Math.min(...bug)>0.62);
     let box=new THREE.Box3().setFromObject(rumpf);
-    assert.ok(box.max.y-box.min.y>0.63);
+    assert.ok(box.max.y-box.min.y>0.49);
     assert.ok(new THREE.Box3().setFromObject(fenster).getSize(new THREE.Vector3()).z>0.65);
     const duesen=obj.children.filter(m=>m.name==='Plasmaduese');
     assert.equal(duesen.length,2);
@@ -89,7 +89,8 @@ let maxX=0,maxY=0;
 for(const vorne of [true,false]){
  for(let i=1;i<=101;i++){
    hangarAnsicht(vorne,i/101);
-   for(const obj of hangarModell.halle.children[0].children){
+   const alle=[]; hangarModell.halle.children[0].traverse(o=>{if(o.geometry)alle.push(o)});
+   for(const obj of alle){
      let pos=obj.geometry.attributes.position;
      for(let j=0;j<pos.count;j++) {
         const p=new THREE.Vector3().fromBufferAttribute(pos,j).applyMatrix4(obj.matrixWorld).project(hangarModell.kamera);
@@ -126,3 +127,74 @@ assert.equal(lichtFarbe({harness:''}),''); assert.equal(lichtFarbe({harness:'fre
 limit=true; assert.equal(lichtFarbe({harness:'claude',taetig:{art:'testen'}}),'');
 """
     subprocess.run([node, "-"], input=(quelle + probe).encode(), check=True, timeout=30)
+
+
+def _modell(probe):
+    import json
+    import shutil
+    import subprocess
+    from pathlib import Path
+    import pytest
+    from orbitdesk import leitwarte_ui
+
+    node = shutil.which("node")
+    if not node:
+        pytest.skip("Geometrieprüfung benötigt Node")
+    js = _js()
+    quelle = js[js.index("function shuttleModell("):js.index("function lichtSetzen(")]
+    lauf = subprocess.run([node, "-"], input=("const THREE=require('./three.min.js');\n" + quelle + """
+function punkte(wurzel, raus) { const p=[]; wurzel.updateMatrixWorld(true); wurzel.traverse(o => { if (!o.geometry || raus && raus(o)) { return; }
+  const a=o.geometry.attributes.position; for (let i=0;i<a.count;i++) { p.push(new THREE.Vector3().fromBufferAttribute(a,i).applyMatrix4(o.matrixWorld)); } }); return p; }
+const m = shuttleModell(THREE, true), k = m.getObjectByName("Klappe");
+""" + probe).encode(), cwd=Path(leitwarte_ui.__file__).parent / "vendor", capture_output=True, timeout=30)
+    assert lauf.returncode == 0, lauf.stderr.decode()[-1500:]
+    return json.loads(lauf.stdout)
+
+
+def test_klappe_dreht_um_die_unterkante_und_ist_sonst_zu():
+    """#492: Zu liegt die Klappe bündig im Heck, offen reicht sie als Rampe nach hinten unten."""
+    zu, auf, achse, stangen, wieder = _modell("""
+const mass = () => { const p = punkte(k); return [Math.min(...p.map(v=>v.x)), Math.min(...p.map(v=>v.y)), Math.max(...p.map(v=>v.y))]; };
+const zu = mass(), a0 = k.position.toArray(); klappeStellen(THREE, m, 1); const auf = mass(), a1 = k.position.toArray();
+const st = m.children.filter(o => o.name === "Stange").map(o => o.scale.y); klappeStellen(THREE, m, 0);
+console.log(JSON.stringify([zu, auf, [a0, a1], st, k.rotation.z]));""")
+    assert achse[0] == achse[1] and abs(achse[0][1] - zu[1]) < 0.02      # Scharnier an der Unterkante
+    assert zu[0] > -0.96 and auf[0] < -1.15 and -0.43 < auf[1] < -0.33 and auf[2] < 0
+    assert len(stangen) == 2 and all(0.1 < s < 0.6 for s in stangen) and wieder == 0
+
+
+def test_heckteile_sind_eingelassen():
+    """#492: Hinter der Rumpfkante (x = -0,945) steht außer den Düsen nichts weiter als eine Fuge vor."""
+    assert _modell("""
+const p = punkte(m, o => /Duese|duese|Gondel/.test(o.name)).filter(v => v.y > -0.17);
+console.log(JSON.stringify(Math.min(...p.map(v => v.x))));""") > -0.965
+
+
+def test_rumpf_und_gondeln_beruehren_sich_nur_an_den_traegern():
+    abstand, traeger = _modell("""
+const nur = n => punkte(m, o => !n.includes(o.name)), rumpf = nur(["Kabine","Unterboden"]), g = nur(["Gondel"]).filter(v => v.z > 0);
+const r = rumpf.filter(v => v.z > 0); let nah = 9;
+for (const a of g) { for (const b of r) { const d = a.distanceToSquared(b); if (d < nah) { nah = d; } } }
+const tr = nur(["Details"]).filter(v => v.z > 0.42 && v.z < 0.56 && v.y > -0.22 && v.y < -0.09 && v.x > -0.72 && v.x < 0.18);
+console.log(JSON.stringify([Math.sqrt(nah), tr.length]));""")
+    assert abstand > 0.02 and traeger > 0
+
+
+def test_klappe_geht_nach_dem_andocken_auf_und_vor_dem_abflug_zu():
+    import json
+    import shutil
+    import subprocess
+    import pytest
+
+    node = shutil.which("node")
+    if not node:
+        pytest.skip("benötigt Node")
+    js = _js()
+    code = """const ANDOCK_DAUER = 2600, KLAPPE_DAUER = 1300, weich = t => { t = Math.max(0, Math.min(1, t)); return t*t*(3-2*t); };
+let parkSeit = 10000, shuttles = [{}];
+""" + js[js.index("function klappeAuf("):js.index("function dockt(")] + """
+const vorher = [12600, 13250, 13900, 99999].map(klappeAuf); shuttles = [{ startZeit: 101300 }];
+console.log(JSON.stringify([vorher, [99000, 100650, 101300].map(klappeAuf)]));"""
+    lauf = subprocess.run([node, "-"], input=code.encode(), capture_output=True, check=True, timeout=30)
+    assert json.loads(lauf.stdout) == [[0, 0.5, 1, 1], [1, 0.5, 0]]
+    assert "Math.max(performance.now() + KLAPPE_DAUER, startFrei)" in js

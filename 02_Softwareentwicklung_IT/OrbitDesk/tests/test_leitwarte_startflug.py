@@ -89,7 +89,8 @@ def test_grosses_modell_ist_in_keiner_lage_abgeschnitten():
       function pruefen(flug) {
         var a = raumKamera(flug);
         hangarModell.halle.updateMatrixWorld();
-        hangarModell.halle.children[0].children.forEach(function (m) {
+        hangarModell.halle.children[0].traverse(function (m) {
+          if (!m.geometry) { return; }
           var pos = m.geometry.attributes.position;
           for (var i = 0; i < pos.count; i += 3) {
             var p = new THREE.Vector3().fromBufferAttribute(pos, i).applyMatrix4(m.matrixWorld).project(a.kamera);
@@ -180,7 +181,7 @@ def test_kein_doppeltes_shuttle_und_naechster_start_wartet_aufs_andocken():
     js = _js()
     assert "&& s.abflug == null;    // im Start zeigt es das große Modell" in js
     assert "startFrei = n.startZeit + START_DAUER + ANDOCK_DAUER;" in js
-    assert "var schnell = anrufAktiv" in js and "dockt(jetzt) ||" in js
+    assert "var schnell = anrufAktiv" in js and "klappeBewegt(jetzt) ||" in js
 
 
 @pytest.mark.parametrize("breit, hoch", [(2000, 963), (1500, 900), (725, 1000)])
