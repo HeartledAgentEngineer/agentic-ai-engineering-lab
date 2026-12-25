@@ -5973,7 +5973,7 @@ def render_js() -> str:
     return b;
   }
   function wegInfo(d) {
-    if (d.weg === "lokal" && ["orbitstatus", "ueberblick", "fortsetzen", "durchgang"].indexOf(d.intent) >= 0) return "Direkt aus der Leitwarte";
+    if (d.weg === "lokal" && ["orbitstatus", "ueberblick", "fortsetzen", "durchgang", "bedienen"].indexOf(d.intent) >= 0) return "Direkt aus der Leitwarte";
     var teile = [d.antwortgeber, d.ersatz, "Weg: " + (WEG_TEXT[d.weg] || d.weg || "?") + (d.intent && d.intent !== "-" ? " (" + d.intent + ")" : "")];
     (d.schritte || []).forEach(function (s) { teile.push("Werkzeug " + s.werkzeug + (s.ergebnis ? ": " + s.ergebnis : "")); });
     return teile.filter(Boolean).join(" · ");
@@ -6086,6 +6086,7 @@ def render_js() -> str:
   });
   function fragen(text) {
     reiter(false);
+    if (/^(ja|nein)[ .!]*$/i.test(text)) { document.querySelectorAll("#orbi-liste .orbi-ja").forEach(function (alt) { alt.remove(); }); }      // auch getippt beantwortet
     blase(text, "ich");
     var warte = blase("…", "orbi");
     var geduld = setTimeout(function () { warte.lastChild.textContent = "Orbi arbeitet noch …"; }, 10000);
@@ -6099,7 +6100,7 @@ def render_js() -> str:
         var antwort = blase(x.d.antwort || "(keine Antwort)", "orbi", wegInfo(x.d));
         quellenZeigen(antwort, x.d.quellen);
         orbiZeigen(x.d.zeigen);
-        if (x.d.wartet) { bestaetigen(antwort, x.d.zeigen && "speichern"); }      // #428: erst die Vorschau, dann ein Klick
+        if (x.d.wartet) { bestaetigen(antwort, x.d.intent === "bedienen" ? "machen" : x.d.zeigen && "speichern"); }      // #428: erst die Vorschau, dann ein Klick
         if (!el("orbi-log").classList.contains("hidden")) { logLaden(); }
         // #301: Bei erfolgloser Erneuerung keinen zweiten externen Abruf auslösen.
         if (x.d.board_veraltet) { signaleLaden(); } else { laden(); }
@@ -6141,11 +6142,43 @@ def render_js() -> str:
     k.style.setProperty("--neben-links", Math.round(links - rahmen.left - eltern.clientLeft) + "px");
     k.style.setProperty("--neben-breite", Math.round(breite) + "px");
   }
+  // #475: Orbi öffnet eine Ansicht auf genau dem Gerät, das gefragt hat. Es sind dieselben Wege wie beim Klick.
+  function ansichtZeigen(name, zeitraum) {
+    function druecken(id) {
+      if (!el(id) || !el(id).offsetParent) { blase("Das geht nur am PC selbst.", "orbi"); return; }
+      el(id).click();
+    }
+    function spalteRechts(auf) { if ((el("gelandet-toggle").getAttribute("aria-expanded") === "true") !== auf) { el("gelandet-toggle").click(); } }
+    function pult(klein) { if (el("konsole").classList.contains("klein") !== klein) { el("pult-klein").click(); } }
+    function allesZu() {
+      if (el("kosten-fenster").open) { el("kosten-fenster").close(); }
+      if (listenOffen()) { listenSchliessen(); }
+      if (!el("fokus").classList.contains("hidden")) { fokusSchliessen(); }
+      detailZeigen(null);
+    }
+    if (/^(kosten|in_arbeit|landeplatz|einstellungen|fragen|zu)$/.test(name)) { allesZu(); }
+    if (name === "kosten") {
+      if (zeitraum) { kostenZeitraumSetzen(zeitraum); energieZeigen(board && board.kontingente, board && board.abos, board && board.kosten); }
+      kostenOeffnen();
+    }
+    if (name === "in_arbeit" || name === "landeplatz") { listenOeffnen(); listenReiter(name === "in_arbeit" ? "flug" : "schild"); }
+    if (name === "einstellungen") { steuerAbrufen(steuerungOeffnen); }
+    if (name === "fragen") { el("fragen-knopf").click(); }
+    if (name === "aufraeumen" || name === "erledigt") { pult(false); spalteRechts(true); el(name === "erledigt" ? "ge-fertig" : "ge-offen").click(); }
+    if (name === "protokoll" || name === "gespraech") { pult(false); reiter(name === "protokoll"); }
+    if (name === "terminal") { if (!el("terminal-bereich").classList.contains("auf")) { druecken("terminal-auf"); } }
+    if (name === "texte_aus" || name === "texte_an") { texteStellen(name === "texte_aus"); kurzinfoAktualisieren(); }
+    if (name === "angekommen_aus" || name === "angekommen_an") { spalteRechts(name === "angekommen_an"); }
+    if (name === "pult_klein" || name === "pult_gross") { pult(name === "pult_klein"); }
+    if (name === "neu_lesen") { standNeu(); }
+    if (name === "messen") { kontingenteMessen(); }
+  }
   function orbiZeigen(z) {
     if (!z || z.nr === orbiZeigtNr) { return; }
     orbiZeigtNr = z.nr;
     if (z.art === "zu") { detailZeigen(null); return; }
     if (z.art === "projekt") { fokusZeigen(z.projekt); return; }
+    if (z.art === "ansicht") { ansichtZeigen(z.ansicht, z.zeitraum); return; }
     detailZeigen({ titel: (z.art === "pr" ? "Pull Request #" : "Issue #") + z.nummer + (z.projekt ? " · " + z.projekt : ""),
                    entwurf: z.entwurf, beschreibung: z.entwurf ? null : { art: z.art, nummer: z.nummer } });
     nebenOrbi();

@@ -28,7 +28,7 @@ from datetime import datetime, timezone
 from typing import Any, Callable
 from uuid import uuid4
 
-from . import modi, orbi_aufgabe, orbi_brain, orbi_harness, orbi_log, orbi_planer, orbi_trace, orbi_ueberblick, paare, sprach_agent
+from . import modi, orbi_aufgabe, orbi_app, orbi_brain, orbi_harness, orbi_log, orbi_planer, orbi_trace, orbi_ueberblick, paare, sprach_agent
 
 logger = logging.getLogger(__name__)
 
@@ -349,6 +349,10 @@ class Sitzung:
             lauf.abgelaufen_vorher = self._abgelaufen
             lauf.gestartet = True
             ausstehend = self._ausstehender_plan(lauf)
+            orbi_app.BOARD.set(lauf.board_fn)
+            bedient = self._bedienen(text, ausgabe, frei=ausstehend is None)     # #475
+            if bedient is not None:
+                return bedient
             # Reine Boardfragen verändern oder bestätigen keinen wartenden Plan.
             if lauf.board_fn is not None:
                 from . import orbi_status
@@ -455,6 +459,22 @@ class Sitzung:
         return self._frage(text, ausgabe)
 
     # --- Wege --------------------------------------------------------------------
+
+    def _bedienen(self, text: str, ausgabe: _Ausgabe, *, frei: bool) -> str | None:
+        """#475: Feste Sätze für OrbitDesk selbst, ohne Modell. Ansichten sofort, Änderungen erst nach „ja“."""
+        roh = orbi_app.erkennen(text)
+        if roh is None:
+            return None
+        plan = orbi_planer.validieren([roh], self._themen(), text)
+        ausgabe.lauf.weg = ("lokal", "bedienen")
+        if isinstance(plan, orbi_planer.Rueckfrage):
+            return self._abschliessen(ausgabe, plan.text)
+        if plan.nur_lesend:
+            return self._ausfuehren(plan, ausgabe)
+        self._setze_ausstehend((plan, _uhr(), text), ausgabe.lauf)
+        ausgabe.lauf.wartet = True
+        vorher = "" if frei else "Den vorigen Vorschlag habe ich verworfen. "      # „ja“ gilt immer nur dem letzten
+        return self._abschliessen(ausgabe, vorher + plan.vorlesen(), [{**s.zusammenfassung(), "ok": None} for s in plan.schritte])
 
     @staticmethod
     def _ueberblick(text: str, lauf: Lauf) -> str | None:
@@ -821,6 +841,9 @@ class Sitzung:
                 pass
         if not plan.nur_lesend:
             sprach_agent.kontext_neu_anstossen()   # der Stand hat sich geändert: Kontext-Cache sofort neu
+        for schritt, einzeln in ergebnis.ergebnisse:
+            if einzeln.ok and schritt.werkzeug == "ansicht_oeffnen":
+                self._anzeigen(ausgabe.lauf, orbi_app.zeigen(schritt.args))      # öffnet sich dort, woher die Frage kam
         antwort = ergebnis.text()
         schritte = [{**s.zusammenfassung(), "ok": e.ok} for s, e in ergebnis.ergebnisse]
         schritte += [{**s.zusammenfassung(), "ok": None} for s in ergebnis.offen]
@@ -964,6 +987,7 @@ class Sitzung:
             "Erzählt er eine neue Idee oder will er sich etwas für später vormerken, nimm aufgabe_anlegen: titel höchstens 80 Zeichen, "
             "text in ein bis drei Sätzen nur aus dem Gesagten, ohne Namen von Personen und ohne persönliche Angaben. Fehlt das "
             "Projekt, frag danach."
+            + orbi_app.ANWEISUNG
         )
 
     def _nachrichten(self, text: str, themen: list[str], alter_plan: orbi_planer.Plan | None) -> list[dict[str, str]]:

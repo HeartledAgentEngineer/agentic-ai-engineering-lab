@@ -14,7 +14,7 @@ import re
 from dataclasses import dataclass, field
 from typing import Any, Callable
 
-from . import alle, assistent, chat_inspektor, chat_nachricht, kosten_budget, modi, paare, protokoll, pruefer_wahl, sprach_zentrale, ziele
+from . import alle, assistent, chat_inspektor, chat_nachricht, kosten_budget, modi, orbi_app, paare, protokoll, pruefer_wahl, sprach_zentrale, ziele
 
 MAX_SCHRITTE = 12
 LESEN, AENDERN, LOESCHEN = "lesen", "aendern", "loeschen"
@@ -491,6 +491,16 @@ def _loesch_goal(a: dict) -> Ergebnis:
     return Ergebnis(bool(ok), f"Goal für {a['thema']} wurde gelöscht." if ok else f"Kein Goal für {a['thema']} vorhanden.")
 
 
+def _app(funktion: Callable[[dict], tuple[bool, str]]) -> Callable[[dict], Ergebnis]:
+    """#475: Bedienung von OrbitDesk; ein abgelehnter Schritt wird zum lesbaren Grund."""
+    def lauf(a: dict) -> Ergebnis:
+        try:
+            return Ergebnis(*funktion(a))
+        except orbi_app.Abgelehnt as fehler:
+            return Ergebnis(False, str(fehler))
+    return lauf
+
+
 @dataclass(frozen=True)
 class Werkzeug:
     name: str
@@ -556,6 +566,12 @@ WERKZEUGE: dict[str, Werkzeug] = dict([
     _w("staende_synchronisieren", AENDERN, {}, lambda a: "die Stände synchronisieren", _aender_sync),
     _w("chat_uebernehmen", AENDERN, {"werkzeug": False, "thema": True},
        lambda a: f"den neuen Chat als Thema {a['thema']} übernehmen", _aender_chat_uebernehmen),
+    _w("ansicht_oeffnen", LESEN, {"ansicht": True, "thema": False, "zeitraum": False}, orbi_app.vorlesen_ansicht, _app(orbi_app.ansicht)),
+    _w("schalter_stellen", AENDERN, {"schalter": True, "wert": True, "thema": False}, orbi_app.vorlesen_schalter, _app(orbi_app.schalten)),
+    _w("projekt_verschieben", AENDERN, {"projekt": True, "platz": True, "bezug": False}, orbi_app.vorlesen_projekt,
+       _app(orbi_app.projekt_schieben)),
+    _w("aufgabe_verschieben", AENDERN, {"nummer": True, "platz": True, "bezug": False}, orbi_app.vorlesen_aufgabe,
+       _app(orbi_app.aufgabe_schieben)),
     _w("thema_loeschen", LOESCHEN, {"thema": True},
        lambda a: f"das Thema {a['thema']} vollständig löschen", _loesch_thema),
     _w("goal_loeschen", LOESCHEN, {"thema": True},
@@ -648,6 +664,12 @@ def validieren(roh: Any, themen: list[str] | set[str] | tuple[str, ...], aeusser
             if gefunden is None:
                 return Rueckfrage(f"Das Thema {_kurz(sauber[arg])} kenne ich nicht. Ich habe nichts geändert.")
             sauber[arg] = gefunden
+
+        if name in orbi_app.NAMEN:
+            try:
+                sauber = orbi_app.pruefen(name, sauber, lambda t: thema_aufloesen(t, aktuell, umbenennungen))
+            except orbi_app.Abgelehnt as fehler:
+                return Rueckfrage(f"{fehler} Ich habe nichts geändert.")
 
         # Rollen
         if name in ("master_setzen", "worker_setzen"):
