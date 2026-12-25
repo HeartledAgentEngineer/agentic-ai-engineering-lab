@@ -1724,7 +1724,7 @@ Das Shuttle auf dem Startplatz steht mit offener Klappe da: Sie dreht um ihre Un
 Aufgabe hinein, schließt sie in 1,3 Sekunden, erst dann fliegt das Shuttle ab. Beim nächsten Shuttle öffnet sie nach dem Andocken. Bei
 ausgeschalteter Bewegung bleibt sie offen stehen.
 
-Im Laderaum stehen links ein Laborplatz, in der Mitte eine Krankenstation mit Liege, Scannerring und Körperscan (#505, #508), rechts ein Rechnerplatz und davor zwei Transportkisten im Stil der Halle (#503). Die Bildschirme
+Im Laderaum stehen links ein Laborplatz, in der Mitte eine Krankenstation mit verstellbarer Liege, Scannerring und Körperscan (#505, #508, #511), rechts ein Rechnerplatz und davor zwei Transportkisten im Stil der Halle (#503). Die Bildschirme
 sind gezeichnete Dekoration und zeigen keine echten Werte.
 
 Die Frontscheibe ist ein durchgehendes, gebogenes Stück und läuft an beiden Seiten nach hinten. Gondeln und Rumpf schließen unten auf einer

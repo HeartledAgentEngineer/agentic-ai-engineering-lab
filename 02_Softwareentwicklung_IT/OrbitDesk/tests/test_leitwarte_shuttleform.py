@@ -245,3 +245,19 @@ def test_krankenstation_mit_scannerring_und_koerperscan():
     js = _js()
     teil = js[js.index("// #508: Krankenstation"):js.index("// Kiste wie im Hangarbild")]
     assert "Scannerring" in teil and "Körperscan" in teil and "kreuz" not in teil.lower() and "kissen" not in teil.lower()
+
+
+def test_liege_stellt_sich_mit_der_klappe_ein_und_stoesst_nirgends_an():
+    """#511: Zu liegt sie flach, offen ist die Lehne oben und das Beinteil unten. Wand, Boden und Kisten bleiben frei."""
+    stufen = _modell("""
+const l = m.getObjectByName("Liege"), w = n => m.getObjectByName(n).rotation.z, raus = [];
+for (const auf of [0, 0.35, 0.7, 1, 0]) { klappeStellen(THREE, m, auf); const p = punkte(l), g = a => [Math.min(...p.map(a)), Math.max(...p.map(a))];
+  raus.push({ lehne:w("Lehne"), bein:w("Beinteil"), bogen:m.getObjectByName("Scanbogen").position.x, x:g(v => v.x), y:g(v => v.y), z:g(v => v.z) }); }
+console.log(JSON.stringify(raus));""")
+    zu, start, halb, offen, wieder = stufen
+    assert zu["lehne"] == start["lehne"] == wieder["lehne"] == 0 and 0 < halb["lehne"] < offen["lehne"] and offen["lehne"] > 0.7
+    assert 0 < halb["bein"] < offen["bein"] and zu["bogen"] < halb["bogen"] < offen["bogen"]
+    for s in stufen:
+        assert s["x"][1] < -0.416 and s["x"][0] > -0.75, s["x"]      # Rückwand und Rampe
+        assert s["y"][0] > -0.107 and s["y"][1] < 0.215, s["y"]      # Boden und Scannerring
+        assert max(-s["z"][0], s["z"][1]) < 0.15, s["z"]             # Kisten beginnen bei 0,155
