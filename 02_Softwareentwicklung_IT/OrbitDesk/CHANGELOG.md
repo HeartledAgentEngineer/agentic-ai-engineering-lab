@@ -1,5 +1,10 @@
 ## Unveröffentlicht
 
+## [0.11.19] - 2026-12-25
+
+- #511: Die Liege der Krankenstation ist verstellbar: Kopfstütze, Rückenlehne, Beinteil und Hubsäule stellen sich beim Öffnen der Heckklappe ein.
+  Ein Scanbogen fährt mit. Dazu leuchtende Fugen, Lendenwölbung und gläserne Bedienflächen.
+
 ## [0.11.18] - 2026-12-25
 
 - #508: Krankenstation im Shuttle neu gestaltet: geschwungene Liege mit Lichtkanten, Scannerring unter der Decke, Wandanzeige mit Körperscan.

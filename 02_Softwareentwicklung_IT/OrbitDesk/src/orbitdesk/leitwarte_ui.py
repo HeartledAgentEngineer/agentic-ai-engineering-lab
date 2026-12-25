@@ -4167,15 +4167,52 @@ def render_js() -> str:
     const schale = material(0xcfd8de, 0.25, 0.3), polster = material(0x0d1219, 0, 0.9), dunkelglas = material(0x05090e, 0.2, 0.12), wandDunkel = material(0x141b24, 0.1, 0.8);
     const glimm = f => new THREE.MeshBasicMaterial({ color:f, toneMapped:false }), eis = glimm(0x4fc3ff), bernstein = glimm(0xff9a3c);
     box(-0.412, 0.085, 0, 0.012, 0.380, 0.184, wandDunkel);
-    function laengs(punkte, breite, mat, fase) {      // Seitenriss in x/y, quer über die Breite gezogen
+    function laengs(punkte, breite, mat, fase, z) {      // Seitenriss in x/y, quer über die Breite gezogen
       const form = new THREE.Shape(); form.moveTo(...punkte[0]); form.splineThru(punkte.slice(1).map(p => new THREE.Vector2(...p))); form.closePath();
-      return mesh(new THREE.ExtrudeGeometry(form, { depth:breite-2*fase, bevelEnabled:true, bevelThickness:fase, bevelSize:fase, bevelSegments:3, curveSegments:20 }).translate(0,0,-breite/2+fase), mat);
+      return mesh(new THREE.ExtrudeGeometry(form, { depth:breite-2*fase, bevelEnabled:true, bevelThickness:fase, bevelSize:fase, bevelSegments:2, curveSegments:5 }).translate(0,0,(z || 0)-breite/2+fase), mat);
     }
-    laengs([[-0.655,-0.036],[-0.600,-0.026],[-0.530,-0.026],[-0.480,-0.006],[-0.436,0.036],[-0.430,0.026],[-0.462,-0.024],[-0.520,-0.052],[-0.610,-0.054]], 0.146, schale, 0.006);
-    laengs([[-0.642,-0.024],[-0.600,-0.015],[-0.530,-0.015],[-0.482,0.004],[-0.446,0.038],[-0.452,0.026],[-0.486,-0.006],[-0.530,-0.026],[-0.600,-0.026]], 0.112, polster, 0.004);
-    platte(flaeche(0, -0.078, 0.046, 0.056, 0.010), -0.470, 0.110, dunkel, [], 0.006); box(-0.530, -0.102, 0, 0.170, 0.006, 0.100, dunkel);
-    for (const s of [-1,1]) { box(-0.545, -0.040, s*0.0765, 0.150, 0.004, 0.003, eis); }      // Lichtkante an der Liege
-    box(-0.664, -0.042, 0, 0.003, 0.004, 0.090, eis); box(-0.582, -0.078, 0, 0.003, 0.034, 0.012, bernstein);
+    // #511: verstellbare Liege. Jeder Teil hängt an seinem Gelenk, liegeStellen dreht sie von flach nach aufgerichtet.
+    function gelenkteil(name, eltern, x, y, bauen) {
+      const g = new THREE.Group(), davor = ziel; g.name = name; g.position.set(x, y, 0); eltern.add(g); ziel = g; bauen(g); buendeln(); ziel = davor; return g;
+    }
+    const graphit = material(0x1b232d, 0.55, 0.28), schein = new THREE.MeshBasicMaterial({ color:0x4fc3ff, transparent:true, opacity:0.13, side:THREE.DoubleSide, depthWrite:false, toneMapped:false });
+    // Teil der Liege: dünne helle Schale, dunkles Polster fast bündig, Lichtlinie an beiden Kanten, leuchtende Fuge zum nächsten Teil.
+    function segment(x0, x1, breite, kontur) {
+      const v = Math.sign(x1-x0), l = Math.abs(x1-x0), an = punkte => (v > 0 ? punkte : punkte.slice()).map(([u,y]) => [x0+v*u*l, y]);
+      laengs(an([[0.03,-0.004],[0.05,-0.012],[0.5,-0.016],[0.94,-0.011],[0.98,-0.004]]), breite, schale, 0.003);
+      laengs(an([[0.03,-0.004],...kontur,[0.97,-0.004]]), breite-0.022, polster, 0.002);
+      for (const s of [-1,1]) {
+        laengs(an([[0.06,-0.005],[0.20,0.008],[0.80,0.008],[0.94,-0.005]]), 0.009, graphit, 0.002, s*(breite/2-0.0045));      // hochgezogene Flanke
+        box(x0+v*l*0.5, 0.0118, s*(breite/2-0.0045), l*0.62, 0.0018, 0.0030, eis);
+      }
+      box(x0, -0.007, 0, 0.004, 0.006, breite-0.020, eis);
+    }
+    const teller = (r, h, x, y, mat) => walze(x, y, 0, r, h, mat);
+    teller(0.060, 0.008, -0.552, -0.101, graphit); teller(0.050, 0.003, -0.552, -0.0955, eis); teller(0.046, 0.006, -0.552, -0.092, graphit); teller(0.019, 0.040, -0.552, -0.074, graphit);
+    gelenkteil("Liege", gruppe, -0.526, -0.030, liege => {
+      teller(0.013, 0.046, -0.026, -0.036, stahl); teller(0.021, 0.004, -0.026, -0.026, eis); teller(0.028, 0.008, -0.026, -0.020, graphit);      // Hubsäule
+      segment(-0.004, -0.064, 0.132, [[0.12,0.004],[0.5,0.000],[0.88,0.004]]);
+      for (const s of [-1,1]) {      // schwebende Bedienflächen aus Glas statt Armlehnen
+        const glasflaeche = laengs([[-0.072,0.026],[-0.060,0.031],[-0.020,0.030],[0.004,0.034],[0.006,0.030],[-0.020,0.026]], 0.022, dunkelglas, 0.0015, s*0.080); glasflaeche.name = "Bedienflaeche";
+        laengs([[-0.034,-0.010],[-0.040,0.008],[-0.030,0.028],[-0.022,0.028],[-0.028,0.008],[-0.018,-0.010]], 0.005, graphit, 0.001, s*0.0725);
+        [eis, bernstein, eis, eis].forEach((mat, i) => box(-0.058+i*0.013, 0.0338, s*0.080, 0.009, 0.0012, i%2 ? 0.008 : 0.014, mat));
+        box(-0.0755, 0.0285, s*0.080, 0.0015, 0.0025, 0.018, s > 0 ? bernstein : eis);
+      }
+      box(-0.030, -0.020, 0, 0.014, 0.006, 0.196, graphit);
+      for (const s of [-1,1]) { box(-0.074, -0.016, s*0.098, 0.128, 0.006, 0.008, graphit); box(-0.074, -0.016, s*0.1025, 0.120, 0.002, 0.0015, eis); }      // Schienen für den Scanbogen
+      gelenkteil("Lehne", liege, 0, 0, lehne => {
+        segment(0.004, 0.072, 0.132, [[0.10,0.005],[0.32,0.009],[0.62,0.004],[0.90,0.006]]);      // Lendenwölbung
+        gelenkteil("Kopfstuetze", lehne, 0.076, 0, () => { segment(0.002, 0.030, 0.092, [[0.15,0.009],[0.5,0.004],[0.85,0.009]]); });
+      });
+      gelenkteil("Beinteil", liege, -0.068, 0, () => {
+        segment(-0.004, -0.088, 0.124, [[0.12,0.006],[0.45,0.002],[0.90,0.003]]); box(-0.0925, -0.007, 0, 0.0015, 0.004, 0.090, eis);
+      });
+      gelenkteil("Scanbogen", liege, -0.120, -0.006, () => {
+        const bogen = (r, d, mat) => mesh(new THREE.TorusGeometry(r, d, 8, 40, Math.PI).rotateY(Math.PI/2), mat);
+        bogen(0.098, 0.0042, graphit); bogen(0.0935, 0.0016, eis); mesh(new THREE.CircleGeometry(0.092, 32, 0, Math.PI).rotateY(Math.PI/2), schein, "Scanfeld");
+        for (const s of [-1,1]) { box(0, -0.004, s*0.098, 0.020, 0.010, 0.012, graphit); box(0, -0.004, s*0.1045, 0.012, 0.003, 0.002, bernstein); }
+      });
+    });
     const scannerRing = (r, d, y, mat) => mesh(new THREE.TorusGeometry(r, d, 10, 40).rotateX(Math.PI/2).scale(1.25,1,1), mat, "Scannerring", -0.545, y, 0);
     scannerRing(0.074, 0.010, 0.236, dunkel); scannerRing(0.074, 0.004, 0.226, eis); walze(-0.545, 0.258, 0, 0.012, 0.040, dunkel); box(-0.545, 0.240, 0, 0.016, 0.008, 0.140, dunkel);
     box(-0.424, 0.118, 0, 0.008, 0.170, 0.186, dunkelglas); for (const y of [0.030, 0.206]) { box(-0.430, y, 0, 0.006, 0.004, 0.170, bernstein); }
@@ -4312,6 +4349,7 @@ def render_js() -> str:
     if (!klappe) { return; }
     klappe.rotation.z = 2.10 * auf;
     klappe.updateMatrix();
+    liegeStellen(modell, Math.max(0, Math.min(1, (auf-0.35)/0.65)));
     modell.children.forEach(function (m) {
       if (m.name !== "Stange") { return; }
       var oben = new THREE.Vector3(-0.90, 0.20, m.position.z), weg = new THREE.Vector3(0.02, 0.23, m.position.z).applyMatrix4(klappe.matrix).sub(oben);
@@ -4319,6 +4357,14 @@ def render_js() -> str:
       m.position.copy(oben).addScaledVector(weg, 0.5);
       m.quaternion.setFromUnitVectors(new THREE.Vector3(0,1,0), weg.normalize());
     });
+  }
+  // #511: hoch = 0 flach, 1 aufgerichtet: Lehne hoch, Kopfstütze gegengeneigt, Beine tiefer, Säule ausgefahren, Scanbogen über dem Körper.
+  function liegeStellen(modell, hoch) {
+    var u = hoch*hoch*(3-2*hoch), liege = modell.getObjectByName("Liege");
+    if (!liege) { return; }
+    liege.position.y = -0.030 + 0.016*u;
+    [["Lehne",0.92],["Kopfstuetze",-0.38],["Beinteil",0.42]].forEach(function (t) { modell.getObjectByName(t[0]).rotation.z = t[1]*u; });
+    modell.getObjectByName("Scanbogen").position.x = -0.120 + 0.092*u;
   }
   var DUESE_Y = -0.185, DUESE_Z = 0.66, DUESE_R = 0.10;      // Düsenachsen beider Detailstufen
 
