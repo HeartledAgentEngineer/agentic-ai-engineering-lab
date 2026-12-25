@@ -12,10 +12,11 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import sqlite3
 import threading
 import urllib.request
-from datetime import datetime, timedelta
+from datetime import date, datetime, timedelta
 from pathlib import Path
 from typing import Any, Callable
 
@@ -23,8 +24,16 @@ from . import chat_discovery, chat_inspektor, signale
 
 PREIS_URL = "https://openrouter.ai/api/v1/models"   # öffentliche Preisliste, Abruf ohne Schlüssel
 PREISE_ALTER_S = 24 * 3600
-ZEITRAEUME = ("heute", "woche", "monat", "gesamt")
-CHATS_MAX = 500
+KURS_URL = "https://www.ecb.europa.eu/stats/eurofxref/eurofxref-daily.xml"   # Tageskurs der EZB, frei und ohne Schlüssel
+KURS_ALTER_TAGE = 14      # älter zählt nicht mehr: dann nur Dollar
+# #493: eigene Wünsche und alles, was Hermes (7, 30, 90 Tage) und OpenRouter (Stunde, Tag, Monat, Jahr) anbieten
+ZEITRAUM_NAMEN = {"stunde": "Letzte Stunde", "heute": "Heute", "gestern": "Gestern", "h24": "24 Stunden", "h48": "48 Stunden",
+                  "woche": "7 Tage", "diese_woche": "Diese Woche", "letzte_woche": "Letzte Woche", "tage30": "30 Tage",
+                  "monat": "Dieser Monat", "letzter_monat": "Letzter Monat", "tage90": "90 Tage", "jahr": "Dieses Jahr",
+                  "letztes_jahr": "Letztes Jahr", "gesamt": "Gesamt"}
+ZEITRAEUME = tuple(ZEITRAUM_NAMEN)
+CHATS_MAX = 3000
+_EIMER_S = 600      # verdichtet auf 10 Minuten; Tages- und Stundengrenzen liegen immer auf einem Eimer
 _FELDER = (("input_tokens", "prompt"), ("cache_read_tokens", "cache_read"), ("cache_write_tokens", "cache_write"),
            ("output_tokens", "completion"))
 
@@ -38,17 +47,41 @@ def _online_holen(url: str) -> dict[str, Any]:
         return json.load(antwort)
 
 
+def grenzen(zeitraum: str, jetzt: datetime) -> tuple[float, float]:
+    """Beginn (einschließlich) und Ende (ausschließlich) in Sekunden. Tage beginnen um Mitternacht Ortszeit, auch bei Zeitumstellung."""
+    def tag(d: date) -> float:
+        return datetime(d.year, d.month, d.day).timestamp()
+    heute, ende = jetzt.date(), float("inf")
+    montag, erster = heute - timedelta(days=heute.weekday()), heute.replace(day=1)
+    rollend = {"stunde": 1, "h24": 24, "h48": 48}
+    if zeitraum in rollend:
+        return (jetzt.timestamp() - rollend[zeitraum] * 3600) // _EIMER_S * _EIMER_S, ende
+    return {"heute": (tag(heute), ende), "gestern": (tag(heute - timedelta(days=1)), tag(heute)),
+            "woche": (tag(heute - timedelta(days=6)), ende), "diese_woche": (tag(montag), ende),
+            "letzte_woche": (tag(montag - timedelta(days=7)), tag(montag)), "tage30": (tag(heute - timedelta(days=29)), ende),
+            "monat": (tag(erster), ende), "letzter_monat": (tag((erster - timedelta(days=1)).replace(day=1)), tag(erster)),
+            "tage90": (tag(heute - timedelta(days=89)), ende), "jahr": (tag(date(heute.year, 1, 1)), ende),
+            "letztes_jahr": (tag(date(heute.year - 1, 1, 1)), tag(date(heute.year, 1, 1)))}.get(zeitraum, (0.0, ende))
+
+
+def _kurs_holen(url: str) -> str:
+    with urllib.request.urlopen(url, timeout=20) as antwort:  # noqa: S310 - feste Adresse
+        return antwort.read(200_000).decode("utf-8", "replace")
+
+
 class Kosten:
-    def __init__(self, log: Path, preise: Path, db: Path, *, eigene_preise: Path,
+    def __init__(self, log: Path, preise: Path, db: Path, *, eigene_preise: Path, kurs_datei: Path | None = None,
                  uhr: Callable[[], datetime] = lambda: datetime.now().astimezone()) -> None:
         self.log, self.preise_datei, self.db, self.eigene_preise, self.uhr = log, preise, db, eigene_preise, uhr
+        self.kurs_datei = kurs_datei or eigene_preise.with_name("eurokurs.json")
         self._sperre = threading.Lock()
         self._leeren()
 
     def _leeren(self) -> None:
         self._stelle, self._datei = 0, 0
-        # (Tag, Chat, Modell) -> [Tokens je Feld ..., Aufrufe, letzter Zeitstempel, Aufrufe ohne Angabe je Feld ...]
-        self._werte: dict[tuple[str, str, str], list[float]] = {}
+        self._summen: tuple[Any, dict[str, dict[str, Any]]] | None = None
+        # (Beginn der 10 Minuten, Chat, Modell) -> [Tokens je Feld ..., Aufrufe, letzter Zeitstempel, Aufrufe ohne Angabe je Feld ...]
+        self._werte: dict[tuple[int, str, str], list[float]] = {}
 
     def _nachlesen(self) -> bool:
         """Neue vollständige Zeilen verdichten. False, wenn es kein Protokoll gibt."""
@@ -77,10 +110,10 @@ class Kosten:
             if not isinstance(z, dict) or z.get("art") not in ("aufruf", "nebenaufruf"):
                 return
             ts = float(z.get("ts") or 0)
-            tag = datetime.fromtimestamp(ts).date().isoformat()
+            eimer = int(ts // _EIMER_S) * _EIMER_S
         except (ValueError, TypeError, OverflowError, OSError):
             return
-        schluessel = (tag, str(z.get("session_id") or ""), str(z.get("model") or z.get("model_gewuenscht") or ""))
+        schluessel = (eimer, str(z.get("session_id") or ""), str(z.get("model") or z.get("model_gewuenscht") or ""))
         w = self._werte.setdefault(schluessel, [0, 0, 0, 0, 0, 0.0, 0, 0, 0, 0])
         for i, (feld, _preis) in enumerate(_FELDER):
             w[i] += _zahl(z.get(feld))
@@ -120,14 +153,37 @@ class Kosten:
         except Exception:  # noqa: BLE001 - offline oder geänderte Antwort: alte Preise gelten weiter
             return False
 
-    def _ab(self, zeitraum: str) -> str:
-        heute = self.uhr().date()
-        return str({"heute": heute, "woche": heute - timedelta(days=6), "monat": heute.replace(day=1)}.get(zeitraum, ""))
+    def kurs(self) -> dict[str, Any] | None:
+        """Dollar je Euro mit Datum. None ohne brauchbaren Kurs: dann bleibt es bei Dollar, geraten wird nicht."""
+        try:
+            d = json.loads(self.kurs_datei.read_text(encoding="utf-8"))
+            wert, vom = float(d["wert"]), date.fromisoformat(d["datum"])
+        except (OSError, ValueError, TypeError, KeyError):
+            return None
+        if not 0.2 < wert < 5 or (self.uhr().date() - vom).days > KURS_ALTER_TAGE:
+            return None
+        return {"wert": wert, "datum": vom.isoformat()}
+
+    def kurs_auffrischen(self, holen: Callable[[str], str] = _kurs_holen) -> bool:
+        """Kurs holen, solange der von heute fehlt. Am Wochenende und an Feiertagen bleibt der letzte stehen."""
+        stand = self.kurs()
+        if stand and stand["datum"] == self.uhr().date().isoformat():
+            return False
+        try:
+            text = holen(KURS_URL)
+            vom = re.search(r"time=['\"](\d{4}-\d\d-\d\d)['\"]", text)
+            wert = re.search(r"currency=['\"]USD['\"]\s+rate=['\"]([\d.]+)['\"]", text)
+            if not vom or not wert or not 0.2 < float(wert[1]) < 5:
+                return False
+            signale._atomar_schreiben(self.kurs_datei, json.dumps({"wert": float(wert[1]), "datum": vom[1]}))
+            return True
+        except Exception:  # noqa: BLE001 - offline oder geänderte Antwort: der alte Kurs gilt weiter
+            return False
 
     def _je_chat(self, zeitraum: str, preise: dict[str, dict[str, float]]) -> dict[str, dict[str, Any]]:
-        ab, chats = self._ab(zeitraum), {}
-        for (tag, sid, modell), w in self._werte.items():
-            if tag < ab:
+        (ab, bis), chats = grenzen(zeitraum, self.uhr()), {}
+        for (eimer, sid, modell), w in self._werte.items():
+            if not ab <= eimer < bis:
                 continue
             c = chats.setdefault(sid, {"usd": 0.0, "tokens": 0, "aufrufe": 0, "ohne_preis": 0, "zuletzt": 0.0, "modelle": {}})
             preis = preise.get(modell)
@@ -171,11 +227,27 @@ class Kosten:
         with self._sperre:
             if not self._nachlesen():
                 return None
-            preise = self._preise()
-            return {z: self._summe(self._je_chat(z, preise).values()) for z in ZEITRAEUME}
+            preise, jetzt = self._preise(), self.uhr()
+            stand = (self._stelle, int(jetzt.timestamp() // _EIMER_S), hash(json.dumps(preise, sort_keys=True)))
+            if not self._summen or self._summen[0] != stand:      # das Board fragt oft, gerechnet wird nur bei Neuem
+                self._summen = (stand, self._alle_summen(preise, jetzt))
+            return {z: dict(s) for z, s in self._summen[1].items()}
 
-    def _titel(self) -> dict[str, tuple[str, str, str]] | None:
-        """Kennung -> (Titel, Herkunft, Elternchat); None, wenn die Datenbank nicht lesbar ist."""
+    def _alle_summen(self, preise: dict[str, dict[str, float]], jetzt: datetime) -> dict[str, dict[str, Any]]:
+        fenster = [(grenzen(z, jetzt), {"usd": 0.0, "tokens": 0, "aufrufe": 0, "ohne_preis": 0}) for z in ZEITRAEUME]
+        for (eimer, _sid, modell), w in self._werte.items():
+            preis = preise.get(modell)
+            betrag = sum(w[i] * float(preis.get(p) or 0) for i, (_f, p) in enumerate(_FELDER)) if preis else 0.0
+            for (ab, bis), s in fenster:
+                if ab <= eimer < bis:
+                    s["usd"] += betrag
+                    s["tokens"] += int(sum(w[:4]))
+                    s["aufrufe"] += int(w[4])
+                    s["ohne_preis"] += 0 if preis else int(w[4])
+        return {z: dict(s, usd=round(s["usd"], 6)) for z, (_g, s) in zip(ZEITRAEUME, fenster)}
+
+    def _titel(self) -> dict[str, tuple[str, str, str, float]] | None:
+        """Kennung -> (Titel, Herkunft, Elternchat, zuletzt benutzt); None, wenn die Datenbank nicht lesbar ist."""
         if not self.db.is_file():
             return None
         try:
@@ -184,15 +256,17 @@ class Kosten:
                 spalten = {r[1] for r in con.execute("pragma table_info(sessions)")}
                 if "parent_session_id" not in spalten:      # Unterchats nicht prüfbar: keinen Chat einzeln zeigen
                     return None
-                return {str(i): (str(t or ""), str(q or ""), str(e or "")) for i, t, q, e in
-                        con.execute("select id, title, source, parent_session_id from sessions")}
+                zeit = [s for s in ("last_activity_at", "started_at") if s in spalten]
+                zuletzt = f"coalesce({', '.join(zeit)}, 0)" if zeit else "0"
+                return {str(i): (str(t or ""), str(q or ""), str(e or ""), float(z) if isinstance(z, (int, float)) else 0.0)
+                        for i, t, q, e, z in con.execute(f"select id, title, source, parent_session_id, {zuletzt} from sessions")}
             finally:
                 con.close()
         except sqlite3.Error:
             return None
 
     @staticmethod
-    def _sensibel(sid: str, titel: dict[str, tuple[str, str, str]]) -> bool:
+    def _sensibel(sid: str, titel: dict[str, tuple[str, str, str, float]]) -> bool:
         gesehen: set[str] = set()
         while sid in titel and sid not in gesehen:      # auch Unterchats eines sensiblen Chats
             gesehen.add(sid)
@@ -205,17 +279,25 @@ class Kosten:
         return False
 
     def chats(self, zeitraum: str) -> dict[str, Any]:
-        """Alle Chats eines Zeitraums, teuerste zuerst; sensible nur als Summe."""
+        """Alle Chats eines Zeitraums, teuerste zuerst; sensible nur als Summe. Chats ohne protokollierten Aufruf stehen ohne Betrag dabei."""
         zeitraum = zeitraum if zeitraum in ZEITRAEUME else "woche"
-        leer = {"zeitraum": zeitraum, "summe": None, "sensibel": None, "chats": [], "hinweis": "", "grund": ""}
+        leer = {"zeitraum": zeitraum, "summe": None, "sensibel": None, "chats": [], "hinweis": "", "grund": "",
+                "kurs": self.kurs(), "seit": ""}
         with self._sperre:
             if not self._nachlesen():
                 return dict(leer, grund="Kein Kostenprotokoll von Hermes gefunden.")
             preise = self._preise()
             je_chat = self._je_chat(zeitraum, preise)
+            erster = min((e for e, _s, _m in self._werte), default=0)
+        ab, bis = grenzen(zeitraum, self.uhr())
+        if erster and ab < erster:      # davor hat Hermes keine Aufrufe mitgeschrieben
+            leer["seit"] = datetime.fromtimestamp(erster).date().isoformat()
         summe, titel = self._summe(je_chat.values()), self._titel()
         if titel is None:
             return dict(leer, summe=summe, hinweis="Chatliste von Hermes gerade nicht lesbar. Es wird nur die Summe gezeigt.")
+        for sid, (_t, _q, _e, zuletzt) in titel.items():
+            if sid not in je_chat and zuletzt and ab <= zuletzt < bis:
+                je_chat[sid] = {"usd": 0.0, "tokens": 0, "aufrufe": 0, "ohne_preis": 0, "zuletzt": zuletzt, "modelle": {}}
         verborgen = {sid for sid in je_chat if self._sensibel(sid, titel)}
         offen = sorted(((sid, c) for sid, c in je_chat.items() if sid not in verborgen),
                        key=lambda p: (-round(p[1]["usd"], 6), -p[1]["zuletzt"]))
@@ -243,7 +325,8 @@ def standard() -> Kosten:
 
 
 def preise_pflegen(stop: threading.Event) -> None:
-    """Dienst des Webservers: hält die Preisliste aktuell, auch ohne laufendes Hermes-Gateway."""
+    """Dienst des Webservers: hält Preisliste und Eurokurs aktuell, auch ohne laufendes Hermes-Gateway."""
     while not stop.is_set():
         standard().preise_auffrischen()
+        standard().kurs_auffrischen()
         stop.wait(3600)

@@ -1,6 +1,8 @@
 """#375: Hermes-Kosten vollständig aus dem Aufruf-Protokoll, mit Verbrauch je Chat."""
 import json
+import shutil
 import sqlite3
+import subprocess
 import urllib.error
 import urllib.request
 from datetime import datetime, timedelta
@@ -167,3 +169,79 @@ def test_ganze_karte_und_zeile_klappen_auf():
     for teil in ('box.addEventListener("click", kostenOeffnen)', "Kosten je Chat ansehen", "davon Zwischenspeicher", "Kosten, geschätzt", '"unbekannt"',
                  "% des Verbrauchs in diesem Zeitraum", 'setAttribute("aria-expanded"'):
         assert teil in js, teil
+
+
+def _tage(zeitraum, jetzt):
+    ab, bis = hk.grenzen(zeitraum, jetzt.astimezone())
+    return datetime.fromtimestamp(ab), None if bis == float("inf") else datetime.fromtimestamp(bis)
+
+
+@pytest.mark.parametrize("zeitraum, jetzt, ab, bis", [
+    ("letzter_monat", datetime(2027, 1, 1, 0, 5), datetime(2026, 12, 1), datetime(2027, 1, 1)),      # Jahreswechsel
+    ("letzter_monat", datetime(2027, 3, 31, 9), datetime(2027, 2, 1), datetime(2027, 3, 1)),         # kurzer Februar
+    ("jahr", datetime(2027, 1, 1, 0, 5), datetime(2027, 1, 1), None),
+    ("letztes_jahr", datetime(2027, 1, 1, 0, 5), datetime(2026, 1, 1), datetime(2027, 1, 1)),
+    ("diese_woche", datetime(2027, 1, 3, 23), datetime(2026, 12, 28), None),                          # Sonntag gehört zur Woche ab Montag
+    ("letzte_woche", datetime(2027, 1, 3, 23), datetime(2026, 12, 21), datetime(2026, 12, 28)),
+    ("gestern", datetime(2026, 10, 26, 8), datetime(2026, 10, 25), datetime(2026, 10, 26)),           # Tag der Zeitumstellung, 25 Stunden
+    ("woche", datetime(2026, 10, 27, 8), datetime(2026, 10, 21), None),
+    ("tage30", datetime(2026, 12, 30, 8), datetime(2026, 12, 1), None),
+    ("tage90", datetime(2026, 12, 30, 8), datetime(2026, 10, 2), None),
+    ("h24", datetime(2026, 12, 22, 15, 7), datetime(2026, 12, 21, 15, 0), None),
+    ("h48", datetime(2026, 12, 22, 15, 7), datetime(2026, 12, 20, 15, 0), None),
+    ("stunde", datetime(2026, 12, 22, 15, 7), datetime(2026, 12, 22, 14, 0), None),
+])
+def test_grenzen_der_zeitraeume(zeitraum, jetzt, ab, bis):
+    assert _tage(zeitraum, jetzt) == (ab, bis)
+
+
+def test_karte_und_liste_nennen_dieselbe_summe(quelle):
+    summen = quelle.summen()
+    assert set(summen) == set(hk.ZEITRAEUME)
+    for z in hk.ZEITRAEUME:
+        assert quelle.chats(z)["summe"] == summen[z], z
+    assert summen["h48"]["usd"] == pytest.approx(2.0) and summen["letzter_monat"]["usd"] == pytest.approx(1.0) and summen["gestern"]["aufrufe"] == 0
+    with quelle.log.open("a", encoding="utf-8") as f:
+        f.write(zeile("s1"))
+    assert quelle.summen()["heute"]["usd"] == pytest.approx(3.0)      # gemerkte Summe wird bei neuen Zeilen verworfen
+
+
+def test_chats_ohne_protokollierten_aufruf_stehen_dabei_sensible_nicht(quelle):
+    with sqlite3.connect(quelle.db) as c:
+        c.execute("alter table sessions add column started_at real")
+        c.executemany("insert into sessions values(?,?,?,?,?)",
+                      [("s8", "Alter Chat", "cli", None, (JETZT - timedelta(days=2)).timestamp()), ("s9", "Geheimer Chat", "cli", None, JETZT.timestamp())])
+    d = quelle.chats("woche")
+    alt = next(c for c in d["chats"] if c["titel"] == "Alter Chat")
+    assert alt["aufrufe"] == 0 and alt["usd"] == 0 and alt["je_modell"] == []
+    assert "Geheimer" not in json.dumps(d) and d["sensibel"]["anzahl"] == 2
+    assert "Alter Chat" not in json.dumps(quelle.chats("heute")) and quelle.chats("gesamt")["seit"] == "2026-11-12"
+    assert d["seit"] == ""
+
+
+def test_eurokurs_mit_datum_oder_gar_nicht(quelle):
+    antwort = "<Cube time='2026-12-22'><Cube currency='USD' rate='1.0695'/><Cube currency='JPY' rate='173.21'/></Cube>"
+    rufe = []
+    assert quelle.kurs() is None and quelle.chats("heute")["kurs"] is None
+    assert quelle.kurs_auffrischen(lambda url: rufe.append(url) or antwort) is True and rufe == [hk.KURS_URL]
+    assert quelle.kurs() == {"wert": 1.0695, "datum": "2026-12-22"} == quelle.chats("heute")["kurs"]
+    assert quelle.kurs_auffrischen(lambda url: 1 / 0) is False                # Kurs von heute liegt vor: kein Abruf
+    quelle.uhr = lambda: JETZT + timedelta(days=4)
+    assert quelle.kurs_auffrischen(lambda url: "<html>gestört</html>") is False and quelle.kurs()["wert"] == 1.0695      # Feiertage
+    quelle.uhr = lambda: JETZT + timedelta(days=hk.KURS_ALTER_TAGE + 1)
+    assert quelle.kurs() is None                                               # veraltet: lieber Dollar
+
+
+def test_karte_schaltet_zeitraum_und_waehrung():
+    node = shutil.which("node")
+    if not node:
+        pytest.skip("node fehlt")
+    js = leitwarte_ui.render_js()
+    code = "var kostenKurs = null;" + js[js.index("  function usd("):js.index("  function passt(")] + js[js.index("  function euro("):js.index("  function kostenModelle(")]
+    code += """
+      const aus = [euroUndDollar(20.51), euro(0.004)]; kostenKurs = { wert: 1.0695, datum: "2026-12-24" };
+      aus.push(euroUndDollar(20.51), euro(0.004), euro(0), euro(2139), kostenBetrag(null)); console.log(JSON.stringify(aus));"""
+    r = subprocess.run([node, "-"], input=code, capture_output=True, encoding="utf-8", timeout=20)
+    assert r.returncode == 0, r.stderr[-800:]
+    assert json.loads(r.stdout) == ["$20.51", "< $0.01", "19,18 € ($20.51)", "< 0,01 €", "0,00 €", "2.000,00 €", "unbekannt"]
+    assert "orbitdesk_kostenzeitraum" in js and "ev.stopPropagation();\n        kostenZeitraumSetzen" in js

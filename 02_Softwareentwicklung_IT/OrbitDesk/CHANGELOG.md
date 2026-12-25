@@ -1,5 +1,11 @@
 ## Unveröffentlicht
 
+## [0.11.9] - 2026-12-25
+
+- #493: Die Hermes-Kosten lassen sich nach 15 Zeiträumen ansehen, von der letzten Stunde bis gesamt. Ein Knopf an der Karte schaltet Betrag und
+  Tokens weiter, die Wahl gilt auch in der Liste und bleibt gespeichert. Beträge stehen in Euro zum Tageskurs der Europäischen Zentralbank.
+  Die Liste zeigt alle Chats statt höchstens 500, auch solche ohne protokollierten Aufruf, und nennt den Beginn der Erfassung.
+
 ## [0.11.8] - 2026-12-25
 
 - #491: Große Shuttles stehen und fliegen im Raum des Hangarbilds: gleicher Fluchtpunkt wie die Schienen, parallel zur Landebahn, nach vorn
