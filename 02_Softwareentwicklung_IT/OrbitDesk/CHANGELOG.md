@@ -1,5 +1,11 @@
 ## Unveröffentlicht
 
+## [0.11.17] - 2026-12-25
+
+- #507: Die Hermes-Karte hat auch auf dem Tablet den Knopf „Alle Chats“. Zeitspannen wechseln wie in der Hermes-Erweiterung: Ein Klick schaltet
+  weiter, ▾ zeigt alle. In der Liste dreht jeder Chat seine eigene Zeitspanne. Neu sind 15 und 30 Minuten, 3 Stunden und 1 Jahr.
+- #507: Behoben: Tipps auf die Karten oben gingen zur Shuttle-Bühne durch, die Hermes-Karte öffnete deshalb keine Liste.
+
 ## [0.11.16] - 2026-12-25
 
 - #505: Die Frontscheibe des Shuttles reicht weiter nach vorne und bis auf beide Seitenwände. Im Laderaum steht zwischen Labor und Rechnerplatz

@@ -713,8 +713,13 @@ class _OrbitDeskHandler(BaseHTTPRequestHandler):
             if not self._bearer_ok():
                 self._sende_json(HTTPStatus.UNAUTHORIZED, {"fehler": "Nicht autorisiert."})
                 return
-            zeitraum = parse_qs(urlparse(self.path).query).get("zeitraum", [""])[0][:20]
+            frage = parse_qs(urlparse(self.path).query)
+            zeitraum, einer = frage.get("zeitraum", [""])[0][:20], frage.get("chat", [""])[0][:20]
             try:
+                if einer:      # #507: ein Chat über alle Zeiträume
+                    stand = hermes_kosten.standard().einzeln(einer)
+                    self._sende_json(HTTPStatus.OK if stand else HTTPStatus.NOT_FOUND, stand or {"fehler": "Chat nicht gefunden."})
+                    return
                 self._sende_json(HTTPStatus.OK, hermes_kosten.standard().chats(zeitraum))
             except Exception:  # noqa: BLE001 - saubere Antwort statt Verbindungsabbruch, ohne Inhalt
                 self._sende_json(HTTPStatus.INTERNAL_SERVER_ERROR, {"fehler": "Kosten konnten nicht gelesen werden."})

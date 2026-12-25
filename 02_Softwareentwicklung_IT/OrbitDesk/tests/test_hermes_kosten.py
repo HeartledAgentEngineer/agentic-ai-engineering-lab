@@ -142,6 +142,7 @@ def test_karte_oeffnet_die_liste():
     assert 'id="kosten-fenster"' in html and 'id="kosten-zeitraum"' in html
     assert "/api/hermes/kosten?zeitraum=" in js
     assert "Schätzung" in html
+    assert ".kont { pointer-events:auto; }" in html      # sonst faengt die Buehne jeden Tipp auf die Karte ab
     from orbitdesk.hermes_kosten import ZEITRAEUME
     assert all(f'data-zeitraum="{z}"' in html for z in ZEITRAEUME)      # jeder Zeitraum ein Knopf
 
@@ -166,7 +167,7 @@ def test_aufschluesselung_je_modell_und_unbekanntes_bleibt_unbekannt(quelle):
 
 def test_ganze_karte_und_zeile_klappen_auf():
     js = leitwarte_ui.render_js()
-    for teil in ('box.addEventListener("click", kostenOeffnen)', "Kosten je Chat ansehen", "davon Zwischenspeicher", "Kosten, geschätzt", '"unbekannt"',
+    for teil in ('box.addEventListener("click", kostenOeffnen)', "Alle Chats ›", "davon Zwischenspeicher", "Kosten, geschätzt", '"unbekannt"',
                  "% des Verbrauchs in diesem Zeitraum", 'setAttribute("aria-expanded"'):
         assert teil in js, teil
 
@@ -187,9 +188,12 @@ def _tage(zeitraum, jetzt):
     ("woche", datetime(2026, 10, 27, 8), datetime(2026, 10, 21), None),
     ("tage30", datetime(2026, 12, 30, 8), datetime(2026, 12, 1), None),
     ("tage90", datetime(2026, 12, 30, 8), datetime(2026, 10, 2), None),
-    ("h24", datetime(2026, 12, 22, 15, 7), datetime(2026, 12, 21, 15, 0), None),
-    ("h48", datetime(2026, 12, 22, 15, 7), datetime(2026, 12, 20, 15, 0), None),
-    ("stunde", datetime(2026, 12, 22, 15, 7), datetime(2026, 12, 22, 14, 0), None),
+    ("h24", datetime(2026, 12, 22, 15, 7), datetime(2026, 12, 21, 15, 5), None),
+    ("h48", datetime(2026, 12, 22, 15, 7), datetime(2026, 12, 20, 15, 5), None),
+    ("stunde", datetime(2026, 12, 22, 15, 7), datetime(2026, 12, 22, 14, 5), None),
+    ("min15", datetime(2026, 12, 22, 15, 7), datetime(2026, 12, 22, 14, 50), None),
+    ("std3", datetime(2026, 12, 22, 15, 7), datetime(2026, 12, 22, 12, 5), None),
+    ("jahr_roll", datetime(2026, 12, 22, 15, 7), datetime(2025, 12, 23), None),
 ])
 def test_grenzen_der_zeitraeume(zeitraum, jetzt, ab, bis):
     assert _tage(zeitraum, jetzt) == (ab, bis)
@@ -219,6 +223,19 @@ def test_chats_ohne_protokollierten_aufruf_stehen_dabei_sensible_nicht(quelle):
     assert d["seit"] == ""
 
 
+def test_einzelner_chat_ueber_alle_zeitraeume_sensible_nie(quelle):
+    """#507: Die Einzelabfrage nennt dieselben Werte wie die Liste und verrät nichts über sensible Chats."""
+    for z in hk.ZEITRAEUME:
+        for c in quelle.chats(z)["chats"]:
+            einer = quelle.einzeln(c["kennung"])["zeitraeume"]
+            assert set(einer) == set(hk.ZEITRAEUME) and {k: einer[z][k] for k in ("usd", "tokens", "aufrufe", "je_modell")} == {k: c[k] for k in ("usd", "tokens", "aufrufe", "je_modell")}
+    alpha = next(c for c in quelle.chats("gesamt")["chats"] if c["titel"] == "Alpha bauen")
+    assert quelle.einzeln(alpha["kennung"])["zeitraeume"]["gestern"]["aufrufe"] == 0
+    assert quelle.einzeln(quelle.kennung("s2")) is None and quelle.einzeln("000000000000") is None
+    quelle.db.unlink()
+    assert quelle.einzeln(alpha["kennung"]) is None
+
+
 def test_eurokurs_mit_datum_oder_gar_nicht(quelle):
     antwort = "<Cube time='2026-12-22'><Cube currency='USD' rate='1.0695'/><Cube currency='JPY' rate='173.21'/></Cube>"
     rufe = []
@@ -244,4 +261,4 @@ def test_karte_schaltet_zeitraum_und_waehrung():
     r = subprocess.run([node, "-"], input=code, capture_output=True, encoding="utf-8", timeout=20)
     assert r.returncode == 0, r.stderr[-800:]
     assert json.loads(r.stdout) == ["$20.51", "< $0.01", "19,18 € ($20.51)", "< 0,01 €", "0,00 €", "2.000,00 €", "unbekannt"]
-    assert "orbitdesk_kostenzeitraum" in js and "ev.stopPropagation();\n        kostenZeitraumSetzen" in js
+    assert "orbitdesk_kostenzeitraum" in js and "ev.stopPropagation(); setzen(naechster.id" in js
