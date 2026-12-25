@@ -66,7 +66,7 @@
                                       Entscheidungskarten (Decision Deck) anzeigen, einreichen oder interaktiv beantworten
     masterwechsel web [--host 127.0.0.1] [--port 8765] [--token-anzeigen]
                                       Lokalen geschützten Web-/Mobile-Server starten (nur Loopback oder privates VPN)
-    masterwechsel tablet start|schluessel|sperren [--geraet 100.x.y.z] [--port 8766]
+    masterwechsel tablet start|schluessel|sperren [--geraet 100.x.y.z] [--port 8766] [--steuern]
                                       OrbitDesk auf einem Gerät im Tailscale-Netz ansehen (#481)
     masterwechsel mcp                 OrbitDesk MCP-Server über stdio starten
 
@@ -1339,6 +1339,7 @@ def _parser() -> argparse.ArgumentParser:
     tablet_parser.add_argument("aktion", choices=("start", "schluessel", "sperren"))
     tablet_parser.add_argument("--geraet", default=None, help="Tailscale-Adresse des Geräts (für 'start')")
     tablet_parser.add_argument("--port", type=int, default=8766, help="Port auf diesem PC (Standard: 8766)")
+    tablet_parser.add_argument("--steuern", action="store_true", help="Auch bedienen: Orbi, Chats, Steuerung, Aufgaben (sonst nur ansehen)")
     entsch_parser = unter.add_parser("entscheidung", help="Entscheidungskarten (Decision Deck) verwalten")
     entsch_unter = entsch_parser.add_subparsers(dest="entscheidung_aktion", required=True)
     e_liste = entsch_unter.add_parser("liste", help="Offene Entscheidungskarten anzeigen (ohne sensible Themen)")
@@ -1465,7 +1466,7 @@ def main(argv: list[str] | None = None) -> int:
         return _mcp_cli()
     if args.befehl == "tablet":
         from . import tablet_zugang
-        return tablet_zugang.cli(args.aktion, args.geraet, args.port)
+        return tablet_zugang.cli(args.aktion, args.geraet, args.port, args.steuern)
     if args.befehl == "web":
         return _web_cli(args)
     if args.befehl == "entscheidung":

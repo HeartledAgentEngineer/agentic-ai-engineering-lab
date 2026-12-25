@@ -1,10 +1,13 @@
-"""Zugang zum Ansehen für ein einzelnes Gerät im privaten Tailscale-Netz (#481).
+"""Zugang für ein einzelnes Gerät im privaten Tailscale-Netz, zum Ansehen oder mit `--steuern` zum Bedienen (#481).
 
 `tailscale serve` nimmt die Verbindung an und reicht sie an diesen kleinen Dienst auf `127.0.0.1` weiter, nie an den
-Webserver selbst: Der hielte das Gerät sonst für diesen PC. Der Dienst lässt nur wenige Leseadressen durch.
+Webserver selbst: Der hielte das Gerät sonst für diesen PC. Der Dienst lässt nur die hier genannten Adressen durch.
 
 - Die Seite kommt aus diesem Dienst, Bilder und Daten vom Webserver.
-- Nur `GET` und nur `ERLAUBT`; alles andere endet hier, auch jede Bedienung.
+- Ohne `--steuern` nur `GET` und nur `ERLAUBT`. Mit `--steuern` kommen `STEUERN_LESEN` und `STEUERN_SENDEN` dazu:
+  Orbi, Chats, Steuerung, Reihenfolge, Aufgaben. Die Rückfragen von OrbitDesk („Ja“) gelten dort genauso.
+- Nie: Anmeldecode (gäbe den Schlüssel des PCs heraus), Terminal (freie Befehle auf dem PC), Live-Anruf (Mikrofon des
+  PCs) und MCP.
 - Nur das eingetragene Gerät: `tailscale serve` setzt dessen Adresse in `X-Forwarded-For`.
 - Daten nur mit eigenem Geräteschlüssel. Gespeichert ist allein dessen Prüfsumme. Der Schlüssel des Webservers verlässt
   den PC nicht. Ein neuer Schlüssel macht den alten ungültig, `sperren` entfernt ihn sofort.
@@ -16,6 +19,7 @@ import hmac
 import http.client
 import ipaddress
 import json
+import re
 import secrets
 import threading
 import time
@@ -31,6 +35,15 @@ SEITEN = frozenset({"/leitwarte", "/leitwarte.js", "/three.min.js", "/orbitdesk.
                     "/assets/hangar.jpg", "/assets/shuttle.png"})
 DATEN = frozenset({"/api/version", "/api/board", "/api/aktivitaet", "/api/commits", "/api/hermes/kosten"})
 ERLAUBT = SEITEN | DATEN
+STEUERN_LESEN = frozenset({"/api/steuerung", "/api/verwaltung", "/api/chat/mitlesen", "/api/beschreibung", "/api/entscheidungen",
+                           "/api/orbi/hinweise", "/api/orbi/brain", "/api/orbi/verlauf", "/api/orbi/anruf"})
+STEUERN_SENDEN = frozenset({"/api/steuerung", "/api/chat/senden", "/api/anzeige/chat", "/api/beschreibung", "/api/issue/aktion",
+                            "/api/issue/folge", "/api/projekt/folge", "/api/kontingente/messen", "/api/board/neu",
+                            "/api/orbi/frage", "/api/orbi/brain", "/api/orbi/starten", "/api/orbi/nachtrag/vorschau",
+                            "/api/orbi/nachtrag/freigeben", "/api/orbi/nachtrag/status"})
+_ENTSCHEIDUNG = re.compile(r"/api/entscheidungen/[a-f0-9]{32}/(antworten|spaeter)")
+MAX_INHALT = 64 * 1024      # der Webserver prüft je Adresse strenger
+WARTEN_LESEN_S, WARTEN_SENDEN_S = 25.0, 180.0      # Orbi denkt mitunter länger nach
 MAX_FEHLVERSUCHE = 10
 SPERRZEIT_S = 60.0
 _ZEICHEN = "abcdefghjkmnpqrstuvwxyz23456789"      # ohne leicht verwechselbare Zeichen, zum Abtippen
@@ -81,9 +94,11 @@ class TabletZugang(ThreadingHTTPServer):
     daemon_threads = True
 
     def __init__(self, geraet: str, port: int = STANDARD_PORT, *, ziel_port: int = mobile_server.STANDARD_PORT,
-                 pfad: Path | None = None, ziel_token_fn: Callable[[], str] | None = None) -> None:
+                 pfad: Path | None = None, ziel_token_fn: Callable[[], str] | None = None,
+                 steuern: bool = False) -> None:
         self.geraet = geraet_pruefen(geraet)
         self.ziel_port = ziel_port
+        self.steuern = steuern
         self.pfad = pfad
         self.ziel_token_fn = ziel_token_fn or mobile_server.token_laden_oder_erzeugen
         self._fehlversuche: list[float] = []
@@ -139,7 +154,8 @@ class _Handler(BaseHTTPRequestHandler):
         if teile.path == "/":
             self._antwort(302, b"", {"Location": "/leitwarte", "Cache-Control": "no-store"})
             return
-        if teile.path not in ERLAUBT:
+        steuerbar = self.server.steuern and teile.path in STEUERN_LESEN
+        if teile.path not in ERLAUBT and not steuerbar:
             self._fehler(403, "Nur am PC verfügbar.")
             return
         if teile.path in ("/leitwarte", "/leitwarte.js"):
@@ -150,23 +166,62 @@ class _Handler(BaseHTTPRequestHandler):
                 "Referrer-Policy": "no-referrer", "Cache-Control": "no-store"})
             return
         kopf = {"Host": f"127.0.0.1:{self.server.ziel_port}"}
-        if teile.path in DATEN:
-            auth = self.headers.get("Authorization") or ""
-            status = self.server.anmelden(auth[7:].strip() if auth[:7].lower() == "bearer " else "")
-            if status != 200:
-                self._fehler(status, "Schlüssel ungültig." if status == 401 else "Zu viele Versuche, bitte eine Minute warten.")
+        if teile.path in DATEN or steuerbar:
+            if not self._angemeldet():
                 return
             kopf["Authorization"] = "Bearer " + self.server.ziel_token_fn()
-        frage = teile.query if teile.path == "/api/commits" else ""
+        frage = teile.query if steuerbar or teile.path == "/api/commits" else ""
         if teile.path == "/api/hermes/kosten":        # nur die bekannten Zeiträume, sensible Chats bleiben eine Summe
             zeitraum = parse_qs(teile.query).get("zeitraum", [""])[0]
             frage = "zeitraum=" + (zeitraum if zeitraum in hermes_kosten.ZEITRAEUME else "woche")
         self._weiterreichen(teile.path + (f"?{frage}" if frage else ""), kopf)
 
-    def _weiterreichen(self, ziel: str, kopf: dict[str, str]) -> None:
-        verbindung = http.client.HTTPConnection("127.0.0.1", self.server.ziel_port, timeout=25)
+    def _angemeldet(self) -> bool:
+        auth = self.headers.get("Authorization") or ""
+        status = self.server.anmelden(auth[7:].strip() if auth[:7].lower() == "bearer " else "")
+        if status != 200:
+            self._fehler(status, "Schlüssel ungültig." if status == 401 else "Zu viele Versuche, bitte eine Minute warten.")
+        return status == 200
+
+    def do_POST(self) -> None:  # noqa: N802
+        self.close_connection = True      # ein nicht gelesener Inhalt darf nicht als nächste Anfrage gelten
+        if not self.server.steuern:
+            self._nur_ansehen()
+            return
+        if not self._geraet_ok():
+            self._fehler(403, "Dieses Gerät ist nicht freigegeben.")
+            return
+        pfad = urlsplit(self.path).path
+        if pfad not in STEUERN_SENDEN and not _ENTSCHEIDUNG.fullmatch(pfad):
+            self._fehler(403, "Nur am PC verfügbar.")
+            return
+        herkunft = self.headers.get("Origin")      # nur die eigene Seite, keine fremde im selben Browser
+        if herkunft is not None and herkunft.lower() != "https://" + (self.headers.get("Host") or "").lower():
+            self._fehler(403, "Herkunft nicht erlaubt.")
+            return
+        if not self._angemeldet():
+            return
+        laenge = self.headers.get("Content-Length") or ""
+        if self.headers.get("Transfer-Encoding") or not (laenge.isascii() and laenge.isdigit()):
+            self._fehler(411, "Länge des Inhalts fehlt.")
+            return
+        if int(laenge) > MAX_INHALT:
+            self._fehler(413, "Inhalt zu groß.")
+            return
         try:
-            verbindung.request("GET", ziel, headers=kopf)
+            inhalt = self.rfile.read(int(laenge))
+        except OSError:
+            return
+        if len(inhalt) != int(laenge):      # abgerissene Übertragung nie ausführen
+            return
+        self._weiterreichen(pfad, {"Host": f"127.0.0.1:{self.server.ziel_port}", "Content-Type": self.headers.get("Content-Type") or "",
+                                   "Authorization": "Bearer " + self.server.ziel_token_fn()}, inhalt)
+
+    def _weiterreichen(self, ziel: str, kopf: dict[str, str], inhalt: bytes | None = None) -> None:
+        verbindung = http.client.HTTPConnection("127.0.0.1", self.server.ziel_port,
+                                                timeout=WARTEN_LESEN_S if inhalt is None else WARTEN_SENDEN_S)
+        try:
+            verbindung.request("GET" if inhalt is None else "POST", ziel, body=inhalt, headers=kopf)
             antwort = verbindung.getresponse()
             roh = antwort.read()
             weiter = {n: antwort.getheader(n) or "" for n in _KOPFZEILEN if antwort.getheader(n)}
@@ -183,10 +238,10 @@ class _Handler(BaseHTTPRequestHandler):
         self.close_connection = True
         self._fehler(403, "Auf diesem Gerät nur zum Ansehen.")
 
-    do_POST = do_PUT = do_PATCH = do_DELETE = _nur_ansehen
+    do_PUT = do_PATCH = do_DELETE = _nur_ansehen
 
 
-def cli(aktion: str, geraet: str | None, port: int) -> int:
+def cli(aktion: str, geraet: str | None, port: int, steuern: bool = False) -> int:
     if aktion == "schluessel":
         print(f"Neuer Geräteschlüssel (der alte gilt nicht mehr): {schluessel_anlegen()}")
         return 0
@@ -195,11 +250,12 @@ def cli(aktion: str, geraet: str | None, port: int) -> int:
         print("Tablet-Zugang gesperrt.")
         return 0
     try:
-        server = TabletZugang(geraet or "", port)
+        server = TabletZugang(geraet or "", port, steuern=steuern)
     except (OSError, ValueError) as fehler:
         print(f"Tablet-Zugang nicht gestartet: {fehler}")
         return 1
-    print(f"Tablet-Zugang für {server.geraet} auf 127.0.0.1:{server.server_address[1]}, nur zum Ansehen.")
+    print(f"Tablet-Zugang für {server.geraet} auf 127.0.0.1:{server.server_address[1]}, "
+          f"{'mit Bedienung' if steuern else 'nur zum Ansehen'}.")
     try:
         server.serve_forever()
     except KeyboardInterrupt:

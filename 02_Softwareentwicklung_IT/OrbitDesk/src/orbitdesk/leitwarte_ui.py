@@ -202,6 +202,7 @@ _SEITE = """<!doctype html>
     #konsole.klein #konsole-kern .glas > :not(.kappe):not(.spalte), #konsole.klein #spalte-gelandet > :not(.kappe),
     #konsole.klein #legende-unten, #konsole.klein .trenner::after { display:none !important; }
     #konsole.klein .kappe { margin:0; padding:0; border:0; }
+    #konsole.klein .voice-box, #konsole.klein .kappe .reiter { display:none; }
     #konsole.klein #orbi { min-height:0 !important; }        /* sonst 320 px in schmalen Fenstern */
     #konsole.klein #detailkarte { top:auto; bottom:calc(100% + 34px); }
     #pult-griff:hover, #pult-griff:focus-visible { background:rgba(160,230,255,.9); outline:none; }
@@ -318,6 +319,7 @@ _SEITE = """<!doctype html>
     }
     .kappe-links { display:flex; align-items:center; gap:7px; }
     .kappe-links::before { content:""; width:16px; height:6px; border-radius:3px; background:var(--akzent1); display:inline-block; }
+    .kappe .reiter { display:flex; flex-wrap:wrap; gap:5px; } .kappe .reiter button { text-transform:none; letter-spacing:normal; }
     .kappe.b .kappe-links::before { background:var(--akzent2); }
     .kappe.c .kappe-links::before { background:var(--akzent3); }
 
@@ -363,9 +365,9 @@ _SEITE = """<!doctype html>
     #zuordnen-dialog p { line-height:1.45; color:#bcd8ef; font-size:.9rem; }
     #zuordnen-wahl { width:100%; padding:8px; background:#112d48; color:white; border:1px solid #427697; border-radius:6px; }
     #zuordnen-dialog form { display:flex; gap:8px; justify-content:flex-end; margin-top:16px; }
-    .issue-zahlen { display:flex; flex-wrap:wrap; gap:4px 8px; align-items:center; justify-content:space-between;
-      color:#bcd8ef; font-size:.8rem; padding:2px 3px 6px; border-bottom:1px solid #224258; }
-    #issue-ohne { font-size:inherit; padding:3px 8px; color:#ffca81; }
+    .issue-zahlen { display:flex; flex-wrap:wrap; gap:2px 6px; align-items:center; justify-content:flex-end;
+      color:#bcd8ef; font-size:.74rem; font-weight:500; letter-spacing:normal; text-transform:none; }
+    #issue-ohne { font-size:inherit; padding:1px 7px; color:#ffca81; } #issue-ohne[hidden] { display:none; }
     #issue-ohne[aria-pressed="true"] { background:#64411f; color:white; }
     .starthinweis { color:var(--muted); font-size:.76rem; line-height:1.35; margin-top:5px; }
     .sperrgrund { color:#ffca81; font-size:.8rem; margin-top:5px; }
@@ -447,7 +449,7 @@ _SEITE = """<!doctype html>
     #sp-auftraege .ziel-davor { box-shadow:0 -3px 0 0 var(--akzent1); }
     #sp-auftraege .ziel-danach { box-shadow:0 3px 0 0 var(--akzent1); }
     #sp-auftraege .gezogen { opacity:.45; }
-    #issue-ueberblick { flex-basis:100%; color:var(--muted); font-size:.74rem; }
+    #issue-ueberblick { color:var(--muted); }
 
     /* Startleiste & Knöpfe */
     .folge { display:flex; gap:5px; align-items:center; justify-content:flex-end; color:var(--muted); font-size:.72rem; }
@@ -469,26 +471,21 @@ _SEITE = """<!doctype html>
 
     /* Mitte: Orbi (Superagent) mit Sprach-Wellenform, Live-Anruf, Chat & Logs */
     #orbi { padding:9px 10px; display:flex; flex-direction:column; min-height:0; gap:6px; }
-    .voice-box {
-      display:flex; align-items:center; gap:8px; padding:5px 8px; border-radius:9px;
-      background:rgba(8,18,34,.72); border:1px solid rgba(242,166,90,.32);
-    }
+    .voice-box { display:flex; align-items:center; gap:6px; flex:1 1 130px; min-width:0; justify-content:flex-end; }
+    .voice-box:not(:has(#anruf.an)) #wellenform { display:none; }      /* die Welle gehört zum Anruf */
+    .voice-box #anruf { font-size:.72rem; padding:3px 8px; letter-spacing:normal; text-transform:none; }
     #wellenform { flex:1 1 30px; width:30px; min-width:0; max-width:120px; height:18px; display:block; }
-    #orbi-brain { flex:1 1 118px; min-width:0; font:inherit; font-size:.68rem; background:rgba(8,18,34,.72);
+    #orbi-brain { flex:0 1 118px; min-width:0; font:inherit; font-size:.68rem; background:rgba(8,18,34,.72);
       color:var(--text); border:1px solid var(--rand-weich); border-radius:7px; padding:2px 5px; }
     #orbi .kappe { font-size:.72rem; }
-    /* #344: Steuerung fest in der Mitte, unabhängig von der Länge der Statusmeldung rechts */
-    #orbi .kappe.orbi-kopf { display:grid; grid-template-columns:minmax(0,1fr) auto minmax(0,1fr); }
-    .orbi-mitte { display:flex; gap:6px; justify-self:center; text-transform:none; letter-spacing:normal; }
-    .orbi-kopf #signal-abruf { justify-self:end; min-width:0; max-width:100%; overflow:hidden;
-      text-overflow:ellipsis; white-space:nowrap; }
+    /* #481: alles in einer Zeile; der Abruf meldet sich nur, wenn etwas nicht stimmt (eigene Zeile darunter) */
+    #orbi .kappe.orbi-kopf { flex-wrap:wrap; justify-content:flex-start; gap:5px 8px; }
+    .orbi-mitte { display:flex; gap:6px; text-transform:none; letter-spacing:normal; }
+    .orbi-kopf #signal-abruf { flex-basis:100%; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+    .orbi-kopf #signal-abruf:not(.warn) { display:none; }
     #orbi { container-type:inline-size; }
     .orbi-kopf .kappe-links { white-space:nowrap; }
-    /* Schmale Orbi-Spalte: Titel und Status oben, Steuerung mittig in eigener Zeile darunter */
-    @container (max-width: 330px) {
-      #orbi .kappe.orbi-kopf { grid-template-columns:auto minmax(0,1fr); row-gap:5px; }
-      .orbi-mitte { grid-column:1 / -1; grid-row:2; }
-    }
+    @container (max-width: 330px) { .orbi-kopf .kappe-links::before { display:none; } }
     #signal-abruf { margin-left:auto; color:#98c4da; font-size:.69rem; font-weight:500;
       letter-spacing:normal; text-transform:none; font-variant-numeric:tabular-nums; }
     #chatstand { font-size:.75rem; color:#b8d9f8; padding:4px 9px; max-height:3.6em;
@@ -513,7 +510,8 @@ _SEITE = """<!doctype html>
     .anruf-stand.spricht { background:rgba(95,176,255,.16); border-left-color:#5fb0ff; }
     #orbi .reiter { display:flex; gap:6px; }
     #orbi .reiter button { flex:1; padding:4px 9px; font-size:.82rem; }
-    .schnell { display:flex; gap:5px; flex-wrap:wrap; }
+    .schnell { display:flex; gap:5px; overflow-x:auto; scrollbar-width:none; flex:none; }      /* eine Zeile, seitlich wischen */
+    .schnell::-webkit-scrollbar { display:none; } .schnell button { flex:none; white-space:nowrap; }
     .schnell button { font-size:.77rem; padding:3px 9px; }
     #orbi-liste, #orbi-log {
       flex:1; overflow:auto; font-size:.88rem; display:flex; flex-direction:column; gap:6px; min-height:0;
@@ -656,6 +654,15 @@ _SEITE = """<!doctype html>
       .kont:not(.offen) > .kont-knopf, .kont:not(.offen) > .kosten-projekte { display:none; }
       .kont.offen { z-index:2; background:rgba(8,24,44,.96); } .kont.offen .fenster-reset { flex-basis:100%; white-space:normal; }
       #fenster { padding-top:60px; }
+      /* Pult: volle Breite, schmale Ränder, keine Legende - der Platz gehört Aufgaben und Chat */
+      #konsole { width:calc(100vw - 20px); padding:6px 8px 7px; gap:3px; }
+      #konsole-kern > .glas { padding:6px 8px; } #legende-unten { display:none; }
+      #orbi { min-height:0; gap:4px; }
+      #konsole-kern .kappe { font-size:.7rem; letter-spacing:.04em; margin-bottom:2px; padding-bottom:4px; }
+      #konsole-kern .kappe-links::before { width:8px; }
+      #konsole-kern .kappe button, #konsole-kern .kappe select { font-size:.66rem; padding:2px 6px; }
+      .orbi-kopf .voice-box { flex-basis:100px; gap:5px; }
+      #orbi-form input, #orbi-form button { padding-top:5px; padding-bottom:5px; }
     }
     @media (min-width:981px) and (max-height:820px), (min-width:981px) and (max-width:1180px) {
       #ui { grid-template-rows:50vh minmax(0,1fr); overflow:hidden; }     /* die obere Haelfte gehoert dem Orbit */
@@ -762,10 +769,10 @@ _SEITE = """<!doctype html>
 
       <div id="konsole-kern">
         <section id="auftraege-panel" class="glas">
-          <div class="kappe"><span class="kappe-links">Was noch kommt</span></div>
-          <div class="issue-zahlen"><span id="issue-gesamt" aria-live="polite">Lade Issues …</span>
-            <button type="button" id="issue-ohne" disabled>Ohne Projekt</button>
-            <span id="issue-ueberblick"></span></div>
+          <div class="kappe"><span class="kappe-links">Was noch kommt</span>
+            <span class="issue-zahlen"><span id="issue-gesamt" aria-live="polite">lädt …</span>
+              <span id="issue-ueberblick"></span>
+              <button type="button" id="issue-ohne" hidden>Ohne Projekt</button></span></div>
           <div id="sp-auftraege" class="liste"></div>
         </section>
 
@@ -775,14 +782,14 @@ _SEITE = """<!doctype html>
               <button id="laufend-toggle" class="mini-knopf" type="button" aria-haspopup="dialog" aria-expanded="false"
                       aria-controls="orbitlisten" title="Alles Angefangene als Liste öffnen">In Arbeit (0)</button>
             </span>
+            <span class="voice-box">
+              <canvas id="wellenform" width="240" height="36" aria-hidden="true"></canvas>
+              <button id="anruf" type="button" title="Live-Anruf über Mikrofon und Lautsprecher am PC (Telefonmodus)">📞 Anruf</button>
+              <label class="hidden" for="orbi-brain">Gehirn</label>
+              <select id="orbi-brain" aria-label="Harness fuer Orbi"></select>
+            </span>
             <span id="signal-abruf"></span></div>
           <div id="chatstand" class="hidden" aria-label="Chats außerhalb des Orbits"></div>
-          <div class="voice-box">
-            <canvas id="wellenform" width="240" height="36" aria-hidden="true"></canvas>
-            <button id="anruf" type="button" title="Live-Anruf über Mikrofon und Lautsprecher am PC (Telefonmodus)">📞 Anruf</button>
-            <label class="hidden" for="orbi-brain">Gehirn</label>
-            <select id="orbi-brain" aria-label="Harness fuer Orbi"></select>
-          </div>
           <div id="anruf-stand" class="anruf-stand hidden" role="status" aria-live="polite"></div>
           <div class="reiter">
             <button id="reiter-chat" type="button" class="an">Chat &amp; Meldungen</button>
@@ -807,10 +814,10 @@ _SEITE = """<!doctype html>
           <section id="spalte-gelandet" class="spalte">
             <div class="kappe">
               <span class="kappe-links">Angekommen</span>
-            </div>
-            <div class="reiter" role="tablist" aria-label="Gemergte Aufgaben">
-              <button id="ge-offen" type="button" role="tab" aria-selected="true" aria-controls="sp-gelandet" class="an">Noch aufzuräumen</button>
-              <button id="ge-fertig" type="button" role="tab" aria-selected="false" aria-controls="sp-gelandet">Erledigt</button>
+              <span class="reiter" role="tablist" aria-label="Gemergte Aufgaben">
+                <button id="ge-offen" type="button" role="tab" aria-selected="true" aria-controls="sp-gelandet" class="an mini-knopf" title="Noch aufzuräumen: Arbeitsordner oder Branch liegt noch auf diesem PC">Aufräumen</button>
+                <button id="ge-fertig" type="button" role="tab" aria-selected="false" aria-controls="sp-gelandet" class="mini-knopf">Erledigt</button>
+              </span>
             </div>
             <div id="sp-gelandet" class="liste"></div>
           </section>
@@ -3263,7 +3270,7 @@ def render_js() -> str:
     if (!stand.verfuegbar && !anzahl) {
       return { gesamt: "Stand unbekannt", ohne: "", leer: stand.hinweis || "Issue-Liste wird geladen" };
     }
-    var text = stand.gesamt + " kommen noch", zeit = stand.stand_zeit ? new Date(stand.stand_zeit) : null;
+    var text = String(stand.gesamt), zeit = stand.stand_zeit ? new Date(stand.stand_zeit) : null;
     if (!stand.verfuegbar) {
       text += zeit && !isNaN(zeit) ? " · Stand von " +
         (zeit.toDateString() === jetzt.toDateString() ? "" : zeit.toLocaleDateString("de-DE", { day: "2-digit", month: "2-digit" }) + " ") +
@@ -3310,8 +3317,8 @@ def render_js() -> str:
     var laufend = (b.issues || []).length - wartet.length;
     var kopf = issueKopf(Object.assign({}, stand, { gesamt: stand.gesamt - laufend }), (b.issues || []).length, new Date());
     el("issue-gesamt").textContent = kopf.gesamt;
-    el("issue-gesamt").title = stand.hinweis || "";
-    ohne.hidden = !kopf.ohne;
+    el("issue-gesamt").title = stand.hinweis || "So viele Aufgaben kommen noch";
+    ohne.hidden = !kopf.ohne || !stand.ohne;      // „0 ohne Projekt“ sagt nichts
     ohne.textContent = nurUngeklaert ? "Alle anzeigen" : kopf.ohne;
     ohne.title = "Fehlende oder widersprüchliche Projektzuordnungen";
     ohne.disabled = !stand.ohne;
@@ -3330,7 +3337,8 @@ def render_js() -> str:
     var gruppe = null, zugeklappt = false, pf = projektfolge();
     var fliegen = flug.filter(function (w) { return fliegt[w.branch]; }).length + startend.length;
     var projekte = Object.keys(issues.reduce(function (m, e) { if (e.p) { m[e.p] = 1; } return m; }, {})).length;
-    el("issue-ueberblick").textContent = projekte + (projekte === 1 ? " Projekt" : " Projekte") + " · " + fliegen +
+    el("issue-ueberblick").textContent = "in " + projekte + (projekte === 1 ? " Projekt" : " Projekten");
+    el("issue-ueberblick").title = fliegen +
       (fliegen === 1 ? " Shuttle fliegt" : " Shuttles fliegen") + " · " + pf.arbeiten + " von höchstens " + pf.grenze + " arbeiten";
     spalte("sp-auftraege", issues, function (l, e) {
       if (e.p !== gruppe) {
@@ -3453,7 +3461,7 @@ def render_js() -> str:
     }
     // #426: „Noch aufzuräumen“ heißt, Arbeitsordner oder Branch liegen noch auf diesem PC (`aufzuraeumen` vom Server).
     var geOffen = gelandet.filter(function (p) { return p.aufzuraeumen; }), geFertig = gelandet.filter(function (p) { return !p.aufzuraeumen; });
-    [["ge-offen", "Noch aufzuräumen", geOffen, "offen"], ["ge-fertig", "Erledigt", geFertig, "fertig"]].forEach(function (r) {
+    [["ge-offen", "Aufräumen", geOffen, "offen"], ["ge-fertig", "Erledigt", geFertig, "fertig"]].forEach(function (r) {
       var an = gelandetReiter === r[3], knopf = el(r[0]);
       knopf.textContent = r[1] + " (" + r[2].length + ")";
       knopf.classList.toggle("an", an); knopf.setAttribute("aria-selected", String(an));
