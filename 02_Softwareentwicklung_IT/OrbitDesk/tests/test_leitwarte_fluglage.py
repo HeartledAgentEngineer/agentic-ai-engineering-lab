@@ -132,7 +132,7 @@ def test_grundschweben_haelt_den_kurs_und_den_antrieb_ruhig():
     assert erg["schwebt"] > 0.01, "das Grundschweben bleibt sichtbar"
     assert erg["maxDreh"] < 1e-3, "die Lage kippt im Stillstand nicht"
     assert erg["kursDot"] > 0.999 and erg["nasenHoehe"] < 0.2, "Nase folgt dem Bahnkurs, kein senkrechtes Aufrichten"
-    assert erg["schubMin"] == erg["schubMax"] == 0.68, "kein flackernder Antrieb"
+    assert erg["schubMin"] == erg["schubMax"] == 0.9, "kein flackernder Antrieb"
 
 
 def test_rueckflug_bleibt_unter_den_bahnen_ueber_dem_rand_und_nur_das_gewaehlte_schiff_fliegt():

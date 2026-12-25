@@ -1689,6 +1689,13 @@ nur im Arbeitsspeicher liegt.
 
 Das ist nur Anzeige. Sie mergt nichts und ändert nichts an der Prüfung.
 
+## Shuttle markieren und öffnen (#494)
+
+Der erste Klick oder Tipp auf ein Shuttle markiert es und zeigt die kleine Karte daneben. Der zweite auf dasselbe Shuttle öffnet das große
+Fenster. Ein Klick außerhalb des Orbits hebt die Markierung auf; im Orbit fliegt das markierte Shuttle dorthin (#423). **Texte ausblenden**
+am Pult nimmt alle Textkästen aus dem Orbit, die Karte des markierten Shuttles nennt dann auch Programm und Stand. Die Wahl bleibt
+gespeichert. Die Triebwerksstrahlen leuchten in der Farbe des Programms, das gerade am Shuttle arbeitet; ohne laufendes Programm sind sie aus.
+
 ## Landungen sehen und erneut abspielen (#382)
 
 Große Shuttles nutzen den Fluchtpunkt des Hangarbilds (Mitte, 37,9 % der Bildhöhe). Sie stehen parallel zu den Schienen und fliegen
