@@ -4036,7 +4036,7 @@ def render_js() -> str:
     const walze = (x, y, z, r, lang, mat) => mesh(new THREE.CylinderGeometry(r, r, lang, 18), mat, "", x, y, z);
     // #492: Rückwand mit Türöffnung und zwei Schächten für die Leuchten, dahinter ein beleuchteter Laderaum.
     const TUER = [0, 0.0825, 0.60, 0.385, 0.035], SCHACHT = [0.10, 0.068, 0.27, 0.022], wand = material(0xb4bcc2, 0.35, 0.45);
-    const innen = material(0x59636c, 0.3, 0.6, { emissive: 0x6b5b45, emissiveIntensity: 0.35 }), lampe = material(0xffffff, 0, 0.5, { emissive: 0xffdfb0, emissiveIntensity: 1.6 });
+    const innen = material(0x34424f, 0.2, 0.6, { emissive: 0x1c2c3c, emissiveIntensity: 0.5 }), lampe = material(0xffffff, 0, 0.5, { emissive: 0xffdfb0, emissiveIntensity: 1.6 });
     const umriss = new THREE.Shape(Array.from({ length:96 }, (_, i) => { const p = rumpf.punkt(-0.94, i/96); return new THREE.Vector2(p[2], p[1]); }));
     bemalen(platte(umriss, -0.910, 0.035, wand, [TUER, [-0.387, ...SCHACHT], [0.387, ...SCHACHT]], 0.012), "Rueckwand", 0, (x, r) => {
       for (const s of [-1,1]) { fuge(x, r(s*0.387, 0.10, 0.10, 0.315), 14); schatten(x, r(s*0.387, ...SCHACHT.slice(0,3)), 22, 16); fuge(x, r(s*0.17, 0.307, 0.32, 0.022), 5); }
@@ -4046,8 +4046,57 @@ def render_js() -> str:
     platte(flaeche(0, -0.215, 0.50, 0.10, 0.03), -0.900, 0.010, naht, [], 0.004);      // Lüftung im Unterboden
     for (let i=0; i<4; i++) { box(-0.914, -0.182-i*0.022, 0, 0.012, 0.008, 0.44, stahl); }
     box(-0.66, -0.115, 0, 0.52, 0.012, 0.62, naht); box(-0.66, 0.28, 0, 0.52, 0.012, 0.62, innen); box(-0.40, 0.08, 0, 0.012, 0.40, 0.62, innen);
-    box(-0.66, 0.271, 0, 0.44, 0.008, 0.07, lampe); box(-0.408, 0.06, 0, 0.012, 0.30, 0.20, dunkel);
-    box(-0.56, -0.045, -0.17, 0.17, 0.13, 0.17, warn); box(-0.56, -0.045, -0.17, 0.178, 0.02, 0.178, dunkel); box(-0.52, -0.06, 0.18, 0.20, 0.10, 0.15, tuer);
+    // #503: Laderaum als kleines Forschungsschiff. Links Labor, rechts Rechnerplatz, davor Kisten wie in der Halle.
+    const oliv = material(0x2e3334, 0.45, 0.5), rahmen = material(0xa9c0d4, 0.45, 0.35), weiss = material(0xe4e9ec, 0.1, 0.45), lichtWarm = material(0x20140a, 0, 0.5, { emissive: 0xffa84d, emissiveIntensity: 2.4 });
+    const lichtKalt = material(0x0a1820, 0, 0.5, { emissive: 0x8fd8ff, emissiveIntensity: 2.4 });
+    const probe = [0x35e0c8, 0xb48cff, 0xffa64d].map(f => material(0x101418, 0, 0.25, { emissive: f, emissiveIntensity: 1.9 }));
+    for (const s of [-1,1]) {      // Lichtleisten oben, Wandrippen, leuchtende Säulen in den hinteren Ecken
+      box(-0.66, 0.270, s*0.17, 0.46, 0.008, 0.035, lampe); box(-0.418, 0.09, s*0.288, 0.014, 0.33, 0.012, lichtKalt);
+      for (const x of [-0.82,-0.68,-0.54]) { box(x, 0.09, s*0.294, 0.03, 0.36, 0.014, rahmen); }
+    }
+    box(-0.410, 0.09, 0, 0.012, 0.35, 0.036, rahmen);      // Mittelholm zwischen den Plätzen
+    // Bildschirm mit gezeichnetem Inhalt. Ohne Zeichenfläche bleibt eine leuchtende Scheibe.
+    function schirm(x, y, z, b, h, malen) {
+      box(x+0.007, y, z, 0.010, h+0.014, b+0.014, dunkel);
+      const mat = new THREE.MeshBasicMaterial({ color:0x2a6f94, toneMapped:false });
+      if (zeichnen) {
+        const c = document.createElement("canvas"), k = c.getContext("2d"); c.width = 256; c.height = Math.round(256*h/b);
+        k.fillStyle = "#061a28"; k.fillRect(0,0,c.width,c.height); malen(k, c.width, c.height);
+        mat.map = new THREE.CanvasTexture(c); mat.color.set(0xffffff); if (THREE.SRGBColorSpace) { mat.map.colorSpace = THREE.SRGBColorSpace; }
+      }
+      mesh(new THREE.PlaneGeometry(b,h).rotateY(-Math.PI/2), mat, "Anzeige", x, y, z);
+    }
+    function kurve(k, b, h, ton, hoehe, takt) {
+      k.strokeStyle = ton; k.lineWidth = 7; k.beginPath();
+      for (let i=0; i<=40; i++) { k.lineTo(b*(0.08+0.84*i/40), h*hoehe - h*0.17*Math.sin(i*takt)*Math.cos(i*0.21)); }
+      k.stroke();
+    }
+    // Labor: Tisch mit Probenröhrchen, Mikroskop und Glaszylinder, darüber eine Analyseanzeige.
+    box(-0.475, 0.012, -0.155, 0.13, 0.014, 0.255, weiss); box(-0.455, -0.05, -0.155, 0.09, 0.115, 0.235, rahmen); box(-0.541, 0.012, -0.155, 0.004, 0.006, 0.25, lichtKalt);
+    schirm(-0.420, 0.137, -0.188, 0.170, 0.090, (k,b,h) => { kurve(k,b,h,"#46e6d2",0.32,0.55); kurve(k,b,h,"#b48cff",0.66,0.8); k.fillStyle = "#ffb45c"; for (let i=0; i<6; i++) { k.fillRect(b*(0.08+i*0.145),h*0.90,b*0.10,h*0.05); } });
+    for (let i=0; i<4; i++) { walze(-0.495, 0.045, -0.262+i*0.022, 0.0075, 0.050, probe[i%3]); }
+    box(-0.495, 0.028, -0.229, 0.022, 0.010, 0.095, rahmen);
+    walze(-0.490, 0.066, -0.060, 0.026, 0.080, probe[0]); walze(-0.490, 0.024, -0.060, 0.032, 0.012, rahmen); walze(-0.490, 0.112, -0.060, 0.032, 0.014, rahmen);      // Probenkammer
+    box(-0.500, 0.023, -0.135, 0.045, 0.008, 0.050, dunkel); box(-0.485, 0.058, -0.122, 0.014, 0.075, 0.014, weiss);      // Mikroskop
+    const tubus = walze(-0.500, 0.082, -0.142, 0.011, 0.065, weiss); tubus.rotation.x = 0.55; box(-0.500, 0.040, -0.137, 0.030, 0.005, 0.036, rahmen);
+    // Rechnerplatz: zwei Bildschirme, schräges Pult mit Tasten, Sitz.
+    box(-0.475, 0.012, 0.155, 0.13, 0.014, 0.255, weiss); box(-0.455, -0.05, 0.155, 0.09, 0.115, 0.235, rahmen); box(-0.541, 0.012, 0.155, 0.004, 0.006, 0.25, lichtKalt);
+    schirm(-0.430, 0.115, 0.090, 0.115, 0.135, (k,b,h) => { k.strokeStyle = "#5cc8ff"; k.lineWidth = 6; for (const r of [0.16,0.28,0.40]) { k.beginPath(); k.arc(b/2,h*0.36,b*r*0.85,0,7); k.stroke(); }
+      k.fillStyle = "#ffb45c"; k.beginPath(); k.arc(b*0.72,h*0.26,b*0.07,0,7); k.fill(); k.fillStyle = "#46e6d2"; for (let i=0; i<9; i++) { const o = h*(0.05+0.13*Math.abs(Math.sin(i*1.9+1))); k.fillRect(b*(0.12+i*0.085),h*0.95-o,b*0.055,o); } });
+    schirm(-0.430, 0.122, 0.220, 0.110, 0.115, (k,b,h) => { for (let i=0; i<8; i++) { k.fillStyle = ["#5cc8ff","#46e6d2","#ffb45c","#8fa9bd"][i%4]; k.fillRect(b*(0.08+0.06*(i%3)),h*(0.08+i*0.11),b*(0.35+0.4*Math.abs(Math.sin(i*2.3))),h*0.055); } });
+    const pult = box(-0.505, 0.034, 0.155, 0.055, 0.010, 0.20, dunkel); pult.rotation.z = 0.45;
+    for (let i=0; i<7; i++) { const t = box(-0.512, 0.040, 0.077+i*0.026, 0.020, 0.006, 0.016, i%3 ? lichtKalt : lichtWarm); t.rotation.z = 0.45; }
+    platte(flaeche(0.155, 0.020, 0.082, 0.105, 0.022), -0.600, 0.018, rahmen, [], 0.006); box(-0.585, -0.040, 0.155, 0.085, 0.018, 0.090, dunkel);      // Sitz
+    platte(flaeche(0.155, 0.020, 0.050, 0.070, 0.014), -0.616, 0.006, dunkel, [], 0.002); walze(-0.585, -0.075, 0.155, 0.012, 0.060, stahl);
+    // Kiste wie im Hangarbild: dunkler Korpus mit schrägen Oberkanten, helle Rahmen an beiden Enden, warme Lichtlinie, Füße.
+    function kiste(x, z, lang, b, h) {
+      const u = -0.099, f = 0.024, quer = (m, r) => { const l = b/2-r, o = u+h-r; return new THREE.Shape([[z-l,u+r],[z+l,u+r],[z+l,o-f],[z+l-f,o],[z-l+f,o],[z-l,o-f]].map(p => new THREE.Vector2(...p))); };
+      platte(quer(0, 0.004), x, lang, oliv, [], 0.003); platte(quer(0, 0), x-0.012, 0.030, rahmen, [], 0.004); platte(quer(0, 0), x-lang+0.036, 0.030, rahmen, [], 0.004);
+      platte(quer(0, 0.018), x-lang+0.002, 0.007, oliv, [], 0.002); box(x-lang-0.007, u+h*0.52, z, 0.006, 0.010, b*0.36, dunkel); box(x-lang-0.007, u+h*0.76, z+b*0.24, 0.005, 0.008, 0.014, lichtWarm);
+      box(x-lang/2, u+h-0.001, z, lang-0.09, 0.006, 0.010, lichtWarm);
+      for (const s of [-1,1]) { for (const q of [0.03, lang-0.03]) { box(x-q, u-0.004, z+s*(b/2-0.018), 0.028, 0.012, 0.022, stahl); } }
+    }
+    kiste(-0.640, -0.218, 0.20, 0.150, 0.092); kiste(-0.640, 0.224, 0.20, 0.135, 0.092);
     for (const s of [-1,1]) {
       box(-0.66, 0.08, s*0.306, 0.52, 0.40, 0.012, innen);
       box(-0.908, 0.10, s*0.387, 0.01, 0.29, 0.08, dunkel);      // Schachtboden
@@ -4062,7 +4111,7 @@ def render_js() -> str:
     });
     platte(flaeche(0, 0.15, 0.42, 0.105, 0.018), -0.010, 0.012, tuer, [], 0.006);      // erhabenes Feld mit der Kennung
     box(0.004, 0.285, 0, 0.006, 0.10, 0.45, glas); box(0.006, 0.045, 0, 0.006, 0.04, 0.18, dunkel); box(-0.004, 0.045, 0, 0.008, 0.008, 0.13, stahl);
-    box(0.016, 0.188, 0, 0.006, 0.35, 0.56, naht);
+    box(0.016, 0.188, 0, 0.006, 0.374, 0.598, naht);      // Dichtung bis an den Türrahmen
     for (let i=0; i<9; i++) { if (i < 6 || i > 7) { box(0.021, 0.035+i*0.038, 0, 0.008, 0.010, 0.46, stahl); } }      // Trittleisten der Rampe
     for (const s of [-1,1]) {
       box(0.021, 0.188, s*0.268, 0.008, 0.35, 0.014, warn);

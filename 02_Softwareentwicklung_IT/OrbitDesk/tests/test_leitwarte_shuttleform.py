@@ -210,6 +210,17 @@ console.log(JSON.stringify([bei(0), bei(0.44), Math.max(...p.map(v => v.z)) - Ma
     assert mitte - seite > 0.12 and breite > 0.9 and teile == 1
 
 
+def test_einrichtung_bleibt_hinter_der_geschlossenen_klappe():
+    """#503: Labor, Rechnerplatz und Kisten stehen im Laderaum und stoßen weder an die Klappe noch durch die Rückwand."""
+    schirme, klappe_innen, davor, kisten = _modell("""
+const raum = v => Math.abs(v.z) < 0.28 && v.y > -0.09 && v.y < 0.26;
+const p = punkte(m, o => /Kabine|Duese|duese|Gondel|Stange|Rueckwand/.test(o.name) || k.getObjectById(o.id)).filter(raum).filter(v => v.x < -0.45);
+const kiste = s => p.filter(v => s*v.z > 0.15 && v.x < -0.62 && v.y < 0).length;
+console.log(JSON.stringify([m.children.filter(o => o.name === "Anzeige").length, Math.max(...punkte(k).filter(raum).map(v => v.x)), Math.min(...p.map(v => v.x)), [kiste(-1), kiste(1)]]));""")
+    assert schirme == 3 and min(kisten) > 50
+    assert davor > klappe_innen + 0.03
+
+
 def test_lack_folgt_der_echten_laenge_um_den_rumpf():
     """#501: Gleicher Weg auf dem Rumpf heißt gleicher Weg im Bild, sonst entstehen Zerrstreifen auf dem Dach."""
     verhaeltnis = _modell("""
