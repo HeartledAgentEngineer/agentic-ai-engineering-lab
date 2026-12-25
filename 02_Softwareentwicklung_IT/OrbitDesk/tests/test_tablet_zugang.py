@@ -93,13 +93,14 @@ def test_nicht_freigegebene_adressen_enden_hier(aufbau, weg):
     assert gesehen == []
 
 
-@pytest.mark.parametrize("frage, weiter", [("?zeitraum=monat", "monat"), ("", "woche"), ("?zeitraum=x%26y=1&z=2", "woche")])
+@pytest.mark.parametrize("frage, weiter", [("?zeitraum=monat", "zeitraum=monat"), ("", "zeitraum=woche"), ("?zeitraum=x%26y=1&z=2", "zeitraum=woche"),
+                                           ("?chat=0123456789ab", "chat=0123456789ab"), ("?chat=../board%26x=1", "zeitraum=woche")])
 def test_kosten_je_chat_nur_mit_schluessel_und_bekanntem_zeitraum(aufbau, frage, weiter):
     ruf, gesehen, pfad = aufbau
     neu = tz.schluessel_anlegen(pfad)
     assert ruf("/api/hermes/kosten" + frage)[0] == 401 and gesehen == []
     assert ruf("/api/hermes/kosten" + frage, schluessel=neu)[0] == 200
-    assert gesehen == [("/api/hermes/kosten?zeitraum=" + weiter, "Bearer pc-token")]
+    assert gesehen == [("/api/hermes/kosten?" + weiter, "Bearer pc-token")]
 
 
 @pytest.mark.parametrize("methode", ["POST", "PUT", "PATCH", "DELETE"])

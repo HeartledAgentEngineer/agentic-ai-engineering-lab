@@ -184,8 +184,9 @@ class _Handler(BaseHTTPRequestHandler):
             kopf["Authorization"] = "Bearer " + self.server.ziel_token_fn()
         frage = teile.query if steuerbar or teile.path in ("/api/commits", "/api/beschreibung") else ""
         if teile.path == "/api/hermes/kosten":        # nur die bekannten Zeiträume, sensible Chats bleiben eine Summe
-            zeitraum = parse_qs(teile.query).get("zeitraum", [""])[0]
-            frage = "zeitraum=" + (zeitraum if zeitraum in hermes_kosten.ZEITRAEUME else "woche")
+            werte = parse_qs(teile.query)
+            zeitraum, einer = werte.get("zeitraum", [""])[0], werte.get("chat", [""])[0]
+            frage = "chat=" + einer if re.fullmatch(r"[0-9a-f]{12}", einer) else "zeitraum=" + (zeitraum if zeitraum in hermes_kosten.ZEITRAEUME else "woche")
         self._weiterreichen(teile.path + (f"?{frage}" if frage else ""), kopf)
 
     def _angemeldet(self) -> bool:

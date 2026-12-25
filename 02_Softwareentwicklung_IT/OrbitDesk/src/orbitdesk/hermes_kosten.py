@@ -10,6 +10,7 @@ Das Protokoll wächst nur am Ende. Deshalb wird ab der letzten Stelle weitergele
 """
 from __future__ import annotations
 
+import hashlib
 import json
 import os
 import re
@@ -27,13 +28,15 @@ PREISE_ALTER_S = 24 * 3600
 KURS_URL = "https://www.ecb.europa.eu/stats/eurofxref/eurofxref-daily.xml"   # Tageskurs der EZB, frei und ohne Schlüssel
 KURS_ALTER_TAGE = 14      # älter zählt nicht mehr: dann nur Dollar
 # #493: eigene Wünsche und alles, was Hermes (7, 30, 90 Tage) und OpenRouter (Stunde, Tag, Monat, Jahr) anbieten
-ZEITRAUM_NAMEN = {"stunde": "Letzte Stunde", "heute": "Heute", "gestern": "Gestern", "h24": "24 Stunden", "h48": "48 Stunden",
-                  "woche": "7 Tage", "diese_woche": "Diese Woche", "letzte_woche": "Letzte Woche", "tage30": "30 Tage",
-                  "monat": "Dieser Monat", "letzter_monat": "Letzter Monat", "tage90": "90 Tage", "jahr": "Dieses Jahr",
-                  "letztes_jahr": "Letztes Jahr", "gesamt": "Gesamt"}
+# #507: Reihenfolge wie in der Hermes-Erweiterung: erst rückwirkend ab jetzt, dann nach Kalender, zuletzt alles
+ZEITRAUM_NAMEN = {"min15": "15 Minuten", "min30": "30 Minuten", "stunde": "Letzte Stunde", "std3": "3 Stunden", "h24": "24 Stunden",
+                  "h48": "48 Stunden", "woche": "7 Tage", "tage30": "30 Tage", "tage90": "90 Tage", "jahr_roll": "1 Jahr",
+                  "heute": "Heute", "gestern": "Gestern", "diese_woche": "Diese Woche", "letzte_woche": "Letzte Woche",
+                  "monat": "Dieser Monat", "letzter_monat": "Letzter Monat", "jahr": "Dieses Jahr", "letztes_jahr": "Letztes Jahr",
+                  "gesamt": "Gesamt"}
 ZEITRAEUME = tuple(ZEITRAUM_NAMEN)
 CHATS_MAX = 3000
-_EIMER_S = 600      # verdichtet auf 10 Minuten; Tages- und Stundengrenzen liegen immer auf einem Eimer
+_EIMER_S = 300      # verdichtet auf 5 Minuten; Tages- und Stundengrenzen liegen immer auf einem Eimer
 _FELDER = (("input_tokens", "prompt"), ("cache_read_tokens", "cache_read"), ("cache_write_tokens", "cache_write"),
            ("output_tokens", "completion"))
 
@@ -53,14 +56,15 @@ def grenzen(zeitraum: str, jetzt: datetime) -> tuple[float, float]:
         return datetime(d.year, d.month, d.day).timestamp()
     heute, ende = jetzt.date(), float("inf")
     montag, erster = heute - timedelta(days=heute.weekday()), heute.replace(day=1)
-    rollend = {"stunde": 1, "h24": 24, "h48": 48}
+    rollend = {"min15": 0.25, "min30": 0.5, "stunde": 1, "std3": 3, "h24": 24, "h48": 48}
     if zeitraum in rollend:
         return (jetzt.timestamp() - rollend[zeitraum] * 3600) // _EIMER_S * _EIMER_S, ende
     return {"heute": (tag(heute), ende), "gestern": (tag(heute - timedelta(days=1)), tag(heute)),
             "woche": (tag(heute - timedelta(days=6)), ende), "diese_woche": (tag(montag), ende),
             "letzte_woche": (tag(montag - timedelta(days=7)), tag(montag)), "tage30": (tag(heute - timedelta(days=29)), ende),
             "monat": (tag(erster), ende), "letzter_monat": (tag((erster - timedelta(days=1)).replace(day=1)), tag(erster)),
-            "tage90": (tag(heute - timedelta(days=89)), ende), "jahr": (tag(date(heute.year, 1, 1)), ende),
+            "tage90": (tag(heute - timedelta(days=89)), ende), "jahr_roll": (tag(heute - timedelta(days=364)), ende),
+            "jahr": (tag(date(heute.year, 1, 1)), ende),
             "letztes_jahr": (tag(date(heute.year - 1, 1, 1)), tag(date(heute.year, 1, 1)))}.get(zeitraum, (0.0, ende))
 
 
@@ -80,7 +84,7 @@ class Kosten:
     def _leeren(self) -> None:
         self._stelle, self._datei = 0, 0
         self._summen: tuple[Any, dict[str, dict[str, Any]]] | None = None
-        # (Beginn der 10 Minuten, Chat, Modell) -> [Tokens je Feld ..., Aufrufe, letzter Zeitstempel, Aufrufe ohne Angabe je Feld ...]
+        # (Beginn der 5 Minuten, Chat, Modell) -> [Tokens je Feld ..., Aufrufe, letzter Zeitstempel, Aufrufe ohne Angabe je Feld ...]
         self._werte: dict[tuple[int, str, str], list[float]] = {}
 
     def _nachlesen(self) -> bool:
@@ -180,10 +184,10 @@ class Kosten:
         except Exception:  # noqa: BLE001 - offline oder geänderte Antwort: der alte Kurs gilt weiter
             return False
 
-    def _je_chat(self, zeitraum: str, preise: dict[str, dict[str, float]]) -> dict[str, dict[str, Any]]:
+    def _je_chat(self, zeitraum: str, preise: dict[str, dict[str, float]], nur: str | None = None) -> dict[str, dict[str, Any]]:
         (ab, bis), chats = grenzen(zeitraum, self.uhr()), {}
         for (eimer, sid, modell), w in self._werte.items():
-            if not ab <= eimer < bis:
+            if not ab <= eimer < bis or (nur is not None and sid != nur):
                 continue
             c = chats.setdefault(sid, {"usd": 0.0, "tokens": 0, "aufrufe": 0, "ohne_preis": 0, "zuletzt": 0.0, "modelle": {}})
             preis = preise.get(modell)
@@ -278,6 +282,27 @@ class Kosten:
             sid = eltern
         return False
 
+    @staticmethod
+    def kennung(sid: str) -> str:
+        """Kurzer Schlüssel für die Einzelabfrage; die Sitzungskennung selbst verlässt den Dienst nicht."""
+        return hashlib.sha256(sid.encode("utf-8")).hexdigest()[:12]
+
+    def einzeln(self, kennung: str) -> dict[str, Any] | None:
+        """Ein Chat über alle Zeiträume (#507). None bei unbekannten und sensiblen Chats, der Grund bleibt offen."""
+        with self._sperre:
+            if not self._nachlesen():
+                return None
+            preise, titel = self._preise(), self._titel()
+            if titel is None:
+                return None
+            sid = next((s for s in {s for _e, s, _m in self._werte} | set(titel) if self.kennung(s) == kennung), None)
+            if sid is None or self._sensibel(sid, titel):
+                return None
+            leer = {"usd": 0.0, "tokens": 0, "aufrufe": 0, "ohne_preis": 0, "modelle": {}}
+            stand = {z: self._je_chat(z, preise, sid).get(sid, leer) for z in ZEITRAEUME}
+        return {"kennung": kennung, "zeitraeume": {z: {"usd": round(c["usd"], 6), "tokens": c["tokens"], "aufrufe": c["aufrufe"], "ohne_preis": c["ohne_preis"],
+                                                       "je_modell": self._aufschluesselung(c["modelle"], preise)} for z, c in stand.items()}}
+
     def chats(self, zeitraum: str) -> dict[str, Any]:
         """Alle Chats eines Zeitraums, teuerste zuerst; sensible nur als Summe. Chats ohne protokollierten Aufruf stehen ohne Betrag dabei."""
         zeitraum = zeitraum if zeitraum in ZEITRAEUME else "woche"
@@ -302,7 +327,7 @@ class Kosten:
         offen = sorted(((sid, c) for sid, c in je_chat.items() if sid not in verborgen),
                        key=lambda p: (-round(p[1]["usd"], 6), -p[1]["zuletzt"]))
         liste = [{"titel": (titel[sid][0] or "Ohne Titel")[:120] if sid in titel else "Gelöschter Chat",
-                  "herkunft": titel[sid][1] if sid in titel else "", "usd": round(c["usd"], 6), "tokens": c["tokens"],
+                  "kennung": self.kennung(sid), "herkunft": titel[sid][1] if sid in titel else "", "usd": round(c["usd"], 6), "tokens": c["tokens"],
                   "aufrufe": c["aufrufe"], "ohne_preis": c["ohne_preis"], "modelle": sorted(m for m in c["modelle"] if m)[:4],
                   "je_modell": self._aufschluesselung(c["modelle"], preise),
                   "zuletzt": datetime.fromtimestamp(c["zuletzt"]).astimezone().isoformat(timespec="minutes")}

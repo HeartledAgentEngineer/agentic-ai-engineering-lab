@@ -1615,9 +1615,10 @@ baut das Projekt Personal AI Agent.
 
 ## Hermes-Kosten je Chat (#375)
 
-Die Hermes-Karte nennt Betrag, Tokens und Aufrufe für einen Zeitraum. Der Knopf mit dem Namen des Zeitraums schaltet weiter (#493):
-letzte Stunde, heute, gestern, 24 und 48 Stunden, 7 Tage, diese und letzte Woche, 30 Tage, dieser und letzter Monat, 90 Tage,
-dieses und letztes Jahr, gesamt. Die Wahl bleibt gespeichert und gilt auch in der Liste. Ein Klick auf die Karte öffnet die Liste aller Chats mit
+Die Hermes-Karte nennt Betrag, Tokens und Aufrufe für einen Zeitraum. Der Knopf mit dem Namen des Zeitraums schaltet weiter, ▾ daneben zeigt alle (#493, #507):
+15 und 30 Minuten, 1, 3, 24 und 48 Stunden, 7, 30 und 90 Tage, 1 Jahr, dann heute, gestern, diese und letzte Woche, dieser und letzter Monat,
+dieses und letztes Jahr, gesamt. Kurze Spannen beginnen auf volle 5 Minuten abgerundet. Die Wahl bleibt gespeichert und gilt auch in der Liste.
+Dort hat jeder Chat einen eigenen Knopf für seine Zeitspanne; er gilt, bis die Liste neu geladen wird. **Alle Chats** oder ein Klick auf die Karte öffnet die Liste aller Chats mit
 Aufrufen, Tokens und Betrag, je 100 auf einmal. Chats, für die Hermes keinen Aufruf protokolliert hat, stehen als „nicht erfasst“ dabei. Der Balken zeigt den
 Anteil am Verbrauch. Aufgeklappt stehen je Modell Eingabe, Zwischenspeicher, Ausgabe, Aufrufe und Kosten (#429). Quelle ist das lokale Protokoll `hermes/kosten/api_calls.jsonl`
 (`hermes_kosten.py`, Route `/api/hermes/kosten`). Gelesen werden Zahlen, Modell, Zeit und Chattitel, keine Inhalte.

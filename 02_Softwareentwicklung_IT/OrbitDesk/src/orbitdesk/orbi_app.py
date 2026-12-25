@@ -290,7 +290,8 @@ def aufgabe_schieben(a: dict) -> tuple[bool, str]:
 
 _FUELL = re.compile(r"\b(?:orbi|hey|hallo|bitte|mal|mir|doch|jetzt|gerne?|wieder|kannst du|könntest du)\b")
 _ZEIG = r"(?:zeige?n?|öffne|oeffne|geh(?:e)? (?:zu|in|auf)) (?:die |das |den |unser |unseren )?"
-_ZEITRAUM = {"letzten stunde": "stunde", "letzte stunde": "stunde", "heute": "heute", "gestern": "gestern", "24 stunden": "h24", "letzten 24 stunden": "h24",
+_ZEITRAUM = {"15 minuten": "min15", "letzten 15 minuten": "min15", "30 minuten": "min30", "letzten 30 minuten": "min30", "3 stunden": "std3",
+             "letzten 3 stunden": "std3", "1 jahr": "jahr_roll", "letzten 12 monate": "jahr_roll", "letzten stunde": "stunde", "letzte stunde": "stunde", "heute": "heute", "gestern": "gestern", "24 stunden": "h24", "letzten 24 stunden": "h24",
              "48 stunden": "h48", "letzten 48 stunden": "h48", "letzten 7 tage": "woche", "7 tage": "woche", "diese woche": "diese_woche", "dieser woche": "diese_woche",
              "letzte woche": "letzte_woche", "letzten woche": "letzte_woche", "letzter woche": "letzte_woche", "30 tage": "tage30", "letzten 30 tage": "tage30",
              "diesen monat": "monat", "dieser monat": "monat", "diesem monat": "monat", "letzten monat": "letzter_monat", "letzter monat": "letzter_monat",
