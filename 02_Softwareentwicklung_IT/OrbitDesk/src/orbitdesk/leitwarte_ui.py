@@ -3932,11 +3932,15 @@ def render_js() -> str:
         const [y, hoch, breit, n] = wert(x), s = Math.sin(w*2*Math.PI), c = Math.cos(w*2*Math.PI);
         return [x, y + Math.sign(c)*Math.pow(Math.abs(c), 2/n)*(hoch+ab), Math.sign(s)*Math.pow(Math.abs(s), 2/n)*(breit+ab)];
       }
+      function strahl(x, u, ab) {      // Punkt in einer Richtung statt nach Winkel, dadurch auch auf dem Dach gleichmäßig
+        const [y, hoch, breit, n] = wert(x), s = Math.sin(u*2*Math.PI), c = Math.cos(u*2*Math.PI), r = Math.pow(Math.pow(Math.abs(s),n)+Math.pow(Math.abs(c),n), -1/n);
+        return [x, y + c*r*(hoch+ab), s*r*(breit+ab)];
+      }
       // #501: Der Lack folgt der echten Länge um den Rumpf. Nach dem Winkel verteilt, zog er sich auf dem Dach zu Streifen.
       const weg = [0], mitte = (st[0][0] + st[1][0]) / 2;
       for (let i=1; i<=720; i++) { const a = punkt(mitte, (i-1)/720), b = punkt(mitte, i/720); weg.push(weg[i-1] + Math.hypot(b[1]-a[1], b[2]-a[2])); }
       const lauf = w => { const k = Math.max(0, Math.min(720, w*720)), i = Math.min(719, Math.floor(k)); return (weg[i] + (weg[i+1]-weg[i])*(k-i)) / weg[720]; };
-      return { von: st[0][0], bis: st[st.length-1][0], punkt, lauf };
+      return { von: st[0][0], bis: st[st.length-1][0], punkt, strahl, lauf };
     }
     function geometrie(p, uv, idx) {
       const g = new THREE.BufferGeometry();
@@ -3977,9 +3981,10 @@ def render_js() -> str:
     haut(rumpf, nah ? 72 : 22, nah ? 96 : 40, lack, "Kabine", 0, nah ? "bug" : true);
     haut(boden, nah ? 30 : 8, nah ? 48 : 20, stahl, "Unterboden");
     // #501: Eine Scheibe aus einem Stück. Zu den Seiten läuft sie nach hinten, so sieht man vom Steuer auch nach rechts und links.
-    const kanzel = { von:-0.94, bis:1, lauf:rumpf.lauf, punkt:(x, w, ab) => rumpf.punkt(x - 0.30*Math.pow(Math.abs(w)/0.2, 2.2), w, ab) };
-    const scheibeVorn = (x0, x1, w, ab, mat, name) => mesh(netz(kanzel, x0, x1, -w, w, nah ? 28 : 10, nah ? 64 : 24, ab), mat, name);
-    scheibeVorn(0.265, 0.725, 0.215, 0.006, naht, "Dichtung"); scheibeVorn(0.285, 0.705, 0.209, 0.011, glas, "Frontglas");
+    // #505: u ist die Blickrichtung aus der Rumpfmitte, 0 nach oben, 0.125 zur Dachkante, 0.25 waagerecht zur Seite.
+    const kanzel = { von:-0.94, bis:1, lauf:u => u, punkt:(x, u, ab) => rumpf.strahl(x - 0.24*Math.pow(Math.abs(u)/0.2, 2.4), u, ab) };
+    const scheibeVorn = (x0, x1, u, ab, mat, name) => mesh(netz(kanzel, x0, x1, -u, u, nah ? 36 : 12, nah ? 96 : 32, ab), mat, name);
+    scheibeVorn(0.265, 0.825, 0.207, 0.006, naht, "Dichtung"); scheibeVorn(0.285, 0.805, 0.200, 0.011, glas, "Frontglas");
     for (const s of [-1,1]) {
       const w = a => s > 0 ? a : 1-a, z = s*DUESE_Z;
       fleck(rumpf, -0.36, -0.12, w(0.17), w(0.209), 0.005, glas);
@@ -4046,7 +4051,7 @@ def render_js() -> str:
     platte(flaeche(0, -0.215, 0.50, 0.10, 0.03), -0.900, 0.010, naht, [], 0.004);      // Lüftung im Unterboden
     for (let i=0; i<4; i++) { box(-0.914, -0.182-i*0.022, 0, 0.012, 0.008, 0.44, stahl); }
     box(-0.66, -0.115, 0, 0.52, 0.012, 0.62, naht); box(-0.66, 0.28, 0, 0.52, 0.012, 0.62, innen); box(-0.40, 0.08, 0, 0.012, 0.40, 0.62, innen);
-    // #503: Laderaum als kleines Forschungsschiff. Links Labor, rechts Rechnerplatz, davor Kisten wie in der Halle.
+    // #503: Laderaum als kleines Forschungsschiff. Links Labor, in der Mitte die Krankenstation, rechts Rechnerplatz, davor Kisten wie in der Halle.
     const oliv = material(0x2e3334, 0.45, 0.5), rahmen = material(0xa9c0d4, 0.45, 0.35), weiss = material(0xe4e9ec, 0.1, 0.45), lichtWarm = material(0x20140a, 0, 0.5, { emissive: 0xffa84d, emissiveIntensity: 2.4 });
     const lichtKalt = material(0x0a1820, 0, 0.5, { emissive: 0x8fd8ff, emissiveIntensity: 2.4 });
     const probe = [0x35e0c8, 0xb48cff, 0xffa64d].map(f => material(0x101418, 0, 0.25, { emissive: f, emissiveIntensity: 1.9 }));
@@ -4054,7 +4059,7 @@ def render_js() -> str:
       box(-0.66, 0.270, s*0.17, 0.46, 0.008, 0.035, lampe); box(-0.418, 0.09, s*0.288, 0.014, 0.33, 0.012, lichtKalt);
       for (const x of [-0.82,-0.68,-0.54]) { box(x, 0.09, s*0.294, 0.03, 0.36, 0.014, rahmen); }
     }
-    box(-0.410, 0.09, 0, 0.012, 0.35, 0.036, rahmen);      // Mittelholm zwischen den Plätzen
+    for (const s of [-1,1]) { box(-0.410, 0.09, s*0.098, 0.012, 0.35, 0.012, rahmen); }      // Holme zwischen den drei Plätzen
     // Bildschirm mit gezeichnetem Inhalt. Ohne Zeichenfläche bleibt eine leuchtende Scheibe.
     function schirm(x, y, z, b, h, malen) {
       box(x+0.007, y, z, 0.010, h+0.014, b+0.014, dunkel);
@@ -4072,22 +4077,33 @@ def render_js() -> str:
       k.stroke();
     }
     // Labor: Tisch mit Probenröhrchen, Mikroskop und Glaszylinder, darüber eine Analyseanzeige.
-    box(-0.475, 0.012, -0.155, 0.13, 0.014, 0.255, weiss); box(-0.455, -0.05, -0.155, 0.09, 0.115, 0.235, rahmen); box(-0.541, 0.012, -0.155, 0.004, 0.006, 0.25, lichtKalt);
-    schirm(-0.420, 0.137, -0.188, 0.170, 0.090, (k,b,h) => { kurve(k,b,h,"#46e6d2",0.32,0.55); kurve(k,b,h,"#b48cff",0.66,0.8); k.fillStyle = "#ffb45c"; for (let i=0; i<6; i++) { k.fillRect(b*(0.08+i*0.145),h*0.90,b*0.10,h*0.05); } });
-    for (let i=0; i<4; i++) { walze(-0.495, 0.045, -0.262+i*0.022, 0.0075, 0.050, probe[i%3]); }
-    box(-0.495, 0.028, -0.229, 0.022, 0.010, 0.095, rahmen);
-    walze(-0.490, 0.066, -0.060, 0.026, 0.080, probe[0]); walze(-0.490, 0.024, -0.060, 0.032, 0.012, rahmen); walze(-0.490, 0.112, -0.060, 0.032, 0.014, rahmen);      // Probenkammer
-    box(-0.500, 0.023, -0.135, 0.045, 0.008, 0.050, dunkel); box(-0.485, 0.058, -0.122, 0.014, 0.075, 0.014, weiss);      // Mikroskop
-    const tubus = walze(-0.500, 0.082, -0.142, 0.011, 0.065, weiss); tubus.rotation.x = 0.55; box(-0.500, 0.040, -0.137, 0.030, 0.005, 0.036, rahmen);
+    for (const s of [-1,1]) { box(-0.475, 0.012, s*0.198, 0.13, 0.014, 0.180, weiss); box(-0.455, -0.05, s*0.198, 0.09, 0.115, 0.165, rahmen); box(-0.541, 0.012, s*0.198, 0.004, 0.006, 0.175, lichtKalt); }
+    schirm(-0.420, 0.137, -0.200, 0.155, 0.090, (k,b,h) => { kurve(k,b,h,"#46e6d2",0.32,0.55); kurve(k,b,h,"#b48cff",0.66,0.8); k.fillStyle = "#ffb45c"; for (let i=0; i<6; i++) { k.fillRect(b*(0.08+i*0.145),h*0.90,b*0.10,h*0.05); } });
+    for (let i=0; i<3; i++) { walze(-0.495, 0.045, -0.272+i*0.021, 0.0075, 0.050, probe[i]); }
+    box(-0.495, 0.028, -0.251, 0.022, 0.010, 0.070, rahmen);
+    walze(-0.490, 0.060, -0.134, 0.019, 0.066, probe[0]); walze(-0.490, 0.025, -0.134, 0.024, 0.012, rahmen); walze(-0.490, 0.098, -0.134, 0.024, 0.012, rahmen);      // Probenkammer
+    box(-0.500, 0.023, -0.190, 0.045, 0.008, 0.044, dunkel); box(-0.485, 0.054, -0.178, 0.012, 0.068, 0.012, weiss);      // Mikroskop
+    const tubus = walze(-0.500, 0.076, -0.196, 0.010, 0.058, weiss); tubus.rotation.x = 0.55; box(-0.500, 0.038, -0.191, 0.030, 0.005, 0.032, rahmen);
     // Rechnerplatz: zwei Bildschirme, schräges Pult mit Tasten, Sitz.
-    box(-0.475, 0.012, 0.155, 0.13, 0.014, 0.255, weiss); box(-0.455, -0.05, 0.155, 0.09, 0.115, 0.235, rahmen); box(-0.541, 0.012, 0.155, 0.004, 0.006, 0.25, lichtKalt);
-    schirm(-0.430, 0.115, 0.090, 0.115, 0.135, (k,b,h) => { k.strokeStyle = "#5cc8ff"; k.lineWidth = 6; for (const r of [0.16,0.28,0.40]) { k.beginPath(); k.arc(b/2,h*0.36,b*r*0.85,0,7); k.stroke(); }
+    schirm(-0.430, 0.115, 0.158, 0.092, 0.130, (k,b,h) => { k.strokeStyle = "#5cc8ff"; k.lineWidth = 6; for (const r of [0.16,0.28,0.40]) { k.beginPath(); k.arc(b/2,h*0.36,b*r*0.85,0,7); k.stroke(); }
       k.fillStyle = "#ffb45c"; k.beginPath(); k.arc(b*0.72,h*0.26,b*0.07,0,7); k.fill(); k.fillStyle = "#46e6d2"; for (let i=0; i<9; i++) { const o = h*(0.05+0.13*Math.abs(Math.sin(i*1.9+1))); k.fillRect(b*(0.12+i*0.085),h*0.95-o,b*0.055,o); } });
-    schirm(-0.430, 0.122, 0.220, 0.110, 0.115, (k,b,h) => { for (let i=0; i<8; i++) { k.fillStyle = ["#5cc8ff","#46e6d2","#ffb45c","#8fa9bd"][i%4]; k.fillRect(b*(0.08+0.06*(i%3)),h*(0.08+i*0.11),b*(0.35+0.4*Math.abs(Math.sin(i*2.3))),h*0.055); } });
-    const pult = box(-0.505, 0.034, 0.155, 0.055, 0.010, 0.20, dunkel); pult.rotation.z = 0.45;
-    for (let i=0; i<7; i++) { const t = box(-0.512, 0.040, 0.077+i*0.026, 0.020, 0.006, 0.016, i%3 ? lichtKalt : lichtWarm); t.rotation.z = 0.45; }
-    platte(flaeche(0.155, 0.020, 0.082, 0.105, 0.022), -0.600, 0.018, rahmen, [], 0.006); box(-0.585, -0.040, 0.155, 0.085, 0.018, 0.090, dunkel);      // Sitz
-    platte(flaeche(0.155, 0.020, 0.050, 0.070, 0.014), -0.616, 0.006, dunkel, [], 0.002); walze(-0.585, -0.075, 0.155, 0.012, 0.060, stahl);
+    schirm(-0.430, 0.122, 0.248, 0.068, 0.110, (k,b,h) => { for (let i=0; i<8; i++) { k.fillStyle = ["#5cc8ff","#46e6d2","#ffb45c","#8fa9bd"][i%4]; k.fillRect(b*(0.08+0.06*(i%3)),h*(0.08+i*0.11),b*(0.35+0.4*Math.abs(Math.sin(i*2.3))),h*0.055); } });
+    const pult = box(-0.505, 0.034, 0.198, 0.055, 0.010, 0.155, dunkel); pult.rotation.z = 0.45;
+    for (let i=0; i<6; i++) { const t = box(-0.512, 0.040, 0.133+i*0.026, 0.020, 0.006, 0.016, i%3 ? lichtKalt : lichtWarm); t.rotation.z = 0.45; }
+    platte(flaeche(0.190, 0.020, 0.072, 0.100, 0.020), -0.600, 0.018, rahmen, [], 0.006); box(-0.585, -0.040, 0.190, 0.085, 0.018, 0.080, dunkel);      // Sitz
+    platte(flaeche(0.190, 0.020, 0.042, 0.066, 0.012), -0.616, 0.006, dunkel, [], 0.002); walze(-0.585, -0.075, 0.190, 0.012, 0.060, stahl);
+    // #505: Krankenstation in der Mitte: Liege mit hochgestelltem Kopfteil, Scannerbogen, Pulsanzeige. Das weiße Kreuz auf Grün steht für Erste Hilfe.
+    const polster = material(0x2c8f96, 0.05, 0.6), gruen = material(0x0a8f55, 0, 0.5, { emissive: 0x0a8f55, emissiveIntensity: 0.6 }), kreuzWeiss = material(0xffffff, 0, 0.5, { emissive: 0xffffff, emissiveIntensity: 0.6 });
+    platte(flaeche(0, -0.062, 0.088, 0.084, 0.014), -0.430, 0.200, weiss, [], 0.006);
+    platte(flaeche(0, -0.010, 0.130, 0.026, 0.012), -0.425, 0.225, polster, [], 0.006);
+    const kopf = box(-0.470, 0.020, 0, 0.085, 0.018, 0.120, polster); kopf.rotation.z = 0.65; const kissen = box(-0.482, 0.034, 0, 0.040, 0.014, 0.080, weiss); kissen.rotation.z = 0.65;
+    box(-0.632, -0.060, 0, 0.004, 0.050, 0.050, gruen); box(-0.635, -0.060, 0, 0.004, 0.032, 0.010, kreuzWeiss); box(-0.635, -0.060, 0, 0.004, 0.010, 0.032, kreuzWeiss);
+    for (const [r, d, x, mat] of [[0.080,0.009,-0.520,rahmen],[0.070,0.004,-0.526,lichtKalt]]) { mesh(new THREE.TorusGeometry(r, d, 10, 30, Math.PI).rotateY(Math.PI/2), mat, "", x, -0.004, 0); }
+    for (const s of [-1,1]) { box(-0.520, -0.054, s*0.080, 0.026, 0.100, 0.018, rahmen); }
+    schirm(-0.420, 0.140, 0, 0.150, 0.080, (k,b,h) => { k.strokeStyle = "#5dff9a"; k.lineWidth = 8; k.lineJoin = "round"; k.beginPath();
+      for (const [x,y] of [[0.05,0.6],[0.25,0.6],[0.31,0.48],[0.37,0.6],[0.42,0.6],[0.47,0.14],[0.53,0.88],[0.58,0.6],[0.68,0.6]]) { k.lineTo(b*x,h*y); } k.stroke();
+      k.fillStyle = "#0fae68"; k.fillRect(b*0.75,h*0.12,b*0.2,b*0.2); k.fillStyle = "#fff"; k.fillRect(b*0.83,h*0.12+b*0.035,b*0.04,b*0.13); k.fillRect(b*0.785,h*0.12+b*0.08,b*0.13,b*0.04);
+      k.fillStyle = "#5cc8ff"; for (let i=0; i<3; i++) { k.fillRect(b*0.75,h*(0.62+i*0.11),b*(0.2-0.04*i),h*0.06); } });
     // Kiste wie im Hangarbild: dunkler Korpus mit schrägen Oberkanten, helle Rahmen an beiden Enden, warme Lichtlinie, Füße.
     function kiste(x, z, lang, b, h) {
       const u = -0.099, f = 0.024, quer = (m, r) => { const l = b/2-r, o = u+h-r; return new THREE.Shape([[z-l,u+r],[z+l,u+r],[z+l,o-f],[z+l-f,o],[z-l+f,o],[z-l,o-f]].map(p => new THREE.Vector2(...p))); };
@@ -4096,7 +4112,7 @@ def render_js() -> str:
       box(x-lang/2, u+h-0.001, z, lang-0.09, 0.006, 0.010, lichtWarm);
       for (const s of [-1,1]) { for (const q of [0.03, lang-0.03]) { box(x-q, u-0.004, z+s*(b/2-0.018), 0.028, 0.012, 0.022, stahl); } }
     }
-    kiste(-0.640, -0.218, 0.20, 0.150, 0.092); kiste(-0.640, 0.224, 0.20, 0.135, 0.092);
+    kiste(-0.640, -0.222, 0.20, 0.135, 0.092); kiste(-0.640, 0.224, 0.20, 0.135, 0.092);
     for (const s of [-1,1]) {
       box(-0.66, 0.08, s*0.306, 0.52, 0.40, 0.012, innen);
       box(-0.908, 0.10, s*0.387, 0.01, 0.29, 0.08, dunkel);      // Schachtboden
