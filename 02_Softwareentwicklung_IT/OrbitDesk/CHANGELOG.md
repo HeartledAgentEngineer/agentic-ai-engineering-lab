@@ -1,5 +1,11 @@
 ## Unveröffentlicht
 
+## [0.11.11] - 2026-12-25
+
+- #492: Neues Heck am großen Shuttle: beleuchteter Laderaum, Klappe mit Scharnieren als Rampe, Leuchten in Schächten statt aufgesetzter
+  Rechtecke. Der Rumpf endet über den Gondeln, je zwei Träger verbinden sie. Die Klappe öffnet nach dem Andocken und schließt vor dem Abflug;
+  ein Start beginnt dadurch 1,3 Sekunden später.
+
 ## [0.11.10] - 2026-12-25
 
 - #494: Ein Klick oder Tipp auf ein Shuttle markiert es nur und zeigt die kleine Karte, erst der zweite öffnet das große Fenster. Ein Knopf am

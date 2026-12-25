@@ -75,7 +75,7 @@ const hangarZeigen = () => {}, orbitNeu = () => ({}), landePlatz = () => null;
 const taetigkeitVon = () => ({harness:"codex"}), harnessSchluessel = x => x;
 const angefangen = w => w.branch === "fix/projekt-2", FELD_AUS = 0.15, FELD_EIN = 0.88;
 let board, shuttles, bekannt, ersterBau, startFrei;
-const START_DAUER = 2800, ANDOCK_DAUER = 1800;
+const START_DAUER = 2800, ANDOCK_DAUER = 1800, KLAPPE_DAUER = 0;
 function laden(branch, landung=false, mitPr=true) {
   board = {worktrees:[{name:"wt-x", projekt:"projekt", branch, ungesichert:landung ? 3 : 0, ungepusht:1}],
            gelandet:landung ? [{branch, nummer:3}] : [],

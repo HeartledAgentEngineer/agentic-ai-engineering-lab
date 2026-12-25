@@ -1689,6 +1689,12 @@ nur im Arbeitsspeicher liegt.
 
 Das ist nur Anzeige. Sie mergt nichts und ändert nichts an der Prüfung.
 
+## Heckklappe des Shuttles (#492)
+
+Das Shuttle auf dem Startplatz steht mit offener Klappe da: Sie dreht um ihre Unterkante und liegt als Rampe vor dem Laderaum. Kommt eine
+Aufgabe hinein, schließt sie in 1,3 Sekunden, erst dann fliegt das Shuttle ab. Beim nächsten Shuttle öffnet sie nach dem Andocken. Bei
+ausgeschalteter Bewegung bleibt sie offen stehen.
+
 ## Shuttle markieren und öffnen (#494)
 
 Der erste Klick oder Tipp auf ein Shuttle markiert es und zeigt die kleine Karte daneben. Der zweite auf dasselbe Shuttle öffnet das große

@@ -3882,7 +3882,7 @@ def render_js() -> str:
   }
   function shuttleModell(THREE, nah) {
     // #443, Form A: +X ist der Bug. Beide Detailstufen teilen dieselben Formen und Düsenachsen.
-    const gruppe = new THREE.Group(), zeichnen = nah && typeof document !== "undefined" && !!document.createElement;
+    const gruppe = new THREE.Group(); let ziel = gruppe; const zeichnen = nah && typeof document !== "undefined" && !!document.createElement;
     const material = (color, metalness, roughness, extra = {}) => new THREE.MeshStandardMaterial({
       color, metalness, roughness, side: THREE.DoubleSide, ...extra
     });
@@ -3894,7 +3894,7 @@ def render_js() -> str:
     function mesh(geo, mat, name, x, y, z) {
       const m = new THREE.Mesh(geo, mat);
       m.name = name || ""; m.position.set(x || 0, y || 0, z || 0);
-      gruppe.add(m);
+      ziel.add(m);
       return m;
     }
     const box = (x, y, z, a, b, c, mat) => mesh(new THREE.BoxGeometry(a, b, c), mat, "", x, y, z);
@@ -3933,7 +3933,7 @@ def render_js() -> str:
           if (i < nx && j < nw) { const a = i*(nw+1)+j, b = a+nw+1; idx.push(a,b,a+1, b,b+1,a+1); }
         }
       }
-      for (const [x, heck] of decken ? [[x0,true],[x1,false]] : []) {
+      for (const [x, heck] of decken ? [[x0,true],[x1,false]].slice(decken === "bug" ? 1 : 0) : []) {
         const mitte = p.length/3, o = f.punkt(x,0), u = f.punkt(x,0.5);
         p.push(x,(o[1]+u[1])/2,0); uv.push((x-f.von)/(f.bis-f.von),0);
         for (let j=0; j<nw; j++) {
@@ -3943,16 +3943,19 @@ def render_js() -> str:
       }
       return geometrie(p, uv, idx);
     }
-    const haut = (f, nx, nw, mat, name, z) => mesh(netz(f, f.von, f.bis, 0, 1, nx, nw, 0, true), mat, name, 0, 0, z);
+    const haut = (f, nx, nw, mat, name, z, decken = true) => mesh(netz(f, f.von, f.bis, 0, 1, nx, nw, 0, decken), mat, name, 0, 0, z);
     const fleck = (f, x0, x1, w0, w1, ab, mat, name, z) => mesh(netz(f, x0, x1, w0, w1, nah ? 20 : 8, nah ? 20 : 6, ab), mat, name, 0, 0, z);
     const ring = (x, y, z, r, d, mat) => mesh(new THREE.TorusGeometry(r, d, nah ? 14 : 6, nah ? 44 : 14).rotateY(Math.PI/2), mat, "", x, y, z);
     const scheibe = (x, y, z, r0, r1, mat, name) => mesh(new THREE.RingGeometry(r0, r1, nah ? 44 : 14).rotateY(-Math.PI/2), mat, name, x, y, z);
 
-    const rumpf = form([[-0.94,0.03,0.30,0.45,7],[-0.80,0.03,0.33,0.485,8],[0.12,0.03,0.33,0.485,8],[0.32,0,0.30,0.48,7],
+    // #492: Der Rumpf endet über den Gondeln. Darunter liegt ein schmaler Unterboden, an dem die Träger der Gondeln sitzen.
+    const rumpf = form([[-0.94,0.105,0.225,0.45,7],[-0.80,0.11,0.25,0.485,8],[0.12,0.11,0.25,0.485,8],[0.32,0.08,0.22,0.48,7],
       [0.72,-0.10,0.175,0.45,6],[0.93,-0.155,0.095,0.39,5],[1,-0.17,0.05,0.35,4]]);
+    const boden = form([[-0.90,-0.20,0.08,0.33,6],[-0.82,-0.21,0.09,0.355,6],[0.45,-0.21,0.09,0.355,6],[0.72,-0.19,0.07,0.32,5],[0.80,-0.18,0.04,0.28,4]]);
     const gondel = form([[-0.98,DUESE_Y,0.100,0.125,3.6],[-0.90,DUESE_Y,0.115,0.145,3.6],[-0.20,DUESE_Y,0.115,0.145,3.6],
       [0.30,DUESE_Y,0.095,0.12,3.2],[0.56,DUESE_Y,0.05,0.065,2.6],[0.64,DUESE_Y,0.01,0.012,2]]);
-    haut(rumpf, nah ? 72 : 22, nah ? 96 : 40, lack, "Kabine");
+    haut(rumpf, nah ? 72 : 22, nah ? 96 : 40, lack, "Kabine", 0, nah ? "bug" : true);
+    haut(boden, nah ? 30 : 8, nah ? 48 : 20, stahl, "Unterboden");
     fleck(rumpf, 0.29, 0.74, -0.108, 0.108, 0.006, glas, "Frontglas");
     for (const s of [-1,1]) {
       const w = a => s > 0 ? a : 1-a, z = s*DUESE_Z;
@@ -3961,39 +3964,75 @@ def render_js() -> str:
       fleck(gondel, -0.72, 0.18, w(0.225), w(0.245), 0.004, plasma, "", z);
       scheibe(-0.986, DUESE_Y, z, 0, DUESE_R, dunkel, "Duese"); scheibe(-0.992, DUESE_Y, z, DUESE_R*0.1, DUESE_R*0.93, plasma, "Plasmaduese");
       ring(-0.986, DUESE_Y, z, DUESE_R*1.02, DUESE_R*0.13, stahl);
-      box(-0.35, -0.20, s*0.46, 0.85, 0.14, 0.10, naht);      // Anschluss: die Gondel liegt am Rumpf, ohne Steg nach außen
-      box(-0.952, 0.02, s*0.375, 0.02, 0.24, 0.05, plasma);
+      for (const x of [-0.60, 0.06]) {      // zwei Träger je Gondel: seitlich in den Unterboden, oben in den Rumpf
+        box(x, -0.245, s*0.39, 0.24, 0.075, 0.12, naht); box(x, -0.155, s*0.50, 0.20, 0.11, 0.075, stahl);
+      }
     }
     box(-0.42, 0.372, 0, 0.62, 0.03, 0.52, naht);
-    box(-0.95, 0.02, 0, 0.02, 0.49, 0.65, dunkel); box(-0.966, 0.02, 0, 0.014, 0.44, 0.60, stahl);
+    if (!nah) { box(-0.938, 0.08, 0, 0.02, 0.40, 0.63, dunkel); box(-0.944, 0.08, 0, 0.02, 0.37, 0.585, stahl); }
     if (!nah) { buendeln(); return gruppe; }
 
     // --- Nahansicht -------------------------------------------------------------------------------------------------
     const tuer = material(0xb9c1c8, 0.45, 0.42), warn = material(0xe0a02c, 0.2, 0.5), warm = material(0x20160c, 0.1, 0.6, { emissive: 0xffb35c, emissiveIntensity: 0.55 });
     const signalRot = material(0x3a0808, 0.1, 0.4, { emissive: 0xff2a1c, emissiveIntensity: 1.3 });
     const signalGruen = material(0x062a12, 0.1, 0.4, { emissive: 0x20ff70, emissiveIntensity: 1.1 });
-    // Abgerundete Platte am Heck, für Klappe, Sichtband und Griffe.
-    function platte(x, y, z, b, h, rad, tiefe, mat) {
-      const f = new THREE.Shape(), l = b/2, u = h/2;
-      f.moveTo(rad-l,-u); f.lineTo(l-rad,-u); f.quadraticCurveTo(l,-u,l,rad-u); f.lineTo(l,u-rad); f.quadraticCurveTo(l,u,l-rad,u);
-      f.lineTo(rad-l,u); f.quadraticCurveTo(-l,u,-l,u-rad); f.lineTo(-l,rad-u); f.quadraticCurveTo(-l,-u,rad-l,-u);
-      return mesh(new THREE.ExtrudeGeometry(f, { depth:tiefe, bevelEnabled:true, bevelSize:0.005, bevelThickness:0.005, bevelSegments:2 })
-        .rotateY(-Math.PI/2), mat, "", x, y, z);
+    // Abgerundetes Rechteck in der Heckebene. platte zieht es nach hinten (-X) auf, Löcher sind echte Öffnungen.
+    function rechteckForm(f, z, y, b, h, r) {
+      const l = b/2, u = h/2;
+      f.moveTo(z+r-l,y-u); f.lineTo(z+l-r,y-u); f.quadraticCurveTo(z+l,y-u,z+l,y+r-u); f.lineTo(z+l,y+u-r); f.quadraticCurveTo(z+l,y+u,z+l-r,y+u);
+      f.lineTo(z+r-l,y+u); f.quadraticCurveTo(z-l,y+u,z-l,y+u-r); f.lineTo(z-l,y+r-u); f.quadraticCurveTo(z-l,y-u,z+r-l,y-u);
+      return f;
     }
+    function platte(f, x, tiefe, mat, loecher) {
+      for (const l of loecher || []) { f.holes.push(rechteckForm(new THREE.Path(), ...l)); }
+      return mesh(new THREE.ExtrudeGeometry(f, { depth:tiefe, bevelEnabled:false, curveSegments:8 }).rotateY(-Math.PI/2), mat, "", x, 0, 0);
+    }
+    const flaeche = (...m) => rechteckForm(new THREE.Shape(), ...m);
+    const walze = (x, y, z, r, lang, mat) => mesh(new THREE.CylinderGeometry(r, r, lang, 18), mat, "", x, y, z);
     fleck(rumpf, 0.265, 0.285, -0.115, 0.115, 0.012, naht); fleck(rumpf, 0.745, 0.765, -0.115, 0.115, 0.012, naht);
     fleck(rumpf, 0.28, 0.75, -0.006, 0.006, 0.012, naht);      // geteilte Frontscheibe
-    // Einstieg hinten: Klappe, Sichtband, Fugen, Trittkante.
-    platte(-0.972, 0.02, 0, 0.60, 0.44, 0.035, 0.012, tuer); platte(-0.990, 0.139, 0, 0.444, 0.088, 0.03, 0.005, glas);
-    platte(-0.990, -0.05, 0, 0.492, 0.008, 0.003, 0.003, naht); platte(-0.990, -0.125, 0, 0.492, 0.008, 0.003, 0.003, naht);
-    for (let i=-5; i<=5; i++) { box(-0.975, -0.235, i*0.0545, 0.012, 0.016, 0.026, i%2 ? warn : dunkel).rotation.x = 0.5; }
+    // #492: Rückwand mit Türöffnung und zwei Schächten für die Leuchten, dahinter ein beleuchteter Laderaum.
+    const TUER = [0, 0.0825, 0.60, 0.385, 0.035], SCHACHT = [0.10, 0.068, 0.27, 0.022], wand = material(0xb4bcc2, 0.35, 0.45);
+    const innen = material(0x59636c, 0.3, 0.6, { emissive: 0x6b5b45, emissiveIntensity: 0.35 }), lampe = material(0xffffff, 0, 0.5, { emissive: 0xffdfb0, emissiveIntensity: 1.6 });
+    const umriss = new THREE.Shape(Array.from({ length:96 }, (_, i) => { const p = rumpf.punkt(-0.94, i/96); return new THREE.Vector2(p[2], p[1]); }));
+    platte(umriss, -0.915, 0.03, wand, [TUER, [-0.387, ...SCHACHT], [0.387, ...SCHACHT]]);
+    platte(flaeche(0, 0.0825, 0.645, 0.43, 0.05), -0.945, 0.008, naht, [TUER]);      // Türrahmen
+    box(-0.66, -0.115, 0, 0.52, 0.012, 0.62, naht); box(-0.66, 0.28, 0, 0.52, 0.012, 0.62, innen); box(-0.40, 0.08, 0, 0.012, 0.40, 0.62, innen);
+    box(-0.66, 0.271, 0, 0.44, 0.008, 0.07, lampe); box(-0.408, 0.06, 0, 0.012, 0.30, 0.20, dunkel);
+    box(-0.56, -0.045, -0.17, 0.17, 0.13, 0.17, warn); box(-0.56, -0.045, -0.17, 0.178, 0.02, 0.178, dunkel); box(-0.52, -0.06, 0.18, 0.20, 0.10, 0.15, tuer);
+    for (const s of [-1,1]) {
+      box(-0.66, 0.08, s*0.306, 0.52, 0.40, 0.012, innen);
+      box(-0.908, 0.10, s*0.387, 0.01, 0.29, 0.08, dunkel);      // Schachtboden
+      walze(-0.920, 0.185, s*0.387, 0.018, 0.06, signalRot); walze(-0.920, 0.055, s*0.387, 0.013, 0.13, plasma);
+      for (const y of [0.225, 0.137, -0.022]) { walze(-0.920, y, s*0.387, 0.021, 0.012, stahl); }
+    }
+    // Heckklappe: eigenes Teil, dreht um die Scharniere an der Unterkante und wird zur Rampe.
+    const klappe = new THREE.Group(); klappe.name = "Klappe"; klappe.position.set(-0.932, -0.105, 0); gruppe.add(klappe); ziel = klappe;
+    platte(flaeche(0, 0.188, 0.584, 0.366, 0.03), 0.013, 0.026, tuer, [[0, 0.285, 0.43, 0.085, 0.025], [0, 0.045, 0.16, 0.026, 0.010]]);
+    box(0.004, 0.285, 0, 0.006, 0.10, 0.45, glas); box(0.006, 0.045, 0, 0.006, 0.04, 0.18, dunkel); box(-0.004, 0.045, 0, 0.008, 0.008, 0.13, stahl);
+    box(0.016, 0.188, 0, 0.006, 0.35, 0.56, naht);
+    for (let i=0; i<9; i++) { if (i < 6 || i > 7) { box(0.021, 0.035+i*0.038, 0, 0.008, 0.010, 0.46, stahl); } }      // Trittleisten der Rampe
+    for (const s of [-1,1]) {
+      box(0.021, 0.188, s*0.268, 0.008, 0.35, 0.014, warn);
+      box(-0.0125, 0.20, s*0.252, 0.002, 0.27, 0.006, naht);      // Fuge
+    }
+    for (const z of [-0.2,0,0.2]) { walze(0, 0, z, 0.014, 0.10, stahl).rotation.x = Math.PI/2; }
+    if (zeichnen) {
+      const c = document.createElement("canvas"), x = c.getContext("2d");
+      c.width = 512; c.height = 128; x.font = "700 92px Bahnschrift, Arial"; x.textAlign = "center"; x.textBaseline = "middle";
+      x.fillStyle = "#26333f"; x.fillText("OD-07", 256, 68);
+      mesh(new THREE.PlaneGeometry(0.252,0.063).rotateY(-Math.PI/2), new THREE.MeshBasicMaterial({ map:new THREE.CanvasTexture(c),
+        transparent:true, depthWrite:false }), "Schrift", -0.0145, 0.15, 0);
+    }
+    buendeln(); ziel = gruppe;
+    for (const s of [-1,1]) { mesh(new THREE.CylinderGeometry(0.007,0.007,1,10), stahl, "Stange", 0, 0, s*0.283); }
+    klappeStellen(THREE, gruppe, 0);
     for (let i=0; i<8; i++) { box(-0.66+i*0.07, 0.391, 0, 0.035, 0.012, 0.44, stahl); }
     mesh(new THREE.CylinderGeometry(0.004,0.006,0.16,8), stahl, "", -0.05, 0.44, 0.2);
     mesh(new THREE.SphereGeometry(0.05,20,10,0,7,0,1.57), stahl, "", 0.02, 0.355, -0.18);
     for (const s of [-1,1]) {
       const w = a => s > 0 ? a : 1-a, z = s*DUESE_Z;
       fleck(rumpf, 0.29, 0.75, w(0.108), w(0.115), 0.012, naht); fleck(rumpf, 0.86, 0.91, w(0.17), w(0.215), 0.006, warm);
-      platte(-0.990, 0.007, s*0.216, 0.05, 0.022, 0.008, 0.010, warn); box(-0.975, -0.20, s*0.192, 0.03, 0.035, 0.07, stahl);
-      box(-0.955, 0.23, s*0.35, 0.02, 0.035, 0.09, signalRot);
       box(-0.35, -0.42, z, 0.75, 0.025, 0.07, stahl);
       mesh(new THREE.SphereGeometry(0.016,14,10), s > 0 ? signalGruen : signalRot, "", 0.05, 0.06, s*0.492);
       ring(-0.996, DUESE_Y, z, DUESE_R*0.68, DUESE_R*0.035, dunkel); ring(-0.996, DUESE_Y, z, DUESE_R*0.42, DUESE_R*0.035, dunkel);
@@ -4006,11 +4045,6 @@ def render_js() -> str:
       lackieren(lack, 1024, 11, "#d9dcdb", "#b4bec6", [0,0.09,0.24,0.40,0.545,0.70,0.85,1],
         [0,0.09,0.15,0.215,0.285,0.35,0.41,0.5,0.59,0.65,0.715,0.785,0.85,0.91,1]);
       lackieren(gondelLack, 512, 23, "#c3cad0", "#9aa6b0", [0,0.12,0.36,0.6,0.8,1], [0,0.2,0.3,0.5,0.7,0.8,1]);
-      const c = document.createElement("canvas"), x = c.getContext("2d");
-      c.width = 512; c.height = 128; x.font = "700 92px Bahnschrift, Arial"; x.textAlign = "center"; x.textBaseline = "middle";
-      x.fillStyle = "#26333f"; x.fillText("OD-07", 256, 68);
-      mesh(new THREE.PlaneGeometry(0.252,0.063).rotateY(-Math.PI/2), new THREE.MeshBasicMaterial({ map:new THREE.CanvasTexture(c),
-        transparent:true, depthWrite:false }), "Schrift", -0.998, 0.046, 0);
     }
     buendeln();
     return gruppe;
@@ -4049,7 +4083,7 @@ def render_js() -> str:
     // Nur unbenannte Teile: pro Material ein Zeichenauftrag.
     function buendeln() {
       const pakete = new Map();
-      for (const m of gruppe.children) { if (!m.name) { pakete.set(m.material, (pakete.get(m.material) || []).concat(m)); } }
+      for (const m of ziel.children) { if (!m.name) { pakete.set(m.material, (pakete.get(m.material) || []).concat(m)); } }
       for (const [mat, teile] of pakete) {
         const pos = [], nor = [], v = new THREE.Vector3(), nm = new THREE.Matrix3();
         for (const teil of teile) {
@@ -4059,13 +4093,27 @@ def render_js() -> str:
             v.fromBufferAttribute(g.attributes.position,i).applyMatrix4(teil.matrix); pos.push(v.x,v.y,v.z);
             v.fromBufferAttribute(g.attributes.normal,i).applyMatrix3(nm).normalize(); nor.push(v.x,v.y,v.z);
           }
-          gruppe.remove(teil); g.dispose();
+          ziel.remove(teil); g.dispose();
         }
         const g = new THREE.BufferGeometry();
         g.setAttribute("position", new THREE.Float32BufferAttribute(pos,3)); g.setAttribute("normal", new THREE.Float32BufferAttribute(nor,3));
         mesh(g, mat, "Details");
       }
     }
+  }
+  // #492: auf = 0 geschlossen, 1 als Rampe unten. Die beiden Stangen halten die Klappe am Türrahmen.
+  function klappeStellen(THREE, modell, auf) {
+    var klappe = modell.getObjectByName("Klappe");
+    if (!klappe) { return; }
+    klappe.rotation.z = 2.42 * auf;
+    klappe.updateMatrix();
+    modell.children.forEach(function (m) {
+      if (m.name !== "Stange") { return; }
+      var oben = new THREE.Vector3(-0.90, 0.20, m.position.z), weg = new THREE.Vector3(0.02, 0.23, m.position.z).applyMatrix4(klappe.matrix).sub(oben);
+      m.scale.y = weg.length();
+      m.position.copy(oben).addScaledVector(weg, 0.5);
+      m.quaternion.setFromUnitVectors(new THREE.Vector3(0,1,0), weg.normalize());
+    });
   }
   var DUESE_Y = -0.30, DUESE_Z = 0.545, DUESE_R = 0.10;      // Düsenachsen beider Detailstufen
 
@@ -4358,13 +4406,15 @@ def render_js() -> str:
     return {kamera: k, x: x0, y: y0, b: x1 - x0, h: y1 - y0};
   }
   // merken: ein stehendes Shuttle wird nur einmal gerechnet.
-  function raumMalen(flug, versatz, schub, ton, merken) {
+  function raumMalen(flug, versatz, schub, ton, merken, klappe) {
     var h = hangarHolen(), a = raumKamera(flug);
     if (!h || !a) { return; }
     var index = merken ? merken + (ton || "") : "", passt = [flug.x, flug.y, flug.einheit, cv.width, cv.height].join(), bild = index && h.park[index];
     if (!bild || bild.passt !== passt) {
       hangarLicht(h, ton);
+      if (klappe) { klappeStellen(THREE, h.halle.children[0], klappe); }
       h.renderer.render(h.halle, a.kamera);
+      if (klappe) { klappeStellen(THREE, h.halle.children[0], 0); }      // jede andere Ansicht zeigt sie geschlossen
       bild = h.renderer.domElement;
       if (index) {
         bild = document.createElement("canvas"); bild.width = 1024; bild.height = 576; bild.passt = passt;
@@ -4416,6 +4466,13 @@ def render_js() -> str:
     f.anteil = a;
     return f;
   }
+  // #492: Nach dem Andocken geht die Klappe auf, vor dem Abflug wieder zu.
+  function klappeAuf(jetzt) {
+    var auf = weich((jetzt - parkSeit - (parkSeit ? ANDOCK_DAUER : 0)) / KLAPPE_DAUER);
+    shuttles.forEach(function (s) { if (s.startZeit != null) { auf = Math.min(auf, weich((s.startZeit - jetzt) / KLAPPE_DAUER)); } });
+    return auf;
+  }
+  function klappeBewegt(jetzt) { return parkSeit > 0 && jetzt - parkSeit < ANDOCK_DAUER + KLAPPE_DAUER; }
   function dockt(jetzt) { return parkSeit > 0 && jetzt - parkSeit < ANDOCK_DAUER; }
   function ladeshuttleZeichnen(b, dpr, jetzt) {
     if (!hangarHolen()) { ladeshuttleFlach(b, dpr, jetzt); return; }
@@ -4444,7 +4501,8 @@ def render_js() -> str:
     }
     var wippen = ruhe ? 0 : 1.4*dpr*Math.sin(jetzt/820) * Math.max(0, Math.min(1, (jetzt - parkSeit - ANDOCK_DAUER) / 1500));
     hangarSchatten(platz.x,platz.boden,platz.breite,1);
-    raumMalen(parkFlug(platz), wippen, 0, "", "start");
+    var auf = klappeAuf(jetzt);
+    raumMalen(parkFlug(platz), wippen, 0, "", auf === 1 ? "offen" : auf === 0 ? "start" : "", auf);
   }
   // Ersatz ohne WebGL: gezeichnetes Heck mit Überblendung.
   function ladeshuttleFlach(b, dpr, jetzt) {
@@ -4542,7 +4600,7 @@ def render_js() -> str:
       if (n.pr && n.zustand === "gelandet" && (alt ? alt.zustand !== "gelandet" : anflug)) { tickerZeigen("Landung: #" + n.pr.nummer + " " + n.pr.titel); }
       if (alt) { n.startZeit = alt.startZeit; }
       else if (!ersterBau && !bekannt.has(flug) && n.zustand !== "gelandet" && !startRuhe()) {
-        n.startZeit = Math.max(performance.now(), startFrei);
+        n.startZeit = Math.max(performance.now() + KLAPPE_DAUER, startFrei);      // erst die Klappe zu
         startFrei = n.startZeit + START_DAUER + ANDOCK_DAUER;
         n.fort = 0;
       }
@@ -4998,7 +5056,7 @@ def render_js() -> str:
   var blitz = 0;
   var bekannt = new Set(), startFrei = 0, parkSeit = 0;
   // #370: Flug vom Dock in den Orbit, danach dockt das nächste Shuttle an. Erst dann ist der nächste Start frei.
-  var START_DAUER = 2800, ANDOCK_DAUER = 2600, PARK_EINHEIT = 0.895 / 2;
+  var START_DAUER = 2800, ANDOCK_DAUER = 2600, KLAPPE_DAUER = 1300, PARK_EINHEIT = 0.895 / 2;
   var probe = /[?&]probeflug\b/.test(location.search) ?
     { kennung: "probe", name: "wt-probeflug", branch: "feat/orbitdesk-probe", projekt: "orbitdesk",
       harness: "claude", zustand: "orbit", state: "IN_ORBIT", ci: "", fort: 0, bahn: 0.44, phase: 1,
@@ -5646,7 +5704,7 @@ def render_js() -> str:
     else { requestAnimationFrame(zeichnen); }
     if (document.hidden) { return; }
     // Adaptives Frame-Pacing (#169, #345): Abstände in bildAbstand, bei Interaktion, Flug oder Landung 60 FPS.
-    var schnell = anrufAktiv || (jetzt - (maus.bewegt || 0) < 1200) || dockt(jetzt) || shuttles.some(function (sh) { return inBewegung(sh, jetzt); }) ||
+    var schnell = anrufAktiv || (jetzt - (maus.bewegt || 0) < 1200) || klappeBewegt(jetzt) || shuttles.some(function (sh) { return inBewegung(sh, jetzt); }) ||
       (!!probe && orbitAnflugAktiv(probe.orbit));   // #342: Anflug fluessig mit 60 FPS, Ruhe bleibt bei 30
     var dtS = Math.min(0.1, Math.max(0.008, (jetzt - (letztes || jetzt)) / 1000));
     var echtS = Math.min(1, Math.max(0, (jetzt - (letztes || jetzt)) / 1000));   // Landung in echter Zeit, auch bei wenigen Bildern
