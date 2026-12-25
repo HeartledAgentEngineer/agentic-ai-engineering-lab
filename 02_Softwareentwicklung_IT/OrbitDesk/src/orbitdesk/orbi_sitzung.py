@@ -14,6 +14,7 @@
 from __future__ import annotations
 
 import copy
+import hashlib
 import json
 import logging
 import os
@@ -120,6 +121,9 @@ class Lauf:
         self.ton_bereit: threading.Event | None = None
         self.board_fn: Callable[[], dict] | None = None
         self.board_veraltet = False
+        self.nur_hier = False      # #475: Textfeld eines Geräts; ein laufender Anruf zeigt die Ansicht dann nicht mit
+        self.vorschlag = ""        # #475: Kennung des Vorschlags, den dieser Lauf vorgelesen hat
+        self.vorschlag_soll = ""   # #475: Kennung des Vorschlags, den das fragende Gerät zeigt
         self.durchgang_vorher: tuple[Any] | None = None   # #439: Schnappschuss, sobald dieser Lauf den Durchgang bewegt
 
 
@@ -247,6 +251,16 @@ class Sitzung:
         self.ausstehend = wert
         self._ausstehend_lauf = lauf
 
+    def _vorschlag_kennung(self) -> str:
+        """#475: Welcher Vorschlag gerade auf „ja“ wartet. PC und Tablet teilen sich die Sitzung, „ja“ gilt nur dem gezeigten."""
+        if self.ausstehend is not None:
+            wert: Any = (self.ausstehend[1], self.ausstehend[2])
+        elif self.durchgang is not None and self.durchgang.entwurf:
+            wert = (self.durchgang.punkt, self.durchgang.entwurf)
+        else:
+            return ""
+        return hashlib.sha256(repr(wert).encode("utf-8")).hexdigest()[:16]
+
     def _ausstehender_plan(self, lauf: Lauf) -> tuple[orbi_planer.Plan, str] | None:
         if self.ausstehend is None:
             return None
@@ -350,6 +364,10 @@ class Sitzung:
             lauf.gestartet = True
             ausstehend = self._ausstehender_plan(lauf)
             orbi_app.BOARD.set(lauf.board_fn)
+            if (lauf.vorschlag_soll and not self._abgelaufen and lauf.vorschlag_soll != self._vorschlag_kennung()
+                    and _norm(text) in (*JA, *JA_LOESCHEN, *NEIN)):
+                lauf.weg = ("bestaetigung", "-")
+                return self._abschliessen(ausgabe, "Dieser Vorschlag gilt nicht mehr. Ich habe nichts geändert.")
             bedient = self._bedienen(text, ausgabe, frei=ausstehend is None)     # #475
             if bedient is not None:
                 return bedient
@@ -496,6 +514,10 @@ class Sitzung:
 
     def _anzeigen(self, lauf: Lauf, was: dict[str, Any], *, nur_anruf: bool = False) -> None:
         """#439: Worüber Orbi gerade spricht. Der Anruf holt es beim Abfragen ab, das Textfeld mit der Antwort."""
+        if lauf.nur_hier:      # Frage aus dem Textfeld: nur dieses Gerät, nicht der Bildschirm eines laufenden Anrufs
+            if not nur_anruf:
+                lauf.zeigen = {**was, "nr": self.anzeige["nr"]}
+            return
         self.anzeige = {**was, "nr": self.anzeige["nr"] + 1}
         if not nur_anruf:
             lauf.zeigen = self.anzeige
@@ -621,6 +643,8 @@ class Sitzung:
                       bestaetigung: str = "") -> str:
         if self.durchgang is not None and ausgabe.lauf.weg[1] != "durchgang":
             self.durchgang.entwurf = None      # #439: nach einer anderen Antwort speichert „ja“ keinen alten Vorschlag
+        if getattr(ausgabe.lauf, "wartet", False) or (self.ausstehend is not None and self._ausstehend_lauf is ausgabe.lauf):
+            ausgabe.lauf.vorschlag = self._vorschlag_kennung()
         ausgabe.text(antwort)
         _antwort_merken(ausgabe.eintrag, verlauf_text if verlauf_text is not None else antwort)
         if schritte is not None:
@@ -929,7 +953,7 @@ class Sitzung:
             self._setze_ausstehend((karte, _uhr(), aeusserung), lauf)
             schritte = [{**s.zusammenfassung(), "ok": None} for s in ergebnis.schritte]
             antwort = self._abschliessen(ausgabe, ergebnis.vorlesen(), schritte)
-            return {"antwort": antwort, "wartet": True, "schritte": schritte}
+            return {"antwort": antwort, "wartet": True, "vorschlag": lauf.vorschlag, "schritte": schritte}
 
     @staticmethod
     def _ohne_behauptung(text: str) -> str:

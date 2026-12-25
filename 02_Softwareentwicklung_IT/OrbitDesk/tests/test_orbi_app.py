@@ -1,7 +1,7 @@
 """#475: Orbi bedient OrbitDesk. Zu jedem Knopf ein Satz, Änderungen nur nach „ja“, sensible Projekte nie genannt."""
 import pytest
 
-from orbitdesk import issue_reihenfolge, leitwarte_steuerung, leitwarte_ui, orbi_app, orbi_planer, orbi_sitzung, projekt_folge
+from orbitdesk import issue_reihenfolge, leitwarte_orbi, leitwarte_steuerung, leitwarte_ui, orbi_app, orbi_planer, orbi_sitzung, projekt_folge
 
 BOARD = {"themen": [{"thema": "alpha"}, {"thema": "beta"}, {"thema": "gamma"}]}
 
@@ -154,6 +154,45 @@ def sitzung(monkeypatch):
         lauf.board_fn = lambda: BOARD
         return s.antworten(text, lambda _satz: None, None, lauf=lauf), lauf
     return sagen
+
+
+@pytest.fixture
+def geraete(sitzung, monkeypatch):
+    """Zwei Geräte an derselben Sitzung, wie sie das Textfeld von PC und Tablet benutzt."""
+    s = orbi_sitzung.Sitzung()
+
+    def frage(text, vorschlag=""):
+        return leitwarte_orbi.frage(text, vorschlag, antworten_fn=s.antworten, lauf_fn=orbi_sitzung.neuer_lauf, board_fn=lambda: BOARD)
+    frage.s = s
+    return frage
+
+
+def test_ja_gilt_nur_dem_vorschlag_auf_diesem_geraet(geraete, geschaltet):
+    pc = geraete("Schalte die Automatik aus")
+    tablet = geraete("Schalte den Rückweg aus")
+    assert pc["wartet"] and tablet["wartet"] and pc["vorschlag"] != tablet["vorschlag"]
+    assert geraete("ja", pc["vorschlag"])["antwort"] == "Dieser Vorschlag gilt nicht mehr. Ich habe nichts geändert."
+    assert not [r for r in geschaltet if r.get("bestaetigt")]
+    assert geraete("ja", tablet["vorschlag"])["antwort"] == "Gemacht." and geschaltet[-1]["art"] == "rueckweg"
+    assert "gilt nicht mehr" in geraete("ja", tablet["vorschlag"])["antwort"]      # ein zweiter Klick wirkt nicht noch einmal
+
+
+def test_textfeld_oeffnet_nichts_auf_dem_bildschirm_des_anrufs(geraete):
+    vorher = dict(geraete.s.anzeige)
+    assert geraete("Öffne die Einstellungen")["zeigen"]["ansicht"] == "einstellungen"
+    assert geraete.s.anzeige == vorher
+
+
+def test_abgelehntes_sensibles_projekt_kommt_auch_im_verlauf_nicht_vor(geraete, monkeypatch):
+    monkeypatch.setattr(orbi_app.chat_inspektor, "_ist_sensibler_kontext", lambda t: "geheim" in str(t))
+    geraete("Zeig mir das Projekt geheim")
+    antwort = geraete("Was habe ich zuletzt gesagt?")["antwort"]
+    assert "sensiblen Projekt" in antwort and "geheim" not in antwort
+
+
+def test_aufgaben_sensibler_projekte_stehen_nicht_in_der_reihe(monkeypatch):
+    monkeypatch.setattr(issue_reihenfolge, "lesen", lambda board: {"geheim": [30, 31]})
+    assert _plan("Schieb Aufgabe 31 nach oben").text.startswith("Aufgabe 31 wartet gerade nicht in der Reihe.")
 
 
 def test_ansicht_geht_mit_der_antwort_an_das_fragende_geraet(sitzung):

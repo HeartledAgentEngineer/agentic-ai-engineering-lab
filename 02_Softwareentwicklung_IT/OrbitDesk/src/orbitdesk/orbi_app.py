@@ -264,7 +264,8 @@ def projekt_schieben(a: dict) -> tuple[bool, str]:
 def _aufgabe_ziel(board: dict, a: dict) -> int | None:
     """Die Aufgabe, vor der sie danach steht; `None` heißt ans Ende."""
     nummer, bezug = int(a["nummer"]), int(a["bezug"]) if a.get("bezug") else None
-    liste = next((werte for werte in issue_reihenfolge.lesen(board).values() if nummer in werte), None)
+    liste = next((werte for name, werte in issue_reihenfolge.lesen(board).items()
+                  if nummer in werte and not chat_inspektor.ist_sensibles_thema(name)), None)      # sensible stehen für Orbi nicht in der Reihe
     if liste is None:
         raise Abgelehnt(f"Aufgabe {nummer} wartet gerade nicht in der Reihe.")
     if bezug is not None and bezug not in liste:

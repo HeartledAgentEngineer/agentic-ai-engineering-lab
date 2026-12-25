@@ -1692,7 +1692,8 @@ Das ist nur Anzeige. Sie mergt nichts und ändert nichts an der Prüfung.
 ## OrbitDesk über Orbi bedienen (#475)
 
 Getippt oder im Anruf, am PC und am Tablet. Ansichten öffnen sich sofort, und zwar auf dem Gerät mit dem Textfeld, aus dem die Frage kam; bei
-einem Anruf am PC. Änderungen liest Orbi mit ihrer Folge vor und führt sie erst nach „Ja“ aus. Es gelten dieselben Prüfungen wie beim Klick.
+einem Anruf am PC. Änderungen liest Orbi mit ihrer Folge vor und führt sie erst nach „Ja“ aus. „Ja“ gilt nur dem Vorschlag,
+den dieses Gerät zeigt; hat inzwischen ein anderes Gerät einen neuen bekommen, sagt Orbi das und ändert nichts. Es gelten dieselben Prüfungen wie beim Klick.
 
 | Was | Beispielsatz |
 |---|---|
