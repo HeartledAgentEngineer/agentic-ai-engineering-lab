@@ -7,7 +7,7 @@ from __future__ import annotations
 from datetime import datetime, timedelta, timezone
 from types import SimpleNamespace
 
-from master_schalter import (chat_discovery, chat_inspektor, chat_zuordnung, modi, orbi_log, orbi_sitzung, paare,
+from orbitdesk import (chat_discovery, chat_inspektor, chat_zuordnung, modi, orbi_log, orbi_sitzung, paare,
                              sprach_agent, sprach_zentrale)
 
 UUID = "7c7e8fa2-e9c4-4289-935a-008d7c2a5f0a"
@@ -195,7 +195,7 @@ def test_kontext_chatzeilen_sind_begrenzt(monkeypatch):
 
 def test_sensible_fertig_meldung_ist_ruhig_ohne_hermes_vortrag(monkeypatch):
     """Wunsch 09.12.: sensible Themen melden nur „fertig, wartet auf dich“ – keine Inhalte, kein Hermes-Hinweis."""
-    from master_schalter import proaktiv_waechter
+    from orbitdesk import proaktiv_waechter
 
     monkeypatch.setattr(chat_inspektor, "ist_sensibles_thema", lambda t: t == "personal-ai-agent")
 

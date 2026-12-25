@@ -10,13 +10,13 @@ src_dir = os.path.join(SPECPATH, 'src')
 sys.path.insert(0, src_dir)
 
 a = Analysis(
-    ['src/master_schalter/orbitdesk_starter.py'],
+    ['src/orbitdesk/orbitdesk_starter.py'],
     pathex=[src_dir],
     binaries=[],
-    datas=[(os.path.join(src_dir, 'master_schalter', 'vendor'), os.path.join('master_schalter', 'vendor')),
-           (os.path.join(src_dir, 'master_schalter', 'prompts'), os.path.join('master_schalter', 'prompts'))],
+    datas=[(os.path.join(src_dir, 'orbitdesk', 'vendor'), os.path.join('orbitdesk', 'vendor')),
+           (os.path.join(src_dir, 'orbitdesk', 'prompts'), os.path.join('orbitdesk', 'prompts'))],
     hiddenimports=[
-        *collect_submodules('master_schalter'),      # viele Module werden erst beim Gebrauch geladen
+        *collect_submodules('orbitdesk'),      # viele Module werden erst beim Gebrauch geladen
         'pystray',
         'PIL',
         'PIL.Image',
@@ -51,7 +51,7 @@ exe = EXE(
     runtime_tmpdir=None,
     console=False,   # Windows GUI Application (kein störendes Terminalfenster)
     disable_windowed_traceback=False,
-    icon=os.path.join(src_dir, 'master_schalter', 'vendor', 'orbitdesk.ico'),
+    icon=os.path.join(src_dir, 'orbitdesk', 'vendor', 'orbitdesk.ico'),
     argv_emulation=False,
     target_arch=None,
     codesign_identity=None,

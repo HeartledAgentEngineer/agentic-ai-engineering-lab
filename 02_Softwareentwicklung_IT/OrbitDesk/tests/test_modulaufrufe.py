@@ -9,22 +9,22 @@ from pathlib import Path
 
 import pytest
 
-import master_schalter
+import orbitdesk
 
-ORDNER = Path(master_schalter.__file__).parent
+ORDNER = Path(orbitdesk.__file__).parent
 EIGENE = {p.stem for p in ORDNER.glob("*.py")}
 OHNE_WINDOWS = {"leiste": "pystray"}      # Modul -> Paket, ohne das es sich nicht laden lässt
 
 
 def _modul(name: str):
-    return importlib.import_module(f"master_schalter.{name}")
+    return importlib.import_module(f"orbitdesk.{name}")
 
 
 def leere_zugriffe(quelltext: str) -> list[str]:
     baum = ast.parse(quelltext)
     module: dict[str, set[str]] = {}
     for knoten in ast.walk(baum):
-        if isinstance(knoten, ast.ImportFrom) and (knoten.module or "master_schalter") == "master_schalter":
+        if isinstance(knoten, ast.ImportFrom) and (knoten.module or "orbitdesk") == "orbitdesk":
             for a in knoten.names:
                 if a.name in EIGENE:
                     module.setdefault(a.asname or a.name, set()).add(a.name)

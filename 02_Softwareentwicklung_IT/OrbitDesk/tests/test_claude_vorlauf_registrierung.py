@@ -4,7 +4,7 @@ from __future__ import annotations
 import json
 import pytest
 
-from master_schalter import (auftraege, chat_zuordnung, claude_hook, claude_vorlauf,
+from orbitdesk import (auftraege, chat_zuordnung, claude_hook, claude_vorlauf,
                              claude_vorlauf_registrierung, paare)
 
 SESSION = "11111111-1111-4111-8111-111111111111"

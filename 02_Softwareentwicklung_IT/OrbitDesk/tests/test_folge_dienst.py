@@ -5,7 +5,7 @@ import subprocess
 
 import pytest
 
-from master_schalter import folge_dienst as fd, folgestart as fs
+from orbitdesk import folge_dienst as fd, folgestart as fs
 
 
 def test_git_nur_exakt_geprueften_stand_abraeumen(tmp_path):

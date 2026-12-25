@@ -106,7 +106,7 @@ bash .githooks/hooks-testen.sh
 
 ## 8. Offene Folgepunkte
 
-1. Python-Modul `master_schalter` umbenennen (eigenes Issue; 151 Dateien).
+1. Erledigt mit OrbitDesk 0.11.0 (#212): Das Python-Modul heißt `orbitdesk`, `master_schalter` leitet weiter.
 2. Datenordner `~/.master-schalter` migrieren (bestehende Daten!).
 3. Labels `projekt:*` auf die offenen Issues setzen; Issues nach Titel-Regel umbenennen.
 4. Hermes-Kanban: Projekte anlegen und alle Aufgaben zuordnen (`projects.db` ist leer).

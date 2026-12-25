@@ -3,7 +3,7 @@ from __future__ import annotations
 
 import pytest
 
-from master_schalter import cli, modi, pruefer_wahl, rollen_anzeige
+from orbitdesk import cli, modi, pruefer_wahl, rollen_anzeige
 
 
 THEMA = "engineering"

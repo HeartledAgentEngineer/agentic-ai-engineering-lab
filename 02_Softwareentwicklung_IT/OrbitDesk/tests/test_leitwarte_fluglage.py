@@ -12,7 +12,7 @@ from pathlib import Path
 
 import pytest
 
-from master_schalter import leitwarte_ui
+from orbitdesk import leitwarte_ui
 
 pytestmark = pytest.mark.skipif(shutil.which("node") is None, reason="node fehlt")
 
@@ -35,7 +35,7 @@ def _node(code: str, *, mit_szene: bool = False) -> dict:
 var FARBE = { claude: "#f0905f", codex: "#46d17a" };
 function farbe(k) { return FARBE[k] || "#8b97a8"; }
 function el() { return { style: {} }; }
-function ohneTreibstoff() { return false; }
+function ohneTreibstoff() { return false; } function lichtFarbe() { return '#46d17a'; }
 var hoverShuttle = null, szene3dRect = null, hangarFotoBereit = false;
 var kamera = new THREE.PerspectiveCamera(38, 1, 0.1, 50); kamera.position.z = 2.9;
 var szene3d = { szene: new THREE.Scene(), kamera: kamera, ringe: {}, kurven: {}, teile: {},

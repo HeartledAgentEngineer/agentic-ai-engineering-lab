@@ -7,7 +7,7 @@ import subprocess
 
 import pytest
 
-from master_schalter import leitwarte_ui
+from orbitdesk import leitwarte_ui
 
 
 def test_beide_raender_haben_einen_griff_und_spalten_keinen_mehr():
@@ -34,7 +34,7 @@ function griff() { var h = {}, a = {}; return { h: h, a: a, addEventListener: fu
 var links = griff(), rechts = griff(), pult = { style: { width: "" }, parentElement: { clientWidth: 1420 },
   getBoundingClientRect: function () { return { width: parseFloat(this.style.width) || 1100 }; } };
 function el(id) { return { konsole: pult, "pult-rand-links": links, "pult-rand-rechts": rechts }[id]; }
-var window = { addEventListener: function () {} };
+var window = { addEventListener: function () {} }; function pultSymbole() {}
 function getComputedStyle() { return { paddingLeft: "10px", paddingRight: "10px" }; }
 """ + block + """
 function ziehen(g, dx) { g.h.pointerdown({ button: 0, clientX: 500, pointerId: 1, preventDefault: function () {} });

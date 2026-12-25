@@ -1,5 +1,5 @@
 """Tests für Multi-Plattform Limits & Verbräuche (Gemini, ChatGPT, Claude, OpenRouter)."""
-from master_schalter import signale
+from orbitdesk import signale
 
 
 def test_alle_limits_lesen_enthaelt_alle_vier_anbieter():
@@ -20,7 +20,7 @@ def test_alle_limits_lesen_enthaelt_alle_vier_anbieter():
 
 def test_offline_und_unbekannte_wochenfenster_im_sprachbericht(monkeypatch):
     """R123: Offline-Fehler unterdrückt alte Werte im Sprachbericht; ein zurückgesetztes Fenster zeigt `neu, nicht gemessen` statt `0 %`."""
-    from master_schalter import sprach_agent
+    from orbitdesk import sprach_agent
 
     gem_offline = signale.AnbieterLimit(
         anbieter="Gemini",
@@ -68,7 +68,7 @@ def test_alle_limits_lesen_offline_reicht_keine_alten_fenster_weiter(tmp_path, m
     """R123: `alle_limits_lesen()` leert `fenster` bei Offline-Fehler und übernimmt keine alten Daten."""
     from datetime import datetime, timezone
 
-    monkeypatch.setenv("MASTER_SCHALTER_DATEN", str(tmp_path))
+    monkeypatch.setenv("ORBITDESK_DATEN", str(tmp_path))
     jetzt = datetime(2026, 11, 26, 20, 0, tzinfo=timezone.utc)
     signale.gemini_schreiben(
         {
@@ -91,9 +91,9 @@ def test_alle_limits_lesen_offline_reicht_keine_alten_fenster_weiter(tmp_path, m
 def test_r124_chat_discovery_none_fenster_streng_lesend_und_fehlende_wochenquote(tmp_path, monkeypatch):
     """R124: `neue_themen_vorschlaege` crasht nicht bei `None`-Fenstern, schreibt nicht und fehlende Wochenquote zeigt ehrlich unbekannt."""
     from datetime import datetime, timezone
-    from master_schalter import chat_discovery
+    from orbitdesk import chat_discovery
 
-    monkeypatch.setenv("MASTER_SCHALTER_DATEN", str(tmp_path))
+    monkeypatch.setenv("ORBITDESK_DATEN", str(tmp_path))
     jetzt = datetime.now(timezone.utc)
     # Echte Messung mit Gemini-Quote, aber OHNE Wochenquote und mit None-Wochenfenster
     signale.gemini_schreiben(

@@ -1,5 +1,5 @@
 """#96: Board-Daten vorhalten und im Hintergrund erneuern."""
-from master_schalter import leitwarte_daten, mobile_server
+from orbitdesk import leitwarte_daten, mobile_server
 
 
 class _Uhr:
@@ -97,7 +97,7 @@ def test_server_haelt_nur_das_echte_board_vor(tmp_path):
 
 
 def _orbi_server(tmp_path, monkeypatch, v):
-    from master_schalter import folgestart, issue_reihenfolge, leitwarte_orbi, orbi_status
+    from orbitdesk import folgestart, issue_reihenfolge, leitwarte_orbi, orbi_status
     monkeypatch.setattr(folgestart, "status", lambda: {})
     monkeypatch.setattr(issue_reihenfolge, "lesen", lambda b: {})
     monkeypatch.setattr(leitwarte_orbi, "frage",
@@ -136,7 +136,7 @@ def test_orbi_ausfall_zeigt_alter_ohne_zweiten_abruf(tmp_path, monkeypatch):
 def test_orbi_teilt_laufenden_abruf_ohne_das_board_zu_blockieren(tmp_path, monkeypatch):
     from concurrent.futures import ThreadPoolExecutor
     from threading import Event
-    from master_schalter import orbi_status
+    from orbitdesk import orbi_status
     uhr = _Uhr()
     laeuft, weiter = Event(), Event()
     aufrufe = []

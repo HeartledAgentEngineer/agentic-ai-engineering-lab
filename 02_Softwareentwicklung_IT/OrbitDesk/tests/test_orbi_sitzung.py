@@ -1,7 +1,7 @@
 """Tests für die Orbi-Sitzung (Gedächtnis, Bestätigung, Handlungsweiche, Datenschutz) mit Attrappen.
 
 Kein Test berührt echte Chats, Transporte, OpenRouter oder die Sprachausgabe: Modellaufruf, HTTP-Client, Aktionen und
-`klaus_engine.sprechen` sind ersetzt; `MASTER_SCHALTER_DATEN` zeigt (conftest) auf einen leeren Temp-Ordner.
+`klaus_engine.sprechen` sind ersetzt; `ORBITDESK_DATEN` zeigt (conftest) auf einen leeren Temp-Ordner.
 """
 from __future__ import annotations
 
@@ -15,7 +15,7 @@ from unittest.mock import MagicMock, patch
 
 import pytest
 
-from master_schalter import (alle, assistent, chat_inspektor, chat_register, chat_zuordnung, modi, orbi_planer,
+from orbitdesk import (alle, assistent, chat_inspektor, chat_register, chat_zuordnung, modi, orbi_planer,
                              orbi_sitzung, paare, pruefer_wahl, sprach_agent, sprach_zentrale, ziele)
 
 THEMEN = ["master-schalter", "personal-ai-agent", "portfolio-optimierung", "typefree"]
@@ -284,7 +284,7 @@ def test_gleiche_auch_fuer_typefree_verlauf_mit_ergebnis_in_den_messages(welt, m
 
 
 def test_verlauf_hoechstens_zehn_wechsel(welt, monkeypatch):
-    from master_schalter import orbi_sitzung
+    from orbitdesk import orbi_sitzung
     orbi_sitzung.fakten_setzen(None)          # dieser Test zaehlt nur den Verlauf, nicht den Faktensatz
     mit_schluessel(monkeypatch)
     for i in range(12):
@@ -531,10 +531,10 @@ def test_befehl_verarbeiten_ruft_nie_eine_schreibende_funktion(welt):
         antwort = sprach_agent.befehl_verarbeiten(satz)
         assert antwort == sprach_agent.BESTAETIGUNG_NOETIG, satz
     for satz in FRAGEN + ["hallo orbi", "Hol ChatGPT nach vorne ", "stand von typefree"]:
-        with patch("master_schalter.sprach_zentrale.fenster_nach_vorne_holen", return_value="x"), \
-             patch("master_schalter.sprach_zentrale.projekt_aktivitaet_und_stand", return_value="x"), \
-             patch("master_schalter.sprach_zentrale.limit_reset_bericht", return_value="x"), \
-             patch("master_schalter.signale.alle_limits_lesen", return_value=[]):
+        with patch("orbitdesk.sprach_zentrale.fenster_nach_vorne_holen", return_value="x"), \
+             patch("orbitdesk.sprach_zentrale.projekt_aktivitaet_und_stand", return_value="x"), \
+             patch("orbitdesk.sprach_zentrale.limit_reset_bericht", return_value="x"), \
+             patch("orbitdesk.signale.alle_limits_lesen", return_value=[]):
             sprach_agent.befehl_verarbeiten(satz)
     assert welt.log == []
 
@@ -632,7 +632,7 @@ def test_text_input_loop_ruft_orbi_sitzung_antworten():
             await pipeline.text_input_queue.put("hallo orbi")
             await asyncio.wait_for(pipeline._text_input_loop(), timeout=5)
 
-        with patch("master_schalter.orbi_sitzung.antworten", antworten):
+        with patch("orbitdesk.orbi_sitzung.antworten", antworten):
             loop.run_until_complete(ablauf())
         assert aufrufe == [("hallo orbi", True)]
     finally:
@@ -640,7 +640,7 @@ def test_text_input_loop_ruft_orbi_sitzung_antworten():
 
 
 def test_werkzeug_budgets_liest_die_kostenuebersicht(welt, monkeypatch):
-    from master_schalter import kosten_budget
+    from orbitdesk import kosten_budget
     monkeypatch.setattr(kosten_budget, "kosten_uebersicht", lambda *a, **k: "Gesamtkosten: 0.0000 $")
     lauf = orbi_planer.ausfuehren(orbi_planer.validieren([schritt("budgets")], THEMEN, "budgets"))
     assert lauf.ok and "Gesamtkosten" in lauf.text()
@@ -675,7 +675,7 @@ def test_zusammenfuehren_leseweg_laesst_nur_den_zusammengefuehrten_eintrag(welt,
 
 
 def test_zusammenfuehren_lesender_plan_wird_zurueckgenommen(welt, monkeypatch):
-    from master_schalter import kosten_budget
+    from orbitdesk import kosten_budget
     mit_schluessel(monkeypatch)
     monkeypatch.setattr(kosten_budget, "kosten_uebersicht", lambda *a, **k: "Gesamtkosten: 0.0000 $")
     welt.modell.antworten += [plan_json(schritt("budgets")), plan_json(schritt("budgets"))]
@@ -790,7 +790,7 @@ def test_planer_prueft_cancel_nach_der_modellantwort(welt, monkeypatch):
 
 
 def test_geaenderter_plan_stoesst_den_kontext_neu_an(welt, monkeypatch):
-    from master_schalter import kosten_budget
+    from orbitdesk import kosten_budget
     aufrufe = []
     monkeypatch.setattr(sprach_agent, "kontext_neu_anstossen", lambda: aufrufe.append(1))
     _antworten("Setze den Master für typefree auf codex")
@@ -836,7 +836,7 @@ def _karte_plan(harness="codex", thema="typefree"):
 
 @pytest.mark.parametrize("fehler", [False, True])
 def test_karte_plan_prueft_beim_ja_erneut(welt, monkeypatch, fehler):
-    from master_schalter import leitwarte_daten as ld
+    from orbitdesk import leitwarte_daten as ld
     monkeypatch.setattr(ld, "repo_wurzel", lambda: None)
     baeume = []
     def lesen(_):
@@ -853,8 +853,8 @@ def test_karte_plan_prueft_beim_ja_erneut(welt, monkeypatch, fehler):
 
 
 def test_karte_plan_wartet_auf_ja_und_sendet_erst_dann(welt, monkeypatch):
-    from master_schalter import chat_nachricht
-    from master_schalter import leitwarte_daten as ld
+    from orbitdesk import chat_nachricht
+    from orbitdesk import leitwarte_daten as ld
     monkeypatch.setattr(ld, "repo_wurzel", lambda: None)
     monkeypatch.setattr(ld, "worktrees_lesen", lambda _: [dict(name="wt-typefree", projekt="", branch=""),
                                                        dict(name="wt-anderes", projekt="anderes", branch="fix/anderes-x")])
@@ -875,7 +875,7 @@ def test_karte_plan_wartet_auf_ja_und_sendet_erst_dann(welt, monkeypatch):
 
 
 def test_karte_plan_nein_verwirft(welt, monkeypatch):
-    from master_schalter import chat_nachricht
+    from orbitdesk import chat_nachricht
     monkeypatch.setattr(chat_nachricht, "senden", lambda *a: pytest.fail("darf nicht senden"))
     assert orbi_sitzung.plan_vorschlagen("Starte Issue #7.", _karte_plan(), lambda s: None)["wartet"] is True
     antwort, _ = welt.sag("nein")

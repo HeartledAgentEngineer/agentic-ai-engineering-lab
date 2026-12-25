@@ -8,7 +8,7 @@ from threading import Thread
 
 import pytest
 
-from master_schalter import chat_inspektor, hermes_kosten as hk, leitwarte_ui, mobile_server
+from orbitdesk import chat_inspektor, hermes_kosten as hk, leitwarte_ui, mobile_server
 
 TOKEN = "kosten-test-token-0123456789abcdef"  # pii-schranke: erlaubt
 JETZT = datetime(2026, 12, 22, 15, 0).astimezone()
@@ -140,3 +140,28 @@ def test_karte_oeffnet_die_liste():
     assert 'id="kosten-fenster"' in html and 'id="kosten-zeitraum"' in html
     assert "/api/hermes/kosten?zeitraum=" in js
     assert "Schätzung" in html
+
+
+def test_aufschluesselung_je_modell_und_unbekanntes_bleibt_unbekannt(quelle):
+    ohne = json.loads(zeile("s1", model="ohne/preis", ein=10))
+    for feld in ("cache_read_tokens", "cache_write_tokens", "output_tokens"):
+        ohne.pop(feld)
+    luecke = json.loads(zeile("s1", ein=5, cache=20))
+    luecke.pop("output_tokens")
+    with quelle.log.open("a", encoding="utf-8") as f:
+        f.write(json.dumps(ohne) + "\n" + json.dumps(luecke) + "\n")
+    d = quelle.chats("heute")
+    chat = next(c for c in d["chats"] if c["titel"] == "Alpha bauen")
+    a, b = chat["je_modell"]
+    assert a == {"modell": "m/a", "aufrufe": 3, "eingabe": 1_000_025, "zwischenspeicher": 20, "ausgabe": 500_000, "lueckenhaft": True,
+                 "usd": pytest.approx(2.000007)}
+    assert b == {"modell": "ohne/preis", "aufrufe": 1, "eingabe": None, "zwischenspeicher": None, "ausgabe": None, "lueckenhaft": False, "usd": None}
+    assert "ohne/preis" in json.dumps(d) and "Geheim" not in json.dumps(d)
+    assert sum(m["usd"] or 0 for m in chat["je_modell"]) == pytest.approx(chat["usd"])
+
+
+def test_ganze_karte_und_zeile_klappen_auf():
+    js = leitwarte_ui.render_js()
+    for teil in ('box.addEventListener("click", kostenOeffnen)', "Kosten je Chat ansehen", "davon Zwischenspeicher", "Kosten, geschätzt", '"unbekannt"',
+                 "% des Verbrauchs in diesem Zeitraum", 'setAttribute("aria-expanded"'):
+        assert teil in js, teil

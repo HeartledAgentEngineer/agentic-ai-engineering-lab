@@ -13,8 +13,8 @@ from pathlib import Path
 
 import pytest
 
-from master_schalter import assistent_vorgaenge as av
-from master_schalter import claude_hook, modi, paare, postfach, status, zustand
+from orbitdesk import assistent_vorgaenge as av
+from orbitdesk import claude_hook, modi, paare, postfach, status, zustand
 
 THEMA = "engineering"
 LAUFEND = paare.laufend_bilden(THEMA)
@@ -370,7 +370,7 @@ def _prozess(eingabe: bytes, python_optionen: tuple[str, ...] = ()) -> tuple[sub
     src = Path(__file__).resolve().parents[1] / "src"
     umgebung["PYTHONPATH"] = str(src)
     start = time.perf_counter()
-    lauf = subprocess.run([sys.executable, *python_optionen, "-m", "master_schalter.claude_hook"], input=eingabe,
+    lauf = subprocess.run([sys.executable, *python_optionen, "-m", "orbitdesk.claude_hook"], input=eingabe,
                           capture_output=True, env=umgebung, timeout=30)
     return lauf, time.perf_counter() - start
 
@@ -529,11 +529,11 @@ def test_claude_hook_importiert_auf_modulebene_nur_die_standardbibliothek():
 @pytest.mark.parametrize("name", ["modi", "status", "postfach"])
 @pytest.mark.parametrize("ereignis", ["UserPromptSubmit", "PostToolUse", "Stop"])
 def test_importfehler_wird_geschluckt(umgebung, capsys, monkeypatch, name, ereignis):
-    import master_schalter
+    import orbitdesk
 
     _neu_einlegen(umgebung)
-    monkeypatch.delattr(master_schalter, name, raising=False)                 # sonst umgeht `from . import` sys.modules
-    monkeypatch.setitem(sys.modules, f"master_schalter.{name}", None)         # Import scheitert mit ImportError
+    monkeypatch.delattr(orbitdesk, name, raising=False)                 # sonst umgeht `from . import` sys.modules
+    monkeypatch.setitem(sys.modules, f"orbitdesk.{name}", None)         # Import scheitert mit ImportError
 
     rueckgabe, ausgabe = _lauf(capsys, _ereignis(ereignis))
 
@@ -568,9 +568,9 @@ HOOK_PAKETMODULE = ("auftraege", "chat_nachricht", "claude_vorlauf", "modi", "po
 
 
 def _leerlauf_code(module: tuple[str, ...] = ()) -> str:
-    code = "import master_schalter.claude_hook"
+    code = "import orbitdesk.claude_hook"
     if module:
-        code += "; from master_schalter import " + ", ".join(module)
+        code += "; from orbitdesk import " + ", ".join(module)
     return code
 
 
@@ -599,7 +599,7 @@ def _paketmodule(stderr: bytes) -> set[str]:
         if not zeile.startswith("import time:"):
             continue
         name = zeile.rsplit("|", 1)[-1].strip()
-        if name.split(".", 1)[0] == "master_schalter":
+        if name.split(".", 1)[0] == "orbitdesk":
             module.add(name)
     return module
 
@@ -616,8 +616,8 @@ def test_leerlauf_laedt_dieselben_paketmodule_wie_der_hook_bei_belegter_sperre(u
     module_leerlauf = _paketmodule(leerlauf.stderr)
     assert hook.returncode == 0 and leerlauf.returncode == 0
     assert all(not zeile or zeile.startswith(b"import time:") for zeile in hook.stderr.splitlines())
-    assert module_leerlauf == module_hook | {"master_schalter.claude_hook"}
-    assert "master_schalter.claude_hook" not in module_hook
+    assert module_leerlauf == module_hook | {"orbitdesk.claude_hook"}
+    assert "orbitdesk.claude_hook" not in module_hook
     assert _dateien() == ["v-1_neu.json"]
 
 
@@ -767,7 +767,7 @@ def test_bestaetigen_laesst_die_datei_liegen_wenn_die_rolle_noch_nicht_gesetzt_i
 def _prozess_mit_stdout(eingabe: bytes, stdout) -> subprocess.CompletedProcess[bytes]:
     umgebung = dict(os.environ)
     umgebung["PYTHONPATH"] = str(Path(__file__).resolve().parents[1] / "src")
-    return subprocess.run([sys.executable, "-m", "master_schalter.claude_hook"], input=eingabe,
+    return subprocess.run([sys.executable, "-m", "orbitdesk.claude_hook"], input=eingabe,
                           stdout=stdout, stderr=subprocess.PIPE, env=umgebung, timeout=30)
 
 

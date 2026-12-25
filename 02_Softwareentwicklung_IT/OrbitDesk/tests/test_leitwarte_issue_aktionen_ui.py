@@ -3,12 +3,12 @@ from pathlib import Path
 
 
 def _html():
-    from master_schalter import leitwarte_ui
+    from orbitdesk import leitwarte_ui
     return leitwarte_ui.render_html()
 
 
 def _js():
-    from master_schalter import leitwarte_ui
+    from orbitdesk import leitwarte_ui
     return leitwarte_ui.render_js()
 
 
@@ -26,7 +26,7 @@ def test_aktion_geht_ueber_die_route():
 
 
 def test_server_hat_die_route_und_die_aktionen():
-    import master_schalter.mobile_server as ms
+    import orbitdesk.mobile_server as ms
     text = Path(ms.__file__).read_text(encoding="utf-8")
     assert '"/api/issue/aktion"' in text
     assert "issue_aktionen.ausfuehren" in text

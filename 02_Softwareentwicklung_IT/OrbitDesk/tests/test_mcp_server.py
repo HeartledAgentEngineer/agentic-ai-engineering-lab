@@ -7,7 +7,7 @@ from pathlib import Path
 import sys
 import pytest
 
-from master_schalter import entscheidungen, mcp_server, paare, ziele
+from orbitdesk import entscheidungen, mcp_server, paare, ziele
 
 THEMA = "orbitdesk"
 
@@ -17,8 +17,8 @@ def umgebung(tmp_path, monkeypatch):
     daten = tmp_path / "daten"
     repo = tmp_path / "repo"
     (repo / ".git").mkdir(parents=True)
-    monkeypatch.setenv("MASTER_SCHALTER_DATEN", str(daten))
-    monkeypatch.setenv("MASTER_SCHALTER_REPO", str(repo))
+    monkeypatch.setenv("ORBITDESK_DATEN", str(daten))
+    monkeypatch.setenv("ORBITDESK_REPO", str(repo))
     paare.setzen(THEMA, "015accde-1234-7000-8000-000000000000", paare.laufend_bilden(THEMA), aktiv=True)
     return repo
 

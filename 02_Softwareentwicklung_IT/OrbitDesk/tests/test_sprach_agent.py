@@ -9,7 +9,7 @@ from unittest.mock import MagicMock, patch
 
 import pytest
 
-from master_schalter import anzeige, paare, sprach_agent, ziele
+from orbitdesk import anzeige, paare, sprach_agent, ziele
 
 
 def test_klaus_voice_engine_hash_und_cache(tmp_path, monkeypatch):
@@ -118,7 +118,7 @@ def test_befehl_verarbeiten_chat_uebernehmen(monkeypatch):
 
 def test_befehl_verarbeiten_rollen_und_goals(monkeypatch):
     """Rollen/Goals schreiben in `befehl_verarbeiten` nicht mehr: erkannt wird der Schritt, ausgeführt erst nach Ja."""
-    from master_schalter import orbi_planer
+    from orbitdesk import orbi_planer
 
     test_th = "typefree"
     satz = f"Nächster Schritt bei {test_th} ist Tests schreiben"
@@ -343,7 +343,7 @@ def test_echo_schutz_und_barge_in_puffer_waehrend_klaus_spricht():
 def test_create_no_window_und_reasoning_deaktiviert(tmp_path):
     """Verifiziert CREATE_NO_WINDOW in sprach_agent, uebergabe, modelle sowie reasoning: disabled und Fallback."""
     import subprocess
-    from master_schalter import modelle, uebergabe
+    from orbitdesk import modelle, uebergabe
 
     # 1. sprach_agent.abspielen_mp3 & abspielen_sapi_fallback
     engine = sprach_agent.KlausVoiceEngine()
@@ -441,11 +441,11 @@ def test_create_no_window_und_reasoning_deaktiviert(tmp_path):
 
 def test_thema_loeschen_und_sync_sprachbefehle():
     """Sync und Löschen laufen nicht mehr in `befehl_verarbeiten`, sondern erst nach Bestätigung über den Planer."""
-    from master_schalter import orbi_planer
+    from orbitdesk import orbi_planer
 
     # Sync: befehl_verarbeiten ruft nichts Schreibendes; Erkennung + Ausführen nach „Ja“
-    with patch("master_schalter.alle.staende_synchronisieren") as mock_sync:
-        from master_schalter.alle import Bericht
+    with patch("orbitdesk.alle.staende_synchronisieren") as mock_sync:
+        from orbitdesk.alle import Bericht
         mock_sync.return_value = Bericht(zeilen=["Sync OK", "Git HEAD sauber"])
         satz = "synchronisiere alle stände bitte"
         assert sprach_agent.befehl_verarbeiten(satz) == sprach_agent.BESTAETIGUNG_NOETIG
@@ -457,7 +457,7 @@ def test_thema_loeschen_und_sync_sprachbefehle():
         assert "Sync OK" in lauf.text()
 
     # Thema löschen: kein Löschaufruf in befehl_verarbeiten; Löschen erst nach „ja, löschen“ (Planer/Sitzung)
-    with patch("master_schalter.assistent.thema_vollstaendig_loeschen", return_value=(True, "geloescht")) as mock_del:
+    with patch("orbitdesk.assistent.thema_vollstaendig_loeschen", return_value=(True, "geloescht")) as mock_del:
         satz = "lösche das thema test-abc"
         assert sprach_agent.befehl_verarbeiten(satz) == sprach_agent.BESTAETIGUNG_NOETIG
         mock_del.assert_not_called()
@@ -473,14 +473,14 @@ def test_thema_loeschen_und_sync_sprachbefehle():
 
 def test_recherche_mit_ack_verdrahtung():
     # 1. Verdrahtung bei 'Recherchiere die letzten Projekte'
-    with patch("master_schalter.sprach_zentrale.aktive_projekte_uebersicht", return_value="Projekt Alpha aktiv"), \
-         patch("master_schalter.sprach_agent.klaus_engine.sprechen") as mock_sprechen:
+    with patch("orbitdesk.sprach_zentrale.aktive_projekte_uebersicht", return_value="Projekt Alpha aktiv"), \
+         patch("orbitdesk.sprach_agent.klaus_engine.sprechen") as mock_sprechen:
         res = sprach_agent.befehl_verarbeiten("Recherchiere bitte die letzten Projekte im Hintergrund")
         assert "Ich schaue kurz im Hintergrund nach" in res
 
     # 2. Verdrahtung bei 'Schau nach was bei Personal AI Agent zu tun ist'
-    with patch("master_schalter.sprach_zentrale.projekt_aktivitaet_und_stand", return_value="Stand OK"), \
-         patch("master_schalter.sprach_agent.klaus_engine.sprechen") as mock_sprechen:
+    with patch("orbitdesk.sprach_zentrale.projekt_aktivitaet_und_stand", return_value="Stand OK"), \
+         patch("orbitdesk.sprach_agent.klaus_engine.sprechen") as mock_sprechen:
         res = sprach_agent.befehl_verarbeiten("Schau nach was bei Personal AI Agent zu tun ist")
         assert "Ich schaue kurz im Hintergrund nach" in res
 
@@ -488,37 +488,37 @@ def test_recherche_mit_ack_verdrahtung():
 def test_neue_orbi_sprachbefehle_verdrahtung():
     """Verifiziert die neuen deterministischen Sprachbefehle für Chats, Gedanken, Fenster und Terminals."""
     # 1. Aktive Chats
-    with patch("master_schalter.sprach_zentrale.aktive_chats_bericht", return_value="In Antigravity Master Schalter"):
+    with patch("orbitdesk.sprach_zentrale.aktive_chats_bericht", return_value="In Antigravity Master Schalter"):
         res = sprach_agent.befehl_verarbeiten("Welche Chats arbeiten gerade?")
         assert "In Antigravity Master Schalter" in res
         assert sprach_agent.ist_deterministischer_befehl("Welche Chats arbeiten gerade?") is True
 
     # 2. Gedanken vorlesen
-    with patch("master_schalter.sprach_zentrale.chat_gedanken_vorlesen", return_value="Der Agent plant Schritt 3"):
+    with patch("orbitdesk.sprach_zentrale.chat_gedanken_vorlesen", return_value="Der Agent plant Schritt 3"):
         res = sprach_agent.befehl_verarbeiten("Lies mir die Gedanken von master-schalter vor")
         assert "Der Agent plant Schritt 3" in res
         assert sprach_agent.ist_deterministischer_befehl("Lies mir die Gedanken vor") is True
 
     # 3. Fenster nach vorne
-    with patch("master_schalter.sprach_zentrale.fenster_nach_vorne_holen", return_value="Fenster nach vorne geholt"):
+    with patch("orbitdesk.sprach_zentrale.fenster_nach_vorne_holen", return_value="Fenster nach vorne geholt"):
         res = sprach_agent.befehl_verarbeiten("Hol ChatGPT nach vorne")
         assert "Fenster nach vorne geholt" in res
         assert sprach_agent.ist_deterministischer_befehl("Hol ChatGPT nach vorne") is True
 
     # 4. 4-Ecken-Terminals starten
-    with patch("master_schalter.sprach_zentrale.vier_ecken_terminals_starten", return_value="Terminals geöffnet"):
+    with patch("orbitdesk.sprach_zentrale.vier_ecken_terminals_starten", return_value="Terminals geöffnet"):
         res = sprach_agent.befehl_verarbeiten("Öffne Terminals für master-schalter")
         assert "Terminals geöffnet" in res
         assert sprach_agent.ist_deterministischer_befehl("Öffne Terminals") is True
 
     # 5. Limit-Timer
-    with patch("master_schalter.sprach_zentrale.limit_reset_bericht", return_value="Limit setzt sich in 45 Minuten zurück"):
+    with patch("orbitdesk.sprach_zentrale.limit_reset_bericht", return_value="Limit setzt sich in 45 Minuten zurück"):
         res = sprach_agent.befehl_verarbeiten("Wann ist das Limit wieder frei?")
         assert "Limit setzt sich in 45 Minuten zurück" in res
         assert sprach_agent.ist_deterministischer_befehl("Wann ist das Limit wieder frei?") is True
 
     # 6. Wartende Tasks
-    with patch("master_schalter.sprach_zentrale.wartende_limit_tasks_bericht", return_value="Es warten 2 Chats"):
+    with patch("orbitdesk.sprach_zentrale.wartende_limit_tasks_bericht", return_value="Es warten 2 Chats"):
         res = sprach_agent.befehl_verarbeiten("Welche Tasks warten auf Limits?")
         assert "Es warten 2 Chats" in res
         assert sprach_agent.ist_deterministischer_befehl("Welche Tasks warten auf Limits?") is True
@@ -527,7 +527,7 @@ def test_neue_orbi_sprachbefehle_verdrahtung():
 def test_orbi_live_aktivitaet_und_umbenennung_verdrahtung():
     """Prüft die neuen Sprachbefehle für Themen-Umbenennung, Wer rechnet gerade und Chat-Inhalt."""
     # 1. Themen-Umbenennung: erkannt, aber nicht mehr in befehl_verarbeiten ausgeführt (Bestätigung über den Planer)
-    with patch("master_schalter.sprach_zentrale.thema_umbenennen", return_value="Thema umbenannt in orbitdesk") as mock_ren:
+    with patch("orbitdesk.sprach_zentrale.thema_umbenennen", return_value="Thema umbenannt in orbitdesk") as mock_ren:
         cmd = "Benenne das Thema master-schalter auf orbitdesk um"
         assert sprach_agent.ist_deterministischer_befehl(cmd) is True
         res = sprach_agent.befehl_verarbeiten(cmd)
@@ -537,7 +537,7 @@ def test_orbi_live_aktivitaet_und_umbenennung_verdrahtung():
             "werkzeug": "thema_umbenennen", "args": {"alt": "master-schalter", "neu": "orbitdesk"}}
 
     # 2. Wer rechnet gerade
-    with patch("master_schalter.sprach_zentrale.wer_arbeitet_gerade_bericht", return_value="Aktuell rechnet Antigravity") as mock_rec:
+    with patch("orbitdesk.sprach_zentrale.wer_arbeitet_gerade_bericht", return_value="Aktuell rechnet Antigravity") as mock_rec:
         cmd = "Wer rechnet gerade?"
         assert sprach_agent.ist_deterministischer_befehl(cmd) is True
         res = sprach_agent.befehl_verarbeiten(cmd)
@@ -545,7 +545,7 @@ def test_orbi_live_aktivitaet_und_umbenennung_verdrahtung():
         mock_rec.assert_called_once()
 
     # 3. Chat-Inhalt
-    with patch("master_schalter.sprach_zentrale.chat_inhalt_bericht", return_value="Inhalt: Refactoring aktiv") as mock_inh:
+    with patch("orbitdesk.sprach_zentrale.chat_inhalt_bericht", return_value="Inhalt: Refactoring aktiv") as mock_inh:
         cmd = "Was ist der Inhalt dieses Chats?"
         assert sprach_agent.ist_deterministischer_befehl(cmd) is True
         res = sprach_agent.befehl_verarbeiten(cmd)
@@ -555,7 +555,7 @@ def test_orbi_live_aktivitaet_und_umbenennung_verdrahtung():
 
 def test_autonome_themen_delegation_und_hermes_schutzschalter(monkeypatch):
     """Prüft Kaskade (Claude -> Codex -> Antigravity) und den Hermes-Schutzschalter."""
-    from master_schalter import signale
+    from orbitdesk import signale
 
     # 1. Fall: Alle 3 Primär-Harnesse sind bei 95 % (Limit) -> Hermes-Schutzschalter greift zwingend!
     volles_limit = [
@@ -563,7 +563,7 @@ def test_autonome_themen_delegation_und_hermes_schutzschalter(monkeypatch):
         signale.AnbieterLimit("Codex", "Codex", (signale.Fenster("5h", 95.0, None),), {}),
         signale.AnbieterLimit("Gemini", "Google Antigravity", (signale.Fenster("5h", 98.0, None),), {}),
     ]
-    with patch("master_schalter.signale.alle_limits_lesen", return_value=volles_limit):
+    with patch("orbitdesk.signale.alle_limits_lesen", return_value=volles_limit):
         antwort = sprach_agent.neues_thema_anlegen_und_delegieren("großes-feature", "Komplettumbau")
         assert "Schaltschwelle von 95 Prozent" in antwort
         assert "soll Hermes ausnahmsweise als Coding-Master übernehmen" in antwort
@@ -574,10 +574,10 @@ def test_autonome_themen_delegation_und_hermes_schutzschalter(monkeypatch):
         signale.AnbieterLimit("Codex", "Codex", (signale.Fenster("5h", 98.0, None),), {}),
         signale.AnbieterLimit("Gemini", "Google Antigravity", (signale.Fenster("5h", 98.0, None),), {}),
     ]
-    with patch("master_schalter.signale.alle_limits_lesen", return_value=claude_frei), \
-         patch("master_schalter.paare.setzen"), \
-         patch("master_schalter.modi.master_setzen") as mock_mst, \
-         patch("master_schalter.ziele.goal_anlegen_oder_aktualisieren"):
+    with patch("orbitdesk.signale.alle_limits_lesen", return_value=claude_frei), \
+         patch("orbitdesk.paare.setzen"), \
+         patch("orbitdesk.modi.master_setzen") as mock_mst, \
+         patch("orbitdesk.ziele.goal_anlegen_oder_aktualisieren"):
         antwort = sprach_agent.neues_thema_anlegen_und_delegieren("großes-feature", "Komplettumbau")
         assert "Claude Code" in antwort
         mock_mst.assert_called_once_with("grosses-feature", "claude")
@@ -588,11 +588,11 @@ def test_autonome_themen_delegation_und_hermes_schutzschalter(monkeypatch):
         signale.AnbieterLimit("Codex", "Codex", (signale.Fenster("5h", 98.0, None),), {}),
         signale.AnbieterLimit("Gemini", "Google Antigravity", (signale.Fenster("5h", 10.0, None),), {}),
     ]
-    with patch("master_schalter.signale.alle_limits_lesen", return_value=agy_frei), \
-         patch("master_schalter.paare.setzen"), \
-         patch("master_schalter.modi.master_setzen") as mock_mst2, \
-         patch("master_schalter.modi.modell_setzen") as mock_mod2, \
-         patch("master_schalter.ziele.goal_anlegen_oder_aktualisieren"):
+    with patch("orbitdesk.signale.alle_limits_lesen", return_value=agy_frei), \
+         patch("orbitdesk.paare.setzen"), \
+         patch("orbitdesk.modi.master_setzen") as mock_mst2, \
+         patch("orbitdesk.modi.modell_setzen") as mock_mod2, \
+         patch("orbitdesk.ziele.goal_anlegen_oder_aktualisieren"):
         antwort = sprach_agent.neues_thema_anlegen_und_delegieren("feature-zwei", "Flash-Aufgabe")
         assert "Gemini 3.8 Flash" in antwort
         mock_mst2.assert_called_once_with("feature-zwei", "agy")
@@ -679,7 +679,7 @@ def test_stream_openrouter_antwort_deterministisch_dynamisch(monkeypatch):
 
     gesendete_saetze = []
     with patch("httpx.Client", return_value=mock_client), \
-         patch("master_schalter.sprach_zentrale.wer_arbeitet_gerade_bericht", return_value="Antigravity rechnet"):
+         patch("orbitdesk.sprach_zentrale.wer_arbeitet_gerade_bericht", return_value="Antigravity rechnet"):
         gesamt = sprach_agent.stream_openrouter_antwort(
             prompt="Wer rechnet gerade?",
             on_sentence=lambda s: gesendete_saetze.append(s),
@@ -696,7 +696,7 @@ def test_stream_openrouter_antwort_deterministisch_fallback_ohne_key(monkeypatch
     monkeypatch.delenv("OPENROUTER_TTS_KEY", raising=False)
 
     gesendete_saetze = []
-    with patch("master_schalter.sprach_zentrale.wer_arbeitet_gerade_bericht", return_value="Codex rechnet aktiv"):
+    with patch("orbitdesk.sprach_zentrale.wer_arbeitet_gerade_bericht", return_value="Codex rechnet aktiv"):
         gesamt = sprach_agent.stream_openrouter_antwort(
             prompt="Wer rechnet gerade?",
             on_sentence=lambda s: gesendete_saetze.append(s),
@@ -714,8 +714,8 @@ def test_jarvis_live_session_eingabe_senden_dynamisch():
         return "Nette dynamische Antwort"
 
     with patch.object(sprach_agent.klaus_engine, "sprechen", return_value=True) as mock_sprec, \
-         patch("master_schalter.orbi_sitzung.antworten", side_effect=sitzung_antwort) as mock_antw, \
-         patch("master_schalter.sprach_agent.dynamische_sprachantwort") as mock_dyn:
+         patch("orbitdesk.orbi_sitzung.antworten", side_effect=sitzung_antwort) as mock_antw, \
+         patch("orbitdesk.sprach_agent.dynamische_sprachantwort") as mock_dyn:
         antwort = session.eingabe_senden("Was läuft wo?")
         assert antwort == "Nette dynamische Antwort"
         mock_antw.assert_called_once()
@@ -766,11 +766,11 @@ def test_sprach_stil_markdown_bereinigung():
 
 def test_sprach_uebergabe_verdrahtung():
     """Die Übergabe-Sprachbefehle werden erkannt, aber in `befehl_verarbeiten` nie ausgeführt (nur über Planer/Bestätigung)."""
-    from master_schalter import orbi_planer
+    from orbitdesk import orbi_planer
 
     themen = ["master-schalter", "typefree"]
-    with patch("master_schalter.sprach_zentrale.thema_uebergeben", return_value="übergeben") as mock_ueb, \
-         patch("master_schalter.assistent.uebergeben") as mock_assistent:
+    with patch("orbitdesk.sprach_zentrale.thema_uebergeben", return_value="übergeben") as mock_ueb, \
+         patch("orbitdesk.assistent.uebergeben") as mock_assistent:
         # 1. Explizites Thema und Ziel
         cmd = "Übergebe master-schalter an hermes"
         assert sprach_agent.ist_deterministischer_befehl(cmd) is True
@@ -800,9 +800,9 @@ def test_sprach_uebergabe_verdrahtung():
 
 def test_thema_uebergeben_ohne_standardziel_und_ohne_themenraten():
     """`thema_uebergeben` hat kein Standardziel und nimmt kein `aktive[0]`: leer/unbekannt ergibt eine Rückfrage."""
-    from master_schalter import sprach_zentrale
+    from orbitdesk import sprach_zentrale
 
-    with patch("master_schalter.assistent.uebergeben") as mock_ueb:
+    with patch("orbitdesk.assistent.uebergeben") as mock_ueb:
         res = sprach_zentrale.thema_uebergeben(thema="master-schalter")            # Ziel fehlt
         assert "An wen" in res and "nichts geändert" in res
         res = sprach_zentrale.thema_uebergeben("hermes")                            # Thema fehlt
@@ -811,14 +811,14 @@ def test_thema_uebergeben_ohne_standardziel_und_ohne_themenraten():
         assert "kenne ich nicht" in res
         mock_ueb.assert_not_called()
 
-    with patch("master_schalter.assistent.uebergeben") as mock_ueb:
+    with patch("orbitdesk.assistent.uebergeben") as mock_ueb:
         res = sprach_zentrale.thema_uebergeben("Antigravity", "master-schalter")
         mock_ueb.assert_called_once_with("master-schalter", "agy")
         assert "agy" in res and "erfolgreich" not in res
 
 
 def test_thema_uebergeben_meldet_assistentfehler(monkeypatch):
-    from master_schalter import assistent, sprach_zentrale
+    from orbitdesk import assistent, sprach_zentrale
 
     def kaputt(*a, **k):
         raise assistent.AssistentFehler("Thema gerade belegt")
@@ -888,7 +888,7 @@ def test_vad_wartet_45_stille_chunks():
 
 
 def test_kosten_frage_nutzt_vorhandene_uebersicht():
-    with patch("master_schalter.sprach_agent.kosten_budget.kosten_uebersicht", return_value="Kostenstand") as uebersicht:
+    with patch("orbitdesk.sprach_agent.kosten_budget.kosten_uebersicht", return_value="Kostenstand") as uebersicht:
         assert sprach_agent.befehl_verarbeiten("was kostet das gerade") == "Kostenstand"
     uebersicht.assert_called_once_with()
 
@@ -900,7 +900,7 @@ def test_natuerliche_chatfragen_sind_lokal_und_werden_beantwortet():
     for satz in ("welche chats arbeiten", "was arbeitet bei hermes", "wer arbeitet bei claude",
                  "welche chats laufen gerade", "was arbeitet gerade bei codex"):
         assert sprach_agent.ist_lokaler_lesebefehl(satz), satz
-    with patch("master_schalter.sprach_zentrale.aktive_chats_bericht", return_value="TESTCHATS") as antwort:
+    with patch("orbitdesk.sprach_zentrale.aktive_chats_bericht", return_value="TESTCHATS") as antwort:
         assert sprach_agent.befehl_verarbeiten("was arbeitet bei hermes") == "TESTCHATS"
     antwort.assert_called_once_with()
 
@@ -908,7 +908,7 @@ def test_natuerliche_chatfragen_sind_lokal_und_werden_beantwortet():
 def test_sperrfragen_sind_lokal_und_werden_beantwortet():
     for satz in ("hängt da noch etwas im lock", "was hängt gerade", "welche sperren liegen herum"):
         assert sprach_agent.ist_lokaler_lesebefehl(satz), satz
-    with patch("master_schalter.sprach_zentrale.haengende_arbeiten_bericht", return_value="TESTSperren") as antwort:
+    with patch("orbitdesk.sprach_zentrale.haengende_arbeiten_bericht", return_value="TESTSperren") as antwort:
         assert sprach_agent.befehl_verarbeiten("was hängt gerade") == "TESTSperren"
     antwort.assert_called_once_with()
 
@@ -918,7 +918,7 @@ def test_aktivitaets_nachfragen_sind_lokal_und_werden_beantwortet():
     for satz in ("was machen die genau", "was machen die da", "was genau passiert denn gerade",
                  "was passiert gerade", "woran arbeitet der", "woran arbeitet er gerade"):
         assert sprach_agent.ist_lokaler_lesebefehl(satz), satz
-    with patch("master_schalter.sprach_zentrale.aktive_chats_bericht", return_value="TESTCHATS") as antwort:
+    with patch("orbitdesk.sprach_zentrale.aktive_chats_bericht", return_value="TESTCHATS") as antwort:
         assert sprach_agent.befehl_verarbeiten("was machen die genau") == "TESTCHATS"
     antwort.assert_called_once_with()
 
@@ -927,7 +927,7 @@ def test_kontext_bauen_nennt_juengste_aktivitaet_statt_pauschalem_leerlauf():
     """Kein pauschales „Leerlauf" mehr im Modellkontext, wenn die jüngste Sitzung eben noch aktiv war."""
     from types import SimpleNamespace
     from datetime import datetime, timedelta, timezone
-    from master_schalter import chat_inspektor, sprach_zentrale
+    from orbitdesk import chat_inspektor, sprach_zentrale
 
     frisch = (datetime.now(timezone.utc) - timedelta(seconds=45)).strftime("%Y-%m-%dT%H:%M:%S")
     chat = SimpleNamespace(quelle="Hermes", thema="personal-ai-agent", titel="egal", sitzung_id="x", zeit=frisch)
@@ -950,7 +950,7 @@ def test_protokoll_fragen_sind_lokal_und_werden_beantwortet():
     for satz in ("was hast du zuletzt geändert", "was hast du für mich getan",
                  "zeig mir dein protokoll", "was hast du gerade gemacht"):
         assert sprach_agent.ist_lokaler_lesebefehl(satz), satz
-    with patch("master_schalter.sprach_zentrale.protokoll_bericht", return_value="TESTPROT") as antwort:
+    with patch("orbitdesk.sprach_zentrale.protokoll_bericht", return_value="TESTPROT") as antwort:
         assert sprach_agent.befehl_verarbeiten("was hast du zuletzt geändert") == "TESTPROT"
     antwort.assert_called_once_with()
 
@@ -959,7 +959,7 @@ def test_harness_und_limit_fragen_sind_lokal_und_werden_beantwortet():
     for satz in ("welche harnesse arbeiten gerade", "wer arbeitet, welche harnisse arbeiten gerade",
                  "welcher chat hängt bei chatgpt codex", "hängt ein chat im limit", "wer ist im limit"):
         assert sprach_agent.ist_lokaler_lesebefehl(satz), satz
-    with patch("master_schalter.sprach_zentrale.chat_haengt_bericht", return_value="TESTLIMIT") as antwort:
+    with patch("orbitdesk.sprach_zentrale.chat_haengt_bericht", return_value="TESTLIMIT") as antwort:
         assert sprach_agent.befehl_verarbeiten("welcher chat hängt bei chatgpt codex") == "TESTLIMIT"
     antwort.assert_called_once_with("welcher chat hängt bei chatgpt codex")
 
@@ -970,16 +970,16 @@ def test_lage_themen_fehler_und_neuigkeiten_sind_lokale_lesebefehle():
                  "gibt es fehler", "was ist kaputt", "welche messungen fehlen",
                  "was ist neu", "letzte commits", "was hat sich geändert"):
         assert sprach_agent.ist_lokaler_lesebefehl(satz), satz
-    with patch("master_schalter.sprach_zentrale.lage_bericht", return_value="TESTLAGE") as a:
+    with patch("orbitdesk.sprach_zentrale.lage_bericht", return_value="TESTLAGE") as a:
         assert sprach_agent.befehl_verarbeiten("Lage") == "TESTLAGE"
     a.assert_called_once_with()
-    with patch("master_schalter.sprach_zentrale.themen_bericht", return_value="TESTTHEMEN") as a:
+    with patch("orbitdesk.sprach_zentrale.themen_bericht", return_value="TESTTHEMEN") as a:
         assert sprach_agent.befehl_verarbeiten("welche themen habe ich") == "TESTTHEMEN"
     a.assert_called_once_with()
-    with patch("master_schalter.sprach_zentrale.fehler_bericht", return_value="TESTFEHLER") as a:
+    with patch("orbitdesk.sprach_zentrale.fehler_bericht", return_value="TESTFEHLER") as a:
         assert sprach_agent.befehl_verarbeiten("gibt es fehler") == "TESTFEHLER"
     a.assert_called_once_with()
-    with patch("master_schalter.sprach_zentrale.neuigkeiten_bericht", return_value="TESTNEU") as a:
+    with patch("orbitdesk.sprach_zentrale.neuigkeiten_bericht", return_value="TESTNEU") as a:
         assert sprach_agent.befehl_verarbeiten("was ist neu") == "TESTNEU"
     a.assert_called_once_with()
 
@@ -987,7 +987,7 @@ def test_lage_themen_fehler_und_neuigkeiten_sind_lokale_lesebefehle():
 def test_wann_frei_fragen_gehen_an_wann_frei_bericht():
     for satz in ("wann ist codex wieder frei", "wann ist claude wieder frei", "wann ist gemini wieder frei"):
         assert sprach_agent.ist_lokaler_lesebefehl(satz), satz
-    with patch("master_schalter.sprach_zentrale.wann_frei_bericht", return_value="TESTFREI") as a:
+    with patch("orbitdesk.sprach_zentrale.wann_frei_bericht", return_value="TESTFREI") as a:
         assert sprach_agent.befehl_verarbeiten("wann ist codex wieder frei") == "TESTFREI"
     a.assert_called_once_with("wann ist codex wieder frei")
 
@@ -1003,7 +1003,7 @@ def test_ziel_setzen_ist_ein_schreibender_einzelschritt():
 def test_master_abgleich_befehle_sind_verdrahtet():
     for satz in ("welcher master passt zu den chats", "passen die master", "stimmen die master"):
         assert sprach_agent.ist_lokaler_lesebefehl(satz), satz
-    with patch("master_schalter.sprach_zentrale.master_wirklichkeit_bericht", return_value="TESTPASSUNG") as a:
+    with patch("orbitdesk.sprach_zentrale.master_wirklichkeit_bericht", return_value="TESTPASSUNG") as a:
         assert sprach_agent.befehl_verarbeiten("welcher master passt zu den chats") == "TESTPASSUNG"
     a.assert_called_once_with()
     for satz in ("Gleiche den Master ab", "Gleiche die Master an die Wirklichkeit an",

@@ -12,8 +12,8 @@ from pathlib import Path
 
 import pytest
 
-from master_schalter import anzeige, leitwarte_steuerung as ls, leitwarte_ui, mobile_server, modi
-from master_schalter import uebersicht_modell as um
+from orbitdesk import anzeige, leitwarte_steuerung as ls, leitwarte_ui, mobile_server, modi
+from orbitdesk import uebersicht_modell as um
 
 TOKEN = "s" * 40   # pii-schranke: erlaubt (synthetisches Test-Token)
 
@@ -207,7 +207,7 @@ def test_stand_wird_vorgehalten_und_nach_bestaetigter_aktion_erneuert():
 
 def test_warnungen_nennen_datenschutz_nur_als_anzahl(tmp_path):
     from dataclasses import replace
-    from master_schalter import uebersicht_modell as um
+    from orbitdesk import uebersicht_modell as um
     snap = replace(um.leer("test"), hinweise=(
         "Hinweis (Datenschutz): Sensibles Thema 'geheim-a' steht auf agy statt hermes",
         "Hinweis (Datenschutz): Sensibles Thema 'geheim-b' steht auf claude statt hermes",

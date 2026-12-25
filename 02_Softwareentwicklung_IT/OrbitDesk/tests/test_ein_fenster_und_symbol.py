@@ -5,7 +5,7 @@ import urllib.request
 
 import pytest
 
-from master_schalter import leitwarte_start as ls, leitwarte_ui, mobile_server, programmsymbol
+from orbitdesk import leitwarte_start as ls, leitwarte_ui, mobile_server, programmsymbol
 
 
 def test_offenes_fenster_kommt_nach_vorn_statt_eines_zweiten(monkeypatch):

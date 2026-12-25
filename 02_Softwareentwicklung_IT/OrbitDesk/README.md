@@ -29,11 +29,16 @@ OrbitDesk ist die verlässliche Steuerzentrale für mehrere parallele Coding-Pro
 - **Hangar-Ansicht:** OrbitDesk Web zeigt oben den Orbit mit einem Shuttle je Worktree (Farbe = Master-Harness, Bahn je Projekt; PR = am CI-Schild, gemergt = Landedeck, Limit = steht und blinkt rot), unten Mitte die Glasscheibe mit Aufträgen (nach Projekt), Im Flug, Schildcheck (CI-Stand) und Gelandet, oben die Energieleiste mit den Kontingenten, rechts Orbi mit Zeitstempeln und Schnellknöpfen. Der Desktop-Start (`orbitdesk.cmd`) öffnet nur noch diese Oberfläche.
 - **Harness-Wechsel sichtbar (#124):** Wechselt ein Thema den Harness, fährt sein Shuttle den Antrieb herunter,
   nimmt die neue Harness-Farbe an und fährt wieder hoch; ein Ticker oben meldet „Batterie leer → Übergabe an …“.
+  Triebwerke und Lichter tragen die Farbe des Programms, das gerade arbeitet; wartet oder treibt ein Shuttle, bleibt es dunkel.
   Laufende Übergaben lassen das Shuttle pulsieren.
-- **Landereihe (#121):** Weil `main` strikt geschützt ist, landet immer nur ein PR. Das Pult reiht CI-grüne PRs auf
+- **Landereihe (#121, #427):** Weil `main` strikt geschützt ist, landet immer nur ein PR. Entwürfe, Konflikte und fehlende
+  Prüfungen oder Freigaben stehen darunter mit dem nächsten Schritt. OrbitDesk führt nie selbst zusammen. Das Pult reiht PRs auf, die landen dürfen
   („🛬 Landereihe: 1. #… darf landen, der zuständige Chat führt zusammen → 2. #… wartet auf Platz 1; danach main nachziehen“), zeigt `LANDEN n` an
   der Karte und stellt die Shuttles hintereinander vor die Landebucht.
-- **Tätigkeit je Shuttle (#120):** Am Shuttle, in der Kurzinfo und in Worktree- und Issue-Karte steht, was der
+- **Commits am Shuttle (#451):** Die Kurzinfo beim Überfahren zeigt die Kurzbeschreibung der Aufgabe, die letzten drei Commits
+  mit Uhrzeit und wie viele Dateien seitdem geändert sind. Ein Klick zeigt bis zu 60 Commits der Aufgabe, aufklappbar mit ihren
+  Dateien (`/api/commits`). Gelesen wird der Arbeitsordner auf dem PC, ohne GitHub. Sensible Projekte bleiben ausgenommen.
+- **Tätigkeit je Shuttle (#120):** Am Shuttle und in Worktree- und Issue-Karte steht, was der
   Chat des Themas gerade tut (🔎 durchsucht Dateien, 🗺 plant, ⌨ schreibt Code, 🧪 testet, ▶ führt Befehl aus,
   🌐 recherchiert, 🤝 delegiert, 📥 wertet aus, ⏸ wartet auf dich). Gelesen wird nur der Werkzeugname am Ende
   des Sitzungsprotokolls, nie Inhalte; sensible Themen erscheinen nicht. Am Shuttle erscheint sie nur, wenn der Chat
@@ -45,8 +50,11 @@ OrbitDesk ist die verlässliche Steuerzentrale für mehrere parallele Coding-Pro
   Entwurf noch Konflikt noch automatisches Update ist. Alle anderen stehen in „In Arbeit“ unter „Wartende Pull Requests“ mit
   Grund und Link. Eine Landung ist zusätzlich zu sehen, bis sie zu Ende ist.
 - **Plakette am Shuttle (#343, #369):** Erste Zeile Issue, Projekt und der gerade arbeitende Agent. Darunter die Lage: die
-  Tätigkeit, „im Limit“ oder „treibt“ mit dem letzten Chat. Dann die GitHub-Phase und, nur wenn etwas offen ist, die
-  ungesicherten Dateien und nicht hochgeladenen Commits. Ein gestrichelter Rand heißt: Der letzte Chat arbeitet nicht mehr.
+  Tätigkeit, „im Limit“ oder „treibt“ mit dem letzten Chat, jeweils mit Alter. Dann der Pull Request, sobald es ihn gibt,
+  und die geänderten Dateien und Commits. Ein gestrichelter Rand heißt: Der letzte Chat arbeitet nicht mehr.
+- **Chat erkennen (#444):** Alle 10 Sekunden sieht OrbitDesk am Ende der jüngsten Protokolle von Claude Code und Codex nach,
+  in welchen Arbeitsordner ein Chat zuletzt geschrieben hat, und zeigt ihn am Shuttle. Antigravity und Hermes erkennt es so
+  nicht. Der Chat ist damit nur sichtbar. Verbunden wird er erst mit „Diesen Chat verbinden …“ in der Karte.
 - **Shuttle versetzen (#342, #368):** Klick in die freie Flugfläche setzt das gewählte Schiff genau an diesen Punkt, ohne
   Auswahl fliegt nichts (#423). Beim Ziehen fliegt es nach dem Loslassen. Seine Flugbahn verschiebt sich parallel mit. Der
   Platz bleibt auch nach dem Neuladen, bis ein Pull Request den Anflug übernimmt. Nach links fliegt es eine waagerechte Kehre
@@ -59,7 +67,22 @@ OrbitDesk ist die verlässliche Steuerzentrale für mehrere parallele Coding-Pro
   Sicherung liegt nur lokal im Datenordner (`leitwarte_gh_*.json`). Starten geht auch
   dann (#367): Der Agent prüft zuerst, was am Issue noch offen ist. Automatische Folgeaufträge warten auf eine frische Liste.
 - **Pulthöhe (#352):** Am oberen Griff ziehen. Ganz nach unten gezogen oder mit „Minimieren“ bleiben nur die
-  Überschriften, der Hangar ist frei. „Originalgröße“ setzt Höhe und Breite zurück.
+  Überschriften, der Hangar ist frei. Das Symbol mit zwei Quadraten setzt Höhe und Breite zurück.
+- **Stand einer Nachricht (#425):** Über dem Chat steht bei Claude, wie weit die letzte Nachricht ist: eingereiht, abgeholt,
+  begonnen (nach dem Eingang steht eine Antwort im Protokoll) oder nach 60 Sekunden „Wartet auf Weckung“ mit Grund.
+- **Projektansicht (#438):** „Kanban + Chat öffnen“ zeigt „Was noch kommt“ (mit Maus oder ↑ ↓ sortierbar, dieselbe
+  Reihenfolge wie Warteschlange und Orbi), „In Arbeit“, Pull Requests nach Stufe und „Abgeschlossen“ mit dem Neuesten oben.
+- **Beschreibung lesen und ändern (#437):** Ein Klick auf eine Karte oder ein Shuttle zeigt den Text des Issues oder Pull
+  Requests mit Häkchenliste. „Bearbeiten“ ändert Titel und Text, geschrieben wird erst mit „Auf GitHub speichern“. Hat sich
+  der Text dort inzwischen geändert, bleibt er stehen und beide Fassungen erscheinen. Ein Entwurf übersteht das Schließen
+  der Karte, nicht das Neuladen der Seite.
+- **Aktualisieren (#434):** „↻ Stand 08:31“ über dem Pult zeigt die Uhrzeit des Stands. Ein Klick liest GitHub, Arbeitsordner,
+  Branches und Chats neu; Spalten und Shuttles zeigen danach denselben Stand. Antwortet GitHub nicht, steht das am Pult, der
+  lokale Teil ist trotzdem neu. Von allein bleibt der Stand unter einer Minute alt, solange der Abruf klappt.
+- **Aufgeräumtes Pult (#426):** Die Symbole über dem Pult zeigen, was der Klick bewirkt: Strich minimiert, ein Quadrat
+  vergrößert, zwei Quadrate stellen die Originalgröße her. „Angekommen ausblenden“ klappt die rechte Spalte ganz ein,
+  die beiden übrigen teilen sich den Platz. „Angekommen“ trennt „Noch aufzuräumen“ (Arbeitsordner oder Branch liegt noch
+  auf diesem PC) von „Erledigt“. Hinweiszeilen lassen sich mit × schließen und kommen erst bei neuer Lage wieder.
 - **Kurzfassung je Aufgabe (#395):** Ein Klick auf Aufgabe, Shuttle oder Pull Request zeigt „Worum geht es?“, „Was hast
   du davon?“, „Plan“, „Jetzt gerade“ und „Danach“. Die ersten drei stehen in der GitHub-Aufgabe und werden vom
   arbeitenden Agenten gepflegt, der Rest kommt aus Git, Chat-Signal und Reihenfolge. Aufbau in der Aufgabe:
@@ -77,8 +100,8 @@ OrbitDesk ist die verlässliche Steuerzentrale für mehrere parallele Coding-Pro
 - **Orbi-Programme (#391):** Im Orbi-Feld wählst du Claude, Codex, Antigravity, Hermes oder die Automatik (erstes freies).
   Die ersten drei nutzen das Abo, Hermes kostet wenige Cent. Frag zum Beispiel „Wie weit ist der Plan?“ oder „Was kommt
   danach?“. Sensible Themen gehen an keines der drei Programme.
-- **Start (#370):** Das Shuttle fliegt in 2,8 Sekunden in einer Kurve vom Dock in den Orbit, danach schwebt in 1,8 Sekunden
-  das nächste von links hinten ans Dock. Mehrere Starts laufen nacheinander.
+- **Start (#370):** Das Shuttle fliegt in 2,8 Sekunden in einer Kurve vom Dock in den Orbit, danach schwebt in 2,6 Sekunden
+  das nächste von links hinten an uns vorbei nach vorn auf den Startplatz (#435). Mehrere Starts laufen nacheinander.
 - **Sparmodus und Bewegung (#345):** Beides steht in den Einstellungen unter „Darstellung“. „automatisch“ zeichnet in Ruhe 20 Bilder je Sekunde
   und nur 10, solange ein anderes Programm vorn ist. Start, Flug, Landung, Maus und Anruf laufen mit voller Bildrate, bei
   „an“ mit der halben.
@@ -279,7 +302,7 @@ Transportprozesses gibt den Besitz zurück; alles nach dem Start gilt konservati
 zugestellt sein kann.
 
 **Versand und Bestätigung:** Der Transport ruft die neueste `codex.exe` der Codex-App
-(`%LOCALAPPDATA%\OpenAI\Codex\bin\*\codex.exe`; `MASTER_SCHALTER_CODEX` hat Vorrang) mit
+(`%LOCALAPPDATA%\OpenAI\Codex\bin\*\codex.exe`; `ORBITDESK_CODEX` hat Vorrang) mit
 `queue --thread <UUID> --message <Prompt> --resume` auf (Argumentliste, keine Shell, Zeitgrenze 60 s; Exit 0 heißt nur
 „Queue hat angenommen“). Vorher stellt `codex_daemon.sicherstellen()` den lokalen Codex-Daemon sicher
 (`codex app-server daemon version`, bei Bedarf `… daemon start`; ein Fehlschlag blockiert den Versand nicht, die Leiste
@@ -693,7 +716,7 @@ Entscheidend für die Übernahme bleiben der geprüfte Fortsetzungspunkt und die
 
 ## Claude-Empfang (Hook, v0.5.0)
 
-`python -m master_schalter.claude_hook` ist ein Command-Hook für Claude Code. Claude Code gibt das Ereignis als
+`python -m orbitdesk.claude_hook` ist ein Command-Hook für Claude Code. Claude Code gibt das Ereignis als
 JSON auf stdin; das Modul liest höchstens 1 MB. Die normalen Postfachereignisse werten nur
 `hook_event_name`, `session_id` und `stop_hook_active` aus.
 
@@ -749,10 +772,10 @@ JSON auf stdin; das Modul liest höchstens 1 MB. Die normalen Postfachereignisse
   Interpreter beim normalen Beenden erneut leeren und mit Meldung auf stderr und Exit 120 enden. Auf
   Modulebene importiert `claude_hook`
   nur die Standardbibliothek; `modi`, `status` und `postfach` werden innerhalb des Fehlerschutzes geladen
-  (`master_schalter/__init__.py` enthält nur Docstring und `__version__`). Fehlt allein das Statusregister,
+  (`orbitdesk/__init__.py` enthält nur Docstring und `__version__`). Fehlt allein das Statusregister,
   wird trotzdem zugestellt. Eine belegte Sperre lässt die Nachricht liegen, sie kommt beim nächsten Ereignis.
   Existiert der Postfachordner der Sitzung nicht, wird nichts weiter gelesen. Das Repo bestimmt wie sonst
-  `MASTER_SCHALTER_REPO` bzw. der Ordner, in dem das Paket liegt (das `cwd` des Ereignisses wird nicht benutzt).
+  `ORBITDESK_REPO` bzw. der Ordner, in dem das Paket liegt (das `cwd` des Ereignisses wird nicht benutzt).
 - **Laufzeit-Obergrenze:** Der Hook wartet auf Sperren (Themensperre, Dateisperre von `assistent.json`) nur
   `SPERRFRIST` = 0,3 s (ohne diese Angabe gelten die bisherigen 1 s bzw. 5 s). Dazu gibt es Zeitbudgets: das
   Vormerken fasst nach `VORMERK_BUDGET` = 0,6 s keine weitere Datei mehr an, das Bestätigen nach
@@ -775,16 +798,16 @@ nachgewiesen. Beispiel (Pfad des venv-Pythons anpassen):
   "hooks": {
     "UserPromptSubmit": [
       {"hooks": [{"type": "command",
-                  "command": "\"C:/Pfad/zu/OrbitDesk/.venv/Scripts/python.exe\" -m master_schalter.claude_hook"}]}
+                  "command": "\"C:/Pfad/zu/OrbitDesk/.venv/Scripts/python.exe\" -m orbitdesk.claude_hook"}]}
     ],
     "PostToolUse": [
       {"matcher": "*",
        "hooks": [{"type": "command",
-                  "command": "\"C:/Pfad/zu/OrbitDesk/.venv/Scripts/python.exe\" -m master_schalter.claude_hook"}]}
+                  "command": "\"C:/Pfad/zu/OrbitDesk/.venv/Scripts/python.exe\" -m orbitdesk.claude_hook"}]}
     ],
     "Stop": [
       {"hooks": [{"type": "command",
-                  "command": "\"C:/Pfad/zu/OrbitDesk/.venv/Scripts/python.exe\" -m master_schalter.claude_hook"}]}
+                  "command": "\"C:/Pfad/zu/OrbitDesk/.venv/Scripts/python.exe\" -m orbitdesk.claude_hook"}]}
     ]
   }
 }
@@ -804,12 +827,12 @@ je Ereignis einen eigenen Eintrag:
     "enabled": true,
     "PreInvocation": [
       {"type": "command",
-       "command": "\"C:/Pfad/zu/OrbitDesk/.venv/Scripts/python.exe\" -m master_schalter.agy_hook PreInvocation",
+       "command": "\"C:/Pfad/zu/OrbitDesk/.venv/Scripts/python.exe\" -m orbitdesk.agy_hook PreInvocation",
        "timeout": 30}
     ],
     "Stop": [
       {"type": "command",
-       "command": "\"C:/Pfad/zu/OrbitDesk/.venv/Scripts/python.exe\" -m master_schalter.agy_hook Stop",
+       "command": "\"C:/Pfad/zu/OrbitDesk/.venv/Scripts/python.exe\" -m orbitdesk.agy_hook Stop",
        "timeout": 30}
     ]
   }
@@ -882,7 +905,7 @@ masterwechsel claude-auftrag --sitzung <kennung> --thema <thema> --datei .hermes
 - **Auftrag als Datei:** Der Inhalt steht in einer Markdown-Datei unter `.hermes/` (repo-relativ, muss existieren,
   kein `..`, kein absoluter Pfad; auch nach dem Auflösen von Verknüpfungen innerhalb von `.hermes/` und des Repos). Ins Postfach `<datenordner>/auftraege/claude/<kennung>/<id>.json` kommt nur
   `{auftrag, thema, von, datei, zeit}` (höchstens 4 KB, atomar, idempotent je ID).
-- **Gemeinsame Dateibasis:** Pfade gelten im Hauptarbeitsbaum des Repos: `MASTER_SCHALTER_REPO`, sonst der
+- **Gemeinsame Dateibasis:** Pfade gelten im Hauptarbeitsbaum des Repos: `ORBITDESK_REPO`, sonst der
   Elternordner von `git rev-parse --git-common-dir`. Ein Aufruf aus einem Worktree findet so dasselbe `.hermes/`.
   `claude-auftrag` nennt den absoluten Pfad der Ergebnisdatei.
 - **Zustellung:** über den Claude-Hook bei `UserPromptSubmit`/`PostToolUse` (Zusatzkontext) und bei `Stop`
@@ -1114,7 +1137,7 @@ Mikrofon stehen noch aus (Live-Test mit Sebastian, Auswertung aus `orbi.log`).
   Sebastian weiterspricht. Sie geht nicht in den Verlauf; während sie spielt, wird das Mikrofon ignoriert.
 - **Anzeige:** Der Klaus-Text (`on_transkript("Klaus", ...)`) erscheint erst, wenn die Wiedergabe des Satzes beginnt. Wird ein Satz per
   Barge-In unterbrochen, kommt derselbe Text mit „(unterbrochen)“; nicht gesprochene Sätze erscheinen nie.
-- **Log:** `orbi.log` im Datenordner (`%USERPROFILE%\.master-schalter\`, oder `MASTER_SCHALTER_DATEN`), Rotation 1 MB x 3. Zeilen wie
+- **Log:** `orbi.log` im Datenordner (`%USERPROFILE%\.master-schalter\`, oder `ORBITDESK_DATEN`), Rotation 1 MB x 3. Zeilen wie
   `<Zeit> stt_fertig aeusserung=3 dauer_s=1.204 seit_abgabe_s=1.210 zeichen=42 fehler=keiner`. Stufen: `satzende`, `stt_fertig`,
   `erster_satz`, `tts_fertig`, `ton_startet`, `quittung`, `verbinden`, `fehler`, `weg`. Das Ereignis `weg` entsteht je Anfrage in
   `orbi_sitzung.antworten` (`art=lokal|planer|bestaetigung|sperre|llm`, `intent=<Name des Lesebefehls oder ->`, `zeichen=<Länge>`,
@@ -1156,12 +1179,12 @@ Der Start sucht zuerst ein offenes, angemeldetes OrbitDesk-Fenster von Edge oder
 einem Serverneustart lädt es sich selbst neu. Ein Browser-Tab zählt nicht als Fenster. Verlangt das Fenster eine
 Anmeldung, steht das im Titel, und der Start öffnet ein neues mit frischem Einmal-Code.
 
-Das Symbol liegt in `src/master_schalter/vendor/orbitdesk.ico`; `python -m master_schalter.programmsymbol` zeichnet es
+Das Symbol liegt in `src/orbitdesk/vendor/orbitdesk.ico`; `python -m orbitdesk.programmsymbol` zeichnet es
 neu. Für die Desktop-Verknüpfung: Rechtsklick → Eigenschaften → Anderes Symbol → diese Datei wählen.
 
 ## Start und Autostart (Taskleiste)
 
-- Start ohne Konsole: `.venv\Scripts\pythonw.exe -m master_schalter.leiste`
+- Start ohne Konsole: `.venv\Scripts\pythonw.exe -m orbitdesk.leiste`
 - Abgekoppelter Starter (empfohlen; überlebt Terminal-Sitzungen, mit Protokoll und
   Doppelstart-Schutz): `%USERPROFILE%\.master-schalter\leiste_starten.cmd`.
   Protokolle: `leiste.log` (Fehler, u. a. Messfehler mit Zeitstempel; bei Claude mit Fehlerart `http`/`netz`/`antwort`/`speichern` bzw. `anmeldung_fehlt`/`anmeldung_defekt`/`anmeldung_abgelaufen`/`anmeldung_abgelehnt` und ggf. HTTP-Code) und `leiste-ausgabe.log`.
@@ -1278,7 +1301,7 @@ Hauptfenster und zeigt das Symbol in der Taskleiste. Sie liegt in keinem Repo. D
 liegt, sonst bleiben Issues und Projekte leer:
 
 ```powershell
-[Environment]::SetEnvironmentVariable("MASTER_SCHALTER_REPO", "<Pfad zum Repo>", "User")
+[Environment]::SetEnvironmentVariable("ORBITDESK_REPO", "<Pfad zum Repo>", "User")
 ```
 
 **Rückweg:** Die EXE eines älteren Release starten. Entwürfe bis v0.10.31 starten den Webserver nicht. Im Alltag läuft
@@ -1290,7 +1313,7 @@ Für einen Benutzer-Autostart kann eine eigene Verknüpfung im Windows-Ordner f�
 Benutzer-Startprogramme angelegt werden. `Win+R` drücken, `shell:startup` eingeben und
 im geöffneten Ordner eine Verknüpfung mit diesen Eigenschaften erstellen:
 
-- **Ziel:** `"<Projekt>\.venv\Scripts\pythonw.exe" -m master_schalter.leiste`
+- **Ziel:** `"<Projekt>\.venv\Scripts\pythonw.exe" -m orbitdesk.leiste`
 - **Ausführen in:** `<Projekt>` (der Ordner mit `pyproject.toml`)
 
 `pythonw.exe` startet das Taskleistensymbol ohne Konsolenfenster. Zum Deaktivieren nur
@@ -1305,7 +1328,7 @@ v0.3.0 führte die automatische Übergabe ein; die Automatik bleibt standardmä�
 
 ```powershell
 # Taskleisten-Symbol ohne Konsolenfenster starten
-.\.venv\Scripts\pythonw.exe -m master_schalter.leiste
+.\.venv\Scripts\pythonw.exe -m orbitdesk.leiste
 
 # Master-Status (Konsole oder Remote-Sitzung): Verbrauch, Lage, Themen, Sitzungen – nur lesend
 .\.venv\Scripts\masterwechsel.exe status
@@ -1388,8 +1411,8 @@ Einstellungen 80, 90, 95, 97 oder 100; Standard 97), der Messungstakt bei 1–60
 (Standard `alt`). Die Paare liegen unter
 `~/.master-schalter/paare.json`, die Vorgänge unter `~/.master-schalter/vorgaenge.json`.
 Für Tests lassen sich die Ordner per Umgebungsvariable umlenken:
-`MASTER_SCHALTER_DATEN`, `MASTER_SCHALTER_CODEX_SESSIONS`, `MASTER_SCHALTER_REPO`,
-`MASTER_SCHALTER_CODEX`.
+`ORBITDESK_DATEN`, `ORBITDESK_CODEX_SESSIONS`, `ORBITDESK_REPO`,
+`ORBITDESK_CODEX`.
 
 Der Datenordner liegt bewusst unter `%USERPROFILE%` und **nicht** unter `%LOCALAPPDATA%`:
 Claude- und Codex-App sind MSIX-Pakete, deren Kindprozesse je Starter in
@@ -1398,7 +1421,7 @@ Claude- und Codex-App sind MSIX-Pakete, deren Kindprozesse je Starter in
 ## Aufbau
 
 ```
-src/master_schalter/
+src/orbitdesk/
   zustand.py   Aktiven Master und letzten Wechsel lokal speichern; Sperren (global und je Thema)
   modi.py      Rollenprofile v2 je Thema (Master, Ausführer, Modell) und fail-closed Themenbesitz
   arbeitsweise.py  Arbeitsweise je Thema (`protokoll`|`vibe`, `arbeitsweise.json`), nur von Hand geschrieben
@@ -1513,16 +1536,138 @@ Ist ein Programm im Limit, steht der Hinweis über dem Pult: mit ausgeschalteter
 oder „Nein, selbst wählen“), sonst mit der Wirkung und **Selbst wählen**. `kaskade.wechsel_aussicht` rechnet dafür mit
 der Prüfung des echten Laufs unter der Annahme, das jetzige Programm sei im Limit.
 
+## Übergabe mit Zusammenhang (#279)
+
+Ist ein Programm im Limit, kann es seine Übergabenotiz nicht mehr selbst schreiben. OrbitDesk ergänzt sie dann, wenn alles belegt ist:
+Limit frisch gemessen, genau ein Chat verbunden, genau ein Arbeitsordner, fünf Minuten Ruhe in Chat und Dateien, Besitz unverändert.
+Der erste Takt schreibt die Notiz, frühestens der nächste übergibt. Fehlt etwas, bleibt alles stehen und der Grund steht am Shuttle.
+
+Der eingefügte Block nennt Aufgabe und Plan aus dem Issue, Ziel, Branch, HEAD, ungesicherte Dateien (nur die Zahl) und den Pull Request.
+Der übrige Text der Notiz bleibt erhalten, die vorige Fassung liegt unter `notiz_sicherung` im Datenordner. „In X fortführen“ schreibt
+denselben Block vor dem Wechsel; gelingt das nicht, startet nichts.
+
+| Einstellung | Vorgabe | Wirkung |
+|---|---|---|
+| Letzte Wünsche aus dem Chat mitgeben | aus | Die letzten drei Wünsche und die letzte Antwort gehen an den Anbieter des übernehmenden Programms. |
+
+Findet der Filter in diesem Text etwas Persönliches, einen Schlüssel, einen Pfad, eine Mailadresse oder eine Telefonnummer, geht gar nichts
+aus dem Chat mit. Das gilt auch, wenn die Namensliste oder das Prüfprogramm fehlt. Ein Filter kann nicht jede persönliche Formulierung
+erkennen. Aus Hermes und sensiblen Projekten wird nie gelesen, und an Hermes geht nie Chattext.
+
+**Weiter, sobald frei** (am Shuttle im Limit) wartet auf das eigene Programm. OrbitDesk misst nach und weckt den verbundenen Chat genau
+einmal. Übernimmt vorher ein anderer Chat, entfällt das Warten, spätestens nach acht Tagen auch.
+
+Am Shuttle steht die Stufe der Übergabe: vorbereitet, eingereiht, zugestellt, angenommen, arbeitet. „Arbeitet“ erscheint erst mit einem
+frischen Lebenszeichen des Ziels nach der Übergabe.
+
+## Alte Namen (#212)
+
+Das Modul heißt seit 0.11.0 `orbitdesk`. `python -m master_schalter.<modul>` und `import master_schalter` funktionieren weiter, in
+`src/master_schalter/` liegt nur die Weiterleitung. Ein Prozess benutzt immer nur einen der beiden Namen. Umgebungsvariablen heißen
+`ORBITDESK_<NAME>`; ist sie nicht gesetzt, gilt `MASTER_SCHALTER_<NAME>`. Der Datenordner heißt weiter `~/.master-schalter`. Die Befehle
+`orbitdesk` und `orbitdesk-leiste` gibt es nach der nächsten Installation mit `pip install -e .`, die bisherigen bleiben bis dahin nutzbar.
+`masterwechsel` behält seinen Namen.
+
+## Orbi-Verlauf für das Handy (#269)
+
+`orbitdesk_orbi_verlauf` (über `POST /api/mcp`, mit Bearer-Token) liefert den Verlauf, den auch die PC-Seite zeigt. Texte vom Handy über
+`orbitdesk_orbi` und Anrufe am PC stehen im selben Verlauf.
+
+| Feld | Bedeutung |
+|---|---|
+| `eintraege` | Nachrichten mit `id`, `rolle` (`nutzer`, `orbi`), `zeit`, `text`; älteste zuerst |
+| `weiter` | als `nach` mitgeben, dann kommt nur Neues; `mehr` heißt, dass schon weitere bereitliegen |
+| `laeuft` | Orbi antwortet gerade, der Wechsel folgt beim nächsten Abruf |
+| `neu_beginnen` | OrbitDesk wurde neu gestartet, die Marke gilt nicht mehr |
+| `vorhanden` | Kennungen der gespeicherten Wechsel; ein zurückgenommener Satz fehlt hier |
+| `nur_pc` | Statusantwort, vorgelesener Chat oder sensibles Thema: Der Text bleibt am PC |
+
+Der Verlauf umfasst zehn Wechsel, liegt nur im Arbeitsspeicher und endet mit dem Neustart. Lange Antworten sind darin gekürzt. Sensible
+Themen erkennt der Filter am Namen; Privates ohne Namen erkennt er nicht. Schritte, Traces und Ton gehen nie hinaus. Schlägt ein Auftrag
+fehl, steht am Handy nur, dass er fehlgeschlagen ist; den Grund zeigt der PC. Ausnahme: Feste
+Hinweise einer Startsperre, etwa „Issue geschlossen“, stehen auch am Handy. Für die direkte Antwort von `orbitdesk_orbi` gelten dieselben
+Grenzen.
+
+`orbitdesk_orbi` und `orbitdesk_auftrag_starten` nehmen eine `anfrage_id` an. Dieselbe Kennung noch einmal gesendet liefert die erste Antwort
+und löst nichts doppelt aus, auch nach einem Fehler. Für einen neuen Versuch braucht es eine neue Kennung. Die letzten 64 Antworten sind
+gespeichert, ältere Kennungen werden mit einem Hinweis abgelehnt.
+
+`orbitdesk_board` liefert den Stand, den der Webserver für die PC-Seite vorhält; `abgerufen` nennt dessen Zeit.
+
+Der Webserver lauscht in der Grundeinstellung nur auf diesem PC. Ein eigener Zugang für das Handy fehlt noch, die Anzeige am Handy
+baut das Projekt Personal AI Agent.
+
 ## Hermes-Kosten je Chat (#375)
 
 Die Hermes-Karte nennt die Kosten für heute, 7 Tage und den Monat. **Kosten je Chat** öffnet die Liste aller Chats mit
-Aufrufen, Tokens und Betrag, höchstens 500 je Zeitraum. Quelle ist das lokale Protokoll `hermes/kosten/api_calls.jsonl`
+Aufrufen, Tokens und Betrag, höchstens 500 je Zeitraum. Ein Klick auf die Karte öffnet sie ebenfalls. Der Balken zeigt den
+Anteil am Verbrauch. Aufgeklappt stehen je Modell Eingabe, Zwischenspeicher, Ausgabe, Aufrufe und Kosten (#429). Quelle ist das lokale Protokoll `hermes/kosten/api_calls.jsonl`
 (`hermes_kosten.py`, Route `/api/hermes/kosten`). Gelesen werden Zahlen, Modell, Zeit und Chattitel, keine Inhalte.
 
 - **Schätzung:** Tokens mal Preisliste, keine Abrechnung. Aufrufe ohne bekannten Preis stehen gesondert dabei.
 - **Sensible Chats** und ihre Unterchats erscheinen nur als Summe.
 - **Preise:** die neuere aus der Liste von Hermes und der eigenen (`hermes_preise.json` im Datenordner). Sind beide älter
   als ein Tag, ruft der Webserver die öffentliche Modellliste von OpenRouter ohne Schlüssel ab.
+
+## Mit Orbi Issues und Pull Requests durchgehen (#439)
+
+„Geh die Issues von OrbitDesk mit mir durch“, „Lass uns die Pull Requests durchgehen“ oder „Zeig mir #12“, im Chat oder im Anruf.
+
+- Orbi liest Titel und Kurztext vor, zeigt den Eintrag in der Detailkarte und fragt „Passt das so?“. „Weiter“, „zurück“, „nochmal“,
+  „mehr“ und „stopp“ steuern den Durchgang.
+- **Ändern:** „Titel: …“, „ergänze …“, „ersetze … durch …“, „nach oben“, „als erstes“. Orbi liest die Änderung vor und zeigt sie,
+  gespeichert wird erst nach „Ja“. Hat inzwischen jemand anders den Text geändert, wird nichts überschrieben.
+- **„Was macht der Chat von …?“** nennt den Stand der Aufgabe und die letzten Sätze des Chats, nur gelesen. Im Anruf öffnet sich das
+  Projekt dazu. Sensible Themen bleiben bei Hermes.
+
+Kein Sprachmodell bekommt diese Texte zu sehen. Eine andere Frage zwischendurch verwirft nur einen offenen Vorschlag, der Durchgang
+bleibt 15 Minuten stehen.
+
+## Wartende Shuttles fortsetzen (#428)
+
+„Alle wartenden Shuttles fortsetzen“ oder „ShotReader in Claude fortführen“, getippt, gesprochen oder am Shuttle geklickt.
+
+1. **Vorschau:** Projekt, Aufgabe, Wartezeit, letzter Chat, Ziel mit Kontingent und bei jedem übersprungenen Projekt der Grund.
+   Die Vorschau ändert nichts.
+2. **Ein „Ja“** startet genau diese Auswahl. Vor jedem Start prüft OrbitDesk Belegung, Rückfragen, Kontingent und Ziel neu.
+3. **Belege:** „Was wurde fortgesetzt?“ trennt eingereiht, zugestellt, abgeholt und „arbeitet wirklich weiter“.
+   „Die fehlgeschlagenen noch einmal versuchen“ wiederholt nur, was sicher nicht gestartet ist.
+
+Übersprungen werden laufende, unklare, gesperrte und gemergte Aufgaben, offene Rückfragen und alles, was nur auf Prüfung oder Merge
+wartet. Hermes startet nur, wenn du ihn nennst, weil er Geld kostet. Fehlt im genannten Programm ein Chat, legt OrbitDesk ihn nach
+derselben Bestätigung an: Antigravity direkt, Claude und Codex in einem eigenen Fenster im Arbeitsordner. Einen neuen Codex-Chat
+verbindest du danach einmal am Shuttle. Ein Projekt, das „nach Kontingent“ läuft, bleibt darauf eingestellt. Ungesicherte Dateien
+bleiben unberührt.
+
+## Orbi überblickt OrbitDesk (#430)
+
+Diese Fragen beantwortet Orbi im Chat und im Anruf direkt aus der Leitwarte, ohne Sprachmodell (`orbi_ueberblick.py`):
+
+| Frage, zum Beispiel | Antwort |
+|---|---|
+| „Was machen alle gerade?“ | je Aufgabe Programm, Tätigkeit, letztes Signal, Hindernis, nächster Schritt |
+| „Was macht der Chat von Projekt X?“ | Aufgabe, Ziel, Stand, was hakt, was kommt. Issue, Commits, Dateien, Pull Request und Chat zum Aufklappen |
+| „Wer darf landen?“, „Warum landet #21 nicht?“ | Landereihe und Gründe |
+| „Was ist heute gelandet?“ | zuletzt gemergte Pull Requests |
+| „Was hat Hermes heute gekostet?“ | geschätzte Kosten für heute, 7 Tage und den Monat |
+| „Was hatte ich vorhin gesagt?“ | deine letzten Fragen und Orbis letzte Antwort |
+
+Was nicht belegt ist, sagt Orbi auch so. Sensible Projekte fehlen. Der letzte Chatbeitrag wird erst auf Klick geladen und geht
+nicht an das Sprachmodell. Das Gespräch bleibt nach dem Neuladen der Seite stehen. Ein Neustart von OrbitDesk leert es, weil es
+nur im Arbeitsspeicher liegt.
+
+## Vom Pull Request bis zur Landung (#431)
+
+| Auf GitHub | In der Leitwarte |
+|---|---|
+| Pull Request offen, Prüfung läuft | wartet vor dem Schild: „Darf ich landen?“ |
+| Prüfung bestanden, kein Hindernis | fliegt durch das Schild und schwebt im Hangar, immer nur eins |
+| Prüfung bestanden, aber `main` ist inzwischen weiter | wartet vor dem Schild: „Branch aktualisieren“ |
+| Prüfung rot, Konflikt, Entwurf, blockiert | bleibt vor dem Schild, der Grund steht an der Plakette |
+| noch einmal geprüft nach dem Nachziehen von `main` | bleibt im Hangar: „wird noch einmal geprüft“ |
+| Merge bestätigt | setzt auf, wird entladen und fliegt an uns vorbei nach hinten rechts, immer nur eins |
+
+Das ist nur Anzeige. Sie mergt nichts und ändert nichts an der Prüfung.
 
 ## Landungen sehen und erneut abspielen (#382)
 
@@ -1534,10 +1679,13 @@ Minuten verzögert; so lange wartet das Shuttle vor der Rampe, höchstens drei M
 ## Laufenden Chat am Shuttle mitlesen und schreiben (#360, #371)
 
 Shuttle anklicken und **Kanban + Chat öffnen** wählen. Unter dem Kanban stehen Harness, Zustand, Sitzungs-ID und die
-letzten 40 Beiträge des Chats, der für das Projekt registriert ist. Sind mehrere registriert, zählt der zuletzt
+letzten 80 Beiträge des Chats, der für das Projekt registriert ist. Sind mehrere registriert, zählt der zuletzt
 geschriebene; ist am Shuttle ein Harness bekannt, nur dessen Chat. Ohne registrierten Chat steht der Grund dort.
 Das Mitlesen (`chat_mitlesen.py`, Route `/api/chat/mitlesen`) startet nichts und sendet nichts. Werkzeuge
 erscheinen nur mit Namen. Der Text der Beiträge selbst wird nicht gefiltert. Sensible Themen bleiben ohne Inhalt.
+Nachrichten, die während der Arbeit geschrieben wurden, stehen an ihrer Stelle; automatische Meldungen fehlen (#436). Gedanken
+erscheinen eingeklappt: bei Claude Code vollständig, bei Codex als Zusammenfassung. Arbeitet der Chat, lädt die Ansicht alle
+1,5 Sekunden nach, sonst alle 4. Aufgeklapptes und die gelesene Stelle bleiben dabei stehen.
 
 Das Feld unter dem Chat sendet über `/api/chat/senden` höchstens 2.000 Zeichen an den gezeigten Chat, nur auf Enter
 oder **Senden**. Das Ziel bestimmt der Server aus der Bindung; hat der Chat gewechselt, wird nichts gesendet. Ruht ein

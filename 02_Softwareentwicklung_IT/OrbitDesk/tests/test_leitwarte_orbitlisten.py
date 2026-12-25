@@ -7,7 +7,7 @@ from __future__ import annotations
 
 import re
 
-from master_schalter import leitwarte_ui
+from orbitdesk import leitwarte_ui
 
 
 def test_in_arbeit_sitzt_im_orbi_kopf_und_einstellungen_oben_rechts():
@@ -23,13 +23,13 @@ def test_in_arbeit_sitzt_im_orbi_kopf_und_einstellungen_oben_rechts():
     assert "@container (max-width: 330px)" in html
 
 
-def test_gemergt_hat_genau_einen_eigenen_schalter():
+def test_rechte_spalte_hat_schalter_am_pult_und_zwei_reiter():
     html = leitwarte_ui.render_html()
+    assert html.count('id="gelandet-toggle"') == 1
+    knoepfe = html[html.index('<div id="pult-knoepfe">'):html.index('id="pult-rand-links"')]
+    assert 'id="gelandet-toggle"' in knoepfe and 'aria-controls="dock"' in knoepfe      # bleibt erreichbar, wenn die Spalte zu ist
     spalte = html[html.index('id="spalte-gelandet"'):html.index('id="sp-gelandet"')]
-    assert spalte.count("<button") == 1 and 'id="gelandet-toggle"' in spalte
-    assert 'aria-pressed="false"' in spalte and "Gemergte ausblenden" in spalte
-    js = leitwarte_ui.render_js()
-    assert '"Gemergte einblenden" : "Gemergte ausblenden"' in js
+    assert 'id="ge-offen"' in spalte and 'id="ge-fertig"' in spalte
 
 
 def test_orbit_listen_fenster_struktur():

@@ -5,7 +5,7 @@ import time
 
 import pytest
 
-from master_schalter import terminal_backend as tb
+from orbitdesk import terminal_backend as tb
 
 
 def _warte(sid, bedingung):
@@ -66,8 +66,8 @@ def test_resume_ein_prozess_auch_bei_zwei_einstiegen(monkeypatch, tmp_path):
 
 
 def test_weder_falsche_bindung_noch_neuer_chat(monkeypatch):
-    from master_schalter import chat_inspektor as ci
-    from master_schalter import mobile_server as ms
+    from orbitdesk import chat_inspektor as ci
+    from orbitdesk import mobile_server as ms
     sid = "00000000-0000-4000-8000-000000000277"
     board = dict(worktrees=[dict(name="wt-probe", projekt="probe", branch="fix/probe-277")],
                  issues=[dict(nummer=277, labels=["projekt:probe"])],
@@ -88,7 +88,7 @@ def test_weder_falsche_bindung_noch_neuer_chat(monkeypatch):
 
 
 def test_arbeitsordner_nur_aus_git(monkeypatch, tmp_path):
-    from master_schalter import mobile_server as ms
+    from orbitdesk import mobile_server as ms
     ziel = dict(thema="probe", worktree="wt-probe", branch="fix/probe-277")
     baum = dict(name="wt-probe", branch="fix/probe-277", pfad=str(tmp_path))
     monkeypatch.setattr(ms, "codex_fortsetzen", lambda board, ziel: "test-277")

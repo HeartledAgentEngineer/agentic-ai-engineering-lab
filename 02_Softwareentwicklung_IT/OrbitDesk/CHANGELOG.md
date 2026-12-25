@@ -7,6 +7,154 @@
 - #440: Vor dem Commit laufen nur noch die zur Änderung passenden Tests und ein kurzer Grundtest
   (`scripts/testbereiche.py --passend`). Die volle Suite prüft GitHub vor jedem Merge.
 
+## [0.11.0] - 2026-12-24
+
+- #212: Das Python-Modul heißt `orbitdesk` statt `master_schalter`. Startdateien, Hook, Paketbau und Tests sind umgestellt. Der alte Modulname
+  leitet weiter, damit eingetragene Hooks, installierte Befehle und andere Projekte weiterlaufen. Umgebungsvariablen heißen `ORBITDESK_…`,
+  die alten `MASTER_SCHALTER_…` wirken weiter. Nach einem Pull startet auch das Taskleisten-Symbol neu, nicht nur der Webserver.
+  `neustart.ps1` rief eine Datei auf, die es nicht mehr gibt, und startet jetzt `orbitdesk.ps1`. Der Datenordner bleibt `~/.master-schalter`:
+  Andere Projekte schreiben noch dort hinein, eine Kopie ergäbe zwei verschiedene Stände.
+
+## [0.10.112] - 2026-12-24
+
+- #269: Orbi-Verlauf für das Handy. Neues Werkzeug `orbitdesk_orbi_verlauf` (MCP über HTTP mit Token) liefert denselben Verlauf wie am PC,
+  Nachricht für Nachricht mit Kennung, Rolle, Zeit und Fortsetzungsmarke. Statusantworten, vorgelesene Chats und sensible Themen gehen ohne
+  Text hinaus. `orbitdesk_orbi` und `orbitdesk_auftrag_starten` nehmen eine `anfrage_id` an: Eine Wiederholung nach einem Verbindungsabbruch
+  wirkt nur einmal. Auch die direkte Antwort von `orbitdesk_orbi` enthält keine vorgelesenen Chats und keine Fehlergründe mehr. `orbitdesk_board` antwortet im Webserver sofort aus dem vorgehaltenen Stand und nennt Abrufzeit und Gelandetes. Der Verlauf bleibt im Arbeitsspeicher.
+
+## [0.10.111] - 2026-12-24
+
+- #279: Übergabe bei Limit mit Zusammenhang. Konnte das alte Programm keine Notiz mehr schreiben, ergänzt OrbitDesk sie selbst mit Aufgabe,
+  Plan, Branch, Stand der Dateien, Pull Request und Ziel. Dafür müssen ein frisch gemessenes Limit, ein eindeutiger Chat und fünf Minuten
+  Ruhe belegt sein. Der übrige Text der Notiz bleibt stehen. „In X fortführen“ gibt denselben Zusammenhang mit.
+  Neuer Schalter „Letzte Wünsche aus dem Chat mitgeben“, Vorgabe aus: Ein Filter hält bei Persönlichem, Schlüsseln oder Pfaden den ganzen
+  Chatteil zurück. Hermes und sensible Projekte sind immer ausgenommen. Am Shuttle gibt es „Weiter, sobald frei“, und die Stufen
+  vorbereitet, eingereiht, zugestellt, angenommen und arbeitet stehen dabei. Der Antigravity-Startauftrag nennt nicht mehr pauschal Codex als Quelle.
+
+## [0.10.110] - 2026-12-24
+
+- #432: Neuer Schalter je Projekt „Pull Requests zu Ende bringen“, Vorgabe nein. Ist er an, weckt OrbitDesk den verbundenen Chat,
+  sobald die Prüfung grün oder rot ist oder main fehlt. Je Pull Request, Commit und Zustand geht genau eine Nachricht hinaus, auch nach
+  einem Neustart. Zusammenführen macht der Chat, gebunden an den geprüften Commit. Im Limit wartet OrbitDesk. Meldet sich der Chat eine
+  halbe Stunde nicht, steht das an der Karte und Orbi sagt es. Entwurf, Konflikt, fehlende Freigabe und sensible Projekte wecken nie.
+  Automatische Updates werden einmal als Aufgabe ihres Projekts angelegt. Orbi meldet Pull Requests je Zustand nur noch einmal.
+
+## [0.10.109] - 2026-12-24
+
+- #443: Neue Form des Shuttles (Entwurf A). Die Gondeln sitzen tief und dicht am Rumpf, der Einstieg ist hinten, die Seitentür ist weg.
+  Dazu geteilte Frontscheibe, Rumpfplatten mit Fugen und Nieten, Positionslichter, Schubringe, Einsatzspuren und Spiegelungen der
+  Halle im Lack. Großes und kleines Modell entstehen aus denselben Formen.
+
+## [0.10.108] - 2026-12-24
+
+- #449: Orbi gibt Nachrichten bis 2000 Zeichen an Chats weiter (vorher 500). Die Vorschau nennt bei gekürztem Text die volle Länge.
+  Ist eine Nachricht trotzdem zu lang, nennt Orbi Länge und Grenze und schlägt Issue-Nummer plus kurzen Auftrag vor.
+
+## [0.10.107] - 2026-12-24
+
+- #443 (Teil 1): Triebwerke und Lichter des Shuttles leuchten in der Farbe des Programms, das gerade daran arbeitet, im Orbit, beim
+  Start und im Hangar. Wartet ein Shuttle, treibt es oder ist das Programm im Limit, bleibt es dunkel.
+
+## [0.10.106] - 2026-12-24
+
+- #439: „Geh die Issues von OrbitDesk mit mir durch“: Orbi liest vor, zeigt es auf dem Bildschirm und fragt „Passt das so?“.
+  Titel, Text und Reihenfolge ändert man per Diktat, gespeichert wird erst nach „Ja“. „Was macht der Chat von …?“ fasst den
+  Stand und die letzten Sätze zusammen, ohne den Agenten zu stören.
+
+## [0.10.105] - 2026-12-24
+
+- #428: „Alle wartenden Shuttles fortsetzen“ oder „ShotReader in Claude fortführen“, gesprochen, getippt oder am Shuttle geklickt.
+  Orbi zeigt erst eine Vorschau mit Ziel, Kontingent und Gründen und startet nach einem „Ja“. Vor jedem Start wird neu geprüft,
+  doppelt startet nichts. Fehlt ein Chat, legt Orbi ihn nach derselben Bestätigung an.
+
+## [0.10.104] - 2026-12-24
+
+- #466: Schild und Flugbild beim Landen stimmen überein. Wer den Branch erst aktualisieren muss, wartet draußen. „Im Hangar“
+  steht erst da, wenn das Shuttle groß und sichtbar drinnen über dem Platz schwebt.
+
+## [0.10.103] - 2026-12-24
+
+- #430: Orbi beantwortet „Was machen alle gerade?“, „Was macht der Chat von Projekt X?“, Fragen zur Landereihe, zu gemergten
+  Pull Requests und zu den Hermes-Kosten direkt aus der Leitwarte. Die Quellen lassen sich aufklappen. „Was hatte ich vorhin
+  gesagt?“ geht jetzt auch, und das Gespräch bleibt nach dem Neuladen der Seite stehen.
+
+## [0.10.102] - 2026-12-24
+
+- #429: Klick auf die Karte „Hermes · API-Kosten“ öffnet die Chats. Jeder Chat zeigt seinen Anteil als Balken und lässt sich
+  aufklappen: je Modell Eingabe, Zwischenspeicher, Ausgabe, Aufrufe und geschätzte Kosten. Fehlendes heißt „unbekannt“.
+
+## [0.10.101] - 2026-12-24
+
+- #427: In der Landereihe stehen nur noch Pull Requests, die wirklich landen dürfen. Entwürfe, Konflikte, fehlende
+  Freigaben und Prüfungen stehen darunter, jeweils mit dem nächsten Schritt. Orbi kennt dieselben Angaben.
+
+## [0.10.100] - 2026-12-24
+
+- #425: Nachrichten an einen Claude-Chat zeigen, ob sie eingereiht, abgeholt oder nachweislich begonnen sind. Nach 60
+  Sekunden ohne Abholung steht „Wartet auf Weckung“ mit dem Grund da. Zwei gleichzeitige Hooks geben einen Auftrag nur
+  noch einmal aus, und Umlaute kommen beim Weckruf richtig an.
+
+## [0.10.99] - 2026-12-24
+
+- #438: Projektansicht mit sortierbarem „Was noch kommt“, getrennten Stufen für Pull Requests und eigener Spalte
+  „Abgeschlossen“. Behoben: Ein gezogenes Projekt sprang zurück, wenn es über den Aufgaben eines anderen losgelassen
+  wurde, und Projekte ohne wartende Aufgabe verloren beim Sortieren ihren Platz.
+
+## [0.10.98] - 2026-12-24
+
+- #437: Karten und Shuttles zeigen die Beschreibung von Issue oder Pull Request, Titel und Text lassen sich dort ändern.
+  Gespeichert wird nur auf Klick und nie über eine fremde Änderung hinweg.
+
+## [0.10.97] - 2026-12-24
+
+- #434: Knopf „↻ Stand …“ am Pult liest GitHub und den lokalen Stand auf einen Klick neu. Er ändert nichts.
+- #434: „Projektstand veraltet“ erschien, weil jeder Abruf den Stand des vorigen bekam. Die Seite holt das Ergebnis jetzt ab.
+
+## [0.10.96] - 2026-12-24
+
+- #426: „Angekommen“ lässt sich ganz einklappen, die Breite bleibt gemerkt. Zwei Reiter trennen „Noch aufzuräumen“ und „Erledigt“.
+- #426: Pultknöpfe als Windows-Symbole, × an Hinweiszeilen, Limit-Hinweis in Alltagssprache mit Projektnamen und Grund.
+- #426: „Selbst wählen“ schließt ein offenes Projektfenster, das die Einstellungen verdeckte, und springt zu den Projekten.
+
+## [0.10.95] - 2026-12-24
+
+- #435: Hinter dem Betrachter liegt ein unsichtbarer Parkplatz. Das nächste Shuttle schwebt von links hinten an uns vorbei auf
+  den Startplatz. Nach dem Entladen fliegt es an uns vorbei nach hinten rechts. Das Anheben am Ende entfällt.
+- #435: Werden zwei Aufgaben gleichzeitig gemergt, landen sie nacheinander.
+
+## [0.10.94] - 2026-12-24
+
+- #431: Der Flug zeigt die Schritte auf GitHub. Pull Request: Das Shuttle fragt „Darf ich landen?“ und wartet vor dem Schild.
+  Prüfung bestanden: Es fliegt durch das Schild und schwebt über dem Platz. Merge: Es setzt auf und wird entladen.
+- #431: Wird nach dem Nachziehen von main noch einmal geprüft, bleibt es im Hangar, und die Plakette sagt es. Vor dem Schild
+  hat jedes wartende Shuttle seinen eigenen Platz. Es wird weiterhin nichts von allein gemergt.
+
+## [0.10.93] - 2026-12-24
+
+- #451: Fährt man über ein Shuttle, stehen dort die letzten drei Commits mit Uhrzeit und wie viele Dateien seitdem geändert
+  sind. Tätigkeit und Programm stehen nur noch auf der Plakette.
+- #451: Ein Klick auf das Shuttle zeigt alle Commits der Aufgabe, aufklappbar mit ihren Dateien. Gelesen wird auf dem PC,
+  ohne GitHub. Sensible Projekte bleiben ausgenommen.
+
+## [0.10.92] - 2026-12-24
+
+- #436: Der Projekt-Chat zeigt auch Nachrichten, die du Claude Code schreibst, während es arbeitet. Claude speichert sie an
+  anderer Stelle als normale Nachrichten, deshalb fehlten sie. Automatische Meldungen bleiben ausgeblendet.
+- #436: Gedanken des Agenten erscheinen eingeklappt (Claude Code, bei Codex die Zusammenfassung).
+- #436: Arbeitet der Chat, lädt die Ansicht alle 1,5 statt 4 Sekunden nach. Aufgeklapptes und die gelesene Stelle bleiben.
+
+## [0.10.91] - 2026-12-24
+
+- #444: OrbitDesk erkennt selbst, welcher Claude- oder Codex-Chat in einem Arbeitsordner (`wt-<projekt>`) schreibt, und zeigt
+  ihn am Shuttle. Lesen oder Erwähnen eines Ordners zählt nicht. Bisher erschienen nur Chats, die von Hand verbunden waren.
+- #444: Ein erkannter Chat ist zuerst nur Anzeige. „Diesen Chat verbinden …“ in der Karte des Shuttles verbindet ihn nach
+  Rückfrage mit dem Projekt; erst dann sind Schreiben und automatischer Wechsel möglich.
+- #444: Plakette kürzer: „12 Dateien geändert · 3 Commits“, die Tätigkeit mit Alter („vor 2 Min.“), bei liegen gebliebener
+  Arbeit seit wann. „Noch kein Pull Request“ entfällt. Ein alter Stand bleibt mit seiner Zeit stehen.
+- #444: Karten und Landereihe nennen die Nummer der Aufgabe statt der des Pull Requests.
+- #444: Eine langsame Antwort von GitHub hält Dateien, Commits und Chats nicht mehr auf. Die Listen werden im Hintergrund
+  erneuert, bis zu 3 Minuten gilt so lange der letzte Stand.
+
 ## [0.10.90] - 2026-12-24
 
 - #423: Wartende Shuttles halten ihren Platz. Bei roter Prüfung pendelten sie bisher ständig hin und her. Von allein geht es

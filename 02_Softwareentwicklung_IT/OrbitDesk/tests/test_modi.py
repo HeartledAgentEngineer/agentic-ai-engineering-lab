@@ -7,7 +7,7 @@ from pathlib import Path
 
 import pytest
 
-from master_schalter import besitz, modelle, modi, paare, vorgaenge
+from orbitdesk import besitz, modelle, modi, paare, vorgaenge
 
 
 THEMA = "personal-ai-agent"
@@ -22,7 +22,7 @@ def _umgebung(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     """Datenordner und Repo mit angelegtem Paar; Rückgabe ist die Repo-Wurzel."""
     daten = tmp_path / "daten"
     daten.mkdir()
-    monkeypatch.setenv("MASTER_SCHALTER_DATEN", str(daten))
+    monkeypatch.setenv("ORBITDESK_DATEN", str(daten))
     repo = tmp_path / "repo"
     repo.mkdir()
     (repo / ".git").mkdir()
@@ -43,7 +43,7 @@ def test_fehlt_modusdatei_ist_kontingent(tmp_path: Path) -> None:
 def test_modus_roundtrip_erhaelt_andere_themen(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     daten = tmp_path / "daten"
     daten.mkdir()
-    monkeypatch.setenv("MASTER_SCHALTER_DATEN", str(daten))
+    monkeypatch.setenv("ORBITDESK_DATEN", str(daten))
     repo = tmp_path / "repo"
     repo.mkdir()
     (repo / ".git").mkdir()
@@ -63,7 +63,7 @@ def test_modus_roundtrip_erhaelt_andere_themen(tmp_path: Path, monkeypatch: pyte
 def test_hermes_kontingent_rundreise_entwertet_offenen_vorgang(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     daten = tmp_path / "daten"
     daten.mkdir()
-    monkeypatch.setenv("MASTER_SCHALTER_DATEN", str(daten))
+    monkeypatch.setenv("ORBITDESK_DATEN", str(daten))
     repo = tmp_path / "repo"
     repo.mkdir()
     (repo / ".git").mkdir()
@@ -88,7 +88,7 @@ def test_wiederholung_von_hermesmodus_repariert_fehlende_besitzmarke(
 ) -> None:
     daten = tmp_path / "daten"
     daten.mkdir()
-    monkeypatch.setenv("MASTER_SCHALTER_DATEN", str(daten))
+    monkeypatch.setenv("ORBITDESK_DATEN", str(daten))
     repo = tmp_path / "repo"
     repo.mkdir()
     (repo / ".git").mkdir()
@@ -107,7 +107,7 @@ def test_aktivierung_nach_markenfehler_bleibt_geschuetzt_und_wiederholbar(
 ) -> None:
     daten = tmp_path / "daten"
     daten.mkdir()
-    monkeypatch.setenv("MASTER_SCHALTER_DATEN", str(daten))
+    monkeypatch.setenv("ORBITDESK_DATEN", str(daten))
     repo = tmp_path / "repo"
     repo.mkdir()
     (repo / ".git").mkdir()
@@ -138,7 +138,7 @@ def test_entwerten_fehler_laesst_eigene_zwischenmarke_stehen_und_profil_unveraen
     Absturztests anderweitig aus (u. a. test_absturz_nach_zwischenmarke_...)."""
     daten = tmp_path / "daten"
     daten.mkdir()
-    monkeypatch.setenv("MASTER_SCHALTER_DATEN", str(daten))
+    monkeypatch.setenv("ORBITDESK_DATEN", str(daten))
     repo = tmp_path / "repo"
     repo.mkdir()
     (repo / ".git").mkdir()
@@ -165,7 +165,7 @@ def test_aktivierung_nach_besitzmarken_schreibfehler_bleibt_unveraendert_und_wie
 ) -> None:
     daten = tmp_path / "daten"
     daten.mkdir()
-    monkeypatch.setenv("MASTER_SCHALTER_DATEN", str(daten))
+    monkeypatch.setenv("ORBITDESK_DATEN", str(daten))
     repo = tmp_path / "repo"
     repo.mkdir()
     (repo / ".git").mkdir()
@@ -199,7 +199,7 @@ def test_parallele_moduswechsel_verschiedener_themen_verlieren_keinen_eintrag(
 ) -> None:
     daten = tmp_path / "daten"
     daten.mkdir()
-    monkeypatch.setenv("MASTER_SCHALTER_DATEN", str(daten))
+    monkeypatch.setenv("ORBITDESK_DATEN", str(daten))
     repo = tmp_path / "repo"
     repo.mkdir()
     (repo / ".git").mkdir()
@@ -224,7 +224,7 @@ def test_rueckstellung_nach_source_reset_fehler_bleibt_geschuetzt_und_wiederholb
 ) -> None:
     daten = tmp_path / "daten"
     daten.mkdir()
-    monkeypatch.setenv("MASTER_SCHALTER_DATEN", str(daten))
+    monkeypatch.setenv("ORBITDESK_DATEN", str(daten))
     repo = tmp_path / "repo"
     repo.mkdir()
     (repo / ".git").mkdir()
@@ -261,7 +261,7 @@ def test_spaeter_schreibfehler_meldet_auch_dauerhafte_entwertung(
 ) -> None:
     daten = tmp_path / "daten"
     daten.mkdir()
-    monkeypatch.setenv("MASTER_SCHALTER_DATEN", str(daten))
+    monkeypatch.setenv("ORBITDESK_DATEN", str(daten))
     repo = tmp_path / "repo"
     repo.mkdir()
     (repo / ".git").mkdir()
@@ -304,7 +304,7 @@ def test_kontingent_noop_beruehrt_offenen_codex_vorgang_nicht(
 ) -> None:
     daten = tmp_path / "daten"
     daten.mkdir()
-    monkeypatch.setenv("MASTER_SCHALTER_DATEN", str(daten))
+    monkeypatch.setenv("ORBITDESK_DATEN", str(daten))
     repo = tmp_path / "repo"
     repo.mkdir()
     (repo / ".git").mkdir()
@@ -325,7 +325,7 @@ def test_fremde_reservierung_wird_vor_jeder_nebenwirkung_abgelehnt(
 ) -> None:
     daten = tmp_path / "daten"
     daten.mkdir()
-    monkeypatch.setenv("MASTER_SCHALTER_DATEN", str(daten))
+    monkeypatch.setenv("ORBITDESK_DATEN", str(daten))
     repo = tmp_path / "repo"
     repo.mkdir()
     (repo / ".git").mkdir()
@@ -346,7 +346,7 @@ def test_unlesbare_besitzdatei_ist_keine_fehlende_claude_marke(
 ) -> None:
     daten = tmp_path / "daten"
     daten.mkdir()
-    monkeypatch.setenv("MASTER_SCHALTER_DATEN", str(daten))
+    monkeypatch.setenv("ORBITDESK_DATEN", str(daten))
     repo = tmp_path / "repo"
     repo.mkdir()
     (repo / ".git").mkdir()
@@ -387,7 +387,7 @@ def test_setzen_unbekanntes_thema_ohne_paar_wird_abgelehnt(
 ) -> None:
     daten = tmp_path / "daten"
     daten.mkdir()
-    monkeypatch.setenv("MASTER_SCHALTER_DATEN", str(daten))
+    monkeypatch.setenv("ORBITDESK_DATEN", str(daten))
     repo = tmp_path / "repo"
     repo.mkdir()
     with pytest.raises(modi.ModusFehler):
@@ -841,7 +841,7 @@ def test_setzen_wenn_ausnahme_in_pruefung_schaltet_nicht_um(tmp_path: Path, monk
 
 def test_setzen_wenn_belegte_sperre_ruft_pruefung_nicht_auf(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     repo = _umgebung(tmp_path, monkeypatch)
-    from master_schalter import zustand
+    from orbitdesk import zustand
     aufgerufen = []
     with zustand.thema_sperre(THEMA) as frei:
         assert frei

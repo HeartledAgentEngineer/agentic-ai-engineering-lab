@@ -7,7 +7,7 @@ import subprocess
 
 import pytest
 
-from master_schalter import leitwarte_ui
+from orbitdesk import leitwarte_ui
 
 pytestmark = pytest.mark.skipif(shutil.which("node") is None, reason="node fehlt")
 
@@ -15,11 +15,12 @@ pytestmark = pytest.mark.skipif(shutil.which("node") is None, reason="node fehlt
 def _lauf(code: str):
     js = leitwarte_ui.render_js()
     teile = [
-        'var NAME = { codex: "Codex", claude: "Claude Code" }, board = null;',
+        'var NAME = { codex: "Codex", claude: "Claude Code" }, board = null, FELD_EIN = 0.88, DRINNEN = 0.96;',
         'function harnessSchluessel(m) { m = String(m || "").toLowerCase();'
         ' return m.indexOf("codex") >= 0 ? "codex" : m.indexOf("claude") >= 0 ? "claude" : ""; }',
         js[js.index("  var TAETIG_ICON"):js.index("  function issueProjekt(")],
         js[js.index("  var CI_TEXT"):js.index("  function landePlatz(")],
+        js[js.index("  function schwebt("):js.index("  function rampeRegeln(")],
         js[js.index("  function plakettenStand("):js.index("  function plakettenAuswahl(")],
         code,
     ]
@@ -60,18 +61,24 @@ def test_plakette_chat_aktiv_zuletzt_oder_offen_und_wechsel():
         var fremd = plakettenStand({ projekt: "exam", name: "wt-exam", branch: "fix/exam-19", fort: 0.5, zustand: "orbit" }, false);
         var neuerZweig = plakettenStand(Object.assign({}, basis, { branch: "fix/alpha-neu-85" }), false);
         var ohne = plakettenStand({ projekt: "beta", name: "wt-beta", branch: "fix/beta-42", fort: 0.5, zustand: "orbit" }, false);
+        var stufe = function (fort, ci, merge) { return plakettenStand(Object.assign({}, basis, { fort: fort, ci: ci, pr: { nummer: 7, merge: merge, ci: ci } }), false).github; };
+        var stufen = [stufe(0.8, "laeuft", "blockiert"), stufe(0.8, "rot", "bereit"), stufe(0.8, "gruen", "konflikt"),
+          stufe(0.98, "gruen", "bereit"), stufe(0.98, "laeuft", "blockiert"), stufe(0.98, "rot", "blockiert")];
         var gelandet = plakettenStand(Object.assign({}, basis, { zustand: "gelandet", fort: 1, worktreeVorhanden: true }), false);
-        console.log(JSON.stringify({ ruht: ruht, aktiv: aktiv, fremd: fremd, neuerZweig: neuerZweig, ohne: ohne, gelandet: gelandet }));
+        console.log(JSON.stringify({ ruht: ruht, aktiv: aktiv, fremd: fremd, neuerZweig: neuerZweig, ohne: ohne, gelandet: gelandet, stufen: stufen }));
     """)
+    assert erg["stufen"] == ["Darf ich landen? · Prüfung läuft", "Pull Request · CI rot · Merge-Status offen",      # #431
+                             "Pull Request · CI grün · Konflikt lösen", "Im Hangar · Wartet auf Merge",
+                             "Im Hangar · wird noch einmal geprüft", "Im Hangar · Prüfung inzwischen rot"]
     r = erg["ruht"]
     assert r["agent"] == "" and r["historisch"] and r["randHarness"] == "codex"
     assert r["chat"].startswith("treibt · zuletzt Codex · ")
-    assert r["github"] == "PR #7 · CI grün · Branch aktualisieren", "grüne CI, aber veralteter Branch ist nicht mergebereit"
+    assert r["github"] == "Darf ich landen? · Branch aktualisieren", "grüne CI, aber veralteter Branch ist nicht mergebereit"
     a = erg["aktiv"]
     assert a["agent"] == "Claude Code" and not a["historisch"] and "zuletzt" not in a["chat"] and "chreibt" in a["chat"]
     assert a["randHarness"] == "claude"
     f = erg["fremd"]
-    assert f["chat"].startswith("treibt · zuletzt Codex · Chat weiterbildung · ") and f["github"] == "Noch kein Pull Request"
+    assert f["chat"].startswith("treibt · zuletzt Codex · Chat weiterbildung · ") and f["github"] == ""
     for name in ("neuerZweig", "ohne"):   # Wechsel von Issue/Zweig oder keine Zuordnung: nichts vermuten
         o = erg[name]
         assert o["agent"] == "" and o["chat"] == "treibt · niemand arbeitet daran", name
@@ -92,7 +99,7 @@ def test_plakette_zeichnet_historisch_nur_dezent_und_ohne_alte_mischanzeige():
 
 
 def test_freigabe_kommt_aus_githubs_freigabestatus(tmp_path):
-    from master_schalter import leitwarte_daten
+    from orbitdesk import leitwarte_daten
 
     def runner(args, _cwd):
         assert "reviewDecision" in args[-1]

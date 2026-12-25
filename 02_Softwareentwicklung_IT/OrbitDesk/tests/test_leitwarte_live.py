@@ -5,7 +5,7 @@ import threading
 
 import pytest
 
-from master_schalter import leitwarte_bindung, orbi_status
+from orbitdesk import leitwarte_bindung, orbi_status
 
 
 def signal(thema="alpha", harness="Codex", art="testen"):
@@ -15,7 +15,7 @@ def signal(thema="alpha", harness="Codex", art="testen"):
 
 @pytest.fixture
 def basis(monkeypatch):
-    from master_schalter import chat_inspektor, issue_thema
+    from orbitdesk import chat_inspektor, issue_thema
     monkeypatch.setattr(issue_thema, "laden", lambda: {})
     monkeypatch.setattr(chat_inspektor, "ist_sensibles_thema", lambda thema: thema == "privat")
     board = dict(stand_alter_s=12, aktivitaet=[], issues=[], worktrees=[], fehler=[], prs=[])
@@ -27,7 +27,7 @@ def basis(monkeypatch):
 
 
 def test_lokal_ohne_board_neu_zu_laden(basis):
-    from master_schalter.leitwarte_live import Signale
+    from orbitdesk.leitwarte_live import Signale
     t, volle, daten = [0], [], [signal(), signal("beta","Claude","wartet")]
     quelle = Signale(lambda: volle.append(True) or basis, lambda projekte: list(daten), uhr=lambda: t[0])
     assert quelle.kurz() is None and not volle
@@ -47,7 +47,7 @@ def test_lokal_ohne_board_neu_zu_laden(basis):
 
 
 def test_kein_raten_bei_ausfall_konflikt_oder_altem_stand(basis):
-    from master_schalter.leitwarte_live import Signale
+    from orbitdesk.leitwarte_live import Signale
     t, daten = [0], [signal(), signal(harness="Claude")]
     quelle = Signale(lambda: basis, lambda p: list(daten), uhr=lambda: t[0])
     assert quelle.board()["belegungen"]["alpha"]["status"] == "mehrdeutig"
@@ -67,7 +67,7 @@ def test_kein_raten_bei_ausfall_konflikt_oder_altem_stand(basis):
 
 
 def test_gleichzeitige_leser_teilen_einen_abruf(basis):
-    from master_schalter.leitwarte_live import Signale
+    from orbitdesk.leitwarte_live import Signale
     t, zaehler, start, frei = [0], [], threading.Event(), threading.Event()
 
     def messen(projekte):
@@ -89,7 +89,7 @@ def test_gleichzeitige_leser_teilen_einen_abruf(basis):
 
 
 def test_nur_gebundene_technische_quellen(monkeypatch):
-    from master_schalter import chat_inspektor as ci, leitwarte_aktivitaet as la, leitwarte_live as live
+    from orbitdesk import chat_inspektor as ci, leitwarte_aktivitaet as la, leitwarte_live as live
     monkeypatch.setattr(ci, "gebundene_sitzungen", lambda: [
         ("alpha", "codex", "probe-0000"), ("privat", "claude", "probe-0001"),
         ("beta", "hermes", "probe-0002"), ("fremd", "agy", "probe-0003")])
@@ -108,7 +108,7 @@ def test_nur_gebundene_technische_quellen(monkeypatch):
 def test_abruf_nur_mit_token_und_ohne_neues_board(basis):
     from urllib.request import Request, urlopen
     from urllib.error import HTTPError
-    from master_schalter import mobile_server, leitwarte_live
+    from orbitdesk import mobile_server, leitwarte_live
     token = "x" * 40
     voll = []
     srv = mobile_server.server_erstellen("127.0.0.1", 0, token=token, status_fn=lambda: {},
@@ -136,7 +136,7 @@ def test_abruf_nur_mit_token_und_ohne_neues_board(basis):
 
 
 def test_kein_wiederverwenden_beim_wechsel_der_belegung(basis):
-    from master_schalter.leitwarte_live import Signale
+    from orbitdesk.leitwarte_live import Signale
     from copy import deepcopy
     werte = [signal()]
     gesetzt = Signale(lambda: deepcopy(basis), lambda p: list(werte), uhr=lambda: 0)
@@ -150,7 +150,7 @@ def test_kein_wiederverwenden_beim_wechsel_der_belegung(basis):
 
 
 def test_ausfall_lokal_beruehrt_hermes_und_helfer_nicht(basis):
-    from master_schalter.leitwarte_live import Signale
+    from orbitdesk.leitwarte_live import Signale
     basis["aktivitaet"] = [
         dict(thema="alpha", worktree="wt-alpha", harness="Hermes", art="testen", zeit="2026-03-15T12:23:34Z"),
         dict(thema="alpha", worktree="wt-alpha", harness="Codex", art="schreiben", worker=True),
@@ -167,7 +167,7 @@ def test_ausfall_lokal_beruehrt_hermes_und_helfer_nicht(basis):
 
 
 def test_examtrainer_aus_weiterbildung_ist_nur_anzeige(basis):
-    from master_schalter import leitwarte_live, mobile_server, terminal_backend
+    from orbitdesk import leitwarte_live, mobile_server, terminal_backend
     w = dict(name="wt-examtrainer", branch="fix/examtrainer-test-19", projekt="examtrainer")
     basis["worktrees"].extend([w, dict(name="haupt", branch="main", projekt="")])
     basis["issues"].append(dict(nummer=19, labels=["projekt:examtrainer"]))
@@ -189,7 +189,7 @@ def test_examtrainer_aus_weiterbildung_ist_nur_anzeige(basis):
 
 
 def test_laufende_zuletzt_und_freier_tisch(basis):
-    from master_schalter.leitwarte_live import Signale
+    from orbitdesk.leitwarte_live import Signale
     t, daten = [0], [signal()]
     quelle = Signale(lambda: basis, lambda p: daten, uhr=lambda: t[0])
     assert quelle.board()["belegungen"]["alpha"]["zuletzt"]["harness"] == "Codex"
@@ -212,7 +212,7 @@ def test_laufende_zuletzt_und_freier_tisch(basis):
 
 def test_letzter_chat_nennt_fremdes_chatthema_ohne_sitzungskennung(basis):
     """#343: Wird ein Chat eines anderen Themas angezeigt, behält „zuletzt“ dessen technischen Namen."""
-    from master_schalter import leitwarte_live
+    from orbitdesk import leitwarte_live
     w = dict(name="wt-examtrainer", branch="fix/examtrainer-test-19", projekt="examtrainer")
     basis["worktrees"].extend([w, dict(name="haupt", branch="main", projekt="")])
     basis["issues"].append(dict(nummer=19, labels=["projekt:examtrainer"]))

@@ -2,7 +2,7 @@
 
 
 def _js():
-    from master_schalter import leitwarte_ui
+    from orbitdesk import leitwarte_ui
     return leitwarte_ui.render_js()
 
 
@@ -17,7 +17,7 @@ def test_3d_shuttle_hat_gondeln_mit_leuchtspitze():
     js = _js()
     assert "shuttleModell(THREE,true)" in js
     assert "shuttleModell(THREE,false)" in js
-    assert "const z = s * 0.82" in js
+    assert "DUESE_Y = -0.30, DUESE_Z = 0.545" in js      # #443: tief und dicht am Rumpf
     assert "Plasmaduese" in js
     assert "duesenPositionen(hangarModell.kamera, breite)" in js
     assert "emissive: 0x00b8e6" in js
@@ -33,7 +33,7 @@ def test_kabine_und_gondeln_in_beiden_detailstufen():
     import subprocess
     from pathlib import Path
     import pytest
-    from master_schalter import leitwarte_ui
+    from orbitdesk import leitwarte_ui
 
     node = shutil.which("node")
     if not node:
@@ -56,9 +56,11 @@ function messen(obj) {
     assert.equal(duesen.length,2);
     for(const [i,m] of duesen.entries()){
         const c=new THREE.Box3().setFromObject(m).getCenter(new THREE.Vector3());
-        assert.ok(Math.abs(c.z-[-0.82,0.82][i])<0.001 && Math.abs(c.y+0.035)<0.001 && c.x<-0.98);
+        assert.ok(Math.abs(c.z-[-DUESE_Z,DUESE_Z][i])<0.001 && Math.abs(c.y-DUESE_Y)<0.001 && c.x<-0.98);
     }
-    return Array.from(geo.array);
+    const g=new THREE.Box3().setFromObject(obj.children.filter(m=>m.name==='Gondel')[1]);
+    assert.ok(g.min.z<box.max.z && g.max.z<0.70 && g.max.y<-0.15);      // anliegend und tief, kein Steg nach außen
+    return [...box.min.toArray(),...box.max.toArray()].map(v=>+v.toFixed(2));
 }
 assert.deepEqual(messen(nah),messen(fern));
 assert.ok(nah.children.length>fern.children.length);
@@ -73,7 +75,7 @@ def test_beide_hangarkameras_zeigen_alle_modellpunkte():
     import subprocess
     from pathlib import Path
     import pytest
-    from master_schalter import leitwarte_ui
+    from orbitdesk import leitwarte_ui
 
     node = shutil.which("node")
     if not node:
@@ -101,3 +103,26 @@ if(!(maxX>0 && maxY>0 && Math.max(maxX,maxY)<1))process.exitCode=1;
 """
     subprocess.run([node, "-"], input=(source+probe).encode(), cwd=Path(leitwarte_ui.__file__).parent / "vendor",
                    check=True)
+
+
+def test_licht_nur_bei_arbeitendem_programm():
+    """#443: Farbe des arbeitenden Programms; wartend, treibend oder im Limit bleibt das Shuttle dunkel."""
+    import shutil
+    import subprocess
+    import pytest
+
+    node = shutil.which("node")
+    if not node:
+        pytest.skip("benötigt Node")
+    js = _js()
+    quelle = js[js.index("function lichtFarbe("):js.index("function shuttleModell(")]
+    probe = """
+const assert=require('assert'); let limit=false;
+const ohneTreibstoff=()=>limit, farbe=h=>({claude:'#f0905f',codex:'#46d17a'})[h];
+assert.equal(lichtFarbe({harness:'claude',taetig:{art:'testen'}}),'#f0905f');
+assert.equal(lichtFarbe({harness:'codex',taetig:{art:'schreiben'}}),'#46d17a');
+assert.equal(lichtFarbe({harness:'claude',taetig:{art:'wartet'}}),'');
+assert.equal(lichtFarbe({harness:''}),''); assert.equal(lichtFarbe({harness:'fremd'}),'');
+limit=true; assert.equal(lichtFarbe({harness:'claude',taetig:{art:'testen'}}),'');
+"""
+    subprocess.run([node, "-"], input=(quelle + probe).encode(), check=True, timeout=30)

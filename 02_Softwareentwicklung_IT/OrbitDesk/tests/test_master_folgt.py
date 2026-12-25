@@ -5,7 +5,7 @@ from types import SimpleNamespace
 
 import pytest
 
-from master_schalter import anzeige, assistent_vorgaenge as av, master_folgt as mf, modi, protokoll
+from orbitdesk import anzeige, assistent_vorgaenge as av, master_folgt as mf, modi, protokoll
 
 THEMA = "orbitdesk"
 JETZT = datetime(2026, 12, 14, 19, 0, tzinfo=timezone.utc)
@@ -15,8 +15,8 @@ JETZT = datetime(2026, 12, 14, 19, 0, tzinfo=timezone.utc)
 def umgebung(tmp_path, monkeypatch):
     repo = tmp_path / "repo"
     (repo / ".git").mkdir(parents=True)
-    monkeypatch.setenv("MASTER_SCHALTER_DATEN", str(tmp_path / "daten"))
-    monkeypatch.setenv("MASTER_SCHALTER_REPO", str(repo))
+    monkeypatch.setenv("ORBITDESK_DATEN", str(tmp_path / "daten"))
+    monkeypatch.setenv("ORBITDESK_REPO", str(repo))
     modi.thema_anlegen(THEMA, "claude", repo=repo)
     anzeige.master_folgt_setzen(True)
     return repo

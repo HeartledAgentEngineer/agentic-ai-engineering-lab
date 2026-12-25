@@ -5,14 +5,14 @@ from pathlib import Path
 
 import pytest
 
-from master_schalter import chat_nachricht, entscheidungen, orbi_sortierer, ziele
+from orbitdesk import chat_nachricht, entscheidungen, orbi_sortierer, ziele
 
 
 @pytest.fixture()
 def daten_umgebung(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     ordner = tmp_path / "daten"
     ordner.mkdir()
-    monkeypatch.setattr("master_schalter.signale.daten_ordner", lambda: ordner)
+    monkeypatch.setattr("orbitdesk.signale.daten_ordner", lambda: ordner)
     return ordner
 
 

@@ -1,7 +1,7 @@
 """Tests für Orbis Sprachfluss (v0.7.1, Stufe S1): zuverlässig zuhören, schneller antworten.
 
 Alles mit Attrappen: STT, TTS, Wiedergabe, Modell, `sounddevice` und httpx sind ersetzt. Es läuft kein echtes Audio,
-kein Mikrofon, kein Netz (`MASTER_SCHALTER_DATEN` zeigt per conftest auf einen leeren Temp-Ordner; die Logdatei
+kein Mikrofon, kein Netz (`ORBITDESK_DATEN` zeigt per conftest auf einen leeren Temp-Ordner; die Logdatei
 `orbi.log` landet dort). Die Turn-Erkennung wird mit virtueller Zeit geprüft: ein Chunk sind 20 ms.
 """
 from __future__ import annotations
@@ -17,7 +17,7 @@ from unittest.mock import MagicMock
 
 import pytest
 
-from master_schalter import chat_inspektor, orbi_log, orbi_sitzung, paare, sprach_agent, sprach_zentrale
+from orbitdesk import chat_inspektor, orbi_log, orbi_sitzung, paare, sprach_agent, sprach_zentrale
 
 Z = sprach_agent.LiveAnrufZustand
 
@@ -619,7 +619,7 @@ def test_log_laesst_nur_zahlen_und_kennwoerter_zu():
 
 
 def test_logpfad_folgt_dem_datenordner(tmp_path, monkeypatch):
-    monkeypatch.setenv("MASTER_SCHALTER_DATEN", str(tmp_path / "eigene-daten"))
+    monkeypatch.setenv("ORBITDESK_DATEN", str(tmp_path / "eigene-daten"))
     orbi_log.ereignis("test", n=1)
     assert (tmp_path / "eigene-daten" / "orbi.log").exists()
 
@@ -939,6 +939,6 @@ def test_frage_nutzt_den_kontext_cache(kontext, monkeypatch):
 # ── Teil C.3: Version ───────────────────────────────────────────────────────────────────────────────────────
 
 def test_version_steht_im_fenstertitel():
-    from master_schalter import __version__, leitwarte_ui
-    assert __version__ == "0.10.90"
+    from orbitdesk import __version__, leitwarte_ui
+    assert __version__ == "0.11.0"
     assert f"<title>OrbitDesk {__version__}" in leitwarte_ui.render_html()

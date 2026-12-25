@@ -6,9 +6,9 @@ from datetime import datetime, timedelta, timezone
 
 import pytest
 
-from master_schalter import (agy_automatik, agy_senden, anzeige, automatik,
+from orbitdesk import (agy_automatik, agy_senden, anzeige, automatik,
                              besitz, chat_zuordnung, modi, paare, postfach, signale)
-from master_schalter import uebersicht_modell as um
+from orbitdesk import uebersicht_modell as um
 
 JETZT = datetime(2026, 10, 29, 15, 0, tzinfo=timezone.utc)
 ENDE_CODEX = JETZT + timedelta(hours=3)
@@ -23,9 +23,9 @@ NEUER_AGY_B = "bbbbbbbb-2222-4222-8222-222222222222"
 def umgebung(tmp_path, monkeypatch):
     repo = tmp_path / "repo"
     (repo / ".git").mkdir(parents=True)
-    monkeypatch.setenv("MASTER_SCHALTER_DATEN", str(tmp_path / "daten"))
-    monkeypatch.setenv("MASTER_SCHALTER_CODEX_SESSIONS", str(tmp_path / "codex"))
-    monkeypatch.setenv("MASTER_SCHALTER_REPO", str(repo))
+    monkeypatch.setenv("ORBITDESK_DATEN", str(tmp_path / "daten"))
+    monkeypatch.setenv("ORBITDESK_CODEX_SESSIONS", str(tmp_path / "codex"))
+    monkeypatch.setenv("ORBITDESK_REPO", str(repo))
     return repo
 
 

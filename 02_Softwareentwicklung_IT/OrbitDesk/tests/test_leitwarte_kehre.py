@@ -7,7 +7,7 @@ import subprocess
 import pytest
 from test_leitwarte_fluglage import _node, pytestmark  # noqa: F401
 
-from master_schalter import leitwarte_ui
+from orbitdesk import leitwarte_ui
 
 MESSEN = """
 // Fliegt bis zum Ende und noch 60 Bilder weiter; misst Dach, Drehung je Bild und Nase gegen Flugrichtung.
@@ -100,9 +100,9 @@ def _takt(aufbau: str, code: str):
     a = js.index("    shuttles.forEach(function (sh) {\n      var leer = ")
     takt = js[a:js.index("    if (hangarFotoBereit) {", a)]
     physik = js[js.index("// --- Orbit-Physik (#170"):js.index("// ende orbitPhysik")]
-    kopf = """var FELD_AUS = 0.12, FELD_EIN = 0.88, START_DAUER = 2800, blitz = 0, betrieb = false, shuttles = [];
+    kopf = """var FELD_AUS = 0.12, FELD_EIN = 0.88, IM_HANGAR = 0.95, START_DAUER = 2800, blitz = 0, betrieb = false, shuttles = [];
 function weich(t) { t = Math.max(0, Math.min(1, t)); return t * t * (3 - 2 * t); }
-function startRuhe() { return false; } function ohneTreibstoff(h) { return h === "leer"; }
+function startRuhe() { return false; } function ohneTreibstoff(h) { return h === "leer"; } function lichtFarbe(s) { return ohneTreibstoff(s.harness) ? '' : '#46d17a'; }
 """
     lauf = f"""function takt(jetzt) {{ var dtS = 0.05, echtS = 0.05; {takt} }}
 function sh(ci, fort, ziel, mehr) {{ return Object.assign({{ kennung: ci + fort, zustand: "schild", state: "APPROACH_RIGHT", ci: ci, pr: {{ ci: ci }}, harness: "",

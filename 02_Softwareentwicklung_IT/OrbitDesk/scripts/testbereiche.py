@@ -237,8 +237,9 @@ def main(argv: list[str] | None = None) -> int:
         dateien = passende([z.strip() for z in roh.splitlines() if z.strip()], wurzel)
         umfang = "alle" if dateien is None else str(len(dateien))
         print(f"Testdateien: {umfang} von {sum(len(v) for v in gruppen.values())}. Den vollen Lauf macht GitHub vor dem Merge.", flush=True)
-        return subprocess.run([sys.executable, "-m", "pytest", "-q", *(dateien or []), *extra], cwd=wurzel, check=False).returncode
-    if args.alle:
+        if dateien is not None:
+            return subprocess.run([sys.executable, "-m", "pytest", "-q", *dateien, *extra], cwd=wurzel, check=False).returncode
+    if args.alle or args.passend:
         ok, fehler = pruefen(wurzel / "tests")
         if not ok:
             print("\n".join(f"FEHLER: {m}" for m in fehler), file=sys.stderr)
