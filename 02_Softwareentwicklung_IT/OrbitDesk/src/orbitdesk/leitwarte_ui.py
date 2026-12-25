@@ -4123,11 +4123,10 @@ def render_js() -> str:
     for (let i=0; i<4; i++) { box(-0.914, -0.182-i*0.022, 0, 0.012, 0.008, 0.44, stahl); }
     box(-0.66, -0.115, 0, 0.52, 0.012, 0.62, naht); box(-0.66, 0.28, 0, 0.52, 0.012, 0.62, innen); box(-0.40, 0.08, 0, 0.012, 0.40, 0.62, innen);
     // #503: Laderaum als kleines Forschungsschiff. Links Labor, in der Mitte die Krankenstation, rechts Rechnerplatz, davor Kisten wie in der Halle.
-    const oliv = material(0x2e3334, 0.45, 0.5), rahmen = material(0xa9c0d4, 0.45, 0.35), weiss = material(0xe4e9ec, 0.1, 0.45), lichtWarm = material(0x20140a, 0, 0.5, { emissive: 0xffa84d, emissiveIntensity: 2.4 });
+    const oliv = material(0x2e3334, 0.45, 0.5), rahmen = material(0xa9c0d4, 0.45, 0.35), lichtWarm = material(0x20140a, 0, 0.5, { emissive: 0xffa84d, emissiveIntensity: 2.4 });
     const lichtKalt = material(0x0a1820, 0, 0.5, { emissive: 0x8fd8ff, emissiveIntensity: 2.4 });
-    const probe = [0x35e0c8, 0xb48cff, 0xffa64d].map(f => material(0x101418, 0, 0.25, { emissive: f, emissiveIntensity: 1.9 }));
     for (const s of [-1,1]) {      // Lichtleisten oben, Wandrippen, leuchtende Säulen in den hinteren Ecken
-      box(-0.66, 0.270, s*0.17, 0.46, 0.008, 0.035, lampe); box(-0.418, 0.09, s*0.288, 0.014, 0.33, 0.012, lichtKalt);
+      box(-0.66, 0.270, s*0.17, 0.46, 0.008, 0.035, lampe);
       for (const x of [-0.82,-0.68,-0.54]) { box(x, 0.09, s*0.294, 0.03, 0.36, 0.014, rahmen); }
     }
     for (const s of [-1,1]) { box(-0.410, 0.09, s*0.098, 0.012, 0.35, 0.012, rahmen); }      // Holme zwischen den drei Plätzen
@@ -4147,22 +4146,6 @@ def render_js() -> str:
       for (let i=0; i<=40; i++) { k.lineTo(b*(0.08+0.84*i/40), h*hoehe - h*0.17*Math.sin(i*takt)*Math.cos(i*0.21)); }
       k.stroke();
     }
-    // Labor: Tisch mit Probenröhrchen, Mikroskop und Glaszylinder, darüber eine Analyseanzeige.
-    for (const s of [-1,1]) { box(-0.475, 0.012, s*0.198, 0.13, 0.014, 0.180, weiss); box(-0.455, -0.05, s*0.198, 0.09, 0.115, 0.165, rahmen); box(-0.541, 0.012, s*0.198, 0.004, 0.006, 0.175, lichtKalt); }
-    schirm(-0.420, 0.137, -0.200, 0.155, 0.090, (k,b,h) => { kurve(k,b,h,"#46e6d2",0.32,0.55); kurve(k,b,h,"#b48cff",0.66,0.8); k.fillStyle = "#ffb45c"; for (let i=0; i<6; i++) { k.fillRect(b*(0.08+i*0.145),h*0.90,b*0.10,h*0.05); } });
-    for (let i=0; i<3; i++) { walze(-0.495, 0.045, -0.272+i*0.021, 0.0075, 0.050, probe[i]); }
-    box(-0.495, 0.028, -0.251, 0.022, 0.010, 0.070, rahmen);
-    walze(-0.490, 0.060, -0.134, 0.019, 0.066, probe[0]); walze(-0.490, 0.025, -0.134, 0.024, 0.012, rahmen); walze(-0.490, 0.098, -0.134, 0.024, 0.012, rahmen);      // Probenkammer
-    box(-0.500, 0.023, -0.190, 0.045, 0.008, 0.044, dunkel); box(-0.485, 0.054, -0.178, 0.012, 0.068, 0.012, weiss);      // Mikroskop
-    const tubus = walze(-0.500, 0.076, -0.196, 0.010, 0.058, weiss); tubus.rotation.x = 0.55; box(-0.500, 0.038, -0.191, 0.030, 0.005, 0.032, rahmen);
-    // Rechnerplatz: zwei Bildschirme, schräges Pult mit Tasten, Sitz.
-    schirm(-0.430, 0.115, 0.158, 0.092, 0.130, (k,b,h) => { k.strokeStyle = "#5cc8ff"; k.lineWidth = 6; for (const r of [0.16,0.28,0.40]) { k.beginPath(); k.arc(b/2,h*0.36,b*r*0.85,0,7); k.stroke(); }
-      k.fillStyle = "#ffb45c"; k.beginPath(); k.arc(b*0.72,h*0.26,b*0.07,0,7); k.fill(); k.fillStyle = "#46e6d2"; for (let i=0; i<9; i++) { const o = h*(0.05+0.13*Math.abs(Math.sin(i*1.9+1))); k.fillRect(b*(0.12+i*0.085),h*0.95-o,b*0.055,o); } });
-    schirm(-0.430, 0.122, 0.248, 0.068, 0.110, (k,b,h) => { for (let i=0; i<8; i++) { k.fillStyle = ["#5cc8ff","#46e6d2","#ffb45c","#8fa9bd"][i%4]; k.fillRect(b*(0.08+0.06*(i%3)),h*(0.08+i*0.11),b*(0.35+0.4*Math.abs(Math.sin(i*2.3))),h*0.055); } });
-    const pult = box(-0.505, 0.034, 0.198, 0.055, 0.010, 0.155, dunkel); pult.rotation.z = 0.45;
-    for (let i=0; i<6; i++) { const t = box(-0.512, 0.040, 0.133+i*0.026, 0.020, 0.006, 0.016, i%3 ? lichtKalt : lichtWarm); t.rotation.z = 0.45; }
-    platte(flaeche(0.190, 0.020, 0.072, 0.100, 0.020), -0.600, 0.018, rahmen, [], 0.006); box(-0.585, -0.040, 0.190, 0.085, 0.018, 0.080, dunkel);      // Sitz
-    platte(flaeche(0.190, 0.020, 0.042, 0.066, 0.012), -0.616, 0.006, dunkel, [], 0.002); walze(-0.585, -0.075, 0.190, 0.012, 0.060, stahl);
     // #508: Krankenstation in der Mitte: Liege aus einem Guss auf schmalem Sockel, Scannerring unter der Decke, breite Wandanzeige mit Körperscan.
     const schale = material(0xcfd8de, 0.25, 0.3), polster = material(0x0d1219, 0, 0.9), dunkelglas = material(0x05090e, 0.2, 0.12), wandDunkel = material(0x141b24, 0.1, 0.8);
     const glimm = f => new THREE.MeshBasicMaterial({ color:f, toneMapped:false }), eis = glimm(0x4fc3ff), bernstein = glimm(0xff9a3c);
@@ -4232,6 +4215,53 @@ def render_js() -> str:
       k.strokeStyle = "#ff9a3c"; k.lineWidth = 3.5; k.beginPath(); k.ellipse(x,h*0.44,b*0.20,h*0.034,0,0,7); k.stroke();
       for (let i=0; i<7; i++) { feld(0.70,0.06+i*0.13,0.10+0.16*Math.abs(Math.sin(i*1.7+0.6)),0.07,["#58d6f0","#7f9fe0","#e8965a"][i%3]); }
     });
+    // #515: Labor und Rechnerplatz im selben Stil: schwebende dunkle Pulte mit Glasfläche und Lichtkante, Wände abgedunkelt.
+    const probe = [0x2fe0c4, 0xa77bff, 0xff9a3c].map(glimm), klar = new THREE.MeshBasicMaterial({ color:0x6fe9ff, transparent:true, opacity:0.20, depthWrite:false, toneMapped:false });
+    const kugel = (x, y, z, r, mat, name) => mesh(new THREE.SphereGeometry(r, name ? 20 : 8, name ? 14 : 6), mat, name, x, y, z);
+    for (const s of [-1,1]) {
+      box(-0.412, 0.085, s*0.198, 0.012, 0.380, 0.186, wandDunkel); box(-0.66, 0.08, s*0.299, 0.50, 0.39, 0.003, wandDunkel); box(-0.420, 0.085, s*0.291, 0.010, 0.34, 0.004, eis);
+      laengs([[-0.550,-0.002],[-0.538,0.009],[-0.480,0.011],[-0.416,0.011],[-0.416,-0.006],[-0.490,-0.013]], 0.180, graphit, 0.003, s*0.198);
+      box(-0.448, -0.056, s*0.198, 0.060, 0.092, 0.150, wandDunkel); box(-0.480, -0.056, s*0.198, 0.003, 0.070, 0.004, eis);
+      box(-0.5545, -0.002, s*0.198, 0.0015, 0.003, 0.168, eis); box(-0.420, 0.040, s*0.198, 0.004, 0.003, 0.165, bernstein);
+    }
+    // Labor: Probenkammer mit Doppelstrang, leuchtende Proben, Analysering am Schwenkarm, Molekülanzeige.
+    box(-0.490, 0.0150, -0.198, 0.080, 0.002, 0.150, dunkelglas);
+    walze(-0.482, 0.022, -0.252, 0.027, 0.012, graphit); walze(-0.482, 0.029, -0.252, 0.0235, 0.002, eis); walze(-0.482, 0.110, -0.252, 0.026, 0.010, graphit);
+    walze(-0.482, 0.067, -0.252, 0.021, 0.076, klar).name = "Probenkammer";
+    for (let i=0; i<11; i++) { for (const k of [0,1]) { const w = i*0.62 + k*Math.PI; kugel(-0.482+0.010*Math.cos(w), 0.036+i*0.0062, -0.252+0.010*Math.sin(w), 0.0030, probe[k]); } }
+    box(-0.505, 0.019, -0.192, 0.026, 0.008, 0.062, graphit); probe.forEach((mat, i) => { walze(-0.505, 0.032, -0.210+i*0.018, 0.0052, 0.022, mat); });
+    walze(-0.450, 0.050, -0.136, 0.0045, 0.072, stahl); box(-0.474, 0.084, -0.136, 0.054, 0.006, 0.008, graphit);
+    for (const [r, d, y, mat] of [[0.020,0.0042,0.080,graphit],[0.0172,0.0014,0.0765,eis]]) { mesh(new THREE.TorusGeometry(r, d, 8, 28).rotateX(Math.PI/2), mat, "", -0.500, y, -0.136); }
+    walze(-0.500, 0.017, -0.136, 0.017, 0.003, eis); walze(-0.500, 0.0185, -0.136, 0.014, 0.003, graphit); kugel(-0.500, 0.034, -0.136, 0.0065, probe[1]);
+    const feldMalen = (k, b, h, x, y, w, o, ton) => { k.fillStyle = ton; k.beginPath(); if (k.roundRect) { k.roundRect(b*x,h*y,b*w,h*o,h*0.02); } else { k.rect(b*x,h*y,b*w,h*o); } k.fill(); };
+    const toene = ["#e8965a","#7f9fe0","#b9a2e6","#58d6f0"];
+    schirm(-0.432, 0.142, -0.198, 0.160, 0.135, (k,b,h) => {
+      k.fillStyle = "#03080e"; k.fillRect(0,0,b,h); [0,1,2].forEach(i => { feldMalen(k,b,h,0.03,0.05+i*0.31,0.09,0.28,toene[(i+1)%4]); });
+      const s = b*0.075, m = []; for (const [q,r] of [[0,0],[1,0],[0,1],[-1,1],[-1,0],[0,-1],[1,-1]]) { m.push([b*0.42+s*1.73*(q+r/2), h*0.36+s*1.5*r]); }
+      k.lineWidth = 3; m.forEach(([x,y], n) => { k.strokeStyle = n ? "rgba(88,214,240,.75)" : "#ffb45c"; k.beginPath(); for (let i=0; i<=6; i++) { const w = Math.PI/6+i*Math.PI/3; k.lineTo(x+s*Math.cos(w), y+s*Math.sin(w)); } k.stroke();
+        for (let i=0; i<6; i++) { const w = Math.PI/6+i*Math.PI/3; k.fillStyle = (i+n)%3 ? "#7be4fa" : "#c5a8ff"; k.beginPath(); k.arc(x+s*Math.cos(w), y+s*Math.sin(w), b*0.011, 0, 7); k.fill(); } });
+      for (let i=0; i<6; i++) { feldMalen(k,b,h,0.74,0.06+i*0.10,0.08+0.14*Math.abs(Math.sin(i*2.1+0.8)),0.055,toene[(i+3)%4]); }
+      k.strokeStyle = "#46e6d2"; k.lineWidth = 4; k.beginPath(); for (let i=0; i<=50; i++) { k.lineTo(b*(0.17+0.78*i/50), h*0.85 - h*0.07*Math.sin(i*0.5)*Math.cos(i*0.17)); } k.stroke();
+    });
+    // Rechnerplatz: Sternkarte, geneigte Bedienfläche mit Farbfeldern, Hologramm, Sitz in der Form der Liege.
+    const pult = box(-0.508, 0.025, 0.182, 0.072, 0.004, 0.130, dunkelglas); pult.rotation.z = 0.32;
+    for (let r=0; r<3; r++) { for (let i=0; i<6; i++) { const f = box(-0.532+r*0.022, 0.0195+r*0.0073, 0.130+i*0.0205, 0.015, 0.0015, i%3 ? 0.014 : 0.017, [eis, probe[1], bernstein][(i+r*2)%3]); f.rotation.z = 0.32; } }
+    schirm(-0.432, 0.142, 0.198, 0.160, 0.135, (k,b,h) => {
+      k.fillStyle = "#03080e"; k.fillRect(0,0,b,h);
+      const v = k.createRadialGradient(b*0.42,h*0.46,0,b*0.42,h*0.46,h*0.5); v.addColorStop(0,"rgba(120,90,220,.55)"); v.addColorStop(0.5,"rgba(40,90,190,.28)"); v.addColorStop(1,"rgba(0,0,0,0)"); k.fillStyle = v; k.fillRect(0,0,b,h);
+      for (let i=0; i<70; i++) { k.fillStyle = i%7 ? "rgba(200,225,255,.8)" : "#ffd08a"; const g = i%7 ? 1.6 : 3; k.fillRect(b*(0.05+0.72*((i*0.618)%1)), h*(0.05+0.80*((i*0.377)%1)), g, g); }
+      k.lineWidth = 2.5; [[0.10,0.05],[0.19,0.10],[0.28,0.15]].forEach(([x,y], i) => { k.strokeStyle = ["#7be4fa","#7f9fe0","#b9a2e6"][i]; k.beginPath(); k.ellipse(b*0.42,h*0.46,b*x,h*y*1.5,-0.25,0,7); k.stroke(); });
+      k.fillStyle = "#ffe2a8"; k.beginPath(); k.arc(b*0.42,h*0.46,b*0.028,0,7); k.fill(); k.fillStyle = "#58d6f0"; k.beginPath(); k.arc(b*0.60,h*0.36,b*0.018,0,7); k.fill();
+      k.strokeStyle = "#ff9a3c"; k.lineWidth = 3; k.beginPath(); k.moveTo(b*0.12,h*0.80); k.quadraticCurveTo(b*0.28,h*0.62,b*0.60,h*0.36); k.stroke(); k.strokeRect(b*0.565,h*0.31,b*0.07,h*0.10);
+      for (let i=0; i<7; i++) { feldMalen(k,b,h,0.82,0.05+i*0.13,0.14,0.105,toene[(i*3)%4]); } feldMalen(k,b,h,0.04,0.91,0.50,0.045,"#7f9fe0"); feldMalen(k,b,h,0.56,0.91,0.22,0.045,"#e8965a");
+    });
+    walze(-0.478, 0.019, 0.266, 0.019, 0.006, graphit); walze(-0.478, 0.0225, 0.266, 0.015, 0.002, eis); kugel(-0.478, 0.060, 0.266, 0.020, klar, "Hologramm"); kugel(-0.478, 0.060, 0.266, 0.008, probe[2]);
+    for (const n of [0.35, -0.6]) { mesh(new THREE.TorusGeometry(0.0235, 0.0009, 5, 30).rotateX(Math.PI/2+n), eis, "", -0.478, 0.060, 0.266); }
+    laengs([[-0.606,-0.034],[-0.619,0.000],[-0.614,0.040],[-0.622,0.074],[-0.630,0.072],[-0.624,0.038],[-0.630,-0.002],[-0.615,-0.042]], 0.080, schale, 0.003, 0.190);
+    laengs([[-0.6165,-0.022],[-0.6275,0.000],[-0.6225,0.038],[-0.6285,0.060],[-0.6335,0.058],[-0.6285,0.036],[-0.6345,-0.002],[-0.6245,-0.024]], 0.056, graphit, 0.002, 0.190);
+    for (const s of [-1,1]) { box(-0.6305, 0.020, 0.190+s*0.033, 0.002, 0.056, 0.002, eis); }
+    laengs([[-0.614,-0.040],[-0.570,-0.034],[-0.538,-0.040],[-0.550,-0.050],[-0.608,-0.052]], 0.080, polster, 0.003, 0.190);
+    walze(-0.580, -0.076, 0.190, 0.009, 0.050, stahl); walze(-0.580, -0.101, 0.190, 0.034, 0.007, graphit); walze(-0.580, -0.0965, 0.190, 0.026, 0.002, eis);
     // Kiste wie im Hangarbild: dunkler Korpus mit schrägen Oberkanten, helle Rahmen an beiden Enden, warme Lichtlinie, Füße.
     function kiste(x, z, lang, b, h) {
       const u = -0.099, f = 0.024, quer = (m, r) => { const l = b/2-r, o = u+h-r; return new THREE.Shape([[z-l,u+r],[z+l,u+r],[z+l,o-f],[z+l-f,o],[z-l+f,o],[z-l,o-f]].map(p => new THREE.Vector2(...p))); };

@@ -238,7 +238,7 @@ const raum = v => Math.abs(v.z) < 0.28 && v.y > -0.09 && v.y < 0.26;
 const p = punkte(m, o => /Kabine|Duese|duese|Gondel|Stange|Rueckwand/.test(o.name) || k.getObjectById(o.id)).filter(raum).filter(v => v.x < -0.45);
 const kiste = s => p.filter(v => s*v.z > 0.15 && v.x < -0.62 && v.y < 0).length;
 console.log(JSON.stringify([m.children.filter(o => o.name === "Anzeige").length, Math.max(...punkte(k).filter(raum).map(v => v.x)), Math.min(...p.map(v => v.x)), [kiste(-1), kiste(1)]]));""")
-    assert schirme == 4 and min(kisten) > 50
+    assert schirme == 3 and min(kisten) > 50
     assert davor > klappe_innen + 0.03
 
 
@@ -273,3 +273,11 @@ console.log(JSON.stringify(raus));""")
         assert s["x"][1] < -0.416 and s["x"][0] > -0.75, s["x"]      # Rückwand und Rampe
         assert s["y"][0] > -0.107 and s["y"][1] < 0.215, s["y"]      # Boden und Scannerring
         assert max(-s["z"][0], s["z"][1]) < 0.15, s["z"]             # Kisten beginnen bei 0,155
+
+
+def test_labor_und_rechnerplatz_im_stil_der_krankenstation():
+    """#515: Probenkammer links, Hologramm rechts, und das Modell bleibt klein genug für das Tablet."""
+    kammer, holo, punktzahl = _modell("""
+const ort = n => m.getObjectByName(n).position.z;
+console.log(JSON.stringify([ort("Probenkammer"), ort("Hologramm"), punkte(m).length]));""")
+    assert -0.30 < kammer < -0.10 and 0.10 < holo < 0.30 and punktzahl < 155000

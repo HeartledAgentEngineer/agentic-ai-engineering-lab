@@ -1,5 +1,10 @@
 ## Unveröffentlicht
 
+## [0.11.21] - 2026-12-25
+
+- #515: Labor und Rechnerplatz im Shuttle passen zur Krankenstation: dunkle Pulte mit Lichtkanten, Probenkammer mit Doppelstrang, Molekülanzeige,
+  Sternkarte, Hologramm und Sitz in der Form der Liege.
+
 ## [0.11.20] - 2026-12-25
 
 - #513: Die Laderampe reicht bis auf den Hallenboden. Das Shuttle senkt sich zum Laden ab, aus der Klappe fährt ein zweites Stück aus.
