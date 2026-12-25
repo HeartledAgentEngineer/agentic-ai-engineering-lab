@@ -4268,7 +4268,18 @@ def render_js() -> str:
       mesh(new THREE.PlaneGeometry(0.252,0.063).rotateY(-Math.PI/2), new THREE.MeshBasicMaterial({ map:new THREE.CanvasTexture(c),
         transparent:true, depthWrite:false }), "Schrift", -0.0235, 0.15, 0);
     }
-    buendeln(); ziel = gruppe;
+    buendeln();
+    // #513: Zweites Rampenstück, steckt geschlossen im Türblatt und fährt bis auf den Hallenboden aus.
+    const auszug = new THREE.Group(); auszug.name = "Auszug"; klappe.add(auszug); ziel = auszug;
+    box(0.010, 0.190, 0, 0.005, 0.340, 0.500, tuer);
+    for (let i=0; i<9; i++) { box(0.0125, 0.048+i*0.034, 0, 0.004, 0.010, 0.42, stahl); }
+    for (const s of [-1,1]) { box(0.0125, 0.190, s*0.240, 0.003, 0.336, 0.012, warn); }
+    box(0.010, 0.359, 0, 0.007, 0.010, 0.500, stahl); buendeln(); ziel = gruppe;
+    if (zeichnen) {      // Schatten unter der Rampe, liegt auf dem Hallenboden
+      const c = document.createElement("canvas"), x = c.getContext("2d"), v = x.createRadialGradient(64,64,0,64,64,64); c.width = c.height = 128;
+      v.addColorStop(0,"rgba(0,5,12,.85)"); v.addColorStop(0.6,"rgba(0,5,12,.5)"); v.addColorStop(1,"rgba(0,5,12,0)"); x.fillStyle = v; x.fillRect(0,0,128,128);
+      mesh(new THREE.PlaneGeometry(1.0,0.86).rotateX(-Math.PI/2), new THREE.MeshBasicMaterial({ map:new THREE.CanvasTexture(c), transparent:true, depthWrite:false, toneMapped:false }), "Rampenschatten", -1.22, 0, 0).visible = false;
+    }
     for (const s of [-1,1]) { mesh(new THREE.CylinderGeometry(0.007,0.007,1,10), stahl, "Stange", 0, 0, s*0.283); }
     klappeStellen(THREE, gruppe, 0);
     for (let i=0; i<8; i++) { box(-0.66+i*0.07, 0.391, 0, 0.035, 0.012, 0.44, stahl); }
@@ -4343,11 +4354,19 @@ def render_js() -> str:
       }
     }
   }
+  // #513: Hallenboden in Modelleinheiten unter der Modellmitte, passend zu hangarPlatz. Zum Laden senkt sich das Shuttle ab.
+  var HALLENBODEN = -0.458, SENKUNG = -0.09, AUSZUG = 0.29;
   // #492: auf = 0 geschlossen, 1 als Rampe unten. Die beiden Stangen halten die Klappe am Türrahmen.
-  function klappeStellen(THREE, modell, auf) {
+  // #513: hoehe = Wippen des schwebenden Shuttles. Die Rampenkante bleibt auf dem Boden, nur der Winkel am Scharnier gleicht aus.
+  function klappeStellen(THREE, modell, auf, hoehe) {
     var klappe = modell.getObjectByName("Klappe");
     if (!klappe) { return; }
-    klappe.rotation.z = 2.10 * auf;
+    modell.position.y = SENKUNG * auf + (hoehe || 0);
+    var vor = 0.364 + AUSZUG, unten = 0.0065, tief = HALLENBODEN - modell.position.y - klappe.position.y;      // Kante: vor in der Länge, unten in der Dicke
+    klappe.rotation.z = (Math.atan2(unten, vor) + Math.acos(Math.max(-1, tief / Math.hypot(unten, vor)))) * Math.min(1, auf / 0.7);
+    var raus = Math.max(0, Math.min(1, (auf - 0.45) / 0.55)), schatten = modell.getObjectByName("Rampenschatten");
+    modell.getObjectByName("Auszug").position.y = AUSZUG * raus * raus * (3 - 2*raus);
+    if (schatten) { schatten.visible = auf > 0.4; schatten.position.y = HALLENBODEN - modell.position.y + 0.002; schatten.material.opacity = Math.max(0, (auf - 0.4) / 0.6); }
     klappe.updateMatrix();
     liegeStellen(modell, Math.max(0, Math.min(1, (auf-0.35)/0.65)));
     modell.children.forEach(function (m) {
@@ -4657,13 +4676,13 @@ def render_js() -> str:
     return {kamera: k, x: x0, y: y0, b: x1 - x0, h: y1 - y0};
   }
   // merken: ein stehendes Shuttle wird nur einmal gerechnet.
-  function raumMalen(flug, versatz, schub, ton, merken, klappe) {
+  function raumMalen(flug, versatz, schub, ton, merken, klappe, hoehe) {
     var h = hangarHolen(), a = raumKamera(flug);
     if (!h || !a) { return; }
     var index = merken ? merken + (ton || "") : "", passt = [flug.x, flug.y, flug.einheit, cv.width, cv.height].join(), bild = index && h.park[index];
     if (!bild || bild.passt !== passt) {
       hangarLicht(h, ton);
-      if (klappe) { klappeStellen(THREE, h.halle.children[0], klappe); }
+      if (klappe) { klappeStellen(THREE, h.halle.children[0], klappe, hoehe); }
       h.renderer.render(h.halle, a.kamera);
       if (klappe) { klappeStellen(THREE, h.halle.children[0], 0); }      // jede andere Ansicht zeigt sie geschlossen
       bild = h.renderer.domElement;
@@ -4750,10 +4769,10 @@ def render_js() -> str:
       raumMalen(d, 0, 0.35 * (1 - d.anteil));
       return;
     }
-    var wippen = ruhe ? 0 : 1.4*dpr*Math.sin(jetzt/820) * Math.max(0, Math.min(1, (jetzt - parkSeit - ANDOCK_DAUER) / 1500));
     hangarSchatten(platz.x,platz.boden,platz.breite,1);
-    var auf = klappeAuf(jetzt);
-    raumMalen(parkFlug(platz), wippen, 0, "", auf === 1 ? "offen" : auf === 0 ? "start" : "", auf);
+    // #513: Wippen in neun Stufen. Jede wird einmal gerechnet und gemerkt, ein Schritt ist etwa ein halber Bildpunkt.
+    var auf = klappeAuf(jetzt), stufe = ruhe ? 0 : Math.round(4 * Math.sin(jetzt/900) * Math.max(0, Math.min(1, (jetzt - parkSeit - ANDOCK_DAUER - KLAPPE_DAUER) / 1500)));
+    raumMalen(parkFlug(platz), 0, 0, "", auf === 1 ? "offen" + stufe : auf === 0 ? "start" : "", auf, 0.004 * stufe * auf);
   }
   // Ersatz ohne WebGL: gezeichnetes Heck mit Überblendung.
   function ladeshuttleFlach(b, dpr, jetzt) {
@@ -5307,7 +5326,7 @@ def render_js() -> str:
   var blitz = 0;
   var bekannt = new Set(), startFrei = 0, parkSeit = 0;
   // #370: Flug vom Dock in den Orbit, danach dockt das nächste Shuttle an. Erst dann ist der nächste Start frei.
-  var START_DAUER = 2800, ANDOCK_DAUER = 2600, KLAPPE_DAUER = 1300, PARK_EINHEIT = 0.895 / 2;
+  var START_DAUER = 2800, ANDOCK_DAUER = 2600, KLAPPE_DAUER = 2000, PARK_EINHEIT = 0.895 / 2;
   var probe = /[?&]probeflug\b/.test(location.search) ?
     { kennung: "probe", name: "wt-probeflug", branch: "feat/orbitdesk-probe", projekt: "orbitdesk",
       harness: "claude", zustand: "orbit", state: "IN_ORBIT", ci: "", fort: 0, bahn: 0.44, phase: 1,
