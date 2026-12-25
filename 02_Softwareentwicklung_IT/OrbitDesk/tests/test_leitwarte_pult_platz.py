@@ -38,4 +38,4 @@ def test_pult_bleibt_bedienbar_wenn_kein_platz_ist():
 def test_grenze_gilt_auch_fuer_gezogene_hoehe_und_karten_stehen_flach_nebeneinander():
     html = leitwarte_ui.render_html()
     assert "max-height:min(94vh, var(--pult-max, 94vh))" in html
-    assert "@media (min-width:1181px) and (max-height:820px)" in html
+    assert "@media (max-height:820px), (max-width:1180px)" in html

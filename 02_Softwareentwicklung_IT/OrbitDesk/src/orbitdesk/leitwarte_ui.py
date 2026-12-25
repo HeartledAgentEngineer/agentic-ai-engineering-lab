@@ -198,12 +198,6 @@ _SEITE = """<!doctype html>
     /* #476: nie über die Kontingentkarten - --pult-max misst pultPlatzMessen. */
     #konsole { max-height:min(94vh, var(--pult-max, 94vh)); }
     #pult-griff { touch-action:none; }
-    /* #481: niedriges Fenster (Tablet quer) - Karten nebeneinander, damit dem Pult Höhe bleibt. */
-    @media (min-width:1181px) and (max-height:820px) {
-      #leiste-links, #leiste-rechts { flex-direction:row; align-items:flex-start; width:calc(50vw - 37px); }
-      #leiste-links > .kont, #leiste-rechts > .kont { flex:1 1 0; width:auto; min-width:0; }
-      #leiste-rechts > .kont:first-child { flex-grow:1.5; }
-    }
     #konsole.klein { height:auto !important; }
     #konsole.klein #konsole-kern .glas > :not(.kappe):not(.spalte), #konsole.klein #spalte-gelandet > :not(.kappe),
     #konsole.klein #legende-unten, #konsole.klein .trenner::after { display:none !important; }
@@ -641,6 +635,33 @@ _SEITE = """<!doctype html>
       #dock { grid-template-columns:1fr; }
       #orbi { min-height:320px; }
     }
+    /* #481: Tablet und niedrige Fenster - flacher Streifen auf dem Hangarrahmen, er ragt nicht in den Orbit.
+       Tippen auf eine Karte zeigt Reset und Hinweise (.offen). */
+    @media (max-height:820px), (max-width:1180px) {
+      #leiste-links, #leiste-rechts { top:5px; gap:5px; align-items:stretch; width:calc((100vw - 71px) * .57); }
+      #leiste-links { left:8px; width:calc((100vw - 71px) * .43); }
+      #leiste-links > .kont, #leiste-rechts > .kont { box-sizing:border-box; width:auto; min-width:0; padding:2px 7px 3px; gap:1px; cursor:pointer; }
+      #leiste-links .kont-titel, #leiste-rechts .kont-titel { font-size:.76rem; line-height:1.25; white-space:nowrap; }
+      #leiste-links .kont-neu { font-size:.64rem; padding:0 5px; } #leiste-rechts .kont-neu { font-size:.64rem; padding:0 5px; }
+      .kont-balken-grid { gap:1px 10px; } .kont-spalte { gap:1px; }
+      .fenster-zeile { display:flex; flex-flow:row wrap; align-items:center; gap:0 6px; line-height:1.25; }
+      .fenster-kopf { display:contents; font-size:.68rem; }
+      .fenster-name, .fenster-wert { font-size:.68rem; white-space:nowrap; }
+      .fenster-zeile .balken { flex:1 1 20px; height:4px; } .fenster-wert { order:2; } .fenster-reset { order:3; }
+      .wert-lang { display:none; }
+      #leiste-rechts .kont-zeit { font-size:.66rem; line-height:1.3; overflow:hidden; text-overflow:ellipsis; }
+      .kont:not(.offen) > .fenster-reset:not(:nth-child(2)), .kont:not(.offen) .fenster-zeile .fenster-reset,
+      .kont:not(.offen) > .kont-knopf, .kont:not(.offen) > .kosten-projekte { display:none; }
+      .kont.offen { z-index:2; background:rgba(8,24,44,.96); } .kont.offen .fenster-reset { flex-basis:100%; white-space:normal; }
+      #fenster { padding-top:60px; }
+    }
+    @media (min-width:981px) and (max-height:820px), (min-width:981px) and (max-width:1180px) {
+      #ui { grid-template-rows:50vh minmax(0,1fr); overflow:hidden; }     /* die obere Haelfte gehoert dem Orbit */
+      #leiste-links, #leiste-rechts { flex-direction:row; align-items:flex-start; }
+      #leiste-links > .kont, #leiste-rechts > .kont { flex:1 1 0; }
+      #leiste-rechts > .kont:first-child { flex-grow:1.5; }
+    }
+    @media (max-width:980px) { #fenster { padding-top:112px; } }
   </style>
 </head>
 <body>
@@ -1292,12 +1313,19 @@ def render_js() -> str:
       });
   }
   if (typeof document !== "undefined") { setInterval(messKnoepfe, 15000); }
+  var karteOffen = {};
   function aboKarteZeichnen(eltern, abo) {
     var box = knoten("div", undefined, eltern, "kont");
     box.style.borderLeft = "3px solid " + farbe(abo.harness);
     var kopf = knoten("div", undefined, box, "kont-titel");
     knoten("span", abo.name || NAME[abo.harness] || abo.harness, kopf);
     messKnopf(kopf, abo);
+    // #481: Im flachen Streifen zeigt ein Tippen Reset und Hinweise; die Karten entstehen bei jedem Abruf neu.
+    box.classList.toggle("offen", !!karteOffen[abo.harness]);
+    box.addEventListener("click", function (ev) {
+      if (ev.target.closest("button")) { return; }
+      karteOffen[abo.harness] = !karteOffen[abo.harness]; box.classList.toggle("offen", karteOffen[abo.harness]);
+    });
     if (abo.fehler) {
       knoten("div", abo.fehler, box, "fenster-reset");
       return;
@@ -1306,7 +1334,9 @@ def render_js() -> str:
       var z = knoten("div", undefined, ziel, "fenster-zeile");
       var fk = knoten("div", undefined, z, "fenster-kopf");
       knoten("span", b.fenster, fk, "fenster-name");
-      knoten("span", b.text || (b.bekannt ? b.prozent + " %" : "unbekannt"), fk, "fenster-wert");
+      var wert = b.text || (b.bekannt ? b.prozent + " %" : "unbekannt"), lang = / verbraucht$/.test(wert);
+      var wf = knoten("span", lang ? wert.slice(0, -11) : wert, fk, "fenster-wert");
+      if (lang) { knoten("span", " verbraucht", wf, "wert-lang"); }
       var bar = knoten("div", undefined, z, "balken");
       var fill = knoten("div", undefined, bar, "fuellung");
       var pct = typeof b.prozent === "number" ? Math.max(0, Math.min(100, b.prozent)) : 0;
@@ -4726,7 +4756,7 @@ def render_js() -> str:
     return Math.max(PULT_KLEIN_AB, Math.floor(pult.bottom - unten - 34));
   }
   function pultPlatzMessen() {
-    var karten = Array.prototype.map.call(document.querySelectorAll("#leiste-links .kont, #leiste-rechts .kont"),
+    var karten = Array.prototype.map.call(document.querySelectorAll("#leiste-links .kont:not(.offen), #leiste-rechts .kont:not(.offen)"),
       function (k) { return k.getBoundingClientRect(); });
     el("konsole").style.setProperty("--pult-max", pultPlatz(el("konsole").getBoundingClientRect(), karten) + "px");
   }
