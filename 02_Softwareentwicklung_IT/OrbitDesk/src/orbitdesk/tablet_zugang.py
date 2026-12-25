@@ -3,7 +3,8 @@
 `tailscale serve` nimmt die Verbindung an und reicht sie an diesen kleinen Dienst auf `127.0.0.1` weiter, nie an den
 Webserver selbst: Der hielte das Gerät sonst für diesen PC. Der Dienst lässt nur die hier genannten Adressen durch.
 
-- Die Seite kommt aus diesem Dienst, Bilder und Daten vom Webserver.
+- Seite, Bilder und Daten kommen vom Webserver. So zeigt das Gerät immer dieselbe Version wie der PC, und die Seite
+  lädt sich nach einem Neustart des Webservers selbst neu. Ausgetauscht wird nur der Text der Anmeldung.
 - Ohne `--steuern` nur `GET` und nur `ERLAUBT`. Mit `--steuern` kommen `STEUERN_LESEN` und `STEUERN_SENDEN` dazu:
   Orbi, Chats, Steuerung, Reihenfolge, Aufgaben. Die Oberfläche fragt vor Änderungen nach wie am PC („Ja“).
 - Nie: Anmeldecode (gäbe den Schlüssel des PCs heraus), Terminal (freie Befehle auf dem PC), Live-Anruf (Mikrofon des
@@ -161,13 +162,6 @@ class _Handler(BaseHTTPRequestHandler):
         if teile.path not in ERLAUBT and not steuerbar:
             self._fehler(403, "Nur am PC verfügbar.")
             return
-        if teile.path in ("/leitwarte", "/leitwarte.js"):
-            seite = teile.path == "/leitwarte"
-            self._antwort(200, (leitwarte_ui.render_html(ANMELDETEXT) if seite else leitwarte_ui.render_js()).encode("utf-8"), {
-                "Content-Type": ("text/html" if seite else "application/javascript") + "; charset=utf-8",
-                "Content-Security-Policy": mobile_server._CSP_HEADER, "X-Content-Type-Options": "nosniff",
-                "Referrer-Policy": "no-referrer", "Cache-Control": "no-store"})
-            return
         kopf = {"Host": f"127.0.0.1:{self.server.ziel_port}"}
         if teile.path in DATEN or steuerbar:
             if not self._angemeldet():
@@ -230,6 +224,8 @@ class _Handler(BaseHTTPRequestHandler):
             weiter = {n: antwort.getheader(n) or "" for n in _KOPFZEILEN if antwort.getheader(n)}
             # Ein 401 von hier hieße für die Seite „Geräteschlüssel falsch“; gemeint wäre aber der des Webservers.
             status = 502 if antwort.status == 401 else antwort.status
+            if ziel == "/leitwarte":
+                roh = roh.replace(leitwarte_ui.ANMELDETEXT.encode("utf-8"), ANMELDETEXT.encode("utf-8"))
         except (OSError, http.client.HTTPException, ValueError):
             self._fehler(502, "OrbitDesk antwortet gerade nicht.")
             return

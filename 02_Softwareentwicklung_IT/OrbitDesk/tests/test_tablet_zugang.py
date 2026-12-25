@@ -8,7 +8,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 import pytest
 
-from orbitdesk import tablet_zugang as tz
+from orbitdesk import leitwarte_ui, tablet_zugang as tz
 
 GERAET = "100.64.0.7"
 
@@ -24,7 +24,7 @@ def aufbau(tmp_path):
 
         def do_GET(self):
             gesehen.append((self.path, self.headers.get("Authorization")))
-            roh = b'{"ok": true}'
+            roh = leitwarte_ui.render_html().encode() if self.path == "/leitwarte" else b'{"ok": true}'
             self.send_response(200)
             self.send_header("Content-Type", "application/json")
             self.send_header("Content-Length", str(len(roh)))
@@ -137,9 +137,8 @@ def test_seite_startet_und_nur_tailscale_adressen(aufbau):
     status, seite = ruf("/leitwarte?x=1")
     assert status == 200 and "<title>OrbitDesk" in seite
     assert "Geräteschlüssel für dieses Tablet" in seite and "--token-anzeigen" not in seite
-    assert gesehen == []                       # eigene Seite, nicht die des Webservers
     assert ruf("/assets/hangar.jpg")[0] == 200
-    assert gesehen == [("/assets/hangar.jpg", None)]
+    assert gesehen == [("/leitwarte", None), ("/assets/hangar.jpg", None)]      # dieselbe Seite wie am PC, ohne PC-Token
     for falsch in ("", "192.168.0.5", "8.8.8.8", "tablet"):
         with pytest.raises(ValueError):
             tz.geraet_pruefen(falsch)

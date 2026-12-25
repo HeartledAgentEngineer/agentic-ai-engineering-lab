@@ -1578,7 +1578,7 @@ Das Modul heißt seit 0.11.0 `orbitdesk`. `python -m master_schalter.<modul>` un
 ## OrbitDesk auf dem Tablet ansehen (#481)
 
 `masterwechsel tablet start --geraet 100.x.y.z` startet auf `127.0.0.1:8766` einen kleinen Dienst, der nur wenige Leseadressen an den
-Webserver weitergibt: Bilder, Board, Tätigkeit, Commits, Beschreibungen und Hermes-Kosten je Chat (sensible Chats nur als Summe). Die Seite liefert er selbst. `tailscale serve --bg --https=8443 http://127.0.0.1:8766` macht ihn im
+Webserver weitergibt: Bilder, Board, Tätigkeit, Commits, Beschreibungen und Hermes-Kosten je Chat (sensible Chats nur als Summe). Die Seite ist dieselbe wie am PC und lädt sich nach einem Update selbst neu. `tailscale serve --bg --https=8443 http://127.0.0.1:8766` macht ihn im
 eigenen Tailscale-Netz erreichbar. Zugelassen ist nur das angegebene Gerät, und Daten gibt es nur mit dem Schlüssel aus
 `masterwechsel tablet schluessel`. `masterwechsel tablet sperren` sperrt ihn sofort. Orbi, Chatinhalte und jede Bedienung sind dort
 gesperrt, bis der Dienst mit `--steuern` startet. Dann gehen Orbi, Chats, Steuerung, Reihenfolge und Aufgaben wie am PC; vor Änderungen fragt die Oberfläche nach. Terminal,
