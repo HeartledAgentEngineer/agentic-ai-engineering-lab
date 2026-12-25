@@ -1,4 +1,6 @@
 """#475: Orbi bedient OrbitDesk. Zu jedem Knopf ein Satz, Änderungen nur nach „ja“, sensible Projekte nie genannt."""
+from types import SimpleNamespace
+
 import pytest
 
 from orbitdesk import issue_reihenfolge, leitwarte_orbi, leitwarte_steuerung, leitwarte_ui, orbi_app, orbi_planer, orbi_sitzung, projekt_folge
@@ -175,6 +177,34 @@ def test_ja_gilt_nur_dem_vorschlag_auf_diesem_geraet(geraete, geschaltet):
     assert not [r for r in geschaltet if r.get("bestaetigt")]
     assert geraete("ja", tablet["vorschlag"])["antwort"] == "Gemacht." and geschaltet[-1]["art"] == "rueckweg"
     assert "gilt nicht mehr" in geraete("ja", tablet["vorschlag"])["antwort"]      # ein zweiter Klick wirkt nicht noch einmal
+
+
+def test_geraet_ohne_eigenen_vorschlag_bestaetigt_und_verwirft_keinen_fremden(geraete, geschaltet):
+    pc = geraete("Schalte die Automatik aus")
+    for wort in ("ja", "nein"):
+        assert "anderen Gerät" in geraete(wort, "keiner")["antwort"]
+    assert not [r for r in geschaltet if r.get("bestaetigt")]
+    assert geraete("ja", pc["vorschlag"])["antwort"] == "Gemacht."      # der Vorschlag des PCs hat überlebt
+
+
+def test_alte_kennung_gilt_auch_nach_ablauf_nicht_fuer_einen_neuen_vorschlag(geraete, geschaltet, monkeypatch):
+    uhr = [100.0]
+    monkeypatch.setattr(orbi_sitzung, "_uhr", lambda: uhr[0])
+    alt = geraete("Schalte die Automatik aus")["vorschlag"]
+    uhr[0] += orbi_sitzung.PLAN_FRIST_S + 1
+    assert "abgelaufen" in geraete("ja", alt)["antwort"]
+    alt = geraete("Schalte die Automatik aus")["vorschlag"]
+    uhr[0] += orbi_sitzung.PLAN_FRIST_S + 1
+    geraete("Schalte den Rückweg aus")
+    assert "gilt nicht mehr" in geraete("ja", alt)["antwort"]
+    assert not [r for r in geschaltet if r.get("bestaetigt")]
+
+
+def test_abgewiesenes_ja_laesst_den_entwurf_des_anderen_geraets_stehen(geraete):
+    entwurf = {"titel": "Neu", "text": "x"}
+    geraete.s.durchgang = SimpleNamespace(punkt={"nummer": 1}, entwurf=entwurf, zeit=0)
+    for soll in ("keiner", "0123456789abcdef"):
+        assert "nichts geändert" in geraete("ja", soll)["antwort"] and geraete.s.durchgang.entwurf is entwurf
 
 
 def test_textfeld_oeffnet_nichts_auf_dem_bildschirm_des_anrufs(geraete):

@@ -91,6 +91,9 @@ def ist_bestaetigung(text: str) -> bool:
     return norm in JA or norm in JA_LOESCHEN or norm in NEIN
 
 
+KEIN_VORSCHLAG = "keiner"
+
+
 class Lauf:
     """Ein Aufruf von `antworten`: merkt sich, was er verändert hat, damit er zurückgenommen werden kann.
 
@@ -250,6 +253,8 @@ class Sitzung:
         """Jede Änderung an `ausstehend` merkt sich den Lauf, der sie gesetzt hat (für die Rücknahme)."""
         self.ausstehend = wert
         self._ausstehend_lauf = lauf
+        if wert is not None:
+            self._abgelaufen = False      # ein neuer Vorschlag: der Ablauf des alten zählt nicht mehr
 
     def _vorschlag_kennung(self) -> str:
         """#475: Welcher Vorschlag gerade auf „ja“ wartet. PC und Tablet teilen sich die Sitzung, „ja“ gilt nur dem gezeigten."""
@@ -260,6 +265,22 @@ class Sitzung:
         else:
             return ""
         return hashlib.sha256(repr(wert).encode("utf-8")).hexdigest()[:16]
+
+    def _fremde_bestaetigung(self, text: str, soll: str) -> str:
+        """#475: Grund, wenn „ja“ oder „nein“ einem anderen Vorschlag gilt als dem wartenden, sonst leer.
+
+        Ohne Kennung (Anruf, Handy) gilt der bisherige Weg. `KEIN_VORSCHLAG` heißt: Dieses Gerät zeigt keinen.
+        """
+        if not soll or _norm(text) not in (*JA, *JA_LOESCHEN, *NEIN):
+            return ""
+        wartet = self._vorschlag_kennung()
+        if wartet == soll:
+            return ""
+        if soll == KEIN_VORSCHLAG:
+            return "Der offene Vorschlag kommt von einem anderen Gerät. Ich habe nichts geändert." if wartet else ""
+        if not wartet and self._abgelaufen:
+            return ""      # der übliche Weg sagt gleich, dass er abgelaufen ist
+        return "Dieser Vorschlag gilt nicht mehr. Ich habe nichts geändert."
 
     def _ausstehender_plan(self, lauf: Lauf) -> tuple[orbi_planer.Plan, str] | None:
         if self.ausstehend is None:
@@ -364,10 +385,10 @@ class Sitzung:
             lauf.gestartet = True
             ausstehend = self._ausstehender_plan(lauf)
             orbi_app.BOARD.set(lauf.board_fn)
-            if (lauf.vorschlag_soll and not self._abgelaufen and lauf.vorschlag_soll != self._vorschlag_kennung()
-                    and _norm(text) in (*JA, *JA_LOESCHEN, *NEIN)):
-                lauf.weg = ("bestaetigung", "-")
-                return self._abschliessen(ausgabe, "Dieser Vorschlag gilt nicht mehr. Ich habe nichts geändert.")
+            fremd = self._fremde_bestaetigung(text, lauf.vorschlag_soll)
+            if fremd:
+                lauf.weg = ("bestaetigung", "abgewiesen")
+                return self._abschliessen(ausgabe, fremd)
             bedient = self._bedienen(text, ausgabe, frei=ausstehend is None)     # #475
             if bedient is not None:
                 return bedient
@@ -641,7 +662,7 @@ class Sitzung:
     def _abschliessen(self, ausgabe: _Ausgabe, antwort: str, schritte: list[dict[str, Any]] | None = None,
                       verlauf_text: str | None = None, *, ergebnis_status: str = "ok",
                       bestaetigung: str = "") -> str:
-        if self.durchgang is not None and ausgabe.lauf.weg[1] != "durchgang":
+        if self.durchgang is not None and ausgabe.lauf.weg[1] not in ("durchgang", "abgewiesen"):
             self.durchgang.entwurf = None      # #439: nach einer anderen Antwort speichert „ja“ keinen alten Vorschlag
         if getattr(ausgabe.lauf, "wartet", False) or (self.ausstehend is not None and self._ausstehend_lauf is ausgabe.lauf):
             ausgabe.lauf.vorschlag = self._vorschlag_kennung()

@@ -6094,7 +6094,7 @@ def render_js() -> str:
     blase(text, "ich");
     var warte = blase("…", "orbi");
     var geduld = setTimeout(function () { warte.lastChild.textContent = "Orbi arbeitet noch …"; }, 10000);
-    fetch("/api/orbi/frage", { method: "POST", body: JSON.stringify(vorschlag ? { text: text, vorschlag: vorschlag } : { text: text }),
+    fetch("/api/orbi/frage", { method: "POST", body: JSON.stringify({ text: text, vorschlag: vorschlag || "keiner" }),
       headers: { Authorization: "Bearer " + token(), "Content-Type": "application/json" } })
       .then(function (r) { return r.json().then(function (d) { return { ok: r.ok, d: d }; }); })
       .then(function (x) {
