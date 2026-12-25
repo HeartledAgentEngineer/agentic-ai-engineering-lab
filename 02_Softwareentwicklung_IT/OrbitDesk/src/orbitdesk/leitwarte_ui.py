@@ -758,6 +758,7 @@ _SEITE = """<!doctype html>
       <div id="pult-knoepfe">
         <button type="button" id="stand-neu" title="GitHub, Arbeitsordner, Branches und Chats jetzt neu lesen">↻ Aktualisieren</button>
         <button type="button" id="texte-toggle" aria-pressed="false" title="Textkästen an den Shuttles aus- oder einblenden">Texte ausblenden</button>
+        <button type="button" id="demo-knopf" aria-pressed="false" title="Zum Spaß: ein Demo-Shuttle startet, fliegt eine Runde mit Loopings und landet. Es ist nur im Bild.">▶ Demo</button>
         <button type="button" id="gelandet-toggle" aria-expanded="true" aria-controls="dock"
                 title="Die Spalte „Angekommen“ ein- oder ausblenden">Angekommen ausblenden</button>
         <button type="button" id="pult-klein" aria-expanded="true" aria-controls="konsole-kern"
@@ -5989,6 +5990,41 @@ def render_js() -> str:
   }
   szene3d = szene3dBauen();
 
+  // #517: Schauflug. Das Demo-Shuttle nutzt Start, Kehre und Landung der echten, steht aber nur während des Zeichnens in der Liste.
+  // Zähler, Klicks, Listen und Server sehen es deshalb nie.
+  var demo = null, DEMO_FLUG = [[0.66, 0.30], "kreis", [0.20, -0.22], [0.52, 0.12], "kreis", [0.30, 0.34], [0.80, 0]];
+  function demoStarten(jetzt) {
+    if (demo) { demoEnde("Demo beendet"); return; }
+    if (startRuhe()) { tickerZeigen("Demo braucht Bewegung: bitte in den Einstellungen einschalten"); return; }
+    demo = { kennung: "demo", name: "demo", branch: "demo", projekt: "", harness: "", taetig: null, pr: null, ci: "", bereit: true, zustand: "orbit",
+             state: "", stateSeit: 0, fort: 0, ziel: 0.22, bahn: 0.44, phase: 1, orbit: orbitNeu(0.44, 0), schritt: 0, uhr: jetzt,
+             startZeit: Math.max(jetzt + KLAPPE_DAUER, startFrei) };
+    startFrei = demo.startZeit + START_DAUER + ANDOCK_DAUER;
+    delete kranFertig[flugKennung(demo)];
+    demoKnopf(); tickerZeigen("Demo: Start, Rundflug und Landung");
+  }
+  function demoEnde(text) {
+    demo = null; demoKnopf();
+    if (text) { tickerZeigen(text); }
+  }
+  function demoKnopf() {
+    el("demo-knopf").textContent = demo ? "■ Demo beenden" : "▶ Demo";
+    el("demo-knopf").setAttribute("aria-pressed", String(!!demo));
+  }
+  function demoWeiter(jetzt) {      // nächste Figur, sobald die letzte ausgeflogen ist
+    // Der Schauflug läuft immer in vollem Tempo: Was die Einstellung „langsam“ wegnimmt, kommt hier dazu.
+    var faktor = bewegungFaktor(), rest = Math.min(1, Math.max(0, (jetzt - demo.uhr) / 1000)) * (1 - faktor);
+    demo.uhr = jetzt;
+    for (; faktor > 0 && rest > 0.0001 && demo.startZeit == null && orbitAnflugAktiv(demo.orbit); rest -= 0.1 * faktor) { orbitSchritt(demo, Math.min(0.1, rest / faktor), false); }
+    if (kranFertig[flugKennung(demo)]) { delete kranFertig[flugKennung(demo)]; demoEnde("Demo gelandet"); return; }
+    if (demo.startZeit != null || demo.zustand === "gelandet" || orbitAnflugAktiv(demo.orbit)) { return; }
+    var figur = DEMO_FLUG[demo.schritt++];
+    if (!figur) { demo.zustand = "gelandet"; }
+    else if (figur === "kreis") { kehreNeu(demo.orbit, demo.fort, demo.fort, 0, true); }
+    else { orbitZielSetzen(demo, figur[0], figur[1], 0); }
+  }
+  el("demo-knopf").addEventListener("click", function () { demoStarten(performance.now()); });
+
   // Nur was sich wirklich bewegt, braucht viele Bilder. Ein Pull Request, der auf CI oder Merge wartet, gehört nicht dazu:
   // Er hielt die Seite sonst dauerhaft auf höchster Bildrate (#345).
   function inBewegung(sh, jetzt) {
@@ -6003,6 +6039,12 @@ def render_js() -> str:
     if (zeichenPause > 60 && !document.hidden) { setTimeout(function () { requestAnimationFrame(zeichnen); }, zeichenPause - 20); }
     else { requestAnimationFrame(zeichnen); }
     if (document.hidden) { return; }
+    if (demo) { demoWeiter(jetzt); }
+    var echte = shuttles;
+    if (demo) { shuttles = echte.concat([demo]); }
+    try { bildZeichnen(jetzt); } finally { shuttles = echte; }
+  }
+  function bildZeichnen(jetzt) {
     // Adaptives Frame-Pacing (#169, #345): Abstände in bildAbstand, bei Interaktion, Flug oder Landung 60 FPS.
     var schnell = anrufAktiv || (jetzt - (maus.bewegt || 0) < 1200) || klappeBewegt(jetzt) || shuttles.some(function (sh) { return inBewegung(sh, jetzt); }) ||
       (!!probe && orbitAnflugAktiv(probe.orbit));   // #342: Anflug fluessig mit 60 FPS, Ruhe bleibt bei 30

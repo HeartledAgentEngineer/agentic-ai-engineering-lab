@@ -1733,7 +1733,7 @@ Höhe ab, dort setzt auch die Rampe auf (#501).
 ## Shuttle markieren und öffnen (#494)
 
 Der erste Klick oder Tipp auf ein Shuttle markiert es und zeigt die kleine Karte daneben. Der zweite auf dasselbe Shuttle öffnet das große
-Fenster. Ein Klick außerhalb des Orbits hebt die Markierung auf; im Orbit fliegt das markierte Shuttle dorthin (#423). **Texte ausblenden**
+Fenster. Ein Klick außerhalb des Orbits hebt die Markierung auf; im Orbit fliegt das markierte Shuttle dorthin (#423). **Demo** zeigt zum Spaß Start, Rundflug mit Loopings und Landung; das Demo-Shuttle ist nur im Bild und zählt nirgends mit (#517). **Texte ausblenden**
 am Pult nimmt alle Textkästen aus dem Orbit, die Karte des markierten Shuttles nennt dann auch Programm und Stand. Die Wahl bleibt
 gespeichert. Die Triebwerksstrahlen leuchten in der Farbe des Programms, das gerade am Shuttle arbeitet; ohne laufendes Programm sind sie aus.
 
