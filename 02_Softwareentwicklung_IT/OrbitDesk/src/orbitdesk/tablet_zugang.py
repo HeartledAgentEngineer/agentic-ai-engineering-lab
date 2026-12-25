@@ -33,9 +33,10 @@ from . import entscheidungen, hermes_kosten, leitwarte_ui, mobile_server, signal
 STANDARD_PORT = 8766
 SEITEN = frozenset({"/leitwarte", "/leitwarte.js", "/three.min.js", "/orbitdesk.ico", "/favicon.ico",
                     "/assets/hangar.jpg", "/assets/shuttle.png"})
-DATEN = frozenset({"/api/version", "/api/board", "/api/aktivitaet", "/api/commits", "/api/hermes/kosten"})
+DATEN = frozenset({"/api/version", "/api/board", "/api/aktivitaet", "/api/commits", "/api/hermes/kosten",
+                   "/api/beschreibung"})
 ERLAUBT = SEITEN | DATEN
-STEUERN_LESEN = frozenset({"/api/steuerung", "/api/verwaltung", "/api/chat/mitlesen", "/api/beschreibung", "/api/entscheidungen",
+STEUERN_LESEN = frozenset({"/api/steuerung", "/api/verwaltung", "/api/chat/mitlesen", "/api/entscheidungen",
                            "/api/orbi/hinweise", "/api/orbi/brain", "/api/orbi/verlauf", "/api/orbi/anruf"})
 STEUERN_SENDEN = frozenset({"/api/steuerung", "/api/chat/senden", "/api/anzeige/chat", "/api/beschreibung", "/api/issue/aktion",
                             "/api/issue/folge", "/api/projekt/folge", "/api/kontingente/messen", "/api/board/neu",
@@ -170,7 +171,7 @@ class _Handler(BaseHTTPRequestHandler):
             if not self._angemeldet():
                 return
             kopf["Authorization"] = "Bearer " + self.server.ziel_token_fn()
-        frage = teile.query if steuerbar or teile.path == "/api/commits" else ""
+        frage = teile.query if steuerbar or teile.path in ("/api/commits", "/api/beschreibung") else ""
         if teile.path == "/api/hermes/kosten":        # nur die bekannten Zeiträume, sensible Chats bleiben eine Summe
             zeitraum = parse_qs(teile.query).get("zeitraum", [""])[0]
             frage = "zeitraum=" + (zeitraum if zeitraum in hermes_kosten.ZEITRAEUME else "woche")

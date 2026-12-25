@@ -448,11 +448,11 @@ _KURZ_ABSCHNITT = re.compile(r"^#{2,3}[ \t]*Kurzfassung[ \t]*$(.*?)(?=^#{1,3}[ \
 
 
 def kurzfassung(text: Any) -> dict[str, Any] | None:
-    """Abschnitt „Kurzfassung“ einer GitHub-Aufgabe: worum es geht, was es bringt, Plan mit Haken (#395)."""
-    treffer = _KURZ_ABSCHNITT.search(str(text or "").replace("\r\n", "\n"))
-    if not treffer:
-        return None
-    abschnitt = treffer.group(1)
+    """Abschnitt „Kurzfassung“ einer GitHub-Aufgabe: worum es geht, was es bringt, wie es funktioniert, Plan und
+    Testkriterien mit Haken (#395, #481). Ohne den Abschnitt zählen `**Ziel:**` und die Haken der ganzen Aufgabe."""
+    alles = str(text or "").replace("\r\n", "\n")
+    treffer = _KURZ_ABSCHNITT.search(alles)
+    abschnitt = treffer.group(1) if treffer else alles
 
     def glatt(wert: str, laenge: int) -> str:
         wert = re.sub(r"\s+", " ", re.sub(r"[*`]", "", wert)).strip()
@@ -462,9 +462,15 @@ def kurzfassung(text: Any) -> dict[str, Any] | None:
         zeile = re.search(rf"^\*\*{re.escape(frage)}\*\*[ \t]*(\S.*)$", abschnitt, re.M | re.I)
         return glatt(zeile.group(1), 280) if zeile else ""
 
-    plan = [{"text": glatt(schritt, 160), "fertig": haken != " "}
-            for haken, schritt in re.findall(r"^[-*] \[([ xX])\][ \t]+(.+)$", abschnitt, re.M)][:7]
-    ergebnis = {"worum": satz("Worum geht es?"), "davon": satz("Was hast du davon?"), "plan": plan}
+    def haken(teil: str, hoechstens: int) -> list[dict[str, Any]]:
+        return [{"text": glatt(schritt, 160), "fertig": h != " "}
+                for h, schritt in re.findall(r"^[-*] \[([ xX])\][ \t]+(.+)$", teil, re.M)][:hoechstens]
+
+    # Alles nach der Zeile „Testkriterien“ gehört zu den Kriterien, davor zum Plan.
+    teile = re.split(r"^(?:\*\*|#{2,4}[ \t]*)Testkriterien:?(?:\*\*)?:?[ \t]*$", abschnitt, maxsplit=1, flags=re.M | re.I)
+    ergebnis = {"worum": satz("Worum geht es?") or satz("Ziel:"), "davon": satz("Was hast du davon?"),
+                "wie": satz("Wie funktioniert es?"), "plan": haken(teile[0], 7),
+                "test": haken(teile[1], 7) if len(teile) > 1 else []}
     return ergebnis if any(ergebnis.values()) else None
 
 

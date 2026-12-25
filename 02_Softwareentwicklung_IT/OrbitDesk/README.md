@@ -93,10 +93,17 @@ OrbitDesk ist die verlässliche Steuerzentrale für mehrere parallele Coding-Pro
 
   **Was hast du davon?** Was danach anders ist.
 
+  **Wie funktioniert es?** Der Weg zum Ziel in ein, zwei Sätzen.
+
   **Plan**
   - [x] erledigter Schritt
   - [ ] offener Schritt
+
+  **Testkriterien**
+  - [ ] woran man sieht, dass das Ziel erreicht ist
   ```
+
+  Ohne diesen Abschnitt zeigt die Karte `**Ziel:**` und die Haken aus der Aufgabe. Darunter steht immer die ganze Beschreibung.
 - **Orbi-Programme (#391):** Im Orbi-Feld wählst du Claude, Codex, Antigravity, Hermes oder die Automatik (erstes freies).
   Die ersten drei nutzen das Abo, Hermes kostet wenige Cent. Frag zum Beispiel „Wie weit ist der Plan?“ oder „Was kommt
   danach?“. Sensible Themen gehen an keines der drei Programme.
@@ -1571,7 +1578,7 @@ Das Modul heißt seit 0.11.0 `orbitdesk`. `python -m master_schalter.<modul>` un
 ## OrbitDesk auf dem Tablet ansehen (#481)
 
 `masterwechsel tablet start --geraet 100.x.y.z` startet auf `127.0.0.1:8766` einen kleinen Dienst, der nur wenige Leseadressen an den
-Webserver weitergibt: Bilder, Board, Tätigkeit, Commits und Hermes-Kosten je Chat (sensible Chats nur als Summe). Die Seite liefert er selbst. `tailscale serve --bg --https=8443 http://127.0.0.1:8766` macht ihn im
+Webserver weitergibt: Bilder, Board, Tätigkeit, Commits, Beschreibungen und Hermes-Kosten je Chat (sensible Chats nur als Summe). Die Seite liefert er selbst. `tailscale serve --bg --https=8443 http://127.0.0.1:8766` macht ihn im
 eigenen Tailscale-Netz erreichbar. Zugelassen ist nur das angegebene Gerät, und Daten gibt es nur mit dem Schlüssel aus
 `masterwechsel tablet schluessel`. `masterwechsel tablet sperren` sperrt ihn sofort. Orbi, Chatinhalte und jede Bedienung sind dort
 gesperrt, bis der Dienst mit `--steuern` startet. Dann gehen Orbi, Chats, Steuerung, Reihenfolge und Aufgaben wie am PC, mit denselben Rückfragen. Terminal,

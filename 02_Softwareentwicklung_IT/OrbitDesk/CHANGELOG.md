@@ -4,6 +4,7 @@
   das eingetragene Gerät aus dem privaten Tailscale-Netz zu, nur mit eigenem Schlüssel und zunächst nur zum Lesen. Mit `--steuern` gehen dort auch Orbi, Chats, Steuerung und Aufgaben.
   Die Hermes-Kosten je Chat sind auch dort lesbar; den Zeitraum wechselt jetzt ein Knopfdruck (Heute, 7 Tage, Dieser Monat, Gesamt).
   Die Konsole braucht weniger Platz: eine Kopfzeile je Spalte, „ohne Projekt“ nur wenn es welche gibt, Schnellfragen in einer Zeile zum Wischen.
+  Die Karte einer Aufgabe zeigt auch, wie es funktioniert, und die Testkriterien; die ganze Beschreibung ist auch am Tablet lesbar.
 - #476: Das Pult reicht höchstens bis unter die Kontingentkarten, auch vergrößert. Auf dem Tablet und in niedrigen Fenstern
   sind die Karten ein flacher Streifen auf dem Hangarrahmen, ein Tippen zeigt Reset und Hinweise. Griff und Spaltentrenner lassen sich mit dem Finger ziehen.
 

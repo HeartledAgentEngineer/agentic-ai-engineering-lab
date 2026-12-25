@@ -1809,16 +1809,20 @@ def render_js() -> str:
     return folge ? "#" + folge.nummer + " " + kurzTitel(folge.titel) : "";
   }
   function kurzZeigen(eltern, issue, projekt, jetzt) {
-    var box = knoten("div", undefined, eltern, "kurz"), k = issue.kurz || {}, plan = k.plan || [];
+    var box = knoten("div", undefined, eltern, "kurz"), k = issue.kurz || {};
     function zeile(frage, text) { if (text) { knoten("b", frage, box); knoten("div", text, box); } }
     if (!issue.kurz) { knoten("div", "Für diese Aufgabe gibt es noch keine Kurzfassung.", box); }
     zeile("Worum geht es?", k.worum);
     zeile("Was hast du davon?", k.davon);
-    if (plan.length) {
-      knoten("b", "Plan · " + plan.filter(function (s) { return s.fertig; }).length + " von " + plan.length + " erledigt", box);
+    zeile("Wie funktioniert es?", k.wie);
+    function haken(frage, punkte, wort) {
+      if (!punkte || !punkte.length) { return; }
+      knoten("b", frage + " · " + punkte.filter(function (s) { return s.fertig; }).length + " von " + punkte.length + " " + wort, box);
       var liste = knoten("ul", undefined, box);
-      plan.forEach(function (s) { knoten("li", (s.fertig ? "✓ " : "○ ") + s.text, liste, s.fertig ? "fertig" : ""); });
+      punkte.forEach(function (s) { knoten("li", (s.fertig ? "✓ " : "○ ") + s.text, liste, s.fertig ? "fertig" : ""); });
     }
+    haken("Plan", k.plan, "erledigt");
+    haken("Testkriterien", k.test, "belegt");
     zeile("Jetzt gerade", jetzt);
     zeile("Danach", danach(projekt, issue.nummer));
   }
