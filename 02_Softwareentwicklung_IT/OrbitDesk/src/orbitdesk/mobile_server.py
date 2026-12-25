@@ -300,7 +300,7 @@ class OrbitDeskWebServer(ThreadingHTTPServer):
         self.board_vorhalter = None if board_fn else leitwarte_daten.Vorhalter(lambda: leitwarte_daten.board_daten(
             leitwarte_daten.repo_wurzel(), themen_fn=lambda: self.status_fn().get("themen", []),
             kontingent_fn=leitwarte_daten.kontingente_lesen, abos_fn=leitwarte_daten.abos_lesen,
-            kosten_fn=lambda: dict(leitwarte_daten.kosten_lesen(), hermes=hermes_kosten.standard().summen()),
+            kosten_fn=lambda: dict(leitwarte_daten.kosten_lesen(), hermes=hermes_kosten.standard().summen(), kurs=hermes_kosten.standard().kurs()),
             aktivitaet_fn=leitwarte_aktivitaet.aktivitaeten, gelandet=True))
         from . import chat_erkennung
         from .leitwarte_live import Signale

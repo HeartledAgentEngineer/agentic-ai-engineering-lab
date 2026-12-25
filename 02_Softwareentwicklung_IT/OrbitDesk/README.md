@@ -1615,12 +1615,16 @@ baut das Projekt Personal AI Agent.
 
 ## Hermes-Kosten je Chat (#375)
 
-Die Hermes-Karte nennt die Kosten für heute, 7 Tage und den Monat. **Kosten je Chat** öffnet die Liste aller Chats mit
-Aufrufen, Tokens und Betrag, höchstens 500 je Zeitraum. Ein Klick auf die Karte öffnet sie ebenfalls. Der Balken zeigt den
+Die Hermes-Karte nennt Betrag, Tokens und Aufrufe für einen Zeitraum. Der Knopf mit dem Namen des Zeitraums schaltet weiter (#493):
+letzte Stunde, heute, gestern, 24 und 48 Stunden, 7 Tage, diese und letzte Woche, 30 Tage, dieser und letzter Monat, 90 Tage,
+dieses und letztes Jahr, gesamt. Die Wahl bleibt gespeichert und gilt auch in der Liste. Ein Klick auf die Karte öffnet die Liste aller Chats mit
+Aufrufen, Tokens und Betrag, je 100 auf einmal. Chats, für die Hermes keinen Aufruf protokolliert hat, stehen als „nicht erfasst“ dabei. Der Balken zeigt den
 Anteil am Verbrauch. Aufgeklappt stehen je Modell Eingabe, Zwischenspeicher, Ausgabe, Aufrufe und Kosten (#429). Quelle ist das lokale Protokoll `hermes/kosten/api_calls.jsonl`
 (`hermes_kosten.py`, Route `/api/hermes/kosten`). Gelesen werden Zahlen, Modell, Zeit und Chattitel, keine Inhalte.
 
 - **Schätzung:** Tokens mal Preisliste, keine Abrechnung. Aufrufe ohne bekannten Preis stehen gesondert dabei.
+- **Euro:** zum Tageskurs der Europäischen Zentralbank, Kurs und Datum stehen in der Liste. Der Webserver holt ihn ohne Schlüssel
+  (`eurokurs.json` im Datenordner). Ohne Kurs oder mit einem älter als 14 Tage bleibt es bei Dollar. Auch ältere Kosten rechnen mit dem aktuellen Kurs.
 - **Sensible Chats** und ihre Unterchats erscheinen nur als Summe.
 - **Preise:** die neuere aus der Liste von Hermes und der eigenen (`hermes_preise.json` im Datenordner). Sind beide älter
   als ein Tag, ruft der Webserver die öffentliche Modellliste von OpenRouter ohne Schlüssel ab.
