@@ -1,5 +1,10 @@
 ## Unveröffentlicht
 
+## [0.11.22] - 2026-12-25
+
+- #517: Knopf „Demo“ am Pult: Ein Demo-Shuttle startet, fliegt eine Runde mit Loopings und landet. Es ist nur im Bild, zählt nirgends mit
+  und sendet nichts. Ein zweiter Klick bricht ab.
+
 ## [0.11.21] - 2026-12-25
 
 - #515: Labor und Rechnerplatz im Shuttle passen zur Krankenstation: dunkle Pulte mit Lichtkanten, Probenkammer mit Doppelstrang, Molekülanzeige,
