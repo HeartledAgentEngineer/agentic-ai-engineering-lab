@@ -1,5 +1,10 @@
 ## Unveröffentlicht
 
+## [0.11.10] - 2026-12-25
+
+- #494: Ein Klick oder Tipp auf ein Shuttle markiert es nur und zeigt die kleine Karte, erst der zweite öffnet das große Fenster. Ein Knopf am
+  Pult blendet die Textkästen im Orbit aus. Die Triebwerksstrahlen zeigen die Farbe des arbeitenden Programms kräftiger.
+
 ## [0.11.9] - 2026-12-25
 
 - #493: Die Hermes-Kosten lassen sich nach 15 Zeiträumen ansehen, von der letzten Stunde bis gesamt. Ein Knopf an der Karte schaltet Betrag und

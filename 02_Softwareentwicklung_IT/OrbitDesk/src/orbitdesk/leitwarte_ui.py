@@ -745,6 +745,7 @@ _SEITE = """<!doctype html>
            title="Ziehen ändert die Höhe, ganz nach unten minimiert, Doppelklick setzt zurück"></div>
       <div id="pult-knoepfe">
         <button type="button" id="stand-neu" title="GitHub, Arbeitsordner, Branches und Chats jetzt neu lesen">↻ Aktualisieren</button>
+        <button type="button" id="texte-toggle" aria-pressed="false" title="Textkästen an den Shuttles aus- oder einblenden">Texte ausblenden</button>
         <button type="button" id="gelandet-toggle" aria-expanded="true" aria-controls="dock"
                 title="Die Spalte „Angekommen“ ein- oder ausblenden">Angekommen ausblenden</button>
         <button type="button" id="pult-klein" aria-expanded="true" aria-controls="konsole-kern"
@@ -5091,7 +5092,7 @@ def render_js() -> str:
     var aktiv = s.taetig && s.fort < 0.999 ? s.taetig : null, z = aktiv ? null : letzterChatBeleg(s);
     var gelandet = s.zustand === "gelandet";
     var agent = aktiv ? (NAME[harnessSchluessel(aktiv.harness)] || aktiv.harness) : "";
-    var chat = imLimit ? "⚠ " + (NAME[s.harness] || "Harness") + " im Limit · Klick für Übergabe" :
+    var chat = imLimit ? "⚠ " + (NAME[s.harness] || "Harness") + " im Limit · öffnen für Übergabe" :
       aktiv ? taetigWort(aktiv) + " · " + vorZeit(aktiv.zeit) : gelandet ? "" : arbeitsLage(s).text;
     var github;
     if (s.zustand === "gelandet") {
@@ -5112,6 +5113,7 @@ def render_js() -> str:
              randHarness: aktiv ? s.harness : z ? harnessSchluessel(z.harness) : "" };
   }
   function plakettenAuswahl(alle) {
+    if (texteAus) { alle.forEach(function (s) { s.plakette = null; }); return []; }      // auch keine unsichtbaren Klickflächen
     var kandidaten = alle.filter(function (s) { return s.abflug == null && !s.bereit && s.px != null && s.py != null; });
     kandidaten.sort(function (a, b) {
       function rang(s) {
@@ -5309,16 +5311,58 @@ def render_js() -> str:
     return zeilen;
   }
   var hoverShuttle = null;
-  function kurzinfoAktualisieren() {
-    var box = el("kurzinfo");
-    if (!hoverShuttle) { box.classList.add("hidden"); return; }
-    leeren(box);
-    knoten("b", arbeitName(hoverShuttle), box);
-    kurzinfoZeilen(hoverShuttle, issueVon(hoverShuttle)).forEach(function (z) { knoten("div", z[1], box, z[0]); });
-    box.style.left = Math.min(innerWidth - 400, maus.cx + 14) + "px";
-    box.style.top = Math.max(10, maus.cy - 18) + "px";
-    box.classList.remove("hidden");
+  // #494: Der erste Klick oder Tipp markiert nur und lässt die kleine Karte stehen, der zweite auf dasselbe Shuttle öffnet alles.
+  var markiert = null, karteFuer = null;
+  function markiertesShuttle() {
+    return markiert ? shuttles.filter(function (s) { return s.kennung === markiert && (imAktivenOrbit(s) || schwebt(s)); })[0] || null : null;
   }
+  function kurzinfoAktualisieren() {
+    var box = el("kurzinfo"), s = hoverShuttle || markiertesShuttle();
+    karteFuer = s;
+    if (!s) { box.classList.add("hidden"); return; }
+    leeren(box);
+    knoten("b", arbeitName(s), box);
+    if (texteAus) {
+      var st = plakettenStand(s, !s.bereit && ohneTreibstoff(s.harness));
+      [st.agent, st.chat, st.github, s.worktreeVorhanden && s.git].filter(Boolean).forEach(function (t) { knoten("div", t, box); });
+    }
+    kurzinfoZeilen(s, issueVon(s)).forEach(function (z) { knoten("div", z[1], box, z[0]); });
+    knoten("div", s.kennung === markiert ? "Nochmal antippen öffnet alles" : "Antippen markiert", box, "leise");
+    box.classList.remove("hidden");
+    kurzinfoSetzen();
+  }
+  // Unter dem Zeiger steht die Karte an der Maus, sonst neben dem markierten Shuttle. Sie bleibt immer ganz im Bild.
+  function kurzinfoSetzen() {
+    var box = el("kurzinfo"), dpr = pixelDichte(), beiMaus = !!hoverShuttle && hoverShuttle.kennung !== markiert;
+    if (!karteFuer) { return; }
+    var x = beiMaus ? maus.cx : karteFuer.px / dpr, y = beiMaus ? maus.cy : karteFuer.py / dpr, ab = beiMaus ? 14 : schwebt(karteFuer) ? 90 : 34;
+    var links = x + ab + box.offsetWidth > innerWidth - 8 ? x - ab - box.offsetWidth : x + ab;
+    box.style.left = Math.max(8, links) + "px";
+    box.style.top = Math.max(8, Math.min(innerHeight - box.offsetHeight - 8, y - 18)) + "px";
+  }
+  function markierungZeichnen(jetzt, dpr) {
+    var s = markiertesShuttle();
+    if (markiert && !s && !hoverShuttle && karteFuer) { kurzinfoAktualisieren(); }      // gelandet oder verschwunden
+    if (!s || s.px == null) { return; }
+    var r = (schwebt(s) ? 105 : 25) * dpr;
+    cx.save();
+    cx.strokeStyle = "#bfe6ff"; cx.lineWidth = 1.8 * dpr; cx.globalAlpha = 0.85;
+    for (var i = 0; i < 4; i++) { cx.beginPath(); cx.arc(s.px, s.py, r, i * Math.PI / 2 + 0.45, (i + 1) * Math.PI / 2 - 0.45); cx.stroke(); }
+    cx.restore();
+    if (karteFuer === s) { kurzinfoSetzen(); }
+  }
+
+  // #494: Wer nur die Shuttles sehen will, blendet die Textkästen aus. Die Karte des markierten Shuttles bleibt.
+  var texteAus = false;
+  try { texteAus = localStorage.getItem("orbitdesk_texte_aus") === "1"; } catch (e) {}
+  function texteStellen(aus) {
+    texteAus = aus;
+    try { if (aus) { localStorage.setItem("orbitdesk_texte_aus", "1"); } else { localStorage.removeItem("orbitdesk_texte_aus"); } } catch (e) {}
+    el("texte-toggle").textContent = aus ? "Texte einblenden" : "Texte ausblenden";
+    el("texte-toggle").setAttribute("aria-pressed", String(aus));
+  }
+  texteStellen(texteAus);
+  el("texte-toggle").addEventListener("click", function () { texteStellen(!texteAus); kurzinfoAktualisieren(); });
 
   // --- 3D-Ebene (#154, Schritt 5): Three.js lokal; ohne WebGL bleibt die 2D-Szene unveraendert ---
   var szene3d = null, szene3dRect = null;
@@ -5392,7 +5436,7 @@ def render_js() -> str:
       uniforms:{ton:{value:farbwert.clone()},staerke:{value:1}},
       transparent:true, depthWrite:false, blending:THREE.AdditiveBlending, side:THREE.DoubleSide,
       vertexShader:"varying float v; void main(){v=uv.y;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}",
-      fragmentShader:"uniform vec3 ton;uniform float staerke;varying float v;void main(){float a=pow(1.-v,2.);gl_FragColor=vec4(mix(ton,vec3(.65,.94,1.),a*.5),a*staerke);}"
+      fragmentShader:"uniform vec3 ton;uniform float staerke;varying float v;void main(){float a=pow(1.-v,2.);gl_FragColor=vec4(mix(ton,vec3(1.),a*a*.35),min(1.,a*1.35)*staerke);}"
     });
     // Die lokale +X-Achse zeigt zur Nase. Die beiden Kegel enden nur hinter dem Heck.
     [-DUESE_Z,DUESE_Z].forEach(function(z) {
@@ -5514,7 +5558,7 @@ def render_js() -> str:
         });
       }
       teil.duese.uniforms.ton.value.set(ton || "#8b97a8");
-      var schubZiel = !ton ? 0 : (hoverShuttle === s ? 1 : 0.68);           // ruhiger Antrieb ohne Flackern
+      var schubZiel = !ton ? 0 : (hoverShuttle === s ? 1 : 0.9);           // ruhiger Antrieb ohne Flackern
       teil.schub = (imLimit || teil.schub === undefined) ? schubZiel : teil.schub + (schubZiel - teil.schub) * Math.min(1, dtZ * 5);
       teil.duese.uniforms.staerke.value = teil.schub;
       var ndc = pNow.clone().project(szene3d.kamera);
@@ -5735,6 +5779,7 @@ def render_js() -> str:
     }
     if (szene3d) { szene3dZeichnen(jetzt, fb || b, alle, dpr); }
     ladeshuttleZeichnen(fb || b, dpr, jetzt);
+    markierungZeichnen(jetzt, dpr);
   }
   function imAktivenOrbit(sh) {
     return sh.zustand !== "gelandet" && sh.abflug == null &&
@@ -5840,10 +5885,12 @@ def render_js() -> str:
         return;
       }
     }
-    hervor = treffer ? treffer.kennung : null;
+    var zweiter = !!treffer && markiert === treffer.kennung;
+    hervor = markiert = treffer ? treffer.kennung : null;
     dockZeigen();
+    if (!zweiter) { kurzinfoAktualisieren(); return; }
     if (treffer) {
-      hoverShuttle = null; kurzinfoAktualisieren();      // #451: verdeckt sonst die Karte
+      hoverShuttle = null; markiert = null; kurzinfoAktualisieren();      // #451: verdeckt sonst die Karte
       var daten = arbeitDetail(treffer);
       if (treffer.zustand === "gelandet") { daten.issue = null; daten.zeilen = daten.zeilen.filter(function (z) { return !/^(Lage|Es fehlt):/.test(z); }); }
       daten.zeilen.push("Zustand: " + (imHangar(treffer) ? "Im Hangar · setzt nach dem Merge auf" : schwebt(treffer) ? "Fliegt in den Hangar" : ZUSTAND_TEXT[treffer.state] || "-"));
