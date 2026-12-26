@@ -19,10 +19,11 @@ Ohne `kontakt` bleibt die Auswahl der Treffer gleich.
 
 ## Geprüft
 
-- `backend/tests/test_archiv_kontakt.py`: 28 Tests mit erfundenem Mini-Index. Dazu die bestehenden Tests von Archiv, Chat und Werkzeugen.
+- `backend/tests/test_archiv_kontakt.py`: 29 Tests mit erfundenem Mini-Index. Dazu die bestehenden Tests von Archiv, Chat und Werkzeugen.
 
 ## Grenzen
 
+- Passt nur der Vorname und folgt ein großgeschriebenes Wort, fragt der Agent nach. Bei klein geschriebenen Nachnamen („marga probe“) greift das in der Vorabsuche nicht, der Chattitel steht aber bei jeder Fundstelle.
 - Die Vorabsuche erkennt unbekannte Namen nur nach „mit“. Fragen wie „Was hat mir X geschrieben?“ grenzt erst das Werkzeug `archiv_suchen` ein.
 - Am Handy mit echten Chats noch nicht geprüft.
 - Chats mit dem Titel „WhatsApp mit unbekannt“ oder altem Namen findet der Filter nicht. Spitznamen und Absender in Gruppen kommen in späteren Stufen (#519).

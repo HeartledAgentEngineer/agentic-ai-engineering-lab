@@ -163,6 +163,9 @@ class StandardArchiv:
         if fund["status"] == "fehler":
             return [{"hinweis": f"Der Chat-Index ist nicht erreichbar. Ob es einen Chat mit „{name}“ gibt, "
                                 "ist gerade unbekannt. Sage das so und erfinde keine Fundstellen."}]
+        if fund["status"] == "unsicher":
+            return [{"hinweis": f"Einen Chat mit „{name}“ gibt es nicht, ähnlich heißen: "
+                                f"{', '.join(fund['namen'][:5])}. Frage nach, ob das gemeint ist, und rate nicht."}]
         if fund["status"] == "mehrdeutig":
             namen = ", ".join(fund["namen"][:5]) + (" und weitere" if len(fund["namen"]) > 5 else "")
             return [{"hinweis": f"Zu „{name}“ passen mehrere Chats: {namen}. Frage nach, wer gemeint ist, "

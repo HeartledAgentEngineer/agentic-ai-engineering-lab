@@ -123,6 +123,11 @@ def test_vorabsuche_mehrdeutig_mischt_keine_chats(verdrahtet):
     assert "Erik Alpha, Erik Beta" in eintrag["hinweis"] and set(eintrag) == {"hinweis"}
 
 
+def test_vorabsuche_nimmt_bei_anderem_nachnamen_nicht_den_vornamen(verdrahtet):
+    [eintrag] = chat._archiv_treffer("Was habe ich mit Marga Probe über das Zelt geschrieben?", True)
+    assert "„Marga Probe“ gibt es nicht" in eintrag["hinweis"] and "Marga Muster" in eintrag["hinweis"]
+
+
 def test_vorabsuche_unbekannt_liefert_nur_erwaehnungen(verdrahtet):
     [eintrag] = chat._archiv_treffer("Was habe ich mit Norbert über das Zelt geschrieben?", True)
     assert "kein eigener Chat mit „Norbert“" in eintrag["hinweis"]

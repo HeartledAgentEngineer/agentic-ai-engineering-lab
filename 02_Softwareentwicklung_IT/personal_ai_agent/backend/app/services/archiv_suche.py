@@ -536,6 +536,11 @@ class ArchivSuche:
                 name = " ".join(teile[:laenge])
                 fund = self.gespraeche_zu_kontakt(name)
                 if fund["gespraeche"]:
+                    # „Marga Probe" ist nicht „Marga Muster": Folgt ein weiteres grossgeschriebenes
+                    # Wort, kann es der Nachname sein. Dann nachfragen statt den Vornamen zu nehmen.
+                    folgt = teile[laenge] if laenge < len(teile) else ""
+                    if folgt[:1].isupper() and not _AUSTAUSCH.search(folgt) and _normalisiere(folgt) not in kein_name:
+                        return {**fund, "status": "unsicher", "gesucht": f"{name} {folgt}", "thema": ""}
                     rest = frage[:m.start()] + " " + frage[m.start(1) + len(name):]
                     thema = " ".join(w for w in re.findall(r"\w+", _AUSTAUSCH.sub(" ", rest))
                                      if w.lower() not in _FUELLWORTE and w.lower() not in STOPWORTE)
