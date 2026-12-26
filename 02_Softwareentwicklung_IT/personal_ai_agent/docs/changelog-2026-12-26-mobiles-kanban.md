@@ -18,6 +18,7 @@
 ## Geprüft
 
 - `backend/tests/test_orbit_kanban.py`: 12 Tests.
+- `orbit-kanban.js` steht in der Positivliste `sicherheit.FRONTEND_DATEIEN`, sonst liefert der Server die Datei nicht aus.
 - Browser mit erfundenen Daten bei 360, 390 und 430 px: kein seitliches Scrollen, Bedienflächen mindestens 44 px, Filter und Klappzustand bleiben nach dem Aktualisieren.
 - Lesemodell gegen den echten OrbitDesk-Stand gerechnet: 41 Issues in 7 Projekten.
 
