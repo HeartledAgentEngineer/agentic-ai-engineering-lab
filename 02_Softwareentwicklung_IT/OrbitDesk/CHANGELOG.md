@@ -1,5 +1,10 @@
 ## Unveröffentlicht
 
+## [0.11.34] - 2026-12-26
+
+- #551: Der Tablet-Zugang bricht nicht mehr kurz ab, wenn gerade eine Einstellung gespeichert wird. Eine kurz gesperrte Datei wird erneut gelesen.
+- #551: Lässt sich die Einstellungsdatei beim Speichern nicht lesen, bricht das Speichern ab. Bisher wären dabei alle übrigen Einstellungen verloren gegangen.
+
 ## [0.11.33] - 2026-12-26
 
 - #545: Meldet Claude Code „Limit erreicht“, misst OrbitDesk sofort nach und übergibt danach. Bisher waren mindestens fünf Minuten Ruhe nötig.
