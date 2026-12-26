@@ -3225,11 +3225,12 @@ def render_js() -> str:
       btn.addEventListener("click", function() {
         var i = Math.min(index, index + d), raum = k.closest && k.closest("#fokus-inhalt, #sp-auftraege");
         btn.disabled = true;
+        var lauf = folgeBeginn("reihenfolge");
         fetch("/api/issue/folge", {method:"POST", headers:{Authorization:"Bearer " + token(),
           "Content-Type":"application/json"}, body:JSON.stringify({vorher:liste[i], nachher:liste[i+1]})})
           .then(function(r) { return r.json().then(function(x) {
             if (!r.ok || !x.reihenfolge) { throw new Error(x.fehler || "Sortierung nicht gespeichert"); }
-            board.reihenfolge = x.reihenfolge;
+            folgeEnde("reihenfolge", lauf, x.reihenfolge); lauf = 0;
             dockZeigen();
             if (fertig) { fertig(); }
             if (raum) {      // mit der Tastatur mehrmals hintereinander verschieben
@@ -3238,7 +3239,7 @@ def render_js() -> str:
               if (wieder) { wieder.focus(); }
             }
           }); })
-          .catch(function(err) { btn.disabled = false; fehlerZeigen(err.message); });
+          .catch(function(err) { if (lauf) { folgeEnde("reihenfolge", lauf); } btn.disabled = false; fehlerZeigen(err.message); });
       });
     });
   }
@@ -3246,14 +3247,29 @@ def render_js() -> str:
   var ziehen = null;           // { art: "projekt" | "aufgabe", wert, projekt }; solange zeichnet die Liste nicht neu
   function projektfolge() { return (board && board.projektfolge) || { folge: [], zu: [], grenze: 3, arbeiten: 0 }; }
   function projektRang(p) { var i = projektfolge().folge.indexOf(p); return i < 0 ? 1000000 : i; }
-  function folgeSenden(pfad, daten, feld) {
+  // #528: Der letzte Klick gilt, bis der Server ihn bestätigt hat. Ein Board, das vor oder während der Änderung abgerufen wurde
+  // oder dem die Einstellung fehlt, lässt die Liste stehen, statt alles auf- oder zuzuklappen.
+  var folgeLauf = { projektfolge: 0, reihenfolge: 0 }, folgeOffen = { projektfolge: 0, reihenfolge: 0 };
+  function folgeBeginn(feld) { folgeOffen[feld] += 1; folgeLauf[feld] += 1; return folgeLauf[feld]; }
+  function folgeEnde(feld, nr, wert) {
+    folgeOffen[feld] -= 1;
+    if (nr === folgeLauf[feld] && wert) { board[feld] = wert; }      // eine überholte Antwort ändert nichts mehr
+  }
+  function folgeBewahren(neu, alt, seit) {
+    Object.keys(folgeLauf).forEach(function (feld) {
+      if (alt && alt[feld] && (!neu[feld] || folgeOffen[feld] || folgeLauf[feld] !== seit[feld])) { neu[feld] = alt[feld]; }
+    });
+    return neu;
+  }
+  function folgeSenden(pfad, daten, feld, vorher) {
+    var nr = folgeBeginn(feld);
     return fetch(pfad, { method: "POST", body: JSON.stringify(daten),
       headers: { Authorization: "Bearer " + token(), "Content-Type": "application/json" } })
       .then(function (r) { return r.json().then(function (x) {
         if (!r.ok || !x[feld]) { throw new Error(x.fehler || "Nicht gespeichert"); }
-        board[feld] = x[feld]; dockZeigen();
+        folgeEnde(feld, nr, x[feld]); dockZeigen();
       }); })
-      .catch(function (err) { fehlerZeigen(err.message); dockZeigen(); });
+      .catch(function (err) { folgeEnde(feld, nr, vorher); fehlerZeigen(err.message); dockZeigen(); });
   }
   function anStelle(liste, wert, ziel, danach) {     // neue Reihenfolge, wenn wert vor oder hinter ziel landet
     var rest = liste.filter(function (x) { return x !== wert; }), i = rest.indexOf(ziel);
@@ -3298,9 +3314,10 @@ def render_js() -> str:
     });
   }
   function projekteOrdnen(liste) {
-    board.projektfolge = Object.assign({}, projektfolge(), { folge: liste });    // sofort zeigen, Server bestätigt
+    var vorher = projektfolge();
+    board.projektfolge = Object.assign({}, vorher, { folge: liste });    // sofort zeigen, Server bestätigt
     dockZeigen();
-    return folgeSenden("/api/projekt/folge", { folge: liste }, "projektfolge");
+    return folgeSenden("/api/projekt/folge", { folge: liste }, "projektfolge", vorher);
   }
   function projektKopf(l, p, anzahl) {
     var zu = projektfolge().zu.indexOf(p) >= 0, a = belegung(p), g = knoten("div", undefined, l, "gruppe projekt");
@@ -3318,7 +3335,7 @@ def render_js() -> str:
       var stand = projektfolge(), rest = stand.zu.filter(function (x) { return x !== p; });
       board.projektfolge = Object.assign({}, stand, { zu: zu ? rest : rest.concat(p) });
       dockZeigen();
-      folgeSenden("/api/projekt/folge", { projekt: p, zu: !zu }, "projektfolge");
+      folgeSenden("/api/projekt/folge", { projekt: p, zu: !zu }, "projektfolge", stand);
     }
     g.addEventListener("click", klappen);
     g.addEventListener("keydown", function (ev) {
@@ -3773,10 +3790,11 @@ def render_js() -> str:
   function standNeu() {
     if (standNeuLaeuft) { return; }
     standNeuLaeuft = true; standKnopfZeigen();
+    var seit = Object.assign({}, folgeLauf);
     fetch("/api/board/neu", { method: "POST", headers: { Authorization: "Bearer " + token(), "Content-Type": "application/json" }, body: "{}" })
       .then(function (r) { return r.json().then(function (d) { if (!r.ok) { throw new Error(d.fehler || "HTTP " + r.status); } return d; }); })
       .then(function (d) {
-        standNeuLaeuft = false; boardUebernehmen(d);
+        standNeuLaeuft = false; boardUebernehmen(folgeBewahren(d, board, seit));
         if (!d.neu_gelesen) { fehlerZeigen("Neu lesen ist gescheitert, angezeigt wird der letzte Stand."); }
         else if (githubFehlt(d)) { fehlerZeigen("GitHub antwortet nicht. Arbeitsordner, Branches und Chats sind neu gelesen, Issues und Pull Requests zeigen den letzten Stand."); }
       })
@@ -3822,12 +3840,13 @@ def render_js() -> str:
     if (!token()) { anmeldungZeigen(true); return; }
     if (boardLaedt) return;
     boardLaedt = true;
+    var seit = Object.assign({}, folgeLauf);
     fetch("/api/board", { headers: { Authorization: "Bearer " + token() } })
       .then(function (r) {
         if (r.status === 401) { anmeldungZeigen(true); throw new Error("401"); }
         return r.json();
       })
-      .then(boardUebernehmen)
+      .then(function (b) { boardUebernehmen(folgeBewahren(b, board, seit)); })
       .catch(function (err) { ladenPlanen(0); fehlerZeigen("Laden fehlgeschlagen (" + err.message + ")", true); })
       .finally(function () { boardLaedt = false; });
   }

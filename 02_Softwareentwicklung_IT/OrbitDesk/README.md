@@ -1613,6 +1613,11 @@ gespeichert, ältere Kennungen werden mit einem Hinweis abgelehnt.
 Der Webserver lauscht in der Grundeinstellung nur auf diesem PC. Ein eigener Zugang für das Handy fehlt noch, die Anzeige am Handy
 baut das Projekt Personal AI Agent.
 
+## Eingeklappte Projekte bleiben eingeklappt (#528)
+
+Klappen und Reihenfolge in „Was noch kommt“ gelten sofort und bleiben, bis der Server sie bestätigt hat. Schlägt das Speichern fehl, springt die Anzeige mit
+einer Meldung zurück. Ändert ein anderes Gerät die Liste, übernimmt das Fenster sie beim nächsten Abruf.
+
 ## Kanban und Chat am Tablet (#531)
 
 In breiten, niedrigen Fenstern (ab 900 Pixel Breite, höchstens 820 Pixel Höhe) zeigt „Kanban + Chat“ links die Aufgaben und rechts den Chat über die
