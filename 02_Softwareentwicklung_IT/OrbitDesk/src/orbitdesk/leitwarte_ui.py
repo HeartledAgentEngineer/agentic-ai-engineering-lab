@@ -4119,18 +4119,6 @@ def render_js() -> str:
     if (!s || !s.harness || (!s.bereit && ohneTreibstoff(s.harness)) || (s.taetig && s.taetig.art === "wartet")) { return ""; }
     return farbe(s.harness) || "";
   }
-  // Weicher Lichtschein, der immer zum Betrachter zeigt. Alle teilen sich ein gemaltes Bild.
-  function lichtschein(THREE, ton, weite, kraft, x, y, z) {
-    if (!lichtschein.bild) {
-      var c = document.createElement("canvas"), k = c.getContext("2d"), v = k.createRadialGradient(64,64,0,64,64,64);
-      c.width = c.height = 128;
-      [[0,1],[0.12,0.62],[0.3,0.26],[0.6,0.07],[1,0]].forEach(function (p) { v.addColorStop(p[0], "rgba(255,255,255," + p[1] + ")"); });
-      k.fillStyle = v; k.fillRect(0,0,128,128); lichtschein.bild = new THREE.CanvasTexture(c);
-    }
-    var schein = new THREE.Sprite(new THREE.SpriteMaterial({ map:lichtschein.bild, color:ton, opacity:kraft, transparent:true, depthWrite:false, blending:THREE.AdditiveBlending, toneMapped:false }));
-    schein.name = "Lichtschein"; schein.scale.setScalar(weite); schein.position.set(x, y, z);
-    return schein;
-  }
   function shuttleModell(THREE, nah) {
     // #443, Form A: +X ist der Bug. Beide Detailstufen teilen dieselben Formen und Düsenachsen.
     const gruppe = new THREE.Group(); let ziel = gruppe; const zeichnen = nah && typeof document !== "undefined" && !!document.createElement;
@@ -5966,6 +5954,18 @@ def render_js() -> str:
     // #423: Kurs, Steigen und Neigung getrennt. Der kürzeste Weg zwischen zwei Richtungen ging bei Gegenkurs über das Dach.
     // Rechts wie links ist die Oberseite zu sehen; quer dazu liegt das Schiff waagerecht.
     return new THREE.Quaternion().setFromEuler(new THREE.Euler(1.05 * Math.cos(gier) + neigung, gier, nick, "YZX"));
+  }
+  // Weicher Lichtschein, der immer zum Betrachter zeigt. Alle teilen sich ein gemaltes Bild.
+  function lichtschein(THREE, ton, weite, kraft, x, y, z) {
+    if (!lichtschein.bild && typeof document !== "undefined" && document.createElement) {
+      var c = document.createElement("canvas"), k = c.getContext("2d"), v = k.createRadialGradient(64,64,0,64,64,64);
+      c.width = c.height = 128;
+      [[0,1],[0.12,0.62],[0.3,0.26],[0.6,0.07],[1,0]].forEach(function (p) { v.addColorStop(p[0], "rgba(255,255,255," + p[1] + ")"); });
+      k.fillStyle = v; k.fillRect(0,0,128,128); lichtschein.bild = new THREE.CanvasTexture(c);
+    }
+    var schein = new THREE.Sprite(new THREE.SpriteMaterial({ map:lichtschein.bild || null, color:ton, opacity:kraft, transparent:true, depthWrite:false, blending:THREE.AdditiveBlending, toneMapped:false }));
+    schein.name = "Lichtschein"; schein.scale.setScalar(weite); schein.position.set(x, y, z);
+    return schein;
   }
   // #523: Licht im Orbit in satter Programmfarbe. Der helle Ton der Schilder wirkt an so kleinen Lichtern fast weiß.
   function lichtTon(ton) {
