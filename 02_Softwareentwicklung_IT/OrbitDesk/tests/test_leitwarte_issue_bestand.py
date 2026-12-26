@@ -5,16 +5,16 @@ import subprocess
 
 import pytest
 
-from master_schalter import leitwarte_bindung as lb
-from master_schalter import leitwarte_daten as ld
-from master_schalter import leitwarte_ui
+from orbitdesk import leitwarte_bindung as lb
+from orbitdesk import leitwarte_daten as ld
+from orbitdesk import leitwarte_ui
 
 ISSUES = [{"number": 1, "title": "Eins", "labels": [{"name": "projekt:probe"}]}]
 
 
 @pytest.fixture(autouse=True)
 def leer(tmp_path, monkeypatch):
-    monkeypatch.setenv("MASTER_SCHALTER_DATEN", str(tmp_path / "daten"))
+    monkeypatch.setenv("ORBITDESK_DATEN", str(tmp_path / "daten"))
     ld._cache.clear()
     yield
     ld._cache.clear()
@@ -112,11 +112,11 @@ def test_kopfzeile_nennt_nur_bekannte_zahlen():
         issueKopf({verfuegbar: true, gesamt: 0, ohne: 0}, 0, jetzt)]));"""
     frisch, alt, vortag, unbekannt, leer_ = json.loads(
         subprocess.run([node, "-e", code], capture_output=True, encoding="utf-8", check=True).stdout)
-    assert frisch["gesamt"] == "78 kommen noch" and frisch["ohne"] == "3 ohne Projekt"
-    assert alt["gesamt"] == "78 kommen noch · Stand von 11:20"
-    assert vortag["gesamt"].startswith("78 kommen noch · Stand von 21.12") and vortag["gesamt"].endswith("09:05")
+    assert frisch["gesamt"] == "78" and frisch["ohne"] == "3 ohne Projekt"
+    assert alt["gesamt"] == "78 · Stand von 11:20"
+    assert vortag["gesamt"].startswith("78 · Stand von 21.12") and vortag["gesamt"].endswith("09:05")
     assert unbekannt == {"gesamt": "Stand unbekannt", "ohne": "", "leer": "Grund."}
-    assert leer_["gesamt"] == "0 kommen noch" and leer_["leer"] == "Nichts in der Warteschlange"
+    assert leer_["gesamt"] == "0" and leer_["leer"] == "Nichts in der Warteschlange"
 
 
 def test_nicht_startbare_issues_heissen_offen_und_nicht_gesperrt():

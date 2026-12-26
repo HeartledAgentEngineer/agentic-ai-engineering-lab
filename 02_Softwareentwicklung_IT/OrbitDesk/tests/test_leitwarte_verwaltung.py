@@ -11,7 +11,7 @@ from types import SimpleNamespace
 
 import pytest
 
-from master_schalter import (anzeige, assistent, chat_discovery, chat_register, fenster_modell as fm, leitwarte_steuerung as ls,
+from orbitdesk import (anzeige, assistent, chat_discovery, chat_register, fenster_modell as fm, leitwarte_steuerung as ls,
                              leitwarte_ui, leitwarte_verwaltung as lv, mobile_server, orbi_proaktiv, uebersicht_modell as um, ziele)
 
 JETZT = datetime(2026, 12, 23, 12, 0, tzinfo=timezone.utc)
@@ -149,7 +149,7 @@ def test_projekt_loeschen_erst_nach_ja(tmp_path, monkeypatch):
 
 
 def test_neuen_chat_uebernehmen(tmp_path, monkeypatch):
-    from master_schalter import sprach_agent
+    from orbitdesk import sprach_agent
     monkeypatch.setattr(chat_discovery, "neue_themen_vorschlaege", lambda bestehende_themen: [
         chat_discovery.ChatVorschlag("garten", "Garten planen", "Codex", "geheim-1", "heute"),
         chat_discovery.ChatVorschlag("x", f"Thema {SENSIBEL}", "Hermes", "geheim-2", "heute")])
@@ -158,6 +158,26 @@ def test_neuen_chat_uebernehmen(tmp_path, monkeypatch):
     assert [c["thema"] for c in chats] == ["garten"] and "geheim" not in json.dumps(chats)
     assert _los(tmp_path, "chat_uebernehmen", wert=chats[0]["id"])["wartet"]
     assert _los(tmp_path, "chat_uebernehmen", wert=chats[0]["id"], ja=True)["text"] == "garten Garten planen Codex"
+
+
+def test_erkannten_chat_verbinden(tmp_path, monkeypatch):
+    from orbitdesk import chat_erkennung, chat_inspektor, chat_zuordnung
+    neu, alt = "11111111-1111-4111-8111-111111111111", "22222222-2222-4222-8222-222222222222"
+    monkeypatch.setattr(chat_erkennung, "schreibende", lambda: [
+        {"harness": "Claude", "sitzung": neu, "thema": ""}, {"harness": "Codex", "sitzung": alt, "thema": "garten"}])
+    monkeypatch.setattr(chat_inspektor, "gebundene_sitzungen", lambda t=None, harness=None: [("orbitdesk", "claude", alt)])
+    getan = []
+    monkeypatch.setattr(chat_zuordnung, "bestaetigen", lambda *a: getan.append(("neu", *a)))
+    monkeypatch.setattr(chat_zuordnung, "aufheben", lambda *a: getan.append(("alt", *a)))
+    kennung = chat_erkennung.kennung("Claude", neu)
+    frage = _los(tmp_path, "chat_verbinden", "orbitdesk", kennung)
+    assert frage["wartet"] and "ersetzt den bisherigen" in frage["frage"] and neu not in json.dumps(frage) and not getan
+    assert "ist verbunden" in _los(tmp_path, "chat_verbinden", "orbitdesk", kennung, ja=True)["text"]
+    assert getan == [("neu", "claude", neu, "orbitdesk"), ("alt", "claude", alt)]
+    for thema, wert, grund in ((SENSIBEL, kennung, "kein Chat"), ("orbitdesk", "falsch", "gibt es nicht mehr"),
+                               ("orbitdesk", chat_erkennung.kennung("Codex", alt), "gehört schon")):
+        with pytest.raises(ls.SteuerFehler, match=grund):
+            _los(tmp_path, "chat_verbinden", thema, wert, ja=True)
 
 
 # --- Orbi ---------------------------------------------------------------------------------------------------------
@@ -249,7 +269,7 @@ def test_jede_alte_funktion_hat_einen_neuen_platz(alt):
 
 
 def test_sensible_projekte_loescht_nur_der_befehl(umgebung, monkeypatch, capsys):
-    from master_schalter import chat_inspektor, cli, orbi_planer, paare
+    from orbitdesk import chat_inspektor, cli, orbi_planer, paare
     monkeypatch.setattr(chat_inspektor, "ist_sensibles_thema", lambda t: t == umgebung.thema)
     da = lambda: any(p.thema == umgebung.thema for p in paare.lesen())  # noqa: E731
     assert assistent.thema_vollstaendig_loeschen(umgebung.thema)[0] is False and da()

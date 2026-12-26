@@ -4,7 +4,7 @@ import subprocess
 
 import pytest
 
-from master_schalter import leitwarte_ui
+from orbitdesk import leitwarte_ui
 
 AUFBAU = """
 const assert = require("node:assert/strict");
@@ -15,7 +15,7 @@ const angefangen = w => /-1$/.test(w.branch);
 var speicher = {}, localStorage = { getItem: k => k in speicher ? speicher[k] : null, setItem: (k, v) => { speicher[k] = String(v); } };
 var document = { hidden: false }, uhr = 1000, performance = { now: () => uhr };
 let board, shuttles = [], bekannt = new Set(), ersterBau = true, startFrei = 0;
-const START_DAUER = 2800, ANDOCK_DAUER = 1800;
+const START_DAUER = 2800, ANDOCK_DAUER = 1800, KLAPPE_DAUER = 0;
 const A = "feat/x-1", pr = (n, branch, min = 5) => ({ nummer: n, branch, projekt: "x", titel: "T" + n, gemergt: new Date(Date.now() - min * 60000).toISOString() });
 function laden(branch, gelandet = [], prs = []) {
   board = { worktrees: [{ name: "wt-x", projekt: "x", branch }], gelandet, prs };
@@ -24,7 +24,7 @@ function laden(branch, gelandet = [], prs = []) {
 function neuGeladen() { shuttles = []; bekannt = new Set(); ersterBau = true; kranFertig = {}; landungenGesehen = null; }
 function landen(s) {
   zustandWeiter(s, uhr); assert.equal(s.state, "APPROACH_RIGHT"); s.fort = 1;
-  zustandWeiter(s, uhr); uhr += 6100; zustandWeiter(s, uhr); assert.equal(s.state, "CRANE_EXIT"); uhr += 1600; rampeRegeln(shuttles, uhr);
+  zustandWeiter(s, uhr); uhr += 6100; zustandWeiter(s, uhr); assert.equal(s.state, "CRANE_EXIT"); uhr += 2700; rampeRegeln(shuttles, uhr);
 }
 laden("detached", [pr(1, "feat/alt-9")]);          // erster Start ueberhaupt: Altbestand gilt als gezeigt
 assert.equal(shuttles.length, 0);
@@ -41,6 +41,7 @@ def _lauf(code):
         start = js.index("  function " + name + "(")
         return js[start:js.index("\n  }", start) + 4]
     quelle = js[js.index("  function prVon("):js.index("  function issueVon(")] + funktion("gitStand") + funktion("shuttlesBauen")
+    quelle += "".join(funktion(n) for n in ("externBelegt", "fluegeWaehlen", "externeFluege")) + "const EXTERN_FRISCH = 1, projektKey = x => x;"
     r = subprocess.run([node, "-"], input=quelle + AUFBAU + code, capture_output=True, encoding="utf-8", timeout=20)
     assert r.returncode == 0, r.stderr[-1500:]
 
@@ -129,7 +130,7 @@ def test_landung_dauert_auch_bei_wenigen_bildern_gleich_lang(bilder):
     if not node:
         pytest.skip("node fehlt")
     code = f"""
-const FELD_EIN = 0.88, startRuhe = () => false; let letztes = 1000, jetzt = 1000; const sh = {{ fort: 0.3 }};
+const FELD_EIN = 0.88, startRuhe = () => false; let letztes = 1000, jetzt = 1000; const sh = {{ fort: 0.3 }}, bis = 1;
 while (sh.fort < 1) {{ jetzt += 1000 / {bilder};
 {zeit}
 letztes = jetzt;

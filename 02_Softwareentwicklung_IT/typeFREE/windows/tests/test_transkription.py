@@ -19,6 +19,7 @@ import base64
 import io
 import types
 
+import numpy as np
 import pytest
 import typefree
 
@@ -138,18 +139,18 @@ def test_regelweg_ist_der_eu_weg():
     """Vorgabe vom 25.09.2026: nicht OpenAI, nicht Groq ohne ausdrückliche Wahl."""
     assert typefree.STANDARD_WEG == 'eu'
     assert typefree.TRANSCRIPTION_KETTE == typefree.KETTEN['eu']
-    assert typefree.TRANSCRIPTION_KETTE[0][0] == 'mai-1.5'
+    assert typefree.TRANSCRIPTION_KETTE[0][0] == 'mai-2.5'
 
 
 def test_eu_weg_bleibt_bei_openrouter():
     """Sebastians Vorgabe 25.09.2026: „nur über OpenRouter" — kein fremder Anbieter
-    im Regelweg. Seit 14.10.2026 nur zwei Glieder: mai-transcribe-1.5 vorn (2,2–3,4 s,
-    1,1 % an 70 s), whisper-large-v3-turbo als Ausweich (3,0–3,8 s, 3,4–5,1 %;
-    erfand im Betrieb „Vielen Dank" in Sprechpausen)."""
+    im Regelweg. Seit 14.10.2026 nur zwei Glieder, seit 24.12.2026 mai-transcribe-2.5
+    vorn (mai-1.5 ist bei OpenRouter abgeschaltet), whisper-large-v3-turbo als
+    Ausweich (erfand im Betrieb „Vielen Dank" in Sprechpausen)."""
     kette = typefree.KETTEN['eu']
     assert all(adresse == 'https://openrouter.ai/api/v1' for _, _, adresse, _ in kette)
     assert [(n, m, w) for n, m, _, w in kette] == [
-        ('mai-1.5', 'microsoft/mai-transcribe-1.5', 'stt'),
+        ('mai-2.5', 'microsoft/mai-transcribe-2.5', 'stt'),
         ('turbo', 'openai/whisper-large-v3-turbo', 'stt')]
 
 
@@ -253,7 +254,7 @@ def test_der_schnelle_weg_ist_billiger_als_der_eu_weg():
 def test_verfuegbare_anbieter_haelt_die_kettenreihenfolge():
     umgebung = {'OPENROUTER_API_KEY': 'x', 'GROQ_API_KEY': 'y'}
     assert typefree.verfuegbare_anbieter(umgebung, typefree.KETTEN['eu']) == (
-        'mai-1.5', 'turbo')
+        'mai-2.5', 'turbo')
     assert typefree.verfuegbare_anbieter(umgebung, typefree.KETTEN['schnell']) == ('groq',)
 
 
@@ -638,6 +639,49 @@ def test_hinweis_kommt_ohne_rotes_icon(monkeypatch):
     typefree._melde_glattung_ausfall()
     assert tray.gemeldet and 'Rohtext' in tray.gemeldet[0][0]
     assert tray.icon is None          # kein rotes Icon
+
+
+# ── Ausfall des Hauptmodells der Transkription ────────────────────────────────
+
+def test_hauptmodell_ausgefallen_nur_wenn_ein_ausweich_geliefert_hat():
+    umgebung = {'OPENROUTER_API_KEY': 'x'}
+    kette = typefree.KETTEN['eu']
+    assert typefree.hauptmodell_ausgefallen(kette[0][0], umgebung, kette) is False
+    assert typefree.hauptmodell_ausgefallen('turbo', umgebung, kette) is True
+    assert typefree.hauptmodell_ausgefallen('groq', umgebung, kette) is True
+    assert typefree.hauptmodell_ausgefallen('groq', {}, kette) is False
+
+
+def test_hauptmodell_ausfall_wird_einmal_gemeldet_und_nach_erfolg_neu_gezaehlt(monkeypatch):
+    """mai-1.5 war ab 22.12.2026 abgeschaltet, gemeldet hat es niemand."""
+    tray = TrayAttrappe()
+    monkeypatch.setattr(typefree, 'tray_icon', tray)
+    monkeypatch.setattr(typefree, '_hauptmodell_ausfaelle', 0)
+    monkeypatch.setattr(typefree, 'transkription_wahl', lambda: 'eu')
+    monkeypatch.setenv('OPENROUTER_API_KEY', 'x')
+    grenze = typefree.GLATTUNG_AUSFALL_GRENZE
+    for _ in range(grenze - 1):
+        typefree._hauptmodell_pruefen('turbo')
+    assert tray.gemeldet == []
+    typefree._hauptmodell_pruefen('turbo')
+    typefree._hauptmodell_pruefen('turbo')
+    assert len(tray.gemeldet) == 1 and 'Ausweichmodell' in tray.gemeldet[0][0]
+    assert tray.icon is None                       # Hinweis, kein rotes Icon
+    typefree._hauptmodell_pruefen(typefree.KETTEN['eu'][0][0])
+    for _ in range(grenze):
+        typefree._hauptmodell_pruefen('turbo')
+    assert len(tray.gemeldet) == 2
+
+
+def test_verarbeitung_prueft_das_hauptmodell(monkeypatch):
+    """Die Prüfung muss im echten Ablauf hängen, nicht nur als Funktion bestehen."""
+    gesehen = []
+    monkeypatch.setattr(typefree, '_hauptmodell_pruefen', gesehen.append)
+    monkeypatch.setattr(typefree, 'transcribe_audio', lambda *a, **k: ('', 'turbo'))
+    monkeypatch.setattr(typefree, '_diktat_buchen', lambda *a, **k: None)
+    monkeypatch.setattr(typefree, '_status_idle', lambda: None)
+    typefree._verarbeite_audio(np.zeros(typefree.SAMPLE_RATE, dtype=np.float32))
+    assert gesehen == ['turbo']
 
 
 # ── Zeitprotokoll ─────────────────────────────────────────────────────────────

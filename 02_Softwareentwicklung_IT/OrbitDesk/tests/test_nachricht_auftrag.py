@@ -6,14 +6,14 @@ from pathlib import Path
 
 import pytest
 
-from master_schalter import chat_inspektor, chat_nachricht, cli
+from orbitdesk import chat_inspektor, chat_nachricht, cli
 
 
 @pytest.fixture
 def daten_env(tmp_path: Path, monkeypatch):
     daten = tmp_path / "daten"
     daten.mkdir()
-    monkeypatch.setenv("MASTER_SCHALTER_DATEN", str(daten))
+    monkeypatch.setenv("ORBITDESK_DATEN", str(daten))
     return daten
 
 
@@ -91,7 +91,7 @@ def test_nachricht_cli_gibt_json_und_liest_datei(daten_env: Path, monkeypatch, c
 
 
 def test_nachricht_cli_sperrt_sensibles_thema(daten_env: Path, monkeypatch, capsys):
-    from master_schalter import anzeige
+    from orbitdesk import anzeige
 
     anzeige.sensible_themen_setzen(["bewerbungen-weiterbildung"])
     monkeypatch.setattr(chat_inspektor, "gebundene_sitzung", lambda thema, harness=None: ("hermes", "sess-hermes-1"))

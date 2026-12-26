@@ -139,6 +139,17 @@ export function inhaltSammeln(argumente, { ausfuehren = execSync, lesen = readFi
   return dateien.map((pfad) => `### ${pfad}\n${zeilenNummerieren(lesen(pfad, "utf8"))}`).join("\n\n");
 }
 
+// Bewusst ohne temperature (#36): Mit 0.1 drehte sich DeepSeek V4.1 Flash am 24.12.2026 beim Denken im Kreis und
+// verbrauchte das ganze Budget (8 von 8 Laeufen); mit der Voreinstellung kam immer ein Urteil (3 von 3).
+export function anfrageKoerper({ modell, inhalt }) {
+  return {
+    model: modell,
+    messages: [{ role: "user", content: ANWEISUNG + inhalt }],
+    max_tokens: MAX_AUSGABE_TOKENS,
+    provider: DATENSCHUTZ,
+  };
+}
+
 async function pruefen({ key, modell, inhalt }) {
   let antwort;
   try {
@@ -151,13 +162,7 @@ async function pruefen({ key, modell, inhalt }) {
         "HTTP-Referer": "https://openrouter.ai/agents/cline", // Optional: Für Statistiken
         "X-Title": "Cline Critic Skill", // Optional: Für Statistiken
       },
-      body: JSON.stringify({
-        model: modell,
-        messages: [{ role: "user", content: ANWEISUNG + inhalt }],
-        temperature: 0.1,
-        max_tokens: MAX_AUSGABE_TOKENS,
-        provider: DATENSCHUTZ,
-      }),
+      body: JSON.stringify(anfrageKoerper({ modell, inhalt })),
     });
   } catch (fehler) {
     if (fehler?.name === "TimeoutError" || fehler?.name === "AbortError")

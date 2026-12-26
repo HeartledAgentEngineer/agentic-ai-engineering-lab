@@ -290,7 +290,13 @@ P_SCHALTER="02_Softwareentwicklung_IT/OrbitDesk"
 if hat_code "$P_SCHALTER"; then
     PY="$(venv_python "$P_SCHALTER/.venv")"
     if [[ -n "$PY" ]]; then
-        run_gate "orbitdesk" "$P_SCHALTER" "\"$PY\" -m pytest -q"
+        # #440: nur die passenden Tests und der Grundtest. Die volle Suite läuft auf GitHub (`OrbitDesk ok`, Pflicht vor dem
+        # Merge). Ältere Zweige kennen --passend noch nicht: dann wie früher alles. Voller Lauf: ORBITDESK_ALLE_TESTS=1.
+        if [[ "${ORBITDESK_ALLE_TESTS:-0}" != "1" ]] && grep -q -- '"--passend"' "$P_SCHALTER/scripts/testbereiche.py" 2>/dev/null; then
+            run_gate "orbitdesk" "$P_SCHALTER" "\"$PY\" scripts/testbereiche.py --passend <<<\"\$CHANGED\""
+        else
+            run_gate "orbitdesk" "$P_SCHALTER" "\"$PY\" -m pytest -q"
+        fi
     else
         nicht_geprueft "orbitdesk" "$P_SCHALTER/.venv/Scripts/python.exe"
     fi

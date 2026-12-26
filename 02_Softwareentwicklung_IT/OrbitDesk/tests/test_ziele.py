@@ -7,8 +7,8 @@ from pathlib import Path
 
 import pytest
 
-from master_schalter import paare, uebergabe, ziele
-from master_schalter.ziele import Goal, ZielFehler, ZielKonfliktFehler
+from orbitdesk import paare, uebergabe, ziele
+from orbitdesk.ziele import Goal, ZielFehler, ZielKonfliktFehler
 
 THEMA = "orbitdesk"
 
@@ -18,8 +18,8 @@ def umgebung(tmp_path, monkeypatch):
     repo = tmp_path / "repo"
     (repo / ".git").mkdir(parents=True)
     daten = tmp_path / "daten"
-    monkeypatch.setenv("MASTER_SCHALTER_DATEN", str(daten))
-    monkeypatch.setenv("MASTER_SCHALTER_REPO", str(repo))
+    monkeypatch.setenv("ORBITDESK_DATEN", str(daten))
+    monkeypatch.setenv("ORBITDESK_REPO", str(repo))
     paare.setzen(THEMA, "015accde-1234-7000-8000-000000000000", paare.laufend_bilden(THEMA), aktiv=True)
     return repo
 

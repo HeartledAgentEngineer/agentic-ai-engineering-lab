@@ -2,7 +2,7 @@
 
 
 def _js():
-    from master_schalter import leitwarte_ui
+    from orbitdesk import leitwarte_ui
     return leitwarte_ui.render_js()
 
 

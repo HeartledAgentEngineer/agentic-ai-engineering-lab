@@ -25,7 +25,7 @@ def _changelog_version() -> str:
 
 
 def test_version_ist_ueberall_gleich():
-    from master_schalter import __version__
+    from orbitdesk import __version__
 
     pyproject = _pyproject_version()
     changelog = _changelog_version()

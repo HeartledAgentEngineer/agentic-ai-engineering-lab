@@ -8,7 +8,7 @@ import urllib.request
 
 import pytest
 
-from master_schalter import leitwarte_orbi as lo, leitwarte_ui, mobile_server
+from orbitdesk import leitwarte_orbi as lo, leitwarte_ui, mobile_server
 
 TOKEN = "t" * 40   # pii-schranke: erlaubt (synthetisches Test-Token)
 BOARD = {
@@ -116,14 +116,14 @@ def test_route_schuetzt_token_origin_und_eingaben(server):
 
 def test_oberflaeche_hat_start_und_bestaetigung():
     js = leitwarte_ui.render_js()
-    for teil in ("/api/orbi/starten", "startLeiste", "🚀 Starten", "✅ Ja, starten", "⚡ Automatisch", "bestaetigen"):
+    for teil in ("/api/orbi/starten", "startLeiste", "🚀 Starten", "✅ Ja, ", "⚡ Automatisch", "bestaetigen"):
         assert teil in js, teil
 
 
 def test_seite_nutzt_ausschliesslich_die_serverentscheidung():
     import shutil
     import subprocess
-    from master_schalter import leitwarte_bindung as lb
+    from orbitdesk import leitwarte_bindung as lb
 
     node = shutil.which("node")
     if node is None:

@@ -1,7 +1,7 @@
 """Tests für das Taskleisten-Bild (drei Balken: Claude, Codex, Gemini) und die Oder-Anzeige je Abo."""
 import pytest
 
-from master_schalter import symbol
+from orbitdesk import symbol
 
 
 def _gefuellt(bild, x):

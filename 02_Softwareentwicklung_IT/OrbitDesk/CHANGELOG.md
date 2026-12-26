@@ -1,9 +1,265 @@
 ## Unveröffentlicht
 
+## [0.11.22] - 2026-12-25
+
+- #517: Knopf „Demo“ am Pult: Ein Demo-Shuttle startet, fliegt eine Runde mit Loopings und landet. Es ist nur im Bild, zählt nirgends mit
+  und sendet nichts. Ein zweiter Klick bricht ab.
+
+## [0.11.21] - 2026-12-25
+
+- #515: Labor und Rechnerplatz im Shuttle passen zur Krankenstation: dunkle Pulte mit Lichtkanten, Probenkammer mit Doppelstrang, Molekülanzeige,
+  Sternkarte, Hologramm und Sitz in der Form der Liege.
+
+## [0.11.20] - 2026-12-25
+
+- #513: Die Laderampe reicht bis auf den Hallenboden. Das Shuttle senkt sich zum Laden ab, aus der Klappe fährt ein zweites Stück aus.
+  Wippt das Shuttle, bleibt die Rampenkante am Boden.
+
+## [0.11.19] - 2026-12-25
+
+- #511: Die Liege der Krankenstation ist verstellbar: Kopfstütze, Rückenlehne, Beinteil und Hubsäule stellen sich beim Öffnen der Heckklappe ein.
+  Ein Scanbogen fährt mit. Dazu leuchtende Fugen, Lendenwölbung und gläserne Bedienflächen.
+
+## [0.11.18] - 2026-12-25
+
+- #508: Krankenstation im Shuttle neu gestaltet: geschwungene Liege mit Lichtkanten, Scannerring unter der Decke, Wandanzeige mit Körperscan.
+
+## [0.11.17] - 2026-12-25
+
+- #507: Die Hermes-Karte hat auch auf dem Tablet den Knopf „Alle Chats“. Zeitspannen wechseln wie in der Hermes-Erweiterung: Ein Klick schaltet
+  weiter, ▾ zeigt alle. In der Liste dreht jeder Chat seine eigene Zeitspanne. Neu sind 15 und 30 Minuten, 3 Stunden und 1 Jahr.
+- #507: Behoben: Tipps auf die Karten oben gingen zur Shuttle-Bühne durch, die Hermes-Karte öffnete deshalb keine Liste.
+
+## [0.11.16] - 2026-12-25
+
+- #505: Die Frontscheibe des Shuttles reicht weiter nach vorne und bis auf beide Seitenwände. Im Laderaum steht zwischen Labor und Rechnerplatz
+  eine Krankenstation mit Liege, Scannerbogen und Pulsanzeige.
+
+## [0.11.15] - 2026-12-25
+
+- #503: Der Laderaum des Shuttles ist ein kleines Forschungsschiff: links Labortisch mit Proben, Mikroskop und Probenkammer, rechts Rechnerplatz
+  mit zwei Bildschirmen, Pult und Sitz. Davor stehen links und rechts Transportkisten wie in der Halle.
+
+## [0.11.14] - 2026-12-25
+
+- #501: Das Shuttle hat einen runden Bug und eine gebogene Frontscheibe aus einem Stück, die bis um die Ecken reicht. Die Gondeln sitzen
+  höher und schließen unten mit dem Rumpf ab. Am Heck haben Rückwand, Klappe und Kennungsfeld gerundete Kanten und weiche Schatten; die
+  verzerrten Streifen auf dem Dach und die dunklen Zacken im Lack sind weg.
+
+## [0.11.13] - 2026-12-25
+
+- #488: Der Tablet-Zugang startet mit OrbitDesk und steht in den Einstellungen: aus, nur ansehen, ansehen und bedienen, Gerät und neuer Schlüssel.
+  „Aus“ sperrt sofort. Schalten geht nur am PC.
+
+## [0.11.12] - 2026-12-25
+
+- #475: Orbi bedient OrbitDesk. Ansichten öffnen sich auf dem Gerät, das gefragt hat; Automatik, Schwelle, Programmwechsel, nächste Aufgabe,
+  Pull Requests, Reihenfolgen und die Grenze für gleichzeitige Projekte stellt Orbi nach „Ja“. Feste Sätze brauchen kein Sprachmodell.
+
+## [0.11.11] - 2026-12-25
+
+- #492: Neues Heck am großen Shuttle: beleuchteter Laderaum, Klappe mit Scharnieren als Rampe, Leuchten in Schächten statt aufgesetzter
+  Rechtecke. Der Rumpf endet über den Gondeln, je zwei Träger verbinden sie. Die Klappe öffnet nach dem Andocken und schließt vor dem Abflug;
+  ein Start beginnt dadurch 1,3 Sekunden später.
+
+## [0.11.10] - 2026-12-25
+
+- #494: Ein Klick oder Tipp auf ein Shuttle markiert es nur und zeigt die kleine Karte, erst der zweite öffnet das große Fenster. Ein Knopf am
+  Pult blendet die Textkästen im Orbit aus. Die Triebwerksstrahlen zeigen die Farbe des arbeitenden Programms kräftiger.
+
+## [0.11.9] - 2026-12-25
+
+- #493: Die Hermes-Kosten lassen sich nach 15 Zeiträumen ansehen, von der letzten Stunde bis gesamt. Ein Knopf an der Karte schaltet Betrag und
+  Tokens weiter, die Wahl gilt auch in der Liste und bleibt gespeichert. Beträge stehen in Euro zum Tageskurs der Europäischen Zentralbank.
+  Die Liste zeigt alle Chats statt höchstens 500, auch solche ohne protokollierten Aufruf, und nennt den Beginn der Erfassung.
+
+## [0.11.8] - 2026-12-25
+
+- #491: Große Shuttles stehen und fliegen im Raum des Hangarbilds: gleicher Fluchtpunkt wie die Schienen, parallel zur Landebahn, nach vorn
+  schmaler. Landung, Abflug, Andocken von hinten und Start gehen geradeaus entlang der Nase statt seitlich zu driften. Vor dem Merge
+  wartet das Shuttle dicht über der Landeposition; erst wenn GitHub den Merge meldet, setzt es auf und fliegt nach hinten weg.
+
+## [0.11.7] - 2026-12-25
+
+- #481: OrbitDesk auf einem Tablet oder Handy ansehen (`masterwechsel tablet start|schluessel|sperren`). Ein eigener Dienst lässt nur
+  das eingetragene Gerät aus dem privaten Tailscale-Netz zu, nur mit eigenem Schlüssel und zunächst nur zum Lesen. Mit `--steuern` gehen dort auch Orbi, Chats, Steuerung und Aufgaben.
+  Die Hermes-Kosten je Chat sind auch dort lesbar; den Zeitraum wechselt jetzt ein Knopfdruck (Heute, 7 Tage, Dieser Monat, Gesamt).
+  Die Konsole braucht weniger Platz: eine Kopfzeile je Spalte, „ohne Projekt“ nur wenn es welche gibt, Schnellfragen in einer Zeile zum Wischen.
+  Die Karte einer Aufgabe zeigt auch, wie es funktioniert, und die Testkriterien; die ganze Beschreibung ist auch am Tablet lesbar.
+- #476: Das Pult reicht höchstens bis unter die Kontingentkarten, auch vergrößert. Auf dem Tablet und in niedrigen Fenstern
+  sind die Karten ein flacher Streifen auf dem Hangarrahmen, ein Tippen zeigt Reset und Hinweise. Griff und Spaltentrenner lassen sich mit dem Finger ziehen.
+
 - #323: Ein ruhender Claude-Chat wird auch nach einem Verzeichniswechsel
   wieder geweckt. `claude_hook.py` meldet den Weckpfad bei `CwdChanged`
   neu an. Dafür muss `CwdChanged` in den Claude-Einstellungen
   eingetragen sein (siehe README).
+- #440: Vor dem Commit laufen nur noch die zur Änderung passenden Tests und ein kurzer Grundtest
+  (`scripts/testbereiche.py --passend`). Die volle Suite prüft GitHub vor jedem Merge.
+
+## [0.11.0] - 2026-12-24
+
+- #212: Das Python-Modul heißt `orbitdesk` statt `master_schalter`. Startdateien, Hook, Paketbau und Tests sind umgestellt. Der alte Modulname
+  leitet weiter, damit eingetragene Hooks, installierte Befehle und andere Projekte weiterlaufen. Umgebungsvariablen heißen `ORBITDESK_…`,
+  die alten `MASTER_SCHALTER_…` wirken weiter. Nach einem Pull startet auch das Taskleisten-Symbol neu, nicht nur der Webserver.
+  `neustart.ps1` rief eine Datei auf, die es nicht mehr gibt, und startet jetzt `orbitdesk.ps1`. Der Datenordner bleibt `~/.master-schalter`:
+  Andere Projekte schreiben noch dort hinein, eine Kopie ergäbe zwei verschiedene Stände.
+
+## [0.10.112] - 2026-12-24
+
+- #269: Orbi-Verlauf für das Handy. Neues Werkzeug `orbitdesk_orbi_verlauf` (MCP über HTTP mit Token) liefert denselben Verlauf wie am PC,
+  Nachricht für Nachricht mit Kennung, Rolle, Zeit und Fortsetzungsmarke. Statusantworten, vorgelesene Chats und sensible Themen gehen ohne
+  Text hinaus. `orbitdesk_orbi` und `orbitdesk_auftrag_starten` nehmen eine `anfrage_id` an: Eine Wiederholung nach einem Verbindungsabbruch
+  wirkt nur einmal. Auch die direkte Antwort von `orbitdesk_orbi` enthält keine vorgelesenen Chats und keine Fehlergründe mehr. `orbitdesk_board` antwortet im Webserver sofort aus dem vorgehaltenen Stand und nennt Abrufzeit und Gelandetes. Der Verlauf bleibt im Arbeitsspeicher.
+
+## [0.10.111] - 2026-12-24
+
+- #279: Übergabe bei Limit mit Zusammenhang. Konnte das alte Programm keine Notiz mehr schreiben, ergänzt OrbitDesk sie selbst mit Aufgabe,
+  Plan, Branch, Stand der Dateien, Pull Request und Ziel. Dafür müssen ein frisch gemessenes Limit, ein eindeutiger Chat und fünf Minuten
+  Ruhe belegt sein. Der übrige Text der Notiz bleibt stehen. „In X fortführen“ gibt denselben Zusammenhang mit.
+  Neuer Schalter „Letzte Wünsche aus dem Chat mitgeben“, Vorgabe aus: Ein Filter hält bei Persönlichem, Schlüsseln oder Pfaden den ganzen
+  Chatteil zurück. Hermes und sensible Projekte sind immer ausgenommen. Am Shuttle gibt es „Weiter, sobald frei“, und die Stufen
+  vorbereitet, eingereiht, zugestellt, angenommen und arbeitet stehen dabei. Der Antigravity-Startauftrag nennt nicht mehr pauschal Codex als Quelle.
+
+## [0.10.110] - 2026-12-24
+
+- #432: Neuer Schalter je Projekt „Pull Requests zu Ende bringen“, Vorgabe nein. Ist er an, weckt OrbitDesk den verbundenen Chat,
+  sobald die Prüfung grün oder rot ist oder main fehlt. Je Pull Request, Commit und Zustand geht genau eine Nachricht hinaus, auch nach
+  einem Neustart. Zusammenführen macht der Chat, gebunden an den geprüften Commit. Im Limit wartet OrbitDesk. Meldet sich der Chat eine
+  halbe Stunde nicht, steht das an der Karte und Orbi sagt es. Entwurf, Konflikt, fehlende Freigabe und sensible Projekte wecken nie.
+  Automatische Updates werden einmal als Aufgabe ihres Projekts angelegt. Orbi meldet Pull Requests je Zustand nur noch einmal.
+
+## [0.10.109] - 2026-12-24
+
+- #443: Neue Form des Shuttles (Entwurf A). Die Gondeln sitzen tief und dicht am Rumpf, der Einstieg ist hinten, die Seitentür ist weg.
+  Dazu geteilte Frontscheibe, Rumpfplatten mit Fugen und Nieten, Positionslichter, Schubringe, Einsatzspuren und Spiegelungen der
+  Halle im Lack. Großes und kleines Modell entstehen aus denselben Formen.
+
+## [0.10.108] - 2026-12-24
+
+- #449: Orbi gibt Nachrichten bis 2000 Zeichen an Chats weiter (vorher 500). Die Vorschau nennt bei gekürztem Text die volle Länge.
+  Ist eine Nachricht trotzdem zu lang, nennt Orbi Länge und Grenze und schlägt Issue-Nummer plus kurzen Auftrag vor.
+
+## [0.10.107] - 2026-12-24
+
+- #443 (Teil 1): Triebwerke und Lichter des Shuttles leuchten in der Farbe des Programms, das gerade daran arbeitet, im Orbit, beim
+  Start und im Hangar. Wartet ein Shuttle, treibt es oder ist das Programm im Limit, bleibt es dunkel.
+
+## [0.10.106] - 2026-12-24
+
+- #439: „Geh die Issues von OrbitDesk mit mir durch“: Orbi liest vor, zeigt es auf dem Bildschirm und fragt „Passt das so?“.
+  Titel, Text und Reihenfolge ändert man per Diktat, gespeichert wird erst nach „Ja“. „Was macht der Chat von …?“ fasst den
+  Stand und die letzten Sätze zusammen, ohne den Agenten zu stören.
+
+## [0.10.105] - 2026-12-24
+
+- #428: „Alle wartenden Shuttles fortsetzen“ oder „ShotReader in Claude fortführen“, gesprochen, getippt oder am Shuttle geklickt.
+  Orbi zeigt erst eine Vorschau mit Ziel, Kontingent und Gründen und startet nach einem „Ja“. Vor jedem Start wird neu geprüft,
+  doppelt startet nichts. Fehlt ein Chat, legt Orbi ihn nach derselben Bestätigung an.
+
+## [0.10.104] - 2026-12-24
+
+- #466: Schild und Flugbild beim Landen stimmen überein. Wer den Branch erst aktualisieren muss, wartet draußen. „Im Hangar“
+  steht erst da, wenn das Shuttle groß und sichtbar drinnen über dem Platz schwebt.
+
+## [0.10.103] - 2026-12-24
+
+- #430: Orbi beantwortet „Was machen alle gerade?“, „Was macht der Chat von Projekt X?“, Fragen zur Landereihe, zu gemergten
+  Pull Requests und zu den Hermes-Kosten direkt aus der Leitwarte. Die Quellen lassen sich aufklappen. „Was hatte ich vorhin
+  gesagt?“ geht jetzt auch, und das Gespräch bleibt nach dem Neuladen der Seite stehen.
+
+## [0.10.102] - 2026-12-24
+
+- #429: Klick auf die Karte „Hermes · API-Kosten“ öffnet die Chats. Jeder Chat zeigt seinen Anteil als Balken und lässt sich
+  aufklappen: je Modell Eingabe, Zwischenspeicher, Ausgabe, Aufrufe und geschätzte Kosten. Fehlendes heißt „unbekannt“.
+
+## [0.10.101] - 2026-12-24
+
+- #427: In der Landereihe stehen nur noch Pull Requests, die wirklich landen dürfen. Entwürfe, Konflikte, fehlende
+  Freigaben und Prüfungen stehen darunter, jeweils mit dem nächsten Schritt. Orbi kennt dieselben Angaben.
+
+## [0.10.100] - 2026-12-24
+
+- #425: Nachrichten an einen Claude-Chat zeigen, ob sie eingereiht, abgeholt oder nachweislich begonnen sind. Nach 60
+  Sekunden ohne Abholung steht „Wartet auf Weckung“ mit dem Grund da. Zwei gleichzeitige Hooks geben einen Auftrag nur
+  noch einmal aus, und Umlaute kommen beim Weckruf richtig an.
+
+## [0.10.99] - 2026-12-24
+
+- #438: Projektansicht mit sortierbarem „Was noch kommt“, getrennten Stufen für Pull Requests und eigener Spalte
+  „Abgeschlossen“. Behoben: Ein gezogenes Projekt sprang zurück, wenn es über den Aufgaben eines anderen losgelassen
+  wurde, und Projekte ohne wartende Aufgabe verloren beim Sortieren ihren Platz.
+
+## [0.10.98] - 2026-12-24
+
+- #437: Karten und Shuttles zeigen die Beschreibung von Issue oder Pull Request, Titel und Text lassen sich dort ändern.
+  Gespeichert wird nur auf Klick und nie über eine fremde Änderung hinweg.
+
+## [0.10.97] - 2026-12-24
+
+- #434: Knopf „↻ Stand …“ am Pult liest GitHub und den lokalen Stand auf einen Klick neu. Er ändert nichts.
+- #434: „Projektstand veraltet“ erschien, weil jeder Abruf den Stand des vorigen bekam. Die Seite holt das Ergebnis jetzt ab.
+
+## [0.10.96] - 2026-12-24
+
+- #426: „Angekommen“ lässt sich ganz einklappen, die Breite bleibt gemerkt. Zwei Reiter trennen „Noch aufzuräumen“ und „Erledigt“.
+- #426: Pultknöpfe als Windows-Symbole, × an Hinweiszeilen, Limit-Hinweis in Alltagssprache mit Projektnamen und Grund.
+- #426: „Selbst wählen“ schließt ein offenes Projektfenster, das die Einstellungen verdeckte, und springt zu den Projekten.
+
+## [0.10.95] - 2026-12-24
+
+- #435: Hinter dem Betrachter liegt ein unsichtbarer Parkplatz. Das nächste Shuttle schwebt von links hinten an uns vorbei auf
+  den Startplatz. Nach dem Entladen fliegt es an uns vorbei nach hinten rechts. Das Anheben am Ende entfällt.
+- #435: Werden zwei Aufgaben gleichzeitig gemergt, landen sie nacheinander.
+
+## [0.10.94] - 2026-12-24
+
+- #431: Der Flug zeigt die Schritte auf GitHub. Pull Request: Das Shuttle fragt „Darf ich landen?“ und wartet vor dem Schild.
+  Prüfung bestanden: Es fliegt durch das Schild und schwebt über dem Platz. Merge: Es setzt auf und wird entladen.
+- #431: Wird nach dem Nachziehen von main noch einmal geprüft, bleibt es im Hangar, und die Plakette sagt es. Vor dem Schild
+  hat jedes wartende Shuttle seinen eigenen Platz. Es wird weiterhin nichts von allein gemergt.
+
+## [0.10.93] - 2026-12-24
+
+- #451: Fährt man über ein Shuttle, stehen dort die letzten drei Commits mit Uhrzeit und wie viele Dateien seitdem geändert
+  sind. Tätigkeit und Programm stehen nur noch auf der Plakette.
+- #451: Ein Klick auf das Shuttle zeigt alle Commits der Aufgabe, aufklappbar mit ihren Dateien. Gelesen wird auf dem PC,
+  ohne GitHub. Sensible Projekte bleiben ausgenommen.
+
+## [0.10.92] - 2026-12-24
+
+- #436: Der Projekt-Chat zeigt auch Nachrichten, die du Claude Code schreibst, während es arbeitet. Claude speichert sie an
+  anderer Stelle als normale Nachrichten, deshalb fehlten sie. Automatische Meldungen bleiben ausgeblendet.
+- #436: Gedanken des Agenten erscheinen eingeklappt (Claude Code, bei Codex die Zusammenfassung).
+- #436: Arbeitet der Chat, lädt die Ansicht alle 1,5 statt 4 Sekunden nach. Aufgeklapptes und die gelesene Stelle bleiben.
+
+## [0.10.91] - 2026-12-24
+
+- #444: OrbitDesk erkennt selbst, welcher Claude- oder Codex-Chat in einem Arbeitsordner (`wt-<projekt>`) schreibt, und zeigt
+  ihn am Shuttle. Lesen oder Erwähnen eines Ordners zählt nicht. Bisher erschienen nur Chats, die von Hand verbunden waren.
+- #444: Ein erkannter Chat ist zuerst nur Anzeige. „Diesen Chat verbinden …“ in der Karte des Shuttles verbindet ihn nach
+  Rückfrage mit dem Projekt; erst dann sind Schreiben und automatischer Wechsel möglich.
+- #444: Plakette kürzer: „12 Dateien geändert · 3 Commits“, die Tätigkeit mit Alter („vor 2 Min.“), bei liegen gebliebener
+  Arbeit seit wann. „Noch kein Pull Request“ entfällt. Ein alter Stand bleibt mit seiner Zeit stehen.
+- #444: Karten und Landereihe nennen die Nummer der Aufgabe statt der des Pull Requests.
+- #444: Eine langsame Antwort von GitHub hält Dateien, Commits und Chats nicht mehr auf. Die Listen werden im Hintergrund
+  erneuert, bis zu 3 Minuten gilt so lange der letzte Stand.
+
+## [0.10.90] - 2026-12-24
+
+- #423: Wartende Shuttles halten ihren Platz. Bei roter Prüfung pendelten sie bisher ständig hin und her. Von allein geht es
+  nur noch vorwärts, zurück nur auf einen Klick.
+- #423: Nach links fliegt ein Shuttle eine waagerechte Kehre: Halbkreis in die Tiefe, unten zurück, Halbkreis nach vorn. Das
+  Dach bleibt oben, die Nase folgt der Kurve, am Ziel dreht sich nichts nach. „Runde drehen“ ist jetzt ein solcher Kreis.
+- #423: Ein Klick in die Flugfläche bewegt nur noch das ausgewählte Shuttle. Beim Ziehen fliegt es nach dem Loslassen los.
+- #423: Der Fensterrahmen ist eine Grenze. Fliegt ein Shuttle an den Rand, verschwindet es hinter der Wand. Bisher wurde das
+  3D-Bild nicht am Rahmen abgeschnitten und lag davor.
+
+## [0.10.89] - 2026-12-24
+
+- #424: Pro Projekt fliegt höchstens ein Shuttle. Bisher flog jeder offene Pull Request, auch wochenalte mit Konflikt und
+  automatische Updates, und sah aus wie laufende Arbeit. Ohne Arbeitsordner auf dem PC fliegt einer jetzt nur, wenn er in den
+  letzten 12 Stunden geändert wurde und weder Entwurf noch Konflikt ist. Alle übrigen stehen in „In Arbeit“ unter „Wartende
+  Pull Requests“ mit Grund und Link.
 
 ## [0.10.88] - 2026-12-23
 

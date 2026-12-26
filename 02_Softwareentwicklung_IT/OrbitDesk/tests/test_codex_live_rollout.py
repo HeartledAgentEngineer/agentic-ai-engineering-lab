@@ -5,7 +5,7 @@ from datetime import datetime, timezone
 
 import pytest
 
-from master_schalter import chat_inspektor as ci, codex_aktivitaet as ca
+from orbitdesk import chat_inspektor as ci, codex_aktivitaet as ca
 
 SID = "12345678-1234-4321-8123-123456789abc"
 STEM = "rollout-2026-01-02T03-04-05-" + SID
@@ -59,7 +59,7 @@ def test_altformat(tmp_path):
 
 
 def test_gebundener_rollout_bis_zum_board(tmp_path, monkeypatch):
-    from master_schalter import chat_discovery as cd, leitwarte_aktivitaet as la, paare
+    from orbitdesk import chat_discovery as cd, leitwarte_aktivitaet as la, paare
 
     p = rollout(tmp_path)
     with p.open("a", encoding="utf-8") as f:

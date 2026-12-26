@@ -7,7 +7,7 @@ from types import SimpleNamespace
 
 import pytest
 
-from master_schalter import chat_inspektor, chat_mitlesen as cm, chat_nachricht, leitwarte_ui, mobile_server
+from orbitdesk import chat_inspektor, chat_mitlesen as cm, chat_nachricht, leitwarte_ui, mobile_server
 
 SID = "11111111-0000-4000-8000-000000000001"
 TOKEN = "schreiben-test-token-0123456789abcdef"  # pii-schranke: erlaubt

@@ -6,7 +6,7 @@ from pathlib import Path
 
 import pytest
 
-from master_schalter import leitwarte_daten as ld
+from orbitdesk import leitwarte_daten as ld
 
 REPO = Path("repo")
 
@@ -143,7 +143,10 @@ def test_lokaler_arbeitsstand_ohne_dateinamen(tmp_path):
     git("commit", "--allow-empty", "-m", "lokal")
     git("mv", "alt", "umbenannt")
     (tmp_path / "neu").write_text("2")
-    assert ld.arbeitsstand(tmp_path, "fix/probe-12") == {"ungesichert": 2, "ungepusht": 1, "eigene": 1}
+    stand = ld.arbeitsstand(tmp_path, "fix/probe-12")
+    commits = stand.pop("commits")
+    assert [c["betreff"] for c in commits] == ["lokal"] and commits[0]["zeit"] and "dateien" not in commits[0]
+    assert stand.pop("geaendert") and stand == {"ungesichert": 2, "ungepusht": 1, "eigene": 1}
     git("update-ref", "refs/remotes/origin/probe", "HEAD")
     assert ld.arbeitsstand(tmp_path, "fix/probe-12")["ungepusht"] == 0
     assert ld.arbeitsstand(tmp_path, "falscher-branch") == {}
@@ -152,5 +155,5 @@ def test_lokaler_arbeitsstand_ohne_dateinamen(tmp_path):
 
 def test_repo_wurzel_folgt_der_umgebungsvariable(monkeypatch, tmp_path):
     """#412: Das Programm-Paket liegt in keinem Repo; ohne die Variable blieb die Tafel leer."""
-    monkeypatch.setenv("MASTER_SCHALTER_REPO", str(tmp_path))
+    monkeypatch.setenv("ORBITDESK_REPO", str(tmp_path))
     assert ld.repo_wurzel() == tmp_path

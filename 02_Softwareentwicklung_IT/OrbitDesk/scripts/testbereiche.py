@@ -7,11 +7,14 @@ Teilt alle `tests/test_*.py`-Dateien eindeutig und vollständig auf vier Bereich
 - `orbi` (Orbi-Sprachsteuerung, Brain, Chat-Inspektion, Proaktiv-Wächter)
 
 Jede Testdatei landet deterministisch in genau einem Bereich (kein Doppeltest, kein Verlust).
+
+`--passend` (#440) führt vor dem Commit nur die zur Änderung passenden Tests aus; alles andere prüft GitHub vor dem Merge.
 """
 from __future__ import annotations
 
 import argparse
 import fnmatch
+import re
 import subprocess
 import sys
 import tempfile
@@ -147,6 +150,35 @@ def pruefen(tests_dir: Path | None = None) -> tuple[bool, list[str]]:
     return not fehler, fehler
 
 
+GRUNDTEST = ("tests/test_grundtest.py", "tests/test_version_konsistenz.py")
+ZU_BREIT = 12   # mehr Testdateien nennen das Modul: Kernmodul, dann gehört die Breite nach GitHub
+
+
+def passende(pfade: list[str], wurzel: Path) -> list[str] | None:
+    """Testdateien zu geänderten Pfaden (relativ zum Repo) samt Grundtest; None heißt: nicht bestimmbar, alles ausführen."""
+    vorne = f"02_Softwareentwicklung_IT/{wurzel.name}/"
+    tests = {f"tests/{p.name}": p for p in (wurzel / "tests").glob("test_*.py")}
+    gewaehlt = {t for t in GRUNDTEST if t in tests}
+    for roh in pfade:
+        if '"' in roh:
+            return None   # von git maskierter Pfad
+        if not roh.startswith(vorne) or not roh.endswith(".py"):
+            continue
+        pfad = roh[len(vorne):]
+        name = Path(pfad).stem
+        if pfad.startswith("tests/"):
+            if not Path(pfad).name.startswith("test_"):
+                return None   # conftest oder Hilfsdatei wirkt auf alle Tests
+            gewaehlt |= {pfad} & tests.keys()   # gelöschte Tests fallen weg
+            continue
+        direkt = {t for t in tests if t == f"tests/test_{name}.py" or t.startswith(f"tests/test_{name}_")}
+        nennt = {t for t, p in tests.items() if re.search(rf"\b{re.escape(name)}\b", p.read_text(encoding="utf-8"))}
+        if not direkt and not nennt:
+            return None
+        gewaehlt |= direkt | (nennt if len(nennt) <= ZU_BREIT else set())
+    return sorted(gewaehlt)
+
+
 def alle_nebeneinander(befehle: dict[str, list[str]], wurzel: Path) -> int:
     """Alle Bereiche gleichzeitig ausführen (#129); jede Ausgabe erscheint am Stück, rot sobald ein Bereich rot ist."""
     laeufe = {}
@@ -173,6 +205,8 @@ def main(argv: list[str] | None = None) -> int:
     gruppe.add_argument("--pruefen", action="store_true", help="Vollständigkeit und Eindeutigkeit der Aufteilung prüfen.")
     gruppe.add_argument("--liste", choices=BEREICHE, help="Testdateien eines Bereichs ausgeben.")
     gruppe.add_argument("--run", choices=BEREICHE, help="Pytest für einen Bereich ausführen.")
+    gruppe.add_argument("--passend", action="store_true",
+                        help="Nur Tests zu den geänderten Pfaden (einer je Zeile auf der Standardeingabe) und den Grundtest ausführen.")
     gruppe.add_argument("--alle", action="store_true", help="Alle Bereiche gleichzeitig ausführen.")
     parser.add_argument("pytest_args", nargs="*", help="Zusätzliche Argumente für pytest (nach --).")
     args = parser.parse_args(argv)
@@ -198,7 +232,14 @@ def main(argv: list[str] | None = None) -> int:
         return 0
 
     extra = [a for a in args.pytest_args if a != "--"]
-    if args.alle:
+    if args.passend:
+        roh = sys.stdin.buffer.read().decode("utf-8", "replace")
+        dateien = passende([z.strip() for z in roh.splitlines() if z.strip()], wurzel)
+        umfang = "alle" if dateien is None else str(len(dateien))
+        print(f"Testdateien: {umfang} von {sum(len(v) for v in gruppen.values())}. Den vollen Lauf macht GitHub vor dem Merge.", flush=True)
+        if dateien is not None:
+            return subprocess.run([sys.executable, "-m", "pytest", "-q", *dateien, *extra], cwd=wurzel, check=False).returncode
+    if args.alle or args.passend:
         ok, fehler = pruefen(wurzel / "tests")
         if not ok:
             print("\n".join(f"FEHLER: {m}" for m in fehler), file=sys.stderr)

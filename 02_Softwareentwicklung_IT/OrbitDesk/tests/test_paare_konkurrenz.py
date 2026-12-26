@@ -10,7 +10,7 @@ from pathlib import Path
 
 import pytest
 
-from master_schalter import paare
+from orbitdesk import paare
 
 THREAD_A = "016bccde-1234-7000-8000-000000000001"
 THREAD_B = "016accde-1234-7000-8000-000000000001"
@@ -19,7 +19,7 @@ THREAD_B = "016accde-1234-7000-8000-000000000001"
 @pytest.fixture
 def daten(tmp_path, monkeypatch):
     pfad = tmp_path / "daten"
-    monkeypatch.setenv("MASTER_SCHALTER_DATEN", str(pfad))
+    monkeypatch.setenv("ORBITDESK_DATEN", str(pfad))
     return pfad
 
 
@@ -121,12 +121,12 @@ def test_os_sperre_in_zweitprozess_uebersetzt_fehler_und_laesst_daten_unveraende
     vorzustand = (daten / "paare.json").read_bytes()
     python = sys.executable
     kind_code = (
-        "from master_schalter import zustand; "
+        "from orbitdesk import zustand; "
         "with_sperre = zustand.sperre(); with_sperre.__enter__(); "
         "print('READY', flush=True); input(); with_sperre.__exit__(None, None, None)"
     )
     env = os.environ.copy()
-    env["MASTER_SCHALTER_DATEN"] = str(daten)
+    env["ORBITDESK_DATEN"] = str(daten)
     env["PYTHONPATH"] = str(Path(__file__).resolve().parents[1] / "src")
     halter = subprocess.Popen([python, "-c", kind_code], stdin=subprocess.PIPE,
                               stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, env=env)
@@ -146,7 +146,7 @@ def test_os_sperre_in_zweitprozess_uebersetzt_fehler_und_laesst_daten_unveraende
         # Start + Import dauern im Leerlauf ~2 s, unter Last (volle Suite, Dienste) > 5 s (#112)
         assert bereit.wait(timeout=30), f"Kindprozess meldete READY nicht; exit={halter.poll()}"
         assert bereit_zeile == ["READY\n"], f"unerwartete Kindprozessmeldung: {bereit_zeile!r}"
-        code = f"""from master_schalter import paare
+        code = f"""from orbitdesk import paare
 try:
     {schreibaufruf}
 except paare.PaarFehler:

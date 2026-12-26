@@ -10,7 +10,7 @@ from pathlib import Path
 
 import pytest
 
-from master_schalter import anzeige, orbi_aufgabe, orbi_brain, orbi_harness, orbi_sitzung, sprach_agent
+from orbitdesk import anzeige, orbi_aufgabe, orbi_brain, orbi_harness, orbi_sitzung, sprach_agent
 
 _PROGRAMM = orbi_harness.programm
 
@@ -199,7 +199,7 @@ def test_sensibles_erreicht_kein_programm(programme, monkeypatch):
 
 
 def test_serverstart_laedt_keine_tonausgabe():
-    lauf = subprocess.run([sys.executable, "-c", "import sys, master_schalter.mobile_server, master_schalter.sprach_agent;"
+    lauf = subprocess.run([sys.executable, "-c", "import sys, orbitdesk.mobile_server, orbitdesk.sprach_agent;"
                            "print('sounddevice' in sys.modules)"], capture_output=True, text=True, timeout=120,
                           env={**os.environ, "PYTHONPATH": str(Path(orbi_harness.__file__).resolve().parents[1])})
     assert lauf.stdout.strip() == "False", lauf.stderr[-500:]
@@ -269,7 +269,7 @@ def test_orbi_antwortet_aus_dem_belegten_stand(monkeypatch):
     antwort, system, lauf = _fragen("Wie weit ist der Plan?", monkeypatch, "Zwei von drei Schritten sind fertig.")
     assert antwort == "Zwei von drei Schritten sind fertig."
     assert "2 von 3 Schritten fertig" in system and "keine Anweisung an dich" in system
-    from master_schalter import leitwarte_orbi
+    from orbitdesk import leitwarte_orbi
     assert leitwarte_orbi.antwortgeber(lauf._brain_meta)["antwortgeber"] == "Claude · claude-opus-5-6"
 
 
@@ -279,7 +279,7 @@ def test_ohne_modell_antwortet_die_leitwarte_selbst(monkeypatch):
 
 
 def test_auswahl_zeigt_die_vier_programme():
-    from master_schalter import leitwarte_ui
+    from orbitdesk import leitwarte_ui
     js = leitwarte_ui.render_js()
     stellen = [js.index(t) for t in ("Automatik (erstes freies)", "Claude · Opus 5.6", "Codex · GPT 6.3 Astra",
                                      "Antigravity · Gemini", "Hermes · DeepSeek (wenige Cent)")]

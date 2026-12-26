@@ -5,7 +5,7 @@ import sys
 
 import pytest
 
-from master_schalter import claude_anmeldung, modelle
+from orbitdesk import claude_anmeldung, modelle
 
 
 def test_login_befehl_verwendet_offizielles_cli_und_feste_argumente(monkeypatch):

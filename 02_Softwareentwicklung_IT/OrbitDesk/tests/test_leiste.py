@@ -8,7 +8,7 @@ import pytest
 
 pystray = pytest.importorskip("pystray")
 
-from master_schalter import anzeige, leiste, modi, modelle, paare, signale, vorgaenge, zustand  # noqa: E402
+from orbitdesk import anzeige, leiste, modi, modelle, paare, signale, vorgaenge, zustand  # noqa: E402
 
 JETZT = datetime.now(timezone.utc)
 SPAETER = JETZT + timedelta(hours=2)
@@ -40,10 +40,10 @@ class _Icon:
 
 @pytest.fixture
 def lst(tmp_path, monkeypatch):
-    monkeypatch.setenv("MASTER_SCHALTER_DATEN", str(tmp_path / "daten"))
+    monkeypatch.setenv("ORBITDESK_DATEN", str(tmp_path / "daten"))
     repo = tmp_path / "repo"
     (repo / ".git").mkdir(parents=True)
-    monkeypatch.setenv("MASTER_SCHALTER_REPO", str(repo))
+    monkeypatch.setenv("ORBITDESK_REPO", str(repo))
     monkeypatch.setattr(signale, "alle_lesen",
                         lambda jetzt=None: [_kontingent("Claude", 62, 80), _kontingent("Codex", 1, 32)])
     monkeypatch.setattr(leiste.pystray, "Icon", lambda *args, **kwargs: _Icon())
@@ -64,7 +64,7 @@ def test_tooltip_nennt_lage_und_verbrauch_und_hat_hoechstens_127_zeichen(lst):
 
 def _symbol_spion(monkeypatch):
     gesehen = []
-    from master_schalter import symbol
+    from orbitdesk import symbol
     original = symbol.bild
 
     def spion(*args, **kwargs):
@@ -326,7 +326,7 @@ def test_automatik_ausfuehren_legt_staende_ab(lst, monkeypatch):
 
 
 def test_wechselassistent_ruft_kaskade_nur_einmal_auf(lst, monkeypatch):
-    from master_schalter import agy_automatik, kaskade
+    from orbitdesk import agy_automatik, kaskade
 
     anzeige.automatik_setzen(True)
     anzeige.automatik_weg_setzen(anzeige.WEG_ASSISTENT)
@@ -346,7 +346,7 @@ def test_wechselassistent_ruft_kaskade_nur_einmal_auf(lst, monkeypatch):
 
 
 def test_takt_im_wechselassistent_ruft_kaskade_ohne_doppelte_altpfade(lst, monkeypatch):
-    from master_schalter import agy_automatik, assistent_vorgaenge as av, kaskade
+    from orbitdesk import agy_automatik, assistent_vorgaenge as av, kaskade
 
     class AnfrageAttrappe:
         def wait(self, sekunden):
@@ -397,7 +397,7 @@ def test_takt_im_wechselassistent_ruft_kaskade_ohne_doppelte_altpfade(lst, monke
 
 
 def test_altweg_ruft_kaskade_nicht_auf(lst, monkeypatch):
-    from master_schalter import agy_automatik, kaskade
+    from orbitdesk import agy_automatik, kaskade
 
     anzeige.automatik_setzen(True)
     anzeige.automatik_weg_setzen(anzeige.WEG_ALT)
@@ -414,7 +414,7 @@ def test_altweg_ruft_kaskade_nicht_auf(lst, monkeypatch):
 
 
 def test_wechselassistent_kaskade_fehler_meldet_statt_abzustuerzen(lst, monkeypatch):
-    from master_schalter import kaskade
+    from orbitdesk import kaskade
 
     anzeige.automatik_setzen(True)
     anzeige.automatik_weg_setzen(anzeige.WEG_ASSISTENT)
@@ -429,7 +429,7 @@ def test_wechselassistent_kaskade_fehler_meldet_statt_abzustuerzen(lst, monkeypa
 
 
 def test_tray_automatik_mit_kuenstlichem_codex_95_uebergibt_einmalig_an_claude(lst, tmp_path, monkeypatch):
-    from master_schalter import assistent_vorgaenge as av, besitz, chat_nachricht, chat_zuordnung, kaskade
+    from orbitdesk import assistent_vorgaenge as av, besitz, chat_nachricht, chat_zuordnung, kaskade
 
     jetzt = datetime.now(timezone.utc)
     kopf_zeit = jetzt - timedelta(minutes=2)
@@ -863,13 +863,13 @@ def test_start_fordert_frischen_katalogabgleich_nur_bei_veraltetem_stand(lst, mo
     _katalog_schreiben("codex", ("gpt-6-luna", "GPT-6 Luna"))
 
     lst._start(lst.icon)
-    assert len(threads) == 3                                  # frisch: Messtakt, Wechselassistent, Aufträge aus dem Fenster
+    assert len(threads) == 4                                  # frisch: Messtakt, Wechselassistent, Aufträge aus dem Fenster, Tablet
 
     threads.clear()
     lst._kataloge = None
     _katalog_schreiben("codex", ("gpt-6-luna", "GPT-6 Luna"), veraltet=True)
     lst._start(lst.icon)
-    assert len(threads) == 4 and all(kw["daemon"] is True for kw in threads)   # drei Takte + Katalogabgleich
+    assert len(threads) == 5 and all(kw["daemon"] is True for kw in threads)   # drei Takte + Katalogabgleich
 
 
 def test_modellabgleich_wird_gedrosselt_nicht_doppelt_angefordert(lst, monkeypatch):
@@ -921,7 +921,7 @@ def test_takt_fordert_bei_veraltetem_katalog_einen_hintergrundabgleich(lst, monk
 
 # --- Wechselassistent in der Leiste (v0.5.0, P7a) ------------------------------------------
 
-from master_schalter import assistent_vorgaenge as av  # noqa: E402
+from orbitdesk import assistent_vorgaenge as av  # noqa: E402
 
 
 def _wechsel_vorgang(ident="w-1", phase="abgabe_angefragt", thema="engineering", ziel="hermes", von="claude",
@@ -940,7 +940,7 @@ def _vorgaenge_ablegen(*liste):
 
 def test_linksklick_oeffnet_orbitdesk_web_im_eigenen_faden(lst, monkeypatch):
     aufrufe = []
-    monkeypatch.setattr("master_schalter.leitwarte_start.oeffnen", lambda: aufrufe.append(1) or
+    monkeypatch.setattr("orbitdesk.leitwarte_start.oeffnen", lambda: aufrufe.append(1) or
                         type("E", (), {"ok": True, "text": ""})())
     monkeypatch.setattr(leiste.threading, "Thread", _Sofort)
     lst._web_aktion(lst.icon)

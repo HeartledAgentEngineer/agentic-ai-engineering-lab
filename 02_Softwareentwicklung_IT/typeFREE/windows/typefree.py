@@ -150,6 +150,11 @@ tray_icon     = None
 ton           = None    # TonSperre — wird in main() angelegt (Ton aus beim Diktat)
 verbrauch     = {}      # Whisper-Kosten, wird in main() aus der Datei geladen
 _stream       = None    # sounddevice.InputStream — nur während der Aufnahme
+_stream_sitzung = 0     # Aufnahme, zu der `_stream` gehört
+# Öffnen und Schließen laufen nacheinander, nie verschränkt. Reihenfolge der
+# Sperren: erst `_stream_lock`, dann `lock` — nie umgekehrt.
+_stream_lock  = threading.RLock()
+_haengende_streams = []  # ließen sich nicht anhalten; Referenz hält ihren Speicher
 
 # ── Audio-Einstellungen ──────────────────────────────────────────────────────
 SAMPLE_RATE = 16000
@@ -206,7 +211,11 @@ KETTEN = {
         # Glied bis zu STT_HOECHSTDAUER. Entfallen: mai-2 (unstet), voxtral-stt
         # (19 s), voxtral-chat (erfindet Sätze, 429). Ihre Clients, Preise und
         # Schlüssel bleiben stehen (alte Verbrauchsstände, Messwerkzeuge).
-        ('mai-1.5', 'microsoft/mai-transcribe-1.5',
+        # Seit 24.12.2026 mai-2.5 statt mai-1.5: OpenRouter hat mai-1.5 am
+        # 22.12.2026 aus dem Programm genommen (404 „No endpoints found“),
+        # jedes Diktat lief danach über turbo. mai-2.5 ist der Nachfolger vom
+        # selben Hersteller, steht in der ZDR-Liste und kostet 0,10 $/h.
+        ('mai-2.5', 'microsoft/mai-transcribe-2.5',
          'https://openrouter.ai/api/v1', 'stt'),
         ('turbo', 'openai/whisper-large-v3-turbo',
          'https://openrouter.ai/api/v1', 'stt'),
@@ -247,7 +256,7 @@ RUECKFALL = True
 WEG_REIHENFOLGE = ('eu', 'beste', 'schnell')
 
 WEG_BESCHRIFTUNG = {
-    'eu':      'OpenRouter, ZDR (mai-transcribe-1.5, Ausweich Whisper turbo)',
+    'eu':      'OpenRouter, ZDR (mai-transcribe-2.5, Ausweich Whisper turbo)',
     'beste':   'Beste Qualität — ElevenLabs Scribe v2',
     'schnell': 'Schnell — Groq whisper-large-v3',
 }
@@ -256,7 +265,8 @@ SCHLUESSEL_JE_ANBIETER = {
     'voxtral-chat': 'OPENROUTER_API_KEY',   # dito, Audio-Chat statt Endpunkt
     'turbo':        'OPENROUTER_API_KEY',   # OpenAI whisper-large-v3-turbo
     'mai':          'OPENROUTER_API_KEY',   # Microsoft mai-transcribe-2
-    'mai-1.5':      'OPENROUTER_API_KEY',   # Microsoft mai-transcribe-1.5
+    'mai-1.5':      'OPENROUTER_API_KEY',   # Microsoft mai-transcribe-1.5 (abgeschaltet)
+    'mai-2.5':      'OPENROUTER_API_KEY',   # Microsoft mai-transcribe-2.5
     'groq':       'GROQ_API_KEY',
     'openrouter': 'OPENROUTER_API_KEY',
     'scribe':     'ELEVENLABS_API_KEY',   # ElevenLabs Scribe
@@ -279,7 +289,8 @@ PREISE_JE_MINUTE = {
     'voxtral-chat': 0.0059,  # dito, Audio-Chat — gleicher Modellpreis
     'turbo':      0.0002,    # whisper-large-v3-turbo, ~0,012 $/Stunde (OpenRouter-Preisliste)
     'mai':        0.00167,   # mai-transcribe-2, 0,10 $/Stunde (OpenRouter-Preisliste)
-    'mai-1.5':    0.006,     # mai-transcribe-1.5, 0,36 $/Stunde
+    'mai-1.5':    0.006,     # mai-transcribe-1.5, 0,36 $/Stunde (alte Verbrauchsstände)
+    'mai-2.5':    0.00167,   # mai-transcribe-2.5, 0,10 $/Stunde (OpenRouter-Preisliste)
     'scribe':     0.0044,    # 0,22 $/Stunde + 20 % Keyterms = 0,264 $/Stunde
 }
 WHISPER_PREIS_JE_MINUTE = PREISE_JE_MINUTE['groq']
@@ -992,34 +1003,88 @@ def _uhren_lesen():
 
 
 def _open_stream():
-    """Öffnet das Mikrofon. Kostet ca. 0,2 s — bewusst in Kauf genommen."""
-    global _stream
-    _stream = sd.InputStream(
-        samplerate=SAMPLE_RATE,
-        channels=CHANNELS,
-        dtype='float32',
-        callback=audio_callback,
-    )
-    _stream.start()
+    """Öffnet das Mikrofon. Kostet ca. 0,2 s — bewusst in Kauf genommen.
+
+    Es gibt höchstens eine Verbindung: Eine noch offene wird vorher geschlossen,
+    nie überschrieben. Sonst liefern zwei in denselben Puffer (jede Passage
+    doppelt), und räumt Python die verwaiste weg, ruft PortAudio in freigegebenen
+    Speicher — Absturz c0000005 (#442, Log 09.–24.12.2026).
+    """
+    global _stream, _stream_sitzung
+    with _stream_lock:
+        _close_stream()
+        kennung = object()
+
+        def rueckruf(indata, frames, time_info, status):
+            # Nur die aktuelle Verbindung darf in die Aufnahme schreiben.
+            if getattr(_stream, 'typefree_kennung', None) is kennung:
+                audio_callback(indata, frames, time_info, status)
+
+        stream = sd.InputStream(
+            samplerate=SAMPLE_RATE,
+            channels=CHANNELS,
+            dtype='float32',
+            callback=rueckruf,
+        )
+        stream.typefree_kennung = kennung
+        stream.typefree_gestartet = False
+        with lock:
+            _stream = stream
+            _stream_sitzung = _session
+        try:
+            stream.start()
+            stream.typefree_gestartet = True
+        except Exception:
+            _close_stream()
+            raise
 
 
-def _close_stream():
+def _close_stream(sitzung=None):
     """Gibt das Mikrofon frei. Mehrfacher Aufruf ist unschädlich.
+
+    Mit `sitzung` nur, wenn die Verbindung zu dieser Aufnahme gehört: Schließt
+    Aufnahme 1 verspätet, darf sie Aufnahme 2 nicht das Mikrofon nehmen.
 
     Der Tausch läuft unter `lock`, damit von zwei Threads gleichzeitig nur
     einer den Stream in die Hand bekommt. Niemals aus einem Abschnitt heraus
     aufrufen, der `lock` schon hält — `threading.Lock` ist nicht reentrant.
     """
     global _stream
-    with lock:
-        stream, _stream = _stream, None
-    if stream is None:
-        return
-    try:
-        stream.stop()
-        stream.close()
-    except Exception:
-        log.exception('Mikrofon schließen fehlgeschlagen')
+    with _stream_lock:
+        with lock:
+            if sitzung is not None and sitzung != _stream_sitzung:
+                return
+            stream, _stream = _stream, None
+        if stream is None:
+            return
+        if not _stream_anhalten(stream):
+            # Der Audio-Faden läuft womöglich noch. close() gäbe seinen Speicher
+            # frei und risse das Programm mit — lieber die Verbindung behalten.
+            _haengende_streams.append(stream)
+            log.error('Mikrofon-Verbindung hält nicht an — wird nicht '
+                      'freigegeben (%d hängend)', len(_haengende_streams))
+            return
+        try:
+            stream.close()
+        except Exception:
+            log.exception('Mikrofon schließen fehlgeschlagen')
+
+
+def _stream_anhalten(stream):
+    """Hält die Verbindung an; False, wenn PortAudio das nicht bestätigt.
+
+    sounddevice verschluckt Fehler beim Anhalten von sich aus
+    (`ignore_errors=True`) — ein Zeitablauf bliebe sonst unbemerkt.
+    """
+    for anhalten in (stream.stop, stream.abort):
+        try:
+            anhalten(ignore_errors=False)
+            return True
+        except Exception as e:
+            log.warning('Mikrofon anhalten (%s) fehlgeschlagen: %s',
+                        getattr(anhalten, '__name__', '?'), e)
+    # Nie gestartet (Start gescheitert): Es läuft kein Audio-Faden, close() ist sicher.
+    return not getattr(stream, 'typefree_gestartet', True)
 
 
 def block_is_silent(block):
@@ -1567,7 +1632,7 @@ def _zweitanfrage_buchen(sekunden, anbieter):
         save_verbrauch(verbrauch)
 
 
-VORWAERM_MODELL = KETTEN['eu'][0][1]   # immer das erste EU-Glied (seit 14.10.2026 mai-1.5)
+VORWAERM_MODELL = KETTEN['eu'][0][1]   # immer das erste EU-Glied (seit 24.12.2026 mai-2.5)
 VORWAERM_SEKUNDEN = 0.3
 
 
@@ -1720,14 +1785,26 @@ def _live_abschluss(audio_data):
 
 
 def _reconnect_microphone():
-    """Einmaliger Versuch, das Mikrofon neu zu öffnen. Setzt die Uhren zurück."""
+    """Einmaliger Versuch, das Mikrofon neu zu öffnen. Setzt die Uhren zurück.
+
+    Wird die Taste währenddessen losgelassen, ist die Aufnahme vorbei. Dann
+    bleibt das Mikrofon zu — sonst liefe es unbemerkt weiter (#442).
+    """
     log.warning('Mikrofon antwortet nicht — neu verbinden')
-    _close_stream()
-    try:
-        _open_stream()
-    except Exception:
-        log.exception('Neu verbinden fehlgeschlagen')
-        return False
+    with _stream_lock:
+        with lock:
+            sitzung = _session
+        _close_stream(sitzung)
+        with lock:
+            vorbei = not is_recording or sitzung != _session
+        if vorbei:
+            log.info('Aufnahme beim Neu-Verbinden beendet — Mikrofon bleibt zu')
+            return False
+        try:
+            _open_stream()
+        except Exception:
+            log.exception('Neu verbinden fehlgeschlagen')
+            return False
     _uhren_stellen(time.monotonic())
     return True
 
@@ -1766,10 +1843,10 @@ def _watch_recording(session):
             # Diktat schon erfolgreich verschickt — Text käme an und daneben
             # stünde eine Fehlermeldung.
             with lock:
-                if not is_recording:
+                if not is_recording or session != _session:
                     return
                 is_recording = False
-            _close_stream()
+            _close_stream(session)
             _ton_zurueck_melden(session)
             report_error('Mikrofon liefert keine Daten. Bitte Gerät in den '
                          'Windows-Einstellungen prüfen.')
@@ -1888,6 +1965,7 @@ POLISH_ZUSATZ = {**OPENROUTER_ZDR, 'reasoning': {'enabled': False}}
 # So viele Glättungs-Ausfälle in Folge lösen einen Hinweis aus.
 GLATTUNG_AUSFALL_GRENZE = 3
 _glattung_ausfaelle = 0   # aufeinanderfolgende Ausfälle, siehe ausfall_zaehlen
+_hauptmodell_ausfaelle = 0   # dito für das erste Glied der Transkriptionskette
 
 # Unter dieser Länge darf ein Text stark schrumpfen („ähm ja genau" → „ja").
 PLAUSIBILITAETS_MINDESTLAENGE = 80
@@ -2056,6 +2134,40 @@ def _melde_glattung_ausfall():
         log.exception('Hinweis zur Glättung konnte nicht angezeigt werden')
 
 
+def hauptmodell_ausgefallen(anbieter, umgebung, kette):
+    """Hat ein Ausweich geliefert statt des ersten Glieds mit Schlüssel? (rein)
+
+    Ohne Schlüssel für die gewählte Kette gibt es kein Hauptmodell, das
+    ausfallen könnte — das ist eine Einstellung, keine Störung.
+    """
+    vorhanden = verfuegbare_anbieter(umgebung, kette)
+    return bool(vorhanden) and anbieter != vorhanden[0]
+
+
+def _hauptmodell_pruefen(anbieter):
+    """Meldet einmalig, wenn das Hauptmodell mehrmals in Folge ausfällt.
+
+    Anlass: mai-1.5 war ab 22.12.2026 abgeschaltet. Zwei Tage lang lief jedes
+    Diktat über das schwächere turbo, und nur die Logdatei wusste davon.
+    """
+    global _hauptmodell_ausfaelle
+    kette = KETTEN[transkription_wahl()]
+    ausgefallen = hauptmodell_ausgefallen(anbieter, os.environ, kette)
+    _hauptmodell_ausfaelle = ausfall_zaehlen(_hauptmodell_ausfaelle, not ausgefallen)
+    if not ausfall_melden(_hauptmodell_ausfaelle):
+        return
+    log.error('Hauptmodell der Transkription fällt wiederholt aus — '
+              'es liefert der Ausweich %s', anbieter)
+    if not tray_icon:
+        return
+    try:
+        tray_icon.notify('Das Haupt-Sprachmodell antwortet nicht — es läuft das '
+                         'Ausweichmodell, mit mehr Verhörern. Ursache steht in '
+                         'typefree.log.', 'typeFREE — Hinweis')
+    except Exception:
+        log.exception('Hinweis zur Transkription konnte nicht angezeigt werden')
+
+
 # ── Aufnahme stoppen und transkribieren ───────────────────────────────────────
 # Whisper und Scribe nehmen einen Vokabel-Hinweis an und bevorzugen danach diese
 # Schreibungen. Das senkt Verhörer an der QUELLE, statt sie hinterher glätten zu
@@ -2178,7 +2290,8 @@ def transkriptions_clients():
             'voxtral': openrouter_client,     # Mistral, ausgeführt über OpenRouter
             'voxtral-chat': openrouter_client,
             'mai': openrouter_client,         # Microsoft mai-transcribe-2
-            'mai-1.5': openrouter_client,     # Microsoft mai-transcribe-1.5
+            'mai-1.5': openrouter_client,     # Microsoft mai-transcribe-1.5 (abgeschaltet)
+            'mai-2.5': openrouter_client,     # Microsoft mai-transcribe-2.5
             'groq': groq_client,
             'openrouter': openrouter_client,  # Whisper über OpenRouter (STT-Weg)
             'openai': openai_whisper_client}
@@ -2613,7 +2726,7 @@ def stop_and_transcribe():
         frames = list(audio_frames)
         sitzung = _session   # im selben Abschnitt wie is_recording: gehört zu DIESER Aufnahme
 
-    _close_stream()          # Mikrofon SOFORT freigeben, vor dem Netzaufruf
+    _close_stream(sitzung)   # Mikrofon SOFORT freigeben, vor dem Netzaufruf
     _ton_zurueck_melden(sitzung)   # Ton sofort zurück, nicht erst nach der Transkription
     _status_transcribing()
     dauer = recorded_seconds(frames)
@@ -2801,6 +2914,7 @@ def _verarbeite_audio(audio_data, erneut=False):
             buffer, transkriptions_clients(),
             zweitanfrage_buchen=_zweitanfrage_buchen)
         dauer_transkription = time.monotonic() - stufe
+        _hauptmodell_pruefen(anbieter)
 
         # Erfundenes (Abspann, Floskel aus der Stille) kommt nie ins Dokument.
         # Der Abspann am Ende wird abgeschnitten; bleibt nichts übrig oder ist

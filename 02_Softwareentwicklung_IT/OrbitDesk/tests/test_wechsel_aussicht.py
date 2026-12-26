@@ -9,7 +9,7 @@ from html.parser import HTMLParser
 import pytest
 import test_kaskade
 
-from master_schalter import chat_inspektor, chat_zuordnung, kaskade, leitwarte_steuerung as ls, leitwarte_ui, matrix_konfiguration, paare
+from orbitdesk import chat_inspektor, chat_zuordnung, kaskade, leitwarte_steuerung as ls, leitwarte_ui, matrix_konfiguration, paare
 from test_kaskade import _stand, umgebung  # noqa: F401
 
 FREI = {h: _stand(h, kaskade.FREI) for h in ("claude", "codex", "agy", "hermes")}
@@ -111,20 +111,23 @@ def test_limit_hinweis_nennt_wirkung_und_bleibende_themen():
         return {"thema": name, "aussicht": {"von": "claude", "wechselt": False, "ziel": "", "grund": "fester Master Claude", **a}}
     themen = [t("alpha", wechselt=True, ziel="codex", grund=""), t("beta"), t("gamma", von="codex"), {"thema": "x", "aussicht": None}]
     an = _satz(True, themen)
-    assert an["text"] == "Automatik an · betroffene Themen: 2 · wechseln: 1 · bleiben stehen: 1" and an["bleibt"] == 1
-    assert "alpha: wechselt zu Codex" in an["liste"] and "beta: bleibt, fester Master Claude" in an["liste"]
+    assert an["text"] == "alpha macht mit Codex weiter. beta bleibt stehen: Claude ist fest gewählt." and an["bleibt"] == 1
+    assert "alpha: macht mit Codex weiter" in an["liste"] and "beta: bleibt stehen, Claude ist fest gewählt" in an["liste"]
     assert not any(z.startswith("gamma") for z in an["liste"])
     aus = _satz(False, themen)
-    assert aus["text"] == "Automatisch wechseln? Betroffene Themen: 2 · könnten wechseln: 1"
-    assert _satz(True, themen[2:3])["text"] == "Automatik an · kein Thema betroffen"
-    assert _satz(True, themen[3:])["text"] == "Automatik an · nicht prüfbar, welche Themen wechseln"
+    assert aus["text"] == ("alpha könnte mit Codex weitermachen. beta bleibt stehen: Claude ist fest gewählt."
+                           " Automatisch weitermachen?")
+    assert _satz(True, themen[2:3])["text"] == "Kein Projekt ist betroffen."
+    assert _satz(True, themen[3:])["text"] == "Welche Projekte weiterlaufen, ist gerade nicht prüfbar."
+    viele = _satz(True, [t(n) for n in ("a", "b", "c", "d", "e")])
+    assert viele["text"] == "a, b, c und 2 weitere bleiben stehen: Claude ist fest gewählt." and len(viele["liste"]) == 5
 
 
 def test_auswahl_steht_auch_bei_eingeschalteter_automatik():
     js = leitwarte_ui.render_js()
     frage = js[js.index("  function limitFrage("):js.index("  // --- Karten & Spalten in GitHub-Sprache")]
     an = frage[frage.index("if (steuer.automatik === true)"):frage.index("var schluessel")]
-    assert "Selbst wählen" in an and "steuerungOeffnen" in an
+    assert "Selbst wählen" in an and "selbstWaehlen" in an and "hinweisKnopf(z, zu)" in an
 
 
 @pytest.mark.parametrize("kennung", ["limit-frage", "ticker", "fehler"])

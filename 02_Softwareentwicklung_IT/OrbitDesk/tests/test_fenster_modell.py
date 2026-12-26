@@ -9,10 +9,10 @@ from datetime import datetime, timedelta, timezone
 
 import pytest
 
-from master_schalter import (assistent, besitz, chat_register, chat_zuordnung, fenster_modell as fm, paare,
+from orbitdesk import (assistent, besitz, chat_register, chat_zuordnung, fenster_modell as fm, paare,
                              postfach, protokoll, status)
-from master_schalter import assistent_vorgaenge as av
-from master_schalter.fenster_modell import Auswahl, ChatEintrag, ChatInfo
+from orbitdesk import assistent_vorgaenge as av
+from orbitdesk.fenster_modell import Auswahl, ChatEintrag, ChatInfo
 
 THEMA = "engineering"
 K_ALT = "GEHEIM-ALT-4711"
@@ -23,7 +23,7 @@ JETZT = datetime(2026, 10, 25, 12, 0, 0, tzinfo=timezone.utc)
 
 @pytest.fixture(autouse=True)
 def _codex_attrappe(tmp_path, monkeypatch):
-    monkeypatch.setenv("MASTER_SCHALTER_CODEX", str(tmp_path / "codex-attrappe.exe"))
+    monkeypatch.setenv("ORBITDESK_CODEX", str(tmp_path / "codex-attrappe.exe"))
 
 
 def _v(phase, ziel="hermes", von="claude", ident="v-1", zeit=JETZT, thema=THEMA, **extra):

@@ -4,14 +4,15 @@ from __future__ import annotations
 import json
 import subprocess
 
-from master_schalter import leitwarte_ui
+from orbitdesk import leitwarte_ui
 
 
 def _orbit_block() -> str:
     js = leitwarte_ui.render_js()
     start = js.index("// --- Orbit-Physik (#170")
     ende = js.index("// ende orbitPhysik")
-    return "var FELD_AUS = 0.12, FELD_EIN = 0.88;\n" + js[start:ende]
+    return ("var FELD_AUS = 0.12, FELD_EIN = 0.88;\nfunction weich(t) { t = Math.max(0, Math.min(1, t)); return t * t * (3 - 2 * t); }\n"
+            + js[start:ende])
 
 
 def _node_lauf(code: str) -> dict:
@@ -81,12 +82,13 @@ def test_runde_nur_auf_ausloesung_in_orbit_und_bricht_bei_klick_oder_state_wechs
         orbitZielSetzen(s, 0.65);
         var nachKlick = s.orbit.maneuver;
 
-        // State-Wechsel auf APPROACH_RIGHT bricht aktiven HOLDING_LOOP sofort ab
+        // #423: Kommt mittendrin ein Pull Request, fliegt es die Runde ohne Sprung zu Ende
         var s2 = { fort: 0.50, ziel: 0.50, bahn: 0.2, phase: 0, state: "IN_ORBIT", orbit: orbitNeu(0.2, 0.50) };
-        s2.orbit.maneuver = "HOLDING_LOOP";
-        s2.orbit.loopAngle = 1.2;
-        s2.state = "APPROACH_RIGHT";
-        orbitSchritt(s2, 0.033, false);
+        orbitRunde(s2);
+        for (i = 0; i < 20; i++) { orbitSchritt(s2, 0.033, false); }
+        s2.state = "APPROACH_RIGHT"; orbitSchritt(s2, 0.033, false);
+        var mittendrin = s2.orbit.maneuver;
+        for (i = 0; i < 300; i++) { orbitSchritt(s2, 0.033, false); }
 
         // Ausserhalb IN_ORBIT startet kein HOLDING_LOOP
         var s3 = { fort: 0.50, ziel: 0.50, bahn: 0.2, phase: 0, state: "APPROACH_RIGHT", orbit: orbitNeu(0.2, 0.50) };
@@ -95,14 +97,14 @@ def test_runde_nur_auf_ausloesung_in_orbit_und_bricht_bei_klick_oder_state_wechs
         console.log(JSON.stringify({
             vonAllein: vonAllein, startetHold: startetHold,
             nachKlick: nachKlick,
-            nachStateWechsel: s2.orbit.maneuver,
+            mittendrin: mittendrin, nachStateWechsel: s2.orbit.maneuver,
             ausserhalbOrbit: s3.orbit.maneuver
         }));
     """)
     assert erg["vonAllein"] == "CRUISE"
     assert erg["startetHold"] == "HOLDING_LOOP"
     assert erg["nachKlick"] == "CRUISE"
-    assert erg["nachStateWechsel"] == "CRUISE"
+    assert erg["mittendrin"] == "HOLDING_LOOP" and erg["nachStateWechsel"] == "CRUISE"
     assert erg["ausserhalbOrbit"] == "CRUISE"
 
 

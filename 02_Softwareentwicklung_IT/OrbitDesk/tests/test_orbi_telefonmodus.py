@@ -7,7 +7,7 @@ from unittest.mock import MagicMock
 
 import pytest
 
-from master_schalter import sprach_agent
+from orbitdesk import sprach_agent
 
 Z = sprach_agent.LiveAnrufZustand
 

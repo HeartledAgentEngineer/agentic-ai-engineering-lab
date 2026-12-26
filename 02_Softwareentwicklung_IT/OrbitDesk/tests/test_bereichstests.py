@@ -4,6 +4,8 @@ from __future__ import annotations
 import importlib.util
 from pathlib import Path
 
+import pytest
+
 
 def _lade_testbereiche():
     skript = Path(__file__).resolve().parent.parent / "scripts" / "testbereiche.py"
@@ -81,3 +83,42 @@ def test_alle_nebeneinander_meldet_rot_und_zeigt_die_ausgabe(tmp_path, capsys):
     assert tb.alle_nebeneinander({"a": gut, "b": schlecht}, tmp_path) == 1
     aus = capsys.readouterr().out
     assert "== b: ROT (Exit 3)" in aus and "mein Fehler" in aus
+
+
+P = "02_Softwareentwicklung_IT/OrbitDesk/"
+
+
+@pytest.fixture()
+def kleines_projekt(tmp_path):
+    wurzel = tmp_path / "OrbitDesk"
+    (wurzel / "tests").mkdir(parents=True)
+    texte = {"test_grundtest": "", "test_version_konsistenz": "", "test_alpha": "import alpha", "test_alpha_mehr": "",
+             "test_alphabet": "", "test_nutzer": "from x import alpha", "test_fremd": ""}
+    texte.update({f"test_viele_{i}": "import kern" for i in range(20)})
+    texte["test_kern"] = "import kern"
+    for name, text in texte.items():
+        (wurzel / "tests" / f"{name}.py").write_text(text, encoding="utf-8")
+    return wurzel
+
+
+GRUND = {"tests/test_grundtest.py", "tests/test_version_konsistenz.py"}
+
+
+@pytest.mark.parametrize("pfade, erwartet", [
+    ([P + "src/m/alpha.py"], {"tests/test_alpha.py", "tests/test_alpha_mehr.py", "tests/test_nutzer.py"}),
+    ([P + "src/m/kern.py"], {"tests/test_kern.py"}),                       # Kernmodul: die Breite prüft GitHub
+    ([P + "tests/test_fremd.py"], {"tests/test_fremd.py"}),
+    ([P + "tests/test_geloescht.py", P + "README.md", "AGENTS.md"], set()),
+])
+def test_passende_waehlt_nur_was_zur_aenderung_gehoert(kleines_projekt, pfade, erwartet):
+    assert set(_lade_testbereiche().passende(pfade, kleines_projekt)) == GRUND | erwartet
+
+
+@pytest.mark.parametrize("pfad", [P + "tests/conftest.py", P + "src/m/ganz_neu.py", '"' + P + 'src/m/\\303\\274.py"'])
+def test_passende_nimmt_alles_wenn_unklar(kleines_projekt, pfad):
+    assert _lade_testbereiche().passende([pfad], kleines_projekt) is None
+
+
+def test_grundtest_dateien_gibt_es_wirklich():
+    tb = _lade_testbereiche()
+    assert all((tb.projekt_wurzel() / d).is_file() for d in tb.GRUNDTEST)

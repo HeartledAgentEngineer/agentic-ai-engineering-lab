@@ -1,5 +1,5 @@
 """#273: Beschriftungen stehen frei; die Felder für die Flugbahn bleiben unverändert."""
-from master_schalter import leitwarte_ui
+from orbitdesk import leitwarte_ui
 
 
 def test_texte_sind_von_den_flugfeldern_getrennt():

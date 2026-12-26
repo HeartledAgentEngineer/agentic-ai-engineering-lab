@@ -3,12 +3,12 @@ from dataclasses import replace
 
 import pytest
 
-from master_schalter import vorgaenge
+from orbitdesk import vorgaenge
 
 
 @pytest.fixture
 def daten(tmp_path, monkeypatch):
-    monkeypatch.setenv("MASTER_SCHALTER_DATEN", str(tmp_path / "daten"))
+    monkeypatch.setenv("ORBITDESK_DATEN", str(tmp_path / "daten"))
     return tmp_path / "daten"
 
 

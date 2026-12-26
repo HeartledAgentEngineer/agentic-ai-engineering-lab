@@ -3,7 +3,7 @@ from types import SimpleNamespace
 
 import pytest
 
-from master_schalter import leitwarte_bindung as lb, leitwarte_daten, leitwarte_orbi as lo, leitwarte_ui, mobile_server
+from orbitdesk import leitwarte_bindung as lb, leitwarte_daten, leitwarte_orbi as lo, leitwarte_ui, mobile_server
 
 
 def board(**mehr):

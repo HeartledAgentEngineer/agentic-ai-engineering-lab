@@ -1,8 +1,8 @@
 import json
 from types import SimpleNamespace
 
-from master_schalter import chat_inspektor as ci, chat_discovery as cd
-from master_schalter import leitwarte_aktivitaet as la, leitwarte_bindung as lb
+from orbitdesk import chat_inspektor as ci, chat_discovery as cd
+from orbitdesk import leitwarte_aktivitaet as la, leitwarte_bindung as lb
 
 
 def test_codex_helfer_nur_ueber_eindeutigen_elternchat(tmp_path, monkeypatch):

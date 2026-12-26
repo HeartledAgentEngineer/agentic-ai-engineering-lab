@@ -7,16 +7,20 @@ import subprocess
 
 import pytest
 
-from master_schalter import issue_reihenfolge, leitwarte_daten as ld, leitwarte_ui
+from orbitdesk import issue_reihenfolge, leitwarte_daten as ld, leitwarte_ui
 
 VOLL = """Vorrede
 
 ## Kurzfassung
 **Worum geht es?** Das Shuttle startet **ohne** Bruch.
 **Was hast du davon?** Du siehst einen durchgehenden Flug.
+**Wie funktioniert es?** Eine Kurve statt zweier Teile.
 **Plan**
 - [x] Kurve festlegen
 - [ ] Runde `Gondeln`
+
+**Testkriterien**
+- [ ] Kein Sprung im Bild
 
 ## Umfang
 - [ ] gehört nicht dazu
@@ -26,10 +30,17 @@ VOLL = """Vorrede
 def test_vollstaendige_kurzfassung():
     assert ld.kurzfassung(VOLL.replace("\n", "\r\n")) == {
         "worum": "Das Shuttle startet ohne Bruch.", "davon": "Du siehst einen durchgehenden Flug.",
-        "plan": [{"text": "Kurve festlegen", "fertig": True}, {"text": "Runde Gondeln", "fertig": False}]}
+        "plan": [{"text": "Kurve festlegen", "fertig": True}, {"text": "Runde Gondeln", "fertig": False}],
+        "wie": "Eine Kurve statt zweier Teile.", "test": [{"text": "Kein Sprung im Bild", "fertig": False}]}
 
 
-@pytest.mark.parametrize("text", [None, "", "Nur Text\n- [ ] Schritt", "## Kurzfassung\n\n## Umfang\n**Worum geht es?** falsch"])
+def test_aufgabe_ohne_kurzfassung_nutzt_ziel_und_haken():
+    kurz = ld.kurzfassung("**Heute:** alt\n\n**Ziel:** Das Tablet kann mit.\n\n- [x] Schlüssel\n\n## Testkriterien\n- [ ] Fremdes Gerät bekommt nichts\n")
+    assert kurz["worum"] == "Das Tablet kann mit." and [s["text"] for s in kurz["plan"]] == ["Schlüssel"]
+    assert [s["text"] for s in kurz["test"]] == ["Fremdes Gerät bekommt nichts"]
+
+
+@pytest.mark.parametrize("text", [None, "", "Nur Text", "## Kurzfassung\n\n## Umfang\n**Worum geht es?** falsch"])
 def test_fehlende_kurzfassung(text):
     assert ld.kurzfassung(text) is None
 

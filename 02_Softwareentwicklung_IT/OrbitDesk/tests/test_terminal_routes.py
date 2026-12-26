@@ -3,7 +3,7 @@ from pathlib import Path
 
 
 def _quelle():
-    from master_schalter import mobile_server
+    from orbitdesk import mobile_server
     return Path(mobile_server.__file__).read_text(encoding="utf-8")
 
 
@@ -27,5 +27,5 @@ def test_terminal_routen_verlangen_bearer():
 
 
 def test_csp_bleibt_self():
-    from master_schalter import mobile_server
+    from orbitdesk import mobile_server
     assert "connect-src 'self'" in mobile_server._CSP_HEADER

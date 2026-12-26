@@ -2,7 +2,7 @@
 
 
 def _js():
-    from master_schalter import leitwarte_ui
+    from orbitdesk import leitwarte_ui
     return leitwarte_ui.render_js()
 
 
@@ -25,12 +25,12 @@ def test_heck_schwebt_und_wird_mit_entfernung_kleiner():
 
 def test_hangar_massstab_und_waagerechte_landung():
     js = _js()
-    assert "Math.min(cv.width * 0.335, cv.height * 0.64)" in js
+    assert "Math.min(cv.width * 0.335, bild.b * 0.22)" in js
     assert "hangarPlatz(b,dpr,false)" in js
     assert "hangarPlatz(b,dpr,true)" in js
-    assert "shuttleRumpf(s.px,s.py,groesse,weich((t-0.5)*2),0,0,true)" in js
-    assert "groesse *= 1 + 1.8 * naehe" in js
-    assert "breite * 2.2 * naehe" in js
+    assert "shuttleRumpf(s.px,s.py,groesse,weich((t-0.5)*2),0,0,true,lichtFarbe(s))" in js
+    assert "groesse *= 1 + 1.6 * naehe" in js and "breite * 2.5 * naehe" in js
+    assert "+ breite * 0.14 * naehe;" in js and "0.30 * weich(abfahrt" not in js      # #435: kein Anheben
 
 
 def test_nur_aktive_fluege_oeffnen_terminal():
@@ -40,6 +40,6 @@ def test_nur_aktive_fluege_oeffnen_terminal():
     assert "fokusZeigen(daten.thema);\n        terminalMitResume(daten.harness, daten.sessionId)" in js
     assert 'sh.zustand !== "gelandet" && sh.abflug == null' in js
     assert "sh.fort > FELD_AUS && sh.fort < FELD_EIN;" in js
-    assert "if (!p || !imAktivenOrbit(sh))" in js
+    assert "if (!p || !(imAktivenOrbit(sh) || schwebt(sh)))" in js
     assert 'sessionId: terminalZiel(ta)' in js
     assert 'arbeitDetail(treffer)' in js

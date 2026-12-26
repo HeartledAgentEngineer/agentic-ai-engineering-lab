@@ -10,8 +10,8 @@ from types import SimpleNamespace
 
 import pytest
 
-from master_schalter import leitwarte_orbi as lo
-from master_schalter import leitwarte_ui, mobile_server
+from orbitdesk import leitwarte_orbi as lo
+from orbitdesk import leitwarte_ui, mobile_server
 
 TOKEN = "t" * 40
 
@@ -45,7 +45,7 @@ def test_verlauf_uebernimmt_nur_technische_tracefelder():
 
 @pytest.fixture()
 def server(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
-    monkeypatch.setattr("master_schalter.signale.daten_ordner", lambda: tmp_path)
+    monkeypatch.setattr("orbitdesk.signale.daten_ordner", lambda: tmp_path)
     srv = mobile_server.server_erstellen(
         "127.0.0.1", 0, token=TOKEN, status_fn=lambda: {}, zustellen_async=False,
         orbi_frage_fn=lambda text: lo.frage(text, antworten_fn=_fake_antworten, lauf_fn=SimpleNamespace),

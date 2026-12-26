@@ -12,7 +12,7 @@ from pathlib import Path
 
 import pytest
 
-from master_schalter import leitwarte_ui
+from orbitdesk import leitwarte_ui
 
 pytestmark = pytest.mark.skipif(shutil.which("node") is None, reason="node fehlt")
 
@@ -35,8 +35,8 @@ def _node(code: str, *, mit_szene: bool = False) -> dict:
 var FARBE = { claude: "#f0905f", codex: "#46d17a" };
 function farbe(k) { return FARBE[k] || "#8b97a8"; }
 function el() { return { style: {} }; }
-function ohneTreibstoff() { return false; }
-var hoverShuttle = null, szene3dRect = null;
+function ohneTreibstoff() { return false; } function lichtFarbe() { return '#46d17a'; }
+var hoverShuttle = null, szene3dRect = null, hangarFotoBereit = false;
 var kamera = new THREE.PerspectiveCamera(38, 1, 0.1, 50); kamera.position.z = 2.9;
 var szene3d = { szene: new THREE.Scene(), kamera: kamera, ringe: {}, kurven: {}, teile: {},
   renderer: { setPixelRatio: function () {}, setSize: function () {}, render: function () {} } };
@@ -132,7 +132,7 @@ def test_grundschweben_haelt_den_kurs_und_den_antrieb_ruhig():
     assert erg["schwebt"] > 0.01, "das Grundschweben bleibt sichtbar"
     assert erg["maxDreh"] < 1e-3, "die Lage kippt im Stillstand nicht"
     assert erg["kursDot"] > 0.999 and erg["nasenHoehe"] < 0.2, "Nase folgt dem Bahnkurs, kein senkrechtes Aufrichten"
-    assert erg["schubMin"] == erg["schubMax"] == 0.68, "kein flackernder Antrieb"
+    assert erg["schubMin"] == erg["schubMax"] == 0.9, "kein flackernder Antrieb"
 
 
 def test_rueckflug_bleibt_unter_den_bahnen_ueber_dem_rand_und_nur_das_gewaehlte_schiff_fliegt():
@@ -189,7 +189,7 @@ def test_erneuter_klick_kurz_vor_dem_schiff_schwingt_nicht_ueber():
     erg = _node("""
         var s = { fort: 0.80, ziel: 0.80, bahn: 0.4, phase: 0, state: "IN_ORBIT", orbit: orbitNeu(0.4, 0.80) };
         orbitZielSetzen(s, 0.20);
-        for (var i = 0; i < 30; i++) { orbitSchritt(s, 0.033, false); }
+        for (var i = 0; i < 60; i++) { orbitSchritt(s, 0.033, false); }
         var v = s.orbit.vel, neu = s.orbit.progress - 0.03;          // schnell unterwegs, neues Ziel knapp voraus
         orbitZielSetzen(s, neu);
         var minP = s.orbit.progress;
@@ -214,7 +214,7 @@ function prVon(w) { return w.name === "wt-a" ? prStand : null; }
 function zustandVon(w) { return prVon(w) ? "schild" : "orbit"; }
 function issueVon() { return {}; } function angefangen() { return true; } function sichtbar() { return true; } function taetigkeitVon() { return null; }
 function gitStand() { return null; } function landePlatz() { return null; } function startRuhe() { return true; }
-function hangarZeigen() {} function hash(t) { return t.indexOf("a") >= 0 ? 0.4 : 0.7; }
+function projektKey(p) { return p; } function hangarZeigen() {} function hash(t) { return t.indexOf("a") >= 0 ? 0.4 : 0.7; }
 function bewegungFaktor() { return 1; }
 shuttlesBauen();
 var standard = shuttles.map(function (s) { return s.ziel; });

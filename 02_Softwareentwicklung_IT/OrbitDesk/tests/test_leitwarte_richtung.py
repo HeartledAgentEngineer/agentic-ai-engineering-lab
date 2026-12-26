@@ -2,7 +2,7 @@
 
 
 def _js():
-    from master_schalter import leitwarte_ui
+    from orbitdesk import leitwarte_ui
     return leitwarte_ui.render_js()
 
 
@@ -19,12 +19,10 @@ def test_3d_triebwerk_leuchtet_hinten():
     from pathlib import Path
 
     import pytest
-    from master_schalter import leitwarte_ui
+    from orbitdesk import leitwarte_ui
 
     js = _js()
-    assert "strahl.position.set(-1.8,-0.035,z)" in js
-    assert "pBasis.clone().sub(teil.zuletzt)" in js            # #342: Kurs ohne Grundschweben
-    assert "teil.gruppe.quaternion.rotateTowards(zielLage" in js  # #342: weich, mit begrenzter Drehrate
+    assert "strahl.position.set(-1.8,DUESE_Y,z)" in js
     node = shutil.which("node")
     if not node:
         pytest.skip("Für den Geometrietest ist Node.js erforderlich")
@@ -35,33 +33,37 @@ def test_3d_triebwerk_leuchtet_hinten():
     szene = js[js.index("function szene3dFarbwert("):js.index("function orbitZielPunkt(")]
     probe = """
 const THREE = require('./three.min.js'), assert = require('node:assert/strict');
-const farbe = () => '#16b777', el = () => ({style:{}}), orbitBanking = () => 0.31;
+const farbe = () => '#16b777', el = () => ({style:{}}), orbitBanking = () => -0.31, bewegungRuhig = () => false;
 const szene3d = {szene:new THREE.Scene(), kamera:new THREE.PerspectiveCamera(),
     renderer:{render(){}}, ringe:{}, teile:{}};
-const szene3dRect={x:0,y:0,w:100,h:100,dpr:1}, hoverShuttle=null;
+const szene3dRect={x:0,y:0,w:100,h:100,dpr:1,foto:false}, hangarFotoBereit=false, hoverShuttle=null;
 const FELD_AUS=0.1, FELD_EIN=0.9;
-const szene3dBahnKurve=()=>({getTangent:()=>new THREE.Vector3(1,0,0), getPoint:()=>new THREE.Vector3()});
-let punkt, limit=false;
+const szene3dBahnKurve=()=>({getTangent:()=>kurs.clone(), getPoint:()=>new THREE.Vector3()});
+let punkt, limit=false, kurs=new THREE.Vector3(1,0,0);
+const kehreLage=k=>k;
 const szene3dWeltPunkt=()=>punkt.clone(), ohneTreibstoff=()=>limit;
+let ton='#46d17a'; const lichtFarbe=()=>limit?'':ton;
 const s={kennung:'probe',fort:0.5,phase:0}, rect={x:0,y:0,w:100,h:100};
-// #342: Die Lage dreht weich und mit begrenzter Rate - nach kurzer gleichmaessiger Fahrt zeigt sie exakt.
+// #423: Der Kurs kommt aus der Bahn und der Kehre; nach links (gier = PI) gilt die Gegenrichtung.
 let jetzt=1000;
 punkt=new THREE.Vector3(0,0,0);
 szene3dZeichnen(jetzt,rect,[s],1);
-for(const xyz of [[1,0,0],[-1,0,0],[-1,0.3,0.5],[1,0.7,-1.5]]) {
-    const v=new THREE.Vector3(...xyz).normalize();
-    for(let i=0;i<90;i++) { punkt=punkt.clone().addScaledVector(v,0.01); jetzt+=33; szene3dZeichnen(jetzt,rect,[s],1); }
+for(const [links,...xyz] of [[0,1,0,0],[1,1,0,0],[1,1,0.3,0.5],[0,1,0.4,-1.5]]) {
+    kurs=new THREE.Vector3(...xyz).normalize();
+    s.orbit=links ? {kehre:{p:0.5,dx:0,dz:0,gier:Math.PI,tiefe:0,flach:true}} : null;
+    const v=kurs.clone().multiplyScalar(links ? -1 : 1);
+    for(let i=0;i<90;i++) { jetzt+=33; szene3dZeichnen(jetzt,rect,[s],1); }
     const teil=szene3d.teile.probe, gruppe=teil.gruppe;
     gruppe.updateMatrixWorld(true);
     const jets=gruppe.children.filter(m=>m.material===teil.duese);
-    assert.deepEqual(jets.map(m=>m.position.z),[-0.82,0.82]);
+    assert.deepEqual(jets.map(m=>m.position.z),[-DUESE_Z,DUESE_Z]);
     {
         assert.ok(teil.duese.uniforms.staerke.value>0);
         for(const m of jets) {
             const h=m.geometry.parameters.height/2;
             const start=m.localToWorld(new THREE.Vector3(0,-h,0));
             const ende=m.localToWorld(new THREE.Vector3(0,h,0));
-            const duese=gruppe.localToWorld(new THREE.Vector3(-1,-0.035,m.position.z));
+            const duese=gruppe.localToWorld(new THREE.Vector3(-1,DUESE_Y,m.position.z));
             assert.ok(start.distanceTo(duese)<1e-6);
             assert.ok(ende.sub(start).normalize().dot(v)<-0.999);
         }
@@ -77,7 +79,14 @@ for(const m of szene3d.teile.probe.materialien) {
 }
 limit=false;
 szene3dZeichnen(0,rect,[s],1);
-assert.ok(szene3d.teile.probe.materialien.every(m=>m.mat.color.equals(m.farbe)));
+assert.ok(szene3d.teile.probe.materialien.every(m=>m.mat.name==='Licht' || m.mat.color.equals(m.farbe)));
+// #443: Triebwerk und Lichter tragen die Programmfarbe; ohne arbeitendes Programm sind sie aus.
+const licht=szene3d.teile.probe.materialien.find(m=>m.mat.name==='Licht').mat;
+assert.equal(licht.emissive.getHexString(),'46d17a'); assert.ok(licht.emissiveIntensity>0);
+ton='#5fb0ff'; szene3dZeichnen(0,rect,[s],1);
+assert.equal(licht.emissive.getHexString(),'5fb0ff');
+ton=''; for(let i=0;i<60;i++) szene3dZeichnen(jetzt+=33,rect,[s],1);
+assert.equal(licht.emissiveIntensity,0); assert.ok(szene3d.teile.probe.duese.uniforms.staerke.value<0.01);
 szene3dZeichnen(0,rect,[],1);
 assert.equal(Object.keys(szene3d.teile).length,0);
 """

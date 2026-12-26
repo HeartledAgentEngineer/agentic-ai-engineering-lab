@@ -12,7 +12,7 @@ from pathlib import Path
 
 import pytest
 
-from master_schalter import leitwarte_ui, mobile_server
+from orbitdesk import leitwarte_ui, mobile_server
 
 
 def _anfrage(url: str, token: str | None = None) -> tuple[int, dict[str, str], bytes]:
@@ -27,7 +27,7 @@ def _anfrage(url: str, token: str | None = None) -> tuple[int, dict[str, str], b
 
 @pytest.fixture()
 def server(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
-    monkeypatch.setattr("master_schalter.signale.daten_ordner", lambda: tmp_path)
+    monkeypatch.setattr("orbitdesk.signale.daten_ordner", lambda: tmp_path)
     token = "t" * 40
     board = {"themen": [{"thema": "orbitdesk", "master": "claude"}], "worktrees": [], "prs": [], "issues": [],
              "wechsel": [], "sensibel_anzahl": 0, "fehler": []}
@@ -76,7 +76,7 @@ def test_skript_ist_gueltiges_javascript(tmp_path: Path):
 
 
 def test_lokale_hangar_und_shuttle_assets(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
-    monkeypatch.setattr("master_schalter.signale.daten_ordner", lambda: tmp_path)
+    monkeypatch.setattr("orbitdesk.signale.daten_ordner", lambda: tmp_path)
     token = "t" * 40
     srv = mobile_server.server_erstellen("127.0.0.1", 0, token=token, status_fn=lambda: {}, board_fn=lambda: {},
                                          zustellen_async=False)
@@ -122,7 +122,7 @@ def test_panorama_layout_qhd_skalierung_und_funkspruch():
 
 
 def test_api_version_und_auto_reload():
-    from master_schalter import __version__
+    from orbitdesk import __version__
 
     token = "v" * 40
     srv = mobile_server.server_erstellen("127.0.0.1", 0, token=token, status_fn=lambda: {}, board_fn=lambda: {},
@@ -147,7 +147,7 @@ def test_api_version_und_auto_reload():
 
 
 def test_hangar_ohne_zusaetzliche_sternschicht():
-    from master_schalter import leitwarte_ui
+    from orbitdesk import leitwarte_ui
     js = leitwarte_ui.render_js()
     assert 'hangarBild.src = "/assets/hangar.jpg"' in js
     assert "shuttleModell(THREE,true)" in js and "shuttleModell(THREE,false)" in js
@@ -159,7 +159,7 @@ def test_hangar_ohne_zusaetzliche_sternschicht():
 def test_letzter_nachtrag_liest_beleg_beim_klick():
     """Browserprobe #341: Die Detailkarte entsteht vor dem Versand; ein beim Zeichnen gemerkter Beleg ist danach veraltet
     und überschrieb beim Wiederaufruf den neuen. Der Knopf muss den Beleg erst beim Klick aus sessionStorage lesen."""
-    from master_schalter import leitwarte_ui
+    from orbitdesk import leitwarte_ui
     js = leitwarte_ui.render_js()
     assert "ansehen.onclick = function () { nachtragOeffnen(z, id); };" not in js
     assert "nachtragOeffnen(z, belegJetzt(z) || id)" in js

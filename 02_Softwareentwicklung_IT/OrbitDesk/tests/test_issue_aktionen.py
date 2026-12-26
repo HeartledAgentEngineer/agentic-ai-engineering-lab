@@ -1,7 +1,7 @@
 """Tests: Issue-Aktionen (schliessen, umbenennen) (#235)."""
 import pytest
 
-from master_schalter import issue_aktionen as ia
+from orbitdesk import issue_aktionen as ia
 
 
 def _sammler():

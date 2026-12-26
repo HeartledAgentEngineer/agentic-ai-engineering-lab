@@ -1,9 +1,9 @@
 """Tests: Orbi-Gehrin nach Harness waehlbar (#198)."""
-from master_schalter import anzeige, orbi_brain
+from orbitdesk import anzeige, orbi_brain
 
 
 def _js():
-    from master_schalter import leitwarte_ui
+    from orbitdesk import leitwarte_ui
     return leitwarte_ui.render_js()
 
 
