@@ -670,8 +670,11 @@ class LLMService:
         die Fundstelle nennen zu können, ist nicht überprüfbar – und damit
         wertlos, sobald er sich irrt.
         """
+        # Auskunft der Suche statt einer Fundstelle, etwa „mehrere Chats passen"
+        hinweise = "".join(f"\n## HINWEIS ZUR ARCHIVSUCHE\n{t['hinweis']}" for t in treffer if "hinweis" in t)
+        treffer = [t for t in treffer if "hinweis" not in t]
         if not treffer:
-            return ""
+            return hinweise
         from app.services.archiv_service import zeitraum_kurz
 
         teile = [
@@ -697,7 +700,7 @@ class LLMService:
             if len(text) > 1200:
                 text = text[:1200] + " […]"
             teile.append(f"{kopf}\n{text}")
-        return "\n\n".join(teile)
+        return "\n\n".join(teile) + ("\n" + hinweise if hinweise else "")
 
     @staticmethod
     def _build_wissensspeicher_baustein() -> str:

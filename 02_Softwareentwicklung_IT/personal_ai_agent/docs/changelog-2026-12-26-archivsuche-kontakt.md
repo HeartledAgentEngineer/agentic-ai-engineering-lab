@@ -10,19 +10,20 @@
 - `ArchivSuche.gespraeche_zu_kontakt` vergleicht an Wortgrenzen mit dem Titel („Jo“ ist nicht „Jolanda“). Ein exakter Name geht vor, Einzelchats gehen vor Gruppen.
 - Der Filter wirkt im Volltext vor der Begrenzung und bei den Vektoren vor der Bestenauswahl.
 - Mehrere passende Namen: Der Agent fragt nach. Kein passender Chat oder kein Index: Er sagt das, ohne still in fremden Chats zu suchen.
-- Die automatische Vorabsuche im Chat erkennt „mit X geschrieben, gesprochen, gechattet“ und sucht nur dort. Bei mehreren passenden Namen nimmt sie alle, die Titel stehen dabei. Ohne Thema liefert sie die neuesten Abschnitte.
+- Die automatische Vorabsuche im Chat erkennt „mit X geschrieben, gesprochen, gechattet“ und sucht nur dort. Ohne Thema liefert sie die neuesten Abschnitte. Passen mehrere Namen oder fehlt der Index, bekommt das Modell nur einen Hinweis und keine Fundstellen. Bei unbekanntem Namen kommen höchstens Stellen mit, die ihn nennen, gekennzeichnet als Erwähnung.
 - Der Ausschnitt liegt dort, wo die meisten Suchwörter zusammenstehen. Treffer des Werkzeugs nennen den Chattitel.
 - Die Erwähnungssuche sagt nicht mehr „kommt nicht vor“, wenn es einen eigenen Chat gibt.
-- Suchfragen und Namen stehen nicht mehr im Protokoll der Archivsuche, nur noch Zahlen.
+- Suchfragen und Namen stehen nicht mehr im Protokoll der Archivsuche (neuer und alter Dienst), nur noch Zahlen.
 
 Ohne `kontakt` bleibt die Auswahl der Treffer gleich.
 
 ## Geprüft
 
-- `backend/tests/test_archiv_kontakt.py`: 23 Tests mit erfundenem Mini-Index. Dazu die bestehenden Tests von Archiv und Werkzeugen, zusammen 284 bestanden, 1 übersprungen.
+- `backend/tests/test_archiv_kontakt.py`: 28 Tests mit erfundenem Mini-Index. Dazu die bestehenden Tests von Archiv, Chat und Werkzeugen.
 
 ## Grenzen
 
+- Die Vorabsuche erkennt unbekannte Namen nur nach „mit“. Fragen wie „Was hat mir X geschrieben?“ grenzt erst das Werkzeug `archiv_suchen` ein.
 - Am Handy mit echten Chats noch nicht geprüft.
 - Chats mit dem Titel „WhatsApp mit unbekannt“ oder altem Namen findet der Filter nicht. Spitznamen und Absender in Gruppen kommen in späteren Stufen (#519).
 - Zwei Personen mit genau gleichem Namen lassen sich am Titel nicht unterscheiden, es wird in beiden Chats gesucht.

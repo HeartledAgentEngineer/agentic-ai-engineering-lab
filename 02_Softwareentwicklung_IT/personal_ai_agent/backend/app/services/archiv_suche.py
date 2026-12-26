@@ -123,6 +123,10 @@ _AUSTAUSCH = re.compile(
     r"gechattet|chat\w*|whatsapp\w*|nachricht\w*)\b", re.IGNORECASE)
 _FUELLWORTE = {"über", "ueber", "zum", "thema", "alles", "zuletzt", "letzte", "letzten", "gerade",
                "eigentlich", "worüber", "worueber", "such", "suche", "zeig", "zeige", "gab"}
+# Nach „mit" kein Kontaktname: Fuerwoerter und die KI-Werkzeuge, deren Gespraeche selbst Quellen sind.
+_KEIN_KONTAKT = {"meiner", "meinem", "seiner", "seinem", "ihrer", "ihrem", "einer", "uns", "euch", "ihm",
+                 "ihnen", "wem", "jemand", "jemandem", "allen", "vielen", "hilfe", "whatsapp",
+                 "chatgpt", "gpt", "claude", "gemini", "ki", "codex", "hermes", "orbi", "agent"}
 
 # ── Schemas des Index ──────────────────────────────────────────────────────
 #
@@ -516,13 +520,17 @@ class ArchivSuche:
     def kontakt_in_frage(self, frage: str) -> Optional[Dict[str, Any]]:
         """„Was habe ich mit X ueber Y geschrieben?" → Gespraeche mit X und das Thema Y.
 
-        None, wenn nicht nach einem Austausch gefragt ist oder kein Name passt.
+        None, wenn nicht nach einem Austausch mit jemandem gefragt ist. Sonst
+        traegt ``status`` das Ergebnis von ``gespraeche_zu_kontakt`` und
+        ``gesucht`` den Namen, auch wenn es keinen passenden Chat gibt.
         """
+        ohne_chat: Optional[Dict[str, Any]] = None
+        kein_name = {_normalisiere(w) for w in STOPWORTE | _KEIN_KONTAKT | _FUELLWORTE}
         if not _AUSTAUSCH.search(frage or ""):
             return None
         for m in re.finditer(r"\b(?:mit|von|an)\s+(\w+(?:[ -]\w+){0,2})", frage, re.IGNORECASE):
             teile = m[1].split()
-            if _normalisiere(teile[0]) in {_normalisiere(w) for w in STOPWORTE}:
+            if _normalisiere(teile[0]) in kein_name:
                 continue
             for laenge in range(len(teile), 0, -1):
                 name = " ".join(teile[:laenge])
@@ -531,8 +539,10 @@ class ArchivSuche:
                     rest = frage[:m.start()] + " " + frage[m.start(1) + len(name):]
                     thema = " ".join(w for w in re.findall(r"\w+", _AUSTAUSCH.sub(" ", rest))
                                      if w.lower() not in _FUELLWORTE and w.lower() not in STOPWORTE)
-                    return {**fund, "thema": thema}
-        return None
+                    return {**fund, "gesucht": name, "thema": thema}
+            if ohne_chat is None and m[0].lower().startswith("mit"):
+                ohne_chat = {**fund, "gesucht": teile[0], "thema": ""}
+        return ohne_chat
 
     def juengste(self, gespraeche: Sequence[str], top_k: int = 5) -> List[Dict[str, Any]]:
         """Die neuesten Abschnitte bestimmter Gespraeche, aelteste zuerst — fuer Fragen ohne Thema."""

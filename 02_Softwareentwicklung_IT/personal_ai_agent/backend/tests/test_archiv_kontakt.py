@@ -113,14 +113,51 @@ def test_werkzeug_schema_kennt_kontakt():
 @pytest.mark.parametrize("frage, erwartet", [
     ("Was habe ich mit Marga über das Zelt geschrieben?", {"wa-marga"}),
     ("was hab ich mit marga muster über zelt gechattet", {"wa-marga"}),
-    ("Worüber habe ich zuletzt mit Jolanda geschrieben?", {"wa-jolanda"}),
-    ("Was habe ich mit Erik über das Fahrrad geschrieben?", {"wa-erik-a", "wa-erik-b"})])
+    ("Worüber habe ich zuletzt mit Jolanda geschrieben?", {"wa-jolanda"})])
 def test_vorabsuche_beachtet_den_kontakt(verdrahtet, frage, erwartet):
     assert chats(chat._archiv_treffer(frage, True)) == erwartet
 
 
+def test_vorabsuche_mehrdeutig_mischt_keine_chats(verdrahtet):
+    [eintrag] = chat._archiv_treffer("Was habe ich mit Erik über das Fahrrad geschrieben?", True)
+    assert "Erik Alpha, Erik Beta" in eintrag["hinweis"] and set(eintrag) == {"hinweis"}
+
+
+def test_vorabsuche_unbekannt_liefert_nur_erwaehnungen(verdrahtet):
+    [eintrag] = chat._archiv_treffer("Was habe ich mit Norbert über das Zelt geschrieben?", True)
+    assert "kein eigener Chat mit „Norbert“" in eintrag["hinweis"]
+    # „Morgen" steht nur im Chat mit Jolanda: Erwaehnung ja, fremde Zeltstellen nein.
+    *stellen, eintrag = chat._archiv_treffer("Was habe ich mit Morgen über Kino geschrieben?", True)
+    assert chats(stellen) == {"wa-jolanda"} and "hinweis" in eintrag
+
+
+def test_vorabsuche_thema_fehlt_im_chat(verdrahtet, monkeypatch):
+    monkeypatch.setattr(verdrahtet, "_frage_einbetter", lambda _f: None)
+    [eintrag] = chat._archiv_treffer("Was habe ich mit Jolanda über das Zelt geschrieben?", True)
+    assert "gibt es" in eintrag["hinweis"]
+
+
+def test_vorabsuche_ohne_index_fragt_nicht_den_alten_dienst(monkeypatch):
+    monkeypatch.setattr(modul, "archiv_suche", ArchivSuche("gibt/es/nicht.db"))
+    alt = type("Alt", (), {"is_available": True, "hybrid": lambda *a, **k: [{"text": "fremd"}]})()
+    monkeypatch.setattr("app.services.archiv_service.archiv_service", alt)
+    [eintrag] = chat._archiv_treffer("Was habe ich mit Marga über das Zelt geschrieben?", True)
+    assert "nicht erreichbar" in eintrag["hinweis"]
+    assert chat._archiv_treffer("Wo liegt das Zelt?", True) == [{"text": "fremd"}]
+
+
+def test_hinweis_erreicht_das_modell_ohne_leere_fundstelle():
+    from app.services.llm_service import LLMService
+    bau = LLMService._build_archiv_context
+    assert bau([]) == ""
+    assert "Bitte nachfragen" in bau([{"hinweis": "Bitte nachfragen"}])
+    assert "FRÜHEREN GESPRÄCHEN" not in bau([{"hinweis": "Bitte nachfragen"}])
+    beides = bau([{"text": "Zelt", "source": "whatsapp"}, {"hinweis": "Nur erwähnt"}])
+    assert "Zelt" in beides and beides.endswith("Nur erwähnt")
+
+
 @pytest.mark.parametrize("frage", ["Ich fahre mit Marga und dem Zelt weg", "Was habe ich mit dem Zelt geschrieben?",
-                                   "Was habe ich mit Norbert über das Zelt geschrieben?", ""])
+                                   "Was habe ich mit meinem Bruder geschrieben?", "Was habe ich mit ChatGPT besprochen?", ""])
 def test_vorabsuche_ohne_kontakt_bleibt_wie_bisher(verdrahtet, frage):
     assert StandardArchiv().kontakt_in_frage(frage) is None
 
@@ -136,4 +173,8 @@ def test_namen_stehen_nicht_im_protokoll(verdrahtet, caplog):
     wz.ausfuehren("archiv_suchen", {"frage": "Zelt", "kontakt": "Marga"})
     chat._archiv_treffer("Was habe ich mit Marga über das Zelt geschrieben?", True)
     verdrahtet.erwaehnung_treffer("Marga")
+    from app.services.archiv_service import ArchivService
+    alt = ArchivService()
+    alt._pfad, alt._geprueft = verdrahtet._pfad_ausdruecklich, True
+    assert alt.suche("Marga Zelt")
     assert "marga" not in caplog.text.lower()

@@ -105,11 +105,7 @@ def _archiv_treffer(frage: str, aktiv: bool) -> List[Dict[str, Any]]:
     if not aktiv:
         return []
     try:
-        dienst = StandardArchiv()
-        fund = dienst.kontakt_in_frage(frage)
-        if fund:      # „mit X geschrieben": nur die Chats mit X, sonst stehen fremde Stellen im Kontext
-            return dienst.in_gespraechen(fund["thema"], fund["gespraeche"])
-        return dienst.hybrid(frage)
+        return StandardArchiv().vorabsuche(frage)
     except Exception as e:
         logger.warning("Archivsuche uebersprungen: %s", e)
         return []
@@ -580,7 +576,7 @@ async def chat(request: ChatRequest):
             memories_used=len(memories),
             memories_created=memories_created,
             sources=web_quellen + quellen,
-            archiv_used=len(archiv),
+            archiv_used=sum("hinweis" not in t for t in archiv),
             bild_vorschau=(
                 datei_tool_bilder[0]["data_url"] if datei_tool_bilder else None
             ),
@@ -2248,7 +2244,7 @@ async def chat_stream(request: ChatRequest):
             "memories_used": len(memories),
             "memories_created": anzahl_neu,
             "memory_count": memory_service.get_memory_count(),
-            "archiv_used": len(archiv),
+            "archiv_used": sum("hinweis" not in t for t in archiv),
             # Nochmals gesammelt – falls ein Zwischenereignis verloren ging.
             "sources": quellen,
             # Bild-Vorschau (flüchtig): data_url + Pfad für die Chat-Miniatur.

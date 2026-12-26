@@ -148,7 +148,36 @@ class StandardArchiv:
     def kontakt_in_frage(self, frage: str) -> Optional[Dict[str, Any]]:
         """Kontakt und Thema aus einer Frage nach einem Austausch, sonst None."""
         fn = getattr(self.voll, "kontakt_in_frage", None)
-        return fn(frage) if callable(fn) and getattr(self.voll, "is_available", False) else None
+        return fn(frage) if callable(fn) else None
+
+    def vorabsuche(self, frage: str) -> List[Dict[str, Any]]:
+        """Fundstellen fuer den Chat, bei „mit X geschrieben" nur aus den Chats mit X.
+
+        Laesst sich der Kontakt nicht eindeutig zuordnen, steht statt fremder
+        Stellen ein Eintrag ``{"hinweis": …}`` in der Liste, den das Modell liest.
+        """
+        fund = self.kontakt_in_frage(frage)
+        if not fund:
+            return self.hybrid(frage)
+        name = fund["gesucht"]
+        if fund["status"] == "fehler":
+            return [{"hinweis": f"Der Chat-Index ist nicht erreichbar. Ob es einen Chat mit „{name}“ gibt, "
+                                "ist gerade unbekannt. Sage das so und erfinde keine Fundstellen."}]
+        if fund["status"] == "mehrdeutig":
+            namen = ", ".join(fund["namen"][:5]) + (" und weitere" if len(fund["namen"]) > 5 else "")
+            return [{"hinweis": f"Zu „{name}“ passen mehrere Chats: {namen}. Frage nach, wer gemeint ist, "
+                                "und rate nicht."}]
+        if fund["status"] == "unbekannt":
+            from app.services.archiv_suche import _woerter
+            wort = _woerter(name)
+            erwaehnt = [t for t in self.hybrid(frage, 20)
+                        if set(wort) <= set(_woerter(f"{t.get('title') or ''} {t.get('text') or ''}"))][:5]
+            return erwaehnt + [{"hinweis": f"Es wurde kein eigener Chat mit „{name}“ gefunden, er kann unter "
+                                           "anderem Namen gespeichert sein. Sage das so. Fundstellen oben "
+                                           "erwähnen den Namen nur und stammen aus anderen Gesprächen."}]
+        treffer = self.in_gespraechen(fund["thema"], fund["gespraeche"])
+        return treffer or [{"hinweis": f"Den Chat mit „{fund['namen'][0]}“ gibt es, zum gefragten Thema wurde "
+                                       "darin nichts gefunden. Sage das so."}]
 
     def in_gespraechen(self, thema: str, gespraeche: List[str],
                        top_k: Optional[int] = None) -> List[Dict[str, Any]]:
