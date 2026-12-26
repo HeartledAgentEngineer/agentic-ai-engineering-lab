@@ -940,5 +940,5 @@ def test_frage_nutzt_den_kontext_cache(kontext, monkeypatch):
 
 def test_version_steht_im_fenstertitel():
     from orbitdesk import __version__, leitwarte_ui
-    assert __version__ == "0.11.23"
+    assert __version__ == "0.11.24"
     assert f"<title>OrbitDesk {__version__}" in leitwarte_ui.render_html()

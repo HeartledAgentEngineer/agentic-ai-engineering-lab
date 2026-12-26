@@ -1613,6 +1613,11 @@ gespeichert, ältere Kennungen werden mit einem Hinweis abgelehnt.
 Der Webserver lauscht in der Grundeinstellung nur auf diesem PC. Ein eigener Zugang für das Handy fehlt noch, die Anzeige am Handy
 baut das Projekt Personal AI Agent.
 
+## Kanban und Chat am Tablet (#531)
+
+In breiten, niedrigen Fenstern (ab 900 Pixel Breite, höchstens 820 Pixel Höhe) zeigt „Kanban + Chat“ links die Aufgaben und rechts den Chat über die
+volle Höhe. In allen anderen Fenstern stehen sie untereinander.
+
 ## Hermes-Kosten je Chat (#375)
 
 Die Hermes-Karte nennt Betrag, Tokens und Aufrufe für einen Zeitraum. Der Knopf mit dem Namen des Zeitraums schaltet weiter, ▾ daneben zeigt alle (#493, #507):
