@@ -4,32 +4,57 @@
     const liste = document.getElementById('kanban-karten');
     const stand = document.getElementById('kanban-stand');
     const neu = document.getElementById('kanban-neu');
+    const verlaufListe = document.getElementById('kanban-verlauf');
     let karten = [];
+    let verlauf = [];
+    const offen = {'In Arbeit': true, 'In Prüfung': true, 'Offen': false};
     let zeit = '';
     let sichtbar = false;
 
+    // Labels und Branches schreiben dasselbe Projekt mit Unterstrich oder Bindestrich.
+    const schluessel = projekt => String(projekt).toLowerCase().replaceAll('_', '-');
+
+    function karteBauen(k, zusatz) {
+        const karte = document.createElement(k.url ? 'a' : 'div');
+        karte.style.cssText = 'display:block;min-height:44px;padding:12px;margin:8px 0;background:#14271e;border-radius:10px;color:inherit;text-decoration:none';
+        if (k.url) {
+            karte.href = k.url;
+            karte.target = '_blank';
+            karte.rel = 'noopener noreferrer';
+        }
+        const quelle = document.createElement('small');
+        quelle.textContent = [k.projekt, zusatz, k.nummer ? '#' + k.nummer : ''].filter(Boolean).join(' · ');
+        karte.append(quelle, document.createElement('br'), k.titel);
+        return karte;
+    }
+
+    function verlaufAnzeigen() {
+        verlaufListe.replaceChildren();
+        const auswahl = verlauf.filter(e => !filter.value || schluessel(e.projekt) === schluessel(filter.value));
+        for (const e of auswahl) {
+            const zeitpunkt = new Date(e.zeit);
+            const wann = Number.isNaN(zeitpunkt.getTime()) ? '' : zeitpunkt.toLocaleString('de-DE', {dateStyle: 'short', timeStyle: 'short'});
+            verlaufListe.append(karteBauen(e, wann));
+        }
+        if (!auswahl.length) verlaufListe.textContent = 'Nichts in den letzten fertigen Arbeiten.';
+    }
+
     function anzeigen() {
+        verlaufAnzeigen();
         liste.replaceChildren();
         const auswahl = karten.filter(k => !filter.value || k.projekt === filter.value);
-        for (const status of ['In Arbeit', 'In Prüfung', 'Offen', 'Erledigt']) {
+        for (const status of Object.keys(offen)) {
             const gruppe = auswahl.filter(k => k.status === status);
             if (!gruppe.length) continue;
-            const titel = document.createElement('h3');
+            const spalte = document.createElement('details');
+            const titel = document.createElement('summary');
             titel.textContent = status + ' (' + gruppe.length + ')';
-            liste.append(titel);
-            for (const k of gruppe) {
-                const karte = document.createElement(k.url ? 'a' : 'div');
-                karte.style.cssText = 'display:block;min-height:44px;padding:12px;margin:8px 0;background:#14271e;border-radius:10px;color:inherit';
-                if (k.url) {
-                    karte.href = k.url;
-                    karte.target = '_blank';
-                    karte.rel = 'noopener noreferrer';
-                }
-                const quelle = document.createElement('small');
-                quelle.textContent = [k.projekt, k.repository, '#' + k.nummer].filter(Boolean).join(' · ');
-                karte.append(quelle, document.createElement('br'), k.titel);
-                liste.append(karte);
-            }
+            titel.style.cssText = 'min-height:44px;line-height:44px;font-weight:bold;cursor:pointer';
+            // Ein gewähltes Projekt zeigt alles, die Gesamtliste klappt „Offen“ zu.
+            spalte.open = offen[status] || Boolean(filter.value);
+            titel.addEventListener('click', () => { if (!filter.value) offen[status] = !spalte.open; });
+            spalte.append(titel, ...gruppe.map(k => karteBauen(k, k.repository)));
+            liste.append(spalte);
         }
     }
 
@@ -49,10 +74,12 @@
                 return;
             }
             karten = daten.karten;
+            verlauf = daten.verlauf || [];
             const vorher = filter.value;
             filter.replaceChildren(new Option('Alle Projekte', ''));
             for (const projekt of [...new Set(karten.map(k => k.projekt))].sort()) {
-                filter.add(new Option(projekt, projekt));
+                const anzahl = karten.filter(k => k.projekt === projekt).length;
+                filter.add(new Option(projekt + ' (' + anzahl + ')', projekt));
             }
             filter.value = vorher;
             if (filter.selectedIndex < 0) filter.selectedIndex = 0;

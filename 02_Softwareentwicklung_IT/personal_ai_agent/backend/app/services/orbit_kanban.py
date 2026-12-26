@@ -14,6 +14,11 @@ def _repo(url, art, nummer):
     return match[1].lower()
 
 
+def _schluessel(projekt):
+    """Labels schreiben personal_ai_agent, Branches personal-ai-agent: beides ist dasselbe Projekt."""
+    return str(projekt or "").strip().lower().replace("_", "-")
+
+
 def _projekt(issue, karten, eindeutig):
     labels = issue.get("labels") or []
     ziele = {wert[8:].strip() for wert in labels
@@ -27,7 +32,7 @@ def _projekt(issue, karten, eindeutig):
 
 def _zweig_passt(eintrag, projekt, nummer):
     zweig = eintrag.get("branch") or ""
-    return (eintrag.get("projekt") == projekt and isinstance(zweig, str)
+    return (_schluessel(eintrag.get("projekt")) == _schluessel(projekt) and isinstance(zweig, str)
             and zweig.endswith(f"-{nummer}"))
 
 
@@ -69,6 +74,20 @@ def karten_lesen(board):
     return karten
 
 
+def verlauf_lesen(board):
+    """Zuletzt fertige Arbeiten, neueste zuerst. Genannt wird die Issue-Nummer aus dem Branch."""
+    verlauf = []
+    for pr in board.get("gelandet") or []:
+        if not isinstance(pr, dict) or not _repo(pr.get("url"), "pull", pr.get("nummer")):
+            continue
+        nummer = re.search(r"-([1-9][0-9]*)$", str(pr.get("branch") or ""))
+        verlauf.append({
+            "projekt": str(pr.get("projekt") or "Unbekannt"), "nummer": int(nummer[1]) if nummer else None,
+            "titel": str(pr.get("titel") or ""), "zeit": str(pr.get("gemergt") or ""), "url": pr["url"],
+        })
+    return sorted(verlauf, key=lambda e: e["zeit"], reverse=True)
+
+
 def board_lesen():
     import json
     import os
@@ -99,7 +118,8 @@ def board_lesen():
         sichtbar = [k for k in karten if not pc._thema_ist_sensibel(k["projekt"])]
         alt = bool(board.get("fehler") or board.get("stand_alter_s", 0) > 60
                    or (board.get("issue_stand") or {}).get("verfuegbar") is False)
-        return {"status": "veraltet" if alt else "ok", "karten": sichtbar,
+        verlauf = [e for e in verlauf_lesen(board) if not pc._thema_ist_sensibel(e["projekt"])]
+        return {"status": "veraltet" if alt else "ok", "karten": sichtbar, "verlauf": verlauf,
                 "abruf": datetime.now(timezone.utc).isoformat()}
     except httpx.RequestError:
         return {"status": "offline"}

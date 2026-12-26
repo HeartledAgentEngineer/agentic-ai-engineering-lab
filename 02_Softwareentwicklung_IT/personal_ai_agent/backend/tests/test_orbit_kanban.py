@@ -1,6 +1,6 @@
 import unittest
 
-from app.services.orbit_kanban import karten_lesen
+from app.services.orbit_kanban import karten_lesen, verlauf_lesen
 
 
 def ticket(repo="a", labels=None):
@@ -36,6 +36,21 @@ class TestKanban(unittest.TestCase):
                                     url="https://github.com/test/a/pull/7")])
         self.assertEqual(karten_lesen(self.board)[0]["status"], "Offen")
 
+    def test_unterstrich_und_bindestrich_sind_ein_projekt(self):
+        self.board.update(issues=[ticket(labels=["projekt:alpha_app"])],
+                          worktrees=[dict(projekt="alpha-app", branch="feat/alpha-app-test-7")])
+        self.assertEqual(karten_lesen(self.board)[0]["status"], "In Arbeit")
+
+    def test_verlauf_nennt_issue_und_sortiert(self):
+        alt = dict(nummer=9, titel="Alt", branch="feat/alpha-test-7", projekt="alpha",
+                   gemergt="2026-01-01T10:00:00Z", url="https://github.com/test/a/pull/9")
+        neu = dict(alt, nummer=10, titel="Neu", branch="docs/ohne-nummer-x", gemergt="2026-01-02T10:00:00Z",
+                   url="https://github.com/test/a/pull/10")
+        falsch = dict(alt, url="javascript:void(0)")
+        verlauf = verlauf_lesen(dict(gelandet=[alt, neu, falsch]))
+        self.assertEqual([(e["titel"], e["nummer"]) for e in verlauf], [("Neu", None), ("Alt", 7)])
+        self.assertEqual(verlauf_lesen({}), [])
+
     def test_keine_rohdaten(self):
         self.board["issues"][0].update(url="javascript:void(0)", kurz="Privat")
         karte, = karten_lesen(self.board)
@@ -68,6 +83,15 @@ class TestAbruf(unittest.TestCase):
         self.assertEqual(daten["status"], "veraltet")
         self.assertEqual(daten["karten"][0]["nummer"], 7)
         self.assertEqual(self.abruf.call_args.args[2]["params"]["name"], "orbitdesk_board")
+
+    def test_sensible_projekte_fehlen_ueberall(self):
+        import json
+        pr = dict(nummer=9, titel="Geheim", branch="feat/alltag-x-7", projekt="alltag",
+                  gemergt="2026-01-01T10:00:00Z", url="https://github.com/test/a/pull/9")
+        board = dict(issues=[ticket(labels=["projekt:alltag"])], gelandet=[pr])
+        self.abruf.return_value = dict(id="kanban", result={"content": [{"text": json.dumps(board)}]})
+        daten = self.lesen()
+        self.assertEqual((daten["karten"], daten["verlauf"]), ([], []))
 
     def test_gesperrt(self):
         import os

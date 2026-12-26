@@ -1040,13 +1040,17 @@
             <div class="orbit-body" style="padding:16px;color:#cfc;overflow-y:auto;line-height:1.5;">
                 <div id="orbit-bereich-dashboard">
                     <div style="display:flex;flex-wrap:wrap;gap:8px">
-                        <select id="kanban-projekt" aria-label="Projekt filtern" style="min-height:44px;max-width:100%">
+                        <select id="kanban-projekt" aria-label="Projekt filtern" style="min-height:44px;padding:0 12px;border-radius:8px;border:1px solid #2a4a2a;background:#152015;color:#cfc;max-width:100%">
                             <option value="">Alle Projekte</option>
                         </select>
-                        <button type="button" id="kanban-neu" style="min-height:44px">Aktualisieren</button>
+                        <button type="button" id="kanban-neu" style="min-height:44px;padding:0 12px;border-radius:8px;border:1px solid #2a4a2a;background:#152015;color:#cfc">Aktualisieren</button>
                     </div>
                     <p id="kanban-stand" role="status">Noch kein Abruf</p>
                     <div id="kanban-karten" style="overflow-wrap:anywhere"></div>
+                    <details style="overflow-wrap:anywhere">
+                        <summary style="min-height:44px;line-height:44px;font-weight:bold;cursor:pointer">Was ist passiert</summary>
+                        <div id="kanban-verlauf"></div>
+                    </details>
                 </div>
                 <div id="orbit-bereich-chat" hidden>
                     <div style="font-size:0.8rem;color:#88aa88;margin-bottom:8px;">OrbitDesk-PC-Synchronisation — derselbe Verlauf wie dein Orbi-Chat: hier Geschriebenes erscheint auch dort.</div>
@@ -1204,7 +1208,7 @@
     <script src="anmelden.js?v=20261014B"></script>
     <script src="bild_beschreibung.js?v=20261102B"></script>
     <script src="pcloud_hinweis.js?v=20261208A"></script>
-    <script defer src="orbit-kanban.js?v=272"></script>
+    <script defer src="orbit-kanban.js?v=20261226A"></script>
     <script src="app.js?v=20261214C"></script>
     <script src="erzaehlen.js?v=20261121D"></script>
     <script src="schlaf.js?v=20261103B"></script>
