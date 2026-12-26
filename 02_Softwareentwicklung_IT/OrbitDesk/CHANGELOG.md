@@ -1,5 +1,9 @@
 ## Unveröffentlicht
 
+## [0.11.27] - 2026-12-26
+
+- #532: An jedem Issue steht, wann es angelegt und zuletzt bearbeitet wurde. Die Detailkarte nennt das volle Datum.
+
 ## [0.11.26] - 2026-12-26
 
 - #529: Die Arbeit am Personal AI Agent erscheint in der Leitwarte: Arbeitsordner, Branch, Issue, Pull Request, Gelandetes sowie Programm, Zeit und

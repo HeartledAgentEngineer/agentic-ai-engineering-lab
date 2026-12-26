@@ -585,6 +585,7 @@ _SEITE = """<!doctype html>
     .kurz b { display:block; margin-top:8px; font-size:.74rem; letter-spacing:.04em; color:#8fb8dc; }
     .kurz ul { list-style:none; margin:2px 0 0; padding:0; }
     .kurz li.fertig { color:var(--muted); }
+    .issue-zeit { margin-top:3px; font-size:.74rem; color:#8fb0cc; }
     .worum { margin-top:3px; font-size:.8rem; line-height:1.35; color:#cfe3f5; }
     .detail-zeile { font-size:.86rem; color:var(--muted); margin:5px 0; line-height:1.38; }
     .chatwahl { display:flex; flex-wrap:wrap; gap:7px; align-items:center; padding:10px;
@@ -1976,6 +1977,31 @@ def render_js() -> str:
     zeile("Jetzt gerade", jetzt);
     zeile("Danach", danach(projekt, issue.nummer));
   }
+  // #532: Wann ein Issue angelegt und zuletzt bearbeitet wurde. Fehlt eine Zeit, steht nichts da.
+  function tagKurz(iso, jetzt) {
+    var d = new Date(iso), heute = jetzt || new Date();
+    if (!iso || isNaN(d)) { return ""; }
+    var gestern = new Date(heute.getFullYear(), heute.getMonth(), heute.getDate() - 1);
+    var uhr = d.toLocaleTimeString("de-DE", { hour: "2-digit", minute: "2-digit" });
+    if (d.toDateString() === heute.toDateString()) { return "heute " + uhr; }
+    if (d.toDateString() === gestern.toDateString()) { return "gestern " + uhr; }
+    return d.toLocaleDateString("de-DE", d.getFullYear() === heute.getFullYear() ? { day: "2-digit", month: "2-digit" } :
+      { day: "2-digit", month: "2-digit", year: "numeric" });
+  }
+  function issueZeiten(issue, jetzt) {
+    var an = tagKurz(issue.erstellt, jetzt), neu = tagKurz(issue.aktualisiert, jetzt);
+    var gleich = Math.abs(Date.parse(issue.aktualisiert) - Date.parse(issue.erstellt)) < 60000;     // nur angelegt, nie angefasst
+    return [an ? "angelegt " + an : "", neu && !(an && gleich) ? "bearbeitet " + neu : ""].filter(Boolean).join(" · ");
+  }
+  function issueZeitVoll(issue) {
+    function voll(iso) { return new Date(iso).toLocaleString("de-DE", { dateStyle: "medium", timeStyle: "short" }); }
+    return [["Angelegt: ", issue.erstellt], ["Zuletzt bearbeitet: ", issue.aktualisiert]].filter(function (z) { return z[1] && !isNaN(Date.parse(z[1])); })
+      .map(function (z) { return z[0] + voll(z[1]); });
+  }
+  function issueZeitZeigen(k, issue) {
+    var text = issueZeiten(issue);
+    if (text) { knoten("div", text, k, "issue-zeit").title = issueZeitVoll(issue).join("\n"); }
+  }
   function worumZeigen(k, issue) {
     if (issue && issue.kurz && issue.kurz.worum) {
       k.insertBefore(knoten("div", issue.kurz.worum, null, "worum"), k.children[1] || null);
@@ -2290,6 +2316,7 @@ def render_js() -> str:
     var vorgemerkt = (board.folgestarts || {})[projektKey(projekt)], fest = vorgemerkt && vorgemerkt.ziel && !(vorgemerkt.auto && vorgemerkt.phase === "offen");
     offen.forEach(function (e) {      // #438: dieselbe Reihenfolge wie in der Warteschlange und bei Orbi
       var k = fokusKarte(sp1, "#" + e.i.nummer + " " + e.i.titel, "");
+      issueZeitZeigen(k, e.i);
       if (fest) { return; }
       sortierKnopf(k, e.p, e.i.nummer);
       if (wartend(e.p).indexOf(e.i.nummer) >= 0 && wartend(e.p).length > 1) { ziehbar(k, "aufgabe", e.i.nummer, e.p); }
@@ -3485,7 +3512,7 @@ def render_js() -> str:
       titel: arbeitName(w), issue: issue, jetzt: lage + " · " + fehlt,
       beschreibung: issue ? { art: "issue", nummer: issue.nummer } : pr ? { art: "pr", nummer: pr.nummer } : null,
       zeilen: (issue ? [] : ["Lage: " + lage, "Stand: " + fehlt]).concat("Branch: " + (w.branch || "–"))
-        .concat(/^(pr|landung)-\d+$/.test(w.name) ? [] : ["Arbeitsordner: " + w.name]),
+        .concat(/^(pr|landung)-\d+$/.test(w.name) ? [] : ["Arbeitsordner: " + w.name], issue ? issueZeitVoll(issue) : []),
       harness: h, sessionId: terminalZiel(ta), thema: w.projekt, worktree: w.name, imLimit: ohneTreibstoff(h),
       commitsVon: /^(pr|landung)-\d+$/.test(w.name) ? "" : w.name,
       gelandet: z === "gelandet", url: pr ? pr.url : ""
@@ -3549,13 +3576,14 @@ def render_js() -> str:
         "", "i" + e.i.nummer, badge, status.startklar ? "blau" : "warn", {
           titel: "Issue #" + e.i.nummer + " · " + e.i.titel,
           zeilen: ["Projekt: " + (e.p || "nicht zugeordnet"), "Labels: " + ((e.i.labels || []).join(", ") || "keine")]
-            .concat(thema && taetigkeitVon(thema) ? ["Tätigkeit im Thema: " + taetigText(taetigkeitVon(thema))] : []),
+            .concat(issueZeitVoll(e.i), thema && taetigkeitVon(thema) ? ["Tätigkeit im Thema: " + taetigText(taetigkeitVon(thema))] : []),
           thema: thema || "", url: e.i.url, nummer: e.i.nummer, issue: e.i, beschreibung: { art: "issue", nummer: e.i.nummer }, wartet: e.p, jetzt: function () {
             var liste = wartend(e.p), stelle = liste.indexOf(e.i.nummer), davor = stelle > 0 ? liste[stelle - 1] : platz && platz.issue;
             return "Wartet" + (stelle >= 0 ? " auf Platz " + (stelle + 1) + " von " + liste.length : "") + (davor ? ", nach #" + davor : "");
           }
         });
       worumZeigen(k, e.i);
+      issueZeitZeigen(k, e.i);
       if (e.p) { nimmtAn(k, "projekt", e.p, e.p); }
       if (!(vorgemerkt && vorgemerkt.ziel)) {
         sortierKnopf(k, e.p, e.i.nummer);
