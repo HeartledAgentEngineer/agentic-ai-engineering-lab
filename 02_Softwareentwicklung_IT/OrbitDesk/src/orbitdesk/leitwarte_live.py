@@ -7,7 +7,7 @@ import threading
 import time
 
 from .chat_anzeige import Anzeigen
-from . import chat_erkennung, chat_inspektor, leitwarte_aktivitaet as la, leitwarte_bindung as lb
+from . import chat_erkennung, chat_inspektor, leitwarte_aktivitaet as la, leitwarte_bindung as lb, leitwarte_technik as lt
 
 _PROGRAMME = {"codex": "Codex", "claude": "Claude", "agy": "Antigravity"}
 _TEXTE = {**la.TEXTE, "werkzeug": "nutzt ein Werkzeug", "arbeitet": "arbeitet",
@@ -70,7 +70,7 @@ class Signale:
     """Nur board() darf die externe Quelle anstoßen. Ein lokaler Leser für alle Clients."""
 
     def __init__(self, board_fn, messen=gebundene_signale, *, uhr=time.monotonic, baeume=None,
-                 erkannt=lambda: []):
+                 erkannt=lambda: [], technik=lambda: []):
         self._board_fn, self._messen, self._uhr = board_fn, messen, uhr
         self._sperre = threading.Lock()
         self._basis = None
@@ -81,6 +81,7 @@ class Signale:
         self._abruf = ""
         self._zuletzt = {}
         self._anzeigen = Anzeigen(baeume)
+        self._technik = technik       # #529: Programm, Zeit und Art für Projekte, von denen nur der technische Stand gezeigt wird
         self._erkannt = erkannt       # #444: wer in den Arbeitsordnern schreibt, auch ohne Verbindung
 
     def chat_anzeigen(self, aktion):
@@ -102,7 +103,10 @@ class Signale:
             if self._basis is None:
                 return None
             stand = self._stand()
-            return {k: stand[k] for k in ("belegungen", "chatstand", "stand_alter_s", "signal_abruf", "signal_fehler")}
+            kurz = {k: stand[k] for k in ("belegungen", "chatstand", "stand_alter_s", "signal_abruf", "signal_fehler")}
+            if "technik" in stand:
+                kurz["technik"] = {"belegungen": stand["technik"]["belegungen"]}
+            return kurz
 
     def _stand(self, aktion=None) -> dict | bool:
         basis = self._basis
@@ -156,6 +160,12 @@ class Signale:
         if aktion is not None:
             return ok
         self._erkannte_eintragen(stand["belegungen"])
+        if basis.get("technik"):
+            try:
+                chats = self._technik()
+            except Exception:  # Ohne Erkennung bleibt der reine Git-Stand.
+                chats = []
+            stand["technik"] = dict(basis["technik"], belegungen=lt.belegungen(basis["technik"], basis.get("issues") or [], chats, alter > 60))
         zuletzt = {}
         for thema, platz in stand["belegungen"].items():
             schluessel = bindung[thema]

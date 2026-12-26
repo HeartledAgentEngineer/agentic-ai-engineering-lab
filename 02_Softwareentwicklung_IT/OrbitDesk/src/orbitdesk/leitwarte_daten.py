@@ -27,7 +27,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Callable
 
-from . import chat_inspektor, leitwarte_aktivitaet, leitwarte_bindung, protokoll, signale, umgebungsvariablen
+from . import chat_inspektor, leitwarte_aktivitaet, leitwarte_bindung, leitwarte_technik as lt, protokoll, signale, umgebungsvariablen
 from .entscheidungen import atomar_schreiben
 
 Runner = Callable[[list[str], Path], str]
@@ -143,6 +143,8 @@ def _commits(pfad: Path, anzahl: int, *mehr: str) -> list[dict[str, Any]]:
 def commits_der_aufgabe(repo: Path, name: str, runner: Runner = _ausfuehren) -> dict[str, Any]:
     """Alle Commits eines Arbeitsordners samt Dateien (#451). Der Aufrufer nennt nur den Ordnernamen, nie einen Pfad."""
     leer: dict[str, Any] = {"commits": [], "ordner": "", "mehr": 0}
+    if lt.erlaubt(name.removeprefix("wt-")):
+        return dict(leer, grund=lt.KEINE_COMMITS)
     offen, _ = _filtern(worktrees_lesen(repo, runner, lokal=True))
     ziel = next((w for w in offen if w["name"] == name and w.get("branch") not in ("", "main", "detached")), None)
     if ziel is None:
@@ -702,7 +704,14 @@ def board_daten(
             return []
 
     ergebnis["themen"] = quelle("themen", themen_fn)
-    worktrees, w_sensibel = _filtern(quelle("worktrees", lambda: worktrees_lesen(repo, runner, lokal=True)))
+    baeume = quelle("worktrees", lambda: worktrees_lesen(repo, runner, lokal=True))
+    worktrees, w_sensibel = _filtern(baeume)
+    technik: dict[str, Any] = {"worktrees": [], "prs": [], "gelandet": []}      # #529: eigener Auszug, nie in den Listen oben
+    for w in lt.eigene(baeume, _sensibel):
+        pfad = w.get("pfad")
+        if runner is _ausfuehren and pfad and not w.get("gesperrt") and w.get("branch") not in ("", "main", "detached"):
+            w = dict(w, **arbeitsstand(Path(pfad), w["branch"]))
+        technik["worktrees"].append(lt.auszug(w, lt.BAUM))
     for w in worktrees:
         pfad = w.pop("pfad", None)
         if (runner is _ausfuehren and pfad and not w.get("gesperrt")
@@ -715,13 +724,16 @@ def board_daten(
         fehler.append(f"prs: {type(exc).__name__}")
         prs_alt.append(zeit)
 
-    prs, p_sensibel = _filtern(quelle("prs", lambda: prs_lesen(repo, runner, uhr, bei_alt=prs_veraltet)))
-    for p in prs:
+    alle_prs = quelle("prs", lambda: prs_lesen(repo, runner, uhr, bei_alt=prs_veraltet))
+    prs, p_sensibel = _filtern(alle_prs)
+    technik_prs = lt.eigene(alle_prs, _sensibel)
+    for p in prs + technik_prs:
         # Die Liste ist bis zu 60 s alt, bei gestörtem GitHub Stunden: Was schon in main liegt, wartet nicht mehr.
         oid = p.pop("oid", "")
         if p["ci"] == "gruen" and not p["entwurf"] and in_main_enthalten(repo, oid, runner):
             p["merge"] = "gelandet"
         p["landung"] = landestand(p, prs_alt[0] if prs_alt else None)
+    technik["prs"] = [lt.auszug(p, lt.PR) for p in technik_prs]
 
     def issues_alt(zeit: str, exc: Exception) -> None:
         fehler.append(f"issues: {type(exc).__name__}")   # sperrt Starts, bis die Liste wieder frisch ist
@@ -732,15 +744,18 @@ def board_daten(
                     landereihe=landereihe(prs, prs_alt[0] if prs_alt else None))
     ergebnis["wechsel"] = quelle("wechsel", wechsel_fn)
     if gelandet:
-        ergebnis["gelandet"], g_sensibel = _filtern(quelle("gelandet", lambda: gelandet_lesen(repo, runner, uhr)))
+        alle_gelandet = quelle("gelandet", lambda: gelandet_lesen(repo, runner, uhr))
+        ergebnis["gelandet"], g_sensibel = _filtern(alle_gelandet)
+        technik_gelandet = lt.eigene(alle_gelandet, _sensibel)
         ergebnis["sensibel_anzahl"] += g_sensibel
         try:
             hier = set(runner(["git", "for-each-ref", "--format=%(refname:short)", "refs/heads"], repo).split())
         except Exception:  # noqa: BLE001 - ohne Branchliste zählen nur die Arbeitsordner
             hier = set()
-        hier |= {w["branch"] for w in worktrees}
-        for p in ergebnis["gelandet"]:      # #426: Arbeitsordner oder Branch liegt noch auf diesem PC
+        hier |= {w["branch"] for w in worktrees + technik["worktrees"]}
+        for p in ergebnis["gelandet"] + technik_gelandet:      # #426: Arbeitsordner oder Branch liegt noch auf diesem PC
             p["aufzuraeumen"] = p["branch"] in hier
+        technik["gelandet"] = [lt.auszug(p, lt.GELANDET) for p in technik_gelandet]
     if kontingent_fn is not None:
         ergebnis["kontingente"] = quelle("kontingente", kontingent_fn)
     if abos_fn is not None:
@@ -756,6 +771,8 @@ def board_daten(
         ergebnis["aktivitaet"] = leitwarte_aktivitaet.worktree_zuordnen(
             quelle("aktivitaet", aktivitaet_fn), {str(w.get("name", "")) for w in worktrees if w.get("name")})
     ergebnis["belegungen"] = leitwarte_bindung.belegungen(ergebnis)
+    if any(technik.values()):
+        ergebnis["technik"] = dict(technik, belegungen=lt.belegungen(technik, issues, []))
     ergebnis["fehler"] = fehler
     return ergebnis
 
