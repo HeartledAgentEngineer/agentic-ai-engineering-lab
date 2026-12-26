@@ -3,9 +3,11 @@ import json
 import os
 from datetime import datetime, timedelta
 
+from unittest.mock import MagicMock, patch
+
 import pytest
 
-from orbitdesk import anzeige, chat_inspektor, chat_mitlesen, chat_quer as cq, leitwarte_bindung, orbi_harness, zusammenhang
+from orbitdesk import anzeige, chat_inspektor, chat_mitlesen, chat_quer as cq, leitwarte_bindung, orbi_harness, orbi_sitzung, sprach_agent, zusammenhang
 
 JETZT = datetime.now().astimezone().replace(hour=12, minute=0, second=0, microsecond=0)
 SCHLUESSEL = "sk-" + "erfunden" * 3
@@ -74,6 +76,15 @@ def test_jeder_chat_geht_nur_an_sein_programm(welt):
     assert "in 2 Projekten" in antwort and "alpha, Claude" in antwort and "Kurz gesagt läuft es." in antwort
 
 
+@pytest.mark.parametrize("antwort,namen,soll", [
+    ("alpha: Steht.\nbeta: Offen.", ["alpha", "beta"], {"alpha": "Steht.", "beta": "Offen."}),
+    ("- **Alpha**: Steht.\n\n### beta\nOffen ist viel.\nBitte prüfen.", ["alpha", "beta"], {"alpha": "Steht.", "beta": "Offen ist viel. Bitte prüfen."}),
+    ("Heute steht der Hafen.", ["alpha"], {"alpha": "Heute steht der Hafen."}),
+    ("Heute steht der Hafen.", ["alpha", "beta"], {}), ("", ["alpha"], {})])
+def test_antwort_wird_auch_in_anderer_form_verstanden(antwort, namen, soll):
+    assert cq._je_projekt(antwort, namen) == soll
+
+
 def test_ohne_antwort_nie_ein_anderes_programm(welt):
     welt.chat("alpha", "claude", "aaaa", ("agent", "Hafen steht."))
     welt.chat("beta", "codex", "bbbb", ("agent", "Boje ist rot."))
@@ -111,7 +122,7 @@ def test_schluessel_sensible_namen_und_gestriges_bleiben_hier(welt):
     welt.chat("beta", "claude", "bbbb", ("agent", "Von gestern."), tage=1)
     antwort = tag(welt, "alpha", "beta")
     text = welt.gefragt[0][2]
-    assert "Hafen steht." in text and "sk-" not in text and "xxx" not in text and "Geheim" not in text and "gestern" not in text and "beta" not in antwort
+    assert "in einem Projekt" in antwort and "Hafen steht." in text and "sk-" not in text and "xxx" not in text and "Geheim" not in text and "gestern" not in text and "beta" not in antwort
 
 
 def test_suche_nennt_projekt_zeit_und_stelle_ohne_modell(welt):
@@ -129,3 +140,39 @@ def test_suche_sagt_wenn_sie_nicht_alles_gelesen_hat(welt):
     welt.chat("alpha", "claude", "aaaa", ("agent", "Hafen steht."))
     takt = iter(range(0, 1000, 5))
     assert "nur im neueren Teil" in cq.suchen(["alpha"], "mole", uhr=lambda: next(takt))
+
+
+def test_im_anruf_liest_nur_die_windows_stimme_und_der_verlauf_bleibt_leer(welt, monkeypatch):
+    welt.chat("alpha", "claude", "aaaa", ("agent", "Der Hafenplan ist fertig."))
+    monkeypatch.setattr(sprach_agent, "kontext_neu_anstossen", lambda: None)
+    s, saetze = orbi_sitzung.Sitzung(), []
+
+    def frage(text):
+        lauf = orbi_sitzung.neuer_lauf(stt_ms=0)
+        lauf.board_fn = lambda: dict(stand_alter_s=1, fehler=[], worktrees=[dict(projekt="alpha")], prs=[], themen=[], gelandet=[], belegungen={})
+        saetze.clear()
+        return s.antworten(text, saetze.append, None, lauf=lauf)
+    assert "Der Hafenplan ist fertig." in frage("Haben wir schon mal über Hafenplan gesprochen?")
+    assert saetze and all(isinstance(x, sprach_agent.NurLokal) for x in saetze)
+    assert "ist fertig" not in str(s.verlauf[-1]) and s.verlauf[-1]["nur_lokal"]
+    frage("Was machen alle Projekte?")
+    assert saetze and not any(isinstance(x, sprach_agent.NurLokal) for x in saetze)      # sonst Orbis übliche Stimme
+
+
+def test_lokaler_satz_erreicht_keinen_sprachdienst(monkeypatch):
+    satz, eng = sprach_agent.NurLokal("Hafen."), MagicMock(spec=sprach_agent.KlausVoiceEngine)
+    pipeline = type("P", (), {"klaus_engine": eng, "_pcm_ok": lambda self: True})()
+    assert sprach_agent.FullDuplexVoicePipeline._audio_erzeugen_sync(pipeline, satz) == ("sapi", satz)
+    eng.pcm_erzeugen.assert_not_called()
+    engine = sprach_agent.KlausVoiceEngine()
+    monkeypatch.setattr(engine, "mp3_erzeugen", lambda t: pytest.fail("Sprachdienst gefragt"))
+    monkeypatch.setattr(engine, "abspielen_sapi_fallback", lambda t, async_play: True)
+    assert engine.sprechen(satz)
+
+
+def test_text_steht_nie_im_powershell_befehl():
+    boese = "Hallo’); Write-Output AUSGEBROCHEN; #"      # PowerShell nimmt ’ als Anführungszeichen
+    with patch("subprocess.Popen") as start:
+        assert sprach_agent.KlausVoiceEngine().abspielen_sapi_fallback(boese)
+    (befehl,), mehr = start.call_args
+    assert "AUSGEBROCHEN" not in " ".join(befehl) and mehr["env"]["ORBI_SATZ"] == boese

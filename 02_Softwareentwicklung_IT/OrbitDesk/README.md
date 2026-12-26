@@ -1714,6 +1714,9 @@ Anteil am Verbrauch. Aufgeklappt stehen je Modell Tokens und Kosten für neue Ei
 - Sensible Projekte, der Sensibel-Modus und Hermes-Chats sind vor dem Lesen gesperrt. Beiträge mit Schlüsseln, Pfaden, Personendaten oder
   sensiblen Namen werden nicht verschickt.
 
+Im Live-Anruf liest diese Antworten die Windows-Stimme vor, nicht Orbis übliche Stimme: Die kommt von einem Sprachdienst, und Chattexte sollen dort
+nicht landen. Am Tablet spricht wie immer die Stimme des Geräts.
+
 Mit Ausnahme des Tagesüberblicks bekommt kein Sprachmodell diese Texte zu sehen. Eine andere Frage zwischendurch verwirft nur einen offenen Vorschlag, der Durchgang
 bleibt 15 Minuten stehen.
 
