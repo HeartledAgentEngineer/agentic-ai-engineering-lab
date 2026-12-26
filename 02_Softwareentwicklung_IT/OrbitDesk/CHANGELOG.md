@@ -1,5 +1,10 @@
 ## Unveröffentlicht
 
+## [0.11.33] - 2026-12-26
+
+- #545: Meldet Claude Code „Limit erreicht“, misst OrbitDesk sofort nach und übergibt danach. Bisher waren mindestens fünf Minuten Ruhe nötig.
+- #545: Das übernehmende Programm sagt in seiner ersten Antwort, wo der alte Chat stehen geblieben ist.
+
 ## [0.11.32] - 2026-12-26
 
 - #546: Wer im Hangar länger auf den Merge wartet, gleitet nach links auf einen Warteplatz statt unter die Decke. Der Landeplatz bleibt frei.

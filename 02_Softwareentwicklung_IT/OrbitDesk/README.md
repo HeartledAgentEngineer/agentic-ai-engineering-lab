@@ -1613,6 +1613,14 @@ gespeichert, ältere Kennungen werden mit einem Hinweis abgelehnt.
 Der Webserver lauscht in der Grundeinstellung nur auf diesem PC. Ein eigener Zugang für das Handy fehlt noch, die Anzeige am Handy
 baut das Projekt Personal AI Agent.
 
+## Wechsel beim echten Limit (#545)
+
+Der Claude-Hook `StopFailure` mit dem Filter `rate_limit` meldet nur „Limit erreicht“ (Status der Sitzung, ohne Fehlertext). Die Leiste misst 25 Sekunden später
+nach und noch einmal nach 330 Sekunden, falls im Arbeitsordner eben noch geschrieben wurde. Ob gewechselt wird, entscheidet wie bisher die Messung mit der
+eingestellten Schwelle. Nach der Meldung reichen 20 Sekunden Stille im alten Chat; schreibt er weiter, gelten wieder fünf Minuten.
+Eintrag in `.claude/settings.local.json`: derselbe Befehl wie bei `Stop`, unter `StopFailure` mit `"matcher": "rate_limit"`.
+Ohne den Eintrag bleibt es beim normalen Messtakt.
+
 ## Warteposition im Hangar (#546)
 
 Wartet ein Shuttle im Hangar länger als 20 Sekunden auf den Merge oder setzt ein anderes auf, gleitet es auf einen Platz links vom Landeplatz:
