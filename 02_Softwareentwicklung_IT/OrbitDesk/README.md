@@ -1195,7 +1195,7 @@ neu. Für die Desktop-Verknüpfung: Rechtsklick → Eigenschaften → Anderes Sy
 - Abgekoppelter Starter (empfohlen; überlebt Terminal-Sitzungen, mit Protokoll und
   Doppelstart-Schutz): `%USERPROFILE%\.master-schalter\leiste_starten.cmd`.
   Protokolle: `leiste.log` (Fehler, u. a. Messfehler mit Zeitstempel; bei Claude mit Fehlerart `http`/`netz`/`antwort`/`speichern` bzw. `anmeldung_fehlt`/`anmeldung_defekt`/`anmeldung_abgelaufen`/`anmeldung_abgelehnt` und ggf. HTTP-Code) und `leiste-ausgabe.log`.
-- Autostart: Verknüpfung im Startmenü-Startup-Ordner (`Master-Schalter-Leiste.lnk`) startet genau
+- Autostart: Verknüpfung im Startmenü-Startup-Ordner (`OrbitDesk-Leiste.lnk`) startet genau
   eine Leiste bei jeder Anmeldung.
 - Nach tiefem Energiesparen kann das Taskleisten-Symbol verschwinden — Doppelklick auf den Starter
   genügt; die Erholung per Aufwach-Aufgabe ist als nächster Schritt vorgesehen.
@@ -1613,6 +1613,16 @@ gespeichert, ältere Kennungen werden mit einem Hinweis abgelehnt.
 Der Webserver lauscht in der Grundeinstellung nur auf diesem PC. Ein eigener Zugang für das Handy fehlt noch, die Anzeige am Handy
 baut das Projekt Personal AI Agent.
 
+## Eingeklappte Projekte bleiben eingeklappt (#528)
+
+Klappen und Reihenfolge in „Was noch kommt“ gelten sofort und bleiben, bis der Server sie bestätigt hat. Schlägt das Speichern fehl, springt die Anzeige mit
+einer Meldung zurück. Ändert ein anderes Gerät die Liste, übernimmt das Fenster sie beim nächsten Abruf.
+
+## Kanban und Chat am Tablet (#531)
+
+In breiten, niedrigen Fenstern (ab 900 Pixel Breite, höchstens 820 Pixel Höhe) zeigt „Kanban + Chat“ links die Aufgaben und rechts den Chat über die
+volle Höhe. In allen anderen Fenstern stehen sie untereinander.
+
 ## Hermes-Kosten je Chat (#375)
 
 Die Hermes-Karte nennt Betrag, Tokens und Aufrufe für einen Zeitraum. Der Knopf mit dem Namen des Zeitraums schaltet weiter, ▾ daneben zeigt alle (#493, #507):
@@ -1620,11 +1630,16 @@ Die Hermes-Karte nennt Betrag, Tokens und Aufrufe für einen Zeitraum. Der Knopf
 dieses und letztes Jahr, gesamt. Kurze Spannen beginnen auf volle 5 Minuten abgerundet. Die Wahl bleibt gespeichert und gilt auch in der Liste.
 Dort hat jeder Chat einen eigenen Knopf für seine Zeitspanne; er gilt, bis die Liste neu geladen wird. **Alle Chats** oder ein Klick auf die Karte öffnet die Liste aller Chats mit
 Aufrufen, Tokens und Betrag, je 100 auf einmal. Chats, für die Hermes keinen Aufruf protokolliert hat, stehen als „nicht erfasst“ dabei. Der Balken zeigt den
-Anteil am Verbrauch. Aufgeklappt stehen je Modell Eingabe, Zwischenspeicher, Ausgabe, Aufrufe und Kosten (#429). Quelle ist das lokale Protokoll `hermes/kosten/api_calls.jsonl`
+Anteil am Verbrauch. Aufgeklappt stehen je Modell Tokens und Kosten für neue Eingabe, Zwischenspeicher und Ausgabe, dazu Aufrufe und Summe (#429, #524). Quelle ist das lokale Protokoll `hermes/kosten/api_calls.jsonl`
 (`hermes_kosten.py`, Route `/api/hermes/kosten`). Gelesen werden Zahlen, Modell, Zeit und Chattitel, keine Inhalte.
 
-- **Schätzung:** Tokens mal Preisliste, keine Abrechnung. Aufrufe ohne bekannten Preis stehen gesondert dabei.
-- **Euro:** zum Tageskurs der Europäischen Zentralbank, Kurs und Datum stehen in der Liste. Der Webserver holt ihn ohne Schlüssel
+- **Betrag:** Hat OpenRouter einen Aufruf laut `konto_zeilen_auto.csv` abgerechnet, gilt dieser Betrag. Alles andere ist eine Schätzung aus Tokens mal
+  heutiger Preisliste. Aufrufe ohne bekannten Preis stehen gesondert dabei.
+- **Vor der Messung (#524):** Das Protokoll beginnt am 06.10.2026. Chats, die davor endeten, kommen mit Tokens und geschätzten Kosten aus der
+  Sitzungsdatenbank und zählen mit ihrer letzten Aktivität. Was dann noch bis zum Stand des Hermes-Schlüssels in `openrouter_schluessel.csv` fehlt, steht als
+  eigene Zeile „Vor der Messung“, aber nur in Zeiträumen, die alles davor enthalten. Die Datei wird gelesen, der Schlüssel selbst nie. Einen
+  laufenden Abgleich mit OpenRouter gibt es nicht.
+- **Euro:** was die Nutzung wirklich kostet: Guthaben = Nutzung / 0,945, dazu 5,5 % Servicegebühr, darauf 19 % Umsatzsteuer. Dollar ist die reine Nutzung. Umgerechnet zum Tageskurs der Europäischen Zentralbank, Kurs und Datum stehen in der Liste. Der Webserver holt ihn ohne Schlüssel
   (`eurokurs.json` im Datenordner). Ohne Kurs oder mit einem älter als 14 Tage bleibt es bei Dollar. Auch ältere Kosten rechnen mit dem aktuellen Kurs.
 - **Sensible Chats** und ihre Unterchats erscheinen nur als Summe.
 - **Preise:** die neuere aus der Liste von Hermes und der eigenen (`hermes_preise.json` im Datenordner). Sind beide älter
