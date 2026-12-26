@@ -86,7 +86,7 @@ def test_board_filtert_sensible_projekte_und_zaehlt_sie():
     assert "wt-paa" not in [w["name"] for w in daten["worktrees"]]
     assert daten["sensibel_anzahl"] == 2                                    # ein Worktree + ein PR
     assert daten["issues"][0] == {"nummer": 383, "titel": "Epic Leitwarte", "kurz": None, "labels": ["claude-pc"],
-                                  "aktualisiert": "x", "url": ""}
+                                  "erstellt": "", "aktualisiert": "x", "url": ""}
     assert daten["fehler"] == []
 
 
