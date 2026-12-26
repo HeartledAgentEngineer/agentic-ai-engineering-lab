@@ -1,5 +1,11 @@
 ## Unveröffentlicht
 
+## [0.11.36] - 2026-12-26
+
+- #521: „Was ist heute in allen Chats passiert?“ – Orbi fasst je Projekt zusammen. Der Text eines Chats geht nur an das Programm, aus dem er stammt.
+- #521: Sicherheit: Vorgelesener Text steht nicht mehr im PowerShell-Befehl der Windows-Stimme. Ein Anführungszeichen konnte dort Befehle auslösen.
+- #521: „Haben wir schon mal über … gesprochen?“ – Orbi durchsucht die zugeordneten Chats auf dem PC, ohne Modell, und nennt Projekt und Uhrzeit.
+
 ## [0.11.35] - 2026-12-26
 
 - #522: Orbi antwortet über Codex deutlich schneller: im Median nach 4,2 statt 7,9 Sekunden, die erste Frage nach 3,7 statt 14,7 (zehn feste Fragen, erfundene Daten). Modell und Denkstufe bleiben.

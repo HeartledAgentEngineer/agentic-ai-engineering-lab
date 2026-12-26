@@ -1705,7 +1705,19 @@ Anteil am Verbrauch. Aufgeklappt stehen je Modell Tokens und Kosten für neue Ei
 - **„Was macht der Chat von …?“** nennt den Stand der Aufgabe und die letzten Sätze des Chats, nur gelesen. Im Anruf öffnet sich das
   Projekt dazu. Sensible Themen bleiben bei Hermes.
 
-Kein Sprachmodell bekommt diese Texte zu sehen. Eine andere Frage zwischendurch verwirft nur einen offenen Vorschlag, der Durchgang
+### Quer durch alle Chats (#521)
+
+- **„Was ist heute in allen Chats passiert?“** Orbi liest je Projekt und Programm den jüngsten zugeordneten Chat und fasst die heutigen Beiträge
+  zusammen. Der Text geht nur an das Programm, aus dem der Chat stammt. Ist es im Limit, liest Orbi die letzten Sätze vor, nie springt ein anderes ein.
+- **„Haben wir schon mal über … gesprochen?“** durchsucht alle zugeordneten Chats auf dem PC, ohne Modell, höchstens rund sechs Sekunden lang.
+  Orbi nennt Projekt, Programm, Uhrzeit und die Stelle. Reicht die Zeit für lange Chats nicht, sagt er das dazu.
+- Sensible Projekte, der Sensibel-Modus und Hermes-Chats sind vor dem Lesen gesperrt. Beiträge mit Schlüsseln, Pfaden, Personendaten oder
+  sensiblen Namen werden nicht verschickt.
+
+Im Live-Anruf liest diese Antworten die Windows-Stimme vor, nicht Orbis übliche Stimme: Die kommt von einem Sprachdienst, und Chattexte sollen dort
+nicht landen. Am Tablet spricht wie immer die Stimme des Geräts.
+
+Mit Ausnahme des Tagesüberblicks bekommt kein Sprachmodell diese Texte zu sehen. Eine andere Frage zwischendurch verwirft nur einen offenen Vorschlag, der Durchgang
 bleibt 15 Minuten stehen.
 
 ## Wartende Shuttles fortsetzen (#428)
