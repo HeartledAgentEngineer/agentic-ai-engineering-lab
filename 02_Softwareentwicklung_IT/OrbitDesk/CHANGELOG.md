@@ -1,5 +1,9 @@
 ## Unveröffentlicht
 
+## [0.11.35] - 2026-12-26
+
+- #522: Orbi antwortet über Codex deutlich schneller: im Median nach 4,2 statt 7,9 Sekunden, die erste Frage nach 3,7 statt 14,7 (zehn feste Fragen, erfundene Daten). Modell und Denkstufe bleiben.
+
 ## [0.11.34] - 2026-12-26
 
 - #551: Der Tablet-Zugang bricht nicht mehr kurz ab, wenn gerade eine Einstellung gespeichert wird. Eine kurz gesperrte Datei wird erneut gelesen.

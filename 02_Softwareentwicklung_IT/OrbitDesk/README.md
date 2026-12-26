@@ -104,6 +104,8 @@ OrbitDesk ist die verlässliche Steuerzentrale für mehrere parallele Coding-Pro
   ```
 
   Ohne diesen Abschnitt zeigt die Karte `**Ziel:**` und die Haken aus der Aufgabe. Darunter steht immer die ganze Beschreibung.
+- **Schlanker Codex-Start für Orbi (#522):** Orbis Codex-Prozess läuft ohne Hooks, Plugins, Kommandozeile, Browser und Websuche
+  (`orbi_harness.CODEX_AUS`). Das spart je Frage rund 10.000 Token und die Wartezeit auf Zusatzserver. Die eigenen Codex-Einstellungen bleiben unverändert.
 - **Orbi-Programme (#391):** Im Orbi-Feld wählst du Claude, Codex, Antigravity, Hermes oder die Automatik (erstes freies).
   Die ersten drei nutzen das Abo, Hermes kostet wenige Cent. Frag zum Beispiel „Wie weit ist der Plan?“ oder „Was kommt
   danach?“. Sensible Themen gehen an keines der drei Programme.
