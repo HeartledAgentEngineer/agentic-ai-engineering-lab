@@ -1,5 +1,10 @@
 ## Unveröffentlicht
 
+## [0.11.31] - 2026-12-26
+
+- #525: Nachricht an Orbi sprechen, auch vom Tablet: aufnehmen, Text prüfen, senden. Die Aufnahme wird nicht gespeichert.
+- #525: Schalter „Vorlesen“: liest Antworten und neue Meldungen mit der Stimme des Geräts vor.
+
 ## [0.11.30] - 2026-12-26
 
 - #520: Orbi kennt alle Projekte und offenen Issues, auch ohne laufende Arbeit. „Schreib bei 474 dazu …“ geht per Nummer, gespeichert wird erst nach „ja“.

@@ -491,6 +491,10 @@ _SEITE = """<!doctype html>
     #orbi { padding:9px 10px; display:flex; flex-direction:column; min-height:0; gap:6px; }
     .voice-box { display:flex; align-items:center; gap:6px; flex:1 1 130px; min-width:0; justify-content:flex-end; }
     .voice-box:not(:has(#anruf.an)) #wellenform { display:none; }      /* die Welle gehört zum Anruf */
+    .voice-box #vorlesen { font-size:.72rem; padding:3px 8px; letter-spacing:normal; text-transform:none; white-space:nowrap; }
+    #vorlesen.an { background:rgba(95,176,255,.3); border-color:#8cc8ff; }
+    #diktat { min-width:44px; font-variant-numeric:tabular-nums; }
+    #diktat.an { background:rgba(215,58,58,.9); color:#fff; border-color:#ffb0b0; }
     .voice-box #anruf { font-size:.72rem; padding:3px 8px; letter-spacing:normal; text-transform:none; }
     #wellenform { flex:1 1 30px; width:30px; min-width:0; max-width:120px; height:18px; display:block; }
     #orbi-brain { flex:0 1 118px; min-width:0; font:inherit; font-size:.68rem; background:rgba(8,18,34,.72);
@@ -819,6 +823,7 @@ _SEITE = """<!doctype html>
             <span class="voice-box">
               <canvas id="wellenform" width="240" height="36" aria-hidden="true"></canvas>
               <button id="anruf" type="button" title="Live-Anruf über Mikrofon und Lautsprecher am PC (Telefonmodus)">📞 Anruf</button>
+              <button id="vorlesen" type="button" aria-pressed="false" title="Antworten und neue Meldungen vorlesen">🔈 Vorlesen</button>
               <label class="hidden" for="orbi-brain">Gehirn</label>
               <select id="orbi-brain" aria-label="Harness fuer Orbi"></select>
             </span>
@@ -840,6 +845,7 @@ _SEITE = """<!doctype html>
           <div id="orbi-log" class="hidden"></div>
           <form id="orbi-form">
             <input id="orbi-text" autocomplete="off" maxlength="2000" placeholder="Orbi fragen oder beauftragen …">
+            <button id="diktat" type="button" title="Sprechen, dann prüfen und senden" aria-label="Nachricht sprechen">🎙</button>
             <button type="submit">Senden</button>
           </form>
         </aside>
@@ -6512,21 +6518,28 @@ def render_js() -> str:
     if (log) { logLaden(); }
   }
   var gesehen = {};
-  var hinweiseLaeuft = false;
+  var hinweiseLaeuft = false, hinweiseBekannt = false;
   function hinweiseLaden() {
     if (!token() || hinweiseLaeuft) { return; }   // #357: gestapelte Abfragen hielten Orbis Fragen auf
     hinweiseLaeuft = true;
     fetch("/api/orbi/hinweise", { headers: { Authorization: "Bearer " + token() } })
       .then(function (r) { return r.ok ? r.json() : { hinweise: [] }; })
       .then(function (d) {
+        var neue = [];
         (d.hinweise || []).slice().reverse().forEach(function (h) {
           if (gesehen[h.kennung]) { return; }
           gesehen[h.kennung] = true;
+          neue.push(h.text);
           var b = blase(h.text, "orbi hinweis", "Hinweis · " + h.art);
           if (h.link) {
             var a = knoten("a", "auf GitHub öffnen", b); a.href = h.link; a.target = "_blank"; a.rel = "noopener";
           }
         });
+        if (hinweiseBekannt) {      // beim Laden der Seite Altes nicht vorlesen
+          neue.slice(-3).forEach(function (t) { vorlesen(t); });
+          if (neue.length > 3) { vorlesen("Dazu " + (neue.length - 3) + " weitere Meldungen."); }
+        }
+        hinweiseBekannt = true;
       })
       .catch(function () {})
       .then(function () { hinweiseLaeuft = false; });
@@ -6562,6 +6575,7 @@ def render_js() -> str:
         el("orbi-liste").removeChild(warte);
         if (!x.ok) { blase("Fehler: " + (x.d.fehler || "unbekannt"), "orbi"); return; }
         var antwort = blase(x.d.antwort || "(keine Antwort)", "orbi", wegInfo(x.d));
+        vorlesen(x.d.antwort, true);
         quellenZeigen(antwort, x.d.quellen);
         orbiZeigen(x.d.zeigen, true);
         if (x.d.wartet) { bestaetigen(antwort, x.d.intent === "bedienen" ? "machen" : x.d.zeigen && "speichern", x.d.vorschlag); }      // #428: erst die Vorschau, dann ein Klick
@@ -6684,6 +6698,101 @@ def render_js() -> str:
       .catch(function (err) { blase("Anruf: " + err.message, "orbi hinweis"); });
   });
 
+  // --- Vorlesen (#525): mit der Stimme des Geräts, ohne Internet und ohne Kosten ---------------------
+  var vorlesenAn = false;
+  try { vorlesenAn = localStorage.getItem("orbitdesk-vorlesen") === "1"; } catch (e) {}
+  function sprechbar(text) {
+    return String(text || "").replace(/https?:\/\/\S+/g, "").replace(/#(\d+)/g, "Nummer $1")
+      .replace(/[*_`>|]|[\u2190-\u2BFF\uFE0F]|[\uD83C-\uD83E][\uDC00-\uDFFF]/g, " ").replace(/\s*\n+\s*/g, ". ").replace(/([.!?:])\s*\./g, "$1").replace(/\s+/g, " ").trim();
+  }
+  function vorlesen(text, statt) {      // satzweise, sonst brechen manche Browser lange Texte ab
+    if (!vorlesenAn || anrufAktiv || diktat || !window.speechSynthesis) { return; }
+    if (statt) { speechSynthesis.cancel(); }
+    var rein = sprechbar(text), saetze = rein.slice(0, 900).match(/[^.!?]+[.!?]*/g) || [];
+    if (rein.length > 900) { if (saetze.length > 1) { saetze.pop(); } saetze.push("Den Rest liest du auf dem Bildschirm."); }
+    var stimme = speechSynthesis.getVoices().filter(function (v) { return /^de/i.test(v.lang); }).sort(function (a, b) { return b.localService - a.localService; })[0];
+    saetze.forEach(function (satz) {
+      var s = new SpeechSynthesisUtterance(satz.trim());
+      s.lang = "de-DE";
+      if (stimme) { s.voice = stimme; }
+      speechSynthesis.speak(s);
+    });
+  }
+  function vorlesenZeigen() {
+    var k = el("vorlesen");
+    k.classList.toggle("hidden", !window.speechSynthesis);
+    k.classList.toggle("an", vorlesenAn);
+    k.setAttribute("aria-pressed", String(vorlesenAn));
+    k.textContent = vorlesenAn ? "🔊 Vorlesen an" : "🔈 Vorlesen";
+  }
+  el("vorlesen").addEventListener("click", function () {
+    vorlesenAn = !vorlesenAn;
+    try { localStorage.setItem("orbitdesk-vorlesen", vorlesenAn ? "1" : "0"); } catch (e) {}
+    vorlesenZeigen();
+    if (vorlesenAn) { fragen("Was machen alle Projekte?"); } else { speechSynthesis.cancel(); }      // zuerst, was gerade ansteht
+  });
+  vorlesenZeigen();
+  if (!/^(127\.0\.0\.1|localhost)$/.test(location.hostname)) { el("anruf").classList.add("hidden"); }      // der Anruf nutzt das Mikrofon des PCs
+
+  // --- Sprechen statt tippen (#525): aufnehmen, in Text umwandeln, prüfen. Gesendet wird nur von Hand. ---
+  var diktat = null, DIKTAT_S = 60;
+  function diktatKnopf(text, an) { el("diktat").textContent = text; el("diktat").classList.toggle("an", !!an); }
+  function diktatMelden(text) { blase("🎙 " + text, "orbi hinweis"); }
+  async function diktatStarten() {
+    if (!navigator.mediaDevices || !window.MediaRecorder) { diktatMelden("Das Mikrofon gibt der Browser nur über die gesicherte Adresse frei."); return; }
+    var lauf = diktat = { teile: [], abbruch: false };
+    if (window.speechSynthesis) { speechSynthesis.cancel(); }
+    diktatKnopf("…");
+    try { lauf.strom = await navigator.mediaDevices.getUserMedia({ audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true } }); }
+    catch (e) {
+      diktat = null; diktatKnopf("🎙");
+      diktatMelden(e.name === "NotAllowedError" ? "Das Mikrofon ist gesperrt. Erlaube es neben der Adresse im Browser." : "Kein Mikrofon gefunden.");
+      return;
+    }
+    lauf.geraet = new MediaRecorder(lauf.strom);
+    lauf.geraet.ondataavailable = function (e) { if (e.data.size) { lauf.teile.push(e.data); } };
+    lauf.geraet.onstop = function () { diktatFertig(lauf); };
+    lauf.start = Date.now();
+    lauf.geraet.start();
+    diktatKnopf("⏹ 0", true);
+    lauf.takt = setInterval(function () {
+      var s = Math.floor((Date.now() - lauf.start) / 1000);
+      diktatKnopf("⏹ " + s, true);
+      if (s >= DIKTAT_S) { diktatStoppen(); }
+    }, 250);
+  }
+  function diktatStoppen() {
+    if (!diktat || !diktat.geraet || diktat.geraet.state === "inactive") { return; }
+    clearInterval(diktat.takt);
+    diktat.geraet.stop();
+    diktat.strom.getTracks().forEach(function (t) { t.stop(); });
+  }
+  async function alsWav(blob) {      // 16 kHz, ein Kanal, 16 Bit: klein genug und überall lesbar
+    var raum = new (window.AudioContext || window.webkitAudioContext)(), ton;
+    try { ton = await raum.decodeAudioData(await blob.arrayBuffer()); } finally { raum.close(); }
+    var um = new OfflineAudioContext(1, Math.max(1, Math.ceil(Math.min(ton.duration, DIKTAT_S) * 16000)), 16000), q = um.createBufferSource();
+    q.buffer = ton; q.connect(um.destination); q.start();
+    var werte = (await um.startRendering()).getChannelData(0), d = new DataView(new ArrayBuffer(44 + werte.length * 2));
+    function wort(ort, t) { for (var i = 0; i < t.length; i++) { d.setUint8(ort + i, t.charCodeAt(i)); } }
+    wort(0, "RIFF"); d.setUint32(4, 36 + werte.length * 2, true); wort(8, "WAVEfmt "); d.setUint32(16, 16, true); d.setUint16(20, 1, true); d.setUint16(22, 1, true);
+    d.setUint32(24, 16000, true); d.setUint32(28, 32000, true); d.setUint16(32, 2, true); d.setUint16(34, 16, true); wort(36, "data"); d.setUint32(40, werte.length * 2, true);
+    for (var i = 0; i < werte.length; i++) { d.setInt16(44 + i * 2, Math.max(-1, Math.min(1, werte[i])) * 32767, true); }
+    return d.buffer;
+  }
+  async function diktatFertig(lauf) {
+    diktatKnopf("…");
+    try {
+      var wav = await alsWav(new Blob(lauf.teile, { type: lauf.geraet.mimeType }));
+      lauf.teile = [];
+      var r = await fetch("/api/orbi/diktat", { method: "POST", body: wav, headers: { Authorization: "Bearer " + token(), "Content-Type": "audio/wav" } });
+      var d = await r.json(), feld = el("orbi-text");
+      if (!r.ok) { diktatMelden(d.fehler || "Die Umwandlung hat nicht geklappt."); }
+      else { feld.value = (feld.value.trim() + " " + d.text).trim().slice(0, 2000); feld.focus(); }
+    } catch (e) { diktatMelden("Die Aufnahme ließ sich nicht umwandeln."); }
+    diktat = null; diktatKnopf("🎙");
+  }
+  el("diktat").addEventListener("click", function () { if (!diktat) { diktatStarten(); } else { diktatStoppen(); } });
+
   // Auto-Reload nach Server-Neustart (#179): prüft start_id über /api/version, unterbricht nie laufenden Anruf
   var serverStartId = "";
   function versionPruefen() {
@@ -6693,7 +6802,7 @@ def render_js() -> str:
       .then(function (d) {
         if (!d || !d.start_id) { return; }
         if (!serverStartId) { serverStartId = d.start_id; return; }
-        if (d.start_id !== serverStartId && !anrufAktiv) { location.reload(); }
+        if (d.start_id !== serverStartId && !anrufAktiv && !diktat) { location.reload(); }
       })
       .catch(function () {});
   }
