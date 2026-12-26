@@ -83,6 +83,7 @@ class Kosten:
         self.log, self.preise_datei, self.db, self.eigene_preise, self.uhr = log, preise, db, eigene_preise, uhr
         self.kurs_datei = kurs_datei or eigene_preise.with_name("eurokurs.json")
         self.abrechnung, self.schluesselstand = log.with_name("konto_zeilen_auto.csv"), log.with_name("openrouter_schluessel.csv")
+        self.verbrauch_datei = log.with_name("openrouter_verbrauch.json")      # #533: von der Hermes-Erweiterung, nur Zahl und Zeit
         self._sperre = threading.Lock()
         self._leeren()
 
@@ -182,6 +183,27 @@ class Kosten:
         """Betrag ohne Chat; nur in Zeiträumen, die alles vor der Messung enthalten."""
         ab, bis = grenzen(zeitraum, self.uhr())
         return self._vorher[0] if self._vorher and ab <= self._vorher[1] and self._beginn < bis else 0.0
+
+    def _verbrauch(self) -> tuple[float, float] | None:
+        """(Dollar, Zeitpunkt) der letzten Ablesung am Hermes-Schlüssel (#533)."""
+        try:
+            d = json.loads(self.verbrauch_datei.read_text(encoding="utf-8"))
+            usd, zeit = d["verbrauch_usd"], d["zeit"]
+        except (OSError, ValueError, TypeError, KeyError):
+            return None
+        if any(isinstance(w, bool) or not isinstance(w, (int, float)) for w in (usd, zeit)) or not 0 <= usd < 1e6 or not 0 < zeit <= self.uhr().timestamp() + 60:
+            return None
+        return float(usd), float(zeit)
+
+    def _abgleich(self, zeitraum: str, preise: dict[str, dict[str, float]]) -> dict[str, Any] | None:
+        """Abrechnung gegen alles, was bis zur Ablesung bekannt war. `offen` > 0: noch keinem Chat zugeordnet; < 0: Schätzung zu hoch."""
+        ab, bis = grenzen(zeitraum, self.uhr())
+        stand = self._verbrauch()
+        if stand is None or bis != float("inf") or not self._vorher or ab > self._vorher[1]:
+            return None
+        bekannt = self._vorher[0] + sum(self._kosten(w, w[10], w[11:15], preise.get(m)) or 0 for (_e, _s, m), w in self._werte.items() if w[5] <= stand[1])
+        return {"usd": round(stand[0], 6), "offen": round(stand[0] - bekannt, 6),
+                "zeit": datetime.fromtimestamp(stand[1]).astimezone().isoformat(timespec="minutes")}
 
     @staticmethod
     def _teile(tokens: Any, fest: float, fest_tokens: Any, preis: dict[str, float] | None) -> list[float] | None:
@@ -331,7 +353,7 @@ class Kosten:
             if not self._nachlesen():
                 return None
             preise, jetzt = self._preise(), self.uhr()
-            stand = (self._stelle, int(jetzt.timestamp() // _EIMER_S), hash(json.dumps(preise, sort_keys=True)))
+            stand = (self._stelle, int(jetzt.timestamp() // _EIMER_S), hash(json.dumps(preise, sort_keys=True)), self._verbrauch())
             if not self._summen or self._summen[0] != stand:      # das Board fragt oft, gerechnet wird nur bei Neuem
                 self._summen = (stand, self._alle_summen(preise, jetzt))
             return {z: dict(s) for z, s in self._summen[1].items()}
@@ -347,7 +369,8 @@ class Kosten:
                     s["tokens"] += int(sum(w[:4]))
                     s["aufrufe"] += int(w[4])
                     s["ohne_preis"] += 0 if preis else int(w[4] - w[15])
-        return {z: dict(s, usd=round(s["usd"] + self._rest(z), 6)) for z, (_g, s) in zip(ZEITRAEUME, fenster)}
+        offen = {z: max(0.0, (self._abgleich(z, preise) or {}).get("offen", 0.0)) for z in ZEITRAEUME}
+        return {z: dict(s, usd=round(s["usd"] + self._rest(z) + offen[z], 6)) for z, (_g, s) in zip(ZEITRAEUME, fenster)}
 
     def _titel(self) -> dict[str, tuple[str, str, str, float]] | None:
         """Kennung -> (Titel, Herkunft, Elternchat, zuletzt benutzt); None, wenn die Datenbank nicht lesbar ist."""
@@ -406,18 +429,18 @@ class Kosten:
         """Alle Chats eines Zeitraums, teuerste zuerst; sensible nur als Summe. Chats ohne protokollierten Aufruf stehen ohne Betrag dabei."""
         zeitraum = zeitraum if zeitraum in ZEITRAEUME else "woche"
         leer = {"zeitraum": zeitraum, "summe": None, "sensibel": None, "chats": [], "hinweis": "", "grund": "",
-                "kurs": self.kurs(), "seit": ""}
+                "kurs": self.kurs(), "seit": "", "abgleich": None}
         with self._sperre:
             if not self._nachlesen():
                 return dict(leer, grund="Kein Kostenprotokoll von Hermes gefunden.")
             preise = self._preise()
             je_chat = self._je_chat(zeitraum, preise)
-            erster, rest = self._beginn, self._rest(zeitraum)
+            erster, rest, leer["abgleich"] = self._beginn, self._rest(zeitraum), self._abgleich(zeitraum, preise)
         ab, bis = grenzen(zeitraum, self.uhr())
         if erster and ab < erster:      # davor hat Hermes keine Aufrufe mitgeschrieben
             leer["seit"] = datetime.fromtimestamp(erster).date().isoformat()
         summe, titel = self._summe(je_chat.values()), self._titel()
-        summe["usd"], leer["vorher"] = round(summe["usd"] + rest, 6), round(rest, 6)
+        summe["usd"], leer["vorher"] = round(summe["usd"] + rest + max(0.0, (leer["abgleich"] or {}).get("offen", 0.0)), 6), round(rest, 6)
         if titel is None:
             return dict(leer, summe=summe, hinweis="Chatliste von Hermes gerade nicht lesbar. Es wird nur die Summe gezeigt.")
         for sid, (_t, _q, _e, zuletzt) in titel.items():

@@ -29,7 +29,7 @@ from pathlib import Path
 from typing import Any, Callable
 from urllib.parse import parse_qs, urlparse
 
-from . import anzeige, beschreibung, chat_inspektor, chat_mitlesen, entscheidungen, hermes_kosten, issue_aktionen, kaskade, leitwarte_aktivitaet, leitwarte_anruf, leitwarte_daten, leitwarte_orbi, leitwarte_start, leitwarte_steuerung, leitwarte_ui, leitwarte_verwaltung, mcp_server, orbi_brain, orbi_proaktiv, mobile_ui, orbi_sortierer, programmsymbol, signale, terminal_backend, uebersicht_modell as um, zustand
+from . import anzeige, beschreibung, chat_inspektor, chat_mitlesen, entscheidungen, hermes_kosten, issue_aktionen, kaskade, klartext, leitwarte_aktivitaet, leitwarte_anruf, leitwarte_daten, leitwarte_orbi, leitwarte_start, leitwarte_steuerung, leitwarte_ui, leitwarte_verwaltung, mcp_server, orbi_brain, orbi_proaktiv, mobile_ui, orbi_sortierer, programmsymbol, signale, terminal_backend, uebersicht_modell as um, zustand
 
 STANDARD_HOST = "127.0.0.1"
 STANDARD_PORT = 8765
@@ -367,13 +367,13 @@ class OrbitDeskWebServer(ThreadingHTTPServer):
             board = dict(board, belegungen=belegungen(board))
         try:
             if auftraege := folgestart.status():
-                board = dict(board, folgestarts=auftraege)
+                board = dict(board, folgestarts=klartext.ergaenzen(auftraege))
             if landungen := landung.status():
-                board = dict(board, landungen=landungen)
+                board = dict(board, landungen=klartext.ergaenzen(landungen))
             if warten := weiter_wenn_frei.status():
-                board = dict(board, weiterfrei=warten)
+                board = dict(board, weiterfrei=klartext.ergaenzen(warten))
             if uebergaben := zusammenhang.stufen(board):
-                board = dict(board, uebergaben=uebergaben)
+                board = dict(board, uebergaben=klartext.ergaenzen(uebergaben))
             folge = issue_reihenfolge.lesen(board)
             if folge:
                 board = dict(board, reihenfolge=folge)
@@ -1148,6 +1148,24 @@ class _OrbitDeskHandler(BaseHTTPRequestHandler):
             self._sende_json(HTTPStatus.OK, antwort)
             return
 
+        if pfad == "/api/orbi/diktat":   # #525: Aufnahme -> Text. Nichts wird gespeichert, nichts an Orbi gesendet
+            from . import orbi_diktat
+            laenge = self.headers.get("Content-Length") or ""
+            if (self.headers.get("Content-Type") or "").split(";", 1)[0].strip().lower() != "audio/wav":
+                self._sende_json(HTTPStatus.UNSUPPORTED_MEDIA_TYPE, {"fehler": "Content-Type muss audio/wav sein."})
+                return
+            if not (laenge.isascii() and laenge.isdigit()) or int(laenge) > orbi_diktat.MAX_BYTES:
+                self.close_connection = True
+                self._sende_json(HTTPStatus.REQUEST_ENTITY_TOO_LARGE, {"fehler": f"Höchstens {orbi_diktat.HOECHSTENS_S} Sekunden am Stück."})
+                return
+            self._inhalt_gelesen = True
+            try:
+                self._sende_json(HTTPStatus.OK, {"text": orbi_diktat.umwandeln(self.rfile.read(int(laenge)))})
+            except orbi_diktat.DiktatFehler as fehler:
+                self._sende_json(fehler.status, {"fehler": str(fehler)})
+            except Exception:  # noqa: BLE001 - saubere Antwort statt Verbindungsabbruch
+                self._sende_json(HTTPStatus.INTERNAL_SERVER_ERROR, {"fehler": "Die Aufnahme ließ sich nicht umwandeln."})
+            return
         if pfad == "/api/orbi/frage":
             body, err_code, err_msg = self._json_body_lesen()
             if err_code is not None or body is None:

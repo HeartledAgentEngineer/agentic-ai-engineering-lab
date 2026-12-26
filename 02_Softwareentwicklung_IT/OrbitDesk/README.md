@@ -104,6 +104,8 @@ OrbitDesk ist die verlässliche Steuerzentrale für mehrere parallele Coding-Pro
   ```
 
   Ohne diesen Abschnitt zeigt die Karte `**Ziel:**` und die Haken aus der Aufgabe. Darunter steht immer die ganze Beschreibung.
+- **Schlanker Codex-Start für Orbi (#522):** Orbis Codex-Prozess läuft ohne Hooks, Plugins, Kommandozeile, Browser und Websuche
+  (`orbi_harness.CODEX_AUS`). Das spart je Frage rund 10.000 Token und die Wartezeit auf Zusatzserver. Die eigenen Codex-Einstellungen bleiben unverändert.
 - **Orbi-Programme (#391):** Im Orbi-Feld wählst du Claude, Codex, Antigravity, Hermes oder die Automatik (erstes freies).
   Die ersten drei nutzen das Abo, Hermes kostet wenige Cent. Frag zum Beispiel „Wie weit ist der Plan?“ oder „Was kommt
   danach?“. Sensible Themen gehen an keines der drei Programme.
@@ -191,6 +193,9 @@ auf 80, 90, 95, 97 oder 100 % setzen; sie steuert Lage und rote Anzeige. Die unb
 Einstellungen („Automatisch wechseln“) oder per `masterwechsel automatik an`.
 
 ## Lesen und Schreiben der Einstellungen
+
+Windows sperrt `einstellungen.json` für einen Augenblick, während sie ausgetauscht wird. OrbitDesk versucht Lesen und Austausch dann gut eine Viertelsekunde lang
+erneut (#551). Bleibt die Datei unlesbar, gelten beim Lesen die Vorgaben (Tablet: „aus“), und das Speichern bricht ab, statt andere Einstellungen zu verlieren.
 
 Die Einstellungen im Hauptfenster lesen mit `uebersicht_modell.aufnehmen` (dieselben Bausteine wie `masterwechsel status`)
 und messen selbst nichts. Oben stehen Warnungen, die sonst unbemerkt blieben: unlesbare Dateien im Klartext und
@@ -1613,6 +1618,36 @@ gespeichert, ältere Kennungen werden mit einem Hinweis abgelehnt.
 Der Webserver lauscht in der Grundeinstellung nur auf diesem PC. Ein eigener Zugang für das Handy fehlt noch, die Anzeige am Handy
 baut das Projekt Personal AI Agent.
 
+## Wechsel beim echten Limit (#545)
+
+Der Claude-Hook `StopFailure` mit dem Filter `rate_limit` meldet nur „Limit erreicht“ (Status der Sitzung, ohne Fehlertext). Die Leiste misst 25 Sekunden später
+nach und noch einmal nach 330 Sekunden, falls im Arbeitsordner eben noch geschrieben wurde. Ob gewechselt wird, entscheidet wie bisher die Messung mit der
+eingestellten Schwelle. Nach der Meldung reichen 20 Sekunden Stille im alten Chat; schreibt er weiter, gelten wieder fünf Minuten.
+Eintrag in `.claude/settings.local.json`: derselbe Befehl wie bei `Stop`, unter `StopFailure` mit `"matcher": "rate_limit"`.
+Ohne den Eintrag bleibt es beim normalen Messtakt.
+
+## Warteposition im Hangar (#546)
+
+Wartet ein Shuttle im Hangar länger als 20 Sekunden auf den Merge oder setzt ein anderes auf, gleitet es auf einen Platz links vom Landeplatz:
+bis zu zwei im Querformat, eines im Hochformat. Nach dem Merge gleitet es zurück und setzt dann auf.
+
+## Vom Tablet sprechen und vorlesen lassen (#525)
+
+🎙 neben dem Eingabefeld nimmt bis zu 60 Sekunden auf. `orbi_diktat.py` wandelt die Aufnahme über denselben Dienst wie beim Live-Anruf in Text um;
+sie liegt nur im Arbeitsspeicher. Der Text steht danach im Eingabefeld, gesendet wird er erst von Hand. Bei Sensibel-Modus wird nichts umgewandelt.
+„Vorlesen“ liest Orbis Antworten und neue Meldungen mit der Stimme des Geräts vor, je Gerät einzeln einschaltbar. Der Live-Anruf bleibt am PC.
+
+## Orbi kennt alle Projekte (#520)
+
+„Worum geht es bei Issue 474?“, „Was ist bei ExamTrainer offen?“ und „Was machen alle Projekte?“ beantwortet OrbitDesk ohne Sprachmodell.
+Bei freien Fragen bekommt das Modell die genannten Issues mit, nie die aus sensiblen Projekten. Den technischen Stand des Personal AI Agent nennt
+Orbi nur auf dem Weg ohne Modell, Chattexte bleiben gesperrt. „Schreib bei 474 dazu …“ liest den Entwurf vor und speichert erst nach „ja“.
+
+## Verständliche Statusmeldungen (#526)
+
+`klartext.py` übersetzt die kurzen Meldungen beim Anzeigen in ganze Sätze, auch für Orbi. Gespeichert bleibt die Kurzform, weil Abläufe daran hängen.
+Neue Wartegründe brauchen dort einen Eintrag, sonst schlägt `tests/test_klartext.py` fehl.
+
 ## Datum an den Issues (#532)
 
 Karten in „Was noch kommt“ und im Kanban nennen beide Zeiten kurz, etwa „angelegt 21.12. · bearbeitet heute 01:34“. „Bearbeitet“ ist die letzte Änderung
@@ -1621,10 +1656,10 @@ auf GitHub, also auch ein Kommentar oder ein neues Label.
 ## Personal AI Agent: nur der technische Stand (#529)
 
 Das Projekt ist ein sensibles Thema, sein Code liegt aber öffentlich auf GitHub. Die Leitwarte zeigt deshalb Arbeitsordner, Branch, Issue, Pull Request und
-Gelandetes, dazu Programm, Zeit und Tätigkeitsart des Chats. Welche Felder das sind, steht als feste Liste in `leitwarte_technik.py`. Im Board stehen sie
+Gelandetes und seit #539 die Commits mit Betreff und Dateien, dazu Programm, Zeit und Tätigkeitsart des Chats. Welche Felder das sind, steht als feste Liste in `leitwarte_technik.py`. Im Board stehen sie
 getrennt unter `technik`. Versand, Landung und Orbi lesen dieses Feld nicht.
 
-Gesperrt bleiben Chattitel, Chattexte, Commit-Texte, Mitlesen, Nachrichten, der Start aus OrbitDesk und die Kosten je Chat. Um die Tätigkeitsart zu erkennen,
+Gesperrt bleiben Chattitel, Chattexte, App-Daten, Mitlesen, Nachrichten, der Start aus OrbitDesk und die Kosten je Chat. Um die Tätigkeitsart zu erkennen,
 liest OrbitDesk auf diesem PC das Ende des Sitzungsprotokolls. Daraus verlässt nur die Art den Leser. Andere sensible Themen bleiben ganz verborgen.
 
 ## Eingeklappte Projekte bleiben eingeklappt (#528)
@@ -1651,8 +1686,10 @@ Anteil am Verbrauch. Aufgeklappt stehen je Modell Tokens und Kosten für neue Ei
   heutiger Preisliste. Aufrufe ohne bekannten Preis stehen gesondert dabei.
 - **Vor der Messung (#524):** Das Protokoll beginnt am 06.10.2026. Chats, die davor endeten, kommen mit Tokens und geschätzten Kosten aus der
   Sitzungsdatenbank und zählen mit ihrer letzten Aktivität. Was dann noch bis zum Stand des Hermes-Schlüssels in `openrouter_schluessel.csv` fehlt, steht als
-  eigene Zeile „Vor der Messung“, aber nur in Zeiträumen, die alles davor enthalten. Die Datei wird gelesen, der Schlüssel selbst nie. Einen
-  laufenden Abgleich mit OpenRouter gibt es nicht.
+  eigene Zeile „Vor der Messung“, aber nur in Zeiträumen, die alles davor enthalten. Die Datei wird gelesen, der Schlüssel selbst nie. 
+- **Laufender Abgleich (#533):** Die Hermes-Erweiterung `context-tank` legt höchstens stündlich `openrouter_verbrauch.json` neben das Protokoll, nur mit
+  Verbrauch und Zeitpunkt, nie mit dem Schlüssel. Sie schreibt nur, während Hermes offen ist. In Zeiträumen, die alles enthalten, nennt die Liste den
+  abgerechneten Betrag; was keinem Chat zugeordnet ist, zählt zur Summe. Liegt die Schätzung höher, steht der Unterschied dabei, die Summe bleibt.
 - **Euro:** was die Nutzung wirklich kostet: Guthaben = Nutzung / 0,945, dazu 5,5 % Servicegebühr, darauf 19 % Umsatzsteuer. Dollar ist die reine Nutzung. Umgerechnet zum Tageskurs der Europäischen Zentralbank, Kurs und Datum stehen in der Liste. Der Webserver holt ihn ohne Schlüssel
   (`eurokurs.json` im Datenordner). Ohne Kurs oder mit einem älter als 14 Tage bleibt es bei Dollar. Auch ältere Kosten rechnen mit dem aktuellen Kurs.
 - **Sensible Chats** und ihre Unterchats erscheinen nur als Summe.
@@ -1670,7 +1707,19 @@ Anteil am Verbrauch. Aufgeklappt stehen je Modell Tokens und Kosten für neue Ei
 - **„Was macht der Chat von …?“** nennt den Stand der Aufgabe und die letzten Sätze des Chats, nur gelesen. Im Anruf öffnet sich das
   Projekt dazu. Sensible Themen bleiben bei Hermes.
 
-Kein Sprachmodell bekommt diese Texte zu sehen. Eine andere Frage zwischendurch verwirft nur einen offenen Vorschlag, der Durchgang
+### Quer durch alle Chats (#521)
+
+- **„Was ist heute in allen Chats passiert?“** Orbi liest je Projekt und Programm den jüngsten zugeordneten Chat und fasst die heutigen Beiträge
+  zusammen. Der Text geht nur an das Programm, aus dem der Chat stammt. Ist es im Limit, liest Orbi die letzten Sätze vor, nie springt ein anderes ein.
+- **„Haben wir schon mal über … gesprochen?“** durchsucht alle zugeordneten Chats auf dem PC, ohne Modell, höchstens rund sechs Sekunden lang.
+  Orbi nennt Projekt, Programm, Uhrzeit und die Stelle. Reicht die Zeit für lange Chats nicht, sagt er das dazu.
+- Sensible Projekte, der Sensibel-Modus und Hermes-Chats sind vor dem Lesen gesperrt. Beiträge mit Schlüsseln, Pfaden, Personendaten oder
+  sensiblen Namen werden nicht verschickt.
+
+Im Live-Anruf liest diese Antworten die Windows-Stimme vor, nicht Orbis übliche Stimme: Die kommt von einem Sprachdienst, und Chattexte sollen dort
+nicht landen. Am Tablet spricht wie immer die Stimme des Geräts.
+
+Mit Ausnahme des Tagesüberblicks bekommt kein Sprachmodell diese Texte zu sehen. Eine andere Frage zwischendurch verwirft nur einen offenen Vorschlag, der Durchgang
 bleibt 15 Minuten stehen.
 
 ## Wartende Shuttles fortsetzen (#428)

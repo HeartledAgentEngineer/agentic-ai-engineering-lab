@@ -119,6 +119,7 @@ class Lauf:
         self.t_start = time.monotonic()
         self.fokus_thema = fokus_thema
         self.stt_ms = stt_ms
+        self.chat_inhalt = False      # #521: Die Antwort enthält Chattext, im Anruf liest sie nur die Windows-Stimme vor
         self.tts_ttft_ms: int | None = None
         self.weg: tuple[str, str] = ("llm", "-")   # (Art, Lesebefehl-Name) für das Ereignis `weg` in orbi.log
         self.ton_bereit: threading.Event | None = None
@@ -209,7 +210,7 @@ class _Ausgabe:
         if self.abgebrochen():
             return
         self.gesprochen.append(satz)
-        self.on_sentence(satz)
+        self.on_sentence(sprach_agent.NurLokal(satz) if self.lauf.chat_inhalt else satz)
 
     def text(self, text: str) -> None:
         zerleger = sprach_agent.SentenceAggregator()
@@ -406,6 +407,10 @@ class Sitzung:
                     except Exception:
                         antwort = "Die Leitwarte ist nicht erreichbar. Der Status ist unbekannt."
                     return self._abschliessen(ausgabe, antwort)
+                quer = self._chats_quer(text, lauf)
+                if quer is not None:      # #521: nur die Windows-Stimme liest es vor, der Verlauf behält den Inhalt nicht
+                    eintrag["nur_lokal"] = True
+                    return self._abschliessen(ausgabe, quer, verlauf_text=LOKAL_VORGELESEN)
                 ueberblick = self._chat_kurz(text, lauf) or self._ueberblick(text, lauf)
                 if ueberblick is not None:
                     eintrag["nur_lokal"] = True
@@ -515,12 +520,11 @@ class Sitzung:
         vorher = "" if frei else "Den vorigen Vorschlag habe ich verworfen. "      # „ja“ gilt immer nur dem letzten
         return self._abschliessen(ausgabe, vorher + plan.vorlesen(), [{**s.zusammenfassung(), "ok": None} for s in plan.schritte])
 
-    @staticmethod
-    def _ueberblick(text: str, lauf: Lauf) -> str | None:
+    def _ueberblick(self, text: str, lauf: Lauf) -> str | None:
         """#430: Projekte, Landereihe, Gelandetes und Hermes-Kosten direkt aus dem Board. None: keine solche Frage."""
         try:
             board = lauf.board_fn()
-            frage = orbi_ueberblick.frage(text, orbi_ueberblick.projekte(board))
+            frage = orbi_ueberblick.frage(text, orbi_ueberblick.lesbare(board))
             if frage is None:
                 return None
             erg = orbi_ueberblick.antwort(board, *frage)
@@ -561,6 +565,20 @@ class Sitzung:
         self._anzeigen(lauf, {"art": "projekt", "projekt": treffer[0]}, nur_anruf=True)
         return antwort
 
+    def _chats_quer(self, text: str, lauf: Lauf) -> str | None:
+        """#521: Suche und Tagesüberblick über alle Chats. Chattext geht höchstens an das Programm, aus dem er stammt."""
+        from . import chat_quer, leitwarte_daten
+        frage = chat_quer.frage(text)
+        if frage is None:
+            return None
+        lauf.weg, lauf.chat_inhalt = ("lokal", "chats"), True
+        try:
+            projekte = orbi_ueberblick.lesbare(lauf.board_fn())      # auch ohne Arbeitsordner; Sensibles sperrt `chat_quer.chats`
+            return chat_quer.suchen(projekte, frage[1]) if frage[0] == "suche" else chat_quer.tag(projekte, leitwarte_daten.repo_wurzel())
+        except Exception:  # noqa: BLE001 - die Frage galt den Chats; kein anderer Weg darf sie an ein Modell geben
+            logger.debug("Chats nicht lesbar")
+            return "Ich komme gerade nicht an die Chats heran."
+
     def _durchgehen(self, text: str, ausgabe: _Ausgabe, *, frei: bool) -> str | None:
         """#439: Issues und Pull Requests vorlesen, zeigen und nach „ja“ ändern. Ein wartender Plan geht vor."""
         from . import beschreibung, leitwarte_daten, orbi_durchgang
@@ -578,6 +596,8 @@ class Sitzung:
         if wunsch is not None:
             if wunsch.get("fehler"):
                 lauf.weg = ("lokal", "durchgang")
+                if self.durchgang is not None:
+                    self.durchgang.entwurf = None      # #520: ein späteres „ja“ meint nicht mehr den alten Entwurf
                 return self._abschliessen(ausgabe, wunsch["fehler"])
             repo = leitwarte_daten.repo_wurzel()
 
@@ -588,6 +608,9 @@ class Sitzung:
             self._setze_ausstehend(None, lauf)
             self.durchgang = orbi_durchgang.Durchgang(wunsch["punkte"], lesen=lambda *a: beschreibung.lesen(*a, repo=repo), speichern=speichern, jetzt=jetzt)
             antwort, laeuft = self.durchgang.vorlesen(), True
+            if wunsch.get("dazu") and self.durchgang.stand is not None:      # #520: „schreib bei 474 dazu …“ ohne vorheriges Vorlesen
+                kopf = f"Issue #{self.durchgang.punkt['nummer']}: {self.durchgang.stand['titel'].rstrip('.')}. "
+                antwort = kopf + self.durchgang.antwort("ergänze " + wunsch["dazu"], board, False, False)[0]
         else:
             d, norm = self.durchgang, _norm(text)
             if jetzt - d.zeit > (orbi_durchgang.ENTWURF_S if d.entwurf else orbi_durchgang.RUHE_S):
@@ -728,10 +751,11 @@ class Sitzung:
         # #391: Fragen zu einer Aufgabe beantwortet Orbi nur aus dem belegten Stand der Leitwarte.
         aufgabe = ""
         aufgabe_ohne_modell = ""
-        if ausgabe.lauf.board_fn is not None and orbi_aufgabe.ist_aufgabenfrage(text):
+        if ausgabe.lauf.board_fn is not None:
             try:
                 board = ausgabe.lauf.board_fn()
-                aufgabe, aufgabe_ohne_modell = orbi_aufgabe.fakten(board), orbi_aufgabe.antwort(board, text)
+                if orbi_aufgabe.ist_aufgabenfrage(text) or orbi_aufgabe.genannte(board, text):      # #520: auch Aufgaben, an denen niemand arbeitet
+                    aufgabe, aufgabe_ohne_modell = orbi_aufgabe.fakten(board, text), orbi_aufgabe.antwort(board, text)
             except Exception:  # noqa: BLE001 - ohne Stand gilt der übliche Frageweg
                 logger.debug("Aufgabenstand nicht lesbar")
 

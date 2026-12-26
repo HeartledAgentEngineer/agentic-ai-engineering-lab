@@ -82,10 +82,12 @@ def test_auszug_getrennt_und_uebrige_listen_unveraendert():
 
 def test_nur_freigegebene_felder_und_ein_projekt():
     assert lt.NUR_TECHNIK == {"personal-ai-agent"}, "ein weiteres Projekt braucht Sebastians Entscheidung"
-    assert not {"commits", "pfad", "autor", "oid"} & {*lt.BAUM, *lt.PR, *lt.GELANDET}
-    assert lt.auszug({"name": "a", "commits": [GEHEIM], "neu": GEHEIM}, lt.BAUM) == {"name": "a"}
-    fremd = [{"projekt": "personal-ai", "name": "wt-privat"}, {"projekt": "personal-ai", "name": "wt-andere"}]
-    assert lt.eigene(fremd, ld._sensibel) == fremd[1:]
+    assert not {"pfad", "autor", "oid"} & {*lt.BAUM, *lt.PR, *lt.GELANDET}
+    assert lt.auszug({"name": "a", "commits": ["fix: x"], "neu": GEHEIM}, lt.BAUM) == {"name": "a", "commits": ["fix: x"]}
+    fremd = [{"projekt": "personal-ai", "name": "wt-privat"}, {"projekt": "personal-ai", "name": "WT-Privat"},
+             {"projekt": "personal-ai", "name": "wt-andere"}]
+    assert lt.eigene(fremd, ld._sensibel) == fremd[2:], "Groß- und Kleinschreibung umgeht die Sperre nicht"
+    assert ld._filtern([{"projekt": "orbitdesk", "name": "WT-Privat"}, {"projekt": "orbitdesk", "name": "wt-orbitdesk"}])[1] == 1
     assert "personal-ai-agent" in anzeige.SENSIBLE_STANDARD_THEMEN and chat_inspektor.ist_sensibles_thema("personal-ai-agent")
 
 
@@ -143,9 +145,17 @@ def test_start_bleibt_gesperrt_mit_wahrem_grund():
     assert {(k["startklar"], k["grund"]) for k in frei.values()} == {(False, lt.KEIN_START)}
 
 
-def test_commits_und_mitlesen_bleiben_zu():
+def test_commits_nur_fuer_dieses_projekt(monkeypatch):
+    commit = {"kurz": "abc", "zeit": "2026-12-26T01:00:00+01:00", "betreff": "fix: Kanban", "dateien": ["a/b.py"]}
+    gelesen = []
+    monkeypatch.setattr(ld, "_commits", lambda pfad, *_: gelesen.append(pfad.name) or [dict(commit)])
+    assert ld.commits_der_aufgabe(REPO, "wt-personal-ai-agent", _lauf)["commits"][0]["betreff"] == "fix: Kanban"
+    gesperrt = ld.commits_der_aufgabe(REPO, "wt-privat", _lauf)
+    assert gesperrt["commits"] == [] and gesperrt["grund"] and gelesen == ["wt-personal-ai-agent"]
+
+
+def test_mitlesen_und_landung_bleiben_zu():
     from orbitdesk import chat_mitlesen, landung
-    assert ld.commits_der_aufgabe(REPO, "wt-personal-ai-agent", _lauf) == {"commits": [], "ordner": "", "mehr": 0, "grund": lt.KEINE_COMMITS}
     assert "sensibles thema" in str(chat_mitlesen._chat_finden("personal-ai-agent", "")).lower()
     pr = dict(_board()["technik"]["prs"][0], fremd=False, ziel="main", oid="a" * 40)
     assert not landung._erlaubt(pr, {"personal-ai-agent": "x"})

@@ -1,5 +1,56 @@
 ## Unveröffentlicht
 
+## [0.11.38] - 2026-12-26
+
+- #523: Die Positionslichter am Shuttle sind richtige Lampen mit Fassung, Glaskuppel und Schein, links rot, rechts blaugrün. Im Orbit leuchten Düsen und
+  Gondeln deutlich kräftiger in der Farbe des Programms.
+
+## [0.11.37] - 2026-12-26
+
+- #533: Die Hermes-Kosten gleichen sich laufend mit OpenRouter ab. Unter „Gesamt“ steht, was abgerechnet und was noch keinem Chat zugeordnet ist.
+
+## [0.11.36] - 2026-12-26
+
+- #521: „Was ist heute in allen Chats passiert?“ – Orbi fasst je Projekt zusammen. Der Text eines Chats geht nur an das Programm, aus dem er stammt.
+- #521: Sicherheit: Vorgelesener Text steht nicht mehr im PowerShell-Befehl der Windows-Stimme. Ein Anführungszeichen konnte dort Befehle auslösen.
+- #521: „Haben wir schon mal über … gesprochen?“ – Orbi durchsucht die zugeordneten Chats auf dem PC, ohne Modell, und nennt Projekt und Uhrzeit.
+
+## [0.11.35] - 2026-12-26
+
+- #522: Orbi antwortet über Codex deutlich schneller: im Median nach 4,2 statt 7,9 Sekunden, die erste Frage nach 3,7 statt 14,7 (zehn feste Fragen, erfundene Daten). Modell und Denkstufe bleiben.
+
+## [0.11.34] - 2026-12-26
+
+- #551: Der Tablet-Zugang bricht nicht mehr kurz ab, wenn gerade eine Einstellung gespeichert wird. Eine kurz gesperrte Datei wird erneut gelesen.
+- #551: Lässt sich die Einstellungsdatei beim Speichern nicht lesen, bricht das Speichern ab. Bisher wären dabei alle übrigen Einstellungen verloren gegangen.
+
+## [0.11.33] - 2026-12-26
+
+- #545: Meldet Claude Code „Limit erreicht“, misst OrbitDesk sofort nach und übergibt danach. Bisher waren mindestens fünf Minuten Ruhe nötig.
+- #545: Das übernehmende Programm sagt in seiner ersten Antwort, wo der alte Chat stehen geblieben ist.
+
+## [0.11.32] - 2026-12-26
+
+- #546: Wer im Hangar länger auf den Merge wartet, gleitet nach links auf einen Warteplatz statt unter die Decke. Der Landeplatz bleibt frei.
+
+## [0.11.31] - 2026-12-26
+
+- #525: Nachricht an Orbi sprechen, auch vom Tablet: aufnehmen, Text prüfen, senden. Die Aufnahme wird nicht gespeichert.
+- #525: Schalter „Vorlesen“: liest Antworten und neue Meldungen mit der Stimme des Geräts vor.
+
+## [0.11.30] - 2026-12-26
+
+- #520: Orbi kennt alle Projekte und offenen Issues, auch ohne laufende Arbeit. „Schreib bei 474 dazu …“ geht per Nummer, gespeichert wird erst nach „ja“.
+- #520: „Was macht ShotReader?“ bricht nicht mehr mit einem Fehler ab.
+
+## [0.11.29] - 2026-12-26
+
+- #526: Statusmeldungen sagen in ganzen Sätzen, was passiert und ob du etwas tun musst. Ein leerer Hangar nennt die nächste Aufgabe.
+
+## [0.11.28] - 2026-12-26
+
+- #539: Beim Personal AI Agent erscheinen auch die Commits mit Betreff und Dateien. Chats und App-Daten bleiben gesperrt.
+
 ## [0.11.27] - 2026-12-26
 
 - #532: An jedem Issue steht, wann es angelegt und zuletzt bearbeitet wurde. Die Detailkarte nennt das volle Datum.

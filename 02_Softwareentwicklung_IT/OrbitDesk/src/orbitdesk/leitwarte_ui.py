@@ -491,6 +491,10 @@ _SEITE = """<!doctype html>
     #orbi { padding:9px 10px; display:flex; flex-direction:column; min-height:0; gap:6px; }
     .voice-box { display:flex; align-items:center; gap:6px; flex:1 1 130px; min-width:0; justify-content:flex-end; }
     .voice-box:not(:has(#anruf.an)) #wellenform { display:none; }      /* die Welle gehört zum Anruf */
+    .voice-box #vorlesen { font-size:.72rem; padding:3px 8px; letter-spacing:normal; text-transform:none; white-space:nowrap; }
+    #vorlesen.an { background:rgba(95,176,255,.3); border-color:#8cc8ff; }
+    #diktat { min-width:44px; font-variant-numeric:tabular-nums; }
+    #diktat.an { background:rgba(215,58,58,.9); color:#fff; border-color:#ffb0b0; }
     .voice-box #anruf { font-size:.72rem; padding:3px 8px; letter-spacing:normal; text-transform:none; }
     #wellenform { flex:1 1 30px; width:30px; min-width:0; max-width:120px; height:18px; display:block; }
     #orbi-brain { flex:0 1 118px; min-width:0; font:inherit; font-size:.68rem; background:rgba(8,18,34,.72);
@@ -819,6 +823,7 @@ _SEITE = """<!doctype html>
             <span class="voice-box">
               <canvas id="wellenform" width="240" height="36" aria-hidden="true"></canvas>
               <button id="anruf" type="button" title="Live-Anruf über Mikrofon und Lautsprecher am PC (Telefonmodus)">📞 Anruf</button>
+              <button id="vorlesen" type="button" aria-pressed="false" title="Antworten und neue Meldungen vorlesen">🔈 Vorlesen</button>
               <label class="hidden" for="orbi-brain">Gehirn</label>
               <select id="orbi-brain" aria-label="Harness fuer Orbi"></select>
             </span>
@@ -840,6 +845,7 @@ _SEITE = """<!doctype html>
           <div id="orbi-log" class="hidden"></div>
           <form id="orbi-form">
             <input id="orbi-text" autocomplete="off" maxlength="2000" placeholder="Orbi fragen oder beauftragen …">
+            <button id="diktat" type="button" title="Sprechen, dann prüfen und senden" aria-label="Nachricht sprechen">🎙</button>
             <button type="submit">Senden</button>
           </form>
         </aside>
@@ -1307,6 +1313,35 @@ def render_js() -> str:
     return { wort: "TREIBT", art: "ruht", text: "treibt · " + (ohneTreibstoff(letzter) ? name + " ist im Limit" :
       "zuletzt " + name + (z.quelle ? " · Chat " + z.quelle : "") + " · " + vorZeit(z.zeit)) + plus };
   }
+  // #526: Dieselbe Lage in ganzen Sätzen: was passiert, was als Nächstes kommt, ob du etwas tun musst.
+  function lageSatz(w) {
+    var lage = arbeitsLage(w).wort, pr = prVon(w), ta = taetigkeitVon(w.projekt, w.name), wer = ta ? NAME[harnessSchluessel(ta.harness)] || ta.harness : "";
+    var extra = [(board.uebergaben || {})[w.projekt], (board.weiterfrei || {})[w.projekt]]
+      .map(function (x) { return (x && x.satz) || ""; }).filter(Boolean)[0] || "";
+    if (lage === "STAND ALT") { return "OrbitDesk hat gerade keinen frischen Stand. Die Anzeige aktualisiert sich von allein."; }
+    if (lage === "PRÜFT") { return "OrbitDesk ordnet gerade zu, welcher Chat daran arbeitet. Du musst nichts tun."; }
+    if (lage === "IM LIMIT") { return wer + " hat sein Kontingent aufgebraucht. " + (extra || "Du kannst warten oder die Aufgabe an ein anderes Programm geben."); }
+    if (lage === "WARTET AUF DICH") { return wer + " hat eine Frage oder braucht deine Zustimmung. Antworte bitte im Chat."; }
+    if (lage === "ARBEITET") { return wer + " arbeitet daran. Du musst nichts tun."; }
+    if (extra) { return extra; }
+    if (!pr) { return "Gerade arbeitet niemand daran. Die Arbeit ist angefangen und bleibt liegen, bis der Chat weitermacht."; }
+    if (pr.merge === "gelandet") { return "Die Arbeit ist fertig und schon im Hauptstand. Es fehlt nur noch das Aufräumen."; }
+    if (pr.entwurf || pr.merge === "entwurf") { return "Die Arbeit ist noch als Entwurf markiert. Gerade arbeitet niemand daran."; }
+    if (pr.merge === "konflikt") { return "Dieselbe Stelle wurde auch im Hauptstand geändert. Der Projektchat muss beides zusammenführen."; }
+    if (pr.ci === "rot") { return "Eine Prüfung auf GitHub ist fehlgeschlagen. Der Projektchat muss sie reparieren."; }
+    if (pr.ci === "laeuft") { return "GitHub prüft die Arbeit gerade. Du musst nichts tun."; }
+    if (pr.freigabe_fehlt) { return "Auf GitHub fehlt noch eine Freigabe."; }
+    if (pr.merge === "nachziehen") { return "Der Hauptstand hat sich geändert. Der Projektchat muss ihn übernehmen, danach prüft GitHub neu."; }
+    if (pr.merge === "blockiert") { return "Eine vorgeschriebene Prüfung auf GitHub ist noch nicht gelaufen."; }
+    if (pr.merge === "bereit" && pr.ci === "gruen") { return "Alles ist geprüft und darf landen. Das macht der Projektchat."; }
+    return "GitHub hat den Stand noch nicht gemeldet. OrbitDesk fragt gleich noch einmal nach.";
+  }
+  // Ein leerer Orbit nennt den Grund und die nächste Aufgabe.
+  function leerSatz(b) {
+    if (!b || b.stand_alter_s > 60) { return "Der Stand wird geladen."; }
+    var folge = b.reihenfolge || {}, p = Object.keys(folge).filter(function (n) { return (folge[n] || []).length; })[0];
+    return "Keine Aufgabe ist gestartet" + (p ? ". Als Nächstes steht #" + folge[p][0] + " in " + p + " an." : ", und in der Warteschlange steht nichts.");
+  }
   function ohneTreibstoff(harness) {
     return ((board && board.kontingente) || []).some(function (k) { return k.harness === harness && k.zustand === "LIMIT"; });
   }
@@ -1590,6 +1625,12 @@ def render_js() -> str:
       if (d.weitere) { teile.push(d.weitere + " weitere Chats nicht gezeigt"); }
       if (d.hinweis) { teile.push(d.hinweis); }
       if (d.vorher > 0) { teile.push("davon vor der Messung " + euro(d.vorher)); }
+      if (d.abgleich) {      // #533
+        var ab = d.abgleich, wann = new Date(ab.zeit).toLocaleString("de-DE", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" });
+        teile.push("OpenRouter hat bis " + wann + " " + euro(ab.usd) + " abgerechnet");
+        if (ab.offen >= 0.005) { teile.push("davon noch keinem Chat zugeordnet " + euro(ab.offen)); }
+        else if (ab.offen <= -0.005) { teile.push("die Schätzung liegt " + euro(-ab.offen) + " darüber"); }
+      }
       if (d.seit) { teile.push("Aufrufe einzeln erfasst seit " + d.seit.split("-").reverse().join(".")); }
       teile.push(kostenKurs ? "Kurs vom " + kostenKurs.datum.split("-").reverse().join(".") + ": 1 € = " + usd(kostenKurs.wert).replace(/\d+\.\d+/, kostenKurs.wert.toFixed(4)) : "kein aktueller Eurokurs, deshalb Dollar");
       kopf.textContent = teile.join(" · ");
@@ -1852,7 +1893,7 @@ def render_js() -> str:
     }
     function ergebnis(meldung, id) {
       fertig = true;
-      status.textContent = meldung + " Bestätigung und Umsetzung sind noch nicht belegt.";
+      status.textContent = meldung + " Ob der Chat sie gelesen und umgesetzt hat, steht gleich hier.";
       if (id) {
         try { sessionStorage.setItem(nachtragSchluessel(ziel), id); } catch (_) {}
         verfolgen(id);
@@ -1889,7 +1930,7 @@ def render_js() -> str:
           if (senden && r.status !== 409) throw Error();
           eingabe(); status.textContent = d.fehler || "Ziel nicht prüfbar.";
         } else if (senden) {
-          ergebnis(d.meldung || "Zustellung unklar.", d.beleg);
+          ergebnis(d.meldung || "Ob die Nachricht ankam, ist unklar. Sieh bitte erst im Chat nach, bevor du sie noch einmal schickst.", d.beleg);
         } else {
           if (!d.freigabe || !d.ziel) throw Error();
           anzeigen(d.ziel); freigabe = d.freigabe;
@@ -1897,7 +1938,7 @@ def render_js() -> str:
           weiter.textContent = "Einmal senden"; zurueck.hidden = false;
         }
       } catch (_) {
-        if (senden) ergebnis("Zustellung unklar. Bitte vor einem neuen Versuch den Zielchat prüfen.");
+        if (senden) ergebnis("Ob die Nachricht ankam, ist unklar. Sieh bitte erst im Chat nach, bevor du sie noch einmal schickst.");
         else { eingabe(); status.textContent = "Zielprüfung nicht erreichbar."; }
       } finally {
         wartet = false; ende.disabled = zurueck.disabled = false;
@@ -3355,8 +3396,8 @@ def render_js() -> str:
     if ((projektfolge().weiter || []).indexOf(p) >= 0) {
       var f = ((board && board.folgestarts) || {})[p], laeuft = a && a.status === "aktiv" && a.harness;
       var auto = knoten("span", laeuft ? "↻" : "↻ macht weiter", g, laeuft ? "" : "arbeitet");
-      auto.title = f && f.auto ? f.text : "Nach dem nächsten Merge startet die oberste Aufgabe von allein. Aus geht das im Projekt.";
-      if (f && f.auto && !laeuft) { knoten("div", "Nächste Aufgabe: " + f.text, g, "warum"); }
+      auto.title = f && f.auto ? (f.satz || f.text) : "Nach dem nächsten Merge startet die oberste Aufgabe von allein. Aus geht das im Projekt.";
+      if (f && f.auto && !laeuft) { knoten("div", "Nächste Aufgabe: " + (f.satz || f.text), g, "warum"); }
     }
     function klappen() {
       var stand = projektfolge(), rest = stand.zu.filter(function (x) { return x !== p; });
@@ -3511,7 +3552,7 @@ def render_js() -> str:
     return {
       titel: arbeitName(w), issue: issue, jetzt: lage + " · " + fehlt,
       beschreibung: issue ? { art: "issue", nummer: issue.nummer } : pr ? { art: "pr", nummer: pr.nummer } : null,
-      zeilen: (issue ? [] : ["Lage: " + lage, "Stand: " + fehlt]).concat("Branch: " + (w.branch || "–"))
+      zeilen: [lageSatz(w)].concat(issue ? [] : ["Lage: " + lage, "Stand: " + fehlt]).concat("Branch: " + (w.branch || "–"))
         .concat(/^(pr|landung)-\d+$/.test(w.name) ? [] : ["Arbeitsordner: " + w.name], issue ? issueZeitVoll(issue) : []),
       harness: h, sessionId: terminalZiel(ta), thema: w.projekt, worktree: w.name, imLimit: ohneTreibstoff(h),
       commitsVon: /^(pr|landung)-\d+$/.test(w.name) ? "" : w.name,
@@ -3637,7 +3678,7 @@ def render_js() -> str:
         (CI_TEXT[p.ci] ? " · " + CI_TEXT[p.ci] : "") + (lp ? " · " + lp.hinweis : ""), p.url, harnessVon(p.projekt),
         prKennung(p), ciPill, ciArt, {
           titel: "PR #" + p.nummer + " · " + p.titel,
-          zeilen: ["Branch: " + p.branch, "Projekt: " + (p.projekt || "–"), "CI-Stand: " + (CI_TEXT[p.ci] || "keine Prüfung"),
+          zeilen: [lageSatz(arbeit), "Branch: " + p.branch, "Projekt: " + (p.projekt || "–"), "CI-Stand: " + (CI_TEXT[p.ci] || "keine Prüfung"),
                    "Merge-Zustand: " + (MERGE_TEXT[p.merge] || "wird geprüft"),
                    lp ? "Landereihe: Platz " + lp.platz + " · " + lp.hinweis : p.merge === "gelandet" ? "Landereihe: schon in main" : "Landereihe: noch nicht"]
             .concat(p.landung ? ["Stand: " + p.landung.stand.join(", "), "Nächster Schritt: " + p.landung.schritt] : []),
@@ -3646,7 +3687,7 @@ def render_js() -> str:
         });
       worumZeigen(kp, zuIssue);
       var wache = (b.landungen || {})[p.nummer];      // #432: was OrbitDesk dafür getan hat
-      if (wache) { knoten("div", "Wache · " + wache.text, kp, "unter"); }
+      if (wache) { knoten("div", wache.satz || wache.text, kp, "unter"); }
       if (!fliegt[p.branch]) { knoten("div", "Wartet · " + parkGrund(p), kp, "unter"); }
     }
     var warOffen = !!el("sp-schild").querySelector("details.wartende-prs[open]");
@@ -3697,7 +3738,7 @@ def render_js() -> str:
       if (leer) { leer.remove(); }
       var zeile = knoten("div", undefined, null, "landereihe");
       knoten("b", name + " · PR #" + f.pr + (f.ziel ? " → #" + f.ziel : ""), zeile);
-      knoten("div", f.text, zeile, "unter");
+      knoten("div", f.satz || f.text, zeile, "unter");
       dock.insertBefore(zeile, dock.firstChild);
     });
   }
@@ -3970,7 +4011,8 @@ def render_js() -> str:
     return s.state;
   }
   // #431: Der Pull Request fragt „Darf ich landen?“ und wartet vor dem Schild. Die bestandene Prüfung öffnet es, erst der
-  // Merge setzt das Shuttle auf. Im Hangar schwebt immer nur eins, die übrigen warten davor in der Landereihe.
+  // Merge setzt das Shuttle auf. Über dem Landeplatz schwebt immer nur eins. Wer länger
+  // wartet, gleitet auf einen Warteplatz links davon (#546); die übrigen warten draußen in der Landereihe.
   // #466: 0.95 lag noch klein am Fensterrahmen und sah nach draußen aus. Hier ist es groß und knapp über dem Platz.
   var IM_HANGAR = 0.98, DRINNEN = 0.96;
   function pruefungBestanden(sh) {
@@ -3983,10 +4025,32 @@ def render_js() -> str:
   }
   function schwebt(sh) { return sh.zustand === "schild" && sh.fort >= FELD_EIN; }
   function imHangar(sh) { return schwebt(sh) && sh.fort >= DRINNEN; }      // erst jetzt ist es auch im Bild drinnen
+  // #546: Warteplätze links vom Landeplatz. Dorthin gleitet, wer lange auf den Merge wartet oder im Weg ist, weil ein anderes aufsetzt.
+  // `seite` ist die sichtbare Lage: 0 über dem Landeplatz, 1 und 2 auf den Warteplätzen. Nach dem Merge geht es zurück auf 0.
+  var WARTET_LANGE = 20000, WARTEPLAETZE = 2;
+  function warteplaetze(alle, jetzt) {
+    var rampe = rampenSchiff(alle), landet = !!rampe && rampe.fort >= FELD_EIN;
+    alle.forEach(function (sh) {
+      var o = sh.orbit;
+      if (!o) { return; }
+      if (!schwebt(sh)) { o.warteplatz = 0; }
+      if (!imHangar(sh)) { o.drinSeit = null; } else if (o.drinSeit == null) { o.drinSeit = jetzt; }
+      if (schwebt(sh) && !o.warteplatz && (landet || imHangar(sh) && jetzt - o.drinSeit >= WARTET_LANGE)) {
+        for (var n = 1; n <= WARTEPLAETZE && !o.warteplatz; n++) {
+          if (!alle.some(function (x) { return x.orbit && x.orbit.warteplatz === n; })) { o.warteplatz = n; }
+        }
+      }
+      var ziel = o.warteplatz || 0, weg = ziel - (o.seite || 0), dt = Math.max(0, Math.min(50, jetzt - (o.seiteZeit || jetzt)));
+      o.seiteZeit = jetzt;
+      o.seite = startRuhe() || Math.abs(weg) < 0.004 ? ziel : (o.seite || 0) + weg * (1 - Math.exp(-dt / 700));
+    });
+  }
   function rampeRegeln(alle, jetzt) {
-    var belegt = alle.some(function (sh) { return schwebt(sh) || (sh.zustand === "gelandet" && sh.pr && !kranFertig[flugKennung(sh)]); });
+    warteplaetze(alle, jetzt);
+    var wartend = alle.filter(function (sh) { return schwebt(sh) && sh.orbit && sh.orbit.warteplatz; }).length;
+    var belegt = wartend >= WARTEPLAETZE || alle.some(function (sh) { return (schwebt(sh) && !(sh.orbit && sh.orbit.warteplatz)) || (sh.zustand === "gelandet" && sh.pr && !kranFertig[flugKennung(sh)]); });
     var dran = belegt ? null : alle.filter(function (sh) {
-      return pruefungBestanden(sh) && !(sh.orbit && (sh.orbit.wartePlatz || sh.orbit.kehre));
+      return pruefungBestanden(sh) && !schwebt(sh) && !(sh.orbit && (sh.orbit.wartePlatz || sh.orbit.kehre));
     }).sort(function (a, b) {
       function platz(sh) { var l = landePlatz(sh.pr.nummer); return l ? l.platz : 999; }
       return platz(a) - platz(b) || a.pr.nummer - b.pr.nummer;
@@ -4024,6 +4088,7 @@ def render_js() -> str:
     var ziel = el("hangar-zahl");
     if (!ziel) { return; }
     var arbeit = shuttles.filter(function (s) { return s.taetig; }).length;
+    if (!shuttles.length) { ziel.textContent = "Hangar · " + leerSatz(board); return; }
     ziel.textContent = "Hangar · " + shuttles.length + " in Arbeit" +
       (shuttles.length > arbeit ? " · davon " + (shuttles.length - arbeit) + " ohne laufenden Chat" : "");
   }
@@ -4148,7 +4213,7 @@ def render_js() -> str:
       const w = a => s > 0 ? a : 1-a, z = s*DUESE_Z;
       fleck(rumpf, -0.36, -0.12, w(0.17), w(0.209), 0.005, glas);
       haut(gondel, nah ? 44 : 14, nah ? 44 : 20, gondelLack, "Gondel", z);
-      fleck(gondel, -0.72, 0.18, w(0.225), w(0.245), 0.004, plasma, "", z);
+      fleck(gondel, -0.72, 0.18, w(nah ? 0.225 : 0.205), w(nah ? 0.245 : 0.265), 0.004, plasma, "", z);      // #523: im Orbit breiter, sonst geht die Farbe unter
       scheibe(-0.986, DUESE_Y, z, 0, DUESE_R, dunkel, "Duese"); scheibe(-0.992, DUESE_Y, z, DUESE_R*0.1, DUESE_R*0.93, plasma, "Plasmaduese");
       ring(-0.986, DUESE_Y, z, DUESE_R*1.02, DUESE_R*0.13, stahl);
       for (const x of [-0.60, 0.06]) {      // zwei Träger je Gondel, waagerecht aus dem Unterboden
@@ -4162,7 +4227,17 @@ def render_js() -> str:
     // --- Nahansicht -------------------------------------------------------------------------------------------------
     const tuer = material(0xb9c1c8, 0.45, 0.42), warn = material(0xe0a02c, 0.2, 0.5), warm = material(0x20160c, 0.1, 0.6, { emissive: 0xffb35c, emissiveIntensity: 0.55 });
     const signalRot = material(0x3a0808, 0.1, 0.4, { emissive: 0xff2a1c, emissiveIntensity: 1.3 });
-    const signalGruen = material(0x062a12, 0.1, 0.4, { emissive: 0x20ff70, emissiveIntensity: 1.1 });
+    // #523: Positionslichter wie am Flugzeug: links rot, rechts grün. Das Grün geht ins Blaue, damit es niemand für die Farbe von Codex hält.
+    function positionslicht(s) {
+      const ton = s > 0 ? 0x00ffb0 : 0xff2412, x = 0.05, y = 0.075, z = s*0.485;
+      const stelle = (geo, mat, name, ab) => mesh(geo.rotateX(s*Math.PI/2), mat, name, x, y, z + s*ab);
+      stelle(new THREE.CylinderGeometry(0.029,0.035,0.012,28), stahl, "Lampenfassung", 0.004);
+      stelle(new THREE.CylinderGeometry(0.023,0.023,0.004,28), dunkel, "", 0.011);
+      stelle(new THREE.SphereGeometry(0.0095,14,10), new THREE.MeshBasicMaterial({ color:s > 0 ? 0xd8fff0 : 0xffe0d8, toneMapped:false }), "Lampenkern", 0.018);
+      stelle(new THREE.SphereGeometry(0.0225,24,12,0,Math.PI*2,0,Math.PI/2), material(ton, 0, 0.08, { emissive: ton, emissiveIntensity: 0.55, transparent: true, opacity: 0.62, depthWrite: false }),
+        s > 0 ? "Positionslicht rechts" : "Positionslicht links", 0.012);
+      if (zeichnen) { gruppe.add(lichtschein(THREE, ton, 0.17, 0.75, x, y, z + s*0.034)); }
+    }
     // Abgerundetes Rechteck in der Heckebene. platte zieht es nach hinten (-X) auf, Löcher sind echte Öffnungen.
     function rechteckForm(f, z, y, b, h, r) {
       const l = b/2, u = h/2;
@@ -4406,7 +4481,7 @@ def render_js() -> str:
     for (const s of [-1,1]) {
       const w = a => s > 0 ? a : 1-a, z = s*DUESE_Z;
       fleck(rumpf, 0.86, 0.91, w(0.17), w(0.215), 0.006, warm);
-      mesh(new THREE.SphereGeometry(0.016,14,10), s > 0 ? signalGruen : signalRot, "", 0.05, 0.06, s*0.492);
+      positionslicht(s);
       ring(-0.996, DUESE_Y, z, DUESE_R*0.68, DUESE_R*0.035, dunkel); ring(-0.996, DUESE_Y, z, DUESE_R*0.42, DUESE_R*0.035, dunkel);
       scheibe(-1.002, DUESE_Y, z, 0, DUESE_R*0.17, stahl);
       for (const q of [-1,1]) { box(-0.996, DUESE_Y, z, 0.010, DUESE_R*1.9, DUESE_R*0.05, dunkel).rotation.x = q*0.78; }
@@ -4835,13 +4910,22 @@ def render_js() -> str:
   }
   // Vom Ende der Umlaufbahn in einer Kurve herein, das letzte Stück geradeaus auf uns zu; der Abflug geht genauso weiter,
   // rechts an uns vorbei nach hinten. t: Anflug 0 bis 1, abfahrt: 0 bis 1.
-  function landeFlug(platz, anschluss, t, abfahrt) {
+  // #546: Ein Warteplatz liegt links und etwas tiefer im Hangar, damit Landeplatz und Startplatz frei bleiben.
+  function warteVersatz(b, dpr, park, seite) {
+    var links = hangarPlatz(b,dpr,false), raum = (park.x - links.x) / park.breite - 0.95;
+    WARTEPLAETZE = raum >= 1.3 ? 2 : 1;      // im Hochformat ist nur Platz für eins
+    var schritt = Math.max(0.6, Math.min(0.98, raum / WARTEPLAETZE));
+    return {x: schritt * park.breite * seite, tiefe: 1 + 0.25 * Math.min(1, seite)};
+  }
+  function landeFlug(platz, anschluss, t, abfahrt, warte) {
     var vorn = new THREE.Vector3(0,0,1), ziel = raumOrt(platz.x, platz.y, 1);
     if (abfahrt > 0) { return raumBild(platz, ziel.addScaledVector(vorn, 0.9 * abfahrt * abfahrt), vorn, 0); }
     var start = raumAnschluss(platz, anschluss);
     var bahn = new THREE.CubicBezierCurve3(start.ort, start.ort.clone().addScaledVector(anschluss.richtung, start.weit * 0.12),
                                            ziel.clone().addScaledVector(vorn, -2.2), ziel);
-    var u = 1 - Math.pow(1 - Math.max(0, Math.min(1, t)), 2.4), f = raumBild(platz, bahn.getPoint(u), bahn.getTangent(u), 1 - weich(t / 0.45));
+    var u = 1 - Math.pow(1 - Math.max(0, Math.min(1, t)), 2.4), ort = bahn.getPoint(u);
+    if (warte && warte.x > 0) { ort.add(raumOrt(platz.x - warte.x, platz.y, warte.tiefe)).sub(ziel); }
+    var f = raumBild(platz, ort, bahn.getTangent(u), 1 - weich(t / 0.45));
     f.lage = start.lage.slerp(f.lage, weich(t / 0.12));
     return f;
   }
@@ -5871,6 +5955,24 @@ def render_js() -> str:
     // Rechts wie links ist die Oberseite zu sehen; quer dazu liegt das Schiff waagerecht.
     return new THREE.Quaternion().setFromEuler(new THREE.Euler(1.05 * Math.cos(gier) + neigung, gier, nick, "YZX"));
   }
+  // Weicher Lichtschein, der immer zum Betrachter zeigt. Alle teilen sich ein gemaltes Bild.
+  function lichtschein(THREE, ton, weite, kraft, x, y, z) {
+    if (!lichtschein.bild && typeof document !== "undefined" && document.createElement) {
+      var c = document.createElement("canvas"), k = c.getContext("2d"), v = k.createRadialGradient(64,64,0,64,64,64);
+      c.width = c.height = 128;
+      [[0,1],[0.12,0.62],[0.3,0.26],[0.6,0.07],[1,0]].forEach(function (p) { v.addColorStop(p[0], "rgba(255,255,255," + p[1] + ")"); });
+      k.fillStyle = v; k.fillRect(0,0,128,128); lichtschein.bild = new THREE.CanvasTexture(c);
+    }
+    var schein = new THREE.Sprite(new THREE.SpriteMaterial({ map:lichtschein.bild || null, color:ton, opacity:kraft, transparent:true, depthWrite:false, blending:THREE.AdditiveBlending, toneMapped:false }));
+    schein.name = "Lichtschein"; schein.scale.setScalar(weite); schein.position.set(x, y, z);
+    return schein;
+  }
+  // #523: Licht im Orbit in satter Programmfarbe. Der helle Ton der Schilder wirkt an so kleinen Lichtern fast weiß.
+  function lichtTon(ton) {
+    var f = new THREE.Color(ton || "#8b97a8"), h = {};
+    if (ton) { f.getHSL(h); f.setHSL(h.h, 1, 0.5); }
+    return f;
+  }
   function szene3dTeil(s) {
     var teil = szene3d.teile[s.kennung];
     if (teil) { return teil; }
@@ -5891,13 +5993,21 @@ def render_js() -> str:
       strahl.position.set(-1.8,DUESE_Y,z);
       gruppe.add(strahl);
     });
+    // #523: Schein an Düse und Gondel, damit die Programmfarbe auch aus der Ferne zu erkennen ist.
+    var scheine = [];
+    [-DUESE_Z,DUESE_Z].forEach(function (z) {
+      [[-1.15,1.7,1],[-0.5,1.3,0.6],[0.15,1.0,0.4]].forEach(function (p) {
+        var schein = lichtschein(THREE, farbwert, p[1], p[2], p[0], DUESE_Y, z + Math.sign(z)*0.16);
+        gruppe.add(schein); scheine.push({mat:schein.material, kraft:p[2]});
+      });
+    });
     szene3d.szene.add(gruppe);
     var oberflaechen = new Set();
     modell.traverse(function(m) { if (m.material) { oberflaechen.add(m.material); } });
     var materialien = Array.from(oberflaechen, function(m) {
       return {mat:m, farbe:m.color.clone(), leuchten:m.emissiveIntensity};
     });
-    teil = { gruppe:gruppe, duese:duese, materialien:materialien, grau:false };
+    teil = { gruppe:gruppe, duese:duese, scheine:scheine, materialien:materialien, grau:false };
     szene3d.teile[s.kennung] = teil;
     return teil;
   }
@@ -6000,13 +6110,15 @@ def render_js() -> str:
           m.mat.color.copy(m.farbe);
           if (imLimit) { m.mat.color.setHSL(0,0,m.mat.color.getHSL({}).l * 0.6); }
           m.mat.emissiveIntensity = imLimit ? 0 : m.leuchten;
-          if (m.mat.name === "Licht" && !imLimit) { lichtSetzen(m.mat, ton); }
+          if (m.mat.name === "Licht" && !imLimit) { lichtSetzen(m.mat, ton && lichtTon(ton)); }
         });
       }
-      teil.duese.uniforms.ton.value.set(ton || "#8b97a8");
+      var licht = lichtTon(ton);
+      teil.duese.uniforms.ton.value.copy(licht);
       var schubZiel = !ton ? 0 : (hoverShuttle === s ? 1 : 0.9);           // ruhiger Antrieb ohne Flackern
       teil.schub = (imLimit || teil.schub === undefined) ? schubZiel : teil.schub + (schubZiel - teil.schub) * Math.min(1, dtZ * 5);
       teil.duese.uniforms.staerke.value = teil.schub;
+      teil.scheine.forEach(function (l) { l.mat.color.copy(licht); l.mat.opacity = l.kraft * teil.schub; });
       var ndc = pNow.clone().project(szene3d.kamera);
       s.px = fb.x + (ndc.x * 0.5 + 0.5) * fb.w;
       s.py = fb.y + (1 - (ndc.y * 0.5 + 0.5)) * fb.h;
@@ -6186,7 +6298,7 @@ def render_js() -> str:
       var vorher = sh.fort;
       if (sh.orbit && sh.orbit.kehre) { orbitSchritt(sh, dtS, leer); }      // auch vor der Landung erst zu Ende fliegen
       else if (sh.zustand === "gelandet") {
-        var bis = sh === rampe ? 1 : Math.max(sh.fort, 0.86);
+        var bis = sh === rampe && !(sh.orbit && sh.orbit.seite > 0.05) ? 1 : Math.max(sh.fort, 0.86);      // #546: erst zurück über den Platz, dann aufsetzen
         sh.fort = startRuhe() ? 1 : Math.min(bis, sh.fort + echtS * (sh.fort < FELD_EIN ? 0.1 : 0.055));
       } else if (orbitAnflugAktiv(sh.orbit)) {
         orbitSchritt(sh, dtS, leer);
@@ -6297,15 +6409,11 @@ def render_js() -> str:
       s.px = start.x + (park.x - start.x) * weich(t / 0.72) + breite * 2.5 * naehe;
       s.py = start.y + (park.y - start.y) * weich((t - 0.18) / 0.82) + breite * 0.14 * naehe;
       if (s.zustand === "schild" && !startRuhe()) { s.py += Math.sin(jetzt / 1100 + s.phase) * 2 * dpr; }      // schwebt über dem Platz
-      if (s.orbit) {      // Setzt gerade ein anderes auf, macht das schwebende daneben Platz
-        var rampe = rampenSchiff(shuttles), gast = !!rampe && rampe !== s && rampe.fort >= FELD_EIN;
-        s.orbit.beiseite = Math.max(0, Math.min(1, (s.orbit.beiseite || 0) + (gast ? 0.02 : -0.02)));
-        s.py -= breite * 0.42 * weich(s.orbit.beiseite);      // nach oben, seitlich läge es wieder vor dem Fenster (#466)
-      }
-      var flug = szene3d && hangarHolen() ? landeFlug(park, orbitAnschluss(b,s,FELD_EIN,dpr), t, abfahrt) : null, boden = park.boden, versatz = 0;
+      var warte = warteVersatz(b, dpr, park, (s.orbit && s.orbit.seite) || 0);
+      s.px -= warte.x; groesse /= warte.tiefe;
+      var flug = szene3d && hangarHolen() ? landeFlug(park, orbitAnschluss(b,s,FELD_EIN,dpr), t, abfahrt, warte) : null, boden = park.boden, versatz = 0;
       if (flug) {
         versatz = s.zustand === "schild" && !startRuhe() ? Math.sin(jetzt / 1100 + s.phase) * 2 * dpr : 0;
-        if (s.orbit) { versatz -= breite * 0.42 * weich(s.orbit.beiseite); }
         groesse = breite / flug.tiefe; boden = flug.boden;
         s.heckHoehe = groesse * 0.18; s.px = flug.x; s.py = flug.y + versatz;
       }
@@ -6482,21 +6590,28 @@ def render_js() -> str:
     if (log) { logLaden(); }
   }
   var gesehen = {};
-  var hinweiseLaeuft = false;
+  var hinweiseLaeuft = false, hinweiseBekannt = false;
   function hinweiseLaden() {
     if (!token() || hinweiseLaeuft) { return; }   // #357: gestapelte Abfragen hielten Orbis Fragen auf
     hinweiseLaeuft = true;
     fetch("/api/orbi/hinweise", { headers: { Authorization: "Bearer " + token() } })
       .then(function (r) { return r.ok ? r.json() : { hinweise: [] }; })
       .then(function (d) {
+        var neue = [];
         (d.hinweise || []).slice().reverse().forEach(function (h) {
           if (gesehen[h.kennung]) { return; }
           gesehen[h.kennung] = true;
+          neue.push(h.text);
           var b = blase(h.text, "orbi hinweis", "Hinweis · " + h.art);
           if (h.link) {
             var a = knoten("a", "auf GitHub öffnen", b); a.href = h.link; a.target = "_blank"; a.rel = "noopener";
           }
         });
+        if (hinweiseBekannt) {      // beim Laden der Seite Altes nicht vorlesen
+          neue.slice(-3).forEach(function (t) { vorlesen(t); });
+          if (neue.length > 3) { vorlesen("Dazu " + (neue.length - 3) + " weitere Meldungen."); }
+        }
+        hinweiseBekannt = true;
       })
       .catch(function () {})
       .then(function () { hinweiseLaeuft = false; });
@@ -6532,6 +6647,7 @@ def render_js() -> str:
         el("orbi-liste").removeChild(warte);
         if (!x.ok) { blase("Fehler: " + (x.d.fehler || "unbekannt"), "orbi"); return; }
         var antwort = blase(x.d.antwort || "(keine Antwort)", "orbi", wegInfo(x.d));
+        vorlesen(x.d.antwort, true);
         quellenZeigen(antwort, x.d.quellen);
         orbiZeigen(x.d.zeigen, true);
         if (x.d.wartet) { bestaetigen(antwort, x.d.intent === "bedienen" ? "machen" : x.d.zeigen && "speichern", x.d.vorschlag); }      // #428: erst die Vorschau, dann ein Klick
@@ -6654,6 +6770,101 @@ def render_js() -> str:
       .catch(function (err) { blase("Anruf: " + err.message, "orbi hinweis"); });
   });
 
+  // --- Vorlesen (#525): mit der Stimme des Geräts, ohne Internet und ohne Kosten ---------------------
+  var vorlesenAn = false;
+  try { vorlesenAn = localStorage.getItem("orbitdesk-vorlesen") === "1"; } catch (e) {}
+  function sprechbar(text) {
+    return String(text || "").replace(/https?:\/\/\S+/g, "").replace(/#(\d+)/g, "Nummer $1")
+      .replace(/[*_`>|]|[\u2190-\u2BFF\uFE0F]|[\uD83C-\uD83E][\uDC00-\uDFFF]/g, " ").replace(/\s*\n+\s*/g, ". ").replace(/([.!?:])\s*\./g, "$1").replace(/\s+/g, " ").trim();
+  }
+  function vorlesen(text, statt) {      // satzweise, sonst brechen manche Browser lange Texte ab
+    if (!vorlesenAn || anrufAktiv || diktat || !window.speechSynthesis) { return; }
+    if (statt) { speechSynthesis.cancel(); }
+    var rein = sprechbar(text), saetze = rein.slice(0, 900).match(/[^.!?]+[.!?]*/g) || [];
+    if (rein.length > 900) { if (saetze.length > 1) { saetze.pop(); } saetze.push("Den Rest liest du auf dem Bildschirm."); }
+    var stimme = speechSynthesis.getVoices().filter(function (v) { return /^de/i.test(v.lang); }).sort(function (a, b) { return b.localService - a.localService; })[0];
+    saetze.forEach(function (satz) {
+      var s = new SpeechSynthesisUtterance(satz.trim());
+      s.lang = "de-DE";
+      if (stimme) { s.voice = stimme; }
+      speechSynthesis.speak(s);
+    });
+  }
+  function vorlesenZeigen() {
+    var k = el("vorlesen");
+    k.classList.toggle("hidden", !window.speechSynthesis);
+    k.classList.toggle("an", vorlesenAn);
+    k.setAttribute("aria-pressed", String(vorlesenAn));
+    k.textContent = vorlesenAn ? "🔊 Vorlesen an" : "🔈 Vorlesen";
+  }
+  el("vorlesen").addEventListener("click", function () {
+    vorlesenAn = !vorlesenAn;
+    try { localStorage.setItem("orbitdesk-vorlesen", vorlesenAn ? "1" : "0"); } catch (e) {}
+    vorlesenZeigen();
+    if (vorlesenAn) { fragen("Was machen alle Projekte?"); } else { speechSynthesis.cancel(); }      // zuerst, was gerade ansteht
+  });
+  vorlesenZeigen();
+  if (!/^(127\.0\.0\.1|localhost)$/.test(location.hostname)) { el("anruf").classList.add("hidden"); }      // der Anruf nutzt das Mikrofon des PCs
+
+  // --- Sprechen statt tippen (#525): aufnehmen, in Text umwandeln, prüfen. Gesendet wird nur von Hand. ---
+  var diktat = null, DIKTAT_S = 60;
+  function diktatKnopf(text, an) { el("diktat").textContent = text; el("diktat").classList.toggle("an", !!an); }
+  function diktatMelden(text) { blase("🎙 " + text, "orbi hinweis"); }
+  async function diktatStarten() {
+    if (!navigator.mediaDevices || !window.MediaRecorder) { diktatMelden("Das Mikrofon gibt der Browser nur über die gesicherte Adresse frei."); return; }
+    var lauf = diktat = { teile: [], abbruch: false };
+    if (window.speechSynthesis) { speechSynthesis.cancel(); }
+    diktatKnopf("…");
+    try { lauf.strom = await navigator.mediaDevices.getUserMedia({ audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true } }); }
+    catch (e) {
+      diktat = null; diktatKnopf("🎙");
+      diktatMelden(e.name === "NotAllowedError" ? "Das Mikrofon ist gesperrt. Erlaube es neben der Adresse im Browser." : "Kein Mikrofon gefunden.");
+      return;
+    }
+    lauf.geraet = new MediaRecorder(lauf.strom);
+    lauf.geraet.ondataavailable = function (e) { if (e.data.size) { lauf.teile.push(e.data); } };
+    lauf.geraet.onstop = function () { diktatFertig(lauf); };
+    lauf.start = Date.now();
+    lauf.geraet.start();
+    diktatKnopf("⏹ 0", true);
+    lauf.takt = setInterval(function () {
+      var s = Math.floor((Date.now() - lauf.start) / 1000);
+      diktatKnopf("⏹ " + s, true);
+      if (s >= DIKTAT_S) { diktatStoppen(); }
+    }, 250);
+  }
+  function diktatStoppen() {
+    if (!diktat || !diktat.geraet || diktat.geraet.state === "inactive") { return; }
+    clearInterval(diktat.takt);
+    diktat.geraet.stop();
+    diktat.strom.getTracks().forEach(function (t) { t.stop(); });
+  }
+  async function alsWav(blob) {      // 16 kHz, ein Kanal, 16 Bit: klein genug und überall lesbar
+    var raum = new (window.AudioContext || window.webkitAudioContext)(), ton;
+    try { ton = await raum.decodeAudioData(await blob.arrayBuffer()); } finally { raum.close(); }
+    var um = new OfflineAudioContext(1, Math.max(1, Math.ceil(Math.min(ton.duration, DIKTAT_S) * 16000)), 16000), q = um.createBufferSource();
+    q.buffer = ton; q.connect(um.destination); q.start();
+    var werte = (await um.startRendering()).getChannelData(0), d = new DataView(new ArrayBuffer(44 + werte.length * 2));
+    function wort(ort, t) { for (var i = 0; i < t.length; i++) { d.setUint8(ort + i, t.charCodeAt(i)); } }
+    wort(0, "RIFF"); d.setUint32(4, 36 + werte.length * 2, true); wort(8, "WAVEfmt "); d.setUint32(16, 16, true); d.setUint16(20, 1, true); d.setUint16(22, 1, true);
+    d.setUint32(24, 16000, true); d.setUint32(28, 32000, true); d.setUint16(32, 2, true); d.setUint16(34, 16, true); wort(36, "data"); d.setUint32(40, werte.length * 2, true);
+    for (var i = 0; i < werte.length; i++) { d.setInt16(44 + i * 2, Math.max(-1, Math.min(1, werte[i])) * 32767, true); }
+    return d.buffer;
+  }
+  async function diktatFertig(lauf) {
+    diktatKnopf("…");
+    try {
+      var wav = await alsWav(new Blob(lauf.teile, { type: lauf.geraet.mimeType }));
+      lauf.teile = [];
+      var r = await fetch("/api/orbi/diktat", { method: "POST", body: wav, headers: { Authorization: "Bearer " + token(), "Content-Type": "audio/wav" } });
+      var d = await r.json(), feld = el("orbi-text");
+      if (!r.ok) { diktatMelden(d.fehler || "Die Umwandlung hat nicht geklappt."); }
+      else { feld.value = (feld.value.trim() + " " + d.text).trim().slice(0, 2000); feld.focus(); }
+    } catch (e) { diktatMelden("Die Aufnahme ließ sich nicht umwandeln."); }
+    diktat = null; diktatKnopf("🎙");
+  }
+  el("diktat").addEventListener("click", function () { if (!diktat) { diktatStarten(); } else { diktatStoppen(); } });
+
   // Auto-Reload nach Server-Neustart (#179): prüft start_id über /api/version, unterbricht nie laufenden Anruf
   var serverStartId = "";
   function versionPruefen() {
@@ -6663,7 +6874,7 @@ def render_js() -> str:
       .then(function (d) {
         if (!d || !d.start_id) { return; }
         if (!serverStartId) { serverStartId = d.start_id; return; }
-        if (d.start_id !== serverStartId && !anrufAktiv) { location.reload(); }
+        if (d.start_id !== serverStartId && !anrufAktiv && !diktat) { location.reload(); }
       })
       .catch(function () {});
   }
