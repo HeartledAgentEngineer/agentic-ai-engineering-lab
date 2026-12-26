@@ -406,7 +406,7 @@ class Sitzung:
                     except Exception:
                         antwort = "Die Leitwarte ist nicht erreichbar. Der Status ist unbekannt."
                     return self._abschliessen(ausgabe, antwort)
-                ueberblick = self._chat_kurz(text, lauf) or self._ueberblick(text, lauf)
+                ueberblick = self._chat_kurz(text, lauf) or self._chats_quer(text, lauf) or self._ueberblick(text, lauf)
                 if ueberblick is not None:
                     eintrag["nur_lokal"] = True
                     return self._abschliessen(ausgabe, ueberblick)
@@ -559,6 +559,20 @@ class Sitzung:
             return None
         self._anzeigen(lauf, {"art": "projekt", "projekt": treffer[0]}, nur_anruf=True)
         return antwort
+
+    def _chats_quer(self, text: str, lauf: Lauf) -> str | None:
+        """#521: Suche und Tagesüberblick über alle Chats. Chattext geht höchstens an das Programm, aus dem er stammt."""
+        from . import chat_quer, leitwarte_daten
+        frage = chat_quer.frage(text)
+        if frage is None:
+            return None
+        lauf.weg = ("lokal", "chats")
+        try:
+            projekte = orbi_ueberblick.lesbare(lauf.board_fn())      # auch ohne Arbeitsordner; Sensibles sperrt `chat_quer.chats`
+            return chat_quer.suchen(projekte, frage[1]) if frage[0] == "suche" else chat_quer.tag(projekte, leitwarte_daten.repo_wurzel())
+        except Exception:  # noqa: BLE001 - die Frage galt den Chats; kein anderer Weg darf sie an ein Modell geben
+            logger.debug("Chats nicht lesbar")
+            return "Ich komme gerade nicht an die Chats heran."
 
     def _durchgehen(self, text: str, ausgabe: _Ausgabe, *, frei: bool) -> str | None:
         """#439: Issues und Pull Requests vorlesen, zeigen und nach „ja“ ändern. Ein wartender Plan geht vor."""
