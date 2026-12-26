@@ -19,10 +19,13 @@ def _schluessel(projekt):
     return str(projekt or "").strip().lower().replace("_", "-")
 
 
+def _label_projekte(issue):
+    return {wert[8:].strip() for wert in issue.get("labels") or []
+            if isinstance(wert, str) and wert.startswith("projekt:") and wert[8:].strip()}
+
+
 def _projekt(issue, karten, eindeutig):
-    labels = issue.get("labels") or []
-    ziele = {wert[8:].strip() for wert in labels
-             if isinstance(wert, str) and wert.startswith("projekt:") and wert[8:].strip()}
+    ziele = _label_projekte(issue)
     if len(ziele) == 1:
         return ziele.pop()
     if not ziele and eindeutig:
@@ -39,12 +42,16 @@ def _zweig_passt(eintrag, projekt, nummer):
 def _status(board, projekt, nummer, repo, eindeutig):
     if not repo or projekt == "Unbekannt":
         return "Offen"
+    gelandet = set()
     for pr in board.get("prs") or []:
         if (_repo(pr.get("url"), "pull", pr.get("nummer")) == repo
                 and _zweig_passt(pr, projekt, nummer)):
-            return "In Prüfung"
+            if pr.get("merge") != "gelandet":
+                return "In Prüfung"
+            gelandet.add(pr["branch"])    # alte PR-Liste: liegt schon in main, wartet nicht mehr
     # Arbeitsbäume enthalten keine Repository-URL. Bei Kollisionen nie raten.
-    if eindeutig and any(_zweig_passt(w, projekt, nummer) for w in board.get("worktrees") or []):
+    if eindeutig and any(_zweig_passt(w, projekt, nummer) and w["branch"] not in gelandet
+                         for w in board.get("worktrees") or []):
         return "In Arbeit"
     return "Offen"
 
@@ -115,7 +122,9 @@ def board_lesen():
             return {"status": "fehler"}
         board = json.loads(result["content"][0]["text"])
         karten = karten_lesen(board)
-        sichtbar = [k for k in karten if not pc._thema_ist_sensibel(k["projekt"])]
+        # Ein sensibles Label genügt: Mehrere Projekte ergeben sonst nur „Unbekannt“.
+        sichtbar = [k for i, k in zip(board["issues"], karten)
+                    if not any(pc._thema_ist_sensibel(p) for p in _label_projekte(i) | {k["projekt"]})]
         alt = bool(board.get("fehler") or board.get("stand_alter_s", 0) > 60
                    or (board.get("issue_stand") or {}).get("verfuegbar") is False)
         verlauf = [e for e in verlauf_lesen(board) if not pc._thema_ist_sensibel(e["projekt"])]

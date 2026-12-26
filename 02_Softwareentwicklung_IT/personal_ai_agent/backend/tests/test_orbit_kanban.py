@@ -24,6 +24,12 @@ class TestKanban(unittest.TestCase):
         self.board.update(prs=[self.pr])
         self.assertEqual(karten_lesen(self.board)[0]["status"], "In Prüfung")
 
+    def test_gemergter_pr_ist_nicht_mehr_in_pruefung(self):
+        self.board.update(prs=[dict(self.pr, merge="gelandet")], worktrees=[self.baum])
+        self.assertEqual(karten_lesen(self.board)[0]["status"], "Offen")
+        self.board.update(worktrees=[dict(self.baum, branch="fix/alpha-nachtrag-7")])
+        self.assertEqual(karten_lesen(self.board)[0]["status"], "In Arbeit")
+
     def test_kollision(self):
         self.board.update(issues=[ticket("a", ["projekt:alpha"]), ticket("b", ["projekt:alpha"]),
                                   ticket("c")], prs=[self.pr], worktrees=[self.baum])
@@ -92,6 +98,12 @@ class TestAbruf(unittest.TestCase):
         self.abruf.return_value = dict(id="kanban", result={"content": [{"text": json.dumps(board)}]})
         daten = self.lesen()
         self.assertEqual((daten["karten"], daten["verlauf"]), ([], []))
+
+    def test_ein_sensibles_label_genuegt_zum_ausblenden(self):
+        import json
+        board = dict(issues=[ticket(labels=["projekt:alpha", "projekt:alltag"]), ticket("b", ["projekt:alpha"])])
+        self.abruf.return_value = dict(id="kanban", result={"content": [{"text": json.dumps(board)}]})
+        self.assertEqual([k["repository"] for k in self.lesen()["karten"]], ["test/b"])
 
     def test_gesperrt(self):
         import os
