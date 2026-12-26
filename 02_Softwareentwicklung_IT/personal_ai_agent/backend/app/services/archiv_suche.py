@@ -112,6 +112,18 @@ STOPWORTE = {
 
 MIN_LAENGE = 3
 
+# Chattitel aus dem Import: Einzelchat „WhatsApp mit X", Gruppe „WhatsApp-Gruppe: X".
+_TITEL_EINZEL = re.compile(r"^(?:whatsapp(?:[ -]chat)?|chat)\s+mit\s+(.+)$", re.IGNORECASE)
+_TITEL_GRUPPE = re.compile(r"^whatsapp-gruppe:\s*(.+)$", re.IGNORECASE)
+
+# Nur Fragen nach einem Austausch werden in der Vorabsuche auf einen Kontakt
+# eingegrenzt — „ich fahre mit X weg" soll das uebrige Archiv nicht ausblenden.
+_AUSTAUSCH = re.compile(
+    r"\b(?:geschrieben|schrieb\w*|geredet|gesprochen|besprochen|unterhalten|ausgetauscht|"
+    r"gechattet|chat\w*|whatsapp\w*|nachricht\w*)\b", re.IGNORECASE)
+_FUELLWORTE = {"über", "ueber", "zum", "thema", "alles", "zuletzt", "letzte", "letzten", "gerade",
+               "eigentlich", "worüber", "worueber", "such", "suche", "zeig", "zeige", "gab"}
+
 # ── Schemas des Index ──────────────────────────────────────────────────────
 #
 # Eine Datei, alles drin: Original-Nachrichten (zum Nachlesen), Chunks (die
@@ -225,12 +237,34 @@ def _normalisiere(wort: str) -> str:
     return "".join(c for c in zerlegt if not unicodedata.combining(c))
 
 
-def ausschnitt(text: str, laenge: int = AUSSCHNITT_MAX) -> str:
-    """Erste Zeilen eines Chunks, Whitespace geglaettet — nur zur Anzeige."""
+def _woerter(text: str) -> List[str]:
+    """Woerter in Normalform, fuer Vergleiche an Wortgrenzen."""
+    return [_normalisiere(w) for w in re.findall(r"\w+", text or "")]
+
+
+def ausschnitt(text: str, laenge: int = AUSSCHNITT_MAX, begriffe: Sequence[str] = ()) -> str:
+    """Ausschnitt eines Chunks, Whitespace geglaettet — nur zur Anzeige.
+
+    Mit ``begriffe`` liegt er dort, wo die meisten verschiedenen Suchbegriffe
+    zusammenstehen. Ohne Treffer im Text beginnt er am Anfang.
+    """
     sauber = re.sub(r"\s+", " ", (text or "").strip())
     if len(sauber) <= laenge:
         return sauber
-    return sauber[:laenge].rstrip() + " …"
+    gesucht = {_normalisiere(b) for b in begriffe}
+    stellen = [(m.start(), wort) for m in re.finditer(r"\w+", sauber)
+               if (wort := _normalisiere(m.group())) in gesucht] if gesucht else []
+    start = 0
+    if stellen:
+        vorlauf = laenge // 4
+        fenster = laenge - vorlauf
+        beste = max(stellen, key=lambda s: (
+            len({w for p, w in stellen if s[0] <= p < s[0] + fenster}), -s[0]))[0]
+        if beste > vorlauf:
+            start = min(beste - vorlauf, len(sauber) - laenge)
+            start = min(sauber.find(" ", start) + 1 or start, beste)
+    ende = start + laenge
+    return ("… " if start else "") + sauber[start:ende].strip() + (" …" if ende < len(sauber) else "")
 
 
 def nachricht_ids(chunk_zeile: sqlite3.Row) -> List[int]:
@@ -441,13 +475,92 @@ class ArchivSuche:
         gesucht = {_normalisiere(b) for b in begriffe}
         return len(im_text & gesucht)
 
+    # ── Gespraeche eines Kontakts ────────────────────────────────────────
+    def gespraeche_zu_kontakt(self, name: str) -> Dict[str, Any]:
+        """Die Gespraeche mit einem Kontakt, erkannt am Chattitel.
+
+        Verglichen wird an Wortgrenzen („Jo" ist nicht „Jolanda"). Ein exakter
+        Name geht vor, Einzelchats gehen vor Gruppen. ``status``: ``eindeutig``,
+        ``mehrdeutig`` (mehrere Namen passen), ``unbekannt`` oder ``fehler``.
+        """
+        ergebnis: Dict[str, Any] = {"status": "unbekannt", "namen": [], "gespraeche": [], "gruppe": False}
+        gesucht = _woerter(name)
+        if not self.is_available:
+            return {**ergebnis, "status": "fehler"}
+        if not gesucht or gesucht == ["unbekannt"]:
+            return ergebnis
+        try:
+            with self._ro() as db:
+                zeilen = db.execute(
+                    "SELECT conversation_id, title FROM gespraeche WHERE title <> '' ORDER BY conversation_id"
+                ).fetchall()
+        except sqlite3.Error as e:
+            logger.warning("Kontaktsuche fehlgeschlagen: %s", type(e).__name__)
+            return {**ergebnis, "status": "fehler"}
+
+        for muster, gruppe in ((_TITEL_EINZEL, False), (_TITEL_GRUPPE, True)):
+            passend: Dict[Tuple[str, ...], Tuple[str, List[str]]] = {}
+            for z in zeilen:
+                m = muster.match(z["title"].strip())
+                worte = _woerter(m[1]) if m else []
+                if any(worte[i:i + len(gesucht)] == gesucht for i in range(len(worte))):
+                    passend.setdefault(tuple(worte), (m[1].strip(), []))[1].append(z["conversation_id"])
+            if tuple(gesucht) in passend:
+                passend = {tuple(gesucht): passend[tuple(gesucht)]}
+            if passend:
+                return {"status": "eindeutig" if len(passend) == 1 else "mehrdeutig", "gruppe": gruppe,
+                        "namen": [n for n, _ in passend.values()],
+                        "gespraeche": [k for _, ids in passend.values() for k in ids]}
+        return ergebnis
+
+    def kontakt_in_frage(self, frage: str) -> Optional[Dict[str, Any]]:
+        """„Was habe ich mit X ueber Y geschrieben?" → Gespraeche mit X und das Thema Y.
+
+        None, wenn nicht nach einem Austausch gefragt ist oder kein Name passt.
+        """
+        if not _AUSTAUSCH.search(frage or ""):
+            return None
+        for m in re.finditer(r"\b(?:mit|von|an)\s+(\w+(?:[ -]\w+){0,2})", frage, re.IGNORECASE):
+            teile = m[1].split()
+            if _normalisiere(teile[0]) in {_normalisiere(w) for w in STOPWORTE}:
+                continue
+            for laenge in range(len(teile), 0, -1):
+                name = " ".join(teile[:laenge])
+                fund = self.gespraeche_zu_kontakt(name)
+                if fund["gespraeche"]:
+                    rest = frage[:m.start()] + " " + frage[m.start(1) + len(name):]
+                    thema = " ".join(w for w in re.findall(r"\w+", _AUSTAUSCH.sub(" ", rest))
+                                     if w.lower() not in _FUELLWORTE and w.lower() not in STOPWORTE)
+                    return {**fund, "thema": thema}
+        return None
+
+    def juengste(self, gespraeche: Sequence[str], top_k: int = 5) -> List[Dict[str, Any]]:
+        """Die neuesten Abschnitte bestimmter Gespraeche, aelteste zuerst — fuer Fragen ohne Thema."""
+        if not self.is_available or not gespraeche:
+            return []
+        try:
+            with self._ro() as db:
+                zeilen = db.execute(
+                    "SELECT * FROM chunks WHERE conversation_id IN (SELECT value FROM json_each(?)) "
+                    "ORDER BY COALESCE(ende, beginn, '') DESC, id DESC LIMIT ?",
+                    (json.dumps(list(gespraeche)), max(int(top_k), 1)),
+                ).fetchall()
+        except sqlite3.Error as e:
+            logger.warning("Neueste Abschnitte nicht lesbar: %s", type(e).__name__)
+            return []
+        treffer = [self._chunk_zu_treffer(z, weg="neueste") for z in reversed(zeilen)]
+        return [t for t in treffer if t]
+
     # ── Stufe 1a: Volltext ───────────────────────────────────────────────
-    def volltext_suche(self, frage: str, top_k: int = 5) -> List[Dict[str, Any]]:
+    def volltext_suche(
+        self, frage: str, top_k: int = 5, gespraeche: Optional[Sequence[str]] = None
+    ) -> List[Dict[str, Any]]:
         """Nach Wortlaut suchen. Findet Eigennamen zuverlaessig.
 
         Ein Treffer gilt nur dann als **belastbar** (``stark``), wenn er
         mindestens zwei Suchbegriffe enthaelt — bei einer Ein-Wort-Anfrage
-        genuegt naturgemaess der eine.
+        genuegt naturgemaess der eine. Mit ``gespraeche`` wird nur in diesen
+        gesucht; der Filter wirkt vor der Begrenzung.
         """
         if not self.is_available:
             return []
@@ -455,29 +568,33 @@ class ArchivSuche:
         anfrage = self._fts_anfrage(frage)
         if not begriffe or not anfrage:
             return []
+        filter_sql, filter_werte = "", ()
+        if gespraeche is not None:
+            filter_sql = "AND c.conversation_id IN (SELECT value FROM json_each(?))"
+            filter_werte = (json.dumps(list(gespraeche)),)
         try:
             with self._ro() as db:
                 # bm25() ist FTS5s eingebaute Rangfolge: kleinere Werte sind
                 # bessere Treffer. Ohne ORDER BY kaeme Einfuegereihenfolge.
                 zeilen = db.execute(
-                    """
+                    f"""
                     SELECT c.*, bm25(chunks_fts) AS rang
                     FROM chunks_fts f
                     JOIN chunks c ON c.id = f.rowid
-                    WHERE chunks_fts MATCH ?
+                    WHERE chunks_fts MATCH ? {filter_sql}
                     ORDER BY bm25(chunks_fts)
                     LIMIT ?
                     """,
-                    (anfrage, max(top_k * 4, 20)),
+                    (anfrage, *filter_werte, max(top_k * 4, 20)),
                 ).fetchall()
         except sqlite3.Error as e:
-            logger.warning("Volltextsuche fehlgeschlagen (%s): %s", anfrage[:60], e)
+            logger.warning("Volltextsuche fehlgeschlagen: %s", e)
             return []
 
         noetig = min(2, len(begriffe))
         treffer: List[Tuple[int, float, Dict[str, Any]]] = []
         for z in zeilen:
-            t = self._chunk_zu_treffer(z, weg="volltext")
+            t = self._chunk_zu_treffer(z, weg="volltext", begriffe=begriffe)
             if not t:
                 continue
             passend = self._passende_begriffe(z["text"], begriffe)
@@ -570,7 +687,7 @@ class ArchivSuche:
                     "WHERE title IS NOT NULL AND title <> ''"
                 ).fetchall()
         except sqlite3.Error as e:
-            logger.warning("Erwaehnungssuche fehlgeschlagen (%s): %s", name, e)
+            logger.warning("Erwaehnungssuche fehlgeschlagen: %s", e)
             ergebnis["fehler"] = str(e)
             ergebnis["hinweis"] = (
                 "Die Erwaehnungssuche ist gerade fehlgeschlagen — dazu kann "
@@ -600,7 +717,7 @@ class ArchivSuche:
 
         treffer: List[Dict[str, Any]] = []
         for z in zeilen:
-            t = self._chunk_zu_treffer(z, weg="erwaehnung")
+            t = self._chunk_zu_treffer(z, weg="erwaehnung", begriffe=self._fts_begriffe(name))
             if not t:
                 continue
             kennung = z["conversation_id"] or ""
@@ -621,7 +738,12 @@ class ArchivSuche:
         ergebnis["eigene_chat_titel"] = eigene_titel[:5]
         nur_erwaehnungen = anzahl > 0 and not eigene_ids
         ergebnis["nur_erwaehnungen"] = nur_erwaehnungen
-        if anzahl == 0:
+        if anzahl == 0 and eigene_ids:
+            ergebnis["hinweis"] = (
+                f"Es gibt {len(eigene_ids)} eigene Gespräche mit '{name}' im Titel; "
+                "im Text selbst fällt der Name nicht."
+            )
+        elif anzahl == 0:
             ergebnis["hinweis"] = (
                 f"'{name}' kommt im Archiv in keiner Quelle vor — es gibt "
                 "dazu keine Fundstelle."
@@ -638,8 +760,8 @@ class ArchivSuche:
             )
 
         logger.info(
-            "Erwaehnungssuche '%s' → %d Fundstelle(n), %d eigene(r) Chat(s)",
-            name, anzahl, len(eigene_ids),
+            "Erwaehnungssuche → %d Fundstelle(n), %d eigene(r) Chat(s)",
+            anzahl, len(eigene_ids),
         )
         return ergebnis
 
@@ -797,7 +919,7 @@ class ArchivSuche:
         return self._semantisch_mit_status(frage, top_k)[0]
 
     def _semantisch_mit_status(
-        self, frage: str, top_k: int = 5
+        self, frage: str, top_k: int = 5, gespraeche: Optional[Sequence[str]] = None
     ) -> Tuple[List[Dict[str, Any]], str]:
         """Wie ``semantische_suche``, sagt aber *warum* nichts kam.
 
@@ -833,8 +955,21 @@ class ArchivSuche:
             logger.error("Vektorsuche fehlgeschlagen: %s", e)
             return [], "vektorfehler"
 
-        # Kandidaten ueber der Schwelle, schlechteste vorher wegwerfen.
-        gueltig = np.flatnonzero(werte >= AEHNLICH_SCHWACH)
+        # Kandidaten ueber der Schwelle, schlechteste vorher wegwerfen. Der
+        # Gespraechsfilter wirkt vor der Bestenauswahl, sonst verdraengen
+        # aehnlichere fremde Chats den gesuchten.
+        passt = werte >= AEHNLICH_SCHWACH
+        if gespraeche is not None:
+            try:
+                with self._ro() as db:
+                    erlaubt = [z["id"] for z in db.execute(
+                        "SELECT id FROM chunks WHERE conversation_id IN (SELECT value FROM json_each(?))",
+                        (json.dumps(list(gespraeche)),))]
+            except sqlite3.Error as e:
+                logger.error("Gespraechsfilter nicht lesbar: %s", e)
+                return [], "lesefehler"
+            passt &= np.isin(ids, np.asarray(erlaubt, dtype=np.int64))
+        gueltig = np.flatnonzero(passt)
         if gueltig.size == 0:
             return [], "ok"
         if gueltig.size > top_k:
@@ -852,7 +987,7 @@ class ArchivSuche:
                     ).fetchone()
                     if zeile is None:
                         continue
-                    t = self._chunk_zu_treffer(zeile, weg="vektor")
+                    t = self._chunk_zu_treffer(zeile, weg="vektor", begriffe=self._fts_begriffe(frage))
                     if t:
                         t["aehnlichkeit"] = round(float(werte[int(stelle)]), 4)
                         t["stark"] = t["aehnlichkeit"] >= AEHNLICH_STARK
@@ -861,11 +996,13 @@ class ArchivSuche:
             logger.error("Treffer nicht aufloesbar: %s", e)
             return [], "lesefehler"
 
-        logger.info("Vektorsuche '%s' → %d Treffer", (frage or "")[:50], len(treffer))
+        logger.info("Vektorsuche → %d Treffer", len(treffer))
         return treffer, "ok"
 
     # ── Treffer bauen (immer MIT Zeiger) ─────────────────────────────────
-    def _chunk_zu_treffer(self, zeile: sqlite3.Row, weg: str) -> Optional[Dict[str, Any]]:
+    def _chunk_zu_treffer(
+        self, zeile: sqlite3.Row, weg: str, begriffe: Sequence[str] = ()
+    ) -> Optional[Dict[str, Any]]:
         """Aus einer Chunk-Zeile einen Treffer mit Zeiger ins Original machen.
 
         Ein Treffer ohne Zeiger ist wertlos (Sebastian, 25.09.2026) — deshalb
@@ -883,7 +1020,7 @@ class ArchivSuche:
 
         quelldatei = zeile["quelldatei"] or "normalized/messages.jsonl"
         return {
-            "text": ausschnitt(zeile["text"]),
+            "text": ausschnitt(zeile["text"], begriffe=begriffe),
             "laenge": len(zeile["text"] or ""),
             "source": zeile["source"],
             "datum": _datum_kurz(zeile["beginn"], zeile["ende"]),
@@ -907,8 +1044,11 @@ class ArchivSuche:
         }
 
     # ── Stufe 1: Hybrid + Urteil ─────────────────────────────────────────
-    def hybrid(self, frage: str, top_k: int = 5, modus: str = "hybrid") -> Dict[str, Any]:
+    def hybrid(self, frage: str, top_k: int = 5, modus: str = "hybrid",
+               gespraeche: Optional[Sequence[str]] = None) -> Dict[str, Any]:
         """Beide Wege gehen, zusammenfuehren, zeitlich sortieren, ehrlich urteilen.
+
+        Mit ``gespraeche`` (Liste von ``conversation_id``) wird nur darin gesucht.
 
         Returns:
             Ein Ergebnis-Dict — nie eine nackte Trefferliste. Es traegt immer
@@ -920,9 +1060,9 @@ class ArchivSuche:
         if not self.is_available:
             return self._ergebnis_ohne_index(frage)
 
-        volltext_treffer = self.volltext_suche(frage, top_k * 2) if modus in ("volltext", "hybrid") else []
+        volltext_treffer = self.volltext_suche(frage, top_k * 2, gespraeche) if modus in ("volltext", "hybrid") else []
         if modus in ("vektor", "hybrid"):
-            vektor_treffer, vektor_status = self._semantisch_mit_status(frage, top_k * 2)
+            vektor_treffer, vektor_status = self._semantisch_mit_status(frage, top_k * 2, gespraeche)
         else:
             vektor_treffer, vektor_status = [], "aus"
 
@@ -951,8 +1091,8 @@ class ArchivSuche:
         if hinweis:
             ergebnis["hinweis"] = hinweis
         logger.info(
-            "Archivsuche '%s' → %d Treffer, sicher=%s (%s)",
-            (frage or "")[:50], len(treffer), urteil["sicher"], urteil["grund"],
+            "Archivsuche → %d Treffer, sicher=%s (%s)",
+            len(treffer), urteil["sicher"], urteil["grund"],
         )
         return ergebnis
 
@@ -1529,6 +1669,11 @@ def erwaehnungs_text(ergebnis: Dict[str, Any], hoechstens: int = 5) -> str:
         )
 
     anzahl = int(ergebnis.get("anzahl") or 0)
+    if anzahl <= 0 and int(ergebnis.get("eigene_chats") or 0):
+        return (
+            f"Es gibt {ergebnis['eigene_chats']} eigene Gespräche mit '{name}', im Text selbst fällt der "
+            "Name aber nicht. Sage das so und frage nach dem Thema — erfinde KEINE Fundstelle."
+        )
     if anzahl <= 0:
         return (
             f"'{name}' kommt im Archiv nicht vor — 0 Fundstellen, und kein "

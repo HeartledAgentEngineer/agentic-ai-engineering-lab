@@ -139,6 +139,29 @@ class StandardArchiv:
         """Treffer aus dem vollen Index; faellt der aus oder leer aus, aus dem alten."""
         return self._ueber_weg(frage, top_k, "hybrid", "hybrid")
 
+    def kontakt(self, name: str) -> Dict[str, Any]:
+        """Gespraeche mit einem Kontakt. Nur der volle Index kennt die Chattitel verlaesslich."""
+        if not getattr(self.voll, "is_available", False):
+            return {"status": "fehler", "namen": [], "gespraeche": [], "gruppe": False}
+        return self.voll.gespraeche_zu_kontakt(name)
+
+    def kontakt_in_frage(self, frage: str) -> Optional[Dict[str, Any]]:
+        """Kontakt und Thema aus einer Frage nach einem Austausch, sonst None."""
+        fn = getattr(self.voll, "kontakt_in_frage", None)
+        return fn(frage) if callable(fn) and getattr(self.voll, "is_available", False) else None
+
+    def in_gespraechen(self, thema: str, gespraeche: List[str],
+                       top_k: Optional[int] = None) -> List[Dict[str, Any]]:
+        """Nur in diesen Gespraechen suchen, ohne Thema deren neueste Abschnitte.
+
+        Bewusst ohne Rueckfall auf den alten Dienst: Der kennt den Filter nicht
+        und wuerde Stellen aus fremden Chats als Antwort ausgeben.
+        """
+        k = top_k or 5
+        if not thema.strip():
+            return self.voll.juengste(gespraeche, k)
+        return _als_liste(self.voll.hybrid(thema, top_k=k, gespraeche=gespraeche))
+
     def suche(self, frage: str, top_k: Optional[int] = None) -> List[Dict[str, Any]]:
         """Volltextsuche ueber den Standardweg (voll: ``volltext_suche``, alt: ``suche``)."""
         return self._ueber_weg(frage, top_k, "volltext_suche", "suche")

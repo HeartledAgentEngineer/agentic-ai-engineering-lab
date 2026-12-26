@@ -105,7 +105,11 @@ def _archiv_treffer(frage: str, aktiv: bool) -> List[Dict[str, Any]]:
     if not aktiv:
         return []
     try:
-        return StandardArchiv().hybrid(frage)
+        dienst = StandardArchiv()
+        fund = dienst.kontakt_in_frage(frage)
+        if fund:      # „mit X geschrieben": nur die Chats mit X, sonst stehen fremde Stellen im Kontext
+            return dienst.in_gespraechen(fund["thema"], fund["gespraeche"])
+        return dienst.hybrid(frage)
     except Exception as e:
         logger.warning("Archivsuche uebersprungen: %s", e)
         return []
