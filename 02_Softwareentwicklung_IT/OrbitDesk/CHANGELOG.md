@@ -1,5 +1,9 @@
 ## Unveröffentlicht
 
+## [0.11.24] - 2026-12-26
+
+- #531: „Kanban + Chat“ ist am Tablet lesbar: Im Querformat stehen Kanban und Chat nebeneinander, der Chat bekommt die volle Höhe.
+
 ## [0.11.23] - 2026-12-26
 
 - #524: Die Hermes-Kosten zählen auch die Zeit vor dem 06.10.2026, als das Aufruf-Protokoll begann. Ältere Chats stehen einzeln da, der Rest bis zum

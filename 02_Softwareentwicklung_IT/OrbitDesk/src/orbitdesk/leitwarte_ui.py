@@ -689,6 +689,18 @@ _SEITE = """<!doctype html>
       #leiste-links > .kont, #leiste-rechts > .kont { flex:1 1 0; }
       #leiste-rechts > .kont:first-child { flex-grow:1.5; }
     }
+    /* Tablet quer: Kanban links, Chat rechts über die volle Höhe. Untereinander blieben dem Chattext 24 Pixel. */
+    @media (min-width:900px) and (max-height:820px) {
+      #fokus { inset:14px; padding:14px 18px; }
+      #fokus:not(.hidden) { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1fr); grid-template-rows:auto minmax(0,1fr) auto; gap:8px 18px; }
+      #fokus-kopf { grid-column:1; } #fokus-wer { max-height:36vh; overflow:auto; }
+      #fokus-inhalt { grid-column:1; grid-row:2 / 4; min-height:0; }
+      .fokus-raster { grid-template-columns:repeat(2, minmax(0,1fr)); }
+      #mitlesen { grid-column:2; grid-row:1 / 3; border-top:0; padding-top:0; }
+      #terminal-auf { grid-column:2; grid-row:3; justify-self:start; }
+      #terminal-bereich { grid-column:1 / -1; }
+    }
+    @media (max-height:820px) { #chat-text { height:44px; } }
     @media (max-width:980px) { #fenster { padding-top:112px; } }
   </style>
 </head>
