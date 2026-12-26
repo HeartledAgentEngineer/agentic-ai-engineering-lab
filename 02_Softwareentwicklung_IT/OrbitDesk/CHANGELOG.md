@@ -1,5 +1,9 @@
 ## Unveröffentlicht
 
+## [0.11.37] - 2026-12-26
+
+- #533: Die Hermes-Kosten gleichen sich laufend mit OpenRouter ab. Unter „Gesamt“ steht, was abgerechnet und was noch keinem Chat zugeordnet ist.
+
 ## [0.11.36] - 2026-12-26
 
 - #521: „Was ist heute in allen Chats passiert?“ – Orbi fasst je Projekt zusammen. Der Text eines Chats geht nur an das Programm, aus dem er stammt.
