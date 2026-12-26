@@ -1621,10 +1621,10 @@ auf GitHub, also auch ein Kommentar oder ein neues Label.
 ## Personal AI Agent: nur der technische Stand (#529)
 
 Das Projekt ist ein sensibles Thema, sein Code liegt aber öffentlich auf GitHub. Die Leitwarte zeigt deshalb Arbeitsordner, Branch, Issue, Pull Request und
-Gelandetes, dazu Programm, Zeit und Tätigkeitsart des Chats. Welche Felder das sind, steht als feste Liste in `leitwarte_technik.py`. Im Board stehen sie
+Gelandetes und seit #539 die Commits mit Betreff und Dateien, dazu Programm, Zeit und Tätigkeitsart des Chats. Welche Felder das sind, steht als feste Liste in `leitwarte_technik.py`. Im Board stehen sie
 getrennt unter `technik`. Versand, Landung und Orbi lesen dieses Feld nicht.
 
-Gesperrt bleiben Chattitel, Chattexte, Commit-Texte, Mitlesen, Nachrichten, der Start aus OrbitDesk und die Kosten je Chat. Um die Tätigkeitsart zu erkennen,
+Gesperrt bleiben Chattitel, Chattexte, App-Daten, Mitlesen, Nachrichten, der Start aus OrbitDesk und die Kosten je Chat. Um die Tätigkeitsart zu erkennen,
 liest OrbitDesk auf diesem PC das Ende des Sitzungsprotokolls. Daraus verlässt nur die Art den Leser. Andere sensible Themen bleiben ganz verborgen.
 
 ## Eingeklappte Projekte bleiben eingeklappt (#528)
