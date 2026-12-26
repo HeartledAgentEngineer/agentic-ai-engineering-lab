@@ -4119,6 +4119,18 @@ def render_js() -> str:
     if (!s || !s.harness || (!s.bereit && ohneTreibstoff(s.harness)) || (s.taetig && s.taetig.art === "wartet")) { return ""; }
     return farbe(s.harness) || "";
   }
+  // Weicher Lichtschein, der immer zum Betrachter zeigt. Alle teilen sich ein gemaltes Bild.
+  function lichtschein(THREE, ton, weite, kraft, x, y, z) {
+    if (!lichtschein.bild) {
+      var c = document.createElement("canvas"), k = c.getContext("2d"), v = k.createRadialGradient(64,64,0,64,64,64);
+      c.width = c.height = 128;
+      [[0,1],[0.12,0.62],[0.3,0.26],[0.6,0.07],[1,0]].forEach(function (p) { v.addColorStop(p[0], "rgba(255,255,255," + p[1] + ")"); });
+      k.fillStyle = v; k.fillRect(0,0,128,128); lichtschein.bild = new THREE.CanvasTexture(c);
+    }
+    var schein = new THREE.Sprite(new THREE.SpriteMaterial({ map:lichtschein.bild, color:ton, opacity:kraft, transparent:true, depthWrite:false, blending:THREE.AdditiveBlending, toneMapped:false }));
+    schein.name = "Lichtschein"; schein.scale.setScalar(weite); schein.position.set(x, y, z);
+    return schein;
+  }
   function shuttleModell(THREE, nah) {
     // #443, Form A: +X ist der Bug. Beide Detailstufen teilen dieselben Formen und Düsenachsen.
     const gruppe = new THREE.Group(); let ziel = gruppe; const zeichnen = nah && typeof document !== "undefined" && !!document.createElement;
@@ -4213,7 +4225,7 @@ def render_js() -> str:
       const w = a => s > 0 ? a : 1-a, z = s*DUESE_Z;
       fleck(rumpf, -0.36, -0.12, w(0.17), w(0.209), 0.005, glas);
       haut(gondel, nah ? 44 : 14, nah ? 44 : 20, gondelLack, "Gondel", z);
-      fleck(gondel, -0.72, 0.18, w(0.225), w(0.245), 0.004, plasma, "", z);
+      fleck(gondel, -0.72, 0.18, w(nah ? 0.225 : 0.205), w(nah ? 0.245 : 0.265), 0.004, plasma, "", z);      // #523: im Orbit breiter, sonst geht die Farbe unter
       scheibe(-0.986, DUESE_Y, z, 0, DUESE_R, dunkel, "Duese"); scheibe(-0.992, DUESE_Y, z, DUESE_R*0.1, DUESE_R*0.93, plasma, "Plasmaduese");
       ring(-0.986, DUESE_Y, z, DUESE_R*1.02, DUESE_R*0.13, stahl);
       for (const x of [-0.60, 0.06]) {      // zwei Träger je Gondel, waagerecht aus dem Unterboden
@@ -4227,7 +4239,17 @@ def render_js() -> str:
     // --- Nahansicht -------------------------------------------------------------------------------------------------
     const tuer = material(0xb9c1c8, 0.45, 0.42), warn = material(0xe0a02c, 0.2, 0.5), warm = material(0x20160c, 0.1, 0.6, { emissive: 0xffb35c, emissiveIntensity: 0.55 });
     const signalRot = material(0x3a0808, 0.1, 0.4, { emissive: 0xff2a1c, emissiveIntensity: 1.3 });
-    const signalGruen = material(0x062a12, 0.1, 0.4, { emissive: 0x20ff70, emissiveIntensity: 1.1 });
+    // #523: Positionslichter wie am Flugzeug: links rot, rechts grün. Das Grün geht ins Blaue, damit es niemand für die Farbe von Codex hält.
+    function positionslicht(s) {
+      const ton = s > 0 ? 0x00ffb0 : 0xff2412, x = 0.05, y = 0.075, z = s*0.485;
+      const stelle = (geo, mat, name, ab) => mesh(geo.rotateX(s*Math.PI/2), mat, name, x, y, z + s*ab);
+      stelle(new THREE.CylinderGeometry(0.029,0.035,0.012,28), stahl, "Lampenfassung", 0.004);
+      stelle(new THREE.CylinderGeometry(0.023,0.023,0.004,28), dunkel, "", 0.011);
+      stelle(new THREE.SphereGeometry(0.0095,14,10), new THREE.MeshBasicMaterial({ color:s > 0 ? 0xd8fff0 : 0xffe0d8, toneMapped:false }), "Lampenkern", 0.018);
+      stelle(new THREE.SphereGeometry(0.0225,24,12,0,Math.PI*2,0,Math.PI/2), material(ton, 0, 0.08, { emissive: ton, emissiveIntensity: 0.55, transparent: true, opacity: 0.62, depthWrite: false }),
+        s > 0 ? "Positionslicht rechts" : "Positionslicht links", 0.012);
+      if (zeichnen) { gruppe.add(lichtschein(THREE, ton, 0.17, 0.75, x, y, z + s*0.034)); }
+    }
     // Abgerundetes Rechteck in der Heckebene. platte zieht es nach hinten (-X) auf, Löcher sind echte Öffnungen.
     function rechteckForm(f, z, y, b, h, r) {
       const l = b/2, u = h/2;
@@ -4471,7 +4493,7 @@ def render_js() -> str:
     for (const s of [-1,1]) {
       const w = a => s > 0 ? a : 1-a, z = s*DUESE_Z;
       fleck(rumpf, 0.86, 0.91, w(0.17), w(0.215), 0.006, warm);
-      mesh(new THREE.SphereGeometry(0.016,14,10), s > 0 ? signalGruen : signalRot, "", 0.05, 0.06, s*0.492);
+      positionslicht(s);
       ring(-0.996, DUESE_Y, z, DUESE_R*0.68, DUESE_R*0.035, dunkel); ring(-0.996, DUESE_Y, z, DUESE_R*0.42, DUESE_R*0.035, dunkel);
       scheibe(-1.002, DUESE_Y, z, 0, DUESE_R*0.17, stahl);
       for (const q of [-1,1]) { box(-0.996, DUESE_Y, z, 0.010, DUESE_R*1.9, DUESE_R*0.05, dunkel).rotation.x = q*0.78; }
@@ -5945,6 +5967,12 @@ def render_js() -> str:
     // Rechts wie links ist die Oberseite zu sehen; quer dazu liegt das Schiff waagerecht.
     return new THREE.Quaternion().setFromEuler(new THREE.Euler(1.05 * Math.cos(gier) + neigung, gier, nick, "YZX"));
   }
+  // #523: Licht im Orbit in satter Programmfarbe. Der helle Ton der Schilder wirkt an so kleinen Lichtern fast weiß.
+  function lichtTon(ton) {
+    var f = new THREE.Color(ton || "#8b97a8"), h = {};
+    if (ton) { f.getHSL(h); f.setHSL(h.h, 1, 0.5); }
+    return f;
+  }
   function szene3dTeil(s) {
     var teil = szene3d.teile[s.kennung];
     if (teil) { return teil; }
@@ -5965,13 +5993,21 @@ def render_js() -> str:
       strahl.position.set(-1.8,DUESE_Y,z);
       gruppe.add(strahl);
     });
+    // #523: Schein an Düse und Gondel, damit die Programmfarbe auch aus der Ferne zu erkennen ist.
+    var scheine = [];
+    [-DUESE_Z,DUESE_Z].forEach(function (z) {
+      [[-1.15,1.7,1],[-0.5,1.3,0.6],[0.15,1.0,0.4]].forEach(function (p) {
+        var schein = lichtschein(THREE, farbwert, p[1], p[2], p[0], DUESE_Y, z + Math.sign(z)*0.16);
+        gruppe.add(schein); scheine.push({mat:schein.material, kraft:p[2]});
+      });
+    });
     szene3d.szene.add(gruppe);
     var oberflaechen = new Set();
     modell.traverse(function(m) { if (m.material) { oberflaechen.add(m.material); } });
     var materialien = Array.from(oberflaechen, function(m) {
       return {mat:m, farbe:m.color.clone(), leuchten:m.emissiveIntensity};
     });
-    teil = { gruppe:gruppe, duese:duese, materialien:materialien, grau:false };
+    teil = { gruppe:gruppe, duese:duese, scheine:scheine, materialien:materialien, grau:false };
     szene3d.teile[s.kennung] = teil;
     return teil;
   }
@@ -6074,13 +6110,15 @@ def render_js() -> str:
           m.mat.color.copy(m.farbe);
           if (imLimit) { m.mat.color.setHSL(0,0,m.mat.color.getHSL({}).l * 0.6); }
           m.mat.emissiveIntensity = imLimit ? 0 : m.leuchten;
-          if (m.mat.name === "Licht" && !imLimit) { lichtSetzen(m.mat, ton); }
+          if (m.mat.name === "Licht" && !imLimit) { lichtSetzen(m.mat, ton && lichtTon(ton)); }
         });
       }
-      teil.duese.uniforms.ton.value.set(ton || "#8b97a8");
+      var licht = lichtTon(ton);
+      teil.duese.uniforms.ton.value.copy(licht);
       var schubZiel = !ton ? 0 : (hoverShuttle === s ? 1 : 0.9);           // ruhiger Antrieb ohne Flackern
       teil.schub = (imLimit || teil.schub === undefined) ? schubZiel : teil.schub + (schubZiel - teil.schub) * Math.min(1, dtZ * 5);
       teil.duese.uniforms.staerke.value = teil.schub;
+      teil.scheine.forEach(function (l) { l.mat.color.copy(licht); l.mat.opacity = l.kraft * teil.schub; });
       var ndc = pNow.clone().project(szene3d.kamera);
       s.px = fb.x + (ndc.x * 0.5 + 0.5) * fb.w;
       s.py = fb.y + (1 - (ndc.y * 0.5 + 0.5)) * fb.h;

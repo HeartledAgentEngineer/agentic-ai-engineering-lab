@@ -1,5 +1,10 @@
 ## Unveröffentlicht
 
+## [0.11.38] - 2026-12-26
+
+- #523: Die Positionslichter am Shuttle sind richtige Lampen mit Fassung, Glaskuppel und Schein, links rot, rechts blaugrün. Im Orbit leuchten Düsen und
+  Gondeln deutlich kräftiger in der Farbe des Programms.
+
 ## [0.11.37] - 2026-12-26
 
 - #533: Die Hermes-Kosten gleichen sich laufend mit OpenRouter ab. Unter „Gesamt“ steht, was abgerechnet und was noch keinem Chat zugeordnet ist.
