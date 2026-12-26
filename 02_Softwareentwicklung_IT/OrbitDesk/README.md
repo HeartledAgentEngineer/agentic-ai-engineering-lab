@@ -1613,6 +1613,11 @@ gespeichert, ältere Kennungen werden mit einem Hinweis abgelehnt.
 Der Webserver lauscht in der Grundeinstellung nur auf diesem PC. Ein eigener Zugang für das Handy fehlt noch, die Anzeige am Handy
 baut das Projekt Personal AI Agent.
 
+## Verständliche Statusmeldungen (#526)
+
+`klartext.py` übersetzt die kurzen Meldungen beim Anzeigen in ganze Sätze, auch für Orbi. Gespeichert bleibt die Kurzform, weil Abläufe daran hängen.
+Neue Wartegründe brauchen dort einen Eintrag, sonst schlägt `tests/test_klartext.py` fehl.
+
 ## Datum an den Issues (#532)
 
 Karten in „Was noch kommt“ und im Kanban nennen beide Zeiten kurz, etwa „angelegt 21.12. · bearbeitet heute 01:34“. „Bearbeitet“ ist die letzte Änderung

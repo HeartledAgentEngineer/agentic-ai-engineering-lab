@@ -1307,6 +1307,35 @@ def render_js() -> str:
     return { wort: "TREIBT", art: "ruht", text: "treibt · " + (ohneTreibstoff(letzter) ? name + " ist im Limit" :
       "zuletzt " + name + (z.quelle ? " · Chat " + z.quelle : "") + " · " + vorZeit(z.zeit)) + plus };
   }
+  // #526: Dieselbe Lage in ganzen Sätzen: was passiert, was als Nächstes kommt, ob du etwas tun musst.
+  function lageSatz(w) {
+    var lage = arbeitsLage(w).wort, pr = prVon(w), ta = taetigkeitVon(w.projekt, w.name), wer = ta ? NAME[harnessSchluessel(ta.harness)] || ta.harness : "";
+    var extra = [(board.uebergaben || {})[w.projekt], (board.weiterfrei || {})[w.projekt]]
+      .map(function (x) { return (x && x.satz) || ""; }).filter(Boolean)[0] || "";
+    if (lage === "STAND ALT") { return "OrbitDesk hat gerade keinen frischen Stand. Die Anzeige aktualisiert sich von allein."; }
+    if (lage === "PRÜFT") { return "OrbitDesk ordnet gerade zu, welcher Chat daran arbeitet. Du musst nichts tun."; }
+    if (lage === "IM LIMIT") { return wer + " hat sein Kontingent aufgebraucht. " + (extra || "Du kannst warten oder die Aufgabe an ein anderes Programm geben."); }
+    if (lage === "WARTET AUF DICH") { return wer + " hat eine Frage oder braucht deine Zustimmung. Antworte bitte im Chat."; }
+    if (lage === "ARBEITET") { return wer + " arbeitet daran. Du musst nichts tun."; }
+    if (extra) { return extra; }
+    if (!pr) { return "Gerade arbeitet niemand daran. Die Arbeit ist angefangen und bleibt liegen, bis der Chat weitermacht."; }
+    if (pr.merge === "gelandet") { return "Die Arbeit ist fertig und schon im Hauptstand. Es fehlt nur noch das Aufräumen."; }
+    if (pr.entwurf || pr.merge === "entwurf") { return "Die Arbeit ist noch als Entwurf markiert. Gerade arbeitet niemand daran."; }
+    if (pr.merge === "konflikt") { return "Dieselbe Stelle wurde auch im Hauptstand geändert. Der Projektchat muss beides zusammenführen."; }
+    if (pr.ci === "rot") { return "Eine Prüfung auf GitHub ist fehlgeschlagen. Der Projektchat muss sie reparieren."; }
+    if (pr.ci === "laeuft") { return "GitHub prüft die Arbeit gerade. Du musst nichts tun."; }
+    if (pr.freigabe_fehlt) { return "Auf GitHub fehlt noch eine Freigabe."; }
+    if (pr.merge === "nachziehen") { return "Der Hauptstand hat sich geändert. Der Projektchat muss ihn übernehmen, danach prüft GitHub neu."; }
+    if (pr.merge === "blockiert") { return "Eine vorgeschriebene Prüfung auf GitHub ist noch nicht gelaufen."; }
+    if (pr.merge === "bereit" && pr.ci === "gruen") { return "Alles ist geprüft und darf landen. Das macht der Projektchat."; }
+    return "GitHub hat den Stand noch nicht gemeldet. OrbitDesk fragt gleich noch einmal nach.";
+  }
+  // Ein leerer Orbit nennt den Grund und die nächste Aufgabe.
+  function leerSatz(b) {
+    if (!b || b.stand_alter_s > 60) { return "Der Stand wird geladen."; }
+    var folge = b.reihenfolge || {}, p = Object.keys(folge).filter(function (n) { return (folge[n] || []).length; })[0];
+    return "Keine Aufgabe ist gestartet" + (p ? ". Als Nächstes steht #" + folge[p][0] + " in " + p + " an." : ", und in der Warteschlange steht nichts.");
+  }
   function ohneTreibstoff(harness) {
     return ((board && board.kontingente) || []).some(function (k) { return k.harness === harness && k.zustand === "LIMIT"; });
   }
@@ -1852,7 +1881,7 @@ def render_js() -> str:
     }
     function ergebnis(meldung, id) {
       fertig = true;
-      status.textContent = meldung + " Bestätigung und Umsetzung sind noch nicht belegt.";
+      status.textContent = meldung + " Ob der Chat sie gelesen und umgesetzt hat, steht gleich hier.";
       if (id) {
         try { sessionStorage.setItem(nachtragSchluessel(ziel), id); } catch (_) {}
         verfolgen(id);
@@ -1889,7 +1918,7 @@ def render_js() -> str:
           if (senden && r.status !== 409) throw Error();
           eingabe(); status.textContent = d.fehler || "Ziel nicht prüfbar.";
         } else if (senden) {
-          ergebnis(d.meldung || "Zustellung unklar.", d.beleg);
+          ergebnis(d.meldung || "Ob die Nachricht ankam, ist unklar. Sieh bitte erst im Chat nach, bevor du sie noch einmal schickst.", d.beleg);
         } else {
           if (!d.freigabe || !d.ziel) throw Error();
           anzeigen(d.ziel); freigabe = d.freigabe;
@@ -1897,7 +1926,7 @@ def render_js() -> str:
           weiter.textContent = "Einmal senden"; zurueck.hidden = false;
         }
       } catch (_) {
-        if (senden) ergebnis("Zustellung unklar. Bitte vor einem neuen Versuch den Zielchat prüfen.");
+        if (senden) ergebnis("Ob die Nachricht ankam, ist unklar. Sieh bitte erst im Chat nach, bevor du sie noch einmal schickst.");
         else { eingabe(); status.textContent = "Zielprüfung nicht erreichbar."; }
       } finally {
         wartet = false; ende.disabled = zurueck.disabled = false;
@@ -3355,8 +3384,8 @@ def render_js() -> str:
     if ((projektfolge().weiter || []).indexOf(p) >= 0) {
       var f = ((board && board.folgestarts) || {})[p], laeuft = a && a.status === "aktiv" && a.harness;
       var auto = knoten("span", laeuft ? "↻" : "↻ macht weiter", g, laeuft ? "" : "arbeitet");
-      auto.title = f && f.auto ? f.text : "Nach dem nächsten Merge startet die oberste Aufgabe von allein. Aus geht das im Projekt.";
-      if (f && f.auto && !laeuft) { knoten("div", "Nächste Aufgabe: " + f.text, g, "warum"); }
+      auto.title = f && f.auto ? (f.satz || f.text) : "Nach dem nächsten Merge startet die oberste Aufgabe von allein. Aus geht das im Projekt.";
+      if (f && f.auto && !laeuft) { knoten("div", "Nächste Aufgabe: " + (f.satz || f.text), g, "warum"); }
     }
     function klappen() {
       var stand = projektfolge(), rest = stand.zu.filter(function (x) { return x !== p; });
@@ -3511,7 +3540,7 @@ def render_js() -> str:
     return {
       titel: arbeitName(w), issue: issue, jetzt: lage + " · " + fehlt,
       beschreibung: issue ? { art: "issue", nummer: issue.nummer } : pr ? { art: "pr", nummer: pr.nummer } : null,
-      zeilen: (issue ? [] : ["Lage: " + lage, "Stand: " + fehlt]).concat("Branch: " + (w.branch || "–"))
+      zeilen: [lageSatz(w)].concat(issue ? [] : ["Lage: " + lage, "Stand: " + fehlt]).concat("Branch: " + (w.branch || "–"))
         .concat(/^(pr|landung)-\d+$/.test(w.name) ? [] : ["Arbeitsordner: " + w.name], issue ? issueZeitVoll(issue) : []),
       harness: h, sessionId: terminalZiel(ta), thema: w.projekt, worktree: w.name, imLimit: ohneTreibstoff(h),
       commitsVon: /^(pr|landung)-\d+$/.test(w.name) ? "" : w.name,
@@ -3637,7 +3666,7 @@ def render_js() -> str:
         (CI_TEXT[p.ci] ? " · " + CI_TEXT[p.ci] : "") + (lp ? " · " + lp.hinweis : ""), p.url, harnessVon(p.projekt),
         prKennung(p), ciPill, ciArt, {
           titel: "PR #" + p.nummer + " · " + p.titel,
-          zeilen: ["Branch: " + p.branch, "Projekt: " + (p.projekt || "–"), "CI-Stand: " + (CI_TEXT[p.ci] || "keine Prüfung"),
+          zeilen: [lageSatz(arbeit), "Branch: " + p.branch, "Projekt: " + (p.projekt || "–"), "CI-Stand: " + (CI_TEXT[p.ci] || "keine Prüfung"),
                    "Merge-Zustand: " + (MERGE_TEXT[p.merge] || "wird geprüft"),
                    lp ? "Landereihe: Platz " + lp.platz + " · " + lp.hinweis : p.merge === "gelandet" ? "Landereihe: schon in main" : "Landereihe: noch nicht"]
             .concat(p.landung ? ["Stand: " + p.landung.stand.join(", "), "Nächster Schritt: " + p.landung.schritt] : []),
@@ -3646,7 +3675,7 @@ def render_js() -> str:
         });
       worumZeigen(kp, zuIssue);
       var wache = (b.landungen || {})[p.nummer];      // #432: was OrbitDesk dafür getan hat
-      if (wache) { knoten("div", "Wache · " + wache.text, kp, "unter"); }
+      if (wache) { knoten("div", wache.satz || wache.text, kp, "unter"); }
       if (!fliegt[p.branch]) { knoten("div", "Wartet · " + parkGrund(p), kp, "unter"); }
     }
     var warOffen = !!el("sp-schild").querySelector("details.wartende-prs[open]");
@@ -3697,7 +3726,7 @@ def render_js() -> str:
       if (leer) { leer.remove(); }
       var zeile = knoten("div", undefined, null, "landereihe");
       knoten("b", name + " · PR #" + f.pr + (f.ziel ? " → #" + f.ziel : ""), zeile);
-      knoten("div", f.text, zeile, "unter");
+      knoten("div", f.satz || f.text, zeile, "unter");
       dock.insertBefore(zeile, dock.firstChild);
     });
   }
@@ -4024,6 +4053,7 @@ def render_js() -> str:
     var ziel = el("hangar-zahl");
     if (!ziel) { return; }
     var arbeit = shuttles.filter(function (s) { return s.taetig; }).length;
+    if (!shuttles.length) { ziel.textContent = "Hangar · " + leerSatz(board); return; }
     ziel.textContent = "Hangar · " + shuttles.length + " in Arbeit" +
       (shuttles.length > arbeit ? " · davon " + (shuttles.length - arbeit) + " ohne laufenden Chat" : "");
   }

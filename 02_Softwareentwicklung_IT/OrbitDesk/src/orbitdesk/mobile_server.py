@@ -29,7 +29,7 @@ from pathlib import Path
 from typing import Any, Callable
 from urllib.parse import parse_qs, urlparse
 
-from . import anzeige, beschreibung, chat_inspektor, chat_mitlesen, entscheidungen, hermes_kosten, issue_aktionen, kaskade, leitwarte_aktivitaet, leitwarte_anruf, leitwarte_daten, leitwarte_orbi, leitwarte_start, leitwarte_steuerung, leitwarte_ui, leitwarte_verwaltung, mcp_server, orbi_brain, orbi_proaktiv, mobile_ui, orbi_sortierer, programmsymbol, signale, terminal_backend, uebersicht_modell as um, zustand
+from . import anzeige, beschreibung, chat_inspektor, chat_mitlesen, entscheidungen, hermes_kosten, issue_aktionen, kaskade, klartext, leitwarte_aktivitaet, leitwarte_anruf, leitwarte_daten, leitwarte_orbi, leitwarte_start, leitwarte_steuerung, leitwarte_ui, leitwarte_verwaltung, mcp_server, orbi_brain, orbi_proaktiv, mobile_ui, orbi_sortierer, programmsymbol, signale, terminal_backend, uebersicht_modell as um, zustand
 
 STANDARD_HOST = "127.0.0.1"
 STANDARD_PORT = 8765
@@ -367,13 +367,13 @@ class OrbitDeskWebServer(ThreadingHTTPServer):
             board = dict(board, belegungen=belegungen(board))
         try:
             if auftraege := folgestart.status():
-                board = dict(board, folgestarts=auftraege)
+                board = dict(board, folgestarts=klartext.ergaenzen(auftraege))
             if landungen := landung.status():
-                board = dict(board, landungen=landungen)
+                board = dict(board, landungen=klartext.ergaenzen(landungen))
             if warten := weiter_wenn_frei.status():
-                board = dict(board, weiterfrei=warten)
+                board = dict(board, weiterfrei=klartext.ergaenzen(warten))
             if uebergaben := zusammenhang.stufen(board):
-                board = dict(board, uebergaben=uebergaben)
+                board = dict(board, uebergaben=klartext.ergaenzen(uebergaben))
             folge = issue_reihenfolge.lesen(board)
             if folge:
                 board = dict(board, reihenfolge=folge)
