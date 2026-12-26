@@ -1625,6 +1625,12 @@ def render_js() -> str:
       if (d.weitere) { teile.push(d.weitere + " weitere Chats nicht gezeigt"); }
       if (d.hinweis) { teile.push(d.hinweis); }
       if (d.vorher > 0) { teile.push("davon vor der Messung " + euro(d.vorher)); }
+      if (d.abgleich) {      // #533
+        var ab = d.abgleich, wann = new Date(ab.zeit).toLocaleString("de-DE", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" });
+        teile.push("OpenRouter hat bis " + wann + " " + euro(ab.usd) + " abgerechnet");
+        if (ab.offen >= 0.005) { teile.push("davon noch keinem Chat zugeordnet " + euro(ab.offen)); }
+        else if (ab.offen <= -0.005) { teile.push("die Schätzung liegt " + euro(-ab.offen) + " darüber"); }
+      }
       if (d.seit) { teile.push("Aufrufe einzeln erfasst seit " + d.seit.split("-").reverse().join(".")); }
       teile.push(kostenKurs ? "Kurs vom " + kostenKurs.datum.split("-").reverse().join(".") + ": 1 € = " + usd(kostenKurs.wert).replace(/\d+\.\d+/, kostenKurs.wert.toFixed(4)) : "kein aktueller Eurokurs, deshalb Dollar");
       kopf.textContent = teile.join(" · ");

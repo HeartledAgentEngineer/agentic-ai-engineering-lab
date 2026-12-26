@@ -323,3 +323,44 @@ def test_ohne_schluesselstand_bleiben_die_alten_chats(mit_vorgeschichte):
     mit_vorgeschichte.schluesselstand.unlink()
     d = mit_vorgeschichte.chats("gesamt")
     assert d["vorher"] == 0 and any(c["titel"] == "Früher Chat" for c in d["chats"])
+
+
+def ablesen(q, usd, zeit, **mehr):
+    q.verbrauch_datei.write_text(json.dumps({"verbrauch_usd": usd, "zeit": zeit, **mehr}), encoding="utf-8")
+
+
+def test_laufender_abgleich_zeigt_was_noch_keinem_chat_gehoert(mit_vorgeschichte):
+    q = mit_vorgeschichte
+    vorher, jetzt = q.summen()["gesamt"]["usd"], q.uhr().timestamp()
+    assert q.chats("gesamt")["abgleich"] is None
+    ablesen(q, vorher + 2.5, jetzt)
+    d = q.chats("gesamt")
+    assert d["abgleich"]["offen"] == pytest.approx(2.5) and d["abgleich"]["usd"] == pytest.approx(vorher + 2.5)
+    assert d["summe"]["usd"] == pytest.approx(vorher + 2.5) == q.summen()["gesamt"]["usd"]
+    assert q.chats("heute")["abgleich"] is None and q.chats("woche")["abgleich"] is None
+    for z in hk.ZEITRAEUME:
+        assert q.summen()[z]["usd"] == pytest.approx(q.chats(z)["summe"]["usd"])
+
+
+def test_schaetzung_ueber_der_abrechnung_kuerzt_nichts(mit_vorgeschichte):
+    q = mit_vorgeschichte
+    vorher = q.summen()["gesamt"]["usd"]
+    ablesen(q, vorher - 1, q.uhr().timestamp())
+    d = q.chats("gesamt")
+    assert d["abgleich"]["offen"] == pytest.approx(-1) and d["summe"]["usd"] == pytest.approx(vorher)
+
+
+def test_spaetere_aufrufe_zaehlen_nicht_gegen_eine_alte_ablesung(mit_vorgeschichte):
+    q = mit_vorgeschichte
+    q.summen()
+    ablesen(q, 20.0, q._beginn - 1)      # abgelesen, bevor der erste Aufruf protokolliert war
+    assert q.chats("gesamt")["abgleich"]["offen"] == pytest.approx(0, abs=1e-6)
+
+
+@pytest.mark.parametrize("inhalt", ["", "[]", "{}", '{"verbrauch_usd": "7", "zeit": 1}', '{"verbrauch_usd": true, "zeit": 1}',
+                                    '{"verbrauch_usd": -1, "zeit": 1}', '{"verbrauch_usd": NaN, "zeit": 1}', '{"verbrauch_usd": 5, "zeit": 99999999999}'])
+def test_unbrauchbare_ablesung_aendert_nichts(mit_vorgeschichte, inhalt):
+    q = mit_vorgeschichte
+    vorher = q.summen()["gesamt"]["usd"]
+    q.verbrauch_datei.write_text(inhalt, encoding="utf-8")
+    assert q.chats("gesamt")["abgleich"] is None and q.summen()["gesamt"]["usd"] == vorher

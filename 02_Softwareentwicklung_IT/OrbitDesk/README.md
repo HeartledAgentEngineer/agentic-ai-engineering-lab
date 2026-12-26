@@ -1686,8 +1686,10 @@ Anteil am Verbrauch. Aufgeklappt stehen je Modell Tokens und Kosten für neue Ei
   heutiger Preisliste. Aufrufe ohne bekannten Preis stehen gesondert dabei.
 - **Vor der Messung (#524):** Das Protokoll beginnt am 06.10.2026. Chats, die davor endeten, kommen mit Tokens und geschätzten Kosten aus der
   Sitzungsdatenbank und zählen mit ihrer letzten Aktivität. Was dann noch bis zum Stand des Hermes-Schlüssels in `openrouter_schluessel.csv` fehlt, steht als
-  eigene Zeile „Vor der Messung“, aber nur in Zeiträumen, die alles davor enthalten. Die Datei wird gelesen, der Schlüssel selbst nie. Einen
-  laufenden Abgleich mit OpenRouter gibt es nicht.
+  eigene Zeile „Vor der Messung“, aber nur in Zeiträumen, die alles davor enthalten. Die Datei wird gelesen, der Schlüssel selbst nie. 
+- **Laufender Abgleich (#533):** Die Hermes-Erweiterung `context-tank` legt höchstens stündlich `openrouter_verbrauch.json` neben das Protokoll, nur mit
+  Verbrauch und Zeitpunkt, nie mit dem Schlüssel. Sie schreibt nur, während Hermes offen ist. In Zeiträumen, die alles enthalten, nennt die Liste den
+  abgerechneten Betrag; was keinem Chat zugeordnet ist, zählt zur Summe. Liegt die Schätzung höher, steht der Unterschied dabei, die Summe bleibt.
 - **Euro:** was die Nutzung wirklich kostet: Guthaben = Nutzung / 0,945, dazu 5,5 % Servicegebühr, darauf 19 % Umsatzsteuer. Dollar ist die reine Nutzung. Umgerechnet zum Tageskurs der Europäischen Zentralbank, Kurs und Datum stehen in der Liste. Der Webserver holt ihn ohne Schlüssel
   (`eurokurs.json` im Datenordner). Ohne Kurs oder mit einem älter als 14 Tage bleibt es bei Dollar. Auch ältere Kosten rechnen mit dem aktuellen Kurs.
 - **Sensible Chats** und ihre Unterchats erscheinen nur als Summe.
