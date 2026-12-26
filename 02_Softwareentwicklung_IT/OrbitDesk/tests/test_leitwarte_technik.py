@@ -106,13 +106,13 @@ def test_erkennung_gibt_gesperrten_chat_nur_als_auszug(tmp_path, monkeypatch):
     monkeypatch.setattr(chat_inspektor, "agent_ausfuehrungs_status", lambda *a, **k: {"aktiv": True})
     from datetime import datetime, timezone
     jetzt = datetime.now(timezone.utc)
-    ids = {n: f"{n * 8}-1111-4111-8111-111111111111" for n in "ab"}
+    ids = {n: f"{n * 8}-1111-4111-8111-111111111111" for n in "abc"}
     (tmp_path / "claude" / "p").mkdir(parents=True)
-    for n, ort in (("a", "wt-personal-ai-agent"), ("b", "wt-privat")):
+    for n, ort in (("a", "wt-personal-ai-agent"), ("b", "wt-privat"), ("c", "wt-privat")):      # c: freigegebener Chat, fremder Ordner
         zeile = {"type": "assistant", "timestamp": jetzt.isoformat(), "message": {"content": [
             {"type": "text", "text": GEHEIM}, {"type": "tool_use", "name": "Edit", "input": {"file_path": f"/x/{ort}/{GEHEIM}.py"}}]}}
         (tmp_path / "claude" / "p" / f"{ids[n]}.jsonl").write_text(json.dumps(zeile) + "\n", encoding="utf-8")
-    gebunden = [("personal-ai-agent", "claude", ids["a"]), ("privat", "claude", ids["b"])]
+    gebunden = [("personal-ai-agent", "claude", ids["a"]), ("privat", "claude", ids["b"]), ("personal-ai-agent", "claude", ids["c"])]
     technik: list = []
     assert ce.schreibende(tmp_path / "claude", tmp_path / "codex", jetzt.timestamp(), gebunden, technik) == []
     assert [e["worktree"] for e in technik] == ["wt-personal-ai-agent"] and technik[0]["art"] == "schreiben"

@@ -172,7 +172,7 @@ def schreibende(claude: Path | None = None, codex: Path | None = None, jetzt: fl
             fund = {"harness": name, "worktree": ort, "thema": thema, "sitzung": sid, "aktiv": aktiv,
                     "geschrieben": zeit, "zeit": datetime.fromtimestamp(mtime, timezone.utc).isoformat(),
                     **((la.letzte_taetigkeit(datei) if aktiv else None) or {"art": "arbeitet"})}
-            if technik is not None and (gesperrt or lt.erlaubt(ort.removeprefix("wt-"))):
+            if technik is not None and lt.erlaubt(ort.removeprefix("wt-")):      # nur der Ordner des Projekts, nie ein anderer
                 technik.append(lt.auszug(fund, ("harness", "worktree", "aktiv", "geschrieben", "zeit", "art", "wartet_seit")))
             if not gesperrt:
                 ergebnis.append(fund)
