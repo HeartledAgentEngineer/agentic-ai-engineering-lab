@@ -33,7 +33,7 @@ jobs:
     outputs:
       relevant: ${{ steps.pruefen.outputs.relevant }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         if: github.event_name == 'pull_request'
         with:
           fetch-depth: 0
@@ -71,8 +71,8 @@ jobs:
       # Der Agent läuft am Handy in Europe/Berlin; Alltag- und Schlaftests rechnen in dieser Zeitzone.
       TZ: Europe/Berlin
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
         with:
           python-version: "3.12"
           cache: pip
