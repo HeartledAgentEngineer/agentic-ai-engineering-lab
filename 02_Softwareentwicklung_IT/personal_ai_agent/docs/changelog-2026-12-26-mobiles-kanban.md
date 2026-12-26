@@ -12,12 +12,12 @@
 
 - `backend/app/services/orbit_kanban.py` ruft das Werkzeug `orbitdesk_board` über `POST /api/mcp` ab, mit denselben Zugangsdaten und derselben Netzsperre wie `pc_bridge_service.py` (`ORBITDESK_PC_URL`, `ORBITDESK_PC_TOKEN`).
 - Route: `GET /api/voice/pc-kanban`. Der Browser spricht nur mit dem eigenen Backend. Es gehen nur Anzeigefelder weiter, sensible Themen fehlen in Karten und Verlauf. Bei mehreren Projekt-Labels genügt ein sensibles.
-- Der Arbeitsstand kommt aus Branch und Pull Request. Projektnamen mit Unterstrich und Bindestrich gelten als dasselbe Projekt. Ein Pull Request, der schon in `main` liegt, zählt auch bei altem Datenstand nicht mehr als „In Prüfung“.
+- Der Arbeitsstand kommt aus Branch und Pull Request. Projektnamen mit Unterstrich und Bindestrich gelten als dasselbe Projekt. Ein Pull Request, der schon in `main` liegt, zählt auch bei altem Datenstand nicht mehr als „In Prüfung“, sein liegen gebliebener Arbeitsbaum nicht als „In Arbeit“.
 - Zustände: Verbindung einrichten, Adresse gesperrt, offline, Fehler, veraltet, leer. Der letzte Stand bleibt mit seiner Zeit stehen.
 
 ## Geprüft
 
-- `backend/tests/test_orbit_kanban.py`: 14 Tests.
+- `backend/tests/test_orbit_kanban.py`: 15 Tests.
 - `orbit-kanban.js` steht in der Positivliste `sicherheit.FRONTEND_DATEIEN`, sonst liefert der Server die Datei nicht aus.
 - Browser mit erfundenen Daten bei 360, 390 und 430 px: kein seitliches Scrollen, Bedienflächen mindestens 44 px, Filter und Klappzustand bleiben nach dem Aktualisieren.
 - Lesemodell gegen den echten OrbitDesk-Stand gerechnet: 41 Issues in 7 Projekten.

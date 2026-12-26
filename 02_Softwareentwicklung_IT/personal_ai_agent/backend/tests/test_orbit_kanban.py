@@ -30,6 +30,12 @@ class TestKanban(unittest.TestCase):
         self.board.update(worktrees=[dict(self.baum, branch="fix/alpha-nachtrag-7")])
         self.assertEqual(karten_lesen(self.board)[0]["status"], "In Arbeit")
 
+    def test_liegen_gebliebener_arbeitsbaum_ist_keine_arbeit(self):
+        self.board.update(gelandet=[self.pr], worktrees=[self.baum])
+        self.assertEqual(karten_lesen(self.board)[0]["status"], "Offen")
+        self.board.update(gelandet=[dict(self.pr, url="https://github.com/test/b/pull/9")])
+        self.assertEqual(karten_lesen(self.board)[0]["status"], "In Arbeit")
+
     def test_kollision(self):
         self.board.update(issues=[ticket("a", ["projekt:alpha"]), ticket("b", ["projekt:alpha"]),
                                   ticket("c")], prs=[self.pr], worktrees=[self.baum])

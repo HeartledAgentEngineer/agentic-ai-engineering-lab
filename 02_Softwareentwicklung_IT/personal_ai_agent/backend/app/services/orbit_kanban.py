@@ -42,7 +42,9 @@ def _zweig_passt(eintrag, projekt, nummer):
 def _status(board, projekt, nummer, repo, eindeutig):
     if not repo or projekt == "Unbekannt":
         return "Offen"
-    gelandet = set()
+    # Gemergte Branches: Ihr Arbeitsbaum kann noch auf dem PC liegen, gearbeitet wird dort nicht mehr.
+    gelandet = {pr.get("branch") for pr in board.get("gelandet") or []
+                if isinstance(pr, dict) and _repo(pr.get("url"), "pull", pr.get("nummer")) == repo}
     for pr in board.get("prs") or []:
         if (_repo(pr.get("url"), "pull", pr.get("nummer")) == repo
                 and _zweig_passt(pr, projekt, nummer)):
