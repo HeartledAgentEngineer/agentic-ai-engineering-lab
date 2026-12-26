@@ -1613,6 +1613,12 @@ gespeichert, ältere Kennungen werden mit einem Hinweis abgelehnt.
 Der Webserver lauscht in der Grundeinstellung nur auf diesem PC. Ein eigener Zugang für das Handy fehlt noch, die Anzeige am Handy
 baut das Projekt Personal AI Agent.
 
+## Vom Tablet sprechen und vorlesen lassen (#525)
+
+🎙 neben dem Eingabefeld nimmt bis zu 60 Sekunden auf. `orbi_diktat.py` wandelt die Aufnahme über denselben Dienst wie beim Live-Anruf in Text um;
+sie liegt nur im Arbeitsspeicher. Der Text steht danach im Eingabefeld, gesendet wird er erst von Hand. Bei Sensibel-Modus wird nichts umgewandelt.
+„Vorlesen“ liest Orbis Antworten und neue Meldungen mit der Stimme des Geräts vor, je Gerät einzeln einschaltbar. Der Live-Anruf bleibt am PC.
+
 ## Orbi kennt alle Projekte (#520)
 
 „Worum geht es bei Issue 474?“, „Was ist bei ExamTrainer offen?“ und „Was machen alle Projekte?“ beantwortet OrbitDesk ohne Sprachmodell.
