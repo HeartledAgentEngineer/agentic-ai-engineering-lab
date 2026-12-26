@@ -1,5 +1,10 @@
 ## Unveröffentlicht
 
+## [0.11.30] - 2026-12-26
+
+- #520: Orbi kennt alle Projekte und offenen Issues, auch ohne laufende Arbeit. „Schreib bei 474 dazu …“ geht per Nummer, gespeichert wird erst nach „ja“.
+- #520: „Was macht ShotReader?“ bricht nicht mehr mit einem Fehler ab.
+
 ## [0.11.29] - 2026-12-26
 
 - #526: Statusmeldungen sagen in ganzen Sätzen, was passiert und ob du etwas tun musst. Ein leerer Hangar nennt die nächste Aufgabe.
