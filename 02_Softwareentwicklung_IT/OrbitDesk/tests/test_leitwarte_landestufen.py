@@ -47,10 +47,10 @@ def test_mit_hindernis_bleibt_es_vor_dem_schild(ci, merge):
     assert _node(f"var s = pr(1, 0.5, '{ci}', '{merge}'); schritt([s], 30); console.log(JSON.stringify(s.fort));") < 0.88
 
 
-def test_nur_eins_im_hangar_und_jeder_mit_eigenem_platz():
+def test_nur_eins_ueber_dem_landeplatz_und_jeder_mit_eigenem_platz():
     erst, waehrend, danach = _node("""plaetze = { 7: 1, 3: 2 };
       var alle = [pr(3, 0.6, "gruen"), pr(7, 0.4, "gruen"), pr(5, 0.5, "laeuft"), pr(9, 0.5, "rot")];
-      schritt(alle, 40); var erst = alle.map(s => s.fort); alle[1].zustand = "gelandet"; schritt(alle, 5); var waehrend = alle[0].fort;
+      schritt(alle, 28); var erst = alle.map(s => s.fort); alle[1].zustand = "gelandet"; schritt(alle, 5); var waehrend = alle[0].fort;
       kranFertig.s7 = true; schritt(alle.filter(s => s.name !== "s7"), 30); console.log(JSON.stringify([erst, waehrend, alle[0].fort]));""")
     assert erst[1] == pytest.approx(0.98, abs=0.002)              # Platz 1 der Landereihe zuerst
     draussen = sorted([erst[0], erst[2], erst[3]])

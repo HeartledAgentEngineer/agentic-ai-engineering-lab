@@ -1,5 +1,9 @@
 ## Unveröffentlicht
 
+## [0.11.32] - 2026-12-26
+
+- #546: Wer im Hangar länger auf den Merge wartet, gleitet nach links auf einen Warteplatz statt unter die Decke. Der Landeplatz bleibt frei.
+
 ## [0.11.31] - 2026-12-26
 
 - #525: Nachricht an Orbi sprechen, auch vom Tablet: aufnehmen, Text prüfen, senden. Die Aufnahme wird nicht gespeichert.
