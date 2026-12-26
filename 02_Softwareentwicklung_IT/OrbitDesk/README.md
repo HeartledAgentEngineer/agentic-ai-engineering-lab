@@ -192,6 +192,9 @@ Einstellungen („Automatisch wechseln“) oder per `masterwechsel automatik an`
 
 ## Lesen und Schreiben der Einstellungen
 
+Windows sperrt `einstellungen.json` für einen Augenblick, während sie ausgetauscht wird. OrbitDesk versucht Lesen und Austausch dann gut eine Viertelsekunde lang
+erneut (#551). Bleibt die Datei unlesbar, gelten beim Lesen die Vorgaben (Tablet: „aus“), und das Speichern bricht ab, statt andere Einstellungen zu verlieren.
+
 Die Einstellungen im Hauptfenster lesen mit `uebersicht_modell.aufnehmen` (dieselben Bausteine wie `masterwechsel status`)
 und messen selbst nichts. Oben stehen Warnungen, die sonst unbemerkt blieben: unlesbare Dateien im Klartext und
 „Datenschutz: n sensible Projekte stehen nicht auf Hermes“ nur als Anzahl, ohne Namen.
