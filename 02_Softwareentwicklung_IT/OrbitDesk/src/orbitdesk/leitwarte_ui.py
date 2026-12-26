@@ -3708,6 +3708,7 @@ def render_js() -> str:
   }
 
   function signaleAnzeigen(d) {
+    if (d.technik && d.belegungen) { d.belegungen = Object.assign({}, d.belegungen, d.technik.belegungen); }
     var alt = board.belegungen || {}, neu = {};
     var wechsel = Object.keys(d.belegungen || {}).some(function (name) { return !alt[name]; });
     Object.keys(alt).forEach(function (name) {
@@ -3802,7 +3803,22 @@ def render_js() -> str:
   }
   el("stand-neu").addEventListener("click", standNeu);
 
+  // #529: Von sonst gesperrten Projekten kommt nur ein technischer Auszug, getrennt unter `technik`. Erst hier wird er sichtbar.
+  function technikEinfuegen(b) {
+    var t = b.technik;
+    if (!t) { return b; }
+    ["worktrees", "prs", "gelandet"].forEach(function (feld) {
+      var dazu = (t[feld] || []).map(function (e) { return Object.assign({}, e, { technik: true }); });
+      b[feld] = (b[feld] || []).concat(dazu);
+      b.sensibel_anzahl = Math.max(0, (b.sensibel_anzahl || 0) - dazu.length);
+    });
+    b.gelandet.sort(function (x, y) { return String(y.gemergt || "").localeCompare(String(x.gemergt || "")); });
+    b.belegungen = Object.assign({}, b.belegungen, t.belegungen);
+    delete b.technik;
+    return b;
+  }
   function boardUebernehmen(b) {
+    technikEinfuegen(b);
     board = b;
     signalZeitZeigen(b); standKnopfZeigen(); ladenPlanen(b.stand_alter_s || 0);
     // #235: bekannte Projekte fuer die Zuordnung im Detail

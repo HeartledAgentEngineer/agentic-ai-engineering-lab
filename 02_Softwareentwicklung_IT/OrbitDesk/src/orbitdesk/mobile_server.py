@@ -309,7 +309,8 @@ class OrbitDeskWebServer(ThreadingHTTPServer):
         self.signale = None if board_fn else Signale(
             self.board_fn, baeume=lambda: leitwarte_daten._filtern(
                 leitwarte_daten.worktrees_lesen(leitwarte_daten.repo_wurzel()))[0],
-            erkannt=lambda: self.erkannt_vorhalter.ohne_warten().get("liste", []))
+            erkannt=lambda: self.erkannt_vorhalter.ohne_warten().get("liste", []),
+            technik=lambda: self.erkannt_vorhalter.ohne_warten().get("technik", []))
         self.orbi_frage_fn = orbi_frage_fn or (lambda text, *vorschlag: leitwarte_orbi.frage(text, *vorschlag, board_fn=self.orbi_stand))
         if orbi_frage_fn is None:
             # #201: Orbi bekommt den belegten Zustand aus dem vorgehaltenen Board.
@@ -381,7 +382,8 @@ class OrbitDeskWebServer(ThreadingHTTPServer):
             board = dict(board, fehler=[*(board.get("fehler") or []), "Reihenfolge nicht verfügbar"])
         if "issues" in board:
             from .leitwarte_bindung import issue_stand
-            board = dict(board, issue_stand=issue_stand(board))
+            from .leitwarte_technik import karten_sperren
+            board = dict(board, issue_stand=karten_sperren(issue_stand(board), board.get("technik") or {}))
         return board
 
 

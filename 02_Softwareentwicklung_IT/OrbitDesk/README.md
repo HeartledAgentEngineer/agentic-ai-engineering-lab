@@ -1613,6 +1613,15 @@ gespeichert, ältere Kennungen werden mit einem Hinweis abgelehnt.
 Der Webserver lauscht in der Grundeinstellung nur auf diesem PC. Ein eigener Zugang für das Handy fehlt noch, die Anzeige am Handy
 baut das Projekt Personal AI Agent.
 
+## Personal AI Agent: nur der technische Stand (#529)
+
+Das Projekt ist ein sensibles Thema, sein Code liegt aber öffentlich auf GitHub. Die Leitwarte zeigt deshalb Arbeitsordner, Branch, Issue, Pull Request und
+Gelandetes, dazu Programm, Zeit und Tätigkeitsart des Chats. Welche Felder das sind, steht als feste Liste in `leitwarte_technik.py`. Im Board stehen sie
+getrennt unter `technik`. Versand, Landung und Orbi lesen dieses Feld nicht.
+
+Gesperrt bleiben Chattitel, Chattexte, Commit-Texte, Mitlesen, Nachrichten, der Start aus OrbitDesk und die Kosten je Chat. Um die Tätigkeitsart zu erkennen,
+liest OrbitDesk auf diesem PC das Ende des Sitzungsprotokolls. Daraus verlässt nur die Art den Leser. Andere sensible Themen bleiben ganz verborgen.
+
 ## Eingeklappte Projekte bleiben eingeklappt (#528)
 
 Klappen und Reihenfolge in „Was noch kommt“ gelten sofort und bleiben, bis der Server sie bestätigt hat. Schlägt das Speichern fehl, springt die Anzeige mit

@@ -1,5 +1,10 @@
 ## Unveröffentlicht
 
+## [0.11.26] - 2026-12-26
+
+- #529: Die Arbeit am Personal AI Agent erscheint in der Leitwarte: Arbeitsordner, Branch, Issue, Pull Request, Gelandetes sowie Programm, Zeit und
+  Tätigkeitsart des Chats. Chattitel, Chattexte, Commit-Texte, Mitlesen, Nachrichten, Start und Kosten je Chat bleiben gesperrt.
+
 ## [0.11.25] - 2026-12-26
 
 - #528: „Was noch kommt“ klappt nicht mehr von allein um. Der letzte Klick gilt, bis er gespeichert ist, auch bei der Reihenfolge.

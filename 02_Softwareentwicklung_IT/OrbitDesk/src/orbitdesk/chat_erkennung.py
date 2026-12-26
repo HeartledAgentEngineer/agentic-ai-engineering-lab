@@ -5,7 +5,8 @@ Protokolle von Claude Code und Codex nachgesehen, in welchem Arbeitsordner (`wt-
 wurde. Ein gelesener oder nur erwähnter Ordner zählt nicht.
 
 Heraus kommen Programm, Ordnername und Zeit, dazu intern die Sitzungskennung. Texte, Befehle und Dateinamen verlassen
-dieses Modul nicht. Chats sensibler Themen und Helfer (Subagenten) werden ausgelassen. Das Ergebnis dient der Anzeige;
+dieses Modul nicht. Chats sensibler Themen und Helfer (Subagenten) werden ausgelassen. Einzige Ausnahme ist `technische`
+(#529): Programm, Zeit und Tätigkeitsart für Projekte aus `leitwarte_technik.NUR_TECHNIK`, ohne Sitzungskennung. Das Ergebnis dient der Anzeige;
 senden oder wechseln darf OrbitDesk erst, wenn der Chat verbunden ist.
 """
 from __future__ import annotations
@@ -18,7 +19,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
-from . import chat_inspektor, leitwarte_aktivitaet as la, pfadsuche
+from . import chat_inspektor, leitwarte_aktivitaet as la, leitwarte_technik as lt, pfadsuche
 
 FENSTER_S = 7 * 86400          # ältere Protokolle werden nicht geöffnet
 HOECHSTENS = 25                # je Programm, neueste zuerst
@@ -136,8 +137,12 @@ def _dateien(wurzel: Path, jetzt: float) -> list[tuple[Path, int, float]]:
 
 
 def schreibende(claude: Path | None = None, codex: Path | None = None, jetzt: float | None = None,
-                gebunden: list[tuple[str, str, str]] | None = None) -> list[dict[str, Any]]:
-    """Je Chat: Programm, Arbeitsordner, Zeit des letzten Schreibens, ob er gerade arbeitet. Neueste zuerst."""
+                gebunden: list[tuple[str, str, str]] | None = None,
+                technik: list[dict[str, Any]] | None = None) -> list[dict[str, Any]]:
+    """Je Chat: Programm, Arbeitsordner, Zeit des letzten Schreibens, ob er gerade arbeitet. Neueste zuerst.
+
+    `technik` nimmt den Auszug für sonst gesperrte Projekte auf. Ohne diese Liste werden deren Chats gar nicht geöffnet.
+    """
     jetzt = time.time() if jetzt is None else jetzt
     gebunden = chat_inspektor.gebundene_sitzungen() if gebunden is None else gebunden
     themen = {(h, sid): thema for thema, h, sid in gebunden}
@@ -147,7 +152,8 @@ def schreibende(claude: Path | None = None, codex: Path | None = None, jetzt: fl
         for datei, groesse, mtime in _dateien(wurzel, jetzt):
             sid = _KENNUNG.search(datei.stem).group(1)
             thema = themen.get((h, sid), "")
-            if thema and chat_inspektor.ist_sensibles_thema(thema):
+            gesperrt = bool(thema) and chat_inspektor.ist_sensibles_thema(thema)
+            if gesperrt and (technik is None or not lt.erlaubt(thema)):
                 continue
             cwd = ""
             if h == "codex":
@@ -163,9 +169,13 @@ def schreibende(claude: Path | None = None, codex: Path | None = None, jetzt: fl
                 continue
             stand = chat_inspektor.agent_ausfuehrungs_status(h, sid, thema=thema or "unverbunden")
             aktiv = bool(stand.get("aktiv") or stand.get("status") == "rechnet") and jetzt - _sekunden(zeit) <= AKTIV_S
-            ergebnis.append({"harness": name, "worktree": ort, "thema": thema, "sitzung": sid, "aktiv": aktiv,
-                             "geschrieben": zeit, "zeit": datetime.fromtimestamp(mtime, timezone.utc).isoformat(),
-                             **((la.letzte_taetigkeit(datei) if aktiv else None) or {"art": "arbeitet"})})
+            fund = {"harness": name, "worktree": ort, "thema": thema, "sitzung": sid, "aktiv": aktiv,
+                    "geschrieben": zeit, "zeit": datetime.fromtimestamp(mtime, timezone.utc).isoformat(),
+                    **((la.letzte_taetigkeit(datei) if aktiv else None) or {"art": "arbeitet"})}
+            if technik is not None and (gesperrt or lt.erlaubt(ort.removeprefix("wt-"))):
+                technik.append(lt.auszug(fund, ("harness", "worktree", "aktiv", "geschrieben", "zeit", "art", "wartet_seit")))
+            if not gesperrt:
+                ergebnis.append(fund)
     return sorted(ergebnis, key=lambda e: e["geschrieben"] or e["zeit"], reverse=True)
 
 
@@ -177,4 +187,7 @@ def fuer_ordner(liste: list[dict[str, Any]], worktree: str) -> dict[str, Any] | 
 
 
 def standard() -> dict[str, Any]:
-    return {"liste": schreibende()}
+    technik: list[dict[str, Any]] = []
+    liste = schreibende(technik=technik)
+    technik.sort(key=lambda e: e["geschrieben"] or e["zeit"], reverse=True)
+    return {"liste": liste, "technik": technik}
