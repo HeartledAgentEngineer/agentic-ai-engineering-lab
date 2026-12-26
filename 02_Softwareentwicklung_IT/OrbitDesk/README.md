@@ -1613,6 +1613,12 @@ gespeichert, ältere Kennungen werden mit einem Hinweis abgelehnt.
 Der Webserver lauscht in der Grundeinstellung nur auf diesem PC. Ein eigener Zugang für das Handy fehlt noch, die Anzeige am Handy
 baut das Projekt Personal AI Agent.
 
+## Orbi kennt alle Projekte (#520)
+
+„Worum geht es bei Issue 474?“, „Was ist bei ExamTrainer offen?“ und „Was machen alle Projekte?“ beantwortet OrbitDesk ohne Sprachmodell.
+Bei freien Fragen bekommt das Modell die genannten Issues mit, nie die aus sensiblen Projekten. Den technischen Stand des Personal AI Agent nennt
+Orbi nur auf dem Weg ohne Modell, Chattexte bleiben gesperrt. „Schreib bei 474 dazu …“ liest den Entwurf vor und speichert erst nach „ja“.
+
 ## Verständliche Statusmeldungen (#526)
 
 `klartext.py` übersetzt die kurzen Meldungen beim Anzeigen in ganze Sätze, auch für Orbi. Gespeichert bleibt die Kurzform, weil Abläufe daran hängen.

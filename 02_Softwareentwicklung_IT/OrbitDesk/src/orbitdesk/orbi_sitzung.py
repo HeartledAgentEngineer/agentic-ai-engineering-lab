@@ -515,12 +515,11 @@ class Sitzung:
         vorher = "" if frei else "Den vorigen Vorschlag habe ich verworfen. "      # „ja“ gilt immer nur dem letzten
         return self._abschliessen(ausgabe, vorher + plan.vorlesen(), [{**s.zusammenfassung(), "ok": None} for s in plan.schritte])
 
-    @staticmethod
-    def _ueberblick(text: str, lauf: Lauf) -> str | None:
+    def _ueberblick(self, text: str, lauf: Lauf) -> str | None:
         """#430: Projekte, Landereihe, Gelandetes und Hermes-Kosten direkt aus dem Board. None: keine solche Frage."""
         try:
             board = lauf.board_fn()
-            frage = orbi_ueberblick.frage(text, orbi_ueberblick.projekte(board))
+            frage = orbi_ueberblick.frage(text, orbi_ueberblick.lesbare(board))
             if frage is None:
                 return None
             erg = orbi_ueberblick.antwort(board, *frage)
@@ -578,6 +577,8 @@ class Sitzung:
         if wunsch is not None:
             if wunsch.get("fehler"):
                 lauf.weg = ("lokal", "durchgang")
+                if self.durchgang is not None:
+                    self.durchgang.entwurf = None      # #520: ein späteres „ja“ meint nicht mehr den alten Entwurf
                 return self._abschliessen(ausgabe, wunsch["fehler"])
             repo = leitwarte_daten.repo_wurzel()
 
@@ -588,6 +589,9 @@ class Sitzung:
             self._setze_ausstehend(None, lauf)
             self.durchgang = orbi_durchgang.Durchgang(wunsch["punkte"], lesen=lambda *a: beschreibung.lesen(*a, repo=repo), speichern=speichern, jetzt=jetzt)
             antwort, laeuft = self.durchgang.vorlesen(), True
+            if wunsch.get("dazu") and self.durchgang.stand is not None:      # #520: „schreib bei 474 dazu …“ ohne vorheriges Vorlesen
+                kopf = f"Issue #{self.durchgang.punkt['nummer']}: {self.durchgang.stand['titel'].rstrip('.')}. "
+                antwort = kopf + self.durchgang.antwort("ergänze " + wunsch["dazu"], board, False, False)[0]
         else:
             d, norm = self.durchgang, _norm(text)
             if jetzt - d.zeit > (orbi_durchgang.ENTWURF_S if d.entwurf else orbi_durchgang.RUHE_S):
@@ -728,10 +732,11 @@ class Sitzung:
         # #391: Fragen zu einer Aufgabe beantwortet Orbi nur aus dem belegten Stand der Leitwarte.
         aufgabe = ""
         aufgabe_ohne_modell = ""
-        if ausgabe.lauf.board_fn is not None and orbi_aufgabe.ist_aufgabenfrage(text):
+        if ausgabe.lauf.board_fn is not None:
             try:
                 board = ausgabe.lauf.board_fn()
-                aufgabe, aufgabe_ohne_modell = orbi_aufgabe.fakten(board), orbi_aufgabe.antwort(board, text)
+                if orbi_aufgabe.ist_aufgabenfrage(text) or orbi_aufgabe.genannte(board, text):      # #520: auch Aufgaben, an denen niemand arbeitet
+                    aufgabe, aufgabe_ohne_modell = orbi_aufgabe.fakten(board, text), orbi_aufgabe.antwort(board, text)
             except Exception:  # noqa: BLE001 - ohne Stand gilt der übliche Frageweg
                 logger.debug("Aufgabenstand nicht lesbar")
 
