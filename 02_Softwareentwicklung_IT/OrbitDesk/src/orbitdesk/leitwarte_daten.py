@@ -478,12 +478,13 @@ def kurzfassung(text: Any) -> dict[str, Any] | None:
 
 def issues_lesen(repo: Path, runner: Runner = _ausfuehren, uhr: Callable[[], float] = time.monotonic,
                  bei_alt: Callable[[str, Exception], None] | None = None) -> list[dict[str, Any]]:
-    roh = _gh_json("issue", "number,title,body,labels,updatedAt,url", repo, runner, uhr, limit=100, bei_alt=bei_alt)
+    roh = _gh_json("issue", "number,title,body,labels,createdAt,updatedAt,url", repo, runner, uhr, limit=100, bei_alt=bei_alt)
     return [{
         "nummer": i.get("number"),
         "titel": i.get("title", ""),
         "kurz": kurzfassung(i.get("body")),
         "labels": [l.get("name", "") for l in i.get("labels") or []],
+        "erstellt": i.get("createdAt", ""),
         "aktualisiert": i.get("updatedAt", ""),
         "url": _github_url(i.get("url")),
     } for i in roh]
