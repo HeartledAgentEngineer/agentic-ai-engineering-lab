@@ -1,5 +1,9 @@
 ## Unveröffentlicht
 
+## [0.11.29] - 2026-12-26
+
+- #526: Statusmeldungen sagen in ganzen Sätzen, was passiert und ob du etwas tun musst. Ein leerer Hangar nennt die nächste Aufgabe.
+
 ## [0.11.28] - 2026-12-26
 
 - #539: Beim Personal AI Agent erscheinen auch die Commits mit Betreff und Dateien. Chats und App-Daten bleiben gesperrt.

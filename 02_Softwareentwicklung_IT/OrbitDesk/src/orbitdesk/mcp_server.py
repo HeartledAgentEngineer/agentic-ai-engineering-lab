@@ -325,7 +325,7 @@ _VORRAT: ContextVar[Callable[[], dict[str, Any]] | None] = ContextVar("board_vor
 
 
 def tool_board(_args: dict[str, Any]) -> dict[str, Any]:
-    from . import folgestart, landung, leitwarte_bindung, leitwarte_daten, leitwarte_technik, mobile_server
+    from . import folgestart, klartext, landung, leitwarte_bindung, leitwarte_daten, leitwarte_technik, mobile_server
     if vorrat := _VORRAT.get():      # im Webserver: der vorgehaltene Stand der PC-Seite. Neu lesen dauert länger, als das Handy wartet
         board = vorrat()
         zeit = datetime.now(timezone.utc) - timedelta(seconds=float(board.get("stand_alter_s") or 0))
@@ -337,9 +337,9 @@ def tool_board(_args: dict[str, Any]) -> dict[str, Any]:
     )
     board = dict(board, abgerufen=datetime.now(timezone.utc).isoformat(timespec="seconds"))
     if auftraege := folgestart.status():
-        board = dict(board, folgestarts=auftraege)
+        board = dict(board, folgestarts=klartext.ergaenzen(auftraege))
     if landungen := landung.status():
-        board = dict(board, landungen=landungen)
+        board = dict(board, landungen=klartext.ergaenzen(landungen))
     return dict(board, issue_stand=leitwarte_technik.karten_sperren(leitwarte_bindung.issue_stand(board), board.get("technik") or {}))
 
 
