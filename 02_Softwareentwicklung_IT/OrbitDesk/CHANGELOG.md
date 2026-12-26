@@ -1,5 +1,9 @@
 ## Unveröffentlicht
 
+## [0.11.25] - 2026-12-26
+
+- #528: „Was noch kommt“ klappt nicht mehr von allein um. Der letzte Klick gilt, bis er gespeichert ist, auch bei der Reihenfolge.
+
 ## [0.11.24] - 2026-12-26
 
 - #531: „Kanban + Chat“ ist am Tablet lesbar: Im Querformat stehen Kanban und Chat nebeneinander, der Chat bekommt die volle Höhe.
