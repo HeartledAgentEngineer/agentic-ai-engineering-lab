@@ -1,5 +1,9 @@
 ## Unveröffentlicht
 
+## [0.11.28] - 2026-12-26
+
+- #539: Beim Personal AI Agent erscheinen auch die Commits mit Betreff und Dateien. Chats und App-Daten bleiben gesperrt.
+
 ## [0.11.27] - 2026-12-26
 
 - #532: An jedem Issue steht, wann es angelegt und zuletzt bearbeitet wurde. Die Detailkarte nennt das volle Datum.

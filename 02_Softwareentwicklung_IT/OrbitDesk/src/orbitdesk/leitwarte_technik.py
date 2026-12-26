@@ -4,7 +4,9 @@ Der Personal AI Agent ist ein sensibles Thema: Seine Daten bleiben bei Hermes. S
 Dieses Modul gibt deshalb nur eine feste Liste technischer Felder frei. Der Auszug steht im Board getrennt unter `technik`.
 Die übrigen Listen bleiben gefiltert, damit Versand, Landung, Start und Orbi das Projekt weiter nicht sehen.
 
-Nicht enthalten: Chattitel, Chattexte, Commit-Texte, Werkzeugnamen, Sitzungskennungen, Pfade und Kosten.
+Alles zum Code ist frei, auch Commits mit Betreff und Dateien (#539).
+
+Nicht enthalten: Chattitel, Chattexte, Werkzeugnamen, Sitzungskennungen, Pfade und Kosten.
 """
 from __future__ import annotations
 
@@ -16,13 +18,12 @@ from .leitwarte_aktivitaet import TEXTE
 
 NUR_TECHNIK = frozenset({"personal-ai-agent"})      # weitere Projekte nur nach Sebastians ausdrücklicher Entscheidung
 
-BAUM = ("name", "branch", "projekt", "gesperrt", "ungesichert", "ungepusht", "eigene", "geaendert", "git_zeit")
+BAUM = ("name", "branch", "projekt", "gesperrt", "ungesichert", "ungepusht", "eigene", "geaendert", "git_zeit", "commits")
 PR = ("nummer", "titel", "branch", "entwurf", "aktualisiert", "projekt", "url", "ci", "merge", "freigabe_fehlt", "landung")
 GELANDET = ("nummer", "titel", "branch", "gemergt", "projekt", "url", "aufzuraeumen")
 
 KEIN_START = "Dieses Projekt startest du in seinem eigenen Chat. OrbitDesk zeigt nur den technischen Stand."
 IN_ARBEIT = "Ist gerade in Arbeit. Kein zweiter Start."
-KEINE_COMMITS = "Commit-Texte dieses Projekts zeigt OrbitDesk nicht."
 
 _TEXTE = {**TEXTE, "werkzeug": "nutzt ein Werkzeug", "arbeitet": "arbeitet"}
 _PROGRAMME = frozenset({"Claude", "Codex"})
@@ -38,14 +39,14 @@ def auszug(eintrag: dict[str, Any], felder: tuple[str, ...]) -> dict[str, Any]:
 
 
 def _ordner_projekt(name: Any) -> str:
-    return bindung.projekt(str(name or "").removeprefix("wt-"))
+    return bindung.projekt(str(name or "").lower().removeprefix("wt-"))
 
 
 def eigene(eintraege: list[dict[str, Any]], sensibel: Callable[[str], bool]) -> list[dict[str, Any]]:
     """Einträge des Projekts. Trägt der Ordner den Namen eines anderen gesperrten Themas, bleibt der Eintrag verborgen."""
     return [e for e in eintraege if erlaubt(e.get("projekt"))
-            and (not str(e.get("name") or "").startswith("wt-") or erlaubt(_ordner_projekt(e["name"]))
-                 or not sensibel(str(e["name"])[3:]))]
+            and (not str(e.get("name") or "").lower().startswith("wt-") or erlaubt(_ordner_projekt(e["name"]))
+                 or not sensibel(str(e["name"]).lower()[3:]))]
 
 
 def _zeit(wert: Any) -> str:

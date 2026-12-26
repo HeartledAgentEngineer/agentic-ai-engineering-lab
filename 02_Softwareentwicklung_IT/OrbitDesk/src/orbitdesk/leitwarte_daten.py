@@ -143,10 +143,10 @@ def _commits(pfad: Path, anzahl: int, *mehr: str) -> list[dict[str, Any]]:
 def commits_der_aufgabe(repo: Path, name: str, runner: Runner = _ausfuehren) -> dict[str, Any]:
     """Alle Commits eines Arbeitsordners samt Dateien (#451). Der Aufrufer nennt nur den Ordnernamen, nie einen Pfad."""
     leer: dict[str, Any] = {"commits": [], "ordner": "", "mehr": 0}
-    if lt.erlaubt(name.removeprefix("wt-")):
-        return dict(leer, grund=lt.KEINE_COMMITS)
-    offen, _ = _filtern(worktrees_lesen(repo, runner, lokal=True))
-    ziel = next((w for w in offen if w["name"] == name and w.get("branch") not in ("", "main", "detached")), None)
+    baeume = worktrees_lesen(repo, runner, lokal=True)
+    technik = lt.eigene(baeume, _sensibel)      # #539: Code des Personal AI Agent ist frei, andere gesperrte Themen nicht
+    offen, _ = _filtern(baeume)
+    ziel = next((w for w in offen + technik if w["name"] == name and w.get("branch") not in ("", "main", "detached")), None)
     if ziel is None:
         return dict(leer, grund="Zu diesem Ordner gibt es gerade keine Aufgabe.")
     try:
@@ -674,7 +674,7 @@ def wechsel_lesen(lesen_fn: Callable[[], list[dict[str, Any]]] = protokoll.lesen
 
 def _filtern(eintraege: list[dict[str, Any]]) -> tuple[list[dict[str, Any]], int]:
     offen = [e for e in eintraege if not _sensibel(e.get("projekt", ""))
-             and not (e.get("name", "").startswith("wt-") and _sensibel(e["name"][3:]))]
+             and not (e.get("name", "").lower().startswith("wt-") and _sensibel(e["name"].lower()[3:]))]
     return offen, len(eintraege) - len(offen)
 
 
