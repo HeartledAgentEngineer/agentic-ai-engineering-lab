@@ -1,5 +1,12 @@
 ## Unveröffentlicht
 
+## [0.11.23] - 2026-12-26
+
+- #524: Die Hermes-Kosten zählen auch die Zeit vor dem 06.10.2026, als das Aufruf-Protokoll begann. Ältere Chats stehen einzeln da, der Rest bis zum
+  gespeicherten Stand des Hermes-Schlüssels als Zeile „Vor der Messung“. Abgerechnete Aufrufe zählen mit dem echten Betrag.
+- #524: Euro-Beträge enthalten Servicegebühr und Umsatzsteuer. Je Modell stehen Tokens und Kosten für Eingabe, Zwischenspeicher und Ausgabe.
+- #524: Der Zeitraum ist im Kostenfenster eine Auswahlliste mit Weiterschalten statt vieler Knöpfe.
+
 ## [0.11.22] - 2026-12-25
 
 - #517: Knopf „Demo“ am Pult: Ein Demo-Shuttle startet, fliegt eine Runde mit Loopings und landet. Es ist nur im Bild, zählt nirgends mit
