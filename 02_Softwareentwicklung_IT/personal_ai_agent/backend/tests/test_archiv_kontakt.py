@@ -123,9 +123,11 @@ def test_vorabsuche_mehrdeutig_mischt_keine_chats(verdrahtet):
     assert "Erik Alpha, Erik Beta" in eintrag["hinweis"] and set(eintrag) == {"hinweis"}
 
 
-def test_vorabsuche_nimmt_bei_anderem_nachnamen_nicht_den_vornamen(verdrahtet):
-    [eintrag] = chat._archiv_treffer("Was habe ich mit Marga Probe über das Zelt geschrieben?", True)
-    assert "„Marga Probe“ gibt es nicht" in eintrag["hinweis"] and "Marga Muster" in eintrag["hinweis"]
+@pytest.mark.parametrize("name", ["Marga Probe", "marga probe"])
+def test_vorabsuche_nimmt_bei_anderem_nachnamen_nicht_den_vornamen(verdrahtet, name):
+    [eintrag] = chat._archiv_treffer(f"Was habe ich mit {name} über das Zelt geschrieben?", True)
+    assert set(eintrag) == {"hinweis"}
+    assert f"„{name}“ gibt es nicht" in eintrag["hinweis"] and "Marga Muster" in eintrag["hinweis"]
 
 
 def test_vorabsuche_unbekannt_liefert_nur_erwaehnungen(verdrahtet):
