@@ -295,3 +295,47 @@ def test_paar_routen_und_blinken(voll_umgebung):
     assert c.post("/api/sonos/paar/probe", json={"pair_key": "RINCON_L|RINCON_R", "seite": "X"}).status_code == 400
     assert c.post("/api/sonos/blinken", json={"ip": "8.8.8.8"}).status_code == 400
 
+
+def test_stand_erfrischen_verbindet_boxen_automatisch(tmp_path, monkeypatch):
+    monkeypatch.setenv("SONOS_DROP_PFAD", str(tmp_path / "sonos.json"))
+    uhr = {"t": 200.0}
+    fake = FakeSteuerung()
+    eng = DropEngine(
+        steuerung=fake,
+        jetzt=lambda: uhr["t"],
+        boxen=[],
+        wache=False,
+        suche_fn=lambda bekannte_ips=None: {"ok": True, "boxen": ["10.0.0.1"], "quelle": "ssdp"},
+    )
+    sonos.engine_setzen(eng)
+    app = FastAPI()
+    app.include_router(sonos.router)
+    client = TestClient(app)
+    try:
+        r = client.get("/api/sonos/stand?erfrischen=true")
+        assert r.status_code == 200
+        d = r.json()
+        assert d["auto_verbunden"] is True
+        assert d["boxen"] == ["10.0.0.1"]
+        assert d["gruppen"][0]["name"] == "Wohnzimmer"
+        assert sonos_drop.einstellungen_laden()["boxen"] == ["10.0.0.1"]
+    finally:
+        sonos.engine_setzen(None)
+
+
+def test_suchen_route_speichert_und_verbindet_automatisch(voll_umgebung, monkeypatch):
+    c = voll_umgebung["client"]
+    monkeypatch.setattr(
+        sonos_drop,
+        "boxen_suchen",
+        lambda bekannte_ips=None: {"ok": True, "boxen": ["10.0.0.1", "10.0.0.2"], "quelle": "lan_scan"},
+    )
+    r = c.post("/api/sonos/suchen", json={"speichern": True})
+    assert r.status_code == 200
+    d = r.json()
+    assert d["ok"] is True
+    assert d["gespeichert"] is True
+    assert d["boxen"] == ["10.0.0.1", "10.0.0.2"]
+    assert d["stand"]["gruppen"][0]["name"] == "Wohnzimmer"
+    assert sonos_drop.einstellungen_laden()["boxen"] == ["10.0.0.1", "10.0.0.2"]
+

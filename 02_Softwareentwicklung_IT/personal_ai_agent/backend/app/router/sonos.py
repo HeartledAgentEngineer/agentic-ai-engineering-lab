@@ -88,7 +88,14 @@ def _pflicht_zahl(daten: Dict[str, Any], feld: str) -> int:
 def stand(erfrischen: bool = False) -> Dict[str, Any]:
     aktuell = engine()
     aktuell.tick()
-    return aktuell.stand(erfrischen=erfrischen)
+    ergebnis = aktuell.stand(erfrischen=erfrischen)
+    if erfrischen and (not aktuell.boxen or not ergebnis.get("gruppen")):
+        auto = aktuell.auto_verbinden(erzwingen=False)
+        if auto.get("auto_verbunden"):
+            ergebnis = aktuell.stand(erfrischen=True)
+            ergebnis["auto_verbunden"] = True
+            ergebnis["meldung"] = auto.get("meldung") or ""
+    return ergebnis
 
 
 @router.post("/drop")
@@ -141,12 +148,46 @@ async def boxen(request: Request) -> Dict[str, Any]:
 
 
 @router.post("/suchen")
-def suchen() -> Dict[str, Any]:
-    """Sonos-Boxen im WLAN suchen (SSDP + TCP-Fallback, nur lesend)."""
+async def suchen(request: Request) -> Dict[str, Any]:
+    """Sonos-Boxen im WLAN suchen (Multi-Interface-SSDP + TCP + /24-Fallback) und optional direkt speichern."""
+    speichern = True
+    try:
+        roh = await request.body()
+        if roh and roh.strip():
+            daten = await request.json()
+            if isinstance(daten, dict) and isinstance(daten.get("speichern"), bool):
+                speichern = daten["speichern"]
+    except Exception:
+        pass
+
+    aktuell = engine()
     params = inspect.signature(sd.boxen_suchen).parameters
     if "bekannte_ips" in params or any(p.kind == inspect.Parameter.VAR_KEYWORD for p in params.values()):
-        return sd.boxen_suchen(bekannte_ips=engine().boxen)
-    return sd.boxen_suchen()
+        ergebnis = sd.boxen_suchen(bekannte_ips=aktuell.boxen)
+    else:
+        ergebnis = sd.boxen_suchen()
+
+    if not isinstance(ergebnis, dict):
+        return {"ok": False, "boxen": [], "gespeichert": False}
+
+    gefunden = [
+        str(ip).strip()
+        for ip in (ergebnis.get("boxen") or [])
+        if sd._ist_lokale_ip(str(ip).strip())
+    ]
+    if speichern and ergebnis.get("ok") and gefunden:
+        aktuell.boxen_setzen(gefunden)
+        aktuell.fehler = None
+        ergebnis = {
+            **ergebnis,
+            "boxen": list(aktuell.boxen),
+            "gespeichert": True,
+            "meldung": f"{len(aktuell.boxen)} Box(en) automatisch gefunden und verbunden.",
+            "stand": aktuell.stand(erfrischen=True),
+        }
+    else:
+        ergebnis = {**ergebnis, "gespeichert": False}
+    return ergebnis
 
 
 @router.post("/transport")

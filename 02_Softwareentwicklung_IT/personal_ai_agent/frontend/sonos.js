@@ -117,7 +117,7 @@ function sonosKnopfText(an) {
 function sonosStatusText(stand) {
     if (!stand || !stand.ok) return 'Sonos-Status gerade nicht lesbar.';
     if (!Array.isArray(stand.boxen) || !stand.boxen.length) {
-        return 'Noch keine Boxen eingetragen — unten die Adressen eintragen und speichern.';
+        return 'Noch keine Boxen verbunden — automatische Suche läuft oder „Boxen suchen“ tippen.';
     }
     if (!stand.an) return 'Aus — das Handy hört nicht mit.';
     if (Array.isArray(stand.pausiert_durch_uns) && stand.pausiert_durch_uns.length) {
@@ -379,14 +379,15 @@ function sonosTrackText(stand) {
             : '';
     }
 
-    async function standLaden(mitFeldern) {
+    async function standLaden(mitFeldern, erfrischen) {
         try {
-            const res = await fetch(API_BASE + '/api/sonos/stand', { cache: 'no-store' });
+            const url = API_BASE + '/api/sonos/stand' + (erfrischen ? '?erfrischen=true' : '');
+            const res = await fetch(url, { cache: 'no-store' });
             const stand = await res.json();
             if (mitFeldern) felderUebernehmen(stand);
             zustand.an = !!stand.an;
             el('sonos-schalten').textContent = sonosKnopfText(zustand.an);
-            meldung(sonosStatusText(stand));
+            meldung(stand.auto_verbunden && stand.meldung ? stand.meldung : sonosStatusText(stand));
             wirkschwelleZeigen(stand);
             el('sonos-geraete').textContent = sonosGeraeteText(stand);
             if (el('sonos-track')) el('sonos-track').textContent = sonosTrackText(stand);
@@ -445,10 +446,11 @@ function sonosTrackText(stand) {
     async function boxenSuchen() {
         meldung('Suche Boxen im WLAN …');
         try {
-            const d = await postJson('/api/sonos/suchen', {});
+            const d = await postJson('/api/sonos/suchen', { speichern: true });
             if (d && d.ok && Array.isArray(d.boxen) && d.boxen.length) {
                 el('sonos-boxen').value = d.boxen.join(', ');
-                meldung(d.meldung || (d.boxen.length + ' Box(en) gefunden — jetzt speichern.'));
+                meldung(d.meldung || (d.boxen.length + ' Box(en) automatisch gefunden und verbunden.'));
+                if (d.gespeichert) standLaden(true, false);
             } else {
                 meldung((d && (d.meldung || d.fehler)) || 'Keine Boxen gefunden.');
             }
@@ -514,8 +516,9 @@ function sonosTrackText(stand) {
 
     function oeffnen() {
         el('sonos-sheet').hidden = false;
-        standLaden(true);
-        if (!zustand.taktStand) zustand.taktStand = setInterval(() => standLaden(false), STAND_MS);
+        meldung('Suche Sonos-Boxen im WLAN …');
+        standLaden(true, true);
+        if (!zustand.taktStand) zustand.taktStand = setInterval(() => standLaden(false, false), STAND_MS);
     }
 
     function schliessen() {
