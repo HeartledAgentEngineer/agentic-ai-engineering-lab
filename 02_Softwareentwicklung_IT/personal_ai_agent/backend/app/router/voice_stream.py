@@ -170,12 +170,82 @@ async def sprachbefehl_analysieren(req: BefehlAnalyseRequest) -> Dict[str, Any]:
     return analysiere_sprachbefehl(req.text)
 
 
+class OrbiNachrichtRequest(BaseModel):
+    text: str
+    anfrage_id: Optional[str] = None
+
+
 @router.get("/pc-kanban")
 def pc_kanban():
     """Nur die freigegebenen Karten des PC-Boards abrufen."""
     from app.services.orbit_kanban import board_lesen
 
     return board_lesen()
+
+
+@router.get("/orbi-verlauf")
+def orbi_verlauf_abrufen(
+    nach: str = Query(""),
+    limit: int = Query(20, ge=1, le=20),
+) -> Dict[str, Any]:
+    """Liest den freigegebenen PC-Orbi-Verlauf ueber OrbitDesk-MCP (Issue #271)."""
+    from app.services import orbitdesk_mcp as omcp
+
+    try:
+        daten = omcp.orbi_verlauf_laden(nach=nach, limit=limit)
+    except omcp.OrbitDeskMCPFehler as err:
+        status = err.code if err.code in ("einrichten", "offline", "gesperrt") else "fehler"
+        return {
+            "status": status,
+            "meldung": str(err),
+            "eintraege": [],
+            "weiter": nach,
+            "mehr": False,
+            "neu_beginnen": False,
+            "laeuft": False,
+            "vorhanden": None,
+        }
+    return {
+        "status": "ok",
+        "eintraege": [
+            {"id": e.get("id"), "rolle": e.get("rolle"), "zeit": e.get("zeit"),
+             "nur_pc": bool(e.get("nur_pc")), "text": "" if e.get("nur_pc") else e.get("text", "")}
+            for e in daten.get("eintraege") or [] if isinstance(e, dict)
+        ],
+        "weiter": str(daten.get("weiter") or ""),
+        "mehr": bool(daten.get("mehr")),
+        "neu_beginnen": bool(daten.get("neu_beginnen")),
+        "laeuft": bool(daten.get("laeuft")),
+        "vorhanden": daten.get("vorhanden"),
+    }
+
+
+@router.post("/orbi-nachricht")
+def orbi_nachricht_senden(req: OrbiNachrichtRequest) -> Dict[str, Any]:
+    """Sendet eine Nachricht oder Bestaetigung an PC-Orbi ueber OrbitDesk-MCP (Issue #271)."""
+    import re
+    from app.services import orbitdesk_mcp as omcp
+
+    text = str(req.text or "").strip()
+    if not text:
+        raise HTTPException(status_code=400, detail="Nachricht darf nicht leer sein.")
+    anfrage_id = str(req.anfrage_id or "").strip() or None
+    if anfrage_id and not re.fullmatch(r"[A-Za-z0-9_-]{8,64}", anfrage_id):
+        raise HTTPException(status_code=400, detail="Ungueltige anfrage_id.")
+
+    try:
+        daten = omcp.orbi_fragen(text, anfrage_id=anfrage_id)
+    except omcp.OrbitDeskMCPFehler as err:
+        status = err.code if err.code in ("einrichten", "offline", "gesperrt", "eingabe") else "fehler"
+        return {"status": status, "meldung": str(err)}
+
+    return {
+        "status": "ok",
+        "antwort": "" if daten.get("nur_pc") else str(daten.get("antwort") or daten.get("text") or daten.get("meldung") or ""),
+        "wartet": bool(daten.get("wartet") or daten.get("wartet_auf_bestaetigung")),
+        "nur_pc": bool(daten.get("nur_pc")),
+        "wiederholt": bool(daten.get("wiederholt")),
+    }
 
 
 @router.get("/pc-jobs")

@@ -58,8 +58,8 @@ async function main() {
     pruefe(appSrc.includes('function orbitUntertabZeigen') && appSrc.includes('async function orbitChatSenden')
         && appSrc.includes('async function orbitChatLaden'),
         'Orbit-Umschalter und Chat-Funktionen verdrahtet');
-    pruefe(appSrc.includes('await sendMessage(text)'),
-        'Orbit-Chat sendet über den Haupt-Chat-Weg (derselbe Verlauf, PC-Synchronisation)');
+    pruefe(appSrc.includes('/api/voice/orbi-verlauf') && appSrc.includes('/api/voice/orbi-nachricht'),
+        'Orbit-Chat synchronisiert ausschließlich über das eigene Backend via OrbitDesk-MCP (#271)');
     pruefe(styleCss.includes('.modul-tab-btn .tab-text { display: none; }'),
         'Schmale Schirme zeigen nur Symbole (.tab-text aus bei max-width, 12.11.2026)');
 
