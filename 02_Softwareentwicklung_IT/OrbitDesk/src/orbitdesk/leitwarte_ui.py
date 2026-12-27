@@ -3178,13 +3178,57 @@ def render_js() -> str:
     steuerAbrufen(steuerungOeffnen);
   });
 
-  // #426: × an Hinweiszeilen. Weggeklickt bleibt ein Hinweis weg, bis sich die Lage ändert; Uhrzeiten allein zählen nicht.
+  // #426, #565: × an Hinweiszeilen. Weggeklickt bleibt ein Hinweis weg, bis bestätigte Entwarnung oder ein neues
+  // Limitfenster eintritt; Messlücken (UNBEKANNT / leere Messung / Teilantwort) und reine Uhrzeitänderungen setzen nichts zurück.
   var hinweisZu = {};
   try { hinweisZu = JSON.parse(localStorage.getItem("orbitdesk_hinweis_zu") || "{}") || {}; } catch (e) {}
   function hinweisLage(text) { return String(text).replace(/[0-9]+/g, "0"); }
   function hinweisMerken(art, lage) {
     if (lage) { hinweisZu[art] = lage; } else if (art in hinweisZu) { delete hinweisZu[art]; } else { return; }
     try { localStorage.setItem("orbitdesk_hinweis_zu", JSON.stringify(hinweisZu)); } catch (e) {}
+  }
+  function limitFenster(reset) {
+    var ms = Date.parse(String(reset || ""));
+    return isNaN(ms) ? "" : String(Math.round(ms / 900000));   // 15-Min-Raster gegen kleine Uhrzeit-Schwankungen
+  }
+  function limitGemerkt() {
+    var roh = hinweisZu.limit;
+    if (!roh) { return null; }
+    if (typeof roh === "string") { return { lage: roh, harnesse: [], fenster: {} }; }
+    if (typeof roh === "object" && typeof roh.lage === "string") {
+      return { lage: roh.lage, harnesse: Array.isArray(roh.harnesse) ? roh.harnesse : [],
+               fenster: roh.fenster && typeof roh.fenster === "object" ? roh.fenster : {} };
+    }
+    return null;
+  }
+  function limitEntwarnungBestaetigt(kontingente, gemerkt) {
+    if (!gemerkt || !gemerkt.harnesse.length || !kontingente.length) { return false; }
+    var staende = {};
+    kontingente.forEach(function (k) {
+      if (k && k.harness) { staende[k.harness] = String(k.zustand || "").toUpperCase(); }
+    });
+    return gemerkt.harnesse.every(function (h) {
+      var z = staende[h];
+      return !!z && z !== "LIMIT" && z !== "UNBEKANNT";
+    });
+  }
+  function limitNeuesFenster(limitListe, gemerkt) {
+    if (!gemerkt) { return true; }
+    return limitListe.some(function (k) {
+      var neu = limitFenster(k.reset), alt = gemerkt.fenster[k.harness] || "";
+      return !!neu && !!alt && neu !== alt;
+    });
+  }
+  function limitDauerhafteSperre(grundText) {
+    return /kein Chat|nicht verbunden|fester Master|fest gewählt|Auto-Freigabe aus|bleibt immer bei Hermes/i.test(String(grundText || ""));
+  }
+  function limitLageSchluessel(limitListe, wirkung, automatik) {
+    var h = limitListe.map(function (k) { return k.harness; }).sort().join(",");
+    // #565: Bekannte dauerhafte Sperrgründe gehören in die Projektsteuerung; handlungsrelevante Änderungen bleiben unterscheidbar.
+    var relevant = (wirkung.liste || []).map(function (zeile) {
+      return limitDauerhafteSperre(zeile) ? zeile.split(":")[0] + ":sperre" : zeile;
+    }).sort().join("|");
+    return hinweisLage(h + "|" + relevant + "|" + (automatik === true));
   }
   function hinweisKnopf(eltern, fn) {
     var b = knoten("button", "×", eltern, "mini-knopf hinweis-zu");
@@ -3212,9 +3256,9 @@ def render_js() -> str:
   function limitWirkung(automatik, themen, limit) {
     var frage = automatik ? "" : " Automatisch weitermachen?";
     var bekannt = themen.filter(function (t) { return t.aussicht; });
-    if (!bekannt.length) { return { text: "Welche Projekte weiterlaufen, ist gerade nicht prüfbar." + frage, liste: [], bleibt: 0 }; }
+    if (!bekannt.length) { return { text: "Welche Projekte weiterlaufen, ist gerade nicht prüfbar." + frage, liste: [], bleibt: 0, pruefbar: false }; }
     var betroffen = bekannt.filter(function (t) { return limit.indexOf(t.aussicht.von) >= 0; });
-    if (!betroffen.length) { return { text: "Kein Projekt ist betroffen." + frage, liste: [], bleibt: 0 }; }
+    if (!betroffen.length) { return { text: "Kein Projekt ist betroffen." + frage, liste: [], bleibt: 0, pruefbar: true }; }
     function gruppen(liste, schluessel) {      // gleiche Fortsetzung oder gleicher Grund: ein Satz für alle
       var folge = [], nach = {};
       liste.forEach(function (t) {
@@ -3240,6 +3284,7 @@ def render_js() -> str:
     return {
       text: saetze.join(" ") + frage,
       bleibt: bleibt.length,
+      pruefbar: true,
       liste: betroffen.map(function (t) {
         return t.thema + ": " + (t.aussicht.wechselt ? "macht mit " + (NAME[t.aussicht.ziel] || t.aussicht.ziel) + " weiter" : "bleibt stehen, " + grund(t));
       })
@@ -3249,15 +3294,31 @@ def render_js() -> str:
     var z = el("limit-frage");
     leeren(z); z.classList.add("hidden"); z.classList.remove("info");
     if (!steuer || !board) { return; }
-    var limit = (board.kontingente || []).filter(function (k) { return k.zustand === "LIMIT"; });
-    if (!limit.length) { hinweisMerken("limit", ""); return; }
+    var kontingente = board.kontingente || [];
+    var limit = kontingente.filter(function (k) { return String(k.zustand || "").toUpperCase() === "LIMIT"; });
+    var gemerkt = limitGemerkt();
+    if (!limit.length) {
+      // #565: Nur bestätigte Entwarnung aller geschlossenen Limit-Harnesses setzt zurück, nie Messlücken/Teilantworten.
+      if (limitEntwarnungBestaetigt(kontingente, gemerkt)) { hinweisMerken("limit", ""); }
+      return;
+    }
     var namen = limit.map(function (k) { return (NAME[k.harness] || k.harness) + (k.reset ? " (frei ab " + uhrzeit(k.reset) + ")" : ""); });
     var wirkung = limitWirkung(steuer.automatik === true, steuer.themen || [], limit.map(function (k) { return k.harness; }));
     var text = namen.join(", ") + (namen.length > 1 ? " sind" : " ist") + " im Limit. " + wirkung.text;
-    // Die Lage: wer im Limit ist und was aus jedem Projekt wird. Eine neue Uhrzeit allein holt den Hinweis nicht zurück.
-    var lage = hinweisLage(limit.map(function (k) { return k.harness; }).sort().join(",") + "|" + wirkung.liste.slice().sort().join("|") + "|" + (steuer.automatik === true));
-    if (hinweisZu.limit === lage) { return; }
-    function zu() { hinweisMerken("limit", lage); limitFrage(); }
+    var harnesse = limit.map(function (k) { return k.harness; }).sort();
+    var lage = limitLageSchluessel(limit, wirkung, steuer.automatik === true);
+    var neuesFenster = limitNeuesFenster(limit, gemerkt);
+    if (gemerkt && !neuesFenster) {
+      var alleBekannt = harnesse.every(function (h) { return gemerkt.harnesse.indexOf(h) >= 0; });
+      // Bei Teilantwort (Steuerungs-Aussicht kurz leer) oder identischem Sachverhalt/Fenster geschlossen lassen.
+      if (gemerkt.lage === lage || (!wirkung.pruefbar && alleBekannt)) { return; }
+    }
+    function zu() {
+      var fenster = {};
+      limit.forEach(function (k) { fenster[k.harness] = limitFenster(k.reset); });
+      hinweisMerken("limit", { lage: lage, harnesse: harnesse, fenster: fenster });
+      limitFrage();
+    }
     z.title = wirkung.liste.join("\n");
     if (steuer.automatik === true) {
       if (!wirkung.bleibt) { z.classList.add("info"); }
