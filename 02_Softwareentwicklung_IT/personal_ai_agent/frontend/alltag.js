@@ -1018,7 +1018,9 @@ function alltagMorgenWegklicken(datum, speicher) {
 
     // Blatt
     function oeffnen(mitAufnahme) {
-        el('alltag-sheet').hidden = false; // Zurück-Taste: Verlaufseintrag führt app.js
+        // Direkter Einstieg (z. B. Erinnerung): Bereich in app.js anmelden, sie führt den Verlaufseintrag
+        if (el('alltag-sheet').hidden) window.appAktiviereTab?.('alltag', { ohneInit: true });
+        el('alltag-sheet').hidden = false;
         ansichtZeigen(zustand.ansicht || 'tag');
         vorgabenLaden();
         aktualisieren();

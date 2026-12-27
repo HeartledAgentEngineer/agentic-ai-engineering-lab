@@ -165,6 +165,34 @@ for (const t of EIGENE) {
     a.klick('alltag-close');
     a.imChat();
 }
+{ // Direkter Einstieg (Alltag-Erinnerung, ?alltag=aufnahme) meldet den Bereich ebenfalls an
+    const alltag = lesen('alltag.js').replace(/\r\n/g, '\n');
+    const anfang = alltag.indexOf('    function oeffnen(mitAufnahme) {');
+    const ende = alltag.indexOf('\n    }\n', anfang);
+    assert.ok(anfang > 0 && ende > anfang);
+    const a = aufbau();
+    let aufnahmen = 0;
+    const leer = () => {};
+    const oeffnen = vm.runInNewContext('(' + alltag.slice(anfang, ende + 6).trim() + ')', {
+        window: a.window, el: id => a.elemente[id], zustand: {}, ansichtZeigen: leer, vorgabenLaden: leer,
+        aktualisieren: leer, morgenLaden: leer, aufnahmeStarten() { aufnahmen += 1; },
+    });
+    oeffnen(true);
+    a.ruhe();
+    assert.equal(a.aktiv(), 'alltag');
+    assert.equal(a.elemente['alltag-sheet'].hidden, false);
+    assert.equal(aufnahmen, 1);
+    a.zurueck();
+    a.imChat();
+    // Der gewöhnliche Weg über die Navigation öffnet nur einmal
+    let laeufe = 0;
+    a.window.alltagOeffnen = () => { laeufe += 1; oeffnen(false); };
+    a.menue('alltag');
+    assert.equal(laeufe, 1);
+    assert.equal(a.verlauf.stelle, 1);
+    a.zurueck();
+    a.imChat();
+}
 // Der Eintrag gehört allein app.js, sonst ginge es zwei Schritte zurück
 assert.doesNotMatch(lesen('alltag.js'), /history\.|popstate/);
 console.log('Zurück-Taste in den Bereichen: alle Prüfungen bestanden.');
