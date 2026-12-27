@@ -27,7 +27,7 @@ def test_workflow_enthaelt_android_job_und_gate():
     text = WORKFLOW_PFAD.read_text(encoding="utf-8")
     assert "android_relevant:" in text
     assert "android_test:" in text
-    assert "./gradlew testDebugUnitTest assembleDebug --no-daemon --stacktrace" in text
+    assert "bash ./gradlew testDebugUnitTest assembleDebug --no-daemon --stacktrace" in text
     assert "needs: [changes, test, android_test]" in text
     assert "personal-ai-agent-android-testberichte" in text
     # Keine selbstgehosteten Privatgeraete-Runner, keine APK-Installation

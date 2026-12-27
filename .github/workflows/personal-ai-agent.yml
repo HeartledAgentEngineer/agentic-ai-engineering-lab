@@ -147,8 +147,7 @@ jobs:
           fi
       - name: Gradle Unit-Tests & Debug-Build (ohne private Konfiguration)
         run: |
-          chmod +x gradlew
-          ./gradlew testDebugUnitTest assembleDebug --no-daemon --stacktrace
+          bash ./gradlew testDebugUnitTest assembleDebug --no-daemon --stacktrace
       - name: Android-Testbericht ins Job-Summary
         if: always()
         run: |
