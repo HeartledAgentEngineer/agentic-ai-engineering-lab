@@ -25,6 +25,8 @@ _ROH: tuple[tuple[str, str], ...] = (
     ("Quittiert", "Der Chat hat den Auftrag angenommen."),
     ("wartet auf Arbeitsbeginn", f"Gleich fängt er an. {NICHTS}"),
     ("Arbeitsbeginn beobachtet", "Der Chat arbeitet an der neuen Aufgabe."),
+    ("Überholt", "Dieser frühere Folgeauftrag ist ungeklärt oder überholt."),
+    ("anderes Issue im Arbeitsordner", "Im Arbeitsordner läuft inzwischen eine andere Aufgabe. OrbitDesk weckt den alten Auftrag nicht erneut."),
     ("Durch neueren Merge erledigt", "Das hat sich erledigt, weil inzwischen eine neuere Aufgabe fertig wurde."),
     ("Ausgeschaltet", "Der automatische Start ist ausgeschaltet."),
     ("Stand unvollständig oder veraltet", f"OrbitDesk hat gerade keinen frischen Stand und versucht es gleich noch einmal. {NICHTS}"),

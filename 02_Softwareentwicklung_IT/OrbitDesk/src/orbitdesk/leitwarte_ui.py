@@ -3885,15 +3885,34 @@ def render_js() -> str:
           beschreibung: { art: "pr", nummer: p.nummer }
         });
     }, gelandetReiter === "offen" ? "Alles aufgeräumt." : "noch keine gemergten PRs");
-    Object.keys(b.folgestarts || {}).forEach(function (name) {
+    // #562: Aufräumen zeigt ausschließlich verbleibende Branches/Arbeitsordner.
+    // Folgeaufträge erscheinen getrennt unter „In Arbeit“ (versand/quittiert/überholt) bzw. „Warteschlange“ (offen).
+    folgestartsZeigen(b);
+  }
+  function folgestartsZeigen(b) {
+    Object.keys((b && b.folgestarts) || {}).forEach(function (name) {
       if (!sichtbar(name)) { return; }
-      var f = b.folgestarts[name], dock = el("sp-gelandet");
-      var leer = dock.querySelector(".leer");
+      var f = b.folgestarts[name];
+      if (!f) { return; }
+      var aktiv = f.phase === "versand" || f.phase === "quittiert" || !!f.ueberholt;
+      var zielSpalte = el(aktiv ? "sp-flug" : "sp-auftraege");
+      if (!zielSpalte) { return; }
+      var leer = zielSpalte.querySelector(".leer");
       if (leer) { leer.remove(); }
-      var zeile = knoten("div", undefined, null, "landereihe");
-      knoten("b", name + " · PR #" + f.pr + (f.ziel ? " → #" + f.ziel : ""), zeile);
-      knoten("div", f.satz || f.text, zeile, "unter");
-      dock.insertBefore(zeile, dock.firstChild);
+      var zeile = knoten("div", undefined, null, "landereihe folgestart-eintrag" + (f.ueberholt ? " warn" : ""));
+      var quelle = "PR #" + f.pr + (f.issue ? " (#" + f.issue + ")" : "");
+      var ziel = f.ziel ? "#" + f.ziel : "nächste offene Aufgabe";
+      knoten("b", "Folgeauftrag · " + name + " · " + quelle + " → " + ziel, zeile);
+      var meta = [];
+      if (f.zeit) { meta.push("Stand " + datum(f.zeit)); }
+      meta.push(f.empfang_bestaetigt ? ("Empfang bestätigt" + (f.empfang_zeit ? " " + datum(f.empfang_zeit) : "")) : "Empfang unbestätigt");
+      meta.push(f.arbeitsbeginn ? "Arbeitsbeginn beobachtet" : "Arbeitsbeginn offen");
+      if (f.ueberholt) {
+        meta.push("ungeklärt/überholt" + (f.aktives_issue ? " · aktiv #" + f.aktives_issue : ""));
+      }
+      knoten("div", meta.join(" · "), zeile, "unter");
+      knoten("div", f.satz || f.text || "", zeile, "unter");
+      zielSpalte.insertBefore(zeile, zielSpalte.firstChild);
     });
   }
 
