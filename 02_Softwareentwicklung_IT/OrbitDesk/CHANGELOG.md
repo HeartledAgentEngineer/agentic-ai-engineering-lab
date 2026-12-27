@@ -1,5 +1,12 @@
 ## Unveröffentlicht
 
+## [0.11.39] - 2026-12-27
+
+- #547: Antigravity nutzt beide Kontingentgruppen getrennt (Gemini und GPT/Claude). Ist die Gemini-Gruppe voll und
+  GPT/Claude frei (und automatische Chatanlage aktiv), legt die Kaskade einen neuen Antigravity-Chat mit Claude Sonnet
+  an, merkt sich das Modell je Chat, tauscht die Zuordnung atomar (mit Rücktausch bei Abbruch) und wechselt nach dem
+  Gemini-Reset wieder zurück. Gebundene Claude-Chats erscheinen als „Antigravity (Claude)“.
+
 ## [0.11.38] - 2026-12-26
 
 - #523: Die Positionslichter am Shuttle sind richtige Lampen mit Fassung, Glaskuppel und Schein, links rot, rechts blaugrün. Im Orbit leuchten Düsen und
