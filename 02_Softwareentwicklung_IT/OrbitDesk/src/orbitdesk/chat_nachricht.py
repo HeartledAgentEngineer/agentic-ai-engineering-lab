@@ -60,7 +60,7 @@ AgyFn = Callable[..., str]
 @dataclass(frozen=True)
 class SendeErgebnis:
     ok: bool
-    status: str       # "zugestellt" | "eingereiht" | "wartet_auf_sitzungsaktivitaet" | "gesperrt" | "fehler"
+    status: str       # u.a. zugestellt, eingereiht, wartet_auf_weckung, wartet_auf_sitzungsaktivitaet, gesperrt, fehler
     harness: str
     sitzung_id: str
     meldung: str
@@ -733,6 +733,7 @@ def senden(
     hops: Sequence[str] | None = None,
     als_user: bool = False,
     hintergrund: bool = False,
+    codex_beleg: Callable[[str], None] | None = None,
 ) -> SendeErgebnis:
     """Sendet eine freie Rückmeldung/Antwort rollenneutral an die gebundene Chat-Sitzung.
 
@@ -791,11 +792,17 @@ def senden(
         if transport is None:
             codex_daemon.sicherstellen(exe)
         try:
-            rc = (transport or _standard_transport)(befehl, TIMEOUT_SEKUNDEN)
+            if codex_beleg:
+                codex_beleg(text)
+            rc = (transport or codex_senden._transport)(befehl, TIMEOUT_SEKUNDEN)
+        except codex_senden.ResumeFehlgeschlagen:
+            return SendeErgebnis(True, "wartet_auf_weckung", "codex", sitzung_id,
+                                 "Eingereiht, aber Codex konnte den Chat nicht aufwecken.")
         except Exception as err:
             return SendeErgebnis(False, "fehler", "codex", sitzung_id, f"Codex-Zustellung fehlgeschlagen ({type(err).__name__}).")
         if rc == 0:
-            if codex_rollout_pruefen(sitzung_id, text, seit=zeit_dt, ordner=codex_ordner):
+            # Chat + Kanban prüft den Eingang beim Nachladen, ohne hier das ganze Archiv zu lesen.
+            if not codex_beleg and codex_rollout_pruefen(sitzung_id, text, seit=zeit_dt, ordner=codex_ordner):
                 return SendeErgebnis(
                     True,
                     "zugestellt",
