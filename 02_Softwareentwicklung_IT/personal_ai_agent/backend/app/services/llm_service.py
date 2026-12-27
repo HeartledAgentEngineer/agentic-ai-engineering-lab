@@ -112,13 +112,14 @@ PLAUSIBILITAETS_ANTEIL = 0.3   # 0.3 statt 0.6: legitime Kürzungen möglich
 # ── Erkennung: Kette mit Rückfallwegen ───────────────────────────────────────
 # Gemessen am 25.09.2026 an 140 s natürlichem Deutsch (325 Wörter, TTS,
 # `typeFREE/windows/sprachmessung.py`-Werkzeug): `mai-transcribe-2` erkennt mit
-# **0,3 % Wortfehlern in 3,8 s** (0,10 $/h) — `mai-transcribe-1.5` genauso gut,
-# aber 11,8 s und 0,36 $/h; `whisper-large-v3` 1,2 % in 4,5 s. Die beiden
-# mai-Modelle kennen weder `language` noch `prompt`; Whisper kann beides und
-# steht deshalb als letzter Weg mit Vokabular bereit.
+# **0,3 % Wortfehlern in 3,8 s** (0,10 $/h); `whisper-large-v3` 1,2 % in 4,5 s.
+# `mai-transcribe-1.5` wurde am 22.12.2026 bei OpenRouter abgeschaltet (404) und
+# durch den Nachfolger `microsoft/mai-transcribe-2.5` (ZDR, 0,10 $/h) ersetzt (#448).
+# Die beiden mai-Modelle kennen weder `language` noch `prompt`; Whisper kann beides
+# und steht deshalb als letzter Weg mit Vokabular bereit.
 TRANSCRIBE_MODELS = (
     ("microsoft/mai-transcribe-2", False),
-    ("microsoft/mai-transcribe-1.5", False),
+    ("microsoft/mai-transcribe-2.5", False),
     ("openai/whisper-large-v3", True),
 )
 
@@ -1531,8 +1532,9 @@ class LLMService:
 
         Erster Weg ist `mai-transcribe-2` — beste Erkennung (0,3 % an 140 s
         Deutsch) und schnellster Endpunkt-Weg, kennt aber weder `language` noch
-        `prompt`. Danach `mai-transcribe-1.5` (gleiche Qualität, langsamer), dann
-        `whisper-large-v3` mit `language="de"` und Vokabular. Ein Diktat soll
+        `prompt`. Danach `mai-transcribe-2.5` (Nachfolger des am 22.12.2026
+        abgeschalteten `mai-transcribe-1.5`), dann `whisper-large-v3` mit
+        `language="de"` und Vokabular. Ein Diktat soll
         nicht daran scheitern, dass ein Anbieter gerade nicht kann — vorher gab
         es genau einen Versuch.
 
