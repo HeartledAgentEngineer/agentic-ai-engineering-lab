@@ -14056,6 +14056,8 @@ function headerHoeheAktualisieren() {
 
 function appAktiviereTab(tabId, optionen) {
     aktiverTab = tabId;
+    const aktuell = document.getElementById('seitenmenue-aktuell');
+    if (aktuell) aktuell.textContent = document.getElementById('tab-btn-' + tabId)?.querySelector('.tab-text')?.textContent || 'Bereiche';
     const tabs = ['chat', 'erzaehlen', 'gruppen', 'alltag', 'sonos', 'orbit'];
     tabs.forEach((t) => {
         const btn = document.getElementById(`tab-btn-${t}`);
@@ -14119,12 +14121,69 @@ function appTabSync() {
 
 // ── Event-Listener-Registrierungen ──────────────────────────────────────────
 
-// 1. Tab-Buttons in der Navigationsleiste
-['chat', 'erzaehlen', 'gruppen', 'alltag', 'sonos', 'orbit'].forEach((tabId) => {
-    document.getElementById(`tab-btn-${tabId}`)?.addEventListener('click', () => {
-        appAktiviereTab(tabId);
+// Hauptnavigation mit denselben Modul-IDs für Touch und Sprachsteuerung.
+(function seitenmenueEinrichten() {
+    const menue = document.getElementById('seitenmenue');
+    const oeffner = document.getElementById('seitenmenue-oeffnen');
+    function dran(id, ereignis, aktion) {
+        document.getElementById(id)?.addEventListener(ereignis, aktion);
+    }
+    // Das offene Menü ist ein Verlaufseintrag, damit die Zurück-Taste es schließt.
+    // Eine gewählte Aktion läuft erst, wenn der Eintrag weg ist: Bereiche legen eigene an.
+    let eintrag = false;
+    let zurueckLaeuft = false;
+    let danach = null;
+    function schliessen(aktion) {
+        if (!menue?.open) return aktion?.();
+        danach = aktion;
+        menue.close();
+        abschliessen();
+    }
+    // Nicht auf das close-Ereignis warten: Chromium liefert es erst mit dem nächsten Bild.
+    function abschliessen() {
+        oeffner?.setAttribute('aria-expanded', 'false');
+        if (eintrag) {
+            if (!zurueckLaeuft) { zurueckLaeuft = true; history.back(); }
+            return;
+        }
+        const aktion = danach;
+        danach = null;
+        aktion?.();
+    }
+    dran('seitenmenue-oeffnen', 'click', () => {
+        if (!menue || menue.open) return;
+        menue.showModal();
+        try { history.pushState({ seitenmenue: true }, ''); eintrag = true; } catch (_) { /* ohne Verlauf */ }
+        oeffner.setAttribute('aria-expanded', 'true');
+        menue.querySelector('[aria-selected="true"]')?.focus();
     });
-});
+    dran('seitenmenue-schliessen', 'click', () => schliessen());
+    dran('seitenmenue', 'close', () => { if (!menue.open) abschliessen(); }); // Escape
+    window.addEventListener('popstate', ev => {
+        if (!eintrag) return;
+        eintrag = zurueckLaeuft = false;
+        ev.stopImmediatePropagation(); // sonst schließt der offene Bereich mit
+        if (menue.open) menue.close();
+        abschliessen();
+    });
+    dran('seitenmenue', 'click', ev => {
+        if (ev.target !== menue) return;
+        const r = menue.getBoundingClientRect();
+        if (ev.clientX < r.left || ev.clientX > r.right || ev.clientY < r.top || ev.clientY > r.bottom) schliessen();
+    });
+    dran('modul-tab-bar', 'keydown', ev => {
+        const richtung = { ArrowUp: -1, ArrowDown: 1 }[ev.key];
+        if (!richtung) return;
+        const ziele = Array.from(ev.currentTarget.querySelectorAll('button'));
+        ev.preventDefault();
+        ziele[(ziele.indexOf(ev.target) + richtung + ziele.length) % ziele.length]?.focus();
+    });
+    ['chat', 'erzaehlen', 'gruppen', 'alltag', 'sonos', 'orbit'].forEach(tabId => {
+        dran('tab-btn-' + tabId, 'click', () => {
+            schliessen(() => appAktiviereTab(tabId));
+        });
+    });
+})();
 
 // 2. Schließen-Knöpfe aller Modulblätter
 ['erzaehlen-close', 'gruppen-close', 'alltag-close', 'sonos-close', 'orbit-close'].forEach((id) => {

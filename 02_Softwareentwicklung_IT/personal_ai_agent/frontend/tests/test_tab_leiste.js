@@ -60,8 +60,8 @@ async function main() {
         'Orbit-Umschalter und Chat-Funktionen verdrahtet');
     pruefe(appSrc.includes('/api/voice/orbi-verlauf') && appSrc.includes('/api/voice/orbi-nachricht'),
         'Orbit-Chat synchronisiert ausschließlich über das eigene Backend via OrbitDesk-MCP (#271)');
-    pruefe(styleCss.includes('.modul-tab-btn .tab-text { display: none; }'),
-        'Schmale Schirme zeigen nur Symbole (.tab-text aus bei max-width, 12.11.2026)');
+    pruefe(styleCss.includes('.modul-tab-btn .tab-text { display: inline; }'),
+        'Schmale Schirme zeigen die Beschriftung im Menü');
 
     console.log('\n2) ARIA-Attribute & Modal-Status');
     pruefe(/id="chat-container"[^>]*role="tabpanel"[^>]*aria-labelledby="tab-btn-chat"/.test(indexHtml), 'chat-container ist tabpanel');
