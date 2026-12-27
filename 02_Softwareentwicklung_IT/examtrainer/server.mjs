@@ -269,10 +269,19 @@ function resolveMainRepoRoot() {
 function resolveSttChain() {
   const mainRoot = resolveMainRepoRoot();
   const envFile = parseDotEnvFile(path.join(mainRoot, "02_Softwareentwicklung_IT/typeFREE/.env"));
+  const schluessel = (name) => (process.env[name] || envFile[name] || "").trim();
+  return sttKette({
+    openrouterKey: schluessel("OPENROUTER_API_KEY"),
+    groqKey: schluessel("GROQ_API_KEY"),
+    openaiKey: schluessel("OPENAI_API_KEY")
+  });
+}
+
+// Reihenfolge der Transkriptionsmodelle, ohne Dateizugriff und damit testbar.
+export function sttKette({ openrouterKey = "", groqKey = "", openaiKey = "" } = {}) {
   const chain = [];
 
-  // 1. Standard wie in typeFREE (eu): OpenRouter mit mai-transcribe-1.5 -> Fallback whisper-large-v3-turbo
-  const openrouterKey = (process.env.OPENROUTER_API_KEY || envFile.OPENROUTER_API_KEY || "").trim();
+  // 1. Standard wie in typeFREE (eu): OpenRouter mit mai-transcribe-2.5 -> Fallback whisper-large-v3-turbo
   if (openrouterKey) {
     const orHeaders = {
       Authorization: `Bearer ${openrouterKey}`,
@@ -282,9 +291,9 @@ function resolveSttChain() {
     };
     chain.push(
       {
-        provider: "openrouter:mai-1.5",
+        provider: "openrouter:mai-2.5",
         url: "https://openrouter.ai/api/v1/audio/transcriptions",
-        model: "microsoft/mai-transcribe-1.5",
+        model: "microsoft/mai-transcribe-2.5",
         headers: orHeaders
       },
       {
@@ -297,7 +306,6 @@ function resolveSttChain() {
   }
 
   // 2. Fallback: Groq direkt -> OpenAI direkt
-  const groqKey = (process.env.GROQ_API_KEY || envFile.GROQ_API_KEY || "").trim();
   if (groqKey) {
     chain.push({
       provider: "groq",
@@ -306,7 +314,6 @@ function resolveSttChain() {
       headers: { Authorization: `Bearer ${groqKey}` }
     });
   }
-  const openaiKey = (process.env.OPENAI_API_KEY || envFile.OPENAI_API_KEY || "").trim();
   if (openaiKey) {
     chain.push({
       provider: "openai",
@@ -357,6 +364,9 @@ async function defaultTranscribeAudio(buffer, mimeType = "audio/webm", language 
       });
       if (!resp.ok) {
         lastError = `Transkription (${step.provider}) meldete HTTP ${resp.status}.`;
+        // Grund ins Server-Log: sonst bleibt ein dauerhafter Ausweich unbemerkt (#447).
+        const grund = (await resp.text().catch(() => "")).replace(/\s+/g, " ").slice(0, 300);
+        console.warn(`${lastError} ${grund}`);
         continue;
       }
       const data = await resp.json();
