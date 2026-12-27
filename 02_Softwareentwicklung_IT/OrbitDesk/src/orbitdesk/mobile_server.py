@@ -310,7 +310,8 @@ class OrbitDeskWebServer(ThreadingHTTPServer):
             self.board_fn, baeume=lambda: leitwarte_daten._filtern(
                 leitwarte_daten.worktrees_lesen(leitwarte_daten.repo_wurzel()))[0],
             erkannt=lambda: self.erkannt_vorhalter.ohne_warten().get("liste", []),
-            technik=lambda: self.erkannt_vorhalter.ohne_warten().get("technik", []))
+            technik=lambda: self.erkannt_vorhalter.ohne_warten().get("technik", []),
+            kandidaten=lambda: self.erkannt_vorhalter.ohne_warten().get("kandidaten", []))
         self.orbi_frage_fn = orbi_frage_fn or (lambda text, *vorschlag: leitwarte_orbi.frage(text, *vorschlag, board_fn=self.orbi_stand))
         if orbi_frage_fn is None:
             # #201: Orbi bekommt den belegten Zustand aus dem vorgehaltenen Board.
@@ -811,6 +812,52 @@ class _OrbitDeskHandler(BaseHTTPRequestHandler):
             self._sende_json(HTTPStatus.FORBIDDEN, {"fehler": "Origin/Referer nicht erlaubt."})
             return
 
+        if pfad == "/api/auftrag/chat":
+            if not self._vom_pc():
+                self._sende_json(HTTPStatus.FORBIDDEN, {"fehler": "Zuordnung nur am PC."})
+                return
+            body, err_code, err_msg = self._json_body_lesen()
+            if err_code is not None or not isinstance(body, dict):
+                self._sende_json(err_code or HTTPStatus.BAD_REQUEST, {"fehler": err_msg or "Ungültige Eingabe."})
+                return
+            if not self.server.signale:
+                self._sende_json(HTTPStatus.SERVICE_UNAVAILABLE, {"fehler": "Signal nicht verfügbar."})
+                return
+            from . import auftrag_chat
+            try:
+                antwort = self.server.signale.auftrag_chat_setzen(body)
+            except auftrag_chat.AuftragChatFehler as fehler:
+                self._sende_json(HTTPStatus.CONFLICT, {"fehler": str(fehler)})
+                return
+            except Exception:
+                self._sende_json(HTTPStatus.SERVICE_UNAVAILABLE, {"fehler": "Zuordnung gerade nicht möglich."})
+                return
+            self._sende_json(HTTPStatus.OK, antwort)
+            return
+        if pfad == "/api/auftrag/chat/oeffnen":
+            if not self._vom_pc():
+                self._sende_json(HTTPStatus.FORBIDDEN, {"fehler": "Originalchat nur am PC öffnen."})
+                return
+            body, err_code, err_msg = self._json_body_lesen()
+            if err_code is not None or not isinstance(body, dict):
+                self._sende_json(err_code or HTTPStatus.BAD_REQUEST, {"fehler": err_msg or "Ungültige Eingabe."})
+                return
+            from . import auftrag_chat
+            try:
+                baeume = leitwarte_daten.worktrees_lesen(leitwarte_daten.repo_wurzel(), lokal=True)
+                programm, sitzung_uuid, arbeits_pfad = auftrag_chat.original_chat_sitzung(body.get("ziel"), baeume)
+                sitzung_id = terminal_backend.starte(programm, umgebung=dict(os.environ), resume=sitzung_uuid, cwd=arbeits_pfad)
+            except auftrag_chat.AuftragChatFehler as fehler:
+                self._sende_json(HTTPStatus.CONFLICT, {"fehler": str(fehler)})
+                return
+            except terminal_backend.TerminalFehler as fehler:
+                self._sende_json(HTTPStatus.BAD_REQUEST, {"fehler": str(fehler)})
+                return
+            except Exception:
+                self._sende_json(HTTPStatus.SERVICE_UNAVAILABLE, {"fehler": "Originalchat ließ sich nicht öffnen."})
+                return
+            self._sende_json(HTTPStatus.OK, {"id": sitzung_id, "programm": programm})
+            return
         if pfad == "/api/anzeige/chat":
             if not self._vom_pc():
                 self._sende_json(HTTPStatus.FORBIDDEN, {"fehler": "Zuordnung nur am PC."})
