@@ -26,7 +26,7 @@ KEIN_START = "Dieses Projekt startest du in seinem eigenen Chat. OrbitDesk zeigt
 IN_ARBEIT = "Ist gerade in Arbeit. Kein zweiter Start."
 
 _TEXTE = {**TEXTE, "werkzeug": "nutzt ein Werkzeug", "arbeitet": "arbeitet"}
-_PROGRAMME = frozenset({"Claude", "Codex"})
+_PROGRAMME = frozenset({"Claude", "Codex", "Antigravity", "Hermes"})
 
 
 def erlaubt(projekt: Any) -> bool:
