@@ -862,6 +862,61 @@ function gruppenNotizZeit(zeit) {
         return { reihe: eintraege, index: index };
     }
 
+    // Nur für die aktuelle Sitzung. Personennamen bleiben aus URLs und Speicher heraus.
+    let wechselPaar = [];
+
+    function doppeltePruefen(box, name) {
+        const start = document.createElement('button');
+        start.type = 'button';
+        start.className = 'gruppen-knopf';
+        start.textContent = 'Doppelte Gesichter prüfen';
+        const liste = document.createElement('div');
+        box.appendChild(start);
+        box.appendChild(liste);
+        start.addEventListener('click', async () => {
+            if (start.disabled) return;
+            start.disabled = true;
+            liste.textContent = 'Bilder werden geprüft …';
+            try {
+                const antwort = await fetch(apiBase() + '/api/gruppen/doppelte-gesichter', {
+                    method: 'POST', headers: {'Content-Type': 'application/json'},
+                    body: JSON.stringify({name})
+                });
+                const daten = await antwort.json();
+                if (!antwort.ok || !daten.ok) throw new Error();
+                if (!liste.isConnected) return;
+                liste.textContent = daten.anzahl ? daten.anzahl + ' Bilder zum Prüfen' : 'Keine doppelten Zuordnungen gefunden.';
+                if (!daten.anzahl) return;
+                const ziel = document.createElement('select');
+                ziel.className = 'gruppen-knopf';
+                ziel.setAttribute('aria-label', 'Zweite Person für den Schnellwechsel');
+                ziel.add(new Option('Zweite Person wählen …', ''));
+                liste.appendChild(ziel);
+                ziel.addEventListener('change', () => {
+                    wechselPaar = ziel.value ? [name, ziel.value] : [];
+                });
+                for (const [i, bild] of daten.bilder.entries()) {
+                    const knopf = document.createElement('button');
+                    knopf.type = 'button';
+                    knopf.className = 'gruppen-knopf';
+                    knopf.textContent = 'Bild ' + (i + 1) + ' · ' + bild.indizes.length +
+                        (bild.getrennt ? ' getrennte Rahmen' : ' Rahmen · Überlappung prüfen');
+                    knopf.addEventListener('click', () => vollbildOeffnen(bild.fileid, null, null, null));
+                    liste.appendChild(knopf);
+                }
+                const namen = await ladeCloudPersonenNamen();
+                for (const n of namen) {
+                    if (n.toLowerCase() !== name.toLowerCase()) ziel.add(new Option(n, n));
+                }
+                if (wechselPaar.includes(name)) ziel.value = wechselPaar.find(n => n !== name);
+            } catch (_) {
+                liste.textContent = 'Prüfung fehlgeschlagen. Bitte erneut versuchen.';
+            } finally {
+                start.disabled = false;
+            }
+        });
+    }
+
     async function vollbildOeffnen(fileid, gesicht, beispiel, reihe) {
         if (typeof zeigeBildVollbild !== 'function') return;
         const ansicht = ansichtMerken();
@@ -892,7 +947,7 @@ function gruppenNotizZeit(zeit) {
             if (daten && daten.ok === true && Array.isArray(daten.gesichter)) {
                 const markiere = gesicht ? { gid: gesichtGid(beispiel), bbox_norm: gesicht.bbox_norm } : null;
                 zeigeBildVollbild(gross, daten.gesichter, Object.assign(
-                    { fileid: String(fileid).trim(), markiere: markiere },
+                    { fileid: String(fileid).trim(), markiere: markiere, wechselPaar: wechselPaar.slice() },
                     katalogReiheOptionen(reihe, String(fileid))));
                 return;
             }
@@ -1821,6 +1876,7 @@ function gruppenNotizZeit(zeit) {
             box.appendChild(allesKnopf);
         }
 
+        doppeltePruefen(box, p.name);
         let container = box;
         if (phasen.length > 0) {
             const details = document.createElement('details');
