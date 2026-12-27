@@ -224,7 +224,7 @@ class ArchivService:
         except sqlite3.OperationalError as e:
             # Trotz Aufbereitung kann die Anfrage FTS5 nicht schmecken.
             # Kein Grund, den Chat scheitern zu lassen.
-            logger.warning("Archivsuche fehlgeschlagen (%s): %s", anfrage[:60], e)
+            logger.warning("Archivsuche fehlgeschlagen: %s", e)
             return []
         except Exception as e:
             logger.error("Archivsuche unerwartet fehlgeschlagen: %s", e)
@@ -241,7 +241,7 @@ class ArchivService:
             }
             for z in zeilen
         ]
-        logger.info("Archivsuche '%s' → %d Treffer", frage[:50], len(treffer))
+        logger.info("Archivsuche → %d Treffer", len(treffer))
         return treffer
 
     # ── Semantische Suche ────────────────────────────────────────────────
@@ -367,7 +367,7 @@ class ArchivService:
             logger.error("Treffer nicht aufloesbar: %s", e)
             return []
 
-        logger.info("Vektorsuche '%s' → %d Treffer", frage[:50], len(treffer))
+        logger.info("Vektorsuche → %d Treffer", len(treffer))
         return treffer
 
     def hybrid(self, frage: str, top_k: Optional[int] = None) -> List[Dict[str, Any]]:

@@ -248,7 +248,25 @@ def _archiv_suchen(args: Dict[str, Any]) -> Ergebnis:
         return Ergebnis("Das Archiv der alten Gespräche ist gerade nicht erreichbar. "
                         "Erfinde keine Fundstellen.", ok=False)
     anzahl = _ganzzahl(args.get("anzahl"), 5, 1, 8)
-    treffer = dienst.hybrid(frage, top_k=anzahl) or []
+    kontakt = str(args.get("kontakt") or "").strip()
+    if kontakt:
+        fund = dienst.kontakt(kontakt)
+        if fund["status"] == "fehler":
+            return Ergebnis("Der Chat-Index ist gerade nicht erreichbar, nach Kontakt lässt sich nicht "
+                            "suchen. Sage das so und erfinde keine Fundstellen.", ok=False)
+        if fund["status"] == "unbekannt":
+            return Ergebnis(f"Kein eigener Chat mit „{kontakt}“ gefunden. Das heißt nicht, dass es keinen gibt: "
+                            "Der Chat kann unter anderem Namen gespeichert sein. Für Erwähnungen in anderen "
+                            "Gesprächen ohne kontakt suchen und sie klar als Erwähnung nennen.")
+        if fund["status"] == "mehrdeutig":
+            namen = ", ".join(fund["namen"][:5]) + (" und weitere" if len(fund["namen"]) > 5 else "")
+            return Ergebnis(f"Zu „{kontakt}“ passen mehrere Chats: {namen}. Frage nach, wer gemeint ist, "
+                            "und rate nicht.")
+        treffer = dienst.in_gespraechen(frage, fund["gespraeche"], anzahl)
+        if not treffer:
+            return Ergebnis(f"Den Chat „{fund['namen'][0]}“ gibt es, darin steht aber nichts zu „{frage}“.")
+    else:
+        treffer = dienst.hybrid(frage, top_k=anzahl) or []
     if not treffer:
         return Ergebnis(f"Im Archiv nichts zu „{frage}“ gefunden.")
     zeilen = []
@@ -258,7 +276,8 @@ def _archiv_suchen(args: Dict[str, Any]) -> Ergebnis:
         # (`archiv_service.zeitraum_kurz`); sonst nennt das Zitat einen falschen Tag.
         datum = zeitraum_kurz(t.get("beginn"), t.get("ende"))
         text = (t.get("text") or "").strip().replace("\n", " ")[:500]
-        zeilen.append(f"[{quelle}{', ' + datum if datum else ''}] {text}")
+        titel = (t.get("title") or "").strip()    # sagt, mit wem das Gespräch war
+        zeilen.append(f"[{', '.join(x for x in (quelle, datum, titel) if x)}] {text}")
     from app.services.archiv_suche import ARCHIV_FLUSS_ANWEISUNG
     return Ergebnis(_kuerzen(
         "Fundstellen aus den alten Gesprächen:\n" + "\n".join(zeilen)
@@ -1344,10 +1363,13 @@ REGISTER: Dict[str, Werkzeug] = {w.name: w for w in [
     Werkzeug(
         "archiv_suchen",
         "Durchsucht Sebastians frühere Gespräche mit ChatGPT, Gemini, Claude und andere "
-        "archivierte Chats nach Thema. Für: 'was habe ich damals …', 'hatten wir schon …', "
-        "Beispiele aus seinem Leben, frühere Entscheidungen.",
+        "archivierte Chats, auch WhatsApp, nach Thema. Für: 'was habe ich damals …', 'hatten wir "
+        "schon …', Beispiele aus seinem Leben, frühere Entscheidungen. Bei 'was habe ich mit X "
+        "über Y geschrieben' immer kontakt=X und frage=Y setzen.",
         _obj({
             "frage": {"type": "string", "description": "Thema oder Frage in eigenen Worten"},
+            "kontakt": {"type": "string", "description": "Name der Person oder Gruppe, wenn nur die "
+                        "Chats mit ihr gemeint sind"},
             "anzahl": {"type": "integer", "minimum": 1, "maximum": 8},
         }, ["frage"]),
         _archiv_suchen,
@@ -1855,6 +1877,8 @@ def argument_detail(name: str, argumente: Any = None) -> str:
             if pfad:
                 teile.append("Datei " + pfad.rsplit("/", 1)[-1])
         elif name == "archiv_suchen":
+            if args.get("kontakt"):
+                teile.append(f"Kontakt „{_kurz(args.get('kontakt'))}“")
             if args.get("frage"):
                 teile.append(f"Thema „{_kurz(args.get('frage'), 80)}“")
         elif name == "notizen_suchen":
