@@ -1,5 +1,14 @@
 ## Unveröffentlicht
 
+## [0.11.40] - 2026-12-27
+
+- #564: Aktive Codex- oder Claude-Chats mit abweichendem Startordner lassen sich explizit und widerrufbar genau einem
+  laufenden Arbeitsauftrag zuordnen (auch im technischen Auszug für `personal-ai-agent`). Aktivität kommt nur aus
+  belegter Messung (nie aus dem Besitz allein), bei Mehrdeutigkeit gibt es keine automatische Bindung, und am
+  autorisierten PC lässt sich der zugeordnete Originalchat öffnen, ohne dass Sitzungskennungen, Pfade oder Chattexte
+  das technische Board erreichen. Zudem verdrängen Codex-Subagenten nicht mehr die 25 jüngsten Hauptchats in der
+  Ordnererkennung.
+
 ## [0.11.39] - 2026-12-27
 
 - #547: Antigravity nutzt beide Kontingentgruppen getrennt (Gemini und GPT/Claude). Ist die Gemini-Gruppe voll und
