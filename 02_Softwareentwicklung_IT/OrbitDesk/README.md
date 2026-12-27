@@ -1841,6 +1841,11 @@ Das Feld unter dem Chat sendet über `/api/chat/senden` höchstens 2.000 Zeichen
 oder **Senden**. Das Ziel bestimmt der Server aus der Bindung; hat der Chat gewechselt, wird nichts gesendet. Ruht ein
 Claude-Chat ohne Weckweg, liest er die Nachricht erst, wenn dort wieder etwas passiert. Das steht dann unter dem Feld.
 
+Bei Codex zeigt der Kopf des Chats den letzten Versand mit Uhrzeit, auch nach dem erneuten Öffnen (#585): in der
+Warteschlange, nicht aufgeweckt, im Chat angekommen oder unklar. Angekommen heißt nur, dass die Nachricht im Protokoll
+dieses Chats steht, nicht, dass sie bearbeitet wird. OrbitDesk sendet nie von selbst erneut. Der Stand liegt nur im
+Speicher und ist nach einem Neustart von OrbitDesk weg.
+
 ## Codex im Terminal der Leitwarte (Windows)
 
 Bei einem Update im OrbitDesk-Ordner die Abhängigkeiten über
