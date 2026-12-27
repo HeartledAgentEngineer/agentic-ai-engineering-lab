@@ -1949,6 +1949,82 @@ def render_js() -> str:
     if (beleg) { ergebnis("Nachweis wird geprüft.", beleg); ende.focus(); }
     else text.focus();
   }
+  function auftragChatWahl(inh, akt, flug) {
+    if (!flug || !flug.issue || !flug.worktree || !flug.branch || board.stand_alter_s > 60 || board.signal_fehler ||
+        !["127.0.0.1", "localhost", "[::1]"].includes(location.hostname)) return;
+    var ziel = {thema:flug.thema, issue:flug.issue, branch:flug.branch, worktree:flug.worktree};
+    var zugeordnet = flug.zugeordnet;
+    var kandidaten = (flug.chat_kandidaten || []);
+    if (!zugeordnet && !kandidaten.length) return;
+    var box = knoten("div", undefined, inh, "chatwahl");
+    if (zugeordnet) {
+      var lage = zugeordnet.aktiv ? (zugeordnet.text || "aktiv") : ("ruht" + (zugeordnet.zeit ? " · " + signalZeit(zugeordnet) : ""));
+      knoten("span", "Zugeordneter Chat · " + (NAME[harnessSchluessel(zugeordnet.harness)] || zugeordnet.harness) +
+        " · " + lage + (zugeordnet.abweichend ? " · abweichender Startordner" : ""), box);
+      if (zugeordnet.oeffnen) {
+        var oeffnen = knoten("button", "Originalchat öffnen", akt);
+        oeffnen.type = "button";
+        oeffnen.onclick = async function () {
+          oeffnen.disabled = true;
+          try {
+            var r = await fetch("/api/auftrag/chat/oeffnen", {method:"POST",
+              headers:{Authorization:"Bearer " + token(), "Content-Type":"application/json"},
+              body:JSON.stringify({ziel:ziel})});
+            var d = await r.json();
+            if (!r.ok || !d.id) throw Error(d.fehler || "Originalchat nicht geöffnet.");
+            detailZeigen(null);
+            fokusZeigen(flug.thema, d.programm);
+            terminalVerbinden(d.id, d.programm);
+          } catch (e) {
+            oeffnen.disabled = false;
+            meldung.textContent = e.message || "Originalchat nicht geöffnet.";
+          }
+        };
+      }
+      var loesenBtn = knoten("button", "Zuordnung lösen", box);
+      loesenBtn.type = "button";
+      var meldung = knoten("span", "Widerrufbar · Aktivität nur aus belegter Messung", box);
+      loesenBtn.onclick = async function () {
+        loesenBtn.disabled = true;
+        try {
+          var r = await fetch("/api/auftrag/chat", {method:"POST",
+            headers:{Authorization:"Bearer " + token(), "Content-Type":"application/json"},
+            body:JSON.stringify({ziel:ziel, loesen:true})});
+          if (!r.ok) throw Error();
+          if (box.isConnected) detailZeigen(null);
+          await signaleLaden();
+        } catch (e) { loesenBtn.disabled = false; meldung.textContent = "Zuordnung nicht gelöst. Bitte Karte neu öffnen."; }
+      };
+      return;
+    }
+    knoten("span", "Aktiven Chat diesem Arbeitsauftrag (#" + flug.issue + ") zuordnen", box);
+    var wahl = knoten("select", undefined, box);
+    wahl.setAttribute("aria-label", "Chat für Arbeitsauftrag auswählen");
+    knoten("option", "Chat auswählen …", wahl).value = "";
+    kandidaten.forEach(function (k) {
+      var zeitText = k.zeit ? signalZeit(k) : "ohne Zeit";
+      var text = (NAME[harnessSchluessel(k.harness)] || k.harness) + " · " + (k.aktiv ? (k.text || "aktiv") : "ruht") +
+        " · " + zeitText + (k.abweichend ? " · abweichender Startordner" : "");
+      knoten("option", text, wahl).value = k.id;
+    });
+    var bindenBtn = knoten("button", "Chat zuordnen", box);
+    bindenBtn.type = "button"; bindenBtn.disabled = true;
+    wahl.onchange = function () { bindenBtn.disabled = !wahl.value; };
+    var hinweis = knoten("span", "Explizit & widerrufbar · keine automatische Bindung bei Mehrdeutigkeit", box);
+    bindenBtn.onclick = async function () {
+      if (!wahl.value) return;
+      bindenBtn.disabled = true;
+      try {
+        var r = await fetch("/api/auftrag/chat", {method:"POST",
+          headers:{Authorization:"Bearer " + token(), "Content-Type":"application/json"},
+          body:JSON.stringify({ziel:ziel, chat_id:wahl.value})});
+        var d = await r.json();
+        if (!r.ok) throw Error(d.fehler || "Zuordnung nicht gespeichert.");
+        if (box.isConnected) detailZeigen(null);
+        await signaleLaden();
+      } catch (e) { bindenBtn.disabled = false; hinweis.textContent = e.message || "Zuordnung nicht gespeichert."; }
+    };
+  }
   function chatWahl(inh, flug) {
     if (!flug.issue || board.stand_alter_s > 60 || board.signal_fehler ||
         !["127.0.0.1", "localhost", "[::1]"].includes(location.hostname)) return;
@@ -2255,6 +2331,7 @@ def render_js() -> str:
     }
     var flug = daten.thema && belegung(daten.thema);
     if (flug && !daten.gelandet && (daten.nummer ? daten.nummer === flug.issue : daten.worktree === flug.worktree)) {
+      auftragChatWahl(inh, akt, flug);
       chatWahl(inh, flug);
       if (flug.erkannt) {      // #444: im Arbeitsordner erkannt, aber noch nicht verbunden
         var fremd = flug.erkannt.quelle;
@@ -2580,6 +2657,22 @@ def render_js() -> str:
     el("terminal-stop").disabled = true;
     el("terminal-wahl").disabled = el("terminal-start").disabled = false;
     terminalStatus(grund || "");
+  }
+  function terminalVerbinden(id, programm) {
+    if (!id) return;
+    if (terminalTakt) { clearInterval(terminalTakt); terminalTakt = null; }
+    var wahl = el("terminal-wahl");
+    if (programm) wahl.value = programm;
+    terminalZeigen(true);
+    el("terminal-bereich").classList.add("offen");
+    el("terminal-wahl").disabled = el("terminal-start").disabled = true;
+    el("terminal-ausgabe").textContent = "";
+    el("terminal-eingabe").value = "";
+    terminalId = id; terminalSeit = 0;
+    el("terminal-stop").disabled = false;
+    terminalStatus((programm || wahl.value) + ": Originalchat verbunden …");
+    terminalTakt = setInterval(terminalHolen, 700);
+    terminalHolen();
   }
   function terminalMitResume(harness, id) {
     if (!id || el("terminal-start").disabled) return;

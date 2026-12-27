@@ -19,7 +19,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
-from . import chat_inspektor, leitwarte_aktivitaet as la, leitwarte_technik as lt, pfadsuche
+from . import chat_inspektor, leitwarte_aktivitaet as la, leitwarte_bindung as lb, leitwarte_technik as lt, pfadsuche
 
 FENSTER_S = 7 * 86400          # ältere Protokolle werden nicht geöffnet
 HOECHSTENS = 25                # je Programm, neueste zuerst
@@ -119,7 +119,7 @@ def _sekunden(zeit: str) -> float:
         return 0.0
 
 
-def _dateien(wurzel: Path, jetzt: float) -> list[tuple[Path, int, float]]:
+def _dateien(wurzel: Path, jetzt: float, begrenzen: bool = True) -> list[tuple[Path, int, float]]:
     """Jüngste Hauptprotokolle. Ein Tagesordner von Codex und ein Projektordner von Claude liegen verschieden tief."""
     treffer = []
     if not wurzel.is_dir():
@@ -133,15 +133,23 @@ def _dateien(wurzel: Path, jetzt: float) -> list[tuple[Path, int, float]]:
             continue
         if jetzt - info.st_mtime <= FENSTER_S:
             treffer.append((datei, info.st_size, info.st_mtime))
-    return sorted(treffer, key=lambda t: t[2], reverse=True)[:HOECHSTENS]
+    sortiert = sorted(treffer, key=lambda t: t[2], reverse=True)
+    return sortiert[:HOECHSTENS] if begrenzen else sortiert
+
+
+def _ordner_projekt(name: str) -> str:
+    wert = str(name or "").strip().lower()
+    return lb.projekt(wert[3:]) if wert.startswith("wt-") else ""
 
 
 def schreibende(claude: Path | None = None, codex: Path | None = None, jetzt: float | None = None,
                 gebunden: list[tuple[str, str, str]] | None = None,
-                technik: list[dict[str, Any]] | None = None) -> list[dict[str, Any]]:
+                technik: list[dict[str, Any]] | None = None,
+                kandidaten: list[dict[str, Any]] | None = None) -> list[dict[str, Any]]:
     """Je Chat: Programm, Arbeitsordner, Zeit des letzten Schreibens, ob er gerade arbeitet. Neueste zuerst.
 
     `technik` nimmt den Auszug für sonst gesperrte Projekte auf. Ohne diese Liste werden deren Chats gar nicht geöffnet.
+    `kandidaten` (#564) sammelt zusätzlich interne Sitzungskandidaten für explizite Zuordnung (auch bei abweichendem Startordner).
     """
     jetzt = time.time() if jetzt is None else jetzt
     gebunden = chat_inspektor.gebundene_sitzungen() if gebunden is None else gebunden
@@ -149,11 +157,12 @@ def schreibende(claude: Path | None = None, codex: Path | None = None, jetzt: fl
     ergebnis = []
     for h, name, wurzel in (("claude", "Claude", claude or Path.home() / ".claude" / "projects"),
                             ("codex", "Codex", codex or Path.home() / ".codex" / "sessions")):
-        for datei, groesse, mtime in _dateien(wurzel, jetzt):
+        geprueft = 0
+        for datei, groesse, mtime in _dateien(wurzel, jetzt, begrenzen=(h != "codex")):
             sid = _KENNUNG.search(datei.stem).group(1)
             thema = themen.get((h, sid), "")
             gesperrt = bool(thema) and chat_inspektor.ist_sensibles_thema(thema)
-            if gesperrt and (technik is None or not lt.erlaubt(thema)):
+            if gesperrt and ((technik is None and kandidaten is None) or not lt.erlaubt(thema)):
                 continue
             cwd = ""
             if h == "codex":
@@ -161,33 +170,63 @@ def schreibende(claude: Path | None = None, codex: Path | None = None, jetzt: fl
                 if isinstance(kopf.get("source"), dict) and "subagent" in kopf["source"]:
                     continue
                 cwd = str(kopf.get("cwd") or "")
+            geprueft += 1
+            if geprueft > HOECHSTENS:
+                break
             try:
                 ort, zeit = _letzter_schreibort(datei, groesse, cwd)
             except OSError:
                 continue
-            if not ort:
+            start_wt = _einziger(cwd) if cwd else ""
+            if not ort and kandidaten is None:
                 continue
             stand = chat_inspektor.agent_ausfuehrungs_status(h, sid, thema=thema or "unverbunden")
-            aktiv = bool(stand.get("aktiv") or stand.get("status") == "rechnet") and jetzt - _sekunden(zeit) <= AKTIV_S
+            laeuft = bool(stand.get("aktiv") or stand.get("status") == "rechnet")
+            iso_mtime = datetime.fromtimestamp(mtime, timezone.utc).isoformat()
+            taetigkeit = (la.letzte_taetigkeit(datei) if laeuft else None) or {"art": "arbeitet"}
+            if kandidaten is not None:
+                kandidaten.append({
+                    "id": kennung(name, sid),
+                    "harness": name,
+                    "sitzung": sid,
+                    "thema": thema,
+                    "worktree": ort,
+                    "start_worktree": start_wt,
+                    "aktiv": laeuft,
+                    "geschrieben": zeit,
+                    "zeit": str(stand.get("zeit") or iso_mtime),
+                    **taetigkeit,
+                })
+            if not ort:
+                continue
+            aktiv = laeuft and jetzt - _sekunden(zeit) <= AKTIV_S
             fund = {"harness": name, "worktree": ort, "thema": thema, "sitzung": sid, "aktiv": aktiv,
-                    "geschrieben": zeit, "zeit": datetime.fromtimestamp(mtime, timezone.utc).isoformat(),
-                    **((la.letzte_taetigkeit(datei) if aktiv else None) or {"art": "arbeitet"})}
+                    "geschrieben": zeit, "zeit": iso_mtime, **taetigkeit}
             if technik is not None and lt.erlaubt(ort.removeprefix("wt-")):      # nur der Ordner des Projekts, nie ein anderer
                 technik.append(lt.auszug(fund, ("harness", "worktree", "aktiv", "geschrieben", "zeit", "art", "wartet_seit")))
             if not gesperrt:
                 ergebnis.append(fund)
+    if kandidaten is not None:
+        kandidaten.sort(key=lambda e: (1 if e["aktiv"] else 0, e["zeit"] or e["geschrieben"]), reverse=True)
     return sorted(ergebnis, key=lambda e: e["geschrieben"] or e["zeit"], reverse=True)
 
 
 def fuer_ordner(liste: list[dict[str, Any]], worktree: str) -> dict[str, Any] | None:
     """Der Chat dieses Arbeitsordners: ein arbeitender vor dem, der zuletzt schrieb. Zwei arbeitende: keine Aussage."""
-    hier = [e for e in liste if worktree and e["worktree"] == worktree]
+    if not worktree:
+        return None
+    hier = [e for e in liste if e["worktree"] == worktree]
+    if not hier:
+        ziel_projekt = _ordner_projekt(worktree)
+        if ziel_projekt:
+            hier = [e for e in liste if _ordner_projekt(e.get("worktree", "")) == ziel_projekt]
     aktiv = [e for e in hier if e["aktiv"]]
     return aktiv[0] if len(aktiv) == 1 else None if aktiv else hier[0] if hier else None
 
 
 def standard() -> dict[str, Any]:
     technik: list[dict[str, Any]] = []
-    liste = schreibende(technik=technik)
+    kandidaten: list[dict[str, Any]] = []
+    liste = schreibende(technik=technik, kandidaten=kandidaten)
     technik.sort(key=lambda e: e["geschrieben"] or e["zeit"], reverse=True)
-    return {"liste": liste, "technik": technik}
+    return {"liste": liste, "technik": technik, "kandidaten": kandidaten}
