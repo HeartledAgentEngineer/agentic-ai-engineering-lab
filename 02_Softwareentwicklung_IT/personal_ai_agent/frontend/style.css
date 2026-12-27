@@ -90,34 +90,37 @@ body {
     gap: 10px;
 }
 
-/* Modul-Tab-Leiste (Paket 3a; kompakter seit 08.11.2026, damit alle fünf Tabs
-   auch auf schmalen Handy-Breiten ~434 CSS-px sichtbar bleiben) */
-.modul-tab-bar {
+#seitenmenue-oeffnen, #seitenmenue-schliessen, .modul-tab-btn {
     display: flex;
     align-items: center;
-    gap: 4px;
-    margin-top: 8px;
-    overflow-x: auto;
-    scrollbar-width: none;
-    -webkit-overflow-scrolling: touch;
-}
-.modul-tab-bar::-webkit-scrollbar {
-    display: none;
-}
-.modul-tab-btn {
-    flex: 1 0 auto;
-    padding: 5px 8px;
-    font-size: 0.78rem;
-    font-weight: 500;
-    color: var(--text-secondary);
-    background: rgba(255, 255, 255, 0.05);
-    border: 1px solid var(--border);
+    gap: 12px;
+    min-height: 46px;
+    padding: 8px 14px;
+    font: inherit;
+    color: var(--text-primary);
+    background: transparent;
+    border: 1px solid transparent;
     border-radius: var(--radius-sm);
     cursor: pointer;
-    transition: all 0.2s ease;
-    white-space: nowrap;
-    text-align: center;
 }
+#seitenmenue-oeffnen { margin-top: 4px; background: var(--bg-primary); }
+#seitenmenue-schliessen { font-size: 1.5rem; min-width: 46px; }
+#seitenmenue {
+    position: fixed;
+    inset: 0 auto 0 0;
+    margin: 0;
+    width: min(86vw, 340px);
+    height: 100dvh;
+    max-height: 100dvh;
+    padding: max(16px, env(safe-area-inset-top)) 16px max(16px, env(safe-area-inset-bottom));
+    border: 0;
+    background: var(--bg-secondary);
+    color: var(--text-primary);
+    overflow-y: auto;
+}
+#seitenmenue::backdrop { background: rgb(0 0 0 / 55%); }
+.seitenmenue-kopf { display:flex; align-items:center; justify-content:space-between; margin-bottom:16px; }
+.modul-tab-bar { display:grid; gap:6px; }
 .modul-tab-btn:hover {
     background: rgba(255, 255, 255, 0.1);
     color: var(--text-primary);
@@ -4693,7 +4696,7 @@ table.daten.tage td .mahlzeit { margin: 0 0 3px; }
 /* Schmale Schirme (Handy, Sebastians Wunsch 12.11.2026): bei zu wenig Platz
    zeigen die Module nur ihre Symbole — die Beschriftung fällt weg. */
 @media (max-width: 640px) {
-    .modul-tab-btn .tab-text { display: none; }
+    .modul-tab-btn .tab-text { display: inline; }
     .modul-tab-btn { padding-left: 10px; padding-right: 10px; }
     .modul-tab-btn .tab-icon { font-size: 1.15rem; }
 }
