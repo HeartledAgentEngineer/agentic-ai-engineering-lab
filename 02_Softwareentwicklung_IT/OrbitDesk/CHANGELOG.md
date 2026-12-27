@@ -1,5 +1,12 @@
 ## Unveröffentlicht
 
+## [0.11.45] - 2026-12-27
+
+- #585: Chat + Kanban zeigt den letzten Codex-Versand je Projekt und Sitzung auch nach erneutem Öffnen.
+  Warteschlange, fehlgeschlagene Weckung und belegter Eingang sind getrennt. Der Eingang ist keine
+  Arbeitsbestätigung. Keine automatische Wiederholung. Der Webserver hält bis zum Neustart höchstens
+  64 Quittungen im Speicher, ohne eine weitere Kopie der Nachricht anzulegen.
+
 ## [0.11.44] - 2026-12-27
 
 - #558: Vor und während des Einflugs prüft OrbitDesk die Landefreigabe erneut gegen PR-Status, geprüften Commit

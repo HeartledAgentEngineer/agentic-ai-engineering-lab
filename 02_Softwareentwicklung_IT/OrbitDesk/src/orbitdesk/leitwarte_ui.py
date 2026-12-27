@@ -105,7 +105,10 @@ _SEITE = """<!doctype html>
       border-top:1px solid var(--rand-weich); padding-top:10px; }
     #mitlesen-kopf { font-size:.78rem; color:var(--muted); overflow-wrap:anywhere; }
     #mitlesen-kopf b { color:var(--text); }
-    .ml-auftrag.wartet_auf_weckung { color:var(--warn); } .ml-auftrag.begonnen { color:var(--ok); }
+    .ml-auftrag { padding:5px 8px; margin-top:5px; border-left:3px solid currentColor; background:#0b1c2a; }
+    .ml-auftrag.eingereiht { color:#8dd3ff; }
+    .ml-auftrag.wartet_auf_weckung, .ml-auftrag.unklar { color:var(--warn); }
+    .ml-auftrag.begonnen, .ml-auftrag.angekommen { color:var(--ok); }
     #mitlesen-liste { flex:1; min-height:0; overflow:auto; background:#04080f; border:1px solid var(--rand-weich);
       border-radius:10px; padding:10px 12px; font-size:.8rem; line-height:1.45; }
     .ml { white-space:pre-wrap; overflow-wrap:anywhere; margin:0 0 9px; padding-left:10px; border-left:2px solid var(--rand-weich); }
@@ -2487,11 +2490,20 @@ def render_js() -> str:
   function mitlesenZeigen(d) {
     var kopf = el("mitlesen-kopf"), liste = el("mitlesen-liste");
     leeren(kopf);
+    if (mitlesenZiel && mitlesenZiel.sitzung !== d.sitzung) {
+      chatStatus("");
+      chatQuittung = null;
+    }
     mitlesenZiel = d.sitzung ? { thema: d.thema, harness: d.harness, sitzung: d.sitzung } : null;
     el("chat-senden").classList.toggle("hidden", !mitlesenZiel);
     if (!d.sitzung) { kopf.textContent = d.grund || d.fehler || "Kein Chat gefunden."; leeren(liste); return; }
     knoten("b", (NAME[d.harness] || d.harness) + " · " + (MITLESEN_STATUS[d.status] || "Zustand unbekannt"), kopf);
     kopf.appendChild(document.createTextNode(" · Sitzung " + d.sitzung + " · zuletzt " + (chatZeit(d.zeit) || "unbekannt")));
+    if (chatQuittung && (chatQuittung.sid !== d.sitzung ||
+        (d.auftrag && Date.parse(d.auftrag.zeit) >= Date.parse(chatQuittung.zeit)))) {
+      chatQuittung = null;
+      if (!chatSendet) chatStatus("");
+    }
     var a = d.auftrag;      // #425: eingereiht, abgeholt und begonnen sind drei verschiedene Dinge
     if (a && a.meldung) { knoten("div", "Letzte Nachricht" + (chatZeit(a.zeit) ? " · " + chatZeit(a.zeit) : "") + ": " + a.meldung, kopf,
       "ml-auftrag " + a.status); }
@@ -2530,6 +2542,7 @@ def render_js() -> str:
     }
   }
   // #371: Enter sendet an die gezeigte Sitzung; der Server prüft sie erneut. Kein automatischer zweiter Versuch.
+  var chatQuittung = null;
   function chatStatus(text, warn) {
     el("chat-status").textContent = text;
     el("chat-status").classList.toggle("warn", !!warn);
@@ -2538,6 +2551,7 @@ def render_js() -> str:
   async function chatSenden() {
     var feld = el("chat-text"), text = feld.value, ziel = mitlesenZiel, lauf = mitlesenLauf;
     if (chatSendet || !ziel || !text.trim()) { return; }
+    chatQuittung = null;
     chatSendet = true; feld.readOnly = true; chatKnopf();
     chatStatus("Wird gesendet …");
     var meldung, gut = false;
@@ -2551,9 +2565,10 @@ def render_js() -> str:
       meldung = "Verbindung unterbrochen. Bitte im Chat nachsehen, bevor du erneut sendest.";
     }
     chatSendet = false; feld.readOnly = false;
-    if (lauf === mitlesenLauf) {
+    if (lauf === mitlesenLauf && mitlesenZiel && ziel.sitzung === mitlesenZiel.sitzung) {
       if (gut) { feld.value = ""; }
-      chatStatus(meldung, !gut);
+      chatQuittung = d && d.zeit ? { sid: ziel.sitzung, zeit: d.zeit } : null;
+      chatStatus(meldung, !gut || (d && d.status === "wartet_auf_weckung"));
     }
     chatKnopf();
   }
@@ -2571,7 +2586,7 @@ def render_js() -> str:
   async function mitlesenStart(projekt, harness) {
     var lauf = ++mitlesenLauf, takt = 4000;
     mitlesenZiel = null; el("chat-text").value = ""; el("chat-senden").classList.add("hidden");
-    chatStatus(""); chatKnopf();
+    chatQuittung = null; chatStatus(""); chatKnopf();
     mitlesenMarke = "";
     el("mitlesen-kopf").textContent = "Chat wird geladen …";
     leeren(el("mitlesen-liste"));
