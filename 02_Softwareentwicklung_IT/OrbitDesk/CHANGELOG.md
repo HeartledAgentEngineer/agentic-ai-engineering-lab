@@ -1,5 +1,12 @@
 ## Unveröffentlicht
 
+## [0.11.42] - 2026-12-27
+
+- #565: Geschlossene Limithinweise in der gelben Pultzeile (`limitFrage`) bleiben bei Messlücken (`UNBEKANNT`, leere
+  Messung), Teilantworten, Neuladen und kleinen Uhrzeitänderungen ruhig. Erst eine bestätigte Entwarnung aller
+  betroffenen Harnesses, ein nachweislich neues Limitfenster, ein zusätzliches Harness im Limit oder eine neue
+  handlungsrelevante Änderung zeigt den Hinweis wieder an.
+
 ## [0.11.41] - 2026-12-27
 
 - #473: OrbitDesk erkennt jetzt auch laufende Antigravity-Chats (inkl. technischem Auszug für `personal-ai-agent`,
