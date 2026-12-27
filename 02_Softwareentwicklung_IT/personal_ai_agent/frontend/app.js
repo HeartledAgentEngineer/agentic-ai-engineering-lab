@@ -13839,63 +13839,207 @@ function orbitChatBlase(text, rolle) {
     verlauf.appendChild(blase);
 }
 
-// Laedt den Verlauf des Orbi-Chats in die Leitwarte — bei fehlender Verbindung
-// bleibt die Ansicht im OrbitDesk-Tab (keine Umleitung in den persoenlichen Hauptchat, #270).
+let _orbitVerlaufListe = [];
+let _orbitVerlaufWeiter = '';
+let _orbitSendenAktiv = false;
+let _orbitAbruf = 0;
+let _orbitTimer;
+let _orbitVersandHinweis = '';
+
+function orbitWeiterlesen(delay) {
+    clearTimeout(_orbitTimer);
+    _orbitTimer = setTimeout(() => {
+        const panel = document.getElementById('orbit-bereich-chat');
+        if (document.hidden || !panel || !panel.getClientRects().length || _orbitSendenAktiv) return;
+        orbitChatLaden(true);
+    }, delay);
+}
+
+/**
+ * Reine Hilfsfunktion (#271): fuehrt neue MCP-Verlaufseintraege duplikatfrei
+ * ueber `id` zusammen, respektiert `neu_beginnen` (Neustart am PC) und `vorhanden`.
+ */
+function orbitVerlaufZusammenfuehren(bisher, antwort) {
+    const start = (antwort && antwort.neu_beginnen) ? [] : (Array.isArray(bisher) ? bisher.slice() : []);
+    const index = new Map();
+    start.forEach((e, idx) => {
+        if (e && e.id) index.set(String(e.id), idx);
+    });
+    const neu = (antwort && Array.isArray(antwort.eintraege)) ? antwort.eintraege : [];
+    for (const e of neu) {
+        if (!e || !e.id) continue;
+        const id = String(e.id);
+        const sauber = {
+            id: id,
+            rolle: e.rolle === 'nutzer' || e.rolle === 'user' ? 'user' : 'assistant',
+            text: e.nur_pc ? 'Nur am PC sichtbar.' : String(e.text || '').slice(0, 2000),
+            zeit: String(e.zeit || ''),
+            nur_pc: !!e.nur_pc,
+        };
+        if (index.has(id)) {
+            start[index.get(id)] = sauber;
+        } else {
+            index.set(id, start.length);
+            start.push(sauber);
+        }
+    }
+    let gefiltert = start;
+    if (antwort && Array.isArray(antwort.vorhanden)) {
+        const gueltig = new Set(antwort.vorhanden.map(String));
+        gefiltert = start.filter((e) => {
+            const basisId = String(e.id || '').replace(/-[uo]$/, '');
+            return gueltig.has(basisId) || gueltig.has(String(e.id || ''));
+        });
+    }
+    const weiter = (antwort && typeof antwort.weiter === 'string') ? antwort.weiter : '';
+    return { liste: gefiltert.slice(-ORBIT_CHAT_ANZEIGE), weiter: weiter };
+}
+
+function orbitChatStatusSetzen(text) {
+    const status = document.getElementById('orbit-chat-status');
+    if (status) status.textContent = text || '';
+}
+
+function orbitChatVerlaufRendern(scrollBehalten) {
+    const verlauf = document.getElementById('orbit-chat-verlauf');
+    if (!verlauf) return;
+    verlauf.textContent = ''; // Projektregel: kein innerHTML
+    if (!_orbitVerlaufListe.length) {
+        orbitChatBlase('Noch keine synchronisierten Orbi-Nachrichten vom PC.', 'assistant');
+        return;
+    }
+    for (const m of _orbitVerlaufListe) {
+        orbitChatBlase(m.text || '(leer)', m.rolle);
+    }
+    verlauf.scrollTop = scrollBehalten && _orbitScrollPos.verlauf > 0
+        ? _orbitScrollPos.verlauf
+        : verlauf.scrollHeight;
+}
+
+// Laedt ausschliesslich den freigegebenen PC-Orbi-Verlauf ueber das eigene Backend (/api/voice/orbi-verlauf, #271).
+// Kein Rueckfall auf conv_main, kein automatisches Vorlesen beim Synchronisieren.
 async function orbitChatLaden(scrollBehalten) {
     const verlauf = document.getElementById('orbit-chat-verlauf');
     if (!verlauf) return;
+    const stand = ++_orbitAbruf;
+    clearTimeout(_orbitTimer);
+    let delay = 10000;
     try {
-        const res = await fetch(`${API_BASE}/api/conversations/conv_main`);
+        const qs = _orbitVerlaufWeiter
+            ? `?nach=${encodeURIComponent(_orbitVerlaufWeiter)}&limit=20`
+            : '?limit=20';
+        const res = await fetch(`${API_BASE}/api/voice/orbi-verlauf${qs}`, { cache: 'no-store' });
+        if (stand !== _orbitAbruf) return;
         if (!res.ok) {
+            orbitChatStatusSetzen('PC-Orbi-Verlauf gerade nicht erreichbar — Entwurf bleibt erhalten.');
             if (!verlauf.childElementCount) {
-                orbitChatBlase('Orbi Chat gerade nicht erreichbar — kein Wechsel in den persönlichen Chat.', 'assistant');
+                orbitChatBlase('PC-Orbi-Verlauf gerade nicht erreichbar — kein Wechsel in den persönlichen Chat.', 'assistant');
             }
             return;
         }
         const daten = await res.json();
-        const nachrichten = (daten.messages || []).slice(-ORBIT_CHAT_ANZEIGE);
-        verlauf.textContent = ''; // Projektregel: kein innerHTML
-        if (!nachrichten.length) {
-            orbitChatBlase('Noch keine Nachrichten — schreib Orbi einfach hier.', 'assistant');
+        if (stand !== _orbitAbruf) return;
+        if (daten.status !== 'ok') {
+            const hinweis = daten.status === 'einrichten'
+                ? 'OrbitDesk-PC ist noch nicht eingerichtet.'
+                : daten.status === 'offline'
+                    ? 'PC-Orbi ist offline — Entwurf bleibt erhalten.'
+                    : (daten.meldung || 'PC-Orbi-Verlauf nicht verfügbar.');
+            orbitChatStatusSetzen(hinweis);
+            if (!_orbitVerlaufListe.length && !verlauf.childElementCount) {
+                orbitChatBlase(hinweis, 'assistant');
+            }
             return;
         }
-        for (const m of nachrichten) {
-            orbitChatBlase(String(m.content || '').slice(0, 2000), m.role === 'user' ? 'user' : 'assistant');
+        const gemergt = orbitVerlaufZusammenfuehren(_orbitVerlaufListe, daten);
+        if (daten.mehr && gemergt.weiter && gemergt.weiter !== _orbitVerlaufWeiter) delay = 100;
+        else delay = daten.laeuft ? 1500 : 5000;
+        _orbitVerlaufWeiter = gemergt.weiter;
+        if (!_orbitVerlaufListe.length || JSON.stringify(_orbitVerlaufListe) !== JSON.stringify(gemergt.liste)) {
+            const oben = verlauf.scrollTop;
+            const liest = scrollBehalten && verlauf.scrollHeight - verlauf.clientHeight - oben > 24;
+            _orbitVerlaufListe = gemergt.liste;
+            orbitChatVerlaufRendern(false);
+            if (liest) verlauf.scrollTop = oben;
         }
-        verlauf.scrollTop = scrollBehalten && _orbitScrollPos.verlauf > 0
-            ? _orbitScrollPos.verlauf
-            : verlauf.scrollHeight;
+        if (daten.neu_beginnen) _orbitVersandHinweis = '';
+        orbitChatStatusSetzen(_orbitVersandHinweis ||
+            (daten.laeuft ? 'Orbi antwortet am PC …' : 'Synchronisiert mit PC-Orbi.'));
     } catch (_e) {
-        if (!verlauf.childElementCount) {
-            orbitChatBlase('Orbi Chat gerade nicht erreichbar — kein Wechsel in den persönlichen Chat.', 'assistant');
+        if (stand !== _orbitAbruf) return;
+        orbitChatStatusSetzen('PC-Orbi offline — Entwurf bleibt erhalten.');
+        if (!_orbitVerlaufListe.length && !verlauf.childElementCount) {
+            orbitChatBlase('PC-Orbi gerade nicht erreichbar — kein Wechsel in den persönlichen Chat.', 'assistant');
         }
+    } finally {
+        if (stand === _orbitAbruf) orbitWeiterlesen(delay);
     }
 }
 
 async function orbitChatSenden() {
     const eingabe = document.getElementById('orbit-chat-input');
-    if (!eingabe) return;
+    const knopf = document.getElementById('orbit-chat-senden');
+    if (!eingabe || _orbitSendenAktiv) return;
     const text = eingabe.value.trim();
     if (!text) return;
-    eingabe.value = '';
-    orbitChatBlase(text, 'user');
+
+    const anfrageId = `mob-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
+    const entwurf = eingabe.value;
+    clearTimeout(_orbitTimer);
+    ++_orbitAbruf;
+    _orbitSendenAktiv = true;
+    if (knopf) knopf.disabled = true;
+    orbitChatStatusSetzen('Sende an Orbi am PC …');
     try {
-        // Sendet in denselben Verlauf wie der Orbi-Chat; bleibt im OrbitDesk-Tab.
-        await sendMessage(text);
+        // Sendet ausschliesslich ueber das eigene Backend per MCP an PC-Orbi; kein automatisches Wiederholen (#271).
+        const res = await fetch(`${API_BASE}/api/voice/orbi-nachricht`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ text: text, anfrage_id: anfrageId }),
+            cache: 'no-store',
+        });
+        if (!res.ok) {
+            orbitChatStatusSetzen('Senden fehlgeschlagen — Entwurf erhalten (nicht automatisch wiederholt).');
+            return;
+        }
+        const daten = await res.json();
+        if (daten.status !== 'ok') {
+            const msg = daten.status === 'offline'
+                ? 'PC-Orbi offline — Entwurf erhalten (nicht automatisch wiederholt).'
+                : (daten.meldung || 'Senden fehlgeschlagen — Entwurf erhalten.');
+            orbitChatStatusSetzen(msg);
+            return;
+        }
+        // Erst nach bestaetigtem Versand den Entwurf leeren (#271)
+        if (eingabe.value === entwurf) eingabe.value = '';
+        _orbitVersandHinweis = daten.nur_pc ? 'Antwort bleibt aus Datenschutzgründen am PC.'
+            : daten.wartet ? 'Bestätigung nötig — antworte mit „ja“ oder „nein“.' : '';
+        orbitChatStatusSetzen(_orbitVersandHinweis || 'Gesendet — Verlauf wird synchronisiert.');
+        await orbitChatLaden(false);
     } catch (_e) {
-        orbitChatBlase('Senden fehlgeschlagen — bitte Verbindung prüfen.', 'assistant');
+        // Offline/Verbindungsabbruch: Entwurf bleibt erhalten, kein automatischer Retry (#271)
+        orbitChatStatusSetzen('Verbindung unterbrochen — Entwurf erhalten (nicht automatisch wiederholt).');
+    } finally {
+        _orbitSendenAktiv = false;
+        if (knopf) knopf.disabled = false;
     }
-    orbitChatLaden(false);
 }
 
 (function orbitVerdrahten() {
     const tabDash = document.getElementById('orbit-tab-dashboard');
     const tabChat = document.getElementById('orbit-tab-chat');
     const senden = document.getElementById('orbit-chat-senden');
+    const neu = document.getElementById('orbit-chat-neu');
     const eingabe = document.getElementById('orbit-chat-input');
     if (tabDash) tabDash.addEventListener('click', () => orbitUntertabZeigen('dashboard'));
     if (tabChat) tabChat.addEventListener('click', () => orbitUntertabZeigen('chat'));
     if (senden) senden.addEventListener('click', orbitChatSenden);
+    if (neu) neu.addEventListener('click', () => {
+        if (!_orbitSendenAktiv) orbitChatLaden(false);
+    });
+    document.addEventListener('visibilitychange', () => {
+        if (!document.hidden) orbitWeiterlesen(0);
+    });
     if (eingabe) eingabe.addEventListener('keydown', (ev) => {
         if (ev.key === 'Enter') { ev.preventDefault(); orbitChatSenden(); }
     });

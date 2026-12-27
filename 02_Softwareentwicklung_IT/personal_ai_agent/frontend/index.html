@@ -1041,7 +1041,11 @@
             </div>
             <div class="orbit-body" style="padding:16px;color:#cfc;overflow-y:auto;overflow-x:hidden;line-height:1.5;">
                 <div id="orbit-bereich-chat" role="tabpanel" aria-labelledby="orbit-tab-chat">
-                    <div style="font-size:0.8rem;color:#88aa88;margin-bottom:8px;">Orbi Chat — bleibt im OrbitDesk-Tab, auch wenn die PC-Verbindung fehlt.</div>
+                    <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:6px;flex-wrap:wrap;">
+                        <span style="font-size:0.8rem;color:#88aa88;">PC-Orbi-Verlauf über MCP — getrennt vom persönlichen Hauptchat.</span>
+                        <button id="orbit-chat-neu" type="button" style="min-height:44px;padding:0 12px;border-radius:8px;border:1px solid #2a4a2a;background:#152015;color:#cfc;cursor:pointer;">Aktualisieren</button>
+                    </div>
+                    <p id="orbit-chat-status" role="status" aria-live="polite" style="font-size:0.8rem;color:#8a9;margin:0 0 6px 0;"></p>
                     <div id="orbit-chat-verlauf" style="display:flex;flex-direction:column;gap:8px;min-height:60px;max-height:45vh;overflow-y:auto;overflow-x:hidden;overflow-wrap:anywhere;padding:4px;"></div>
                     <div style="display:flex;gap:8px;margin-top:10px;align-items:stretch;">
                         <input id="orbit-chat-input" type="text" placeholder="Nachricht an Orbi …" autocomplete="off"
@@ -1214,7 +1218,7 @@
     <script src="bild_beschreibung.js?v=20261102B"></script>
     <script src="pcloud_hinweis.js?v=20261208A"></script>
     <script defer src="orbit-kanban.js?v=20261226A"></script>
-    <script src="app.js?v=20261227B"></script>
+    <script src="app.js?v=20261227C"></script>
     <script src="erzaehlen.js?v=20261121D"></script>
     <script src="schlaf.js?v=20261103B"></script>
     <script src="alltag.js?v=20261210C"></script>
