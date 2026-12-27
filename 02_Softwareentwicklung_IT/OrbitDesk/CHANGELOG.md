@@ -1,5 +1,12 @@
 ## Unveröffentlicht
 
+## [0.11.41] - 2026-12-27
+
+- #473: OrbitDesk erkennt jetzt auch laufende Antigravity-Chats (inkl. technischem Auszug für `personal-ai-agent`,
+  sodass dort aktive Antigravity-Läufe ohne Transkriptinhalt am Shuttle erscheinen) sowie gebundene Hermes-Chats
+  (ausschließlich Zustand und Zuordnung, niemals Titel oder Inhalte). Unverbundene Antigravity-Chats lassen sich
+  ebenfalls verbinden, und eindeutig arbeitende neue Codex-Chats werden sauber erkannt.
+
 ## [0.11.40] - 2026-12-27
 
 - #564: Aktive Codex- oder Claude-Chats mit abweichendem Startordner lassen sich explizit und widerrufbar genau einem

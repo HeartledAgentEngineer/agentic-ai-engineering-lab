@@ -22,7 +22,7 @@ from typing import Any
 from . import chat_erkennung, chat_inspektor, leitwarte_aktivitaet as la, leitwarte_bindung as lb, leitwarte_technik as lt, signale, zustand
 from .entscheidungen import atomar_schreiben
 
-_HARNESS_ERLAUBT = frozenset({"Codex", "Claude"})
+_HARNESS_ERLAUBT = frozenset({"Codex", "Claude", "Antigravity"})
 _ID_RE = re.compile(r"^[0-9a-f]{16}$")
 _UUID_RE = re.compile(r"^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$", re.I)
 _TEXTE = {**la.TEXTE, "werkzeug": "nutzt ein Werkzeug", "arbeitet": "arbeitet",
@@ -200,8 +200,26 @@ def _live_stand_fuer_eintrag(eintrag: dict[str, Any], kandidaten: list[dict[str,
     for k in kandidaten:
         if k.get("harness") == eintrag["harness"] and k.get("sitzung") == eintrag["sitzung"]:
             return k
-    h_kurz = eintrag["harness"].lower()
+    h_kurz = {"antigravity": "agy"}.get(eintrag["harness"].lower(), eintrag["harness"].lower())
     sid = eintrag["sitzung"]
+    if h_kurz == "agy":
+        stand = chat_inspektor.agent_ausfuehrungs_status("agy", sid, thema=eintrag["thema"])
+        laeuft = bool(stand.get("aktiv") or stand.get("status") == "rechnet")
+        zeit = _zeit(str(stand.get("zeit") or "").replace(" ", "T"))
+        if not laeuft and not zeit:
+            return None
+        return {
+            "id": eintrag["id"],
+            "harness": "Antigravity",
+            "sitzung": sid,
+            "thema": eintrag["thema"],
+            "worktree": eintrag["worktree"],
+            "start_worktree": eintrag["worktree"],
+            "aktiv": laeuft,
+            "geschrieben": "",
+            "zeit": zeit,
+            "art": "arbeitet",
+        }
     datei = la.protokoll_finden(h_kurz, sid)
     if datei is None:
         return None
@@ -249,7 +267,7 @@ def anwenden(plaetze: dict[str, dict[str, Any]], kandidaten: list[dict[str, Any]
             entfernen.append(thema)
             continue
         info = _kandidat_oeffentlich(live, platz["worktree"])
-        info["oeffnen"] = True
+        info["oeffnen"] = info["harness"] in ("Codex", "Claude")
         platz["zugeordnet"] = info
         if veraltet:
             continue
@@ -308,4 +326,6 @@ def original_chat_sitzung(ziel: dict[str, Any], baeume_lokal: list[dict[str, Any
                and not w.get("gesperrt")]
     if len(treffer) != 1 or not treffer[0] or not Path(treffer[0]).is_dir():
         raise AuftragChatFehler("Arbeitskopie ist nicht mehr eindeutig verfügbar.")
+    if eintrag["harness"] not in ("Codex", "Claude"):
+        raise AuftragChatFehler(f"{eintrag['harness']}-Chats werden direkt in ihrer App geöffnet.")
     return eintrag["harness"].lower(), eintrag["sitzung"], treffer[0]
