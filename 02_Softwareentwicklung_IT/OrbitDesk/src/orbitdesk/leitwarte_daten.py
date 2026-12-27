@@ -36,7 +36,7 @@ GH_NACHLADEN_BIS = 180.0       # so lange gilt der letzte Stand, während GitHub
 GH_LIMIT = 60
 GH_FRIST_SEKUNDEN = 12.0
 
-_cache: dict[tuple[str, ...], tuple[float, Any]] = {}
+_cache: dict[tuple[str, ...], tuple[float, Any, str]] = {}
 _cache_sperre = threading.Lock()
 
 
@@ -236,18 +236,23 @@ def _nachladen(schluessel, art, felder, repo, runner, uhr, zustand, limit, siche
 
 def _gh_json(art: str, felder: str, repo: Path, runner: Runner, uhr: Callable[[], float],
              zustand: str = "open", limit: int = GH_LIMIT,
-             bei_alt: Callable[[str, Exception], None] | None = None, frisch: bool = False) -> list[dict[str, Any]]:
+             bei_alt: Callable[[str, Exception], None] | None = None, frisch: bool = False,
+             abruf: list[str] | None = None) -> list[dict[str, Any]]:
     schluessel = (str(repo), art, felder, zustand, str(limit))
     jetzt = uhr()
     with _cache_sperre:
         treffer = _cache.get(schluessel)
         if treffer is not None and jetzt - treffer[0] < GH_CACHE_SEKUNDEN:
+            if abruf is not None:
+                abruf.append(treffer[2])
             return treffer[1]
         if treffer is not None and not frisch and runner is _ausfuehren and jetzt - treffer[0] < GH_NACHLADEN_BIS:
             if schluessel not in _laedt:
                 _laedt.add(schluessel)
                 threading.Thread(target=_nachladen, args=(schluessel, art, felder, repo, runner, uhr, zustand, limit, bei_alt is not None),
                                  daemon=True).start()
+            if abruf is not None:
+                abruf.append(treffer[2])
             return treffer[1]
     try:
         while True:
@@ -265,10 +270,13 @@ def _gh_json(art: str, felder: str, repo: Path, runner: Runner, uhr: Callable[[]
         if alt is None and gesichert is None:
             raise
         if bei_alt:
-            bei_alt(gesichert[0] if gesichert else "", exc)
+            bei_alt(alt[2] if alt else gesichert[0], exc)
         return alt[1] if alt else gesichert[1]
     with _cache_sperre:
-        _cache[schluessel] = (jetzt, daten)
+        zeit = datetime.now(timezone.utc).isoformat(timespec="milliseconds")
+        _cache[schluessel] = (jetzt, daten, zeit)
+    if abruf is not None:
+        abruf.append(zeit)
     if bei_alt:
         _sichern(schluessel, daten)
     return daten
@@ -279,7 +287,7 @@ def github_verwerfen(repo: Path) -> None:
     with _cache_sperre:
         for schluessel, eintrag in list(_cache.items()):
             if schluessel[0] == str(repo) and len(schluessel) == 5:
-                _cache[schluessel] = (float("-inf"), eintrag[1])
+                _cache[schluessel] = (float("-inf"), eintrag[1], eintrag[2])
 
 
 def issues_verwerfen() -> None:
@@ -442,8 +450,8 @@ def pr_eintrag(p: dict[str, Any]) -> dict[str, Any]:
 
 
 def prs_lesen(repo: Path, runner: Runner = _ausfuehren, uhr: Callable[[], float] = time.monotonic,
-              bei_alt: Callable[[str, Exception], None] | None = None) -> list[dict[str, Any]]:
-    return [pr_eintrag(p) for p in _gh_json("pr", PR_FELDER, repo, runner, uhr, bei_alt=bei_alt)]
+              bei_alt: Callable[[str, Exception], None] | None = None, abruf: list[str] | None = None) -> list[dict[str, Any]]:
+    return [pr_eintrag(p) for p in _gh_json("pr", PR_FELDER, repo, runner, uhr, bei_alt=bei_alt, abruf=abruf)]
 
 
 _KURZ_ABSCHNITT = re.compile(r"^#{2,3}[ \t]*Kurzfassung[ \t]*$(.*?)(?=^#{1,3}[ \t]|\Z)", re.M | re.S | re.I)
@@ -725,15 +733,18 @@ def board_daten(
         fehler.append(f"prs: {type(exc).__name__}")
         prs_alt.append(zeit)
 
-    alle_prs = quelle("prs", lambda: prs_lesen(repo, runner, uhr, bei_alt=prs_veraltet))
+    abruf: list[str] = []
+    alle_prs = quelle("prs", lambda: prs_lesen(repo, runner, uhr, bei_alt=prs_veraltet, abruf=abruf))
     prs, p_sensibel = _filtern(alle_prs)
     technik_prs = lt.eigene(alle_prs, _sensibel)
     for p in prs + technik_prs:
         # Die Liste ist bis zu 60 s alt, bei gestörtem GitHub Stunden: Was schon in main liegt, wartet nicht mehr.
         oid = p.pop("oid", "")
+        p["pr_commit"] = oid[:7] if re.fullmatch(r"[0-9a-f]{40}", str(oid or "")) else ""
         if p["ci"] == "gruen" and not p["entwurf"] and in_main_enthalten(repo, oid, runner):
             p["merge"] = "gelandet"
         p["landung"] = landestand(p, prs_alt[0] if prs_alt else None)
+    ergebnis["github_abruf"] = next(iter(prs_alt or abruf), "")
     technik["prs"] = [lt.auszug(p, lt.PR) for p in technik_prs]
 
     def issues_alt(zeit: str, exc: Exception) -> None:

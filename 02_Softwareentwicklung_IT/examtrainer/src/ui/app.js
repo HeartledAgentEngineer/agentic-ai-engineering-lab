@@ -1,5 +1,6 @@
 import { refreshProgress } from "./progress.js";
 import { mountReader } from "./readfree.js";
+import { aufnahmeAlsWav } from "./aufnahme-wav.js";
 import { STARTER_PACKS_BY_EXAM } from "../data/ai103-starter.js";
 import {
   loadState,
@@ -433,10 +434,11 @@ export class ExamTrainerApp {
         this.render();
         try {
           const lang = this.state.language === "en" ? "en" : "de";
+          const sendung = await aufnahmeAlsWav(blob);
           const res = await fetch(`/api/transkribieren?lang=${encodeURIComponent(lang)}`, {
             method: "POST",
-            headers: { "Content-Type": blobType.split(";")[0] || "audio/webm" },
-            body: blob
+            headers: { "Content-Type": sendung.type.split(";")[0] || "audio/webm" },
+            body: sendung
           });
           const data = await res.json().catch(() => ({}));
           if (res.ok && data.ok && typeof data.text === "string" && data.text.trim()) {

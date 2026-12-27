@@ -3,6 +3,7 @@
 ## [Unreleased]
 
 ### Neu
+- **Spracheingabe mit aktuellem Modell (#447, 1.8.3):** „Einsprechen“ fragt zuerst `microsoft/mai-transcribe-2.5` an, danach wie bisher Whisper turbo. OpenRouter hat `mai-transcribe-1.5` am 22.12.2026 abgeschaltet, deshalb lief vorher jede Aufnahme erst in einen Fehler und dann in den Ausweich. Weil das neue Modell das WebM-Format des Browsers ablehnt, wandelt die Seite die Aufnahme vor dem Senden in WAV um (16 kHz, mono). Gelingt das nicht oder ist die Aufnahme länger als gut 5 Minuten, geht das Original an den Ausweich. Lehnt ein Dienst ab, steht der Grund jetzt im Server-Log. Neue Datei: `src/ui/aufnahme-wav.js`, Tests: `tests/stt-kette.test.mjs`, `tests/aufnahme-wav.test.mjs`.
 - **Prüfungsreife mit geübten Fragen, falsche Fragen direkt üben (#379, 1.8.2):**
   - Für „2 × hintereinander ≥ 850“ zählt jede Simulation ab 850 internen Punkten. Die Bedingung „mindestens 60 % neue Fragen“ entfällt, weil der Fragenvorrat begrenzt ist. Frühere Läufe zählen nach ihrer Punktzahl mit. Der Hinweis nennt weiterhin den Anteil neuer Fragen.
   - Die Auswertung eines Versuchs hat den Knopf „… falsche Fragen im Lernmodus üben“. Er startet genau diese Fragen neu, mit Auflösung, Lösungsweg und Rückfragen an die KI.
