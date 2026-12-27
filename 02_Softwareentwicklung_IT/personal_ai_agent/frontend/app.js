@@ -14128,17 +14128,44 @@ function appTabSync() {
     function dran(id, ereignis, aktion) {
         document.getElementById(id)?.addEventListener(ereignis, aktion);
     }
-    function schliessen() {
-        if (menue?.open) menue.close();
+    // Das offene Menü ist ein Verlaufseintrag, damit die Zurück-Taste es schließt.
+    // Eine gewählte Aktion läuft erst, wenn der Eintrag weg ist: Bereiche legen eigene an.
+    let eintrag = false;
+    let zurueckLaeuft = false;
+    let danach = null;
+    function schliessen(aktion) {
+        if (!menue?.open) return aktion?.();
+        danach = aktion;
+        menue.close();
+        abschliessen();
+    }
+    // Nicht auf das close-Ereignis warten: Chromium liefert es erst mit dem nächsten Bild.
+    function abschliessen() {
+        oeffner?.setAttribute('aria-expanded', 'false');
+        if (eintrag) {
+            if (!zurueckLaeuft) { zurueckLaeuft = true; history.back(); }
+            return;
+        }
+        const aktion = danach;
+        danach = null;
+        aktion?.();
     }
     dran('seitenmenue-oeffnen', 'click', () => {
         if (!menue || menue.open) return;
         menue.showModal();
+        try { history.pushState({ seitenmenue: true }, ''); eintrag = true; } catch (_) { /* ohne Verlauf */ }
         oeffner.setAttribute('aria-expanded', 'true');
         menue.querySelector('[aria-selected="true"]')?.focus();
     });
-    dran('seitenmenue-schliessen', 'click', schliessen);
-    dran('seitenmenue', 'close', () => oeffner?.setAttribute('aria-expanded', 'false'));
+    dran('seitenmenue-schliessen', 'click', () => schliessen());
+    dran('seitenmenue', 'close', () => { if (!menue.open) abschliessen(); }); // Escape
+    window.addEventListener('popstate', ev => {
+        if (!eintrag) return;
+        eintrag = zurueckLaeuft = false;
+        ev.stopImmediatePropagation(); // sonst schließt der offene Bereich mit
+        if (menue.open) menue.close();
+        abschliessen();
+    });
     dran('seitenmenue', 'click', ev => {
         if (ev.target !== menue) return;
         const r = menue.getBoundingClientRect();
@@ -14153,8 +14180,7 @@ function appTabSync() {
     });
     ['chat', 'erzaehlen', 'gruppen', 'alltag', 'sonos', 'orbit'].forEach(tabId => {
         dran('tab-btn-' + tabId, 'click', () => {
-            schliessen();
-            appAktiviereTab(tabId);
+            schliessen(() => appAktiviereTab(tabId));
         });
     });
 })();
