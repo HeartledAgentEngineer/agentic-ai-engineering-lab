@@ -10,7 +10,7 @@ def test_neue_werkzeuge_registriert():
     assert "erinnerung_loeschen" in wz.REGISTER
     assert "person_profil_aendern" in wz.REGISTER
     assert "notiz_speichern" in wz.REGISTER
-    assert len(wz.REGISTER) == 34  # + ... musik_und_schlaf (24.11), setlist_kuenstler (10.12.2026), kalender_termine (11.12.2026), mail_lesen (11.12.2026), spotify_playlists (11.12.2026), mails_pruefen (14.12.2026, #397)
+    assert len(wz.REGISTER) == 36  # + ... mails_pruefen (14.12.2026, #397), orbitdesk_leitwarte/orbitdesk_orbi (27.12.2026, #69)
     # Parameter-Prüfung für person_profil_aendern
     props = wz.REGISTER["person_profil_aendern"].parameter["properties"]
     assert "geburtstag" in props

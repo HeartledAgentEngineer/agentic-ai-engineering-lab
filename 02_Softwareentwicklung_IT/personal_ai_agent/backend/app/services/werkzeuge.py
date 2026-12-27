@@ -1326,6 +1326,44 @@ def _pc_job_delegieren(args: Dict[str, Any]) -> Ergebnis:
         return Ergebnis(f"PC-Delegation abgelehnt: {err}", ok=False)
 
 
+def _orbitdesk_leitwarte(args: Dict[str, Any]) -> Ergebnis:
+    """Liest Leitwarte/Board, Hinweise, Status, Kosten oder Entscheidungsstatus ueber OrbitDesk-MCP."""
+    from app.services import orbitdesk_mcp as omcp
+
+    bereich = str(args.get("bereich") or "board").strip().lower()
+    thema = str(args.get("thema") or "").strip()
+    karte_id = str(args.get("karte_id") or "").strip()
+    abruf_token = str(args.get("abruf_token") or "").strip()
+    try:
+        if bereich == "hinweise":
+            return Ergebnis(_kuerzen(omcp.hinweise_text(omcp.hinweise_abfragen())), ok=True)
+        if bereich == "status":
+            return Ergebnis(_kuerzen(omcp.status_text(omcp.status_abfragen())), ok=True)
+        if bereich == "kosten":
+            return Ergebnis(_kuerzen(omcp.kosten_text(omcp.kosten_abfragen(thema))), ok=True)
+        if bereich == "entscheidung":
+            return Ergebnis(
+                _kuerzen(omcp.entscheidung_text(omcp.entscheidung_status_abfragen(karte_id, abruf_token))),
+                ok=True,
+            )
+        return Ergebnis(_kuerzen(omcp.leitwarte_text(omcp.leitwarte_abfragen())), ok=True)
+    except omcp.OrbitDeskMCPFehler as err:
+        return Ergebnis(f"OrbitDesk-MCP nicht verfuegbar: {err}", ok=False)
+
+
+def _orbitdesk_orbi(args: Dict[str, Any]) -> Ergebnis:
+    """Uebergibt eine Frage oder einen Auftrag ueber OrbitDesk-MCP an Orbi am PC (Bestaetigung bleibt dort)."""
+    from app.services import orbitdesk_mcp as omcp
+
+    text = str(args.get("text") or "").strip()
+    anfrage_id = str(args.get("anfrage_id") or "").strip() or None
+    try:
+        daten = omcp.orbi_fragen(text, anfrage_id=anfrage_id)
+        return Ergebnis(_kuerzen(omcp.orbi_antwort_text(daten)), ok=True)
+    except omcp.OrbitDeskMCPFehler as err:
+        return Ergebnis(f"OrbitDesk-Orbi nicht erreichbar: {err}", ok=False)
+
+
 # ── Register ───────────────────────────────────────────────────────────────
 
 def _obj(eigenschaften: Dict[str, Any], pflicht: Optional[List[str]] = None) -> Dict[str, Any]:
@@ -1813,6 +1851,37 @@ REGISTER: Dict[str, Werkzeug] = {w.name: w for w in [
         }, ["auftrag"]),
         _pc_job_delegieren,
         "🚀 delegiert Aufgabe an den PC …",
+    ),
+    Werkzeug(
+        "orbitdesk_leitwarte",
+        "Liest über die geschützte OrbitDesk-MCP-Schnittstelle (/api/mcp) den aktuellen "
+        "Leitwarten-Stand: Board/Tickets, proaktive Hinweise (Limits, wartende Chats, offene PRs), "
+        "Projekt-Status, Kostenstatus eines Themas oder den Status einer Entscheidungskarte. "
+        "Rein lesend; sensible Themen bleiben geschützt.",
+        _obj({
+            "bereich": {
+                "type": "string",
+                "enum": ["board", "hinweise", "status", "kosten", "entscheidung"],
+                "description": "Welcher OrbitDesk-Bereich gelesen wird (Standard: board)",
+            },
+            "thema": {"type": "string", "description": "Projekt-/Themenname (erforderlich bei bereich='kosten')"},
+            "karte_id": {"type": "string", "description": "Karten-ID (erforderlich bei bereich='entscheidung')"},
+            "abruf_token": {"type": "string", "description": "Abruf-Token (erforderlich bei bereich='entscheidung')"},
+        }),
+        _orbitdesk_leitwarte,
+        "🪐 liest OrbitDesk-Leitwarte über MCP …",
+    ),
+    Werkzeug(
+        "orbitdesk_orbi",
+        "Leitet eine Frage, einen Auftrag oder eine Bestätigung ('ja'/'nein') über OrbitDesk-MCP "
+        "(/api/mcp) direkt an Orbi auf Sebastians PC weiter. Pläne werden erst nach ausdrücklichem "
+        "'ja' in OrbitDesk ausgeführt.",
+        _obj({
+            "text": {"type": "string", "description": "Frage, Auftrag oder 'ja'/'nein' an Orbi"},
+            "anfrage_id": {"type": "string", "description": "Optionale eindeutige Kennung gegen doppelte Ausführung"},
+        }, ["text"]),
+        _orbitdesk_orbi,
+        "🪐 fragt Orbi auf dem PC über MCP …",
     ),
 ]}
 
