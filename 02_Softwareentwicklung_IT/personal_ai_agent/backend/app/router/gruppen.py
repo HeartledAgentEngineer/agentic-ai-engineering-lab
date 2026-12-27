@@ -217,6 +217,12 @@ def nachpruefung(max_px: int = Query(default=gesichter_nachpruefung.MAX_PX_STAND
     return gesichter_nachpruefung.vorschau(max_px, score_unter, grenze)
 
 
+@router.post("/doppelte-gesichter")
+def doppelte_gesichter(eingabe: Dict[str, str]) -> Dict[str, Any]:
+    """Prüfliste für eine Person. Der Name bleibt aus der URL heraus."""
+    return gruppen_quiz.doppelte_gesichter(eingabe.get("name", ""))
+
+
 @router.get("/bild-gesichter")
 def bild_gesichter(fileid: str = Query(..., min_length=1, max_length=20)) -> Dict[str, Any]:
     """Die Gesichter eines Fotos (Erzählen, 07.10.2026) — Benennen/Ausschließen über die vorhandenen Routen."""
