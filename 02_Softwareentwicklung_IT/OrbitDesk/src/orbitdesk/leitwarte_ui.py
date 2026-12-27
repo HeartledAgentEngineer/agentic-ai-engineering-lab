@@ -4067,9 +4067,10 @@ def render_js() -> str:
     themenListe = (b.themen || []).map(function (t) { return t.thema || t.name || String(t); }).filter(Boolean);
     energieZeigen(b.kontingente || [], b.abos || [], b.kosten || {});
     var alter = typeof b.stand_alter_s === "number" ? " · Stand vor " + Math.round(b.stand_alter_s) + " s" : "";
+    var ghAbruf = b.github_abruf ? " · GitHub " + datum(b.github_abruf) : "";
     el("stand").firstChild.textContent = (b.worktrees || []).length + " Worktrees · " + (b.prs || []).length +
       " PRs · " + (b.issues || []).length + " Issues" + (b.sensibel_anzahl ? " · " + b.sensibel_anzahl +
-      " sensibel ausgeblendet" : "") + alter + " ";
+      " sensibel ausgeblendet" : "") + alter + ghAbruf + " ";
     var hinweis = (b.issue_stand || {}).hinweis || "";
     var quellen = (b.fehler || []).filter(function (f) { return !hinweis || !/^(issues|prs):/.test(f); });
     fehlerZeigen([hinweis, quellen.length ? "Quelle fehlt: " + quellen.join(", ") : ""].filter(Boolean).join(" · "), true);
@@ -4183,21 +4184,51 @@ def render_js() -> str:
     }
     return s.state;
   }
-  // #431: Der Pull Request fragt „Darf ich landen?“ und wartet vor dem Schild. Die bestandene Prüfung öffnet es, erst der
-  // Merge setzt das Shuttle auf. Über dem Landeplatz schwebt immer nur eins. Wer länger
-  // wartet, gleitet auf einen Warteplatz links davon (#546); die übrigen warten draußen in der Landereihe.
-  // #466: 0.95 lag noch klein am Fensterrahmen und sah nach draußen aus. Hier ist es groß und knapp über dem Platz.
+  // #431, #558: Der Pull Request wartet vor dem Schild. Erst frische bestandene Prüfung + Mergefreigabe öffnet es;
+  // bei erneutem Prüflauf, roter Prüfung, neuem Commit, Konflikt, fehlender Freigabe oder veraltetem Stand wird die
+  // Freigabe zurückgenommen und der Platz freigegeben. Erst der bestätigte Merge setzt das Shuttle auf.
   var IM_HANGAR = 0.98, DRINNEN = 0.96;
-  function pruefungBestanden(sh) {
-    return sh.zustand === "schild" && !!sh.pr && prStufe(sh.pr) === "bereit";
-  }
   // #435: Rechts landet immer nur eins. Wer am weitesten ist, bleibt dran; weitere gemergte warten vor dem Schild oder schwebend.
   function rampenSchiff(alle) {
     return alle.filter(function (sh) { return sh.zustand === "gelandet" && !kranFertig[flugKennung(sh)]; })
       .sort(function (a, b) { return b.fort - a.fort || (a.pr ? a.pr.nummer : 0) - (b.pr ? b.pr.nummer : 0); })[0] || null;
   }
-  function schwebt(sh) { return sh.zustand === "schild" && sh.fort >= FELD_EIN; }
-  function imHangar(sh) { return schwebt(sh) && sh.fort >= DRINNEN; }      // erst jetzt ist es auch im Bild drinnen
+  function schwebt(sh) { return sh.zustand === "schild" && sh.fort >= FELD_EIN && !sh.rueckkehr && pruefungBestanden(sh); }
+  function imHangar(sh) { return schwebt(sh) && sh.fort >= DRINNEN; }      // erst jetzt ist es auch mit gültiger Freigabe drinnen
+  function pruefungBestanden(sh) {
+    if (!sh || sh.zustand !== "schild" || !sh.pr || prStufe(sh.pr) !== "bereit") { return false; }
+    if (sh.pr.landung && sh.pr.landung.frei === false) { return false; }
+    if (standVeraltetFuerEinflug(sh)) { return false; }
+    if (sh.freigabeCommit && sh.pr.pr_commit !== sh.freigabeCommit) { return false; }
+    if (sh.warteAufAbruf && (typeof board === "undefined" || !board || sh.warteAufAbruf === board.github_abruf)) { return false; }
+    return true;
+  }
+  function standVeraltetFuerEinflug(sh) {
+    if (sh && sh.veraltet) { return true; }
+    if (typeof board !== "undefined" && board) {
+      if ((board.stand_alter_s || 0) > 60) { return true; }
+      if ("github_abruf" in board) {
+        var alter = Date.now() - Date.parse(board.github_abruf);
+        if (!Number.isFinite(alter) || alter > 90000 || alter < -5000 || !sh.pr.pr_commit) { return true; }
+      }
+      if ((board.fehler || []).some(function (f) { return /^prs:/.test(String(f)); })) { return true; }
+    }
+    return false;
+  }
+  function freigabeGrund(sh) {
+    if (!sh || !sh.pr) { return "Stand offen"; }
+    if (standVeraltetFuerEinflug(sh)) { return "Stand veraltet"; }
+    if (sh.freigabeCommit && sh.pr.pr_commit && sh.pr.pr_commit !== sh.freigabeCommit) { return "neuer Commit"; }
+    if (sh.ci === "rot" || sh.pr.ci === "rot") { return "Prüfung fehlgeschlagen"; }
+    if (sh.pr.merge === "konflikt") { return "Konflikt mit main"; }
+    if (sh.pr.merge === "nachziehen") { return "main ist weiter, neue Prüfung nötig"; }
+    if (sh.pr.entwurf || sh.pr.merge === "entwurf") { return "Entwurf"; }
+    if (sh.pr.freigabe_fehlt) { return "Freigabe fehlt"; }
+    if (sh.pr.ci === "laeuft") { return "Prüfung läuft erneut"; }
+    if (sh.pr.merge === "blockiert") { return "Pflichtprüfung fehlt"; }
+    if (sh.pr.landung && sh.pr.landung.frei === false) { return "Freigabe fehlt"; }
+    return "Prüfung läuft erneut";
+  }
   // #546: Warteplätze links vom Landeplatz. Dorthin gleitet, wer lange auf den Merge wartet oder im Weg ist, weil ein anderes aufsetzt.
   // `seite` ist die sichtbare Lage: 0 über dem Landeplatz, 1 und 2 auf den Warteplätzen. Nach dem Merge geht es zurück auf 0.
   var WARTET_LANGE = 20000, WARTEPLAETZE = 2;
@@ -4219,24 +4250,51 @@ def render_js() -> str:
     });
   }
   function rampeRegeln(alle, jetzt) {
+    // #558: Unmittelbar vor/während Einflug Freigabe gegen aktuellen PR, Commit und Standalter prüfen.
+    alle.forEach(function (sh) {
+      if (sh.zustand !== "schild" || !sh.pr) { sh.rueckkehr = false; sh.freigabeCommit = ""; sh.warteAufAbruf = ""; return; }
+      if ((sh.fort >= FELD_EIN || sh.freigabeCommit) && !pruefungBestanden(sh)) {
+        if (!sh.rueckkehr) {
+          sh.rueckkehr = true;
+          sh.freigabeGrund = freigabeGrund(sh);
+          if (sh.freigabeGrund === "neuer Commit" && typeof board !== "undefined" && board) {
+            sh.warteAufAbruf = board.github_abruf;
+          }
+        }
+        sh.freigabeCommit = "";
+        if (sh.orbit) { sh.orbit.warteplatz = 0; sh.orbit.drinSeit = null; }
+      } else if (sh.rueckkehr && sh.fort <= sh.ziel + 0.0005 && sh.fort < FELD_EIN && !(sh.orbit && sh.orbit.kehre)) {
+        sh.rueckkehr = false;
+        if (!sh.warteAufAbruf) { sh.freigabeGrund = ""; }
+      }
+    });
     warteplaetze(alle, jetzt);
     var wartend = alle.filter(function (sh) { return schwebt(sh) && sh.orbit && sh.orbit.warteplatz; }).length;
     var belegt = wartend >= WARTEPLAETZE || alle.some(function (sh) { return (schwebt(sh) && !(sh.orbit && sh.orbit.warteplatz)) || (sh.zustand === "gelandet" && sh.pr && !kranFertig[flugKennung(sh)]); });
     var dran = belegt ? null : alle.filter(function (sh) {
-      return pruefungBestanden(sh) && !schwebt(sh) && !(sh.orbit && (sh.orbit.wartePlatz || sh.orbit.kehre));
+      return pruefungBestanden(sh) && !schwebt(sh) && !sh.rueckkehr && !(sh.orbit && (sh.orbit.wartePlatz || sh.orbit.kehre));
     }).sort(function (a, b) {
       function platz(sh) { var l = landePlatz(sh.pr.nummer); return l ? l.platz : 999; }
       return platz(a) - platz(b) || a.pr.nummer - b.pr.nummer;
     })[0] || null;
+    if (dran) {
+      dran.warteAufAbruf = "";
+      dran.freigabeCommit = dran.pr.pr_commit || "";
+      dran.freigabeGrund = "";
+      dran.rueckkehr = false;
+    }
     alle.forEach(function (sh) {
       if (sh === dran || schwebt(sh)) { sh.ziel = IM_HANGAR; }
     });
-    // Vor dem Schild hat jeder seinen eigenen Platz. Wer weiter vorn ist, bleibt vorn; wird vorn frei, rückt der nächste nach.
+    // Vor dem Schild hat jeder seinen eigenen Platz. Wer zurückgerufen wurde, kehrt ruhig auf seinen Außenplatz zurück.
     alle.filter(function (sh) {
       return sh.zustand === "schild" && !!sh.pr && sh !== dran && !schwebt(sh) && sh.startZeit == null &&
         !(sh.orbit && (sh.orbit.wartePlatz || sh.orbit.kehre));
     }).sort(function (a, b) { return b.fort - a.fort || a.pr.nummer - b.pr.nummer; }).forEach(function (sh, i) {
       sh.ziel = Math.max(0.66, 0.86 - i * 0.04);
+      if (sh.rueckkehr && sh.fort > sh.ziel + 0.01 && typeof kehreNeu === "function" && !startRuhe() && sh.orbit && !sh.orbit.kehre) {
+        kehreNeu(sh.orbit, sh.fort, sh.ziel, 0, false);
+      }
     });
     alle.forEach(function (sh) {
       if (sh.state === "CRANE_EXIT" && jetzt - sh.stateSeit >= KRAN_DAUER && !kranFertig[flugKennung(sh)]) {
@@ -5243,6 +5301,12 @@ def render_js() -> str:
       var anflug = !alt && n.zustand === "gelandet" && n.pr && landungOffen(n.pr);
       n.fort = alt ? alt.fort : anflug ? 0.3 : n.ziel;
       if (n.pr && n.zustand === "gelandet" && (alt ? alt.zustand !== "gelandet" : anflug)) { tickerZeigen("Landung: #" + n.pr.nummer + " " + n.pr.titel); }
+      if (alt && n.zustand === "schild" && alt.pr && n.pr && alt.pr.nummer === n.pr.nummer) {
+        n.freigabeCommit = alt.freigabeCommit;
+        n.warteAufAbruf = alt.warteAufAbruf;
+        n.freigabeGrund = alt.freigabeGrund;
+        n.rueckkehr = alt.rueckkehr;
+      }
       if (alt) { n.startZeit = alt.startZeit; }
       else if (!ersterBau && !bekannt.has(flug) && n.zustand !== "gelandet" && !startRuhe()) {
         n.startZeit = Math.max(performance.now() + KLAPPE_DAUER, startFrei);      // erst die Klappe zu
@@ -5802,12 +5866,16 @@ def render_js() -> str:
       github = s.fort < 0.999 ? "Gemergt · im Landeanflug" : s.worktreeVorhanden ? "✓ Gelandet · Worktree aufräumen" : "✓ Gelandet";
     } else if (s.pr) {
       var ciText = s.ci === "gruen" ? "CI grün" : s.ci === "rot" ? "CI rot" : s.ci === "laeuft" ? "CI läuft" : "ohne CI";
-      // #444: eine Aufgabe, eine Nummer. #431: Die Zeile sagt, was der Flug gerade bedeutet.
-      github = schwebt(s) && !imHangar(s) ? "Fliegt in den Hangar" :
-        schwebt(s) ? "Im Hangar · " + (s.ci === "rot" ? "Prüfung inzwischen rot" : s.ci !== "gruen" ? "wird noch einmal geprüft" :
-          s.pr.merge === "nachziehen" ? "main ist weiter, neue Prüfung nötig" : mergePhase(s.pr, aktiv)) :
+      // #444: eine Aufgabe, eine Nummer. #431, #558: Freigabe und tatsächlicher Zustand bleiben getrennt.
+      var widerrufen = s.rueckkehr || (s.warteAufAbruf && board && s.warteAufAbruf === board.github_abruf) ||
+        (s.zustand === "schild" && s.fort >= FELD_EIN && !pruefungBestanden(s));
+      github = widerrufen ? "Freigabe zurückgenommen · " + (s.freigabeGrund || freigabeGrund(s)) :
+        schwebt(s) && !imHangar(s) ? "Fliegt in den Hangar" :
+        imHangar(s) ? "Im Hangar · " + mergePhase(s.pr, aktiv) :
         s.ci === "laeuft" ? "Darf ich landen? · Prüfung läuft" :
-        s.ci === "gruen" && s.pr.merge === "nachziehen" && !s.pr.entwurf ? "Darf ich landen? · Branch aktualisieren" : "Pull Request · " + ciText + " · " + mergePhase(s.pr, aktiv);
+        s.ci === "gruen" && s.pr.merge === "nachziehen" && !s.pr.entwurf ? "Darf ich landen? · Branch aktualisieren" :
+        standVeraltetFuerEinflug(s) ? "Vor dem Schild · Stand veraltet" :
+        "Pull Request · " + ciText + " · " + mergePhase(s.pr, aktiv);
     } else {
       github = s.vermisst ? "Arbeitsplatz frei · Merge wird geprüft" :
         s.eigene === 0 && s.ungesichert === 0 ? "Noch nichts geändert" : "";
@@ -6402,7 +6470,7 @@ def render_js() -> str:
   function inBewegung(sh, jetzt) {
     if (sh.startZeit != null || (orbitAnflugAktiv(sh.orbit) && !bewegungRuhig())) { return true; }
     if (sh.zustand === "gelandet") { return !kranFertig[flugKennung(sh)]; }
-    if (sh.pr && sh.ziel - sh.fort > 0.002) { return true; }      // #431: rückt gerade vor
+    if (sh.pr && Math.abs(sh.ziel - sh.fort) > 0.002) { return true; }      // #431, #558: rückt vor oder verlässt Platz
     return sh.state === "APPROACH_RIGHT" && jetzt - (sh.stateSeit || 0) < 8000;
   }
   var zeichenPause = 16;
@@ -6466,8 +6534,8 @@ def render_js() -> str:
           return;
         }
       }
-      // #423: Wer wartet, hält seinen Platz. Von allein geht es nur vorwärts, zurück nur auf einen Klick.
-      var ziel = sh.zustand === "gelandet" ? 1 : Math.max(sh.ziel, Math.min(sh.fort, IM_HANGAR));
+      // #423, #558: Vorwärts im Orbit; bei zurückgenommener Landefreigabe ruhig zurück vor das Schild.
+      var ziel = sh.zustand === "gelandet" ? 1 : Math.max(sh.ziel, sh.rueckkehr ? 0 : Math.min(sh.fort, IM_HANGAR));
       var vorher = sh.fort;
       if (sh.orbit && sh.orbit.kehre) { orbitSchritt(sh, dtS, leer); }      // auch vor der Landung erst zu Ende fliegen
       else if (sh.zustand === "gelandet") {
@@ -6482,8 +6550,12 @@ def render_js() -> str:
           sh.fort += dtS * 0.18 * bewegungFaktor();
           if (sh.fort >= 2) { sh.fort = 0.01; }
         } else if (startRuhe() && sh.pr) { sh.fort = ziel; }
-        else if (!leer || sh.pr) {      // Vorrücken ist Fortschritt auf GitHub, das gilt auch im Limit
-          sh.fort += Math.min((ziel - sh.fort) * (1 - Math.exp(-echtS * 1.2)), echtS * 0.055);
+        else if (!leer || sh.pr) {      // Vorrücken und Rückkehr vor das Schild gelten auch im Limit
+          if (ziel < sh.fort) {
+            sh.fort += Math.max((ziel - sh.fort) * (1 - Math.exp(-echtS * 1.6)), -echtS * 0.08);
+          } else {
+            sh.fort += Math.min((ziel - sh.fort) * (1 - Math.exp(-echtS * 1.2)), echtS * 0.055);
+          }
           if (Math.abs(ziel - sh.fort) < 0.0005) { sh.fort = ziel; }
         }
         orbitSchritt(sh, dtS, leer);
