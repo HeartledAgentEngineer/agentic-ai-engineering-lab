@@ -389,11 +389,9 @@ def fuer_ordner(liste: list[dict[str, Any]], worktree: str) -> dict[str, Any] | 
     """Der Chat dieses Arbeitsordners: ein arbeitender vor dem, der zuletzt schrieb. Zwei arbeitende: keine Aussage."""
     if not worktree:
         return None
-    hier = [e for e in liste if e["worktree"] == worktree]
-    if not hier:
-        ziel_projekt = _ordner_projekt(worktree)
-        if ziel_projekt:
-            hier = [e for e in liste if _ordner_projekt(e.get("worktree", "")) == ziel_projekt]
+    ziel_projekt = _ordner_projekt(worktree)
+    hier = [e for e in liste if e.get("worktree") == worktree
+            or (ziel_projekt and _ordner_projekt(e.get("worktree", "")) == ziel_projekt)]
     aktiv = [e for e in hier if e["aktiv"]]
     return aktiv[0] if len(aktiv) == 1 else None if aktiv else hier[0] if hier else None
 

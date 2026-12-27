@@ -88,12 +88,16 @@ def test_antigravity_personal_ai_agent_nur_technik_ohne_transkript(tmp_path, mon
     assert technik[0]["harness"] == "Antigravity" and technik[0]["aktiv"] is True
     assert GEHEIM not in json.dumps(technik) and SID_AGY_PA not in json.dumps(technik)
 
-    # Und leitwarte_technik.belegungen ordnet es wt-personal-ai sauber als Antigravity zu!
+    # Und leitwarte_technik.belegungen ordnet es wt-personal-ai sauber als Antigravity zu — auch wenn ein alter
+    # ruhender Codex-Chat exakt in wt-personal-ai stand!
+    ruhender_codex = {"harness": "Codex", "worktree": "wt-personal-ai", "aktiv": False,
+                      "geschrieben": _zeit(7200), "zeit": _zeit(7200), "art": "arbeitet"}
     board_technik = {
         "worktrees": [{"name": "wt-personal-ai", "branch": "feat/personal-ai-agent-tabs-270", "projekt": "personal-ai"}],
         "prs": [],
     }
-    plaetze = lt.belegungen(board_technik, [{"nummer": 270, "labels": ["projekt:personal-ai-agent"]}], technik)
+    plaetze = lt.belegungen(board_technik, [{"nummer": 270, "labels": ["projekt:personal-ai-agent"]}],
+                            [ruhender_codex, *technik])
     platz = plaetze["personal-ai-agent"]
     assert (platz["status"], platz["harness"], platz["art"]) == ("aktiv", "Antigravity", "arbeitet")
 
