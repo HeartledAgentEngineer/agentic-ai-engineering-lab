@@ -1018,11 +1018,7 @@ function alltagMorgenWegklicken(datum, speicher) {
 
     // Blatt
     function oeffnen(mitAufnahme) {
-        const sheet = el('alltag-sheet');
-        if (sheet.hidden) {
-            sheet.hidden = false;
-            try { history.pushState({ alltag: true }, ''); } catch (_) { /* ohne Verlauf */ }
-        }
+        el('alltag-sheet').hidden = false; // Zurück-Taste: Verlaufseintrag führt app.js
         ansichtZeigen(zustand.ansicht || 'tag');
         vorgabenLaden();
         aktualisieren();
@@ -2104,9 +2100,8 @@ function alltagMorgenWegklicken(datum, speicher) {
     // Fuer andere Stellen (Tab-Verdrahtung, Chat): Mahlzeiten im Alltag zeigen.
     if (typeof window !== 'undefined') window.essenOeffnen = () => { try { oeffnen(false); unterreiterZeigen('mahlzeiten'); } catch (_) {} };
     if (typeof window !== 'undefined') window.alltagUnterreiter = (name) => { try { oeffnen(false); unterreiterZeigen(name); } catch (_) {} };
-    dran('alltag-close', 'click', () => { schliessen(); try { history.back(); } catch (_) {} });
+    dran('alltag-close', 'click', schliessen);
     dran('alltag-sheet', 'click', (ev) => { if (ev.target === el('alltag-sheet')) schliessen(); });
-    window.addEventListener('popstate', () => { if (!el('alltag-sheet').hidden) schliessen(); });
     dran('alltag-aufnahme', 'click', () => aufnahmeStarten());
     dran('alltag-text-mic', 'click', () => aufnahmeStarten(el('alltag-text'), el('alltag-text-mic')));
     dran('alltag-tastatur', 'click', tastatur);
