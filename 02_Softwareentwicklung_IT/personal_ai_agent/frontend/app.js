@@ -4846,7 +4846,39 @@ function zeigeBildVollbild(imgEl, gesichter, opts) {
                     personWahl.className = 'vollbild-person-wahl';
                     personWahl.title = 'Person fuer den AUSGEWAEHLTEN Rahmen setzen (gilt nur fuer diesen Rahmen)';
                     personWahl.style.cssText = 'display:none;padding:8px 10px;border-radius:20px;background:#2a2a2a;color:#eee;border:1px solid #555;font-size:0.82rem;max-width:44vw;cursor:pointer;';
+                    const wechsel = document.createElement('button');
+                    wechsel.type = 'button';
+                    wechsel.className = 'vollbild-person-suche-btn';
+                    wechsel.style.cssText = 'min-height:44px;padding:8px 12px;border-radius:20px;background:#18281f;color:#cfc;border:1px solid #2e8b57;';
+                    wechsel.hidden = true;
+                    const paar = opts && opts.wechselPaar;
+                    function wechselPlan() {
+                        if (!_quizEditor.fileid || sel < 0 || !paar || paar.length !== 2) return null;
+                        const namen = _quizEditor.personen || [];
+                        const aktuell = namen[sel];
+                        if (!paar.includes(aktuell)) return null;
+                        const ziel = paar.find(n => n !== aktuell);
+                        if (!ziel) return null;
+                        const andere = namen.indexOf(ziel);
+                        if (andere >= 0 && (namen.lastIndexOf(ziel) !== andere ||
+                            namen.filter(n => n === aktuell).length !== 1)) return null;
+                        return {aktuell, ziel, andere};
+                    }
+                    wechsel.addEventListener('click', ev => {
+                        ev.stopPropagation();
+                        const plan = wechselPlan();
+                        if (!plan) return;
+                        if (plan.andere >= 0) rahmenPersonSetzen(_quizEditor, plan.andere, plan.aktuell);
+                        rahmenPersonSetzen(_quizEditor, sel, plan.ziel);
+                        resync();
+                        personWahlMalen();
+                        meldeEditor('Änderung vorgemerkt. Mit Speichern übernehmen.', true);
+                    });
                     personWahlMalen = function () {
+                        const plan = wechselPlan();
+                        wechsel.hidden = !plan;
+                        if (plan) wechsel.textContent = plan.andere >= 0
+                            ? plan.aktuell + ' ↔ ' + plan.ziel : 'Wechseln zu ' + plan.ziel;
                         try {
                             // Bild-Editor B4: im Cloud-Weg gilt nur der eigene Eintrag des Rahmens (keine
                             // globale Quiz-Zielperson) und die Namen kommen aus dem Gruppen-Quiz.
@@ -4923,6 +4955,7 @@ function zeigeBildVollbild(imgEl, gesichter, opts) {
                     personSucheBtn.style.cssText = 'padding:8px 12px;border-radius:20px;background:#18281f;color:#6f6;border:1px solid #2e8b57;font-size:0.82rem;font-weight:600;cursor:pointer;display:inline-flex;align-items:center;gap:6px;max-width:44vw;';
                     personSucheBtn.textContent = '👤 Person suchen …';
                     leiste.appendChild(personSucheBtn);
+                    if (paar && paar.length === 2) leiste.appendChild(wechsel);
                     // Lebensabschnitt-Sprung (15.11.2026, Sebastians Wunsch A2): vom
                     // markierten, benannten Rahmen zur Person mit ihren zeitlichen
                     // Abschnitten springen (Ansicht „Bekannte", die es schon gibt).

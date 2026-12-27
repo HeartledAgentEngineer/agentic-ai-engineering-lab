@@ -1634,6 +1634,41 @@ def _sicht_namen(fileid: str, q: Dict[str, Any]) -> Tuple[Dict[str, str], List[s
     return benannt, sorted(unbenannt)
 
 
+def doppelte_gesichter(name: str) -> Dict[str, Any]:
+    """Bildweise Prüfliste aus derselben korrigierten Sicht wie im Editor."""
+    try:
+        gesucht = name_saeubern(name).casefold()
+    except GruppenFehler as fehler:
+        return {"ok": False, "fehler": str(fehler)}
+    try:
+        q = _sicht_quellen()
+    except (GruppenFehler, OSError):
+        return {"ok": False, "fehler": "Gesichter derzeit nicht verfügbar."}
+    bilder = []
+    for fid in dict.fromkeys([*q["je_bild"], *q["korr"]]):
+        if not fid.isdigit():
+            continue
+        treffer = [g for g in _bild_sicht(fid, q)
+                   if (g.get("name") or "").strip().casefold() == gesucht]
+        if len(treffer) < 2:
+            continue
+        rahmen = [g for g in treffer if g.get("bbox_norm")]
+        getrennt = False
+        for pos, gesicht in enumerate(rahmen):
+            x, y, w, h = gesicht["bbox_norm"]
+            for anderes in rahmen[pos + 1:]:
+                a, b, c, d = anderes["bbox_norm"]
+                if x + w <= a or a + c <= x or y + h <= b or b + d <= y:
+                    getrennt = True
+                    break
+            if getrennt:
+                break
+        bilder.append({"fileid": fid, "indizes": [g["index"] for g in treffer],
+                       "getrennt": getrennt})
+    bilder.sort(key=lambda bild: (not bild["getrennt"], int(bild["fileid"])))
+    return {"ok": True, "bilder": bilder, "anzahl": len(bilder)}
+
+
 def gesichter_auf_bild(fileid: Any) -> Dict[str, Any]:
     """Die Gesichter eines Fotos fuers Erzaehlen und den Bild-Editor. Nie ein Wurf.
 
