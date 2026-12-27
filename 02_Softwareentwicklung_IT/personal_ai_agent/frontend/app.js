@@ -14056,6 +14056,8 @@ function headerHoeheAktualisieren() {
 
 function appAktiviereTab(tabId, optionen) {
     aktiverTab = tabId;
+    const aktuell = document.getElementById('seitenmenue-aktuell');
+    if (aktuell) aktuell.textContent = document.getElementById('tab-btn-' + tabId)?.querySelector('.tab-text')?.textContent || 'Bereiche';
     const tabs = ['chat', 'erzaehlen', 'gruppen', 'alltag', 'sonos', 'orbit'];
     tabs.forEach((t) => {
         const btn = document.getElementById(`tab-btn-${t}`);
@@ -14119,12 +14121,48 @@ function appTabSync() {
 
 // ── Event-Listener-Registrierungen ──────────────────────────────────────────
 
-// 1. Tab-Buttons in der Navigationsleiste
-['chat', 'erzaehlen', 'gruppen', 'alltag', 'sonos', 'orbit'].forEach((tabId) => {
-    document.getElementById(`tab-btn-${tabId}`)?.addEventListener('click', () => {
-        appAktiviereTab(tabId);
+// Hauptnavigation mit denselben Modul-IDs für Touch und Sprachsteuerung.
+(function seitenmenueEinrichten() {
+    const menue = document.getElementById('seitenmenue');
+    const oeffner = document.getElementById('seitenmenue-oeffnen');
+    function dran(id, ereignis, aktion) {
+        document.getElementById(id)?.addEventListener(ereignis, aktion);
+    }
+    function schliessen() {
+        if (menue?.open) menue.close();
+    }
+    dran('seitenmenue-oeffnen', 'click', () => {
+        if (!menue || menue.open) return;
+        menue.showModal();
+        oeffner.setAttribute('aria-expanded', 'true');
+        menue.querySelector('[aria-selected="true"]')?.focus();
     });
-});
+    dran('seitenmenue-schliessen', 'click', schliessen);
+    dran('seitenmenue', 'close', () => oeffner?.setAttribute('aria-expanded', 'false'));
+    dran('seitenmenue', 'click', ev => {
+        if (ev.target !== menue) return;
+        const r = menue.getBoundingClientRect();
+        if (ev.clientX < r.left || ev.clientX > r.right || ev.clientY < r.top || ev.clientY > r.bottom) schliessen();
+    });
+    dran('modul-tab-bar', 'keydown', ev => {
+        const richtung = { ArrowUp: -1, ArrowDown: 1 }[ev.key];
+        if (!richtung) return;
+        const ziele = Array.from(ev.currentTarget.querySelectorAll('button'));
+        ev.preventDefault();
+        ziele[(ziele.indexOf(ev.target) + richtung + ziele.length) % ziele.length]?.focus();
+    });
+    ['chat', 'erzaehlen', 'gruppen', 'alltag', 'sonos', 'orbit'].forEach(tabId => {
+        dran('tab-btn-' + tabId, 'click', () => {
+            schliessen();
+            appAktiviereTab(tabId);
+        });
+    });
+    dran('seitenmenue-schlaf', 'click', () => {
+        schliessen();
+        appAktiviereTab('alltag');
+        document.getElementById('alltag-ur-schlaf')?.click();
+    });
+})();
 
 // 2. Schließen-Knöpfe aller Modulblätter
 ['erzaehlen-close', 'gruppen-close', 'alltag-close', 'sonos-close', 'orbit-close'].forEach((id) => {

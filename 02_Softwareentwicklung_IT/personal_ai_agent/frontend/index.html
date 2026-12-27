@@ -15,7 +15,7 @@
     <meta name="agent-schluessel" content="">
     <title>Personal AI Agent</title>
     <link rel="manifest" href="manifest.json">
-    <link rel="stylesheet" href="style.css?v=20261211C">
+    <link rel="stylesheet" href="style.css?v=20261227D">
 </head>
 <body>
     <div id="app">
@@ -47,14 +47,17 @@
                         <path fill="currentColor" d="M17.65 6.35A7.95 7.95 0 0012 4V1L7 6l5 5V7a5 5 0 11-4.9 6H5.02A7 7 0 1017.65 6.35z"/>
                     </svg>
                 </button>
-                <!-- Erzählen/Gruppen/Alltag lagen hier bis 08.11.2026 zusätzlich als
-                     Kopfzeilen-Knöpfe (📖 👥 📝) — doppelt zur Modul-Tab-Leiste
-                     darunter (Wunsch Sebastian: „Wir brauchen nur eins von beiden").
-                     Geöffnet wird nur noch über die Tabs: app.js ruft beim
-                     Tab-Wechsel window.erzaehlenOeffnen / window.gruppenOeffnen /
-                     window.alltagOeffnen, die die Moduldateien exportieren. -->
             </div>
-            <nav id="modul-tab-bar" class="modul-tab-bar" role="tablist" aria-label="Hauptmodule">
+            <button type="button" id="seitenmenue-oeffnen" aria-haspopup="dialog"
+                    aria-controls="seitenmenue" aria-expanded="false">
+                <span aria-hidden="true">☰</span> <span id="seitenmenue-aktuell">Chat</span>
+            </button>
+            <dialog id="seitenmenue" aria-labelledby="seitenmenue-titel">
+                <div class="seitenmenue-kopf">
+                    <strong id="seitenmenue-titel">Bereiche</strong>
+                    <button id="seitenmenue-schliessen" type="button" aria-label="Menü schließen">×</button>
+                </div>
+            <nav id="modul-tab-bar" class="modul-tab-bar" role="tablist" aria-orientation="vertical" aria-label="Hauptmodule">
                 <button id="tab-btn-chat" class="modul-tab-btn modul-tab-active" role="tab" aria-selected="true" aria-controls="chat-container" type="button"><span class="tab-icon">💬</span><span class="tab-text">Chat</span></button>
                 <button id="tab-btn-erzaehlen" class="modul-tab-btn" role="tab" aria-selected="false" aria-controls="erzaehlen-sheet" type="button"><span class="tab-icon">📖</span><span class="tab-text">Erzählen</span></button>
                 <button id="tab-btn-gruppen" class="modul-tab-btn" role="tab" aria-selected="false" aria-controls="gruppen-sheet" type="button"><span class="tab-icon">👥</span><span class="tab-text">Bekannte</span></button>
@@ -62,6 +65,8 @@
                 <button id="tab-btn-sonos" class="modul-tab-btn" role="tab" aria-selected="false" aria-controls="sonos-sheet" type="button"><span class="tab-icon">🔊</span><span class="tab-text">Sonos</span></button>
                 <button id="tab-btn-orbit" class="modul-tab-btn" role="tab" aria-selected="false" aria-controls="orbit-sheet" type="button"><span class="tab-icon">🪐</span><span class="tab-text">Orbit</span></button>
             </nav>
+                <button id="seitenmenue-schlaf" type="button" class="modul-tab-btn">🌙 Schlaf</button>
+            </dialog>
         </header>
         <p id="system-update-status" class="sheet-note" role="status" aria-live="polite" hidden></p>
 
@@ -1218,7 +1223,7 @@
     <script src="bild_beschreibung.js?v=20261102B"></script>
     <script src="pcloud_hinweis.js?v=20261208A"></script>
     <script defer src="orbit-kanban.js?v=20261226A"></script>
-    <script src="app.js?v=20261227C"></script>
+    <script src="app.js?v=20261227D"></script>
     <script src="erzaehlen.js?v=20261121D"></script>
     <script src="schlaf.js?v=20261103B"></script>
     <script src="alltag.js?v=20261210C"></script>
