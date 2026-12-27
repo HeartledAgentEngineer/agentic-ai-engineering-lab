@@ -1,5 +1,12 @@
 ## Unveröffentlicht
 
+## [0.11.43] - 2026-12-27
+
+- #562: Der Reiter „Aufräumen“ zeigt ausschließlich lokal verbliebene Branches/Arbeitsordner und bei Zähler 0 wieder
+  den Leertext „Alles aufgeräumt.“. Unbestätigte und wartende Folgeaufträge erscheinen getrennt unter „In Arbeit“ bzw.
+  „Warteschlange“ mit Quelle, Ziel, Zeit, bestätigtem Empfang und Arbeitsbeginn. Belegt inzwischen ein anderes Issue
+  den einzigen Arbeitsbaum, wird der alte Folgeauftrag als ungeklärt/überholt ausgewiesen und nicht erneut geweckt.
+
 ## [0.11.42] - 2026-12-27
 
 - #565: Geschlossene Limithinweise in der gelben Pultzeile (`limitFrage`) bleiben bei Messlücken (`UNBEKANNT`, leere

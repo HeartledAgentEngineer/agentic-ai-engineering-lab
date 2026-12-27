@@ -368,7 +368,7 @@ class OrbitDeskWebServer(ThreadingHTTPServer):
             board = dict(board, belegungen=belegungen(board))
         try:
             if auftraege := folgestart.status():
-                board = dict(board, folgestarts=klartext.ergaenzen(auftraege))
+                board = dict(board, folgestarts=klartext.ergaenzen(folgestart.anreichern(auftraege, board)))
             if landungen := landung.status():
                 board = dict(board, landungen=klartext.ergaenzen(landungen))
             if warten := weiter_wenn_frei.status():
