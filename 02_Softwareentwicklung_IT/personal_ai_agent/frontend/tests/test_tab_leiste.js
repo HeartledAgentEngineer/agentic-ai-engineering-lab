@@ -32,7 +32,25 @@ async function main() {
     pruefe(!indexHtml.includes('id="codechat-btn"') && !indexHtml.includes('id="loop-btn"'),
         'Programmier-Chat-Knopf UND Hermes-Werkzeug-Knopf entfernt (14.12.2026, Wunsch Sebastian)');
     pruefe(indexHtml.includes('id="orbit-tab-dashboard"') && indexHtml.includes('id="orbit-tab-chat"'),
-        'Orbit-Leitwarte zweigeteilt: Dashboard + Chat mit Orbi (14.12.2026)');
+        'Orbit-Leitwarte zweigeteilt: Orbi Chat + Kanban (#270)');
+    const posTabChat = indexHtml.indexOf('id="orbit-tab-chat"');
+    const posTabKanban = indexHtml.indexOf('id="orbit-tab-dashboard"');
+    pruefe(posTabChat > 0 && posTabKanban > posTabChat,
+        'Reihenfolge im OrbitDesk-Tab: Orbi Chat zuerst, dann Kanban (#270)');
+    pruefe((indexHtml.match(/class="orbit-untertab\b/g) || []).length === 2,
+        'Genau zwei OrbitDesk-Untertabs vorhanden (#270)');
+    pruefe(/id="orbit-tab-chat"[^>]*aria-selected="true"/.test(indexHtml) &&
+        /id="orbit-bereich-chat"[^>]*role="tabpanel"/.test(indexHtml) &&
+        !/id="orbit-bereich-chat"[^>]*\bhidden\b/.test(indexHtml) &&
+        /id="orbit-bereich-dashboard"[^>]*\bhidden\b/.test(indexHtml),
+        'Orbi Chat ist beim ersten Öffnen aktiv und sichtbar, Kanban verborgen (#270)');
+    pruefe(/id="orbit-tab-chat"[\s\S]*?min-height:44px/.test(indexHtml) &&
+        /id="orbit-tab-dashboard"[\s\S]*?min-height:44px/.test(indexHtml) &&
+        /id="orbit-chat-input"[\s\S]*?min-height:44px/.test(indexHtml) &&
+        /id="orbit-chat-senden"[\s\S]*?min-height:44px/.test(indexHtml),
+        'Alle OrbitDesk-Touchziele mindestens 44 px hoch (#270)');
+    pruefe(appSrc.includes('_orbitScrollPos') && appSrc.includes('kein Wechsel in den persönlichen Chat'),
+        'Scrollposition beim Wechsel gemerkt und keine Umleitung in den persönlichen Chat (#270)');
     pruefe(indexHtml.includes('id="orbit-bereich-dashboard"') && indexHtml.includes('id="orbit-bereich-chat"')
         && indexHtml.includes('id="orbit-chat-verlauf"') && indexHtml.includes('id="orbit-chat-input"')
         && indexHtml.includes('id="orbit-chat-senden"'),

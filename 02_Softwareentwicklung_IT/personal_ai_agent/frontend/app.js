@@ -13784,13 +13784,24 @@ let aktiverTab = 'chat';
 // Der Chat nutzt DENSELBEN Verlauf wie der Orbi-Chat (conv_main): hier
 // Geschriebenes erscheint auch im Chat-Reiter und umgekehrt (PC-Synchronisation).
 const ORBIT_CHAT_ANZEIGE = 30;
+let _orbitAktiverUntertab = 'chat';
+const _orbitScrollPos = { chat: 0, dashboard: 0, verlauf: 0 };
 
 function orbitUntertabZeigen(bereich) {
+    const ziel = bereich === 'dashboard' ? 'dashboard' : 'chat';
     const dash = document.getElementById('orbit-bereich-dashboard');
     const chat = document.getElementById('orbit-bereich-chat');
     const tabDash = document.getElementById('orbit-tab-dashboard');
     const tabChat = document.getElementById('orbit-tab-chat');
-    const istChat = bereich === 'chat';
+    const body = (dash && dash.parentElement) || (chat && chat.parentElement);
+    const verlauf = document.getElementById('orbit-chat-verlauf');
+
+    // Scrollposition des aktuellen Untertabs vor dem Wechsel merken (#270)
+    if (body) _orbitScrollPos[_orbitAktiverUntertab] = body.scrollTop || 0;
+    if (_orbitAktiverUntertab === 'chat' && verlauf) _orbitScrollPos.verlauf = verlauf.scrollTop || 0;
+
+    _orbitAktiverUntertab = ziel;
+    const istChat = ziel === 'chat';
     if (dash) dash.hidden = istChat;
     if (chat) chat.hidden = !istChat;
     if (tabDash) {
@@ -13805,10 +13816,14 @@ function orbitUntertabZeigen(bereich) {
         tabChat.style.background = istChat ? '#152015' : '#0f1f0f';
         tabChat.style.color = istChat ? '#cfc' : '#8a9';
     }
+    if (body) body.scrollTop = _orbitScrollPos[ziel] || 0;
     if (istChat) {
-        orbitChatLaden();
+        orbitChatLaden(true);
         const eingabe = document.getElementById('orbit-chat-input');
-        if (eingabe) eingabe.focus();
+        if (eingabe && typeof eingabe.focus === 'function') eingabe.focus();
+    } else {
+        const filter = document.getElementById('kanban-projekt');
+        if (filter && typeof filter.focus === 'function') filter.focus();
     }
 }
 
@@ -13817,21 +13832,26 @@ function orbitChatBlase(text, rolle) {
     if (!verlauf) return;
     const blase = document.createElement('div');
     blase.textContent = text;
-    blase.style.cssText = 'padding:8px 10px;border-radius:10px;font-size:0.85rem;white-space:pre-wrap;max-width:85%;' +
+    blase.style.cssText = 'padding:8px 10px;border-radius:10px;font-size:0.85rem;white-space:pre-wrap;overflow-wrap:anywhere;max-width:85%;' +
         (rolle === 'user'
             ? 'align-self:flex-end;background:#1f3a2a;color:#cfc;'
             : 'align-self:flex-start;background:#152015;border:1px solid #2a4a2a;color:#cfc;');
     verlauf.appendChild(blase);
 }
 
-// Laedt den Verlauf des Orbi-Chats (conv_main) in die Leitwarte — bewusst
-// schlicht (nur Text, ohne Bilder/Quiz-Karten): Uebersicht fuer die Synchronisation.
-async function orbitChatLaden() {
+// Laedt den Verlauf des Orbi-Chats in die Leitwarte — bei fehlender Verbindung
+// bleibt die Ansicht im OrbitDesk-Tab (keine Umleitung in den persoenlichen Hauptchat, #270).
+async function orbitChatLaden(scrollBehalten) {
     const verlauf = document.getElementById('orbit-chat-verlauf');
     if (!verlauf) return;
     try {
         const res = await fetch(`${API_BASE}/api/conversations/conv_main`);
-        if (!res.ok) return;
+        if (!res.ok) {
+            if (!verlauf.childElementCount) {
+                orbitChatBlase('Orbi Chat gerade nicht erreichbar — kein Wechsel in den persönlichen Chat.', 'assistant');
+            }
+            return;
+        }
         const daten = await res.json();
         const nachrichten = (daten.messages || []).slice(-ORBIT_CHAT_ANZEIGE);
         verlauf.textContent = ''; // Projektregel: kein innerHTML
@@ -13842,8 +13862,14 @@ async function orbitChatLaden() {
         for (const m of nachrichten) {
             orbitChatBlase(String(m.content || '').slice(0, 2000), m.role === 'user' ? 'user' : 'assistant');
         }
-        verlauf.scrollTop = verlauf.scrollHeight;
-    } catch (_e) { /* Netz weg: alten Stand stehen lassen */ }
+        verlauf.scrollTop = scrollBehalten && _orbitScrollPos.verlauf > 0
+            ? _orbitScrollPos.verlauf
+            : verlauf.scrollHeight;
+    } catch (_e) {
+        if (!verlauf.childElementCount) {
+            orbitChatBlase('Orbi Chat gerade nicht erreichbar — kein Wechsel in den persönlichen Chat.', 'assistant');
+        }
+    }
 }
 
 async function orbitChatSenden() {
@@ -13854,11 +13880,12 @@ async function orbitChatSenden() {
     eingabe.value = '';
     orbitChatBlase(text, 'user');
     try {
-        // Sendet in denselben Verlauf wie der Orbi-Chat: sendMessage zeigt die
-        // Antwort auch im Chat-Reiter und pflegt den Live-Status oben.
+        // Sendet in denselben Verlauf wie der Orbi-Chat; bleibt im OrbitDesk-Tab.
         await sendMessage(text);
-    } catch (_e) { /* sendMessage meldet Fehler selbst im Chat */ }
-    orbitChatLaden();
+    } catch (_e) {
+        orbitChatBlase('Senden fehlgeschlagen — bitte Verbindung prüfen.', 'assistant');
+    }
+    orbitChatLaden(false);
 }
 
 (function orbitVerdrahten() {

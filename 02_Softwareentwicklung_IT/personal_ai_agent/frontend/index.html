@@ -1031,14 +1031,25 @@
                 <button id="orbit-close" class="sheet-close" title="Schließen" aria-label="Schließen">&times;</button>
             </div>
             <div class="orbit-untertabs" role="tablist" aria-label="OrbitDesk Bereiche" style="display:flex;gap:8px;padding:10px 16px 0 16px;">
-                <button id="orbit-tab-dashboard" class="orbit-untertab orbit-untertab-aktiv" type="button" role="tab" aria-selected="true"
-                        style="padding:6px 12px;border-radius:8px 8px 0 0;border:1px solid #2a4a2a;background:#152015;color:#cfc;cursor:pointer;">Kanban</button>
-                <button id="orbit-tab-chat" class="orbit-untertab" type="button" role="tab" aria-selected="false"
-                        title="OrbitDesk-PC-Synchronisation: derselbe Verlauf wie dein Orbi-Chat"
-                        style="padding:6px 12px;border-radius:8px 8px 0 0;border:1px solid #2a4a2a;background:#0f1f0f;color:#8a9;cursor:pointer;">💬 Chat mit Orbi</button>
+                <button id="orbit-tab-chat" class="orbit-untertab orbit-untertab-aktiv" type="button" role="tab" aria-selected="true"
+                        aria-controls="orbit-bereich-chat"
+                        title="OrbitDesk-PC-Synchronisation: Orbi Chat"
+                        style="min-height:44px;padding:10px 14px;border-radius:8px 8px 0 0;border:1px solid #2a4a2a;background:#152015;color:#cfc;cursor:pointer;">Orbi Chat</button>
+                <button id="orbit-tab-dashboard" class="orbit-untertab" type="button" role="tab" aria-selected="false"
+                        aria-controls="orbit-bereich-dashboard"
+                        style="min-height:44px;padding:10px 14px;border-radius:8px 8px 0 0;border:1px solid #2a4a2a;background:#0f1f0f;color:#8a9;cursor:pointer;">Kanban</button>
             </div>
-            <div class="orbit-body" style="padding:16px;color:#cfc;overflow-y:auto;line-height:1.5;">
-                <div id="orbit-bereich-dashboard">
+            <div class="orbit-body" style="padding:16px;color:#cfc;overflow-y:auto;overflow-x:hidden;line-height:1.5;">
+                <div id="orbit-bereich-chat" role="tabpanel" aria-labelledby="orbit-tab-chat">
+                    <div style="font-size:0.8rem;color:#88aa88;margin-bottom:8px;">Orbi Chat — bleibt im OrbitDesk-Tab, auch wenn die PC-Verbindung fehlt.</div>
+                    <div id="orbit-chat-verlauf" style="display:flex;flex-direction:column;gap:8px;min-height:60px;max-height:45vh;overflow-y:auto;overflow-x:hidden;overflow-wrap:anywhere;padding:4px;"></div>
+                    <div style="display:flex;gap:8px;margin-top:10px;align-items:stretch;">
+                        <input id="orbit-chat-input" type="text" placeholder="Nachricht an Orbi …" autocomplete="off"
+                               style="flex:1;min-width:0;min-height:44px;padding:10px;border-radius:8px;border:1px solid #2a4a2a;background:#0f1f0f;color:#cfc;">
+                        <button id="orbit-chat-senden" class="alltag-knopf" type="button" style="min-height:44px;padding:0 14px;">Senden</button>
+                    </div>
+                </div>
+                <div id="orbit-bereich-dashboard" role="tabpanel" aria-labelledby="orbit-tab-dashboard" hidden>
                     <div style="display:flex;flex-wrap:wrap;gap:8px">
                         <select id="kanban-projekt" aria-label="Projekt filtern" style="min-height:44px;padding:0 12px;border-radius:8px;border:1px solid #2a4a2a;background:#152015;color:#cfc;max-width:100%">
                             <option value="">Alle Projekte</option>
@@ -1051,15 +1062,6 @@
                         <summary style="min-height:44px;line-height:44px;font-weight:bold;cursor:pointer">Was ist passiert</summary>
                         <div id="kanban-verlauf"></div>
                     </details>
-                </div>
-                <div id="orbit-bereich-chat" hidden>
-                    <div style="font-size:0.8rem;color:#88aa88;margin-bottom:8px;">OrbitDesk-PC-Synchronisation — derselbe Verlauf wie dein Orbi-Chat: hier Geschriebenes erscheint auch dort.</div>
-                    <div id="orbit-chat-verlauf" style="display:flex;flex-direction:column;gap:8px;min-height:60px;max-height:45vh;overflow-y:auto;padding:4px;"></div>
-                    <div style="display:flex;gap:8px;margin-top:10px;">
-                        <input id="orbit-chat-input" type="text" placeholder="Nachricht an Orbi …" autocomplete="off"
-                               style="flex:1;padding:10px;border-radius:8px;border:1px solid #2a4a2a;background:#0f1f0f;color:#cfc;">
-                        <button id="orbit-chat-senden" class="alltag-knopf" type="button">Senden</button>
-                    </div>
                 </div>
             </div>
         </div>
@@ -1209,7 +1211,7 @@
     <script src="bild_beschreibung.js?v=20261102B"></script>
     <script src="pcloud_hinweis.js?v=20261208A"></script>
     <script defer src="orbit-kanban.js?v=20261226A"></script>
-    <script src="app.js?v=20261227A"></script>
+    <script src="app.js?v=20261227B"></script>
     <script src="erzaehlen.js?v=20261121D"></script>
     <script src="schlaf.js?v=20261103B"></script>
     <script src="alltag.js?v=20261210C"></script>
