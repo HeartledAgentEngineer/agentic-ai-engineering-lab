@@ -119,13 +119,14 @@ def test_glattungsmodelle_enthalten_kein_abgekuendigtes_modell():
 def test_erkennungswege_haben_einen_rueckfall():
     """Drei Wege: das beste Modell zuerst, dann zwei Ausweichwege.
 
-    Gemessen an 140 s natürlichem Deutsch: mai-transcribe-2 mit 0,3 % in 3,8 s,
-    mai-transcribe-1.5 mit 0,3 % in 11,8 s, whisper-large-v3 mit 1,2 % — und nur
-    Whisper kann Sprache und Vokabular mitgeben.
+    `mai-transcribe-1.5` wurde am 22.12.2026 bei OpenRouter abgeschaltet (404)
+    und durch `mai-transcribe-2.5` ersetzt (#448). Nur Whisper kann Sprache und
+    Vokabular mitgeben.
     """
     assert len(TRANSCRIBE_MODELS) >= 3
     assert TRANSCRIBE_MODELS[0][0] == "microsoft/mai-transcribe-2"
-    assert TRANSCRIBE_MODELS[1][0] == "microsoft/mai-transcribe-1.5"
+    assert TRANSCRIBE_MODELS[1][0] == "microsoft/mai-transcribe-2.5"
+    assert "microsoft/mai-transcribe-1.5" not in [m for m, _ in TRANSCRIBE_MODELS]
     assert TRANSCRIBE_MODELS[-1][0] == "openai/whisper-large-v3"
     assert TRANSCRIBE_MODELS[-1][1] is True, "nur Whisper kann language/prompt"
 

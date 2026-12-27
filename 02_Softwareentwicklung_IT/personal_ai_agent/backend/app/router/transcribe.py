@@ -4,7 +4,7 @@ POST /api/transcribe (älterer Pfad, bleibt gültig)
 
 Verhalten (exakt wie TypeFREE):
   1. Nimmt WAV/WebM-Audio entgegen
-  2. Sendet an OpenRouter (Modellkette: mai-transcribe-1.5 → whisper-large-v3)
+  2. Sendet an OpenRouter (Modellkette: mai-transcribe-2 → mai-transcribe-2.5 → whisper-large-v3)
   3. Glättet Text (Füllwörter entfernen) über POLISH_MODELS
   4. Gibt bereinigten Text zurück
 
