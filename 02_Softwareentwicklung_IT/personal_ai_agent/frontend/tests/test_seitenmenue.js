@@ -30,8 +30,6 @@ nav.querySelectorAll = () => buttons;
 menu.querySelector = () => buttons[0];
 menu.showModal = () => { menu.open = true; };
 menu.close = () => { menu.open = false; menu.listeners.close(); };
-const sleep = element('seitenmenue-schlaf');
-element('alltag-ur-schlaf').click = () => { active += '/schlaf'; };
 run();
 for (const [index, button] of buttons.entries()) {
     opener.click();
@@ -44,7 +42,8 @@ for (const [index, button] of buttons.entries()) {
     assert.equal(menu.open, false);
     assert.equal(opener['aria-expanded'], 'false');
 }
-opener.click();
-sleep.click();
-assert.equal(active, 'alltag/schlaf');
-assert.equal(menu.open, false);
+const html = fs.readFileSync(path.join(__dirname, '../index.html'), 'utf8');
+const dialog = html.match(/<dialog id="seitenmenue"[^>]*>[\s\S]*?<\/dialog>/);
+assert.ok(dialog);
+assert.doesNotMatch(dialog[0], /schlaf/i);
+assert.match(html, /<button id="alltag-ur-schlaf"[^>]*>[^<]*Schlaf<\/button>/);

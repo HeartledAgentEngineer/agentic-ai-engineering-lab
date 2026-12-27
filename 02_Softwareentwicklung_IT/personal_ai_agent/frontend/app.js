@@ -14157,11 +14157,6 @@ function appTabSync() {
             appAktiviereTab(tabId);
         });
     });
-    dran('seitenmenue-schlaf', 'click', () => {
-        schliessen();
-        appAktiviereTab('alltag');
-        document.getElementById('alltag-ur-schlaf')?.click();
-    });
 })();
 
 // 2. Schließen-Knöpfe aller Modulblätter

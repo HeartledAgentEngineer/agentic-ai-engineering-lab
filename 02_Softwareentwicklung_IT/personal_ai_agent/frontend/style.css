@@ -121,7 +121,6 @@ body {
 #seitenmenue::backdrop { background: rgb(0 0 0 / 55%); }
 .seitenmenue-kopf { display:flex; align-items:center; justify-content:space-between; margin-bottom:16px; }
 .modul-tab-bar { display:grid; gap:6px; }
-#seitenmenue-schlaf { width:100%; margin-top:6px; }
 .modul-tab-btn:hover {
     background: rgba(255, 255, 255, 0.1);
     color: var(--text-primary);
