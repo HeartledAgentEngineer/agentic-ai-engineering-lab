@@ -1,10 +1,13 @@
 package de.sebastian.heyagent
 
+import android.app.NotificationManager
+import androidx.core.app.NotificationCompat
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.io.File
 import java.time.Instant
 import java.time.OffsetDateTime
 import java.time.ZoneId
@@ -301,5 +304,36 @@ class AlltagErinnerungRegelTest {
         assertEquals("http://127.0.0.1:8080/?frisch=7", AlltagErinnerungRegel.frischeUrl("http://127.0.0.1:8080/", 7L))
         assertEquals("http://127.0.0.1:8080/?alltag=aufnahme&frisch=7",
             AlltagErinnerungRegel.frischeUrl("http://127.0.0.1:8080/?alltag=aufnahme", 7L))
+    }
+
+    // ── Issue #42: sichtbarer Kanal mit Vibration & Respekt expliziter Abschaltungen ──
+
+    @Test
+    fun kanalKonfigurationIstSichtbarMitVibration() {
+        assertEquals("alltag_erinnerung_v2", AlltagErinnerungKanal.KANAL_ID)
+        assertEquals("alltag_erinnerung", AlltagErinnerungKanal.ALTER_KANAL_ID)
+        assertEquals(NotificationManager.IMPORTANCE_DEFAULT, AlltagErinnerungKanal.KANAL_WICHTIGKEIT)
+        assertEquals(NotificationCompat.PRIORITY_DEFAULT, AlltagErinnerungKanal.MELDUNG_PRIORITAET)
+        assertTrue(AlltagErinnerungKanal.VIBRATION_AKTIV)
+        assertTrue(AlltagErinnerungKanal.VIBRATION_MUSTER.size >= 2)
+    }
+
+    @Test
+    fun expliziteAbschaltungWirdRespektiert() {
+        assertTrue(AlltagErinnerungKanal.istExplizitAbgeschaltet(NotificationManager.IMPORTANCE_NONE, null))
+        assertTrue(AlltagErinnerungKanal.istExplizitAbgeschaltet(null, NotificationManager.IMPORTANCE_NONE))
+        assertTrue(AlltagErinnerungKanal.istExplizitAbgeschaltet(NotificationManager.IMPORTANCE_DEFAULT, NotificationManager.IMPORTANCE_NONE))
+        assertFalse(AlltagErinnerungKanal.istExplizitAbgeschaltet(NotificationManager.IMPORTANCE_LOW, null))
+        assertFalse(AlltagErinnerungKanal.istExplizitAbgeschaltet(null, null))
+        assertFalse(AlltagErinnerungKanal.istExplizitAbgeschaltet(NotificationManager.IMPORTANCE_NONE, NotificationManager.IMPORTANCE_DEFAULT))
+    }
+
+    @Test
+    fun manifestDeklariertVibrateBerechtigung() {
+        val manifest = File("src/main/AndroidManifest.xml")
+        assertTrue("AndroidManifest.xml muss existieren", manifest.isFile)
+        val text = manifest.readText(Charsets.UTF_8)
+        assertTrue(text.contains("android.permission.POST_NOTIFICATIONS"))
+        assertTrue(text.contains("android.permission.VIBRATE"))
     }
 }

@@ -33,10 +33,32 @@ import java.util.concurrent.TimeUnit
  * Connect; gemerkt wird nur dieser Zeitpunkt. Eine Stunde nach dem Aufwachen kommt der Morgen-Text.
  * S13b: Abends erkennt er live am Bildschirm (und Puls der Uhr), ob Sebastian schon schlaeft.
  */
+/** Reine Kanal- und Benachrichtigungsvorgaben fuer die Alltag-Erinnerung (Issue #42, JVM-testbar). */
+object AlltagErinnerungKanal {
+    const val KANAL_ID = "alltag_erinnerung_v2"
+    const val ALTER_KANAL_ID = "alltag_erinnerung"
+    const val KANAL_WICHTIGKEIT = NotificationManager.IMPORTANCE_DEFAULT
+    const val MELDUNG_PRIORITAET = NotificationCompat.PRIORITY_DEFAULT
+    const val VIBRATION_AKTIV = true
+    val VIBRATION_MUSTER = longArrayOf(0L, 250L, 150L, 250L)
+
+    /**
+     * Explizite Abschaltung durch den Nutzer (IMPORTANCE_NONE) respektieren:
+     * Wurde der alte Kanal bewusst stummgeschaltet/deaktiviert und es gibt noch keinen
+     * neuen Kanal, darf kein neuer lauterer Kanal die Abschaltung umgehen.
+     */
+    fun istExplizitAbgeschaltet(alterKanalWichtigkeit: Int?, neuerKanalWichtigkeit: Int?): Boolean {
+        if (neuerKanalWichtigkeit == NotificationManager.IMPORTANCE_NONE) return true
+        if (neuerKanalWichtigkeit == null && alterKanalWichtigkeit == NotificationManager.IMPORTANCE_NONE) return true
+        return false
+    }
+}
+
 object AlltagErinnerung {
 
     const val EXTRA_AUFNAHME = "alltag_aufnahme"
-    private const val KANAL = "alltag_erinnerung"
+    private const val KANAL = AlltagErinnerungKanal.KANAL_ID
+    private const val ALTER_KANAL = AlltagErinnerungKanal.ALTER_KANAL_ID
     private const val BENACHRICHTIGUNG_ID = 4711
     private const val ARBEIT = "alltag-erinnerung"
     private const val SPEICHER = "alltag_stand"
@@ -133,6 +155,7 @@ object AlltagErinnerung {
             return
         }
         if (!darfBenachrichtigen(ctx)) return
+        if (istKanalExplizitAbgeschaltet(ctx)) return
         kanalAnlegen(ctx)
         val oeffnen = PendingIntent.getActivity(
             ctx, 0,
@@ -155,7 +178,9 @@ object AlltagErinnerung {
             .setContentIntent(oeffnen)
             .setAutoCancel(true)
             .setOnlyAlertOnce(true)
-            .setPriority(NotificationCompat.PRIORITY_LOW)
+            .setPriority(AlltagErinnerungKanal.MELDUNG_PRIORITAET)
+            .setDefaults(NotificationCompat.DEFAULT_VIBRATE)
+            .setVibrate(AlltagErinnerungKanal.VIBRATION_MUSTER)
             .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
             .setPublicVersion(oeffentlich)
             .build()
@@ -167,11 +192,27 @@ object AlltagErinnerung {
         }
     }
 
+    private fun istKanalExplizitAbgeschaltet(ctx: Context): Boolean {
+        val nm = ctx.getSystemService(NotificationManager::class.java) ?: return false
+        val alt = nm.getNotificationChannel(ALTER_KANAL)?.importance
+        val neu = nm.getNotificationChannel(KANAL)?.importance
+        return AlltagErinnerungKanal.istExplizitAbgeschaltet(alt, neu)
+    }
+
     private fun kanalAnlegen(ctx: Context) {
+        val nm = ctx.getSystemService(NotificationManager::class.java) ?: return
         val kanal = NotificationChannel(
-            KANAL, ctx.getString(R.string.alltag_kanal), NotificationManager.IMPORTANCE_LOW,
-        ).apply { description = ctx.getString(R.string.alltag_kanal_text) }
-        ctx.getSystemService(NotificationManager::class.java)?.createNotificationChannel(kanal)
+            KANAL, ctx.getString(R.string.alltag_kanal), AlltagErinnerungKanal.KANAL_WICHTIGKEIT,
+        ).apply {
+            description = ctx.getString(R.string.alltag_kanal_text)
+            enableVibration(AlltagErinnerungKanal.VIBRATION_AKTIV)
+            vibrationPattern = AlltagErinnerungKanal.VIBRATION_MUSTER
+        }
+        nm.createNotificationChannel(kanal)
+        // Alten leisen Kanal (IMPORTANCE_LOW) aufraeumen, damit in den Android-Einstellungen nur ein Kanal steht.
+        if (nm.getNotificationChannel(ALTER_KANAL) != null) {
+            nm.deleteNotificationChannel(ALTER_KANAL)
+        }
     }
 
     /** Stuendliche Pruefung einplanen; KEEP: ein zweiter App-Start legt keinen zweiten Lauf an. */

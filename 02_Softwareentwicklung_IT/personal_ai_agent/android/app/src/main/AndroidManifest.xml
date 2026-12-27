@@ -24,6 +24,8 @@
     <!-- Alltags-Pop-up "Bitte X Stunden nachtragen" (S7). Ab Android 13 fragt die App einmal,
          sobald das Alltagsprotokoll zum ersten Mal einen Stand meldet. -->
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <!-- Issue #42: sichtbare Alltag-Erinnerung mit Vibration statt leisem Kanal. -->
+    <uses-permission android:name="android.permission.VIBRATE" />
 
     <!-- Android 11+: Paket-Sichtbarkeit, damit der Knopf "Termux oeffnen" Termux findet.
          Health Connect als eigene App (bis Android 13). -->
