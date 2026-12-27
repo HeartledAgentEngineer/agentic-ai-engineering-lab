@@ -36,6 +36,7 @@ FAEHIGKEITEN: dict = {
         "sonos_steuerung",        # Sonos-Boxen & Music Drop per Chat/Sprache steuern
         "pc_jobs_abfragen",       # Laufende PC-Jobs & aktive Harnesses in OrbitDesk abfragen
         "pc_remote_delegation",   # Aufgaben aus der Ferne an PC-Harnesses delegieren
+        "orbitdesk_mcp",          # OrbitDesk-Leitwarte, Hinweise, Kosten & Orbi über /api/mcp (27.12.2026)
         "vollduplex_sprachassistent",  # Vollduplex-Sprachdialog & Auto-Freisprechmodus
     ],
     "kann_nicht": [
