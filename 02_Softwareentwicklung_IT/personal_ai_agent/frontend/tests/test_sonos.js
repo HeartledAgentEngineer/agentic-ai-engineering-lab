@@ -96,6 +96,10 @@ console.log('\n3) Struktur (index.html + app.js + Modul)');
     for (const ep of ['/api/sonos/transport', '/api/sonos/lautstaerke', '/api/sonos/paar/lautstaerke', '/api/sonos/paar/balance', '/api/sonos/paar/probe', '/api/sonos/blinken']) {
         pruefe('Endpunkt in sonos.js: ' + ep, src.includes(ep));
     }
+    pruefe('oeffnen() startet Auto-Connect via erfrischen=true', src.includes('?erfrischen=true') && src.includes('standLaden(true, true)'));
+    pruefe('boxenSuchen() speichert automatisch', src.includes("postJson('/api/sonos/suchen', { speichern: true })"));
+    pruefe('manuelle Box-IPs im einklappbaren Fallback-Block', html.includes('id="sonos-manuell-details"'));
+    pruefe('sonos.js Cache-Stand >= 20261227A', !!(verMatch && verMatch[1] >= '20261227A'));
 }
 
 console.log('\n4) Stimmband-Analyse & Track-Text');
