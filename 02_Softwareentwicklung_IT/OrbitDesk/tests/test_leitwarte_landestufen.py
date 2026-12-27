@@ -12,7 +12,7 @@ from orbitdesk import leitwarte_ui
 pytestmark = pytest.mark.skipif(shutil.which("node") is None, reason="node fehlt")
 
 
-def _node(code: str):
+def _simulation(code: str):
     js = leitwarte_ui.render_js()
     teil = js[js.index("  var IM_HANGAR"):js.index("  function issueVon(")] + js[js.index("  function prStufe("):js.index("  // #343: GitHub-Phase")]
     flug = js[js.index('      var ziel = sh.zustand === "gelandet" ? 1 : Math.max('):js.index("      if ((vorher < FELD_AUS) !== (sh.fort")]
@@ -26,20 +26,62 @@ def _node(code: str):
       var echtS = 1 / 30, dtS = echtS, leer = !!sh.limit; """ + flug + """ }); } }
     function pruefung(s, ci) { s.ci = ci; s.pr.ci = ci; }
     """
-    lauf = subprocess.run(["node", "-"], input=kopf + teil + code, capture_output=True, text=True, encoding="utf-8", timeout=60)
+    return kopf + teil + code
+
+
+def _node(code: str):
+    lauf = subprocess.run(["node", "-"], input=_simulation(code), capture_output=True, text=True, encoding="utf-8", timeout=60)
     assert lauf.returncode == 0, lauf.stderr[-1500:]
     return json.loads(lauf.stdout.strip().splitlines()[-1])
 
 
-def test_wartet_vor_dem_schild_und_fliegt_nach_gruen_genau_einmal_hindurch():
-    werte, quer = _node("""var s = pr(1, 0.5, "laeuft"), w = [], quer = 0, vor = s.fort;
-      function lauf(sek) { for (var i = 0; i < sek * 4; i++) { schritt([s], 0.25); if (vor < FELD_EIN !== s.fort < FELD_EIN) { quer++; }
-        if (s.fort < vor - 1e-9) { quer = 99; } vor = s.fort; } w.push(s.fort); }
-      lauf(20); pruefung(s, "gruen"); lauf(20); pruefung(s, "laeuft"); s.pr.merge = "nachziehen"; lauf(10);
-      pruefung(s, "gruen"); s.pr.merge = "bereit"; lauf(5); console.log(JSON.stringify([w, quer]));""")
-    assert werte[0] == pytest.approx(0.86, abs=0.002)            # vor dem Schild
-    assert werte[1:] == pytest.approx([0.98] * 3, abs=0.002)      # im Hangar, auch wenn noch einmal geprüft wird
-    assert quer == 1                                              # einmal durch das Schild, nie zurück
+def test_wartet_vor_dem_schild_und_kehrt_bei_erneuter_pruefung_zurueck():
+    """#558: läuft -> bereit -> läuft erneut -> rot -> bereit -> gemergt."""
+    erg = _node("""var s = pr(1, 0.5, "laeuft"), stufen = [];
+      function lauf(sek) { schritt([s], sek); stufen.push([Number(s.fort.toFixed(3)), imHangar(s), !!s.rueckkehr]); }
+      lauf(20);                                            // 0: läuft -> wartet vor dem Schild (0.86)
+      pruefung(s, "gruen"); lauf(20);                      // 1: bereit -> fliegt in den Hangar (0.98)
+      pruefung(s, "laeuft"); s.pr.merge = "nachziehen";    // erneuter Prüflauf: sofort imHangar=false & Rückkehr
+      rampeRegeln([s], 50000); var sofortDrin = imHangar(s), sofortRueck = !!s.rueckkehr;
+      lauf(15);                                            // 2: wieder vor dem Schild (<= 0.86)
+      pruefung(s, "rot"); s.pr.merge = "bereit"; lauf(10); // 3: rot -> bleibt vor dem Schild
+      pruefung(s, "gruen"); lauf(20);                      // 4: erneut bereit -> darf wieder rein (0.98)
+      s.zustand = "gelandet"; lauf(10);                    // 5: nach bestätigtem Merge aufgesetzt (1.0)
+      console.log(JSON.stringify([stufen, sofortDrin, sofortRueck]));""")
+    stufen, sofort_drin, sofort_rueck = erg
+    assert stufen[0][0] == pytest.approx(0.86, abs=0.002) and stufen[0][1] is False
+    assert stufen[1][0] == pytest.approx(0.98, abs=0.002) and stufen[1][1] is True
+    assert sofort_drin is False and sofort_rueck is True
+    assert stufen[2][0] == pytest.approx(0.86, abs=0.002) and stufen[2][1] is False
+    assert stufen[3][0] == pytest.approx(0.86, abs=0.002) and stufen[3][1] is False
+    assert stufen[4][0] == pytest.approx(0.98, abs=0.002) and stufen[4][1] is True
+    assert stufen[5][0] == pytest.approx(1.0, abs=0.002)
+
+
+def test_veraltet_neuer_commit_neuladen_und_zweites_projekt():
+    """#558: Veraltete Messung, neuer Commit und Neuladen verhindern falsche Einflugerlaubnis; Platz wird für zweites Projekt frei."""
+    erg = _node("""plaetze = { 1: 1, 2: 2 };
+      var a = pr(1, 0.8, "gruen"), b = pr(2, 0.7, "gruen");
+      a.pr.pr_commit = "aaaa111"; b.pr.pr_commit = "bbbb222";
+      schritt([a, b], 16);  // vor dem regulären Wechsel auf den seitlichen Warteplatz nach 20 s
+      var erst = [a.fort, imHangar(a), b.fort, imHangar(b)];
+      // Neuer Commit auf PR #1 -> Freigabe für #1 zurückgenommen, Platz wird frei, #2 rückt nach!
+      a.pr.pr_commit = "cccc333";
+      schritt([a, b], 16);
+      var nachCommit = [a.fort, imHangar(a), b.fort, imHangar(b)];
+      // Veraltete Messung -> auch #2 verliert Einflugerlaubnis
+      b.veraltet = true;
+      schritt([a, b], 20);
+      var nachAlt = [imHangar(b), b.fort];
+      // Neuladen mit laufender Prüfung startet draußen
+      var neu = pr(3, 0.86, "laeuft");
+      rampeRegeln([neu], 90000);
+      console.log(JSON.stringify([erst, nachCommit, nachAlt, [neu.ziel, imHangar(neu)]]));""")
+    erst, nach_commit, nach_alt, neu = erg
+    assert erst[0] == pytest.approx(0.98, abs=0.002) and erst[1] is True and erst[2] < 0.88 and erst[3] is False
+    assert nach_commit[0] < 0.88 and nach_commit[1] is False and nach_commit[2] == pytest.approx(0.98, abs=0.002) and nach_commit[3] is True
+    assert nach_alt[0] is False and nach_alt[1] < 0.88
+    assert neu[0] == pytest.approx(0.86, abs=0.002) and neu[1] is False
 
 
 @pytest.mark.parametrize("ci,merge", [("rot", "bereit"), ("gruen", "konflikt"), ("gruen", "entwurf"), ("gruen", "blockiert"), ("gruen", "nachziehen"), ("gruen", "unbekannt"), ("", "unbekannt")])
@@ -71,18 +113,123 @@ def test_im_limit_und_ohne_bewegung():
 
 def test_plakette_sagt_was_der_flug_bedeutet():
     js = leitwarte_ui.render_js()
-    for text in ("Darf ich landen? · Prüfung läuft", "wird noch einmal geprüft", "Im Hangar · setzt nach dem Merge auf"):
+    for text in ("Darf ich landen? · Prüfung läuft", "Freigabe zurückgenommen · ", "Im Hangar · setzt nach dem Merge auf"):
         assert text in js, text
 
 
 def test_schild_und_bild_sagen_dasselbe():
-    """#466: „Im Hangar“ steht erst da, wenn das Shuttle drinnen ist; „Branch aktualisieren“ wartet draußen."""
+    """#466, #558: „Im Hangar“ steht nur bei gültiger Freigabe; bei erneuter Prüfung oder veraltetem Stand sofort draußen/zurückgenommen."""
     js = leitwarte_ui.render_js()
     stand = js[js.index("  function plakettenStand("):js.index("  function plakettenAuswahl(")]
     stand += js[js.index("  function mergePhase("):js.index("  // Landewarteschlange (#121)")]
     texte = _node("""function letzterChatBeleg() { return null; } function arbeitsLage() { return { text: "" }; }
       """ + stand + """
-      function text(fort, ci, merge) { return plakettenStand(Object.assign(pr(1, fort, ci, merge), { ci: ci }), false).github; }
-      console.log(JSON.stringify([text(0.86, "gruen", "nachziehen"), text(0.9, "gruen"), text(0.98, "gruen"), text(0.98, "gruen", "nachziehen"), text(0.98, "laeuft")]));""")
+      function text(fort, ci, merge, extra) {
+        var s = Object.assign(pr(1, fort, ci, merge), { ci: ci }, extra || {});
+        rampeRegeln([s], 1000);
+        return plakettenStand(s, false).github;
+      }
+      console.log(JSON.stringify([text(0.86, "gruen", "nachziehen"), text(0.9, "gruen"), text(0.98, "gruen"), text(0.98, "gruen", "nachziehen"), text(0.98, "laeuft"), text(0.86, "gruen", "bereit", { veraltet: true })]));""")
     assert texte == ["Darf ich landen? · Branch aktualisieren", "Fliegt in den Hangar", "Im Hangar · Wartet auf Merge",
-                     "Im Hangar · main ist weiter, neue Prüfung nötig", "Im Hangar · wird noch einmal geprüft"]
+                     "Freigabe zurückgenommen · main ist weiter, neue Prüfung nötig",
+                     "Freigabe zurückgenommen · Prüfung läuft erneut",
+                     "Vor dem Schild · Stand veraltet"]
+
+
+def test_landefreigabe_verfaellt_und_wird_erneuert():
+    erg = _node("""
+      var board = { github_abruf: new Date().toISOString() };
+      var s = pr(1, 0.5, "gruen");
+      s.pr.pr_commit = "aaa1111";
+      s.pr.landung = { frei: true };
+      var stufen = [];
+      function lauf(sek) {
+        schritt([s], sek);
+        stufen.push([Number(s.fort.toFixed(3)), imHangar(s)]);
+      }
+      lauf(20);
+      s.pr.landung = { frei: false };
+      rampeRegeln([s], 50000);
+      var ohneReview = [imHangar(s), !!s.rueckkehr];
+      lauf(20);
+      s.pr.landung = { frei: true };
+      lauf(20);
+      s.pr.merge = "fehler";
+      rampeRegeln([s], 100000);
+      var prFehler = [imHangar(s), !!s.rueckkehr];
+      lauf(20);
+      s.pr.merge = "bereit";
+      lauf(20);
+      board.github_abruf = new Date(Date.now() - 91000).toISOString();
+      rampeRegeln([s], 150000);
+      var alt = [imHangar(s), !!s.rueckkehr];
+      lauf(20);
+      board.github_abruf = new Date().toISOString();
+      s.pr.pr_commit = "aaa1111";
+      s.pr.landung = { frei: true };
+      lauf(20);
+      console.log(JSON.stringify([stufen, ohneReview, prFehler, alt]));
+    """)
+    stufen, ohne_review, pr_fehler, alt = erg
+    assert stufen[0][1] is True
+    assert ohne_review == [False, True]
+    assert stufen[1][0] == pytest.approx(0.86, abs=0.002)
+    assert stufen[1][1] is False and stufen[2][1] is True
+    assert pr_fehler == [False, True]
+    assert stufen[3][0] == pytest.approx(0.86, abs=0.002)
+    assert stufen[3][1] is False and stufen[4][1] is True
+    assert alt == [False, True]
+    assert stufen[5][0] == pytest.approx(0.86, abs=0.002)
+    assert stufen[5][1] is False and stufen[6][1] is True
+
+
+def test_browser_widerruf_mit_kurve_und_zweitem_shuttle(tmp_path):
+    """Echte JS-Kurve im isolierten Browser. Keine laufende Leitwarte, keine echten Aufträge."""
+    import os
+    from pathlib import Path
+
+    chrome = shutil.which("google-chrome") or shutil.which("chromium") or shutil.which("chrome")
+    if not chrome:
+        kandidat = Path(os.environ.get("ProgramFiles", "")) / "Google/Chrome/Application/chrome.exe"
+        if not kandidat.is_file():
+            pytest.skip("Kein Chromium-Browser installiert")
+        chrome = str(kandidat)
+    js = leitwarte_ui.render_js()
+    kurve = js[js.index("  var KEHRE_RADIUS"):js.index("  function orbitZielSetzen(")]
+    tiefe = next(zeile for zeile in js.splitlines() if "TIEFE_VOLL =" in zeile)
+    code = _simulation(tiefe + "\n" + kurve + """
+      function weich(t) { return t * t * (3 - 2 * t); }
+      function orbitSchritt(s, dt) { if (s.orbit.kehre) kehreSchritt(s, dt); }
+      var a = pr(1, .6, "laeuft"), b = pr(2, .4, "laeuft"), alle = [a,b], r = [];
+      function phase(ci) { pruefung(a,ci); schritt(alle,10); r.push(imHangar(a)); }
+      phase("laeuft"); phase("gruen");
+      pruefung(a,"laeuft"); pruefung(b,"gruen"); rampeRegeln(alle,11000);
+      r.push(!!a.orbit.kehre && !imHangar(a)); phase("laeuft");
+      r.push(Math.abs(a.fort-.86)<.002 && imHangar(b));
+      phase("rot"); pruefung(b,"rot"); phase("gruen");
+      a.zustand="gelandet"; schritt(alle,10); r.push(a.fort===1);
+      document.title=JSON.stringify(r);
+    """)
+    seite = tmp_path / "landung.html"
+    seite.write_text("<meta charset=utf-8><title>Test</title><script>window.onerror=m=>document.title=m;</script>"
+                      "<script>" + code + "</script>", encoding="utf-8")
+    lauf = subprocess.run([chrome, "--headless=new", "--disable-background-networking", "--no-first-run",
+                           "--user-data-dir=" + str(tmp_path / "profil"), "--dump-dom", seite.as_uri()],
+                          capture_output=True, timeout=40, check=True)
+    assert b"<title>[false,true,true,false,true,false,true,true]</title>" in lauf.stdout, lauf.stdout[:200]
+
+
+def test_neuer_commit_wartet_auf_neuen_abruf_auch_ohne_zweiten_pr():
+    ergebnis = _node("""
+      var board = { github_abruf: new Date(Date.now() - 15000).toISOString() };
+      var s = pr(1, .6, "gruen"); s.pr.pr_commit = "aaa1111";
+      schritt([s], 12); var vorher = imHangar(s);
+      s.pr.pr_commit = "bbb2222";
+      rampeRegeln([s], 12500);
+      var grund = s.freigabeGrund;
+      schritt([s], 15); var draussen = s.fort < FELD_EIN && !imHangar(s);
+      board.github_abruf = new Date().toISOString();
+      schritt([s], 15);
+      console.log(JSON.stringify([vorher, grund, draussen, imHangar(s)]));
+    """)
+    assert ergebnis == [True, "neuer Commit", True, True]

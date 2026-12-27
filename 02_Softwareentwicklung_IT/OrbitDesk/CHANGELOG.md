@@ -1,5 +1,13 @@
 ## Unveröffentlicht
 
+## [0.11.44] - 2026-12-27
+
+- #558: Vor und während des Einflugs prüft OrbitDesk die Landefreigabe erneut gegen PR-Status, geprüften Commit
+  (`pr_commit`) und Standalter (`github_abruf` getrennt vom Boardalter). Bei erneuter Prüfung, roter CI, neuem Commit,
+  Konflikt, fehlender Freigabe oder veraltetem Stand wird die Freigabe zurückgenommen, `imHangar` liefert `false`, der
+  Platz wird freigegeben und das Shuttle kehrt ruhig vor das Schild zurück (auch im technischen Auszug für
+  `personal-ai-agent`).
+
 ## [0.11.43] - 2026-12-27
 
 - #562: Der Reiter „Aufräumen“ zeigt ausschließlich lokal verbliebene Branches/Arbeitsordner und bei Zähler 0 wieder
