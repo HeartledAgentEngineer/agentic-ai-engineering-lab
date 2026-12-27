@@ -1113,8 +1113,11 @@
                 <label class="sonos-feld">Nachlauf in Sekunden: <input id="sonos-nachlauf" type="number" min="0.5" max="30" step="0.5" value="2"></label>
                 <label class="sonos-feld">Restore-Rampe in Sekunden: <input id="sonos-rampe" type="number" min="0" max="5" step="0.1" value="0.8"></label>
                 <label class="sonos-feld">Stimmfilter (Bass/Klick-Schutz): <input id="sonos-stimmfilter" type="checkbox" checked></label>
-                <label class="sonos-feld">Boxen (Komma): <input id="sonos-boxen" type="text" placeholder="z. B. 192.168.178.105" autocomplete="off"></label>
-                <button id="sonos-suchen" class="alltag-knopf alltag-leise" type="button" title="Sonos-Boxen im WLAN suchen (nur lesend)">📡 Boxen suchen</button>
+                <button id="sonos-suchen" class="alltag-knopf alltag-leise" type="button" title="Sonos-Boxen im WLAN automatisch suchen und verbinden">📡 Boxen neu suchen</button>
+                <details id="sonos-manuell-details" class="sonos-manuell-details">
+                    <summary>Manuelle Box-Adressen (nur falls automatische Suche nichts findet)</summary>
+                    <label class="sonos-feld">Boxen (Komma): <input id="sonos-boxen" type="text" placeholder="z. B. 192.168.178.105" autocomplete="off"></label>
+                </details>
                 <button id="sonos-speichern" class="alltag-knopf" type="button">Einstellungen speichern</button>
             </div>
         </div>
@@ -1216,7 +1219,7 @@
     <script src="schlaf.js?v=20261103B"></script>
     <script src="alltag.js?v=20261210C"></script>
     <script src="gruppen_quiz.js?v=20261227A"></script>
-    <script src="sonos.js?v=20261124A"></script>
+    <script src="sonos.js?v=20261227A"></script>
     <!-- Weck-Overlay (wecken.js, 30.09.2026) ist seit 01.10.2026 NICHT mehr
          eingebunden — Wunsch Sebastian: der große Sprechknopf unten doppelte nur
          das Mikrofon in der Eingabeleiste. Gebraucht wird das Hören VON AUSSEN

@@ -130,3 +130,81 @@ def test_route_suchen_liefert_die_liste(monkeypatch):
     assert antwort.status_code == 200
     daten = antwort.json()
     assert daten["boxen"] == ["192.168.178.105"] and aufrufe["n"] == 1
+    assert daten["gespeichert"] is True
+
+
+def test_lan_rfc1918_filtert_loopback_und_tailscale():
+    assert sd._ist_lan_rfc1918_ip("192.168.178.10") is True
+    assert sd._ist_lan_rfc1918_ip("10.0.0.5") is True
+    assert sd._ist_lan_rfc1918_ip("172.16.1.2") is True
+    assert sd._ist_lan_rfc1918_ip("127.0.0.1") is False
+    assert sd._ist_lan_rfc1918_ip("169.254.1.2") is False
+    assert sd._ist_lan_rfc1918_ip("100.80.1.2") is False
+    assert sd._ist_lan_rfc1918_ip("8.8.8.8") is False
+
+
+def test_ist_sonos_geraet_prueft_ssrf_und_xml():
+    assert sd._ist_sonos_geraet("8.8.8.8") is False
+
+    class FakeResp:
+        def __init__(self, status_code, text):
+            self.status_code = status_code
+            self.text = text
+
+    assert sd._ist_sonos_geraet(
+        "192.168.178.20",
+        holen=lambda url, _t: FakeResp(200, "<root><device><manufacturer>Sonos, Inc.</manufacturer></device></root>"),
+    ) is True
+    assert sd._ist_sonos_geraet(
+        "192.168.178.21",
+        holen=lambda url, _t: FakeResp(200, "<html>Andere Web-UI</html>"),
+    ) is False
+
+
+def test_lan_port1400_scan_findet_nur_sonos_im_subnetz():
+    gefunden = sd._lan_port1400_scannen(
+        ["192.168.178.10", "100.88.1.5"],
+        port_pruefer=lambda ip, _t: ip in ("192.168.178.42", "192.168.178.99"),
+        geraet_pruefer=lambda ip, _t: ip == "192.168.178.42",
+    )
+    assert gefunden == ["192.168.178.42"]
+
+
+def test_boxen_suchen_nutzt_lan_scan_fallback(monkeypatch):
+    monkeypatch.setattr(sd, "_ssdp_abfragen", lambda timeout_s, lokale_ips: ([], ""))
+    monkeypatch.setattr(sd, "_tcp_boxen_pruefen", lambda ips, timeout_s=0.8: [])
+    monkeypatch.setattr(sd, "_lan_port1400_scannen", lambda lokale_ips, timeout_s=0.25: ["192.168.178.55"])
+    ergebnis = sd.boxen_suchen(timeout_s=0.5, lokale_ips=["192.168.178.10"])
+    assert ergebnis["ok"] is True
+    assert ergebnis["boxen"] == ["192.168.178.55"]
+    assert ergebnis["quelle"] == "lan_scan"
+
+
+def test_drop_engine_auto_verbinden_mit_cooldown(tmp_path, monkeypatch):
+    monkeypatch.setenv("SONOS_DROP_PFAD", str(tmp_path / "sonos.json"))
+    uhr = {"t": 100.0}
+    aufrufe = {"n": 0}
+
+    def fake_suche(bekannte_ips=None):
+        aufrufe["n"] += 1
+        return {"ok": True, "boxen": ["192.168.178.60", "8.8.8.8"], "quelle": "ssdp"}
+
+    eng = sd.DropEngine(jetzt=lambda: uhr["t"], boxen=[], wache=False, suche_fn=fake_suche)
+    res1 = eng.auto_verbinden()
+    assert res1["auto_verbunden"] is True
+    assert res1["gespeichert"] is True
+    assert eng.boxen == ["192.168.178.60"]
+    assert sd.einstellungen_laden()["boxen"] == ["192.168.178.60"]
+    assert aufrufe["n"] == 1
+
+    # Innerhalb des Cooldowns keine zweite Netzsuche
+    uhr["t"] += 5.0
+    res2 = eng.auto_verbinden()
+    assert res2.get("uebersprungen") is True
+    assert aufrufe["n"] == 1
+
+    # Nach Ablauf des Cooldowns wieder erlaubt
+    uhr["t"] += sd.AUTO_SUCHE_COOLDOWN_S + 1.0
+    res3 = eng.auto_verbinden()
+    assert res3["auto_verbunden"] is True
+    assert aufrufe["n"] == 2

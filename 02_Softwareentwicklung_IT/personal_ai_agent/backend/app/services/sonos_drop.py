@@ -22,6 +22,8 @@ Es wird nichts aufgezeichnet: nur Pegelwerte und kurze Analyse-Kennzahlen im Spe
 """
 from __future__ import annotations
 
+import concurrent.futures
+import inspect
 import ipaddress
 import json
 import logging
@@ -61,11 +63,15 @@ GUELTIGE_MODI = (MODUS_DUCK, MODUS_PAUSE)
 PLAYING_STATES = ("PLAYING", "TRANSITIONING")
 KANAELE_ERLAUBT = ("Master", "LF", "RF")
 
-# Boxen-Suche (SSDP, 12.11.2026) — nur lesend, nichts wird geschaltet
+# Boxen-Suche (SSDP + LAN-Port-1400-Fallback, 27.12.2026) — nur lesend, nichts wird geschaltet
 SSDP_ADRESSE = "239.255.255.250"
 SSDP_PORT = 1900
 SSDP_TIMEOUT_S = 3.0
 SONOS_SUCHZIEL = "urn:schemas-upnp-org:device:ZonePlayer:1"
+AUTO_SUCHE_COOLDOWN_S = 30.0
+LAN_SCAN_TIMEOUT_S = 0.25
+LAN_SCAN_MAX_NETZE = 2
+_CGNAT_NETZ = ipaddress.ip_network("100.64.0.0/10")
 
 RC_SERVICE = "urn:schemas-upnp-org:service:RenderingControl:1"
 GRC_SERVICE = "urn:schemas-upnp-org:service:GroupRenderingControl:1"
@@ -352,6 +358,128 @@ def boxen_aus_meldungen(meldungen: Any) -> List[str]:
     return sorted(gesehen)
 
 
+def _ist_lan_rfc1918_ip(host: Any) -> bool:
+    """Prüft auf eine echte private LAN-IPv4 (ohne Loopback, Link-Local oder Tailscale/CGNAT)."""
+    if not _ist_lokale_ip(host):
+        return False
+    addr = ipaddress.ip_address(str(host).strip())
+    if addr.is_loopback or addr.is_link_local or addr in _CGNAT_NETZ:
+        return False
+    return bool(addr.is_private)
+
+
+def _lokale_ipv4_adressen() -> List[str]:
+    """Ermittelt lokale private LAN-IPv4-Adressen für Multi-Interface-SSDP und Subnetz-Fallback."""
+    gefunden: List[str] = []
+
+    def _merken(ip_roh: Any) -> None:
+        ip = str(ip_roh or "").strip()
+        if _ist_lan_rfc1918_ip(ip) and ip not in gefunden:
+            gefunden.append(ip)
+
+    try:
+        for eintrag in socket.getaddrinfo(socket.gethostname(), None, socket.AF_INET):
+            if eintrag and len(eintrag) >= 5 and eintrag[4]:
+                _merken(eintrag[4][0])
+    except OSError:
+        pass
+
+    for ziel in ("192.168.1.1", "10.0.0.1", "8.8.8.8"):
+        try:
+            with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as s:
+                if not hasattr(s, "connect") or not hasattr(s, "getsockname"):
+                    continue
+                s.connect((ziel, 80))
+                _merken(s.getsockname()[0])
+        except OSError:
+            continue
+
+    return sorted(gefunden)
+
+
+def _ist_sonos_geraet(ip: str, timeout_s: float = 0.8,
+                      holen: Optional[Callable[[str, float], Any]] = None) -> bool:
+    """Bestätigt per UPnP-Gerätebeschreibung auf Port 1400, dass die lokale IP eine Sonos-Box ist."""
+    sauber = str(ip or "").strip()
+    if not _ist_lokale_ip(sauber):
+        return False
+    url = f"http://{sauber}:1400/xml/device_description.xml"
+    try:
+        if holen is not None:
+            antwort = holen(url, timeout_s)
+        else:
+            antwort = httpx.get(url, timeout=max(0.2, float(timeout_s)))
+    except Exception:
+        return False
+    if isinstance(antwort, str):
+        text = antwort
+    else:
+        status = getattr(antwort, "status_code", None)
+        if status is not None and status != 200:
+            return False
+        text = str(getattr(antwort, "text", "") or "")
+    klein = text.lower()
+    return ("sonos" in klein) or ("zoneplayer" in klein)
+
+
+def _tcp_port1400_offen(ip: str, timeout_s: float = LAN_SCAN_TIMEOUT_S) -> bool:
+    if not _ist_lokale_ip(ip):
+        return False
+    try:
+        with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as s:
+            if not hasattr(s, "connect"):
+                return False
+            s.settimeout(max(0.1, float(timeout_s)))
+            s.connect((ip, 1400))
+            return True
+    except OSError:
+        return False
+
+
+def _lan_port1400_scannen(
+    lokale_ips: List[str],
+    timeout_s: float = LAN_SCAN_TIMEOUT_S,
+    port_pruefer: Optional[Callable[[str, float], bool]] = None,
+    geraet_pruefer: Optional[Callable[[str, float], bool]] = None,
+) -> List[str]:
+    """Paralleler /24-Subnetz-Fallback auf TCP-Port 1400 mit Sonos-XML-Bestätigung (SSRF-geschützt)."""
+    kandidaten: List[str] = []
+    gesehene_netze: List[str] = []
+    for ip_roh in (lokale_ips or []):
+        if not _ist_lan_rfc1918_ip(ip_roh):
+            continue
+        netz = ipaddress.ip_network(f"{str(ip_roh).strip()}/24", strict=False)
+        schluessel = str(netz)
+        if schluessel in gesehene_netze:
+            continue
+        gesehene_netze.append(schluessel)
+        for host in netz.hosts():
+            h_str = str(host)
+            if h_str != str(ip_roh).strip():
+                kandidaten.append(h_str)
+        if len(gesehene_netze) >= LAN_SCAN_MAX_NETZE:
+            break
+
+    if not kandidaten:
+        return []
+
+    check_port = port_pruefer or _tcp_port1400_offen
+    check_sonos = geraet_pruefer or _ist_sonos_geraet
+
+    def _pruefen(ip: str) -> Optional[str]:
+        if check_port(ip, timeout_s) and check_sonos(ip, max(0.5, float(timeout_s) * 2.0)):
+            return ip
+        return None
+
+    gefunden: List[str] = []
+    arbeiter = min(32, max(1, len(kandidaten)))
+    with concurrent.futures.ThreadPoolExecutor(max_workers=arbeiter) as pool:
+        for ergebnis in pool.map(_pruefen, kandidaten):
+            if ergebnis and _ist_lokale_ip(ergebnis) and ergebnis not in gefunden:
+                gefunden.append(ergebnis)
+    return sorted(gefunden)
+
+
 def _tcp_boxen_pruefen(ips: List[str], timeout_s: float = 0.8) -> List[str]:
     """Notfall-Erkennung: bekannte lokale Box-IPs direkt per TCP auf Port 1400 prüfen."""
     gefunden: List[str] = []
@@ -359,30 +487,29 @@ def _tcp_boxen_pruefen(ips: List[str], timeout_s: float = 0.8) -> List[str]:
         ip = str(roh or "").strip()
         if not _ist_lokale_ip(ip) or ip in gefunden:
             continue
-        try:
-            with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as s:
-                if not hasattr(s, "connect"):
-                    continue
-                s.settimeout(max(0.2, float(timeout_s)))
-                s.connect((ip, 1400))
-                gefunden.append(ip)
-        except OSError:
-            continue
+        if _tcp_port1400_offen(ip, timeout_s=max(0.2, float(timeout_s))):
+            gefunden.append(ip)
     return sorted(gefunden)
 
 
-def boxen_suchen(timeout_s: float = SSDP_TIMEOUT_S,
-                 bekannte_ips: Optional[List[str]] = None) -> Dict[str, Any]:
-    """Sonos-Boxen im WLAN suchen (SSDP + TCP-Port-1400-Fallback) — nur lesend."""
+def _ssdp_abfragen(timeout_s: float, lokale_ips: List[str]) -> tuple:
+    """Sendet SSDP M-SEARCH über das Standard-Interface und alle erkannten LAN-Interfaces."""
     meldungen: List = []
     fehler_grund = ""
+    such_daten = m_search_bytes()
+    ende = time.monotonic() + max(0.5, float(timeout_s))
     try:
         with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as sock:
             sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
             sock.setsockopt(socket.IPPROTO_IP, socket.IP_MULTICAST_TTL, 2)
             sock.settimeout(0.5)
-            sock.sendto(m_search_bytes(), (SSDP_ADRESSE, SSDP_PORT))
-            ende = time.monotonic() + max(0.5, float(timeout_s))
+            sock.sendto(such_daten, (SSDP_ADRESSE, SSDP_PORT))
+            for lan_ip in lokale_ips:
+                try:
+                    sock.setsockopt(socket.IPPROTO_IP, socket.IP_MULTICAST_IF, socket.inet_aton(lan_ip))
+                    sock.sendto(such_daten, (SSDP_ADRESSE, SSDP_PORT))
+                except OSError:
+                    continue
             while time.monotonic() < ende:
                 try:
                     daten, absender = sock.recvfrom(65507)
@@ -393,22 +520,40 @@ def boxen_suchen(timeout_s: float = SSDP_TIMEOUT_S,
                 meldungen.append((daten, absender[0] if absender else ""))
     except OSError as problem:
         fehler_grund = str(problem)
+    return meldungen, fehler_grund
+
+
+def boxen_suchen(timeout_s: float = SSDP_TIMEOUT_S,
+                 bekannte_ips: Optional[List[str]] = None,
+                 scan_lan: bool = True,
+                 lokale_ips: Optional[List[str]] = None) -> Dict[str, Any]:
+    """Sonos-Boxen im WLAN suchen (Multi-Interface-SSDP + TCP + /24-Port-1400-Fallback) — nur lesend."""
+    lan_ips = list(lokale_ips) if lokale_ips is not None else _lokale_ipv4_adressen()
+    meldungen, fehler_grund = _ssdp_abfragen(timeout_s, lan_ips)
 
     boxen = [ip for ip in boxen_aus_meldungen(meldungen) if _ist_lokale_ip(ip)]
-    via_tcp = False
+    quelle = "ssdp" if boxen else ""
+
     if not boxen:
         kandidaten = list(bekannte_ips or einstellungen_laden().get("boxen") or [])
         boxen = _tcp_boxen_pruefen(kandidaten, timeout_s=min(0.8, max(0.2, float(timeout_s))))
-        via_tcp = bool(boxen)
+        if boxen:
+            quelle = "tcp"
+
+    if not boxen and scan_lan and not fehler_grund and lan_ips:
+        boxen = _lan_port1400_scannen(lan_ips, timeout_s=min(LAN_SCAN_TIMEOUT_S, max(0.1, float(timeout_s) / 4.0)))
+        if boxen:
+            quelle = "lan_scan"
 
     if not boxen and fehler_grund:
-        return {"ok": False, "boxen": [], "fehler": f"Suche nicht möglich ({fehler_grund})."}
+        return {"ok": False, "boxen": [], "quelle": "", "fehler": f"Suche nicht möglich ({fehler_grund})."}
     if not boxen:
-        return {"ok": True, "boxen": [],
+        return {"ok": True, "boxen": [], "quelle": "",
                 "meldung": "Keine Sonos-Boxen gefunden — sind Handy und Boxen im selben WLAN?"}
-    hinweis = " (direkt per TCP)" if via_tcp else ""
-    return {"ok": True, "boxen": boxen,
-            "meldung": f"{len(boxen)} Box(en) gefunden{hinweis} — jetzt speichern."}
+    hinweis_map = {"tcp": " (direkt per TCP)", "lan_scan": " (per LAN-Scan)"}
+    hinweis = hinweis_map.get(quelle, "")
+    return {"ok": True, "boxen": boxen, "quelle": quelle,
+            "meldung": f"{len(boxen)} Box(en) gefunden{hinweis}."}
 
 
 # ---------------------------------------------------------------- SOAP / XML-Helfer
@@ -938,11 +1083,14 @@ class DropEngine:
     def __init__(self, steuerung: Optional[Any] = None, jetzt: Optional[Callable[[], float]] = None,
                  boxen: Optional[List[str]] = None, einstellungen: Optional[Dict[str, Any]] = None,
                  wache: bool = True, schlafen: Optional[Callable[[float], None]] = None,
-                 zeitgeber: Optional[Callable[..., Any]] = None):
+                 zeitgeber: Optional[Callable[..., Any]] = None,
+                 suche_fn: Optional[Callable[..., Dict[str, Any]]] = None):
         self.steuerung = steuerung or SonosSteuerung()
         self.jetzt = jetzt or time.monotonic
         self._schlafen = schlafen or time.sleep
         self._zeitgeber = zeitgeber or threading.Timer
+        self._suche_fn = suche_fn
+        self._letzte_auto_suche: Optional[float] = None
         voreinstellungen = einstellungen or {}
         self.boxen = [str(b).strip() for b in (voreinstellungen.get("boxen") or boxen or []) if str(b).strip()]
         self.duck_ziel = max(0, min(100, int(voreinstellungen.get("duck_ziel", DUCK_ZIEL_STANDARD))))
@@ -1230,6 +1378,51 @@ class DropEngine:
         self._gruppen_cache = None
         self._einstellungen_speichern_intern()
         return self._stand_basis()
+
+    def auto_verbinden(self, erzwingen: bool = False) -> Dict[str, Any]:
+        """Sucht Sonos-Boxen automatisch im WLAN und speichert sie direkt (mit Cooldown-Schutz)."""
+        jetzt_ = self.jetzt()
+        if (not erzwingen and self._letzte_auto_suche is not None
+                and (jetzt_ - self._letzte_auto_suche) < AUTO_SUCHE_COOLDOWN_S):
+            return {
+                "ok": True,
+                "boxen": list(self.boxen),
+                "gespeichert": False,
+                "auto_verbunden": False,
+                "uebersprungen": True,
+                "meldung": "Automatische Suche kürzlich ausgeführt.",
+            }
+        self._letzte_auto_suche = jetzt_
+        fn = self._suche_fn or boxen_suchen
+        params = inspect.signature(fn).parameters
+        if "bekannte_ips" in params or any(p.kind == inspect.Parameter.VAR_KEYWORD for p in params.values()):
+            ergebnis = fn(bekannte_ips=list(self.boxen))
+        else:
+            ergebnis = fn()
+        if not isinstance(ergebnis, dict):
+            return {"ok": False, "boxen": list(self.boxen), "gespeichert": False, "auto_verbunden": False}
+
+        gefunden = [
+            str(ip).strip()
+            for ip in (ergebnis.get("boxen") or [])
+            if _ist_lokale_ip(str(ip).strip())
+        ]
+        if ergebnis.get("ok") and gefunden:
+            self.boxen_setzen(gefunden)
+            self.fehler = None
+            return {
+                **ergebnis,
+                "boxen": list(self.boxen),
+                "gespeichert": True,
+                "auto_verbunden": True,
+                "meldung": f"{len(self.boxen)} Box(en) automatisch gefunden und verbunden.",
+            }
+        return {
+            **ergebnis,
+            "boxen": list(ergebnis.get("boxen") or []),
+            "gespeichert": False,
+            "auto_verbunden": False,
+        }
 
     # -------- Fütterung durch den Sensor
 
