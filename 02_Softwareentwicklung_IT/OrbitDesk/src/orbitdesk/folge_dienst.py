@@ -177,7 +177,11 @@ def _senden(repo, r, nr):
 
 
 def _weckung(repo, r) -> str:
-    """#425: Ein versandter, aber nie abgeholter Auftrag sagt nach einer Minute, woran es liegt. Kein zweiter Versand."""
+    """#425, #562: Vor jedem Weck-Check Zuordnung und Belegung prüfen; keinen Doppelstart bei fremdem Issue auslösen."""
+    baeume = ld.worktrees_lesen(repo)
+    aktives_issue, branch = fs._aktives_issue_im_baum(r["projekt"], {"worktrees": baeume})
+    if branch and aktives_issue != r.get("ziel"):
+        return "Überholt · anderes Issue im Arbeitsordner"
     ziel = _bindung(repo, r["projekt"])
     if ziel[0] != "claude" or fs.bindungsbeleg(ziel) != r["empfang"]:
         return ""
@@ -208,7 +212,8 @@ def beobachten(stop: threading.Event):
                 weiter_wenn_frei.takt(repo)
             except Exception:
                 pass
-            fs.takt(lambda r: _stand(repo, r), lambda r, nr: _senden(repo, r, nr), lambda r: _weckung(repo, r))
+            fs.takt(lambda r: _stand(repo, r), lambda r, nr: _senden(repo, r, nr),
+                    lambda r: _weckung(repo, r), lambda _r: {"worktrees": ld.worktrees_lesen(repo)})
         except Exception:
             continue  # Keine privaten Fehlertexte und keine Wiederholung reservierter Sendungen.
 
