@@ -136,6 +136,12 @@ Fehlermeldung). Vorbeugend hilft am Handy **Entwickleroptionen → „Einschrän
 untergeordnete Prozesse deaktivieren“** (Android 14+); das ist eine Systemeinstellung und bleibt
 Sebastians Griff.
 
+## Backend-Wache (28.12.2026, Issue #17)
+
+Motorolas Akku-App beendet Termux oft zur vollen Stunde. `BackendWache` prüft eine Minute danach `/health` und
+startet das Backend bei Bedarf über `RUN_COMMAND` unsichtbar neu. Schalter und Zähler stehen im Checks-Fenster
+(Brücke `HeyAgentWache`, `frontend/backend_wache.js`), die Regel in `BackendWacheRegel` (JUnit-getestet).
+
 ## Öffnen von außen: `heyagent://start`
 
 Die App nimmt die Adresse `heyagent://start` an (`launchMode="singleTask"`: ein zweiter Aufruf

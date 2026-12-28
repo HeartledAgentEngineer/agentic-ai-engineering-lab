@@ -208,6 +208,7 @@ class MainActivity : AppCompatActivity() {
         termux = TermuxLauncher(this)
         alltagAufnahme = intent?.getBooleanExtra(AlltagErinnerung.EXTRA_AUFNAHME, false) == true
         AlltagErinnerung.planen(this)
+        BackendWache.planen(this)
 
         webViewEinrichten()
 
@@ -372,6 +373,7 @@ class MainActivity : AppCompatActivity() {
         // Stand des Alltagsprotokolls (alltag.js) fuer das Pop-up (S7).
         webView.addJavascriptInterface(AlltagBruecke(), "HeyAgentAlltag")
         webView.addJavascriptInterface(NachsehenBruecke(), "HeyAgentNachsehen")
+        webView.addJavascriptInterface(WacheBruecke(), "HeyAgentWache")
         // „In Benutzung"-Spur (15.11.2026): solange Sebastian tippt oder wischt,
         // verschiebt sich der Mi-Fitness-Abgleich nach hinten.
         webView.setOnTouchListener { _, _ ->
@@ -402,6 +404,17 @@ class MainActivity : AppCompatActivity() {
                 val json = JSONObject().put("app", da.appName).put("text", da.text)
                 seiteAufrufen("window.handyNachsehenZeigen && window.handyNachsehenZeigen($json)")
             }
+        }
+    }
+
+    /** Issue #17: Schalter und Stand der stuendlichen Backend-Wache. */
+    private inner class WacheBruecke {
+        @JavascriptInterface
+        fun stand(): String = BackendWache.stand(this@MainActivity)
+
+        @JavascriptInterface
+        fun schalten(an: Boolean) {
+            runOnUiThread { if (istBackend(Uri.parse(webView.url ?: ""))) BackendWache.schalten(this@MainActivity, an) }
         }
     }
 
