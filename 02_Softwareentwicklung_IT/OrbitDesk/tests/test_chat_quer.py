@@ -154,7 +154,7 @@ def test_im_anruf_liest_nur_die_windows_stimme_und_der_verlauf_bleibt_leer(welt,
         return s.antworten(text, saetze.append, None, lauf=lauf)
     assert "Der Hafenplan ist fertig." in frage("Haben wir schon mal über Hafenplan gesprochen?")
     assert saetze and all(isinstance(x, sprach_agent.NurLokal) for x in saetze)
-    assert "ist fertig" not in str(s.verlauf[-1]) and s.verlauf[-1]["nur_lokal"]
+    assert "ist fertig" not in str(s.verlauf[-1]) and s.verlauf[-1]["nur_lokal"] and s.verlauf[-1]["nur_geraet"]
     frage("Was machen alle Projekte?")
     assert saetze and not any(isinstance(x, sprach_agent.NurLokal) for x in saetze)      # sonst Orbis übliche Stimme
 

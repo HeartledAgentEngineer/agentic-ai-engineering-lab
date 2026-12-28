@@ -150,6 +150,7 @@ def frage(
         "schritte": _schritte(eintrag.get("schritte")),
         **({"eintrag_id": eintrag["id"]} if eintrag.get("id") else {}),
         **{k: True for k in ("nur_lokal", "nicht_fern", "fehlertext") if eintrag.get(k)},
+        **({"nur_geraet": True} if getattr(lauf, "chat_inhalt", False) else {}),      # Chattext: kein Sprachdienst (#772)
         **({"zeigen": lauf.zeigen} if getattr(lauf, "zeigen", None) else {}),
         **({"wartet": True} if getattr(lauf, "wartet", False) else {}),
         **({"vorschlag": lauf.vorschlag} if getattr(lauf, "vorschlag", "") else {}),
@@ -173,7 +174,8 @@ def verlauf(
     else:
         roh_verlauf, frueher, ereignisse = verlauf_fn(), [], []
     eintraege = [{"aeusserung": str(e.get("aeusserung") or ""), "antwort": str(e.get("antwort") or ""),
-                  "schritte": _schritte(e.get("schritte")), **({"zeit": str(e["zeit"])} if e.get("zeit") else {})}
+                  "schritte": _schritte(e.get("schritte")), **({"zeit": str(e["zeit"])} if e.get("zeit") else {}),
+                  **({"nur_geraet": True} if e.get("nur_geraet") else {})}
                  for e in [*frueher, *roh_verlauf[-VERLAUF_MAX:]] if isinstance(e, dict)]
     roh_traces = traces_fn() if traces_fn else orbi_trace.lesen(letzte=TRACE_MAX)
     traces = [{k: t.get(k) for k in TRACE_FELDER if k in t} for t in roh_traces[-TRACE_MAX:] if isinstance(t, dict)]

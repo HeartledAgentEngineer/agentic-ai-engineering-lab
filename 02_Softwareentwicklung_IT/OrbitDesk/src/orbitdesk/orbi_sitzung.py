@@ -142,6 +142,9 @@ def _kurz(text: str, grenze: int = 400) -> str:
     return s if len(s) <= grenze else s[:grenze - 1] + "…"
 
 
+_LESEBEFEHL_OHNE_CHATTEXT = frozenset({"limit", "sperren", "wann_frei", "master_passung", "themen"})
+
+
 def _antwort_merken(eintrag: dict[str, Any], text: str) -> None:
     """Antwort gekürzt in den Verlauf. Der Datenschutz wird am ganzen Text geprüft: Der Themenname kann im Abgeschnittenen stehen (#269)."""
     eintrag["antwort"] = _kurz(text)
@@ -466,6 +469,8 @@ class Sitzung:
             # 2. Chat-Inhalte werden lokal vorgelesen und gehen nie ans Modell.
             if sprach_agent.ist_lokaler_lesebefehl(text):
                 lauf.weg = ("lokal", sprach_agent.lesebefehl_name(text))
+                if lauf.weg[1] not in _LESEBEFEHL_OHNE_CHATTEXT:      # #772: wie jede Antwort mit Chat-Inhalt nur mit lokaler Stimme
+                    lauf.chat_inhalt = eintrag["nur_geraet"] = True
                 antwort = sprach_agent.befehl_verarbeiten(text)
                 ausgabe.text(antwort)
                 eintrag["antwort"] = LOKAL_VORGELESEN
@@ -571,6 +576,7 @@ class Sitzung:
             lauf.weg = ("lokal", "ueberblick")
             if treffer[1]:
                 return "Das ist ein sensibles Thema. Der Inhalt bleibt bei Hermes."
+            lauf.chat_inhalt = True      # nennt den letzten Satz des Chats wörtlich (#772)
             antwort, lauf.quellen = orbi_durchgang.chat_kurz(board, treffer[0])
         except Exception:  # noqa: BLE001 - dann antwortet der allgemeine Überblick
             logger.debug("Chat nicht lesbar")
@@ -702,6 +708,8 @@ class Sitzung:
             self.durchgang.entwurf = None      # #439: nach einer anderen Antwort speichert „ja“ keinen alten Vorschlag
         if getattr(ausgabe.lauf, "wartet", False) or (self.ausstehend is not None and self._ausstehend_lauf is ausgabe.lauf):
             ausgabe.lauf.vorschlag = self._vorschlag_kennung()
+        if ausgabe.lauf.chat_inhalt:      # #772: dieselbe Grenze wie im Anruf, auch für das Vorlesen im Browser
+            ausgabe.eintrag["nur_geraet"] = True
         ausgabe.text(antwort)
         _antwort_merken(ausgabe.eintrag, verlauf_text if verlauf_text is not None else antwort)
         if schritte is not None:
