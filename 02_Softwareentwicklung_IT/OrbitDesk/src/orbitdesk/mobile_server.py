@@ -407,7 +407,11 @@ class OrbitDeskWebServer(ThreadingHTTPServer):
                 if int(nr) in stand.get("karten", {}):
                     stand["karten"][int(nr)] = {**stand["karten"][int(nr)], "startklar": False, "grund": z["text"]}
             board = dict(board, issue_stand=stand)
-        from . import orbi_bericht, orbi_chronik
+        from . import auslastung, orbi_bericht, orbi_chronik
+        try:
+            board = dict(board, auslastung=auslastung.status())      # #598
+        except Exception as fehler:  # noqa: BLE001 - eine Anzeige hält den Stand nie auf
+            board = dict(board, fehler=[*(board.get("fehler") or []), f"auslastung: {type(fehler).__name__}"])
         try:
             board = dict(board, bericht=orbi_bericht.bericht(board))      # #582
             board = dict(board, ereignisse=orbi_chronik.fortschreiben(board))      # #715

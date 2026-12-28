@@ -250,6 +250,12 @@ _SEITE = """<!doctype html>
     .laut { float:right; margin:0 0 4px 8px; position:sticky; top:4px; min-width:40px; min-height:32px; padding:3px 9px; font-size:.85rem; line-height:1; border-radius:8px;
       border:1px solid var(--rand); background:rgba(9,24,44,.7); color:#d7eeff; cursor:pointer; }
     .laut.an { background:rgba(95,176,255,.42); border-color:#8cc8ff; }
+    #last-knopf i { display:inline-block; width:9px; height:9px; margin-right:6px; border-radius:50%; background:#8a99a8; }
+    #last-knopf.gruen i { background:#4fd08a; } #last-knopf.gelb i { background:#ffc65c; } #last-knopf.rot i { background:#ff6b6b; }
+    #last-knopf[hidden] { display:none; }
+    @media (max-width:600px) {      /* #598: am Handy wischbar statt links aus dem Bild */
+      #pult-knoepfe { left:6px; right:6px; overflow-x:auto; scrollbar-width:none; } #pult-knoepfe button { flex:none; white-space:nowrap; }
+    }
     #pult-knoepfe button:hover, #pult-knoepfe button:focus-visible { background:rgba(40,100,160,.95); }
     .pult-rand { position:absolute; top:16px; bottom:16px; width:12px; z-index:6; cursor:ew-resize; touch-action:none; }
     #pult-rand-links { left:-6px; }
@@ -841,6 +847,7 @@ _SEITE = """<!doctype html>
            title="Ziehen ändert die Höhe, ganz nach unten minimiert, Doppelklick setzt zurück"></div>
       <div id="pult-knoepfe">
         <button type="button" id="stand-neu" title="GitHub, Arbeitsordner, Branches und Chats jetzt neu lesen">↻ Aktualisieren</button>
+        <button type="button" id="last-knopf" hidden title="Auslastung von PC und GitHub"><i></i><span></span></button>
         <button type="button" id="ansagen" aria-pressed="false" title="Neue Meldungen laut ansagen: gestartet, wartet auf dich, hakt, gelandet">🔔 Ansagen</button>
         <button type="button" id="texte-toggle" aria-pressed="false" title="Textkästen an den Shuttles aus- oder einblenden">Texte ausblenden</button>
         <button type="button" id="demo-knopf" aria-pressed="false" title="Zum Spaß: ein Demo-Shuttle startet, fliegt eine Runde mit Loopings und landet. Es ist nur im Bild.">▶ Demo</button>
@@ -2530,6 +2537,30 @@ def render_js() -> str:
     if (listenOffen()) { listenSchliessen(); }
   });
 
+  // --- Auslastung von PC und GitHub (#598): Anzeige mit Empfehlung, sie sperrt nichts -------------
+  function lastZeilen(a) {
+    var pc = a.pc || {}, g = a.github, z = [a.satz];
+    if (pc.cpu !== null && pc.cpu !== undefined) { z.push("Prozessor: " + pc.cpu + " % (Mittel der letzten Minute)"); }
+    if (pc.frei_gb !== null && pc.frei_gb !== undefined) {
+      z.push("Arbeitsspeicher: " + String(pc.frei_gb).replace(".", ",") + " von " + String(pc.gesamt_gb).replace(".", ",") + " GB frei");
+    }
+    if (g) {
+      z.push("GitHub: " + g.laufend + " laufende und " + g.wartend + " wartende Prüfläufe" + (g.alt ? " (älterer Stand)" : "") + " · gelesen " + g.zeit);
+      z.push("Heute auf GitHub: " + g.heute + " Prüfläufe, zusammen " + (g.minuten >= 120 ? Math.round(g.minuten / 60) + " Stunden" : g.minuten + " Minuten") +
+        (g.erfasst < g.heute - g.laufend - g.wartend ? " aus " + g.erfasst + " erfassten" : ""));
+    } else { z.push("GitHub: noch kein Stand von heute"); }
+    z.push("Das ist eine Empfehlung. Starten kannst du immer.");
+    return z;
+  }
+  function lastZeigen(a) {
+    var k = el("last-knopf"); k.hidden = !a;
+    if (!a) { return; }
+    k.className = a.farbe; k.lastChild.textContent = "PC" + (a.pc && a.pc.cpu !== null ? " " + a.pc.cpu + " %" : "");
+    k.title = a.satz; k.setAttribute("aria-label", "Auslastung: " + a.satz);
+  }
+  el("last-knopf").addEventListener("click", function () {
+    if (board && board.auslastung) { detailZeigen({ titel: "Auslastung", zeilen: lastZeilen(board.auslastung) }); }
+  });
   // --- Projekt-Fokus (#160): Projekt gross auf dem Desk, die Spalten treten zurueck ---------------
   var fokusProjekt = "";
   // #590: Die Auskunft liegt im Kanban über allem. Sonst gehört sie zum Pult, das dahinter verschwimmt.
@@ -4060,6 +4091,7 @@ def render_js() -> str:
     ohne.title = "Fehlende oder widersprüchliche Projektzuordnungen";
     ohne.disabled = !stand.ohne;
     ohne.setAttribute("aria-pressed", String(nurUngeklaert));
+    lastZeigen(b.auslastung);
     var laufende = nurAktive && !nurUngeklaert ? aktiveProjekte(b) : null;
     el("issue-aktive").setAttribute("aria-pressed", String(!!laufende));
     var issues = wartet.filter(function (i) {

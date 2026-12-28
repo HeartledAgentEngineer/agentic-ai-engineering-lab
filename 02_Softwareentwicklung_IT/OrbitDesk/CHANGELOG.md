@@ -1,5 +1,14 @@
 ## Unveröffentlicht
 
+## [0.11.73] - 2026-12-28
+
+### Neu
+- Am Pult steht die Auslastung des PCs mit Ampelfarbe. Ein Antippen zeigt Prozessor, Arbeitsspeicher, laufende und wartende
+  Prüfläufe auf GitHub, die Laufzeit des Tages und ob noch ein Projekt passt. Das ist eine Empfehlung und sperrt nichts (#598).
+
+### Behoben
+- Die Knopfleiste über dem Pult lässt sich am Handy wischen und ragt nicht mehr links aus dem Bild (#598).
+
 ## [0.11.72] - 2026-12-28
 
 ### Neu
