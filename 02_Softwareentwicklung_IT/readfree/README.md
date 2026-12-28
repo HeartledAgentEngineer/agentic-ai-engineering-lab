@@ -134,3 +134,9 @@ Außerhalb von Windows endet der Rauchtest mit Exit 2 und einer Meldung, statt a
 3. Noch einmal drücken: Stopp. Andere Stelle markieren und drücken: Ersetzen.
 4. Mit Strg+V prüfen, dass die Zwischenablage noch den alten Inhalt hat.
 5. Im Tray-Menü **Stimme → Sadaltager** wählen, einen unpersönlichen Satz markieren, AltGr + Ö: Die Stimme klingt nicht verzerrt (24 kHz stimmt), Fenster und Tooltip nennen Sadaltager. Danach Erinome und zurück zu Klaus. Nach einem Neustart steht die Wahl wieder auf Klaus.
+
+## readFREE Mobile (Android)
+
+Unter [`mobile/`](mobile/README.md) liegt die eigenständige Android-App **readFREE Mobile** (`de.sebastian.readfree`, `versionName 0.1.0`) für lokalen PDF-Textimport (Storage Access Framework) und Text-Lesemodus ohne Netzwerkzugriff und ohne Android-Berechtigungen. Cloud-TTS, visuelle PDF-Seitenanzeige und Navigation folgen als eigene Issues.
+
+Die GitHub-Actions-CI ([`.github/workflows/readfree.yml`](../../.github/workflows/readfree.yml)) baut und prüft die Android-App im Job `android_test` (`bash ./gradlew testDebugUnitTest assembleDebug --no-daemon --stacktrace` unter Ubuntu mit Temurin JDK 17) und sichert Testberichte sowie die Debug-APK als Artefakte. Der Sammel-Check `readFREE ok` verlangt beide betroffenen Jobs (`test` und `android_test`).
