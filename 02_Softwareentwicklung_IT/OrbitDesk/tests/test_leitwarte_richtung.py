@@ -52,7 +52,11 @@ for(const [links,...xyz] of [[0,1,0,0],[1,1,0,0],[1,1,0.3,0.5],[0,1,0.4,-1.5]]) 
     kurs=new THREE.Vector3(...xyz).normalize();
     s.orbit=links ? {kehre:{p:0.5,dx:0,dz:0,gier:Math.PI,tiefe:0,flach:true}} : null;
     const v=kurs.clone().multiplyScalar(links ? -1 : 1);
+    // #602: Im Stand liegt es waagerecht, egal wie schräg die Bahn dort ist. Erst im Flug folgt es ihr.
     for(let i=0;i<90;i++) { jetzt+=33; szene3dZeichnen(jetzt,rect,[s],1); }
+    const nase=new THREE.Vector3(1,0,0).applyQuaternion(szene3d.teile.probe.gruppe.quaternion);
+    assert.ok(Math.abs(nase.y)<0.01 && Math.abs(nase.z)<0.01, 'im Stand waagerecht');
+    for(let i=0;i<90;i++) { jetzt+=33; punkt.addScaledVector(v,0.033); szene3dZeichnen(jetzt,rect,[s],1); }
     const teil=szene3d.teile.probe, gruppe=teil.gruppe;
     gruppe.updateMatrixWorld(true);
     const jets=gruppe.children.filter(m=>m.material===teil.duese);

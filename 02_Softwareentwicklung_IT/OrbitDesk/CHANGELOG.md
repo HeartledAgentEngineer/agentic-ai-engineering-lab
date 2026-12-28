@@ -1,5 +1,12 @@
 ## Unveröffentlicht
 
+## [0.11.47] - 2026-12-28
+
+- #602: Ein Shuttle lässt sich mit Finger oder Maus greifen und ziehen. Beim Loslassen fliegt es dorthin, eine Linie zeigt das Ziel.
+- #602: Beim Losfliegen schließt die Infokarte. Erneutes Antippen zeigt sie wieder. Auf der Karte führt „Kanban + Chat“ direkt zum Projekt.
+- #602: Shuttles stehen im Orbit waagerecht, auch weit außen. Bisher übernahmen sie im Stand die Schräge der Bahn.
+- #603: Wer einmal im Hangar ist, bleibt drin. Bei neuem Commit, erneuter Prüfung oder rotem Test gleitet das Shuttle auf einen Warteplatz und die Plakette nennt den Grund. Veraltete oder nicht lesbare Daten sind kein Grund mehr umzukehren.
+
 ## [0.11.46] - 2026-12-28
 
 - #594: „Was noch kommt“ startet je Projekt statt an jeder Aufgabe. Am Projektkopf stehen die nächste Aufgabe, die
