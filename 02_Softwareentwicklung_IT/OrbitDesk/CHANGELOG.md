@@ -1,5 +1,11 @@
 ## Unveröffentlicht
 
+## [0.11.69] - 2026-12-28
+
+### Behoben
+- Wartende Shuttles bleiben am Hangartor stehen. Bisher sprangen sie beim Auffrischen zurück und flogen noch einmal hin. Fällt die
+  Freigabe kurz vor dem Einflug weg, drehen sie keine neue Runde mehr (#709).
+
 ## [0.11.68] - 2026-12-28
 
 ### Neu
