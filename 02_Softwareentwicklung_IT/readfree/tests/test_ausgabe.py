@@ -374,3 +374,17 @@ def test_probe_ziehen_ende_setzt_zustand_zurueck():
     assert anzeige._ziehen is None
     assert anzeige._ziehen_weiter(None) == 'break'
     assert anzeige._verschoben is None
+
+
+def test_mci_schliessen_setzt_laenge_zurueck():
+    antworten = {'length': '2000', 'position': '1000'}
+
+    def mci(befehl):
+        return 0, antworten.get(befehl.rsplit(' ', 1)[-1], '')
+
+    spieler = ausgabe.MciSpieler(mci)
+    spieler.oeffnen('block1.mp3')
+    assert spieler.anteil() == 0.5
+    spieler.schliessen()
+    antworten['length'] = ''
+    assert spieler.anteil() is None
