@@ -21,6 +21,17 @@ class WeckwortRegelTest {
     }
 
     @Test
+    fun gibtDasMikrofonFuerAndereFreiUndHoertDanachWeiter() {
+        assertFalse(WeckwortRegel.fremdeAufnahme(emptyList(), eigene = 0))
+        assertFalse(WeckwortRegel.fremdeAufnahme(listOf(7), eigene = 7))
+        assertTrue(WeckwortRegel.fremdeAufnahme(listOf(7, 8), eigene = 7))
+        assertTrue(WeckwortRegel.fremdeAufnahme(listOf(8), eigene = 0))
+        assertTrue(WeckwortRegel.mikrofonFrei(fremdMs = 0, jetztMs = 5))
+        assertFalse(WeckwortRegel.mikrofonFrei(fremdMs = 1_000, jetztMs = 3_999))
+        assertTrue(WeckwortRegel.mikrofonFrei(fremdMs = 1_000, jetztMs = 4_000))
+    }
+
+    @Test
     fun nachTrefferPauseBisZumGespraechUndDannWieder() {
         assertFalse(WeckwortRegel.zuhoeren(true, false, trefferMs = 1_000, jetztMs = 60_999))
         assertTrue(WeckwortRegel.zuhoeren(true, false, trefferMs = 1_000, jetztMs = 61_000))
