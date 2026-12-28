@@ -1,5 +1,11 @@
 ## Unveröffentlicht
 
+## [0.11.57] - 2026-12-28
+
+### Geändert
+- Auf dem Tablet steht an jedem Limit-Balken klein und grau, wann er zurückgesetzt wird (#658), ohne Tippen. Die gelbe Zeile
+  „Wochenlimit aufgebraucht“ entfällt, der volle Wochenbalken zeigt es mit seinem Reset.
+
 ## [0.11.56] - 2026-12-28
 
 ### Geändert
