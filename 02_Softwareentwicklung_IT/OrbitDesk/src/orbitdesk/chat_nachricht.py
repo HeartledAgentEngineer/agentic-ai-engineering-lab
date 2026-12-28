@@ -500,6 +500,7 @@ def nachricht_stand(sitzung_id: str, nachricht_id: str = "", *, protokoll: Path 
         meldung = grund if status == "eingereiht" else ("Wartet auf Weckung. " + (grund or weckdiagnose(sitzung_id, str(roh.get("thema") or ""), zuordnung=zuordnung))
                    + " Eine Zeile von dir in diesem Chat holt den Auftrag ab. Bitte nicht noch einmal senden.")
     return {"id": nid, "status": status, "meldung": meldung,
+            "gesendet": datetime.fromtimestamp(gesendet, timezone.utc).isoformat(timespec="seconds"),
             "zeit": datetime.fromtimestamp(wann, timezone.utc).isoformat(timespec="seconds")}
 
 

@@ -272,3 +272,48 @@ console.log(JSON.stringify({
     assert "Empfang unbestätigt" in erg["flug"][0][1] and "ungeklärt/überholt · aktiv #405" in erg["flug"][0][1]
     assert len(erg["auftraege"]) == 1 and "PR #502 (#410) → nächste offene Aufgabe" in erg["auftraege"][0][0]
 
+
+def _reserviert(welt):
+    frei()
+    welt.update(prs=[], worktrees=[dict(name="wt-probe", branch="", projekt="")], aktivitaet=[], gelandet=[dict(nummer=8, projekt="probe", branch="fix/probe-teil-1")])
+
+
+def test_abbruch_vor_dem_senden_gibt_den_auftrag_wieder_frei(welt, monkeypatch, tmp_path):
+    """#630: Der Chat schrieb noch, als der Auftrag schon reserviert war."""
+    from orbitdesk import folge_dienst as fd
+    _reserviert(welt)
+    monkeypatch.setattr(fd, "_bindung", lambda *a: ZIEL)
+    def belegt(*_a):
+        raise fs.Warten("Zielchat noch nicht bereit")
+    monkeypatch.setattr(fd, "_bereit", belegt)
+    fs.takt(lambda r: _stand(r, welt), lambda r, nr: fd._senden(tmp_path, r, nr))
+    assert fs.status()["probe"]["phase"] == "offen" and "nicht bereit" in fs.status()["probe"]["text"]
+    gesendet = []
+    fs.takt(lambda r: _stand(r, welt), lambda r, nr: gesendet.append(nr) or "eingereiht")
+    assert gesendet == [2] and fs.status()["probe"]["phase"] == "versand"
+
+
+@pytest.mark.parametrize("sekunden,erwartet", [(60, ""), (-60, "Vom Chat abgeholt")])
+def test_abgeholt_zaehlt_nur_fuer_den_aktuellen_auftrag(monkeypatch, tmp_path, sekunden, erwartet):
+    from datetime import datetime, timedelta, timezone
+    from orbitdesk import folge_dienst as fd
+    jetzt = datetime.now(timezone.utc)
+    ziel = ("claude", "alt")
+    monkeypatch.setattr(fd.ld, "worktrees_lesen", lambda _: [])
+    monkeypatch.setattr(fd, "_bindung", lambda *a: ziel)
+    monkeypatch.setattr(fd.chat_nachricht, "nachricht_stand", lambda _s: dict(
+        status="abgeholt", meldung="Vom Chat abgeholt", gesendet=(jetzt - timedelta(seconds=sekunden)).isoformat()))
+    assert fd._weckung(tmp_path, dict(projekt="probe", ziel=2, empfang=fs.bindungsbeleg(ziel), zeit=jetzt.isoformat())) == erwartet
+
+
+@pytest.mark.parametrize("sekunden,erwartet", [(30, "wartet auf Arbeitsbeginn"), (900, "wartet vermutlich auf dich")])
+def test_angenommen_aber_nicht_begonnen_wird_sichtbar(monkeypatch, tmp_path, sekunden, erwartet):
+    from datetime import datetime, timedelta, timezone
+    from orbitdesk import folge_dienst as fd
+    monkeypatch.setattr(fd, "_bindung", lambda *a: ZIEL)
+    monkeypatch.setattr(fd.ld, "worktrees_lesen", lambda _: [])
+    monkeypatch.setattr(fd.leitwarte_aktivitaet, "aktivitaeten", lambda: [])
+    monkeypatch.setattr(fd.chat_inspektor, "agent_ausfuehrungs_status", lambda *a, **k: dict(aktiv=False, status="bereit"))
+    seit = (datetime.now(timezone.utc) - timedelta(seconds=sekunden)).isoformat()
+    with pytest.raises(fs.Warten, match=erwartet):
+        fd._stand(tmp_path, dict(projekt="probe", phase="quittiert", ziel=2, empfang=fs.bindungsbeleg(ZIEL), empfang_zeit=seit))

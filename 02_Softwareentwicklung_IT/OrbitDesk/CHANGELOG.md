@@ -1,5 +1,17 @@
 ## Unveröffentlicht
 
+## [0.11.50] - 2026-12-28
+
+### Behoben
+- Die Automatik blieb trotz voller Warteschlange stehen (#630):
+  - Eine Übergabe im Postfach weckt einen geschlossenen Claude-Chat jetzt genauso wie ein Auftrag. Ist der Chat offen und
+    hat den Weckruf verpasst, ruft OrbitDesk ihn alle fünf Minuten erneut.
+  - Bricht ein Folgeauftrag vor dem Senden ab, etwa weil der Chat gerade noch schreibt, wird er wieder frei und später
+    erneut versucht. Nach dem Senden wird weiterhin nie blind wiederholt.
+  - „Vom Chat abgeholt“ gilt nur noch für den aktuellen Auftrag, nicht für einen älteren.
+  - Das Programm-Etikett am Issue hält kein Programm mehr auf. Der Auftragstext sagt, dass die Quittung zählt.
+  - Hat ein Chat einen Auftrag angenommen, arbeitet aber nach zehn Minuten nicht, steht am Projekt, dass er vermutlich auf dich wartet.
+
 ## [0.11.49] - 2026-12-28
 
 - #597: Beendete Claude-Chats werden geweckt. Liegt ein Auftrag im Postfach und läuft der Chat nicht mehr, setzt OrbitDesk ihn unter
