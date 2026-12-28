@@ -59,6 +59,7 @@ Jede signifikante Änderung muss hier dokumentiert werden:
 
 | Datum | Änderung | Begründung | Geprüft von |
 |-------|----------|-----------|-------------|
+| 28.12.2026 | **Orbi antwortet nicht mehr auf die eigene Stimme (Issue #689).** Bis zur Meldung `wiedergabe_ende` wird nichts mitgeschrieben, die Schwelle zum Unterbrechen folgt dem Echo-Pegel, mitgehörte eigene Sätze lösen keine Antwort aus. Details: `docs/changelog-2026-12-28-orbi-echo.md`. |
 | 28.12.2026 | **WhatsApp-Nachrichten im täglichen Lauf (Issue #519).** `tageslauf.py` importiert neue Nachrichten und ergänzt auf Wunsch Vektoren; zwei Schalter im Checks-Fenster, beide aus. `termux/tageslauf-nacht.sh` meldet den Lauf bei Android an. Details: `docs/changelog-2026-12-28-whatsapp-nachtlauf.md`. |
 | 28.12.2026 | **Vektoren für neue WhatsApp-Nachrichten (Issue #661).** `tools/handy/whatsapp_vektoren.py` rechnet am Handy fehlende Vektoren nach (Probelauf Standard, `--schreiben`, Kostengrenze, Speicherausschluss je Anfrage). `EinbetterOpenRouter` nimmt Vorgaben für den Anbieter entgegen. Details: `docs/changelog-2026-12-28-whatsapp-vektoren.md`. |
 | 28.12.2026 | **Kurztest vor dem Commit (Issue #666).** `tools/gate/tor.py` lässt nur Grundtest (`tests/test_grundtest.py`), geänderte Testdateien und Tests geänderter Module laufen; alles mit `--alle` oder `TOR_ALLE=1`. Die volle Suite läuft je Pull Request auf GitHub. Details: `docs/changelog-2026-12-28-kurztest.md`. |
