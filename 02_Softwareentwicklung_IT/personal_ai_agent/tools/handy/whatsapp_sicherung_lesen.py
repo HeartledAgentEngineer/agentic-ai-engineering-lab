@@ -31,7 +31,7 @@ import time
 import warnings
 import zipfile
 import zlib
-from contextlib import closing
+from contextlib import closing, contextmanager
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
 
@@ -232,8 +232,9 @@ def _entpacken(klartext: bytes, max_mib: int) -> bytes:
 
 # ── Zaehlen ─────────────────────────────────────────────────────────────────
 
-def _zaehlen(roh: bytes, nach_tag: Optional[datetime.date]) -> Dict[str, Any]:
-    """Feste Abfragen auf der Datenbank im Speicher; keine Zwischendateien."""
+@contextmanager
+def datenbank(roh: bytes) -> Any:
+    """Die Datenbank im Speicher, geprueft und nur lesend; keine Zwischendateien."""
     if bytes(roh[18:20]) == b"\x02\x02":          # WAL-Kennung: im Speicher sonst nicht zu oeffnen
         roh = bytearray(roh)
         roh[18:20] = b"\x01\x01"
@@ -241,12 +242,21 @@ def _zaehlen(roh: bytes, nach_tag: Optional[datetime.date]) -> Dict[str, Any]:
     with closing(sqlite3.connect(":memory:")) as con:
         try:
             con.deserialize(roh)
+            del roh                               # SQLite hat eine eigene Kopie
             con.execute("PRAGMA trusted_schema=OFF")
             con.execute("PRAGMA query_only=ON")
             sicherung._speicherbetrieb_erzwingen(con)
             con.set_progress_handler(lambda: time.monotonic() > schluss, 100000)
             if con.execute("PRAGMA quick_check(1)").fetchone()[0] != "ok":
                 raise Abbruch(sicherung.EXIT_FEHLER, M_SCHEMA)
+        except (sqlite3.Error, OverflowError):
+            raise Abbruch(sicherung.EXIT_FEHLER, M_SCHEMA) from None
+        yield con
+
+
+def _zaehlen(roh: bytes, nach_tag: Optional[datetime.date]) -> Dict[str, Any]:
+    with datenbank(roh) as con:
+        try:
             gesamt, mit_text, neueste = con.execute(
                 "SELECT count(*), coalesce(sum(text_data IS NOT NULL AND text_data != ''), 0), "
                 "max(timestamp) FROM message").fetchone()
@@ -316,7 +326,8 @@ def _stunden(zeitpunkt: float) -> str:
     return f"{max(0.0, (time.time() - zeitpunkt) / 3600):.1f} Stunden"
 
 
-def _lesen(args: Any) -> int:
+def hauptsicherung(args: Any) -> Tuple[bytes, Any, str, List[str], bytes]:
+    """``(Datenbank, Dateistand, Ordner, Dateinamen, Wurzelschluessel)``, echt und entpackt."""
     if tuple(sicherung._python_version()) < (3, 11):
         raise Abbruch(sicherung.EXIT_VORAUSSETZUNG, sicherung.M_PYTHON)
     ordner = os.path.expanduser(args.datenbank_ordner)
@@ -333,6 +344,11 @@ def _lesen(args: Any) -> int:
     roh = _entpacken(_entschluesseln(_datei_lesen(haupt, args.max_mib), wurzel), args.max_klartext_mib)
     if roh.startswith(KENNUNG_ZIP):
         raise Abbruch(sicherung.EXIT_VORAUSSETZUNG, M_MEHRTEILIG)
+    return roh, st, ordner, namen, wurzel
+
+
+def _lesen(args: Any) -> int:
+    roh, st, ordner, namen, wurzel = hauptsicherung(args)
     zahlen = _zaehlen(roh, _index_tag(args.index))
     del roh
     print(f"Hauptsicherung: Groesse {st.st_size / MIB:.1f} MiB, vor {_stunden(st.st_mtime)}")
@@ -385,26 +401,36 @@ def _kein_speicherabbild() -> None:
         pass
 
 
-def _argumente(argv: Optional[List[str]]) -> Any:
-    p = sicherung.LeiserParser(description="WhatsApp-Sicherung im Speicher entschluesseln und zaehlen.")
-    p.add_argument("--schluessel-ablegen", action="store_true", dest="ablegen",
-                   help="einmalig: Schluessel verdeckt eingeben und geschuetzt speichern")
+def gemeinsame_argumente(p: Any) -> Any:
     p.add_argument("--schluessel", default=sicherung.STANDARD_SCHLUESSEL, help="Schluesseldatei")
     p.add_argument("--datenbank-ordner", default=sicherung.STANDARD_DATENBANKORDNER)
     p.add_argument("--index", default=None, help="Suchindex (Standard: der vom Agenten genutzte)")
     p.add_argument("--max-mib", type=sicherung._positiv, default=sicherung.STANDARD_MAX_MIB)
     p.add_argument("--max-klartext-mib", type=sicherung._positiv, default=MAX_KLARTEXT_MIB)
-    return p.parse_args(argv)
+    return p
+
+
+def _argumente(argv: Optional[List[str]]) -> Any:
+    p = sicherung.LeiserParser(description="WhatsApp-Sicherung im Speicher entschluesseln und zaehlen.")
+    p.add_argument("--schluessel-ablegen", action="store_true", dest="ablegen",
+                   help="einmalig: Schluessel verdeckt eingeben und geschuetzt speichern")
+    return gemeinsame_argumente(p).parse_args(argv)
 
 
 def main(argv: Optional[List[str]] = None) -> int:
+    return geschuetzt(_argumente, lambda args: _ablegen(os.path.expanduser(args.schluessel))
+                      if args.ablegen else _lesen(args), argv)
+
+
+def geschuetzt(argumente: Any, lauf: Any, argv: Optional[List[str]]) -> int:
+    """Fuehrt ``lauf`` aus; Meldungen enthalten nie Pfad, Name oder Inhalt."""
     try:
-        args = _argumente(argv)
+        args = argumente(argv)
     except SystemExit as ende:
         return int(ende.code or 0)
     _kein_speicherabbild()
     try:
-        return _ablegen(os.path.expanduser(args.schluessel)) if args.ablegen else _lesen(args)
+        return lauf(args)
     except Abbruch as ende:
         print(ende.meldung, file=sys.stderr)
         return ende.code
