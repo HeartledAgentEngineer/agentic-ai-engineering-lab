@@ -61,6 +61,7 @@ function makeItem(artist, selected = '__festival__') {
 function setup(fetchImpl) {
   const context = vm.createContext({
     fetch: fetchImpl,
+    AbortController,
     HAS_KI: false,
     excludedSongs: new Set(),
     _esc: value => String(value),
@@ -68,7 +69,11 @@ function setup(fetchImpl) {
     _applyBadge() {}, updateBulkButtonsState() {},
     Set, Object, JSON, encodeURIComponent, console,
   });
-  for (const name of ['_abendLoadSupportSongs', 'abendSupportTourChange', 'supportRefreshSongs', 'toggleSupportActSongs']) {
+  for (const name of [
+    '_abendTourDisplayLabel', '_abendBuildLoadingBarHtml', '_abendRenderLoadingBar',
+    '_abendClearLoadingBar', '_abendShowCancelNote', 'supportCancelLoad',
+    '_abendLoadSupportSongs', 'abendSupportTourChange', 'supportRefreshSongs', 'toggleSupportActSongs',
+  ]) {
     try { vm.runInContext(extractFunction(name), context); } catch (error) { if (!String(error).includes('missing')) throw error; }
   }
   return context;

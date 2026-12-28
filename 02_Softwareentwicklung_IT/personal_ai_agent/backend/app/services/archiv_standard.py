@@ -159,19 +159,29 @@ class StandardArchiv:
     def gruppen_mitglieder(self, kennung: str) -> Optional[Dict[str, Any]]:
         return self.voll.gruppen_mitglieder(kennung)
 
+    def quellen_zu(self, name: str) -> Tuple[List[str], List[str]]:
+        fn = getattr(self.voll, "quellen_zu", None)
+        return fn(name) if callable(fn) and getattr(self.voll, "is_available", False) else ([], [])
+
+    def eingegrenzt(self, frage: str, top_k: int, **grenzen: Any) -> List[Dict[str, Any]]:
+        """Suche in Zeitraum oder Quelle, ohne Rueckfall: Der alte Dienst kennt beides nicht."""
+        if not getattr(self.voll, "is_available", False):
+            return []
+        return _als_liste(self.voll.hybrid(frage, top_k=top_k, **grenzen))
+
     def mit_gruppen(self, name: str, fund: Dict[str, Any], thema: str,
-                    top_k: Optional[int] = None) -> Tuple[List[Dict[str, Any]], str]:
+                    top_k: Optional[int] = None, **grenzen: Any) -> Tuple[List[Dict[str, Any]], str]:
         """(Treffer, Hinweis): erst der eigene Chat, dazu einzelne Stellen aus gemeinsamen Gruppen.
 
         Ohne Thema nur der eigene Chat: Das Neueste einer Gruppe hat mit der
         gefragten Person meist nichts zu tun.
         """
         k = top_k or 5
-        eigene = self.in_gespraechen(thema, fund["gespraeche"], k) if fund["gespraeche"] else []
+        eigene = self.in_gespraechen(thema, fund["gespraeche"], k, **grenzen) if fund["gespraeche"] else []
         if fund.get("gruppe") or not thema.strip():
             return eigene, ""
         kennungen = [g["kennung"] for g in self.gruppen(name, fund)["gruppen"]]
-        aus_gruppen = self.in_gespraechen(thema, kennungen, k) if kennungen else []
+        aus_gruppen = self.in_gespraechen(thema, kennungen, k, **grenzen) if kennungen else []
         if not aus_gruppen:
             return eigene, ""
         platz = k if not eigene else min(max(1, k // 3), k - 1)      # der eigene Chat geht vor
@@ -232,7 +242,7 @@ class StandardArchiv:
                                        "darin nichts gefunden. Sage das so."}]
 
     def in_gespraechen(self, thema: str, gespraeche: List[str],
-                       top_k: Optional[int] = None) -> List[Dict[str, Any]]:
+                       top_k: Optional[int] = None, **grenzen: Any) -> List[Dict[str, Any]]:
         """Nur in diesen Gespraechen suchen, ohne Thema deren neueste Abschnitte.
 
         Bewusst ohne Rueckfall auf den alten Dienst: Der kennt den Filter nicht
@@ -240,8 +250,8 @@ class StandardArchiv:
         """
         k = top_k or 5
         if not thema.strip():
-            return self.voll.juengste(gespraeche, k)
-        return _als_liste(self.voll.hybrid(thema, top_k=k, gespraeche=gespraeche))
+            return self.voll.juengste(gespraeche, k, **grenzen)
+        return _als_liste(self.voll.hybrid(thema, top_k=k, gespraeche=gespraeche, **grenzen))
 
     def suche(self, frage: str, top_k: Optional[int] = None) -> List[Dict[str, Any]]:
         """Volltextsuche ueber den Standardweg (voll: ``volltext_suche``, alt: ``suche``)."""
