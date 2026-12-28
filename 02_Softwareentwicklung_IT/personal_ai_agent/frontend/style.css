@@ -103,6 +103,8 @@ body {
     border-radius: var(--radius-sm);
     cursor: pointer;
 }
+#handy-nachsehen { width: 100%; margin-top: 16px; }
+#handy-nachsehen[hidden] { display: none; }
 #seitenmenue-oeffnen { margin-top: 4px; background: var(--bg-primary); }
 #seitenmenue-schliessen { font-size: 1.5rem; min-width: 46px; }
 #seitenmenue {

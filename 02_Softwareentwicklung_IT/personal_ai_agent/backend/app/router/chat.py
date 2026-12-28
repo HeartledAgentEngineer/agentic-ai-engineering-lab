@@ -11,6 +11,7 @@ from typing import Optional, List, Dict, Any, Iterator
 from fastapi import APIRouter, HTTPException, Query
 from fastapi.responses import StreamingResponse
 
+from app import handy_text
 from app.config import settings, BASE_DIR
 from app.models import ChatRequest, ChatResponse
 from app.services.archiv_service import zeitraum_kurz
@@ -292,8 +293,8 @@ async def chat(request: ChatRequest):
             kategorie = "code"
             komplexitaet = "mittel"
         elif not request.files and not request.force_agent:
-            ist_auftrag_val, begruendung, kategorie, komplexitaet = ist_auftrag(request.message)
-            if not ist_auftrag_val and stoesst_an_grenze(request.message):
+            ist_auftrag_val, begruendung, kategorie, komplexitaet = ist_auftrag(handy_text.ohne_block(request.message))
+            if not ist_auftrag_val and stoesst_an_grenze(handy_text.ohne_block(request.message)):
                 ist_auftrag_val = True
                 begruendung = "Fähigkeits-Grenze (Terminal/Datei/System) – Hermes als Toolcall"
                 kategorie = "feature"
@@ -303,8 +304,8 @@ async def chat(request: ChatRequest):
                 # entscheidet, ob Hermes nötig ist (Wunsch Sebastian 2026-09-01).
                 # Nur bei Nachrichten mit System-/Arbeits-Charakter, NICHT bei
                 # reiner Plauderei, um Latenz/Kosten zu begrenzen.
-                if _wirkt_wie_aufgabe(request.message):
-                    bedarf = llm_service.braucht_hermes(request.message)
+                if _wirkt_wie_aufgabe(handy_text.ohne_block(request.message)):
+                    bedarf = llm_service.braucht_hermes(handy_text.ohne_block(request.message))
                     if bedarf.get("braucht_hermes"):
                         ist_auftrag_val = True
                         begruendung = (
@@ -488,7 +489,7 @@ async def chat(request: ChatRequest):
             if upload_img:
                 aktuelles_bild_data = upload_img.data_url
         merkhinweis = _gesichter_merke(
-            request.message, bild_aktiv, str(aktuelles_bild_data or ""),
+            handy_text.ohne_block(request.message), bild_aktiv, str(aktuelles_bild_data or ""),
             embedding=_embedding_aus_data_url(str(aktuelles_bild_data or ""))
             if bild_aktiv and aktuelles_bild_data else None,
         )
@@ -1858,8 +1859,8 @@ async def chat_stream(request: ChatRequest):
     elif request.ziel == "agent" or request.force_agent:
         ist_auftrag_val = False
     elif not request.files:
-        ist_auftrag_val, begruendung, kategorie, komplexitaet = ist_auftrag(request.message)
-        if not ist_auftrag_val and stoesst_an_grenze(request.message):
+        ist_auftrag_val, begruendung, kategorie, komplexitaet = ist_auftrag(handy_text.ohne_block(request.message))
+        if not ist_auftrag_val and stoesst_an_grenze(handy_text.ohne_block(request.message)):
             ist_auftrag_val = True
             begruendung = "Fähigkeits-Grenze (Terminal/Datei/System) – Hermes als Toolcall"
             kategorie = "feature"
@@ -2156,7 +2157,7 @@ async def chat_stream(request: ChatRequest):
                 if s_upload_img:
                     s_aktuelles_bild = s_upload_img.data_url
             s_merkhinweis = _gesichter_merke(
-                request.message, s_bild_aktiv, str(s_aktuelles_bild or ""),
+                handy_text.ohne_block(request.message), s_bild_aktiv, str(s_aktuelles_bild or ""),
                 embedding=_embedding_aus_data_url(str(s_aktuelles_bild or ""))
                 if s_bild_aktiv and s_aktuelles_bild else None,
             )
