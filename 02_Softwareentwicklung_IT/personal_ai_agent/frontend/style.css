@@ -3612,7 +3612,7 @@ body.anmelden-offen { overflow: hidden; }
    ========================================= */
 
 /* ── Sonos Music Drop (12.11.2026) ─────────────────────────────────────── */
-#sonos-sheet {
+#sonos-sheet, #concertify-sheet {
     position: fixed;
     top: var(--header-hoehe, 116px);
     inset: var(--header-hoehe, 116px) 0 0 0;
@@ -3624,7 +3624,16 @@ body.anmelden-offen { overflow: hidden; }
     backdrop-filter: blur(3px);
 }
 
-#sonos-sheet[hidden] { display: none; }
+#sonos-sheet[hidden], #concertify-sheet[hidden] { display: none; }
+
+#concertify-suche { width: 100%; min-height: 44px; padding: 8px 12px; border-radius: 10px; font-size: 1rem;
+    color: inherit; background: rgba(255, 255, 255, 0.06); border: 1px solid rgba(255, 255, 255, 0.2); }
+#concertify-sheet summary { min-height: 44px; padding: 10px 0; cursor: pointer; overflow-wrap: anywhere; }
+.concertify-konzert { border-bottom: 1px solid rgba(255, 255, 255, 0.12); }
+.concertify-konzert > summary span { display: block; font-size: 0.85rem; color: var(--text-secondary); }
+.concertify-act { margin: 0 0 6px 14px; font-size: 0.95rem; }
+.concertify-act ol { padding-left: 28px; }
+.concertify-act li { margin: 4px 0; }
 
 .sonos-panel {
     max-height: calc(100vh - var(--header-hoehe, 116px));

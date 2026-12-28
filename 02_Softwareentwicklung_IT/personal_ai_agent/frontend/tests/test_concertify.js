@@ -1,0 +1,25 @@
+// Concertify-Bereich (Issue #774). Aufruf: node frontend/tests/test_concertify.js
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const src = fs.readFileSync(path.join(__dirname, '..', 'concertify.js'), 'utf8');
+const html = fs.readFileSync(path.join(__dirname, '..', 'index.html'), 'utf8');
+const f = new Function('document', 'window',
+    src + '; return { concertifyGruppieren, concertifyPasst, concertifyLiedText, concertifyDatum };')({ getElementById: () => null }, {});
+
+const k = (act, datum, festival = '') => ({ datum, festival, ort: 'Halle', stadt: 'Musterstadt', buehne: '', von: '', bis: '', acts: [{ name: act, setlist: null }] });
+const gruppen = f.concertifyGruppieren([k('Band A', '2027-02-01'), k('Band B', '2027-02-01'),
+    k('Band C', '2027-06-05', 'Fest'), k('Band D', '2027-06-05', 'Fest'), k('Band E', '2027-06-06', 'Fest')]);
+assert.deepEqual(gruppen.map((g) => [g.titel, g.acts.length]), [['Band A', 1], ['Band B', 1], ['Fest', 2], ['Fest', 1]]);
+assert.equal(gruppen[0].ort, 'Halle, Musterstadt');
+assert.ok(f.concertifyPasst(gruppen[2], 'band d') && f.concertifyPasst(gruppen[2], ' ') && !f.concertifyPasst(gruppen[2], 'band a'));
+assert.equal(f.concertifyLiedText({ titel: 'X', zugabe: true, gespielt: 4, aus_setlist: true }, 5), 'X (Zugabe, bei 4 von 5 Konzerten)');
+assert.equal(f.concertifyLiedText({ titel: 'X', gespielt: 0, aus_setlist: false }, 0), 'X (beliebt, nicht aus einer Setlist)');
+assert.match(f.concertifyDatum('2027-02-01'), /01\.02\.2027/);
+assert.equal(f.concertifyDatum('unbekannt'), 'unbekannt');
+for (const id of ['status', 'suche', 'liste', 'frueher', 'frueher-titel', 'frueher-liste', 'close', 'sheet']) {
+    assert.ok(html.includes(`id="concertify-${id}"`), id);
+}
+assert.ok(html.includes('id="tab-btn-concertify"') && html.includes('concertify.js?v='));
+assert.ok(!/innerHTML/.test(src));
+console.log('Concertify: alle Prüfungen bestanden.');
