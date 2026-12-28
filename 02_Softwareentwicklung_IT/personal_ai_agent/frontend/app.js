@@ -9357,7 +9357,7 @@ class LiveVoiceClient {
         this._echoPegel = 0;
         this.inUtterance = false;
         this.silenceFrames = 0;
-        this.maxSilenceFrames = 22;
+        this.maxSilenceFrames = 75; // 75 * 20 ms = 1500 ms Denkpause (#781)
         this.speakingSpeechFrames = 0;
         this.bargeInFramesRequired = 10;
         this._preRollPcm16 = [];
@@ -10327,9 +10327,6 @@ if (typeof window !== 'undefined') {
         });
         document.getElementById('car-call-mute')?.addEventListener('click', () => {
             window.liveVoiceClient?.toggleMute();
-        });
-        document.getElementById('car-call-pc-jobs')?.addEventListener('click', () => {
-            window.liveVoiceClient?.askPcJobs();
         });
         document.getElementById('car-call-hangup')?.addEventListener('click', () => {
             window.liveVoiceClient?.stopCall();
