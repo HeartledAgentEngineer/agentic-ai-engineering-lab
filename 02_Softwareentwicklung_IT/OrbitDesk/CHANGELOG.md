@@ -1,5 +1,17 @@
 ## Unveröffentlicht
 
+## [0.11.85] - 2026-12-29
+
+### Neu
+- Stimmenauswahl neben „Vorlesen“: Klaus, Sadaltager und Erinome vom PC, dazu die deutschen Stimmen des Geräts. Beim Wechseln kommt eine
+  Hörprobe, die Wahl bleibt je Gerät gespeichert (#772).
+
+### Behoben
+- Vorlesen am Tablet hängt nicht mehr an der Stimme des Geräts. Bleibt eine Stimme aus, steht der Grund im Chat und das Gerät liest weiter. Direkt nach dem
+  Abbrechen wartet der nächste Satz kurz, weil Android ihn sonst verschlucken kann (#772).
+- „Was macht der Chat von …?“ und die direkten Lesebefehle für Chats spricht auch der Live-Anruf nur noch mit der lokalen Stimme, weil sie Chattext
+  enthalten (#772).
+
 ## [0.11.84] - 2026-12-28
 
 - #561: Aufrufbezogene Schlüsselzuordnung (inkl. Schlüsselwechsel innerhalb eines Chats) mit getrenntem Restposten
