@@ -1,5 +1,14 @@
 ## Unveröffentlicht
 
+## [0.11.71] - 2026-12-28
+
+### Geändert
+- „Was noch kommt“ zeigt mehr Projekte auf einmal: „Kanban“ und „Auto“ stehen in der Titelzeile, Hinweise in einer Zeile. Antippen zeigt
+  alle Hinweise und ihre Knöpfe. Je Projekt steht zuerst nur die nächste Aufgabe da, der Rest hinter „weitere Aufgaben“ (#714).
+
+### Behoben
+- Eine geparkte Aufgabe fliegt nicht mehr neben der neuen her und übernimmt nicht deren Tätigkeit (#700).
+
 ## [0.11.70] - 2026-12-28
 
 ### Neu

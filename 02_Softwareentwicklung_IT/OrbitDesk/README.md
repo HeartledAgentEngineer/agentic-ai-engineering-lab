@@ -27,7 +27,7 @@ OrbitDesk ist die verlässliche Steuerzentrale für mehrere parallele Coding-Pro
 - **Auftrag starten:** Links unter „Was noch kommt“ hat jedes Projekt genau einen Start. Dort steht die nächste Aufgabe, du
   wählst ein Programm (oder automatisch nach Kapazität) und tippst „🚀 Starten“. Orbi sagt an, was passiert, und startet erst nach
   „✅ Ja, starten“: Das Programm wird zuständig und sein Chat geweckt. Gibt es noch keinen, legt OrbitDesk ihn an. Eine andere Aufgabe
-  ziehst du nach oben. „↻ Automatik“ startet die oberste Aufgabe von allein, nach jedem Merge und wenn das Projekt ruht, „Kanban + Chat“ öffnet das Projekt
+  ziehst du nach oben. „↻ Auto“ in der Titelzeile startet die oberste Aufgabe von allein, nach jedem Merge und wenn das Projekt ruht, „Kanban“ öffnet das Projekt
 - **Live-Anruf in OrbitDesk Web:** „📞 Anruf“ im Orbi-Bordcomputer schaltet den Sprachanruf über Mikrofon und Lautsprecher des PCs (Telefonmodus: Orbi hört sich nicht selbst); Zustand und gesprochene Sätze erscheinen im Chat. Die Route `/api/orbi/anruf` antwortet nur dem PC selbst.
 - **Hangar-Ansicht:** OrbitDesk Web zeigt oben den Orbit mit einem Shuttle je Worktree (Farbe = Master-Harness, Bahn je Projekt; PR = am CI-Schild, gemergt = Landedeck, Limit = steht und blinkt rot), unten Mitte die Glasscheibe mit Aufträgen (nach Projekt), Im Flug, Schildcheck (CI-Stand) und Gelandet, oben die Energieleiste mit den Kontingenten, rechts Orbi mit Zeitstempeln und Schnellknöpfen. Der Desktop-Start (`orbitdesk.cmd`) öffnet nur noch diese Oberfläche.
 - **Harness-Wechsel sichtbar (#124):** Wechselt ein Thema den Harness, fährt sein Shuttle den Antrieb herunter,

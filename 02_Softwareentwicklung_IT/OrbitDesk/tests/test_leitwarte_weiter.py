@@ -204,5 +204,5 @@ def test_reihenfolge_der_programme_wirkt_in_der_uebergabe(tmp_path):
 
 def test_oberflaeche_zeigt_schalter_reihenfolge_und_wartegrund():
     js = leitwarte_ui.render_js()
-    for teil in ('"Nach einer Aufgabe die nächste starten"', "programmFolge(eltern, t)", '"↻ Automatik "'):
+    for teil in ('"Nach einer Aufgabe die nächste starten"', "programmFolge(eltern, t)", '"↻ Auto "'):
         assert teil in js, teil
