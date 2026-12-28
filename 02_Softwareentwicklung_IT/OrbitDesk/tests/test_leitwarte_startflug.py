@@ -193,7 +193,7 @@ def test_gondeln_sind_rund_flach_und_laufen_gerade_aus():
 
 def test_kein_doppeltes_shuttle_und_naechster_start_wartet_aufs_andocken():
     js = _js()
-    assert "&& s.abflug == null;    // im Start zeigt es das große Modell" in js
+    assert "&& s.abflug == null && !(s.tor > 0);    // im Start und vor dem Tor zeigt es das große Modell" in js
     assert "startFrei = n.startZeit + START_DAUER + ANDOCK_DAUER;" in js
     assert "var schnell = anrufAktiv" in js and "klappeBewegt(jetzt) ||" in js
 
