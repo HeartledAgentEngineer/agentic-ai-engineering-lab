@@ -84,7 +84,7 @@ def automatisch_vormerken(projekt: str, pr: int, issue: int, stand: str) -> bool
     with _db() as db:
         if (db.execute("SELECT 1 FROM folgestart WHERE pr=?", (pr,)).fetchone()
                 or db.execute("SELECT 1 FROM folgestart WHERE projekt=? AND phase!='fertig' "
-                              "AND NOT (erlaubt=? AND (phase='offen' OR ziel=? OR text LIKE 'Überholt%'))", (projekt, ALLE, issue)).fetchone()):
+                              "AND NOT (erlaubt=? AND (phase IN ('offen','quittiert') OR ziel=? OR text LIKE 'Überholt%'))", (projekt, ALLE, issue)).fetchone()):
             return False
         # Ein neuerer Merge belegt auch einen Auftrag als erledigt, dessen Quittung nie kam.
         db.execute("UPDATE folgestart SET phase='fertig',text='Durch neueren Merge erledigt' WHERE projekt=? AND phase!='fertig'",

@@ -12,7 +12,7 @@ from typing import Callable
 from . import issue_thema
 
 FRIST_SEKUNDEN = 20.0
-AKTIONEN = ("schliessen", "titel", "thema", "thema_weg")
+AKTIONEN = ("schliessen", "titel", "thema", "thema_weg", "antwort")
 TITEL_MIN, TITEL_MAX = 3, 200
 
 
@@ -52,6 +52,13 @@ def ausfuehren(aktion: str, nummer: int, *, wert: str | None = None, repo: Path 
         except ValueError as fehler:
             raise AktionsFehler(str(fehler)) from None
         return {"ok": True, "text": f"#{nr} dem Projekt {thema} zugeordnet"}
+    if aktion == "antwort":      # #634: Entscheidung zu einer geparkten Aufgabe
+        from . import geparkt
+        projekt = (geparkt.status().get(str(nr)) or {}).get("projekt", "")
+        try:
+            return {"ok": True, "text": geparkt.antworten(projekt, nr, str(wert or ""))}
+        except ValueError as fehler:
+            raise AktionsFehler(str(fehler)) from None
     if aktion == "thema_weg":
         issue_thema.entfernen(nr)
         return {"ok": True, "text": f"Zuordnung von #{nr} entfernt"}
