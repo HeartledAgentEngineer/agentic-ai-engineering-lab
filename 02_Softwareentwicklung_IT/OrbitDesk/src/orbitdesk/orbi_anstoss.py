@@ -74,6 +74,35 @@ def _merken(z: dict[str, Any]) -> None:
 
 
 _OHNE_FRAGE = "Der Chat braucht eine Entscheidung von dir."
+ABGEBROCHEN = "Der letzte Lauf im Chat wurde abgebrochen. Soll es dort weitergehen?"
+_STOERUNG = re.compile(r"provisioning service is unavailable|befehlsdienst|command (?:service|runtime)[^.]{0,40}unavailable", re.I)
+WECHSELRUHE = 330.0          # `fortsetzen` verlangt fünf Minuten Ruhe im Projekt
+UEBERNAHME = """CREATE TABLE IF NOT EXISTS uebernahme (projekt TEXT, issue INTEGER, zeit REAL, PRIMARY KEY (projekt, issue))"""
+
+
+STILL = "Orbi hat den Chat angestoßen, er reagiert aber nicht."
+DIENST_WEG = " Der Befehlsdienst des Programms war nicht erreichbar."
+_STECKT = re.compile(r"(?:Orbi hat schon \d+-mal angestoßen, es geht aber nicht weiter\.|" + re.escape(STILL) + ")(?:" + re.escape(DIENST_WEG) + ")?")
+
+
+def eigener_satz(frage: str) -> bool:
+    """Ist es Wort für Wort ein fester Satz von OrbitDesk? Nur dann darf er ins gespeicherte Log, nie Text aus einem Chat."""
+    return frage == ABGEBROCHEN or bool(_STECKT.fullmatch(frage))
+
+
+def _uebernahme_offen(projekt: str, issue: int | None) -> bool:
+    """#717: Je Aufgabe wechselt das Programm höchstens einmal von allein."""
+    if issue is None:
+        return False
+    with fs._db() as db:
+        db.execute(UEBERNAHME)
+        return not db.execute("SELECT 1 FROM uebernahme WHERE projekt=? AND issue=?", (projekt, issue)).fetchone()
+
+
+def _uebernahme_merken(projekt: str, issue: int, zeit: float) -> bool:
+    """Vor dem Versuch: nach einem Absturz nie doppelt."""
+    with fs._db() as db:
+        return bool(db.execute("INSERT OR IGNORE INTO uebernahme VALUES (?,?,?)", (projekt, issue, zeit)).rowcount)
 
 
 def beantwortet(projekt: str, frage: str) -> bool:
@@ -122,11 +151,18 @@ def _vom_nutzer_gestoppt(harness: str, datei: Path) -> bool:
     return False
 
 
-def _ruht(ziel: tuple[str, str], projekt: str) -> bool:
+def _uebernahme_zurueck(projekt: str, issue: int) -> None:
+    """Es ging nachweislich nichts hinaus, der eine Wechsel bleibt also möglich."""
+    with fs._db() as db:
+        db.execute("DELETE FROM uebernahme WHERE projekt=? AND issue=?", (projekt, issue))
+
+
+def _ruht(ziel: tuple[str, str], projekt: str, angestossen: bool = False) -> bool:
     if ziel[0] == "claude":      # „busy“ gilt auch, solange er auf einen Hintergrundlauf wartet
         return claude_wecken._lage(claude_wecken.liste(ERNEUT), ziel[1]) in ("ruht", "beendet")
     st = chat_inspektor.agent_ausfuehrungs_status(*ziel, thema=projekt)
-    return not st.get("aktiv") and st.get("status") == "bereit"
+    # Antigravity meldet nach fünf Minuten nur noch „inaktiv“. Nach einem Anstoß zählt dann, ob sein letzter Schritt abgeschlossen ist
+    return not st.get("aktiv") and (st.get("status") == "bereit" or (angestossen and st.get("ruht") is True))
 
 
 def _pull_request(repo: Path, branch: str) -> str:
@@ -227,7 +263,8 @@ def _parken(repo: Path, projekt: str, thema: str, ziel: tuple[str, str], datei: 
     return True
 
 
-def _pruefen(repo: Path, projekt: str, alt: dict[str, Any] | None, fragen: Callable[..., str], jetzt: float) -> float:
+def _pruefen(repo: Path, projekt: str, alt: dict[str, Any] | None, fragen: Callable[..., str], jetzt: float,
+             board_fn: Callable[[], dict[str, Any]] | None = None) -> float:
     """Ein Projekt ansehen. Rückgabe: ab wann bei unverändertem Protokoll wieder nachgesehen wird."""
     ziel = fd._bindung(repo, projekt, freigegeben=True)
     thema = fd._chat(projekt)
@@ -246,15 +283,26 @@ def _pruefen(repo: Path, projekt: str, alt: dict[str, Any] | None, fragen: Calla
     nr, branch = _aufgabe(projekt, baeume)
     if nr is None and not branch:
         return spaeter      # nichts begonnen: Die nächste Aufgabe schickt der Folgestart
-    if _vom_nutzer_gestoppt(ziel[0], datei):
+    if _vom_nutzer_gestoppt(ziel[0], datei):      # #717: kein Anstoß, aber sagen, dass dort nichts mehr läuft
+        beleg = hashlib.sha256(f"abbruch|{ziel}|{geaendert}".encode()).hexdigest()
+        if not (alt and alt["beleg"] == beleg) and not _pull_request(repo, branch):
+            _merken(dict(projekt=projekt, issue=nr, beleg=beleg, stand="", frage=ABGEBROCHEN, antwort="", zeit=jetzt, phase="nutzer", zahl=0,
+                         gesamt=alt["gesamt"] if alt and alt["issue"] == nr else 0))
         return float("inf")
     fd._frei(ziel[0], thema)
-    if not _ruht(ziel, thema):
+    gleich = alt is not None and alt["issue"] == nr
+    if not _ruht(ziel, thema, gleich and alt["zahl"] > 0):
         return spaeter
     letzter = chat_inspektor.sitzung_letzter_stand(*ziel, thema=thema)
     text = letzter.get("content") or ""
     beleg = hashlib.sha256(f"{ziel}|{letzter.get('timestamp')}|{text}".encode()).hexdigest()
-    if alt and alt["beleg"] == beleg and not (alt["phase"] == "wartet" and jetzt - alt["zeit"] > GEDULD):
+    selbe = alt is not None and alt["beleg"] == beleg
+    ohne_antwort = (selbe and gleich and alt["phase"] in ("gesendet", "ungeklaert") and jetzt - alt["zeit"] < ANZEIGE_S)      # #717: angestoßen, aber der Chat schweigt
+    wechsel_offen = (selbe and gleich and alt["phase"] == "nutzer" and bool(_STECKT.fullmatch(alt["frage"])) and board_fn is not None
+                     and jetzt - alt["zeit"] < ANZEIGE_S and _uebernahme_offen(projekt, nr))      # beide Grenzen gelten auch nach einem Neustart
+    if (ohne_antwort or wechsel_offen) and jetzt - alt["zeit"] <= GEDULD:
+        return alt["zeit"] + GEDULD + 1
+    if selbe and not (ohne_antwort or wechsel_offen or (alt["phase"] == "wartet" and jetzt - alt["zeit"] > GEDULD)):
         return spaeter if alt["phase"] == "wartet" else float("inf")
     pr = _pull_request(repo, branch)
     if pr in ("offen", "laeuft") and not _frageteil(text)[0] and (pr == "laeuft" or projekt in projekt_folge.landen()):
@@ -262,12 +310,28 @@ def _pruefen(repo: Path, projekt: str, alt: dict[str, Any] | None, fragen: Calla
     if pr == "gelandet" and not _frageteil(text)[0]:
         return spaeter      # gelandet: nichts mehr anzustoßen
     stand = _arbeitsstand(fd._ordner(projekt, baeume))
-    gleich = alt is not None and alt["issue"] == nr
+    if (ohne_antwort or wechsel_offen) and stand != alt["stand"]:      # im Ordner tut sich etwas: noch einmal abwarten
+        _merken({**alt, "stand": stand, "zeit": jetzt})
+        return jetzt + GEDULD + 1
     z = dict(projekt=projekt, issue=nr, beleg=beleg, stand=stand, frage="", antwort="", zeit=jetzt, phase="",
              zahl=alt["zahl"] if gleich and alt["stand"] == stand else 0, gesamt=alt["gesamt"] if gleich else 0)
-    if z["zahl"] >= OHNE_FORTSCHRITT or z["gesamt"] >= JE_AUFGABE:
-        _merken({**z, "phase": "nutzer", "frage": f"Orbi hat schon {z['zahl'] or z['gesamt']}-mal angestoßen, es geht aber nicht weiter."})
-        return float("inf")
+    if ohne_antwort or wechsel_offen or z["zahl"] >= OHNE_FORTSCHRITT or z["gesamt"] >= JE_AUFGABE:
+        grund = DIENST_WEG if _STOERUNG.search(text) else ""
+        satz = STILL + grund if ohne_antwort else f"Orbi hat schon {z['zahl'] or z['gesamt']}-mal angestoßen, es geht aber nicht weiter.{grund}"
+        darf = (board_fn is not None and not pr and _uebernahme_offen(projekt, nr) and not WICHTIG.search(" ".join(_frageteil(text))))
+        if darf and jetzt - geaendert < WECHSELRUHE:      # vorher lehnt der Startweg ab, dort könnte noch jemand arbeiten
+            return spaeter
+        if not wechsel_offen:
+            _merken({**z, "phase": "nutzer", "frage": satz})      # steht schon da, falls der Wechsel scheitert
+        if darf and _unveraendert(repo, projekt, ziel, datei, geaendert):
+            from . import fortsetzen
+            neu, status = fortsetzen.anderes_programm(projekt, ziel[0], nr, branch, board_fn, lambda: _uebernahme_merken(projekt, nr, jetzt))
+            if status in ("fehler", "doppelt") and fortsetzen._besitzer(projekt) != neu:
+                _uebernahme_zurueck(projekt, nr)
+            if status == "gesendet":
+                _merken({**z, "phase": "uebergeben", "zahl": 0, "frage": f"{fortsetzen.NAME[ziel[0]]} kam nicht weiter.{grund} {fortsetzen.NAME[neu]} übernimmt."})
+                return float("inf")
+        return jetzt + GEDULD + 1 if darf and _uebernahme_offen(projekt, nr) else float("inf")      # gerade kein freies Programm: später noch einmal
     if alt and alt["beleg"] == beleg:      # wartet seit einer Viertelstunde auf dasselbe
         urteil = {"art": "gestoppt", "frage": "", "antwort": ""}
     else:
@@ -296,7 +360,7 @@ def _pruefen(repo: Path, projekt: str, alt: dict[str, Any] | None, fragen: Calla
     except Exception:  # noqa: BLE001 - vielleicht doch angekommen, nicht wiederholen
         ok = False
     _merken({**z, "phase": "gesendet" if ok else "ungeklaert"})
-    return float("inf")
+    return jetzt + GEDULD + 1      # #717: Schweigt der Chat weiter, übernimmt ein anderer
 
 
 def aus() -> dict[str, str]:
@@ -308,12 +372,13 @@ def schalten(projekt: str, an: bool) -> None:
     projekt_folge._freigabe_setzen("projektanstossaus", projekt, not an)
 
 
-def takt(repo: Path, fragen: Callable[..., str] = orbi_harness.frage, uhr: Callable[[], float] = time.time) -> None:
+def takt(repo: Path, fragen: Callable[..., str] = orbi_harness.frage, uhr: Callable[[], float] = time.time,
+         board_fn: Callable[[], dict[str, Any]] | None = None) -> None:
     gemerkt = _zeilen()
     for projekt in sorted(set(projekt_folge.weiter()) - set(aus())):
         jetzt = uhr()
         try:
-            ab = _pruefen(repo, projekt, gemerkt.get(projekt), fragen, jetzt)
+            ab = _pruefen(repo, projekt, gemerkt.get(projekt), fragen, jetzt, board_fn)
         except fs.Warten:
             ab = jetzt + ERNEUT
         except Exception:  # noqa: BLE001 - keine privaten Fehlertexte; ein Projekt hält die anderen nicht auf
@@ -326,12 +391,12 @@ def takt(repo: Path, fragen: Callable[..., str] = orbi_harness.frage, uhr: Calla
             continue
 
 
-def beobachten(stop: threading.Event) -> None:
+def beobachten(stop: threading.Event, board_fn: Callable[[], dict[str, Any]] | None = None) -> None:
     """Eigener Faden: Eine langsame Modellantwort hält nichts anderes auf."""
     while not stop.wait(20):
         try:
             if projekt_folge.weiter():
-                takt(ld.repo_wurzel())
+                takt(ld.repo_wurzel(), board_fn=board_fn)
         except Exception:  # noqa: BLE001
             continue
 
@@ -342,7 +407,7 @@ def status(uhr: Callable[[], float] = time.time) -> dict[str, dict[str, Any]]:
     for projekt, z in _zeilen().items():
         if z["phase"] in ("wartet", "erledigt") or (z["phase"] != "nutzer" and uhr() - z["zeit"] > ANZEIGE_S) or chat_inspektor.ist_sensibles_thema(projekt):
             continue
-        text = {"nutzer": _OHNE_FRAGE if "angestoßen" not in z["frage"] else z["frage"],
+        text = {"nutzer": z["frage"] if eigener_satz(z["frage"]) else _OHNE_FRAGE, "uebergeben": z["frage"],
                 "ungeklaert": "Orbi wollte den Chat anstoßen, die Zustellung ist nicht bestätigt.",
                 }.get(z["phase"], "Orbi hat für dich geantwortet." if z["antwort"] else "Orbi hat den Chat angestoßen.")
         ergebnis[projekt] = {"phase": z["phase"], "text": text, "frage": "" if text == z["frage"] else z["frage"], "antwort": z["antwort"],

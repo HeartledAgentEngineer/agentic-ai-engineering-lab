@@ -3868,7 +3868,8 @@ def render_js() -> str:
     var liegt = von("auftrag_liegt"), anstoss = von("anstoesse"), wartet = von("chat_wartet"), ziel = von("codexziele");
     if (liegt) { aus.push({ text: liegt.text, dringend: true, knopf: ["Mit anderem Programm starten", function () { auftragStarten(liegt.nummer, "auto"); }] }); }      // #694
     if (anstoss) {      // #632: Orbi hat geantwortet oder braucht den Nutzer
-      aus.push({ text: anstoss.text + " " + datum(new Date(anstoss.zeit * 1000).toISOString()), dringend: true,
+      aus.push({ text: anstoss.text + " " + datum(new Date(anstoss.zeit * 1000).toISOString()), dringend: anstoss.phase !== "uebergeben",
+        knopf: anstoss.phase === "nutzer" && anstoss.issue && ["Fortsetzen …", function () { fragen("Projekt " + p + " fortsetzen"); }],      // #717: erst die Vorschau
         mehr: [anstoss.frage && "Frage: " + anstoss.frage, anstoss.antwort && "Orbi: " + anstoss.antwort].filter(Boolean) });
     }
     if (wartet) { aus.push({ text: wartet.satz || wartet.text, dringend: true }); }      // #597

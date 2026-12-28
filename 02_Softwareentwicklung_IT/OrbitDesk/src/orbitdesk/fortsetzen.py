@@ -70,6 +70,7 @@ class Eintrag:
     grund: str = ""             # warum es übersprungen wird
     blockiert: str = ""         # der eigentlich zuständige Claude-Chat hängt an einer Frage (#694)
     auftrag: str = ""           # fester Text einer Auftragskarte (#594), sonst entsteht er aus Branch und Ziel
+    abgeloest: str = ""         # Programm, das nicht weiterkam (#717)
 
 
 def _norm(text: str) -> str:
@@ -349,14 +350,15 @@ def vorschau_text(eintraege: list[Eintrag]) -> tuple[str, list[Eintrag]]:
 
 def _auftragstext(e: Eintrag) -> str:
     from . import leitwarte_daten as ld, ziele
-    if e.auftrag:
+    if e.auftrag and not e.abgeloest:
         return e.auftrag
     try:
         ziel = ziele.goal_lesen(e.projekt)
     except Exception:  # noqa: BLE001 - ein unlesbares Ziel steht dann nicht dabei
         ziel = None
     aufgabe = f"Issue #{e.nummer}" + (f" „{e.titel[:120]}“" if e.titel else "") if e.nummer else "die angefangene Arbeit"
-    return (f"Der Nutzer lässt {e.projekt} hier fortsetzen: {aufgabe}. Arbeitsordner {e.worktree}, Branch {e.branch}."
+    anlass = f"Orbi übergibt dir {e.projekt}, weil {NAME[e.abgeloest]} nicht weiterkam" if e.abgeloest else f"Der Nutzer lässt {e.projekt} hier fortsetzen"
+    return (f"{anlass}: {aufgabe}. Arbeitsordner {e.worktree}, Branch {e.branch}."
             + (f" Ziel: {ziel.zieltext[:300]}" if ziel and ziel.zieltext and zusammenhang.freitext_erlaubt(ziel.zieltext, ld.repo_wurzel()) else "")
             + (f" {e.ungesichert} Dateien sind noch nicht gesichert: ansehen, sichern, nichts verwerfen." if e.ungesichert else "")
             + " Lies zuerst die Zuständigkeit und die Übergabenotiz des Projekts, dann arbeite im selben Ordner und Branch nach AGENTS.md weiter. "
@@ -484,6 +486,27 @@ def _still_merken(projekt: str, zettel: dict) -> None:
         _merken(projekt, zettel)
     except Exception:  # noqa: BLE001 - der frühere Eintrag „versand“ sperrt weiter
         pass
+
+
+def anderes_programm(projekt: str, von: str, nummer: int | None, branch: str, board_fn: Callable[[], dict],
+                     buchen: Callable[[], bool]) -> tuple[str, str]:
+    """#717: Dieselbe Aufgabe an ein freies anderes Programm geben. Rückgabe: Programm und Ergebnis, leer ohne Versuch.
+
+    `buchen` läuft unmittelbar vor dem Versuch und verhindert einen zweiten.
+
+    Ein fest gewählter Master bleibt, Hermes startet nie von allein, und es wird kein neuer Chat angelegt.
+    """
+    board = board_fn()
+    if board_sperre(board):
+        return "", ""
+    for h in matrix_konfiguration.kaskade_reihenfolge(projekt):
+        if h in (von, "hermes"):
+            continue
+        e = next(iter(vorschau(board, h, projekt)), None)
+        if e is None or e.grund or e.neu or e.fest or e.branch != branch or e.nummer != nummer:
+            continue
+        return (h, _einen_starten(replace(e, abgeloest=von))[0]) if buchen() else ("", "")
+    return "", ""
 
 
 def starten(auswahl: list[dict[str, Any]], board_fn: Callable[[], dict]) -> tuple[bool, str]:
