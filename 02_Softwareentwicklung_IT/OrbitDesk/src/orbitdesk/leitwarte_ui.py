@@ -2936,6 +2936,11 @@ def render_js() -> str:
     if (typeof t.anstoss === "boolean") {      // #632
       feld("Orbi antwortet, wenn der Chat stehen bleibt", [{ wert: true, text: "ja" }, { wert: false, text: "nein" }], t.anstoss, "anstoss", function (v) { return v === "true"; });
     }
+    var zielHier = Object.values((board && board.codexziele) || {}).filter(function (z) { return z.thema === t.thema && z.knopf; })[0];
+    if (zielHier) {      // #593: auch für Projekte ohne wartende Aufgaben
+      var zielZeile = knoten("div", zielHier.text + " ", eltern, "detail-zeile");
+      steuerKnopf(zielZeile, "Ziel fortsetzen", function () { steuerAktion("zielstart", t.thema, true); });
+    }
     if (typeof t.zielweiter === "boolean") {      // #593
       feld("Codex-Ziel nach dem Limit selbst fortsetzen", [{ wert: true, text: "ja" }, { wert: false, text: "nein" }], t.zielweiter, "zielweiter", function (v) { return v === "true"; });
     }

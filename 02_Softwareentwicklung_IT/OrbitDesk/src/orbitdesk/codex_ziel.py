@@ -19,8 +19,10 @@ from . import chat_inspektor, chat_nachricht, codex_messen, codex_senden, folge_
 from . import leitwarte_bindung as bindung, projekt_folge, zusammenhang
 
 LIMIT = "usageLimited"
+SCHLAEFT = "schlaeft"         # nur hier: Ziel ist aktiv, der Chat ist aber nicht aufgewacht
 TEXTE = {"active": "Codex-Ziel läuft", LIMIT: "Codex-Ziel steht seit dem Limit", "paused": "Codex-Ziel ist pausiert",
-         "blocked": "Codex-Ziel ist blockiert", "budgetLimited": "Codex-Ziel hat sein Budget verbraucht", "complete": "Codex-Ziel ist erreicht"}
+         "blocked": "Codex-Ziel ist blockiert", "budgetLimited": "Codex-Ziel hat sein Budget verbraucht", "complete": "Codex-Ziel ist erreicht",
+         SCHLAEFT: "Codex-Ziel ist aktiv, der Chat ist aber nicht aufgewacht"}
 LESEN_S = 300.0              # so oft wird der Zustand gelesen
 ABSTAND_S = 3600.0           # frühestens so bald nach einem Versuch der nächste, auch nach einem neuen Limit
 HOECHSTALTER_S = 7 * 86400.0     # ein älteres Ziel setzt nur noch der Nutzer fort
@@ -46,6 +48,14 @@ def _merken(z: dict[str, Any]) -> None:
     with fs._db() as db:
         db.execute(SCHEMA)
         db.execute("INSERT OR REPLACE INTO codexziel VALUES (:projekt,:thema,:sitzung,:stand,:seit,:versuch,:versucht,:ergebnis)", z)
+
+
+def _reservieren(alt: dict[str, Any], neu: dict[str, Any]) -> bool:
+    """Knopf und Automatik können gleichzeitig prüfen. Nur einer von beiden bekommt den Versuch."""
+    with fs._db() as db:
+        return bool(db.execute("""UPDATE codexziel SET versuch=?,versucht=?,ergebnis=? WHERE projekt=? AND sitzung=? AND stand=? AND versuch=?
+                                  AND versucht=?""", (neu["versuch"], neu["versucht"], neu["ergebnis"], alt["projekt"], alt["sitzung"],
+                                                      alt["stand"], alt["versuch"], alt["versucht"])).rowcount)
 
 
 def aus() -> dict[str, str]:
@@ -89,7 +99,7 @@ def lesen(rpc: Callable[..., list[dict[str, Any] | None]] = _ziel_rpc) -> None:
     for thema, _h, _s in chat_inspektor.gebundene_sitzungen(harness="codex"):
         ziel = None if chat_inspektor.ist_sensibles_thema(thema) else chat_inspektor.gebundene_sitzung(thema, harness="codex")
         if ziel:
-            chats[bindung.projekt(thema)] = (thema, ziel[1])
+            chats[bindung.chat_projekt(thema)] = (thema, ziel[1])
     antworten = rpc([("thread/goal/get", {"threadId": s}) for _t, s in chats.values()]) if chats else []
     alt = _zeilen()
     for (projekt, (thema, sitzung)), ziel in zip(chats.items(), antworten):
@@ -99,9 +109,12 @@ def lesen(rpc: Callable[..., list[dict[str, Any] | None]] = _ziel_rpc) -> None:
         bisher = alt.get(projekt)
         if not stand and not bisher:
             continue
+        if bisher and bisher["stand"] == SCHLAEFT and stand == "active" and seit == bisher["seit"]:
+            stand = SCHLAEFT      # seit dem Versuch hat sich nichts bewegt
         gleich = bisher if bisher and bisher["sitzung"] == sitzung else {}
         _merken(dict(projekt=projekt, thema=thema, sitzung=sitzung, stand=stand, seit=seit, versuch=gleich.get("versuch") or "",
-                     versucht=gleich.get("versucht") or 0.0, ergebnis=gleich.get("ergebnis") or ""))
+                     versucht=gleich.get("versucht") or 0.0,
+                     ergebnis="" if stand == LIMIT and seit != gleich.get("seit") else gleich.get("ergebnis") or ""))      # neues Limit
     for projekt in set(alt) - set(chats):
         _merken({**alt[projekt], "stand": ""})      # kein eindeutiger Chat mehr: nichts anzeigen, nichts fortsetzen
 
@@ -109,9 +122,9 @@ def lesen(rpc: Callable[..., list[dict[str, Any] | None]] = _ziel_rpc) -> None:
 def fortsetzen(repo: Path, projekt: str, *, vom_nutzer: bool = False, rpc: Callable[..., list[dict[str, Any] | None]] = _ziel_rpc,
                uhr: Callable[[], float] = time.time) -> str:
     """Setzt ein vom Limit angehaltenes Ziel fort. `Warten` nennt den Grund, warum es gerade nicht geht."""
-    projekt = bindung.projekt(projekt)
+    projekt = bindung.chat_projekt(projekt)
     z = _zeilen().get(projekt)
-    if not z or z["stand"] != LIMIT:
+    if not z or z["stand"] not in ((LIMIT, SCHLAEFT) if vom_nutzer else (LIMIT,)):
         raise fs.Warten("Kein Codex-Ziel, das am Limit steht")
     ziel = fd._bindung(repo, z["thema"], freigegeben=True)
     if ziel[0] != "codex" or ziel[1] != z["sitzung"]:
@@ -123,25 +136,35 @@ def fortsetzen(repo: Path, projekt: str, *, vom_nutzer: bool = False, rpc: Calla
         raise fs.Warten("Codex arbeitet gerade oder ist noch nicht zur Ruhe gekommen")
     frisch = (rpc([("thread/goal/get", {"threadId": ziel[1]})]) or [None])[0]
     stand, seit = _stand(frisch or {})
-    if stand != LIMIT:
+    if stand != (LIMIT if z["stand"] == LIMIT else "active") or seit != z["seit"]:
         if frisch is not None:
             _merken({**z, "stand": stand, "seit": seit})
         raise fs.Warten("Das Ziel hat sich inzwischen geändert")
     beleg = f"{ziel[1]}:{seit:.0f}"
     if not vom_nutzer and (z["versuch"] == beleg or jetzt - z["versucht"] < ABSTAND_S or jetzt - seit > HOECHSTALTER_S):
         raise fs.Warten("Für dieses Limit gab es schon einen Versuch")
-    z = {**z, "seit": seit, "versuch": beleg, "versucht": jetzt, "ergebnis": "Fortsetzen ist nicht bestätigt · bitte im Chat nachsehen"}
-    _merken(z)      # vor dem Eingriff: nie doppelt
-    gesetzt = (rpc([("thread/goal/set", {"threadId": ziel[1], "status": "active", "origin": "user" if vom_nutzer else "automatic"})])
-               or [None])[0]
-    if _stand(gesetzt or {})[0] != "active":
-        _merken({**z, "ergebnis": "Codex hat das Ziel nicht wieder aktiviert"})
-        raise fs.Warten("Codex hat das Ziel nicht wieder aktiviert")
+    neu = {**z, "versuch": beleg, "versucht": jetzt, "ergebnis": "Fortsetzen ist nicht bestätigt · bitte im Chat nachsehen"}
+    if not _reservieren(z, neu):      # vor dem Eingriff: nie doppelt
+        raise fs.Warten("Das Ziel wird gerade schon fortgesetzt")
+    z = neu
+    if fd._bindung(repo, z["thema"], freigegeben=True) != ziel:      # die Abfragen dauern Sekunden
+        raise fs.Warten("Das Projekt hat gerade das Programm gewechselt")
+    if stand == LIMIT:
+        gesetzt = (rpc([("thread/goal/set", {"threadId": ziel[1], "status": "active", "origin": "user" if vom_nutzer else "automatic"})])
+                   or [None])[0]
+        stand, seit = _stand(gesetzt or {})
+        if stand != "active":
+            _merken({**z, "ergebnis": "Codex hat das Ziel nicht wieder aktiviert"})
+            raise fs.Warten("Codex hat das Ziel nicht wieder aktiviert")
+    z = {**z, "stand": SCHLAEFT, "seit": seit, "ergebnis": ""}
+    _merken(z)      # bis der Weckruf bestätigt ist
+    if fd._bindung(repo, z["thema"], freigegeben=True) != ziel:
+        raise fs.Warten("Das Projekt hat gerade das Programm gewechselt, der Chat wurde nicht geweckt")
     erg = chat_nachricht.senden(*ziel, z["thema"], NACHRICHT.format(thema=z["thema"]), hintergrund=True)
-    if not erg.ok:
-        raise fs.Warten("Das Ziel ist aktiv, aber der Chat ist nicht bestätigt aufgewacht")
+    if not erg.ok or erg.status == "wartet_auf_weckung":
+        raise fs.Warten("Das Ziel ist aktiv, aber der Chat ist nicht aufgewacht")
     text = "Codex-Ziel fortgesetzt" if vom_nutzer else "Codex-Ziel nach dem Limit selbst fortgesetzt"
-    _merken({**z, "stand": "active", "seit": jetzt, "ergebnis": text})
+    _merken({**z, "stand": "active", "ergebnis": text})
     return text
 
 
@@ -151,7 +174,7 @@ def takt(repo: Path, rpc: Callable[..., list[dict[str, Any] | None]] = _ziel_rpc
         return
     _gelesen["zeit"] = jetzt
     lesen(rpc)
-    erlaubt = {bindung.projekt(p) for p in set(projekt_folge.weiter()) - set(aus())}
+    erlaubt = set(projekt_folge.weiter()) - set(aus())
     for projekt, z in _zeilen().items():
         if z["stand"] != LIMIT or projekt not in erlaubt:
             continue
@@ -169,5 +192,5 @@ def status(uhr: Callable[[], float] = time.time) -> dict[str, dict[str, Any]]:
             continue
         frisch = z["ergebnis"] if z["ergebnis"] and uhr() - z["versucht"] < ANZEIGE_S else ""
         ergebnis[projekt] = {"stand": z["stand"], "thema": z["thema"], "text": TEXTE[z["stand"]] + (f" · {frisch}" if frisch else ""),
-                             "knopf": z["stand"] == LIMIT}
+                             "knopf": z["stand"] in (LIMIT, SCHLAEFT)}
     return ergebnis

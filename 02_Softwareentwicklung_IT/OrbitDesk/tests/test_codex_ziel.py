@@ -12,7 +12,7 @@ from orbitdesk import codex_messen, codex_ziel as cz, issue_reihenfolge as ir, l
 @pytest.fixture()
 def welt(tmp_path, monkeypatch):
     monkeypatch.setattr(ir, "PFAD", tmp_path / "folge.sqlite")
-    w = SimpleNamespace(besitz=("codex", "chat-1"), stand="usageLimited", seit=time.time() - 3600, ok=True, ruht=True, frei=True, rpc=[], gesendet=[])
+    w = SimpleNamespace(besitz=("codex", "chat-1"), stand="usageLimited", seit=time.time() - 3600, ok=True, status="zugestellt", ruht=True, frei=True, rpc=[], gesendet=[])
     monkeypatch.setattr(cz.chat_inspektor, "ist_sensibles_thema", lambda t: t == "geheim")
     monkeypatch.setattr(cz.chat_inspektor, "gebundene_sitzungen", lambda **k: [("alpha", "codex", "chat-1"), ("geheim", "codex", "chat-2")])
     monkeypatch.setattr(cz.chat_inspektor, "gebundene_sitzung", lambda t, **k: ("codex", "chat-1"))
@@ -25,7 +25,7 @@ def welt(tmp_path, monkeypatch):
         if not w.frei:
             raise cz.fs.Warten("Codex ist im Limit")
     monkeypatch.setattr(cz.fd, "_frei", frei)
-    monkeypatch.setattr(cz.chat_nachricht, "senden", lambda h, s, t, text, **k: w.gesendet.append((h, s, text)) or SimpleNamespace(ok=w.ok))
+    monkeypatch.setattr(cz.chat_nachricht, "senden", lambda h, s, t, text, **k: w.gesendet.append((h, s, text)) or SimpleNamespace(ok=w.ok, status=w.status))
 
     def rpc(auftraege):
         antwort = []
@@ -75,18 +75,70 @@ def test_gleich_wieder_im_limit_gibt_es_keine_schleife(welt):
     welt.takt()
     welt.stand, welt.seit = "usageLimited", time.time() + 60
     welt.takt(400)
-    assert len(welt.gesendet) == 1
+    assert len(welt.gesendet) == 1 and cz.status()["alpha"]["text"] == "Codex-Ziel steht seit dem Limit"
     welt.takt(4000)
     assert len(welt.gesendet) == 2      # ein neues Limit, frühestens nach einer Stunde
 
 
 def test_unbestaetigtes_wecken_wird_nicht_wiederholt(welt):
-    welt.ok = False
+    welt.ok, limit = False, welt.seit
     welt.takt()
-    welt.stand = "usageLimited"
-    welt.seit = cz._zeilen()["alpha"]["seit"]
+    welt.stand, welt.seit = "usageLimited", limit      # Codex zeigt noch dasselbe Limit
     welt.takt(9000)
     assert len(welt.gesendet) == 1
+
+
+def test_nicht_aufgewacht_behaelt_den_knopf_und_weckt_nur_noch_einmal(welt):
+    """Der Versand meldet auch ohne Aufwachen Erfolg. Das darf nicht als fortgesetzt gelten."""
+    welt.status = "wartet_auf_weckung"
+    welt.takt()
+    welt.takt(400)
+    stand = cz.status()["alpha"]
+    assert stand["knopf"] and "nicht aufgewacht" in stand["text"] and len(welt.gesendet) == 1
+    welt.status = "zugestellt"
+    assert welt.knopf() == "Codex-Ziel fortgesetzt"
+    assert len(welt.gesendet) == 2 and len(welt.gesetzt()) == 1 and not cz.status()["alpha"]["knopf"]
+
+
+def test_ein_zwischendurch_geaendertes_ziel_wird_nicht_fortgesetzt(welt):
+    cz.lesen(welt.antworten)
+    welt.seit += 500
+    with pytest.raises(cz.fs.Warten, match="geändert"):
+        welt.knopf()
+    assert not welt.gesetzt()
+
+
+def test_knopf_und_automatik_gleichzeitig_setzen_nur_einmal_fort(welt, tmp_path):
+    cz.lesen(welt.antworten)
+
+    def rpc(auftraege):
+        antwort = welt.antworten(auftraege)
+        if not welt.gesetzt() and not getattr(welt, "drin", False):      # der andere war beim Nachlesen schneller
+            welt.drin = True
+            welt.knopf()
+        return antwort
+    with pytest.raises(cz.fs.Warten, match="schon fortgesetzt"):
+        cz.fortsetzen(tmp_path, "alpha", rpc=rpc)
+    assert len(welt.gesendet) == 1 and len(welt.gesetzt()) == 1
+
+
+def test_wechsel_waehrend_der_abfrage_haelt_an(welt, tmp_path):
+    cz.lesen(welt.antworten)
+
+    def rpc(auftraege):
+        antwort = welt.antworten(auftraege)
+        welt.besitz = ("claude", "chat-9")
+        return antwort
+    with pytest.raises(cz.fs.Warten, match="Programm gewechselt"):
+        cz.fortsetzen(tmp_path, "alpha", vom_nutzer=True, rpc=rpc)
+    assert not welt.gesetzt() and not welt.gesendet
+
+
+def test_chat_mit_anderem_namen_gehoert_zum_projekt(welt, monkeypatch):
+    monkeypatch.setattr(cz.chat_inspektor, "gebundene_sitzungen", lambda **k: [("weiterbildung", "codex", "chat-1")])
+    monkeypatch.setattr(cz.projekt_folge, "weiter", lambda: {"examtrainer": ""})
+    welt.takt()
+    assert len(welt.gesendet) == 1 and set(cz.status()) == {"examtrainer"}
 
 
 def test_abgeschaltet_und_altes_ziel_setzt_nur_der_knopf_fort(welt):

@@ -244,6 +244,10 @@ def beobachten(stop: threading.Event):
     while not stop.wait(30):
         try:
             from . import codex_ziel, landung, weiter_wenn_frei      # erst hier, weil sie die Prüfungen dieses Moduls benutzen
+            try:
+                codex_ziel.takt(ld.repo_wurzel())      # liest auch ohne Automatik, damit der Knopf da ist; fortgesetzt wird nur mit
+            except Exception:
+                pass      # Ziele nicht lesbar: der letzte Stand bleibt stehen
             if not fs.status() and not projekt_folge.weiter() and not projekt_folge.landen() \
                     and not weiter_wenn_frei.offen():
                 continue
@@ -262,10 +266,6 @@ def beobachten(stop: threading.Event):
                 weiter_wenn_frei.takt(repo)
             except Exception:
                 pass
-            try:
-                codex_ziel.takt(repo)
-            except Exception:
-                pass      # Ziele nicht lesbar: der letzte Stand bleibt stehen
             fs.takt(lambda r: _stand(repo, r), lambda r, nr: _senden(repo, r, nr),
                     lambda r: _weckung(repo, r), lambda _r: {"worktrees": ld.worktrees_lesen(repo)})
         except Exception:
