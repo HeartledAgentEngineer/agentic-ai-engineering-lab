@@ -91,3 +91,14 @@ Bei einer unklaren Zustellung im Zielchat prüfen, ob der Auftrag angekommen ist
 Der Dienst wiederholt den Versand nicht automatisch. Solange die Quittung oder
 der belegte Arbeitsbeginn fehlt, bleibt der Status im rechten Dock sichtbar.
 Eine Änderung des gebundenen Chats beendet den alten Auftrag nicht automatisch.
+
+## Ruhende Projekte (#682)
+
+Alle zwei Minuten sieht `folge_dienst.ruhende` nach, ob ein Projekt mit eingeschalteter Automatik offene Aufgaben hat, aber keinen
+Folgeauftrag. Dann merkt es einen Startauftrag ohne Pull Request vor (`folgestart.ruhend_vormerken`, Nummern ab 1.000.000.000).
+Er läuft durch dieselben Prüfungen wie ein Auftrag nach einem Merge. Zusätzlich gilt:
+
+- Es startet nur ein ruhendes Projekt zur Zeit, in der Reihenfolge der Projekte.
+- Unter 1 GB freiem Arbeitsspeicher wartet der Start.
+- Ein Zweig im Arbeitsordner wird nur gelöst, wenn ein Pull Request mit genau diesem Stand gemergt ist.
+- Wer die Automatik ausschaltet, bekommt keinen Start mehr. Der Schalter wird unmittelbar vor dem Versand noch einmal gelesen.

@@ -25,7 +25,7 @@ def _js_ziel() -> str:
 @pytest.mark.parametrize("bahn", [0.05, 0.5, 0.95])
 def test_shuttle_landet_genau_unter_der_maus(bahn):
     erg = _node(_js_ziel() + f"""
-        var ab = [[420, 80], [1200, 110], [500, 400], [1150, 430], [800, 250], [90, 200], [1540, 120]].map(function (z) {{
+        var ab = [[420, 80], [1200, 110], [500, 400], [1150, 430], [800, 250], [160, 200], [1400, 120]].map(function (z) {{
           var s = schiff("a", {bahn}, 0.5); klick(s, z[0], z[1]); fliegen(s);
           var p = pixel(s); return Math.hypot(p[0] - z[0], p[1] - z[1]); }});
         console.log(JSON.stringify(ab));""", mit_szene=True)
@@ -57,6 +57,26 @@ def test_grenzen_fenster_oben_und_pult_unten_gelten_auf_der_ganzen_strecke():
                 mit_szene=True)
     assert erg[0] >= -0.7201 and erg[1] <= 0.8201 and erg[4] <= 0.9301
     assert erg[2] is None and erg[3] is None, "außerhalb der Flugfläche passiert nichts"
+
+
+@pytest.mark.parametrize("breit, hoch", [(1600, 516), (1600, 380), (700, 226)])
+def test_shuttle_bleibt_auch_in_den_ecken_ganz_im_glas(breit, hoch):
+    """#683: Das Fenster ist ein Achteck. Vorher galt ein Rechteck, das Shuttle flog in den Rahmen."""
+    erg = _node(_js_ziel() + f"""
+        szene3dRect = {{ x: 0, y: 0, w: {breit}, h: {hoch}, dpr: 1 }}; kamera.aspect = {breit} / {hoch}; kamera.updateProjectionMatrix();
+        var ecken = fensterKante({{ w: {breit}, h: {hoch} }}), rand = 1e9;
+        function innen(x, y) {{ var m = 1e9; ecken.forEach(function (a, i) {{ var c = ecken[(i + 1) % ecken.length];
+          var u = c[0]-a[0], w = c[1]-a[1], q = Math.max(0, Math.min(1, ((x-a[0])*u + (y-a[1])*w) / (u*u + w*w || 1)));
+          m = Math.min(m, Math.hypot(x-a[0]-q*u, y-a[1]-q*w)); }}); return m; }}
+        function drin(x, y) {{ var d = false; for (var i = 0, j = ecken.length - 1; i < ecken.length; j = i++) {{ var a = ecken[i], c = ecken[j];
+          if ((a[1] > y) !== (c[1] > y) && x < (c[0]-a[0])*(y-a[1])/(c[1]-a[1]) + a[0]) {{ d = !d; }} }} return d; }}
+        [0.02, 0.3, 0.6, 0.98].forEach(function (v) {{ [0.01, 0.1, 0.9, 0.99].forEach(function (u) {{
+          var s = schiff("a", 0.5, 0.5); klick(s, u * {breit}, v * {hoch}); fliegen(s);
+          var p = szene3dWeltPunkt(szene3dBahnKurve(s.bahn, {breit} / {hoch}), s, (s.fort - FELD_AUS) / (FELD_EIN - FELD_AUS)).project(kamera);
+          var x = (p.x + 1) / 2 * {breit}, y = (1 - p.y) / 2 * {hoch};
+          rand = Math.min(rand, drin(x, y) ? innen(x, y) : -innen(x, y)); }}); }});
+        console.log(JSON.stringify(rand / {breit}));""", mit_szene=True)
+    assert erg > 0.012
 
 
 def test_steigflug_ist_weich_ohne_senkrechte_nase():

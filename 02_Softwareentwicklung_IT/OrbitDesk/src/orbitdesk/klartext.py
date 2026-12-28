@@ -38,6 +38,8 @@ _ROH: tuple[tuple[str, str], ...] = (
     ("Arbeitskopie oder Chat noch belegt", f"Im Projekt wird noch gearbeitet. Danach geht es weiter. {NICHTS}"),
     ("Arbeitsphase noch aktiv", f"Der Chat arbeitet noch an der vorigen Aufgabe. Danach geht es weiter. {NICHTS}"),
     ("Es arbeiten schon genug Projekte gleichzeitig", f"Es arbeiten schon so viele Projekte, wie du erlaubt hast. Sobald eines fertig ist, geht es hier weiter. {NICHTS}"),
+    ("Gerade startet ein anderes Projekt", f"Ein anderes Projekt fängt gerade an. Danach ist dieses an der Reihe. {NICHTS}"),
+    ("Arbeitsspeicher zu knapp", f"Der Rechner hat gerade zu wenig freien Arbeitsspeicher für ein weiteres Projekt. Sobald genug frei ist, geht es los. {NICHTS}"),
     ("Keine Folgeaufgabe offen", "In diesem Projekt gibt es keine weitere offene Aufgabe."),
     ("Nächste Aufgabe nicht freigegeben", "Die nächste Aufgabe ist nicht freigegeben. Starte sie von Hand, wenn sie an der Reihe sein soll."),
     ("Prüfung fehlgeschlagen", "Beim Nachsehen ging etwas schief."),

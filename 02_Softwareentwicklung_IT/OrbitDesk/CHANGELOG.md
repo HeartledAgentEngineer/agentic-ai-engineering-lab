@@ -1,5 +1,40 @@
 ## Unveröffentlicht
 
+## [0.11.63] - 2026-12-28
+
+### Neu
+- Ist die Automatik eines Projekts an, startet die oberste Aufgabe auch dann, wenn das Projekt gerade ruht (#682). Bisher brauchte es
+  dafür einen Merge im selben Projekt. Es startet immer nur ein ruhendes Projekt zur Zeit, in der Reihenfolge der Warteschlange.
+- Unter 1 GB freiem Arbeitsspeicher wartet der Start. Der Grund steht am Kopf des Projekts (#682).
+- Ein alter Zweig im Arbeitsordner wird freigegeben, wenn genau sein Stand gemergt ist (#682).
+
+### Behoben
+- Die Automatik sortierte Aufgaben nach Nummer statt nach geplanter Version. Jetzt nimmt sie die, die in „Was noch kommt“ oben steht (#682).
+
+## [0.11.62] - 2026-12-28
+
+### Neu
+- Orbi schlägt selbst nach (#673). Auf „Was ist in den letzten Stunden passiert?“ nennt er mit Uhrzeit, was gemergt und geschlossen
+  wurde. Für freie Fragen liest er bei Bedarf mehrmals nach: Verlauf, Issues, Pull Requests, Projektdateien und Chats technischer
+  Projekte. Dafür nimmt er ein Abo-Programm mit freiem Kontingent. Wo er nachgesehen hat, steht unter „Quellen“.
+- Aufträge wie „Mach bei allen offenen weiter“ prüft er erst über alle Projekte und zeigt dann einen Plan. Gestartet wird mit deinem Ja.
+
+### Geändert
+- Orbi darf Chats technischer Projekte mit jedem Abo-Programm lesen, nicht nur mit dem Herkunftsprogramm. Bezahlte Wege bekommen sie nie.
+
+## [0.11.61] - 2026-12-28
+
+### Geändert
+- Beim Start holen die Shuttles weiter nach links aus, bevor sie in die Rechtskurve gehen (#681).
+
+### Behoben
+- Kleine Shuttles lassen sich nicht mehr in den Rahmen des Hangarfensters ziehen. Zuschnitt und Flugbahn folgen jetzt den schrägen Kanten
+  im Bild (#683).
+- „Was noch kommt“ springt beim Auffrischen nicht mehr nach oben (#616). Solange du scrollst, wird die Liste nicht neu gezeichnet.
+- Der Folgeauftrag steht nicht mehr als eigene Karte über allen Projekten, sondern als ein Satz am Kopf seines Projekts, zum Beispiel
+  „Geht nach der laufenden Aufgabe mit #605 weiter“. Schon abgeschlossene Aufgaben wirken dadurch nicht mehr offen (#616).
+- Scheitert das Nachsehen einmal, steht dort „nächster Versuch folgt“. Bisher hieß es fälschlich, es werde nichts mehr gestartet (#616).
+
 ## [0.11.60] - 2026-12-28
 
 ### Neu

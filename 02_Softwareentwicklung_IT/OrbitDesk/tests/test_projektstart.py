@@ -43,6 +43,7 @@ def test_nur_ein_laufender_folgeauftrag_sperrt(eintrag, gesperrt):
 def test_ueberholter_auftrag_weckt_nie_wieder_und_haelt_den_naechsten_nicht_auf(monkeypatch, tmp_path):
     from orbitdesk import issue_reihenfolge as ir
     monkeypatch.setattr(ir, "PFAD", tmp_path / "folge.sqlite")
+    folgestart.projekt_folge.weiter_setzen("probe", True)
     assert folgestart.automatisch_vormerken("probe", 5, 1, "a" * 40)
     with folgestart._db() as db:
         db.execute("UPDATE folgestart SET phase='versand',ziel=2,text='Überholt · anderes Issue im Arbeitsordner'")

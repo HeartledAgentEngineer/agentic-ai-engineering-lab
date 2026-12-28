@@ -3702,6 +3702,16 @@ def render_js() -> str:
       if (aktiv === k) { t.focus(); }
     });
   }
+  // #616: Was nach der laufenden Aufgabe kommt, als ein Satz am Kopf des Projekts. Der Grund steht nur da, wenn es klemmt.
+  function folgeSatz(f, laeuft, reihe) {
+    if (!f) { return ""; }
+    if (laeuft && laeuft !== f.issue) {      // die nächste Aufgabe läuft längst, der alte Auftrag sagt nichts mehr
+      var danach = reihe.filter(function (n) { return n !== laeuft; })[0];
+      return f.auto && danach ? "Geht nach der laufenden Aufgabe mit #" + danach + " weiter." : "";
+    }
+    if (f.phase === "offen") { return "Nächste Aufgabe" + (reihe[0] ? " #" + reihe[0] : "") + ": " + (f.satz || f.text); }
+    return "Auftrag für #" + f.ziel + ": " + (f.satz || f.text);
+  }
   var anstossOffen = {};      // bleibt beim Auffrischen aufgeklappt
   function projektKopf(l, p, anzahl) {
     var zu = projektfolge().zu.indexOf(p) >= 0, a = belegung(p), g = knoten("div", undefined, l, "gruppe projekt");
@@ -3731,10 +3741,8 @@ def render_js() -> str:
         zk.addEventListener("keydown", function (ev) { ev.stopPropagation(); });
       }
     }
-    if ((projektfolge().weiter || []).indexOf(p) >= 0) {
-      var f = ((board && board.folgestarts) || {})[p], laeuft = a && a.status === "aktiv" && a.harness;
-      if (f && f.auto && !laeuft) { knoten("div", "Nächste Aufgabe: " + (f.satz || f.text), g, "warum"); }
-    }
+    var folgt = folgeSatz(((board && board.folgestarts) || {})[p], a && a.issue, wartend(p));
+    if (folgt) { knoten("div", folgt, g, "warum"); }
     function klappen() {
       var stand = projektfolge(), rest = stand.zu.filter(function (x) { return x !== p; });
       board.projektfolge = Object.assign({}, stand, { zu: zu ? rest : rest.concat(p) });
@@ -3797,9 +3805,10 @@ def render_js() -> str:
     el("orbi-liste").scrollTop = el("orbi-liste").scrollHeight;
   }
   function spalte(id, eintraege, bauen, leerText) {
-    var l = el(id); leeren(l);
+    var l = el(id), stelle = l.scrollTop; leeren(l);
     if (!eintraege.length) { knoten("div", leerText, l, "leer"); return; }
     eintraege.forEach(function (e) { bauen(l, e); });
+    if (l.scrollTop !== stelle) { l.scrollTop = stelle; }      // #616: Auffrischen springt nicht nach oben
   }
   function sichtbar(projekt) { return !filter || passt(filter, projekt); }
   // #369: Eine Aufgabe steht genau einmal da. Angefangenes fliegt und steht unter „In Arbeit“, links nur, was noch kommt.
@@ -4071,44 +4080,26 @@ def render_js() -> str:
           beschreibung: { art: "pr", nummer: p.nummer }
         });
     }, gelandetReiter === "offen" ? "Alles aufgeräumt." : "noch keine gemergten PRs");
-    // #562: Aufräumen zeigt ausschließlich verbleibende Branches/Arbeitsordner.
-    // Folgeaufträge erscheinen getrennt unter „In Arbeit“ (versand/quittiert/überholt) bzw. „Warteschlange“ (offen).
-    folgestartsZeigen(b);
   }
-  function folgestartsZeigen(b) {
-    Object.keys((b && b.folgestarts) || {}).forEach(function (name) {
-      if (!sichtbar(name)) { return; }
-      var f = b.folgestarts[name];
-      if (!f) { return; }
-      var aktiv = f.phase === "versand" || f.phase === "quittiert" || !!f.ueberholt;
-      var zielSpalte = el(aktiv ? "sp-flug" : "sp-auftraege");
-      if (!zielSpalte) { return; }
-      var leer = zielSpalte.querySelector(".leer");
-      if (leer) { leer.remove(); }
-      var zeile = knoten("div", undefined, null, "landereihe folgestart-eintrag" + (f.ueberholt ? " warn" : ""));
-      var quelle = "PR #" + f.pr + (f.issue ? " (#" + f.issue + ")" : "");
-      var ziel = f.ziel ? "#" + f.ziel : "nächste offene Aufgabe";
-      knoten("b", "Folgeauftrag · " + name + " · " + quelle + " → " + ziel, zeile);
-      var meta = [];
-      if (f.zeit) { meta.push("Stand " + datum(f.zeit)); }
-      meta.push(f.empfang_bestaetigt ? ("Empfang bestätigt" + (f.empfang_zeit ? " " + datum(f.empfang_zeit) : "")) : "Empfang unbestätigt");
-      meta.push(f.arbeitsbeginn ? "Arbeitsbeginn beobachtet" : "Arbeitsbeginn offen");
-      if (f.ueberholt) {
-        meta.push("ungeklärt/überholt" + (f.aktives_issue ? " · aktiv #" + f.aktives_issue : ""));
-      }
-      knoten("div", meta.join(" · "), zeile, "unter");
-      knoten("div", f.satz || f.text || "", zeile, "unter");
-      zielSpalte.insertBefore(zeile, zielSpalte.firstChild);
-    });
-  }
-
   [["ge-offen", "offen"], ["ge-fertig", "fertig"]].forEach(function (r) {
     el(r[0]).addEventListener("click", function () { gelandetReiter = r[1]; dockZeigen(); });
   });
 
+  // #616: Solange der Nutzer in den Listen scrollt oder den Finger darauf hat, zeichnet das Auffrischen sie nicht neu.
+  var listenBewegt = 0, listenWarten = null;
+  ["scroll", "wheel", "touchstart", "touchmove"].forEach(function (art) {
+    document.addEventListener(art, function (ev) {
+      if (ev.target.closest && ev.target.closest("#sp-auftraege, #sp-flug, #sp-schild, #sp-gelandet")) { listenBewegt = Date.now(); }
+    }, { capture: true, passive: true });
+  });
+  function listenAuffrischen() {
+    var rest = 1200 - (Date.now() - listenBewegt);
+    clearTimeout(listenWarten);
+    if (rest > 0) { listenWarten = setTimeout(listenAuffrischen, rest); } else { dockZeigen(); }
+  }
   function zeigen() {
     if (!board) { return; }
-    baumZeigen(); dockZeigen(); shuttlesBauen();
+    baumZeigen(); listenAuffrischen(); shuttlesBauen();
   }
   function signalZeitZeigen(b) {
     var chats = el("chatstand");
@@ -5308,12 +5299,12 @@ def render_js() -> str:
     cx.restore();
   }
   function parkFlug(platz) { return raumBild(platz, raumOrt(platz.x, platz.y, 1), new THREE.Vector3(0,0,-1), 0); }
-  // Geradeaus zum Fenster hinaus, dann in einer Kurve genau auf Ort, Größe und Lage des kleinen Modells. t: 0 bis 1.
+  // Geradeaus zum Fenster hinaus, weit nach links ausholen (#681), dann in einer Rechtskurve genau auf Ort, Größe und Lage des kleinen Modells. t: 0 bis 1.
   function startFlug(platz, anschluss, t) {
     var ziel = raumAnschluss(platz, anschluss), von = raumOrt(platz.x, platz.y, 1);
     var quer = anschluss.richtung.clone(); quer.z = Math.min(0, quer.z);      // kommt am Ende nicht noch einmal auf uns zu
     var hinaus = von.clone().add(new THREE.Vector3(0, 0, -0.3 * ziel.weit));
-    var bahn = new THREE.CubicBezierCurve3(von, hinaus, ziel.ort.clone().addScaledVector(quer, -0.12 * ziel.weit), ziel.ort);
+    var bahn = new THREE.CubicBezierCurve3(von, hinaus, ziel.ort.clone().addScaledVector(quer, -0.42 * ziel.weit), ziel.ort);
     if (t <= 0) { return parkFlug(platz); }
     var u = Math.min(1, t * t * (2.2 - 1.2 * t)), f = raumBild(platz, bahn.getPoint(u), bahn.getTangent(u), weich((t - 0.3) / 0.7));
     f.lage.slerp(ziel.lage, weich((t - 0.5) / 0.5));
@@ -6390,16 +6381,24 @@ def render_js() -> str:
     return kurve;
   }
   // #368: Grenzen für verschobene Bahnen als Anteil der Bildhöhe (-1 unten, 1 oben): Fensterrand und Pult.
-  var BAHN_OBEN = 0.82, BAHN_UNTEN = -0.72, BAHN_SEITE = 0.93;
+  var BAHN_OBEN = 0.82, BAHN_UNTEN = -0.72, BAHN_RAND = 0.05;
+  // #683: So weit darf ein Shuttle auf dieser Bildhöhe zur Seite, damit es ganz im Glas bleibt.
+  function bahnSeite(hoehe) { return 1 - 2 * glasEinzug((1 - hoehe) / 2 / szene3d.kamera.aspect) - BAHN_RAND; }
+  function imGlas(p) {
+    var halb = szene3dHalb(p.z), seite = bahnSeite(p.y / halb) * halb * szene3d.kamera.aspect;
+    p.x = Math.max(-seite, Math.min(seite, p.x));
+    return p;
+  }
   function szene3dHalb(z) { return Math.tan(szene3d.kamera.fov * Math.PI / 360) * (szene3d.kamera.position.z - z); }
   function szene3dWeltPunkt(kurve, s, tOrbit) {
     var t = Math.max(0.001, Math.min(0.999, tOrbit));
     var p = kurve.getPoint(t).clone();
     var o = s && s.orbit;
     if (o && (o.hoch || o.quer)) {
-      var halb = szene3dHalb(p.z), seite = BAHN_SEITE * halb * szene3d.kamera.aspect;
-      if (o.quer) { p.x = Math.max(-seite, Math.min(seite, p.x + o.quer)); }
+      var halb = szene3dHalb(p.z);
+      p.x += o.quer || 0;
       p.y = Math.max(BAHN_UNTEN * halb, Math.min(BAHN_OBEN * halb, p.y + (o.hoch || 0)));
+      imGlas(p);
     }
     return p;
   }
@@ -6487,7 +6486,7 @@ def render_js() -> str:
     var spanne = FELD_EIN - FELD_AUS, t = Math.max(0, Math.min(1, (lage.p - FELD_AUS) / spanne)), welt = 1.88 * aspekt / spanne;
     var p = szene3dWeltPunkt(kurve, s, t);
     p.x += lage.dx * welt; p.z -= lage.dz * welt;
-    return szene3dBogen(p, t, aspekt, bahnen, lage.tiefe);
+    return imGlas(szene3dBogen(p, t, aspekt, bahnen, lage.tiefe));
   }
   function szene3dRueckbahn(teil, s, kurve, aspekt, bahnen) {
     // Dezente gestrichelte Vorschau des unteren Bogens bis zum Zielpunkt
@@ -6512,9 +6511,19 @@ def render_js() -> str:
     teil.rueckbahn.visible = true;
   }
   // #423: Der Rahmen ist eine Grenze. 2D-Bild und 3D-Bild werden an derselben Kante abgeschnitten.
+  // #683: am Hangarbild gemessen, alles in Anteilen der Fensterbreite: [Tiefe unter der Oberkante, Einzug je Seite].
+  var GLAS = [[0.0091, 0.1334], [0.1685, 0.0179], [0.2320, 0.0179], [0.3220, 0.0747]], GLAS_KERBE = [0.0180, 0.334, 0.354];
+  function glasEinzug(tiefe) {
+    for (var i = 1; i < GLAS.length - 1 && tiefe > GLAS[i][0]; i++) { }
+    var a = GLAS[i - 1], c = GLAS[i];
+    return a[1] + (c[1] - a[1]) * Math.max(0, Math.min(1, (tiefe - a[0]) / (c[0] - a[0])));
+  }
   function fensterKante(fb) {
-    var ein = fb.w * 0.07;
-    return [[ein, 0], [fb.w - ein, 0], [fb.w, fb.h * 0.72], [fb.w - ein * 0.45, fb.h], [ein * 0.45, fb.h], [0, fb.h * 0.72]];
+    var unten = Math.min(fb.h / fb.w, GLAS[3][0]), k = GLAS_KERBE, links = [[k[2], k[0]], [k[1], GLAS[0][0]]];
+    GLAS.forEach(function (g) { if (g[0] < unten) { links.push([g[1], g[0]]); } });
+    links.push([glasEinzug(unten), unten]);
+    return links.concat(links.slice().reverse().map(function (p) { return [1 - p[0], p[1]]; }))
+      .map(function (p) { return [p[0] * fb.w, p[1] * fb.w]; });
   }
   function szene3dZeichnen(jetzt, fb, alle, dpr) {
     var cv3 = el("orbit3d");
@@ -6632,9 +6641,10 @@ def render_js() -> str:
       q = kurve.getPoint((t0 + t1) / 2);
       if (q.x / (szene3dHalb(q.z) * aspekt) < rx * 2 - 1) { t0 = (t0 + t1) / 2; } else { t1 = (t0 + t1) / 2; }
     }
-    var quer = Math.max(-BAHN_SEITE, Math.min(BAHN_SEITE, rx * 2 - 1)) * szene3dHalb(q.z) * aspekt - q.x;
+    var hoehe = Math.max(BAHN_UNTEN, Math.min(BAHN_OBEN, 1 - 2 * ry)), seite = bahnSeite(hoehe);
+    var quer = Math.max(-seite, Math.min(seite, rx * 2 - 1)) * szene3dHalb(q.z) * aspekt - q.x;
     return { fort: FELD_AUS + (t0 + t1) / 2 * spanne, quer: Math.abs(quer) < 0.005 ? 0 : quer,      // nur jenseits der Bahnenden
-             hoch: Math.max(BAHN_UNTEN, Math.min(BAHN_OBEN, 1 - 2 * ry)) * szene3dHalb(q.z) - q.y };
+             hoch: hoehe * szene3dHalb(q.z) - q.y };
   }
   function orbitZielAuswahl() {
     var alle = probe ? shuttles.concat([probe]) : shuttles;

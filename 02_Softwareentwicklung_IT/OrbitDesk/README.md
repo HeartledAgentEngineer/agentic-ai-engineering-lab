@@ -27,7 +27,7 @@ OrbitDesk ist die verlässliche Steuerzentrale für mehrere parallele Coding-Pro
 - **Auftrag starten:** Links unter „Was noch kommt“ hat jedes Projekt genau einen Start. Dort steht die nächste Aufgabe, du
   wählst ein Programm (oder automatisch nach Kapazität) und tippst „🚀 Starten“. Orbi sagt an, was passiert, und startet erst nach
   „✅ Ja, starten“: Das Programm wird zuständig und sein Chat geweckt. Gibt es noch keinen, legt OrbitDesk ihn an. Eine andere Aufgabe
-  ziehst du nach oben. „↻ Automatik“ startet nach jedem Merge die oberste Aufgabe von allein, „Kanban + Chat“ öffnet das Projekt
+  ziehst du nach oben. „↻ Automatik“ startet die oberste Aufgabe von allein, nach jedem Merge und wenn das Projekt ruht, „Kanban + Chat“ öffnet das Projekt
 - **Live-Anruf in OrbitDesk Web:** „📞 Anruf“ im Orbi-Bordcomputer schaltet den Sprachanruf über Mikrofon und Lautsprecher des PCs (Telefonmodus: Orbi hört sich nicht selbst); Zustand und gesprochene Sätze erscheinen im Chat. Die Route `/api/orbi/anruf` antwortet nur dem PC selbst.
 - **Hangar-Ansicht:** OrbitDesk Web zeigt oben den Orbit mit einem Shuttle je Worktree (Farbe = Master-Harness, Bahn je Projekt; PR = am CI-Schild, gemergt = Landedeck, Limit = steht und blinkt rot), unten Mitte die Glasscheibe mit Aufträgen (nach Projekt), Im Flug, Schildcheck (CI-Stand) und Gelandet, oben die Energieleiste mit den Kontingenten, rechts Orbi mit Zeitstempeln und Schnellknöpfen. Der Desktop-Start (`orbitdesk.cmd`) öffnet nur noch diese Oberfläche.
 - **Harness-Wechsel sichtbar (#124):** Wechselt ein Thema den Harness, fährt sein Shuttle den Antrieb herunter,
@@ -89,6 +89,9 @@ OrbitDesk ist die verlässliche Steuerzentrale für mehrere parallele Coding-Pro
   liegen. Bei Antigravity ist ein Abbruch nicht erkennbar. Abschaltbar in den Einstellungen des Projekts.
 - **Alle offenen Fragen an einer Stelle (#649):** Über dem Gespräch mit Orbi steht „Das brauchen die Chats von dir“, die älteste Frage zuerst.
   Beantworten geht im Feld oder gesprochen. `orbi_fragen.py` sendet genau einmal und nur, wenn noch dieselbe Frage offen ist.
+- **Orbi schlägt selbst nach (#673):** Bei freien Fragen und bei Aufträgen für mehrere Projekte fordert das Modell per JSON an, was es wissen
+  will, `orbi_nachsehen.py` liest es nach: Verlauf, Issues, Pull Requests, Dateien aus `origin/main`, Chats technischer Projekte. Höchstens
+  fünf Runden, nur über ein Abo-Programm mit freiem Kontingent. Ändern geht weiter nur über den vorgelesenen Plan und das Ja.
 - **Aufgabe parken (#634):** Muss der Nutzer entscheiden, bittet Orbi den Chat, den Stand zu committen, zu pushen und zu parken
   (`python -m orbitdesk.geparkt parken <projekt> <nr>`). Der Arbeitsordner wird frei, das nächste Issue startet von `main`. Lässt sich der
   Stand nicht sauber sichern, wird nicht geparkt und nichts verworfen. Nach der Antwort holt `geparkt holen` den Branch zurück und fügt
