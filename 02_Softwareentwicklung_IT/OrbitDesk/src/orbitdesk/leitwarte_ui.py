@@ -109,6 +109,14 @@ _SEITE = """<!doctype html>
     .ml-auftrag.eingereiht { color:#8dd3ff; }
     .ml-auftrag.wartet_auf_weckung, .ml-auftrag.unklar { color:var(--warn); }
     .ml-auftrag.begonnen, .ml-auftrag.angekommen { color:var(--ok); }
+    #mitlesen-filter { display:flex; flex-wrap:wrap; gap:6px; }
+    #mitlesen-filter:empty { display:none; }
+    #mitlesen-filter button, .ml-aelter { font:inherit; font-size:.74rem; color:var(--muted); background:none; border:1px solid var(--rand-weich);
+      border-radius:999px; padding:6px 12px; cursor:pointer; }
+    #mitlesen-filter button[aria-pressed="true"] { color:var(--text); border-color:var(--rand); background:rgba(110,205,255,.16); }
+    .ml-aelter { display:block; margin:0 auto 10px; }
+    .ml-wechsel { display:flex; align-items:center; gap:10px; margin:12px 0; font-size:.72rem; color:var(--text); }
+    .ml-wechsel::before, .ml-wechsel::after { content:""; flex:1; border-top:1px solid currentColor; opacity:.45; }
     #mitlesen-liste { flex:1; min-height:0; overflow:auto; background:#04080f; border:1px solid var(--rand-weich);
       border-radius:10px; padding:10px 12px; font-size:.8rem; line-height:1.45; }
     .ml { white-space:pre-wrap; overflow-wrap:anywhere; margin:0 0 9px; padding-left:10px; border-left:2px solid var(--rand-weich); }
@@ -779,6 +787,13 @@ _SEITE = """<!doctype html>
       #terminal-auf { grid-column:2; grid-row:3; justify-self:start; }
       #terminal-bereich { grid-column:1 / -1; }
     }
+    /* Hochformat und Handy: Die Ansicht rollt als Ganzes. Sonst nehmen Einstellungen und Kanban dem Chat fast die ganze Höhe (#600). */
+    @media (max-width:899px) {
+      #fokus { inset:10px; padding:14px 14px 18px; overflow:auto; }
+      #fokus-wer { max-height:30vh; overflow:auto; }
+      #fokus-inhalt { flex:0 0 auto; max-height:42vh; }
+      #mitlesen { flex:0 0 auto; height:74vh; }
+    }
     @media (max-height:820px) { #chat-text { height:44px; } }
     @media (max-width:980px) { #fenster { padding-top:112px; } }
   </style>
@@ -801,8 +816,9 @@ _SEITE = """<!doctype html>
       <button id="fokus-zu" type="button">Zurück · Esc</button>
     </header>
     <div id="fokus-inhalt"></div>
-    <div id="mitlesen" aria-label="Laufender Chat">
+    <div id="mitlesen" aria-label="Projektverlauf">
       <div id="mitlesen-kopf" role="status"></div>
+      <div id="mitlesen-filter" role="group" aria-label="Verlauf zeigen von"></div>
       <div id="mitlesen-liste" tabindex="0"></div>
       <form id="chat-senden" class="hidden">
         <textarea id="chat-text" rows="2" maxlength="2000" placeholder="Nachricht an diesen Chat …"
@@ -2658,23 +2674,52 @@ def render_js() -> str:
   }
   // --- Laufenden Chat mitlesen (#360): nur Lesen, nur solange die Detailansicht offen ist ---------
   var mitlesenLauf = 0, mitlesenMarke = "", mitlesenZiel = null, chatSendet = false;
-  var MITLESEN_ROLLE = { nutzer: "Du", agent: "Agent", werkzeug: "Werkzeuge" };
   var MITLESEN_STATUS = { rechnet: "arbeitet", bereit: "wartet auf Eingabe", inaktiv: "ruht" };
   function chatZeit(wert) {
     var d = new Date(wert);
     return !wert || isNaN(d) ? "" : d.toLocaleString("de-DE", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" });
   }
+  // #600: ein Verlauf über alle Programme. `alt` sind nachgeladene ältere Stücke, `neu` reicht vom ersten Abruf bis jetzt.
+  var verlauf = { alt: [], neu: [], seit: "", ab: "", aelter: false, laedt: false, filter: "", projekt: "", harness: "" };
+  var MITLESEN_VOR = { nutzer: "Du an ", werkzeug: "Werkzeuge · " };
+  function verlaufWahl() { try { return localStorage.getItem("orbitdesk_verlauf") || ""; } catch (e) { return ""; } }
+  function verlaufFilter(programme) {
+    var platz = el("mitlesen-filter"), marke = programme.join() + "|" + verlauf.filter;
+    if (platz.dataset.marke === marke) { return; }      // nicht unter dem Finger neu bauen
+    platz.dataset.marke = marke; leeren(platz);
+    if (programme.length < 2) { return; }
+    [""].concat(programme).forEach(function (h) {
+      var b = knoten("button", h ? NAME[h] || h : "Alle", platz); b.type = "button";
+      b.setAttribute("aria-pressed", String(h === verlauf.filter));
+      b.addEventListener("click", function () {
+        if (chatSendet) { return; }      // sonst bliebe der gerade gesendete Text als Entwurf für ein anderes Programm stehen
+        try { localStorage.setItem("orbitdesk_verlauf", h); } catch (e) {}
+        verlauf.wahl = h;
+        mitlesenStart(verlauf.projekt, verlauf.harness, true);
+      });
+    });
+  }
   function mitlesenZeigen(d) {
-    var kopf = el("mitlesen-kopf"), liste = el("mitlesen-liste");
+    var kopf = el("mitlesen-kopf"), liste = el("mitlesen-liste"), feld = el("chat-text");
     leeren(kopf);
-    if (mitlesenZiel && mitlesenZiel.sitzung !== d.sitzung) {
+    var gewechselt = mitlesenZiel && mitlesenZiel.sitzung !== d.sitzung;
+    if (gewechselt) {
       chatStatus("");
       chatQuittung = null;
     }
     mitlesenZiel = d.sitzung ? { thema: d.thema, harness: d.harness, sitzung: d.sitzung } : null;
     el("chat-senden").classList.toggle("hidden", !mitlesenZiel);
+    verlauf.filter = d.filter || "";
+    verlaufFilter(d.programme || []);
     if (!d.sitzung) { kopf.textContent = d.grund || d.fehler || "Kein Chat gefunden."; leeren(liste); return; }
-    knoten("b", (NAME[d.harness] || d.harness) + " · " + (MITLESEN_STATUS[d.status] || "Zustand unbekannt"), kopf);
+    var name = NAME[d.harness] || d.harness;
+    if (zielZuletzt && zielZuletzt !== d.sitzung && feld.value.trim()) {      // mitten im Schreiben: nie still an ein anderes Programm
+      zielNeu = name;
+      chatStatus("Der Empfänger hat gewechselt. Deine Nachricht ginge jetzt an " + name + ".", true);
+    }
+    zielZuletzt = d.sitzung;      // überdauert einen Filterwechsel, dort ist mitlesenZiel kurz leer
+    feld.placeholder = "Nachricht an " + name + " …"; feld.setAttribute("aria-label", "Nachricht an " + name);
+    knoten("b", "Du schreibst an " + name + " · " + (MITLESEN_STATUS[d.status] || "Zustand unbekannt"), kopf);
     kopf.appendChild(document.createTextNode(" · Sitzung " + d.sitzung + " · zuletzt " + (chatZeit(d.zeit) || "unbekannt")));
     if (chatQuittung && (chatQuittung.sid !== d.sitzung ||
         (d.auftrag && Date.parse(d.auftrag.zeit) >= Date.parse(chatQuittung.zeit)))) {
@@ -2685,32 +2730,62 @@ def render_js() -> str:
     if (a && a.meldung) { knoten("div", "Letzte Nachricht" + (chatZeit(a.zeit) ? " · " + chatZeit(a.zeit) : "") + ": " + a.meldung, kopf,
       "ml-auftrag " + a.status); }
     if (d.unveraendert) { return; }
-    var unten = liste.scrollHeight - liste.scrollTop - liste.clientHeight < 40 || !mitlesenMarke;
-    // #436: Aufgeklapptes und die gelesene Stelle überstehen das Nachladen. Der erste sichtbare Beitrag ist der Anker.
-    var offen = {}, anker = null, versatz = 0, schon = {};
-    Array.prototype.forEach.call(liste.children, function (z) {
-      if (z.open) { offen[z.dataset.id] = true; }
-      if (!anker && z.offsetTop + z.offsetHeight > liste.scrollTop) { anker = z.dataset.id; versatz = z.offsetTop - liste.scrollTop; }
-    });
-    leeren(liste);
-    d.beitraege.forEach(function (b) {
-      var id = b.zeit + "|" + b.rolle; schon[id] = (schon[id] || 0) + 1; id += "|" + schon[id];
-      if (b.rolle === "gedanke") {
-        var g = knoten("details", undefined, liste, "ml gedanke");
-        g.dataset.id = id; g.open = !!offen[id];
-        knoten("summary", "Gedanken" + (chatZeit(b.zeit) ? " · " + chatZeit(b.zeit) : ""), g);
-        g.appendChild(document.createTextNode(b.text));
-        return;
-      }
-      var z = knoten("div", undefined, liste, "ml " + b.rolle);
-      z.dataset.id = id;
+    // Beginnt der Verlauf neu, während jemand weiter oben liest, wartet das, bis er wieder unten ist.
+    if (!d.fort && mitlesenMarke && liste.scrollHeight - liste.scrollTop - liste.clientHeight >= 40) { return; }
+    verlauf.neu = d.beitraege;
+    if (!d.fort) { verlauf.alt = []; verlauf.seit = verlauf.ab = d.ab; verlauf.aelter = d.aelter; }
+    var erstes = !mitlesenMarke;
+    mitlesenMarke = d.marke;
+    verlaufZeichnen(erstes);
+  }
+  function verlaufKnoten(b, alt) {
+    var id = b.id, wer = (NAME[b.harness] || b.harness) + (chatZeit(b.zeit) ? " · " + chatZeit(b.zeit) : ""), z;
+    if (b.rolle === "gedanke") {
+      z = knoten("details", undefined, null, "ml gedanke");
+      z.open = !!(alt && alt.open);
+      knoten("summary", "Gedanken · " + wer, z);
+      z.appendChild(document.createTextNode(b.text));
+    } else {
+      z = knoten("div", undefined, null, "ml " + b.rolle);
       if (b.rolle === "agent" && b.text) { lautKnopf(z, b.text); }
-      knoten("b", (MITLESEN_ROLLE[b.rolle] || b.rolle) + (chatZeit(b.zeit) ? " · " + chatZeit(b.zeit) : ""), z);
+      knoten("b", (MITLESEN_VOR[b.rolle] || "") + wer, z);
       if (b.rolle === "werkzeug") { z.appendChild(document.createTextNode(b.text)); }
       else { textBauen(knoten("div", undefined, z, "beschr ml-text"), b.text); }      // #587: baut nur Knoten, führt nie HTML aus
+    }
+    z.dataset.id = id; z.mlText = b.text;
+    if (b.rolle === "agent") { z.style.borderLeftColor = farbe(b.harness); }
+    return z;
+  }
+  function verlaufZeichnen(erstes) {
+    var liste = el("mitlesen-liste");
+    var unten = erstes || liste.scrollHeight - liste.scrollTop - liste.clientHeight < 40;
+    // #436: Aufgeklapptes und die gelesene Stelle überstehen das Nachladen. Der erste sichtbare Beitrag ist der Anker.
+    var da = {}, anker = null, versatz = 0;
+    Array.prototype.forEach.call(liste.children, function (z) {
+      if (!z.dataset.id) { return; }
+      da[z.dataset.id] = z;
+      if (!anker && z.offsetTop + z.offsetHeight > liste.scrollTop) { anker = z.dataset.id; versatz = z.offsetTop - liste.scrollTop; }
     });
-    if (!d.beitraege.length) { liste.textContent = "Noch kein lesbarer Beitrag."; }
-    mitlesenMarke = d.marke;
+    var soll = [], vorher = "";
+    if (verlauf.aelter) {
+      var mehr = liste.querySelector(".ml-aelter");
+      if (!mehr) { mehr = knoten("button", "Ältere laden", null, "ml-aelter"); mehr.type = "button"; mehr.addEventListener("click", verlaufAelter); }
+      mehr.disabled = verlauf.laedt; mehr.textContent = verlauf.laedt ? "Wird geladen …" : "Ältere laden";
+      soll.push(mehr);
+    }
+    verlauf.alt.concat(verlauf.neu).forEach(function (b) {
+      if (vorher && b.harness !== vorher) {      // Programmwechsel
+        var w = da["w|" + b.id];
+        if (!w) { w = knoten("div", "Weiter mit " + (NAME[b.harness] || b.harness), null, "ml-wechsel"); w.dataset.id = "w|" + b.id; w.style.color = farbe(b.harness); }
+        soll.push(w);
+      }
+      vorher = b.harness;
+      var z = da[b.id];
+      soll.push(z && z.mlText === b.text ? z : verlaufKnoten(b, z));      // Unverändertes bleibt stehen, sonst ruckelt das Tablet
+    });
+    if (!soll.length) { soll.push(knoten("div", "Noch kein lesbarer Beitrag.", null, "ml-leer")); }
+    soll.forEach(function (z, i) { if (liste.childNodes[i] !== z) { liste.insertBefore(z, liste.childNodes[i] || null); } });
+    while (liste.childNodes.length > soll.length) { liste.removeChild(liste.lastChild); }
     if (unten) { liste.scrollTop = liste.scrollHeight; }
     else {
       Array.prototype.some.call(liste.children, function (z) {
@@ -2720,8 +2795,26 @@ def render_js() -> str:
       });
     }
   }
+  async function verlaufAelter() {
+    if (verlauf.laedt || !verlauf.aelter) { return; }
+    var lauf = mitlesenLauf, ab = verlauf.ab;
+    verlauf.laedt = true; verlaufZeichnen();
+    try {
+      var r = await fetch(verlaufWeg() + "&vor=" + encodeURIComponent(ab), { headers: { Authorization: "Bearer " + token() } });
+      var d = await r.json();
+      if (lauf === mitlesenLauf && ab === verlauf.ab && r.ok) {
+        verlauf.alt = (d.beitraege || []).concat(verlauf.alt); verlauf.ab = d.ab; verlauf.aelter = !!d.aelter;
+      }
+    } catch (e) { /* der Knopf bleibt stehen */ }
+    if (lauf === mitlesenLauf) { verlauf.laedt = false; verlaufZeichnen(); }
+  }
+  function verlaufWeg() {
+    return "/api/chat/mitlesen?verlauf=1&thema=" + encodeURIComponent(verlauf.projekt) + "&harness=" + encodeURIComponent(verlauf.harness) +
+      "&filter=" + encodeURIComponent(verlauf.wahl);
+  }
+  el("mitlesen-liste").addEventListener("scroll", function () { if (this.scrollTop < 80 && mitlesenMarke) { verlaufAelter(); } });
   // #371: Enter sendet an die gezeigte Sitzung; der Server prüft sie erneut. Kein automatischer zweiter Versuch.
-  var chatQuittung = null;
+  var chatQuittung = null, zielNeu = "", zielZuletzt = "";
   function chatStatus(text, warn) {
     el("chat-status").textContent = text;
     el("chat-status").classList.toggle("warn", !!warn);
@@ -2730,6 +2823,10 @@ def render_js() -> str:
   async function chatSenden() {
     var feld = el("chat-text"), text = feld.value, ziel = mitlesenZiel, lauf = mitlesenLauf;
     if (chatSendet || !ziel || !text.trim()) { return; }
+    if (zielNeu) {
+      chatStatus("Empfänger ist jetzt " + zielNeu + ". Passt das, sende noch einmal.", true);
+      zielNeu = ""; return;
+    }
     chatQuittung = null;
     chatSendet = true; feld.readOnly = true; chatKnopf();
     chatStatus("Wird gesendet …");
@@ -2744,8 +2841,8 @@ def render_js() -> str:
       meldung = "Verbindung unterbrochen. Bitte im Chat nachsehen, bevor du erneut sendest.";
     }
     chatSendet = false; feld.readOnly = false;
-    if (lauf === mitlesenLauf && mitlesenZiel && ziel.sitzung === mitlesenZiel.sitzung) {
-      if (gut) { feld.value = ""; }
+    if (lauf === mitlesenLauf) {      // auch wenn der Empfänger inzwischen wechselte: Dieser Text ist weg
+      if (gut) { feld.value = zielNeu = ""; }
       chatQuittung = d && d.zeit ? { sid: ziel.sitzung, zeit: d.zeit } : null;
       chatStatus(meldung, !gut || (d && d.status === "wartet_auf_weckung"));
     }
@@ -2762,9 +2859,11 @@ def render_js() -> str:
     el("terminal-auf").setAttribute("aria-expanded", String(auf));
   }
   el("terminal-auf").addEventListener("click", function () { terminalZeigen(!el("terminal-bereich").classList.contains("auf")); });
-  async function mitlesenStart(projekt, harness) {
+  async function mitlesenStart(projekt, harness, entwurfBehalten) {
     var lauf = ++mitlesenLauf, takt = 4000;
-    mitlesenZiel = null; el("chat-text").value = ""; el("chat-senden").classList.add("hidden");
+    verlauf = { alt: [], neu: [], seit: "", ab: "", aelter: false, laedt: false, filter: "", projekt: projekt, harness: harness || "",
+      wahl: entwurfBehalten ? verlauf.wahl : verlaufWahl() };
+    mitlesenZiel = null; if (!entwurfBehalten) { el("chat-text").value = zielNeu = zielZuletzt = ""; } el("chat-senden").classList.add("hidden");
     chatQuittung = null; chatStatus(""); chatKnopf();
     mitlesenMarke = "";
     el("mitlesen-kopf").textContent = "Chat wird geladen …";
@@ -2772,8 +2871,7 @@ def render_js() -> str:
     while (lauf === mitlesenLauf) {
       if (!document.hidden) {
         try {
-          var r = await fetch("/api/chat/mitlesen?thema=" + encodeURIComponent(projekt) + "&harness=" +
-            encodeURIComponent(harness || "") + "&marke=" + encodeURIComponent(mitlesenMarke),
+          var r = await fetch(verlaufWeg() + "&marke=" + encodeURIComponent(mitlesenMarke) + "&seit=" + encodeURIComponent(verlauf.seit),
             { headers: { Authorization: "Bearer " + token() } });
           var d = await r.json();
           if (lauf !== mitlesenLauf) { return; }

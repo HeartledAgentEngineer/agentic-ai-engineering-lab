@@ -77,7 +77,7 @@ def test_nachricht_waehrend_der_arbeit_erscheint_automatisches_nicht(heim):
 def test_nachladen_haelt_aufgeklapptes_und_leseposition():
     js = leitwarte_ui.render_js()
     zeigen = js[js.index("  function mitlesenZeigen("):js.index("  // #371: Enter sendet")]
-    assert 'knoten("details"' in zeigen and "g.open = !!offen[id]" in zeigen and "liste.scrollTop = z.offsetTop - versatz" in zeigen
+    assert 'knoten("details"' in zeigen and "z.open = !!(alt && alt.open)" in zeigen and "liste.scrollTop = z.offsetTop - versatz" in zeigen
     start = js[js.index("  async function mitlesenStart("):js.index("  function mitlesenStop(")]
     assert '"rechnet" ? 1500 : 4000' in start and "!document.hidden" in start
 

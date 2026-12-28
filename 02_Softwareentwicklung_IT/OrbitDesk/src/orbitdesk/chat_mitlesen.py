@@ -27,6 +27,7 @@ BEITRAEGE_MAX = 80
 TEXT_MAX = 4000
 BILD = "🖼 Bild angehängt"
 NACHRICHT_MAX = 2000
+PROGRAMME = ("claude", "codex", "agy", "hermes")
 ZEILEN_MAX = 3000   # Obergrenze je Abruf, falls eine Sitzung lange nur Werkzeuge benutzt
 
 _SYSTEMTEXT = re.compile(r"<(system-reminder|environment_context|user_instructions|permissions instructions|"
@@ -177,12 +178,12 @@ class NichtGesendet(Exception):
     """Feste, für die Anzeige geeignete Meldung; es wurde nichts gesendet."""
 
 
-def _chat_finden(thema: str, harness: str) -> tuple | str:
-    """Zuletzt geschriebener registrierter Chat des Projekts oder der Grund, warum keiner gezeigt wird."""
+def _chats_finden(thema: str, harness: str) -> list[tuple] | str:
+    """Registrierte Chats des Projekts, jeder einmal, oder der Grund, warum keiner gezeigt wird."""
     ziel = leitwarte_bindung.projekt(thema)
     if not ziel or chat_inspektor.ist_sensibles_thema(thema) or chat_inspektor.ist_sensibles_thema(ziel):
         return "Sensibles Thema. Der Inhalt bleibt bei Hermes."
-    kandidaten = []
+    kandidaten: list[tuple] = []
     for name in sorted({thema} | leitwarte_bindung.signal_themen({ziel})):
         if chat_inspektor.ist_sensibles_thema(name):
             continue
@@ -194,11 +195,22 @@ def _chat_finden(thema: str, harness: str) -> tuple | str:
                 info = datei.stat() if datei else None
             except OSError:
                 info = None
-            if info or h == "hermes":
+            if (info or h == "hermes") and not any((k[1], k[2]) == (h, sid) for k in kandidaten):
                 kandidaten.append((info.st_mtime if info else 0.0, h, sid, datei, name, info.st_size if info else 0))
     if not kandidaten:
         return "Kein Chat für dieses Projekt registriert."
-    return max(kandidaten, key=lambda k: k[0])
+    return kandidaten
+
+
+def ziel_waehlen(chats: list[tuple], thema: str) -> tuple:
+    """Der zuletzt geschriebene Chat, wobei ein Chat des Projekts selbst vor dem eines mitgezählten Nebenthemas kommt (#600)."""
+    return max([c for c in chats if c[4] == thema] or chats, key=lambda c: c[0])
+
+
+def _chat_finden(thema: str, harness: str) -> tuple | str:
+    """Der zuletzt geschriebene davon."""
+    chats = _chats_finden(thema, harness)
+    return chats if isinstance(chats, str) else max(chats, key=lambda k: k[0])
 
 
 _VERSAND = {
@@ -279,10 +291,10 @@ def senden(thema: Any, harness: Any, sitzung: Any, text: Any) -> dict[str, Any]:
         raise NichtGesendet("Ungültige Eingabe.")
     if not text.strip() or len(text) > NACHRICHT_MAX or "\0" in text:
         raise NichtGesendet("Bitte eine Nachricht mit höchstens 2.000 Zeichen eingeben.")
-    chat = _chat_finden(thema, harness)
-    if isinstance(chat, str):
-        raise NichtGesendet(chat)
-    _mtime, h, sid, _pfad, name, _groesse = chat
+    chats = _chats_finden(thema, harness)
+    if isinstance(chats, str):
+        raise NichtGesendet(chats)
+    _mtime, h, sid, _pfad, name, _groesse = ziel_waehlen(chats, thema)      # dieselbe Wahl wie in der Anzeige
     if sid != sitzung:
         raise NichtGesendet("Der Chat hat inzwischen gewechselt. Nichts gesendet. Bitte die neue Anzeige prüfen.")
     beleg = _Quittung(datetime.now(timezone.utc), "unklar", b"")
@@ -313,6 +325,18 @@ def senden(thema: Any, harness: Any, sitzung: Any, text: Any) -> dict[str, Any]:
     if ok and status in _VERSAND:
         return {"ok": True, "status": status, "meldung": _VERSAND[status]}
     return {"ok": False, "status": "unklar", "meldung": "Zustellung nicht bestätigt. Bitte im Chat nachsehen, bevor du erneut sendest."}
+
+
+def kopf(chat: tuple) -> dict[str, Any]:
+    """Zustand eines Chats ohne seinen Inhalt, für das Schreibfeld im Projektverlauf (#600)."""
+    mtime, h, sid, datei, name, groesse = chat
+    aus = {"harness": h, "sitzung": sid, "zeit": _zeit(mtime) if mtime else "",
+           "status": str(chat_inspektor.agent_ausfuehrungs_status(h, sid, thema=name).get("status") or "")}
+    if h == "claude":
+        aus["auftrag"] = chat_nachricht.nachricht_stand(sid, protokoll=datei)
+    elif h == "codex":
+        aus["auftrag"] = _codex_stand(name, sid, datei, f"{sid}:{groesse}:{int(mtime)}")
+    return aus
 
 
 def stand(thema: str, harness: str = "", *, marke: str = "") -> dict[str, Any]:
