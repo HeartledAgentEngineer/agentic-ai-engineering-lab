@@ -47,6 +47,8 @@ _TTS_ENDE = object()
 MAX_VOICE_TOOL_ROUNDS = 3
 MAX_HISTORY_MESSAGES = 32
 
+STANDARD_STILLE_MS = 1500  # 1,5 s Denkpause (75 * 20 ms), damit ganze Saetze zusammenbleiben (#781)
+
 ORBI_VOICE_SYSTEM_PROMPT = (
     "Du bist Orbi, Sebastians persönlicher Vollduplex-Sprachassistent. "
     "SPRECHSTIL (strikt einhalten): "
@@ -56,9 +58,10 @@ ORBI_VOICE_SYSTEM_PROMPT = (
     "Verwende absolut KEIN Markdown (keine Sternchen, Rauten, Backticks, Aufzählungen oder Codeblöcke) "
     "und schreibe Zahlen sowie Uhrzeiten sprechfreundlich. "
     "Nutze deine Werkzeuge aktiv für Urlaube, Ereignisse, Gedächtnis, frühere Gespräche und "
-    "frühere Arbeit mit den KI-Agenten (`archiv_suchen`), Sonos-Boxen, Spotify/Musik, "
-    "gerade laufende PC-Jobs/Harnesses (`pc_jobs_status`), PC-Ferndelegation (`pc_job_delegieren`) und "
-    "komplexe Hintergrundaufgaben (`dispatch_background_job`)."
+    "frühere Arbeit mit den KI-Agenten (`archiv_suchen`), Sonos-Boxen, Spotify/Musik sowie "
+    "für alle Fragen, Überblicke, Hinweise, Kosten und Aufträge rund um OrbitDesk über die "
+    "MCP-Werkzeuge (`orbitdesk_orbi` und `orbitdesk_leitwarte`; Pläne laufen erst nach Sebastians 'ja'). "
+    "Weitere Werkzeuge wie `pc_jobs_status`, `pc_job_delegieren` und `dispatch_background_job` bleiben ebenfalls nutzbar."
 )
 
 CAR_MODE_ZUSATZ = (
@@ -82,6 +85,8 @@ def _filler_fuer_werkzeuge(tool_calls: List[Dict[str, Any]]) -> str:
         str(((tc.get("function") or {}).get("name") or "")).strip().lower()
         for tc in (tool_calls or [])
     }
+    if any(n.startswith("orbitdesk_") for n in namen):
+        return "Ich frage kurz bei OrbitDesk nach."
     if any(n.startswith("pc_") for n in namen):
         return "Ich schaue kurz auf deinen PC."
     if any(n.startswith("sonos") for n in namen):
@@ -316,7 +321,9 @@ class FullDuplexVoicePipeline:
         self.car_barge_schwelle_faktor: float = 1.6
         self.car_barge_zusatz_chunks: int = 5
         self.sample_rate: int = 16000
-        self.silence_chunks_required: int = 22  # 22 * 20 ms = 440 ms (~450 ms)
+        self.silence_chunks_required: int = max(
+            10, round(int(getattr(session, "silence_threshold_ms", STANDARD_STILLE_MS)) / 20)
+        )  # Standard: 75 * 20 ms = 1500 ms (#781)
         self.min_speech_chunks: int = 8  # 160 ms Mindestsprachlaenge
         self.last_rms_level: float = 0.0
 
@@ -1163,7 +1170,7 @@ class VoiceSession:
         mode: str = "voice_chat",
         caller_id: Optional[str] = None,
         vad_sensitivity: float = 0.5,
-        silence_threshold_ms: int = 500,
+        silence_threshold_ms: int = STANDARD_STILLE_MS,
         car_mode: bool = False,
         conversation_id: Optional[str] = None,
     ) -> None:
@@ -1304,7 +1311,7 @@ class VoiceSessionManager:
         mode: str = "voice_chat",
         caller_id: Optional[str] = None,
         vad_sensitivity: float = 0.5,
-        silence_threshold_ms: int = 500,
+        silence_threshold_ms: int = STANDARD_STILLE_MS,
         car_mode: bool = False,
         conversation_id: Optional[str] = None,
     ) -> VoiceSession:

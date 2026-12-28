@@ -315,9 +315,15 @@ def test_full_duplex_pipeline_vad_to_tts_and_cache():
 
         assert sess.state == VoiceSessionState.LISTENING
 
-        # 2. 22 Stille-Chunks senden (Nachlauf-Fenster 450 ms) -> loest flush_speech_segment aus
+        # 2. Kurze Denkpause (22 Chunks = 440 ms) darf das Segment NICHT mehr abbrechen (#781)
         stille_chunk = b"\x00" * 640
         for _ in range(22):
+            pipeline.ingest_pcm_chunk(stille_chunk)
+        await asyncio.sleep(0.02)
+        assert pipeline.text_input_queue.empty(), "440 ms Denkpause darf nicht vorzeitig abbrechen"
+
+        # Erst nach voller Stille-Grenze (Standard 75 Chunks = 1500 ms) -> loest flush_speech_segment aus
+        for _ in range(pipeline.silence_chunks_required - 22):
             pipeline.ingest_pcm_chunk(stille_chunk)
 
         # Transkript-Task kurz Zeit geben
