@@ -27,6 +27,7 @@ from typing import Any, Dict, List, Optional, Tuple
 
 import httpx
 
+from app import handy_text
 from app.config import settings
 from app.db.chroma_client import chroma_client
 from app.services.llm_service import llm_service
@@ -814,6 +815,8 @@ class MemoryService:
         danach selbst (`erkenne_art`) - so bleibt der LLM-Auftrag schlank
         und die Einordnung nachpruefbar.
         """
+        if handy_text.enthaelt(user_message):
+            return []   # Text Dritter (#65) wird nie zur Erinnerung über den Nutzer
         facts = llm_service.extract_memories(user_message, llm_reply)
         stored_ids = []
 

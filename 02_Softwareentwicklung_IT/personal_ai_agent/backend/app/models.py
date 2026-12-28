@@ -1,8 +1,10 @@
 """Pydantic models for request/response validation."""
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, model_validator
 from typing import Optional, List, Literal
 from datetime import datetime
+
+from app import handy_text
 
 
 class FileAttachment(BaseModel):
@@ -73,6 +75,16 @@ class ChatRequest(BaseModel):
     # vorherigen Nachricht, auf die diese Antwort konkret Bezug nimmt.
 
     antwort_auf: Optional[str] = None
+
+    @model_validator(mode="after")
+    def _handy_text_bleibt_inhalt(self) -> "ChatRequest":
+        """Fremder Bildschirmtext (#65): keine Websuche, keine Werkzeugwahl, nur Anbieter ohne Speicherung.
+
+        Hermes darf ihn bekommen (Eigentümer, 28.12.2026: Hermes läuft mit ZDR, nicht mit dem freien
+        Schlüssel). Ob eine Nachricht an Hermes geht, entscheiden nur Knopf und eigene Worte."""
+        if handy_text.enthaelt(self.message):
+            self.web_search, self.werkzeuge, self.no_retention = "off", False, True
+        return self
 
 
 class ChatResponse(BaseModel):
