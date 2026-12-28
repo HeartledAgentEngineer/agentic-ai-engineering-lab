@@ -71,8 +71,10 @@ def belegungen(technik: dict[str, Any], issues: list[dict[str, Any]], chats: lis
             continue
         if chat.get("aktiv") and _zeit(chat.get("zeit")):
             art = chat.get("art") if chat.get("art") in _TEXTE else "arbeitet"
-            platz.update(status="aktiv", nur_anzeige=True, harness=chat["harness"], zeit=_zeit(chat["zeit"]), art=art,
+            platz.update(status="aktiv", nur_anzeige=True, harness=chat["harness"], art=art,
+                         zeit=_zeit(chat["geschrieben"] if chat.get("eigen") is False and _zeit(chat.get("geschrieben")) else chat["zeit"]),
                          text=_TEXTE[art], wartet_seit=_zeit(chat.get("wartet_seit")))
+            platz["zuletzt"] = {"harness": chat["harness"], "zeit": platz["zeit"], "ruht": False}
         elif ruht := ruhend(chat, name):
             platz["zuletzt"] = ruht
     return plaetze

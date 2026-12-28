@@ -65,7 +65,8 @@ def test_plakette_chat_aktiv_zuletzt_oder_offen_und_wechsel():
         var stufen = [stufe(0.8, "laeuft", "blockiert"), stufe(0.8, "rot", "bereit"), stufe(0.8, "gruen", "konflikt"),
           stufe(0.98, "gruen", "bereit"), stufe(0.98, "laeuft", "blockiert"), stufe(0.98, "rot", "blockiert")];
         var gelandet = plakettenStand(Object.assign({}, basis, { zustand: "gelandet", fort: 1, worktreeVorhanden: true }), false);
-        console.log(JSON.stringify({ ruht: ruht, aktiv: aktiv, fremd: fremd, neuerZweig: neuerZweig, ohne: ohne, gelandet: gelandet, stufen: stufen }));
+        var anflug = plakettenStand(Object.assign({}, basis, { zustand: "gelandet", fort: 0.9 }), false);
+        console.log(JSON.stringify({ anflug: anflug, ruht: ruht, aktiv: aktiv, fremd: fremd, neuerZweig: neuerZweig, ohne: ohne, gelandet: gelandet, stufen: stufen }));
     """)
     assert erg["stufen"] == ["Wartet auf die Prüfung", "Pull Request · CI rot · Merge-Status offen",      # #431
                              "Pull Request · CI grün · Konflikt lösen", "Im Hangar · Wartet auf Merge",
@@ -79,10 +80,11 @@ def test_plakette_chat_aktiv_zuletzt_oder_offen_und_wechsel():
     assert a["randHarness"] == "claude"
     f = erg["fremd"]
     assert f["chat"].startswith("treibt · zuletzt Codex · Chat weiterbildung · ") and f["github"] == ""
-    for name in ("neuerZweig", "ohne"):   # Wechsel von Issue/Zweig oder keine Zuordnung: nichts vermuten
-        o = erg[name]
-        assert o["agent"] == "" and o["chat"] == "treibt · niemand arbeitet daran", name
-        assert not o["historisch"] and o["randHarness"] == "", name
+    neu, ohne = erg["neuerZweig"], erg["ohne"]   # #751: anderer Zweig: Angabe gilt ausdrücklich nur fürs Projekt
+    assert neu["agent"] == "" and neu["chat"].startswith("treibt · im Projekt zuletzt Codex · ") and neu["randHarness"] == "codex"
+    assert ohne["agent"] == "" and ohne["chat"] == "liegt bereit · Programm noch nicht bekannt"      # keine Zuordnung: nichts vermuten
+    assert not ohne["historisch"] and ohne["randHarness"] == ""
+    assert erg["anflug"]["chat"].startswith("zuletzt Codex · ")      # #751
     assert erg["gelandet"]["chat"] == ""      # nach dem Merge zählt nur die letzte Station
     assert erg["gelandet"]["github"] == "✓ Gelandet · Worktree aufräumen"
 

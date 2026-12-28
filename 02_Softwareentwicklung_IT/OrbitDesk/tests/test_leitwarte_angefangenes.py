@@ -72,8 +72,8 @@ def test_lage_sagt_arbeitet_oder_treibt():
       var e = board.worktrees.find(x => x.name === n); return [arbeitsLage(e).wort, arbeitsLage(e).text, wasFehlt(e), arbeitName(e)]; })));""")
     assert erg[0][0] == "ARBEITET" and "chreibt Code" in erg[0][1]
     assert erg[0][2:] == ["noch nichts geändert", "alpha · #11 Thema 11"]
-    assert erg[1] == ["TREIBT", "treibt · niemand arbeitet daran", "3 Dateien geändert", "beta · bild gross"]
-    assert erg[2][:2] == ["TREIBT", "treibt · Codex ist im Limit"]
+    assert erg[1] == ["TREIBT", "liegt bereit · Programm noch nicht bekannt", "3 Dateien geändert", "beta · bild gross"]
+    assert erg[2][0] == "TREIBT" and erg[2][1].startswith("treibt · Codex ist im Limit · zuletzt vor ")      # #751
     assert erg[2][2].startswith("1 Datei geändert · 2 Commits, nur auf dem PC (Stand 15.")
 
 

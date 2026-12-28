@@ -1,5 +1,11 @@
 """#647: Am Shuttle steht das Programm, das gerade arbeitet oder den Zweig gestartet hat."""
-from orbitdesk import folge_dienst, leitwarte_bindung as lb, leitwarte_daten as ld, leitwarte_live as live
+import json
+import shutil
+import subprocess
+
+import pytest
+
+from orbitdesk import folge_dienst, leitwarte_bindung as lb, leitwarte_daten as ld, leitwarte_live as live, leitwarte_ui
 
 ALT, START, NEU = (f"2026-03-15T{h}:00:00+00:00" for h in ("04", "12", "13"))
 
@@ -91,3 +97,53 @@ def test_nach_einem_neustart_nennt_die_besitzdatei_das_programm(tmp_path, monkey
     chat = dict(harness="Codex", thema="alpha", worktree="wt-alpha", aktiv=False, sitzung="s")
     assert zuletzt([dict(chat, zeit=ALT, geschrieben=ALT)]) == liste["alpha"]           # Übernahme ist neuer als die letzte Arbeit
     assert zuletzt([dict(chat, zeit=NEU, geschrieben=NEU)])["harness"] == "Codex"       # danach gearbeitet: die Arbeit zählt
+
+
+def test_landendes_shuttle_behaelt_sein_programm():
+    """#751: Der Ordner ist schon frei, das Shuttle fliegt als `landung-7` oder `pr-7` weiter und wird nicht grau."""
+    node = shutil.which("node")
+    if not node:
+        pytest.skip("Node.js nicht installiert")
+    js = leitwarte_ui.render_js()
+    start = js.index("  function letzterChatBeleg(")
+    code = """var plaetze = {}, board = {letzte:{branches:{"fix/a-1":{harness:"Codex"}}, projekte:{alpha:{harness:"Antigravity"}}}};
+function belegung(p) { return plaetze[p] || null; } function projektKey(p) { return p; }
+""" + js[start:js.index("  // #647, #654", start)] + """
+function wer(n, b) { var z = letzterChatBeleg({name:n, branch:b, projekt:"alpha"}); return z ? z.harness + (z.projektweit ? "*" : "") : ""; }
+var erg = [wer("landung-7", "fix/a-1"), wer("pr-8", "fix/a-2"), wer("pr-9", "dependabot/pip/x")];
+plaetze.alpha = {branch:"fix/a-3", worktree:"wt-alpha", zuletzt:{harness:"Claude"}};
+erg.push(wer("wt-alpha", "fix/a-3"), wer("landung-6", "fix/a-2"));
+plaetze.alpha = {branch:"", worktree:"", status:"mehrdeutig"}; erg.push(wer("wt-alpha", "fix/a-3")); console.log(JSON.stringify(erg));"""
+    lauf = subprocess.run([node, "-e", code], capture_output=True, text=True, encoding="utf-8", check=True)
+    assert json.loads(lauf.stdout) == ["Codex", "Antigravity*", "", "Claude", "Antigravity*", "Antigravity*"]
+
+
+def test_letzter_stand_bleibt_nach_dem_aufraeumen(monkeypatch):
+    from orbitdesk import leitwarte_live as ll
+    monkeypatch.setattr(ll.chat_inspektor, "ist_sensibles_thema", lambda t: t in gesperrt)
+    gesperrt, wann = {"geheim"}, ["2026-12-28T03:00:00+00:00"]
+    s = ll.Signale(dict, uebernahmen=lambda: {t: {"harness": "Claude", "zeit": wann[0]} for t in ("alpha", "beta", "geheim")})
+    spur = {"harness": "Codex", "zeit": "2026-12-28T10:00:00+00:00"}
+    s._letzte_merken({"alpha": {"branch": "fix/a-1", "zuletzt": dict(spur, quelle="fremd")}})      # fremdes Thema wird nicht gemerkt
+    danach = s._letzte_merken({})
+    assert danach["branches"] == {"fix/a-1": spur} and danach["projekte"]["alpha"] == spur
+    assert danach["projekte"]["beta"]["harness"] == "Claude" and "geheim" not in danach["projekte"]
+    wann[0] = "2026-12-28T11:00:00+00:00"      # später übernommen
+    assert s._letzte_merken({"beta": {"branch": "", "zuletzt": spur}})["projekte"]["alpha"]["harness"] == "Claude"
+    gesperrt.add("alpha")                      # nachträglich gesperrt
+    assert s._letzte_merken({}) == {"projekte": {"beta": {"harness": "Claude", "zeit": wann[0]}}, "branches": {}}
+
+
+def test_neuer_zweig_faerbt_das_landende_shuttle_nicht_um():
+    """#751: Im selben Ordner arbeitet schon ein anderes Programm an der nächsten Aufgabe."""
+    node = shutil.which("node")
+    if not node:
+        pytest.skip("Node.js nicht installiert")
+    js = leitwarte_ui.render_js()
+    code = """var board = {}, a = {status:"aktiv", worktree:"wt-alpha", branch:"fix/a-2", harness:"Claude"};
+function anzeigeAlt() { return false; } function belegung() { return a; }
+""" + js[js.index("  function taetigkeitVon("):js.index("  function signalZeit(")] + """
+var wer = b => (taetigkeitVon("alpha", "wt-alpha", b) || {}).harness || "";
+var erg = [wer("fix/a-1"), wer("fix/a-2"), wer()]; a.branch = ""; erg.push(wer("fix/a-1")); console.log(JSON.stringify(erg));"""
+    lauf = subprocess.run([node, "-e", code], capture_output=True, text=True, encoding="utf-8", check=True)
+    assert json.loads(lauf.stdout) == ["", "Claude", "Claude", "Claude"]
