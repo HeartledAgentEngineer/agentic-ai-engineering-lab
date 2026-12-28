@@ -9,7 +9,7 @@ Die Archivsuche geht zwei Wege: Wörter (Volltext in SQLite) und Bedeutung (Vekt
 
 - Standard sind die am Handy importierten Abschnitte. `--alle` nimmt jeden WhatsApp-Abschnitt ohne Vektor.
 - Kostengrenze 25 US-Cent, änderbar mit `--max-cent`. Die Schätzung ist absichtlich hoch.
-- Gespeichert wird bündelweise. Nach einem Abbruch macht der nächste Lauf dort weiter; ein Rest bleibt vorgemerkt und würde auch von der vorhandenen Nachpflege (`archiv_nachpflege.py --mit-vektoren`) gerechnet.
+- Gespeichert wird bündelweise. Nach einem Abbruch macht der nächste Lauf dort weiter. Gesendet wird nur, was der Probelauf zählt; die Vormerkliste der Nachpflege (`archiv_nachpflege.py`) bleibt unberührt.
 - Die Suche nutzt die neuen Vektoren nach dem nächsten Neustart des Servers.
 
 **Datenschutz**

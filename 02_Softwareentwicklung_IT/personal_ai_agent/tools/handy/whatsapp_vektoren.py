@@ -52,29 +52,32 @@ M_BELEGT = "Suchindex ist gerade belegt oder nicht lesbar - spaeter erneut versu
 M_DIENST = "Einbettungsdienst ausgefallen oder abgelehnt - Gerechnetes ist gespeichert, der Rest folgt beim naechsten Lauf"
 
 
-def offene_bereiche(con: sqlite3.Connection, alle: bool) -> List[List[int]]:
-    """Nummernbereiche der Abschnitte: die der Importe am Handy, mit ``alle`` jeder WhatsApp-Abschnitt ohne Vektor."""
+def offene_abschnitte(con: sqlite3.Connection, alle: bool) -> List[Tuple[int, str]]:
+    """Abschnitte ohne Vektor: die der Importe am Handy, mit ``alle`` jeder WhatsApp-Abschnitt."""
+    from scripts import archiv_nachpflege as pflege
+
     if alle:
-        return [[i, i] for (i,) in con.execute(
-            "SELECT id FROM chunks WHERE source = ? AND hat_vektor = 0 ORDER BY id", (QUELLE,))]
+        return [(i, t or "") for i, t in con.execute(
+            "SELECT id, text FROM chunks WHERE source = ? AND hat_vektor = 0 ORDER BY id", (QUELLE,))]
     zeile = con.execute("SELECT wert FROM meta WHERE schluessel = 'whatsapp_importe'").fetchone()
-    return [list(lauf["abschnitte"]) for lauf in json.loads(zeile[0])] if zeile else []
+    bereiche = [lauf["abschnitte"] for lauf in json.loads(zeile[0])] if zeile else []
+    return [(i, t or "") for i, t in pflege._offene_chunks(con, bereiche)]
+
+
+def kosten_cent(texte: Sequence[str]) -> float:
+    from scripts.archiv_index_bauen import PREIS_JE_MIO_TOKEN
+    return sum(min(len(t), MAX_ZEICHEN) for t in texte) / ZEICHEN_JE_TOKEN / 1_000_000 * PREIS_JE_MIO_TOKEN * 100
 
 
 def zaehlen(index_pfad: str, modell: str, alle: bool = False) -> Dict[str, Any]:
     """Nur lesen: Was fehlt, was kostet es, passt das Modell zum Bestand?"""
-    from scripts import archiv_nachpflege as pflege
-    from scripts.archiv_index_bauen import PREIS_JE_MIO_TOKEN
-
     with closing(sqlite3.connect(f"file:{index_pfad}?mode=ro", uri=True, timeout=5)) as con:
-        texte = [t or "" for _, t in pflege._offene_chunks(con, offene_bereiche(con, alle))]
+        texte = [t for _, t in offene_abschnitte(con, alle)]
         insgesamt = con.execute(
             "SELECT count(*) FROM chunks WHERE source = ? AND hat_vektor = 0", (QUELLE,)).fetchone()[0]
         modelle = {m for (m,) in con.execute("SELECT DISTINCT modell FROM vektoren") if m}
-    zeichen = sum(min(len(t), MAX_ZEICHEN) for t in texte)
-    return {"offen": len(texte), "whatsapp_ohne_vektor": insgesamt, "zeichen": zeichen,
-            "cent": zeichen / ZEICHEN_JE_TOKEN / 1_000_000 * PREIS_JE_MIO_TOKEN * 100,
-            "modell_passt": modelle <= {modell}}
+    return {"offen": len(texte), "whatsapp_ohne_vektor": insgesamt, "cent": kosten_cent(texte),
+            "zeichen": sum(min(len(t), MAX_ZEICHEN) for t in texte), "modell_passt": modelle <= {modell}}
 
 
 class Einbetter:
@@ -88,23 +91,36 @@ class Einbetter:
         return self.dienst([t[:MAX_ZEICHEN] if t.strip() else "-" for t in texte])
 
 
-def nachrechnen(index_pfad: str, einbetter: Any, alle: bool = False) -> Dict[str, Any]:
-    """Fehlende Vektoren rechnen und speichern. Texte und vorhandene Vektoren bleiben unveraendert."""
+def nachrechnen(index_pfad: str, einbetter: Any, max_cent: float, alle: bool = False) -> Dict[str, Any]:
+    """Fehlende Vektoren rechnen und buendelweise speichern; Texte und vorhandene Vektoren bleiben unveraendert.
+
+    Sendet nur die eigene Auswahl. Die gemeinsame Vormerkliste der Nachpflege bleibt unberuehrt, denn was dort
+    steht, zeigt der Probelauf nicht. Die Kostengrenze gilt fuer genau die Texte, die gesendet werden.
+    """
     from scripts import archiv_nachpflege as pflege
 
-    zaehler: Dict[str, Any] = {"tokens": 0, "vektoren_gerechnet": 0, "ohne_vektor": 0}
-    fehler: List[str] = []
+    gerechnet, fehler = 0, False
     with pflege.index_sperre(index_pfad):
         with closing(sqlite3.connect(index_pfad, timeout=pflege.SPERRE_WARTEN_S, isolation_level=None)) as con:
-            con.row_factory = sqlite3.Row
-            with pflege._schreibsperre(con):
-                bereiche = pflege._offene_bereiche(con)
-                neue = [b for b in offene_bereiche(con, alle) if b not in bereiche and pflege._offene_chunks(con, [b])]
-                if neue:
-                    pflege._offene_bereiche_setzen(con, bereiche + neue)
-            pflege._vektoren_nachholen(con, einbetter, STAPEL, zaehler, fehler)
-    zaehler["fehler"] = bool(fehler)
-    return zaehler
+            offen = offene_abschnitte(con, alle)
+            if kosten_cent([t for _, t in offen]) > max_cent:
+                raise Abbruch(sicherung.EXIT_AUFRUF, M_GRENZE)
+            for anfang in range(0, len(offen), STAPEL):
+                block = offen[anfang:anfang + STAPEL]
+                try:
+                    vektoren, _ = einbetter([t for _, t in block])
+                    if len(vektoren) != len(block):
+                        raise ValueError("Anzahl der Vektoren passt nicht")
+                except Exception:                    # Meldung koennte Text enthalten, deshalb nie zeigen
+                    fehler = True
+                    break
+                with pflege._schreibsperre(con):
+                    con.executemany(
+                        "INSERT OR IGNORE INTO vektoren (chunk_id, dimension, modell, vektor) VALUES (?,?,?,?)",
+                        [(i, len(v), einbetter.modell, pflege._vektor_blob(v)) for (i, _), v in zip(block, vektoren)])
+                    con.executemany("UPDATE chunks SET hat_vektor = 1 WHERE id = ?", [(i,) for i, _ in block])
+                gerechnet += len(block)
+    return {"vektoren_gerechnet": gerechnet, "ohne_vektor": len(offen) - gerechnet, "fehler": fehler}
 
 
 def _dienst() -> Any:
@@ -143,12 +159,10 @@ def _lauf(args: Any) -> int:
             if not args.schreiben:
                 print("Probelauf, nichts gesendet. Rechnen mit --schreiben")
                 return sicherung.EXIT_OK
-            if zahlen["cent"] > args.max_cent:
-                raise Abbruch(sicherung.EXIT_AUFRUF, M_GRENZE)
             if not zahlen["offen"]:
                 print("nichts zu tun")
                 return sicherung.EXIT_OK
-            ergebnis = nachrechnen(pfad, Einbetter(_dienst()), args.alle)
+            ergebnis = nachrechnen(pfad, Einbetter(_dienst()), args.max_cent, args.alle)
         except sqlite3.Error:
             raise Abbruch(sicherung.EXIT_FEHLER, M_BELEGT) from None
     finally:

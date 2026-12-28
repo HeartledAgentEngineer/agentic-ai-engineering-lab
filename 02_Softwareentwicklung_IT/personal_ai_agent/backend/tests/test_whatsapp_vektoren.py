@@ -82,14 +82,31 @@ def test_nach_ausfall_geht_es_dort_weiter(wv, pfad, capsys, monkeypatch):  # noq
 
 
 def test_kostengrenze_und_fremdes_modell_senden_nichts(wv, pfad, capsys, monkeypatch):  # noqa: F811
-    monkeypatch.setattr(wv, "_dienst", lambda: pytest.fail("darf nichts senden"))
-    monkeypatch.setattr(wv, "ZEICHEN_JE_TOKEN", 0.0000001)
-    assert _lauf(wv, pfad, capsys, "--schreiben", "--max-cent", "1")[0] == 2
+    dienst = Falsch()
+    monkeypatch.setattr(wv, "_dienst", lambda: dienst)
+    with monkeypatch.context() as teuer:
+        teuer.setattr(wv, "ZEICHEN_JE_TOKEN", 0.0000001)
+        assert _lauf(wv, pfad, capsys, "--schreiben", "--max-cent", "1")[0] == 2
     con = sqlite3.connect(pfad)
     con.execute("INSERT INTO vektoren VALUES (1, 2, 'anderes/modell', x'00000000')")
     con.commit()
     con.close()
     assert _lauf(wv, pfad, capsys, "--schreiben")[0] == 3
+    assert dienst.texte == []
+
+
+def test_fremde_vormerkungen_werden_nicht_mitgesendet(wv, pfad, capsys, monkeypatch):  # noqa: F811
+    """Einwand der Gegenpruefung: Was der Probelauf nicht zeigt, darf auch nicht hinausgehen."""
+    con = sqlite3.connect(pfad)
+    con.execute("INSERT INTO chunks VALUES (90,'fremd','chatgpt','Fremder Abschnitt','[0]',NULL,NULL,'y',NULL,0,NULL,0)")
+    con.execute("INSERT INTO meta (schluessel, wert) VALUES (?, '[[90, 90]]')", (pflege.OFFENE_VEKTOREN,))
+    con.commit()
+    con.close()
+    dienst = Falsch()
+    monkeypatch.setattr(wv, "_dienst", lambda: dienst)
+    assert "gerechnet: 3, noch offen: 0" in _lauf(wv, pfad, capsys, "--schreiben")[1]
+    assert not any("Fremder" in t for t in dienst.texte)
+    assert dict(_alle(pfad, "meta"))[pflege.OFFENE_VEKTOREN] == "[[90, 90]]"
 
 
 def test_ueberlanger_text_wird_nur_fuer_das_modell_gekuerzt(wv):
@@ -110,5 +127,6 @@ def test_anfrage_verlangt_speicherausschluss(wv, monkeypatch):
     monkeypatch.setattr(settings, "openrouter_api_key", "erfunden")
     wv._dienst()(["Text"])
     assert gesendet["provider"] == {"data_collection": "deny", "zdr": True}
+    gesendet.clear()
     EinbetterOpenRouter("erfunden")(["Text"])
-    assert pflege.OFFENE_VEKTOREN     # Baustein ohne Vorgabe bleibt nutzbar
+    assert "provider" not in gesendet     # ohne Vorgabe bleibt der Baustein wie bisher
