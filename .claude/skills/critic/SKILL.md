@@ -31,7 +31,9 @@ Prüfbefehl ohne Netz und Schlüssel: `node --test .claude/skills/critic/pruefe.
 >
 > **Immer `pruefe.mjs` aufrufen, nie ein CLI-Werkzeug direkt.**
 
-> **Standard-Critic-Modell (seit 23.11.2026, #138):** `deepseek/deepseek-v4.1-flash` via OpenRouter.
+> **Standard-Critic-Modell (seit 28.12.2026, #707):** `deepseek/deepseek-v4.1-flash-1214` via OpenRouter, die Fassung vom 14.12.2026.
+> Die Kennung ohne Datum (seit 23.11.2026, #138) zeigt bei OpenRouter auf die Fassung vom September. Am 28.12.2026 hatte
+> 1214 dort 61 ZDR-Endpunkte. Rückweg: `--modell deepseek/deepseek-v4.1-flash-1017`.
 > Vorher (ab 20.08.2026) `google/gemini-3.7-flash`. Gemini schied aus, weil am 23.11.2026 kein Gemini-Modell mehr einen
 > ZDR-Endpunkt bei OpenRouter hatte (Abfrage `GET /api/v1/endpoints/zdr`; DeepSeek V4.1 Flash: 31 Endpunkte) und weil
 > DeepSeek ein Vielfaches günstiger ist.
@@ -44,7 +46,7 @@ es im Skript nicht.
 
 | Option | Wirkung |
 |---|---|
-| ohne | `deepseek/deepseek-v4.1-flash` |
+| ohne | `deepseek/deepseek-v4.1-flash-1214` |
 | `--modell <id>` | ein anderes OpenRouter-Modell, z. B. `anthropic/claude-haiku-5.5` |
 | `CRITIC_ZEITGRENZE_S=<s>` (Umgebung) | Zeitgrenze für die Antwort, Standard 300 s, höchstens 3600 s (ungültige Werte → Standard); danach Exit 1 mit Hinweis statt endlosem Warten |
 | fest | Keine Temperatur-Vorgabe, es gilt die Voreinstellung des Modells. Mit `0.1` drehte sich DeepSeek V4.1 Flash beim Denken im Kreis und lieferte kein Urteil (#36). |

@@ -21,7 +21,7 @@ import { pathToFileURL } from "node:url";
 // Seit 23.11.2026 (#138). Gemini schied aus: Am 23.11. hatte kein Gemini-Modell
 // mehr einen ZDR-Endpunkt bei OpenRouter. Pruefer zaehlt nur, wenn seine
 // Modellfamilie eine andere ist als die des Urhebers; fuer DeepSeek-Code --modell nutzen.
-const OPENROUTER_STANDARD_MODELL = "deepseek/deepseek-v4.1-flash";
+const OPENROUTER_STANDARD_MODELL = "deepseek/deepseek-v4.1-flash-1214";
 const DATENSCHUTZ = { zdr: true, data_collection: "deny" };
 // Ohne Zeitgrenze wartete ein Lauf am 23.11.2026 ueber 5 Minuten auf einen haengenden
 // Anbieter; derselbe Aufruf brauchte danach 7 s. Ueberschreibbar mit CRITIC_ZEITGRENZE_S.
