@@ -12,6 +12,8 @@ from . import chat_inspektor, issue_reihenfolge as ir, leitwarte_bindung as bind
 
 
 ALLE = "null"     # im Feld `erlaubt`: jede wartende Aufgabe des Projekts, in der gewählten Reihenfolge
+RUHE_AB = 1_000_000_000      # #682: Aufträge ohne Pull Request. So hohe Nummern vergibt GitHub hier nie
+START_FRIST = 900.0          # so lange gilt ein verschickter Auftrag als „startet gerade“
 
 
 def _jetzt_iso() -> str:
@@ -75,16 +77,23 @@ def vormerken(*, projekt: str, pr: int, issue: int, stand: str, autoren: list[st
             (projekt, pr, issue, stand, json.dumps(autoren), pruefer, json.dumps(erlaubt), _jetzt_iso())).rowcount)
 
 
-def automatisch_vormerken(projekt: str, pr: int, issue: int, stand: str) -> bool:
+def automatisch_vormerken(projekt: str, pr: int, issue: int, stand: str, gemergt: str = "") -> bool:
     """Freigabe durch den Schalter „nächste Aufgabe starten“ (#200). Ein Pull Request löst höchstens einmal etwas aus."""
     projekt = bindung.projekt(projekt)
     if (not re.fullmatch(r"[a-z0-9][a-z0-9-]{0,63}", projekt) or not re.fullmatch("[0-9a-f]{40}", stand)
             or any(type(i) is not int or i <= 0 for i in (pr, issue)) or chat_inspektor.ist_sensibles_thema(projekt)):
         raise ValueError("Auftrag ist nicht eindeutig")
     with _db() as db:
+        if not _freigegeben(db, projekt):
+            return False
+        laeuft = db.execute("SELECT zeit,ziel FROM folgestart WHERE projekt=? AND phase IN ('versand','quittiert') AND pr>=?",
+                            (projekt, RUHE_AB)).fetchone()
+        if laeuft and laeuft["ziel"] != issue and not _spaeter(gemergt, laeuft["zeit"]):
+            return False      # #682: Ein erst jetzt entdeckter alter Merge ersetzt keinen verschickten Startauftrag
         if (db.execute("SELECT 1 FROM folgestart WHERE pr=?", (pr,)).fetchone()
                 or db.execute("SELECT 1 FROM folgestart WHERE projekt=? AND phase!='fertig' "
-                              "AND NOT (erlaubt=? AND (phase IN ('offen','quittiert') OR ziel=? OR text LIKE 'Überholt%'))", (projekt, ALLE, issue)).fetchone()):
+                              "AND NOT (erlaubt=? AND (phase='offen' OR phase='quittiert' AND pr<? OR ziel=? OR text LIKE 'Überholt%'))",
+                              (projekt, ALLE, RUHE_AB, issue)).fetchone()):      # #682: ein angenommener Startauftrag läuft weiter
             return False
         # Ein neuerer Merge belegt auch einen Auftrag als erledigt, dessen Quittung nie kam.
         db.execute("UPDATE folgestart SET phase='fertig',text='Durch neueren Merge erledigt' WHERE projekt=? AND phase!='fertig'",
@@ -94,6 +103,48 @@ def automatisch_vormerken(projekt: str, pr: int, issue: int, stand: str) -> bool
             VALUES (?,?,?,?,'[]','',?,'offen',NULL,'Prüft den nächsten Start','',?,'')""",
             (projekt, pr, issue, stand, ALLE, _jetzt_iso()))
         return True
+
+
+def ruhend(r: dict) -> bool:
+    """Auftrag für ein ruhendes Projekt, ohne vorherigen Merge (#682)."""
+    return (r.get("pr") or 0) >= RUHE_AB
+
+
+def _freigegeben(db: sqlite3.Connection, projekt: str) -> bool:
+    """Schalter in derselben Transaktion lesen: Wer gerade ausgeschaltet hat, bekommt keinen Start mehr."""
+    if not db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='projektweiter'").fetchone():
+        return False
+    return any(bindung.chat_projekt(p) == bindung.chat_projekt(projekt) for (p,) in db.execute("SELECT projekt FROM projektweiter"))
+
+
+def _spaeter(gemergt: str, zeit: str) -> bool:
+    try:
+        return datetime.fromisoformat(gemergt.replace("Z", "+00:00")) > datetime.fromisoformat(zeit)
+    except (TypeError, ValueError):
+        return False
+
+
+def ruhend_vormerken(projekt: str) -> bool:
+    """#682: Die Automatik ist an und es gibt offene Aufgaben, aber keinen Auftrag. Höchstens ein offener je Projekt."""
+    projekt = bindung.projekt(projekt)
+    if not re.fullmatch(r"[a-z0-9][a-z0-9-]{0,63}", projekt) or chat_inspektor.ist_sensibles_thema(projekt):
+        raise ValueError("Auftrag ist nicht eindeutig")
+    with _db() as db:
+        if (not _freigegeben(db, projekt)
+                or db.execute("SELECT 1 FROM folgestart WHERE projekt=? AND phase!='fertig'", (projekt,)).fetchone()):
+            return False
+        nummer = max(RUHE_AB, (db.execute("SELECT MAX(pr) FROM folgestart").fetchone()[0] or 0) + 1)
+        db.execute("""INSERT INTO folgestart
+            (projekt, pr, issue, stand, autoren, pruefer, erlaubt, phase, ziel, text, empfang, zeit, empfang_zeit)
+            VALUES (?,?,0,'','[]','',?,'offen',NULL,'Prüft den nächsten Start','',?,'')""", (projekt, nummer, ALLE, _jetzt_iso()))
+        return True
+
+
+def _anderes_startet(db: sqlite3.Connection, projekt: str) -> bool:
+    grenze = datetime.now(timezone.utc).timestamp() - START_FRIST
+    return any(datetime.fromisoformat(zeit).timestamp() > grenze for zeit, text in db.execute(
+        "SELECT zeit,text FROM folgestart WHERE projekt!=? AND phase IN ('versand','quittiert')", (projekt,))
+        if zeit and not str(text).startswith("Überholt"))
 
 
 def zuruecknehmen(projekt: str, text: str = "Ausgeschaltet") -> bool:
@@ -138,6 +189,7 @@ def status() -> dict:
         ueberholt = str(r.get("text") or "").startswith(("Überholt", "Ungeklärt/überholt"))
         ergebnis[r["projekt"]] = {
             **{k: r[k] for k in ("pr", "issue", "ziel", "phase", "text")},
+            **({"pr": None, "issue": None} if ruhend(r) else {}),
             "zeit": r.get("zeit") or "",
             "empfang_bestaetigt": empfang_ok,
             "empfang_zeit": r.get("empfang_zeit") or "" if empfang_ok else "",
@@ -211,7 +263,7 @@ def _reservieren(r, board):
     thema = r["projekt"]
     if board.get("fehler") or (board.get("stand_alter_s") or 0) > 60:
         raise Warten("Stand unvollständig oder veraltet")
-    if not any(p.get("nummer") == r["pr"] and bindung.projekt(p.get("projekt")) == thema
+    if not ruhend(r) and not any(p.get("nummer") == r["pr"] and bindung.projekt(p.get("projekt")) == thema
                and p.get("branch", "").endswith(f"-{r['issue']}") for p in board.get("gelandet", [])):
         raise Warten("Wartet auf Merge")
     if bindung.arbeitsplatz(thema, board.get("worktrees") or []) or any(
@@ -220,6 +272,10 @@ def _reservieren(r, board):
     if r["erlaubt"] == ALLE and projekt_folge.sperren(board)(thema):
         raise Warten("Es arbeiten schon genug Projekte gleichzeitig")
     with _db() as db:
+        if r["erlaubt"] == ALLE and not _freigegeben(db, thema):
+            raise Warten("Projekt-Automatik nicht freigegeben")
+        if ruhend(r) and _anderes_startet(db, thema):
+            raise Warten("Gerade startet ein anderes Projekt")
         liste = ir._liste(board, db).get(thema, [])
         ziel = next((i for i in liste if i != r["issue"]), None)
         if not ziel:
@@ -239,8 +295,17 @@ class NichtGesendet(Warten):
     """Vor dem Versand abgebrochen: Der Chat hat sicher nichts bekommen, der Auftrag darf später erneut versucht werden (#630)."""
 
 
+def _nach_projektfolge(auftraege: list[dict]) -> list[dict]:
+    """#682: Wer in der Warteschlange weiter oben steht, startet zuerst."""
+    try:
+        folge = projekt_folge.lesen({})["folge"]
+    except sqlite3.Error:
+        folge = []
+    return sorted(auftraege, key=lambda r: folge.index(r["projekt"]) if r["projekt"] in folge else len(folge))
+
+
 def takt(stand_fn, senden_fn, weck_fn=None, belegung_fn=None):
-    for r in _offen():
+    for r in _nach_projektfolge(_offen()):
         if r["phase"] == "versand":
             # #562: Vor einem Weck-Check prüfen, ob im einzigen Arbeitsbaum inzwischen ein anderes Issue läuft.
             if belegung_fn is not None:
