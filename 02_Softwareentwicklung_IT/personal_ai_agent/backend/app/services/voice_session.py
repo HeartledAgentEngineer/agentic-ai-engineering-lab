@@ -857,6 +857,7 @@ class FullDuplexVoicePipeline:
         return ergebnis.text, None
 
     async def _stream_openrouter_sentences(self, user_text: str, gen: int) -> None:
+        werkzeuge.neue_nachricht()
         api_key = getattr(settings, "openrouter_api_key", "")
         model = getattr(settings, "llm_model", "deepseek/deepseek-v4.1-flash")
 

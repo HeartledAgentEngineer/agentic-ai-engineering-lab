@@ -40,7 +40,8 @@ _BILD_DATEIEN: Dict[str, Any] = {}
 SYSTEM_HINWEIS = (
     "\n\n[Werkzeuge] Du hast Werkzeuge zum Nachschlagen UND zum Ändern/Speichern persönlicher Daten: "
     "Du kannst Fakten im Langzeitgedächtnis speichern (erinnerung_speichern) oder löschen "
-    "(erinnerung_loeschen), Personen-Profile und Notizen bearbeiten (person_profil_aendern) und Notizen "
+    "(erinnerung_loeschen), Personen-Profile und Notizen bearbeiten (person_profil_aendern), leere Personen-Profile nach "
+    "Rückfrage löschen (person_profil_loeschen) und Notizen "
     "zu Bildern/Ereignissen sichern (notiz_speichern). Nutze diese Werkzeuge direkt, wenn Sebastian "
     "Daten, Fakten oder Notizen ändern, anpassen oder ergänzen möchte. Dafür brauchst du KEINEN Hermes "
     "und verweist auch nicht auf ihn. Wenn eine Frage von bestehenden Daten abhängt, schlage nach, "
@@ -836,6 +837,54 @@ def _erinnerung_loeschen(args: Dict[str, Any]) -> Ergebnis:
     return Ergebnis(f"Erinnerung {mid} konnte nicht gefunden oder gelöscht werden.", ok=False)
 
 
+# Rueckfragen, die erst Sebastians naechste Nachricht beantworten kann (Issue #609).
+# Das Modell kann sich die Bestaetigung so nicht im selben Zug selbst geben.
+_NACHRICHT = 0
+_RUECKFRAGEN: Dict[str, int] = {}
+
+
+def neue_nachricht() -> None:
+    """Zu Beginn jeder Nachricht von Sebastian rufen (Chat und Sprache)."""
+    global _NACHRICHT
+    _NACHRICHT += 1
+    # Nur die unmittelbar vorige Rueckfrage bleibt gueltig.
+    for schluessel in [k for k, n in _RUECKFRAGEN.items() if n < _NACHRICHT - 1]:
+        _RUECKFRAGEN.pop(schluessel, None)
+
+
+def _beantwortet(was: str, name: str, bestaetigt: Any) -> bool:
+    """True, wenn genau dazu in der vorigen Nachricht gefragt wurde; sonst Frage vormerken."""
+    schluessel = f"{was}:{name.casefold()}"
+    if bestaetigt is True and _RUECKFRAGEN.get(schluessel, _NACHRICHT) < _NACHRICHT:
+        _RUECKFRAGEN.pop(schluessel, None)
+        return True
+    _RUECKFRAGEN[schluessel] = _NACHRICHT
+    return False
+
+
+def _person_profil_loeschen(args: Dict[str, Any]) -> Ergebnis:
+    from app.services import gruppen_quiz
+
+    name = str(args.get("name") or "").strip()
+    if not name:
+        return Ergebnis("Bitte den Namen des Profils angeben.", ok=False)
+    stand = gruppen_quiz.leeres_profil_loeschen(name)
+    if not stand.get("ok"):
+        aehnlich = stand.get("aehnlich") or []
+        zusatz = f" Ähnliche Profile: {', '.join(aehnlich)}." if aehnlich else ""
+        return Ergebnis(f"Nicht gelöscht. {stand.get('fehler')}{zusatz}", ok=False)
+    if not _beantwortet("loeschen", stand["name"], args.get("bestaetigt")):
+        angaben = stand.get("angaben") or []
+        inhalt = f"Darin steht noch: {', '.join(angaben)}." if angaben else "Es ist ganz leer."
+        return Ergebnis(f"Noch nichts gelöscht. Frage Sebastian jetzt, ob das Profil „{stand['name']}“ weg soll. "
+                        f"{inhalt} Erst nach seinem Ja in der nächsten Nachricht mit bestaetigt=true aufrufen.")
+    fertig = gruppen_quiz.leeres_profil_loeschen(stand["name"], bestaetigt=True)
+    if not fertig.get("ok"):
+        return Ergebnis(f"Nicht gelöscht. {fertig.get('fehler')}", ok=False)
+    return Ergebnis(f"Profil „{fertig['name']}“ gelöscht, Fotos und Gesichter blieben unberührt. "
+                    "Rückgängig im Personen-Quiz holt es zurück.")
+
+
 def _person_profil_aendern(args: Dict[str, Any]) -> Ergebnis:
     from app.services import gruppen_quiz
 
@@ -851,7 +900,9 @@ def _person_profil_aendern(args: Dict[str, Any]) -> Ergebnis:
     telefonnummer = args.get("telefonnummer")
     nummern = args.get("nummern")
     kontakt_id = args.get("kontakt_id")
+    neu = args.get("neu_anlegen") is True and _beantwortet("anlegen", name, True)
     res = gruppen_quiz.profil_ergaenzen(
+        neu_erlaubt=neu,
         name=name,
         beziehung=beziehung,
         notiz=notiz,
@@ -874,6 +925,14 @@ def _person_profil_aendern(args: Dict[str, Any]) -> Ergebnis:
         if beziehung:
             teile.append(f"Beziehung: {beziehung}.")
         return Ergebnis(" ".join(teile))
+    if res.get("unbekannt"):
+        _beantwortet("anlegen", name, False)
+        aehnlich = res.get("aehnlich") or []
+        frage = (f"Ähnliche Namen: {', '.join(aehnlich)}. Frage Sebastian, ob eine dieser Personen gemeint ist "
+                 "oder ob ein neues Profil angelegt werden soll." if aehnlich else
+                 "Frage Sebastian, ob ein neues Profil angelegt werden soll.")
+        return Ergebnis(f"Nichts gespeichert: „{name}“ ist noch nicht bekannt. {frage} Erst nach seinem Ja "
+                        "in der nächsten Nachricht mit neu_anlegen=true aufrufen.", ok=False)
     return Ergebnis(f"Änderung für {name} fehlgeschlagen: {res.get('fehler')}", ok=False)
 
 
@@ -1585,9 +1644,23 @@ REGISTER: Dict[str, Werkzeug] = {w.name: w for w in [
             "nachname": {"type": "string", "description": "Nachname (optional)"},
             "spitznamen": {"type": "string", "description": "Spitzname(n) (optional)"},
             "kontakt_id": {"type": "string", "description": "Optionale ID des Telefonbuch-Kontakts"},
+            "neu_anlegen": {"type": "boolean", "description": "Nur true, wenn Sebastian auf die Rückfrage hin "
+                            "ein neues Profil bestätigt hat"},
         }, ["name"]),
         _person_profil_aendern,
         "👥 aktualisiert Personen- & Telefonbuchdaten …",
+    ),
+    Werkzeug(
+        "person_profil_loeschen",
+        "Löscht ein leeres, versehentlich angelegtes Personenprofil (ohne Gesichter, Bildgruppen, "
+        "Referenzbilder und Telefonbuch-Kontakt). Zuerst ohne bestaetigt aufrufen, Sebastian fragen und "
+        "erst nach seinem Ja mit bestaetigt=true wiederholen. Löscht nie Fotos oder Gesichter.",
+        _obj({
+            "name": {"type": "string", "description": "Genauer Name des Profils"},
+            "bestaetigt": {"type": "boolean", "description": "Nur true, wenn Sebastian auf die Rückfrage Ja gesagt hat"},
+        }, ["name"]),
+        _person_profil_loeschen,
+        "👥 prüft leeres Personenprofil …",
     ),
     Werkzeug(
         "notiz_speichern",
