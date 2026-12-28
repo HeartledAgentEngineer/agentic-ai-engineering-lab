@@ -26,6 +26,7 @@ from pydantic import BaseModel, Field
 from app.router import auth
 from app.services import orbi_sonos, pc_bridge_service
 from app.services.voice_session import (
+    STANDARD_STILLE_MS,
     VoiceSessionState,
     voice_session_manager,
 )
@@ -40,7 +41,7 @@ class SessionStartRequest(BaseModel):
     mode: str = Field("voice_chat", description="Modus: 'voice_chat', 'car_call' oder 'telephony'")
     caller_id: Optional[str] = Field(None, description="Anrufer-ID oder Telefonnummer")
     vad_sensitivity: float = Field(0.5, ge=0.0, le=1.0, description="VAD-Empfindlichkeit 0.0 - 1.0")
-    silence_threshold_ms: int = Field(500, ge=100, le=2000, description="Stille-Schwellenwert in ms")
+    silence_threshold_ms: int = Field(STANDARD_STILLE_MS, ge=100, le=3000, description="Stille-Schwellenwert in ms")
     car_mode: bool = Field(False, description="Kompakter Auto-/Freisprechmodus")
     conversation_id: Optional[str] = Field(None, description="Ziel-Chat: 'conv_main' oder 'conv_code'")
 

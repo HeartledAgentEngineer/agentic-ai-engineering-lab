@@ -112,6 +112,15 @@ def test_api_endpoints_integration():
     sid = daten["session_id"]
     assert daten["state"] == "idle"
 
+    # 1b. Route-Standard ohne explizites silence_threshold_ms -> 1500 ms / 75 Chunks (#781)
+    res_std = client.post("/api/voice/session/start", json={"mode": "voice_chat"})
+    assert res_std.status_code == 201
+    std_daten = res_std.json()
+    assert std_daten["silence_threshold_ms"] == 1500
+    std_sess = voice_session_manager.get_session(std_daten["session_id"])
+    assert std_sess is not None and std_sess.pipeline.silence_chunks_required == 75
+    client.delete(f"/api/voice/session/{std_daten['session_id']}")
+
     # 2. Notrufnummer-Schutz testen
     res_notruf = client.post("/api/voice/session/start", json={
         "mode": "telephony",

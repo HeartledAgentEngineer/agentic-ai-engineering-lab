@@ -637,7 +637,7 @@ class FullDuplexVoicePipeline:
                 self._silence_counter += 1
                 self._speech_chunks.append(chunk)
                 if self._silence_counter >= self.silence_chunks_required:
-                    # 22 Chunks Stille (~440-450 ms) -> Segment abschliessen
+                    # Stille-Grenze erreicht (Standard: 75 Chunks = 1500 ms, #781) -> Segment abschliessen
                     self.flush_speech_segment()
 
         return {
