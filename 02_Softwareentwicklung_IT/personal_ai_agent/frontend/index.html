@@ -15,7 +15,7 @@
     <meta name="agent-schluessel" content="">
     <title>Personal AI Agent</title>
     <link rel="manifest" href="manifest.json">
-    <link rel="stylesheet" href="style.css?v=20261228B">
+    <link rel="stylesheet" href="style.css?v=20261228C">
 </head>
 <body>
     <div id="app">
@@ -63,6 +63,7 @@
                 <button id="tab-btn-gruppen" class="modul-tab-btn" role="tab" aria-selected="false" aria-controls="gruppen-sheet" type="button"><span class="tab-icon">👥</span><span class="tab-text">Bekannte</span></button>
                 <button id="tab-btn-alltag" class="modul-tab-btn" role="tab" aria-selected="false" aria-controls="alltag-sheet" type="button"><span class="tab-icon">📅</span><span class="tab-text">Alltag</span></button>
                 <button id="tab-btn-sonos" class="modul-tab-btn" role="tab" aria-selected="false" aria-controls="sonos-sheet" type="button"><span class="tab-icon">🔊</span><span class="tab-text">Sonos</span></button>
+                <button id="tab-btn-concertify" class="modul-tab-btn" role="tab" aria-selected="false" aria-controls="concertify-sheet" type="button"><span class="tab-icon">🎸</span><span class="tab-text">Concertify</span></button>
                 <button id="tab-btn-orbit" class="modul-tab-btn" role="tab" aria-selected="false" aria-controls="orbit-sheet" type="button"><span class="tab-icon">🪐</span><span class="tab-text">Orbit</span></button>
             </nav>
             <!-- Nur in der Android-App sichtbar (handy_nachsehen.js, Issue #65). -->
@@ -1087,6 +1088,25 @@
     </div>
 
     
+    <!-- Concertify (Issue #774): Konzerte, Bands und Setlists, nur lesend. -->
+    <div id="concertify-sheet" hidden role="tabpanel" aria-labelledby="tab-btn-concertify">
+        <div class="sheet-panel sonos-panel" role="dialog" aria-modal="false" aria-label="Concertify">
+            <div class="sheet-head">
+                <h2>Concertify</h2>
+                <button id="concertify-close" class="sheet-close" title="Schließen" aria-label="Schließen">&times;</button>
+            </div>
+            <div class="sonos-body">
+                <p id="concertify-status" class="sonos-status" aria-live="polite">Lade Konzerte …</p>
+                <input id="concertify-suche" type="search" placeholder="Band, Ort oder Festival suchen" aria-label="Konzerte durchsuchen" autocomplete="off">
+                <div id="concertify-liste"></div>
+                <details id="concertify-frueher" hidden>
+                    <summary id="concertify-frueher-titel">Vergangene Konzerte</summary>
+                    <div id="concertify-frueher-liste"></div>
+                </details>
+            </div>
+        </div>
+    </div>
+
     <!-- Sonos Music Drop (12.11.2026): Das Handy hört über das Mikrofon mit und senkt
          die Sonos-Musik, solange es laut ist. Der Sensor startet nur auf bewussten
          Tipp (oder wenn der Modus schon an ist — z. B. per Schnelleinstellungskachel);
@@ -1249,7 +1269,7 @@
     <script src="bild_beschreibung.js?v=20261102B"></script>
     <script src="pcloud_hinweis.js?v=20261208A"></script>
     <script defer src="orbit-kanban.js?v=20261226A"></script>
-    <script src="app.js?v=20261228L"></script>
+    <script src="app.js?v=20261228M"></script>
     <script src="handy_nachsehen.js?v=20261228B"></script>
     <script src="backend_wache.js?v=20261228A"></script>
     <script src="weckwort.js?v=20261228B"></script>
@@ -1260,6 +1280,7 @@
     <script src="alltag.js?v=20261228C"></script>
     <script src="gruppen_quiz.js?v=20261227A"></script>
     <script src="sonos.js?v=20261227A"></script>
+    <script src="concertify.js?v=20261228A"></script>
     <!-- Weck-Overlay (wecken.js, 30.09.2026) ist seit 01.10.2026 NICHT mehr
          eingebunden — Wunsch Sebastian: der große Sprechknopf unten doppelte nur
          das Mikrofon in der Eingabeleiste. Gebraucht wird das Hören VON AUSSEN

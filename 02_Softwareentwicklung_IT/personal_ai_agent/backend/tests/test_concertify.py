@@ -1,0 +1,82 @@
+"""Concertify im Agenten (Issue #774): Übertragung vom PC und Ansicht, nur erfundene Konzerte."""
+import importlib.util
+import json
+from datetime import date
+from pathlib import Path
+
+from app.services import concertify_service
+
+PROJEKT = Path(__file__).resolve().parents[2]
+_spez = importlib.util.spec_from_file_location("concertify_aufs_handy", PROJEKT / "tools" / "handy" / "concertify_aufs_handy.py")
+werkzeug = importlib.util.module_from_spec(_spez)
+_spez.loader.exec_module(werkzeug)
+
+QUELLE = {
+    "last_updated": "2026-12-01", "spotify_display_name": "Beispielkonto", "concert_history": [{"playlist_id": "x"}],
+    "hamburg_artists": {
+        "Testband": {"dates": ["2027-02-01", "2026-11-01", "kaputt"], "venue": "Halle A",
+                     "venues": {"2027-02-01": "Halle B"}, "cities": {"2027-02-01": "Musterstadt"}}},
+    "rip_artists": {"Festband": {"dates": ["2027-06-05"], "venue": "Park", "festival": "Beispielfest", "day": "Samstag",
+                                 "stage": "Haupt", "start": "20:00", "end": "21:00"}},
+    "support_acts": {"Testband": {"2027-02-01": ["VORBAND"]}},
+    "setlist_data": {
+        "Testband": {"setlist_titles": ["Lied 1", "Lied 2"], "is_encore": {"Lied 2": True}, "play_counts": {"Lied 1": 4},
+                     "badges": {"Lied 1": "setlist", "Lied 2": "spotify"}, "total_concerts_analyzed": 5,
+                     "spotify_uris": {"Lied 1": "spotify:track:abc"}},
+        "Vorband": {"setlist_titles": ["Lied 3"]}, "Fremd": {"setlist_titles": ["Lied 4"]}, "Festband": {}},
+}
+
+
+def test_vom_pc_bis_in_die_ansicht(tmp_path, monkeypatch, capsys):
+    quelle, ziel = tmp_path / "concert_data.json", tmp_path / "concertify.json"
+    quelle.write_text(json.dumps(QUELLE), encoding="utf-8")
+    befehle = []
+
+    def adb(befehl):
+        befehle.append(befehl)
+        return 0, str(ziel.stat().st_size) if "stat" in befehl else ""
+
+    argumente = ["--quelle", str(quelle), "--ausgabe", str(ziel)]
+    assert werkzeug.main(argumente, adb) == 0 and not ziel.exists() and not befehle      # Trockenlauf
+    assert werkzeug.main([*argumente, "--senden", "--adb", "adb -P 5038"], adb) == 0
+    assert befehle[0][:4] == ["adb", "-P", "5038", "push"]
+    text = ziel.read_text(encoding="utf-8")
+    assert "spotify:" not in text and "Beispielkonto" not in text and "Fremd" not in text
+    assert "Testband" not in capsys.readouterr().out                                    # nur Zahlen
+
+    monkeypatch.setenv("CONCERTIFY_JSON", str(ziel))
+    erg = concertify_service.konzerte(heute=date(2026, 12, 28))
+    assert erg["ok"] and erg["stand"] == "2026-12-01"
+    assert [k["datum"] for k in erg["kommende"]] == ["2027-02-01", "2027-06-05"]
+    assert [k["datum"] for k in erg["vergangene"]] == ["2026-11-01"]
+    erstes = erg["kommende"][0]
+    assert (erstes["ort"], erstes["stadt"]) == ("Halle B", "Musterstadt")
+    assert [a["name"] for a in erstes["acts"]] == ["Testband", "VORBAND"]
+    lieder = erstes["acts"][0]["setlist"]["lieder"]
+    assert lieder[0] == {"titel": "Lied 1", "zugabe": False, "gespielt": 4, "aus_setlist": True}
+    assert lieder[1]["zugabe"] and not lieder[1]["aus_setlist"]
+    assert erstes["acts"][1]["setlist"]["lieder"][0]["titel"] == "Lied 3"               # andere Schreibweise
+    assert erg["kommende"][1]["festival"] == "Beispielfest" and erg["kommende"][1]["acts"][0]["setlist"] is None
+
+
+def test_fehlende_und_kaputte_daten(tmp_path, monkeypatch):
+    monkeypatch.setenv("CONCERTIFY_JSON", str(tmp_path / "fehlt.json"))
+    assert "concertify_aufs_handy.py" in concertify_service.konzerte()["hinweis"]
+    for inhalt in ("{", "[]", '{"setlists": {}, "konzerte": [1]}'):
+        (tmp_path / "kaputt.json").write_text(inhalt, encoding="utf-8")
+        monkeypatch.setenv("CONCERTIFY_JSON", str(tmp_path / "kaputt.json"))
+        erg = concertify_service.konzerte()
+        assert not erg["ok"] and "nicht lesbar" in erg["hinweis"]
+    assert werkzeug.main(["--quelle", str(tmp_path / "fehlt.json")]) == 3
+    assert werkzeug.main(["--ausgabe", str(PROJEKT / "x.json"), "--schreiben"]) == 2
+
+
+def test_uebertragung_fehlgeschlagen(tmp_path):
+    quelle = tmp_path / "q.json"
+    quelle.write_text(json.dumps(QUELLE), encoding="utf-8")
+    assert werkzeug.main(["--quelle", str(quelle), "--ausgabe", str(tmp_path / "z.json"), "--senden"], lambda b: (1, "")) == 1
+
+
+def test_startskripte_uebernehmen_die_datei():
+    for name, anzahl in (("start-termux.sh", 3), ("termux/start-vorbereiten.sh", 2)):
+        assert (PROJEKT / name).read_text(encoding="utf-8").count("concertify.json") == anzahl

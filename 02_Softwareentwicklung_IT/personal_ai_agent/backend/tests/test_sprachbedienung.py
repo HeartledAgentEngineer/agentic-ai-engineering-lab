@@ -20,7 +20,7 @@ def _aktion(text):
 
 
 @pytest.mark.parametrize("text, ziel", [
-    ("Öffne Sonos.", "sonos"), ("Wechsle zu Orbit", "orbit"), ("Zeig mir die Orbit-Übersicht", "orbit-aufgaben"),
+    ("Öffne Sonos.", "sonos"), ("Zeig mir meine Konzerte", "concertify"), ("Wechsle zu Orbit", "orbit"), ("Zeig mir die Orbit-Übersicht", "orbit-aufgaben"),
     ("Öffne die Mahlzeiten", "mahlzeiten"), ("Zeig mir den Schlaf!", "schlaf"),
     ("Bitte öffne den Tagesablauf", "tagesablauf"), ("Wochenansicht anzeigen", "alltag-woche"),
     ("Zeige die Tagesansicht", "alltag-tag"), ("Öffne das Gedächtnis", "gedaechtnis"),
