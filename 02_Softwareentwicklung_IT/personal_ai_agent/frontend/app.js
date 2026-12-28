@@ -9071,6 +9071,7 @@ async function appSprachbefehlAusfuehren(text) {
 // (backend/app/services/sprachbefehl_service.py); Unbekanntes bleibt ohne Wirkung.
 const SPRACH_ZIELE = {
     'sonos': () => { appAktiviereTab('sonos'); return true; },
+    'concertify': () => { appAktiviereTab('concertify'); return true; },
     'orbit': () => { appAktiviereTab('orbit'); orbitUntertabZeigen('chat'); return true; },
     'orbit-aufgaben': () => { appAktiviereTab('orbit'); orbitUntertabZeigen('dashboard'); return true; },
     'mahlzeiten': () => sprachAlltag('mahlzeiten'),
@@ -14184,7 +14185,7 @@ async function orbitChatSenden() {
     });
 })();
 
-const modulGeschlossen = { erzaehlen: true, gruppen: true, alltag: true, sonos: true, orbit: true };
+const modulGeschlossen = { erzaehlen: true, gruppen: true, alltag: true, sonos: true, concertify: true, orbit: true };
 
 function headerHoeheAktualisieren() {
     const h = document.getElementById('header');
@@ -14197,7 +14198,7 @@ function appAktiviereTab(tabId, optionen) {
     aktiverTab = tabId;
     const aktuell = document.getElementById('seitenmenue-aktuell');
     if (aktuell) aktuell.textContent = document.getElementById('tab-btn-' + tabId)?.querySelector('.tab-text')?.textContent || 'Bereiche';
-    const tabs = ['chat', 'erzaehlen', 'gruppen', 'alltag', 'sonos', 'orbit'];
+    const tabs = ['chat', 'erzaehlen', 'gruppen', 'alltag', 'sonos', 'concertify', 'orbit'];
     tabs.forEach((t) => {
         const btn = document.getElementById(`tab-btn-${t}`);
         if (btn) {
@@ -14213,6 +14214,7 @@ function appAktiviereTab(tabId, optionen) {
     const gruppenSheet = document.getElementById('gruppen-sheet');
     const alltagSheet = document.getElementById('alltag-sheet');
     const sonosSheet = document.getElementById('sonos-sheet');
+    const concertifySheet = document.getElementById('concertify-sheet');
     const orbitSheet = document.getElementById('orbit-sheet');
 
     if (tabId === 'chat') {
@@ -14222,6 +14224,7 @@ function appAktiviereTab(tabId, optionen) {
         if (gruppenSheet) gruppenSheet.hidden = true;
         if (alltagSheet) alltagSheet.hidden = true;
         if (sonosSheet) sonosSheet.hidden = true;
+        if (concertifySheet) concertifySheet.hidden = true;
         if (orbitSheet) orbitSheet.hidden = true;
     } else {
         if (chatContainer) chatContainer.hidden = true;
@@ -14230,6 +14233,7 @@ function appAktiviereTab(tabId, optionen) {
         if (gruppenSheet) gruppenSheet.hidden = tabId !== 'gruppen';
         if (alltagSheet) alltagSheet.hidden = tabId !== 'alltag';
         if (sonosSheet) sonosSheet.hidden = tabId !== 'sonos';
+        if (concertifySheet) concertifySheet.hidden = tabId !== 'concertify';
         if (orbitSheet) orbitSheet.hidden = tabId !== 'orbit';
 
         // Wenn das Modul geschlossen war (Erststart oder nach echtem Schließen):
@@ -14242,6 +14246,7 @@ function appAktiviereTab(tabId, optionen) {
             else if (tabId === 'gruppen') window.gruppenOeffnen?.();
             else if (tabId === 'alltag') window.alltagOeffnen?.();
             else if (tabId === 'sonos') window.sonosOeffnen?.();
+            else if (tabId === 'concertify') window.concertifyOeffnen?.();
         } else if (optionen?.ohneInit) {
             modulGeschlossen[tabId] = false;
         }
@@ -14250,9 +14255,9 @@ function appAktiviereTab(tabId, optionen) {
 }
 
 // Zurück-Taste: Jedes offene Fenster und darunter der offene Bereich (Bekannte, Alltag,
-// Sonos, Orbit) hat einen Verlaufseintrag. Zurück schließt so immer das Oberste und
+// Sonos, Concertify, Orbit) hat einen Verlaufseintrag. Zurück schließt so immer das Oberste und
 // verlässt die App erst aus dem Chat. Erzählen führt seine Ebenen selbst.
-const BEREICHE_MIT_EINTRAG = ['gruppen', 'alltag', 'sonos', 'orbit'];
+const BEREICHE_MIT_EINTRAG = ['gruppen', 'alltag', 'sonos', 'concertify', 'orbit'];
 let verlaufGeht = false; // eigenes history.go() ist unterwegs und meldet sich über popstate
 
 // Feste Fenster: [Kennung, Knopf zum Schließen]. Zur Laufzeit gebaute meldet zurueckFenster() an.
@@ -14384,7 +14389,7 @@ function appTabSync() {
         ev.preventDefault();
         ziele[(ziele.indexOf(ev.target) + richtung + ziele.length) % ziele.length]?.focus();
     });
-    ['chat', 'erzaehlen', 'gruppen', 'alltag', 'sonos', 'orbit'].forEach(tabId => {
+    ['chat', 'erzaehlen', 'gruppen', 'alltag', 'sonos', 'concertify', 'orbit'].forEach(tabId => {
         dran('tab-btn-' + tabId, 'click', () => {
             schliessen(() => appAktiviereTab(tabId));
         });
@@ -14392,7 +14397,7 @@ function appTabSync() {
 })();
 
 // 2. Schließen-Knöpfe aller Modulblätter
-['erzaehlen-close', 'gruppen-close', 'alltag-close', 'sonos-close', 'orbit-close'].forEach((id) => {
+['erzaehlen-close', 'gruppen-close', 'alltag-close', 'sonos-close', 'concertify-close', 'orbit-close'].forEach((id) => {
     document.getElementById(id)?.addEventListener('click', () => {
         const modulId = id.replace('-close', '');
         modulGeschlossen[modulId] = true;
@@ -14407,7 +14412,7 @@ function appTabSync() {
 });
 
 // 3. Backdrop-Klicks auf die Modulblätter
-['erzaehlen-sheet', 'gruppen-sheet', 'alltag-sheet', 'sonos-sheet', 'orbit-sheet'].forEach((id) => {
+['erzaehlen-sheet', 'gruppen-sheet', 'alltag-sheet', 'sonos-sheet', 'concertify-sheet', 'orbit-sheet'].forEach((id) => {
     document.getElementById(id)?.addEventListener('click', (e) => {
         const sheet = document.getElementById(id);
         if (sheet && e.target === sheet) {

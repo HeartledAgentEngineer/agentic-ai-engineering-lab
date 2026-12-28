@@ -53,6 +53,7 @@ from app.router import (
     voice_stream,
     alltag,
     sonos,
+    concertify,
     musik,
     handy_meldungen,
 )
@@ -313,6 +314,8 @@ app.include_router(alltag.router, dependencies=[Depends(auth.require_api_key)])
 # Musik-Historie & Live-Status über stats.fm API v1 (2026-11-21): rein lesend,
 # Opt-in über STATSFM_USER oder ~/.config/heyagent/statsfm.json.
 app.include_router(musik.router, dependencies=[Depends(auth.require_api_key)])
+# Konzerte und Setlists aus Concertify (Issue #774): nur lesend, Datei kommt vom PC.
+app.include_router(concertify.router, dependencies=[Depends(auth.require_api_key)])
 # Neue WhatsApp-Nachrichten aus den Benachrichtigungen (Issue #519): nur im Arbeitsspeicher,
 # die Android-App schickt sie erst, wenn der Nutzer das Mitlesen einschaltet.
 app.include_router(handy_meldungen.router, dependencies=[Depends(auth.require_api_key)])
