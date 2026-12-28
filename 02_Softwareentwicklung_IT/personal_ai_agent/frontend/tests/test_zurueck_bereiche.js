@@ -1,4 +1,4 @@
-// Zurück-Taste in den Bereichen (Issue #591): führt in den Chat statt aus der App.
+// Zurück-Taste (Issues #591, #607): schließt das Oberste, dann den Bereich, erst im Chat die App.
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
@@ -8,6 +8,14 @@ const quelle = lesen('app.js');
 const block = quelle.slice(quelle.indexOf('const modulGeschlossen'), quelle.indexOf('// ── Ende Modul-Tab-System ──'));
 const EIGENE = ['gruppen', 'alltag', 'sonos', 'orbit'];
 const ALLE = ['erzaehlen', ...EIGENE];
+const FENSTER = { // Fenster: [Knopf zum Schließen, Bereich]
+    'chat-sheet': ['chats-close', 'chat'], 'memory-sheet': ['memory-close', 'chat'],
+    'selbsttest-sheet': ['selbsttest-close', 'chat'], 'model-sheet': ['model-close', 'chat'],
+    'car-call-overlay': ['car-call-hangup', 'chat'], 'bericht-vorschau': ['bericht-vorschau-zu', 'alltag'],
+    'gruppen-person': ['gruppen-person-zurueck', 'gruppen'],
+    'gruppen-alle-ansicht': ['gruppen-alle-zurueck', 'gruppen'],
+    'gruppen-detail-zurueck': ['gruppen-detail-zurueck', 'gruppen'],
+};
 
 function aufbau() {
     const elemente = {};
@@ -32,7 +40,8 @@ function aufbau() {
     function element(id) {
         const klicks = [];
         return elemente[id] = {
-            id, hidden: true, open: false, offsetHeight: 0,
+            id, hidden: true, open: false, offsetHeight: 0, isConnected: true, style: {},
+            closest() { return this.hidden || (this.in && elemente[this.in].hidden) ? this : null; },
             classList: { toggle() {} }, setAttribute() {}, focus() {},
             querySelector: () => null, querySelectorAll: () => [],
             showModal() { this.open = true; }, close() { this.open = false; },
@@ -42,16 +51,26 @@ function aufbau() {
     }
     ['seitenmenue', 'seitenmenue-oeffnen', 'seitenmenue-schliessen', 'modul-tab-bar', 'chat-container', 'input-area',
         'tab-btn-chat'].forEach(element);
+    elemente['chat-container'].hidden = false;
     ALLE.forEach(t => [`tab-btn-${t}`, `${t}-sheet`, `${t}-close`].forEach(element));
+    Object.entries(FENSTER).forEach(([id, [knopf, bereich]]) => {
+        element(id);
+        if (knopf !== id) element(knopf);
+        if (bereich !== 'chat') elemente[id].in = `${bereich}-sheet`;
+        elemente[knopf].addEventListener('click', () => { elemente[id].hidden = true; geschlossen.push(id); });
+    });
+    const beobachter = [];
     const tasten = [];
     const document = {
         getElementById: id => elemente[id] || null,
         addEventListener(art, fn) { if (art === 'keydown') tasten.push(fn); },
+        body: {},
         documentElement: { style: { setProperty() {} } },
     };
     const window = { addEventListener(art, fn) { if (art === 'popstate') lauscher.push(fn); } };
-    const umgebung = { document, window, history: verlauf, setTimeout: fn => spaeter.push(fn), console };
-    vm.runInNewContext("let aktiverTab = 'chat';\n" + block + '\nwindow.aktiv = () => aktiverTab;', umgebung);
+    const umgebung = { document, window, history: verlauf, setTimeout: fn => spaeter.push(fn), console,
+        MutationObserver: class { constructor(fn) { beobachter.push(fn); } observe() {} } };
+    vm.runInNewContext("let aktiverTab = 'chat';\n" + block + '\nwindow.aktiv = () => aktiverTab; window.fenster = zurueckFenster;', umgebung);
     // Module laden nach app.js und räumen beim Schließen selbst auf
     EIGENE.forEach(t => elemente[`${t}-close`].addEventListener('click', () => {
         geschlossen.push(t);
@@ -74,6 +93,9 @@ function aufbau() {
         klick(id) { elemente[id].click(); ruhe(); },
         escape() { tasten.forEach(fn => fn({ key: 'Escape' })); ruhe(); },
         zurueck() { verlauf.back(); ruhe(); },
+        /** Der Browser meldet Änderungen gesammelt nach dem laufenden Schritt */
+        gemeldet() { beobachter.forEach(fn => fn()); ruhe(); },
+        zeige(id) { elemente[id].hidden = false; this.gemeldet(); },
         imChat() {
             assert.equal(window.aktiv(), 'chat');
             assert.equal(elemente['chat-container'].hidden, false);
@@ -193,6 +215,117 @@ for (const t of EIGENE) {
     a.zurueck();
     a.imChat();
 }
+for (const [id, [knopf, bereich]] of Object.entries(FENSTER)) {
+    // Zurück schließt das Fenster, der Bildschirm dahinter bleibt; danach Chat, dann erst die App
+    const a = aufbau();
+    if (bereich !== 'chat') a.menue(bereich);
+    a.zeige(id);
+    a.zurueck();
+    a.gemeldet();
+    assert.equal(a.elemente[id].hidden, true, id + ' bleibt offen');
+    assert.equal(a.aktiv(), bereich, id + ': Bereich dahinter ging mit zu');
+    if (bereich !== 'chat') a.zurueck();
+    a.imChat();
+    assert.equal(a.verlauf.stelle, 0, id + ': leerer Schritt bleibt übrig');
+    a.zurueck();
+    assert.equal(a.verlauf.verlassen, true);
+    // Über das ✕ geschlossen bleibt kein leerer Schritt übrig
+    const b = aufbau();
+    if (bereich !== 'chat') b.menue(bereich);
+    b.zeige(id);
+    b.elemente[knopf].click();
+    b.gemeldet();
+    assert.equal(b.verlauf.stelle, bereich === 'chat' ? 0 : 1);
+    assert.equal(b.aktiv(), bereich);
+}
+{ // Gestapelte, zur Laufzeit gebaute Fenster: Foto-Editor mit Personensuche darin
+    const a = aufbau();
+    a.menue('gruppen');
+    const fenster = () => ({ isConnected: true, hidden: false, style: {}, closest: () => null });
+    const editor = fenster();
+    const suche = fenster();
+    suche.style.display = 'none';
+    a.window.fenster(suche, () => { suche.style.display = 'none'; });
+    a.window.fenster(editor, () => { editor.isConnected = suche.isConnected = false; });
+    suche.style.display = 'flex';
+    a.gemeldet();
+    a.zurueck();
+    a.gemeldet();
+    assert.equal(suche.style.display, 'none');
+    assert.equal(editor.isConnected, true, 'Editor ging mit zu, Ungespeichertes wäre weg');
+    a.zurueck();
+    a.gemeldet();
+    assert.equal(editor.isConnected, false);
+    assert.equal(a.aktiv(), 'gruppen');
+    a.zurueck();
+    a.imChat();
+}
+{ // Überspringt der Browser Einträge, schließen Fenster und Bereich zusammen
+    const a = aufbau();
+    a.menue('alltag');
+    a.zeige('bericht-vorschau');
+    a.verlauf.go(-2);
+    a.ruhe();
+    assert.equal(a.elemente['bericht-vorschau'].hidden, true);
+    a.imChat();
+}
+{ // Bereich mit offenem Fenster über das Kreuz schließen und wieder öffnen
+    const a = aufbau();
+    a.menue('gruppen');
+    a.zeige('gruppen-person');
+    a.klick('gruppen-close');
+    a.gemeldet();
+    a.imChat();
+    assert.equal(a.verlauf.stelle, 0);
+    a.menue('gruppen');
+    a.gemeldet();
+    a.zurueck();
+    assert.equal(a.elemente['gruppen-person'].hidden, true);
+    assert.equal(a.aktiv(), 'gruppen');
+}
+{ // Fenster über Erzählen: Zurück schließt nur das Fenster, Erzählen bleibt auf seiner Ebene
+    const a = aufbau();
+    a.menue('erzaehlen');
+    a.zeige('model-sheet');
+    a.zurueck();
+    a.gemeldet();
+    assert.equal(a.elemente['model-sheet'].hidden, true);
+    assert.equal(a.aktiv(), 'erzaehlen');
+    assert.equal(a.verlauf.state.erzaehlen, 'liste');
+    a.zurueck();
+    a.imChat();
+}
+{ // Ein toter ✕-Knopf sperrt die Zurück-Taste nicht
+    const a = aufbau();
+    a.elemente['chats-close'].click = () => {};
+    a.zeige('chat-sheet');
+    a.zurueck();
+    a.imChat();
+    assert.equal(a.elemente['chat-sheet'].hidden, true);
+}
+{ // Die Skripte schließen Knöpfe beim Laden an: Feste Fenster stehen in der Seite davor
+    const seite = lesen('index.html');
+    const skripte = seite.indexOf('<script src="anmelden.js');
+    Object.entries(FENSTER).forEach(([id, [knopf]]) => [id, knopf].forEach(k => {
+        const stelle = seite.indexOf(`id="${k}"`);
+        assert.ok(stelle > 0 && stelle < skripte, k + ' steht hinter den Skripten');
+    }));
+}
+{ // Offenes Menü bleibt unberührt, wenn darunter ein Fenster aufgeht
+    const a = aufbau();
+    a.elemente['seitenmenue-oeffnen'].click();
+    a.zeige('car-call-overlay');
+    a.zurueck();
+    assert.equal(a.elemente.seitenmenue.open, false);
+    assert.equal(a.elemente['car-call-overlay'].hidden, false);
+    a.zurueck();
+    assert.equal(a.elemente['car-call-overlay'].hidden, true);
+    a.imChat();
+}
+{ // Alle zur Laufzeit gebauten Vollbilder melden sich an
+    const n = (quelle.match(/zurueckFenster\((?!el,|\))/g) || []).length;
+    assert.equal(n, 7, 'Aufrufe von zurueckFenster: ' + n);
+}
 // Der Eintrag gehört allein app.js, sonst ginge es zwei Schritte zurück
 assert.doesNotMatch(lesen('alltag.js'), /history\.|popstate/);
-console.log('Zurück-Taste in den Bereichen: alle Prüfungen bestanden.');
+console.log('Zurück-Taste: alle Prüfungen bestanden.');

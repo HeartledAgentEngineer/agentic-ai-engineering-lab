@@ -59,6 +59,7 @@ Jede signifikante Änderung muss hier dokumentiert werden:
 
 | Datum | Änderung | Begründung | Geprüft von |
 |-------|----------|-----------|-------------|
+| 28.12.2026 | **Zurück-Taste schließt auch Fenster (Issue #607).** Jedes offene Fenster hat einen eigenen Verlaufseintrag (`frontend/app.js`: `fensterQuellen`, `zurueckFenster()`, `verlaufAbgleichen()`); erst im Chat verlässt Zurück die App. Neue Fenster müssen sich dort anmelden. Test: `frontend/tests/test_zurueck_bereiche.js`. Siehe `docs/changelog-2026-12-28-zurueck-fenster.md`. |
 | 28.12.2026 | **Bestandsaufnahme für die WhatsApp-Automatik (Issue #604).** Neu `tools/handy/whatsapp_bestand.py` (nur lesend, nur Zahlen, Alter und Datum), Aufruf in `termux/hintergrund-aktualisieren.sh`, Anzeige über `tools/handy/diag_holen.py`. Tests: `backend/tests/test_whatsapp_bestand.py`. Siehe `docs/changelog-2026-12-28-whatsapp-bestand.md`. |
 | 28.12.2026 | **Zurück-Taste schließt Bereiche statt die App (Issue #591).** `frontend/app.js`, `alltag.js`, `index.html` (Cache `20261228A`/`20261228B`): ein gemeinsamer Verlaufseintrag für Bekannte, Alltag, Sonos und Orbit, Erzählen unverändert. Neuer Test `frontend/tests/test_zurueck_bereiche.js`. Siehe `docs/changelog-2026-12-28-zurueck-taste.md`. |
 | 27.12.2026 | **Seitenmenü statt Tab-Leiste (Issue #64).** `frontend/index.html`, `app.js`, `style.css` (Cache `20261227G`/`20261227E`): Taste ☰ öffnet die sechs Bereiche, IDs unverändert, Schlaf bleibt unter Alltag. Zurück-Taste und Escape schließen nur das Menü. Siehe `docs/changelog-2026-12-27-seitenmenue.md`. |

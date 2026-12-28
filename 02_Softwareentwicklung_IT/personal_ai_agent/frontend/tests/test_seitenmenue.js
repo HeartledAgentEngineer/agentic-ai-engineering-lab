@@ -30,7 +30,7 @@ const zurueck = () => {
 };
 const history = {pushState(s) { verlauf.push(s); }, back: zurueck};
 const window = {addEventListener(event, fn) { if (event === 'popstate') popstate = fn; }};
-const run = () => vm.runInNewContext(code, {document, history, window, appAktiviereTab(id) { active = id; }});
+const run = () => vm.runInNewContext(code, {document, history, window, fensterAbgleichen() {}, appAktiviereTab(id) { active = id; }});
 run(); // Einzelne Module dürfen fehlen
 const menu = element('seitenmenue');
 const opener = element('seitenmenue-oeffnen');
