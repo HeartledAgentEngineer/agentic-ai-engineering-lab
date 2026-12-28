@@ -13328,8 +13328,9 @@ function tageslaufSchalterText(daten) {
         ? 'Tagesimport ausschalten' : 'Tagesimport einschalten';
 }
 
-/** REINE Beschriftung der beiden WhatsApp-Schalter im Tagesimport (Issue #519). */
+/** REINE Beschriftung der einzelnen Schalter im Tagesimport (Issues #519, #653). */
 const TAGESLAUF_WHATSAPP = {
+    agentenverlaeufe: 'Gespräche mit Claude Code, Codex und Antigravity täglich vom PC holen',
     whatsapp_chats: 'Neue WhatsApp-Nachrichten täglich ins Archiv holen',
     whatsapp_vektoren: 'Neue Nachrichten auch nach Bedeutung findbar machen (Text geht an OpenRouter, ohne Speicherung)',
 };
@@ -13400,7 +13401,7 @@ function _tageslaufMeldung(text) {
 function _tageslaufSperren(gesperrt) {
     _tageslaufBeschaeftigt = gesperrt;
     ['tageslauf-schalter', 'tageslauf-ordner-speichern', 'tageslauf-gemini',
-        'tageslauf-whatsapp_chats', 'tageslauf-whatsapp_vektoren'].forEach((id) => {
+        'tageslauf-whatsapp_chats', 'tageslauf-whatsapp_vektoren', 'tageslauf-agentenverlaeufe'].forEach((id) => {
         const el = _tageslaufEl(id);
         if (el) el.disabled = gesperrt;
     });

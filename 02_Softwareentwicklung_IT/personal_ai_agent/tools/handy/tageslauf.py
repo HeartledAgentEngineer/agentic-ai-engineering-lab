@@ -90,6 +90,7 @@ W1_SKRIPT = os.path.join(HIER, "whatsapp_bilder_hochladen.py")
 W1_ZEITGRENZE_S = 2 * 3600
 CHATS_SKRIPT = os.path.join(HIER, "whatsapp_importieren.py")
 VEKTOREN_SKRIPT = os.path.join(HIER, "whatsapp_vektoren.py")
+AGENTEN_SKRIPT = os.path.join(HIER, "agentenverlaeufe_importieren.py")
 CHATS_ZEITGRENZE_S = 3600
 SPERRE_ALTER_S = 6 * 3600
 AKKU_GRENZE = 20
@@ -434,6 +435,7 @@ def baustein_wa_bilder(skript: str, schreiben: bool, akku_zu_niedrig: bool,
 # ── Baustein 2: WhatsApp-Chats ─────────────────────────────────────────────
 
 _MUSTER_CHATS = re.compile(r"(?m)^neu: (\d+) Nachrichten in (\d+) Chats")
+_MUSTER_AGENTEN = re.compile(r"(?m)^neu: (\d+) Nachrichten in (\d+) Sitzungen")
 _MUSTER_VEKTOREN = re.compile(r"(?m)^gerechnet: (\d+), noch offen: (\d+)")
 
 
@@ -473,6 +475,23 @@ def baustein_wa_chats(einstellungen: Dict[str, Any], schreiben: bool, chats_skri
                         zahlen, True)
     return Ergebnis(name, "fehler", EXIT_FEHLER,
                     f"{text}, Bedeutungssuche nicht ergänzt (Exit {'-' if code is None else code})", zahlen, False)
+
+
+def baustein_agenten(einstellungen: Dict[str, Any], schreiben: bool, skript: str) -> Ergebnis:
+    """Gespraeche mit den Programmieragenten vom PC; nur mit ``agentenverlaeufe: true``."""
+    name = "agenten"
+    if einstellungen.get("agentenverlaeufe") is not True:
+        return Ergebnis(name, "nicht_eingerichtet", EXIT_OK, "Agentenverläufe: ausgeschaltet", {}, True)
+    code, ausgabe = _werkzeug(skript, schreiben)
+    treffer = _MUSTER_AGENTEN.search(ausgabe)
+    if code != 0 or treffer is None:
+        exit_code = code if code in (EXIT_AUFRUF, EXIT_NICHT_PRUEFBAR) else EXIT_FEHLER
+        return Ergebnis(name, "nicht_pruefbar" if exit_code == EXIT_NICHT_PRUEFBAR else "fehler", exit_code,
+                        f"Agentenverläufe: nicht aktualisiert (Exit {'-' if code is None else code})", {}, False)
+    zahlen = {"neu": int(treffer.group(1)), "sitzungen": int(treffer.group(2))}
+    return Ergebnis(name, "ok", EXIT_OK,
+                    f"Agentenverläufe{'' if schreiben else ' (Trockenlauf)'}: {_zahl(zahlen['neu'])} neue Nachrichten "
+                    f"in {_zahl(zahlen['sitzungen'])} Sitzungen", zahlen, True)
 
 
 # ── Baustein 3: Kamera zaehlen (nur lesend) ────────────────────────────────
@@ -564,7 +583,7 @@ def baustein_gemini(einstellungen: Dict[str, Any]) -> Ergebnis:
 # ── Ablauf ─────────────────────────────────────────────────────────────────
 
 BAUSTEIN_LABEL = {"wa_bilder": "WhatsApp-Bilder", "wa_chats": "WhatsApp-Chats",
-                  "kamera": "Kamera", "gemini": "Gemini"}
+                  "kamera": "Kamera", "gemini": "Gemini", "agenten": "Agentenverläufe"}
 
 
 def _isoliert(name: str, funktion: Callable[[], Ergebnis]) -> Ergebnis:
@@ -600,6 +619,8 @@ def _argumente(argv: Optional[List[str]] = None):
                    help="Pfad des WhatsApp-Chat-Werkzeugs (nur fuer Tests)")
     p.add_argument("--vektoren-skript", default=VEKTOREN_SKRIPT, dest="vektoren_skript",
                    help="Pfad des Vektoren-Werkzeugs (nur fuer Tests)")
+    p.add_argument("--agenten-skript", default=AGENTEN_SKRIPT, dest="agenten_skript",
+                   help="Pfad des Agentenverlaeufe-Werkzeugs (nur fuer Tests)")
     p.add_argument("--w1-zeitgrenze", type=float, default=W1_ZEITGRENZE_S, dest="w1_zeitgrenze",
                    help="Zeitgrenze des WhatsApp-Bausteins in Sekunden (Standard 7200)")
     return p.parse_args(argv)
@@ -706,6 +727,7 @@ def _bausteine_und_bericht(args: Any, modus: str, schreibend: bool, einstellunge
             einstellungen, schreibend, args.chats_skript, args.vektoren_skript)),
         _isoliert("kamera", lambda: baustein_kamera(einstellungen, stand)),
         _isoliert("gemini", lambda: baustein_gemini(einstellungen)),
+        _isoliert("agenten", lambda: baustein_agenten(einstellungen, schreibend, args.agenten_skript)),
     ]
     zeilen += [e.text for e in ergebnisse]
     rc = schlechtester_exit(ergebnisse)
@@ -721,7 +743,7 @@ def _bausteine_und_bericht(args: Any, modus: str, schreibend: bool, einstellunge
                 neu["letzter_gesamtlauf"] = heute
                 bausteine = dict(neu["bausteine"]) if isinstance(neu.get("bausteine"), dict) else {}
                 for e in ergebnisse:
-                    if e.status == "ok" and e.name in ("wa_bilder", "wa_chats", "kamera"):
+                    if e.status == "ok" and e.name in ("wa_bilder", "wa_chats", "kamera", "agenten"):
                         bausteine[e.name] = heute
                 neu["bausteine"] = bausteine
                 kamera = next(e for e in ergebnisse if e.name == "kamera")

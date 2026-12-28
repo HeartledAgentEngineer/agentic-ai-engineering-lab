@@ -250,7 +250,7 @@ def test_gesamtlauf_schreibt_stand_bericht_und_log(env, capsys):
     bericht = env.bericht_lesen()
     assert bericht["exit"] == 0 and bericht["stand_fortgeschrieben"] is True
     assert [b["name"] for b in bericht["bausteine"]] == [
-        "wa_bilder", "wa_chats", "kamera", "gemini"]
+        "wa_bilder", "wa_chats", "kamera", "gemini", "agenten"]
     assert bericht["bausteine"][0]["zahlen"]["hochgeladen"] == 12
     assert "WhatsApp-Bilder: 12 hochgeladen" in env.log_text()
     # nichts Liegengebliebenes: keine Temp-Dateien, Sperre freigegeben
@@ -878,6 +878,18 @@ def test_ausfall_wird_gemeldet_und_der_tag_bleibt_offen(env, capsys, chats, vekt
     assert env.bericht_lesen()["stand_fortgeschrieben"] is False
     assert "nicht" in [b["text"] for b in env.bericht_lesen()["bausteine"] if b["name"] == "wa_chats"][0]
     assert (_spur(env, "vektoren") == "") == (chats != 0)    # ohne Import keine Vektoren
+
+
+@pytest.mark.parametrize("code, erwartet", [(0, 0), (3, 3), (1, 1)])
+def test_agentenverlaeufe_nur_mit_schalter_und_ausfall_haelt_den_tag_offen(env, capsys, code, erwartet):
+    extra = _attrappe(env, "agenten", code, "neu: 1234 Nachrichten in 7 Sitzungen\n" if code == 0 else "")
+    env.einstellungen(an=True)
+    assert env.lauf("--jetzt", extra=extra) == 0 and _spur(env, "agenten") == ""
+    env.einstellungen(an=True, agentenverlaeufe=True)
+    assert env.lauf("--trocken", extra=extra) == erwartet and _spur(env, "agenten") == "|"
+    assert env.lauf("--jetzt", extra=extra) == erwartet and _spur(env, "agenten") == "|--schreiben|"
+    assert env.bericht_lesen()["stand_fortgeschrieben"] is (code == 0)
+    assert ("Agentenverläufe: 1.234 neue Nachrichten in 7 Sitzungen" in alles_ausgabe(capsys)) is (code == 0)
 
 
 def test_nachtlauf_wird_beim_start_angemeldet():

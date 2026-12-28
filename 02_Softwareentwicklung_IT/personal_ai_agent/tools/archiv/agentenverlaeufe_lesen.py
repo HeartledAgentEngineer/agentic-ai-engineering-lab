@@ -14,6 +14,7 @@ Exit: 0 = fertig, 1 = Fehler beim Schreiben, 2 = Aufruf- oder Schutzfehler, 3 = 
 """
 import argparse
 import collections
+import gzip
 import json
 import os
 import re
@@ -24,7 +25,7 @@ from datetime import datetime
 from pathlib import Path
 from typing import Any, Callable, Dict, Iterator, List, Optional, Set, Tuple
 
-PAKET = "agentenverlaeufe.jsonl"
+PAKET = "agentenverlaeufe.jsonl.gz"
 RUHE_S = 12 * 3600               # so lange still, dann gilt die letzte Antwort als endgueltig
 MAX_TEXT = 6000
 ERSATZ = "[Zugangsdaten entfernt]"
@@ -264,9 +265,9 @@ def _speichern(ziel: Path, sitzungen: List[Dict[str, Any]]) -> None:
     ziel.mkdir(parents=True, exist_ok=True)
     fd, vorlaeufig = tempfile.mkstemp(dir=ziel, prefix=".verlaeufe-", suffix=".tmp")
     try:
-        with os.fdopen(fd, "w", encoding="utf-8", newline="\n") as datei:
-            for s in sitzungen:
-                datei.write(json.dumps(s, ensure_ascii=False) + "\n")
+        with os.fdopen(fd, "wb") as datei, gzip.GzipFile("", "wb", fileobj=datei, mtime=0) as paket:
+            for s in sitzungen:          # ohne Zeitstempel: gleicher Inhalt ergibt dieselbe Datei
+                paket.write((json.dumps(s, ensure_ascii=False) + "\n").encode("utf-8"))
         os.replace(vorlaeufig, ziel / PAKET)
     except BaseException:
         try:
