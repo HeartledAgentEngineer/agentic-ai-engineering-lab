@@ -1296,6 +1296,12 @@ def render_js() -> str:
     var a = belegung(w.projekt);
     return (a && a.branch === w.branch && a.worktree === w.name && a.zuletzt) || null;
   }
+  // #647: Der Start ist auch ein Beleg. Zehn Minuten lang trägt das Shuttle die Farbe des Programms, das es losgeschickt hat,
+  // außer ein Programm hat seither gearbeitet.
+  function startHarness(w) {
+    var z = letzterChatBeleg(w);
+    return z && z.gestartet && Date.now() - Date.parse(z.zeit) < 600000 ? harnessSchluessel(z.harness) : "";
+  }
   // #369: „Belegt“ gibt es nicht. Entweder arbeitet jemand daran, oder die Arbeit treibt und zeigt, warum.
   function arbeitsLage(w) {
     var z = board && letzterChatBeleg(w);
@@ -4063,7 +4069,7 @@ def render_js() -> str:
     shuttles.forEach(function (sh) {
       if (!sh.worktreeVorhanden) return;
       sh.taetig = taetigkeitVon(sh.projekt, sh.name);
-      sh.harness = sh.taetig ? harnessSchluessel(sh.taetig.harness) : "";
+      sh.harness = sh.taetig ? harnessSchluessel(sh.taetig.harness) : startHarness(sh);
     });
     document.querySelectorAll(".karte[data-kennung]").forEach(function (k) {
       if (k.signalZeigen) k.signalZeigen();
@@ -5364,9 +5370,7 @@ def render_js() -> str:
       var taet = taetigkeitVon(w.projekt, w.name);
       // #194: nur eine belegte Aktivitaet faerbt das Shuttle. Ohne Beleg bleibt es neutral,
       // statt die Projektrolle (z. B. Claude) zu behaupten.
-      // #647: Der Start ist auch ein Beleg. Zehn Minuten lang trägt das Shuttle die Farbe des Programms, das es losgeschickt hat.
-      var los = w.gestartet && Date.now() - Date.parse(w.gestartet.zeit) < 600000 ? w.gestartet : null;
-      var aktiverHarness = (taet && harnessSchluessel(taet.harness)) || (los && z !== "gelandet" && harnessSchluessel(los.harness)) || "";
+      var aktiverHarness = (taet && harnessSchluessel(taet.harness)) || startHarness(w);
       neu.push({
         commits: w.commits, git: w.landung ? "" : gitStand(w), vermisst: w.vermisst, ohneBaum: w.ohneBaum, landung: w.landung,
         ungesichert: w.ungesichert, ungepusht: w.ungepusht, eigene: w.eigene, git_zeit: w.git_zeit,
