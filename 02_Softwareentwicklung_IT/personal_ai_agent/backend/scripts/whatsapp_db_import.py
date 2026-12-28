@@ -33,7 +33,10 @@ Doppelte vermeiden
 Die beiden bereits per Chatexport importierten Gespraeche stecken auch in der
 Datenbank. Der Abgleich laeuft ueber Inhalt statt Namen: je bestehendem
 WhatsApp-Gespraech wird der Datenbank-Chat mit der groessten Uebereinstimmung
-aus ``(Text, Minute)`` gesucht. Fuer verknuepfte Chats (und, bei einem zweiten
+aus ``(Text, Minute)`` gesucht. Das Ergebnis steht danach dauerhaft in
+``whatsapp_kennungen.json`` neben dem Archiv, so aendert ein neuer Name nichts
+mehr. Reicht der Beleg nicht, bleibt der Chat offen: Er wird gezaehlt, aber
+nicht importiert. Fuer verknuepfte Chats (und, bei einem zweiten
 Lauf, fuer alle bereits importierten) werden Nachrichten uebersprungen, die in
 dieser Form schon im Archiv stehen. Der Lauf ist damit **wiederholbar**: ein
 zweiter Aufruf findet 0 Neues.
@@ -42,7 +45,8 @@ Rollen
 ======
 
 ``user`` = eigene Nachrichten (``from_me``), ``kontakt`` = fremde,
-``system`` = Systemnachrichten mit Text. Fremde Beitraege bekommen bewusst
+``system`` = Systemnachrichten mit Text. In Gruppen steht der Absender vor dem
+Text (``[Name] Text``), soweit er bekannt ist. Fremde Beitraege bekommen bewusst
 nicht ``user`` - der Filter ``src/filter.py`` kann so spaeter entscheiden, was
 den Rechner verlassen darf.
 
@@ -74,6 +78,12 @@ import shutil
 import sqlite3
 import sys
 from typing import Any, Dict, Iterable, List, Optional, Sequence, Set, Tuple
+
+BACKEND = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+if BACKEND not in sys.path:
+    sys.path.insert(0, BACKEND)
+
+from scripts.whatsapp_kennungen import Kennungsbuch, KennungenKaputt, standard_pfad  # noqa: E402
 
 # ── Standardpfade (persoenliche Daten, bewusst AUSSERHALB des Repos) ─────────
 
@@ -116,6 +126,18 @@ def _normtext(text: Optional[str]) -> str:
     return UNSICHTBAR.sub("", text or "").strip()
 
 
+_ABSENDER = re.compile(r"^(?:\[[^\[\]\n]{1,80}\] )+")
+
+
+def _vergleichstext(text: Optional[str]) -> str:
+    """Text ohne vorangestellten Absender: Der kann fehlen oder spaeter anders heissen.
+
+    Alle fuehrenden Klammern fallen weg, auch eigene der Nachricht. Sonst ergaeben
+    ``[Name] [Info] Text`` im Archiv und ``[Info] Text`` in WhatsApp Verschiedenes.
+    """
+    return _ABSENDER.sub("", _normtext(text))
+
+
 def zu_iso_ms(ms: Optional[int]) -> Optional[str]:
     """Epoch-Millisekunden nach ISO-8601 in UTC."""
     if ms is None:
@@ -151,18 +173,61 @@ def oeffne_ro(pfad: str) -> sqlite3.Connection:
     return con
 
 
+def _hat_tabelle(con: sqlite3.Connection, name: str) -> bool:
+    return con.execute("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?", (name,)).fetchone() is not None
+
+
+def lade_jids(con: sqlite3.Connection) -> Dict[int, List[str]]:
+    """Je ``jid``-Zeile alle belegten Formen derselben Person (Nummer und LID), eigene zuerst."""
+    eigen = {
+        z[0]: f"{z[1]}@{z[2]}" for z in con.execute("SELECT _id, user, server FROM jid") if z[1] and z[2]
+    }
+    formen = {k: [v] for k, v in eigen.items()}
+    if _hat_tabelle(con, "jid_map"):
+        for lid, jid in con.execute("SELECT lid_row_id, jid_row_id FROM jid_map").fetchall():
+            if lid in eigen and jid in eigen:
+                formen[lid].append(eigen[jid])
+                formen[jid].append(eigen[lid])
+    return formen
+
+
+def lade_absender(con: sqlite3.Connection, chats: Dict[int, Dict[str, Any]],
+                  zuordnung: Dict[int, Dict[str, Any]]) -> Dict[int, str]:
+    """Name je ``jid``-Zeile: Telefonbuch aus dem Einzelchat, sonst WhatsApp-Anzeigename."""
+    formen = lade_jids(con)
+    namen: Dict[str, str] = {}
+    if _hat_tabelle(con, "lid_display_name"):
+        for lid, name in con.execute("SELECT lid_row_id, display_name FROM lid_display_name").fetchall():
+            for form in formen.get(lid, []) if name else []:
+                namen[form] = name
+    for chat_id, chat in chats.items():
+        name = _name_aus_zuordnung(zuordnung.get(chat_id))
+        if name and chat["server"] in ("s.whatsapp.net", "lid"):
+            for form in chat.get("jids") or []:
+                namen[form] = name
+    ergebnis: Dict[int, str] = {}
+    for zeile, eigene in formen.items():
+        roh = next((namen[f] for f in eigene if f in namen), "")
+        sauber = " ".join(re.sub(r"[\[\]]", "", _normtext(roh)).split())[:80].strip()
+        if sauber:
+            ergebnis[zeile] = sauber
+    return ergebnis
+
+
 def lade_chats(con: sqlite3.Connection) -> Dict[int, Dict[str, Any]]:
     """Alle Chats: Art (server), Gruppenname (subject), Kanalname (newsletter)."""
     con.row_factory = sqlite3.Row
+    formen = lade_jids(con)
     chats: Dict[int, Dict[str, Any]] = {}
     for z in con.execute(
-        "SELECT c._id AS id, j.server AS server, c.subject AS subject, "
+        "SELECT c._id AS id, c.jid_row_id AS jid, j.server AS server, c.subject AS subject, "
         "       n.name AS kanal "
         "FROM chat c JOIN jid j ON j._id = c.jid_row_id "
         "LEFT JOIN newsletter n ON n.chat_row_id = c._id"
     ):
         chats[z["id"]] = {
             "server": z["server"] or "",
+            "jids": formen.get(z["jid"], []),
             "subject": (z["subject"] or "").strip() or None,
             "kanal": (z["kanal"] or "").strip() or None,
         }
@@ -225,7 +290,7 @@ def lade_zuordnung(pfad: Optional[str]) -> Dict[int, Dict[str, Any]]:
 def lade_db_nachrichten(con: sqlite3.Connection) -> Iterable[sqlite3.Row]:
     return con.execute(
         "SELECT _id AS mid, chat_row_id AS chat, from_me AS von_mir, "
-        "       timestamp AS ts, text_data AS text "
+        "       timestamp AS ts, text_data AS text, sender_jid_row_id AS absender "
         "FROM message ORDER BY _id"
     ).fetchall()
 
@@ -258,7 +323,7 @@ def lade_bestehende(ziel: str) -> Dict[str, Any]:
             minute = _minute_aus_iso(rec.get("timestamp"))
             if minute is None:
                 continue
-            schluessel = (_normtext(rec.get("text")), minute)
+            schluessel = (_vergleichstext(rec.get("text")), minute)
             pro_gespraech[kennung].add(schluessel)
             if kennung not in titel and rec.get("title"):
                 titel[kennung] = rec["title"]
@@ -277,10 +342,11 @@ def finde_verknuepfungen(bestehende: Dict[str, Any],
     """
     verknuepft: Dict[str, int] = {}
     bericht: List[Dict[str, Any]] = []
+    hinweise: Dict[int, List[Dict[str, Any]]] = collections.defaultdict(list)
     for kennung, schluessel in bestehende["pro_gespraech"].items():
         zaehler: collections.Counter = collections.Counter()
         for s in schluessel:
-            for chat in db_schluessel.get(s, ()):
+            for chat in set(db_schluessel.get(s, ())):
                 zaehler[chat] += 1
         if not zaehler:
             continue
@@ -292,7 +358,13 @@ def finde_verknuepfungen(bestehende: Dict[str, Any],
             bericht.append({"kennung": kennung, "chat": bester, "treffer": treffer,
                             "zweiter": zweiter,
                             "zeilen": bestehende["zeilen_je_gespraech"].get(kennung, len(schluessel))})
-    return {"verknuepft": verknuepft, "bericht": bericht}
+        else:
+            # Kein sicherer Beleg, aber zu viel fuer Zufall: fuer baue_zeilen vormerken
+            for chat, zahl in zaehler.items():
+                if zahl >= max(1, int(len(schluessel) * MIN_ANTEIL)):
+                    hinweise[chat].append({"kennung": kennung, "allein": len(zaehler) == 1,
+                                           "vollstaendig": zahl == len(schluessel)})
+    return {"verknuepft": verknuepft, "bericht": bericht, "hinweise": hinweise}
 
 
 # ── Einordnung und Text je Nachricht ─────────────────────────────────────────
@@ -379,40 +451,82 @@ def basis_kennung(chat_id: int, chat: Dict[str, Any],
     return f"whatsapp-unbekannt-{chat_id}", TITEL_EINZEL.format(name="unbekannt")
 
 
-def kennungen_bauen(chats: Dict[int, Dict[str, Any]], zuordnung: Dict[int, Dict[str, Any]],
-                    belegt: Set[str]) -> Dict[int, Tuple[str, str]]:
-    """Stabile Kennungen fuer alle Chats dieser Runde.
-
-    Kollisionsaufloesung **nur innerhalb dieser Runde** (aufsteigend nach
-    chat_row_id) und gegen die reservierten Kennungen (verknuepfte Gespraeche,
-    bestehende Fremdquellen). So liefert ein wiederholter Lauf dieselben
-    Kennungen, statt sich selbst auszuweichen.
-    """
-    ergebnis: Dict[int, Tuple[str, str]] = {}
-    for chat_id in sorted(chats):
-        base, titel = basis_kennung(chat_id, chats[chat_id], zuordnung.get(chat_id))
-        kennung = base
-        nummer = 2
-        while kennung in belegt:
-            kennung = f"{base}-{nummer}"
-            nummer += 1
-        belegt.add(kennung)
-        ergebnis[chat_id] = (kennung, titel)
-    return ergebnis
-
-
 # ── Zusammenbau ──────────────────────────────────────────────────────────────
 
 FELDER = ("conversation_id", "source", "timestamp", "role", "text", "title", "project")
 
 
+def kennungen_zuordnen(chats: Dict[int, Dict[str, Any]], zuordnung: Dict[int, Dict[str, Any]],
+                       bestehende: Dict[str, Any], verknuepfung: Dict[str, Any],
+                       buch: Kennungsbuch) -> Tuple[Dict[int, Tuple[str, str]], Set[int]]:
+    """({Chat: (Kennung, Titel)}, offene Chats). Reihenfolge der Belege:
+
+    1. gemerkte WhatsApp-Kennung, 2. deutliche Inhaltsuebereinstimmung,
+    3. kurzer Bestand, der vollstaendig nur hier vorkommt und gleich heisst.
+    Passt etwas ohne sicheren Beleg, bleibt der Chat offen. Sonst ist er neu und
+    bekommt eine unbenutzte Kennung, auch wenn der Name schon vergeben ist.
+    """
+    ergebnis: Dict[int, Tuple[str, str]] = {}
+    offen: Set[int] = set()
+    belegt = set(bestehende["alle_kennungen"]) | buch.alle_kennungen()
+
+    def festlegen(cid: int, kennung: str, titel: str) -> None:
+        ergebnis[cid] = (kennung, titel)
+        belegt.add(kennung)
+        buch.merken(chats[cid].get("jids") or [], kennung, titel)
+
+    def titel_von(kennung: str) -> str:
+        return bestehende["titel"].get(kennung) or TITEL_EINZEL.format(name="")
+
+    for cid in sorted(chats):
+        gemerkt = buch.holen(chats[cid].get("jids") or [])
+        if gemerkt:
+            festlegen(cid, *gemerkt)
+    vergeben = {k for k, _ in ergebnis.values()}
+    for b in sorted(verknuepfung["bericht"], key=lambda b: -b["treffer"]):
+        if (b["chat"] in chats and b["chat"] not in ergebnis and b["kennung"] not in vergeben
+                and not buch.holen(chats[b["chat"]].get("jids") or [])):     # sonst unten, wie gemerkt
+            festlegen(b["chat"], b["kennung"], titel_von(b["kennung"]))
+            vergeben.add(b["kennung"])
+    for cid in sorted(set(chats) - set(ergebnis)):
+        if cid in ergebnis or cid in offen:
+            continue
+        jids = set(chats[cid].get("jids") or [])
+        gemerkt = buch.holen(chats[cid].get("jids") or [])     # andere Form derselben Person
+        if gemerkt:
+            festlegen(cid, *gemerkt)
+            continue
+        # Nummer- und LID-Chat derselben Person werden nur gemeinsam entschieden
+        person = [cid] + [x for x in sorted(chats) if x != cid and x not in ergebnis
+                          and jids & set(chats[x].get("jids") or [])]
+        basis, titel = basis_kennung(cid, chats[cid], zuordnung.get(cid))
+        hinweise = [h for x in person for h in verknuepfung["hinweise"].get(x, [])
+                    if h["kennung"] not in vergeben]
+        if hinweise:
+            h = hinweise[0]
+            gleich = re.fullmatch(re.escape(basis) + r"(-\d+)?", h["kennung"]) is not None
+            if not (len(hinweise) == 1 and h["allein"] and h["vollstaendig"] and gleich):
+                offen.update(person)
+                continue
+            kennung, titel = h["kennung"], titel_von(h["kennung"])
+            vergeben.add(kennung)
+        else:
+            kennung, nummer = basis, 2
+            while kennung in belegt:
+                kennung = f"{basis}-{nummer}"
+                nummer += 1
+        for x in person:
+            festlegen(x, kennung, titel)
+    return ergebnis, offen
+
+
 def baue_zeilen(db: sqlite3.Connection, bestehende: Dict[str, Any],
                 chats: Dict[int, Dict[str, Any]], zuordnung: Dict[int, Dict[str, Any]],
-                zusatz: Dict[str, Any]) -> Dict[str, Any]:
+                zusatz: Dict[str, Any], buch: Optional[Kennungsbuch] = None) -> Dict[str, Any]:
     """Erzeugt die neuen Zeilen und den Zaehlbericht (keine Inhalte)."""
     nachrichten = [
         {"mid": z["mid"], "chat": z["chat"], "von_mir": z["von_mir"],
-         "ts": z["ts"], "text": z["text"]}
+         "ts": z["ts"], "text": z["text"], "absender": z["absender"]}
         for z in lade_db_nachrichten(db)
     ]
     zahlen: Dict[str, Any] = collections.Counter()
@@ -422,26 +536,27 @@ def baue_zeilen(db: sqlite3.Connection, bestehende: Dict[str, Any],
     db_schluessel: Dict[Tuple[str, int], List[int]] = collections.defaultdict(list)
     for n in nachrichten:
         minute = int(n["ts"]) // 60000 if n["ts"] is not None else None
-        if minute is not None:
-            db_schluessel[(_normtext(n["text"]), minute)].append(n["chat"])
+        text = klassifiziere(n, zusatz)[1]      # auch Anhaenge und Anrufe sind Belege
+        if minute is not None and text is not None:
+            db_schluessel[(_vergleichstext(text), minute)].append(n["chat"])
 
     verknuepfung = finde_verknuepfungen(bestehende, db_schluessel)
 
-    # Kennungen: verknuepfte Gespraeche behalten ihre bestehende Kennung.
-    belegt: Set[str] = {
-        k for k in bestehende["alle_kennungen"]
-        if not k.startswith("whatsapp-")
-    }
-    verknuepft_je_chat: Dict[int, str] = {}
-    for kennung, chat_id in verknuepfung["verknuepft"].items():
-        verknuepft_je_chat[chat_id] = kennung
-        belegt.add(kennung)
-    kennungen = kennungen_bauen(
-        {cid: c for cid, c in chats.items() if cid not in verknuepft_je_chat},
-        zuordnung, belegt,
+    # Nur Chats mit darstellbaren Nachrichten brauchen eine Kennung
+    benutzt = {cid for ids in db_schluessel.values() for cid in ids}
+    kennungen, offen = kennungen_zuordnen(
+        {cid: c for cid, c in chats.items() if cid in benutzt},
+        zuordnung, bestehende, verknuepfung, buch or Kennungsbuch(),
     )
-    for cid, kennung in verknuepft_je_chat.items():
-        kennungen[cid] = (kennung, bestehende["titel"].get(kennung) or TITEL_EINZEL.format(name=""))
+    zahlen["offene_chats"] = len(offen)
+    # Schon doppelt angelegte Gespraeche desselben Chats zaehlen beim Abgleich mit
+    vorhanden: Dict[int, Set[Tuple[str, int]]] = {
+        cid: set(bestehende["pro_gespraech"].get(k, ())) for cid, (k, _) in kennungen.items()
+    }
+    for kennung, cid in verknuepfung["verknuepft"].items():
+        if cid in vorhanden:
+            vorhanden[cid] |= bestehende["pro_gespraech"][kennung]
+    absender = lade_absender(db, chats, zuordnung)
 
     # Nachrichten ohne Chat-Eintrag (verwaist) aussortieren
     mit_chat = [n for n in nachrichten if n["chat"] in chats]
@@ -460,16 +575,21 @@ def baue_zeilen(db: sqlite3.Connection, bestehende: Dict[str, Any],
         if iso is None:
             zahlen["ohne_zeit"] += 1
             continue
+        if n["chat"] in offen:
+            zahlen["offen"] += 1
+            continue
         kennung, titel = kennungen[n["chat"]]
-        schluessel = (_normtext(text), int(n["ts"]) // 60000)
-        if schluessel in bestehende["pro_gespraech"].get(kennung, ()):  # type: ignore[arg-type]
+        if (_vergleichstext(text), int(n["ts"]) // 60000) in vorhanden[n["chat"]]:
             zahlen["duplikat"] += 1
             continue
+        wer = rolle(n, zusatz)
+        if wer == "kontakt" and chats[n["chat"]]["server"] == "g.us" and n["absender"] in absender:
+            text = f"[{absender[n['absender']]}] {text}"
         neue.append({
             "conversation_id": kennung,
             "source": QUELLE,
             "timestamp": iso,
-            "role": rolle(n, zusatz),
+            "role": wer,
             "text": text,
             "title": titel,
             "project": None,
@@ -552,6 +672,8 @@ def bericht_text(ergebnis: Dict[str, Any], bestehende: Dict[str, Any],
         zeilen.append(f"  - chat_row_id {b['chat']}: {_z(b['treffer'])} von {_z(b['zeilen'])} Zeilen "
                       f"(zweitbester {_z(b['zweiter'])})")
     zeilen.append(f"  Duplikate uebersprungen   {_z(z['duplikat'])}")
+    zeilen.append(f"  offen (Beleg unsicher)    {_z(z['offen'])} Nachrichten in "
+                  f"{_z(z['offene_chats'])} Chats  (nicht importiert)")
     zeilen.append("")
     zeilen.append("Neue Zeilen:")
     zeilen.append(f"  Zeilen                    {_z(z['neue_zeilen'])}")
@@ -599,7 +721,11 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         chats = lade_chats(con)
         zuordnung = lade_zuordnung(args.zuordnung)
         zusatz = lade_zusatz(con)
-        ergebnis = baue_zeilen(con, bestehende, chats, zuordnung, zusatz)
+        buch = Kennungsbuch.laden(standard_pfad(args.ziel))
+        ergebnis = baue_zeilen(con, bestehende, chats, zuordnung, zusatz, buch)
+    except KennungenKaputt as e:
+        print(f"{e}. Nichts geschrieben, sonst wuerden Gespraeche doppelt angelegt.")
+        return 2
     finally:
         con.close()
 
@@ -610,6 +736,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         return 0
 
     bericht: Dict[str, Any] = {k: v for k, v in ergebnis["zahlen"].items()}
+    buch.speichern()       # vor den Zeilen: Ein Abbruch danach verdoppelt nichts
     schreibe_anhaengen(args.ziel, ergebnis["zeilen"], bericht)
     print()
     print(f"Angehaengt: {_z(bericht['neue_zeilen'])} Zeilen, "
