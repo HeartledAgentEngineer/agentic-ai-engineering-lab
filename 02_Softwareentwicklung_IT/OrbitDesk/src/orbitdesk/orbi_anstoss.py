@@ -184,13 +184,24 @@ def _arbeitsstand(wt: Path) -> str:
     return hashlib.sha256(roh.encode()).hexdigest()
 
 
+_ZITAT = re.compile(r"„[^“”\n]{1,300}[“”]|\"[^\"\n]{1,300}\"|`[^`\n]{1,300}`")
+# Am Satzanfang, nach einem Doppelpunkt oder nach „ich frage dich“ ist ein Zitat die Frage selbst, außer es heißt ausdrücklich Beispiel
+_NUR_ZITAT = re.compile(r"[^\w\x00]*\x00\d+\x00.*|(?!.*(?:beispiel|zitat|testfall)).*"
+                        r"(?::[^\w\x00]*|\b(?:frage (?:ich|dich|an|ist|lautet)|ich frage)\b[^\x00]*)\x00\d+\x00.*", re.I)
+
+
 def _frageteil(text: str) -> tuple[str, str]:
     """Die Sätze mit der Frage, dazu jeweils der Satz davor: Dort stehen oft Preis oder Folge („Das kostet 5 €. Einverstanden?“).
 
     Auch ein Bericht über Gelöschtes zählt mit: Ob die Frage sich darauf bezieht, lässt sich mit Wörtern nicht sicher erkennen.
+    Eine nur zitierte Frage im Satz ist keine (#724). Zurück kommt immer der volle Wortlaut, damit kein Schutzwort verloren geht.
     """
-    saetze = [s for s in re.split(r"(?<=[.!?])\s+|\n+", text.strip()) if s.strip()][-14:]
-    fragen = [i for i, s in enumerate(saetze) if _FRAGE.search(s)]
+    zitate: list[str] = []
+    ganz = lambda s: re.sub(r"\x00(\d+)\x00", lambda m: zitate[int(m[1])], s)  # noqa: E731
+    maskiert = _ZITAT.sub(lambda m: zitate.append(m[0]) or f"\x00{len(zitate) - 1}\x00", text.replace("\x00", "").strip())
+    teile = [s for s in re.split(r"(?<=[.!?])\s+|\n+", maskiert) if s.strip()][-14:]
+    saetze = [ganz(s) for s in teile]
+    fragen = [i for i, s in enumerate(teile) if _FRAGE.search(s) or (_NUR_ZITAT.fullmatch(s) and _FRAGE.search(saetze[i]))]
     davor = " ".join(saetze[i - 1] for i in fragen if i)
     return " ".join(saetze[i] for i in fragen), davor
 
@@ -388,7 +399,8 @@ def _pruefen(repo: Path, projekt: str, alt: dict[str, Any] | None, fragen: Calla
     # #720: Gilt die Frage nicht belegt dieser Aufgabe, wird nichts geparkt, und keine Antwort nennt eine falsche Nummer
     fremd = (urteil["art"] in ("frage", "wichtig", "ohne_urteil") and nr is not None
              and not _gehoert_zu(text, nr, letzter.get("timestamp") or letzter.get("created_at"), fd._ordner(projekt, baeume), branch))
-    if urteil["art"] == "wichtig" and not fremd and _parken(repo, projekt, thema, ziel, datei, geaendert, nr, branch, z, urteil["frage"]):
+    landet = pr == "laeuft" or (pr == "offen" and projekt in projekt_folge.landen())      # #724: Parken zöge der Landung den Ordner weg
+    if urteil["art"] == "wichtig" and not fremd and not landet and _parken(repo, projekt, thema, ziel, datei, geaendert, nr, branch, z, urteil["frage"]):
         return float("inf")
     if urteil["art"] == "ohne_urteil":      # Modell nicht erreichbar: fragen, aber nicht deswegen parken
         urteil["art"] = "wichtig"

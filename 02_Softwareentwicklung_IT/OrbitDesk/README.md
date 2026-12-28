@@ -83,6 +83,8 @@ OrbitDesk ist die verlässliche Steuerzentrale für mehrere parallele Coding-Pro
   Dasselbe gilt für Übergaben nach einem Limit (#630). Ist der Chat offen und ruht, wiederholt OrbitDesk den Weckruf alle fünf Minuten.
 - **Folgeauftrag ohne Stillstand (#630):** Bricht der Start vor dem Senden ab, bleibt der Auftrag offen und wird später erneut
   versucht. Hat ein Chat angenommen und arbeitet nach zehn Minuten nicht, steht am Projekt, dass er vermutlich auf dich wartet.
+- **Zitate (#724):** Steht eine Frage nur als Zitat in einem Satz, ist sie keine Frage an den Nutzer. Am Satzanfang, nach einem Doppelpunkt
+  oder nach „ich frage dich“ zählt sie weiter, außer der Satz nennt sie ein Beispiel. Solange der eigene Pull Request auf Prüfung oder Merge wartet, wird nicht geparkt.
 - **Welche Aufgabe die Frage meint (#720):** Vor dem Parken prüft Orbi die Nummer in der Frage, dann in der Nachricht. Ohne Nummer muss
   die Nachricht jünger sein als der Wechsel auf den Branch. Sonst wird nicht geparkt, die Frage steht ohne Aufgabennummer am Projekt.
 - **Ein Programm kommt nicht weiter (#717):** Schweigt ein Chat eine Viertelstunde nach Orbis Anstoß oder steht er nach zwei Anstößen
