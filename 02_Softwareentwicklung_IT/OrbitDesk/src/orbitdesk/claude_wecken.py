@@ -208,7 +208,7 @@ def _nachfassen(sitzung: str, nid: str) -> None:
     cn._wecke_claude_signal(sitzung, datetime.now(timezone.utc).isoformat(timespec="seconds"))
 
 
-def _wecken(sitzung: str, nid: str) -> str:
+def _wecken(sitzung: str, nid: str, text: str = ANSTOSS) -> str:
     protokoll = _protokoll(sitzung)
     if protokoll is None or time.time() - protokoll.stat().st_mtime < STILLE:
         return ""
@@ -223,7 +223,7 @@ def _wecken(sitzung: str, nid: str) -> str:
         return ""
     if ordner:
         try:
-            aus = _ausfuehren(["--bg", "--resume", sitzung, ANSTOSS], ordner)
+            aus = _ausfuehren(["--bg", "--resume", sitzung, text], ordner)
             kurz = re.search(r"backgrounded\W+([0-9a-f]{6,})", aus)
             if kurz and sitzung.startswith(kurz[1]):
                 # Prozessnummer merken: Nur diesen Prozess beendet OrbitDesk später wieder.

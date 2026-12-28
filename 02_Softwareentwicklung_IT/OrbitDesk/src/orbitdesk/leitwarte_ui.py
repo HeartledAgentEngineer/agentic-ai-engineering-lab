@@ -3107,6 +3107,10 @@ def render_js() -> str:
     if (typeof t.zielweiter === "boolean") {      // #593
       feld("Codex-Ziel nach dem Limit selbst fortsetzen", [{ wert: true, text: "ja" }, { wert: false, text: "nein" }], t.zielweiter, "zielweiter", function (v) { return v === "true"; });
     }
+    if (typeof t.zielmit === "boolean") {      // #648
+      feld("Am Projektziel arbeiten, bis es erreicht ist", [{ wert: true, text: "ja" }, { wert: false, text: "nein" }], t.zielmit, "zielmit", function (v) { return v === "true"; });
+      if (t.zieltext) { knoten("div", t.zieltext, eltern, "einst-hilfe"); }
+    }
     if (typeof t.landen === "boolean") {      // #432
       feld("Pull Requests zu Ende bringen", [{ wert: true, text: "ja" }, { wert: false, text: "nein" }], t.landen, "landen", function (v) { return v === "true"; });
     }

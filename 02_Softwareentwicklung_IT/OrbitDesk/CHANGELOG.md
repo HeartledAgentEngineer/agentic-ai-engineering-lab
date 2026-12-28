@@ -1,5 +1,11 @@
 ## Unveröffentlicht
 
+## [0.11.78] - 2026-12-28
+
+### Neu
+- „Am Projektziel arbeiten, bis es erreicht ist“: Das gespeicherte Ziel gilt im Chat des zuständigen Programms und geht beim Wechsel mit, im
+  alten Chat wird es angehalten. Je Projekt einschaltbar, ab Werk aus, auch über Orbi. Ein selbst gesetztes Ziel im Chat bleibt (#648).
+
 ## [0.11.77] - 2026-12-28
 
 ### Behoben
