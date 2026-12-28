@@ -1845,9 +1845,8 @@ Große Shuttles nutzen den Fluchtpunkt des Hangarbilds (Mitte, 37,9 % der Bildh�
 geradeaus entlang der Nase. Vor dem Merge wartet das Shuttle dicht über der Landeposition; aufsetzen und abfliegen kann es erst,
 wenn GitHub den Merge meldet (#491).
 
-Nach dem Merge landet das Shuttle rechts, das Laufband sagt es an. Verpasste Landungen der letzten 12 Stunden holt die
-Leitwarte nacheinander nach. Welche schon zu sehen waren, merkt sich das Fenster lokal (`orbitdesk_landungen`); verdeckte
-Fenster zählen nicht. Erneut abspielen: MERGED-Karte anklicken, **Landung ansehen**. GitHub meldet Merges bis zu zwei
+Nach dem Merge landet das Shuttle rechts, das Laufband sagt es an. Es landet nur ein
+Shuttle, das vorher schon zu sehen war; alte Merges spielt die Leitwarte nicht von selbst nach. Auf Wunsch abspielen: MERGED-Karte anklicken, **Landung ansehen**. GitHub meldet Merges bis zu zwei
 Minuten verzögert; so lange wartet das Shuttle vor der Rampe, höchstens drei Minuten.
 
 ## Laufenden Chat am Shuttle mitlesen und schreiben (#360, #371)
