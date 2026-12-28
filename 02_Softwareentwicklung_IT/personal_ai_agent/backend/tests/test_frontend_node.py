@@ -50,6 +50,7 @@ ZUORDNUNG = {
     "test_sonos.js": "sonos.js",
     "test_handy_nachsehen.js": "handy_nachsehen.js",
     "test_backend_wache.js": "backend_wache.js",
+    "test_weckwort.js": "weckwort.js",
     "test_chat_kopier.js": "app.js",
     "test_bild_vollbild_datum.js": "app.js",
     "test_vollbild_schalter.js": "app.js",

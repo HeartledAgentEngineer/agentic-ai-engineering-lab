@@ -209,6 +209,7 @@ class MainActivity : AppCompatActivity() {
         alltagAufnahme = intent?.getBooleanExtra(AlltagErinnerung.EXTRA_AUFNAHME, false) == true
         AlltagErinnerung.planen(this)
         BackendWache.planen(this)
+        WeckwortDienst.starten(this)
 
         webViewEinrichten()
 
@@ -290,11 +291,13 @@ class MainActivity : AppCompatActivity() {
 
             override fun onPageStarted(view: WebView, url: String?, favicon: Bitmap?) {
                 orbiAudiokanalSchliessen()
+                WeckwortDienst.mikrofonBelegt(false)    // ein Neuladen beendet jedes Gespraech der Seite
                 super.onPageStarted(view, url, favicon)
             }
 
             override fun onPageFinished(view: WebView, url: String?) {
                 orbiAudiokanalEinrichten(view, Uri.parse(url.orEmpty()))
+                weckwortGespraech()
                 if (!schlafAutomatischVersucht && istBackend(Uri.parse(url ?: ""))) {
                     schlafAutomatischVersucht = true
                     schlafAbgleichen(fragen = false)
@@ -374,6 +377,7 @@ class MainActivity : AppCompatActivity() {
         webView.addJavascriptInterface(AlltagBruecke(), "HeyAgentAlltag")
         webView.addJavascriptInterface(NachsehenBruecke(), "HeyAgentNachsehen")
         webView.addJavascriptInterface(WacheBruecke(), "HeyAgentWache")
+        webView.addJavascriptInterface(WeckwortBruecke(), "HeyAgentWeckwort")
         // „In Benutzung"-Spur (15.11.2026): solange Sebastian tippt oder wischt,
         // verschiebt sich der Mi-Fitness-Abgleich nach hinten.
         webView.setOnTouchListener { _, _ ->
@@ -418,6 +422,58 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    /** Issue #11: Schalter und Stand des Weckworts. */
+    private inner class WeckwortBruecke {
+        @JavascriptInterface
+        fun stand(): String = WeckwortDienst.stand(this@MainActivity)
+
+        @JavascriptInterface
+        fun schalten(an: Boolean) {
+            runOnUiThread { if (istBackend(Uri.parse(webView.url ?: ""))) weckwortSchalten(an) }
+        }
+    }
+
+    private val weckwortErlaubnis =
+        registerForActivityResult(ActivityResultContracts.RequestPermission()) { erlaubt ->
+            if (erlaubt) weckwortSchalten(true) else einstellungenAnbieten()
+        }
+
+    private fun weckwortSchalten(an: Boolean) {
+        val erlaubt = ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) ==
+            PackageManager.PERMISSION_GRANTED
+        if (an && !erlaubt) {
+            weckwortErlaubnis.launch(Manifest.permission.RECORD_AUDIO)
+            return
+        }
+        WeckwortDienst.schalten(this, an)
+        if (an && !Settings.canDrawOverlays(this)) {
+            AlertDialog.Builder(this)
+                .setTitle(R.string.weckwort_vorn_titel)
+                .setMessage(R.string.weckwort_vorn_text)
+                .setPositiveButton(R.string.mikro_einstellungen) { _, _ ->
+                    runCatching {
+                        startActivity(
+                            Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.fromParts("package", packageName, null)),
+                        )
+                    }
+                }
+                .setNegativeButton(R.string.key_spaeter, null)
+                .show()
+        }
+    }
+
+    /** Nach dem Weckwort das Gespraech beginnen, sobald die Seite steht. */
+    private fun weckwortGespraech() {
+        if (beendet || ansicht != Ansicht.SEITE || !istBackend(Uri.parse(webView.url ?: ""))) return
+        if (WeckwortDienst.frageLaeuft) {       // erst ausreden lassen
+            miFitnessPruefer.postDelayed({ weckwortGespraech() }, 200)
+            return
+        }
+        // Base64 enthaelt keine Anfuehrungszeichen und kann den Aufruf nicht verlassen.
+        val frage = WeckwortDienst.wunschAbholen() ?: return
+        seiteAufrufen("window.orbiWeckwortGehoert && window.orbiWeckwortGehoert('$frage')")
+    }
+
     /** Nach dem Laden im 5-s-Raster pruefen, ob die Uhr abgeglichen werden darf. */
     private fun miFitnessPruefungStarten() {
         miFitnessPruefungen = 0
@@ -430,6 +486,7 @@ class MainActivity : AppCompatActivity() {
         @JavascriptInterface
         fun beschaeftigt(an: Boolean) {
             aufnahmeLaeuft = an
+            WeckwortDienst.mikrofonBelegt(an)
         }
 
         /** {ok, schlaeft, letzter_eintrag, ...} aus /api/alltag/offen - nur Zeitpunkt und Schlaf. */
@@ -719,7 +776,10 @@ class MainActivity : AppCompatActivity() {
                         seiteLaden()
                     }
                     // Erst wenn die Seite stehen bleibt; nach einem Neuladen holt sie selbst ab.
-                    Wiederkehr.NICHTS -> seiteAufrufen("window.handyNachsehenAbholen && window.handyNachsehenAbholen()")
+                    Wiederkehr.NICHTS -> {
+                        seiteAufrufen("window.handyNachsehenAbholen && window.handyNachsehenAbholen()")
+                        weckwortGespraech()
+                    }
                 }
             }
         }.start()
@@ -801,6 +861,7 @@ class MainActivity : AppCompatActivity() {
 
     override fun onDestroy() {
         beendet = true
+        WeckwortDienst.mikrofonBelegt(false)
         nachsehen.schliessen()
         orbiAudiokanalSchliessen()
         miFitnessPruefer.removeCallbacks(miFitnessAuftrag)
