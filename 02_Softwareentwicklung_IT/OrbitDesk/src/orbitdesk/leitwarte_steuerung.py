@@ -20,7 +20,7 @@ from typing import Any, Callable
 from . import anzeige, assistent, assistent_vorgaenge, chat_inspektor, kaskade, leiste_auftrag, modelle, modi, paare
 from . import leitwarte_verwaltung as verwaltung, matrix_konfiguration, projekt_folge, rueckgabe, tablet_dienst, tablet_zugang, wechsel
 from . import weiter_wenn_frei, zustand
-from .leitwarte_bindung import projekt
+from .leitwarte_bindung import chat_projekt, projekt
 from . import uebersicht_modell as um
 
 ARTEN = ("automatik", "rueckweg", "chat_zusammenhang", "weiter_frei", "schwelle", "alle", "master", "ausfuehrer", "pruefer", "auto", "arbeitsweise",
@@ -119,8 +119,8 @@ def stand(aufnehmen: Callable[[], um.Uebersicht] = um.aufnehmen,
             "auto": t.auto, "auto_zustand": t.auto_zustand, "paar_aktiv": t.paar_aktiv,
             "aussicht": aussicht.get(t.thema),
             "arbeitsweise": t.arbeitsweise, "wartet_auf": t.wartet_auf, "aktivitaet": t.aktivitaet,
-            "weiter": None if weiter is None or chat_inspektor.ist_sensibles_thema(t.thema) else projekt(t.thema) in weiter,
-            "landen": None if landen is None or chat_inspektor.ist_sensibles_thema(t.thema) else projekt(t.thema) in landen,
+            "weiter": None if weiter is None or chat_inspektor.ist_sensibles_thema(t.thema) else chat_projekt(t.thema) in weiter,
+            "landen": None if landen is None or chat_inspektor.ist_sensibles_thema(t.thema) else chat_projekt(t.thema) in landen,
             "programme": list(matrix_konfiguration.kaskade_reihenfolge(t.thema)),
             **_modelle(t, snap),
         } for t in snap.themen],

@@ -182,12 +182,12 @@ def _thema_sensibel_im_text(text: str | None) -> str | None:
         return None
     norm = re.sub(r"[\s_]+", "-", roh)
     from . import anzeige, chat_inspektor
-    kandidaten = set(anzeige.SENSIBLE_STANDARD_THEMEN) | set(anzeige.sensible_themen_lesen())
+    kandidaten = set(anzeige.sensible_themen_lesen())
     for k in kandidaten:
         k_norm = chat_inspektor._normalisiere_thema(k)
         if k_norm and (k_norm in norm or k_norm.replace("-", " ") in roh):
             return k_norm
-    if "personal-agent" in norm or "personalaiagent" in norm or "personal agent" in roh:
+    if "personal-ai-agent" in kandidaten and ("personal-agent" in norm or "personalaiagent" in norm or "personal agent" in roh):
         return "personal-ai-agent"
     return None
 

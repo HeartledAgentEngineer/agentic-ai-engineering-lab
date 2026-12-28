@@ -24,7 +24,10 @@ OrbitDesk ist die verlässliche Steuerzentrale für mehrere parallele Coding-Pro
 - **Idee per Orbi anlegen (#392):** „Mir ist zu OrbitDesk etwas eingefallen: …“ oder „neue Aufgabe für typeFREE: …“, am
   Telefon oder im Textfeld. Orbi liest den Entwurf vor und legt die Aufgabe erst nach „ja“ öffentlich auf GitHub an, mit
   Projekt-Label und nächster Version. Persönliche Daten und sensible Projekte lehnt Orbi ab (`issue_anlegen.py`).
-- **Auftrag starten:** Auf jeder Auftragskarte Treibstoff wählen (automatisch nach Kapazität oder ein Harness) und „🚀 Starten“; Orbi bereitet den Auftrag vor und schickt ihn erst nach „✅ Ja, starten“ an den gebundenen Chat. Sobald der Harness seinen Worktree anlegt, startet das Shuttle aus der Rampe.
+- **Auftrag starten:** Links unter „Was noch kommt“ hat jedes Projekt genau einen Start. Dort steht die nächste Aufgabe, du
+  wählst ein Programm (oder automatisch nach Kapazität) und tippst „🚀 Starten“. Orbi sagt an, was passiert, und startet erst nach
+  „✅ Ja, starten“: Das Programm wird zuständig und sein Chat geweckt. Gibt es noch keinen, legt OrbitDesk ihn an. Eine andere Aufgabe
+  ziehst du nach oben. „↻ Automatik“ startet nach jedem Merge die oberste Aufgabe von allein, „Kanban + Chat“ öffnet das Projekt
 - **Live-Anruf in OrbitDesk Web:** „📞 Anruf“ im Orbi-Bordcomputer schaltet den Sprachanruf über Mikrofon und Lautsprecher des PCs (Telefonmodus: Orbi hört sich nicht selbst); Zustand und gesprochene Sätze erscheinen im Chat. Die Route `/api/orbi/anruf` antwortet nur dem PC selbst.
 - **Hangar-Ansicht:** OrbitDesk Web zeigt oben den Orbit mit einem Shuttle je Worktree (Farbe = Master-Harness, Bahn je Projekt; PR = am CI-Schild, gemergt = Landedeck, Limit = steht und blinkt rot), unten Mitte die Glasscheibe mit Aufträgen (nach Projekt), Im Flug, Schildcheck (CI-Stand) und Gelandet, oben die Energieleiste mit den Kontingenten, rechts Orbi mit Zeitstempeln und Schnellknöpfen. Der Desktop-Start (`orbitdesk.cmd`) öffnet nur noch diese Oberfläche.
 - **Harness-Wechsel sichtbar (#124):** Wechselt ein Thema den Harness, fährt sein Shuttle den Antrieb herunter,
@@ -1655,7 +1658,7 @@ auf GitHub, also auch ein Kommentar oder ein neues Label.
 
 ## Personal AI Agent: nur der technische Stand (#529)
 
-Das Projekt ist ein sensibles Thema, sein Code liegt aber öffentlich auf GitHub. Die Leitwarte zeigt deshalb Arbeitsordner, Branch, Issue, Pull Request und
+Sensibel sind die Daten in der App, nicht die Entwicklung. Steht das Projekt nicht in der Einstellung `sensible_themen`, behandelt OrbitDesk es wie jedes andere (#596). Steht es dort, gilt dieser Abschnitt: Sein Code liegt öffentlich auf GitHub. Die Leitwarte zeigt deshalb Arbeitsordner, Branch, Issue, Pull Request und
 Gelandetes und seit #539 die Commits mit Betreff und Dateien, dazu Programm, Zeit und Tätigkeitsart des Chats. Welche Felder das sind, steht als feste Liste in `leitwarte_technik.py`. Im Board stehen sie
 getrennt unter `technik`. Versand, Landung und Orbi lesen dieses Feld nicht.
 

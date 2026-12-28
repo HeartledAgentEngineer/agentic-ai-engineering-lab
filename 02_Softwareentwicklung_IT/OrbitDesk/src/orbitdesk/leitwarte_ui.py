@@ -476,6 +476,8 @@ _SEITE = """<!doctype html>
     .folge { display:flex; gap:5px; align-items:center; justify-content:flex-end; color:var(--muted); font-size:.72rem; }
     .folge button { line-height:1; padding:4px 8px; }
     .folge button:disabled { opacity:.35; cursor:default; }
+    .projektstart { padding:0 7px 6px; }
+    .folgeauto { font-size:.78rem; padding:4px 10px; margin:6px 6px 0 0; }
     .start { display:flex; gap:6px; margin-top:6px; flex-wrap:wrap; }
     .start select {
       flex:1; min-width:0; font-size:.80rem; padding:4px 6px; border-radius:6px; color:inherit;
@@ -1428,22 +1430,24 @@ def render_js() -> str:
     var alleBalken = (abo.balken || []).filter(function (b) { return b.bekannt !== false; });   // #373: ohne Wert kein Balken
     if (!alleBalken.length) { knoten("div", "Noch keine Messung", box, "fenster-reset"); }
     // #194: Ist das Wochenlimit voll, sind die 5h-Balken sinnlos - ausblenden und einmal sagen, warum.
+    // #595: Antigravity zählt Gemini und GPT/Claude getrennt, also gilt das je Gruppe.
+    function gruppe(b) { return abo.harness !== "agy" ? "" : /gpt|claude/i.test(String(b.fenster || "")) ? "GPT/Claude" : "Gemini"; }
     var wocheVoll = alleBalken.filter(function (b) {
       return /woche/i.test(String(b.fenster || "")) && typeof b.prozent === "number" && b.prozent >= 100;
     });
-    if (wocheVoll.length) {
-      var hw = knoten("div", "Wochenlimit aufgebraucht" + (wocheVoll[0].reset ? " · " + wocheVoll[0].reset : ""),
+    wocheVoll.forEach(function (v) {
+      var hw = knoten("div", (gruppe(v) ? gruppe(v) + ": " : "") + "Wochenlimit aufgebraucht" + (v.reset ? " · " + v.reset : ""),
                       box, "fenster-reset");
       hw.style.color = "var(--warn)";
-      alleBalken = alleBalken.filter(function (b) { return !/5\s*h/i.test(String(b.fenster || "")); });
-    }
+      alleBalken = alleBalken.filter(function (b) { return gruppe(b) !== gruppe(v) || !/5\s*h/i.test(String(b.fenster || "")); });
+    });
     if (abo.harness === "agy" || alleBalken.length > 2) {
       // Antigravity doppelt breit: links Gemini 5h & Woche (2 Balken), rechts GPT/Claude 5h & Woche (2 Balken)
       var grid = knoten("div", undefined, box, "kont-balken-grid");
       var links = knoten("div", undefined, grid, "kont-spalte");
       var rechts = knoten("div", undefined, grid, "kont-spalte");
       alleBalken.forEach(function (b, idx) {
-        var istRechts = /gpt|claude/i.test(String(b.fenster || "")) || idx >= Math.ceil(alleBalken.length / 2);
+        var istRechts = abo.harness === "agy" ? gruppe(b) !== "Gemini" : idx >= Math.ceil(alleBalken.length / 2);
         balkenZeile(istRechts ? rechts : links, b);
       });
     } else {
@@ -2326,11 +2330,12 @@ def render_js() -> str:
         var neu = window.prompt("Neuer Titel für #" + daten.nummer, daten.titel || "");
         if (neu && neu.trim().length >= 3) { detailZeigen(null); issueAktion(daten.nummer, "titel", neu.trim()); }
       });
-      var zuordnen = knoten("button", "Projekt zuordnen", akt);
-      zuordnen.type = "button";
-      zuordnen.addEventListener("click", function () {
-        projektDialog(daten.nummer, daten.thema);
-      });
+      // Nur ohne eindeutiges Projekt: Ein GitHub-Etikett legt es fest, da gäbe es nichts zu wählen (#594).
+      if (!(daten.issue && issueProjekt(daten.issue))) {
+        var zuordnen = knoten("button", "Projekt zuordnen", akt);
+        zuordnen.type = "button";
+        zuordnen.addEventListener("click", function () { projektDialog(daten.nummer, daten.thema); });
+      }
     }
     var flug = daten.thema && belegung(daten.thema);
     if (flug && !daten.gelandet && (daten.nummer ? daten.nummer === flug.issue : daten.worktree === flug.worktree)) {
@@ -3426,14 +3431,38 @@ def render_js() -> str:
     nurUngeklaert = !nurUngeklaert;
     filter = ""; zeigen();
   });
-  function startLeiste(k, nummer) {
+  // #594: Ein Start je Projekt, nicht an jeder Aufgabe. Es startet die oberste startbare; Ziehen oder die Pfeile ändern die Reihenfolge.
+  function projektStart(l, p, eigene, daten) {
+    var k = knoten("div", undefined, l, "projektstart"), pf = projektfolge();
+    var stand = eigene.map(function (e) { return { i: e.i, s: kartenStatus(e.i, daten) }; });
+    var frei = stand.filter(function (x) { return x.s.startklar; })[0];
+    if (frei) {
+      knoten("div", "Als Nächstes: #" + frei.i.nummer + " " + kurzTitel(frei.i.titel), k, "starthinweis");
+      if (frei.s.hinweis) { knoten("div", frei.s.hinweis, k, "starthinweis"); }
+      startLeiste(k, frei.i.nummer, p);
+    } else if (stand.length) { knoten("div", stand[0].s.grund, k, "sperrgrund"); }
+    var kanban = knoten("button", "Kanban + Chat", k, "folgeauto"); kanban.type = "button";
+    kanban.addEventListener("click", function () { fokusZeigen((stand[0] && stand[0].s.thema) || p); });
+    if (!Array.isArray(pf.weiter)) { return; }      // Stand nicht lesbar: kein Schalter, statt etwas Falsches zu zeigen
+    var an = pf.weiter.indexOf(p) >= 0, knopf = knoten("button", "↻ Automatik " + (an ? "an" : "aus"), k, "folgeauto" + (an ? " an" : ""));
+    knopf.type = "button"; knopf.setAttribute("aria-pressed", String(an));
+    knopf.setAttribute("aria-label", "Warteschlange von " + p + " von allein abarbeiten");
+    knopf.title = "An: Nach jedem Merge startet die oberste Aufgabe von allein. Das verbraucht Kontingent. Die erste startest du selbst.";
+    knopf.addEventListener("click", function () {
+      var vorher = projektfolge(), rest = (vorher.weiter || []).filter(function (x) { return x !== p; });
+      board.projektfolge = Object.assign({}, vorher, { weiter: an ? rest : rest.concat(p) });
+      dockZeigen();
+      folgeSenden("/api/projekt/folge", { projekt: p, weiter: !an }, "projektfolge", vorher);
+    });
+  }
+  function startLeiste(k, nummer, p) {
     var zeile = knoten("div", undefined, k, "start");
     var wahl = knoten("select", undefined, zeile);
     wahl.setAttribute("aria-label", "Harness für #" + nummer);
     var auto = knoten("option", "⚡ Automatisch (Kapazität)", wahl); auto.value = "auto";
     REIHE.forEach(function (h) { var o = knoten("option", treibstoffText(h), wahl); o.value = h; });
-    wahl.value = startWahl[nummer] || "auto";
-    wahl.addEventListener("change", function () { startWahl[nummer] = wahl.value; });
+    wahl.value = startWahl[p] || "auto";
+    wahl.addEventListener("change", function () { startWahl[p] = wahl.value; });
     var los = knoten("button", "🚀 Starten", zeile); los.type = "button";
     los.addEventListener("click", function () { auftragStarten(nummer, wahl.value); });
   }
@@ -3564,8 +3593,6 @@ def render_js() -> str:
     if (a && a.status === "aktiv" && a.harness) { knoten("span", (NAME[a.harness] || a.harness) + " arbeitet", g, "arbeitet"); }
     if ((projektfolge().weiter || []).indexOf(p) >= 0) {
       var f = ((board && board.folgestarts) || {})[p], laeuft = a && a.status === "aktiv" && a.harness;
-      var auto = knoten("span", laeuft ? "↻" : "↻ macht weiter", g, laeuft ? "" : "arbeitet");
-      auto.title = f && f.auto ? (f.satz || f.text) : "Nach dem nächsten Merge startet die oberste Aufgabe von allein. Aus geht das im Projekt.";
       if (f && f.auto && !laeuft) { knoten("div", "Nächste Aufgabe: " + (f.satz || f.text), g, "warum"); }
     }
     function klappen() {
@@ -3770,15 +3797,17 @@ def render_js() -> str:
         if (e.p) {
           zugeklappt = projektKopf(l, e.p, zahlen[e.p] - (b.issues || []).filter(function (i) {
             return begonnen[i.nummer] && issueProjekt(i) === e.p; }).length);
+          projektStart(l, e.p, issues.filter(function (x) { return x.p === e.p; }), b);
         } else { knoten("div", "Ohne Projekt · " + stand.ohne, l, "gruppe"); }
       }
       if (zugeklappt) { return; }
       var status = kartenStatus(e.i, b), thema = status.thema;
       var vorgemerkt = (b.folgestarts || {})[projektKey(thema || e.p)];
-      if (vorgemerkt && vorgemerkt.auto && vorgemerkt.phase === "offen") { vorgemerkt = null; }     // wartet nur: Start von Hand bleibt möglich
+      if (vorgemerkt && (vorgemerkt.ueberholt || vorgemerkt.auto && vorgemerkt.phase === "offen")) { vorgemerkt = null; }     // wartet nur oder ist überholt (#594): Start von Hand bleibt möglich
       var platz = belegung(thema || e.p);
       var badge = vorgemerkt && vorgemerkt.ziel === e.i.nummer ? "RESERVIERT" :
-        platz || vorgemerkt ? "WARTESCHLANGE" : status.startklar ? "BEREIT" : e.p ? "OFFEN" : "ZUORDNEN";
+        !e.p ? "ZUORDNEN" : status.startklar && !issues.some(function (x) {      // #594: genau die, die der Projektkopf startet
+          return x.p === e.p && position(x) < position(e) && kartenStatus(x.i, b).startklar; }) ? "ALS NÄCHSTES" : "WARTESCHLANGE";
       var warteliste = wartend(e.p), rang = warteliste.indexOf(e.i.nummer);
       var vorgaenger = rang > 0 ? warteliste[rang - 1] : platz && platz.issue;
       var info = platz ? (vorgaenger ? "Nach #" + vorgaenger : "Nach der laufenden Arbeit") : (e.i.labels || []).join(", ");
@@ -3799,15 +3828,13 @@ def render_js() -> str:
         sortierKnopf(k, e.p, e.i.nummer);
         if (e.p && rang >= 0 && warteliste.length > 1) { ziehbar(k, "aufgabe", e.i.nummer, e.p); }
       }
-      if (!platz && !vorgemerkt && status.hinweis) { knoten("div", status.hinweis, k, "starthinweis"); }
-      if (!platz && !vorgemerkt && status.startklar) { startLeiste(k, e.i.nummer); }
-      else if (!platz && !vorgemerkt) {
-        if (status.grund !== "Ohne Projekt") { knoten("div", status.grund, k, "sperrgrund"); }
-        if (!e.p) {
-          var zu = knoten("button", "Projekt zuordnen", k);
-          zu.type = "button";
-          zu.addEventListener("click", function () { projektDialog(e.i.nummer, ""); });
-        }
+      // #594: Gestartet wird am Projektkopf. An der Aufgabe steht nur ein Grund, den der Kopf nicht schon nennt.
+      var kopfGrund = e.p ? kartenStatus(issues.filter(function (x) { return x.p === e.p; })[0].i, b).grund : "Ohne Projekt";
+      if (!status.startklar && status.grund !== kopfGrund) { knoten("div", status.grund, k, "sperrgrund"); }
+      if (!e.p) {
+        var zu = knoten("button", "Projekt zuordnen", k);
+        zu.type = "button";
+        zu.addEventListener("click", function () { projektDialog(e.i.nummer, ""); });
       }
     }, kopf.leer);
     spalte("sp-flug", flug, function (l, w) {
