@@ -1,5 +1,13 @@
 ## Unveröffentlicht
 
+## [0.11.49] - 2026-12-28
+
+- #597: Beendete Claude-Chats werden geweckt. Liegt ein Auftrag im Postfach und läuft der Chat nicht mehr, setzt OrbitDesk ihn unter
+  derselben Kennung im Hintergrund fort, je Auftrag höchstens einmal. Ruht er danach zehn Minuten, wird er wieder beendet.
+- #597: Die Automatik blieb bei „Zielchat noch nicht bereit“ stehen, sobald ein Claude-Chat länger als fünf Minuten ruhte. Jetzt
+  entscheidet die Prozessliste von Claude Code.
+- #597: Wartet ein Claude-Chat auf eine Freigabe oder Antwort, steht das am Projektkopf.
+
 ## [0.11.48] - 2026-12-28
 
 - #605: Kurztest vor dem Commit. Lokal laufen Grundtest, geänderte Testdateien und gleichnamige Tests geänderter Module. Nach zwei
