@@ -12,6 +12,7 @@ import ipaddress
 import json
 import logging
 import os
+from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Any, Callable, Dict, List, Optional
 from urllib.parse import urlsplit
@@ -26,6 +27,7 @@ logger = logging.getLogger(__name__)
 
 GUELTIGE_HARNESSES = ("auto", "hermes", "codex", "claude", "agy", "orbitdesk")
 GUELTIGE_AKTIONEN = ("auftrag", "wecken", "status")
+AUFTRAG_FRISCH_TAGE = 2        # aeltere unerledigte Auftraege gelten als liegengeblieben
 
 _TAILSCALE_NETZ = ipaddress.ip_network("100.64.0.0/10")
 _LOKALE_NETZE = tuple(ipaddress.ip_network(n) for n in (
@@ -267,6 +269,10 @@ def pc_jobs_status(
 
     arbeiten_daten = laufende_arbeiten.alles()
     auftraege_roh = auftrag_mod.auftrag_service.alle(limit=25)
+    frisch_ab = (datetime.now() - timedelta(days=AUFTRAG_FRISCH_TAGE)).strftime("%Y-%m-%dT%H:%M:%S")
+    unerledigt = [a for a in auftraege_roh if a.get("status") in (auftrag_mod.OFFEN, auftrag_mod.LAEUFT)]
+    # Liegengebliebenes ist kein aktueller PC-Stand (Issue #760); es wird nur noch gezaehlt.
+    aktuell = [a for a in unerledigt if str(a.get("erstellt") or "")[:19] >= frisch_ab]
     auftraege_aktiv = [
         {
             "id": str(a.get("id") or "")[:8],
@@ -274,8 +280,7 @@ def pc_jobs_status(
             "kategorie": a.get("kategorie"),
             "auftrag": "[Geschützt]" if _thema_ist_sensibel(a.get("auftrag")) else str(a.get("auftrag") or "")[:140],
         }
-        for a in auftraege_roh
-        if a.get("status") in (auftrag_mod.OFFEN, auftrag_mod.LAEUFT)
+        for a in aktuell
     ]
 
     kombiniert = themen_remote if themen_remote else themen_lokal
@@ -287,6 +292,7 @@ def pc_jobs_status(
         "themen": kombiniert,
         "laufende_arbeiten": arbeiten_daten.get("arbeiten") or [],
         "offene_auftraege": auftraege_aktiv,
+        "alte_auftraege": len(unerledigt) - len(aktuell),
         "hermes_pc_konfiguriert": bool(hermes_gateway.ist_konfiguriert),
     }
 
@@ -297,6 +303,11 @@ def pc_jobs_text(daten: Dict[str, Any], kurz_fuer_sprache: bool = False) -> str:
     arbeiten = daten.get("laufende_arbeiten") or []
     auftraege = daten.get("offene_auftraege") or []
     saetze: List[str] = []
+    # Ohne Verbindung ist „es laeuft nichts“ geraten. Das gehoert an den Anfang (Issue #760).
+    if not themen and (daten.get("remote_fehler") or not daten.get("remote_konfiguriert", True)):
+        grund = daten.get("remote_fehler") or "OrbitDesk-PC ist am Handy nicht eingerichtet."
+        saetze.append("Keine Verbindung zu OrbitDesk. Was am PC läuft, ist gerade unbekannt."
+                      + ("" if kurz_fuer_sprache else f" ({grund})"))
 
     if themen:
         ausschnitt = themen[:4] if kurz_fuer_sprache else themen[:10]
@@ -336,10 +347,10 @@ def pc_jobs_text(daten: Dict[str, Any], kurz_fuer_sprache: bool = False) -> str:
             for a in auftraege[:5]:
                 saetze.append(f"- Auftrag {a['id']} ({a['status']}): {a['auftrag']}")
 
+    if daten.get("alte_auftraege") and not kurz_fuer_sprache:
+        saetze.append(f"Dazu {daten['alte_auftraege']} liegengebliebene Einträge im eigenen Auftragsbuch, älter als "
+                      f"{AUFTRAG_FRISCH_TAGE} Tage. Das ist kein aktueller Stand.")
     if not saetze:
-        hinweis = daten.get("remote_fehler")
-        if hinweis and not kurz_fuer_sprache:
-            return f"Aktuell laufen keine gemeldeten PC-Jobs ({hinweis})."
         return "Aktuell sind keine aktiven PC-Jobs oder offenen Aufträge eingetragen."
 
     return " ".join(saetze) if kurz_fuer_sprache else "\n".join(saetze)
