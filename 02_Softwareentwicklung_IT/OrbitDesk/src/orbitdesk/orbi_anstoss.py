@@ -19,7 +19,7 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
-from . import chat_inspektor, chat_mitlesen, chat_nachricht, claude_wecken, folge_dienst as fd, folgestart as fs
+from . import chat_inspektor, chat_mitlesen, chat_nachricht, claude_wecken, folge_dienst as fd, folgestart as fs, geparkt
 from . import leitwarte_daten as ld, orbi_harness, projekt_folge, zusammenhang
 
 STILLE = 60.0                # so lange steht ein Chat, bevor Orbi nachsieht
@@ -147,7 +147,7 @@ def _urteil(harness: str, text: str, repo: Path, fragen: Callable[..., str]) -> 
     kurz = zusammenhang._glatt(frage, 300)
     if frage and WICHTIG.search(f"{davor} {frage}"):
         return {"art": "wichtig", "frage": kurz, "antwort": ""}
-    ersatz = {"art": "wichtig" if frage else "gestoppt", "frage": kurz, "antwort": ""}
+    ersatz = {"art": "ohne_urteil" if frage else "gestoppt", "frage": kurz, "antwort": ""}
     if chat_inspektor._ist_sensibler_kontext(text):
         return {"art": "wichtig", "frage": "", "antwort": ""}
     sicher = text[-6000:]
@@ -182,6 +182,32 @@ def nachricht(projekt: str, nr: int | None, urteil: dict[str, str]) -> str:
         kern = "Orbi hat gesehen, dass du angehalten hast, obwohl noch Arbeit offen ist. "
     return (kern + f"Prüfe mit der Besitzdatei, ob du für {projekt} noch zuständig bist, und arbeite dann an {aufgabe} weiter, bis der Pull "
             "Request gelandet ist. Frage bei Kleinigkeiten nicht nach, sondern entscheide nach AGENTS.md. " + GRENZE)
+
+
+def _unveraendert(repo: Path, projekt: str, ziel: tuple[str, str], datei: Path, geaendert: float) -> bool:
+    """Das Modell braucht Sekunden: Hat der Nutzer inzwischen geschrieben, umgeschaltet oder das Projekt gewechselt, bleibt Orbi still."""
+    return (datei.stat().st_mtime == geaendert and fd._bindung(repo, projekt, freigegeben=True) == ziel
+            and projekt in set(projekt_folge.weiter()) - set(aus()))
+
+
+def _parken(repo: Path, projekt: str, thema: str, ziel: tuple[str, str], datei: Path, geaendert: float, nr: int | None, branch: str,
+            z: dict[str, Any], frage: str) -> bool:
+    """#634: Die Entscheidung bleibt beim Nutzer, der Chat macht mit der nächsten Aufgabe weiter."""
+    if not _unveraendert(repo, projekt, ziel, datei, geaendert):
+        raise fs.Warten("Stand hat sich gerade geändert")
+    text = geparkt.bitten(repo, projekt, nr, branch, frage)
+    if not text:
+        return False
+    if not _unveraendert(repo, projekt, ziel, datei, geaendert):      # die Abfrage bei GitHub dauert Sekunden
+        geparkt.nicht_geparkt(projekt, nr, melden=False)
+        raise fs.Warten("Stand hat sich gerade geändert")
+    _merken({**z, "phase": "erledigt", "frage": frage})      # vor dem Aufruf: nie doppelt. Die Frage steht ab jetzt im Hangar
+    try:
+        if not chat_nachricht.senden(*ziel, thema, text, hintergrund=True, als_user=ziel[0] == "agy").ok:
+            geparkt.nicht_geparkt(projekt, nr)
+    except Exception:  # noqa: BLE001 - vielleicht doch angekommen, nicht wiederholen. Sonst kommt die Frage nach der Frist zurück
+        pass
+    return True
 
 
 def _pruefen(repo: Path, projekt: str, alt: dict[str, Any] | None, fragen: Callable[..., str], jetzt: float) -> float:
@@ -237,12 +263,14 @@ def _pruefen(repo: Path, projekt: str, alt: dict[str, Any] | None, fragen: Calla
     if ziel[0] == "agy" and urteil["art"] in ("gestoppt", "fertig"):
         _merken({**z, "phase": "nutzer", "frage": "Antigravity ist stehen geblieben. Hast du es angehalten, oder soll es weitergehen?"})
         return float("inf")
+    if urteil["art"] == "wichtig" and _parken(repo, projekt, thema, ziel, datei, geaendert, nr, branch, z, urteil["frage"]):
+        return float("inf")
+    if urteil["art"] == "ohne_urteil":      # Modell nicht erreichbar: fragen, aber nicht deswegen parken
+        urteil["art"] = "wichtig"
     if urteil["art"] in ("wichtig", "wartet"):
         _merken({**z, "phase": "nutzer" if urteil["art"] == "wichtig" else "wartet", "frage": urteil["frage"]})
         return float("inf") if urteil["art"] == "wichtig" else spaeter
-    # Das Modell braucht Sekunden: Hat der Nutzer inzwischen geschrieben, umgeschaltet oder das Projekt gewechselt, bleibt Orbi still.
-    if datei.stat().st_mtime != geaendert or fd._bindung(repo, projekt, freigegeben=True) != ziel \
-            or projekt not in set(projekt_folge.weiter()) - set(aus()):
+    if not _unveraendert(repo, projekt, ziel, datei, geaendert):
         return spaeter
     z.update(phase="versand", frage=urteil["frage"], antwort=urteil["antwort"], zahl=z["zahl"] + 1, gesamt=z["gesamt"] + 1)
     _merken(z)      # vor dem Aufruf: nach einem Absturz nie doppelt

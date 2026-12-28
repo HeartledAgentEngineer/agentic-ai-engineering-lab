@@ -166,6 +166,20 @@ _SEITE = """<!doctype html>
       position:fixed; inset:0; z-index:1; pointer-events:none;
       display:grid; grid-template-rows:clamp(290px, 45vh, 560px) minmax(0,1fr); padding:6px 1.2vw 8px;
     }
+    /* #634: Aufgaben mit offener Entscheidung stehen in der Hangarmitte zwischen Start- und Landeplatz. */
+    #geparkt {
+      position:absolute; left:50%; top:clamp(300px, 47vh, 580px); transform:translateX(-50%); z-index:2; pointer-events:none;
+      display:flex; gap:12px; justify-content:center; width:min(660px, 40vw); max-height:38vh;
+    }
+    #geparkt:empty { display:none; }
+    #geparkt .park {
+      pointer-events:auto; flex:1 1 0; min-width:0; max-width:330px; overflow:auto; padding:10px 12px; border-radius:12px; font-size:.82rem;
+      background:rgba(7,16,32,.94); border:1px solid #f2b84b; color:#e6f0ff; overflow-wrap:anywhere;
+    }
+    #geparkt .park b { display:block; margin-bottom:4px; }
+    #geparkt .park textarea { width:100%; min-height:52px; margin:6px 0; box-sizing:border-box; font:inherit; resize:vertical; }
+    #geparkt .park button { min-height:38px; }
+    @media (max-width:900px) { #geparkt { width:94vw; } }
     #hangar-buehne {
       position:relative; width:100%; height:100%; pointer-events:none;
       display:grid; grid-template-columns:16% 68% 16%;
@@ -775,6 +789,7 @@ _SEITE = """<!doctype html>
       <div id="bucht-lande"></div>
     </div>
     <div id="ticker" class="hidden" role="status" aria-live="polite"></div>
+    <div id="geparkt" role="region" aria-label="Geparkte Aufgaben"></div>
     <div id="station-start" class="station">Worktree-<wbr>Start</div>
     <div id="station-lande" class="station">Merge · main</div>
 
@@ -3620,6 +3635,38 @@ def render_js() -> str:
     dockZeigen();
     return folgeSenden("/api/projekt/folge", { folge: liste }, "projektfolge", vorher);
   }
+  // #634: Wer gerade tippt, verliert beim Auffrischen nichts.
+  var parkText = {};
+  function geparktListe() {
+    var alle = (board && board.geparkt) || {};
+    return Object.keys(alle).map(function (nr) { return alle[nr]; }).sort(function (x, y) { return x.zeit - y.zeit; });
+  }
+  function geparktZeigen() {
+    var feld = el("geparkt"), liste = geparktListe(), stand = JSON.stringify(liste);
+    if (feld.dataset.stand === stand) { return; }
+    var aktiv = document.activeElement && feld.contains(document.activeElement) ? document.activeElement.dataset.nr : "";
+    feld.dataset.stand = stand; leeren(feld);
+    liste.forEach(function (z) {
+      var k = knoten("div", undefined, feld, "park");
+      knoten("b", "#" + z.issue + " " + z.projekt + (z.phase === "gebeten" ? " · parkt gleich" : " · geparkt"), k);
+      knoten("div", z.frage || z.text, k);
+      if (z.antwort) { knoten("div", "Deine Antwort: " + z.antwort, k); }
+      if (z.phase !== "geparkt" || z.antwort) { knoten("div", z.text, k); }
+      if (z.phase !== "geparkt") { return; }
+      var t = knoten("textarea", undefined, k);
+      t.dataset.nr = String(z.issue); t.maxLength = 1000; t.placeholder = "Deine Entscheidung"; t.value = parkText[z.issue] || z.antwort || "";
+      t.setAttribute("aria-label", "Entscheidung zu Issue " + z.issue);
+      t.addEventListener("input", function () { parkText[z.issue] = t.value; });
+      var s = knoten("button", "Antworten", k);
+      s.type = "button";
+      s.addEventListener("click", function () {
+        if (!t.value.trim()) { t.focus(); return; }
+        s.disabled = true;
+        issueAktion(z.issue, "antwort", t.value, function (ok) { s.disabled = false; if (ok) { delete parkText[z.issue]; } });
+      });
+      if (aktiv === String(z.issue)) { t.focus(); }
+    });
+  }
   var anstossOffen = {};      // bleibt beim Auffrischen aufgeklappt
   function projektKopf(l, p, anzahl) {
     var zu = projektfolge().zu.indexOf(p) >= 0, a = belegung(p), g = knoten("div", undefined, l, "gruppe projekt");
@@ -3672,18 +3719,20 @@ def render_js() -> str:
     ziehbar(g, "projekt", p, p);
     return zu;
   }
-  function issueAktion(nummer, aktion, wert) {
+  function issueAktion(nummer, aktion, wert, danach) {
     var warte = blase("…", "orbi");
     fetch("/api/issue/aktion", { method: "POST", body: JSON.stringify({ nummer: nummer, aktion: aktion, wert: wert || "" }),
       headers: { Authorization: "Bearer " + token(), "Content-Type": "application/json" } })
       .then(function (r) { return r.json(); })
       .then(function (d) {
         if (warte && warte.parentNode) { warte.parentNode.removeChild(warte); }
+        if (danach) { danach(!!(d && d.ok)); }
         blase(d && d.ok ? ("✓ " + d.text) : ("Fehler: " + ((d && d.fehler) || "unbekannt")), "orbi");
         laden();
       })
       .catch(function (err) {
         if (warte && warte.parentNode) { warte.parentNode.removeChild(warte); }
+        if (danach) { danach(false); }
         blase("Fehler: " + err.message, "orbi");
       });
   }
@@ -3815,6 +3864,7 @@ def render_js() -> str:
   }
 
   function dockZeigen() {
+    geparktZeigen();
     if (ziehen) { return; }      // #200: nicht unter der Maus neu zeichnen
     if (fokusProjekt) { fokusBauen(fokusProjekt); }
     var b = board || {};
@@ -3863,7 +3913,7 @@ def render_js() -> str:
       var vorgemerkt = (b.folgestarts || {})[projektKey(thema || e.p)];
       if (vorgemerkt && (vorgemerkt.ueberholt || vorgemerkt.auto && vorgemerkt.phase === "offen")) { vorgemerkt = null; }     // wartet nur oder ist überholt (#594): Start von Hand bleibt möglich
       var platz = belegung(thema || e.p);
-      var badge = vorgemerkt && vorgemerkt.ziel === e.i.nummer ? "RESERVIERT" :
+      var badge = (b.geparkt || {})[e.i.nummer] ? "GEPARKT" : vorgemerkt && vorgemerkt.ziel === e.i.nummer ? "RESERVIERT" :
         !e.p ? "ZUORDNEN" : status.startklar && !issues.some(function (x) {      // #594: genau die, die der Projektkopf startet
           return x.p === e.p && position(x) < position(e) && kartenStatus(x.i, b).startklar; }) ? "ALS NÄCHSTES" : "WARTESCHLANGE";
       var warteliste = wartend(e.p), rang = warteliste.indexOf(e.i.nummer);
@@ -5271,6 +5321,19 @@ def render_js() -> str:
   }
   function klappeBewegt(jetzt) { return parkSeit > 0 && jetzt - parkSeit < ANDOCK_DAUER + KLAPPE_DAUER; }
   function dockt(jetzt) { return parkSeit > 0 && jetzt - parkSeit < ANDOCK_DAUER; }
+  // #634: Geparkte Shuttles stehen verkleinert in der Hangarmitte, darunter liegt die Karte mit der Frage.
+  function geparkteZeichnen(b, dpr) {
+    var liste = geparktListe();
+    if (!liste.length || !hangarHolen()) { return; }
+    var vorbild = hangarPlatz(b, dpr, false), breite = vorbild.breite * 0.5;
+    liste.forEach(function (z, i) {
+      if (z.phase === "gebeten") { return; }      // fliegt noch oben
+      var x = cv.width / 2 + (i - (liste.length - 1) / 2) * breite * 1.5, boden = vorbild.boden * 0.86;
+      var platz = {x: x, y: boden - breite * 0.205, boden: boden, breite: breite};
+      hangarSchatten(x, boden, breite, 0.8);
+      raumMalen(parkFlug(platz), 0, 0, "", "geparkt" + i);
+    });
+  }
   function ladeshuttleZeichnen(b, dpr, jetzt) {
     if (!hangarHolen()) { ladeshuttleFlach(b, dpr, jetzt); return; }
     var platz = hangarPlatz(b,dpr,false), belegt = false, ruhe = startRuhe();
@@ -6739,6 +6802,7 @@ def render_js() -> str:
       plakettenAuswahl(alle).forEach(function (sh) { funkspruchPlakette(sh, dpr, w, belegtN); });
     }
     if (szene3d) { szene3dZeichnen(jetzt, fb || b, alle, dpr); }
+    geparkteZeichnen(fb || b, dpr);
     ladeshuttleZeichnen(fb || b, dpr, jetzt);
     markierungZeichnen(jetzt, dpr);
   }

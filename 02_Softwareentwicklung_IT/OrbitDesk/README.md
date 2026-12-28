@@ -87,6 +87,10 @@ OrbitDesk ist die verlässliche Steuerzentrale für mehrere parallele Coding-Pro
   Arbeit stehen, antwortet Orbi an Stelle des Nutzers oder stößt ihn an. Der Chattext geht dabei nur an das Programm, aus dem der Chat stammt.
   Was der Nutzer entscheiden muss, prüfen erst eine feste Wortliste, dann das Modell. Ein selbst abgebrochener Claude- oder Codex-Chat bleibt
   liegen. Bei Antigravity ist ein Abbruch nicht erkennbar. Abschaltbar in den Einstellungen des Projekts.
+- **Aufgabe parken (#634):** Muss der Nutzer entscheiden, bittet Orbi den Chat, den Stand zu committen, zu pushen und zu parken
+  (`python -m orbitdesk.geparkt parken <projekt> <nr>`). Der Arbeitsordner wird frei, das nächste Issue startet von `main`. Lässt sich der
+  Stand nicht sauber sichern, wird nicht geparkt und nichts verworfen. Nach der Antwort holt `geparkt holen` den Branch zurück und fügt
+  `main` ein. Ohne Antwort des Modells wird nur gefragt, nicht geparkt.
 - **Codex-Ziele nach dem Limit (#593):** OrbitDesk liest alle fünf Minuten den Zustand der Codex-Ziele (`/goal`). Steht eines wegen des
   Limits, setzt es das Ziel wieder aktiv und weckt den Chat, sobald Codex frei ist, das Projekt führt und ruht. Pausierte, blockierte und
   fertige Ziele bleiben unberührt, ältere als sieben Tage setzt nur der Knopf fort. Wacht der Chat nicht auf, bleibt der Knopf stehen.

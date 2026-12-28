@@ -238,10 +238,13 @@ def takt(repo: Path, uhr: Callable[[], float] = time.time, prs_fn=None, run=ld._
     updates(repo, prs, freigaben, jetzt)
     for z in _zeilen("jetzt=1 AND zustand!='aufgabe' AND phase IN ('versand','gesendet','schweigt')"):
         nachsehen(repo, z, jetzt)
+    from . import geparkt
+    wartend = geparkt.branches()
+    ruhend = {p["nummer"] for p in prs if p.get("branch") in wartend}      # #634: wartet auf den Nutzer, nicht auf den Chat
     offene = {p["nummer"] for p in prs}
     zeilen = _zeilen("jetzt=1 AND phase='offen' AND gesehen<=?", (jetzt - RUHE_S,))
     for z in sorted(zeilen, key=lambda z: (z["zustand"] != "rot", z["zustand"] != "gruen", z["pr"])):
-        if z["projekt"] not in freigaben:
+        if z["projekt"] not in freigaben or z["pr"] in ruhend:
             continue
         try:
             wecken(repo, z, freigaben, offene, jetzt, run)
