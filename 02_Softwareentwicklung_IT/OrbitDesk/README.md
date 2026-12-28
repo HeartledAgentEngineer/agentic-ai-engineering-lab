@@ -1692,7 +1692,11 @@ bis zu zwei im Querformat, eines im Hochformat. Nach dem Merge gleitet es zurüc
 
 🎙 neben dem Eingabefeld nimmt bis zu 60 Sekunden auf. `orbi_diktat.py` wandelt die Aufnahme über denselben Dienst wie beim Live-Anruf in Text um;
 sie liegt nur im Arbeitsspeicher. Der Text steht danach im Eingabefeld, gesendet wird er erst von Hand. Bei Sensibel-Modus wird nichts umgewandelt.
-„Vorlesen“ liest Orbis Antworten und neue Hinweise mit der Stimme des Geräts vor, je Gerät einzeln einschaltbar.
+„Vorlesen“ liest Orbis Antworten und neue Hinweise vor, je Gerät einzeln einschaltbar. Die Stimme steht als Auswahl daneben (#772): Klaus,
+Sadaltager und Erinome erzeugt der PC über denselben Sprachdienst wie beim Live-Anruf (`orbi_stimme.py`, Route `/api/orbi/stimme`, Anfragen verlangen ZDR),
+gespielt wird im Browser. Das kostet wie beim Anruf je Text. „Gerät“ nutzt die Stimmen des Browsers ohne Kosten. Bleibt eine Stimme aus, steht der Grund im
+Chat und das Gerät liest weiter. Texte aus Projektchats, Orbis Antworten mit Chat-Inhalt und offene
+Fragen aus Chats liest immer das Gerät selbst, dieselbe Grenze wie im Live-Anruf.
 Der Knopf 🔈 an einer Antwort oder einem Agentenbeitrag liest nur diesen Text, ein zweiter Tipp stoppt. „🔔 Ansagen“ über dem Pult spricht
 Neues aus dem Kurzbericht: gestartet, wartet auf dich, hakt, gelandet (#691). Der Live-Anruf bleibt am PC.
 

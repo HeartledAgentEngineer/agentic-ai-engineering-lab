@@ -20,9 +20,17 @@ var document = { querySelectorAll: function () { return knoepfe; } };
 function el() { return { classList: { toggle: function () {} }, setAttribute: function () {}, addEventListener: function () {} }; }
 function knoten(_, text) { var k = { textContent: text, classList: { add: function () {}, toggle: function (n, an) { k.an = an; } }, setAttribute: function () {},
   addEventListener: function (_, f) { k.klick = function () { f({ stopPropagation: function () {} }); }; } }; knoepfe.push(k); return k; }
+var gemeldet = [], geholt = [], gespielt = [], dienst = "gut", Stopp = null;
+function setTimeout(f) { if (dienst === "echt") { f(); } }
+function blase(t) { gemeldet.push(t); }
+function token() { return "x"; }
+async function fetch(_, o) { var d = JSON.parse(o.body); geholt.push(d); if (dienst === "aus") { return { ok: false, json: async function () { return { fehler: "Der Sprachdienst antwortet gerade nicht." }; } }; }
+  return { ok: true, arrayBuffer: async function () { return new ArrayBuffer(4); } }; }
+window.AudioContext = function () { this.state = "running"; this.createBuffer = function () { return { getChannelData: function () { return []; } }; };
+  this.createBufferSource = function () { var q = { connect: function () {}, start: function () { gespielt.push(1); if (dienst === "haengt") { Stopp = q; } else { q.onended(); } }, stop: function () { if (q.onended) { q.onended(); } } }; return q; }; };
 function texte() { return gesagt.map(function (s) { return s.text; }); }
 """
-    aus = subprocess.run(["node", "-"], input=kopf + teil + rest, capture_output=True, text=True, encoding="utf-8", check=True, timeout=30).stdout
+    aus = subprocess.run(["node", "-"], input=kopf + teil + "\nstimmeWahl = 'geraet';\n" + rest, capture_output=True, text=True, encoding="utf-8", check=True, timeout=30).stdout
     return json.loads(aus)
 
 
@@ -65,3 +73,39 @@ console.log(JSON.stringify([erst, neu, r.saetze]));""")
 def test_der_schalter_steht_in_der_reihe_ueber_dem_pult():
     html = leitwarte_ui.render_html()
     assert 'id="ansagen"' in html[html.index('<div id="pult-knoepfe">'):html.index('id="pult-klein"')]
+
+
+def test_stimme_vom_pc_spielt_der_reihe_nach_und_meldet_das_ende():
+    stimmen, saetze, spiele, ende, meldung, geraet = _js("""stimmeWahl = "erinome"; var ende = 0;
+(async function () { sprechen("Eins. Zwei. Drei.", 900, function () { ende++; }); sprechen("Danach.", 900); await tonKette;
+console.log(JSON.stringify([geholt.map(function (g) { return g.stimme; }), geholt.map(function (g) { return g.text; }), gespielt.length, ende, gemeldet, gesagt.length])); })();""")
+    assert set(stimmen) == {"erinome"} and sorted(saetze) == ["Danach.", "Eins.", "Zwei. Drei."] and (spiele, ende, meldung, geraet) == (3, 1, [], 0)
+
+
+def test_faellt_die_stimme_aus_steht_der_grund_da_und_das_geraet_liest_weiter():
+    meldung, text = _js("""stimmeWahl = "klaus"; dienst = "aus";
+(async function () { sprechen("Eins. Zwei.", 900); await tonKette; sprechen("Drei.", 900); await tonKette;
+console.log(JSON.stringify([gemeldet, texte()])); })();""")
+    assert len(meldung) == 1 and "Klaus ist gerade nicht zu hören: Der Sprachdienst" in meldung[0] and text == ["Eins.", "Zwei.", "Drei."]
+
+
+def test_anhalten_beendet_auch_die_stimme_vom_pc():
+    assert _js("""stimmeWahl = "klaus"; dienst = "haengt"; var ende = 0;
+(async function () { sprechen("Eins. Zwei. Drei.", 900, function () { ende++; }); while (!Stopp) { await null; } stille(); await tonKette;
+console.log(JSON.stringify([gespielt.length, ende, gemeldet.length, gesagt.length])); })();""") == [1, 0, 0, 0]
+
+
+def test_chattexte_gehen_nie_an_den_sprachdienst():
+    assert _js("""stimmeWahl = "klaus"; lautKnopf(null, "Text aus einem Chat.", true); knoepfe[0].klick();
+console.log(JSON.stringify([geholt.length, texte()]));""") == [0, ["Text aus einem Chat."]]
+
+
+def test_stummes_geraet_wird_gemeldet():
+    assert "keine nutzbare eigene Stimme" in _js("""dienst = "echt"; sprechen("Hallo.", 100); console.log(JSON.stringify(gemeldet));""")[0]
+
+
+def test_offene_frage_aus_dem_chat_liest_das_geraet_nach_dem_pc():
+    pc, geraet = _js("""stimmeWahl = "klaus"; ansagenAn = true; ansageStand = { zeilen: {}, da: {}, gesagt: {} };
+(async function () { ansagen({ kopf: "", zeilen: [{ projekt: "beta", nummer: 4, lage: "arbeitet", thema: "Suche", satz: "" }, { projekt: "alpha", nummer: 3, lage: "wartet", satz: "Soll es lila sein?" }], gelandet: [] });
+var sofort = gesagt.length; await tonKette; console.log(JSON.stringify([geholt.map(function (g) { return g.text; }), [sofort].concat(texte())])); })();""")
+    assert pc == ["beta, Nummer 4 ist gestartet: Suche."] and geraet[0] == 0 and geraet[-1].strip() == "Soll es lila sein?"

@@ -1037,12 +1037,12 @@ class KlausVoiceEngine:
                 return True
             return self._laufender_prozess is not None and self._laufender_prozess.poll() is None
 
-    def pcm_erzeugen(self, text: str) -> Path | None:
-        """Erzeugt PCM (24 kHz, mono, 16 bit) mit der gewählten Stimme als `.pcm`-Cachedatei neben den `.mp3`."""
+    def pcm_erzeugen(self, text: str, profil: tuple[str, str, str] | None = None) -> Path | None:
+        """Erzeugt PCM (24 kHz, mono, 16 bit) als `.pcm`-Cachedatei neben den `.mp3`; ohne `profil` mit der am PC gewählten Stimme."""
         text = text.strip()
         if not text:
             return None
-        modell, stimme, praefix = stimmen_profil()
+        modell, stimme, praefix = profil or stimmen_profil()
         text_hash = hashlib.sha256(f"{modell}:{stimme}:{text}".encode("utf-8")).hexdigest()[:16]
         pfad = audio_cache_ordner() / f"{praefix}_{text_hash}.pcm"
         if pfad.exists() and pfad.stat().st_size > 500:

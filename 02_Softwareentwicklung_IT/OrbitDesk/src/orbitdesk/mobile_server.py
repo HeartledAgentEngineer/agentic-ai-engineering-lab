@@ -1268,6 +1268,19 @@ class _OrbitDeskHandler(BaseHTTPRequestHandler):
             except Exception:  # noqa: BLE001 - saubere Antwort statt Verbindungsabbruch
                 self._sende_json(HTTPStatus.INTERNAL_SERVER_ERROR, {"fehler": "Die Aufnahme ließ sich nicht umwandeln."})
             return
+        if pfad == "/api/orbi/stimme":   # #772: Orbis Text -> Ton für diesen Browser
+            from . import orbi_stimme
+            body, err_code, err_msg = self._json_body_lesen()
+            if err_code is not None or body is None:
+                self._sende_json(err_code or HTTPStatus.BAD_REQUEST, {"fehler": err_msg})
+                return
+            try:
+                self._sende_bytes(HTTPStatus.OK, orbi_stimme.ton(body.get("text"), body.get("stimme")), "application/octet-stream")
+            except orbi_stimme.StimmeFehler as fehler:
+                self._sende_json(fehler.status, {"fehler": str(fehler)})
+            except Exception:  # noqa: BLE001 - saubere Antwort statt Verbindungsabbruch
+                self._sende_json(HTTPStatus.INTERNAL_SERVER_ERROR, {"fehler": "Das Vorlesen hat nicht geklappt."})
+            return
         if pfad == "/api/orbi/frage":
             body, err_code, err_msg = self._json_body_lesen()
             if err_code is not None or body is None:
