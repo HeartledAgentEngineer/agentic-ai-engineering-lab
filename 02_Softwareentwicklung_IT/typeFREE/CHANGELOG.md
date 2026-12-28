@@ -19,6 +19,7 @@ alles unter „Unveröffentlicht". Aufbau nach „Keep a Changelog".
 
 ### Geändert
 
+- Die Textglättung nutzt vorn jetzt `deepseek/deepseek-v4.1-flash-1214` (gemessen 28.12.2026 an 4 erfundenen Rohtexten × 2 Runden mit ZDR an und Reasoning aus: Median 0,52 s statt 0,58 s, warm 0,49 s statt 0,52 s, 8/8 zeichengleich sauber); ZDR-Pflicht und Ausweichmodelle unverändert. (#710)
 - Die Transkription läuft über `mai-transcribe-2.5` (Ausweich Whisper turbo), weil OpenRouter `mai-transcribe-1.5` abgeschaltet hat; 0,10 $/h statt 0,36 $/h. (#441)
 - Das Referenzaudio `de_referenz.wav` liegt nicht mehr im Repo. Es wird nach der Anleitung im README lokal erzeugt und von `.gitignore` ausgeschlossen. (#335)
 - Die Textglättung läuft über eine Modellkette aus drei Herstellern (`deepseek/deepseek-v4.1-flash` vorn); jede Anfrage fordert ZDR an. (eab52991)

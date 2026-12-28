@@ -579,10 +579,15 @@ def test_modellkette_hat_mehrere_modelle():
 
 
 def test_glaettung_startet_mit_dem_schnellen_guenstigen_modell():
-    # Messung 02.11.2026 (Reasoning aus): DeepSeek V4.1 Flash 0,5–1,0 s warm,
-    # günstigstes ZDR-Modell; Google-Endpunkte fallen seit 27.10. aus dem ZDR.
-    assert typefree.POLISH_MODELLE[0] == 'deepseek/deepseek-v4.1-flash'
-    assert typefree.POLISH_MODELLE_LIVE[0] == 'deepseek/deepseek-v4.1-flash'
+    # Messung 28.12.2026 (Reasoning aus, ZDR an, 4 Texte x 2 Runden):
+    # DeepSeek V4.1 Flash 1214 Median 0,52 s (R2 0,49 s) vs. Sept.-Fassung
+    # 0,58 s (R2 0,52 s), 8/8 zeichengleich sauber; Ausweichmodelle unverändert.
+    assert typefree.POLISH_MODELLE == (
+        'deepseek/deepseek-v4.1-flash-1214',
+        'mistralai/mistral-small-3.2-24b-instruct',
+        'openai/gpt-4.1-nano',
+    )
+    assert typefree.POLISH_MODELLE_LIVE[0] == 'deepseek/deepseek-v4.1-flash-1214'
 
 
 def _hersteller(modelle):
