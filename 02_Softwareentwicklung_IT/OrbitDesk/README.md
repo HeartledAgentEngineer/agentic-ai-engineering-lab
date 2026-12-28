@@ -87,6 +87,9 @@ OrbitDesk ist die verlässliche Steuerzentrale für mehrere parallele Coding-Pro
   Arbeit stehen, antwortet Orbi an Stelle des Nutzers oder stößt ihn an. Der Chattext geht dabei nur an das Programm, aus dem der Chat stammt.
   Was der Nutzer entscheiden muss, prüfen erst eine feste Wortliste, dann das Modell. Ein selbst abgebrochener Claude- oder Codex-Chat bleibt
   liegen. Bei Antigravity ist ein Abbruch nicht erkennbar. Abschaltbar in den Einstellungen des Projekts.
+- **Codex-Ziele nach dem Limit (#593):** OrbitDesk liest alle fünf Minuten den Zustand der Codex-Ziele (`/goal`). Steht eines wegen des
+  Limits, setzt es das Ziel wieder aktiv und weckt den Chat, sobald Codex frei ist, das Projekt führt und ruht. Pausierte, blockierte und
+  fertige Ziele bleiben unberührt, ältere als sieben Tage setzt nur der Knopf fort. Der Zieltext wird weder gespeichert noch geändert.
 - **Projektansicht (#438):** „Kanban + Chat öffnen“ zeigt „Was noch kommt“ (mit Maus oder ↑ ↓ sortierbar, dieselbe
   Reihenfolge wie Warteschlange und Orbi), „In Arbeit“, Pull Requests nach Stufe und „Abgeschlossen“ mit dem Neuesten oben.
 - **Beschreibung lesen und ändern (#437):** Ein Klick auf eine Karte oder ein Shuttle zeigt den Text des Issues oder Pull
