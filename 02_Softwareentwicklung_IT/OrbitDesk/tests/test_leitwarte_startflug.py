@@ -196,3 +196,12 @@ def test_parkendes_shuttle_hat_den_fluchtpunkt_des_hangarbilds(breit, hoch):
       console.log(JSON.stringify([Math.abs(v[0] - cv.width/2), Math.abs(v[1] - bild.h*0.379), vorn / hinten, px(0,0,0)[0] - f.x]));""")
     assert erg[0] < 1 and erg[1] < 1 and abs(erg[3]) < 0.5
     assert 0.5 < erg[2] < 0.85      # nach vorn sichtbar schmaler
+
+
+def test_shuttle_liegt_im_orbit_flach():
+    """#655: Das Dach kippt nicht zum Betrachter; Flug und Hangarbild nutzen dieselbe Neigung."""
+    import re
+    from orbitdesk import leitwarte_ui
+    js = leitwarte_ui.render_js()
+    assert float(re.search(r"ORBIT_NEIGUNG = ([\d.]+)", js).group(1)) <= 0.35
+    assert js.count("ORBIT_NEIGUNG * Math.cos(") == 2
