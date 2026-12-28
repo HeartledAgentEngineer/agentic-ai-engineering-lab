@@ -32,6 +32,8 @@ def _kein_echter_claude(monkeypatch):
 def _orbi_ohne_gedaechtnis(monkeypatch):
     from orbitdesk import orbi_anstoss
     monkeypatch.setattr(orbi_anstoss, "_gesehen", {})
+    from orbitdesk import codex_ziel
+    monkeypatch.setattr(codex_ziel, "_gelesen", {"zeit": 0.0})
 
 
 class Umgebung:

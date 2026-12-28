@@ -466,6 +466,7 @@ _SEITE = """<!doctype html>
     .gruppe.projekt { display:flex; flex-wrap:wrap; align-items:center; gap:2px 7px; padding:5px 7px; border-radius:8px; cursor:pointer; }
     .gruppe.projekt:hover, .gruppe.projekt:focus-visible { background:rgba(110,205,255,.1); }
     .gruppe .griff { cursor:grab; opacity:.55; letter-spacing:0; }
+    .gruppe .codexziel button { min-height:32px; margin-left:4px; }
     .gruppe .anstoss summary { cursor:pointer; min-height:24px; } .gruppe .anstoss div { margin:2px 0 4px 14px; color:#d8e6ff; }
     .gruppe .warum { flex-basis:100%; text-transform:none; letter-spacing:0; font-weight:500; color:#ffca81; }
     .gruppe .arbeitet { margin-left:auto; text-transform:none; letter-spacing:0; font-weight:500; color:var(--muted); }
@@ -2935,6 +2936,14 @@ def render_js() -> str:
     if (typeof t.anstoss === "boolean") {      // #632
       feld("Orbi antwortet, wenn der Chat stehen bleibt", [{ wert: true, text: "ja" }, { wert: false, text: "nein" }], t.anstoss, "anstoss", function (v) { return v === "true"; });
     }
+    var zielHier = Object.values((board && board.codexziele) || {}).filter(function (z) { return z.thema === t.thema && z.knopf; })[0];
+    if (zielHier) {      // #593: auch für Projekte ohne wartende Aufgaben
+      var zielZeile = knoten("div", zielHier.text + " ", eltern, "detail-zeile");
+      steuerKnopf(zielZeile, "Ziel fortsetzen", function () { steuerAktion("zielstart", t.thema, true); });
+    }
+    if (typeof t.zielweiter === "boolean") {      // #593
+      feld("Codex-Ziel nach dem Limit selbst fortsetzen", [{ wert: true, text: "ja" }, { wert: false, text: "nein" }], t.zielweiter, "zielweiter", function (v) { return v === "true"; });
+    }
     if (typeof t.landen === "boolean") {      // #432
       feld("Pull Requests zu Ende bringen", [{ wert: true, text: "ja" }, { wert: false, text: "nein" }], t.landen, "landen", function (v) { return v === "true"; });
     }
@@ -3617,6 +3626,16 @@ def render_js() -> str:
       if (anstoss.frage) { knoten("div", "Frage: " + anstoss.frage, kasten); }
       if (anstoss.antwort) { knoten("div", "Orbi: " + anstoss.antwort, kasten); }
       ["click", "keydown"].forEach(function (art) { kasten.addEventListener(art, function (ev) { ev.stopPropagation(); }); });
+    }
+    var zielStand = ((board && board.codexziele) || {})[p];      // #593
+    if (zielStand) {
+      var zz = knoten("div", zielStand.text + " ", g, "warum codexziel");
+      if (zielStand.knopf) {
+        var zk = knoten("button", "Ziel fortsetzen", zz);
+        zk.type = "button";
+        zk.addEventListener("click", function (ev) { ev.stopPropagation(); steuerAktion("zielstart", zielStand.thema, true); });
+        zk.addEventListener("keydown", function (ev) { ev.stopPropagation(); });
+      }
     }
     if ((projektfolge().weiter || []).indexOf(p) >= 0) {
       var f = ((board && board.folgestarts) || {})[p], laeuft = a && a.status === "aktiv" && a.harness;

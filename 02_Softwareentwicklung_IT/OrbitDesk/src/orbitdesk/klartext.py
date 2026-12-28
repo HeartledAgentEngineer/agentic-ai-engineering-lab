@@ -58,6 +58,17 @@ _ROH: tuple[tuple[str, str], ...] = (
     ("Chatbindung geändert", "Inzwischen ist ein anderer Chat mit dem Projekt verbunden."),
     ("Arbeitsbeginn unbestätigt", "Ob der Auftrag begonnen wurde, ist nicht belegt. Sieh bitte im Chat nach."),
     ("Issue-Liste nicht abgeschlossen", f"GitHub führt die fertige Aufgabe noch als offen. OrbitDesk versucht es gleich noch einmal. {NICHTS}"),
+    # Codex-Ziele nach einem Limit (codex_ziel)
+    ("Kein Codex-Ziel, das am Limit steht", "In diesem Projekt wartet kein Codex-Ziel darauf, fortgesetzt zu werden."),
+    ("Das Ziel wird gerade schon fortgesetzt", "Der letzte Versuch läuft noch. Nach zwei Minuten kannst du es noch einmal versuchen."),
+    ("Das Projekt führt gerade ein anderes Programm oder ein anderer Chat", "Das Projekt führt gerade ein anderes Programm oder ein anderer Chat. Das Ziel bleibt deshalb stehen."),
+    ("Codex arbeitet gerade oder ist noch nicht zur Ruhe gekommen", f"Codex arbeitet gerade noch. OrbitDesk stört nicht und versucht es später. {NICHTS}"),
+    ("Das Ziel hat sich inzwischen geändert", f"Das Ziel wurde inzwischen geändert. OrbitDesk liest es neu. {NICHTS}"),
+    ("Für dieses Limit gab es schon einen Versuch", "OrbitDesk hat es nach diesem Limit schon einmal versucht. Im Projekt kannst du das Ziel selbst fortsetzen."),
+    ("Das Projekt hat gerade das Programm gewechselt", "Das Projekt hat gerade das Programm gewechselt. Das Ziel bleibt deshalb stehen."),
+    ("Codex hat das Ziel nicht wieder aktiviert", "Codex hat das Ziel nicht wieder eingeschaltet. Sieh bitte im Chat nach."),
+    ("Das Projekt hat gerade das Programm gewechselt, der Chat wurde nicht geweckt", "Das Projekt hat gerade das Programm gewechselt. Der Codex-Chat wurde deshalb nicht geweckt."),
+    ("Das Ziel ist aktiv, aber der Chat ist nicht aufgewacht", "Das Ziel ist eingeschaltet, aber der Codex-Chat schläft noch. Versuch es in zwei Minuten noch einmal oder öffne den Chat."),
     # Pull Requests zu Ende bringen (landung)
     ("Ein anderer Pull Request landet gerade", f"Es landet immer nur eine Aufgabe zugleich, und gerade ist eine andere dran. {NICHTS}"),
     ("Dieser Chat hat die Nachricht schon bekommen", f"Der Chat weiß Bescheid und ist am Zug. {NICHTS}"),

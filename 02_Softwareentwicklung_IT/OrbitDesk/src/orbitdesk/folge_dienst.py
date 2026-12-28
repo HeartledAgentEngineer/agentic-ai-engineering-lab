@@ -239,16 +239,24 @@ def _weckung(repo, r) -> str:
     return stand["meldung"] if stand.get("status") in ("wartet_auf_weckung", "abgeholt") else ""
 
 
+def _auf_main(repo: Path) -> bool:
+    return ld._ausfuehren(["git", "branch", "--show-current"], repo).strip() == "main"
+
+
 def beobachten(stop: threading.Event):
     """Eigener Takt im Webprozess. Ohne explizite Freigabe kein GitHub- oder Agentenaufruf."""
     while not stop.wait(30):
         try:
-            from . import landung, weiter_wenn_frei      # erst hier, weil beide die Prüfungen dieses Moduls benutzen
+            from . import codex_ziel, landung, weiter_wenn_frei      # erst hier, weil sie die Prüfungen dieses Moduls benutzen
+            try:
+                codex_ziel.takt(ld.repo_wurzel(), darf=lambda: _auf_main(ld.repo_wurzel()))      # der Knopf braucht auch ohne Automatik Daten
+            except Exception:
+                pass      # Ziele nicht lesbar: der letzte Stand bleibt stehen
             if not fs.status() and not projekt_folge.weiter() and not projekt_folge.landen() \
                     and not weiter_wenn_frei.offen():
                 continue
             repo = ld.repo_wurzel()
-            if ld._ausfuehren(["git", "branch", "--show-current"], repo).strip() != "main":
+            if not _auf_main(repo):
                 continue
             try:
                 nach_merge(repo)

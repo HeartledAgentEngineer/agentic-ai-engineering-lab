@@ -1,5 +1,12 @@
 ## Unveröffentlicht
 
+## [0.11.52] - 2026-12-28
+
+### Neu
+- Ein Codex-Ziel, das am Limit stehen geblieben ist, läuft von allein weiter (#593), sobald Codex frei ist und das Projekt noch Codex
+  gehört. Je Limit gibt es einen Versuch. Abschaltbar je Projekt.
+- Der Stand des Ziels steht am Projekt, mit dem Knopf „Ziel fortsetzen“, auch auf dem Tablet.
+
 ## [0.11.51] - 2026-12-28
 
 ### Neu
