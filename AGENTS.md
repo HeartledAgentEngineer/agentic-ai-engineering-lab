@@ -47,7 +47,9 @@ Aufgaben-Branch nach grünem Prüfbefehl pushen — sofort, ohne Nachfrage (ein 
 3. Ein Projekt nutzt genau einen stehenden Arbeitsbaum und bearbeitet darin ein Issue zur Zeit.
    Mit `python werkzeuge/auftrag.py stand` nachsehen. Nur bei freiem Baum einen neuen Zweig ab
    `origin/main` mit `python werkzeuge/auftrag.py start <projekt> <nr> <kurzname> --typ <typ>`
-   anlegen. Der Branch heißt `<typ>/<projekt>-<kurzname>-<nr>`. Für Regeln, CI, Doku oder
+   anlegen. **Erst der Branch, dann einlesen:** Ist das Issue offen und der Baum frei, wird der Zweig
+   sofort angelegt, noch vor dem Lesen des Codes. So ist die Arbeit in OrbitDesk gleich sichtbar.
+   Der Branch heißt `<typ>/<projekt>-<kurzname>-<nr>`. Für Regeln, CI, Doku oder
    Pflege gelten die Typen `docs`, `chore`, `ci` oder `build`.
 4. **Ein Chat, ein Projekt.** Jeder Chat arbeitet nur an seinem Projekt. Aufgaben für andere
    Projekte gibt er als Issue an den zuständigen Chat weiter. Nie gleichzeitig in denselben
@@ -332,6 +334,10 @@ technischen Agenten erhalten nur bereinigte Anforderungen und Belege. Zur Laufze
 Sebastians Agent auf seinem Gerät Inhalte über seinen ZDR-Zugang verarbeiten, soweit Sebastian
 das je Funktion freigibt (bisher: Mail-Zusammenfassung, Bewerbungs-Einstufung).
 
+**Sensibel sind die Daten in der App, nicht die Entwicklung** (27.12.2026). Code, Issues, Tests, Entwicklungs-Chats und
+Arbeitsstand von `personal-ai-agent` und `bewerbung` behandeln alle Werkzeuge wie bei jedem anderen Projekt: Start, Automatik,
+Programmwechsel und Anzeige in OrbitDesk. App-Daten und persönliche Daten bleiben geschützt und kommen nie auf GitHub.
+
 **Worker-Aufträge (Personal AI und andere Themen):** Vor jedem neuen Workerauftrag liest der
 Master `masterwechsel profil THEMA --json` und nutzt den dort genannten Anbieter samt Modell;
 ohne diese Abfrage startet kein Worker, und die Profilwahl allein behauptet keinen gestarteten
@@ -344,9 +350,8 @@ Auftrag enthält keine Originaltexte, Screenshots, privaten Pfade oder Zugangsda
 bereinigten Projektumfang frei; kein Sandbox- oder Freigabe-Bypass. `-c windows.sandbox=elevated`
 ist Pflicht; für echte Aufträge kein `--ephemeral`. Vollständiger Aufruf:
 `docs/regeln/codex-worker.md`.
-Im Thema `personal-ai-agent` bleibt Hermes Master für sensible Inhalte, Planung und
-Rollenentscheidung, solange in OrbitDesk keine andere Rolle gewählt ist; freie Codex-Quota ändert
-das nicht. Veröffentlichung und sensible Arbeit bleiben an die gesonderten Nutzergrenzen gebunden.
+Im Thema `personal-ai-agent` verarbeitet nur Hermes die sensiblen Inhalte; für die Entwicklung gilt die
+Rolle, die in OrbitDesk gewählt ist. Veröffentlichung und sensible Arbeit bleiben an die gesonderten Nutzergrenzen gebunden.
 
 ## Dauerlauf, Cloud-Sitzungen und geteilte Arbeitsbäume
 

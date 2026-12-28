@@ -9,7 +9,7 @@ from datetime import datetime
 from pathlib import Path
 
 from . import anzeige, besitz, chat_inspektor, chat_nachricht, folgestart as fs, kaskade, leitwarte_aktivitaet
-from . import leitwarte_bindung as bindung, leitwarte_daten as ld, paare, projekt_folge
+from . import leitwarte_bindung as bindung, leitwarte_daten as ld, modi, paare, projekt_folge
 
 
 def mergebeleg(repo, r, run=ld._ausfuehren):
@@ -36,7 +36,7 @@ def abraeumen(repo: Path, wt: Path, r: dict, branch: str, merge: str, run=ld._au
     def git(*args, cwd=wt):
         return run(["git", *args], cwd).strip()
 
-    if (wt.name != "wt-" + r["projekt"] or wt.resolve() == repo.resolve()
+    if (not wt.name.startswith("wt-") or bindung.projekt(wt.name[3:]) != r["projekt"] or wt.resolve() == repo.resolve()
             or Path(git("rev-parse", "--show-toplevel")).resolve() != wt.resolve()
             or git("rev-parse", "--path-format=absolute", "--git-common-dir") !=
             git("rev-parse", "--path-format=absolute", "--git-common-dir", cwd=repo)):
@@ -68,9 +68,26 @@ def abraeumen(repo: Path, wt: Path, r: dict, branch: str, merge: str, run=ld._au
     return main
 
 
+def _chat(projekt):
+    """Thema des Chats zu einem Projekt, auch wenn er anders heißt (#594)."""
+    try:
+        return bindung.chat_thema(projekt, sorted(modi.lesen())) or projekt
+    except Exception:  # noqa: BLE001 - Themenliste nicht lesbar: unter dem Projektnamen weiter prüfen
+        return projekt
+
+
+def _ordner(projekt, baeume):
+    """Der eine stehende Arbeitsordner. Sein Name darf eine bekannte Kurzform sein, etwa wt-personal-ai (#594)."""
+    namen = [w["name"] for w in baeume if w["name"].startswith("wt-") and bindung.projekt(w["name"][3:]) == projekt]
+    if len(namen) != 1 or any(bindung.projekt(w["projekt"] or "") == projekt and w["name"] != namen[0] for w in baeume):
+        raise fs.Warten("Mehrere Arbeitskopien" if baeume else "Arbeitsordner fehlt")
+    return Path.home() / ".cisim" / namen[0]
+
+
 def _bindung(repo, thema, freigegeben=False):
     # #200, #432: Der Schalter je Projekt ist eine eigene Freigabe. Der Wechsel bei Limit muss dafür nicht an sein.
     auto = freigegeben or fs.automatisch(thema)
+    thema = _chat(thema)
     if chat_inspektor.ist_sensibles_thema(thema) or not (auto or anzeige.automatik_an()):
         raise fs.Warten("Automatik nicht freigegeben")
     paar = [p for p in (paare.lesen() if auto else paare.aktive()) if p.thema == thema]
@@ -139,15 +156,15 @@ def _stand(repo, r):
     if r.get("erlaubt") == fs.ALLE:
         _frei(ziel[0], thema)
     branch, merge = mergebeleg(repo, r)
-    if any(a["thema"] == thema for a in aktiv):
+    if any(bindung.chat_projekt(a["thema"]) == thema for a in aktiv):
         raise fs.Warten("Arbeitsphase noch aktiv")
     _bereit(ziel, thema)
-    wt = Path.home() / ".cisim" / ("wt-" + thema)
-    if any(bindung.projekt(w["projekt"]) == thema and w["name"] != wt.name for w in baeume):
-        raise fs.Warten("Mehrere Arbeitskopien")
-    issues = json.loads(ld._ausfuehren(["gh", "issue", "list", "--state", "open", "--label", "projekt:" + thema,
-                                       "--limit", "500", "--json", "number,labels"], repo))
-    if len(issues) >= 500 or any(i["number"] == r["issue"] for i in issues):
+    wt = _ordner(thema, baeume)
+    # #594: Etiketten schreiben den Projektnamen auch mit Unterstrich, deshalb hier vergleichen und nicht bei GitHub filtern.
+    alle = json.loads(ld._ausfuehren(["gh", "issue", "list", "--state", "open", "--limit", "500", "--json", "number,labels"], repo))
+    issues = [i for i in alle if any(l["name"].lower().startswith("projekt:") and bindung.projekt(l["name"][8:].lower()) == thema
+                                     for l in i["labels"])]
+    if len(alle) >= 500 or any(i["number"] == r["issue"] for i in issues):
         raise fs.Warten("Issue-Liste nicht abgeschlossen")
     r["hauptstand"] = abraeumen(repo, wt, r, branch, merge)
     r["bindung"] = ziel
@@ -162,7 +179,7 @@ def _senden(repo, r, nr):
     if ziel != r["bindung"]:
         return False
     _bereit(ziel, thema)
-    wt = Path.home() / ".cisim" / ("wt-" + thema)
+    wt = _ordner(thema, ld.worktrees_lesen(repo))
     if (ld._ausfuehren(["git", "status", "--porcelain"], wt).strip()
             or ld._ausfuehren(["git", "branch", "--show-current"], wt).strip()
             or ld._ausfuehren(["git", "rev-parse", "HEAD"], wt).strip() != r["hauptstand"]):
@@ -170,9 +187,9 @@ def _senden(repo, r, nr):
     text = (f"OrbitDesk Folgeauftrag nach PR #{r['pr']}. Prüfe die Zuständigkeit für {thema} und Issue #{nr}. "
             f"Quittiere bei gültiger Bindung im OrbitDesk-Paket mit "
             f"python -m orbitdesk.folge_dienst quittieren {thema} {r['pr']} {nr}. "
-            f"Nur bei erfolgreicher Quittung Issue #{nr} gemäß AGENTS.md im bestehenden wt-{thema} bearbeiten. "
+            f"Nur bei erfolgreicher Quittung Issue #{nr} gemäß AGENTS.md im bestehenden {wt.name} bearbeiten. "
             f"Der Branch muss mit -{nr} enden. Bei Konflikten stoppen. Keine zweite Arbeitskopie.")
-    versand = chat_nachricht.senden(*ziel, thema, text, hintergrund=True, als_user=ziel[0] == "agy")
+    versand = chat_nachricht.senden(*ziel, _chat(thema), text, hintergrund=True, als_user=ziel[0] == "agy")
     return versand.status if versand.ok else "fehler"
 
 

@@ -13,7 +13,7 @@ from __future__ import annotations
 from datetime import datetime
 from typing import Any, Callable
 
-from . import leitwarte_bindung as bindung
+from . import chat_inspektor, leitwarte_bindung as bindung
 from .leitwarte_aktivitaet import TEXTE
 
 NUR_TECHNIK = frozenset({"personal-ai-agent"})      # weitere Projekte nur nach Sebastians ausdrücklicher Entscheidung
@@ -30,7 +30,9 @@ _PROGRAMME = frozenset({"Claude", "Codex", "Antigravity", "Hermes"})
 
 
 def erlaubt(projekt: Any) -> bool:
-    return bindung.projekt(projekt) in NUR_TECHNIK
+    """Nur solange das Projekt gesperrt ist. Freigegeben steht es ganz normal im Board und nicht doppelt (#596)."""
+    name = bindung.projekt(projekt)
+    return name in NUR_TECHNIK and chat_inspektor.ist_sensibles_thema(name)
 
 
 def auszug(eintrag: dict[str, Any], felder: tuple[str, ...]) -> dict[str, Any]:

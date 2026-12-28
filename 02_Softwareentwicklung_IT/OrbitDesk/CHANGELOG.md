@@ -1,5 +1,19 @@
 ## Unveröffentlicht
 
+## [0.11.46] - 2026-12-28
+
+- #594: „Was noch kommt“ startet je Projekt statt an jeder Aufgabe. Am Projektkopf stehen die nächste Aufgabe, die
+  Programmwahl mit „🚀 Starten“, „Kanban + Chat“ und der Schalter „↻ Automatik“ für die Warteschlange. Geht der Start nicht,
+  steht dort der Grund. Nach dem „ja“ gelten Zuständigkeit und Kontingent wie beim Fortsetzen. Fehlt der Chat, wird ein neuer
+  angelegt, fehlt das Thema, ebenso. Überholte Folgeaufträge sperren nichts mehr und wecken nie wieder.
+- #594: Chatnamen `weiterbildung` und `readfree-mobile` gehören zu ihren Projekten `examtrainer` und `readfree`. Die
+  Automatik erkennt Etiketten mit Unterstrich (`projekt:personal_ai_agent`) und den Ordner `wt-personal-ai`.
+- #594: „Projekt zuordnen“ erscheint nur noch bei Aufgaben ohne eindeutiges Projekt.
+- #594: Ein gestarteter Chat legt zuerst den Branch an und liest sich danach ein, damit das Shuttle sofort fliegt.
+- #595: Ein volles Wochenlimit blendet bei Antigravity nur die 5-Stunden-Anzeige der eigenen Gruppe aus.
+- #596: Welche Projekte sensibel sind, bestimmt allein die Einstellung `sensible_themen`, auch als leere Liste. Ohne lesbare
+  Einstellung gilt weiter `personal-ai-agent` als gesperrt.
+
 ## [0.11.45] - 2026-12-27
 
 - #585: Chat + Kanban zeigt den letzten Codex-Versand je Projekt und Sitzung auch nach erneutem Öffnen.

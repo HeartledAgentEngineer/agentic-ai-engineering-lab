@@ -84,7 +84,7 @@ def automatisch_vormerken(projekt: str, pr: int, issue: int, stand: str) -> bool
     with _db() as db:
         if (db.execute("SELECT 1 FROM folgestart WHERE pr=?", (pr,)).fetchone()
                 or db.execute("SELECT 1 FROM folgestart WHERE projekt=? AND phase!='fertig' "
-                              "AND NOT (erlaubt=? AND (phase='offen' OR ziel=?))", (projekt, ALLE, issue)).fetchone()):
+                              "AND NOT (erlaubt=? AND (phase='offen' OR ziel=? OR text LIKE 'Überholt%'))", (projekt, ALLE, issue)).fetchone()):
             return False
         # Ein neuerer Merge belegt auch einen Auftrag als erledigt, dessen Quittung nie kam.
         db.execute("UPDATE folgestart SET phase='fertig',text='Durch neueren Merge erledigt' WHERE projekt=? AND phase!='fertig'",
@@ -111,8 +111,8 @@ def automatisch(projekt: str) -> bool:
 
 
 def sperrt(eintrag: dict | None) -> bool:
-    """Ein automatischer Auftrag, der noch wartet, verhindert keinen Start von Hand."""
-    return eintrag is not None and not (eintrag.get("auto") and eintrag.get("phase") == "offen")
+    """Ein automatischer Auftrag, der noch wartet, verhindert keinen Start von Hand. Ein überholter auch nicht (#594)."""
+    return eintrag is not None and not eintrag.get("ueberholt") and not (eintrag.get("auto") and eintrag.get("phase") == "offen")
 
 
 def _offen():
@@ -251,6 +251,8 @@ def takt(stand_fn, senden_fn, weck_fn=None, belegung_fn=None):
                         if r["text"] != text:
                             _melden(r, text)
                         continue
+            if str(r["text"]).startswith("Überholt"):      # #594: Der Ordner ist wieder frei, der alte Auftrag gilt trotzdem nicht mehr
+                continue
             grund = ""
             try:
                 grund = weck_fn(r) if weck_fn else ""

@@ -283,26 +283,21 @@ def master_folgt_setzen(aktiv: bool, datei: Path | None = None) -> bool:
 
 
 def sensible_themen_lesen(datei: Path | None = None) -> tuple[str, ...]:
-    """Liste aller als sensibel markierten Themen (inklusive Standard `personal-ai-agent`)."""
+    """Sensible Themen laut Einstellung, auch eine leere Liste gilt (#596). Ohne lesbare Einstellung die vorsichtige Vorgabe."""
     roh = _einstellungen_lesen(datei).get("sensible_themen")
-    sammlung: list[str] = list(SENSIBLE_STANDARD_THEMEN)
-    if isinstance(roh, list):
-        for eintrag in roh:
-            norm = str(eintrag or "").strip().lower().replace("_", "-").replace(" ", "-")
-            if norm and norm not in sammlung:
-                sammlung.append(norm)
-    return tuple(sammlung)
+    return _themen_norm(roh) if isinstance(roh, list) else SENSIBLE_STANDARD_THEMEN
+
+
+def _themen_norm(themen: Iterable[object]) -> tuple[str, ...]:
+    namen = (str(t or "").strip().lower().replace("_", "-").replace(" ", "-") for t in themen)
+    return tuple(dict.fromkeys(n for n in namen if n))
 
 
 def sensible_themen_setzen(themen: Iterable[str], datei: Path | None = None) -> tuple[str, ...]:
-    """Speichert zusätzliche sensible Themennamen atomar in `einstellungen.json`."""
-    sauber: list[str] = list(SENSIBLE_STANDARD_THEMEN)
-    for eintrag in themen:
-        norm = str(eintrag or "").strip().lower().replace("_", "-").replace(" ", "-")
-        if norm and norm not in sauber:
-            sauber.append(norm)
-    _einstellung_setzen("sensible_themen", sauber, datei)
-    return tuple(sauber)
+    """Speichert die vollständige Liste sensibler Themen atomar in `einstellungen.json`."""
+    sauber = _themen_norm(themen)
+    _einstellung_setzen("sensible_themen", list(sauber), datei)
+    return sauber
 
 
 AUTO_WIRKSAM, AUTO_WARTET, AUTO_AUS, AUTO_OHNE_PAAR, AUTO_UNBEKANNT = "wirksam", "wartet", "aus", "ohne", "?"

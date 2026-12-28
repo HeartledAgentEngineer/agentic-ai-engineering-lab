@@ -901,6 +901,19 @@ class Sitzung:
             grund = startsperre(plan.startprojekt, plan.startnummer)
             if grund:
                 return self._abschliessen(ausgabe, grund, ergebnis_status="fehler")
+        if plan.startprojekt and plan.startnummer:      # #594: Zuständigkeit, Kontingent und fehlender Chat wie beim Fortsetzen
+            from . import fortsetzen, folgestart
+            from .leitwarte_bindung import chat_projekt
+            args = plan.schritte[0].args
+            ok, text = fortsetzen.karte_starten(plan.startprojekt, plan.startnummer, args["nachricht"], args.get("harness") or "")
+            if ok:
+                try:
+                    folgestart.zuruecknehmen(chat_projekt(plan.startprojekt), "Von Hand gestartet")
+                except (OSError, sqlite3.Error):
+                    pass
+            sprach_agent.kontext_neu_anstossen()
+            ausgabe.eintrag["fehlertext"] = not ok
+            return self._abschliessen(ausgabe, text, ergebnis_status="ok" if ok else "fehler", bestaetigung="bestaetigt")
         ergebnis = orbi_planer.ausfuehren(plan)
         if plan.startprojekt and ergebnis.ok:      # #200: von Hand gestartet, die Automatik schickt nichts hinterher
             from . import folgestart
@@ -980,7 +993,9 @@ class Sitzung:
         ausgabe = _Ausgabe(on_sentence, None, eintrag, lauf)
         with self._sperre:
             lauf.gestartet = True
-            ergebnis = orbi_planer.validieren(roh, self._themen(), aeusserung)
+            # Das Projekt stammt aus der geprüften Karte. Ein noch fehlendes Thema legt erst der Start an (#594).
+            eigen = [str((s.get("args") or {}).get("thema") or "") for s in roh[:1] if isinstance(s, dict)]
+            ergebnis = orbi_planer.validieren(roh, [*self._themen(), *[t for t in eigen if t and t not in self._themen()]], aeusserung)
             if not isinstance(ergebnis, orbi_planer.Plan):
                 text = ergebnis.text if isinstance(ergebnis, orbi_planer.Rueckfrage) else str(ergebnis)
                 return {"antwort": self._abschliessen(ausgabe, text), "wartet": False, "schritte": []}
@@ -993,11 +1008,19 @@ class Sitzung:
                 return {"antwort": self._abschliessen(ausgabe, "Projekt nicht eindeutig."), "wartet": False,
                         "schritte": []}
             nummer = re.match(r"Starte Issue #([1-9][0-9]*)\b", aeusserung)
+            ansage = ""
+            if nummer:
+                from . import fortsetzen
+                args = ergebnis.schritte[0].args
+                eintrag_neu = fortsetzen.karte(thema, int(nummer[1]), args["nachricht"], args.get("harness") or "")
+                ansage = fortsetzen.karte_text(eintrag_neu)
+                if eintrag_neu.grund:
+                    return {"antwort": self._abschliessen(ausgabe, ansage), "wartet": False, "schritte": []}
             karte = orbi_planer.Plan(ergebnis.schritte, startprojekt=thema,
                                      startnummer=int(nummer[1]) if nummer else None)
             self._setze_ausstehend((karte, _uhr(), aeusserung), lauf)
             schritte = [{**s.zusammenfassung(), "ok": None} for s in ergebnis.schritte]
-            antwort = self._abschliessen(ausgabe, ergebnis.vorlesen(), schritte)
+            antwort = self._abschliessen(ausgabe, ansage or ergebnis.vorlesen(), schritte)
             return {"antwort": antwort, "wartet": True, "vorschlag": lauf.vorschlag, "schritte": schritte}
 
     @staticmethod
