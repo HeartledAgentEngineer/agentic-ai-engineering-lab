@@ -106,6 +106,7 @@ class Signale:
         self._fehler = False
         self._abruf = ""
         self._zuletzt = {}
+        self._letzte = {"projekte": {}, "branches": {}}      # #751: bleibt, wenn Ordner oder Branch schon aufgeräumt sind
         self._anzeigen = Anzeigen(baeume)
         self._technik = technik       # #529: Programm, Zeit und Art für Projekte, von denen nur der technische Stand gezeigt wird
         self._erkannt = erkannt       # #444: wer in den Arbeitsordnern schreibt, auch ohne Verbindung
@@ -255,7 +256,33 @@ class Signale:
         starts_eintragen(stand["belegungen"], basis.get("worktrees") or [])
         self._uebernahme_eintragen(stand["belegungen"])
         self._uebernahme_eintragen((stand.get("technik") or {}).get("belegungen") or {})
+        stand["letzte"] = self._letzte_merken({**((stand.get("technik") or {}).get("belegungen") or {}), **stand["belegungen"]})
         return stand
+
+    def _letzte_merken(self, plaetze: dict) -> dict:
+        """#751: Wer zuletzt an Projekt und Branch war. Nach einem Neustart zählt je Projekt die letzte Übernahme."""
+        projekte, branches = self._letzte["projekte"], self._letzte["branches"]
+        for thema, platz in plaetze.items():
+            if platz.get("zuletzt"):
+                # Ohne `quelle`: Das Thema eines anderen Chats kann später gesperrt werden.
+                spur = projekte[thema] = {k: w for k, w in platz["zuletzt"].items() if k != "quelle"}
+                if platz.get("branch"):
+                    branches.pop(platz["branch"], None)
+                    branches[platz["branch"]] = (thema, spur)
+        while len(branches) > 50:
+            branches.pop(next(iter(branches)))
+        try:
+            uebernommen = self._uebernahmen()
+        except Exception:  # Ohne Besitzdateien bleibt, was gemessen wurde.
+            uebernommen = {}
+        for thema, neu in uebernommen.items():
+            alt = _zeit((projekte.get(thema) or {}).get("zeit"))
+            if not alt or datetime.fromisoformat(neu["zeit"]) > datetime.fromisoformat(alt):
+                projekte[thema] = neu
+        # Bei jeder Ausgabe neu prüfen: Ein Projekt kann inzwischen gesperrt sein.
+        frei = {t for t in {*projekte, *(t for t, _ in branches.values())} if lt.erlaubt(t) or not chat_inspektor.ist_sensibles_thema(t)}
+        return {"projekte": {t: z for t, z in projekte.items() if t in frei},
+                "branches": {b: z for b, (t, z) in branches.items() if t in frei}}
 
     def _uebernahme_eintragen(self, plaetze) -> None:
         """#654: Hat ein Programm das Projekt nach der letzten gemessenen Arbeit übernommen, zählt die Übernahme."""

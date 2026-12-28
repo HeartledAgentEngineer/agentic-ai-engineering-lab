@@ -102,6 +102,13 @@ def _rueckfrage(name: object, zeit: object) -> dict[str, str] | None:
     return ergebnis
 
 
+def _nach_text(text: object) -> dict[str, str]:
+    """#751: Gefragt wird nur bei Chats, die gerade laufen. Ein Zwischenstand heißt dann nicht, dass der Chat auf den Nutzer wartet."""
+    if str(text or "").rstrip().rstrip("*_`\"“) ").endswith("?"):
+        return {"art": "wartet", "text": TEXTE["wartet"]}
+    return {"art": "arbeitet", "text": "arbeitet"}
+
+
 def letzte_taetigkeit(datei: Path) -> dict[str, str] | None:
     """Letzte Tätigkeit aus einem Claude-Code- oder Codex-Protokoll (JSONL); None = nichts erkennbar."""
     try:
@@ -127,8 +134,9 @@ def letzte_taetigkeit(datei: Path) -> dict[str, str] | None:
                 return frage or einordnen(letztes.get("name"), _befehl_aus(letztes.get("input")))
             if obj["type"] == "user" and any(isinstance(b, dict) and b.get("type") == "tool_result" for b in bloecke):
                 return {"art": "auswerten", "text": TEXTE["auswerten"]}
-            if obj["type"] == "assistant" and any(isinstance(b, dict) and b.get("type") == "text" for b in bloecke):
-                return {"art": "wartet", "text": TEXTE["wartet"]}
+            texte = [b.get("text") for b in bloecke if isinstance(b, dict) and b.get("type") == "text"]
+            if obj["type"] == "assistant" and texte:
+                return _nach_text(texte[-1])
             continue
         # Antigravity: {"type": "PLANNER_RESPONSE", "tool_calls": [{"name": ..., "args": ...}]} (#473)
         if obj.get("type") == "PLANNER_RESPONSE":
@@ -142,7 +150,7 @@ def letzte_taetigkeit(datei: Path) -> dict[str, str] | None:
                         return _rueckfrage("AskUserQuestion", obj.get("created_at"))
                     return einordnen(tname, str(targs.get("CommandLine") or targs.get("command") or targs.get("cmd") or ""))
             if obj.get("content"):
-                return {"art": "wartet", "text": TEXTE["wartet"]}
+                return _nach_text(obj["content"])
             if obj.get("thinking"):
                 return {"art": "denkt", "text": TEXTE["denkt"]}
             continue

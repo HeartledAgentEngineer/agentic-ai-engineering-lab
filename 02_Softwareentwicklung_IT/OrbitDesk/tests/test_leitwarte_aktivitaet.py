@@ -48,7 +48,9 @@ def test_claude_werkzeugrueckgabe_und_fertig(tmp_path):
     ))
     assert la.letzte_taetigkeit(rueck)["art"] == "auswerten"
     fertig = _schreiben(tmp_path / "b.jsonl", _claude(("assistant", [{"type": "text", "text": "Fertig."}])))
-    assert la.letzte_taetigkeit(fertig)["art"] == "wartet"
+    assert la.letzte_taetigkeit(fertig)["art"] == "arbeitet"      # #751: Der Chat läuft noch, er wartet nicht auf den Nutzer
+    frage = _schreiben(tmp_path / "c.jsonl", _claude(("assistant", [{"type": "text", "text": "Fast fertig.\n\n**Soll ich landen?**"}])))
+    assert la.letzte_taetigkeit(frage)["art"] == "wartet"
 
 
 def test_codex_protokoll(tmp_path):

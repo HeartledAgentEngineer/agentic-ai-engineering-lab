@@ -48,7 +48,7 @@ def _zeile(a: dict[str, Any], board: dict[str, Any], laufend: set[int | None], f
     if lage == "wartet":
         satz = ou.klartext.satz(orbi_aufgabe._warten(a)) if signal else fragen[a["projekt"]] or "Eine Frage an dich ist offen."
     elif lage == "hakt":
-        satz = ou.klartext.satz(orbi_aufgabe._warten({**a, "pr": dict(pr, ci="" if pr.get("ci") != "rot" else "rot")})) + " Gerade arbeitet niemand daran."
+        satz = ou.klartext.satz(orbi_aufgabe._warten({**a, "pr": dict(pr, ci="" if pr.get("ci") != "rot" else "rot")})) + " Der Projektchat muss weitermachen."
     else:
         satz = ou._taetigkeit(a, board)
     weiter = ou._naechster(a, board, laufend)

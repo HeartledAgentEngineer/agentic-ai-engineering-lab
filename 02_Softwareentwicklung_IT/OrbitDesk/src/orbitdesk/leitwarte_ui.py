@@ -1336,11 +1336,11 @@ def render_js() -> str:
   // #654: Lädt der Projektstand auf einem ausgelasteten PC langsam, bleiben Farbe und Programm stehen: Die Chats werden jede Sekunde
   // gemessen. Starts und andere Aktionen verlangen weiterhin einen Stand unter 60 Sekunden.
   function anzeigeAlt() { return !!board && board.stand_alter_s > 300; }
-  function taetigkeitVon(projekt, worktree) {
+  function taetigkeitVon(projekt, worktree, branch) {      // #751: Mit Branch zählt nur Arbeit an genau diesem Shuttle, der Ordner kann schon weiter sein.
     var a = belegung(projekt);
     if (anzeigeAlt()) { return null; }
     if (a) {
-      return a.status === "aktiv" && (!worktree || a.worktree === worktree) ? a : null;
+      return a.status === "aktiv" && (!worktree || a.worktree === worktree) && (!branch || !a.branch || a.branch === branch) ? a : null;
     }
     var treffer = ((board && board.aktivitaet) || []).filter(function(e) {
       return !e.worker && projektKey(e.thema) === projektKey(projekt) && (!worktree || e.worktree === worktree);
@@ -1391,8 +1391,15 @@ def render_js() -> str:
   // #343: letzter eindeutig zugeordneter Hauptchat je Projekt, Issue und Arbeitszweig - nie als aktiv
   function letzterChatBeleg(w) {
     var a = belegung(w.projekt);
-    return (a && a.branch === w.branch && a.worktree === w.name && a.zuletzt) || null;
+    if (a && a.branch === w.branch && a.worktree === w.name && a.zuletzt) { return a.zuletzt; }
+    // #751: Landung und Pull Request fliegen ohne Ordner weiter. Dann gilt der letzte Stand des Branches, sonst der des Projekts, und der wird
+    // auch so benannt: Wer im Projekt zuletzt gearbeitet hat, war vielleicht nicht an diesem Branch.
+    var letzte = (board && board.letzte) || {}, amBranch = (letzte.branches || {})[w.branch];
+    if (amBranch) { return amBranch; }
+    var imProjekt = /^dependabot\//.test(w.branch || "") ? null : (letzte.projekte || {})[projektKey(w.projekt)] || (a && a.zuletzt);
+    return imProjekt ? Object.assign({}, imProjekt, { projektweit: true }) : null;
   }
+  function zuletztWort(z) { return z.projektweit ? "im Projekt zuletzt " : "zuletzt "; }
   // #647, #654: Kein Shuttle ist farblos. Arbeitet gerade niemand, trägt es die Farbe des Programms, das zuletzt daran war.
   function letzterHarness(w) {
     var z = letzterChatBeleg(w);
@@ -1403,14 +1410,14 @@ def render_js() -> str:
     var z = board && letzterChatBeleg(w);
     if (!board || anzeigeAlt()) {     // #444: Der letzte Stand bleibt mit seiner Zeit stehen, bis der neue da ist.
       var seit = board ? new Date(Date.now() - board.stand_alter_s * 1000).toISOString() : "";
-      return { wort: "STAND ALT", art: "warn", text: (z ? "zuletzt " + (NAME[harnessSchluessel(z.harness)] || z.harness) + " " + vorZeit(z.zeit) + " · " : "") +
+      return { wort: "STAND ALT", art: "warn", text: (z ? zuletztWort(z) + (NAME[harnessSchluessel(z.harness)] || z.harness) + " " + vorZeit(z.zeit) + " · " : "") +
         (seit ? "Stand " + vorZeit(seit) : "Stand wird geladen") };
     }
     var a = belegung(w.projekt), eigen = a && a.branch === w.branch && a.worktree === w.name;
     if (eigen && (a.status === "wechsel" || a.status === "mehrdeutig")) {
       return { wort: "PRÜFT", art: "warn", text: a.status === "wechsel" ? "Projekt wechselt gerade" : "mehrere Chats, Zuordnung offen" };
     }
-    var ta = taetigkeitVon(w.projekt, w.name);
+    var ta = taetigkeitVon(w.projekt, w.name, w.branch);
     var frei = (board.weiterfrei || {})[w.projekt], ueber = (board.uebergaben || {})[w.projekt];      // #279
     var plus = ueber && ueber.stufe !== "arbeitet" ? " · " + ueber.text : frei ? " · " + frei.text : "";
     if (ta) {
@@ -1419,10 +1426,10 @@ def render_js() -> str:
       return { wort: ta.art === "wartet" ? "WARTET AUF DICH" : "ARBEITET", art: ta.art === "wartet" ? "warn" : "blau", text: taetigText(ta) };
     }
     if (brauchtNutzer(w)) { return { wort: "WARTET AUF DICH", art: "warn", text: "braucht deine Entscheidung" }; }
-    if (!z) { return { wort: "TREIBT", art: "ruht", text: "treibt · niemand arbeitet daran" + plus }; }
+    if (!z) { return { wort: "TREIBT", art: "ruht", text: "liegt bereit · Programm noch nicht bekannt" + plus }; }
     var letzter = harnessSchluessel(z.harness), name = NAME[letzter] || z.harness;
-    return { wort: "TREIBT", art: "ruht", text: "treibt · " + (ohneTreibstoff(letzter) ? name + " ist im Limit" :
-      (z.gestartet ? "gestartet von " : z.uebernommen ? "übernommen von " : "zuletzt ") + name + (z.quelle ? " · Chat " + z.quelle : "") + " · " + vorZeit(z.zeit) + dateienSeit(z)) + plus };
+    return { wort: "TREIBT", art: "ruht", text: "treibt · " + (ohneTreibstoff(letzter) ? name + " ist im Limit" + (z.zeit ? " · " + zuletztWort(z) + vorZeit(z.zeit) : "") :
+      (z.projektweit ? zuletztWort(z) : z.gestartet ? "gestartet von " : z.uebernommen ? "übernommen von " : "zuletzt ") + name + (z.quelle ? " · Chat " + z.quelle : "") + " · " + vorZeit(z.zeit) + dateienSeit(z)) + plus };
   }
   function dateienSeit(z) {      // #579: Lebenszeichen im Chat und letzter Schreibzugriff sind zweierlei
     return z.geschrieben && Date.parse(z.zeit) - Date.parse(z.geschrieben) > 600000 ? " · Dateien zuletzt " + vorZeit(z.geschrieben) : "";
@@ -1455,7 +1462,7 @@ def render_js() -> str:
   }
   // #526: Dieselbe Lage in ganzen Sätzen: was passiert, was als Nächstes kommt, ob du etwas tun musst.
   function lageSatz(w) {
-    var lage = arbeitsLage(w).wort, pr = prVon(w), ta = taetigkeitVon(w.projekt, w.name), wer = ta ? NAME[harnessSchluessel(ta.harness)] || ta.harness : "";
+    var lage = arbeitsLage(w).wort, pr = prVon(w), ta = taetigkeitVon(w.projekt, w.name, w.branch), wer = ta ? NAME[harnessSchluessel(ta.harness)] || ta.harness : "";
     var extra = [(board.uebergaben || {})[w.projekt], (board.weiterfrei || {})[w.projekt]]
       .map(function (x) { return (x && x.satz) || ""; }).filter(Boolean)[0] || "";
     if (lage === "STAND ALT") { return "OrbitDesk hat gerade keinen frischen Stand. Die Anzeige aktualisiert sich von allein."; }
@@ -1469,11 +1476,11 @@ def render_js() -> str:
     if (lage === "ARBEITET" && pr && pr.ci === "rot") { return rotSatz(pr) + " " + wer + " arbeitet gerade in diesem Projekt."; }
     if (lage === "ARBEITET") { return wer + " arbeitet daran. Du musst nichts tun."; }
     if (extra) { return extra; }
-    if (!pr) { return "Gerade arbeitet niemand daran. Die Arbeit ist angefangen und bleibt liegen, bis der Chat weitermacht."; }
+    if (!pr) { return "Die Arbeit ist angefangen und geht weiter, sobald der Chat weitermacht."; }
     if (pr.merge === "gelandet") { return "Die Arbeit ist fertig und schon im Hauptstand. Es fehlt nur noch das Aufräumen."; }
-    if (pr.entwurf || pr.merge === "entwurf") { return "Die Arbeit ist noch als Entwurf markiert. Gerade arbeitet niemand daran."; }
+    if (pr.entwurf || pr.merge === "entwurf") { return "Die Arbeit ist noch als Entwurf markiert."; }
     if (pr.merge === "konflikt") { return "Dieselbe Stelle wurde auch im Hauptstand geändert. Der Projektchat muss beides zusammenführen."; }
-    if (pr.ci === "rot") { return rotSatz(pr) + " Gerade repariert das niemand. Der Projektchat muss es beheben."; }
+    if (pr.ci === "rot") { return rotSatz(pr) + " Der Projektchat muss es beheben."; }
     if (pr.ci === "laeuft") { return "GitHub prüft die Arbeit gerade. Du musst nichts tun."; }
     if (pr.freigabe_fehlt) { return "Auf GitHub fehlt noch eine Freigabe."; }
     if (pr.merge === "nachziehen") { return "Der Hauptstand hat sich geändert. Der Projektchat muss ihn übernehmen, danach prüft GitHub neu."; }
@@ -4108,7 +4115,7 @@ def render_js() -> str:
   function kurzTitel(titel) { return String(titel || "").replace(/^[\w-]+ v\d[\d.]*:\s*/i, ""); }
   function wasFehlt(w) {
     var pr = prVon(w), git = gitStand(w);
-    return [git, pr ? "Pull Request · " + (CI_TEXT[pr.ci] || "ohne Prüfung") + " · " + mergePhase(pr, taetigkeitVon(w.projekt, w.name)) :
+    return [git, pr ? "Pull Request · " + (CI_TEXT[pr.ci] || "ohne Prüfung") + " · " + mergePhase(pr, taetigkeitVon(w.projekt, w.name, w.branch)) :
       w.eigene === 0 && w.ungesichert === 0 ? "noch nichts geändert" : ""].filter(Boolean).join(" · ");
   }
   var CI_TEXT = { gruen: "CI grün", rot: "CI rot · Nacharbeit nötig", laeuft: "CI läuft" };
@@ -4167,7 +4174,7 @@ def render_js() -> str:
   }
   // Eine Auskunft für Karte und Shuttle: nur Zeilen, die etwas sagen.
   function arbeitDetail(w) {
-    var ta = taetigkeitVon(w.projekt, w.name), h = ta ? harnessSchluessel(ta.harness) : "", pr = prVon(w), z = zustandVon(w);
+    var ta = taetigkeitVon(w.projekt, w.name, w.branch), h = ta ? harnessSchluessel(ta.harness) : "", pr = prVon(w), z = zustandVon(w);
     var issue = issueVon(w), lage = arbeitsLage(w).text, fehlt = wasFehlt(w);
     return {
       titel: arbeitName(w), issue: issue, pr: pr, jetzt: lage + " · " + fehlt,
@@ -4435,7 +4442,7 @@ def render_js() -> str:
     board.aktivitaet = [];  // keine Ersatzzuordnung aus dem älteren Board
     shuttles.forEach(function (sh) {
       if (!sh.worktreeVorhanden) return;
-      sh.taetig = taetigkeitVon(sh.projekt, sh.name);
+      sh.taetig = taetigkeitVon(sh.projekt, sh.name, sh.branch);
       sh.harness = sh.taetig ? harnessSchluessel(sh.taetig.harness) : letzterHarness(sh);
     });
     document.querySelectorAll(".karte[data-kennung]").forEach(function (k) {
@@ -5784,7 +5791,7 @@ def render_js() -> str:
       if (!sichtbar(w.projekt)) { return; }
       if (!w.landung && zustandVon(w) === "gelandet" && !schonDa.has(flugKennung(w))) { return; }      // alter Merge: keine Geister-Landung
       var z = zustandVon(w), n = jeProjekt[w.projekt] = (jeProjekt[w.projekt] || 0) + 1;
-      var taet = w.vermisst ? null : taetigkeitVon(w.projekt, w.name);      // #700: der Ordner arbeitet längst an etwas anderem
+      var taet = w.vermisst ? null : taetigkeitVon(w.projekt, w.name, w.branch);      // #700: der Ordner arbeitet längst an etwas anderem
       // #194: nur belegte Arbeit faerbt das Shuttle, laufende oder die letzte (#654).
       // Ohne Beleg bleibt es neutral, statt die Projektrolle (z. B. Claude) zu behaupten.
       var aktiverHarness = (taet && harnessSchluessel(taet.harness)) || letzterHarness(w);
@@ -5869,7 +5876,7 @@ def render_js() -> str:
   function parkGrund(p) {
     var g = [/^dependabot\//.test(p.branch || "") && "Automatisches Update", (p.entwurf || p.merge === "entwurf") && "Entwurf",
       p.merge === "konflikt" && "Konflikt mit main", p.merge === "nachziehen" && "main fehlt", p.ci === "rot" && "Prüfung rot"].filter(Boolean);
-    if (!g.length) { g.push(externBelegt(p) ? "Im Projekt läuft gerade etwas anderes" : "Niemand arbeitet daran"); }
+    if (!g.length) { g.push(externBelegt(p) ? "Im Projekt läuft gerade etwas anderes" : "Liegt bereit"); }
     return g.concat("zuletzt geändert " + (datum(p.aktualisiert) || "unbekannt")).join(" · ");
   }
   // --- Orbit-Physik (#170, Spec Abschnitt 7): Vorwaerts-Heading, Banking, HOLDING_LOOP & REPOSITION_LOOP ---
@@ -6369,7 +6376,8 @@ def render_js() -> str:
     var gelandet = s.zustand === "gelandet";
     var agent = aktiv ? (NAME[harnessSchluessel(aktiv.harness)] || aktiv.harness) : "";
     var chat = imLimit ? "⚠ " + (NAME[s.harness] || "Harness") + " im Limit · öffnen für Übergabe" :
-      aktiv ? taetigWort(aktiv) + " · " + vorZeit(aktiv.zeit) : gelandet ? "" : arbeitsLage(s).text;
+      aktiv ? taetigWort(aktiv) + " · " + vorZeit(aktiv.zeit) :
+      gelandet ? (z && s.fort < 0.999 ? zuletztWort(z) + (NAME[harnessSchluessel(z.harness)] || z.harness) + " · " + vorZeit(z.zeit) : "") : arbeitsLage(s).text;
     var github;
     if (s.zustand === "gelandet") {
       github = s.fort < 0.999 ? "Gemergt · im Landeanflug" : s.worktreeVorhanden ? "✓ Gelandet · Worktree aufräumen" : "✓ Gelandet";
