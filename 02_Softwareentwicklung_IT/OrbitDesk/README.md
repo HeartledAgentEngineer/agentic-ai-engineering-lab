@@ -89,6 +89,9 @@ OrbitDesk ist die verlässliche Steuerzentrale für mehrere parallele Coding-Pro
   liegen. Bei Antigravity ist ein Abbruch nicht erkennbar. Abschaltbar in den Einstellungen des Projekts.
 - **Alle offenen Fragen an einer Stelle (#649):** Über dem Gespräch mit Orbi steht „Das brauchen die Chats von dir“, die älteste Frage zuerst.
   Beantworten geht im Feld oder gesprochen. `orbi_fragen.py` sendet genau einmal und nur, wenn noch dieselbe Frage offen ist.
+- **Orbi schlägt selbst nach (#673):** Bei freien Fragen und bei Aufträgen für mehrere Projekte fordert das Modell per JSON an, was es wissen
+  will, `orbi_nachsehen.py` liest es nach: Verlauf, Issues, Pull Requests, Dateien aus `origin/main`, Chats technischer Projekte. Höchstens
+  fünf Runden, nur über ein Abo-Programm mit freiem Kontingent. Ändern geht weiter nur über den vorgelesenen Plan und das Ja.
 - **Aufgabe parken (#634):** Muss der Nutzer entscheiden, bittet Orbi den Chat, den Stand zu committen, zu pushen und zu parken
   (`python -m orbitdesk.geparkt parken <projekt> <nr>`). Der Arbeitsordner wird frei, das nächste Issue startet von `main`. Lässt sich der
   Stand nicht sauber sichern, wird nicht geparkt und nichts verworfen. Nach der Antwort holt `geparkt holen` den Branch zurück und fügt
