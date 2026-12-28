@@ -298,6 +298,7 @@ class MainActivity : AppCompatActivity() {
             override fun onPageFinished(view: WebView, url: String?) {
                 orbiAudiokanalEinrichten(view, Uri.parse(url.orEmpty()))
                 weckwortGespraech()
+                if (istBackend(Uri.parse(url.orEmpty()))) MeldungenDienst.senden(applicationContext)
                 if (!schlafAutomatischVersucht && istBackend(Uri.parse(url ?: ""))) {
                     schlafAutomatischVersucht = true
                     schlafAbgleichen(fragen = false)
@@ -378,6 +379,7 @@ class MainActivity : AppCompatActivity() {
         webView.addJavascriptInterface(NachsehenBruecke(), "HeyAgentNachsehen")
         webView.addJavascriptInterface(WacheBruecke(), "HeyAgentWache")
         webView.addJavascriptInterface(WeckwortBruecke(), "HeyAgentWeckwort")
+        webView.addJavascriptInterface(MeldungenBruecke(), "HeyAgentMeldungen")
         // „In Benutzung"-Spur (15.11.2026): solange Sebastian tippt oder wischt,
         // verschiebt sich der Mi-Fitness-Abgleich nach hinten.
         webView.setOnTouchListener { _, _ ->
@@ -431,6 +433,30 @@ class MainActivity : AppCompatActivity() {
         fun schalten(an: Boolean) {
             runOnUiThread { if (istBackend(Uri.parse(webView.url ?: ""))) weckwortSchalten(an) }
         }
+    }
+
+    /** Issue #519: Schalter und Stand; die Texte selbst gehen nie ueber diese Bruecke. */
+    private inner class MeldungenBruecke {
+        @JavascriptInterface
+        fun stand(): String = MeldungenDienst.stand(this@MainActivity)
+
+        @JavascriptInterface
+        fun schalten(an: Boolean) {
+            runOnUiThread { if (istBackend(Uri.parse(webView.url ?: ""))) meldungenSchalten(an) }
+        }
+    }
+
+    private fun meldungenSchalten(an: Boolean) {
+        MeldungenDienst.schalten(this, an)
+        if (!an || MeldungenDienst.zugriff(this)) return
+        AlertDialog.Builder(this)
+            .setTitle(R.string.meldungen_titel)
+            .setMessage(R.string.meldungen_text)
+            .setPositiveButton(R.string.mikro_einstellungen) { _, _ ->
+                runCatching { startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)) }
+            }
+            .setNegativeButton(R.string.key_spaeter, null)
+            .show()
     }
 
     private val weckwortErlaubnis =
@@ -748,6 +774,7 @@ class MainActivity : AppCompatActivity() {
      */
     override fun onResume() {
         super.onResume()
+        MeldungenDienst.senden(applicationContext)      // Zugriff geaendert oder Backend neu gestartet?
         // Auftrag 12.11.2026: Sind wir gerade von Mi Fitness zurueck (dort hat
         // die Uhr nach Health Connect gesynct)? Dann sofort frische Schlafdaten
         // holen - einmal je Rueckkehr.
