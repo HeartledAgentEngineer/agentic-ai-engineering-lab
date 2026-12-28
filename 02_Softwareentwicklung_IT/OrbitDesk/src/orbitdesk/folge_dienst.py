@@ -217,10 +217,6 @@ def beobachten(stop: threading.Event):
     """Eigener Takt im Webprozess. Ohne explizite Freigabe kein GitHub- oder Agentenaufruf."""
     while not stop.wait(30):
         try:
-            claude_wecken.takt()
-        except Exception:
-            pass      # #597: Wecken ist ein Zusatz und hält nichts anderes auf
-        try:
             from . import landung, weiter_wenn_frei      # erst hier, weil beide die Prüfungen dieses Moduls benutzen
             if not fs.status() and not projekt_folge.weiter() and not projekt_folge.landen() \
                     and not weiter_wenn_frei.offen():

@@ -26,6 +26,8 @@ class Claude:
                 raise OSError
             return json.dumps(self.chats)
         self.aufrufe.append((args, ordner))
+        if args[0] == "--bg" and "99999999" not in self.antwort and "trusted" not in self.antwort:
+            self.chat("busy", kind="background", id=SID[:8])
         return self.antwort
 
     def chat(self, status, **mehr):
@@ -48,9 +50,8 @@ def claude(tmp_path, monkeypatch):
     c.protokoll, c.arbeit = protokoll, arbeit
     monkeypatch.setattr(cw, "_ausfuehren", c)
     monkeypatch.setattr(cw, "_im_limit", lambda _t: False)
-    monkeypatch.setattr(cw, "LISTE_FRISCH", 0.0)
-    monkeypatch.setattr(cw, "LISTE_RUHIG", 0.0)
-    monkeypatch.setattr(cw, "liste", lambda alter=0.0, echt=cw.liste: echt(0.0))
+    monkeypatch.setattr(cw, "_vorher", [])
+    monkeypatch.setattr(cw, "PROZESS_PAUSE", 0.0)
     monkeypatch.setattr(cw, "_liste", None)
     return c
 
@@ -114,15 +115,21 @@ def test_nicht_freigegebener_ordner_wird_genannt(claude):
     assert "nicht freigegeben" in cn.nachricht_stand(SID, nid)["meldung"]
 
 
-def test_geweckter_chat_macht_erst_nach_laengerer_ruhe_feierabend(claude):
+def _geweckt_vor_einer_stunde(claude):
+    """Geweckt und abgeholt; die Prozessliste im Zwischenspeicher stammt noch von vor dem Wecken."""
     nid = _auftrag()
     cw.takt()
     marke = cw._ordner() / f"{nid}.json"
     marke.write_text(json.dumps({**json.loads(marke.read_text()), "zeit": time.time() - 3600}), encoding="utf-8")
-    cn._sitzung_ordner("claude", SID).joinpath(f"{nid}.json").replace(cn._sitzung_ordner("claude", SID) / "weg.txt")
+    ordner = cn._sitzung_ordner("claude", SID)
+    (ordner / f"{nid}.json").replace(ordner / "weg.txt")
+    cw._liste = (time.monotonic(), {})
     claude.aufrufe.clear()
-    claude.chat("busy", kind="background", id=SID[:8])      # wartet noch, etwa auf GitHub
-    cw.takt()
+
+
+def test_geweckter_chat_macht_erst_nach_laengerer_ruhe_feierabend(claude):
+    _geweckt_vor_einer_stunde(claude)
+    cw.takt()                                                # busy: wartet noch, etwa auf GitHub
     claude.chat("idle", kind="background", id=SID[:8])
     os.utime(claude.protokoll)                               # gerade erst fertig
     cw.takt()
@@ -130,11 +137,35 @@ def test_geweckter_chat_macht_erst_nach_laengerer_ruhe_feierabend(claude):
     os.utime(claude.protokoll, (time.time() - 3600,) * 2)
     cw.takt()
     assert [a[0] for a in claude.aufrufe] == [["stop", SID[:8]]]
-    claude.chat("idle")                                       # inzwischen in der App geöffnet: gehört uns nicht mehr
+
+
+@pytest.mark.parametrize("neu", [{"kind": "interactive"}, {"kind": "background", "id": SID[:8], "pid": 8}])
+def test_vom_nutzer_neu_gestarteter_chat_wird_nie_beendet(claude, neu):
+    _geweckt_vor_einer_stunde(claude)
+    claude.chat("idle", **neu)
     cw.takt()
-    claude.chat("idle", kind="background", id=SID[:8])
+    claude.chat("idle", kind="background", id=SID[:8])      # auch später nicht mehr: gehört OrbitDesk nicht länger
     cw.takt()
-    assert len(claude.aufrufe) == 1
+    assert claude.aufrufe == []
+
+
+def test_fehlversuch_haelt_den_naechsten_auftrag_nicht_auf(claude):
+    claude.antwort = "Workspace not trusted"
+    _auftrag(300)
+    cw.takt()
+    claude.antwort = f"backgrounded · {SID[:8]}"
+    _auftrag(90)
+    cw.takt()
+    cw.takt()
+    assert len(claude.aufrufe) == 2
+
+
+def test_langsames_claude_code_haelt_die_folgeauftraege_nicht_auf():
+    import inspect
+    from orbitdesk import cli
+    assert "claude_wecken" not in inspect.getsource(folge_dienst.beobachten)
+    quelle = inspect.getsource(cli)
+    assert "target=claude_wecken.beobachten" in quelle and re.search(r"from \. import [^\n]*\bclaude_wecken\b", quelle)
 
 
 def test_wartender_chat_steht_am_projekt(claude):

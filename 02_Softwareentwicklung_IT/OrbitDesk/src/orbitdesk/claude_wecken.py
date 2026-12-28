@@ -29,10 +29,12 @@ HOECHSTALTER = 6 * 3600.0    # ältere Aufträge weckt niemand mehr
 STILLE = 120.0               # wer gerade noch ins Protokoll schrieb, ist nicht sicher beendet
 WIRKUNG = 180.0              # danach gilt ein Weckversuch ohne Abholung als wirkungslos
 FEIERABEND = 600.0           # so lange ruht ein geweckter Chat, bevor OrbitDesk ihn wieder beendet
+PROZESS_PAUSE = 2.0
 LISTE_FRISCH, LISTE_RUHIG = 20.0, 300.0
 GEMERKT = 600.0              # so lange gilt die gemerkte Liste für Anzeigen
 _sperre = threading.Lock()
-_liste: tuple[float, dict[str, dict[str, Any]]] | None = None
+_vorher: list[tuple[str, str]] = []
+_liste: tuple[float, dict[str, dict[str, Any]] | None] | None = None
 
 
 def _ausfuehren(args: list[str], ordner: str | None = None, frist: float = 45.0) -> str:
@@ -53,13 +55,13 @@ def liste(hoechstalter: float = LISTE_FRISCH) -> dict[str, dict[str, Any]] | Non
         if _liste and time.monotonic() - _liste[0] < hoechstalter:
             return _liste[1]
         try:
-            roh = json.loads(_ausfuehren(["agents", "--json", "--all"], frist=20))
+            roh = json.loads(_ausfuehren(["agents", "--json", "--all"], frist=10))
             chats: dict[str, dict[str, Any]] = {}
             for e in roh:
                 if e.get("pid") or e["sessionId"] not in chats:
                     chats[e["sessionId"]] = {k: e.get(k) for k in ("pid", "id", "kind", "status")}
         except (OSError, ValueError, KeyError, TypeError, AttributeError, subprocess.SubprocessError):
-            _liste = None
+            _liste = (time.monotonic(), None)      # auch den Fehlschlag kurz merken, sonst wartet jedes Projekt erneut
             return None
         _liste = (time.monotonic(), chats)
         return chats
@@ -162,12 +164,23 @@ def _offene() -> list[tuple[str, str]]:
                 alter = time.time() - datetime.fromisoformat(roh["zeit"]).timestamp()
             except (KeyError, ValueError, TypeError):
                 continue
+            if (_ordner() / f"{datei.stem}.json").exists():      # hatte seinen Versuch und hält neuere Aufträge nicht auf
+                continue
             if MINDESTALTER <= alter <= HOECHSTALTER and \
                     chat_inspektor._normalisiere_thema(str(roh.get("thema"))) == chat_inspektor._normalisiere_thema(thema):
                 faellig.append((-alter, datei.stem))
         if faellig:
             gefunden.append((sitzung, min(faellig)[1], thema))
-    return [(s, n) for s, n, t in gefunden if not (_ordner() / f"{n}.json").exists() and not _im_limit(t)]
+    return [(s, n) for s, n, t in gefunden if not _im_limit(t)]
+
+
+def _prozess(sitzung: str) -> int | None:
+    """Prozessnummer des eben geweckten Chats; Claude Code meldet sie erst nach einigen Sekunden."""
+    for _ in range(6):
+        if pid := ((liste(0) or {}).get(sitzung) or {}).get("pid"):
+            return pid
+        time.sleep(PROZESS_PAUSE)
+    return None
 
 
 def _wecken(sitzung: str, nid: str) -> str:
@@ -188,7 +201,8 @@ def _wecken(sitzung: str, nid: str) -> str:
             aus = _ausfuehren(["--bg", "--resume", sitzung, ANSTOSS], ordner)
             kurz = re.search(r"backgrounded\W+([0-9a-f]{6,})", aus)
             if kurz and sitzung.startswith(kurz[1]):
-                eintrag.update(status="geweckt", bg=kurz[1])
+                # Prozessnummer merken: Nur diesen Prozess beendet OrbitDesk später wieder.
+                eintrag.update(status="geweckt", bg=kurz[1], pid=_prozess(sitzung))
             elif kurz:      # Claude Code hat doch eine Kopie angelegt: sofort beenden, sonst arbeiten zwei
                 eintrag.update(status="kopie")
                 _ausfuehren(["stop", kurz[1]])
@@ -204,22 +218,42 @@ def _feierabend(chats: dict[str, dict[str, Any]], marken: list[Path]) -> None:
     for datei in marken:
         m = _lesen(datei)
         e = chats.get(str(m.get("sitzung"))) or {}
-        if e.get("kind") != "background" or e.get("id") != m["bg"] or not e.get("pid"):      # beendet oder von der App übernommen
+        if e.get("kind") != "background" or not m.get("pid") or e.get("pid") != m["pid"]:      # beendet oder vom Nutzer neu gestartet
             signale._atomar_schreiben(datei, json.dumps({**m, "zu": True}))
             continue
-        protokoll = _protokoll(m["sitzung"])
-        if e.get("status") == "idle" and protokoll and time.time() - protokoll.stat().st_mtime > FEIERABEND:
+        if e.get("status") == "idle":
             _ausfuehren(["stop", m["bg"]])
 
 
+def _ausgeruht(datei: Path) -> bool:
+    """Geweckter Chat, dessen Protokoll lange still ist; erst dann lohnt der Blick in die Prozessliste."""
+    m = _lesen(datei)
+    if m.get("status") != "geweckt" or m.get("zu") or time.time() - m.get("zeit", 0) < WIRKUNG:
+        return False
+    protokoll = _protokoll(str(m.get("sitzung")))
+    return protokoll is None or time.time() - protokoll.stat().st_mtime > FEIERABEND
+
+
+def beobachten(stop: threading.Event) -> None:
+    """Eigener Faden im Webserver: Ein langsames Claude Code hält so weder Landungen noch Folgeaufträge auf."""
+    while not stop.wait(30):
+        try:
+            takt()
+        except Exception:
+            continue      # keine privaten Fehlertexte; der nächste Takt versucht es neu
+
+
 def takt() -> None:
-    """Alle 30 Sekunden im Webserver. Ohne Auftrag wird die Prozessliste nur alle fünf Minuten gelesen."""
+    """Ohne Auftrag wird die Prozessliste nur alle fünf Minuten gelesen. Entschieden wird immer mit einer frischen."""
+    global _vorher
     offen = _offene()
-    marken = [d for d in _ordner().glob("*.json") if (m := _lesen(d)).get("status") == "geweckt" and m.get("bg") and not m.get("zu")]
-    chats = liste(LISTE_FRISCH if offen else LISTE_RUHIG)
+    marken = [d for d in _ordner().glob("*.json") if _ausgeruht(d)]
+    # Neues sofort nachsehen, danach höchstens einmal je Minute: Jeder Blick startet einen Prozess.
+    chats = liste(0 if marken or offen != _vorher else 60 if offen else LISTE_RUHIG)
+    _vorher = offen
     if chats is None:
         return
     for sitzung, nid in offen:
         if _lage(chats, sitzung) == "beendet":
             _wecken(sitzung, nid)
-    _feierabend(chats, [d for d in marken if time.time() - _lesen(d).get("zeit", 0) > WIRKUNG])
+    _feierabend(chats, marken)
