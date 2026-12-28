@@ -342,6 +342,13 @@ def ci_zustand(rollup: Any) -> str:
     return "gruen"
 
 
+def rote_pruefungen(rollup: Any) -> list[dict[str, str]]:
+    """#677: Name und Link der gescheiterten Prüfungen. Sammelprüfungen („… ok“) kommen zuletzt, sie melden nur weiter."""
+    rot = [{"name": str(c.get("name") or c.get("context") or "Prüfung")[:120], "link": _github_url(c.get("detailsUrl") or c.get("targetUrl"))}
+           for c in rollup if isinstance(c, dict) and str(c.get("conclusion") or c.get("state") or "").upper() in _CI_ROT] if isinstance(rollup, list) else []
+    return sorted(rot, key=lambda r: (r["name"].endswith(" ok"), r["name"]))
+
+
 _MERGE_ZUSTAND = {"CLEAN": "bereit", "HAS_HOOKS": "bereit", "UNSTABLE": "bereit", "BEHIND": "nachziehen",
                   "BLOCKED": "blockiert", "DIRTY": "konflikt", "DRAFT": "entwurf"}
 
@@ -455,6 +462,7 @@ def pr_eintrag(p: dict[str, Any]) -> dict[str, Any]:
         "projekt": projekt_aus_branch(p.get("headRefName", "")),
         "url": _github_url(p.get("url")),
         "ci": ci_zustand(p.get("statusCheckRollup")),
+        "rot": rote_pruefungen(p.get("statusCheckRollup")),
         "merge": merge_zustand(p.get("mergeStateStatus")),
         # #343: BLOCKED allein sagt nicht, warum - eine fehlende Freigabe belegt nur GitHubs Freigabestatus
         "freigabe_fehlt": p.get("reviewDecision") in ("REVIEW_REQUIRED", "CHANGES_REQUESTED"),

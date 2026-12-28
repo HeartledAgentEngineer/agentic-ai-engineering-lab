@@ -67,13 +67,13 @@ def test_plakette_chat_aktiv_zuletzt_oder_offen_und_wechsel():
         var gelandet = plakettenStand(Object.assign({}, basis, { zustand: "gelandet", fort: 1, worktreeVorhanden: true }), false);
         console.log(JSON.stringify({ ruht: ruht, aktiv: aktiv, fremd: fremd, neuerZweig: neuerZweig, ohne: ohne, gelandet: gelandet, stufen: stufen }));
     """)
-    assert erg["stufen"] == ["Darf ich landen? · Prüfung läuft", "Pull Request · CI rot · Merge-Status offen",      # #431
+    assert erg["stufen"] == ["Wartet auf die Prüfung", "Pull Request · CI rot · Merge-Status offen",      # #431
                              "Pull Request · CI grün · Konflikt lösen", "Im Hangar · Wartet auf Merge",
                              "Im Hangar · Prüfung läuft erneut", "Im Hangar · Prüfung fehlgeschlagen"]      # #603
     r = erg["ruht"]
     assert r["agent"] == "" and r["historisch"] and r["randHarness"] == "codex"
     assert r["chat"].startswith("treibt · zuletzt Codex · ")
-    assert r["github"] == "Darf ich landen? · Branch aktualisieren", "grüne CI, aber veralteter Branch ist nicht mergebereit"
+    assert r["github"] == "Wartet · Branch aktualisieren", "grüne CI, aber veralteter Branch ist nicht mergebereit"
     a = erg["aktiv"]
     assert a["agent"] == "Claude Code" and not a["historisch"] and "zuletzt" not in a["chat"] and "chreibt" in a["chat"]
     assert a["randHarness"] == "claude"

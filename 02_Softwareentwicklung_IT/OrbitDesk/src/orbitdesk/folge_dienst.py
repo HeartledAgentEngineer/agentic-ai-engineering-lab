@@ -306,7 +306,7 @@ def beobachten(stop: threading.Event):
     """Eigener Takt im Webprozess. Ohne explizite Freigabe kein GitHub- oder Agentenaufruf."""
     while not stop.wait(30):
         try:
-            from . import codex_ziel, geparkt, landung, weiter_wenn_frei      # erst hier, weil sie die Prüfungen dieses Moduls benutzen
+            from . import ci_grund, codex_ziel, geparkt, landung, weiter_wenn_frei      # erst hier, weil sie die Prüfungen dieses Moduls benutzen
             try:
                 codex_ziel.takt(ld.repo_wurzel(), darf=lambda: _auf_main(ld.repo_wurzel()))      # der Knopf braucht auch ohne Automatik Daten
             except Exception:
@@ -329,6 +329,10 @@ def beobachten(stop: threading.Event):
                 landung.takt(repo)
             except Exception:
                 pass      # Ein Fehler in der Landung hält die Folgeaufträge nicht auf
+            try:
+                ci_grund.takt(repo)      # #677: nur bei Rot, je Stand einmal
+            except Exception:
+                pass
             try:
                 weiter_wenn_frei.takt(repo)
             except Exception:
