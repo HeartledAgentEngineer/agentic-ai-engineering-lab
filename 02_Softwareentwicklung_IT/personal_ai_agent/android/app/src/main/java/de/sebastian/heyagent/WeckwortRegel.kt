@@ -31,6 +31,15 @@ object WeckwortRegel {
     fun zuhoeren(an: Boolean, belegt: Boolean, trefferMs: Long, jetztMs: Long): Boolean =
         an && !belegt && (trefferMs == 0L || jetztMs - trefferMs >= WARTEN_AUF_GESPRAECH_MS)
 
+    /** Nach einer fremden Aufnahme erst so spaet wieder zuhoeren: Viele Apps nehmen in kurzen Stuecken auf. */
+    const val PAUSE_NACH_FREMD_MS = 3_000L
+
+    /** Nimmt eine andere App auf (oder ein anderer Teil dieser App)? ``eigene`` = 0, solange der Dienst nicht aufnimmt. */
+    fun fremdeAufnahme(aufnahmen: Collection<Int>, eigene: Int): Boolean = aufnahmen.any { it != eigene }
+
+    /** ``fremdMs`` = zuletzt gesehene fremde Aufnahme oder Telefonat, 0 = nie. */
+    fun mikrofonFrei(fremdMs: Long, jetztMs: Long): Boolean = fremdMs == 0L || jetztMs - fremdMs >= PAUSE_NACH_FREMD_MS
+
     /** So viele 100-ms-Stuecke rechnet der Erkenner nach dem letzten Geraeusch weiter. */
     const val NACHLAUF = 15
 
