@@ -1,17 +1,23 @@
 #!/usr/bin/env python3
-"""PII-Schranke: blockiert Personendaten vor dem Commit und im Pull Request.
+"""PII-Schranke: blockiert Personendaten vor dem Commit, vor dem Push ins Lab und im Pull Request.
 
 Aufruf (im Repo, nur Standardbibliothek, Python 3.10+):
 
     python werkzeuge/pii_schranke.py --staged        # Index (Pre-Commit-Hook)
     python werkzeuge/pii_schranke.py --diff <basis>  # <basis>...HEAD (CI im PR)
     python werkzeuge/pii_schranke.py --alles         # alle getrackten Dateien
+    python werkzeuge/pii_schranke.py --push <url>    # alle ausgehenden Commits (Pre-Push-Hook)
 
 Exit 0 = keine Funde, 1 = mindestens ein Fund, 2 = Bedienungs- oder Prüfstandfehler
 (fail-closed: der Aufrufer bricht auch dann ab).
 
 Kategorien: a) Windows-Benutzerpfad mit Namen, b) E-Mail-Adresse, c) Zugangsschlüssel,
 d) deutsche Mobilnummer, e) verbotene Dateien, f) Personennamen (nur lokal).
+
+``--push`` liest die Zeilen, die Git dem pre-push-Hook übergibt, von der Standardeingabe und
+prüft jeden Commit einzeln, den das Ziel noch nicht hat: hinzugefügte Zeilen und Dateinamen,
+Commit-Text, Autor und Committer, dazu Tag-Texte und Zielnamen. Ein Fund, den ein späterer
+Commit wieder entfernt, zählt mit, denn auch der Zwischenstand würde veröffentlicht.
 
 Zeilen mit der Markierung ``pii-schranke: erlaubt`` werden übersprungen (nur für
 absichtlich synthetische Werte). Die Ausgabe maskiert Funde; Namen aus Kategorie f)
@@ -337,16 +343,20 @@ def pruefe_zeile(datei: str, nr: int, text: str, erlaubt: Erlaubt,
     return funde
 
 
+def diff_lesen(bereich: list[str], wurzel: str) -> tuple[list[str], Iterator[tuple[str, int, str]]]:
+    """Pfade und hinzugefügte Zeilen eines ``git diff``."""
+    gemeinsam = ["diff", *bereich, "--no-color", "--no-ext-diff", "--no-textconv",
+                 "--no-renames", "--no-prefix"]
+    pfade = [p for p in dekodiere(git(
+        [*gemeinsam, "--name-only", "-z", "--diff-filter=ACMR"], cwd=wurzel)).split("\0") if p]
+    return pfade, hinzugefuegte_zeilen(dekodiere(git([*gemeinsam, "-U0"], cwd=wurzel)))
+
+
 def sammle(modus: str, basis: str | None, wurzel: str) -> tuple[list[str], Iterator[tuple[str, int, str]]]:
     """Pfade für die Dateiregel und ein Iterator (Pfad, Zeile, Text) für den Inhalt."""
     if modus in ("staged", "diff"):
         bereich = ["--cached"] if modus == "staged" else [f"{basis}...HEAD"]
-        gemeinsam = ["diff", *bereich, "--no-color", "--no-ext-diff", "--no-textconv",
-                     "--no-renames", "--no-prefix"]
-        pfade = [p for p in dekodiere(git(
-            [*gemeinsam, "--name-only", "-z", "--diff-filter=ACMR"], cwd=wurzel)).split("\0") if p]
-        diff = dekodiere(git([*gemeinsam, "-U0"], cwd=wurzel))
-        return pfade, hinzugefuegte_zeilen(diff)
+        return diff_lesen(bereich, wurzel)
     pfade = [p for p in dekodiere(git(["ls-files", "-z"], cwd=wurzel)).split("\0") if p]
 
     def zeilen() -> Iterator[tuple[str, int, str]]:
@@ -365,6 +375,113 @@ def sammle(modus: str, basis: str | None, wurzel: str) -> tuple[list[str], Itera
     return pfade, zeilen()
 
 
+# --- Ausgehende Commits (Pre-Push) ----------------------------------------------------
+LEERER_BAUM = "4b825dc642cb6eb9a060e54bf8d69288fbee4904"  # für Commits ohne Eltern
+
+
+class Commit(NamedTuple):
+    sha: str
+    eltern: list[str]
+    autor: str
+    committer: str
+    text: str
+
+
+def push_zeilen(eingabe: str) -> list[tuple[str, str, str]]:
+    """(lokale Kennung, Zielname, bisherige Kennung im Ziel) je Zeile von Git, ohne Löschungen."""
+    refs: list[tuple[str, str, str]] = []
+    for zeile in eingabe.splitlines():
+        if not zeile.strip():
+            continue
+        teile = zeile.split()
+        if len(teile) != 4 or not all(re.fullmatch(r"[0-9a-f]{40}|[0-9a-f]{64}", teile[i]) for i in (1, 3)):
+            raise Fehler("Unerwartete Eingabe von git push.")
+        if teile[1].strip("0"):
+            refs.append((teile[1], teile[2], teile[3]))
+    return refs
+
+
+def ausgehende_commits(refs: list[tuple[str, str, str]], url: str, wurzel: str) -> list[Commit]:
+    """Alle Commits, die das Ziel noch nicht hat.
+
+    Als veröffentlicht gelten nur Stände desselben Ziels: die von Git gemeldete bisherige Kennung und die
+    Remote-Zweige, deren Remote genau diese Adresse abruft. Stände anderer Remotes zählen nie dazu.
+    """
+    bekannt: list[str] = []
+    for _, _, alt in refs:
+        if alt.strip("0"):
+            try:
+                git(["cat-file", "-e", f"{alt}^{{commit}}"], cwd=wurzel)
+            except Fehler:
+                continue  # Stand des Ziels liegt nicht lokal vor: dann wird mehr geprüft, nie weniger
+            bekannt.append(alt)
+    for name in dekodiere(git(["remote"], cwd=wurzel)).split():
+        if dekodiere(git(["remote", "get-url", name], cwd=wurzel)).strip() == url:
+            bekannt.append(f"--remotes={name}")
+    felder = dekodiere(git(
+        ["log", "--no-show-signature", "--no-color", "--encoding=UTF-8",
+         "--format=tformat:%H%x00%P%x00%an <%ae>%x00%cn <%ce>%x00%B%x00",
+         *(sha for sha, _, _ in refs), "--not", *bekannt, "--"], cwd=wurzel)).split("\0")
+    if felder.pop().strip() or len(felder) % 5:
+        raise Fehler("Liste der ausgehenden Commits nicht lesbar.")
+    return [Commit(felder[i].strip(), felder[i + 1].split(), *felder[i + 2:i + 5])
+            for i in range(0, len(felder), 5)]
+
+
+def commit_inhalt(commit: Commit, wurzel: str) -> tuple[list[str], list[tuple[str, int, str]]]:
+    """Neue Pfade und Zeilen eines Commits. Beim Merge nur, was in keinem Elternteil steht (die Auflösung)."""
+    pfade: list[str] = []
+    zeilen: list[tuple[str, int, str]] = []
+    for nr, basis in enumerate(commit.eltern or [LEERER_BAUM]):
+        neue_pfade, neue_zeilen = diff_lesen([basis, commit.sha], wurzel)
+        if nr == 0:
+            pfade, zeilen = neue_pfade, list(neue_zeilen)
+        else:
+            auch_pfade, auch_zeilen = set(neue_pfade), set(neue_zeilen)
+            pfade = [p for p in pfade if p in auch_pfade]
+            zeilen = [z for z in zeilen if z in auch_zeilen]
+    return pfade, zeilen
+
+
+def tag_texte(sha: str, wurzel: str) -> Iterator[str]:
+    """Inhalt annotierter Tags, auch wenn ein Tag auf einen weiteren Tag zeigt."""
+    while dekodiere(git(["cat-file", "-t", sha], cwd=wurzel)).strip() == "tag":
+        inhalt = dekodiere(git(["cat-file", "tag", sha], cwd=wurzel))
+        yield inhalt
+        sha = inhalt.split("\n", 1)[0].removeprefix("object ").strip()
+
+
+def pruefe_push(eingabe: str, url: str, wurzel: str, erlaubt: Erlaubt,
+                namen: list[tuple[int, re.Pattern[str]]]) -> list[Fund]:
+    refs = push_zeilen(eingabe)
+    if not refs:
+        return []
+    funde: list[Fund] = []
+
+    def text_pruefen(ort: str, text: str) -> None:
+        for nr, zeile in enumerate(text.splitlines(), start=1):
+            funde.extend(pruefe_zeile(ort, nr, zeile, erlaubt, namen))
+
+    for nr, (sha, ziel, _) in enumerate(refs, start=1):
+        text_pruefen(f"Zielname Nr. {nr}", ziel)     # der Name selbst steht nie in der Ausgabe
+        for text in tag_texte(sha, wurzel):
+            text_pruefen(f"Tag-Text Nr. {nr}", text)
+    for commit in ausgehende_commits(refs, url, wurzel):
+        ort = f"Commit {commit.sha[:10]}"
+        text_pruefen(f"{ort} Autor", commit.autor)
+        if commit.committer != commit.autor:
+            text_pruefen(f"{ort} Committer", commit.committer)
+        text_pruefen(f"{ort} Commit-Text", commit.text)
+        pfade, zeilen = commit_inhalt(commit, wurzel)
+        for pfad in pfade:
+            grund = verbotene_datei(pfad)
+            if grund:
+                funde.append(Fund(f"{ort} {pfad}", 0, KAT_DATEI, f"Dateimuster {grund}"))
+        for pfad, zeilennr, text in zeilen:
+            funde.extend(pruefe_zeile(f"{ort} {pfad}", zeilennr, text, erlaubt, namen))
+    return funde
+
+
 def main(argv: list[str] | None = None) -> int:
     if isinstance(sys.stdout, io.TextIOWrapper):
         sys.stdout.reconfigure(encoding="utf-8", errors="replace")
@@ -374,6 +491,8 @@ def main(argv: list[str] | None = None) -> int:
     modus.add_argument("--staged", action="store_true", help="Index prüfen (Pre-Commit)")
     modus.add_argument("--diff", metavar="BASIS", help="hinzugefügte Zeilen BASIS...HEAD")
     modus.add_argument("--alles", action="store_true", help="alle getrackten Dateien")
+    modus.add_argument("--push", metavar="URL",
+                       help="ausgehende Commits prüfen (Pre-Push, Zeilen von Git auf der Standardeingabe)")
     parser.add_argument("--namen-aus", action="append", default=[], metavar="DATEI",
                         help="zusätzliche Namensquelle (eine Zeile je Name), mehrfach möglich")
     parser.add_argument("--keine-lokalen-namen", action="store_true",
@@ -405,8 +524,12 @@ def main(argv: list[str] | None = None) -> int:
         if not namen:
             print("Hinweis: keine lokale Namensliste gefunden – Namensprüfung (f) entfällt.")
 
-        pfade, zeilen = sammle(art, args.diff, wurzel)
         funde: list[Fund] = []
+        if args.push is not None:
+            funde = pruefe_push(dekodiere(sys.stdin.buffer.read()), args.push, wurzel, erlaubt, namen)
+            pfade, zeilen = [], iter(())
+        else:
+            pfade, zeilen = sammle(art, args.diff, wurzel)
         for pfad in pfade:
             grund = verbotene_datei(pfad)
             if grund:
@@ -415,12 +538,18 @@ def main(argv: list[str] | None = None) -> int:
             funde.extend(pruefe_zeile(pfad, nr, text, erlaubt, namen))
     except Fehler as exc:
         print(f"PII-SCHRANKE FEHLER: {exc}")
-        print("  Ohne funktionierende Prüfung wird nicht committet.")
+        print(f"  Ohne funktionierende Prüfung wird nicht {'gepusht' if args.push is not None else 'committet'}.")
         return 2
 
     for f in funde:
         ort = f"{f.datei}:{f.zeile}" if f.zeile else f.datei
         print(f"  {ort} · {f.kategorie} · {f.text}")
+    if funde and args.push is not None:
+        print(f"PII-SCHRANKE: {len(funde)} Fund(e) in noch nicht veröffentlichten Commits. Ein weiterer Commit, "
+              f"der den Wert entfernt, reicht nicht: Der Zwischenstand ginge mit online. Die genannten Commits "
+              f"neu schreiben (letzter Commit: git commit --amend; ältere: neuer Zweig ab origin/main, "
+              f"git merge --squash). Synthetische Werte: Zeile mit '{MARKIERUNG}' markieren.")
+        return 1
     if funde:
         print(f"PII-SCHRANKE: {len(funde)} Fund(e). Behebung: Wert entfernen oder durch einen "
               f"Platzhalter ersetzen (z. B. <user>, example.com); echte Daten gehören nicht ins "

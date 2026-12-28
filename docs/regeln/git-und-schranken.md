@@ -85,6 +85,22 @@ Die Kernregeln stehen in `AGENTS.md`. Den Ablauf und die Werkzeugaufrufe erklär
       Historie bricht den Push ab, weil die alte Historie unbereinigte Personendaten enthält.
       Alte Arbeit kommt als Patch ins Lab (`git diff` → neuer Worktree ab `main` →
       `git apply`). Fehlt die Wurzeldatei, ist der Lab-Push gesperrt (fail-closed).
+    - **PII-Schranke vor dem Push (seit 28.12.2026, #581):** Nach der Ahnenprüfung ruft
+      `.githooks/pre-push` bei Pushes ins Lab `werkzeuge/pii_schranke.py --push <url>` auf. Geprüft
+      wird jeder Commit einzeln, den das Lab noch nicht hat: hinzugefügte Zeilen, verbotene
+      Dateien, Commit-Text, Autor und Committer, dazu Tag-Texte und Zielnamen. Bei Merges zählt
+      nur, was in keinem Elternteil steht (die Auflösung). Der Grund: Die CI vergleicht nur den
+      Endstand mit der Basis und läuft erst, wenn die Commits schon öffentlich sind.
+      - **Bekannt** ist nur, was dieses Ziel schon hat (gemeldeter alter Stand und Remote-Zweige
+        mit derselben Adresse). Stände anderer Remotes zählen nicht.
+      - **Bei einem Fund** wird nichts übertragen. Den Wert in einem weiteren Commit zu löschen,
+        reicht nicht. Letzter Commit: `git commit --amend`. Ältere: neuer Zweig ab `origin/main`
+        und `git merge --squash <alter-zweig>`.
+      - **Fail-closed:** Fehlt Python 3.10+ oder das Skript neben dem Hook, oder endet die
+        Prüfung unerwartet, bricht der Push ab. Reines Löschen von Zweigen bleibt möglich.
+      - **Grenzen:** Binärdateien werden nur über ihren Namen geprüft. `git push --no-verify`
+        umgeht die Schranke. Pushes an andere Remotes prüft sie nicht. Tests:
+        `werkzeuge/tests/test_pii_push.py` (laufen im Pflicht-Check `PII-Schranke ok`).
   - **Grenze der Technik:** Der Hook gehört zum ausgecheckten Stand. Ein Branch,
     der älter ist als eine Schranke, prüft nach dem alten Stand, bis er `main`
     aufnimmt — ebenso der Hauptordner, solange er nicht auf `main` steht (so

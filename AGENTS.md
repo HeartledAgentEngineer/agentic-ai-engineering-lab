@@ -111,7 +111,10 @@ Meldungen und Ausnahmen: `docs/regeln/git-und-schranken.md`.
   (Benutzerpfade mit Namen, fremde Mailadressen, Schlüssel, Mobilnummern, verbotene Dateien,
   lokal auch Namen und Namensteile ab 4 Zeichen). Gleiche Prüfung in der CI (`PII-Schranke ok`).
   Synthetische Zeilen tragen `pii-schranke: erlaubt`; Erlaubt-Liste `.githooks/pii-erlaubt.txt`.
-  Fehlt Python, bricht der Commit ab.
+  Fehlt Python, bricht der Commit ab. Vor jedem Push ins Lab prüft `--push` zusätzlich alle
+  ausgehenden Commits einzeln, samt Zwischenständen, Merge-Auflösungen, Commit-Texten, Absendern
+  und Tags. Ein Fund lässt sich dann nicht mit einem weiteren Commit heilen; der Commit wird neu
+  geschrieben.
 - **LAB-AHNEN-SCHRANKE:** Ein Push ins Lab gelingt nur mit Commits, die vom Lab-Wurzelcommit
   (`.githooks/lab-wurzel.txt`) abstammen. Fehlt die Wurzeldatei, ist der Lab-Push gesperrt.
 - **Grenze der Technik:** Der Hook gehört zum ausgecheckten Stand; ältere Branches prüfen nach

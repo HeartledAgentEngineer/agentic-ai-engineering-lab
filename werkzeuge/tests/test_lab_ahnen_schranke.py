@@ -40,6 +40,8 @@ def hook_mit_wurzel(repo: Path, wurzel: str | None) -> Path:
     ziel = repo.parent / "hooks"
     ziel.mkdir(exist_ok=True)
     shutil.copy(HOOK, ziel / "pre-push")
+    (repo.parent / "werkzeuge").mkdir(exist_ok=True)      # der Hook ruft danach die PII-Schranke daneben auf
+    shutil.copy(HOOK.parents[1] / "werkzeuge" / "pii_schranke.py", repo.parent / "werkzeuge")
     if wurzel is not None:
         (ziel / "lab-wurzel.txt").write_text(wurzel + "\n", encoding="utf-8")
     return ziel / "pre-push"
