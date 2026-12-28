@@ -12,6 +12,13 @@ der Pull-Request-Nummer `(#N)` oder, wenn keine genannt ist, der Kurz-SHA.
 
 ### Hinzugefügt
 
+- Im Abend-Tab (Hauptact, Co-Headliner und Support Acts) zeigt eine kompakte
+  Ladeleiste (`.setlist-loading-bar`) jederzeit Band, Tour bzw. Modus und
+  Ladephase (`Touren laden` / `Setlist.fm` / `Spotify-Abgleich`) samt
+  `✕ Abbrechen`-Knopf (`AbortController`). Bestehende Songlisten bleiben
+  während des Ladens stabil im DOM stehen, ohne dass die Scrollposition springt
+  (#31).
+
 - Im Konzert-Playlist-Tab (Abend-Tab) lassen sich Bands bei Co-Headline-Touren
   mit einem Klick (`⇄ Headliner` / `↓ Support`) gleichwertig als
   Doppel-Headliner bzw. Co-Headliner darstellen, statt sie unter „Support Acts“
