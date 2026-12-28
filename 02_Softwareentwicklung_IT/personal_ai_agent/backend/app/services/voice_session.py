@@ -83,7 +83,7 @@ def _filler_fuer_werkzeuge(tool_calls: List[Dict[str, Any]]) -> str:
         return "Ich steuere Sonos."
     if any(n.startswith("musik") for n in namen):
         return "Ich schaue bei deiner Musik nach."
-    if any(k in namen for k in ("ereignis_detail", "fotos_uebersicht", "archiv_suchen", "archiv_weiterlesen",
+    if any(k in namen for k in ("ereignis_detail", "fotos_uebersicht", "archiv_suchen", "whatsapp_gruppen", "archiv_weiterlesen",
                                    "erinnerungen_suchen")):
         return "Ich schaue kurz in deinen Erinnerungen nach."
     if "dispatch_background_job" in namen:

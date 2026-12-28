@@ -255,6 +255,15 @@ def _archiv_suchen(args: Dict[str, Any]) -> Ergebnis:
         if fund["status"] == "fehler":
             return Ergebnis("Der Chat-Index ist gerade nicht erreichbar, nach Kontakt lässt sich nicht "
                             "suchen. Sage das so und erfinde keine Fundstellen.", ok=False)
+        gruppen_hinweis = ""
+        if fund["status"] == "unbekannt":
+            gruppen = dienst.gruppen(kontakt, fund)
+            if gruppen["status"] == "mehrdeutig":
+                return Ergebnis(f"Einen eigenen Chat mit „{kontakt}“ gibt es nicht, in Gruppen passen mehrere: "
+                                f"{', '.join(gruppen['namen'][:5])}. Frage nach, wer gemeint ist, und rate nicht.")
+            if gruppen["status"] == "eindeutig":
+                fund = {**fund, "status": "eindeutig", "namen": gruppen["namen"]}
+                gruppen_hinweis = f"Einen eigenen Chat mit „{gruppen['namen'][0]}“ gibt es nicht, nur Gruppen."
         if fund["status"] == "unbekannt":
             return Ergebnis(f"Kein eigener Chat mit „{kontakt}“ gefunden. Das heißt nicht, dass es keinen gibt: "
                             "Der Chat kann unter anderem Namen gespeichert sein. Für Erwähnungen in anderen "
@@ -263,7 +272,10 @@ def _archiv_suchen(args: Dict[str, Any]) -> Ergebnis:
             namen = ", ".join(fund["namen"][:5]) + (" und weitere" if len(fund["namen"]) > 5 else "")
             return Ergebnis(f"Zu „{kontakt}“ passen mehrere Chats: {namen}. Frage nach, wer gemeint ist, "
                             "und rate nicht.")
-        treffer = dienst.in_gespraechen(frage, fund["gespraeche"], anzahl)
+        treffer, hinweis = dienst.mit_gruppen(kontakt, fund, frage, anzahl)
+        fund["hinweis"] = " ".join(h for h in (fund.get("hinweis"), gruppen_hinweis, hinweis) if h)
+        if not treffer and gruppen_hinweis:
+            return Ergebnis(f"{gruppen_hinweis} Darin steht nichts zu „{frage}“.")
         if not treffer:
             return Ergebnis(f"Den Chat „{fund['namen'][0]}“ gibt es, darin steht aber nichts zu „{frage}“.")
     else:
@@ -286,6 +298,49 @@ def _archiv_suchen(args: Dict[str, Any]) -> Ergebnis:
         + "Fundstellen aus den alten Gesprächen:\n" + "\n".join(zeilen)
         + "\n" + ARCHIV_FLUSS_ANWEISUNG
     ))
+
+
+# ── Werkzeug: whatsapp_gruppen (28.12.2026, Issue #636) ────────────────────
+
+def _whatsapp_gruppen(args: Dict[str, Any]) -> Ergebnis:
+    from app.services.archiv_standard import StandardArchiv
+
+    name = " ".join(str(args.get("name") or "").split())
+    if not name:
+        return Ergebnis("Bitte eine Person oder eine Gruppe nennen.", ok=False)
+    dienst = StandardArchiv()
+    ohne_daten = Ergebnis("Die Mitglieder der WhatsApp-Gruppen sind noch nicht ins Archiv eingelesen. Sage das so "
+                          "und rate nicht.", ok=False)
+    fund = dienst.kontakt(name)
+    if fund["status"] == "eindeutig" and fund["gruppe"]:
+        gruppen = [g for k in fund["gespraeche"] if (g := dienst.gruppen_mitglieder(k))]
+        if not gruppen:
+            return ohne_daten
+        teile = []
+        for g in gruppen:
+            dabei = [p["name"] for p in g["personen"] if p.get("dabei")]
+            sonst = [p["name"] for p in g["personen"] if not p.get("dabei")]
+            teile.append(f"{g['titel']}\n" + "\n".join(z for z in (
+                dabei and f"Mitglieder: {', '.join(dabei)}",
+                g["unbekannt"] and f"Dazu {g['unbekannt']} Mitglieder ohne bekannten Namen.",
+                sonst and (f"Nur im Verlauf, heute nicht in der Liste: {', '.join(sonst)}" if g["liste"] else
+                           f"Im Verlauf vorgekommen, eine Mitgliederliste fehlt: {', '.join(sonst)}")) if z))
+        return Ergebnis(_kuerzen("Stand der letzten WhatsApp-Sicherung im Archiv.\n" + "\n\n".join(teile)))
+    fund = dienst.gruppen(name, fund)
+    if fund["status"] == "fehler":
+        return Ergebnis("Der Chat-Index ist gerade nicht erreichbar. Sage das so und erfinde nichts.", ok=False)
+    if fund["status"] == "ohne_daten":
+        return ohne_daten
+    if fund["status"] == "mehrdeutig":
+        return Ergebnis(f"Zu „{name}“ passen mehrere: {', '.join(fund['namen'][:5])}. Frage nach, wer gemeint ist, "
+                        "und rate nicht.")
+    if not fund["gruppen"]:
+        return Ergebnis(f"„{name}“ kommt in keiner archivierten WhatsApp-Gruppe unter diesem Namen vor. Mitglieder "
+                        "ohne bekannten Namen sind möglich.")
+    zeilen = [g["titel"] + ("" if g["dabei"] else " (nur im Verlauf, heute nicht in der Liste)" if g["liste"] else
+                            " (im Verlauf vorgekommen)") for g in fund["gruppen"]]
+    return Ergebnis(_kuerzen(f"Gruppen mit {fund['namen'][0]}, Stand der letzten WhatsApp-Sicherung im Archiv:\n"
+                             + "\n".join(zeilen)))
 
 
 # ── Werkzeug: archiv_weiterlesen (28.12.2026, Issue #628) ──────────────────
@@ -1493,11 +1548,19 @@ REGISTER: Dict[str, Werkzeug] = {w.name: w for w in [
         _obj({
             "frage": {"type": "string", "description": "Thema oder Frage in eigenen Worten"},
             "kontakt": {"type": "string", "description": "Name der Person oder Gruppe, wenn nur die "
-                        "Chats mit ihr gemeint sind"},
+                        "Chats mit ihr gemeint sind; gemeinsame Gruppen zählen mit"},
             "anzahl": {"type": "integer", "minimum": 1, "maximum": 8},
         }, ["frage"]),
         _archiv_suchen,
         "🔧 durchsucht das Gesprächsarchiv …",
+    ),
+    Werkzeug(
+        "whatsapp_gruppen",
+        "Nennt die WhatsApp-Gruppen einer Person oder die Mitglieder einer Gruppe. Für: 'in welchen Gruppen "
+        "ist X', 'wer ist in der Gruppe Y'. Inhalte dagegen mit archiv_suchen und kontakt suchen.",
+        _obj({"name": {"type": "string", "description": "Name der Person oder der Gruppe"}}, ["name"]),
+        _whatsapp_gruppen,
+        "🔧 sieht in den Gruppen nach …",
     ),
     Werkzeug(
         "archiv_weiterlesen",

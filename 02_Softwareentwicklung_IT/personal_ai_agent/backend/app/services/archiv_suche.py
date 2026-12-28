@@ -123,6 +123,9 @@ _TITEL_GRUPPE = re.compile(r"^whatsapp-gruppe:\s*(.+)$", re.IGNORECASE)
 # meta-Eintrag: {conversation_id: [spaetere Titel, der heutige zuletzt]} fuer umbenannte Chats.
 META_CHAT_NAMEN = "chat_namen"
 
+# meta-Eintrag: {conversation_id der Gruppe: Mitglieder}, Aufbau siehe scripts/whatsapp_gruppen.py.
+META_GRUPPEN = "gruppen_mitglieder"
+
 # Nur Fragen nach einem Austausch werden in der Vorabsuche auf einen Kontakt
 # eingegrenzt — „ich fahre mit X weg" soll das uebrige Archiv nicht ausblenden.
 _AUSTAUSCH = re.compile(
@@ -282,6 +285,22 @@ def _chat_namen(roh: Optional[str]) -> Dict[str, List[str]]:
     if not isinstance(daten, dict):
         return {}
     return {k: [t for t in v if isinstance(t, str)] for k, v in daten.items() if isinstance(v, list)}
+
+
+def _gruppen(roh: Optional[str]) -> Dict[str, Dict[str, Any]]:
+    """Gruppenmitglieder aus ``meta``; Unlesbares zaehlt als nicht vorhanden."""
+    try:
+        daten = json.loads(roh or "{}")
+    except ValueError:
+        return {}
+    ergebnis: Dict[str, Dict[str, Any]] = {}
+    for kennung, g in daten.items() if isinstance(daten, dict) else ():
+        if isinstance(g, dict) and isinstance(g.get("personen"), list):
+            unbekannt = g.get("unbekannt")
+            ergebnis[kennung] = {
+                "liste": bool(g.get("liste")), "unbekannt": unbekannt if isinstance(unbekannt, int) else 0,
+                "personen": [p for p in g["personen"] if isinstance(p, dict) and isinstance(p.get("name"), str)]}
+    return ergebnis
 
 
 def ausschnitt(text: str, laenge: int = AUSSCHNITT_MAX, begriffe: Sequence[str] = ()) -> str:
@@ -599,6 +618,72 @@ class ArchivSuche:
                     "hinweis": (f"Der Chat „{anders[1]}“ steht in den Fundstellen unter dem früheren Namen "
                                 f"„{anders[2]}“, es ist derselbe Chat.") if eindeutig and anders else ""}, bester == 0
         return ergebnis, False
+
+    def gruppen_zu_kontakt(self, name: str, fund: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
+        """In welchen WhatsApp-Gruppen kommt diese Person vor?
+
+        Mit eigenem Chat zaehlt nur dessen WhatsApp-Kennung, nie der gleiche Name.
+        Ohne eigenen Chat zaehlt der Name in der Mitgliederliste. ``status``:
+        ``eindeutig``, ``mehrdeutig``, ``unbekannt``, ``ohne_daten`` (noch nicht
+        eingelesen) oder ``fehler``.
+        """
+        fund = fund or self.gespraeche_zu_kontakt(name)
+        ergebnis: Dict[str, Any] = {"status": fund["status"], "namen": fund["namen"], "gruppen": []}
+        if fund["status"] in ("fehler", "mehrdeutig"):
+            return ergebnis
+        try:
+            alle, titel = self._gruppen_lesen()
+        except sqlite3.Error as e:
+            logger.warning("Gruppen nicht lesbar: %s", type(e).__name__)
+            return {**ergebnis, "status": "fehler"}
+        if not alle:
+            return {**ergebnis, "status": "ohne_daten"}
+        eigene, gesucht = set(fund["gespraeche"]), _woerter(name)
+        if not eigene and not gesucht:
+            return ergebnis
+        treffer = []        # (Person, Gruppe)
+        for kennung, gruppe in alle.items():
+            for p in gruppe["personen"]:
+                worte = _woerter(p["name"])
+                if (p.get("chat") in eigene) if eigene else any(
+                        worte[i:i + len(gesucht)] == gesucht for i in range(len(worte))):
+                    treffer.append((p, {"kennung": kennung, "titel": titel.get(kennung, "WhatsApp-Gruppe"),
+                                        "dabei": bool(p.get("dabei")), "liste": gruppe["liste"]}))
+        if not eigene:
+            genau = [t for t in treffer if _woerter(t[0]["name"]) == gesucht]
+            treffer = genau or treffer
+            # Gleicher Name, aber verschiedene Einzelchats: verschiedene Personen.
+            personen = {(p.get("chat"), tuple(_woerter(p["name"]))): p["name"] for p, _ in treffer}
+            ergebnis["namen"] = list(personen.values())
+            ergebnis["status"] = ("unbekannt" if not personen else
+                                  "eindeutig" if len(personen) == 1 else "mehrdeutig")
+            if ergebnis["status"] != "eindeutig":
+                return ergebnis
+        ergebnis["gruppen"] = list({g["kennung"]: g for _, g in treffer}.values())
+        return ergebnis
+
+    def gruppen_mitglieder(self, kennung: str) -> Optional[Dict[str, Any]]:
+        """Titel und Mitglieder einer Gruppe, None ohne eingelesene Mitglieder."""
+        try:
+            alle, titel = self._gruppen_lesen()
+        except sqlite3.Error as e:
+            logger.warning("Gruppen nicht lesbar: %s", type(e).__name__)
+            return None
+        return {**alle[kennung], "titel": titel.get(kennung, "WhatsApp-Gruppe")} if kennung in alle else None
+
+    def _gruppen_lesen(self) -> Tuple[Dict[str, Dict[str, Any]], Dict[str, str]]:
+        """(Mitglieder, heutige Titel) je Gruppe, die im Index auch Gespraech ist."""
+        if not self.is_available:
+            return {}, {}
+        with self._ro() as db:
+            meta = self._meta(db)
+            alle = _gruppen(meta.get(META_GRUPPEN))
+            titel = {z["conversation_id"]: z["title"] for z in db.execute(
+                "SELECT conversation_id, title FROM gespraeche WHERE conversation_id IN "
+                "(SELECT value FROM json_each(?))", (json.dumps(list(alle)),))}
+        spaetere = _chat_namen(meta.get(META_CHAT_NAMEN))
+        return ({k: g for k, g in alle.items() if k in titel},
+                {k: (spaetere.get(k) or [t])[-1] or "WhatsApp-Gruppe" for k, t in titel.items()})
 
     def kontakt_in_frage(self, frage: str) -> Optional[Dict[str, Any]]:
         """„Was habe ich mit X ueber Y geschrieben?" → Gespraeche mit X und das Thema Y.

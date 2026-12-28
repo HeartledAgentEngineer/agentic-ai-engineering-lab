@@ -22,7 +22,7 @@ BACKEND = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 if BACKEND not in sys.path:
     sys.path.insert(0, BACKEND)
 
-from app.services.archiv_suche import META_CHAT_NAMEN  # noqa: E402
+from app.services.archiv_suche import META_CHAT_NAMEN, META_GRUPPEN  # noqa: E402
 
 DATEINAME = "whatsapp_kennungen.json"
 
@@ -37,10 +37,12 @@ def standard_pfad(archivdatei: str) -> str:
 
 class Kennungsbuch:
     def __init__(self, pfad: Optional[str] = None, schluessel: Optional[str] = None,
-                 chats: Optional[Dict[str, Dict[str, Any]]] = None) -> None:
+                 chats: Optional[Dict[str, Dict[str, Any]]] = None,
+                 gruppen: Optional[Dict[str, Dict[str, Any]]] = None) -> None:
         self.pfad = pfad
         self._schluessel = schluessel or secrets.token_hex(32)
         self._chats = chats or {}
+        self.gruppen = gruppen or {}      # {Gruppenkennung: Mitglieder}, siehe whatsapp_gruppen
 
     @classmethod
     def laden(cls, pfad: str) -> "Kennungsbuch":
@@ -49,15 +51,15 @@ class Kennungsbuch:
         try:
             with open(pfad, encoding="utf-8") as f:
                 daten = json.load(f)
-            schluessel, chats = daten["schluessel"], daten["chats"]
+            schluessel, chats, gruppen = daten["schluessel"], daten["chats"], daten.get("gruppen", {})
             bytes.fromhex(schluessel)
             if len(schluessel) != 64 or not all(
                     isinstance(e["kennung"], str) and isinstance(e["titel"], str)
-                    and isinstance(e.get("namen", []), list) for e in chats.values()):
+                    and isinstance(e.get("namen", []), list) for e in chats.values()) or not isinstance(gruppen, dict):
                 raise ValueError
         except (OSError, ValueError, KeyError, TypeError, AttributeError) as e:
             raise KennungenKaputt(f"{DATEINAME} ist nicht lesbar ({type(e).__name__})") from None
-        return cls(pfad, schluessel, chats)
+        return cls(pfad, schluessel, chats, gruppen)
 
     def _wert(self, jid: str) -> str:
         return hmac.new(bytes.fromhex(self._schluessel), jid.encode("utf-8"), hashlib.sha256).hexdigest()
@@ -108,14 +110,15 @@ class Kennungsbuch:
             return
         neu = f"{self.pfad}.neu"
         with open(os.open(neu, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600), "w", encoding="utf-8") as f:
-            json.dump({"version": 1, "schluessel": self._schluessel, "chats": self._chats}, f, ensure_ascii=False)
+            json.dump({"version": 1, "schluessel": self._schluessel, "chats": self._chats,
+                       "gruppen": self.gruppen}, f, ensure_ascii=False)
             f.flush()
             os.fsync(f.fileno())
         os.replace(neu, self.pfad)
 
 
 def namen_in_index(archivdatei: str, index_pfad: str) -> Optional[int]:
-    """Legt die spaeteren Chatnamen im Index ab; liefert die Zahl umbenannter Chats.
+    """Legt spaetere Chatnamen und Gruppenmitglieder im Index ab; liefert die Zahl umbenannter Chats.
 
     Ohne lesbare Merkdatei neben dem Archiv (etwa am Handy) bleibt der Index,
     wie er ist, und das Ergebnis ist None.
@@ -124,11 +127,14 @@ def namen_in_index(archivdatei: str, index_pfad: str) -> Optional[int]:
     if not os.path.isfile(pfad) or not os.path.isfile(index_pfad):
         return None
     try:
-        namen = Kennungsbuch.laden(pfad).weitere_namen()
+        buch = Kennungsbuch.laden(pfad)
+        namen = buch.weitere_namen()
     except KennungenKaputt as e:
         print(f"{e}. Umbenannte Chats bleiben im Index, wie sie sind.")
         return None
     with closing(sqlite3.connect(index_pfad, timeout=30)) as con, con:
-        con.execute("INSERT OR REPLACE INTO meta (schluessel, wert) VALUES (?,?)",
-                    (META_CHAT_NAMEN, json.dumps(namen, ensure_ascii=False)))
+        con.executemany("INSERT OR REPLACE INTO meta (schluessel, wert) VALUES (?,?)", [
+            (META_CHAT_NAMEN, json.dumps(namen, ensure_ascii=False)),
+            (META_GRUPPEN, json.dumps(buch.gruppen, ensure_ascii=False)),
+        ])
     return len(namen)
