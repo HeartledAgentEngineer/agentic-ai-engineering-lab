@@ -185,6 +185,11 @@ def _stand(repo, r):
                 gelandet=[dict(nummer=r["pr"], projekt=thema, branch=branch)])
 
 
+def _quittung(projekt, pr, nr) -> str:
+    """Steht so in genau einem Auftrag und erkennt ihn wieder."""
+    return f"quittieren {projekt} {pr} {nr}."
+
+
 def _vor_dem_senden(repo, r):
     """Letzte Prüfung nach der Reservierung. Hier ist noch nichts verschickt, deshalb gibt jeder Abbruch den Auftrag wieder frei (#630)."""
     thema = r["projekt"]
@@ -210,7 +215,7 @@ def _senden(repo, r, nr):
     ziel, wt = _vor_dem_senden(repo, r)
     text = (f"OrbitDesk Folgeauftrag nach PR #{r['pr']}. Prüfe die Zuständigkeit für {thema} und Issue #{nr}. "
             f"Quittiere bei gültiger Bindung im OrbitDesk-Paket mit "
-            f"python -m orbitdesk.folge_dienst quittieren {thema} {r['pr']} {nr}. "
+            f"python -m orbitdesk.folge_dienst {_quittung(thema, r['pr'], nr)} "
             f"Nur bei erfolgreicher Quittung Issue #{nr} gemäß AGENTS.md im bestehenden {wt.name} bearbeiten. "
             f"Der Branch muss mit -{nr} enden. Keine zweite Arbeitskopie. "
             "Das Programm-Etikett am Issue (etwa claude-pc) ist keine Belegung: Es zählt die Quittung, passe das Etikett selbst an. "
@@ -229,9 +234,8 @@ def _weckung(repo, r) -> str:
     ziel = _bindung(repo, r["projekt"])
     if ziel[0] != "claude" or fs.bindungsbeleg(ziel) != r["empfang"]:
         return ""
-    stand = chat_nachricht.nachricht_stand(ziel[1])
-    if stand and datetime.fromisoformat(stand["gesendet"]) < datetime.fromisoformat(r["zeit"]):
-        return ""      # #630: Das ist ein älterer Auftrag, sein „abgeholt“ sagt über diesen nichts
+    # #630: Nur dieser Auftrag zählt. Das „abgeholt“ einer anderen Nachricht sagt über ihn nichts.
+    stand = chat_nachricht.nachricht_stand(ziel[1], enthaelt=_quittung(r["projekt"], r["pr"], r["ziel"]))
     return stand["meldung"] if stand.get("status") in ("wartet_auf_weckung", "abgeholt") else ""
 
 

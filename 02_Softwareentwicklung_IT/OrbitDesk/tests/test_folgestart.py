@@ -293,17 +293,25 @@ def test_abbruch_vor_dem_senden_gibt_den_auftrag_wieder_frei(welt, monkeypatch, 
     assert gesendet == [2] and fs.status()["probe"]["phase"] == "versand"
 
 
-@pytest.mark.parametrize("sekunden,erwartet", [(60, ""), (-60, "Vom Chat abgeholt")])
-def test_abgeholt_zaehlt_nur_fuer_den_aktuellen_auftrag(monkeypatch, tmp_path, sekunden, erwartet):
-    from datetime import datetime, timedelta, timezone
+def test_abgeholt_zaehlt_nur_fuer_den_aktuellen_auftrag(monkeypatch, tmp_path):
+    """Weder ein älterer noch ein späterer fremder Auftrag darf als Abholung gelten."""
+    import json
+    from datetime import datetime, timezone
     from orbitdesk import folge_dienst as fd
-    jetzt = datetime.now(timezone.utc)
     ziel = ("claude", "alt")
+    monkeypatch.setenv("ORBITDESK_DATEN", str(tmp_path))
+    erledigt = fd.chat_nachricht._sitzung_ordner("claude", "alt") / "erledigt"
+    erledigt.mkdir(parents=True)
+    def ablegen(nid, text):
+        (erledigt / f"{nid}.json").write_text(json.dumps(dict(nachricht=text, zeit=datetime.now(timezone.utc).isoformat())), encoding="utf-8")
+    r = dict(projekt="probe", pr=8, ziel=2, empfang=fs.bindungsbeleg(ziel))
     monkeypatch.setattr(fd.ld, "worktrees_lesen", lambda _: [])
     monkeypatch.setattr(fd, "_bindung", lambda *a: ziel)
-    monkeypatch.setattr(fd.chat_nachricht, "nachricht_stand", lambda _s: dict(
-        status="abgeholt", meldung="Vom Chat abgeholt", gesendet=(jetzt - timedelta(seconds=sekunden)).isoformat()))
-    assert fd._weckung(tmp_path, dict(projekt="probe", ziel=2, empfang=fs.bindungsbeleg(ziel), zeit=jetzt.isoformat())) == erwartet
+    ablegen("msg-1", "Folgeauftrag: folge_dienst quittieren probe 7 1. weiter")
+    ablegen("msg-2", "Etwas ganz anderes")
+    assert fd._weckung(tmp_path, r) == ""
+    ablegen("msg-0", "Folgeauftrag: folge_dienst quittieren probe 8 2. weiter")
+    assert "abgeholt" in fd._weckung(tmp_path, r)
 
 
 @pytest.mark.parametrize("sekunden,erwartet", [(30, "wartet auf Arbeitsbeginn"), (900, "wartet vermutlich auf dich")])

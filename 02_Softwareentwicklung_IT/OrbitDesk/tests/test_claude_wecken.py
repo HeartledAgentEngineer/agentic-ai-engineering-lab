@@ -238,3 +238,28 @@ def test_ein_ruhender_chat_wird_mit_abstand_erneut_gerufen(claude, monkeypatch):
     monkeypatch.setattr(cw, "NACHFASSEN", 0.0)
     cw.takt()
     assert rufe == [SID, SID]
+
+
+def test_nach_vergeblichem_weckversuch_wird_der_ruhende_chat_weiter_gerufen(claude, monkeypatch):
+    rufe = []
+    monkeypatch.setattr(cw, "_gerufen", {})
+    monkeypatch.setattr(cw.cn, "_wecke_claude_signal", lambda sid, _z: rufe.append(sid))
+    _uebergabe(monkeypatch)
+    cw.takt()
+    assert [a[0][0] for a in claude.aufrufe] == ["--bg"]
+    claude.chat("idle", kind="background", id=SID[:8])      # geweckt, aber die Übergabe nicht abgeholt
+    monkeypatch.setattr(cw, "_liste", None)
+    cw.takt()
+    assert rufe == [SID] and len(claude.aufrufe) == 1
+
+
+def test_ein_schreibfehler_haelt_den_naechsten_chat_nicht_auf(claude, monkeypatch):
+    versuche = []
+    def kaputt(sitzung, _nid):
+        versuche.append(sitzung)
+        raise OSError
+    monkeypatch.setattr(cw, "_nachfassen", kaputt)
+    monkeypatch.setattr(cw, "_offene", lambda: [(SID, "a"), (SID, "b")])
+    claude.chat("idle")
+    cw.takt()
+    assert versuche == [SID, SID]

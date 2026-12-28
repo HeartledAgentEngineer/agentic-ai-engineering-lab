@@ -182,13 +182,12 @@ def _offene() -> list[tuple[str, str]]:
                 continue
             eintraege.append((alter, datei.stem, str(roh.get("thema"))))
         for alter, nid, fuer in eintraege:
-            if (_ordner() / f"{nid}.json").exists():      # hatte seinen Versuch und hält neuere Aufträge nicht auf
-                continue
             if MINDESTALTER <= alter <= HOECHSTALTER and \
                     chat_inspektor._normalisiere_thema(fuer) == chat_inspektor._normalisiere_thema(thema):
-                faellig.append((-alter, nid))
+                # Wer seinen Weckversuch schon hatte, hält neuere Aufträge nicht auf. Allein bleibt er dran, bis er abgeholt ist (#630).
+                faellig.append(((_ordner() / f"{nid}.json").exists(), -alter, nid))
         if faellig:
-            gefunden.append((sitzung, min(faellig)[1], thema))
+            gefunden.append((sitzung, min(faellig)[2], thema))
     return [(s, n) for s, n, t in gefunden if not _im_limit(t)]
 
 
@@ -284,8 +283,11 @@ def takt() -> None:
         return
     for sitzung, nid in offen:
         lage_jetzt = _lage(chats, sitzung)
-        if lage_jetzt == "beendet":
-            _wecken(sitzung, nid)
-        elif lage_jetzt == "ruht":
-            _nachfassen(sitzung, nid)
+        try:
+            if lage_jetzt == "beendet":
+                _wecken(sitzung, nid)
+            elif lage_jetzt == "ruht":
+                _nachfassen(sitzung, nid)
+        except OSError:
+            continue      # ein nicht beschreibbarer Ordner hält die anderen Chats nicht auf
     _feierabend([d for d in marken if _ausgeruht(d)])      # Wecken kann gedauert haben: Ruhe neu prüfen
