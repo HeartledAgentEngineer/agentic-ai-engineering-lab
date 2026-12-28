@@ -309,6 +309,11 @@ Abo im Nutzungslimit ist (Anzeige: OrbitDesk in
 | 2B ChatGPT im Limit | Claude Opus 5.5 (Claude Pro) | DeepSeek bei Claude-Ausführung; bei DeepSeek-Ausführung z. B. Gemini, sofern die Route freigegeben und verfügbar ist | Claude Sonnet 5.5 (Claude Pro) / DeepSeek V4.1 Flash (OpenRouter) |
 | 3 Beide im Limit | DeepSeek V4.1 Flash (OpenRouter/Hermes) | Andere Modellfamilie, z. B. Gemini über eine freigegebene, verfügbare Route; sonst bleibt die Freigabe offen | DeepSeek V4.1 Flash (OpenRouter) |
 
+- **Pi in Termux (nur personal-ai-agent, #52):** Bei ausgeschaltetem PC kann der
+  Bediener im Coding-Faden mit `/pi` ausdrücklich einen technischen Patchvorschlag
+  anfordern. Pi ist lokaler Ausführer mit explizitem OpenRouter-Modell
+  `PI_FIX_MODEL`, kein Master oder Prüfer. Kein automatischer Rückfall, kein
+  Commit oder Push. Nur unpersönliche Codeaufträge. Sensibles bleibt bei Hermes.
 - **Thinker denkt, Worker arbeiten:** Umsetzung läuft über Subagenten bzw. Ausführer mit dem
   günstigeren Worker-Modell. Der Thinker plant und nimmt ab.
 - **Prüfgebot nach Risikostufe:** Stufe 1 ohne Prüfkreis; Stufe 2 nach Spur, höchstens eine

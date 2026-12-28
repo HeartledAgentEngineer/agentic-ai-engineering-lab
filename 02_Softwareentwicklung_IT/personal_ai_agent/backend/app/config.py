@@ -118,6 +118,7 @@ class Settings(BaseSettings):
 
     # OpenRouter
     openrouter_api_key: str = ""
+    pi_fix_model: str = ""  # Opt-in, kein automatisches Ersatzmodell
     openrouter_base_url: str = "https://openrouter.ai/api/v1"
     # Geprüft am 11.08.2026: deepseek-chat ist mit den Privacy-/Provider-
     # Einstellungen dieses Kontos NICHT routbar und kostet bei der Ausgabe

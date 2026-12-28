@@ -269,6 +269,10 @@ def _reite_an_verlauf(auftrag_id: str, role: str, content: str) -> None:
 @router.post("/chat", response_model=ChatResponse)
 async def chat(request: ChatRequest):
     """Process a chat message and return the LLM response."""
+    pi = await _pi_runde(request)
+    if pi is not None:
+        return ChatResponse(reply=pi, conversation_id="conv_code", ziel="handy")
+
     try:
         # Weiche: Coding-/Werkzeug-Auftraege weiterleiten. Bei hochgeladenen
         # Dateien (request.files) NICHT als Coding-Auftrag einordnen — ein
@@ -1806,6 +1810,14 @@ def _hole_kontext_summary(conversation_id: str, historie: list, frage: str) -> t
 @router.post("/chat/stream")
 async def chat_stream(request: ChatRequest):
     """Wie /chat, liefert die Antwort aber Stück für Stück (Server-Sent Events)."""
+    pi = await _pi_runde(request)
+    if pi is not None:
+        return StreamingResponse(iter([
+            _sse({"message": pi, "ziel": "handy"}),
+            _sse({"done": True, "conversation_id": "conv_code", "ziel": "handy",
+                  "memories_created": 0, "memories_used": 0, "sources": [], "archiv_used": 0}),
+        ]), media_type="text/event-stream", headers={"Cache-Control": "no-cache"})
+
     # ── Verlauf-Sicherung SOFORT (Wunsch Sebastian, 15.09.2026) ─────────────
     # Vorher schrieb erst `finish_exchange` am ENDE User+Antwort in den Verlauf.
     # Brach der Stream ab (Browser-Neustart, Hänger, Timeout), war die eigene
@@ -2393,3 +2405,12 @@ async def chat_suche(q: str = Query("", max_length=300)):
                 })
     treffer.sort(key=lambda t: t.get("zeit") or "", reverse=True)
     return {"treffer": treffer[:20], "anzahl": len(treffer), "hinweis": ""}
+
+async def _pi_runde(request):
+    from app.services import pi_chat
+    text = await pi_chat.antwort(request)
+    if text is not None:
+        cid = _get_or_create_conversation("conv_code")
+        verlauf_nachricht_anhaengen(cid, "user", request.message)
+        verlauf_nachricht_anhaengen(cid, "assistant", text)
+    return text
