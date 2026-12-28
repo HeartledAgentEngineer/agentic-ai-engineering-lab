@@ -138,20 +138,27 @@ def _agy(gemini, claude):
             (("Gemini 5h", 24), ("Gemini Woche", gemini), ("GPT/Claude 5h", 90), ("GPT/Claude Woche", claude))]
 
 
-@pytest.mark.parametrize("gemini, claude, weg, hinweise", [
-    (31, 100, {"GPT/Claude 5h"}, ["GPT/Claude: Wochenlimit aufgebraucht"]), (100, 40, {"Gemini 5h"}, ["Gemini: Wochenlimit aufgebraucht"]),
-    (100, 100, {"Gemini 5h", "GPT/Claude 5h"}, ["Gemini: Wochenlimit aufgebraucht", "GPT/Claude: Wochenlimit aufgebraucht"]), (31, 40, set(), [])])
-def test_wochenlimit_blendet_nur_die_eigene_gruppe_aus(gemini, claude, weg, hinweise):
+@pytest.mark.parametrize("gemini, claude, weg", [
+    (31, 100, {"GPT/Claude 5h"}), (100, 40, {"Gemini 5h"}), (100, 100, {"Gemini 5h", "GPT/Claude 5h"}), (31, 40, set())])
+def test_wochenlimit_blendet_nur_die_eigene_gruppe_aus(gemini, claude, weg):
     texte = _karte("agy", _agy(gemini, claude))
     namen = {t: p for kl, t, p in texte if kl == "fenster-name"}
     assert set(namen) == {"Gemini 5h", "Gemini Woche", "GPT/Claude 5h", "GPT/Claude Woche"} - weg
     assert all(("spalte1" in p) == t.startswith("Gemini") for t, p in namen.items())
-    assert [t for kl, t, _ in texte if kl == "fenster-reset"] == hinweise
+    assert not [t for kl, t, _ in texte if kl == "fenster-reset"]      # #658: keine gelbe Dauerzeile
 
 
 def test_andere_abos_blenden_5h_bei_voller_woche_weiter_aus():
     texte = _karte("codex", [dict(fenster="5h", prozent=3, bekannt=True), dict(fenster="Woche", prozent=100, bekannt=True)])
-    assert [t for _, t, _ in texte] == ["Wochenlimit aufgebraucht", "Woche"]
+    assert [t for _, t, _ in texte] == ["Woche"]
+
+
+def test_reset_steht_am_balken_und_auf_dem_tablet_kurz():
+    """#658: Die Dauer bis zum Reset ist auch im flachen Streifen zu sehen, ohne Tippen."""
+    css = leitwarte_ui.render_html()
+    assert ".kont:not(.offen) .fenster-zeile .fenster-reset { flex:none;" in css
+    texte = _karte("codex", [dict(fenster="Woche", prozent=100, bekannt=True, reset="in Kürze")])
+    assert ["in Kürze", "/kont/fenster-zeile/fenster-reset"] in [t[1:] for t in texte]
 
 
 # --- #596 -------------------------------------------------------------------------
