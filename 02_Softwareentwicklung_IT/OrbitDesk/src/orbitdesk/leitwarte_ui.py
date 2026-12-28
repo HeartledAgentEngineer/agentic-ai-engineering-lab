@@ -117,7 +117,9 @@ _SEITE = """<!doctype html>
     .ml.werkzeug { color:var(--muted); font-size:.72rem; }
     .ml.gedanke { border-left-color:#a78bfa; color:var(--muted); font-size:.74rem; }
     .ml.gedanke summary { cursor:pointer; }
-    .ml b { display:block; font-size:.68rem; color:var(--muted); font-weight:600; }
+    .ml-text { margin:0; padding:0; border:0; font-size:inherit; white-space:normal; }
+    .ml-text hr { border:0; border-top:1px solid var(--rand-weich); margin:8px 0; }
+    .ml > b { display:block; font-size:.68rem; color:var(--muted); font-weight:600; }
     #chat-senden { display:flex; gap:8px; align-items:flex-end; }
     #chat-text { flex:1; min-width:0; resize:none; font:inherit; font-size:.84rem; line-height:1.4; color:var(--text);
       background:#04080f; border:1px solid var(--rand); border-radius:10px; padding:8px 11px; }
@@ -418,6 +420,7 @@ _SEITE = """<!doctype html>
     .issue-zahlen { display:flex; flex-wrap:wrap; gap:2px 6px; align-items:center; justify-content:flex-end;
       color:#bcd8ef; font-size:.74rem; font-weight:500; letter-spacing:normal; text-transform:none; }
     #issue-ohne { font-size:inherit; padding:1px 7px; color:#ffca81; } #issue-ohne[hidden] { display:none; }
+    #issue-aktive { font-size:inherit; padding:1px 7px; } #issue-aktive[aria-pressed="true"] { background:rgba(95,176,255,.42); border-color:#8cc8ff; }
     #issue-ohne[aria-pressed="true"] { background:#64411f; color:white; }
     .starthinweis { color:var(--muted); font-size:.76rem; line-height:1.35; margin-top:5px; }
     .sperrgrund { color:#ffca81; font-size:.8rem; margin-top:5px; }
@@ -617,6 +620,9 @@ _SEITE = """<!doctype html>
     }
 
     /* Schließbare Detailkarte im Pult (Abschnitt 5 / Schritt 2: Klick auf Shuttle oder Karte, ✕ / Esc) */
+    #detailkarte.oben { position:fixed; inset:auto; top:50%; left:50%; right:auto; bottom:auto; transform:translate(-50%,-50%); z-index:30;
+      width:min(640px, 94vw); max-height:86vh; }
+    .fokus-karte.offenbar { cursor:pointer; } .fokus-karte.offenbar:hover, .fokus-karte.offenbar:focus-visible { border-color:#8cc8ff; outline:none; }
     #detailkarte {
       position:absolute; right:16px; bottom:10px; z-index:6; width:min(460px, 90vw);
       max-height:calc(100vh - 150px); overflow:auto; overscroll-behavior:contain;
@@ -874,6 +880,7 @@ _SEITE = """<!doctype html>
           <div class="kappe"><span class="kappe-links">Was noch kommt</span>
             <span class="issue-zahlen"><span id="issue-gesamt" aria-live="polite">lädt …</span>
               <span id="issue-ueberblick"></span>
+              <button type="button" id="issue-aktive" aria-pressed="false" title="Nur Projekte zeigen, in denen gerade etwas läuft">Aktive Projekte</button>
               <button type="button" id="issue-ohne" hidden>Ohne Projekt</button></span></div>
           <div id="sp-auftraege" class="liste"></div>
         </section>
@@ -2285,6 +2292,7 @@ def render_js() -> str:
         if (code) { knoten("pre", code.join("\n"), eltern); code = null; } else { zu(); code = []; }
       } else if (code) { code.push(z); }
       else if (!z.trim()) { zu(); }
+      else if (/^\s*([-*_])(\s*\1){2,}\s*$/.test(z)) { zu(); knoten("hr", undefined, eltern); }
       else if ((m = /^#{1,6}\s+(.*)$/.exec(z))) { zu(); textTeile(knoten("h4", undefined, eltern), m[1]); }
       else if ((m = /^>\s?(.*)$/.exec(z))) { zu(); textTeile(knoten("blockquote", undefined, eltern), m[1]); }
       else if ((m = /^\s*(?:([-*+])|\d+[.)])\s+(.*)$/.exec(z))) {
@@ -2513,6 +2521,9 @@ def render_js() -> str:
   el("detail-zu").addEventListener("click", function () { detailZeigen(null); });
   window.addEventListener("keydown", function (e) {
     if (e.key !== "Escape" || el("nachtrag").open || el("kosten-fenster").open) { return; }
+    if (fokusProjekt && el("detailkarte").classList.contains("oben") && !el("detailkarte").classList.contains("hidden")) {
+      el("detail-zu").click(); return;      // #590: zuerst die Auskunft über dem Kanban
+    }
     if (fokusProjekt) { fokusSchliessen(); return; }
     // #344: nur die oberste Ebene – erst die Detailkarte (z 6), dann die Orbit-Listen (z 5)
     if (!el("detailkarte").classList.contains("hidden")) { detailZeigen(null); return; }
@@ -2521,8 +2532,21 @@ def render_js() -> str:
 
   // --- Projekt-Fokus (#160): Projekt gross auf dem Desk, die Spalten treten zurueck ---------------
   var fokusProjekt = "";
-  function fokusKarte(eltern, titel, text, randfarbe) {
+  // #590: Die Auskunft liegt im Kanban über allem. Sonst gehört sie zum Pult, das dahinter verschwimmt.
+  var detailHeim = el("detailkarte").parentNode;
+  function detailOrt(oben) {
+    var d = el("detailkarte"), ziel = oben ? document.body : detailHeim;
+    d.classList.toggle("oben", oben);
+    if (d.parentNode !== ziel) { ziel.appendChild(d); }
+  }
+  function fokusKarte(eltern, titel, text, randfarbe, detail) {
     var k = knoten("div", undefined, eltern, "fokus-karte");
+    if (detail) {
+      var oeffnen = function () { detailOrt(true); detailZeigen(detail()); el("detail-zu").focus(); };
+      k.tabIndex = 0; k.setAttribute("role", "button"); k.classList.add("offenbar"); k.title = "Beschreibung und Stand zeigen";
+      k.addEventListener("click", function (ev) { if (!ev.target.closest("button, a, select")) { oeffnen(); } });
+      k.addEventListener("keydown", function (ev) { if (ev.target === k && (ev.key === "Enter" || ev.key === " ")) { ev.preventDefault(); oeffnen(); } });
+    }
     knoten("div", titel, k, "fokus-karte-titel");
     if (text) { knoten("div", text, k, "fokus-karte-text"); }
     if (randfarbe) { k.style.borderLeftColor = randfarbe; }
@@ -2551,7 +2575,10 @@ def render_js() -> str:
     knoten("h3", "Was noch kommt", sp1);
     var vorgemerkt = (board.folgestarts || {})[projektKey(projekt)], fest = vorgemerkt && vorgemerkt.ziel && !(vorgemerkt.auto && vorgemerkt.phase === "offen");
     offen.forEach(function (e) {      // #438: dieselbe Reihenfolge wie in der Warteschlange und bei Orbi
-      var k = fokusKarte(sp1, "#" + e.i.nummer + " " + e.i.titel, "");
+      var k = fokusKarte(sp1, "#" + e.i.nummer + " " + e.i.titel, "", "", function () {
+        return { titel: "Issue #" + e.i.nummer + " · " + e.i.titel, issue: e.i, thema: projekt, url: e.i.url, zeilen: issueZeitVoll(e.i),
+                 beschreibung: { art: "issue", nummer: e.i.nummer }, jetzt: "Kommt noch" };
+      });
       issueZeitZeigen(k, e.i);
       if (fest) { return; }
       sortierKnopf(k, e.p, e.i.nummer);
@@ -2560,7 +2587,7 @@ def render_js() -> str:
     var sp2 = knoten("section", undefined, raster, "fokus-spalte");
     knoten("h3", "In Arbeit", sp2);
     wt.filter(function (w) { return !prVon(w); }).forEach(function (w) {      // mit Pull Request steht es rechts daneben
-      fokusKarte(sp2, arbeitName(w), arbeitsLage(w).text + " · " + wasFehlt(w), farbe(harnessVon(projekt)));
+      fokusKarte(sp2, arbeitName(w), arbeitsLage(w).text + " · " + wasFehlt(w), farbe(harnessVon(projekt)), function () { return arbeitDetail(w); });
     });
     var sp3 = knoten("section", undefined, raster, "fokus-spalte");
     knoten("h3", "Pull Requests · CI", sp3);
@@ -2571,7 +2598,8 @@ def render_js() -> str:
       teil.forEach(function (p) {
         var w = wt.filter(function (x) { return x.branch === p.branch; })[0];
         fokusKarte(sp3, aufgabeNr(p) + " " + p.titel.replace(/\s*\(#\d+\)$/, ""),
-          [w ? arbeitsLage(w).text : "", CI_TEXT[p.ci] || "ohne Prüfung", mergePhase(p)].filter(Boolean).join(" · "));
+          [w ? arbeitsLage(w).text : "", CI_TEXT[p.ci] || "ohne Prüfung", mergePhase(p)].filter(Boolean).join(" · "), "",
+          function () { return arbeitDetail(w || { name: "pr-" + p.nummer, branch: p.branch, projekt: p.projekt }); });
       });
     });
     var sp4 = knoten("section", undefined, raster, "fokus-spalte");
@@ -2579,7 +2607,10 @@ def render_js() -> str:
     var fertig = (board.gelandet || []).filter(function (p) { return projektKey(p.projekt) === projektKey(projekt); })
       .sort(function (a, b) { return String(b.gemergt || "").localeCompare(String(a.gemergt || "")); });
     fertig.slice(0, 15).forEach(function (p) {
-      fokusKarte(sp4, aufgabeNr(p) + " " + p.titel.replace(/\s*\(#\d+\)$/, ""), "gemergt " + datum(p.gemergt));
+      fokusKarte(sp4, aufgabeNr(p) + " " + p.titel.replace(/\s*\(#\d+\)$/, ""), "gemergt " + datum(p.gemergt), "", function () {
+        return { titel: aufgabeNr(p) + " " + p.titel, url: p.url, zeilen: ["Gemergt: " + datum(p.gemergt), "Branch: " + (p.branch || "–")],
+                 beschreibung: { art: "pr", nummer: p.nummer } };
+      });
     });
     if (fertig.length > 15) { knoten("div", "und " + (fertig.length - 15) + " ältere", sp4, "fokus-leer"); }
     if (!kern.querySelector(".fokus-karte")) { knoten("div", "Für dieses Projekt liegt gerade nichts vor.", kern, "fokus-leer"); }
@@ -2644,7 +2675,8 @@ def render_js() -> str:
       z.dataset.id = id;
       if (b.rolle === "agent" && b.text) { lautKnopf(z, b.text); }
       knoten("b", (MITLESEN_ROLLE[b.rolle] || b.rolle) + (chatZeit(b.zeit) ? " · " + chatZeit(b.zeit) : ""), z);
-      z.appendChild(document.createTextNode(b.text));
+      if (b.rolle === "werkzeug") { z.appendChild(document.createTextNode(b.text)); }
+      else { textBauen(knoten("div", undefined, z, "beschr ml-text"), b.text); }      // #587: baut nur Knoten, führt nie HTML aus
     });
     if (!d.beitraege.length) { liste.textContent = "Noch kein lesbarer Beitrag."; }
     mitlesenMarke = d.marke;
@@ -2730,6 +2762,7 @@ def render_js() -> str:
     el("terminal-bereich").classList.remove("offen");
     terminalZeigen(false);
     fokusProjekt = "";
+    if (el("detailkarte").classList.contains("oben")) { detailZeigen(null); detailOrt(false); }
     el("fokus").classList.add("hidden");
     document.body.classList.remove("fokus");
   }
@@ -3550,6 +3583,20 @@ def render_js() -> str:
     };
     dlg.showModal();
   }
+  // #586: nur Projekte, in denen gerade gearbeitet wird oder etwas angefangen ist
+  var nurAktive = false;
+  try { nurAktive = localStorage.getItem("orbitdesk-nur-aktive") === "1"; } catch (e) {}
+  function aktiveProjekte(b) {
+    var da = {};
+    Object.keys(b.belegungen || {}).forEach(function (p) { if ((b.belegungen[p] || {}).status === "aktiv") { da[projektKey(p)] = true; } });
+    (b.worktrees || []).forEach(function (w) { if (w.projekt && inArbeit(w)) { da[projektKey(w.projekt)] = true; } });
+    return da;
+  }
+  el("issue-aktive").addEventListener("click", function () {
+    nurAktive = !nurAktive; nurUngeklaert = false;
+    try { localStorage.setItem("orbitdesk-nur-aktive", nurAktive ? "1" : "0"); } catch (e) {}
+    zeigen();
+  });
   var nurUngeklaert = false;
   el("issue-ohne").addEventListener("click", function () {
     nurUngeklaert = !nurUngeklaert;
@@ -4013,7 +4060,10 @@ def render_js() -> str:
     ohne.title = "Fehlende oder widersprüchliche Projektzuordnungen";
     ohne.disabled = !stand.ohne;
     ohne.setAttribute("aria-pressed", String(nurUngeklaert));
+    var laufende = nurAktive && !nurUngeklaert ? aktiveProjekte(b) : null;
+    el("issue-aktive").setAttribute("aria-pressed", String(!!laufende));
     var issues = wartet.filter(function (i) {
+      if (laufende && !laufende[issueProjekt(i)]) { return false; }
       return nurUngeklaert ? !issueProjekt(i) : !filter || issueProjekt(i) === projektKey(filter);
     });
     var flug = (b.worktrees || []).filter(function (w) { return inArbeit(w) && !prVon(w) && sichtbar(w.projekt); })
@@ -4032,6 +4082,7 @@ def render_js() -> str:
     }
     var fliegen = flug.filter(function (w) { return fliegt[w.branch]; }).length + startend.length;
     var projekte = Object.keys(issues.reduce(function (m, e) { if (e.p) { m[e.p] = 1; } return m; }, {})).length;
+    if (laufende) { el("issue-gesamt").textContent = issues.length + " von " + kopf.gesamt; }
     el("issue-ueberblick").textContent = "in " + projekte + (projekte === 1 ? " Projekt" : " Projekten");
     el("issue-ueberblick").title = fliegen +
       (fliegen === 1 ? " Shuttle fliegt" : " Shuttles fliegen") + " · " + pf.arbeiten + " von höchstens " + pf.grenze + " arbeiten";
@@ -4090,7 +4141,7 @@ def render_js() -> str:
         zu.addEventListener("click", function () { projektDialog(e.i.nummer, ""); });
       }
       if (e.p && !kurz && !filter && gezeigt === eigeneZahl && eigeneZahl > 1) { aufgabenKnopf(l, e.p, "Weniger zeigen", false); }
-    }, kopf.leer);
+    }, laufende ? "Für die laufenden Projekte steht nichts mehr an." : kopf.leer);
     spalte("sp-flug", flug, function (l, w) {
       var k = karte(l, arbeitName(w), " ", "", "", "w" + w.name, "…", "", arbeitDetail(w));
       k.signalZeigen = function () {
