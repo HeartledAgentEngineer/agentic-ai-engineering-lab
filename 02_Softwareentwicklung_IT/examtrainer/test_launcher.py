@@ -31,6 +31,18 @@ server.server_close()
 
 
 class LauncherTests(unittest.TestCase):
+    def test_stop_signals_eof_before_wait(self):
+        from unittest.mock import Mock
+        process = Mock()
+        process.poll.return_value = None
+        def wait(timeout):
+            process.stdin.write.assert_called_once_with("stop\n")
+            process.stdin.close.assert_called()
+        process.wait.side_effect = wait
+        launcher.stop_server(process)
+        process.wait.assert_called_once()
+        process.terminate.assert_not_called()
+
     def test_owned_lifecycle(self):
         import socket
         with socket.socket() as sock:

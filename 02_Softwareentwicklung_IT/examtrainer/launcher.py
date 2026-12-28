@@ -46,7 +46,7 @@ def stop_server(process, timeout=5):
         return
     try:
         process.stdin.write('stop\n')
-        process.stdin.flush()
+        process.stdin.close()  # EOF lässt Node den Eingabekanal freigeben.
         process.wait(timeout=timeout)
     except (OSError, subprocess.TimeoutExpired):
         if process.poll() is None:
