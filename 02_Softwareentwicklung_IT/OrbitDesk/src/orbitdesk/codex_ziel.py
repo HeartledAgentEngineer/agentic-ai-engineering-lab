@@ -129,7 +129,7 @@ def fortsetzen(repo: Path, projekt: str, *, vom_nutzer: bool = False, rpc: Calla
     if not z or z["stand"] not in ((LIMIT, SCHLAEFT) if vom_nutzer else (LIMIT,)):
         raise fs.Warten("Kein Codex-Ziel, das am Limit steht")
     if 0 <= uhr() - z["versucht"] < LAEUFT_S:
-        raise fs.Warten("Das Ziel wird gerade schon fortgesetzt. Versuch es in zwei Minuten noch einmal")
+        raise fs.Warten("Das Ziel wird gerade schon fortgesetzt")
     nochmal = z["stand"] == SCHLAEFT
     ziel = fd._bindung(repo, z["thema"], freigegeben=True)
     if ziel[0] != "codex" or ziel[1] != z["sitzung"]:
