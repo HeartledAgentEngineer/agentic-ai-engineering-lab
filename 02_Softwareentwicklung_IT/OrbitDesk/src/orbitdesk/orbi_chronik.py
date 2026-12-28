@@ -2,7 +2,7 @@
 
 Aus dem Kurzbericht entstehen Ereignisse mit Uhrzeit: gestartet, wartet auf dich, hakt, arbeitet weiter, gelandet. Sie bleiben wie das
 Gespräch mit Orbi nach einem Neustart erhalten. Alles liegt nur in `orbi-chronik.json` im Datenordner. Nicht gespeichert werden
-Gespräche, die die Datenschutzprüfung sperrt, und Inhalte aus Chats: Von denen steht schon in der Sitzung nur ein Platzhalter.
+Gespräche, die die Datenschutzprüfung sperrt, und Antworten, die Chat-Inhalte tragen können (`nur_lokal`).
 """
 from __future__ import annotations
 
@@ -16,6 +16,7 @@ from . import orbi_bericht, signale, sprach_agent
 
 DATEI = "orbi-chronik.json"
 EREIGNISSE, GESPRAECHE, HINWEISE, NEUE = 300, 100, 300, 30
+NUR_KURZ = "Diese Antwort stand nur bis zum Neustart im Chat."
 RUHE = timedelta(minutes=10)      # dieselbe Meldung höchstens alle zehn Minuten
 REIFE = timedelta(seconds=20)     # so lange kann ein Satz noch zurückgenommen werden
 _sperre = threading.RLock()
@@ -73,7 +74,7 @@ def fortschreiben(board: dict[str, Any], jetzt: datetime | None = None) -> list[
             war = d["lagen"].get(k)
             if war == lage or (war and lage == "still"):      # ein fehlendes Signal ist kein Ereignis
                 continue
-            d["lagen"][k] = lage
+            d["lagen"][k] = "bekannt" if erstmals and lage == "still" else lage
             wer = z["projekt"] + (f" #{z['nummer']}" if z["nummer"] else "")
             if lage == "wartet":
                 neu("wartet", k + "wartet", f"{wer} wartet auf dich. {z['satz']}", jetzt)
@@ -81,7 +82,7 @@ def fortschreiben(board: dict[str, Any], jetzt: datetime | None = None) -> list[
                 neu("hakt", k + "hakt", f"{wer} hakt. {z['satz']}", jetzt)
             elif war in ("wartet", "hakt"):
                 neu("weiter", k + "weiter", f"{wer} arbeitet weiter.", jetzt)
-            elif not war and z["nummer"] and not erstmals:
+            elif lage == "arbeitet" and war in (None, "still") and z["nummer"] and not erstmals:
                 neu("start", k + "start", f"{wer} ist gestartet: {z['thema']}.", jetzt)
         for p in orbi_bericht.gelandete(board, jetzt):
             neu("gelandet", f"gelandet{p.get('gemergt')}{p.get('titel')}", f"Gelandet, {p.get('projekt')}: {_titel(str(p.get('titel') or ''))}",
@@ -99,15 +100,15 @@ def gespraeche(verlauf: list[dict[str, Any]], jetzt: datetime | None = None) -> 
         da, neu = {g.get("id") for g in d["gespraeche"]}, False
         for e in verlauf:
             zeit = orbi_bericht._zeit(e.get("zeit"))
-            if not e.get("id") or e["id"] in da or not e.get("antwort") or zeit is None or jetzt - zeit < REIFE or e.get("nicht_fern"):
+            if not e.get("id") or e["id"] in da or not e.get("fertig") or not e.get("antwort") or zeit is None or jetzt - zeit < REIFE or e.get("nicht_fern"):
                 continue
-            frage, antwort = str(e.get("aeusserung") or ""), str(e["antwort"])
+            frage, antwort = str(e.get("aeusserung") or ""), str(e["antwort"])      # `nur_lokal` kann Chat-Inhalte tragen
             try:
                 if sprach_agent.stt_blockiert_grund(text=f"{frage} {antwort}"):
                     continue
             except Exception:  # noqa: BLE001 - nicht prüfbar heißt: nicht speichern
                 continue
-            d["gespraeche"].append(dict(id=e["id"], aeusserung=frage, antwort=antwort, zeit=str(e["zeit"])))
+            d["gespraeche"].append(dict(id=e["id"], aeusserung=frage, antwort=NUR_KURZ if e.get("nur_lokal") else antwort, zeit=str(e["zeit"])))
             neu = True
         if neu:
             _schreiben(d)

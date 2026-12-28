@@ -46,6 +46,14 @@ def test_gelandet_genau_einmal_und_ohne_flattern():
     assert not any("gestartet" in t for t in _texte())
 
 
+def test_neue_aufgabe_ohne_signal_startet_erst_mit_dem_ersten_signal():
+    oc.fortschreiben(_board(nummer=1), T)
+    oc.fortschreiben(_board("still", 9), T + timedelta(minutes=1))
+    assert _texte() == []
+    oc.fortschreiben(_board("arbeitet", 9), T + timedelta(minutes=2))
+    assert _texte() == ["orbitdesk #9 ist gestartet: Neue Karte."]
+
+
 def test_kaputte_datei_bricht_nichts():
     oc._pfad().parent.mkdir(parents=True, exist_ok=True)
     oc._pfad().write_text("[1", encoding="utf-8")
@@ -55,20 +63,22 @@ def test_kaputte_datei_bricht_nichts():
 def test_gespraech_ueberlebt_den_neustart_ohne_gesperrtes(monkeypatch):
     monkeypatch.setattr(oc.sprach_agent, "stt_blockiert_grund", lambda text="", **_: "gesperrt" if "geheim" in text else None)
     alt = (T - timedelta(minutes=1)).isoformat()
-    sitzung = [dict(id="a-1", aeusserung="Was läuft?", antwort="Zwei Projekte.", zeit=alt),
-               dict(id="a-2", aeusserung="geheim", antwort="x", zeit=alt),
-               dict(id="a-3", aeusserung="lang", antwort="x", zeit=alt, nicht_fern=True),
-               dict(id="a-4", aeusserung="noch offen", antwort="", zeit=alt),
-               dict(id="a-5", aeusserung="eben", antwort="x", zeit=T.isoformat())]
+    sitzung = [dict(id="a-1", aeusserung="Was läuft?", antwort="Zwei Projekte.", zeit=alt, fertig=True),
+               dict(id="a-2", aeusserung="geheim", antwort="x", zeit=alt, fertig=True),
+               dict(id="a-3", aeusserung="lang", antwort="x", zeit=alt, fertig=True, nicht_fern=True),
+               dict(id="a-4", aeusserung="noch offen", antwort="Halber Satz", zeit=alt, fertig=False),
+               dict(id="a-6", aeusserung="Und weiter?", antwort="Text aus einem Chat", zeit=alt, fertig=True, nur_lokal=True),
+               dict(id="a-5", aeusserung="eben", antwort="x", zeit=T.isoformat(), fertig=True)]
     assert oc.gespraeche(sitzung, T) == []
-    assert [g["id"] for g in oc.gespraeche([], T)] == ["a-1"]
-    assert "geheim" not in oc._pfad().read_text(encoding="utf-8")
+    assert [g["id"] for g in oc.gespraeche([], T)] == ["a-1", "a-6"]
+    datei = oc._pfad().read_text(encoding="utf-8")
+    assert not [x for x in ("geheim", "Halber Satz", "Text aus einem Chat") if x in datei]
 
 
 def test_verlauf_liefert_frueheres_vor_der_sitzung(monkeypatch):
     from master_schalter import orbi_sitzung
     alt = (datetime.now(timezone.utc) - timedelta(hours=1)).isoformat()
-    oc.gespraeche([dict(id="alt-1", aeusserung="Vorhin?", antwort="Ja.", zeit=alt)])
+    oc.gespraeche([dict(id="alt-1", aeusserung="Vorhin?", antwort="Ja.", zeit=alt, fertig=True)])
     monkeypatch.setattr(orbi_sitzung, "sitzung", lambda: type("S", (), {"verlauf": [dict(id="n-1", aeusserung="Jetzt?", antwort="Auch.")]})())
     d = leitwarte_orbi.verlauf(traces_fn=list)
     assert [e["aeusserung"] for e in d["verlauf"]] == ["Vorhin?", "Jetzt?"] and d["ereignisse"] == []

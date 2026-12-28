@@ -7163,14 +7163,14 @@ def render_js() -> str:
     b.dataset.zeit = wann;      // #715: ein Log nach Uhrzeit, Nachgetragenes rutscht an seine Stelle
     while (vor && Number(vor.dataset.zeit) > wann) { vor = vor.previousSibling; }
     if (vor !== b.previousSibling) { liste.insertBefore(b, vor ? vor.nextSibling : liste.firstChild); }
-    knoten("span", chatZeit(zeitIso), b, "zeit");
+    knoten("span", logZeit(zeitIso), b, "zeit");
     if (wer.split(" ")[0] === "orbi") { lautKnopf(b, text); }
     b.appendChild(document.createTextNode(text));
     if (info) { knoten("div", info, b, "weg"); }
     if (unten) { liste.scrollTop = liste.scrollHeight; }      // wer weiter oben liest, bleibt dort
     return b;
   }
-  function chatZeit(iso) {      // Älteres als heute mit Datum
+  function logZeit(iso) {      // Älteres als heute mit Datum
     return iso && new Date(iso).toDateString() !== new Date().toDateString() ? datum(iso) : uhrzeit(iso);
   }
   function wegInfo(d) {

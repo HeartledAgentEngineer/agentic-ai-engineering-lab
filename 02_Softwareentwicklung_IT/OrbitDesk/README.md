@@ -1787,7 +1787,7 @@ drei Versuche lang. Am Shuttle stehen dann Prüfung und Test, in der Auskunft au
 Der Orbi-Chat ist ein fortlaufendes Log (`orbi_chronik.py`, #715). Aus dem Kurzbericht (`orbi_bericht.py`, #582) werden Ereignisse mit Uhrzeit:
 gestartet, wartet auf dich, hakt, arbeitet weiter, gelandet. Ein fehlendes Signal ist kein Ereignis. Die letzten 300 Ereignisse und 100
 Wechsel mit Orbi liegen in `orbi-chronik.json` im Datenordner und stehen auch nach einem Neustart im Chat. Nicht gespeichert werden
-Gespräche zu gesperrten Themen und Inhalte aus Chats. Sie entstehen, solange ein Fenster der Leitwarte den Stand abruft.
+Gespräche zu gesperrten Themen und Antworten, die Inhalte aus Chats tragen können. Sie entstehen, solange ein Fenster der Leitwarte den Stand abruft.
 
 Diese Fragen beantwortet Orbi im Chat und im Anruf direkt aus der Leitwarte, ohne Sprachmodell (`orbi_ueberblick.py`):
 
