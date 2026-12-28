@@ -70,7 +70,7 @@ test("--diff hinter -- wird als Dateiname gelesen", () => {
 
 test("--modell wird nur vor dem Trennzeichen ausgewertet", () => {
   assert.deepEqual(modellAuswerten(["--", "--modell", "a/b"]), {
-    modell: "deepseek/deepseek-v4.1-flash",
+    modell: "deepseek/deepseek-v4.1-flash-1214",
     argumente: ["--", "--modell", "a/b"],
     fehler: "",
   });
@@ -223,7 +223,7 @@ test("#35 Abbruch mit finish_reason length zeigt den Anbieter nur als sicheren N
 });
 
 test("#36 Anfrage gibt keine Temperatur vor, sonst dreht sich das Denken im Kreis", () => {
-  const koerper = anfrageKoerper({ modell: "deepseek/deepseek-v4.1-flash", inhalt: "const x = 1;" });
+  const koerper = anfrageKoerper({ modell: "deepseek/deepseek-v4.1-flash-1214", inhalt: "const x = 1;" });
   assert.equal("temperature" in koerper, false);
   assert.equal(koerper.max_tokens, 32000);
   assert.deepEqual(koerper.provider, { zdr: true, data_collection: "deny" });

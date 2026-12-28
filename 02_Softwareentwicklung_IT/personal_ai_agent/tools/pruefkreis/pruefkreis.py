@@ -67,7 +67,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 REPO = Path(__file__).resolve().parents[4]
-HERMES_MODELL = "deepseek/deepseek-v4.1-flash"
+HERMES_MODELL = "deepseek/deepseek-v4.1-flash-1214"   # Fassung vom 14.12.2026; ohne Datum zeigt OpenRouter auf die vom September (#707)
 HERMES_ANBIETER = "openrouter"   # Kennung oben ist eine OpenRouter-Kennung; ohne Anbieter nimmt Hermes seinen Standard (Azure) -> 404
 CODEX_GRUENDLICH_MODELL = "gpt-6-astra"
 ZEITGRENZE_STANDARD = 900
