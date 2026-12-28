@@ -49,6 +49,13 @@ SYSTEM_HINWEIS = (
     "Sebastians Leben. Für Personen sind personen_liste, person_auskunft und person_profil_aendern da."
 )
 
+def heute_hinweis() -> str:
+    """Das heutige Datum: Ohne es rechnet das Modell „letzten Dezember“ aus seinem Trainingsstand."""
+    from datetime import date
+
+    return f" Heute ist {date.today():%d.%m.%Y}; Angaben wie „letzten Monat“ danach in Tage umrechnen."
+
+
 _BILD_ENDUNGEN = {".png", ".jpg", ".jpeg", ".webp", ".gif"}
 _DOKU_ENDUNGEN = {".pdf", ".doc", ".docx", ".txt", ".md", ".csv", ".xlsx", ".xls"}
 
@@ -234,6 +241,32 @@ def _datei_ansehen(args: Dict[str, Any]) -> Ergebnis:
 
 # ── Werkzeug: archiv_suchen ────────────────────────────────────────────────
 
+def _archiv_grenzen(args: Dict[str, Any], dienst: Any) -> tuple:
+    """(Grenzen für die Suche, Klartext dazu, Fehlermeldung)."""
+    from datetime import date
+
+    grenzen: Dict[str, Any] = {}
+    for feld in ("von", "bis"):
+        roh = str(args.get(feld) or "").strip()
+        if roh:
+            try:
+                grenzen[feld] = date.fromisoformat(roh)
+            except ValueError:
+                return {}, "", f"„{feld}“ muss ein Datum wie 2026-12-01 sein."
+    if len(grenzen) == 2 and grenzen["von"] > grenzen["bis"]:
+        return {}, "", "Der Zeitraum endet vor seinem Beginn."
+    text = " ".join(f"{feld} {tag:%d.%m.%Y}" for feld, tag in grenzen.items())
+    quelle = str(args.get("quelle") or "").strip()
+    if quelle:
+        passend, alle = dienst.quellen_zu(quelle)
+        if not passend:
+            return {}, "", (f"Eine Quelle „{quelle}“ gibt es im Archiv nicht. Vorhanden: {', '.join(alle)}." if alle else
+                            "Der volle Suchindex ist gerade nicht erreichbar, nach Quelle lässt sich nicht suchen.")
+        grenzen["quellen"] = passend
+        text = f"{text} in {', '.join(passend)}".strip()
+    return grenzen, text, ""
+
+
 def _archiv_suchen(args: Dict[str, Any]) -> Ergebnis:
     from app.services.archiv_service import zeitraum_kurz
     from app.services.archiv_standard import StandardArchiv
@@ -249,6 +282,10 @@ def _archiv_suchen(args: Dict[str, Any]) -> Ergebnis:
         return Ergebnis("Das Archiv der alten Gespräche ist gerade nicht erreichbar. "
                         "Erfinde keine Fundstellen.", ok=False)
     anzahl = _ganzzahl(args.get("anzahl"), 5, 1, 8)
+    grenzen, grenzen_text, fehler = _archiv_grenzen(args, dienst)
+    if fehler:
+        return Ergebnis(f"{fehler} Sage das so und erfinde keine Fundstellen.", ok=False)
+    eingegrenzt = f" ({grenzen_text})" if grenzen else ""
     kontakt = str(args.get("kontakt") or "").strip()
     if kontakt:
         fund = dienst.kontakt(kontakt)
@@ -272,16 +309,17 @@ def _archiv_suchen(args: Dict[str, Any]) -> Ergebnis:
             namen = ", ".join(fund["namen"][:5]) + (" und weitere" if len(fund["namen"]) > 5 else "")
             return Ergebnis(f"Zu „{kontakt}“ passen mehrere Chats: {namen}. Frage nach, wer gemeint ist, "
                             "und rate nicht.")
-        treffer, hinweis = dienst.mit_gruppen(kontakt, fund, frage, anzahl)
+        treffer, hinweis = dienst.mit_gruppen(kontakt, fund, frage, anzahl, **grenzen)
         fund["hinweis"] = " ".join(h for h in (fund.get("hinweis"), gruppen_hinweis, hinweis) if h)
         if not treffer and gruppen_hinweis:
-            return Ergebnis(f"{gruppen_hinweis} Darin steht nichts zu „{frage}“.")
+            return Ergebnis(f"{gruppen_hinweis} Darin steht nichts zu „{frage}“{eingegrenzt}.")
         if not treffer:
-            return Ergebnis(f"Den Chat „{fund['namen'][0]}“ gibt es, darin steht aber nichts zu „{frage}“.")
+            return Ergebnis(f"Den Chat „{fund['namen'][0]}“ gibt es, darin steht aber nichts zu „{frage}“{eingegrenzt}.")
     else:
-        treffer = dienst.hybrid(frage, top_k=anzahl) or []
+        treffer = (dienst.eingegrenzt(frage, anzahl, **grenzen) if grenzen else dienst.hybrid(frage, top_k=anzahl)) or []
     if not treffer:
-        return Ergebnis(f"Im Archiv nichts zu „{frage}“ gefunden.")
+        return Ergebnis(f"Im Archiv nichts zu „{frage}“ gefunden{eingegrenzt}."
+                        + (" Außerhalb davon wurde nicht gesucht." if grenzen else ""))
     zeilen = []
     for t in treffer[:anzahl]:
         quelle = t.get("source") or "unbekannt"
@@ -1573,11 +1611,16 @@ REGISTER: Dict[str, Werkzeug] = {w.name: w for w in [
         "Durchsucht Sebastians frühere Gespräche mit ChatGPT, Gemini, Claude und andere "
         "archivierte Chats, auch WhatsApp, nach Thema. Für: 'was habe ich damals …', 'hatten wir "
         "schon …', Beispiele aus seinem Leben, frühere Entscheidungen. Bei 'was habe ich mit X "
-        "über Y geschrieben' immer kontakt=X und frage=Y setzen.",
+        "über Y geschrieben' immer kontakt=X und frage=Y setzen. Nennt er eine Zeit ('im Dezember', "
+        "'Sommer 2024') oder ein Programm ('mit Claude', 'auf WhatsApp'), von/bis und quelle setzen.",
         _obj({
             "frage": {"type": "string", "description": "Thema oder Frage in eigenen Worten"},
             "kontakt": {"type": "string", "description": "Name der Person oder Gruppe, wenn nur die "
                         "Chats mit ihr gemeint sind; gemeinsame Gruppen zählen mit"},
+            "von": {"type": "string", "description": "Erster Tag, JJJJ-MM-TT"},
+            "bis": {"type": "string", "description": "Letzter Tag, JJJJ-MM-TT, zählt mit"},
+            "quelle": {"type": "string", "description": "Nur dieses Programm: whatsapp, chatgpt, gemini, claude, codex, "
+                       "antigravity, hermes oder agenten für alle Programmieragenten"},
             "anzahl": {"type": "integer", "minimum": 1, "maximum": 8},
         }, ["frage"]),
         _archiv_suchen,
@@ -2163,6 +2206,9 @@ def argument_detail(name: str, argumente: Any = None) -> str:
         elif name == "archiv_suchen":
             if args.get("kontakt"):
                 teile.append(f"Kontakt „{_kurz(args.get('kontakt'))}“")
+            for feld in ("quelle", "von", "bis"):
+                if args.get(feld):
+                    teile.append(f"{feld} {_kurz(args.get(feld), 20)}")
             if args.get("frage"):
                 teile.append(f"Thema „{_kurz(args.get('frage'), 80)}“")
         elif name == "notizen_suchen":

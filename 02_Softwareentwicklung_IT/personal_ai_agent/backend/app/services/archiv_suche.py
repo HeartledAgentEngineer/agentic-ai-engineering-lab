@@ -69,7 +69,7 @@ import os
 import re
 import sqlite3
 import unicodedata
-from datetime import datetime, timedelta, timezone
+from datetime import date, datetime, timedelta, timezone
 from typing import Any, Callable, Dict, Iterable, List, Optional, Sequence, Tuple
 
 import httpx
@@ -96,6 +96,11 @@ AUSSCHNITT_MAX = 400
 
 # Wieviele Nachrichten Kontext `original()` standardmaessig mitliefert.
 KONTEXT_STANDARD = 1
+
+# Sagt jemand „Claude", ist meist beides gemeint: der Chat im Web und Claude Code.
+_AGENTEN = ("claude-code", "codex", "antigravity", "hermes")
+QUELLEN_GRUPPEN = {"claude": ("claude", "claude-code"), "agenten": _AGENTEN, "ki-agenten": _AGENTEN,
+                   "gpt": ("chatgpt",), "chat-gpt": ("chatgpt",)}
 
 MODELLE_VOLLTEXT = ("volltext", "vektor", "hybrid")
 
@@ -367,6 +372,30 @@ def _ortstag(zeitstempel: Optional[str]) -> str:
     ende = _letzter_sonntag(d.year, 10).replace(hour=1)
     versatz = 2 if start <= d < ende else 1
     return (d + timedelta(hours=versatz)).date().isoformat()
+
+
+def _tagesbeginn_utc(tag: date) -> str:
+    """Mitternacht Ortszeit (Europe/Berlin) als UTC, passend zu den ersten 19 Zeichen der Zeitstempel im Index."""
+    sommer = _letzter_sonntag(tag.year, 3).date() < tag <= _letzter_sonntag(tag.year, 10).date()
+    return (datetime(tag.year, tag.month, tag.day) - timedelta(hours=2 if sommer else 1)).isoformat()
+
+
+def _bedingung(gespraeche: Optional[Sequence[str]], von: Optional[date], bis: Optional[date],
+               quellen: Optional[Sequence[str]], spalte: str = "") -> Tuple[str, Tuple[Any, ...]]:
+    """(SQL mit ``AND …``, Werte) fuer beide Suchwege. ``bis`` zaehlt mit; ohne Zeitstempel faellt ein Abschnitt heraus."""
+    teile: List[str] = []
+    werte: List[Any] = []
+    for feld, liste in (("conversation_id", gespraeche), ("source", quellen)):
+        if liste is not None:
+            teile.append(f"AND {spalte}{feld} IN (SELECT value FROM json_each(?))")
+            werte.append(json.dumps(list(liste)))
+    if von is not None:
+        teile.append(f"AND substr(COALESCE({spalte}ende, {spalte}beginn), 1, 19) >= ?")
+        werte.append(_tagesbeginn_utc(von))
+    if bis is not None:
+        teile.append(f"AND substr(COALESCE({spalte}beginn, {spalte}ende), 1, 19) < ?")
+        werte.append(_tagesbeginn_utc(bis + timedelta(days=1)))
+    return " ".join(teile), tuple(werte)
 
 
 def _datum_kurz(wert: Optional[str], ende: Optional[str] = None) -> Optional[str]:
@@ -717,16 +746,30 @@ class ArchivSuche:
                 ohne_chat = {**fund, "gesucht": teile[0], "thema": ""}
         return ohne_chat
 
-    def juengste(self, gespraeche: Sequence[str], top_k: int = 5) -> List[Dict[str, Any]]:
+    def quellen_zu(self, name: str) -> Tuple[List[str], List[str]]:
+        """(passende Quellen, alle Quellen) zu einem Namen wie „Claude" oder „Agenten"."""
+        try:
+            with self._ro() as db:
+                alle = [z["source"] for z in db.execute("SELECT DISTINCT source FROM gespraeche ORDER BY source")]
+        except (sqlite3.Error, OSError) as e:
+            logger.warning("Quellen nicht lesbar: %s", type(e).__name__)
+            return [], []
+        gesucht = "-".join(_woerter(name))
+        gemeint = QUELLEN_GRUPPEN.get(gesucht, (gesucht,))
+        return [q for q in alle if q.lower() in gemeint], alle
+
+    def juengste(self, gespraeche: Sequence[str], top_k: int = 5, von: Optional[date] = None,
+                 bis: Optional[date] = None, quellen: Optional[Sequence[str]] = None) -> List[Dict[str, Any]]:
         """Die neuesten Abschnitte bestimmter Gespraeche, aelteste zuerst — fuer Fragen ohne Thema."""
         if not self.is_available or not gespraeche:
             return []
+        filter_sql, filter_werte = _bedingung(gespraeche, von, bis, quellen)
         try:
             with self._ro() as db:
                 zeilen = db.execute(
-                    "SELECT * FROM chunks WHERE conversation_id IN (SELECT value FROM json_each(?)) "
+                    f"SELECT * FROM chunks WHERE 1 {filter_sql} "
                     "ORDER BY COALESCE(ende, beginn, '') DESC, id DESC LIMIT ?",
-                    (json.dumps(list(gespraeche)), max(int(top_k), 1)),
+                    (*filter_werte, max(int(top_k), 1)),
                 ).fetchall()
         except sqlite3.Error as e:
             logger.warning("Neueste Abschnitte nicht lesbar: %s", type(e).__name__)
@@ -736,7 +779,8 @@ class ArchivSuche:
 
     # ── Stufe 1a: Volltext ───────────────────────────────────────────────
     def volltext_suche(
-        self, frage: str, top_k: int = 5, gespraeche: Optional[Sequence[str]] = None
+        self, frage: str, top_k: int = 5, gespraeche: Optional[Sequence[str]] = None,
+        von: Optional[date] = None, bis: Optional[date] = None, quellen: Optional[Sequence[str]] = None,
     ) -> List[Dict[str, Any]]:
         """Nach Wortlaut suchen. Findet Eigennamen zuverlaessig.
 
@@ -751,10 +795,7 @@ class ArchivSuche:
         anfrage = self._fts_anfrage(frage)
         if not begriffe or not anfrage:
             return []
-        filter_sql, filter_werte = "", ()
-        if gespraeche is not None:
-            filter_sql = "AND c.conversation_id IN (SELECT value FROM json_each(?))"
-            filter_werte = (json.dumps(list(gespraeche)),)
+        filter_sql, filter_werte = _bedingung(gespraeche, von, bis, quellen, "c.")
         try:
             with self._ro() as db:
                 # bm25() ist FTS5s eingebaute Rangfolge: kleinere Werte sind
@@ -1102,7 +1143,8 @@ class ArchivSuche:
         return self._semantisch_mit_status(frage, top_k)[0]
 
     def _semantisch_mit_status(
-        self, frage: str, top_k: int = 5, gespraeche: Optional[Sequence[str]] = None
+        self, frage: str, top_k: int = 5, gespraeche: Optional[Sequence[str]] = None,
+        von: Optional[date] = None, bis: Optional[date] = None, quellen: Optional[Sequence[str]] = None,
     ) -> Tuple[List[Dict[str, Any]], str]:
         """Wie ``semantische_suche``, sagt aber *warum* nichts kam.
 
@@ -1139,17 +1181,16 @@ class ArchivSuche:
             return [], "vektorfehler"
 
         # Kandidaten ueber der Schwelle, schlechteste vorher wegwerfen. Der
-        # Gespraechsfilter wirkt vor der Bestenauswahl, sonst verdraengen
-        # aehnlichere fremde Chats den gesuchten.
+        # Filter wirkt vor der Bestenauswahl, sonst verdraengen aehnlichere
+        # fremde Chats oder andere Jahre das Gesuchte.
         passt = werte >= AEHNLICH_SCHWACH
-        if gespraeche is not None:
+        filter_sql, filter_werte = _bedingung(gespraeche, von, bis, quellen)
+        if filter_sql:
             try:
                 with self._ro() as db:
-                    erlaubt = [z["id"] for z in db.execute(
-                        "SELECT id FROM chunks WHERE conversation_id IN (SELECT value FROM json_each(?))",
-                        (json.dumps(list(gespraeche)),))]
+                    erlaubt = [z["id"] for z in db.execute(f"SELECT id FROM chunks WHERE 1 {filter_sql}", filter_werte)]
             except sqlite3.Error as e:
-                logger.error("Gespraechsfilter nicht lesbar: %s", e)
+                logger.error("Suchfilter nicht lesbar: %s", e)
                 return [], "lesefehler"
             passt &= np.isin(ids, np.asarray(erlaubt, dtype=np.int64))
         gueltig = np.flatnonzero(passt)
@@ -1228,10 +1269,12 @@ class ArchivSuche:
 
     # ── Stufe 1: Hybrid + Urteil ─────────────────────────────────────────
     def hybrid(self, frage: str, top_k: int = 5, modus: str = "hybrid",
-               gespraeche: Optional[Sequence[str]] = None) -> Dict[str, Any]:
+               gespraeche: Optional[Sequence[str]] = None, von: Optional[date] = None,
+               bis: Optional[date] = None, quellen: Optional[Sequence[str]] = None) -> Dict[str, Any]:
         """Beide Wege gehen, zusammenfuehren, zeitlich sortieren, ehrlich urteilen.
 
-        Mit ``gespraeche`` (Liste von ``conversation_id``) wird nur darin gesucht.
+        Mit ``gespraeche`` (Liste von ``conversation_id``), ``von``/``bis`` (Tage in Ortszeit, beide
+        eingeschlossen) und ``quellen`` wird nur darin gesucht, auf beiden Wegen.
 
         Returns:
             Ein Ergebnis-Dict — nie eine nackte Trefferliste. Es traegt immer
@@ -1243,9 +1286,9 @@ class ArchivSuche:
         if not self.is_available:
             return self._ergebnis_ohne_index(frage)
 
-        volltext_treffer = self.volltext_suche(frage, top_k * 2, gespraeche) if modus in ("volltext", "hybrid") else []
+        volltext_treffer = self.volltext_suche(frage, top_k * 2, gespraeche, von, bis, quellen) if modus in ("volltext", "hybrid") else []
         if modus in ("vektor", "hybrid"):
-            vektor_treffer, vektor_status = self._semantisch_mit_status(frage, top_k * 2, gespraeche)
+            vektor_treffer, vektor_status = self._semantisch_mit_status(frage, top_k * 2, gespraeche, von, bis, quellen)
         else:
             vektor_treffer, vektor_status = [], "aus"
 
