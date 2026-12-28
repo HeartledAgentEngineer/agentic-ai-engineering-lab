@@ -12,6 +12,15 @@ der Pull-Request-Nummer `(#N)` oder, wenn keine genannt ist, der Kurz-SHA.
 
 ### Hinzugefügt
 
+- Im Konzert-Playlist-Tab (Abend-Tab) lassen sich Bands bei Co-Headline-Touren
+  mit einem Klick (`⇄ Headliner` / `↓ Support`) gleichwertig als
+  Doppel-Headliner bzw. Co-Headliner darstellen, statt sie unter „Support Acts“
+  zu führen. Die Zuordnung wird über `services/co_headliner_service.py` und
+  `/set_co_headliner` dauerhaft in `concert_data.json` (`co_headliners`)
+  gespeichert; Titelzeile, Badges, Playlist-Name, Beschreibung und
+  `artist_snapshot` (`source: "co_headliner"`) behandeln beide Bands
+  gleichwertig (#30).
+
 - Hat eine gewählte Tour auf setlist.fm noch keine gespielten Songs (Tour noch
   nicht gestartet), bleibt der Tour-Name erhalten und Concertify zeigt als
   Vorhersage die Setlist.fm-Statistik der letzten 210 Tage — oder bei fehlenden

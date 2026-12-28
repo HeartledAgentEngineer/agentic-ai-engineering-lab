@@ -452,6 +452,26 @@
       cursor: pointer; padding: 0 2px; line-height: 1;
     }
     .support-act-remove:hover { color: #e63946; }
+    .headliner-badge {
+      display: inline-block; background: #0d2e1a; color: #1db954;
+      border: 1px solid #1db95455; border-radius: 10px;
+      font-size: 9px; font-weight: 700; letter-spacing: .5px;
+      padding: 1px 6px; text-transform: uppercase; white-space: nowrap;
+      flex-shrink: 0;
+    }
+    .support-act-cohead-btn, .co-headliner-demote-btn {
+      background: none; border: 1px solid #333; border-radius: 6px;
+      color: #888; font-size: 10px; padding: 2px 7px; cursor: pointer;
+      white-space: nowrap; transition: border-color 0.15s, color 0.15s;
+    }
+    .support-act-cohead-btn:hover, .co-headliner-demote-btn:hover {
+      border-color: #1db954; color: #1db954;
+    }
+    .headliner-cards-active .abend-headliner-card,
+    .co-headliner-card {
+      border-color: #1db95444;
+    }
+    .co-headliner-card.is-excluded { opacity: 0.45; }
     .support-act-songs {
       flex: 1 1 100%;          /* bricht in eigene Zeile, volle Breite */
       padding: 2px 0 4px 0;   /* kein Extra-Einzug — bündig mit Haupt-Songs */
@@ -1418,7 +1438,7 @@
     <!-- Picker -->
     <div class="card" id="abend-picker-card" style="padding:10px 16px;">
       <h2 style="margin:0 0 4px;">🌙 Abend-Playlist</h2>
-      <p style="color:#666;font-size:12px;margin:0 0 12px;">Wähle ein Konzert — Playlist in Konzertreihenfolge: Support → Hauptact.</p>
+      <p style="color:#666;font-size:12px;margin:0 0 12px;">Wähle ein Konzert — Playlist in Konzertreihenfolge: Support → Headliner.</p>
 
       <label class="field-label">Gespeicherte Konzerte</label>
       <div id="abend-custom-select-wrap" style="position:relative;margin-bottom:12px;">
@@ -1510,7 +1530,10 @@
       <div class="card" style="padding:10px 16px;">
         <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;">
           <div style="flex:1;min-width:0;">
-            <h2 id="abend-artist-title" style="margin:0;color:#1db954;font-size:18px;"></h2>
+            <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+              <h2 id="abend-artist-title" style="margin:0;color:#1db954;font-size:18px;"></h2>
+              <span id="abend-coheadliner-badge" class="headliner-badge" style="display:none;">Doppel-Headliner</span>
+            </div>
             <div id="abend-meta" style="color:#888;font-size:12px;margin-top:3px;"></div>
             <div id="abend-tour" style="color:#f9c74f;font-size:11px;margin-top:2px;font-style:italic;"></div>
           </div>
@@ -1547,10 +1570,15 @@
         </div>
       </div>
 
+      <!-- Headliner Songs Cards (gleichwertig bei Doppel-/Co-Headlinern) -->
+      <div id="abend-headliners-wrap">
       <!-- Hauptact Songs Card -->
-      <div class="card" style="padding:10px 16px;">
+      <div class="card abend-headliner-card" id="abend-main-songs-card" style="padding:10px 16px;">
         <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:8px;gap:6px;">
-          <div id="abend-songs-label" style="font-size:11px;color:#888;font-weight:600;letter-spacing:.5px;flex:1;min-width:0;">SETLIST</div>
+          <div style="display:flex;align-items:center;gap:6px;flex:1;min-width:0;">
+            <span id="abend-main-role-badge" class="headliner-badge" style="display:none;">HEADLINER</span>
+            <div id="abend-songs-label" style="font-size:11px;color:#888;font-weight:600;letter-spacing:.5px;flex:1;min-width:0;">SETLIST</div>
+          </div>
           <div style="display:flex;align-items:center;gap:4px;flex-shrink:0;">
             <button id="abend-tour-select-btn" style="display:none;background:#111;border:1px solid #333;border-radius:6px;color:#888;font-size:10px;padding:3px 6px;cursor:pointer;" onclick="openAbendTourDD(event, this)">Tour wählen ▾</button>
             <button onclick="abendReloadSongs()"
@@ -1572,6 +1600,8 @@
             <div style="font-size:10px;color:#555;margin-top:2px;">↑↓ navigieren · ↵ hinzufügen</div>
           </div>
         </div>
+      </div>
+      <div id="abend-co-headliners"></div>
       </div>
 
       <!-- Beschreibung + Playlist erstellen -->
@@ -5340,6 +5370,7 @@ let _abendSelectedTour = '';  // aktuelle Tour-Auswahl (leer = kein Filter)
 let _abendUserPickedTour = false; // explizite Nutzerwahl im aktuellen Konzert (nicht aus Cache)
 let _abendFetchSeq     = 0;   // Schutz gegen veraltete _abendFetchSongs-Antworten
 let _abendTourOptions  = [];  // [{value, label, class}] für das Dropdown
+let _abendCoHeadliners = [];  // Co-Headliner / Doppel-Headliner für das aktive Konzert
 
 function _abendEffectiveTour() {
   if (_abendSelectedTour && !_abendSelectedTour.startsWith('__')) return _abendSelectedTour;
@@ -5431,7 +5462,11 @@ async function abendLoadConcert() {
   _abendActiveTour = '';
   _abendSelectedTour = '';
   _abendUserPickedTour = false;
+  _abendCoHeadliners = [];
   _abendFetchSeq += 1;
+  const coContainer = document.getElementById('abend-co-headliners');
+  if (coContainer) coContainer.innerHTML = '';
+  _abendSyncHeadlinerUI();
 
   // Header befüllen
   document.getElementById('abend-artist-title').textContent = artist;
@@ -6057,21 +6092,173 @@ function openInAbendTab(artist, date, venue) {
   document.querySelector('.tab-panels')?.scrollIntoView({behavior:'smooth', block:'start'});
 }
 
+function _abendHeadlinerLabel() {
+  const coHeads = (typeof _abendCoHeadliners !== 'undefined' && Array.isArray(_abendCoHeadliners)) ? _abendCoHeadliners : [];
+  return [_abendArtist, ...coHeads].filter(Boolean).join(' & ');
+}
+
+function _abendSyncHeadlinerUI() {
+  const coHeads = (typeof _abendCoHeadliners !== 'undefined' && Array.isArray(_abendCoHeadliners)) ? _abendCoHeadliners : [];
+  const titleEl = document.getElementById('abend-artist-title');
+  if (titleEl) titleEl.textContent = _abendHeadlinerLabel();
+  const badgeEl = document.getElementById('abend-coheadliner-badge');
+  if (badgeEl) {
+    badgeEl.style.display = coHeads.length ? 'inline-block' : 'none';
+    badgeEl.textContent = coHeads.length === 1 ? 'Doppel-Headliner' : 'Co-Headliner';
+  }
+  const mainBadge = document.getElementById('abend-main-role-badge');
+  if (mainBadge) mainBadge.style.display = coHeads.length ? 'inline-block' : 'none';
+  const wrap = document.getElementById('abend-headliners-wrap');
+  if (wrap && wrap.classList) {
+    if (coHeads.length) wrap.classList.add('headliner-cards-active');
+    else wrap.classList.remove('headliner-cards-active');
+  }
+  _abendUpdateDescription();
+}
+
 function _abendRenderSupportActs() {
-  // Support Acts aus concert_data (bereits vom Server geladen falls vorhanden)
-  // Wir bauen die Liste neu auf — gleiche Logik wie Mix-Tab
+  // Support Acts und Co-Headliner aus concert_data laden
   const listEl = document.getElementById('abend-support-list');
-  listEl.innerHTML = '';
-  // Via API holen: Support Acts für diesen Künstler + Datum
-  fetch(`/get_support_acts?artist=${encodeURIComponent(_abendArtist)}&date=${encodeURIComponent(_abendDate)}`)
+  const coContainer = document.getElementById('abend-co-headliners');
+  if (listEl) listEl.innerHTML = '';
+  if (coContainer) coContainer.innerHTML = '';
+  _abendCoHeadliners = [];
+  const reqArtist = _abendArtist;
+  const reqDate = _abendDate;
+  fetch(`/get_support_acts?artist=${encodeURIComponent(reqArtist)}&date=${encodeURIComponent(reqDate)}`)
     .then(r => r.json())
     .then(data => {
+      if (_abendArtist !== reqArtist || _abendDate !== reqDate) return;
       const acts = data.acts || [];
+      const coHeadliners = data.co_headliners || [];
       acts.forEach(act => _abendAddSupportActItem(act, false));
+      coHeadliners.forEach(act => _abendAddCoHeadlinerCard(act));
       loadUncheckedSupports();
-      _abendUpdateDescription();
+      _abendSyncHeadlinerUI();
     })
-    .catch(() => {});
+    .catch(() => {
+      _abendSyncHeadlinerUI();
+    });
+}
+
+function _abendAddCoHeadlinerCard(actName) {
+  const container = document.getElementById('abend-co-headliners');
+  if (!container || !actName) return;
+  if (!_abendCoHeadliners.some(n => n.toLowerCase() === actName.toLowerCase())) {
+    _abendCoHeadliners.push(actName);
+  }
+  if (Array.from(container.querySelectorAll('.co-headliner-card')).some(el => (el.dataset.act || '').toLowerCase() === actName.toLowerCase())) return;
+
+  const card = document.createElement('div');
+  card.className = 'card co-headliner-card';
+  card.dataset.act = actName;
+  card.dataset.role = 'co-headliner';
+  card.style.padding = '10px 16px';
+
+  const songStyle = _abendSongsVisible ? 'display:block;' : 'display:none;';
+  const header = document.createElement('div');
+  header.style.cssText = 'display:flex;align-items:center;justify-content:space-between;margin-bottom:8px;gap:6px;';
+  header.innerHTML = `
+    <div style="display:flex;align-items:center;gap:6px;flex:1;min-width:0;">
+      <input type="checkbox" name="include_co_headliners" value="${_esc(actName)}" checked onchange="toggleAbendCoHeadlinerExclude(this)" style="margin:0;cursor:pointer;">
+      <span class="headliner-badge">HEADLINER</span>
+      <span class="co-headliner-title" style="font-size:11px;color:#888;font-weight:600;letter-spacing:.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;"></span>
+    </div>
+    <div style="display:flex;align-items:center;gap:4px;flex-shrink:0;">
+      <button type="button" class="co-headliner-demote-btn" title="Zurück zu Support Acts" onclick="abendDemoteCoHeadliner(this)">↓ Support</button>
+      <button type="button" class="support-act-remove" title="Entfernen" onclick="abendRemoveCoHeadliner(this)">✕</button>
+    </div>
+  `;
+  const titleSpan = header.querySelector('.co-headliner-title');
+  if (titleSpan) titleSpan.textContent = `SETLIST — ${actName.toUpperCase()}`;
+
+  const songEl = document.createElement('div');
+  songEl.className = 'song-list support-act-songs co-headliner-songs';
+  songEl.dataset.artist = actName;
+  songEl.style.cssText = songStyle;
+  card.appendChild(header);
+  card.appendChild(songEl);
+  container.appendChild(card);
+
+  _abendLoadSupportSongs(songEl, card, '');
+}
+
+function toggleAbendCoHeadlinerExclude(cb) {
+  const card = cb.closest('.co-headliner-card');
+  if (card && card.classList) {
+    if (cb.checked) card.classList.remove('is-excluded');
+    else card.classList.add('is-excluded');
+  }
+  _abendUpdateDescription();
+}
+
+async function abendPromoteToCoHeadliner(btn) {
+  const item = btn.closest('.support-act-item');
+  if (!item) return;
+  const act = item.dataset.act;
+  if (!act || !_abendArtist || !_abendDate) return;
+  btn.disabled = true;
+  try {
+    const resp = await fetch('/set_co_headliner', {
+      method: 'POST',
+      headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({artist: _abendArtist, date: _abendDate, act, enabled: true}),
+    });
+    const data = await resp.json();
+    if (!resp.ok || !data.ok) {
+      console.warn('Co-Headliner nicht gespeichert:', data.error);
+      btn.disabled = false;
+      return;
+    }
+    item.remove();
+    _abendAddCoHeadlinerCard(act);
+    _abendSyncHeadlinerUI();
+  } catch (err) {
+    console.warn('Co-Headliner Netzwerkfehler:', err);
+    btn.disabled = false;
+  }
+}
+
+async function abendDemoteCoHeadliner(btn) {
+  const card = btn.closest('.co-headliner-card');
+  if (!card) return;
+  const act = card.dataset.act;
+  if (!act || !_abendArtist || !_abendDate) return;
+  btn.disabled = true;
+  try {
+    const resp = await fetch('/set_co_headliner', {
+      method: 'POST',
+      headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({artist: _abendArtist, date: _abendDate, act, enabled: false}),
+    });
+    const data = await resp.json();
+    if (!resp.ok || !data.ok) {
+      console.warn('Co-Headliner nicht zurückgestuft:', data.error);
+      btn.disabled = false;
+      return;
+    }
+    card.remove();
+    _abendCoHeadliners = _abendCoHeadliners.filter(n => n.toLowerCase() !== act.toLowerCase());
+    _abendAddSupportActItem(act, false);
+    _abendSyncHeadlinerUI();
+  } catch (err) {
+    console.warn('Co-Headliner Netzwerkfehler:', err);
+    btn.disabled = false;
+  }
+}
+
+function abendRemoveCoHeadliner(btn) {
+  const card = btn.closest('.co-headliner-card');
+  if (!card) return;
+  const act = card.dataset.act;
+  fetch('/remove_support_act', {
+    method: 'POST',
+    headers: {'Content-Type': 'application/json'},
+    body: JSON.stringify({artist: _abendArtist, date: _abendDate, act}),
+  });
+  card.remove();
+  _abendCoHeadliners = _abendCoHeadliners.filter(n => n.toLowerCase() !== act.toLowerCase());
+  _abendSyncHeadlinerUI();
 }
 
 function _abendAddSupportActItem(actName, saveToServer) {
@@ -6100,6 +6287,7 @@ function _abendAddSupportActItem(actName, saveToServer) {
     <input type="checkbox" name="include_support_artists" value="${_esc(actName)}" checked onclick="toggleAbendSupportExclude(this)" style="margin-right:6px;cursor:pointer;">
     <span class="support-act-grip" draggable="true" title="Ziehen zum Sortieren" ondragstart="supportGripDragStart(event)" ondragend="supportGripDragEnd(event)">⠿</span>
     <span class="support-act-name" onclick="abendToggleSupportSongs(this)"><span class="act-arrow">${arrowChar}</span>${actName}</span>
+    <button type="button" class="support-act-cohead-btn" title="Als Doppel-Headliner gleichwertig darstellen" onclick="abendPromoteToCoHeadliner(this)">⇄ Headliner</button>
     <button type="button" class="support-act-remove" onclick="abendRemoveSupportAct(this)">✕</button>
     <div class="song-list support-act-songs" data-artist="${actName}" style="${songStyle}">
       ${HAS_KI ? '<button type="button" class="more-btn gemini-only-btn" onclick="loadMoreSongs(this)">＋ Mehr Setlist-Songs</button>' : ''}
@@ -6191,6 +6379,9 @@ function abendToggleAllSongs(btn) {
       if (item) item.classList.remove('is-open');
       if (arrow) arrow.textContent = '▸';
     });
+    document.querySelectorAll('#abend-co-headliners .co-headliner-songs').forEach(songEl => {
+      songEl.style.display = 'none';
+    });
     btn.textContent = '🎵 Songs anzeigen';
     btn.style.borderColor = '#1db954';
     btn.style.color = '#1db954';
@@ -6206,6 +6397,13 @@ function abendToggleAllSongs(btn) {
       if (arrow) arrow.textContent = '▾';
       if (songEl && songEl.dataset.loaded !== '1') {
         await _abendLoadSupportSongs(songEl, item, '');
+      }
+    });
+    document.querySelectorAll('#abend-co-headliners .co-headliner-card').forEach(async card => {
+      const songEl = card.querySelector('.co-headliner-songs');
+      if (songEl) songEl.style.display = 'block';
+      if (songEl && songEl.dataset.loaded !== '1') {
+        await _abendLoadSupportSongs(songEl, card, '');
       }
     });
     btn.textContent = '🙈 Songs ausblenden';
@@ -6352,7 +6550,7 @@ async function _abendLoadSupportSongs(songEl, item, tourName, forceRefresh = fal
       const isExcl = excludedSongs.has(key);
       const rowClass = isExcl ? 'song-row excluded' : 'song-row';
       const cbChecked = isExcl ? '' : 'checked';
-      rowsHtml += `<div class="${rowClass}" data-song="${s}" data-type="support" data-uri="${uri}" data-checked="1"
+      rowsHtml += `<div class="${rowClass}" data-song="${s}" data-type="${item.dataset?.role === 'co-headliner' ? 'setlist' : 'support'}" data-uri="${uri}" data-checked="1"
         data-score="${sc}" data-badge="${badge}"
         data-play-count="${playCounts[s] !== undefined ? playCounts[s] : ''}"
         data-total-concerts="${concertsN}"
@@ -6403,7 +6601,7 @@ async function _abendLoadSupportSongs(songEl, item, tourName, forceRefresh = fal
 }
 
 function supportRefreshSongs(btn) {
-  const item = btn.closest('.support-act-item');
+  const item = btn.closest('.support-act-item, .co-headliner-card');
   const songEl = item?.querySelector('.support-act-songs');
   const tourName = item?.querySelector('.abend-support-tour-select')?.value || '';
   if (!item || !songEl || songEl.dataset.loading === '1') return Promise.resolve();
@@ -6411,7 +6609,7 @@ function supportRefreshSongs(btn) {
 }
 
 function abendSupportTourChange(sel) {
-  const item   = sel.closest('.support-act-item');
+  const item   = sel.closest('.support-act-item, .co-headliner-card');
   const songEl = item.querySelector('.support-act-songs');
   return _abendLoadSupportSongs(songEl, item, sel.value, true);
 }
@@ -6495,6 +6693,8 @@ function _abendUpdateDescription() {
                       return !cb || cb.checked;
                     })
                     .map(el => el.dataset.act);
+  const coHeads = (typeof _abendCoHeadliners !== 'undefined' && Array.isArray(_abendCoHeadliners)) ? _abendCoHeadliners : [];
+  const headlinerTitle = coHeads.length ? [_abendArtist, ...coHeads].filter(Boolean).join(' & ') : _abendArtist;
   const dateFmt = _abendDate ? `${_abendDate.slice(8,10)}.${_abendDate.slice(5,7)}.${_abendDate.slice(0,4)}` : '';
   const rawTour = _abendEffectiveTour();
   const tourClean = rawTour ? rawTour.split('|').map(s => s.trim()).filter(Boolean).join(' / ') : '';
@@ -6503,17 +6703,28 @@ function _abendUpdateDescription() {
   if (tourClean) parts.push(tourClean);
   if (dateFmt)   parts.push(dateFmt);
   if (_abendVenue) parts.push(_abendVenue);
+  if (coHeads.length) parts.push(`${coHeads.length === 1 ? 'Doppel-Headliner' : 'Co-Headliner'}: ${headlinerTitle}`);
   if (acts.length) parts.push(`Support: ${acts.join(', ')}`);
   const desc = parts.join(' | ');
   document.getElementById('abend-description-preview').textContent = desc || '(noch keine Details)';
-  // Playlist-Name: Artist — Tour · Datum (falls Tour bekannt) oder Artist – Datum
-  let nameBase = _abendArtist;
-  if (tourClean && dateFmt) {
-    nameBase = `${_abendArtist} — ${tourClean} · ${dateFmt}`;
-  } else if (tourClean) {
-    nameBase = `${_abendArtist} — ${tourClean}`;
-  } else if (dateFmt) {
-    nameBase = `${_abendArtist} – ${dateFmt}`;
+  // Playlist-Name: Artist(s) — Tour · Datum (falls Tour bekannt) oder Artist(s) – Datum
+  let nameBase = headlinerTitle;
+  if (coHeads.length) {
+    if (tourClean && dateFmt) {
+      nameBase = `${headlinerTitle} — ${tourClean} · ${dateFmt}`;
+    } else if (tourClean) {
+      nameBase = `${headlinerTitle} — ${tourClean}`;
+    } else if (dateFmt) {
+      nameBase = `${headlinerTitle} – ${dateFmt}`;
+    }
+  } else {
+    if (tourClean && dateFmt) {
+      nameBase = `${_abendArtist} — ${tourClean} · ${dateFmt}`;
+    } else if (tourClean) {
+      nameBase = `${_abendArtist} — ${tourClean}`;
+    } else if (dateFmt) {
+      nameBase = `${_abendArtist} – ${dateFmt}`;
+    }
   }
   if (!document.getElementById('abend-playlist-name').dataset.userEdited) {
     document.getElementById('abend-playlist-name').value = nameBase;
@@ -6524,12 +6735,20 @@ async function createAbendPlaylist() {
   const name = document.getElementById('abend-playlist-name').value.trim();
   const desc = document.getElementById('abend-description-preview').textContent;
 
-  // URIs sammeln: Support Acts zuerst, dann Hauptact (ausgeschlossene Songs überspringen)
+  // URIs sammeln: Support Acts zuerst, dann Co-Headliner, dann Hauptact (ausgeschlossene Songs überspringen)
   const uris = [];
   document.querySelectorAll('#abend-support-list .support-act-item').forEach(item => {
     const cb = item.querySelector('input[name="include_support_artists"]');
     if (cb && !cb.checked) return; // Support Act deaktiviert, überspringen!
     item.querySelectorAll('.support-act-songs .song-row').forEach(row => {
+      if (row.classList.contains('excluded')) return;
+      if (row.dataset.uri) uris.push(row.dataset.uri);
+    });
+  });
+  document.querySelectorAll('#abend-co-headliners .co-headliner-card').forEach(card => {
+    const cb = card.querySelector('input[name="include_co_headliners"]');
+    if (cb && !cb.checked) return;
+    card.querySelectorAll('.co-headliner-songs .song-row').forEach(row => {
       if (row.classList.contains('excluded')) return;
       if (row.dataset.uri) uris.push(row.dataset.uri);
     });
@@ -6625,6 +6844,46 @@ async function createAbendPlaylist() {
     };
   });
 
+  // Co-Headliner Snapshots
+  document.querySelectorAll('#abend-co-headliners .co-headliner-card').forEach(card => {
+    const cb = card.querySelector('input[name="include_co_headliners"]');
+    if (cb && !cb.checked) return;
+    const actListEl = card.querySelector('.co-headliner-songs');
+    if (!actListEl) return;
+    const actName = actListEl.dataset.artist || card.dataset.act;
+    if (!actName) return;
+
+    const songs = [], uriMap = {}, badgeMap = {};
+    actListEl.querySelectorAll('.song-row').forEach(row => {
+      if (row.style.display === 'none') return;
+      if (row.classList.contains('excluded')) return;
+      const title = row.dataset.song || '';
+      const uri   = row.dataset.uri  || '';
+      const badge = row.dataset.badge || '';
+      const score = parseFloat(row.dataset.score) || 0;
+      if (title) {
+        songs.push(title);
+        if (uri)   uriMap[title]   = uri;
+        if (badge) badgeMap[title] = {badge, score};
+      }
+    });
+
+    const tourSelect = actListEl.querySelector('.abend-support-tour-select');
+    const actTour = tourSelect ? tourSelect.value : '';
+
+    artistSnapshot[actName] = {
+      source:    'co_headliner',
+      date:      _abendDate || '',
+      meta:      'Co-Headliner',
+      tt_start:  '',
+      tt_end:    '',
+      tour_name: actTour,
+      songs,
+      uris:   uriMap,
+      badges: badgeMap,
+    };
+  });
+
   try {
     const resp = await fetch('/create_playlist', {
       method: 'POST',
@@ -6650,7 +6909,8 @@ async function createAbendPlaylist() {
         coverSection.dataset.playlistId = data.playlist_id;
         if (coverInput && _abendArtist) {
           const year = _abendDate ? _abendDate.slice(0,4) : new Date().getFullYear();
-          coverInput.value = `${_abendArtist} ${_abendSelectedTour && !_abendSelectedTour.startsWith('__') ? _abendSelectedTour : year} tour poster`;
+          const titleForCover = _abendHeadlinerLabel();
+          coverInput.value = `${titleForCover} ${_abendSelectedTour && !_abendSelectedTour.startsWith('__') ? _abendSelectedTour : year} tour poster`;
         }
         coverSection.style.display = 'block';
         document.getElementById('cover-grid-abend').innerHTML = '';
@@ -6738,7 +6998,11 @@ function resetAbend() {
   document.getElementById('abend-playlist-result').textContent = '';
   _abendArtist = _abendDate = _abendVenue = _abendCity = _abendTour = _abendActiveTour = _abendSelectedTour = '';
   _abendUserPickedTour = false;
+  _abendCoHeadliners = [];
   _abendFetchSeq += 1;
+  const coContainer = document.getElementById('abend-co-headliners');
+  if (coContainer) coContainer.innerHTML = '';
+  _abendSyncHeadlinerUI();
 }
 
 // Playlist-Name: manuelle Änderung merken
