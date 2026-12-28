@@ -63,6 +63,18 @@ Ohne ``--schreiben`` passiert nichts (nur Zahlen). Ohne ``--mit-vektoren``
 bleiben neue Chunks ehrlich ``hat_vektor = 0`` und werden im Bericht als
 „ohne Vektor" gezaehlt.
 
+Abbruch und gleichzeitige Laeufe (Issue #612)
+=============================================
+
+* Der Text wird in **einer** Transaktion gespeichert, mit dem Journal von
+  SQLite auf dem Speicher: Nach einem harten Abbruch gilt der alte Stand.
+* Vektoren folgen danach, Buendel fuer Buendel. Faellt der Dienst aus, bleibt
+  der Text erhalten. Die offenen Nummern stehen in ``meta``
+  (``nachpflege_offene_vektoren``), der naechste Lauf mit ``--mit-vektoren``
+  holt genau diese nach. Bewusst ohne Vektoren gespeicherte Texte bleiben so.
+* Hat ein anderer Lauf inzwischen geschrieben, wird unter der Schreibsperre
+  neu verglichen.
+
 Kosten
 ======
 
@@ -75,10 +87,12 @@ from __future__ import annotations
 
 import argparse
 import hashlib
+import json
 import os
 import sqlite3
 import sys
 import time
+from contextlib import contextmanager
 from datetime import datetime, timezone
 from typing import Any, Callable, Dict, List, Optional, Sequence, Set, Tuple
 
@@ -89,7 +103,7 @@ BACKEND = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 if BACKEND not in sys.path:
     sys.path.insert(0, BACKEND)
 
-from app.services.archiv_suche import SCHEMA_SQL  # noqa: E402
+from app.services.archiv_suche import SCHEMA_SQL, abbruch_zurueckrollen  # noqa: E402
 from scripts.archiv_index_bauen import (  # noqa: E402
     PREIS_JE_MIO_TOKEN,
     STANDARD_BASIS,
@@ -111,6 +125,12 @@ PROJEKT_WURZEL = os.path.dirname(BACKEND)
 # Trennzeichen zwischen den Schluessel-Feldern. \x1f (Unit Separator) kommt in
 # normalem Text nicht vor, kann also keinen Schluessel verwechseln.
 TRENNER = "\x1f"
+
+# meta-Eintrag: Nummernbereiche, deren Vektoren noch fehlen.
+OFFENE_VEKTOREN = "nachpflege_offene_vektoren"
+
+# So lange wartet ein Lauf, bis ein anderer fertig geschrieben hat.
+SPERRE_WARTEN_S = 60
 
 
 # ── Reine Funktionen: Inhaltsschluessel ────────────────────────────────────
@@ -273,6 +293,90 @@ def neue_chunks_sammeln(
     return neu
 
 
+# ── Offene Vektoren: eigene Nummernbereiche in ``meta`` ────────────────────
+def _offene_bereiche(con: sqlite3.Connection) -> List[List[int]]:
+    zeile = con.execute(
+        "SELECT wert FROM meta WHERE schluessel = ?", (OFFENE_VEKTOREN,)
+    ).fetchone()
+    try:
+        return [[int(a), int(b)] for a, b in json.loads(zeile[0])] if zeile else []
+    except (TypeError, ValueError):
+        return []
+
+
+def _offene_bereiche_setzen(con: sqlite3.Connection, bereiche: List[List[int]]) -> None:
+    con.execute(
+        "INSERT OR REPLACE INTO meta (schluessel, wert) VALUES (?,?)",
+        (OFFENE_VEKTOREN, json.dumps(bereiche)),
+    )
+
+
+def _offene_chunks(con: sqlite3.Connection, bereiche: List[List[int]]) -> List[Tuple[int, str]]:
+    offen: Dict[int, str] = {}
+    for von, bis in bereiche:
+        for cid, text in con.execute(
+            "SELECT id, text FROM chunks WHERE id BETWEEN ? AND ? AND hat_vektor = 0",
+            (von, bis),
+        ):
+            offen[cid] = text
+    return sorted(offen.items())
+
+
+@contextmanager
+def _schreibsperre(con: sqlite3.Connection):
+    """Eine Transaktion, die von Anfang an allein schreibt."""
+    con.execute("BEGIN IMMEDIATE")
+    try:
+        yield
+        con.execute("COMMIT")
+    except BaseException:
+        if con.in_transaction:
+            con.execute("ROLLBACK")
+        raise
+
+
+def _vektoren_nachholen(
+    ziel: sqlite3.Connection, einbetter: Einbetter, stapel: int,
+    zaehler: Dict[str, Any], fehler: List[str],
+) -> None:
+    """Vorgemerkte Chunks einbetten; jedes Buendel wird fuer sich gespeichert."""
+    offen = _offene_chunks(ziel, _offene_bereiche(ziel))
+    schritt = max(1, stapel)
+    for anfang in range(0, len(offen), schritt):
+        block = offen[anfang:anfang + schritt]
+        try:
+            vektoren, token = einbetter([text for _, text in block])
+            if len(vektoren) != len(block):
+                raise ValueError("Anzahl der Vektoren passt nicht")
+        except Exception as e:  # noqa: BLE001 - Text ist sicher, der Rest bleibt vorgemerkt
+            fehler.append(f"Vektordienst ausgefallen ({type(e).__name__}), Rest beim naechsten Lauf")
+            break
+        zaehler["tokens"] += int(token or 0)
+        with _schreibsperre(ziel):
+            ziel.executemany(
+                "INSERT OR IGNORE INTO vektoren (chunk_id, dimension, modell, vektor) "
+                "VALUES (?,?,?,?)",
+                [
+                    (cid, len(v), getattr(einbetter, "modell", STANDARD_MODELL), _vektor_blob(v))
+                    for (cid, _), v in zip(block, vektoren)
+                ],
+            )
+            ziel.executemany(
+                "UPDATE chunks SET hat_vektor = 1 WHERE id = ?", [(cid,) for cid, _ in block]
+            )
+        zaehler["vektoren_gerechnet"] += len(block)
+    with _schreibsperre(ziel):
+        bereiche = _offene_bereiche(ziel)
+        rest = [b for b in bereiche if _offene_chunks(ziel, [b])]
+        if rest != bereiche:
+            _offene_bereiche_setzen(ziel, rest)
+        zaehler["ohne_vektor"] = len(_offene_chunks(ziel, rest))
+        ziel.execute(
+            "INSERT OR REPLACE INTO meta (schluessel, wert) VALUES (?,?)",
+            ("nachpflege_neu_vektoren", str(zaehler["vektoren_gerechnet"])),
+        )
+
+
 # ── Kern ───────────────────────────────────────────────────────────────────
 def nachpflegen(
     quelle_db: str,
@@ -319,193 +423,183 @@ def nachpflegen(
             "Repos."
         )
 
+    def vergleichen(index: sqlite3.Connection) -> Tuple[Dict[str, Any], list, list]:
+        """Bestand gegen die Quelle halten; fuellt auch die Zaehler."""
+        bestand = bestand_lesen(index)
+        fehler.clear()
+        quelle = sqlite3.connect(f"file:{quelle_db}?mode=ro", uri=True)
+        quelle.row_factory = sqlite3.Row
+        try:
+            neue_na = neue_nachrichten_sammeln(quelle, bestand, fehler)
+            neue_ch = neue_chunks_sammeln(quelle, bestand, fehler)
+            gesamt_na = quelle.execute("SELECT count(*) FROM messages").fetchone()[0]
+            gesamt_ch = quelle.execute("SELECT count(*) FROM chunks").fetchone()[0]
+        finally:
+            quelle.close()
+        zaehler["neu_nachrichten"] = len(neue_na)
+        zaehler["neu_chunks"] = len(neue_ch)
+        zaehler["uebersprungen_nachrichten"] = max(0, int(gesamt_na) - len(neue_na))
+        zaehler["uebersprungen_chunks"] = max(0, int(gesamt_ch) - len(neue_ch))
+        return bestand, neue_na, neue_ch
+
+    def beruehrt() -> Set[str]:
+        return {z["conversation_id"] for z in neue_na + neue_ch}
+
     # Index lesend oeffnen (Trockenlauf und Schreiblauf lesen zuerst gleich).
+    # Liegt ein abgebrochener Lauf herum, stellt SQLite zuerst dessen alten Stand her.
+    abbruch_zurueckrollen(index_pfad)
     index_ro = sqlite3.connect(f"file:{index_pfad}?mode=ro", uri=True)
     index_ro.row_factory = sqlite3.Row
     try:
-        bestand = bestand_lesen(index_ro)
+        bestand, neue_na, neue_ch = vergleichen(index_ro)
+        nachholen = einbetter is not None and bool(_offene_bereiche(index_ro))
     finally:
         index_ro.close()
 
-    quelle = sqlite3.connect(f"file:{quelle_db}?mode=ro", uri=True)
-    quelle.row_factory = sqlite3.Row
-    try:
-        neue_na = neue_nachrichten_sammeln(quelle, bestand, fehler)
-        neue_ch = neue_chunks_sammeln(quelle, bestand, fehler)
-
-        gesamt_na = quelle.execute("SELECT count(*) FROM messages").fetchone()[0]
-        gesamt_ch = quelle.execute("SELECT count(*) FROM chunks").fetchone()[0]
-    finally:
-        quelle.close()
-
-    zaehler["neu_nachrichten"] = len(neue_na)
-    zaehler["neu_chunks"] = len(neue_ch)
-    zaehler["uebersprungen_nachrichten"] = max(0, int(gesamt_na) - len(neue_na))
-    zaehler["uebersprungen_chunks"] = max(0, int(gesamt_ch) - len(neue_ch))
-    zaehler["fehler"] = len(fehler)
-
-    beruehrte: Set[str] = {n["conversation_id"] for n in neue_na}
-    beruehrte |= {c["conversation_id"] for c in neue_ch}
-    zaehler["gespraeche_beruehrt"] = len(beruehrte)
-
-    etwas_zu_tun = bool(neue_na or neue_ch)
-
-    if not (schreiben and etwas_zu_tun):
-        # Trockenlauf oder nichts Neues: kein Schreibzugriff, Datei unberuehrt.
-        zaehler["ohne_vektor"] = len(neue_ch)
+    def abschliessen() -> Dict[str, Any]:
+        zaehler["fehler"] = len(fehler)
         zaehler["dauer_s"] = round(time.time() - start, 1)
         zaehler["index_mb"] = round(os.path.getsize(index_pfad) / 1024 / 1024, 1)
-        if fehler:
-            for f in fehler:
-                print(f"  ! {f}", file=strom, flush=True)
+        for f in fehler:
+            print(f"  ! {f}", file=strom, flush=True)
         return zaehler
 
+    zaehler["gespraeche_beruehrt"] = len(beruehrt())
+    zaehler["ohne_vektor"] = len(neue_ch)
+    if not (schreiben and (neue_na or neue_ch or nachholen)):
+        # Trockenlauf oder nichts Neues: kein Schreibzugriff, Datei unberuehrt.
+        return abschliessen()
+
     # ── Schreibpfad: nur anhaengen ─────────────────────────────────────────
-    ziel = sqlite3.connect(index_pfad)
+    ziel = sqlite3.connect(index_pfad, timeout=SPERRE_WARTEN_S, isolation_level=None)
     ziel.row_factory = sqlite3.Row
     try:
-        ziel.execute("PRAGMA journal_mode = MEMORY")
-
-        # 1) Neue Nachrichten anhaengen ------------------------------------
-        naechste = bestand["max_nachricht"] + 1
-        ziel.executemany(
-            "INSERT INTO nachrichten (id, conversation_id, source, timestamp, role, "
-            "text, title, project) VALUES (?,?,?,?,?,?,?,?)",
-            [
-                (naechste + i, n["conversation_id"], n["source"], n["timestamp"],
-                 n["role"], n["text"], n["title"], n["project"])
-                for i, n in enumerate(neue_na)
-            ],
-        )
-
-        # 2) Neue Chunks anhaengen (quelldatei aus dem Bestand, sonst NULL) -
-        naechste_chunk = bestand["max_chunk"] + 1
-        chunk_ids: List[int] = []
-        quelldatei_karte = bestand["quelldatei"]
-        for i, c in enumerate(neue_ch):
-            cid = naechste_chunk + i
-            chunk_ids.append(cid)
-            ziel.execute(
-                "INSERT INTO chunks (id, conversation_id, source, text, "
-                "nachricht_ids, beginn, ende, title, project, teil, quelldatei, "
-                "hat_vektor) VALUES (?,?,?,?,?,?,?,?,?,?,?,0)",
-                (
-                    cid, c["conversation_id"], c["source"], c["text"],
-                    c["nachricht_ids"], c["beginn"], c["ende"], c["title"],
-                    c["project"], c["teil"],
-                    quelldatei_karte.get(c["conversation_id"]),
-                ),
-            )
-
-        # 3) Neue Chunks in den Volltextindex ---------------------------------
-        if chunk_ids:
-            ziel.executemany(
-                "INSERT INTO chunks_fts(rowid, text) VALUES (?, ?)",
-                [(cid, c["text"]) for cid, c in zip(chunk_ids, neue_ch)],
-            )
-            ziel.execute("INSERT INTO chunks_fts(chunks_fts) VALUES('optimize')")
-
-        # 4) Vektoren nur fuer neue Chunks ------------------------------------
-        tokens_gezaehlt = 0
-        if einbetter is not None and neue_ch:
-            for anfang in range(0, len(neue_ch), max(1, stapel)):
-                block = neue_ch[anfang:anfang + max(1, stapel)]
-                texte = [c["text"] for c in block]
-                vektoren, token = einbetter(texte)
-                tokens_gezaehlt += int(token or 0)
-                ziel.executemany(
-                    "INSERT INTO vektoren (chunk_id, dimension, modell, vektor) "
-                    "VALUES (?,?,?,?)",
-                    [
-                        (chunk_ids[anfang + k], len(v),
-                         getattr(einbetter, "modell", STANDARD_MODELL),
-                         _vektor_blob(v))
-                        for k, v in enumerate(vektoren)
-                    ],
-                )
-            ziel.executemany(
-                "UPDATE chunks SET hat_vektor = 1 WHERE id = ?",
-                [(cid,) for cid in chunk_ids],
-            )
-            zaehler["vektoren_gerechnet"] = len(neue_ch)
-            zaehler["ohne_vektor"] = 0
-        else:
-            zaehler["ohne_vektor"] = len(neue_ch)
-
-        if not tokens_gezaehlt:
-            tokens_gezaehlt = int(
-                sum(len(c["text"] or "") for c in neue_ch) / ZEICHEN_JE_TOKEN
-            )
-        zaehler["tokens"] = tokens_gezaehlt
-        zaehler["kosten_usd"] = round(
-            tokens_gezaehlt / 1_000_000 * PREIS_JE_MIO_TOKEN, 8
-        )
-
-        # 5) gespraeche nur fuer beruehrte Gespraeche nachziehen --------------
-        for cid in sorted(beruehrte):
-            nach = ziel.execute(
-                "SELECT count(*) FROM nachrichten WHERE conversation_id = ?", (cid,)
-            ).fetchone()[0]
-            spur = ziel.execute(
-                "SELECT source, title, quelldatei, min(beginn) AS von, "
-                "max(ende) AS bis, count(*) AS anzahl FROM chunks "
-                "WHERE conversation_id = ?",
-                (cid,),
+        with _schreibsperre(ziel):
+            hoechste = ziel.execute(
+                "SELECT (SELECT coalesce(max(id), -1) FROM nachrichten), "
+                "(SELECT coalesce(max(id), 0) FROM chunks)"
             ).fetchone()
-            if spur and spur["anzahl"]:
-                source = spur["source"] or ""
-                title = spur["title"]
-                quelldatei = spur["quelldatei"]
-                von, bis = spur["von"], spur["bis"]
-                anzahl_chunks = int(spur["anzahl"])
-            else:
-                zeile = ziel.execute(
-                    "SELECT source, title, min(timestamp) AS von, "
-                    "max(timestamp) AS bis FROM nachrichten WHERE conversation_id = ?",
-                    (cid,),
-                ).fetchone()
-                source = (zeile["source"] if zeile else "") or ""
-                title = zeile["title"] if zeile else None
-                quelldatei = quelldatei_karte.get(cid)
-                von = zeile["von"] if zeile else None
-                bis = zeile["bis"] if zeile else None
-                anzahl_chunks = 0
-            ziel.execute(
-                "INSERT OR REPLACE INTO gespraeche (conversation_id, source, title, "
-                "quelldatei, von, bis, anzahl_nachrichten, anzahl_chunks) "
-                "VALUES (?,?,?,?,?,?,?,?)",
-                (cid, source, title, quelldatei, von, bis, int(nach), anzahl_chunks),
-            )
-
-        # 6) meta ergaenzen, nie entfernen ------------------------------------
-        jetzt = stand or datetime.now(timezone.utc).isoformat()
-        lauf = (
-            f"neu {len(neue_na)} Nachrichten, {len(neue_ch)} Chunks, "
-            f"{zaehler['vektoren_gerechnet']} Vektoren, "
-            f"{zaehler['uebersprungen_nachrichten']} uebersprungen"
-        )
-        meta = {
-            "nachpflege_zuletzt": jetzt,
-            "nachpflege_lauf": lauf,
-            "nachpflege_neu_nachrichten": str(len(neue_na)),
-            "nachpflege_neu_chunks": str(len(neue_ch)),
-            "nachpflege_neu_vektoren": str(zaehler["vektoren_gerechnet"]),
-        }
-        ziel.executemany(
-            "INSERT OR REPLACE INTO meta (schluessel, wert) VALUES (?,?)",
-            list(meta.items()),
-        )
-
-        ziel.commit()
+            if tuple(hoechste) != (bestand["max_nachricht"], bestand["max_chunk"]):
+                bestand, neue_na, neue_ch = vergleichen(ziel)
+                zaehler["gespraeche_beruehrt"] = len(beruehrt())
+                zaehler["ohne_vektor"] = len(neue_ch)
+            if neue_na or neue_ch:
+                _text_anhaengen(ziel, bestand, neue_na, neue_ch, beruehrt(), zaehler,
+                                stand, vormerken=einbetter is not None)
+        if einbetter is not None:
+            _vektoren_nachholen(ziel, einbetter, stapel, zaehler, fehler)
     finally:
         ziel.close()
 
-    zaehler["dauer_s"] = round(time.time() - start, 1)
-    zaehler["index_mb"] = round(os.path.getsize(index_pfad) / 1024 / 1024, 1)
-    if fehler:
-        for f in fehler:
-            print(f"  ! {f}", file=strom, flush=True)
-    return zaehler
+    if not zaehler["tokens"]:
+        zaehler["tokens"] = int(sum(len(c["text"] or "") for c in neue_ch) / ZEICHEN_JE_TOKEN)
+    zaehler["kosten_usd"] = round(zaehler["tokens"] / 1_000_000 * PREIS_JE_MIO_TOKEN, 8)
+    return abschliessen()
+
+
+def _text_anhaengen(
+    ziel: sqlite3.Connection, bestand: Dict[str, Any], neue_na: List[Dict[str, Any]],
+    neue_ch: List[Dict[str, Any]], beruehrte: Set[str], zaehler: Dict[str, Any],
+    stand: Optional[str], vormerken: bool,
+) -> None:
+    """Text, Volltext, Gespraeche und ``meta``; laeuft in der Transaktion des Aufrufers."""
+    # 1) Neue Nachrichten anhaengen ------------------------------------
+    naechste = bestand["max_nachricht"] + 1
+    ziel.executemany(
+        "INSERT INTO nachrichten (id, conversation_id, source, timestamp, role, "
+        "text, title, project) VALUES (?,?,?,?,?,?,?,?)",
+        [
+            (naechste + i, n["conversation_id"], n["source"], n["timestamp"],
+             n["role"], n["text"], n["title"], n["project"])
+            for i, n in enumerate(neue_na)
+        ],
+    )
+
+    # 2) Neue Chunks anhaengen (quelldatei aus dem Bestand, sonst NULL) -
+    naechste_chunk = bestand["max_chunk"] + 1
+    chunk_ids: List[int] = []
+    quelldatei_karte = bestand["quelldatei"]
+    for i, c in enumerate(neue_ch):
+        cid = naechste_chunk + i
+        chunk_ids.append(cid)
+        ziel.execute(
+            "INSERT INTO chunks (id, conversation_id, source, text, "
+            "nachricht_ids, beginn, ende, title, project, teil, quelldatei, "
+            "hat_vektor) VALUES (?,?,?,?,?,?,?,?,?,?,?,0)",
+            (
+                cid, c["conversation_id"], c["source"], c["text"],
+                c["nachricht_ids"], c["beginn"], c["ende"], c["title"],
+                c["project"], c["teil"],
+                quelldatei_karte.get(c["conversation_id"]),
+            ),
+        )
+
+    # 3) Neue Chunks in den Volltextindex ---------------------------------
+    if chunk_ids:
+        ziel.executemany(
+            "INSERT INTO chunks_fts(rowid, text) VALUES (?, ?)",
+            [(cid, c["text"]) for cid, c in zip(chunk_ids, neue_ch)],
+        )
+
+    # 4) Vektoren vormerken; gerechnet wird nach dem Festschreiben --------
+    if vormerken and chunk_ids:
+        _offene_bereiche_setzen(
+            ziel, _offene_bereiche(ziel) + [[chunk_ids[0], chunk_ids[-1]]]
+        )
+
+    # 5) gespraeche nur fuer beruehrte Gespraeche nachziehen --------------
+    for cid in sorted(beruehrte):
+        nach = ziel.execute(
+            "SELECT count(*) FROM nachrichten WHERE conversation_id = ?", (cid,)
+        ).fetchone()[0]
+        spur = ziel.execute(
+            "SELECT source, title, quelldatei, min(beginn) AS von, "
+            "max(ende) AS bis, count(*) AS anzahl FROM chunks "
+            "WHERE conversation_id = ?",
+            (cid,),
+        ).fetchone()
+        if spur and spur["anzahl"]:
+            source = spur["source"] or ""
+            title = spur["title"]
+            quelldatei = spur["quelldatei"]
+            von, bis = spur["von"], spur["bis"]
+            anzahl_chunks = int(spur["anzahl"])
+        else:
+            zeile = ziel.execute(
+                "SELECT source, title, min(timestamp) AS von, "
+                "max(timestamp) AS bis FROM nachrichten WHERE conversation_id = ?",
+                (cid,),
+            ).fetchone()
+            source = (zeile["source"] if zeile else "") or ""
+            title = zeile["title"] if zeile else None
+            quelldatei = quelldatei_karte.get(cid)
+            von = zeile["von"] if zeile else None
+            bis = zeile["bis"] if zeile else None
+            anzahl_chunks = 0
+        ziel.execute(
+            "INSERT OR REPLACE INTO gespraeche (conversation_id, source, title, "
+            "quelldatei, von, bis, anzahl_nachrichten, anzahl_chunks) "
+            "VALUES (?,?,?,?,?,?,?,?)",
+            (cid, source, title, quelldatei, von, bis, int(nach), anzahl_chunks),
+        )
+
+    # 6) meta ergaenzen, nie entfernen ------------------------------------
+    jetzt = stand or datetime.now(timezone.utc).isoformat()
+    lauf = (
+        f"neu {len(neue_na)} Nachrichten, {len(neue_ch)} Chunks, "
+        f"{zaehler['uebersprungen_nachrichten']} uebersprungen"
+    )
+    meta = {
+        "nachpflege_zuletzt": jetzt,
+        "nachpflege_lauf": lauf,
+        "nachpflege_neu_nachrichten": str(len(neue_na)),
+        "nachpflege_neu_chunks": str(len(neue_ch)),
+        "nachpflege_neu_vektoren": "0",
+    }
+    ziel.executemany(
+        "INSERT OR REPLACE INTO meta (schluessel, wert) VALUES (?,?)",
+        list(meta.items()),
+    )
 
 
 def bericht(zaehler: Dict[str, Any]) -> str:
