@@ -433,9 +433,10 @@ class ArchivSuche:
                 os.path.join(projekt, "..", "..", "Chats von GPT, GEMINI, Claude",
                              "db", "archiv_index.db")
             ),
-            # Handy (Termux), nach dem Verschieben per adb:
-            "/sdcard/Download/archiv_index.db",
+            # Handy: der gepflegte Index zuerst. Die Datei im Download-Ordner
+            # ist ungeprueft und zaehlt nur, solange es noch keinen gibt.
             "/data/data/com.termux/files/home/archiv_index.db",
+            "/sdcard/Download/archiv_index.db",
         ]
         return kandidaten
 
