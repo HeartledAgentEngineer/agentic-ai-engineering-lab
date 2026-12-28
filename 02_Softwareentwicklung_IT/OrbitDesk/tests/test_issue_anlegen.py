@@ -103,6 +103,7 @@ def test_echte_schranke_findet_adresse_vor_dem_bereinigen_und_nennt_sie_nicht():
 def ohne_pii(monkeypatch):
     echt = ia.entwurf
     monkeypatch.setattr(ia, "entwurf", lambda *a, **k: echt(*a, **{**k, "repo": Path("."), "pii_fn": lambda *_: []}))
+    monkeypatch.setattr(ia, "label_fehlt", lambda p: p == "ohne-label")
 
 
 @pytest.mark.parametrize("satz, thema, titel", [
@@ -194,3 +195,28 @@ def test_ergaenzen_nur_bei_offener_aufgabe_ohne_persoenliches():
 def test_projekt_ohne_chat_thema_ist_erlaubt(ohne_pii):
     plan = op.validieren([{"werkzeug": "aufgabe_anlegen", "args": {"thema": "readfree", "titel": "Kapitel überspringen"}}], ["orbitdesk"], "")
     assert isinstance(plan, op.Plan) and plan.schritte[0].args["thema"] == "readfree"
+
+
+def test_genanntes_projekt_schlaegt_das_thema_des_modells(ohne_pii, monkeypatch):
+    """#771: Orbi nahm einen Chatnamen und merkte das fehlende Label erst nach dem Ja."""
+    monkeypatch.setattr(ia, "projekte", lambda: {"concertify", "orbitdesk", "personal-ai-agent"})
+    roh = [{"werkzeug": "aufgabe_anlegen", "args": {"thema": "portfolio-optimierung", "titel": "Doku ehrlich korrigieren"}},
+           {"werkzeug": "auftrag_delegieren", "args": {"thema": "portfolio-optimierung", "nachricht": "Bitte bearbeiten."}}]
+    themen = ["portfolio-optimierung", "orbitdesk", "concertify"]
+    for jetzt, vorher in (("Neues Issue für Concertify bitte", ""), ("Ja passt und gleich starten", "Neues Issue für Concertify bitte")):
+        plan = op.validieren(roh, themen, jetzt, vorher)
+        assert [s.args["thema"] for s in plan.schritte] == ["concertify", "concertify"]
+    assert "keinen eindeutigen Chat" in op.validieren(roh, themen[:2], "Neues Issue für Concertify").text
+    assert op.validieren(roh[:1], themen, "Neues Issue bitte").schritte[0].args["thema"] == "workspace", "Chatname wird zum Projekt"
+    assert ia.genannt("Concertify und OrbitDesk", ia.projekte()) == "" and ia.genannt("beim Personal AI Agent", ia.projekte()) == "personal-ai-agent"
+
+
+def test_fehlendes_label_faellt_vor_dem_ja_auf(ohne_pii):
+    erg = op.validieren([{"werkzeug": "aufgabe_anlegen", "args": {"thema": "ohne-label", "titel": "Shuttle leuchtet"}}], ["ohne-label"], "")
+    assert isinstance(erg, op.Rueckfrage) and "kein Projekt-Label" in erg.text
+
+
+def test_label_muss_eindeutig_sein():
+    def gh(befehl, cwd):
+        return json.dumps([{"name": "projekt:orbitdesk"}, {"name": "projekt:doppelt"}, {"name": "projekt:Doppelt"}])
+    assert [ia.label_fehlt(p, repo=Path("."), runner=gh) for p in ("orbitdesk", "doppelt", "fehlt")] == [False, True, True]
