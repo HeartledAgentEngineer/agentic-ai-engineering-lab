@@ -114,6 +114,7 @@ from scripts.archiv_index_bauen import (  # noqa: E402
     _schluessel_holen,
     _vektor_blob,
 )
+from scripts.whatsapp_kennungen import namen_in_index  # noqa: E402
 
 # Ordnername des Projekts — ein Index darunter gilt als „im Repo" und wird
 # verweigert (er koennte sonst versehentlich mitcommittet werden).
@@ -735,6 +736,9 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         stapel=args.stapel,
         stand=args.stand,
     )
+    if args.schreiben:
+        wurzel = os.path.dirname(os.path.dirname(os.path.abspath(quelle_db)))
+        namen_in_index(os.path.join(wurzel, "normalized", "messages.jsonl"), index_pfad)
     print(bericht(zaehler))
     return 0
 

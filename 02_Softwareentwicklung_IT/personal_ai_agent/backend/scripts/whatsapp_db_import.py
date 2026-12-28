@@ -517,6 +517,15 @@ def kennungen_zuordnen(chats: Dict[int, Dict[str, Any]], zuordnung: Dict[int, Di
                 nummer += 1
         for x in person:
             festlegen(x, kennung, titel)
+    # Heutige Namen fuer die Suche. Telefonbuch zuletzt: Es geht dem Anzeigenamen vor.
+    for cid in sorted(ergebnis, key=lambda x: (bool((zuordnung.get(x) or {}).get("telefonbuch_namen")), x)):
+        chat = chats[cid]
+        if chat["server"] in ("s.whatsapp.net", "lid"):
+            bekannt = _name_aus_zuordnung(zuordnung.get(cid))
+        else:
+            bekannt = chat["server"] == "g.us" and chat.get("subject")
+        if bekannt:
+            buch.heutiger_titel(chat.get("jids") or [], basis_kennung(cid, chat, zuordnung.get(cid))[1])
     return ergebnis, offen
 
 

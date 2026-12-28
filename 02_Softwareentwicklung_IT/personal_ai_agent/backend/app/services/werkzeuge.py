@@ -281,7 +281,8 @@ def _archiv_suchen(args: Dict[str, Any]) -> Ergebnis:
         zeilen.append(f"[{', '.join(x for x in (quelle, datum, titel) if x)}] {text}")
     from app.services.archiv_suche import ARCHIV_FLUSS_ANWEISUNG
     return Ergebnis(_kuerzen(
-        "Fundstellen aus den alten Gesprächen:\n" + "\n".join(zeilen)
+        (f"{fund['hinweis']}\n" if kontakt and fund.get("hinweis") else "")
+        + "Fundstellen aus den alten Gesprächen:\n" + "\n".join(zeilen)
         + "\n" + ARCHIV_FLUSS_ANWEISUNG
     ))
 

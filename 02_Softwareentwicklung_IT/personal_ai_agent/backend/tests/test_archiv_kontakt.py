@@ -22,6 +22,11 @@ CHATS = [
 ]
 
 
+@pytest.fixture(autouse=True)
+def ohne_echte_profile(tmp_path, monkeypatch):
+    monkeypatch.setenv("GRUPPEN_QUIZ_BASIS", str(tmp_path))
+
+
 @pytest.fixture
 def suche(tmp_path):
     import sqlite3

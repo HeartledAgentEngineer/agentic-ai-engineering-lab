@@ -116,6 +116,9 @@ MIN_LAENGE = 3
 _TITEL_EINZEL = re.compile(r"^(?:whatsapp(?:[ -]chat)?|chat)\s+mit\s+(.+)$", re.IGNORECASE)
 _TITEL_GRUPPE = re.compile(r"^whatsapp-gruppe:\s*(.+)$", re.IGNORECASE)
 
+# meta-Eintrag: {conversation_id: [spaetere Titel, der heutige zuletzt]} fuer umbenannte Chats.
+META_CHAT_NAMEN = "chat_namen"
+
 # Nur Fragen nach einem Austausch werden in der Vorabsuche auf einen Kontakt
 # eingegrenzt — „ich fahre mit X weg" soll das uebrige Archiv nicht ausblenden.
 _AUSTAUSCH = re.compile(
@@ -264,6 +267,17 @@ def _normalisiere(wort: str) -> str:
 def _woerter(text: str) -> List[str]:
     """Woerter in Normalform, fuer Vergleiche an Wortgrenzen."""
     return [_normalisiere(w) for w in re.findall(r"\w+", text or "")]
+
+
+def _chat_namen(roh: Optional[str]) -> Dict[str, List[str]]:
+    """Spaetere Chattitel aus ``meta``; Unlesbares zaehlt als nicht vorhanden."""
+    try:
+        daten = json.loads(roh or "{}")
+    except ValueError:
+        return {}
+    if not isinstance(daten, dict):
+        return {}
+    return {k: [t for t in v if isinstance(t, str)] for k, v in daten.items() if isinstance(v, list)}
 
 
 def ausschnitt(text: str, laenge: int = AUSSCHNITT_MAX, begriffe: Sequence[str] = ()) -> str:
@@ -504,41 +518,83 @@ class ArchivSuche:
 
     # ── Gespraeche eines Kontakts ────────────────────────────────────────
     def gespraeche_zu_kontakt(self, name: str) -> Dict[str, Any]:
-        """Die Gespraeche mit einem Kontakt, erkannt am Chattitel.
+        """Die Gespraeche mit einem Kontakt, erkannt am Chattitel, frueheren Titel oder Spitznamen.
 
         Verglichen wird an Wortgrenzen („Jo" ist nicht „Jolanda"). Ein exakter
         Name geht vor, Einzelchats gehen vor Gruppen. ``status``: ``eindeutig``,
         ``mehrdeutig`` (mehrere Namen passen), ``unbekannt`` oder ``fehler``.
+        ``hinweis`` erklaert, wenn der Chat im Archiv anders heisst als gefragt.
         """
-        ergebnis: Dict[str, Any] = {"status": "unbekannt", "namen": [], "gespraeche": [], "gruppe": False}
+        fund, exakt = self._chats_nach_titel(name)
+        if fund["status"] == "fehler" or exakt or not _woerter(name):
+            return fund
+        try:
+            from app.services.gruppen_quiz import personen_mit_spitzname
+            personen = personen_mit_spitzname(name)
+        except Exception as e:  # noqa: BLE001 - ohne Profile bleibt es beim Titel
+            logger.warning("Spitznamen nicht lesbar: %s", type(e).__name__)
+            personen = []
+        if not personen:
+            return fund
+        # Alle Moeglichkeiten zusammen: Auch wer keinen Chat hat, kann gemeint sein.
+        teile = [self._chats_nach_titel(p)[0] for p in personen]
+        if any(t["status"] == "fehler" for t in teile):
+            return {**fund, "status": "fehler"}
+        if len(personen) == 1 and not teile[0]["gespraeche"] and not fund["gespraeche"]:
+            return fund
+        namen: List[str] = []
+        ids: List[str] = []
+        for person, teil in [*zip(personen, teile), ("", fund)]:
+            namen += [n for n in (teil["namen"] or [person]) if n and n not in namen]
+            ids += [k for k in teil["gespraeche"] if k not in ids]
+        hinweis = f"„{name}“ ist laut Personenprofil ein Spitzname von {personen[0]}. {teile[0]['hinweis']}".strip()
+        return {"status": "eindeutig" if len(namen) == 1 else "mehrdeutig", "namen": namen, "gespraeche": ids,
+                "gruppe": teile[0]["gruppe"], "hinweis": hinweis if len(namen) == 1 else ""}
+
+    def _chats_nach_titel(self, name: str) -> Tuple[Dict[str, Any], bool]:
+        """(Fund, heisst heute genau so?) nach heutigem und frueheren Titeln."""
+        ergebnis: Dict[str, Any] = {"status": "unbekannt", "namen": [], "gespraeche": [], "gruppe": False,
+                                    "hinweis": ""}
         gesucht = _woerter(name)
         if not self.is_available:
-            return {**ergebnis, "status": "fehler"}
+            return {**ergebnis, "status": "fehler"}, False
         if not gesucht or gesucht == ["unbekannt"]:
-            return ergebnis
+            return ergebnis, False
         try:
             with self._ro() as db:
                 zeilen = db.execute(
                     "SELECT conversation_id, title FROM gespraeche WHERE title <> '' ORDER BY conversation_id"
                 ).fetchall()
+                spaetere = _chat_namen(self._meta(db).get(META_CHAT_NAMEN))
         except sqlite3.Error as e:
             logger.warning("Kontaktsuche fehlgeschlagen: %s", type(e).__name__)
-            return {**ergebnis, "status": "fehler"}
+            return {**ergebnis, "status": "fehler"}, False
 
         for muster, gruppe in ((_TITEL_EINZEL, False), (_TITEL_GRUPPE, True)):
-            passend: Dict[Tuple[str, ...], Tuple[str, List[str]]] = {}
+            funde = []      # (Rang, heutiger Name, Name im Archiv, Kennung); 0 heisst heute so, 1 frueher, 2 Teil
             for z in zeilen:
-                m = muster.match(z["title"].strip())
-                worte = _woerter(m[1]) if m else []
-                if any(worte[i:i + len(gesucht)] == gesucht for i in range(len(worte))):
-                    passend.setdefault(tuple(worte), (m[1].strip(), []))[1].append(z["conversation_id"])
-            if tuple(gesucht) in passend:
-                passend = {tuple(gesucht): passend[tuple(gesucht)]}
-            if passend:
-                return {"status": "eindeutig" if len(passend) == 1 else "mehrdeutig", "gruppe": gruppe,
-                        "namen": [n for n, _ in passend.values()],
-                        "gespraeche": [k for _, ids in passend.values() for k in ids]}
-        return ergebnis
+                titel = [z["title"], *spaetere.get(z["conversation_id"], [])]
+                namen = [m[1].strip() for m in (muster.match(t.strip()) for t in titel) if m]
+                worte = [_woerter(n) for n in namen]
+                if not any(w[i:i + len(gesucht)] == gesucht for w in worte for i in range(len(w))):
+                    continue
+                rang = 0 if worte[-1] == gesucht else 1 if gesucht in worte else 2
+                funde.append((rang, namen[-1], namen[0], z["conversation_id"]))
+            bester = min((f[0] for f in funde), default=2)
+            if bester < 2:
+                funde = [f for f in funde if f[0] == bester]
+            if not funde:
+                continue
+            passend: Dict[Tuple[str, ...], str] = {}
+            for _, heute, _, _ in funde:
+                passend.setdefault(tuple(_woerter(heute)), heute)
+            anders = next((f for f in funde if _woerter(f[1]) != _woerter(f[2])), None)
+            eindeutig = len(passend) == 1
+            return {"status": "eindeutig" if eindeutig else "mehrdeutig", "gruppe": gruppe,
+                    "namen": list(passend.values()), "gespraeche": [f[3] for f in funde],
+                    "hinweis": (f"Der Chat „{anders[1]}“ steht in den Fundstellen unter dem früheren Namen "
+                                f"„{anders[2]}“, es ist derselbe Chat.") if eindeutig and anders else ""}, bester == 0
+        return ergebnis, False
 
     def kontakt_in_frage(self, frage: str) -> Optional[Dict[str, Any]]:
         """„Was habe ich mit X ueber Y geschrieben?" → Gespraeche mit X und das Thema Y.
