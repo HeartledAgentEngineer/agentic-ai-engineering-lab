@@ -58,8 +58,12 @@ def test_kein_raten_bei_ausfall_konflikt_oder_altem_stand(basis):
     daten.append(signal())
     assert quelle.kurz()["belegungen"]["alpha"]["status"] == "aktiv"
     t[0] += 54
+    langsam = quelle.kurz()      # #654: lädt der Projektstand langsam, bleibt die Farbe; Aktionen gelten schon als gesperrt
+    assert langsam["stand_alter_s"] > 60 and langsam["belegungen"]["alpha"]["harness"]
+    assert leitwarte_bindung.belegungen(dict(basis, stand_alter_s=61, aktivitaet=[dict(signal(), worktree="wt-alpha")]))["alpha"]["status"] == "veraltet"
+    t[0] += 240
     alt = quelle.kurz()
-    assert alt["stand_alter_s"] > 60 and alt["belegungen"]["alpha"]["status"] == "veraltet"
+    assert alt["stand_alter_s"] > 300 and alt["belegungen"]["alpha"]["status"] == "veraltet"
     assert not alt["belegungen"]["alpha"]["harness"]
     ausfall = Signale(lambda: basis, lambda p: 1/0)
     assert ausfall.board()["belegungen"]["alpha"]["status"] == "unbekannt"

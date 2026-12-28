@@ -1239,9 +1239,12 @@ def render_js() -> str:
     var key = projektKey(projekt);
     return Object.prototype.hasOwnProperty.call(liste,key) ? liste[key] : null;
   }
+  // #654: Lädt der Projektstand auf einem ausgelasteten PC langsam, bleiben Farbe und Programm stehen: Die Chats werden jede Sekunde
+  // gemessen. Starts und andere Aktionen verlangen weiterhin einen Stand unter 60 Sekunden.
+  function anzeigeAlt() { return !!board && board.stand_alter_s > 300; }
   function taetigkeitVon(projekt, worktree) {
     var a = belegung(projekt);
-    if (board && board.stand_alter_s > 60) { return null; }
+    if (anzeigeAlt()) { return null; }
     if (a) {
       return a.status === "aktiv" && (!worktree || a.worktree === worktree) ? a : null;
     }
@@ -1296,16 +1299,15 @@ def render_js() -> str:
     var a = belegung(w.projekt);
     return (a && a.branch === w.branch && a.worktree === w.name && a.zuletzt) || null;
   }
-  // #647: Der Start ist auch ein Beleg. Zehn Minuten lang trägt das Shuttle die Farbe des Programms, das es losgeschickt hat,
-  // außer ein Programm hat seither gearbeitet.
-  function startHarness(w) {
+  // #647, #654: Kein Shuttle ist farblos. Arbeitet gerade niemand, trägt es die Farbe des Programms, das zuletzt daran war.
+  function letzterHarness(w) {
     var z = letzterChatBeleg(w);
-    return z && z.gestartet && Date.now() - Date.parse(z.zeit) < 600000 ? harnessSchluessel(z.harness) : "";
+    return z ? harnessSchluessel(z.harness) : "";
   }
   // #369: „Belegt“ gibt es nicht. Entweder arbeitet jemand daran, oder die Arbeit treibt und zeigt, warum.
   function arbeitsLage(w) {
     var z = board && letzterChatBeleg(w);
-    if (!board || board.stand_alter_s > 60) {     // #444: Der letzte Stand bleibt mit seiner Zeit stehen, bis der neue da ist.
+    if (!board || anzeigeAlt()) {     // #444: Der letzte Stand bleibt mit seiner Zeit stehen, bis der neue da ist.
       var seit = board ? new Date(Date.now() - board.stand_alter_s * 1000).toISOString() : "";
       return { wort: "STAND ALT", art: "warn", text: (z ? "zuletzt " + (NAME[harnessSchluessel(z.harness)] || z.harness) + " " + vorZeit(z.zeit) + " · " : "") +
         (seit ? "Stand " + vorZeit(seit) : "Stand wird geladen") };
@@ -1326,7 +1328,7 @@ def render_js() -> str:
     if (!z) { return { wort: "TREIBT", art: "ruht", text: "treibt · niemand arbeitet daran" + plus }; }
     var letzter = harnessSchluessel(z.harness), name = NAME[letzter] || z.harness;
     return { wort: "TREIBT", art: "ruht", text: "treibt · " + (ohneTreibstoff(letzter) ? name + " ist im Limit" :
-      (z.gestartet ? "gestartet von " : "zuletzt ") + name + (z.quelle ? " · Chat " + z.quelle : "") + " · " + vorZeit(z.zeit)) + plus };
+      (z.gestartet ? "gestartet von " : z.uebernommen ? "übernommen von " : "zuletzt ") + name + (z.quelle ? " · Chat " + z.quelle : "") + " · " + vorZeit(z.zeit)) + plus };
   }
   function brauchtNutzer(w) {      // #632: Orbi hat die Frage nicht selbst beantwortet
     var a = (board.anstoesse || {})[w.projekt];
@@ -4033,7 +4035,7 @@ def render_js() -> str:
     }
     var feld = el("signal-abruf");
     if (!feld) return;
-    var alt = b.stand_alter_s > 60;
+    var alt = b.stand_alter_s > 300;
     feld.textContent = b.signal_fehler ? "Abruf unvollständig" :
       b.signal_wechsel ? "Projektwechsel · Stand folgt" :
       alt ? "Projektstand veraltet" : b.signal_abruf ? "Abruf " + signalZeit({zeit:b.signal_abruf}) : "";
@@ -4063,13 +4065,13 @@ def render_js() -> str:
     board.signal_fehler = !!d.signal_fehler;
     board.signal_wechsel = wechsel;
     signalZeitZeigen(board);
-    if (JSON.stringify(alt) === JSON.stringify(neu) && board.stand_alter_s <= 60) return;
+    if (JSON.stringify(alt) === JSON.stringify(neu) && !anzeigeAlt()) return;
     board.belegungen = neu;
     board.aktivitaet = [];  // keine Ersatzzuordnung aus dem älteren Board
     shuttles.forEach(function (sh) {
       if (!sh.worktreeVorhanden) return;
       sh.taetig = taetigkeitVon(sh.projekt, sh.name);
-      sh.harness = sh.taetig ? harnessSchluessel(sh.taetig.harness) : startHarness(sh);
+      sh.harness = sh.taetig ? harnessSchluessel(sh.taetig.harness) : letzterHarness(sh);
     });
     document.querySelectorAll(".karte[data-kennung]").forEach(function (k) {
       if (k.signalZeigen) k.signalZeigen();
@@ -4436,8 +4438,7 @@ def render_js() -> str:
   }
   // #443: Das Shuttle leuchtet in der Farbe des Programms, das gerade daran arbeitet. Wartet es, bleibt es dunkel.
   function lichtFarbe(s) {
-    if (!s || !s.harness || (!s.bereit && ohneTreibstoff(s.harness)) || (s.taetig && s.taetig.art === "wartet")) { return ""; }
-    return farbe(s.harness) || "";
+    return s && s.harness ? farbe(s.harness) || "" : "";      // #654: auch wartend und im Limit; den Zustand nennt die Plakette
   }
   function shuttleModell(THREE, nah) {
     // #443, Form A: +X ist der Bug. Beide Detailstufen teilen dieselben Formen und Düsenachsen.
@@ -5368,9 +5369,9 @@ def render_js() -> str:
       if (!w.landung && zustandVon(w) === "gelandet" && !schonDa.has(flugKennung(w))) { return; }      // alter Merge: keine Geister-Landung
       var z = zustandVon(w), n = jeProjekt[w.projekt] = (jeProjekt[w.projekt] || 0) + 1;
       var taet = taetigkeitVon(w.projekt, w.name);
-      // #194: nur eine belegte Aktivitaet faerbt das Shuttle. Ohne Beleg bleibt es neutral,
-      // statt die Projektrolle (z. B. Claude) zu behaupten.
-      var aktiverHarness = (taet && harnessSchluessel(taet.harness)) || startHarness(w);
+      // #194: nur belegte Arbeit faerbt das Shuttle, laufende oder die letzte (#654).
+      // Ohne Beleg bleibt es neutral, statt die Projektrolle (z. B. Claude) zu behaupten.
+      var aktiverHarness = (taet && harnessSchluessel(taet.harness)) || letzterHarness(w);
       neu.push({
         commits: w.commits, git: w.landung ? "" : gitStand(w), vermisst: w.vermisst, ohneBaum: w.ohneBaum, landung: w.landung,
         ungesichert: w.ungesichert, ungepusht: w.ungepusht, eigene: w.eigene, git_zeit: w.git_zeit,
@@ -6072,7 +6073,7 @@ def render_js() -> str:
   function shuttleZeichnen(p, s, t, dpr, winkel, istHover) {
     var ue = s.bereit ? null : uebergabeZustand(s.projekt, t);
     var imLimit = !s.bereit && ohneTreibstoff(s.harness);
-    var f = s.bereit ? "#8b97a8" : imLimit ? "#94a3b8" : (ue && ue.farbe) || farbe(s.harness);
+    var f = (ue && ue.farbe) || farbe(s.harness);
     var skal = Math.max(1.0, Math.min(cv.width, cv.height) / (860 * dpr));
     var g = 1.45 * dpr * p.gr * skal;
     var antrieb = imLimit ? 0 : (ue ? ue.antrieb : 1);
@@ -6108,9 +6109,8 @@ def render_js() -> str:
       cx.fillStyle = glut; cx.beginPath(); cx.arc(-20 * g, 0, gl, 0, 7); cx.fill(); cx.globalAlpha = basis;
     }
     {
-      if (imLimit) { cx.filter = "grayscale(1) brightness(0.74)"; }
       // Star-Trek-Anmutung (#194): runder Rumpf mit zwei Plasma-Gondeln an Pylonen
-      var rumpf = imLimit ? "#7c8796" : "#dce7f5";
+      var rumpf = "#dce7f5";
       cx.fillStyle = rumpf;
       cx.beginPath(); cx.ellipse(0, 0, 12 * g, 4.6 * g, 0, 0, 7); cx.fill();
       cx.beginPath(); cx.moveTo(12.5 * g, 0); cx.lineTo(6 * g, -3.4 * g); cx.lineTo(6 * g, 3.4 * g); cx.closePath(); cx.fill();
@@ -6118,7 +6118,7 @@ def render_js() -> str:
       cx.beginPath(); cx.moveTo(-2 * g, -2.8 * g); cx.lineTo(-6 * g, -7.4 * g); cx.stroke();
       cx.beginPath(); cx.moveTo(-2 * g, 2.8 * g); cx.lineTo(-6 * g, 7.4 * g); cx.stroke();
       [-8.4, 8.4].forEach(function (gy) {
-        cx.fillStyle = imLimit ? "#5f6977" : "#c3d2e6";
+        cx.fillStyle = "#c3d2e6";
         cx.beginPath(); cx.ellipse(-7 * g, gy * g, 7.4 * g, 2.4 * g, 0, 0, 7); cx.fill();
         cx.fillStyle = f;
         // Triebwerksaustritt zeigt nach HINTEN (-x) - das Shuttle fliegt nach rechts.
@@ -6462,14 +6462,13 @@ def render_js() -> str:
         teil.grau = imLimit; teil.ton = ton;
         teil.materialien.forEach(function(m) {
           m.mat.color.copy(m.farbe);
-          if (imLimit) { m.mat.color.setHSL(0,0,m.mat.color.getHSL({}).l * 0.6); }
-          m.mat.emissiveIntensity = imLimit ? 0 : m.leuchten;
-          if (m.mat.name === "Licht" && !imLimit) { lichtSetzen(m.mat, ton && lichtTon(ton)); }
+          m.mat.emissiveIntensity = m.leuchten;
+          if (m.mat.name === "Licht") { lichtSetzen(m.mat, ton && lichtTon(ton)); }
         });
       }
       var licht = lichtTon(ton);
       teil.duese.uniforms.ton.value.copy(licht);
-      var schubZiel = !ton ? 0 : (hoverShuttle === s ? 1 : 0.9);           // ruhiger Antrieb ohne Flackern
+      var schubZiel = !ton || imLimit ? 0 : (hoverShuttle === s ? 1 : 0.9);           // ruhiger Antrieb ohne Flackern
       teil.schub = (imLimit || teil.schub === undefined) ? schubZiel : teil.schub + (schubZiel - teil.schub) * Math.min(1, dtZ * 5);
       teil.duese.uniforms.staerke.value = teil.schub;
       teil.scheine.forEach(function (l) { l.mat.color.copy(licht); l.mat.opacity = l.kraft * teil.schub; });

@@ -11,7 +11,7 @@ def test_shuttle_farbe_kommt_vom_aktiven_harness():
     assert "var taet = taetigkeitVon(w.projekt, w.name);" in js
     assert "|| taetigkeitVon(w.projekt, null)" not in js
     assert "treffer.length === 1" in js and 'a.status === "aktiv"' in js
-    assert "var aktiverHarness = (taet && harnessSchluessel(taet.harness)) || startHarness(w);" in js
+    assert "var aktiverHarness = (taet && harnessSchluessel(taet.harness)) || letzterHarness(w);" in js
     assert "harnessVon(w.projekt);" not in js
     assert "harness: aktiverHarness" in js
 
