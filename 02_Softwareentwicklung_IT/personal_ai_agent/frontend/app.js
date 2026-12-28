@@ -9350,6 +9350,8 @@ class LiveVoiceClient {
         this.vadThreshold = 0.025;
         this.bargeInSpeakThreshold = 0.08;
         this.bargeInGuardMs = 180;
+        // Issue #689: mittlerer Pegel, mit dem Orbis eigene Stimme im Mikrofon ankommt.
+        this._echoPegel = 0;
         this.inUtterance = false;
         this.silenceFrames = 0;
         this.maxSilenceFrames = 22;
@@ -9584,13 +9586,13 @@ class LiveVoiceClient {
                         this.updateDiagnoseUi('interrupted', this.rmsLevel);
                         if (this.onInterrupted) this.onInterrupted();
                     } else if (msg.type === 'state_change' && msg.state) {
-                        if (msg.state === 'idle' && (this.currentAudio || this._currentSourceNode || this.audioQueue.length)) {
+                        if (msg.state === 'idle' && this._spricht()) {
                             return;
                         }
                         this.state = msg.state;
                         this.updateDiagnoseUi(msg.state, this.rmsLevel);
                     } else if (msg.type === 'turn_done') {
-                        if (!this.currentAudio && !this._currentSourceNode && !this.audioQueue.length) {
+                        if (!this._spricht()) {
                             this.state = 'idle';
                             this.updateDiagnoseUi('idle', this.rmsLevel);
                         }
@@ -9735,6 +9737,11 @@ class LiveVoiceClient {
         this._autoUiAktualisieren();
     }
 
+    /** Orbi spricht: vom ersten Satz bis zum letzten gespielten Ton, auch waehrend ein Satz entpackt wird. */
+    _spricht() {
+        return !this._wiedergabeGemeldet || !!this.currentAudio || !!this._currentSourceNode || this.audioQueue.length > 0;
+    }
+
     _wiedergabeEndeMelden() {
         // Echo-Schutz (12.12.2026): genau einmal je Wiedergabe melden; nach einem
         // Barge-In (stopPlaybackImmediately) wird nicht gemeldet, weil der Nutzer
@@ -9796,7 +9803,7 @@ class LiveVoiceClient {
 
     enqueueTtsAudio(audioB64, sentence) {
         this.audioQueue.push({ audioB64, sentence });
-        if (!this.currentAudio && !this._currentSourceNode) {
+        if (!this.currentAudio && !this._currentSourceNode && this._wiedergabeGemeldet) {
             this._playNextInQueue();
         }
     }
@@ -9925,12 +9932,15 @@ class LiveVoiceClient {
         }
 
         // 1. Lokales 200-ms-Barge-In waehrend SPEAKING oder THINKING (mit Echo-Schutz beim Sprechen)
-        if (this.state === 'speaking' || this.state === 'thinking') {
-            const inEchoSchutz = this.state === 'speaking' && this._playbackStartedAt > 0
+        const spricht = this.state === 'speaking' || !this._wiedergabeGemeldet;
+        if (spricht || this.state === 'thinking') {
+            const inEchoSchutz = spricht && this._playbackStartedAt > 0
                 && (Date.now() - this._playbackStartedAt) < this.bargeInGuardMs;
-            const schwelle = this.state === 'speaking'
-                ? Math.max(this.vadThreshold * 2.8, this.bargeInSpeakThreshold)
+            // Wer unterbricht, muss deutlich lauter sein als Orbis Echo. Obergrenze, damit es immer moeglich bleibt.
+            const schwelle = spricht
+                ? Math.min(0.25, Math.max(this.vadThreshold * 2.8, this.bargeInSpeakThreshold, this._echoPegel * 2))
                 : this.vadThreshold;
+            if (spricht && rms >= this.vadThreshold) this._echoPegel += (rms - this._echoPegel) * 0.01;
             if (!inEchoSchutz && rms >= schwelle) {
                 this.speakingSpeechFrames++;
                 if (this.speakingSpeechFrames >= this.bargeInFramesRequired) {
@@ -9949,6 +9959,13 @@ class LiveVoiceClient {
             } else {
                 this.speakingSpeechFrames = 0;
             }
+        }
+        // Issue #689: Solange Orbi zu hoeren ist, geht kein Ton an die Mitschrift. Sonst schreibt der
+        // Server Orbis Stimme mit, und eine Satzpause stellte die App mitten im Satz auf 'thinking'.
+        if (spricht) {
+            this.inUtterance = false;
+            this.silenceFrames = 0;
+            return;
         }
 
         // 2. VAD-Gating mit 22-Frame-Nachlauf (450 ms)

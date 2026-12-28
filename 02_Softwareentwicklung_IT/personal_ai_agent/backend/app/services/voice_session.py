@@ -72,6 +72,10 @@ GREET_TEXT_STANDARD = "Hallo Sebastian, ich höre zu."
 GREET_TEXT_AUTO = "Hallo Sebastian, Auto-Modus aktiv. Sprich einfach los."
 
 
+ECHO_VERGLEICH_S = 45.0        # so lange gilt ein gesprochener Satz als moegliches Echo (#689)
+_WORT = re.compile(r"\w+")
+
+
 def _filler_fuer_werkzeuge(tool_calls: List[Dict[str, Any]]) -> str:
     namen = {
         str(((tc.get("function") or {}).get("name") or "")).strip().lower()
@@ -329,6 +333,11 @@ class FullDuplexVoicePipeline:
         # laeuft weiter ueber den Barge-In (siehe ingest_pcm_chunk).
         self.echo_nachlauf_bis: float = 0.0
         self.echo_nachlauf_dauer_s: float = 0.6
+        # Issue #689: Verschickt ist nicht abgespielt. Bis das Handy "wiedergabe_ende" meldet, laeuft
+        # Orbis Stimme noch; so lange entsteht kein Sprechsegment. Die Zeitgrenze ist aus der
+        # Textlaenge geschaetzt und greift nur, wenn die Meldung ausbleibt.
+        self.wiedergabe_bis: float = 0.0
+        self._gesprochen: List[tuple[float, str]] = []      # (Zeit, Satz) fuer den Vergleich mit Gehoertem
         self._pre_roll_chunks: collections.deque[bytes] = collections.deque(
             maxlen=self.barge_in_chunks_required
         )
@@ -414,6 +423,7 @@ class FullDuplexVoicePipeline:
         self.interrupt_event.set()
         self._barge_in_counter = 0
         self._barge_in_sprache.clear()
+        self.wiedergabe_bis = 0.0
 
         # 1. Queues sofort synchron leeren (< 1 ms)
         self.leere_queue(self.tts_sentence_queue)
@@ -532,6 +542,27 @@ class FullDuplexVoicePipeline:
         STT Orbis eigene Stimme (Im Freisprechbetrieb) und Orbi antwortet sich selbst.
         """
         self.echo_nachlauf_bis = time.monotonic() + self.echo_nachlauf_dauer_s
+        self.wiedergabe_bis = 0.0
+
+    def _wiedergabe_merken(self, satz: str) -> None:
+        """Ein Satz geht ans Handy: Sperre verlaengern und Wortlaut fuer den Echo-Vergleich merken."""
+        jetzt = time.monotonic()
+        self.wiedergabe_bis = max(jetzt, self.wiedergabe_bis) + 2.0 + len(satz) * 0.1
+        self._gesprochen = [(z, s) for z, s in self._gesprochen if jetzt - z < ECHO_VERGLEICH_S] + [(jetzt, satz)]
+
+    def _ist_eigenes_echo(self, text: str) -> bool:
+        """Hat die Spracherkennung nur Orbis letzte Saetze gehoert? Erst ab vier Woertern sicher genug."""
+        gehoert = _WORT.findall(text.casefold())
+        if len(gehoert) < 4:
+            return False
+        jetzt = time.monotonic()
+        eigene: set[tuple[str, str]] = set()
+        for zeit, satz in self._gesprochen:
+            if jetzt - zeit < ECHO_VERGLEICH_S:
+                woerter = _WORT.findall(satz.casefold())
+                eigene.update(zip(woerter, woerter[1:]))
+        paare = list(zip(gehoert, gehoert[1:]))
+        return sum(p in eigene for p in paare) >= 0.8 * len(paare)
 
     def _echo_nachlauf_aktiv(self) -> bool:
         """True, solange der Echo-Nachlauf nach dem Wiedergabe-Ende laeuft."""
@@ -581,12 +612,14 @@ class FullDuplexVoicePipeline:
         #    Orbi antwortet sich selbst. Echte Unterbrechungen laufen ueber den Barge-In oben
         #    (inkl. Pre-Roll) und sind davon nicht betroffen. Nach dem Wiedergabe-Ende (Client
         #    meldet "wiedergabe_ende") startet zusaetzlich fuer ~0,6 s kein neues Segment.
-        if self.session.state in (VoiceSessionState.SPEAKING, VoiceSessionState.THINKING):
+        #    Issue #689: Dasselbe gilt, solange das Handy verschickte Saetze noch abspielt.
+        spielt_noch = time.monotonic() < self.wiedergabe_bis
+        if spielt_noch or self.session.state in (VoiceSessionState.SPEAKING, VoiceSessionState.THINKING):
             self._speech_active = False
             self._silence_counter = 0
             self._speech_chunks = []
         if not barge_in_triggered:
-            if rms >= self.vad_rms_threshold and not self._echo_nachlauf_aktiv():
+            if rms >= self.vad_rms_threshold and not spielt_noch and not self._echo_nachlauf_aktiv():
                 self._speech_active = True
                 self._silence_counter = 0
                 self._speech_chunks.append(chunk)
@@ -652,6 +685,11 @@ class FullDuplexVoicePipeline:
 
         # Waehrend der STT kann aufgelegt oder eine neuere Generation gestartet worden sein.
         if gen != self._turn_generation or self.session.state == VoiceSessionState.HANGUP:
+            return
+
+        if text and self._ist_eigenes_echo(text):
+            logger.info("Eigene Stimme mitgehoert, keine Antwort (%d Zeichen).", len(text))
+            self._zurueck_zu_idle("eigenes_echo")
             return
 
         if text and text.strip():
@@ -1087,6 +1125,7 @@ class FullDuplexVoicePipeline:
 
         if mp3_bytes:
             audio_b64 = base64.b64encode(mp3_bytes).decode("ascii")
+            self._wiedergabe_merken(satz)
             await self.speaker_output_queue.put({
                 "type": "tts_audio",
                 "sentence": satz,

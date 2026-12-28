@@ -570,6 +570,51 @@ console.log('\n6) Echo-Schutz: wiedergabe_ende wird genau einmal gemeldet (Issue
     pruefe(gesendet.length === 1, 'nach stopPlaybackImmediately (Barge) keine Meldung');
 }
 
+console.log('\n7) Orbi hoert sich nicht selbst (Issue #689)');
+{
+    const teile = [/function berechneRmsPegelFloat32[\s\S]*?\n\}/, /function pegelAnzeigeSchritt[\s\S]*?\n\}/,
+        /function pcmFloat32ZuInt16_16k[\s\S]*?\n\}/, /class LiveVoiceClient[\s\S]*?\n\}/].map((r) => appSrc.match(r)[0]);
+    const Klasse = new Function(teile.join('\n') + '\nreturn LiveVoiceClient;')();
+    const neu = () => {
+        const c = new Klasse();
+        c.gesendet = [];
+        c.ws = { readyState: 1, send: (m) => c.gesendet.push(typeof m === 'string' ? JSON.parse(m).type : 'ton') };
+        c.isConnected = true;
+        c.isCallActive = true;
+        c.audioQueue.push({ audioB64: '', sentence: 'Satz' });
+        c._playNextInQueue();                       // Orbi spricht
+        c._playbackStartedAt = Date.now() - 5000;   // Schutzzeit am Satzanfang ist vorbei
+        return c;
+    };
+    const bild = (pegel) => new Float32Array(320).fill(pegel);
+    const ton = new ArrayBuffer(640);
+    const hoere = (c, pegel, anzahl) => { for (let i = 0; i < anzahl; i++) c.processPcmFrame20ms(bild(pegel), ton); };
+
+    let c = neu();
+    hoere(c, 0.05, 40);                             // eigene Stimme aus dem Lautsprecher
+    hoere(c, 0.001, 30);                            // Satzpause
+    pruefe(c.gesendet.length === 0, 'eigene Stimme geht waehrend der Wiedergabe nicht an den Server');
+    pruefe(c.state === 'speaking', 'Satzpause beendet das Sprechen nicht');
+    hoere(c, 0.05, 40);
+    pruefe(c.state === 'speaking' && c.gesendet.length === 0, 'danach unterbricht Orbi sich nicht selbst');
+
+    c = neu();
+    hoere(c, 0.09, 6); hoere(c, 0.001, 1);
+    for (let i = 0; i < 60; i++) { hoere(c, 0.09, 6); hoere(c, 0.001, 1); }
+    hoere(c, 0.09, 12);
+    pruefe(c.state === 'speaking', 'lautes Echo hebt die Schwelle zum Unterbrechen');
+    hoere(c, 0.4, 12);
+    pruefe(c.state !== 'speaking' && c.gesendet[0] === 'interrupt' && c.gesendet[1] === 'ton',
+        'der Nutzer kann weiter per Stimme unterbrechen, sein Satzanfang geht mit');
+
+    c = neu();
+    c.currentAudio = null;                          // Ton wird gerade entpackt
+    let gestartet = 0;
+    c._playNextInQueue = () => { gestartet++; };
+    c.enqueueTtsAudio('', 'zweiter Satz');
+    pruefe(gestartet === 0 && c.audioQueue.length === 1, 'zweiter Satz wartet, bis der erste fertig ist');
+}
+
     if (fehler > 0) {
         console.error(`\nFEHLER: ${fehler}`);
         process.exit(1);
