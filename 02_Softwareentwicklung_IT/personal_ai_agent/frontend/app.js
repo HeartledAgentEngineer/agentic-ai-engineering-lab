@@ -13330,7 +13330,7 @@ function tageslaufSchalterText(daten) {
 
 /** REINE Beschriftung der einzelnen Schalter im Tagesimport (Issues #519, #653). */
 const TAGESLAUF_WHATSAPP = {
-    agentenverlaeufe: 'Gespräche mit Claude Code, Codex und Antigravity täglich vom PC holen',
+    agentenverlaeufe: 'Gespräche mit Claude Code, Codex, Antigravity und Hermes täglich vom PC holen',
     whatsapp_chats: 'Neue WhatsApp-Nachrichten täglich ins Archiv holen',
     whatsapp_vektoren: 'Neue Nachrichten auch nach Bedeutung findbar machen (Text geht an OpenRouter, ohne Speicherung)',
 };

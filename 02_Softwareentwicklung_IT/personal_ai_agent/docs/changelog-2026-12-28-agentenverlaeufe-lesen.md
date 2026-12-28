@@ -1,7 +1,8 @@
 # Gespräche mit den Agentenprogrammen einsammeln, Schritt 1 (28.12.2026, Issue #653)
 
 `tools/archiv/agentenverlaeufe_lesen.py` stellt am PC die Gespräche mit Claude Code, Codex und Antigravity zusammen.
-Ins Archiv am Handy kommen sie damit noch nicht, das ist der nächste Schritt.
+Der Weg ins Archiv am Handy steht in `changelog-2026-12-28-agentenverlaeufe-import.md`. Auswahl und Hermes sind
+inzwischen erweitert, siehe `changelog-2026-12-28-agentenverlaeufe-vollstaendig.md`.
 
 **Was übernommen wird**
 
