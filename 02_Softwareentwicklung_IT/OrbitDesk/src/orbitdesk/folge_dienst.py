@@ -5,11 +5,14 @@ import argparse
 import json
 import re
 import threading
+import time
 from datetime import datetime
 from pathlib import Path
 
 from . import anzeige, besitz, chat_inspektor, chat_nachricht, claude_wecken, folgestart as fs, kaskade, leitwarte_aktivitaet
 from . import leitwarte_bindung as bindung, leitwarte_daten as ld, modi, paare, projekt_folge
+
+BEGINN_FRIST = 600.0      # so lange darf ein Chat nach der Quittung brauchen, bis er sichtbar arbeitet
 
 
 def mergebeleg(repo, r, run=ld._ausfuehren):
@@ -156,7 +159,9 @@ def _stand(repo, r):
         if fs.bindungsbeleg(ziel) != r["empfang"]:
             raise fs.Warten("Chatbindung geändert · Arbeitsbeginn unbestätigt")
         if not chat_inspektor.agent_ausfuehrungs_status(*ziel, thema=thema).get("aktiv"):
-            raise fs.Warten("Quittiert · wartet auf Arbeitsbeginn")
+            zu_lange = bool(r["empfang_zeit"]) and time.time() - datetime.fromisoformat(r["empfang_zeit"]).timestamp() > BEGINN_FRIST
+            raise fs.Warten("Angenommen, aber nicht begonnen · der Chat wartet vermutlich auf dich" if zu_lange
+                            else "Quittiert · wartet auf Arbeitsbeginn")
         aktiv = [a for a in aktiv if chat_inspektor._HARNESS_KANONISCH.get(a["harness"].lower()) == ziel[0]]
         return dict(worktrees=baeume, aktivitaet=aktiv,
                     issues=[dict(nummer=r["ziel"], labels=["projekt:" + thema])])
@@ -180,22 +185,42 @@ def _stand(repo, r):
                 gelandet=[dict(nummer=r["pr"], projekt=thema, branch=branch)])
 
 
+def _quittung(projekt, pr, nr) -> str:
+    """Steht so in genau einem Auftrag und erkennt ihn wieder."""
+    return f"quittieren {projekt} {pr} {nr}."
+
+
+def _vor_dem_senden(repo, r):
+    """Letzte Prüfung nach der Reservierung. Hier ist noch nichts verschickt, deshalb gibt jeder Abbruch den Auftrag wieder frei (#630)."""
+    thema = r["projekt"]
+    try:
+        ziel = _bindung(repo, thema)
+        if ziel != r["bindung"]:
+            raise fs.Warten("Zuständigkeit hat gerade gewechselt")
+        _bereit(ziel, thema)
+        wt = _ordner(thema, ld.worktrees_lesen(repo))
+        if (ld._ausfuehren(["git", "status", "--porcelain"], wt).strip()
+                or ld._ausfuehren(["git", "branch", "--show-current"], wt).strip()
+                or ld._ausfuehren(["git", "rev-parse", "HEAD"], wt).strip() != r["hauptstand"]):
+            raise fs.Warten("Arbeitskopie oder Chat noch belegt")
+        return ziel, wt
+    except fs.Warten as exc:
+        raise fs.NichtGesendet(str(exc)) from None
+    except Exception:  # noqa: BLE001 - keine privaten Fehlertexte
+        raise fs.NichtGesendet("Prüfung fehlgeschlagen · nächster Versuch folgt") from None
+
+
 def _senden(repo, r, nr):
     thema = r["projekt"]
-    ziel = _bindung(repo, thema)
-    if ziel != r["bindung"]:
-        return False
-    _bereit(ziel, thema)
-    wt = _ordner(thema, ld.worktrees_lesen(repo))
-    if (ld._ausfuehren(["git", "status", "--porcelain"], wt).strip()
-            or ld._ausfuehren(["git", "branch", "--show-current"], wt).strip()
-            or ld._ausfuehren(["git", "rev-parse", "HEAD"], wt).strip() != r["hauptstand"]):
-        return False
+    ziel, wt = _vor_dem_senden(repo, r)
     text = (f"OrbitDesk Folgeauftrag nach PR #{r['pr']}. Prüfe die Zuständigkeit für {thema} und Issue #{nr}. "
             f"Quittiere bei gültiger Bindung im OrbitDesk-Paket mit "
-            f"python -m orbitdesk.folge_dienst quittieren {thema} {r['pr']} {nr}. "
+            f"python -m orbitdesk.folge_dienst {_quittung(thema, r['pr'], nr)} "
             f"Nur bei erfolgreicher Quittung Issue #{nr} gemäß AGENTS.md im bestehenden {wt.name} bearbeiten. "
-            f"Der Branch muss mit -{nr} enden. Bei Konflikten stoppen. Keine zweite Arbeitskopie.")
+            f"Der Branch muss mit -{nr} enden. Keine zweite Arbeitskopie. "
+            "Das Programm-Etikett am Issue (etwa claude-pc) ist keine Belegung: Es zählt die Quittung, passe das Etikett selbst an. "
+            "Stoppe nur, wenn die Quittung scheitert, ein fremder Branch im Ordner liegt oder Arbeit verloren ginge. "
+            "Sonst nicht nachfragen, sondern beginnen und Offenes ins Issue schreiben.")
     versand = chat_nachricht.senden(*ziel, _chat(thema), text, hintergrund=True, als_user=ziel[0] == "agy")
     return versand.status if versand.ok else "fehler"
 
@@ -209,7 +234,8 @@ def _weckung(repo, r) -> str:
     ziel = _bindung(repo, r["projekt"])
     if ziel[0] != "claude" or fs.bindungsbeleg(ziel) != r["empfang"]:
         return ""
-    stand = chat_nachricht.nachricht_stand(ziel[1])
+    # #630: Nur dieser Auftrag zählt. Das „abgeholt“ einer anderen Nachricht sagt über ihn nichts.
+    stand = chat_nachricht.nachricht_stand(ziel[1], enthaelt=_quittung(r["projekt"], r["pr"], r["ziel"]))
     return stand["meldung"] if stand.get("status") in ("wartet_auf_weckung", "abgeholt") else ""
 
 

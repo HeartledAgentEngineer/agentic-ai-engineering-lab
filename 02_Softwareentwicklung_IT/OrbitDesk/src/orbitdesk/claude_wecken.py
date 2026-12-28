@@ -4,6 +4,9 @@ Der Weckruf über `wake.json` erreicht nur einen Chat, dessen Claude-Prozess noc
 ihn mit `claude --bg --resume <Kennung>` unter derselben Kennung im Hintergrund fort. Den Auftrag selbst holt der Chat wie
 immer aus dem Postfach, der Aufruf ist nur ein fester Anstoß.
 
+Zu den Aufträgen zählen auch Übergaben aus dem Postfach des Wechselassistenten (#630). Läuft der Prozess noch und ruht,
+hat der Hook den Weckruf verpasst (etwa bei Zeitüberschreitung unter Last); dann schreibt OrbitDesk ihn erneut.
+
 Schranken: Geweckt wird je Auftrag höchstens einmal, nur ein dem Projekt zugeordneter Chat und nur, wenn die Prozessliste
 von Claude Code lesbar ist und ihn als beendet zeigt. Weitere Schalter sind verboten, sie erzeugen eine Kopie des Chats.
 Ein geweckter Chat, der länger ruht, wird wieder beendet, damit die Claude-App ihn normal öffnen kann.
@@ -16,7 +19,7 @@ import shutil
 import subprocess
 import threading
 import time
-from datetime import datetime
+from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
@@ -30,10 +33,12 @@ STILLE = 120.0               # wer gerade noch ins Protokoll schrieb, ist nicht 
 WIRKUNG = 180.0              # danach gilt ein Weckversuch ohne Abholung als wirkungslos
 FEIERABEND = 600.0           # so lange ruht ein geweckter Chat, bevor OrbitDesk ihn wieder beendet
 PROZESS_PAUSE = 2.0
+NACHFASSEN = 300.0           # Abstand, in dem ein ruhender Chat noch einmal gerufen wird
 LISTE_FRISCH, LISTE_RUHIG = 20.0, 300.0
 GEMERKT = 600.0              # so lange gilt die gemerkte Liste für Anzeigen
 _sperre = threading.Lock()
 _vorher: list[tuple[str, str]] = []
+_gerufen: dict[str, float] = {}
 _liste: tuple[float, dict[str, dict[str, Any]] | None] | None = None
 
 
@@ -147,6 +152,16 @@ def _im_limit(thema: str) -> bool:
     return s is not None and s.zustand == kaskade.LIMIT
 
 
+def _uebergaben(sitzung: str) -> list[tuple[float, str, str]]:
+    """Gültige Übergaben im Postfach: (Alter, Name, Thema). Gültigkeit entscheidet das Postfach selbst (Besitzmarke)."""
+    from . import postfach
+    ordner = postfach.ordner("claude", sitzung)
+    if not any(ordner.glob("*_neu.json")):
+        return []
+    return [(time.time() - datetime.fromisoformat(v.inhalt["zeit"]).timestamp(), v.datei.stem, v.inhalt["thema"])
+            for v in postfach.vormerken("claude", sitzung, frist=0.5) if v.inhalt["rolle"] == "neu"]
+
+
 def _offene() -> list[tuple[str, str]]:
     """Nicht abgeholte Aufträge an zugeordnete Chats, je Chat nur der älteste: (Kennung, Auftrag)."""
     gefunden = []
@@ -156,7 +171,8 @@ def _offene() -> list[tuple[str, str]]:
         sitzung, faellig = schluessel[7:], []
         try:
             dateien = list(cn._sitzung_ordner("claude", sitzung).glob("*.json"))
-        except ValueError:
+            eintraege = _uebergaben(sitzung)
+        except (ValueError, OSError):
             continue
         for datei in dateien:
             roh = _lesen(datei) if datei.name != cn.WATCH_MARKER else {}
@@ -164,13 +180,14 @@ def _offene() -> list[tuple[str, str]]:
                 alter = time.time() - datetime.fromisoformat(roh["zeit"]).timestamp()
             except (KeyError, ValueError, TypeError):
                 continue
-            if (_ordner() / f"{datei.stem}.json").exists():      # hatte seinen Versuch und hält neuere Aufträge nicht auf
-                continue
+            eintraege.append((alter, datei.stem, str(roh.get("thema"))))
+        for alter, nid, fuer in eintraege:
             if MINDESTALTER <= alter <= HOECHSTALTER and \
-                    chat_inspektor._normalisiere_thema(str(roh.get("thema"))) == chat_inspektor._normalisiere_thema(thema):
-                faellig.append((-alter, datei.stem))
+                    chat_inspektor._normalisiere_thema(fuer) == chat_inspektor._normalisiere_thema(thema):
+                # Wer seinen Weckversuch schon hatte, hält neuere Aufträge nicht auf. Allein bleibt er dran, bis er abgeholt ist (#630).
+                faellig.append(((_ordner() / f"{nid}.json").exists(), -alter, nid))
         if faellig:
-            gefunden.append((sitzung, min(faellig)[1], thema))
+            gefunden.append((sitzung, min(faellig)[2], thema))
     return [(s, n) for s, n, t in gefunden if not _im_limit(t)]
 
 
@@ -181,6 +198,14 @@ def _prozess(sitzung: str) -> int | None:
             return pid
         time.sleep(PROZESS_PAUSE)
     return None
+
+
+def _nachfassen(sitzung: str, nid: str) -> None:
+    """Der Chat ist offen und ruht: den normalen Weckruf wiederholen. Abholen kann ihn trotzdem nur ein Hook."""
+    if time.monotonic() - _gerufen.get(nid, -NACHFASSEN) < NACHFASSEN:
+        return
+    _gerufen[nid] = time.monotonic()
+    cn._wecke_claude_signal(sitzung, datetime.now(timezone.utc).isoformat(timespec="seconds"))
 
 
 def _wecken(sitzung: str, nid: str) -> str:
@@ -257,6 +282,12 @@ def takt() -> None:
     if chats is None:
         return
     for sitzung, nid in offen:
-        if _lage(chats, sitzung) == "beendet":
-            _wecken(sitzung, nid)
+        lage_jetzt = _lage(chats, sitzung)
+        try:
+            if lage_jetzt == "beendet":
+                _wecken(sitzung, nid)
+            elif lage_jetzt == "ruht":
+                _nachfassen(sitzung, nid)
+        except OSError:
+            continue      # ein nicht beschreibbarer Ordner hält die anderen Chats nicht auf
     _feierabend([d for d in marken if _ausgeruht(d)])      # Wecken kann gedauert haben: Ruhe neu prüfen
