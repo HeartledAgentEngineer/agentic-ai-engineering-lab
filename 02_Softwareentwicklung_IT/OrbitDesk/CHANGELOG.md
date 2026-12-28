@@ -1,5 +1,11 @@
 ## Unveröffentlicht
 
+## [0.11.84] - 2026-12-28
+
+- #561: Aufrufbezogene Schlüsselzuordnung (inkl. Schlüsselwechsel innerhalb eines Chats) mit getrenntem Restposten
+  „Unbekannter Schlüssel“ bei fehlendem Schlüsselfeld, Quellen-/Zeitraum-/Veraltet-Kennzeichnung am Schlüsselstand
+  sowie synthetische Tests für Mehrkonten, Schlüsselwechsel, Abrechnung ohne Doppelzählung und Browser-Interaktion.
+
 ## [0.11.83] - 2026-12-28
 
 - #561: Bei nicht lesbaren Projektordnern bleibt nur die Kostensumme sichtbar. Die Sperre gilt auch in verschachtelten

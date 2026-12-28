@@ -523,3 +523,139 @@ def test_kostengruppen_auch_fuer_reservierte_namen():
     if (gruppen.length !== 4 || gruppen.find(g => g.name === 'constructor').usd !== 2) process.exit(1);
     """
     subprocess.run([node, "-e", fn + probe], timeout=10, check=True)
+
+
+def test_schluesselwechsel_im_selben_chat_zeitraum_und_ohne_doppelzaehlung(quelle):
+    def zeile_mit_schluessel(sid, tage=0, *, key=None, kennung=None, ein=1_000_000):
+        daten = json.loads(zeile(sid, tage, ein=ein))
+        if key is not None:
+            daten["key_name"] = key
+        if kennung is not None:
+            daten["kennung"] = kennung
+        return json.dumps(daten) + "\n"
+
+    # Neuer sauberer Verlauf: s1 wechselt zwischen Konto-Alpha (heute) und Konto-Beta (gestern + heute),
+    # plus ein abgerechneter Aufruf mit Schlüssel aus der CSV und ein Aufruf ganz ohne Schlüsselfeld.
+    quelle.log.write_text(
+        zeile_mit_schluessel("s1", 0, key="Konto-Alpha", ein=1_000_000)
+        + zeile_mit_schluessel("s1", 0, key="Konto-Beta", ein=2_000_000)
+        + zeile_mit_schluessel("s1", 1, key="Konto-Beta", ein=500_000)
+        + zeile_mit_schluessel("s1", 0, kennung="gen-csv", ein=1_000_000)
+        + zeile_mit_schluessel("s1", 0, ein=300_000),
+        encoding="utf-8",
+    )
+    quelle.abrechnung.write_text("zeit_utc;kosten_usd;kennung;schluessel\nx;4,5;gen-csv;Konto-CSV\n", encoding="utf-8")
+
+    heute = quelle.chats("heute")
+    gestern = quelle.chats("gestern")
+    gesamt = quelle.chats("gesamt")
+
+    # Zeitraumgrenzen: gestern enthält nur den 0,50-$-Aufruf auf Konto-Beta
+    assert gestern["summe"]["usd"] == pytest.approx(0.5)
+    assert [(e["name"], e["usd"]) for e in gestern["schluessel_aufrufe"]["liste"]] == [("Konto-Beta", pytest.approx(0.5))]
+    assert gestern["schluessel_aufrufe"]["unbekannt"]["aufrufe"] == 0
+
+    # Heute: Konto-CSV (4,50 abgerechnet statt 1,00 geschätzt -> keine Doppeladdition), Konto-Beta (2,00), Konto-Alpha (1,00) + Restposten (0,30)
+    assert heute["summe"]["usd"] == pytest.approx(4.5 + 2.0 + 1.0 + 0.3)
+    auf_heute = {e["name"]: e["usd"] for e in heute["schluessel_aufrufe"]["liste"]}
+    assert auf_heute == {"Konto-CSV": pytest.approx(4.5), "Konto-Beta": pytest.approx(2.0), "Konto-Alpha": pytest.approx(1.0)}
+    assert heute["schluessel_aufrufe"]["unbekannt"]["aufrufe"] == 1
+    assert heute["schluessel_aufrufe"]["unbekannt"]["usd"] == pytest.approx(0.3)
+    assert sum(auf_heute.values()) + heute["schluessel_aufrufe"]["unbekannt"]["usd"] == pytest.approx(heute["summe"]["usd"])
+
+    # Chat s1 zeigt alle nachgewiesenen Schlüssel ohne den unbekannten zu raten
+    chat_s1 = next(c for c in gesamt["chats"] if c["titel"] == "Alpha bauen")
+    assert set(chat_s1["schluessel"]) == {"Konto-Alpha", "Konto-Beta", "Konto-CSV"}
+
+
+def test_geschuetzter_unterchat_mit_schluesselwechsel_leckt_keine_daten(quelle):
+    roher_rest = "sk-" + "or-v1-abc1234567890"  # pii-schranke: erlaubt
+    with sqlite3.connect(quelle.db) as c:
+        c.execute("update sessions set title='Harmloser Unterchat', parent_session_id='s2' where id='s3'")
+    eintrag1 = dict(json.loads(zeile("s3", 0, ein=1_000_000)), key_name=roher_rest)
+    eintrag2 = dict(json.loads(zeile("s3", 0, ein=500_000)), key_name="Geheimer Schluessel")
+    quelle.log.write_text(json.dumps(eintrag1) + "\n" + json.dumps(eintrag2) + "\n", encoding="utf-8")
+
+    d = quelle.chats("heute")
+    roh = json.dumps(d)
+    assert d["chats"] == [] and d["sensibel"]["anzahl"] == 1 and d["sensibel"]["usd"] == pytest.approx(1.5)
+    assert "Harmloser Unterchat" not in roh and "Geheim" not in roh and roher_rest not in roh and "s3" not in roh
+    namen = {e["name"] for e in d["schluessel_aufrufe"]["liste"]}
+    assert namen == {"Schlüssel ohne Namen", "Geschützter Schlüssel"}
+
+
+def test_schluesselstand_markiert_quelle_zeitraum_und_veraltet(mit_vorgeschichte):
+    q = mit_vorgeschichte
+    alt = q.schluessel()
+    assert alt["quelle"] == "OpenRouter-Schlüsselstand"
+    assert alt["zeitraum"].startswith("Gesamt bis ")
+    assert alt["veraltet"] is True
+
+    frisch_ts = (JETZT - timedelta(days=1)).timestamp()
+    os.utime(q.schluesselstand, (frisch_ts, frisch_ts))
+    frisch = q.schluessel()
+    assert frisch["veraltet"] is False and frisch["quelle"] == "OpenRouter-Schlüsselstand"
+
+
+def test_kosten_ui_schluessel_zuordnung_ruecknahme_und_waehrung():
+    node = shutil.which("node")
+    if not node:
+        pytest.skip("Node fehlt")
+    js = leitwarte_ui.render_js()
+    ausschnitt = (
+        "var kostenKurs = { wert: 1.0695, datum: '2026-12-24' };\n"
+        + js[js.index("  function usd("):js.index("  function passt(")]
+        + js[js.index("  var KOSTEN_AUFSCHLAG"):js.index("  function kostenModelle(")]
+        + js[js.index("  function kostenSchluesselZeigen("):js.index("  function kostenListeZeichnen(")]
+    )
+    probe = """
+    function machEl(tag) {
+      const e = { tag, textContent: "", value: "", hidden: false, disabled: false, attrs: {}, children: [], listeners: {},
+        setAttribute(k, v) { this.attrs[k] = v; },
+        addEventListener(k, fn) { this.listeners[k] = fn; },
+        appendChild(c) { this.children.push(c); return c; },
+        querySelector(sel) { return this._q && this._q[sel]; }
+      };
+      return e;
+    }
+    const summary = machEl("summary"), inhalt = machEl("div");
+    const box = machEl("details"); box._q = { summary, div: inhalt };
+    function el(id) { return id === "kosten-schluessel" ? box : machEl("div"); }
+    function leeren(x) { x.children = []; }
+    function knoten(tag, text, eltern, cls) {
+      const k = machEl(tag); if (text !== undefined) k.textContent = text; if (cls) k.className = cls;
+      if (eltern) eltern.appendChild(k); return k;
+    }
+    function token() { return "tok"; }
+    const calls = [];
+    let geladen = 0;
+    function kostenLaden(bleiben) { geladen += bleiben ? 1 : 10; }
+    globalThis.fetch = async (url, opt) => { calls.push({ url, body: JSON.parse(opt.body) }); return { ok: true, json: async () => ({}) }; };
+
+    kostenSchluesselZeigen(
+      { quelle: "OpenRouter-Schlüsselstand", zeitraum: "Gesamt bis 10.12.2026", zeit: "2026-12-10T10:00:00+01:00", veraltet: true,
+        liste: [{ name: "Hermes Agent", usd: 20.0 }] },
+      { schluessel_aufrufe: { zeitraum: "heute", liste: [{ name: "Konto-Alpha", aufrufe: 2, usd: 1.0 }], unbekannt: { aufrufe: 1, usd: 0.5 } } }
+    );
+    const texte = inhalt.children.map(c => c.textContent || c.children.map(k => k.textContent).join(" | "));
+    if (!summary.textContent.includes("(veraltet)")) process.exit(2);
+    if (!texte.some(t => t.includes("bitte nicht addieren"))) process.exit(3);
+    if (!texte.some(t => t.includes("Unbekannter Schlüssel (1 Aufrufe ohne Schlüsselfeld)"))) process.exit(4);
+    if (!texte.some(t => t.includes("€"))) process.exit(5);
+
+    (async () => {
+      const p1 = machEl("div");
+      kostenProjektZeile(p1, { kennung: "abc", titel: "Freier Chat", projekt: "", beleg: "" }, { projekte: ["alpha", "beta"] });
+      const sel1 = p1.children[0].children.find(c => c.tag === "select");
+      sel1.value = "beta";
+      await sel1.listeners.change();
+      const p2 = machEl("div");
+      kostenProjektZeile(p2, { kennung: "abc", titel: "Freier Chat", projekt: "beta", beleg: "hand" }, { projekte: ["alpha", "beta"] });
+      const sel2 = p2.children[0].children.find(c => c.tag === "select");
+      sel2.value = "";
+      await sel2.listeners.change();
+      if (calls.length !== 2 || calls[0].body.projekt !== "beta" || calls[1].body.projekt !== "" || geladen !== 2) process.exit(6);
+    })();
+    """
+    r = subprocess.run([node, "-"], input=ausschnitt + probe, capture_output=True, encoding="utf-8", timeout=20)
+    assert r.returncode == 0, f"rc={r.returncode} stderr={r.stderr[-800:]}"

@@ -1729,16 +1729,36 @@ def render_js() -> str:
     knoten("td", w.aufrufe ? String(w.aufrufe) : "–", z, "zahl"); knoten("td", w.tokens ? menge(w.tokens) : "–", z, "zahl");
     knoten("td", euro(w.usd), z, "zahl").title = usd(w.usd);
   }
-  function kostenSchluesselZeigen(s) {
-    var box = el("kosten-schluessel"), inhalt = box.querySelector("div"); leeren(inhalt); box.hidden = !s;
-    if (!s) { return; }
-    var tag = new Date(s.zeit).toLocaleDateString("de-DE", { day: "2-digit", month: "2-digit", year: "numeric" });
-    box.querySelector("summary").textContent = "Schlüssel bei OpenRouter · " + s.liste.length + " · Stand " + tag;
-    s.liste.forEach(function (e) {
-      var z = knoten("div", undefined, inhalt, "kosten-zeile"); knoten("span", e.name, z); knoten("span", kostenBetrag(e.usd), z);
-    });
-    knoten("div", "Gesamtverbrauch je Schlüssel bis " + tag + ". Die Projekte unten zeigen dieselben Kosten aus anderer Sicht, bitte nicht addieren. " +
-      "Welcher Schlüssel zu welchem Aufruf gehört, ist nicht aufgezeichnet.", inhalt, "kont-zeit");
+  function kostenSchluesselZeigen(s, d) {
+    var box = el("kosten-schluessel"), inhalt = box.querySelector("div"); leeren(inhalt);
+    var auf = d && d.schluessel_aufrufe;
+    var hatAuf = !!(auf && ((auf.liste && auf.liste.length) || (auf.unbekannt && auf.unbekannt.aufrufe > 0)));
+    box.hidden = !s && !hatAuf;
+    if (!s && !hatAuf) { return; }
+    if (s) {
+      var tag = new Date(s.zeit).toLocaleDateString("de-DE", { day: "2-digit", month: "2-digit", year: "numeric" });
+      box.querySelector("summary").textContent = (s.quelle || "Schlüssel bei OpenRouter") + " · " + s.liste.length + " · Stand " + tag + (s.veraltet ? " (veraltet)" : "");
+      s.liste.forEach(function (e) {
+        var z = knoten("div", undefined, inhalt, "kosten-zeile"); knoten("span", e.name, z); knoten("span", kostenBetrag(e.usd), z);
+      });
+      knoten("div", (s.zeitraum || ("Gesamtverbrauch je Schlüssel bis " + tag)) + " · Quelle: " + (s.quelle || "OpenRouter-Schlüsselstand") +
+        (s.veraltet ? " · Stand älter als 7 Tage." : ".") + " Die Projekte unten zeigen dieselben Kosten aus anderer Sicht, bitte nicht addieren.", inhalt, "kont-zeit");
+    } else {
+      box.querySelector("summary").textContent = "Schlüssel im Aufrufprotokoll · " + (auf.zeitraum || "");
+    }
+    if (hatAuf) {
+      knoten("div", "Nachgewiesen im Aufrufprotokoll (" + (auf.zeitraum || "") + "):", inhalt, "kont-zeit");
+      (auf.liste || []).forEach(function (e) {
+        var z = knoten("div", undefined, inhalt, "kosten-zeile");
+        knoten("span", e.name + " (" + e.aufrufe + " Aufrufe)", z);
+        knoten("span", kostenBetrag(e.usd), z);
+      });
+      if (auf.unbekannt && auf.unbekannt.aufrufe > 0) {
+        var u = knoten("div", undefined, inhalt, "kosten-zeile");
+        knoten("span", "Unbekannter Schlüssel (" + auf.unbekannt.aufrufe + " Aufrufe ohne Schlüsselfeld)", u);
+        knoten("span", kostenBetrag(auf.unbekannt.usd), u);
+      }
+    }
   }
   async function kostenZuordnen(c, projekt, melden) {
     try {
@@ -1770,7 +1790,7 @@ def render_js() -> str:
   function kostenListeZeichnen() {
     var d = kostenStand, liste = el("kosten-liste");
     leeren(liste);
-    kostenSchluesselZeigen(d && d.schluessel);
+    kostenSchluesselZeigen(d && d.schluessel, d);
     if (!d || !d.chats.length) { return; }
     var gruppiert = el("kosten-ansicht").value === "projekte" && d.chats[0].projekt !== undefined;
     var tab = knoten("table", undefined, liste), zeile = knoten("tr", undefined, knoten("thead", undefined, tab));
