@@ -28,10 +28,11 @@ Die Kernregeln stehen in `AGENTS.md`. Den Ablauf und die Werkzeugaufrufe erklär
     bekannten gleichnamigen Zweig unter `refs/remotes/origin/` erfolgt nur eine Warnung.
     Der Hook arbeitet offline. Das Werkzeug prüft beim Start das Projektlabel über GitHub.
   - **Kleine Issues (24.11.2026):** ein Issue = eine prüfbare Änderung. Wird
-    eine Aufgabe groß, wird sie in mehrere Issues geteilt.
+    eine Aufgabe groß, wird sie in mehrere Issues geteilt. Kleinkram der Spur
+    „Schnell“ darf zu dritt in einen Zweig (`auftrag.py start … --auch <nr> <nr>`).
   - **Der PR schließt sein Issue:** Die PR-Beschreibung enthält
     `Closes #<nr>`. Das Issue schließt erst mit dem Merge, nicht vorher.
-  - Lokale Tests, Push, Pull Request, grüne CI, Gegenprüfung nach Risikostufe, Merge und
+  - Lokale Tests, Push, Pull Request, grüne CI, Gegenprüfung nach Risikostufe und Spur, Merge und
     `git pull --ff-only` im Hauptordner. Dann `python werkzeuge/auftrag.py fertig <projekt> <nr>`.
     Der Arbeitsbaum bleibt sauber und detached auf `origin/main`. Die Aufgabenbranches
     werden lokal und auf GitHub entfernt. Bei ungesicherten Änderungen zuerst sichern.
