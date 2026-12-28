@@ -1,5 +1,10 @@
 ## Unveröffentlicht
 
+## [0.11.48] - 2026-12-28
+
+- #605: Kurztest vor dem Commit. Lokal laufen Grundtest, geänderte Testdateien und gleichnamige Tests geänderter Module. Nach zwei
+  Minuten beginnt kein weiterer Test mehr, die Browserprobe mit Chrome läuft nur auf GitHub. Die volle Suite bleibt dort Pflicht.
+
 ## [0.11.47] - 2026-12-28
 
 - #602: Ein Shuttle lässt sich mit Finger oder Maus greifen und ziehen. Beim Loslassen fliegt es dorthin, eine Linie zeigt das Ziel.
