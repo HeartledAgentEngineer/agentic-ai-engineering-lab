@@ -19,7 +19,7 @@ import tor  # noqa: E402
 def test_finde_relevante_tests_direkte_testdatei():
     geaendert = ["02_Softwareentwicklung_IT/personal_ai_agent/backend/tests/test_laeuft.py"]
     tests = tor.finde_relevante_tests(geaendert)
-    assert tests == ["tests/test_laeuft.py"]
+    assert tests == [tor.GRUNDTEST, "tests/test_laeuft.py"]
 
 
 def test_finde_relevante_tests_gruppen():
@@ -62,25 +62,50 @@ def test_finde_relevante_tests_frontend():
     assert "tests/test_frontend_node.py" in tests
 
 
-def test_finde_relevante_tests_kern_dateien_erzwingen_alles():
-    for kern in [
-        "02_Softwareentwicklung_IT/personal_ai_agent/backend/app/config.py",
-        "02_Softwareentwicklung_IT/personal_ai_agent/backend/app/main.py",
-        "02_Softwareentwicklung_IT/personal_ai_agent/backend/app/sicherheit.py",
-        "02_Softwareentwicklung_IT/personal_ai_agent/backend/app/models.py",
-    ]:
-        tests = tor.finde_relevante_tests([kern])
-        assert tests == ["tests/"], f"Kern-Datei {kern} muss alle Tests erzwingen"
+PROJEKT = "02_Softwareentwicklung_IT/personal_ai_agent/"
+
+
+def test_zentrale_dateien_loesen_den_kurztest_aus_nicht_alles():
+    """#666: Die volle Suite laeuft auf GitHub, lokal genuegt der Grundtest samt gleichnamiger Tests."""
+    for kern in ("app/config.py", "app/main.py", "app/sicherheit.py", "app/models.py", "pytest.ini", "tests/conftest.py"):
+        tests = tor.finde_relevante_tests([f"{PROJEKT}backend/{kern}"])
+        assert tor.GRUNDTEST in tests and "tests/" not in tests, kern
+        assert len(tests) <= 5, f"{kern}: {len(tests)} Dateien sind kein Kurztest"
+    assert "tests/test_sicherheit_herkunft.py" in tor.finde_relevante_tests([f"{PROJEKT}backend/app/sicherheit.py"])
+
+
+def test_skripte_und_werkzeuge_finden_ihre_tests_ueber_die_nennung():
+    tests = tor.finde_relevante_tests([f"{PROJEKT}tools/handy/whatsapp_importieren.py"])
+    assert "tests/test_whatsapp_index_import.py" in tests
+    tests = tor.finde_relevante_tests([f"{PROJEKT}termux/tls-umstellung.sh"])
+    assert "tests/test_backend_start_stopp.py" in tests
+
+
+def test_unbekannte_projektdatei_neben_bekannter_geht_nicht_verloren():
+    tests = tor.finde_relevante_tests([f"{PROJEKT}backend/tests/test_laeuft.py", f"{PROJEKT}neu/unbekannt.xyz"])
+    assert tests == [tor.GRUNDTEST, "tests/test_laeuft.py"]
+
+
+def test_geloeschte_testdatei_wird_nicht_aufgerufen():
+    assert tor.finde_relevante_tests([f"{PROJEKT}backend/tests/test_gibt_es_nicht.py"]) == [tor.GRUNDTEST]
+
+
+def test_reine_dokumentation_braucht_nur_den_tor_test():
+    assert tor.finde_relevante_tests([f"{PROJEKT}docs/irgendwas.md"]) == ["tests/test_tor.py"]
+
+
+def test_grundtest_gibt_es():
+    assert (tor.BACKEND / tor.GRUNDTEST).is_file()
 
 
 def test_finde_relevante_tests_tor_tool():
-    tests = tor.finde_relevante_tests(["02_Softwareentwicklung_IT/personal_ai_agent/tools/gate/tor.py"])
-    assert tests == ["tests/test_tor.py"]
+    tests = tor.finde_relevante_tests([f"{PROJEKT}tools/gate/tor.py"])
+    assert tests == [tor.GRUNDTEST, "tests/test_tor.py"]
 
 
-def test_finde_relevante_tests_unbekannt_faellt_auf_alles_zurueck():
-    tests = tor.finde_relevante_tests(["irgendeine/unbekannte_datei.xyz"])
-    assert tests == ["tests/"]
+def test_ohne_aenderung_im_projekt_laeuft_alles():
+    assert tor.finde_relevante_tests([]) == ["tests/"]
+    assert tor.finde_relevante_tests(["irgendeine/unbekannte_datei.xyz"]) == ["tests/"]
 
 
 def test_xdist_verfuegbarkeit():

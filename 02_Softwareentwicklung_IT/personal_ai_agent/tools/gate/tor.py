@@ -6,10 +6,11 @@ Laufzeitdateien neu (z. B. auftraege.json ueber .tmp) und die Dateibaum-Pruefung
 schlagen fehl - das Tor wird rot, obwohl der Code in Ordnung ist.
 
 Best Practice (31.10.2026):
-  * Selektiver Testlauf: Aenderungen an einzelnen Modulen/Services testen nur die
-    zugehoerigen Testdateien (Laufzeit < 5 s statt 39 Minuten!).
+  * Kurztest vor dem Commit (#666): Grundtest, geaenderte Testdateien und die Tests
+    geaenderter Module, auch bei zentralen Dateien. Die volle Suite laeuft bei jedem
+    Pull Request auf GitHub (Pflicht-Check "Personal AI Agent ok").
   * Parallelisierung: Bei Gesamttests nutzt pytest -n auto alle CPU-Kerne.
-  * Uebersteuern: `--alle` erzwingt die vollstaendige Suite; gezielte Pfade
+  * Uebersteuern: `--alle` oder TOR_ALLE=1 erzwingt die vollstaendige Suite; gezielte Pfade
     koennen direkt uebergeben werden: `tor.py tests/test_gruppen_quiz.py`.
 """
 from __future__ import annotations
@@ -63,15 +64,11 @@ def _git_sperre() -> Path:
 SPERRE = _git_sperre()   # Workspace-Wurzel/.git/tor.lock (auch im Worktree)
 TOT_NACH = 3600                              # aeltere Sperre gilt als tot
 
-# Dateien, deren Aenderung die gesamte Testsuite erzwingt
-KERN_DATEIEN = {
-    "app/config.py",
-    "app/main.py",
-    "app/sicherheit.py",
-    "app/models.py",
-    "conftest.py",
-    "pytest.ini",
-}
+# Laeuft bei jeder Code-Aenderung mit: laedt die ganze App und faengt so kaputte Importe zentraler Dateien ab.
+GRUNDTEST = "tests/test_grundtest.py"
+
+# Allerweltsnamen: Fast jeder Test nennt sie, deshalb zaehlt hier nur der gleichnamige Test.
+ALLERWELT = {"config", "main", "models", "sicherheit", "conftest", "database", "__init__"}
 
 
 def _lebt(pid: int) -> bool:
@@ -141,11 +138,11 @@ def hat_xdist() -> bool:
 def geaenderte_git_dateien() -> list[str]:
     """Liest geaenderte Dateien aus dem Git-Index (staged) oder Working Tree."""
     try:
-        res = subprocess.run(["git", "diff", "--cached", "--name-only", "--diff-filter=ACMR"],
+        res = subprocess.run(["git", "diff", "--cached", "--name-only", "--diff-filter=ACMRD"],
                              cwd=str(WORKSPACE_ROOT), capture_output=True, text=True, check=False)
         dateien = [z.strip() for z in res.stdout.splitlines() if z.strip()]
         if not dateien:
-            res = subprocess.run(["git", "diff", "HEAD", "--name-only", "--diff-filter=ACMR"],
+            res = subprocess.run(["git", "diff", "HEAD", "--name-only", "--diff-filter=ACMRD"],
                                  cwd=str(WORKSPACE_ROOT), capture_output=True, text=True, check=False)
             dateien = [z.strip() for z in res.stdout.splitlines() if z.strip()]
 
@@ -163,91 +160,64 @@ def geaenderte_git_dateien() -> list[str]:
         return []
 
 
+def _tests_zum_modul(modul: str, alle_tests: list[str], auch_genannt: bool) -> set[str]:
+    """Gleichnamige Tests, auf Wunsch auch solche, die das Modul im Text nennen."""
+    basis = modul.replace("_service", "").replace("_router", "")
+    teil = basis.split("_")[0]
+    staemme = {f"test_{modul}", f"test_{basis}"} | ({f"test_{teil}"} if len(teil) >= 4 else set())
+    treffer = {t for t in alle_tests if t.startswith(tuple(staemme))}
+    if auch_genannt and modul not in ALLERWELT:
+        wort = re.compile(rf"\b{re.escape(modul)}\b")
+        treffer |= {t for t in alle_tests
+                    if wort.search((TESTS_DIR / t).read_text(encoding="utf-8", errors="replace"))}
+    return treffer
+
+
 def finde_relevante_tests(geaenderte_dateien: list[str]) -> list[str]:
-    """Ermittelt anhand geaenderter Dateien gezielt die auszufuehrenden Testdateien.
+    """Waehlt den Kurztest: Grundtest, geaenderte Testdateien und Tests geaenderter Module.
 
-    Gibt eine Liste von relativen Pfaden (z. B. ['tests/test_gruppen_quiz.py']) zurueck.
-    Faellt bei Kern-Aenderungen oder unbekannten Pfaden sicher auf ['tests/'] zurueck.
+    Ohne Aenderung in diesem Projekt (Aufruf von Hand) laeuft alles: ['tests/'].
     """
-    if not geaenderte_dateien:
-        return ["tests/"]
-
-    alle_tests = [f.name for f in TESTS_DIR.glob("test_*.py")] if TESTS_DIR.exists() else []
-    gefundene_tests: set[str] = set()
+    alle_tests = sorted(f.name for f in TESTS_DIR.glob("test_*.py"))
+    gefunden: set[str] = set()
+    eigene = code = False
 
     for datei in geaenderte_dateien:
         d = datei.replace("\\", "/")
-
-        # Nur Dateien dieses Projekts (personal_ai_agent) pruefen
-        if not ("personal_ai_agent" in d or d.startswith("backend/") or d.startswith("frontend/")):
+        if not ("personal_ai_agent" in d or d.startswith(("backend/", "frontend/", "tests/"))):
             continue
-
-        # 1. Pruefung: Kern-Infrastruktur -> sofort die gesamte Testsuite erzwingen
-        for kern in KERN_DATEIEN:
-            if d.endswith(kern) or f"/{kern}" in d:
-                return ["tests/"]
-
-        # 2. Pruefung: Direkte Testdatei in tests/ oder Tor-Tool
-        if "tools/gate/tor.py" in d:
-            gefundene_tests.add("tests/test_tor.py")
-            continue
-        if "/tests/test_" in d or d.startswith("tests/test_"):
-            m = re.search(r"tests/(test_[a-zA-Z0-9_]+\.py)$", d)
-            if m:
-                gefundene_tests.add(f"tests/{m.group(1)}")
-                continue
-
-        # 3. Pruefung: Backend-Code in app/router oder app/services
-        m_app = re.search(r"backend/app/(router|services)/([a-zA-Z0-9_]+)\.py$", d)
-        if m_app:
-            modul = m_app.group(2)
-            # Basisbegriff bilden (z. B. gruppen_quiz -> gruppen, erzaehl_service -> erzaehl)
-            basis = modul.replace("_service", "").replace("_router", "")
-            # Spezifische Wortstaemme
-            teil = basis.split("_")[0] if "_" in basis else basis
-
-            treffer = 0
-            for t_name in alle_tests:
-                # Exakter Match, Stamm-Start (z. B. erzaehl -> test_erzaehlen) oder Wortstamm
-                if (
-                    f"test_{modul}.py" == t_name
-                    or f"test_{basis}.py" == t_name
-                    or t_name.startswith(f"test_{basis}")
-                    or (len(teil) >= 4 and t_name.startswith(f"test_{teil}"))
-                ):
-                    gefundene_tests.add(f"tests/{t_name}")
-                    treffer += 1
-            if treffer > 0:
-                continue
-
-        # 4. Pruefung: Frontend-Code (HTML/CSS/JS/Tests) -> test_frontend_node.py und spezifische Backend-Tests
-        if "/frontend/" in d or d.startswith("frontend/"):
-            gefundene_tests.add("tests/test_frontend_node.py")
-            m_fe = re.search(r"frontend/([a-zA-Z0-9_]+)\.js$", d)
-            if m_fe:
-                fe_name = m_fe.group(1)
-                fe_basis = fe_name.split("_")[0]
-                for t_name in alle_tests:
-                    if f"test_{fe_name}" in t_name or (len(fe_basis) >= 5 and f"test_{fe_basis}_" in t_name):
-                        gefundene_tests.add(f"tests/{t_name}")
-            continue
-
-        # 5. Pruefung: Reine Dokumentation (z. B. docs/*.md, README.md)
+        eigene = True
         if d.endswith(".md") or "/docs/" in d:
             continue
+        code = True
+        name = d.rsplit("/", 1)[-1]
 
-    # Nur existierende Testdateien beibehalten
-    gefundene_tests = {t for t in gefundene_tests if (BACKEND / t).exists() or (TESTS_DIR / Path(t).name).exists()}
+        if d.endswith("tools/gate/tor.py"):
+            gefunden.add("test_tor.py")
+        elif re.search(r"(^|/)tests/test_[a-zA-Z0-9_]+\.py$", d):
+            gefunden.add(name)
+        elif "/frontend/" in d or d.startswith("frontend/"):
+            gefunden.add("test_frontend_node.py")
+            m_fe = re.search(r"frontend/([a-zA-Z0-9_]+)\.js$", d)
+            if m_fe:
+                fe_basis = m_fe.group(1).split("_")[0]
+                gefunden |= {t for t in alle_tests if f"test_{m_fe.group(1)}" in t
+                             or (len(fe_basis) >= 5 and f"test_{fe_basis}_" in t)}
+        elif name.endswith(".py"):
+            # Dienste und Router haben gleichnamige Tests; Skripte und Werkzeuge erkennt man an der Nennung.
+            in_app = re.search(r"backend/app/(router|services)/", d) is not None
+            modul = name[:-3]
+            treffer = _tests_zum_modul(modul, alle_tests, auch_genannt=not in_app)
+            gefunden |= treffer or _tests_zum_modul(modul, alle_tests, auch_genannt=True)
+        elif name.endswith(".sh"):
+            gefunden |= {t for t in alle_tests
+                         if name in (TESTS_DIR / t).read_text(encoding="utf-8", errors="replace")}
 
-    if gefundene_tests:
-        return sorted(gefundene_tests)
-
-    # Wenn nur Dokumentation geaendert wurde, genuegt ein schneller Smoke-Test
-    if geaenderte_dateien and all(datei.endswith(".md") or "/docs/" in datei.replace("\\", "/") for datei in geaenderte_dateien):
-        return ["tests/test_tor.py"]
-
-    # Sichere Rueckfallebene: Keine spezifische Zuordnung gefunden -> alle Tests
-    return ["tests/"]
+    if not eigene:
+        return ["tests/"]
+    if not code:
+        return ["tests/test_tor.py"]     # reine Dokumentation
+    return sorted({GRUNDTEST} | {f"tests/{t}" for t in gefunden if t in alle_tests})
 
 
 def pruefen(test_ziele: list[str] | None = None, erzwinge_parallel: bool = False) -> int:
@@ -296,9 +266,9 @@ def main(argv: list[str] | None = None) -> int:
         dateien = geaenderte_git_dateien()
         ziele = finde_relevante_tests(dateien)
         if ziele == ["tests/"]:
-            print("[Tor] Vollstaendiger Testlauf (Kern-Aenderung oder keine selektive Zuordnung).")
+            print("[Tor] Vollstaendiger Testlauf (keine Aenderung in diesem Projekt).")
         else:
-            print(f"[Tor] Selektiver Best-Practice-Lauf: {len(ziele)} Testdatei(en) fuer geaenderte Komponenten:")
+            print(f"[Tor] Kurztest: {len(ziele)} Testdatei(en), die volle Suite laeuft auf GitHub:")
             for z in ziele:
                 print(f"  * {z}")
 
