@@ -32,7 +32,7 @@ ROUTE = BACKEND / "app" / "router" / "llm_models.py"
 # Die drei Stufen, wie am 20.10.2026 festgelegt. Ändert sich die Wahl, ändert
 # sich diese Zeile — sie ist die Entscheidung, nicht eine Messung.
 STUFEN = [
-    "deepseek/deepseek-v4.1-flash",   # sparsam und Alltag
+    "deepseek/deepseek-v4.1-flash-1214",   # sparsam und Alltag (28.12.2026, #702)
     "deepseek/deepseek-v4-pro",       # mehr Substanz, gleicher Anbieter
     "anthropic/claude-sonnet-5",      # stark, anderer Anbieter
 ]
@@ -44,6 +44,7 @@ WEGGEFALLEN = [
     "openai/gpt-5-nano",
     "deepseek/deepseek-v4-flash",
     "deepseek/deepseek-v4-flash-0731",
+    "deepseek/deepseek-v4.1-flash",       # Fassung vom 10.09.2026, ersetzt durch 1214
 ]
 
 
