@@ -143,6 +143,17 @@ else
     protokoll "WARNUNG: $HIER/start-vorbereiten.sh fehlt."
 fi
 
+# 1b. Ist-Zustand für die WhatsApp-Automatik ablegen (Issue #604): nur lesend, nur Zahlen und Alter.
+#     Ein Fehler oder Hänger darf die Aktualisierung nie aufhalten.
+if [ -f "$PROJEKT/tools/handy/whatsapp_bestand.py" ]; then
+    if ( cd "$PROJEKT" && timeout 60 python -B tools/handy/whatsapp_bestand.py --diag-ordner "$DIAG" ) \
+            > "$DIAG/whatsapp_bestand.txt.neu" 2>/dev/null < /dev/null; then
+        mv -f "$DIAG/whatsapp_bestand.txt.neu" "$DIAG/whatsapp_bestand.txt" 2>/dev/null || true
+    else
+        protokoll "WhatsApp-Bestandsaufnahme nicht vollständig."
+    fi
+fi
+
 # 2. TLS-Umstellung prüfen — genau dann, wenn start-vorbereiten.sh Zertifikate
 #    frisch geholt hat (_tls_vorher=0 -> _tls_nachher=1) oder explizit angefordert.
 _tls_nachher=0
