@@ -36,7 +36,7 @@ import httpx
 from app.config import settings
 from app.services import openrouter_client, werkzeuge
 from app.services.llm_service import llm_service
-from app.services.sprachbefehl_service import analysiere_sprachbefehl
+from app.services.sprachbefehl_service import BESTAETIGT, analysiere_sprachbefehl
 from app.services.auftrag_service import auftrag_service
 from app.services.auftrags_erkennung import ist_auftrag
 from app.services import chat_verlauf
@@ -285,6 +285,7 @@ class FullDuplexVoicePipeline:
     """Asynchrone 4-Queue-Pipeline fuer Vollduplex-Sprachinteraktion mit < 10 ms Reaktionszeit."""
 
     def __init__(self, session: VoiceSession) -> None:
+        self._letzter_befehl: Optional[str] = None
         self.session = session
 
         # 4 entkoppelte asyncio.Queue-Instanzen
@@ -695,6 +696,10 @@ class FullDuplexVoicePipeline:
         # 1. App-Sprachbefehl pruefen (im Telefonmodus uebersprungen: 'weiter' ist dort
         #    Gespraechsfortsetzung, keine Bildblaetter-Aktion)
         befehl = {} if self.session.car_mode else analysiere_sprachbefehl(user_text)
+        davor = self._letzter_befehl
+        self._letzter_befehl = (befehl.get("aktionen") or [{}])[-1].get("aktion")
+        if befehl.get("aktion") in BESTAETIGT and BESTAETIGT[befehl["aktion"]] != davor:
+            befehl = {}
         if befehl.get("ist_befehl") is True:
             await self.speaker_output_queue.put({
                 "type": "befehl_ergebnis",

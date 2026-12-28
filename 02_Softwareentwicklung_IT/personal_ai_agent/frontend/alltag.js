@@ -524,7 +524,7 @@ function alltagMorgenWegklicken(datum, speicher) {
         const o = optionen || {};
         const bereich = o.bereich;
         const versatz = o.tag_offset;
-        if (bereich !== 'normal' && bereich !== 'schlaf') return false;
+        if (!['normal', 'schlaf', 'mahlzeiten'].includes(bereich)) return false;
         if (versatz !== -1 && versatz !== 0) return false;
         if (typeof versatz !== 'number' || !Number.isInteger(versatz)) return false;
         const d = new Date(_heute() + 'T12:00:00');
@@ -532,12 +532,23 @@ function alltagMorgenWegklicken(datum, speicher) {
         const ziel = d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
         zustand.ansicht = 'tag';
         if (bereich === 'schlaf') zustand.schlafDatum = ziel;
+        else if (bereich === 'mahlzeiten') zustand.essenDatum = ziel;
         else zustand.datum = ziel;
         unterreiterZeigen(bereich);
         oeffnen(false);
         return true;
     }
     if (typeof window !== 'undefined') window.alltagSprachNavigation = alltagSprachNavigation;
+
+    /** Diktierten Text ins Eingabefeld legen. Gespeichert wird erst mit „Eintragen“. */
+    function alltagTextVorbereiten(text) {
+        const feld = el('alltag-text');
+        el('alltag-text-block').hidden = false;
+        feld.value = alltagAnhaengen(feld.value, text.trim());
+        meldung('Noch nicht gespeichert. Sag „eintragen“ oder tippe auf Eintragen.');
+        return true;
+    }
+    if (typeof window !== 'undefined') window.alltagTextVorbereiten = alltagTextVorbereiten;
 
     function meldung(text) { el('alltag-meldung').textContent = text || ''; }
     function micStatus(text) { const z = el('alltag-mic-status'); z.textContent = text || ''; z.hidden = !text; }

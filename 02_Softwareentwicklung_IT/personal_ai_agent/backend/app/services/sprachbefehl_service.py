@@ -6,6 +6,8 @@ Erlaubt natuerliche Sprachsteuerung fuer:
 - Blaettern: X Seiten/Bilder vorwaerts oder zurueck (mit Ziffern und Zahlwoertern)
 - Event- & Bild-Auswahl: oberstes Event oeffnen, erstes Bild anzeigen
 - Aktionen: Notiz hinzufuegen, Bildgeschichte generieren, Gruppen neu vorsortieren, speichern
+- Alle Bereiche, Unterreiter und Fenster (ZIELE), Fenster schliessen
+- Alltag: 'trag ein: ...' legt den Text bereit, erst 'eintragen' speichert
 - Mehrschritt-Befehle: Verknuepfung mit 'und' (z. B. 'oberstes Event oeffnen und erstes Bild zeigen')
 """
 
@@ -34,6 +36,65 @@ ORDINAL_WOERTER: Dict[str, int] = {
     "fünfte": 4, "fuenfte": 4, "fünften": 4, "fuenften": 4,
     "letzte": -1, "letztes": -1, "letzten": -1, "letzter": -1,
 }
+
+
+# Alles, was sich nur oeffnet und nichts aendert: (Kennung, Ansage, gesprochene Namen).
+# Die Kennungen stehen gleichlautend in SPRACH_ZIELE (frontend/app.js); ein Test vergleicht beide.
+ZIELE = (
+    ("sonos", "Öffne Sonos", r"sonos|lautsprecher"),
+    ("orbit", "Öffne Orbit", r"orbit"),
+    ("orbit-aufgaben", "Öffne die Orbit-Übersicht", r"orbit[- ]?(?:übersicht|dashboard|aufgaben)"),
+    ("mahlzeiten", "Öffne Mahlzeiten", r"mahlzeiten|essen"),
+    ("schlaf", "Öffne Schlaf", r"schlaf"),
+    ("tagesablauf", "Öffne den Tagesablauf", r"tagesablauf"),
+    ("alltag-woche", "Öffne die Wochenansicht", r"wochenansicht|wochenübersicht"),
+    ("alltag-tag", "Öffne die Tagesansicht", r"tagesansicht"),
+    ("gedaechtnis", "Öffne das Gedächtnis", r"gedächtnis|erinnerungen"),
+    ("selbsttest", "Öffne den Selbsttest", r"selbsttest|checks|systemcheck"),
+    ("modelle", "Öffne die Modellauswahl", r"modellauswahl|modelle|modellliste"),
+    ("menue", "Öffne das Menü", r"menü|seitenmenü"),
+)
+_ZIEL_MUSTER = [
+    (kennung, ansage, re.compile(
+        r"(?:bitte )?(?:öffne|zeige?|geh(?:e)?|wechsle)(?: bitte)?(?: mir)?(?: zu| zum| zur| in| ins)?"
+        rf"(?: den| die| das| meine?n?)? (?:{namen})(?: bitte)?"
+        rf"|(?:{namen}) (?:öffnen|zeigen|anzeigen)"))
+    for kennung, ansage, namen in ZIELE
+]
+_SCHLIESSEN = re.compile(r"(?:bitte )?(?:(?:schließe?|mach) (?:bitte )?(?:das |dieses )?(?:fenster|menü)(?: zu)?"
+                         r"|(?:fenster|menü) (?:schließen|zu)|(?:gehe? )?eine ebene zurück)")
+_BESTAETIGEN = re.compile(r"(?:ja )?(?:bitte )?(?:so )?eintragen|ja (?:bitte )?trage? (?:es|das) (?:so )?ein")
+# Bestaetigung -> Befehl, der unmittelbar davor kommen muss (Gespraech mit Orbi). Sonst meint
+# „ja, eintragen“ eine Rueckfrage von Orbi und nicht das Eingabefeld.
+BESTAETIGT = {"alltag_eintragen": "alltag_vorbereiten", "absenden": "notiz_hinzufuegen"}
+_ABSENDEN = re.compile(r"(?:bitte )?(?:die )?(?:nachricht )?(?:absenden|abschicken)")
+# Nach "ein" muss ein Trenner, "dass" oder eine Zahl kommen: "trag ein Kilo Mehl nach oben" ist kein Eintrag.
+_EINTRAG = (
+    re.compile(r"(?:bitte )?trage? (?:bitte )?(?:(?:in den |in meinen |im )alltag )?ein"
+               r"(?:\s*[:,.–-]\s*(?:dass )?| dass | (?=\d))(.+)", re.IGNORECASE | re.DOTALL),
+    re.compile(r"(?:bitte )?trage? (.+?) (?:in den |in meinen |im )alltag ein[.!]?", re.IGNORECASE | re.DOTALL),
+    re.compile(r"(?:neuer )?(?:alltag(?:s)?[- ]?)eintrag\s*:\s*(.+)", re.IGNORECASE | re.DOTALL),
+)
+
+
+def _oberflaechenbefehl(segment: str) -> Optional[Dict[str, Any]]:
+    """Befehle, die den GANZEN Satz verlangen; eine Frage mit denselben Woertern bleibt eine Frage."""
+    for muster in _EINTRAG:
+        m = muster.fullmatch(segment.strip())
+        if m:
+            return {"aktion": "alltag_vorbereiten", "parameter": {"text": m.group(1).strip()},
+                    "antwort": "Steht im Alltag bereit. Sag eintragen, dann speichere ich es"}
+    s = " ".join(re.sub(r"[,.!]", " ", segment.lower()).split())
+    for kennung, ansage, muster in _ZIEL_MUSTER:
+        if muster.fullmatch(s):
+            return {"aktion": "ziel_oeffnen", "parameter": {"ziel": kennung}, "antwort": ansage}
+    if _SCHLIESSEN.fullmatch(s):
+        return {"aktion": "schliessen", "parameter": {}, "antwort": "Geschlossen"}
+    if _BESTAETIGEN.fullmatch(s):
+        return {"aktion": "alltag_eintragen", "parameter": {}, "antwort": "Wird eingetragen"}
+    if _ABSENDEN.fullmatch(s):
+        return {"aktion": "absenden", "parameter": {}, "antwort": "Gesendet"}
+    return None
 
 
 def _extrahiere_zahl(text: str, standard: int = 1) -> int:
@@ -71,6 +132,10 @@ def _analysiere_einzelbefehl(segment: str) -> Optional[Dict[str, Any]]:
     s = segment.strip().lower()
     if not s:
         return None
+
+    oberflaeche = _oberflaechenbefehl(segment)
+    if oberflaeche:
+        return oberflaeche
 
     # 1. Navigation: Quiz (Tab "Bekannte", bis 11.11.2026 "Gruppen" - beide Worte bleiben)
     if re.search(r"\b(öffne|gehe\s+in(s)?|zeige)\s+.*(quiz|gruppen(-quiz)?|bekannte(n)?)", s) or re.search(r"^(das\s+)?quiz(\s+öffnen)?$", s) or re.search(r"^(die\s+)?bekannten?(\s+öffnen)?$", s):
@@ -168,7 +233,8 @@ def _analysiere_einzelbefehl(segment: str) -> Optional[Dict[str, Any]]:
             return None
         return {
             "aktion": "notiz_hinzufuegen",
-            "parameter": {"text": inhalt},
+            "parameter": {"text": inhalt,
+                          "art": "erinnerung" if "erinnerung" in m_notiz.group(0).lower()[:14] else "notiz"},
             "antwort": "Notiz hinzugefügt",
         }
 
@@ -260,7 +326,7 @@ def analysiere_sprachbefehl(text: str) -> Dict[str, Any]:
 
     # Ganzsatz-Vorrang: Notiz-Befehle als Ganzes uebernehmen (kein Zerschneiden an " und ")
     ganzer = _analysiere_einzelbefehl(rohtext)
-    if ganzer and ganzer.get("aktion") == "notiz_hinzufuegen":
+    if ganzer and ganzer.get("aktion") in ("notiz_hinzufuegen", "alltag_vorbereiten"):
         return {
             "ist_befehl": True,
             "aktionen": [ganzer],
@@ -282,6 +348,10 @@ def analysiere_sprachbefehl(text: str) -> Dict[str, Any]:
     # Falls Aufteilung keine Treffer fand, den Gesamtsatz als Ganzes pruefen
     if not gefundene_aktionen and ganzer:
         gefundene_aktionen.append(ganzer)
+
+    # Speichern und Absenden brauchen einen eigenen Satz, nie das Ende einer Kette.
+    if len(gefundene_aktionen) > 1:
+        gefundene_aktionen = [a for a in gefundene_aktionen if a["aktion"] not in BESTAETIGT]
 
     if gefundene_aktionen:
         antworten = [a.get("antwort", "") for a in gefundene_aktionen if a.get("antwort")]
