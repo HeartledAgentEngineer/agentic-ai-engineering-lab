@@ -1642,7 +1642,7 @@ Live-Anruf (Mikrofon des PCs), Anmeldecode und MCP bleiben auch dann am PC. Nie 
 | `vorhanden` | Kennungen der gespeicherten Wechsel; ein zurückgenommener Satz fehlt hier |
 | `nur_pc` | Statusantwort, vorgelesener Chat oder sensibles Thema: Der Text bleibt am PC |
 
-Der Verlauf umfasst zehn Wechsel, liegt nur im Arbeitsspeicher und endet mit dem Neustart. Lange Antworten sind darin gekürzt. Sensible
+Der Verlauf fürs Handy umfasst zehn Wechsel, liegt nur im Arbeitsspeicher und endet mit dem Neustart. Lange Antworten sind darin gekürzt. Sensible
 Themen erkennt der Filter am Namen; Privates ohne Namen erkennt er nicht. Schritte, Traces und Ton gehen nie hinaus. Schlägt ein Auftrag
 fehl, steht am Handy nur, dass er fehlgeschlagen ist; den Grund zeigt der PC. Ausnahme: Feste
 Hinweise einer Startsperre, etwa „Issue geschlossen“, stehen auch am Handy. Für die direkte Antwort von `orbitdesk_orbi` gelten dieselben
@@ -1784,8 +1784,10 @@ bleiben unberührt.
 Ist eine Prüfung auf GitHub rot, liest `ci_grund.py` (#677) das Protokoll der ersten gescheiterten Prüfung, je Commit einmal und höchstens
 drei Versuche lang. Am Shuttle stehen dann Prüfung und Test, in der Auskunft auch die Fehlerzeilen und der Link. Repariert wird dadurch nichts.
 
-Der Kurzbericht über dem Gespräch (`orbi_bericht.py`, #582) nennt je Projekt Aufgabe, Stand, Pull Request und nächsten Schritt. Er entsteht
-bei jedem Abruf neu aus der Leitwarte. „Kein frisches Signal“ heißt weder „fertig“ noch „wartet auf dich“.
+Der Orbi-Chat ist ein fortlaufendes Log (`orbi_chronik.py`, #715). Aus dem Kurzbericht (`orbi_bericht.py`, #582) werden Ereignisse mit Uhrzeit:
+gestartet, wartet auf dich, hakt, arbeitet weiter, gelandet. Ein fehlendes Signal ist kein Ereignis. Die letzten 300 Ereignisse und 100
+Wechsel mit Orbi liegen in `orbi-chronik.json` im Datenordner und stehen auch nach einem Neustart im Chat. Nicht gespeichert werden
+Gespräche zu gesperrten Themen und Antworten, die Inhalte aus Chats tragen können. Sie entstehen, solange ein Fenster der Leitwarte den Stand abruft.
 
 Diese Fragen beantwortet Orbi im Chat und im Anruf direkt aus der Leitwarte, ohne Sprachmodell (`orbi_ueberblick.py`):
 

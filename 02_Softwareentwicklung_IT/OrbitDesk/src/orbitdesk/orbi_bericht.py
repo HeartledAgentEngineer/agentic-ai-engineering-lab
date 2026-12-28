@@ -56,6 +56,13 @@ def _zeile(a: dict[str, Any], board: dict[str, Any], laufend: set[int | None], f
                 weiter=weiter.rstrip(".") if weiter else "")
 
 
+def gelandete(board: dict[str, Any], jetzt: datetime | None = None) -> list[dict[str, Any]]:
+    """Gelandete Pull Requests der letzten Stunden, neueste zuerst, ohne gesperrte Projekte."""
+    ab = (jetzt or datetime.now(timezone.utc)) - timedelta(hours=GELANDET_H)
+    fertig = [(z, p) for p in board.get("gelandet") or [] if (z := _zeit(p.get("gemergt"))) and z >= ab and _offen(str(p.get("projekt") or ""))]
+    return [p for _, p in sorted(fertig, key=lambda e: e[0], reverse=True)]
+
+
 def bericht(board: dict[str, Any], jetzt: datetime | None = None) -> dict[str, Any]:
     fragen = {str(f.get("projekt") or "") for f in board.get("fragen") or []}
     board = ou.mit_technik(board)
@@ -68,9 +75,7 @@ def bericht(board: dict[str, Any], jetzt: datetime | None = None) -> dict[str, A
             a = dict(projekt=projekt, nummer=None, issue={}, pr=None, signal=platz)
             zeilen.append(dict(_zeile(a, board, laufend, fragen), thema="ohne zugeordnete Aufgabe"))
     zeilen.sort(key=lambda z: (REIHENFOLGE.index(z["lage"]), z["projekt"], z["nummer"] or 0))
-    ab = (jetzt or datetime.now(timezone.utc)) - timedelta(hours=GELANDET_H)
-    fertig = [(z, p) for p in board.get("gelandet") or [] if (z := _zeit(p.get("gemergt"))) and z >= ab and _offen(str(p.get("projekt") or ""))]
-    fertig.sort(key=lambda e: e[0], reverse=True)
+    fertig = gelandete(board, jetzt)
     zahl = {lage: sum(z["lage"] == lage for z in zeilen) for lage in REIHENFOLGE}
     teile = [f"{zahl['wartet']} wartet auf dich" if zahl["wartet"] == 1 else f"{zahl['wartet']} warten auf dich"] if zahl["wartet"] else []
     teile += [f"{zahl['hakt']} hakt" if zahl["hakt"] == 1 else f"{zahl['hakt']} haken"] if zahl["hakt"] else []
@@ -78,4 +83,4 @@ def bericht(board: dict[str, Any], jetzt: datetime | None = None) -> dict[str, A
     teile += [f"{zahl['still']} ohne frisches Signal"] if zahl["still"] else []
     teile += [f"{len(fertig)} gelandet in {GELANDET_H} Stunden"] if fertig else []
     return dict(kopf=" · ".join(teile), zeilen=zeilen,
-                gelandet=[dict(projekt=p.get("projekt"), titel=str(p.get("titel") or ""), zeit=str(p.get("gemergt"))) for _, p in fertig[:GELANDET_MAX]])
+                gelandet=[dict(projekt=p.get("projekt"), titel=str(p.get("titel") or ""), zeit=str(p.get("gemergt"))) for p in fertig[:GELANDET_MAX]])
