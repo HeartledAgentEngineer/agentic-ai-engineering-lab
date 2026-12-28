@@ -4218,35 +4218,14 @@ def render_js() -> str:
     return JSON.stringify([w.name, w.branch]);
   }
   var KRAN_MS = 6000, KRAN_DAUER = 2600, kranFertig = {};
-  // Eine Landung gilt erst als gezeigt, wenn sie im sichtbaren Fenster bis zum Ende lief. Der Arbeitsplatz ist nach dem
-  // Merge sofort frei, GitHub meldet den Merge aber erst bis zu zwei Minuten später: So lange wartet das Shuttle.
-  var WARTE_AUF_MERGE = 180000, LANDUNG_FRISCH = 12 * 3600000, landungenGesehen = null, landungWunsch = null;
-  function landungenLaden() {
-    if (landungenGesehen) { return; }
-    try { landungenGesehen = JSON.parse(localStorage.getItem("orbitdesk_landungen")); } catch (e) { landungenGesehen = null; }
-    if (Array.isArray(landungenGesehen)) { return; }
-    landungenGesehen = ((board && board.gelandet) || []).map(function (p) { return p.nummer; });   // Altbestand nicht nachspielen
-    landungenSichern();
-  }
-  function landungenSichern() {
-    try { localStorage.setItem("orbitdesk_landungen", JSON.stringify(landungenGesehen.slice(-80))); } catch (e) {}
-  }
-  function landungOffen(p) {
-    landungenLaden();
-    return p.nummer === landungWunsch ||
-      (Date.now() - Date.parse(p.gemergt) < LANDUNG_FRISCH && landungenGesehen.indexOf(p.nummer) < 0);
-  }
+  // Der Arbeitsplatz ist nach dem Merge sofort frei, GitHub meldet den Merge aber erst bis zu zwei Minuten später: So lange
+  // wartet das Shuttle. Es landet nur, was schon zu sehen war oder was du dir ausdrücklich ansehen willst.
+  var WARTE_AUF_MERGE = 180000, landungWunsch = null;
   function landungGezeigt(sh) {
-    if (!sh.pr || !sh.pr.gemergt || (typeof document !== "undefined" && document.hidden)) { return; }
-    landungenLaden();
-    if (landungWunsch === sh.pr.nummer) { landungWunsch = null; }
-    if (landungenGesehen.indexOf(sh.pr.nummer) < 0) { landungenGesehen.push(sh.pr.nummer); landungenSichern(); }
+    if (sh.pr && landungWunsch === sh.pr.nummer) { landungWunsch = null; }
   }
-  function naechsteLandung(fluege) {
-    if (fluege.some(function (w) { return sichtbar(w.projekt) && zustandVon(w) === "gelandet" && !kranFertig[flugKennung(w)]; })) { return null; }
-    return (board.gelandet || []).filter(function (p) { return sichtbar(p.projekt) && landungOffen(p); }).sort(function (a, b) {
-      return (b.nummer === landungWunsch) - (a.nummer === landungWunsch) || Date.parse(a.gemergt) - Date.parse(b.gemergt);
-    })[0] || null;
+  function gewuenschteLandung() {
+    return landungWunsch === null ? null : (board.gelandet || []).filter(function (p) { return p.nummer === landungWunsch && sichtbar(p.projekt); })[0] || null;
   }
   function landungZeigen(nummer) {
     landungWunsch = nummer;
@@ -5360,15 +5339,14 @@ def render_js() -> str:
       alt.vermisst = alt.vermisst || performance.now();
       if (performance.now() - alt.vermisst < WARTE_AUF_MERGE) { fluege.push(alt); }
     });
-    var landung = ((board && board.gelandet) || []).length ? naechsteLandung(fluege) : null;
-    if (landung) {
+    var landung = board ? gewuenschteLandung() : null;
+    if (landung && !fluege.some(function (w) { return w.landung === landung.nummer; })) {
       var flug = { name: "landung-" + landung.nummer, branch: landung.branch, projekt: landung.projekt, landung: landung.nummer };
-      delete kranFertig[flugKennung(flug)];      // Verdeckt gelaufen: noch einmal von vorn
       shuttles = shuttles.filter(function (sh) { return flugKennung(sh) !== flugKennung(flug); });
       fluege.push(flug);
     }
     fluege = fluege.concat(externeFluege(fluege));      // #369: auch ohne Arbeitsordner auf diesem PC
-    var vorhanden = new Set(fluege.map(flugKennung));
+    var schonDa = new Set(shuttles.map(flugKennung)), vorhanden = new Set(fluege.map(flugKennung));
     Object.keys(kranFertig).forEach(function (k) { if (!vorhanden.has(k)) { delete kranFertig[k]; } });
     fluege = fluegeWaehlen(fluege);
     fluege.forEach(function (w) {
@@ -5381,6 +5359,7 @@ def render_js() -> str:
       }
       aktuell.add(flugKennung(w));
       if (!sichtbar(w.projekt)) { return; }
+      if (!w.landung && zustandVon(w) === "gelandet" && !schonDa.has(flugKennung(w))) { return; }      // alter Merge: keine Geister-Landung
       var z = zustandVon(w), n = jeProjekt[w.projekt] = (jeProjekt[w.projekt] || 0) + 1;
       var taet = taetigkeitVon(w.projekt, w.name);
       // #194: nur eine belegte Aktivitaet faerbt das Shuttle. Ohne Beleg bleibt es neutral,
@@ -5402,7 +5381,7 @@ def render_js() -> str:
     var vorher = new Map(shuttles.map(function (sh) { return [flugKennung(sh), sh]; }));
     neu.forEach(function (n) {
       var flug = flugKennung(n), alt = vorher.get(flug);
-      var anflug = !alt && n.zustand === "gelandet" && n.pr && landungOffen(n.pr);
+      var anflug = !alt && n.zustand === "gelandet" && !!n.landung;
       n.fort = alt ? alt.fort : anflug ? 0.3 : n.ziel;
       if (n.pr && n.zustand === "gelandet" && (alt ? alt.zustand !== "gelandet" : anflug)) { tickerZeigen("Landung: #" + n.pr.nummer + " " + n.pr.titel); }
       if (alt && n.zustand === "schild" && alt.pr && n.pr && alt.pr.nummer === n.pr.nummer) {

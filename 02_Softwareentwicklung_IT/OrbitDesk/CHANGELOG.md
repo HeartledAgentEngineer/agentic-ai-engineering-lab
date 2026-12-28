@@ -1,5 +1,11 @@
 ## Unveröffentlicht
 
+## [0.11.53] - 2026-12-28
+
+### Behoben
+- Alte Merges tauchen nicht mehr als graue Shuttles auf, die „Gemergt · im Landeanflug“ melden und nacheinander landen (#643). Es landet nur,
+  was vorher schon zu sehen war. „Landung ansehen“ spielt eine Landung weiterhin auf Wunsch ab.
+
 ## [0.11.52] - 2026-12-28
 
 ### Neu
