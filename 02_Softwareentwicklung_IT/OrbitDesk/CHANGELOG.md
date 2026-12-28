@@ -1,5 +1,11 @@
 ## Unveröffentlicht
 
+## [0.11.56] - 2026-12-28
+
+### Geändert
+- Die Shuttles liegen im Orbit flacher (#655): gut 17 statt 60 Grad geneigt. Fenster und Seite sind zu sehen, das Dach kippt nicht mehr
+  zum Betrachter.
+
 ## [0.11.55] - 2026-12-28
 
 ### Behoben

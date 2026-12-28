@@ -5168,7 +5168,7 @@ def render_js() -> str:
     var m = raumMitte(), tiefe = -ort.z, r = richtung.clone().normalize(), nick = Math.asin(Math.max(-1, Math.min(1, r.y)));
     return {x: m.x + ort.x / tiefe * m.f, y: m.y - ort.y / tiefe * m.f, einheit: platz.breite * PARK_EINHEIT / tiefe, tiefe: tiefe,
             boden: m.y + (platz.boden - m.y) / tiefe, ort: ort,
-            lage: orbitLage(orbitKurs(r), nick, -1.05 * Math.cos(orbitKurs(r)) * (1 - rolle))};
+            lage: orbitLage(orbitKurs(r), nick, -ORBIT_NEIGUNG * Math.cos(orbitKurs(r)) * (1 - rolle))};
   }
   function raumAnschluss(platz, anschluss) {
     var weit = platz.breite * PARK_EINHEIT / anschluss.einheit, ort = raumOrt(anschluss.x, anschluss.y, weit);
@@ -6303,10 +6303,11 @@ def render_js() -> str:
   function szene3dFarbwert(schluessel) { return new THREE.Color(farbe(schluessel) || "#8b97a8"); }
   var MODELL_KLEIN = 0.105;
   function orbitKurs(richtung) { return Math.atan2(-richtung.z, richtung.x); }
+  var ORBIT_NEIGUNG = 0.3;      // #655: gut 17 Grad, passend zur flachen Bahn im Bild; vorher 60
   function orbitLage(gier, nick, neigung) {
     // #423: Kurs, Steigen und Neigung getrennt. Der kürzeste Weg zwischen zwei Richtungen ging bei Gegenkurs über das Dach.
     // Rechts wie links ist die Oberseite zu sehen; quer dazu liegt das Schiff waagerecht.
-    return new THREE.Quaternion().setFromEuler(new THREE.Euler(1.05 * Math.cos(gier) + neigung, gier, nick, "YZX"));
+    return new THREE.Quaternion().setFromEuler(new THREE.Euler(ORBIT_NEIGUNG * Math.cos(gier) + neigung, gier, nick, "YZX"));
   }
   // Weicher Lichtschein, der immer zum Betrachter zeigt. Alle teilen sich ein gemaltes Bild.
   function lichtschein(THREE, ton, weite, kraft, x, y, z) {
