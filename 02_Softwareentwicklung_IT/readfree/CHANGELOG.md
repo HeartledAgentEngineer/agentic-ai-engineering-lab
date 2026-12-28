@@ -64,6 +64,12 @@ der Pull-Request-Nummer oder, wenn keine genannt ist, dem Kurz-SHA; immer mit Da
 
 ### Behoben
 
+- `MciSpieler.schliessen()` setzt die gespeicherte Blocklänge zurück, damit nach
+  dem Schließen keine veraltete Audiodauer weiterverwendet wird (#74, 2026-12-28).
+  Die übrigen Gegenprüfungs-Befunde aus `15baad39` (Pause beim Absatzsprung,
+  Fensterziehen-Ende, `oeffnen()`-Reset, Cache-Doku) waren bereits im Lab
+  enthalten (`fb766243`, #1).
+
 - Die Wortmarkierung im Originalprogramm (Chrome/Chromium/Electron) bricht nach dem ersten Wort
   der zweiten Zeile nicht mehr ab: `Originalauswahl` prüft die exakte Textspanne auch bei
   normalisierten Zeilenumbruch-Endpunkten (`Compare() == False`) und fehlendem Block-Umbruch
