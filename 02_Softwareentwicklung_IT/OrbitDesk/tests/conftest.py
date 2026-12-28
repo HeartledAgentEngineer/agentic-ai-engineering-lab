@@ -28,6 +28,12 @@ def _kein_echter_claude(monkeypatch):
     monkeypatch.setattr(claude_wecken, "_liste", None)
 
 
+@pytest.fixture(autouse=True)
+def _orbi_ohne_gedaechtnis(monkeypatch):
+    from orbitdesk import orbi_anstoss
+    monkeypatch.setattr(orbi_anstoss, "_gesehen", {})
+
+
 class Umgebung:
     """Datenordner und Repo unter `tmp_path`; echte Daten unter `%USERPROFILE%` werden nie berührt."""
 

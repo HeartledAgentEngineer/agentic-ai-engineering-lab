@@ -466,6 +466,7 @@ _SEITE = """<!doctype html>
     .gruppe.projekt { display:flex; flex-wrap:wrap; align-items:center; gap:2px 7px; padding:5px 7px; border-radius:8px; cursor:pointer; }
     .gruppe.projekt:hover, .gruppe.projekt:focus-visible { background:rgba(110,205,255,.1); }
     .gruppe .griff { cursor:grab; opacity:.55; letter-spacing:0; }
+    .gruppe .anstoss summary { cursor:pointer; min-height:24px; } .gruppe .anstoss div { margin:2px 0 4px 14px; color:#d8e6ff; }
     .gruppe .warum { flex-basis:100%; text-transform:none; letter-spacing:0; font-weight:500; color:#ffca81; }
     .gruppe .arbeitet { margin-left:auto; text-transform:none; letter-spacing:0; font-weight:500; color:var(--muted); }
     #sp-auftraege .ziel-davor { box-shadow:0 -3px 0 0 var(--akzent1); }
@@ -1314,10 +1315,15 @@ def render_js() -> str:
       if (ohneTreibstoff(h)) { return { wort: "IM LIMIT", art: "rot", text: (NAME[h] || ta.harness) + " ist im Limit" + plus }; }
       return { wort: ta.art === "wartet" ? "WARTET AUF DICH" : "ARBEITET", art: ta.art === "wartet" ? "warn" : "blau", text: taetigText(ta) };
     }
+    if (brauchtNutzer(w)) { return { wort: "WARTET AUF DICH", art: "warn", text: "braucht deine Entscheidung" }; }
     if (!z) { return { wort: "TREIBT", art: "ruht", text: "treibt · niemand arbeitet daran" + plus }; }
     var letzter = harnessSchluessel(z.harness), name = NAME[letzter] || z.harness;
     return { wort: "TREIBT", art: "ruht", text: "treibt · " + (ohneTreibstoff(letzter) ? name + " ist im Limit" :
       "zuletzt " + name + (z.quelle ? " · Chat " + z.quelle : "") + " · " + vorZeit(z.zeit)) + plus };
+  }
+  function brauchtNutzer(w) {      // #632: Orbi hat die Frage nicht selbst beantwortet
+    var a = (board.anstoesse || {})[w.projekt];
+    return a && a.phase === "nutzer" ? a : null;
   }
   // #526: Dieselbe Lage in ganzen Sätzen: was passiert, was als Nächstes kommt, ob du etwas tun musst.
   function lageSatz(w) {
@@ -1327,6 +1333,10 @@ def render_js() -> str:
     if (lage === "STAND ALT") { return "OrbitDesk hat gerade keinen frischen Stand. Die Anzeige aktualisiert sich von allein."; }
     if (lage === "PRÜFT") { return "OrbitDesk ordnet gerade zu, welcher Chat daran arbeitet. Du musst nichts tun."; }
     if (lage === "IM LIMIT") { return wer + " hat sein Kontingent aufgebraucht. " + (extra || "Du kannst warten oder die Aufgabe an ein anderes Programm geben."); }
+    if (lage === "WARTET AUF DICH" && !ta) {
+      var offen = brauchtNutzer(w);
+      return offen.text + (offen.frage ? " Frage: " + offen.frage : "") + " Antworte bitte im Chat.";
+    }
     if (lage === "WARTET AUF DICH") { return wer + " hat eine Frage oder braucht deine Zustimmung. Antworte bitte im Chat."; }
     if (lage === "ARBEITET") { return wer + " arbeitet daran. Du musst nichts tun."; }
     if (extra) { return extra; }
@@ -2922,6 +2932,9 @@ def render_js() -> str:
     if (typeof t.weiter === "boolean") {      // #200
       feld("Nach einer Aufgabe die nächste starten", [{ wert: true, text: "ja" }, { wert: false, text: "nein" }], t.weiter, "weiter", function (v) { return v === "true"; });
     }
+    if (typeof t.anstoss === "boolean") {      // #632
+      feld("Orbi antwortet, wenn der Chat stehen bleibt", [{ wert: true, text: "ja" }, { wert: false, text: "nein" }], t.anstoss, "anstoss", function (v) { return v === "true"; });
+    }
     if (typeof t.landen === "boolean") {      // #432
       feld("Pull Requests zu Ende bringen", [{ wert: true, text: "ja" }, { wert: false, text: "nein" }], t.landen, "landen", function (v) { return v === "true"; });
     }
@@ -3586,6 +3599,7 @@ def render_js() -> str:
     dockZeigen();
     return folgeSenden("/api/projekt/folge", { folge: liste }, "projektfolge", vorher);
   }
+  var anstossOffen = {};      // bleibt beim Auffrischen aufgeklappt
   function projektKopf(l, p, anzahl) {
     var zu = projektfolge().zu.indexOf(p) >= 0, a = belegung(p), g = knoten("div", undefined, l, "gruppe projekt");
     g.dataset.projekt = p; g.tabIndex = 0; g.setAttribute("role", "button"); g.setAttribute("aria-expanded", String(!zu));
@@ -3594,6 +3608,16 @@ def render_js() -> str:
     if (a && a.status === "aktiv" && a.harness) { knoten("span", (NAME[a.harness] || a.harness) + " arbeitet", g, "arbeitet"); }
     var wartet = ((board && board.chat_wartet) || {})[p];      // #597
     if (wartet) { knoten("div", wartet.satz || wartet.text, g, "warum"); }
+    var anstoss = ((board && board.anstoesse) || {})[p];      // #632: Orbi hat geantwortet oder braucht den Nutzer
+    if (anstoss) {
+      var kasten = knoten("details", undefined, g, "warum anstoss");
+      kasten.open = !!anstossOffen[p];
+      kasten.addEventListener("toggle", function () { anstossOffen[p] = kasten.open; });
+      knoten("summary", anstoss.text + " " + datum(new Date(anstoss.zeit * 1000).toISOString()), kasten);
+      if (anstoss.frage) { knoten("div", "Frage: " + anstoss.frage, kasten); }
+      if (anstoss.antwort) { knoten("div", "Orbi: " + anstoss.antwort, kasten); }
+      ["click", "keydown"].forEach(function (art) { kasten.addEventListener(art, function (ev) { ev.stopPropagation(); }); });
+    }
     if ((projektfolge().weiter || []).indexOf(p) >= 0) {
       var f = ((board && board.folgestarts) || {})[p], laeuft = a && a.status === "aktiv" && a.harness;
       if (f && f.auto && !laeuft) { knoten("div", "Nächste Aufgabe: " + (f.satz || f.text), g, "warum"); }

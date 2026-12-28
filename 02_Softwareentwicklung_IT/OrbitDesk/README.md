@@ -83,6 +83,10 @@ OrbitDesk ist die verlässliche Steuerzentrale für mehrere parallele Coding-Pro
   Dasselbe gilt für Übergaben nach einem Limit (#630). Ist der Chat offen und ruht, wiederholt OrbitDesk den Weckruf alle fünf Minuten.
 - **Folgeauftrag ohne Stillstand (#630):** Bricht der Start vor dem Senden ab, bleibt der Auftrag offen und wird später erneut
   versucht. Hat ein Chat angenommen und arbeitet nach zehn Minuten nicht, steht am Projekt, dass er vermutlich auf dich wartet.
+- **Orbi hält Chats in Gang (#632):** Bleibt ein Chat in einem Projekt mit automatischer nächster Aufgabe eine Minute lang mitten in der
+  Arbeit stehen, antwortet Orbi an Stelle des Nutzers oder stößt ihn an. Der Chattext geht dabei nur an das Programm, aus dem der Chat stammt.
+  Was der Nutzer entscheiden muss, prüfen erst eine feste Wortliste, dann das Modell. Ein selbst abgebrochener Claude- oder Codex-Chat bleibt
+  liegen. Bei Antigravity ist ein Abbruch nicht erkennbar. Abschaltbar in den Einstellungen des Projekts.
 - **Projektansicht (#438):** „Kanban + Chat öffnen“ zeigt „Was noch kommt“ (mit Maus oder ↑ ↓ sortierbar, dieselbe
   Reihenfolge wie Warteschlange und Orbi), „In Arbeit“, Pull Requests nach Stufe und „Abgeschlossen“ mit dem Neuesten oben.
 - **Beschreibung lesen und ändern (#437):** Ein Klick auf eine Karte oder ein Shuttle zeigt den Text des Issues oder Pull
