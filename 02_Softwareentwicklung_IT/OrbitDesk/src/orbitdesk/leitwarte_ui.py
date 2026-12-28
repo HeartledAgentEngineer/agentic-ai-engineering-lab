@@ -1755,7 +1755,7 @@ def render_js() -> str:
       knoten("span", "Projekt " + c.projekt + (c.beleg === "ordner" ? ", erkannt am Arbeitsordner" : ", im Chatfenster bestätigt"), z); return;
     }
     if (c.beleg === "geloescht") { knoten("span", "Gelöscht, deshalb keinem Projekt zuzuordnen", z); return; }
-    knoten("span", c.beleg === "hand" ? "Von Hand zugeordnet:" : c.beleg === "eltern" ? "Vom Elternchat übernommen:" : "Kein Projekt belegt:", z);
+    knoten("span", c.beleg === "hand" ? "Von Hand zugeordnet:" : c.beleg === "eltern" ? "Vom Elternchat übernommen:" : "Keinem Projekt zugeordnet:", z);
     var wahl = knoten("select", undefined, z), meldung = knoten("span", "", z); meldung.setAttribute("role", "status");
     wahl.setAttribute("aria-label", "Projekt für " + c.titel);
     if (c.beleg !== "eltern") { knoten("option", c.beleg === "hand" ? "Zuordnung zurücknehmen" : "Projekt wählen …", wahl).value = ""; }
@@ -1790,7 +1790,7 @@ def render_js() -> str:
       kostenOrdnen(gruppen.filter(function (g) { return g.name; }), nach).concat(gruppen.filter(function (g) { return !g.name; })).forEach(function (g) {
         var z = knoten("tr", undefined, rumpf, "kosten-gruppe"), erste = knoten("td", undefined, z), offen = !!kostenOffen["p|" + g.name];
         var auf = knoten("button", g.name || "Ohne Projekt", erste, "kosten-auf"); auf.type = "button"; auf.dataset.gruppe = g.name; auf.setAttribute("aria-expanded", String(offen));
-        knoten("div", g.chats.length + (g.chats.length === 1 ? " Chat" : " Chats") + (g.name ? "" : ", kein Projekt belegt. Im Chat kannst du eins wählen.") +
+        knoten("div", g.chats.length + (g.chats.length === 1 ? " Chat" : " Chats") + (g.name ? "" : ", keinem Projekt zugeordnet. Im Chat kannst du eins wählen.") +
           (g.ohne_preis ? " · " + g.ohne_preis + " Aufrufe ohne Preis" : ""), erste, "kont-zeit");
         knoten("td", datum(g.zuletzt), z); knoten("td", g.aufrufe ? String(g.aufrufe) : "–", z, "zahl"); knoten("td", g.aufrufe ? menge(g.tokens) : "–", z, "zahl");
         knoten("td", !g.aufrufe ? "nicht erfasst" : g.ohne_preis === g.aufrufe ? "kein Preis" : euro(g.usd), z, "zahl").title = usd(g.usd);
