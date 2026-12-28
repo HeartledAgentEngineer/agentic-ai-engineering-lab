@@ -80,3 +80,39 @@ def test_uebertragung_fehlgeschlagen(tmp_path):
 def test_startskripte_uebernehmen_die_datei():
     for name, anzahl in (("start-termux.sh", 3), ("termux/start-vorbereiten.sh", 2)):
         assert (PROJEKT / name).read_text(encoding="utf-8").count("concertify.json") == anzahl
+
+
+def test_orbi_beantwortet_fragen_zu_konzerten(tmp_path, monkeypatch):
+    """Issue #785: Text fuer das Sprachmodell."""
+    from app.services import werkzeuge as wz
+
+    quelle = json.loads(json.dumps(QUELLE))
+    quelle["rip_artists"]["Zweitband"] = {"dates": ["2027-06-05"], "venue": "Park", "festival": "Beispielfest"}
+    ziel = tmp_path / "c.json"
+    ziel.write_text(json.dumps(werkzeug.bauen(quelle)), encoding="utf-8")
+    monkeypatch.setenv("CONCERTIFY_JSON", str(ziel))
+
+    def frage(*args, **kw):
+        return concertify_service.antwort(*args, heute=date(2026, 12, 28), **kw)["text"]
+
+    alle = frage()
+    assert "Stand Di 01.12.2026" in alle and "Kommende Termine: 2" in alle
+    assert "- Mo 01.02.2027: Testband (mit VORBAND), Halle B, Musterstadt" in alle
+    assert "Beispielfest mit" in alle and "Lied 1" not in alle
+    assert "Beispielfest mit Zweitband (von 2 Bands an dem Tag), Park" in frage("zweitband")
+    assert "nicht gezeigt: 1" in frage(anzahl=1)
+
+    lieder = frage("testband", mit_setlist=True)
+    assert "Setlist von Testband, ausgewertete Konzerte: 5" in lieder and "Lied 3" not in lieder
+    assert "2. Lied 2 (Zugabe) (beliebt, nicht aus einer Setlist)" in lieder
+    assert "Lied 3" in frage(mit_setlist=True)          # ohne Suchwort: alle Bands des naechsten Termins
+    assert "Zu Festband ist keine Setlist" in frage("Festband", mit_setlist=True)
+
+    vergangen = frage("Festband", "vergangene")
+    assert "Keine vergangenen Termine zu „Festband“" in vergangen and "Es gibt aber kommende" in vergangen
+    assert "Keine kommenden Termine" in frage("Unbekannt")
+
+    assert wz.REGISTER["meine_konzerte"].ausfuehren({"zeitraum": None, "anzahl": "viele"}).ok
+    monkeypatch.setenv("CONCERTIFY_JSON", str(tmp_path / "fehlt.json"))
+    fehlt = wz.REGISTER["meine_konzerte"].ausfuehren({})
+    assert not fehlt.ok and "concertify_aufs_handy.py" in fehlt.text

@@ -1408,6 +1408,16 @@ def _spotify_playlists(args: Dict[str, Any]) -> Ergebnis:
     return Ergebnis(spotify_service.playlists_text(daten), ok=bool(daten.get("ok")))
 
 
+def _meine_konzerte(args: Dict[str, Any]) -> Ergebnis:
+    """Gespeicherte Konzerte und Setlists aus Concertify (Issue #785)."""
+    from app.services import concertify_service
+
+    daten = concertify_service.antwort(
+        suche=str(args.get("suche") or ""), zeitraum=str(args.get("zeitraum") or "kommende"),
+        mit_setlist=bool(args.get("mit_setlist")), anzahl=_ganzzahl(args.get("anzahl"), 10, 1, 40))
+    return Ergebnis(_kuerzen(daten["text"]), ok=daten["ok"])
+
+
 def _setlist_kuenstler(args: Dict[str, Any]) -> Ergebnis:
     """Letzte Live-Setlists eines Künstlers über Setlist.fm (10.12.2026)."""
     from app.services import setlistfm_service
@@ -2068,10 +2078,25 @@ REGISTER: Dict[str, Werkzeug] = {w.name: w for w in [
         "🎧 schaut in die Playlists …",
     ),
     Werkzeug(
+        "meine_konzerte",
+        "Zeigt Sebastians eigene, in Concertify gespeicherte Konzerte und Festivals mit Datum, Ort, Vorbands und "
+        "erwarteter Setlist. Für 'wann ist mein nächstes Konzert', 'auf welche Konzerte gehe ich', 'welche Bands "
+        "spielen auf meinem Festival', 'was wird X auf meinem Konzert spielen' (mit_setlist=true). Rein lesend.",
+        _obj({
+            "suche": {"type": "string", "description": "Band, Ort, Stadt oder Festival; leer = alle"},
+            "zeitraum": {"type": "string", "enum": ["kommende", "vergangene"], "description": "Standard kommende"},
+            "mit_setlist": {"type": "boolean", "description": "true, wenn nach Liedern gefragt wird"},
+            "anzahl": {"type": "integer", "minimum": 1, "maximum": 40, "description": "Anzahl Termine (Standard 10)"},
+        }),
+        _meine_konzerte,
+        "🎸 schaut in deine Konzerte …",
+    ),
+    Werkzeug(
         "setlist_kuenstler",
         "Zeigt die letzten Live-Setlists und kommende Konzerte eines Künstlers von "
         "Setlist.fm (zuletzt gespielte Songs je Konzert). Für 'was hat X live gespielt', "
-        "'letzte Setlist von X', 'spielt X gerade in Hamburg', 'Tour von X'. Rein lesend.",
+        "'letzte Setlist von X', 'spielt X gerade in Hamburg', 'Tour von X'. Seine eigenen "
+        "gespeicherten Konzerte stehen in meine_konzerte. Rein lesend.",
         _obj({
             "kuenstler": {"type": "string", "description": "Künstlername, z. B. Accept"},
             "anzahl": {"type": "integer", "minimum": 1, "maximum": 10, "description": "Anzahl Setlists (Standard 5)"},
