@@ -1657,6 +1657,10 @@ def _obj(eigenschaften: Dict[str, Any], pflicht: Optional[List[str]] = None) -> 
     return {"type": "object", "properties": eigenschaften, "required": pflicht or []}
 
 
+# Issue #760: Ohne diese Abgrenzung fragte das Modell nach frueherer Arbeit den laufenden Stand ab.
+_NUR_JETZT = (" NUR für den Stand in diesem Moment. Was früher besprochen, entschieden oder gebaut wurde ('letzte Woche', "
+              "'zuletzt', 'warum haben wir'), steht nicht hier, sondern allein in archiv_suchen.")
+
 REGISTER: Dict[str, Werkzeug] = {w.name: w for w in [
     Werkzeug(
         "dateien_suchen",
@@ -1688,7 +1692,9 @@ REGISTER: Dict[str, Werkzeug] = {w.name: w for w in [
     Werkzeug(
         "archiv_suchen",
         "Durchsucht Sebastians frühere Gespräche mit ChatGPT, Gemini, Claude und andere "
-        "archivierte Chats, auch WhatsApp, nach Thema. Für: 'was habe ich damals …', 'hatten wir "
+        "archivierte Chats, auch WhatsApp und die Arbeit mit Claude Code, Codex, Antigravity und Hermes "
+        "(quelle=agenten), nach Thema. Alles Vergangene steht hier: was besprochen, entschieden oder gebaut wurde und "
+        "warum, auch zu OrbitDesk und anderen Projekten. Für: 'was habe ich damals …', 'hatten wir "
         "schon …', Beispiele aus seinem Leben, frühere Entscheidungen. Bei 'was habe ich mit X "
         "über Y geschrieben' immer kontakt=X und frage=Y setzen. Nennt er eine Zeit ('im Dezember', "
         "'Sommer 2024') oder ein Programm ('mit Claude', 'auf WhatsApp'), von/bis und quelle setzen.",
@@ -2175,7 +2181,7 @@ REGISTER: Dict[str, Werkzeug] = {w.name: w for w in [
         "Fragt ab, welche Jobs, Projekte und Harnesses (Antigravity, Codex, Claude Code, "
         "Hermes, OrbitDesk) gerade auf Sebastians PC laufen und welche Aufträge offen sind. "
         "Für 'was läuft gerade auf meinem PC', 'welcher Harness arbeitet woran', "
-        "'gibt es Blocker in OrbitDesk'. Rein lesend.",
+        "'gibt es Blocker in OrbitDesk'. Rein lesend." + _NUR_JETZT,
         _obj({
             "thema": {"type": "string", "description": "Optional: Filter auf ein bestimmtes Projekt/Thema"},
             "erfrischen": {"type": "boolean", "description": "Live-Abruf erzwingen (Standard true)"},
@@ -2211,7 +2217,7 @@ REGISTER: Dict[str, Werkzeug] = {w.name: w for w in [
         "Liest über die geschützte OrbitDesk-MCP-Schnittstelle (/api/mcp) den aktuellen "
         "Leitwarten-Stand: Board/Tickets, proaktive Hinweise (Limits, wartende Chats, offene PRs), "
         "Projekt-Status, Kostenstatus eines Themas oder den Status einer Entscheidungskarte. "
-        "Rein lesend; sensible Themen bleiben geschützt.",
+        "Rein lesend; sensible Themen bleiben geschützt." + _NUR_JETZT,
         _obj({
             "bereich": {
                 "type": "string",
