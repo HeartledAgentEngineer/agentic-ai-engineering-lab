@@ -1,5 +1,14 @@
 ## Unveröffentlicht
 
+## [0.11.75] - 2026-12-28
+
+### Neu
+- Reagiert ein Programm nicht auf Orbis Anstoß oder kommt es nach zweien nicht weiter, übernimmt ein freies anderes denselben Zweig, höchstens einmal je Aufgabe. Ein fest
+  gewählter Master bleibt, Hermes startet nie von allein (#717).
+
+### Behoben
+- Ein abgebrochener Lauf steht am Projekt und im Orbi-Log, mit „Fortsetzen …“. Bisher blieb er still (#717).
+
 ## [0.11.74] - 2026-12-28
 
 ### Behoben

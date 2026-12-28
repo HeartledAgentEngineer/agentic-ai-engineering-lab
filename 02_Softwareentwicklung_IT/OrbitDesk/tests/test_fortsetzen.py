@@ -114,6 +114,28 @@ def test_limit_wechselt_das_programm_ohne_dauerhafte_profilaenderung(welt):
     assert besitz.besitzer(welt.umgebung.marke("alpha")) == "codex" and modi.profil("alpha").master == modi.KONTINGENT
 
 
+def test_anderes_programm_uebernimmt_denselben_zweig(welt):
+    """#717: Der erste freie Chat der Reihenfolge, nie dasselbe Programm und nie ein neuer Chat."""
+    assert fo.anderes_programm("alpha", "claude", 11, "feat/alpha-x-11", lambda: welt.board, lambda: True) == ("codex", "gesendet")
+    h, sid, thema, text = welt.gesendet[0]
+    assert (h, sid, thema) == ("codex", "sitzung-c", "alpha") and "weil Claude nicht weiterkam" in text and "nichts verwerfen" in text
+    assert "Der Nutzer lässt" not in text and besitz.besitzer(welt.umgebung.marke("alpha")) == "codex"
+
+
+@pytest.mark.parametrize("aenderung", [
+    lambda w: modi.master_setzen("alpha", "claude", repo=w.umgebung.repo), lambda w: w.frei.discard("codex"), lambda w: w.chats.pop(("alpha", "codex")),
+    lambda w: w.board.update(stand_alter_s=999), lambda w: w.board["worktrees"][0].update(branch="feat/alpha-y-12"),
+    lambda w: w.board["worktrees"][0].update(geaendert=vor(1))])
+def test_hier_uebernimmt_kein_anderes_programm(welt, aenderung):
+    aenderung(welt)
+    assert fo.anderes_programm("alpha", "claude", 11, "feat/alpha-x-11", lambda: welt.board, lambda: pytest.fail("nichts versucht, nichts gebucht")) == ("", "")
+    assert not welt.gesendet
+
+
+def test_ist_der_wechsel_verbraucht_geht_nichts_hinaus(welt):
+    assert fo.anderes_programm("alpha", "claude", 11, "feat/alpha-x-11", lambda: welt.board, lambda: False) == ("", "") and not welt.gesendet
+
+
 def test_fester_master_gilt_beim_sammelbefehl_und_wird_beim_nennen_angesagt(welt):
     modi.master_setzen("alpha", "claude", repo=welt.umgebung.repo)
     welt.frei.discard("claude")

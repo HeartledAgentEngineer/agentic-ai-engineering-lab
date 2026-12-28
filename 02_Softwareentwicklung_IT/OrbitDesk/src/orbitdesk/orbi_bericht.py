@@ -9,7 +9,7 @@ from __future__ import annotations
 from datetime import datetime, timedelta, timezone
 from typing import Any
 
-from . import chat_inspektor, orbi_aufgabe, orbi_ueberblick as ou
+from . import chat_inspektor, orbi_anstoss, orbi_aufgabe, orbi_ueberblick as ou
 from .leitwarte_technik import erlaubt
 
 REIHENFOLGE = ("wartet", "hakt", "arbeitet", "still")
@@ -37,7 +37,7 @@ def _pr(pr: dict[str, Any] | None) -> str:
     return f"Pull Request: {stand}."
 
 
-def _zeile(a: dict[str, Any], board: dict[str, Any], laufend: set[int | None], fragen: set[str]) -> dict[str, Any]:
+def _zeile(a: dict[str, Any], board: dict[str, Any], laufend: set[int | None], fragen: dict[str, str]) -> dict[str, Any]:
     signal, pr = a["signal"], a["pr"] or {}
     if signal.get("art") == "wartet" or not signal and a["projekt"] in fragen:      # eine alte Frage verdrängt keine frische Arbeit
         lage = "wartet"
@@ -46,7 +46,7 @@ def _zeile(a: dict[str, Any], board: dict[str, Any], laufend: set[int | None], f
     else:
         lage = "hakt" if pr.get("ci") == "rot" or pr.get("merge") == "konflikt" else "still"
     if lage == "wartet":
-        satz = ou.klartext.satz(orbi_aufgabe._warten(a)) if signal else "Eine Frage an dich ist offen."
+        satz = ou.klartext.satz(orbi_aufgabe._warten(a)) if signal else fragen[a["projekt"]] or "Eine Frage an dich ist offen."
     elif lage == "hakt":
         satz = ou.klartext.satz(orbi_aufgabe._warten({**a, "pr": dict(pr, ci="" if pr.get("ci") != "rot" else "rot")})) + " Gerade arbeitet niemand daran."
     else:
@@ -64,7 +64,7 @@ def gelandete(board: dict[str, Any], jetzt: datetime | None = None) -> list[dict
 
 
 def bericht(board: dict[str, Any], jetzt: datetime | None = None) -> dict[str, Any]:
-    fragen = {str(f.get("projekt") or "") for f in board.get("fragen") or []}
+    fragen = {str(f.get("projekt") or ""): s if orbi_anstoss.eigener_satz(s := str(f.get("frage") or "")) else "" for f in board.get("fragen") or []}
     board = ou.mit_technik(board)
     aufgaben = [a for a in ou._laufende(board) if _offen(a["projekt"])]
     laufend = {a["nummer"] for a in aufgaben}
