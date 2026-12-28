@@ -112,6 +112,15 @@ def test_api_endpoints_integration():
     sid = daten["session_id"]
     assert daten["state"] == "idle"
 
+    # 1b. Route-Standard ohne explizites silence_threshold_ms -> 1500 ms / 75 Chunks (#781)
+    res_std = client.post("/api/voice/session/start", json={"mode": "voice_chat"})
+    assert res_std.status_code == 201
+    std_daten = res_std.json()
+    assert std_daten["silence_threshold_ms"] == 1500
+    std_sess = voice_session_manager.get_session(std_daten["session_id"])
+    assert std_sess is not None and std_sess.pipeline.silence_chunks_required == 75
+    client.delete(f"/api/voice/session/{std_daten['session_id']}")
+
     # 2. Notrufnummer-Schutz testen
     res_notruf = client.post("/api/voice/session/start", json={
         "mode": "telephony",
@@ -315,9 +324,15 @@ def test_full_duplex_pipeline_vad_to_tts_and_cache():
 
         assert sess.state == VoiceSessionState.LISTENING
 
-        # 2. 22 Stille-Chunks senden (Nachlauf-Fenster 450 ms) -> loest flush_speech_segment aus
+        # 2. Kurze Denkpause (22 Chunks = 440 ms) darf das Segment NICHT mehr abbrechen (#781)
         stille_chunk = b"\x00" * 640
         for _ in range(22):
+            pipeline.ingest_pcm_chunk(stille_chunk)
+        await asyncio.sleep(0.02)
+        assert pipeline.text_input_queue.empty(), "440 ms Denkpause darf nicht vorzeitig abbrechen"
+
+        # Erst nach voller Stille-Grenze (Standard 75 Chunks = 1500 ms) -> loest flush_speech_segment aus
+        for _ in range(pipeline.silence_chunks_required - 22):
             pipeline.ingest_pcm_chunk(stille_chunk)
 
         # Transkript-Task kurz Zeit geben

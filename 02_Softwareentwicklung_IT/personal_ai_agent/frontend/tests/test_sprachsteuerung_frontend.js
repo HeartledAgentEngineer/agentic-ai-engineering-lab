@@ -305,17 +305,23 @@ console.log('\n5) LiveVoiceClient: 200-ms-Barge-In, 22-Frame-Nachlauf & UI-Diagn
     pruefe(client.inUtterance === true, 'Lauter Frame aktiviert inUtterance');
     pruefe(client.state === 'listening', 'State wechselt nach listening');
 
-    // Stille setzt ein: 21 Stilleframes duerfen noch kein speech_end feuern
+    // Stille setzt ein: 22 Stilleframes (440 ms) duerfen noch KEIN speech_end feuern (#781)
     const stillerFrame = new Float32Array(320).fill(0.0);
-    for (let i = 0; i < 21; i++) {
+    for (let i = 0; i < 22; i++) {
         client.processPcmFrame20ms(stillerFrame, pcmBuf);
     }
-    pruefe(speechEndSent === 0, '21 Stilleframes (420 ms) senden Nachlauf, aber noch kein speech_end');
-    pruefe(client.silenceFrames === 21, 'silenceFrames zaehlt bis 21');
+    pruefe(speechEndSent === 0, '22 Stilleframes (440 ms) brechen Denkpause nicht mehr ab (#781)');
+    pruefe(client.silenceFrames === 22, 'silenceFrames zaehlt bis 22');
 
-    // 22. Stilleframe -> Nachlauf voll (440-450 ms) -> speech_end ausgeloest!
+    // Bis 74 Stilleframes (1480 ms) noch kein speech_end
+    for (let i = 22; i < 74; i++) {
+        client.processPcmFrame20ms(stillerFrame, pcmBuf);
+    }
+    pruefe(speechEndSent === 0, '74 Stilleframes (1480 ms) senden noch kein speech_end');
+
+    // 75. Stilleframe -> Nachlauf voll (1500 ms) -> speech_end ausgeloest!
     client.processPcmFrame20ms(stillerFrame, pcmBuf);
-    pruefe(speechEndSent === 1, '22. Stilleframe loest sendSpeechEnd aus');
+    pruefe(speechEndSent === 1, '75. Stilleframe (1500 ms) loest sendSpeechEnd aus (#781)');
     pruefe(client.inUtterance === false, 'inUtterance wird nach speech_end zurueckgesetzt');
     pruefe(client.state === 'thinking', 'State wechselt nach thinking');
 
@@ -347,12 +353,15 @@ console.log('\n6) Auto-Anruf-UI, Blob-CSP & PC-Jobs-Anbindung');
     for (const id of [
         'car-call-btn', 'car-call-overlay', 'car-call-state', 'car-call-pegel-bar',
         'car-call-du', 'car-call-agent', 'car-call-tool',
-        'car-call-bargein', 'car-call-mute', 'car-call-pc-jobs', 'car-call-hangup',
+        'car-call-bargein', 'car-call-mute', 'car-call-hangup',
     ]) {
         const re = new RegExp(`id="${id}"`, 'g');
         const treffer = htmlSrc.match(re) || [];
         pruefe(treffer.length === 1, `genau eine HTML-Kennung: ${id}`);
     }
+    pruefe(!htmlSrc.includes('id="car-call-pc-jobs"'), 'ueberfluessiger PC-Jobs-Knopf im Telefonmodus entfernt (#781)');
+    pruefe(/this\.maxSilenceFrames\s*=\s*75\b/.test(appSrc), 'Stille-Grenze im Frontend bei 75 Frames / 1500 ms (#781)');
+    pruefe(Boolean(appVer && appVer[1] >= '20261229A'), 'app.js Cache-Version >= 20261229A (#781)');
 }
 
 console.log('\n7) Ein Knopf „Orbi“ mit Auto-Schalter (S2a, 24.11.2026)');
