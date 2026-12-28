@@ -1,5 +1,12 @@
 ## Unveröffentlicht
 
+## [0.11.82] - 2026-12-28
+
+### Behoben
+- Kein Shuttle wird mehr grau, wenn sein Arbeitsordner schon aufgeräumt ist: Bei Landung und Pull Request stehen Programm und Zeit der letzten
+  Arbeit weiter da. „Niemand arbeitet daran“ steht dort nicht mehr. Ist nur das Projekt bekannt, heißt es „im Projekt zuletzt“ (#751).
+- „Wartet auf dich“ erscheint bei einem laufenden Chat nur noch, wenn er etwas fragt, und nicht nach jedem Zwischenstand (#751).
+
 ## [0.11.81] - 2026-12-28
 
 ### Geändert

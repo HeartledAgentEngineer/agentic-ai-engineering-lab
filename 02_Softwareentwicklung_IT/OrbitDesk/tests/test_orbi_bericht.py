@@ -41,7 +41,7 @@ def test_wartende_zuerst_und_ohne_signal_heisst_nicht_fertig():
     assert [z["projekt"] for z in b["zeilen"]] == ["beta", "gamma", "alpha", "delta"]
     assert b["kopf"] == "1 wartet auf dich · 1 hakt · 1 in Arbeit · 1 ohne frisches Signal · 1 gelandet in 12 Stunden"
     satz = {z["projekt"]: z["satz"] for z in b["zeilen"]}
-    assert "Claude Code testet" in satz["alpha"] and "Antwort von dir seit" in satz["beta"] and "niemand" in satz["gamma"]
+    assert "Claude Code testet" in satz["alpha"] and "Antwort von dir seit" in satz["beta"] and "muss weitermachen" in satz["gamma"]
     assert "keine Arbeit belegt" in satz["delta"] and "fertig" not in satz["delta"]
     assert [g["titel"] for g in b["gelandet"]] == ["Neu"], "ein alter Merge gehört nicht mehr in den Bericht"
 
