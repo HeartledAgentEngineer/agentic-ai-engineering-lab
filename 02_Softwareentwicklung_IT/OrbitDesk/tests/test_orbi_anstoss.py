@@ -42,7 +42,9 @@ def welt(tmp_path, monkeypatch):
     monkeypatch.setattr(oa, "_ruht", lambda *a: w.ruht)
     monkeypatch.setattr(oa, "_pull_request", lambda *a: w.pr)
     monkeypatch.setattr(oa, "_arbeitsstand", lambda _: w.stand)
-    monkeypatch.setattr(oa.chat_inspektor, "sitzung_letzter_stand", lambda *a, **k: dict(content=w.text, timestamp=w.nr))
+    w.seit = 0.0
+    monkeypatch.setattr(oa, "_seit_wechsel", lambda *a: w.seit)
+    monkeypatch.setattr(oa.chat_inspektor, "sitzung_letzter_stand", lambda *a, **k: dict(content=w.text, timestamp=f"2026-12-28T10:00:{w.nr:02d}Z"))
     monkeypatch.setattr(oa.chat_nachricht, "senden", lambda h, s, t, text, **k: w.gesendet.append(text) or SimpleNamespace(ok=True))
     def fragen(harness, _modell, messages, **_k):
         w.gefragt.append((harness, messages[1]["content"]))
@@ -148,6 +150,68 @@ def test_wichtige_frage_parkt_die_aufgabe_und_der_chat_macht_weiter(welt, monkey
     welt.takt()
     assert len(welt.gesendet) == 1 and "parken alpha 7" in welt.gesendet[0] and "Issue #9" in welt.gesendet[0]
     assert not oa.status() and "löschen" in oa.geparkt.status()["7"]["frage"]
+
+
+@pytest.mark.parametrize("text, seit, eigen", [
+    ("Soll ich bei #7 die alten Daten löschen?", 9e9, True), ("Soll ich bei #22 die alten Daten löschen?", 0.0, False),
+    ("#22 ist fertig. Alles gebaut. Nun weiter.\nSoll ich die alten Daten löschen?", 0.0, False),
+    ("#7 ist fertig. Soll ich bei #22 die alten Daten löschen?", 0.0, False), ("#22 ist fertig. Soll ich bei #7 die alten Daten löschen?", 9e9, True),
+    ("Soll ich #7 abschließen? Soll ich bei #22 die alten Daten löschen?", 0.0, False),
+    ("#22 ist fertig, #7 begonnen. Alles gebaut. Nun weiter.\nSoll ich die alten Daten löschen?", 0.0, True),
+    ("#22 ist fertig, #7 begonnen. Alles gebaut. Nun weiter.\nSoll ich die alten Daten löschen?", 9e9, False),
+    ("PR #90 ist offen. Soll ich die alten Daten löschen?", 0.0, True),
+    ("Soll ich die alten Daten löschen?", 0.0, True), ("Soll ich die alten Daten löschen?", 9e9, False), ("Soll ich die alten Daten löschen?", None, False)])
+def test_nur_die_eigene_frage_wird_geparkt(welt, monkeypatch, text, seit, eigen):
+    """#720: Ein Chat hatte zwei Aufgaben, und die eine bekam die Frage der anderen."""
+    monkeypatch.setattr(oa.geparkt, "naechste", lambda *a: 8)
+    welt.seit = seit
+    welt.schreiben(text)
+    welt.takt()
+    if eigen:
+        assert set(oa.geparkt.offene("alpha")) == {7} and len(welt.gesendet) == 1
+    else:
+        assert not oa.geparkt.offene("alpha") and not welt.gesendet
+        z = oa.status()["alpha"]
+        assert z["phase"] == "nutzer" and z["issue"] is None and "löschen" in z["frage"]      # die Frage bleibt sichtbar, ohne falsche Nummer
+
+
+def test_antwort_auf_eine_fremde_frage_nennt_keine_aufgabe(welt):
+    welt.seit = 9e9
+    welt.takt()
+    assert len(welt.gesendet) == 1 and "#7" not in welt.gesendet[0] and "der laufenden Aufgabe" in welt.gesendet[0]
+    for n in range(4):      # die Obergrenze zählt trotzdem weiter
+        welt.schreiben(f"Soll ich weitermachen? {n}")
+        welt.takt()
+    assert len(welt.gesendet) == oa.OHNE_FORTSCHRITT
+
+
+def test_fremde_wichtige_frage_setzt_die_zaehler_nicht_zurueck(welt):
+    for n in range(2):
+        welt.schreiben(f"Soll ich weitermachen? {n}")
+        welt.takt()
+    welt.schreiben("Soll ich bei #22 die alten Daten löschen?")
+    welt.takt()
+    z = oa.status()["alpha"]
+    assert "#22" in z["frage"] and z["issue"] is None      # auch an der Obergrenze geht die Frage nicht verloren
+    welt.schreiben("Soll ich weitermachen? neu")
+    welt.takt()
+    assert len(welt.gesendet) == 2 and "angestoßen" in oa.status()["alpha"]["text"]
+
+
+def test_ohne_zeit_der_nachricht_wird_nicht_geparkt(welt, monkeypatch):
+    monkeypatch.setattr(oa.geparkt, "naechste", lambda *a: 8)
+    for stand, geparkt in ((dict(), False), (dict(created_at="2026-12-28T15:48:53Z"), True)):
+        welt.schreiben(f"Soll ich die alten Daten löschen? {geparkt}")
+        monkeypatch.setattr(oa.chat_inspektor, "sitzung_letzter_stand", lambda *a, **k: dict(content=welt.text, **stand))
+        welt.takt()
+        assert bool(oa.geparkt.offene("alpha")) is geparkt
+
+
+def test_branch_wechsel_steht_im_protokoll_des_ordners(monkeypatch):
+    monkeypatch.undo()
+    monkeypatch.setattr(oa.ld, "_ausfuehren", lambda *a: "HEAD@{300}|commit: x\nHEAD@{200}|checkout: moving from b to fix/alpha-x-7\n"
+                        "HEAD@{100}|checkout: moving from a to fix/alpha-x-7\nHEAD@{50}|checkout: moving from a to b\n")
+    assert oa._seit_wechsel(None, "fix/alpha-x-7") == 200.0 and oa._seit_wechsel(None, "alpha-x-7") is None
 
 
 def test_unbestaetigte_parkbitte_bringt_die_frage_zurueck(welt, monkeypatch):

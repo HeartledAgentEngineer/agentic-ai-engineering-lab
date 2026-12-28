@@ -15,6 +15,7 @@ import json
 import re
 import threading
 import time
+from datetime import datetime
 from collections.abc import Callable
 from pathlib import Path
 from typing import Any
@@ -194,6 +195,40 @@ def _frageteil(text: str) -> tuple[str, str]:
     return " ".join(saetze[i] for i in fragen), davor
 
 
+_NUMMER = re.compile(r"(?<![\w#])#(\d+)\b")
+_PR = re.compile(r"(?:\bPRs?\b|pull[ -]requests?)\s*(?:nr\.?\s*)?#\d+", re.I)
+
+
+def _seit_wechsel(wt: Path, branch: str) -> float | None:
+    """Wann der Arbeitsordner zuletzt auf diesen Branch ging. Das Protokoll gehört zum Ordner, nicht zum Repository."""
+    for zeile in ld._ausfuehren(["git", "reflog", "show", "HEAD", "--date=unix", "--format=%gd|%gs"], wt).splitlines():
+        wann, _, was = zeile.partition("|")
+        if was.startswith("checkout: moving from ") and was.endswith(" to " + branch):
+            return float(wann[wann.index("{") + 1:-1])
+    return None
+
+
+def _gehoert_zu(text: str, nr: int, zeit: Any, wt: Path, branch: str) -> bool:
+    """#720: Gehört die letzte Nachricht zur Aufgabe im Arbeitsordner? Ein Chat bearbeitet nacheinander mehrere.
+
+    Es zählt zuerst die Nummer in der Frage, dann die im Satz davor, dann die in der Nachricht. Ohne eindeutige Nummer muss die Nachricht jünger sein als der Branch-Wechsel.
+    """
+    fragen, davor, alle = ({int(n) for n in _NUMMER.findall(_PR.sub("", teil))} for teil in (*_frageteil(text), text))
+    if fragen or davor:
+        return (fragen or davor) == {nr}      # nennt die Frage mehrere, ist sie keiner sicher zuzuordnen
+    if alle and (nr not in alle or alle == {nr}):
+        return nr in alle
+    try:
+        wann = datetime.fromisoformat(str(zeit).replace("Z", "+00:00")).timestamp()
+    except ValueError:
+        return False
+    try:
+        seit = _seit_wechsel(wt, branch) if branch else None
+    except Exception:  # noqa: BLE001 - nicht lesbar heißt nicht belegt
+        seit = None
+    return seit is not None and wann >= seit
+
+
 def _urteil(harness: str, text: str, repo: Path, fragen: Callable[..., str]) -> dict[str, str]:
     """Erst die feste Wortliste, dann das Modell. Ohne Modell geht eine Frage an den Nutzer, sonst gibt es nur einen Anstoß."""
     frage, davor = _frageteil(text)
@@ -290,7 +325,7 @@ def _pruefen(repo: Path, projekt: str, alt: dict[str, Any] | None, fragen: Calla
                          gesamt=alt["gesamt"] if alt and alt["issue"] == nr else 0))
         return float("inf")
     fd._frei(ziel[0], thema)
-    gleich = alt is not None and alt["issue"] == nr
+    gleich = alt is not None and alt["issue"] in (nr, None)      # ohne Nummer gemerkt (#720): Die Zähler laufen weiter
     if not _ruht(ziel, thema, gleich and alt["zahl"] > 0):
         return spaeter
     letzter = chat_inspektor.sitzung_letzter_stand(*ziel, thema=thema)
@@ -317,6 +352,12 @@ def _pruefen(repo: Path, projekt: str, alt: dict[str, Any] | None, fragen: Calla
              zahl=alt["zahl"] if gleich and alt["stand"] == stand else 0, gesamt=alt["gesamt"] if gleich else 0)
     if ohne_antwort or wechsel_offen or z["zahl"] >= OHNE_FORTSCHRITT or z["gesamt"] >= JE_AUFGABE:
         grund = DIENST_WEG if _STOERUNG.search(text) else ""
+        fragen_, davor = _frageteil(text)
+        if fragen_ and WICHTIG.search(f"{davor} {fragen_}"):      # #720: Eine wichtige Frage geht vor, sonst verdeckt die Meldung sie
+            eigen = nr is None or _gehoert_zu(text, nr, letzter.get("timestamp") or letzter.get("created_at"), fd._ordner(projekt, baeume), branch)
+            _merken({**z, "phase": "nutzer", "issue": nr if eigen else None,
+                     "frage": "" if chat_inspektor._ist_sensibler_kontext(text) else zusammenhang._glatt(fragen_, 300)})
+            return float("inf")
         satz = STILL + grund if ohne_antwort else f"Orbi hat schon {z['zahl'] or z['gesamt']}-mal angestoßen, es geht aber nicht weiter.{grund}"
         darf = (board_fn is not None and not pr and _uebernahme_offen(projekt, nr) and not WICHTIG.search(" ".join(_frageteil(text))))
         if darf and jetzt - geaendert < WECHSELRUHE:      # vorher lehnt der Startweg ab, dort könnte noch jemand arbeiten
@@ -344,19 +385,22 @@ def _pruefen(repo: Path, projekt: str, alt: dict[str, Any] | None, fragen: Calla
     if ziel[0] == "agy" and urteil["art"] in ("gestoppt", "fertig"):
         _merken({**z, "phase": "nutzer", "frage": "Antigravity ist stehen geblieben. Hast du es angehalten, oder soll es weitergehen?"})
         return float("inf")
-    if urteil["art"] == "wichtig" and _parken(repo, projekt, thema, ziel, datei, geaendert, nr, branch, z, urteil["frage"]):
+    # #720: Gilt die Frage nicht belegt dieser Aufgabe, wird nichts geparkt, und keine Antwort nennt eine falsche Nummer
+    fremd = (urteil["art"] in ("frage", "wichtig", "ohne_urteil") and nr is not None
+             and not _gehoert_zu(text, nr, letzter.get("timestamp") or letzter.get("created_at"), fd._ordner(projekt, baeume), branch))
+    if urteil["art"] == "wichtig" and not fremd and _parken(repo, projekt, thema, ziel, datei, geaendert, nr, branch, z, urteil["frage"]):
         return float("inf")
     if urteil["art"] == "ohne_urteil":      # Modell nicht erreichbar: fragen, aber nicht deswegen parken
         urteil["art"] = "wichtig"
     if urteil["art"] in ("wichtig", "wartet"):
-        _merken({**z, "phase": "nutzer" if urteil["art"] == "wichtig" else "wartet", "frage": urteil["frage"]})
+        _merken({**z, "phase": "nutzer" if urteil["art"] == "wichtig" else "wartet", "frage": urteil["frage"], "issue": None if fremd else nr})
         return float("inf") if urteil["art"] == "wichtig" else spaeter
     if not _unveraendert(repo, projekt, ziel, datei, geaendert):
         return spaeter
     z.update(phase="versand", frage=urteil["frage"], antwort=urteil["antwort"], zahl=z["zahl"] + 1, gesamt=z["gesamt"] + 1)
     _merken(z)      # vor dem Aufruf: nach einem Absturz nie doppelt
     try:
-        ok = bool(chat_nachricht.senden(*ziel, thema, nachricht(projekt, nr, urteil), hintergrund=True, als_user=ziel[0] == "agy").ok)
+        ok = bool(chat_nachricht.senden(*ziel, thema, nachricht(projekt, None if fremd else nr, urteil), hintergrund=True, als_user=ziel[0] == "agy").ok)
     except Exception:  # noqa: BLE001 - vielleicht doch angekommen, nicht wiederholen
         ok = False
     _merken({**z, "phase": "gesendet" if ok else "ungeklaert"})
