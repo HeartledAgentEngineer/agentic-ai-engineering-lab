@@ -1,10 +1,18 @@
-"""Tests fuer query_db: Embedding-Aufruf, Hybrid-Suche und LLM-Fallback-Kette (offline, Netz und DB als Attrappen)."""
+"""Tests fuer query_db: Embedding-Aufruf, Hybrid-Suche und Antwortkette (offline, Netz und DB als Attrappen)."""
 import sys
 from pathlib import Path
 
 import pytest
+import langchain_mistralai
+import langchain_ollama
+from langchain_core.language_models.chat_models import BaseChatModel
+from langchain_core.language_models.fake_chat_models import FakeListChatModel
+from langchain_core.messages import AIMessage
+from langchain_core.outputs import ChatGeneration, ChatResult
+from langchain_core.runnables import RunnableLambda
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+import answer_chain  # noqa: E402
 import query_db  # noqa: E402
 
 
@@ -41,11 +49,29 @@ class Verbindung:
         self.geschlossen = True
 
 
+class MerkendesModell(BaseChatModel):
+    """Fake-Chat-Modell: schreibt den Prompt mit und liefert eine feste Antwort."""
+
+    antwort: str = "Antwort [1]"
+    gesehen: list = []
+
+    @property
+    def _llm_type(self) -> str:
+        return "merkendes-testmodell"
+
+    def _generate(self, messages, stop=None, run_manager=None, **kwargs):
+        self.gesehen.append(messages)
+        return ChatResult(generations=[ChatGeneration(message=AIMessage(content=self.antwort))])
+
+
 @pytest.fixture
 def ohne_schluessel(monkeypatch):
-    for name in ("MISTRAL_API_KEY", "GEMINI_API_KEY", "SUPABASE_CONNECTION_STRING"):
+    """Leere Umgebung: keine Schluessel, kein lokales Modell (Zustand nach dem Umbau)."""
+    for name in ("MISTRAL_API_KEY", "SUPABASE_CONNECTION_STRING"):
         monkeypatch.setattr(query_db, name, None)
-    monkeypatch.setattr(query_db, "USE_LOCAL_LLM", False)
+    for name in ("MISTRAL_API_KEY", "ANTHROPIC_API_KEY",
+                 "USE_LOCAL_LLM", "RAG_ANSWER_MODEL", "RAG_FALLBACK_MODEL"):
+        monkeypatch.delenv(name, raising=False)
 
 
 def test_embedding_ohne_schluessel_bricht_vor_dem_netz_ab(ohne_schluessel, monkeypatch):
@@ -92,26 +118,24 @@ def test_suche_ruft_hybrid_search_und_formt_die_treffer(ohne_schluessel, monkeyp
     assert cursor.geschlossen and verbindung.geschlossen
 
 
-def _abfangen(monkeypatch):
-    """Faengt den Prompt des Mistral-Rueckfalls ab und liefert eine feste Antwort."""
-    gesehen = {}
-
-    def post(url, **k):
-        gesehen["url"], gesehen["prompt"] = url, k["json"]["messages"][0]["content"]
-        return Antwort(200, {"choices": [{"message": {"content": "Antwort [1]"}}]})
-
-    monkeypatch.setattr(query_db, "MISTRAL_API_KEY", "test-key")
-    monkeypatch.setattr(query_db.requests, "post", post)
-    return gesehen
+def _fake_modell(monkeypatch, antwort="Antwort [1]"):
+    """Haengt ein Fake-Modell an die Naht answer_chain.default_llm und gibt es zurueck."""
+    modell = MerkendesModell(antwort=antwort)
+    monkeypatch.setattr(answer_chain, "default_llm", lambda: modell)
+    return modell
 
 
 def test_quellen_im_kontext_kurs_vor_dateiname(ohne_schluessel, monkeypatch):
-    gesehen = _abfangen(monkeypatch)
+    # Die ECHTE Kette (format_context + build_prompt) laeuft; nur das Modell ist eine Attrappe.
+    monkeypatch.setattr(query_db.requests, "post", lambda *a, **k: pytest.fail("kein Netzaufruf erwartet"))
+    modell = _fake_modell(monkeypatch)
     chunks = [{"content": "Inhalt 1", "metadata": {"course": "AI-901", "module": "Modul 2"}},
               {"content": "Inhalt 2", "metadata": {"file_name": "handbuch.pdf"}},
               {"content": "Inhalt 3", "metadata": {}}]
+
     assert query_db.generate_answer("Frage?", chunks) == "Antwort [1]"
-    prompt = gesehen["prompt"]
+
+    prompt = modell.gesehen[0][0].content
     assert "--- DOKUMENT 1 (Quelle: AI-901 -> Modul 2) ---\nInhalt 1" in prompt
     assert "--- DOKUMENT 2 (Quelle: handbuch.pdf) ---" in prompt
     assert "--- DOKUMENT 3 (Quelle: Unbekannt) ---" in prompt
@@ -119,19 +143,24 @@ def test_quellen_im_kontext_kurs_vor_dateiname(ohne_schluessel, monkeypatch):
 
 
 def test_lokales_modell_faellt_auf_mistral_zurueck(ohne_schluessel, monkeypatch):
-    urls = []
-    monkeypatch.setattr(query_db, "USE_LOCAL_LLM", True)
-    monkeypatch.setattr(query_db, "MISTRAL_API_KEY", "test-key")
+    # Das lokale Modell ist nicht erreichbar -> die Ersatzkette muss auf Mistral ausweichen.
+    monkeypatch.setenv("USE_LOCAL_LLM", "true")
+    monkeypatch.setenv("MISTRAL_API_KEY", "test-key")
+    monkeypatch.setattr(query_db.requests, "post", lambda *a, **k: pytest.fail("kein Netzaufruf erwartet"))
 
-    def post(url, **k):
-        urls.append(url)
-        if url == query_db.LOCAL_LLM_URL:
-            return Antwort(500, text="ollama aus")
-        return Antwort(200, {"choices": [{"message": {"content": "von Mistral"}}]})
+    def ollama_kaputt(_eingabe):
+        raise RuntimeError("ollama aus")
 
-    monkeypatch.setattr(query_db.requests, "post", post)
+    # Die Anbieter-Klassen werden an ihrer Quelle ersetzt; answer_chain importiert
+    # sie erst beim Aufbau (kein Netz, keine echten Anbieter).
+    gebaut = []
+    monkeypatch.setattr(langchain_ollama, "ChatOllama",
+                        lambda **k: gebaut.append("ollama") or RunnableLambda(ollama_kaputt))
+    monkeypatch.setattr(langchain_mistralai, "ChatMistralAI",
+                        lambda **k: gebaut.append("mistral") or FakeListChatModel(responses=["von Mistral"]))
+
     assert query_db.generate_answer("Frage", [{"content": "x", "metadata": {}}]) == "von Mistral"
-    assert urls == [query_db.LOCAL_LLM_URL, "https://api.mistral.ai/v1/chat/completions"]
+    assert gebaut == ["ollama", "mistral"]
 
 
 def test_ohne_jedes_modell_klare_fehlermeldung(ohne_schluessel, monkeypatch):

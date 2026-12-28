@@ -15,23 +15,17 @@ import requests
 import psycopg2
 from dotenv import load_dotenv
 from chunking import chunk_text
-import google.generativeai as genai
 
 # .env laden
 load_dotenv()
 
 # API Keys und DB-Verbindung konfigurieren
 MISTRAL_API_KEY = os.getenv("MISTRAL_API_KEY")
-GEMINI_API_KEY = os.getenv("GEMINI_API_KEY")
 SUPABASE_CONNECTION_STRING = os.getenv("SUPABASE_CONNECTION_STRING")
 PCLOUD_USERNAME = os.getenv("PCLOUD_USERNAME")
 PCLOUD_PASSWORD = os.getenv("PCLOUD_PASSWORD")
 
 PCLOUD_DOCS_DIR = r"P:\RAG_Documents"
-
-# Gemini API konfigurieren
-if GEMINI_API_KEY:
-    genai.configure(api_key=GEMINI_API_KEY)
 
 def get_file_hash(file_path):
     """Berechnet den MD5-Hash einer Datei, um doppelte Ingestierung zu vermeiden."""

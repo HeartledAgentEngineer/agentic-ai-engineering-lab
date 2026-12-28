@@ -28,7 +28,7 @@ flowchart TD
 ```
 
 ### Entwurf 2: Lokale Python-Pipeline (100% Kostenfrei & Algorithmen-Kontrolle)
-Um **jegliche laufenden Serverkosten komplett zu eliminieren (0 €)**, die visuelle GUI-Komplexität von n8n abzulösen (die sich nur schwer in Git versionieren oder automatisiert testen lässt) und volle Kontrolle über die Datenverarbeitung zu behalten, wurde n8n komplett entfernt. Das System wurde in eine eigenständige Python-Codebasis überführt. Diese führt die logischen Schritte lokal aus, bietet eine direkte Code-Steuerung über komplexe Algorithmen (RRF, Satzgrenzen-Chunking, pgvector-Anbindungen) und stellt eine intelligente API-Fallback-Steuerung bei Schnittstellen-Ausfällen bereit. *(Hinweis: Da für Embeddings und Textgenerierung weiterhin externe APIs wie Gemini und Mistral genutzt werden, fließen Abfragedaten zur Verarbeitung in die Cloud, jedoch ohne zusätzliche SaaS-Zwischenstationen wie n8n-Cloud).*
+Um **jegliche laufenden Serverkosten komplett zu eliminieren (0 €)**, die visuelle GUI-Komplexität von n8n abzulösen (die sich nur schwer in Git versionieren oder automatisiert testen lässt) und volle Kontrolle über die Datenverarbeitung zu behalten, wurde n8n komplett entfernt. Das System wurde in eine eigenständige Python-Codebasis überführt. Diese führt die logischen Schritte lokal aus, bietet eine direkte Code-Steuerung über komplexe Algorithmen (RRF, Satzgrenzen-Chunking, pgvector-Anbindungen) und stellt eine intelligente API-Fallback-Steuerung bei Schnittstellen-Ausfällen bereit. *(Hinweis: Da für Embeddings und Textgenerierung weiterhin externe APIs wie Claude und Mistral genutzt werden, fließen Abfragedaten zur Verarbeitung in die Cloud, jedoch ohne zusätzliche SaaS-Zwischenstationen wie n8n-Cloud).*
 
 ```mermaid
 flowchart TD
@@ -45,17 +45,21 @@ flowchart TD
 
     %% Subgraph 2: Datenabfrage & Chat
     subgraph Data_Query ["2. Datenabfrage & Chat (Q&A)"]
-        user_q[Suchanfrage / Frage] -->|1. Abfrage| query_py[query_db.py]
-        query_py -->|2. Abfrage einbetten| mistral_emb_q[Mistral API: mistral-embed]
+        user_q[Frage im Browser] -->|1. POST /chat| web[Next.js-Oberfläche<br/>web/]
+        web -->|2. REST| api[FastAPI-Server<br/>main.py]
+        api -->|3. Abfrage| query_py[query_db.py]
+        query_py -->|4. Abfrage einbetten| mistral_emb_q[Mistral API: mistral-embed]
         mistral_emb_q -->|1024-D Query Embedding| query_py
-        query_py -->|3. Hybrid Search: Vektorsuche & Volltextsuche| supabase
-        supabase -->|4. Reciprocal Rank Fusion Ranking| top_chunks[Top 5 Context Chunks]
-        top_chunks -->|5. Prompt: Kontext + Frage| gemini[Gemini API: gemini-1.5-flash]
-        gemini -->|6. Generierte Antwort mit Zitaten [1]| user_q
-        
+        query_py -->|5. Hybrid Search: Vektorsuche & Volltextsuche| supabase
+        supabase -->|6. Reciprocal Rank Fusion Ranking| top_chunks[Top Context Chunks]
+        top_chunks -->|7. Prompt: Kontext + Frage| chain[answer_chain.py LangChain]
+        chain -->|8. Antwort mit Zitaten [1]| api
+        api -->|9. answer + sources| web
+        web -->|10. Klickbare Zitate| user_q
+
         %% Fallback-Verbindung
-        gemini -.->|Fallback bei API-Fehler| mistral_chat[Mistral API: open-mixtral-8x22b]
-        mistral_chat -.->|Antwort| user_q
+        chain -.->|Fallback bei API-Fehler| mistral_chat[Mistral API: mistral-small-latest]
+        mistral_chat -.->|Antwort| api
     end
 ```
 
@@ -76,8 +80,8 @@ Das Zusammenspiel zwischen den Modellen, der Python-Logik und der Datenbank glie
 2. **Datenbank-Abfrage (Hybrid Search & RRF):** Der Fragevektor und die Frage im Klartext werden an die Datenbank gesendet. Dort wird über eine benutzerdefinierte SQL-Funktion eine kombinierte Suche ausgeführt:
    - **Semantische Suche:** Findet die Chunks mit der höchsten Ähnlichkeit im Vektorraum (über `pgvector` Cosinus-Ähnlichkeit mit HNSW-Index).
    - **Lexikalische Suche:** Führt eine klassische Keyword-Volltextsuche auf dem Text aus.
-   - Beide Listen werden über den **Reciprocal Rank Fusion (RRF)** Algorithmus gewichtet und zu einer Gesamt-Rangliste verschmolzen. Die Top 5 Chunks werden zurückgeliefert.
-3. **Kontext-Injektion & Antwort-Generierung:** Die abgerufenen Text-Chunks werden als Kontext in das System-Prompt injiziert und an die **Gemini API** (`gemini-1.5-flash`) übermittelt. Gemini formuliert eine präzise deutsche Antwort und referenziert die genutzten Quellen über Inline-Zitate (z. B. `[1]`). Sollte Gemini ausfallen (z. B. Kontingentsgrenzen), weicht das System automatisch auf das **Mistral API-Chat-Modell** aus.
+   - Beide Listen werden über den **Reciprocal Rank Fusion (RRF)** Algorithmus gewichtet und zu einer Gesamt-Rangliste verschmolzen. Die Top-Treffer werden zurückgeliefert (CLI `query_db.py`: 5, API `main.py`: 10 Chunks).
+3. **Kontext-Injektion & Antwort-Generierung:** Die abgerufenen Text-Chunks werden als Kontext in das System-Prompt injiziert und an die **Claude API** (`claude-sonnet-5-5`) übermittelt. Claude formuliert eine präzise deutsche Antwort und referenziert die genutzten Quellen über Inline-Zitate (z. B. `[1]`). Sollte Claude ausfallen (z. B. Kontingentsgrenzen), weicht das System automatisch auf das **Mistral API-Chat-Modell** (`mistral-small-latest`) aus. Die Kette baut `answer_chain.py` über LangChain; die Modellwahl erfolgt per Umgebungsvariable.
 
 ### 🧪 Verifikation der semantischen Nähe (Demo-Workflow)
 Die Funktionsfähigkeit der Vektorisierung und die Codierung von Bedeutung als Nähe im Zahlenraum wurde über das Testskript [test_embeddings.py](test_embeddings.py) (Mistral Embedding-API `mistral-embed`, 1024-D Vektoren) erfolgreich nachgewiesen:
@@ -93,7 +97,7 @@ Die Funktionsfähigkeit der Vektorisierung und die Codierung von Bedeutung als N
 
 ## 🛠️ Technische Kernkomponenten (Python)
 
-Das System besteht aus drei zentralen Python-Komponenten:
+Das System besteht aus fünf zentralen Komponenten (Datenbank-Initialisierung, Ingestion, Abfrage, Antwortkette sowie Webschnittstelle samt Next.js-Oberfläche; dazu `chunking.py` und `desktop_app.py`):
 
 ### 1. Vektordatenbank-Initialisierung (`init_db.py`)
 - Richtet die relationale Datenbank ein (PostgreSQL) und aktiviert die Erweiterung `pgvector` für Vektorsuchen.
@@ -108,10 +112,22 @@ Das System besteht aus drei zentralen Python-Komponenten:
 ### 3. Hybrid-Search & Chat-Generator (`query_db.py`)
 - Führt bei einer Benutzerfrage eine **Hybrid Search** aus:
   1. **Semantische Suche (Vektor-Distanz):** Findet Chunks mit ähnlicher Bedeutung.
-  2. **Lexikalische Suche (Keyword/BM25):** Findet exakte Übereinstimmungen (z. B. Produktnummern, Artikelbezeichnungen, Eigennamen).
+  2. **Lexikalische Suche (Volltextsuche):** Führt eine exakte Keyword-Suche mit PostgreSQL `ts_rank_cd` durch (z. B. Produktnummern, Artikelbezeichnungen, Eigennamen).
 - Verschmilzt beide Trefferlisten über **RRF (Reciprocal Rank Fusion)** und holt die Top-Kandidaten.
-- **Generierungs-Hierarchie:** Standardmäßig wird die **Gemini API** (`gemini-1.5-flash`) als primäres LLM aufgerufen, um die Antwort auf Deutsch mit strikten Inline-Quellenangaben zu formulieren.
-- **Ausfallsicherheit (API-Fallback):** Schlagen API-Aufrufe an das Standardmodell (Gemini) fehl (z. B. bei Kontingentsüberschreitung), weicht das System vollautomatisch auf die **Mistral API** (`open-mixtral-8x22b`) als Ausweich-LLM aus.
+- **Generierungs-Hierarchie:** Die Antwortkette liegt in `answer_chain.py` (LangChain). Primär wird die **Claude API** (`claude-sonnet-5-5`) aufgerufen, um die Antwort auf Deutsch mit strikten Inline-Quellenangaben zu formulieren. Optional (bei `USE_LOCAL_LLM=true`) läuft zuerst ein lokales Modell über Ollama.
+- **Ausfallsicherheit (API-Fallback):** Schlagen API-Aufrufe an das Standardmodell (Claude) fehl (z. B. bei Kontingentsüberschreitung), weicht das System vollautomatisch auf die **Mistral API** (`mistral-small-latest`) als Ausweich-LLM aus. Die Modellnamen sind per Umgebungsvariable (`RAG_ANSWER_MODEL`, `RAG_FALLBACK_MODEL`) änderbar.
+
+### 4. Antwortkette (`answer_chain.py`)
+- Baut die LangChain-Kette Prompt → LLM → Antworttext (`build_chain`); Aufruf über `invoke({"context": ..., "question": ...})`.
+- Wählt das Modell zur Laufzeit aus Umgebungsvariablen: Ollama (nur `USE_LOCAL_LLM=true`), Claude (`ANTHROPIC_API_KEY`), Mistral (`MISTRAL_API_KEY`) — in dieser Reihenfolge als Ersatzkette.
+- Baut die Kette ohne Netzaufruf; ein echter Anbieteraufruf passiert erst beim `invoke`.
+
+### 5. Webschnittstelle (`main.py`, FastAPI) und Oberfläche (`web/`, Next.js)
+- `main.py` stellt die REST-Endpunkte bereit: `POST /chat` (Frage → Hybrid-Suche → Antwortkette → Antwort mit Quellen), `/sync` (Upload), `/documents`, `/view-doc/…`, `/files/…`.
+- **CORS ist eingeschränkt:** erlaubt ist nur die Herkunft aus `RAG_WEB_ORIGIN` (Standard `http://localhost:3000`) — keine Fremdseiten.
+- Die Quellenliste in der Antwort ist **1:1 an die DOKUMENT-Nummern** gebunden (Quelle `n` passt zu `[n]` im Text; Duplikate bleiben erhalten, damit sich die Nummern nicht verschieben).
+- `web/` ist die Next.js-Oberfläche (App Router, TypeScript): Frageformular, Ladezustand, Fehlermeldung, Antwort mit klickbaren Zitaten `[1]` und Quellenliste. Die Backend-Adresse kommt aus `NEXT_PUBLIC_RAG_API` (Standard `http://localhost:8000`); im Frontend liegen keine Schlüssel.
+- **Ehrliche Grenzen:** Embeddings (`mistral-embed`) und OCR (`mistral-ocr-latest`) laufen weiterhin über Mistral; nur die Antwortkette nutzt Claude mit Mistral als Ersatz. Für echte Antworten müssen Supabase/Postgres erreichbar und die Einbettungs-DB gefüllt sein.
 
 ---
 
@@ -144,17 +160,17 @@ Um die Funktionsweise von RAG-Systemen von Grund auf zu verstehen, wurde die Imp
    - **Umsetzung:** Vektor-Retrieval-Schritt in [query_db.py](query_db.py) via Kosinus-Ähnlichkeit.
 8. **Schritt 8: Hybrid Search & RRF (Advanced RAG)**
    - **Ziel:** Präzises Auffinden von Keywords (z. B. Eigennamen, Produkt- und Artikelnummern).
-   - **Umsetzung:** SQL-Datenbankfunktion `hybrid_search` kombiniert semantische Vektorsuche und lexikalische Keyword-Suche (BM25) via **Reciprocal Rank Fusion (RRF)**. Implementiert im Retrieval-Schritt von [query_db.py](query_db.py).
+   - **Umsetzung:** SQL-Datenbankfunktion `hybrid_search` kombiniert semantische Vektorsuche und lexikalische Keyword-Suche (PostgreSQL-Volltextsuche mit `ts_rank_cd`) via **Reciprocal Rank Fusion (RRF)**. Implementiert im Retrieval-Schritt von [query_db.py](query_db.py).
 9. **Schritt 9 & 10: RAG-Chatbot mit quellenbelegten Antworten**
    - **Ziel:** Antwortgenerierung mit verifizierten Quellen-Zitaten.
-   - **Umsetzung:** [query_db.py](query_db.py) injiziert die Top 5 Chunks in das System-Prompt und generiert über die **Gemini API** eine präzise deutsche Antwort mit Inline-Quellenzitaten (z. B. `[1]`). Bei API-Fehlern greift das Fallback auf Mistral (`open-mixtral-8x22b`).
+   - **Umsetzung:** [query_db.py](query_db.py) injiziert die abgerufenen Top-Chunks (CLI: 5, API: 10) in das System-Prompt; die Antwortkette liegt in [answer_chain.py](answer_chain.py) (LangChain) und generiert über die **Claude API** eine präzise deutsche Antwort mit Inline-Quellenzitaten (z. B. `[1]`). Bei API-Fehlern greift das Fallback auf Mistral (`mistral-small-latest`).
 
 ---
 
 ## 🚀 Installation & Start (Lokal)
 
 ### 1. Abhängigkeiten installieren
-Stelle sicher, dass du Python 3.10+ installiert hast, und installiere die Pakete:
+Stelle sicher, dass du Python 3.11+ installiert hast, und installiere die Pakete:
 ```bash
 pip install -r requirements.txt
 ```
@@ -162,14 +178,13 @@ pip install -r requirements.txt
 ### 2. Umgebungsvariablen einrichten
 Erstelle eine `.env`-Datei im Projektordner:
 ```env
-DB_HOST=dein-db-host
-DB_NAME=postgres
-DB_USER=postgres
-DB_PASSWORD=dein-passwort
-DB_PORT=5432
+SUPABASE_CONNECTION_STRING=dein-postgresql-verbindungsstring
 MISTRAL_API_KEY=dein-key
-GEMINI_API_KEY=dein-key
+ANTHROPIC_API_KEY=dein-key
+RAG_WEB_ORIGIN=http://localhost:3000
 ```
+
+Optionale Variablen: `USE_LOCAL_LLM=true`, `LOCAL_LLM_URL` (Standard `http://localhost:11434/api/chat`), `LOCAL_LLM_MODEL` (Standard `llama3.1`), `RAG_ANSWER_MODEL` (Standard `claude-sonnet-5-5`), `RAG_FALLBACK_MODEL` (Standard `mistral-small-latest`) sowie `RAG_PCLOUD_DIR` (Standard `P:\RAG_Documents`).
 
 ### 3. Datenbank initialisieren
 ```bash
@@ -184,9 +199,19 @@ python ingest.py
 
 ### 5. Fragen an die Wissensdatenbank stellen
 ```bash
-python query_db.py --query "Wie lauten meine Urlaubsansprüche?"
+python query_db.py "Wie lauten meine Urlaubsansprüche?"
 ```
-*Die Antwort wird mit exakten Quellenangaben (z. B. `[Personalhandbuch.pdf, S. 4]`) ausgegeben.*
+*Die Antwort wird mit nummerierten Inline-Zitaten (z. B. `[1]`, `[2]`) ausgegeben, die sich auf die nummerierten `DOKUMENT`-Abschnitte im Kontext beziehen.*
+
+### 6. Weboberfläche starten (Next.js)
+```bash
+cd web
+npm install
+npm run dev
+```
+Dann http://localhost:3000 öffnen. Die Oberfläche erwartet das Backend unter `http://localhost:8000`
+(änderbar über `web/.env.local` mit `NEXT_PUBLIC_RAG_API`). Das Backend erlaubt nur die Herkunft aus
+`RAG_WEB_ORIGIN` (Standard `http://localhost:3000`).
 
 ---
 
@@ -220,9 +245,13 @@ auf der er beginnt.
 
 `tests/test_query_db.py` prüft die Abfrage (`query_db.py`) mit Attrappen für Netz und Datenbank: Abbruch ohne
 Schlüssel vor jedem Netzaufruf, Aufbau der `hybrid_search`-Abfrage und der Treffer, die Quellenangabe im Kontext
-(Kurs → Modul vor Dateiname) und die Rückfallkette lokales Modell → Gemini → Mistral. Der erste Lauf fand einen
+(Kurs → Modul vor Dateiname) und die Antwortkette (lokales Modell → Claude → Mistral). Der erste Lauf fand einen
 Fehler: Der Embedding-Aufruf an Mistral hatte als einziger Netzaufruf keine Zeitgrenze, eine hängende API ließ die
-ganze Abfrage hängen. Er hat jetzt 30 s wie die übrigen Aufrufe. Die Tests brauchen die Pakete aus
-`requirements.txt` (`pip install pytest -r requirements.txt`), aber keinen Schlüssel.
+ganze Abfrage hängen. Er hat jetzt 30 s wie die übrigen Aufrufe. `tests/test_answer_chain.py` prüft die Kette aus
+`answer_chain.py` mit einem Testmodell ohne Netz: Kontextformatierung, Prompt-Platzhalter, Ersatzkette und die
+Modellwahl aus Umgebungsvariablen. Die Tests brauchen die Pakete aus `requirements.txt`
+(`pip install -r requirements.txt`), aber keinen Schlüssel. `tests/test_web_schnittstelle.py` prüft die Webschnittstelle: CORS nur für `RAG_WEB_ORIGIN`, Preflight-Antworten, Komma-Listen und die 1:1-Bindung der `sources` an die DOKUMENT-Nummern. Stand: 27 Tests.
+
+Die Oberfläche hat eigene Prüfungen (Ordner `web/`): `npm run lint`, `npm run typecheck`, `npm test` (Vitest: Zitat-Parser und URL-Helfer) und `npm run build`.
 
 `test_embeddings.py` bleibt eine manuelle Plausibilitätsprüfung gegen die Mistral-API.
