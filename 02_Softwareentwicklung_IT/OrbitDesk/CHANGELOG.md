@@ -1,5 +1,15 @@
 ## Unveröffentlicht
 
+## [0.11.58] - 2026-12-28
+
+### Neu
+- Braucht ein Issue eine wichtige Entscheidung von dir, parkt es in der Hangarmitte und das nächste Issue startet (#634). Die Frage steht
+  dort mit einem Antwortfeld. Nach deiner Antwort kommt das geparkte Issue als Nächstes an die Reihe und holt `main` nach.
+- Höchstens zwei geparkte Issues je Projekt. Was auf einem geparkten aufbaut, rückt nicht nach.
+
+### Behoben
+- Ein angenommener, aber nicht begonnener Folgeauftrag sperrt das Projekt nicht mehr, wenn inzwischen eine andere Aufgabe gelandet ist.
+
 ## [0.11.57] - 2026-12-28
 
 ### Geändert
