@@ -17,14 +17,15 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Callable
 
-from . import (agy_senden, assistent_vorgaenge as av, chat_inspektor, chat_nachricht, chat_zuordnung, kaskade, leitwarte_bindung, matrix_konfiguration,
-               modi, orbi_aufgabe, paare, signale, zusammenhang, zustand)
+from . import (agy_senden, assistent_vorgaenge as av, chat_inspektor, chat_nachricht, chat_zuordnung, claude_wecken, kaskade, leitwarte_bindung,
+               matrix_konfiguration, modi, orbi_aufgabe, paare, signale, zusammenhang, zustand)
 
 NAME = {"claude": "Claude", "codex": "Codex", "agy": "Antigravity", "hermes": "Hermes"}
 PROGRAMM = {"claude": "claude", "claude code": "claude", "cloud": "claude", "anthropic": "claude", "codex": "codex", "chatgpt": "codex",
             "openai": "codex", "antigravity": "agy", "anti gravity": "agy", "agy": "agy", "gemini": "agy", "hermes": "hermes"}
 SPERRFRIST_S = 15 * 60          # so lange gilt ein gesendeter Auftrag als unterwegs
 HOECHSTALTER_S = 60
+ABHOLEN_S = 120                 # so lange darf ein Auftrag im Eingang liegen, bevor er auffällt (#694)
 RUHE_MIN = 5                    # wurde eben noch geschrieben, arbeitet dort vermutlich jemand ohne Signal
 _NAME_MUSTER = re.compile(r"[a-z0-9][a-z0-9_-]{0,63}")
 
@@ -67,6 +68,7 @@ class Eintrag:
     wechsel: str = ""           # bisher zuständiges Programm, wenn es wechselt
     fest: bool = False          # der fest gewählte Master ändert sich dadurch
     grund: str = ""             # warum es übersprungen wird
+    blockiert: str = ""         # der eigentlich zuständige Claude-Chat hängt an einer Frage (#694)
     auftrag: str = ""           # fester Text einer Auftragskarte (#594), sonst entsteht er aus Branch und Ziel
 
 
@@ -195,6 +197,12 @@ def _besitzer(projekt: str) -> str:
     return wer if pfad is not None or wer not in NAME else ""
 
 
+def _haengt(projekt: str, sitzung: str) -> str:
+    if claude_wecken.lage(sitzung) == "wartet":
+        return "der Claude-Chat wartet auf eine Antwort von dir"
+    return "der Claude-Chat holt seinen letzten Auftrag nicht ab" if _liegt(projekt, _lesen().get(projekt) or {}) else ""
+
+
 def _ziel(e: Eintrag, programm: str) -> Eintrag:
     """Nur mit frischer Messung. Ohne Vorgabe zuerst das zuständige Programm, dann die Reihenfolge des Projekts."""
     besitzer = _besitzer(e.projekt)
@@ -211,7 +219,7 @@ def _ziel(e: Eintrag, programm: str) -> Eintrag:
     else:      # Hermes kostet Geld und startet hier nur, wenn du ihn nennst
         kette = [h for h in matrix_konfiguration.kaskade_reihenfolge(e.projekt) if h != "hermes"]
         namen = [besitzer] * (besitzer in kette) + [h for h in kette if h != besitzer]
-    gruende = []
+    gruende, blockiert = [], ""
     for h in namen:
         stand = staende.get(h)
         if stand is None or stand.zustand != kaskade.FREI:
@@ -225,10 +233,14 @@ def _ziel(e: Eintrag, programm: str) -> Eintrag:
             continue
         if neu and (h == "hermes" or len(chat_inspektor.gebundene_sitzungen(e.projekt, harness=h)) > 1):
             return replace(e, grund=f"{NAME[h]} hat " + ("keinen Chat dazu" if h == "hermes" else "mehrere Chats dazu"))
+        if h == "claude" and not neu and (haengt := _haengt(e.projekt, chat(h)[1])):      # #694: dort holt niemand den Auftrag ab
+            blockiert = haengt
+            gruende.append(haengt)
+            continue
         lage = f"{stand.max_prozent:.0f} % verbraucht" if stand.max_prozent else "frei"
-        return replace(e, ziel=h, lage=lage, neu=neu, wechsel=besitzer if bekannt and besitzer != h else "",
+        return replace(e, ziel=h, lage=lage, neu=neu, blockiert=blockiert, wechsel=besitzer if bekannt and besitzer != h else "",
                        fest=master in NAME and master != h)
-    return replace(e, grund=", ".join(gruende) or "kein Programm verfügbar")
+    return replace(e, grund=", ".join(gruende) or "kein Programm verfügbar", blockiert=blockiert)
 
 
 def vorschau(board: dict[str, Any], programm: str = "", projekt: str = "") -> list[Eintrag]:
@@ -275,7 +287,7 @@ def karte(thema: str, nummer: int, auftrag: str, programm: str = "") -> Eintrag:
     for h in (h for h in matrix_konfiguration.kaskade_reihenfolge(thema) if h != "hermes"):
         neu = _ziel(e, h)
         if not neu.grund:
-            return neu
+            return replace(neu, blockiert=gewaehlt.blockiert)
     return gewaehlt
 
 
@@ -288,6 +300,8 @@ def karte_text(e: Eintrag) -> str:
         teile.append(f"dafür lege ich einen neuen {NAME[e.ziel]}-Chat an")
     if e.wechsel:
         teile.append(f"übernimmt von {NAME[e.wechsel]}" + (", der feste Master wechselt mit" if e.fest else ""))
+    if e.blockiert:
+        teile.append(f"denn {e.blockiert}")
     return ", ".join(teile) + ". Soll ich?"
 
 
@@ -417,7 +431,7 @@ def _notiz(e: Eintrag) -> str:
 
 
 def _einen_starten(e: Eintrag) -> tuple[str, str]:
-    zettel = {"zeit": _jetzt(), "programm": e.ziel, "branch": e.branch, "status": "versand", "nid": "", "neu": e.neu}
+    zettel = {"zeit": _jetzt(), "programm": e.ziel, "branch": e.branch, "status": "versand", "nid": "", "neu": e.neu, "nummer": e.nummer}
     try:
         if e.projekt not in modi.lesen() and not any(p.thema == e.projekt for p in paare.lesen()):      # nimmt die Sperre selbst
             modi.thema_anlegen(e.projekt, modi.KONTINGENT)
@@ -426,9 +440,16 @@ def _einen_starten(e: Eintrag) -> tuple[str, str]:
                 return "fehler", "gerade belegt, nichts gesendet"
             alt = _lesen().get(e.projekt) or {}
             alter = _alter(alt.get("zeit"))
-            if alt.get("branch") == e.branch and alt.get("status") != "fehler" and alter is not None and alter < SPERRFRIST_S:
+            liegt = _liegt(e.projekt, alt) if alt.get("branch") == e.branch and e.ziel != "claude" else None
+            if liegt and alt.get("nummer") not in (None, e.nummer):      # #694: nie den Auftrag einer anderen Aufgabe zurückziehen
+                return "fehler", f"beim Claude-Chat liegt noch der Auftrag für #{alt['nummer']}. Starte erst den mit einem anderen Programm"
+            if not liegt and _angenommen(e, alt):
+                return "doppelt", "der Claude-Chat hat den Auftrag schon abgeholt, kein zweiter Start"
+            if not liegt and alt.get("branch") == e.branch and alt.get("status") != "fehler" and alter is not None and alter < SPERRFRIST_S:
                 return "doppelt", "läuft schon an, kein zweiter Start"
             hinweis = _notiz(e)             # #279: Zusammenhang zuerst; scheitert das, bleibt alles, wie es war
+            if liegt and not chat_nachricht.zurueckziehen(*liegt):      # #694: gerade doch noch abgeholt
+                return "doppelt", "der Claude-Chat hat den Auftrag eben abgeholt, kein zweiter Start"
             _merken(e.projekt, zettel)      # vor dem Versand: nach einem Absturz nie blind noch einmal
             _zustaendig_machen(e)
     except zusammenhang.Zurueckgehalten as grund:
@@ -446,7 +467,7 @@ def _einen_starten(e: Eintrag) -> tuple[str, str]:
                 status, text = "fehler", "der Chat ist nicht mehr eindeutig"
             else:
                 erg = chat_nachricht.senden(*gebunden, e.projekt, _auftragstext(e), praefix="Orbi", hintergrund=True, als_user=e.ziel == "agy")
-                zettel["nid"] = getattr(erg, "nachricht_id", "") or ""
+                zettel["nid"], zettel["sitzung"] = getattr(erg, "nachricht_id", "") or "", gebunden[1] if e.ziel == "claude" else ""
                 status = "gesendet" if erg.ok else "fehler"
                 text = ("zugestellt" if erg.status == "zugestellt" else "eingereiht, noch nicht abgeholt") if erg.ok else "nicht zugestellt"
                 zettel["zugestellt"] = erg.ok and erg.status == "zugestellt"
@@ -491,6 +512,33 @@ def starten(auswahl: list[dict[str, Any]], board_fn: Callable[[], dict]) -> tupl
 
 
 # --- Belege -----------------------------------------------------------------------
+
+def _liegt(projekt: str, z: dict) -> tuple[str, str] | None:
+    """Sitzung und Kennung eines Auftrags, den der Claude-Chat seit zwei Minuten nicht abgeholt hat (#694)."""
+    alter, nid = _alter(z.get("zeit")), str(z.get("nid") or "")
+    if z.get("programm") != "claude" or z.get("status") != "gesendet" or not nid or alter is None or not ABHOLEN_S < alter < 24 * 3600:
+        return None
+    sitzung = str(z.get("sitzung") or "")
+    return (sitzung, nid) if sitzung and chat_nachricht.liegt_noch(sitzung, nid) else None
+
+
+def _angenommen(e: Eintrag, z: dict) -> bool:
+    """Hat Claude genau diese Aufgabe schon abgeholt und noch nicht begonnen, oder arbeitet er gerade daran?"""
+    alter, sitzung, nid = _alter(z.get("zeit")), str(z.get("sitzung") or ""), str(z.get("nid") or "")
+    if not e.nummer or z.get("nummer") != e.nummer or z.get("programm") != "claude" or not sitzung or not nid or alter is None or alter > 24 * 3600:
+        return False
+    stand = chat_nachricht.nachricht_stand(sitzung, nid).get("status")
+    if stand == "begonnen":
+        return bool(chat_inspektor.agent_ausfuehrungs_status("claude", sitzung, thema=e.projekt).get("aktiv"))
+    return bool(stand) and not chat_nachricht.liegt_noch(sitzung, nid)      # auch, wenn ein Hook ihn gerade in der Hand hat
+
+
+def liegen_geblieben() -> dict[str, dict[str, Any]]:
+    """Für die Leitwarte, nach Projekt. Liest nur Dateien."""
+    return {leitwarte_bindung.chat_projekt(p): {"nummer": z["nummer"], "text": f"Der Auftrag für #{z['nummer']} liegt seit "
+            f"{int(_alter(z['zeit']) // 60)} Minuten beim Claude-Chat und wurde nicht abgeholt."}
+            for p, z in _lesen().items() if z.get("nummer") and not chat_inspektor.ist_sensibles_thema(p) and _liegt(p, z)}
+
 
 def belege(board: dict[str, Any]) -> str:
     """Zugestellt, abgeholt und wirklich weitergearbeitet sind drei verschiedene Dinge."""

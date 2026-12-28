@@ -15,6 +15,7 @@ import re
 import subprocess
 import time
 from collections.abc import Callable
+from datetime import datetime
 from pathlib import Path
 from typing import Any
 
@@ -196,12 +197,27 @@ def antworten(projekt: str, issue: int, text: str, uhr: Callable[[], float] = ti
     return f"Gemerkt. Issue #{issue} geht weiter, sobald die laufende Aufgabe fertig ist."
 
 
-def takt(repo: Path, uhr: Callable[[], float] = time.time) -> None:
+def _weitergezogen(repo: Path, z: dict[str, Any], run: Git) -> bool | None:
+    """#694: Der Chat hat statt zu parken weitergearbeitet. True: gemergt. False: anderer Branch. None: nichts davon belegt."""
+    projekt = bindung.projekt(z["projekt"])
+    fertig = json.loads(run(["gh", "pr", "list", "--state", "merged", "--head", z["branch"], "--limit", "1", "--json", "mergedAt"], repo))
+    if fertig and datetime.fromisoformat(fertig[0]["mergedAt"].replace("Z", "+00:00")).timestamp() >= z["zeit"]:      # ein älterer Merge sagt nichts
+        return True
+    baum = next((w for w in ld.worktrees_lesen(repo) if w["name"].startswith("wt-") and bindung.projekt(w["name"][3:]) == projekt), None)
+    return False if baum and baum.get("branch") not in ("", None, "detached", z["branch"]) else None      # ohne Branch parkt er vielleicht gerade
+
+
+def takt(repo: Path, uhr: Callable[[], float] = time.time, run: Git = ld._ausfuehren) -> None:
     """Beantwortetes kommt als Nächstes an die Reihe, sobald Arbeitsordner und Chat frei sind."""
     erlaubt = set(projekt_folge.weiter())
     for z in _zeilen():
-        if z["phase"] == "gebeten" and uhr() - z["zeit"] > BITTE_S:
-            nicht_geparkt(z["projekt"], z["issue"], uhr=uhr)
+        if z["phase"] == "gebeten":      # der Merge zählt vor der Frist, sonst käme nach einer Pause eine erledigte Frage zurück
+            try:
+                weiter = _weitergezogen(repo, z, run)
+            except Exception:  # noqa: BLE001 - nicht lesbar: nächster Takt
+                weiter = None
+            if weiter is not None or uhr() - z["zeit"] > BITTE_S:      # nach einem Merge ist die Frage erledigt, sonst steht sie wieder am Projekt
+                nicht_geparkt(z["projekt"], z["issue"], melden=not weiter, uhr=uhr)
         if z["phase"] == "versand" and uhr() - z["zeit"] > HOLEN_S:
             _wechsel(z, "geparkt")      # nicht zurückgeholt: Der Nutzer entscheidet, ob die Antwort noch einmal hinausgeht
         if z["phase"] != "beantwortet" or z["projekt"] not in erlaubt:
