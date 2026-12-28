@@ -6,7 +6,7 @@ Importiert nichts, sendet nichts und schreibt nichts; einzige Ausnahme ist die S
 bei ``--schluessel-ablegen``.
 
 Format (eigener Leser, kein Fremdcode; Quelle: Formatbeschreibung im Projekt wa-crypt-tools):
-    Laenge des Kopfs (Varint) | Kopf (Protobuf, Feld 3.1 = 16 Byte IV) | AES-256-GCM-Daten |
+    Laenge des Kopfs (Varint oder Byte + 01) | Kopf (Protobuf, Feld 3.1 = 16 Byte IV) | AES-256-GCM-Daten |
     16 Byte Echtheitsmarke | 16 Byte MD5 (fehlt bei mehrteiligen Sicherungen)
 Der Inhalt wird erst benutzt, wenn die Echtheitsmarke stimmt. Danach zlib-Strom mit einer
 SQLite-Datenbank; ein ZIP (mehrteilige Sicherung) wird erkannt, aber nicht gezaehlt.
@@ -137,6 +137,8 @@ def _bytefelder(daten: bytes) -> Dict[int, bytes]:
     while stelle < len(daten):
         kopf, stelle = _varint(daten, stelle)
         art = kopf & 7
+        if kopf >> 3 == 0:
+            raise ValueError("Feldnummer")
         if art == 0:
             _, stelle = _varint(daten, stelle)
             continue
@@ -155,18 +157,26 @@ def _bytefelder(daten: bytes) -> Dict[int, bytes]:
 
 
 def _kopf_lesen(daten: bytes) -> Tuple[bytes, int]:
-    """``(IV, Beginn der verschluesselten Daten)``; bei allem Unbekannten Abbruch."""
-    try:
-        laenge, anfang = _varint(daten, 0)
-        ende = anfang + laenge
-        if not 0 < laenge <= MAX_KOPF or ende + 16 >= len(daten):
-            raise ValueError("Kopf")
-        iv = _bytefelder(_bytefelder(daten[anfang:ende])[3])[1]
-        if len(iv) != 16:
-            raise ValueError("IV")
-    except (ValueError, KeyError, IndexError):
-        raise Abbruch(sicherung.EXIT_FEHLER, M_FORMAT) from None
-    return iv, ende
+    """``(IV, Beginn der verschluesselten Daten)``; bei allem Unbekannten Abbruch.
+
+    Beschreibungen widersprechen sich beim Anfang: Laenge als Varint, oder ein Laengenbyte mit
+    zusaetzlichem ``01``, das nicht mitzaehlt. Ein Kopf kann nie mit ``01`` beginnen (Feldnummer 0),
+    deshalb sind beide unterscheidbar. Eine Fehldeutung faellt spaetestens bei GCM auf.
+    """
+    for zusatzbyte in (False, True):
+        try:
+            laenge, anfang = (daten[0], 2) if zusatzbyte else _varint(daten, 0)
+            if zusatzbyte and daten[1] != 1:
+                continue
+            ende = anfang + laenge
+            if not 0 < laenge <= MAX_KOPF or ende + 16 >= len(daten):
+                continue
+            iv = _bytefelder(_bytefelder(daten[anfang:ende])[3])[1]
+            if len(iv) == 16:
+                return iv, ende
+        except (ValueError, KeyError, IndexError):
+            continue
+    raise Abbruch(sicherung.EXIT_FEHLER, M_FORMAT)
 
 
 def _dateischluessel(wurzel: bytes) -> bytes:

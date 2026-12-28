@@ -19,4 +19,4 @@ python -B tools/handy/whatsapp_sicherung_lesen.py --schluessel-ablegen
 python -B tools/handy/whatsapp_sicherung_lesen.py
 ```
 
-**Grenzen:** Nachrichten in Zusatzdateien werden nicht mitgezählt, nur deren Inhaltsart. Eine mehrteilige Hauptsicherung (ZIP) wird erkannt und abgelehnt. Geprüft mit `backend/tests/test_whatsapp_sicherung_lesen.py` und selbst gebauten, erfundenen Sicherungen; an einer echten Sicherung noch nicht gelaufen.
+**Grenzen:** Zum Anfang der Datei gibt es zwei widersprüchliche Beschreibungen; der Leser versteht beide. Nachrichten in Zusatzdateien werden nicht mitgezählt, nur deren Inhaltsart. Eine mehrteilige Hauptsicherung (ZIP) wird erkannt und abgelehnt. Geprüft mit `backend/tests/test_whatsapp_sicherung_lesen.py` und selbst gebauten, erfundenen Sicherungen; an einer echten Sicherung noch nicht gelaufen.

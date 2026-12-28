@@ -59,12 +59,14 @@ def _feld(nummer, daten):
     return bytes([nummer << 3 | 2, len(daten)]) + daten
 
 
-def _sicherung(inhalt, pruefsumme=True, iv=IV, lang=False, kopf=None):
+def _sicherung(inhalt, pruefsumme=True, iv=IV, lang=False, kopf=None, zusatzbyte=False):
     if kopf is None:
         kopf = b"\x08\x01" + _feld(3, _feld(1, iv))
         kopf += _feld(4, _feld(1, b"2.26.1.1") + (_feld(2, b"x" * 100) if lang else b""))
         kopf += b"\x30\x03"
     laenge = bytes([len(kopf)]) if len(kopf) < 128 else bytes([len(kopf) & 127 | 128, len(kopf) >> 7])
+    if zusatzbyte:
+        laenge = bytes([len(kopf), 1])
     datei = laenge + kopf + aead.AESGCM(_aes_schluessel()).encrypt(iv, inhalt, None)
     return datei + hashlib.md5(datei).digest() if pruefsumme else datei
 
@@ -117,6 +119,8 @@ def umg(tmp_path, monkeypatch, capsys):
     lambda: _sicherung(_datenbank()),                               # ohne Packung
     lambda: _sicherung(zlib.compress(_datenbank()), pruefsumme=False),
     lambda: _sicherung(zlib.compress(_datenbank()), lang=True),     # Kopflaenge ueber 127
+    lambda: _sicherung(zlib.compress(_datenbank()), zusatzbyte=True),
+    lambda: _sicherung(zlib.compress(_datenbank()), zusatzbyte=True, lang=True),
 ])
 def test_zaehlt_nachrichten(umg, bau):
     umg.ablegen(bau())
