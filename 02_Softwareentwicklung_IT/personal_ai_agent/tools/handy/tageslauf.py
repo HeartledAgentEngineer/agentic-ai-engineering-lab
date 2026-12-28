@@ -21,7 +21,10 @@ Bausteine (Fehler eines Bausteins stoppt die anderen nicht):
     1. WhatsApp-Bilder: Unterprozess ``whatsapp_bilder_hochladen.py --schreiben`` (ohne
        Mengenbegrenzung), Zeitgrenze 2 Stunden. Im Trockenlauf ohne ``--schreiben``. Der einzige
        Weg, der in die pCloud schreibt; jede Operation steht im W1-Manifest.
-    2. WhatsApp-Chats: Platzhalter ("nicht eingerichtet (W2 Teil B)"), kein Fehler.
+    2. WhatsApp-Chats: nur mit ``whatsapp_chats: true``. Unterprozess ``whatsapp_importieren.py``
+       haengt neue Nachrichten aus der lokalen Sicherung an den Suchindex an. Mit
+       ``whatsapp_vektoren: true`` rechnet danach ``whatsapp_vektoren.py`` die Vektoren; dabei
+       gehen die neuen Texte an das Einbettungsmodell (Kostengrenze im Werkzeug).
     3. Kamera zaehlen (nur lesend): ``listfolder`` auf ``kamera_ordner`` (nicht rekursiv),
        Vergleich mit der Zahl des letzten vollstaendigen Laufs. Keine Dateinamen.
     4. Gemini: nur Erinnerung, wenn der letzte Takeout-Export mehr als 60 Tage zurueckliegt
@@ -85,6 +88,9 @@ LOG_NAME = "tageslauf.log"
 W1_SKRIPT = os.path.join(HIER, "whatsapp_bilder_hochladen.py")
 
 W1_ZEITGRENZE_S = 2 * 3600
+CHATS_SKRIPT = os.path.join(HIER, "whatsapp_importieren.py")
+VEKTOREN_SKRIPT = os.path.join(HIER, "whatsapp_vektoren.py")
+CHATS_ZEITGRENZE_S = 3600
 SPERRE_ALTER_S = 6 * 3600
 AKKU_GRENZE = 20
 GEMINI_TAGE = 60
@@ -425,11 +431,48 @@ def baustein_wa_bilder(skript: str, schreiben: bool, akku_zu_niedrig: bool,
     return Ergebnis(name, "fehler", EXIT_FEHLER, text, zahlen, False)
 
 
-# ── Baustein 2: WhatsApp-Chats (Platzhalter) ───────────────────────────────
+# ── Baustein 2: WhatsApp-Chats ─────────────────────────────────────────────
 
-def baustein_wa_chats() -> Ergebnis:
-    return Ergebnis("wa_chats", "nicht_eingerichtet", EXIT_OK,
-                    "WhatsApp-Chats: nicht eingerichtet (W2 Teil B)", {}, True)
+_MUSTER_CHATS = re.compile(r"(?m)^neu: (\d+) Nachrichten in (\d+) Chats")
+_MUSTER_VEKTOREN = re.compile(r"(?m)^gerechnet: (\d+), noch offen: (\d+)")
+
+
+def _werkzeug(skript: str, schreiben: bool) -> Tuple[Optional[int], str]:
+    """``(Exit, Ausgabe)`` eines Werkzeugs; Exit ``None``, wenn es nicht lief oder zu lange brauchte."""
+    try:
+        lauf = subprocess.run([sys.executable, "-B", skript] + (["--schreiben"] if schreiben else []),
+                              capture_output=True, text=True, encoding="utf-8", errors="replace",
+                              timeout=CHATS_ZEITGRENZE_S, stdin=subprocess.DEVNULL)
+    except (OSError, subprocess.SubprocessError):
+        return None, ""
+    return lauf.returncode, lauf.stdout or ""
+
+
+def baustein_wa_chats(einstellungen: Dict[str, Any], schreiben: bool, chats_skript: str,
+                      vektoren_skript: str) -> Ergebnis:
+    name = "wa_chats"
+    if einstellungen.get("whatsapp_chats") is not True:
+        return Ergebnis(name, "nicht_eingerichtet", EXIT_OK, "WhatsApp-Chats: ausgeschaltet", {}, True)
+    code, ausgabe = _werkzeug(chats_skript, schreiben)
+    treffer = _MUSTER_CHATS.search(ausgabe)
+    if code is None or code != 0 or treffer is None:
+        # Ein Aufruf- oder Voraussetzungsfehler behaelt seinen Exit, alles andere ist ein Fehler.
+        exit_code = code if code in (EXIT_AUFRUF, EXIT_NICHT_PRUEFBAR) else EXIT_FEHLER
+        return Ergebnis(name, "nicht_pruefbar" if exit_code == EXIT_NICHT_PRUEFBAR else "fehler", exit_code,
+                        f"WhatsApp-Chats: nicht aktualisiert (Exit {'-' if code is None else code})", {}, False)
+    zahlen = {"neu": int(treffer.group(1)), "chats": int(treffer.group(2))}
+    text = (f"WhatsApp-Chats{'' if schreiben else ' (Trockenlauf)'}: {_zahl(zahlen['neu'])} neue Nachrichten "
+            f"in {_zahl(zahlen['chats'])} Chats")
+    if not schreiben or einstellungen.get("whatsapp_vektoren") is not True:
+        return Ergebnis(name, "ok", EXIT_OK, text, zahlen, True)
+    code, ausgabe = _werkzeug(vektoren_skript, True)
+    treffer = _MUSTER_VEKTOREN.search(ausgabe)
+    if code == 0:
+        zahlen["vektoren"] = int(treffer.group(1)) if treffer else 0
+        return Ergebnis(name, "ok", EXIT_OK, f"{text}, Bedeutungssuche: {_zahl(zahlen['vektoren'])} ergänzt",
+                        zahlen, True)
+    return Ergebnis(name, "fehler", EXIT_FEHLER,
+                    f"{text}, Bedeutungssuche nicht ergänzt (Exit {'-' if code is None else code})", zahlen, False)
 
 
 # ── Baustein 3: Kamera zaehlen (nur lesend) ────────────────────────────────
@@ -553,6 +596,10 @@ def _argumente(argv: Optional[List[str]] = None):
                    help="Diagnose-Ordner fuer tageslauf.log (Standard <Download>/hermes_diag)")
     p.add_argument("--w1-skript", default=W1_SKRIPT, dest="w1_skript",
                    help="Pfad des WhatsApp-Bilder-Werkzeugs (nur fuer Tests)")
+    p.add_argument("--chats-skript", default=CHATS_SKRIPT, dest="chats_skript",
+                   help="Pfad des WhatsApp-Chat-Werkzeugs (nur fuer Tests)")
+    p.add_argument("--vektoren-skript", default=VEKTOREN_SKRIPT, dest="vektoren_skript",
+                   help="Pfad des Vektoren-Werkzeugs (nur fuer Tests)")
     p.add_argument("--w1-zeitgrenze", type=float, default=W1_ZEITGRENZE_S, dest="w1_zeitgrenze",
                    help="Zeitgrenze des WhatsApp-Bausteins in Sekunden (Standard 7200)")
     return p.parse_args(argv)
@@ -655,7 +702,8 @@ def _bausteine_und_bericht(args: Any, modus: str, schreibend: bool, einstellunge
     ergebnisse = [
         _isoliert("wa_bilder", lambda: baustein_wa_bilder(
             args.w1_skript, schreibend, akku, args.w1_zeitgrenze)),
-        _isoliert("wa_chats", baustein_wa_chats),
+        _isoliert("wa_chats", lambda: baustein_wa_chats(
+            einstellungen, schreibend, args.chats_skript, args.vektoren_skript)),
         _isoliert("kamera", lambda: baustein_kamera(einstellungen, stand)),
         _isoliert("gemini", lambda: baustein_gemini(einstellungen)),
     ]
@@ -673,7 +721,7 @@ def _bausteine_und_bericht(args: Any, modus: str, schreibend: bool, einstellunge
                 neu["letzter_gesamtlauf"] = heute
                 bausteine = dict(neu["bausteine"]) if isinstance(neu.get("bausteine"), dict) else {}
                 for e in ergebnisse:
-                    if e.status == "ok" and e.name in ("wa_bilder", "kamera"):
+                    if e.status == "ok" and e.name in ("wa_bilder", "wa_chats", "kamera"):
                         bausteine[e.name] = heute
                 neu["bausteine"] = bausteine
                 kamera = next(e for e in ergebnisse if e.name == "kamera")
