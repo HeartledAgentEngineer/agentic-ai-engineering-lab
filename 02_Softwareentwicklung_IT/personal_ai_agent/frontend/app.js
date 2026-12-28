@@ -14107,6 +14107,27 @@ function appAktiviereTab(tabId, optionen) {
             modulGeschlossen[tabId] = false;
         }
     }
+    bereichsVerlaufAbgleichen();
+}
+
+// Bekannte, Alltag, Sonos und Orbit teilen sich einen Verlaufseintrag, damit die
+// Zurück-Taste in den Chat führt statt aus der App. Erzählen führt eigene Einträge.
+const BEREICHE_MIT_EINTRAG = ['gruppen', 'alltag', 'sonos', 'orbit'];
+let bereichsEintragGeht = false; // history.back() ist unterwegs und meldet sich über popstate
+
+function bereichsEintragOben() {
+    try { return Boolean(history.state?.bereich); } catch (_) { return false; }
+}
+
+function bereichsVerlaufAbgleichen() {
+    if (bereichsEintragGeht) return; // popstate gleicht danach ab
+    const oben = bereichsEintragOben();
+    if (!oben && BEREICHE_MIT_EINTRAG.includes(aktiverTab)) {
+        try { history.pushState({ bereich: true }, ''); } catch (_) { /* ohne Verlauf */ }
+    } else if (oben && aktiverTab === 'chat') {
+        bereichsEintragGeht = true;
+        history.back();
+    }
 }
 
 function appTabSync() {
@@ -14231,7 +14252,17 @@ document.addEventListener('keydown', (e) => {
 
 // 5. Verlaufsnavigation & Fenstergröße
 window.addEventListener('popstate', () => {
-    if (aktiverTab !== 'chat') setTimeout(appTabSync, 0);
+    if (bereichsEintragGeht) {
+        bereichsEintragGeht = false;
+        bereichsVerlaufAbgleichen();
+    } else if (BEREICHE_MIT_EINTRAG.includes(aktiverTab)) {
+        // Wie das Kreuz: Das Modul räumt selbst auf (Aufnahme, Zeitgeber), dann kommt der Chat
+        if (!bereichsEintragOben()) document.getElementById(`${aktiverTab}-close`)?.click();
+    } else if (aktiverTab === 'chat') {
+        bereichsVerlaufAbgleichen(); // übrig gebliebenen Eintrag überspringen
+    } else {
+        setTimeout(appTabSync, 0);
+    }
 });
 window.addEventListener('resize', headerHoeheAktualisieren);
 headerHoeheAktualisieren();
