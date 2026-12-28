@@ -13,7 +13,16 @@ import hmac
 import json
 import os
 import secrets
-from typing import Dict, Iterable, Optional, Set, Tuple
+import sqlite3
+import sys
+from contextlib import closing
+from typing import Any, Dict, Iterable, List, Optional, Set, Tuple
+
+BACKEND = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+if BACKEND not in sys.path:
+    sys.path.insert(0, BACKEND)
+
+from app.services.archiv_suche import META_CHAT_NAMEN  # noqa: E402
 
 DATEINAME = "whatsapp_kennungen.json"
 
@@ -28,7 +37,7 @@ def standard_pfad(archivdatei: str) -> str:
 
 class Kennungsbuch:
     def __init__(self, pfad: Optional[str] = None, schluessel: Optional[str] = None,
-                 chats: Optional[Dict[str, Dict[str, str]]] = None) -> None:
+                 chats: Optional[Dict[str, Dict[str, Any]]] = None) -> None:
         self.pfad = pfad
         self._schluessel = schluessel or secrets.token_hex(32)
         self._chats = chats or {}
@@ -43,7 +52,8 @@ class Kennungsbuch:
             schluessel, chats = daten["schluessel"], daten["chats"]
             bytes.fromhex(schluessel)
             if len(schluessel) != 64 or not all(
-                    isinstance(e["kennung"], str) and isinstance(e["titel"], str) for e in chats.values()):
+                    isinstance(e["kennung"], str) and isinstance(e["titel"], str)
+                    and isinstance(e.get("namen", []), list) for e in chats.values()):
                 raise ValueError
         except (OSError, ValueError, KeyError, TypeError, AttributeError) as e:
             raise KennungenKaputt(f"{DATEINAME} ist nicht lesbar ({type(e).__name__})") from None
@@ -65,6 +75,31 @@ class Kennungsbuch:
         for jid in jids:
             self._chats.setdefault(self._wert(jid), {"kennung": kennung, "titel": titel})
 
+    def heutiger_titel(self, jids: Iterable[str], titel: str) -> None:
+        """Haelt spaetere Titel fest, den heutigen zuletzt. ``titel`` selbst bleibt der im Archiv."""
+        gemerkt = self.holen(jids)
+        if not gemerkt:
+            return
+        kennung, archivtitel = gemerkt
+        namen = self.weitere_namen().get(kennung, [])
+        if (namen[-1] if namen else archivtitel) == titel:
+            return
+        namen = [n for n in namen if n != titel] + [titel]
+        for eintrag in self._chats.values():       # gilt fuer alle WhatsApp-Kennungen des Gespraechs
+            if eintrag["kennung"] == kennung:
+                eintrag["namen"] = list(namen)
+
+    def weitere_namen(self) -> Dict[str, List[str]]:
+        """{Kennung: spaetere Titel, der heutige zuletzt} fuer alle umbenannten Chats."""
+        ergebnis: Dict[str, List[str]] = {}
+        for eintrag in self._chats.values():
+            for titel in eintrag.get("namen") or []:
+                bisher = ergebnis.setdefault(eintrag["kennung"], [])
+                if titel in bisher:
+                    bisher.remove(titel)
+                bisher.append(titel)
+        return ergebnis
+
     def alle_kennungen(self) -> Set[str]:
         return {e["kennung"] for e in self._chats.values()}
 
@@ -77,3 +112,23 @@ class Kennungsbuch:
             f.flush()
             os.fsync(f.fileno())
         os.replace(neu, self.pfad)
+
+
+def namen_in_index(archivdatei: str, index_pfad: str) -> Optional[int]:
+    """Legt die spaeteren Chatnamen im Index ab; liefert die Zahl umbenannter Chats.
+
+    Ohne lesbare Merkdatei neben dem Archiv (etwa am Handy) bleibt der Index,
+    wie er ist, und das Ergebnis ist None.
+    """
+    pfad = standard_pfad(archivdatei)
+    if not os.path.isfile(pfad) or not os.path.isfile(index_pfad):
+        return None
+    try:
+        namen = Kennungsbuch.laden(pfad).weitere_namen()
+    except KennungenKaputt as e:
+        print(f"{e}. Umbenannte Chats bleiben im Index, wie sie sind.")
+        return None
+    with closing(sqlite3.connect(index_pfad, timeout=30)) as con, con:
+        con.execute("INSERT OR REPLACE INTO meta (schluessel, wert) VALUES (?,?)",
+                    (META_CHAT_NAMEN, json.dumps(namen, ensure_ascii=False)))
+    return len(namen)

@@ -70,6 +70,7 @@ if BACKEND not in sys.path:
     sys.path.insert(0, BACKEND)
 
 from app.services.archiv_suche import SCHEMA_SQL  # noqa: E402
+from scripts.whatsapp_kennungen import namen_in_index  # noqa: E402
 
 # Einbetter: nimmt Texte, gibt (Vektoren, verbrauchte Token) zurueck.
 Einbetter = Callable[[Sequence[str]], Tuple[List[List[float]], int]]
@@ -716,6 +717,8 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         limit=args.limit,
         ohne_quelldatei_scan=args.ohne_quelldatei_scan or not archiv,
     )
+    if archiv:
+        namen_in_index(os.path.join(archiv, "normalized", "messages.jsonl"), ausgabe)
     print(bericht(zaehler))
     return 0
 
