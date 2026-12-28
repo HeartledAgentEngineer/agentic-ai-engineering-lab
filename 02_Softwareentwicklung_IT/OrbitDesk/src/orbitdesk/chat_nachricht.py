@@ -458,8 +458,9 @@ def _arbeit_begonnen(nid: str, protokoll: Path | None) -> bool:
 
 
 def nachricht_stand(sitzung_id: str, nachricht_id: str = "", *, protokoll: Path | None = None,
-                    zuordnung: dict[str, str] | None = None) -> dict[str, str]:
-    """Eingereiht, abgeholt oder begonnen, jeweils nur mit Beleg (#425). Ohne Kennung zählt der neueste Auftrag."""
+                    zuordnung: dict[str, str] | None = None, enthaelt: str = "") -> dict[str, str]:
+    """Eingereiht, abgeholt oder begonnen, jeweils nur mit Beleg (#425). Ohne Kennung zählt der neueste Auftrag,
+    mit `enthaelt` nur einer, in dessen Text das vorkommt (#630)."""
     try:
         ordner = _sitzung_ordner("claude", sitzung_id)
     except ValueError:
@@ -476,6 +477,8 @@ def nachricht_stand(sitzung_id: str, nachricht_id: str = "", *, protokoll: Path 
                     continue
                 roh = json.loads(datei.read_text(encoding="utf-8"))
                 gesendet = datetime.fromisoformat(roh["zeit"]).timestamp()
+                if enthaelt and enthaelt not in roh["nachricht"]:
+                    continue
             except (OSError, ValueError, KeyError, TypeError, AttributeError):
                 continue
             if neueste is None or gesendet >= neueste[0]:

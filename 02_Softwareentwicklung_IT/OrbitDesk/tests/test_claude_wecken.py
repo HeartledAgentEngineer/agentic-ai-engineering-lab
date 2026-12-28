@@ -198,3 +198,68 @@ def test_automatik_erreicht_auch_einen_chat_der_laenger_ruht(claude, monkeypatch
         folge_dienst._bereit(("claude", SID), "alpha")
     with pytest.raises(folgestart.Warten):
         folge_dienst._bereit(("codex", SID), "alpha")
+
+
+def _uebergabe(monkeypatch, sekunden=90.0, thema="alpha", rolle="neu"):
+    from types import SimpleNamespace
+    from orbitdesk import postfach
+    ordner = postfach.ordner("claude", SID)
+    ordner.mkdir(parents=True, exist_ok=True)
+    datei = ordner / f"v-1_{rolle}.json"
+    datei.write_text("{}", encoding="utf-8")
+    zeit = (datetime.now(timezone.utc) - timedelta(seconds=sekunden)).isoformat()
+    monkeypatch.setattr(postfach, "vormerken", lambda *a, **k: [SimpleNamespace(datei=datei, inhalt=dict(zeit=zeit, thema=thema, rolle=rolle))])
+
+
+def test_eine_uebergabe_im_postfach_weckt_den_geschlossenen_chat_einmal(claude, monkeypatch):
+    """#630: Die Rückgabe nach dem Limit lag zwei Stunden im Postfach."""
+    _uebergabe(monkeypatch)
+    cw.takt()
+    cw.takt()
+    assert claude.aufrufe == [(["--bg", "--resume", SID, cw.ANSTOSS], str(claude.arbeit))]
+
+
+@pytest.mark.parametrize("fall", [dict(sekunden=7 * 3600), dict(thema="beta"), dict(rolle="abgabe_info")])
+def test_alte_fremde_und_reine_infos_wecken_nicht(claude, monkeypatch, fall):
+    _uebergabe(monkeypatch, **fall)
+    cw.takt()
+    assert claude.aufrufe == []
+
+
+def test_ein_ruhender_chat_wird_mit_abstand_erneut_gerufen(claude, monkeypatch):
+    rufe = []
+    monkeypatch.setattr(cw, "_gerufen", {})
+    monkeypatch.setattr(cw.cn, "_wecke_claude_signal", lambda sid, _z: rufe.append(sid))
+    claude.chat("idle")
+    _uebergabe(monkeypatch)
+    cw.takt()
+    cw.takt()
+    assert rufe == [SID] and claude.aufrufe == []
+    monkeypatch.setattr(cw, "NACHFASSEN", 0.0)
+    cw.takt()
+    assert rufe == [SID, SID]
+
+
+def test_nach_vergeblichem_weckversuch_wird_der_ruhende_chat_weiter_gerufen(claude, monkeypatch):
+    rufe = []
+    monkeypatch.setattr(cw, "_gerufen", {})
+    monkeypatch.setattr(cw.cn, "_wecke_claude_signal", lambda sid, _z: rufe.append(sid))
+    _uebergabe(monkeypatch)
+    cw.takt()
+    assert [a[0][0] for a in claude.aufrufe] == ["--bg"]
+    claude.chat("idle", kind="background", id=SID[:8])      # geweckt, aber die Übergabe nicht abgeholt
+    monkeypatch.setattr(cw, "_liste", None)
+    cw.takt()
+    assert rufe == [SID] and len(claude.aufrufe) == 1
+
+
+def test_ein_schreibfehler_haelt_den_naechsten_chat_nicht_auf(claude, monkeypatch):
+    versuche = []
+    def kaputt(sitzung, _nid):
+        versuche.append(sitzung)
+        raise OSError
+    monkeypatch.setattr(cw, "_nachfassen", kaputt)
+    monkeypatch.setattr(cw, "_offene", lambda: [(SID, "a"), (SID, "b")])
+    claude.chat("idle")
+    cw.takt()
+    assert versuche == [SID, SID]

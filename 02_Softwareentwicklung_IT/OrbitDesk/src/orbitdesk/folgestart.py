@@ -235,6 +235,10 @@ def _reservieren(r, board):
     return None
 
 
+class NichtGesendet(Warten):
+    """Vor dem Versand abgebrochen: Der Chat hat sicher nichts bekommen, der Auftrag darf später erneut versucht werden (#630)."""
+
+
 def takt(stand_fn, senden_fn, weck_fn=None, belegung_fn=None):
     for r in _offen():
         if r["phase"] == "versand":
@@ -274,6 +278,8 @@ def takt(stand_fn, senden_fn, weck_fn=None, belegung_fn=None):
                 text = {"zugestellt": "Zugestellt", "eingereiht": "Eingereiht",
                         "wartet_auf_sitzungsaktivitaet": "Wartet auf Weckung"}.get(status, "Versand ungeklärt")
                 _melden({**r, "phase": "versand"}, text + " · wartet auf Quittung")
+        except NichtGesendet as exc:
+            _melden({**r, "phase": "versand"}, str(exc), "offen")
         except Warten as exc:
             _melden(r, str(exc))
         except Exception:
