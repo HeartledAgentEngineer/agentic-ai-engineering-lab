@@ -952,6 +952,7 @@ class LLMService:
         """
         from app.services import web_suche, werkzeug_schleife, werkzeuge
 
+        werkzeuge.neue_nachricht()
         messages[0]["content"] = str(messages[0].get("content") or "") + werkzeuge.SYSTEM_HINWEIS
         websuche_an = web_search == "auto"
         schemata = [s for s in werkzeuge.schemata()

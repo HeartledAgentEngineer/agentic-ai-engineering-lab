@@ -154,6 +154,7 @@ def faehigkeits_block() -> str:
         "ändern, anpassen oder löschen (Wunsch Sebastian: 'Jegliche Daten per Chat ändern').\n"
         "- Fakten & Erinnerungen über Sebastian: Nutze `erinnerung_speichern` und `erinnerung_loeschen`.\n"
         "- Personen-Profile, Telefonbuch-Felder & Notizen (Geburtstag, Telefonnummern, Beziehung, Beruf, Vor-/Nachname, Spitznamen): Nutze `person_profil_aendern`. Alle Felder inklusive Telefonbuch-Auszug können damit direkt überschrieben und korrigiert werden.\n"
+        "- Leere, versehentlich angelegte Personen-Profile: Nutze `person_profil_loeschen`, erst nach Rückfrage und Ja.\n"
         "- Bildnotizen & Geschichten an Foto-Ereignissen: Nutze `notiz_speichern`.\n"
         "Sage dafür NIEMALS 'Dafür brauche ich Hermes'. Hermes ist nur für Programmiercode und "
         "Terminal-Befehle im System zuständig, NICHT für persönliche Daten.\n\n"
