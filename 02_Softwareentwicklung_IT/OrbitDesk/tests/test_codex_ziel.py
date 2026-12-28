@@ -37,7 +37,7 @@ def welt(tmp_path, monkeypatch):
         return antwort
     w.antworten = rpc
     w.takt = lambda spaeter=0: cz.takt(tmp_path, rpc, lambda: time.time() + spaeter)
-    w.knopf = lambda: cz.fortsetzen(tmp_path, "alpha", vom_nutzer=True, rpc=rpc)
+    w.knopf = lambda spaeter=0: cz.fortsetzen(tmp_path, "alpha", vom_nutzer=True, rpc=rpc, uhr=lambda: time.time() + spaeter)
     w.gesetzt = lambda: [x for m, x in w.rpc if m.endswith("set")]
     return w
 
@@ -96,7 +96,9 @@ def test_nicht_aufgewacht_behaelt_den_knopf_und_weckt_nur_noch_einmal(welt):
     stand = cz.status()["alpha"]
     assert stand["knopf"] and "nicht aufgewacht" in stand["text"] and len(welt.gesendet) == 1
     welt.status = "zugestellt"
-    assert welt.knopf() == "Codex-Ziel fortgesetzt"
+    with pytest.raises(cz.fs.Warten, match="schon fortgesetzt"):
+        welt.knopf(60)      # der erste Versuch kann noch laufen
+    assert welt.knopf(200) == "Codex-Ziel fortgesetzt" and welt.gesendet[1][2].startswith("Erneuter Weckruf")
     assert len(welt.gesendet) == 2 and len(welt.gesetzt()) == 1 and not cz.status()["alpha"]["knopf"]
 
 
@@ -139,6 +141,11 @@ def test_chat_mit_anderem_namen_gehoert_zum_projekt(welt, monkeypatch):
     monkeypatch.setattr(cz.projekt_folge, "weiter", lambda: {"examtrainer": ""})
     welt.takt()
     assert len(welt.gesendet) == 1 and set(cz.status()) == {"examtrainer"}
+
+
+def test_entwicklungsstand_liest_nur(welt, tmp_path):
+    cz.takt(tmp_path, welt.antworten, darf=lambda: False)
+    assert cz.status()["alpha"]["knopf"] and not welt.gesetzt() and not welt.gesendet
 
 
 def test_abgeschaltet_und_altes_ziel_setzt_nur_der_knopf_fort(welt):

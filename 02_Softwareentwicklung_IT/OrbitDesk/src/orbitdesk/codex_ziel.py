@@ -19,6 +19,8 @@ from . import chat_inspektor, chat_nachricht, codex_messen, codex_senden, folge_
 from . import leitwarte_bindung as bindung, projekt_folge, zusammenhang
 
 LIMIT = "usageLimited"
+LAEUFT_S = 120.0              # so lange gilt ein begonnener Versuch als laufend, auch für den Knopf
+NOCHMAL = "Erneuter Weckruf. Arbeitest du schon am Ziel, ist nichts weiter zu tun. "
 SCHLAEFT = "schlaeft"         # nur hier: Ziel ist aktiv, der Chat ist aber nicht aufgewacht
 TEXTE = {"active": "Codex-Ziel läuft", LIMIT: "Codex-Ziel steht seit dem Limit", "paused": "Codex-Ziel ist pausiert",
          "blocked": "Codex-Ziel ist blockiert", "budgetLimited": "Codex-Ziel hat sein Budget verbraucht", "complete": "Codex-Ziel ist erreicht",
@@ -126,6 +128,9 @@ def fortsetzen(repo: Path, projekt: str, *, vom_nutzer: bool = False, rpc: Calla
     z = _zeilen().get(projekt)
     if not z or z["stand"] not in ((LIMIT, SCHLAEFT) if vom_nutzer else (LIMIT,)):
         raise fs.Warten("Kein Codex-Ziel, das am Limit steht")
+    if 0 <= uhr() - z["versucht"] < LAEUFT_S:
+        raise fs.Warten("Das Ziel wird gerade schon fortgesetzt. Versuch es in zwei Minuten noch einmal")
+    nochmal = z["stand"] == SCHLAEFT
     ziel = fd._bindung(repo, z["thema"], freigegeben=True)
     if ziel[0] != "codex" or ziel[1] != z["sitzung"]:
         raise fs.Warten("Das Projekt führt gerade ein anderes Programm oder ein anderer Chat")
@@ -160,7 +165,7 @@ def fortsetzen(repo: Path, projekt: str, *, vom_nutzer: bool = False, rpc: Calla
     _merken(z)      # bis der Weckruf bestätigt ist
     if fd._bindung(repo, z["thema"], freigegeben=True) != ziel:
         raise fs.Warten("Das Projekt hat gerade das Programm gewechselt, der Chat wurde nicht geweckt")
-    erg = chat_nachricht.senden(*ziel, z["thema"], NACHRICHT.format(thema=z["thema"]), hintergrund=True)
+    erg = chat_nachricht.senden(*ziel, z["thema"], (NOCHMAL if nochmal else "") + NACHRICHT.format(thema=z["thema"]), hintergrund=True)
     if not erg.ok or erg.status == "wartet_auf_weckung":
         raise fs.Warten("Das Ziel ist aktiv, aber der Chat ist nicht aufgewacht")
     text = "Codex-Ziel fortgesetzt" if vom_nutzer else "Codex-Ziel nach dem Limit selbst fortgesetzt"
@@ -168,12 +173,16 @@ def fortsetzen(repo: Path, projekt: str, *, vom_nutzer: bool = False, rpc: Calla
     return text
 
 
-def takt(repo: Path, rpc: Callable[..., list[dict[str, Any] | None]] = _ziel_rpc, uhr: Callable[[], float] = time.time) -> None:
+def takt(repo: Path, rpc: Callable[..., list[dict[str, Any] | None]] = _ziel_rpc, uhr: Callable[[], float] = time.time,
+         darf: Callable[[], bool] = lambda: True) -> None:
+    """Liest immer. Von selbst fortgesetzt wird nur, wenn `darf` zustimmt, also nie aus einem Entwicklungsstand."""
     jetzt = uhr()
     if 0 <= jetzt - _gelesen["zeit"] < LESEN_S:
         return
     _gelesen["zeit"] = jetzt
     lesen(rpc)
+    if not darf():
+        return
     erlaubt = set(projekt_folge.weiter()) - set(aus())
     for projekt, z in _zeilen().items():
         if z["stand"] != LIMIT or projekt not in erlaubt:
