@@ -8,7 +8,7 @@ Dieser Bereich bündelt die reinen IT-Software-Projekte des Portfolios: eine Fla
 
 | Projekt | Stack | Status (ehrlich) | Doku |
 |---|---|---|---|
-| **Concertify** (Konzert-Playlists) | Python, Flask, SQLite, Server-Sent Events; Clients für Spotify (spotipy/OAuth), Ticketmaster, setlist.fm, Eventim, Bandsintown, Tavily, Gemini | Funktionaler Prototyp — Single-User, läuft nur lokal, kein Deployment | [README](concertify/README.md) |
+| **Concertify** (Konzert-Playlists) | Python, Flask, SQLite, Server-Sent Events; Clients für Spotify (spotipy/OAuth), Ticketmaster, setlist.fm, Eventim, Bandsintown, Tavily, Gemini | Demo / funktionaler Prototyp — Single-User, kein Deployment; bindet an `0.0.0.0:5000` (auch im lokalen Netzwerk erreichbar), ohne Auth/TLS/CSRF-Schutz | [README](concertify/README.md) |
 | **typeFREE** (Diktier-Tool) | Python, OpenAI Whisper (`whisper-1`, direkt + OpenRouter-Fallback), OpenRouter/Gemini 2.5 Flash (Textglättung), globale Keyboard-Hooks, System-Tray, pytest | Produktiv im täglichen Eigeneinsatz (Windows); 84 automatisierte Prüfungen; Installer-Paket für Weitergabe; mitlaufende Kostenrechnung im Tray; Android-Companion eingestellt (siehe unten) | [README](typeFREE/README.md) |
 | **RAG-System** (Wissensdatenbank) | Python, FastAPI, PostgreSQL/`pgvector`, Mistral `mistral-embed` (1024-D), Hybrid-Suche aus Vektor- und BM25-Suche (RRF) | Funktionaler Prototyp (CLI + Web-UI) — Einzelnutzer, kein Rechte-/Mandantenkonzept | [README](RAG-Systeme/README.md) |
 | **Document Automation** | Node.js, `docx` (OpenXML), Puppeteer, `pdf-lib` | Stabil als lokales Einzelplatz-Tool; Daten anonymisiert, Ausgaben nicht versioniert | [README](document_automation/README.md) |
@@ -81,7 +81,7 @@ Zwei Android-Prototypen wurden bis zum funktionsfähigen Proof of Concept entwic
 
 ### Concertify Android (React Native / Expo) — der Rate-Limit-Pivot
 
-Die setlist.fm-API limitiert global auf **~2 Anfragen pro Sekunde und IP**. Eine Multi-User-Mobile-App hätte dieses Kontingent sofort erschöpft — dauerhafte API-Sperren wären ohne erhebliche zusätzliche Server- und Lizenzkosten nicht vermeidbar gewesen. Der Pivot zu einem lokalen Single-User-Flask-Server ([concertify/](concertify/README.md)) löst den IP-Konflikt vollständig, bei null Infrastrukturkosten. Lange Sync-Läufe fängt die Web-App über Server-Sent Events mit Live-Fortschritt und atomare JSON-Snapshots ab. Erkenntnisse aus dem Prototyp (zweistufiges Caching: Rohdaten speichern, Filter lokal anwenden) flossen in die Web-Version ein.
+Die setlist.fm-API limitiert global auf **~2 Anfragen pro Sekunde und IP**. Eine Multi-User-Mobile-App hätte dieses Kontingent sofort erschöpft — dauerhafte API-Sperren wären ohne erhebliche zusätzliche Server- und Lizenzkosten nicht vermeidbar gewesen. Der Pivot zu einem selbst betriebenen Single-User-Flask-Server auf dem eigenen PC ([concertify/](concertify/README.md); Demo, bindet derzeit an `0.0.0.0:5000` ohne Auth/TLS) löst den IP-Konflikt vollständig, bei null Infrastrukturkosten. Lange Sync-Läufe fängt die Web-App über Server-Sent Events mit Live-Fortschritt und atomare JSON-Snapshots ab. Erkenntnisse aus dem Prototyp (zweistufiges Caching: Rohdaten speichern, Filter lokal anwenden) flossen in die Web-Version ein.
 
 ### typeFREE Android-Companion — an der Plattform-Sandbox gescheitert
 

@@ -1,6 +1,8 @@
 # Concertify — Konzert-Playlist-Generator (Flask & SSE)
 
-Eine lokale Web-App, die aus gefolgten Spotify-Künstlern automatisch Playlists für bevorstehende Konzerte erstellt. Die Applikation importiert die Follows über die Spotify-API, sucht Konzerte in frei konfigurierbaren Städten sowie Festival-Lineups (z. B. Rock im Park) und generiert Playlists auf Basis echter Live-Setlists (setlist.fm).
+Eine **Demo-Web-App (funktionaler Prototyp)** für den eigenen PC, die aus gefolgten Spotify-Künstlern automatisch Playlists für bevorstehende Konzerte erstellt. Die Applikation importiert die Follows über die Spotify-API, sucht Konzerte in frei konfigurierbaren Städten sowie Festival-Lineups (z. B. Rock im Park) und generiert Playlists auf Basis echter Live-Setlists (setlist.fm).
+
+> **Kurzfassung zu Betrieb, Netzwerk & Datenschutz:** Concertify ist eine Demo und kein gehärtetes Produktivsystem. Der Server bindet auf **`0.0.0.0:5000`** (alle Netzwerkschnittstellen) und ist damit auch aus dem lokalen Netzwerk erreichbar — **ohne** Anmeldung, **ohne** HTTPS/TLS, **ohne** CSRF-/Origin-/Host-Prüfung und **ohne** pauschale Datenschutz- oder Sicherheitszusage. Details und Codebelege stehen im Abschnitt [Demo-Status, Netzwerkzugriff, Datenschutz & Sicherheit](#demo-status-netzwerkzugriff-datenschutz--sicherheit).
 
 Änderungen: siehe [CHANGELOG.md](CHANGELOG.md).
 
@@ -95,6 +97,33 @@ Im Mix-Tab startet der 🎧-Button eine Hörproben-Kette über alle ausgewählte
 *   **Claude-Web-Search-Clients (`external/claude_setlist_client.py`, `external/claude_concert_client.py`):** Für optionale Claude-Setlists (`USE_CLAUDE_SETLIST=1`) nutzt `ClaudeSetlistClient` `claude-haiku-4-5` mit dem kompatiblen Basiswerkzeug `web_search_20250305` und meldet sowohl API-Exceptions als auch HTTP-200-`web_search_tool_result_error`-Blöcke sichtbar über `error`, `last_error`, `logging` sowie `stderr` (statt stiller Leerrückgabe); `ClaudeConcertClient` nutzt `claude-opus-4-6` mit `web_search_20260209`. Beide Clients unterscheiden gezielt Rate-Limit, Verbindungsabbruch, Server-, API- und Werkzeugfehler (`last_error_kind`: `rate_limit`, `verbindung`, `server`, `api`, `werkzeug`, `unerwartet`); `ClaudeConcertClient` setzt dazu `last_error`, `last_error_kind` und `fehlgeschlagene_suchen`, stellt nach einem Rate-Limit im selben Durchgang keine weitere Anfrage und `services/main.py` gibt dann eine `[WARN]`-Zeile aus.
 
 ---
+## Demo-Status, Netzwerkzugriff, Datenschutz & Sicherheit
+
+Concertify ist eine **Demo bzw. ein funktionaler Prototyp** für die Einzelnutzung auf dem eigenen PC. Es gibt **keine** pauschale Datenschutz- oder Sicherheitszusage. Der folgende Stand ist direkt am Code belegt:
+
+### 1. Netzwerkzugriff (nicht nur lokal!)
+*   `concertify.py` (Zeile 4377) startet den integrierten Flask-Entwicklungsserver mit `app.run(host="0.0.0.0", port=5000, debug=False)` — also **nicht** nur auf `127.0.0.1`, sondern auf **allen Netzwerkschnittstellen**.
+*   Beim Start gibt die App sowohl `http://localhost:5000` als auch `http://{local_ip}:5000` (`Handy:`) aus (`concertify.py`, Zeilen 4368–4372). Jeder Rechner im selben LAN/WLAN kann Port 5000 erreichen, sofern keine Firewall außerhalb der App blockiert.
+*   Eine Umgebungsvariable `CONCERTIFY_HOST` existiert im Code **nicht**. Es handelt sich um den Flask-Entwicklungsserver, nicht um einen Produktions-WSGI-Server.
+
+### 2. Fehlende Schutzmechanismen
+*   **Keine Anmeldung, keine Verschlüsselung:** Es gibt keine Benutzerauthentifizierung, kein `secret_key` und kein HTTPS/TLS (reines HTTP).
+*   **Keine Header-/CSRF-/CORS-Prüfung:** Der einzige `@app.before_request`-Hook (`_touch()`, `concertify.py`, Zeilen 202–205) aktualisiert lediglich den Zeitstempel `_last_request` für den 5-Minuten-Inaktivitäts-Shutdown (`IDLE_TIMEOUT_MINUTES = 5`, `_idle_watchdog`, Zeilen 189–200). Es gibt **keinen** `@app.after_request`-Hook und **keine** Prüfung von `Host`, `Origin`, `Referer`, `Sec-Fetch-Site` oder CSRF-Tokens. Schreibende Routen (z. B. Spotify-Playlists anlegen/löschen, Liked Songs umschalten, `concert_data.json` ändern/leeren, Cover hochladen) stehen jedem erreichbaren Client offen.
+*   **OAuth-Callback ohne `state`-Prüfung und ohne HTML-Escaping:** `/callback` (`concertify.py`, Zeilen 2853–2882) prüft keinen OAuth-`state`-Parameter und gibt Fehlermeldungen (`error` und Exceptions) direkt als HTML-String zurück.
+
+### 3. Lokale Daten & Zugangsdaten
+Folgende Dateien liegen unverschlüsselt lokal im Projektordner und sind per `.gitignore` (bzw. Wurzel-`.gitignore` für `concert_data.json`) vom Git-Tracking ausgeschlossen:
+*   `.env` (API-Schlüssel), `.cache` (Spotify-OAuth-Token mit den in `concertify.py`, Zeilen 75–80, definierten Scopes inkl. `playlist-modify-public`, `playlist-modify-private`, `user-library-modify`, `ugc-image-upload`, `user-read-email`, `user-read-private`).
+*   `concert_data.json`, `concertify.db`, `.track_cache.json`, `.artist_id_cache.json`, `setlistfm_quota.json`, `excluded_artists.json`, `saved_playlists.json`, `server.pid`.
+
+### 4. Ausgehende Netzwerkzugriffe (Drittanbieter)
+Je nach gesetzten Schlüsseln und genutzten Funktionen kontaktiert Concertify externe APIs und Websites über HTTPS (u. a. `api.spotify.com`, `accounts.spotify.com`, `api.setlist.fm`, `www.setlist.fm`, `app.ticketmaster.com`, `api.tavily.com`, `google.serper.dev`, `generativelanguage.googleapis.com`, optional Anthropic Claude über das `anthropic`-SDK, `api.deezer.com`, `image.pollinations.ai`, Eventim, Songkick, Barclays Arena sowie konfigurierte Festival-Websites). Dabei werden Künstler-/Orts-/Suchanfragen sowie die jeweiligen API-Schlüssel bzw. Spotify-Tokens an die Anbieter übertragen. Zusätzlich lädt das Browser-Template (`templates/index.html`) den Spotify-Embed-Player direkt von `https://open.spotify.com`.
+
+### 5. Einsatzhinweis
+Nicht ungeschützt in fremden Netzwerken oder öffentlich im Internet betreiben. Für einen abgesicherten Einsatz wären mindestens Bindung auf `127.0.0.1`, Authentifizierung, `Host`/`Origin`/CSRF-Prüfungen, OAuth-`state`-Verifikation, HTML-Escaping in `/callback`, TLS sowie ein Produktions-WSGI-Server nötig.
+
+---
+
 ## Setup & Start
 
 ### 1. Abhängigkeiten installieren
@@ -123,7 +152,7 @@ ACTIVE_FESTIVALS=Rock im Park
 ```bash
 python concertify.py
 ```
-Öffne `http://localhost:5000` im Browser.
+Öffne `http://localhost:5000` im Browser (der Server bindet auf `0.0.0.0:5000` und ist damit ohne Firewall-Sperre auch im lokalen Netzwerk unter `http://<local-ip>:5000` erreichbar).
 
 ---
 
