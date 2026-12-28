@@ -44,6 +44,7 @@ Aufgaben-Branch nach grünem Prüfbefehl pushen — sofort, ohne Nachfrage (ein 
 2. Offene GitHub-Issues lesen (Labels `claude-pc`, `cloud`, `hermes`). Issue anlegen oder
    übernehmen und mit dem eigenen Label belegen. Ist das Thema belegt: nicht anfangen, im Issue
    nachfragen. Ein Issue = eine prüfbare Änderung; große Aufgaben werden geteilt.
+   Mehrere Issues je Zweig gibt es nur in der Spur „Schnell“ (siehe `## Arbeitsweise`).
 3. Ein Projekt nutzt genau einen stehenden Arbeitsbaum und bearbeitet darin ein Issue zur Zeit.
    Mit `python werkzeuge/auftrag.py stand` nachsehen. Nur bei freiem Baum einen neuen Zweig ab
    `origin/main` mit `python werkzeuge/auftrag.py start <projekt> <nr> <kurzname> --typ <typ>`
@@ -55,7 +56,7 @@ Aufgaben-Branch nach grünem Prüfbefehl pushen — sofort, ohne Nachfrage (ein 
    Projekte gibt er als Issue an den zuständigen Chat weiter. Nie gleichzeitig in denselben
    Arbeitsbaum schreiben. Eine Pause reserviert den Arbeitsbaum für das laufende Issue.
 5. Prüfbefehl grün → Push → Pull Request mit `Closes #<nr>` → grüne CI und Gegenprüfung nach
-   Risikostufe → Merge → `git pull --ff-only` im Hauptordner. Das Issue schließt erst mit dem Merge.
+   Risikostufe und Spur → Merge → `git pull --ff-only` im Hauptordner. Das Issue schließt erst mit dem Merge.
 6. Nach dem Merge `python werkzeuge/auftrag.py fertig <projekt> <nr>` ausführen. Den
    veröffentlichten und lokalen Aufgabenbranch aufräumen. Der saubere Arbeitsbaum bleibt
    ohne ausgecheckten Branch (detached) auf `origin/main` stehen. Ungesichertes nie verwerfen.
@@ -144,8 +145,19 @@ Meldungen und Ausnahmen: `docs/regeln/git-und-schranken.md`.
 | Stufe | Gilt für | Ablauf & Prüfung |
 |---|---|---|
 | **1. Prototyp / Lern-App / neues Tool** | Neue Ideen, erste Versionen | Kein Plan-Prüfkreis, kein 5-Satz-Vertrag, keine Abnahmetest-Pflicht. Lauffähig bauen, Linter/Syntax + 1–2 Smoke-Tests grün → nutzbar. Beim Schritt in den Alltag gilt Stufe 2. |
-| **2. Alltags-Projekt** | Läuft regelmäßig (`personal_ai_agent`, OrbitDesk, `typeFREE`, `Concertify`) | Eigener Worktree/Branch, knappe 5-Zeilen-Absprache statt Plan-Roman, grüne Tests/CI. Keine Plan-Prüfung bei normalen Features/Fixes; höchstens 1 Ergebnis-Prüfrunde am fertigen Code (nur Blocker). |
+| **2. Alltags-Projekt** | Läuft regelmäßig (`personal_ai_agent`, OrbitDesk, `typeFREE`, `Concertify`) | Eigener Worktree/Branch, knappe 5-Zeilen-Absprache statt Plan-Roman, grüne Tests/CI. Keine Plan-Prüfung bei normalen Features/Fixes. Die Ergebnisprüfung richtet sich nach der Spur (unten). |
 | **3. Kritisch / Unumkehrbar** | OT/SPS, Datenschutz/Public-Repo, sensible Daten, große Architektur-Umbauten | Volle Strenge: Plan + Fremdprüfung + manuelles Go von Sebastian. |
+
+**Drei Spuren für Änderungen** in Stufe 2 (28.12.2026). Die CI ist in jeder Spur Pflicht.
+
+| Spur | Gilt für | Weg |
+|---|---|---|
+| **Schnell** | Reine Anzeige, Texte, kleine Fehler ohne Wirkung auf Agenten oder Daten | Bis zu drei Issues desselben Projekts in einem Pull Request (`auftrag.py start … --auch <nr> <nr>`), keine Gegenprüfung |
+| **Normal** | Alle übrigen Änderungen | Ein Issue je Pull Request, Gegenprüfung nur bei Bedarf |
+| **Voll** | Steuerung von Agenten, Nachrichten, Merge, Daten, Regeln | Ein Issue je Pull Request, eine Gegenprüfung vor dem Merge |
+
+Im Zweifel gilt die strengere Spur. Berührt ein Teil des Pull Requests „Voll“, gilt sie für den ganzen.
+Der Pull Request nennt die Spur. Stufe 3 bleibt unberührt, auch jede Änderung am Schaufensterrepo.
 
 - **Harte Grenzen gegen Overthinking (für alle Prüfer und Agenten):**
   - **Nur Blocker sperren:** echte Bugs, Sicherheitslücken, Datenverlust-Risiken, verfehlte
@@ -299,7 +311,7 @@ Abo im Nutzungslimit ist (Anzeige: OrbitDesk in
 
 - **Thinker denkt, Worker arbeiten:** Umsetzung läuft über Subagenten bzw. Ausführer mit dem
   günstigeren Worker-Modell. Der Thinker plant und nimmt ab.
-- **Prüfgebot nach Risikostufe:** Stufe 1 ohne Prüfkreis; Stufe 2 höchstens eine
+- **Prüfgebot nach Risikostufe:** Stufe 1 ohne Prüfkreis; Stufe 2 nach Spur, höchstens eine
   Blocker-Ergebnisprüfung am fertigen Code; Stufe 3: Der Prüfer gibt den Plan vor der Umsetzung
   frei und prüft danach das Ergebnis anhand eigener Belege. Wo geprüft wird,
   dann in frischem Kontext mit einem Modell einer anderen Familie als die Urheber (bei der

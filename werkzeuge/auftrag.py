@@ -115,16 +115,29 @@ def tisch(name):
     return ort, felder
 
 
-def start(name, nr, kurz, typ):
+def pruefe_issue(name, nr):
+    issue = github("issue", "view", str(nr), "--json", "number,state,labels")
+    labels = [projekt(l["name"].split(":", 1)[1]) for l in issue["labels"] if l["name"].startswith("projekt:")]
+    if issue["number"] != nr or issue["state"] != "OPEN" or labels != [name]:
+        raise ValueError(f"Issue {nr} ist nicht offen oder nicht eindeutig diesem Projekt zugeordnet.")
+
+
+def closes(nr, auch):
+    """Zeile für den Pull Request. GitHub schließt nur Issues, vor denen jeweils ein eigenes „closes“ steht."""
+    return ", ".join([f"Closes #{nr}", *(f"closes #{n}" for n in auch)])
+
+
+def start(name, nr, kurz, typ, auch=()):
+    """`auch`: bis zu zwei weitere kleine Issues desselben Projekts (Schnellspur, #663). Der Zweig trägt die erste Nummer."""
+    if len(auch) > 2 or len({nr, *auch}) != 1 + len(auch) or any(n < 1 for n in auch):
+        raise ValueError("Höchstens drei verschiedene Issues je Zweig.")
     ort, f = tisch(name)
     if "detached" not in f:
         raise ValueError("Projekt belegt. Bestehenden Auftrag fortsetzen.")
     if not re.fullmatch(r"[a-z0-9]+(?:-[a-z0-9]+)*", kurz):
         raise ValueError("Kurzname nur mit Kleinbuchstaben, Ziffern und Bindestrichen.")
-    issue = github("issue", "view", str(nr), "--json", "number,state,labels")
-    labels = [projekt(l["name"].split(":", 1)[1]) for l in issue["labels"] if l["name"].startswith("projekt:")]
-    if issue["number"] != nr or issue["state"] != "OPEN" or labels != [name]:
-        raise ValueError("Issue ist nicht offen oder nicht eindeutig diesem Projekt zugeordnet.")
+    for n in (nr, *auch):
+        pruefe_issue(name, n)
     branch = f"{typ}/{name}-{kurz}-{nr}"
     git(ort, "fetch", "origin", "main")
     git(ort, "merge-base", "--is-ancestor", "HEAD", "refs/remotes/origin/main")
@@ -179,6 +192,8 @@ def main():
         if wort == "start":
             b.add_argument("kurz")
             b.add_argument("--typ", choices=TYPEN, default="feat")
+            b.add_argument("--auch", type=int, nargs="+", default=[], metavar="NR",
+                           help="Schnellspur: bis zu zwei weitere kleine Issues desselben Projekts")
     a = parser.parse_args()
     try:
         if a.aktion == "stand":
@@ -192,7 +207,9 @@ def main():
         elif a.issue < 1:
             raise ValueError("Positive Issue-Nummer erforderlich.")
         elif a.aktion == "start":
-            print("Gestartet", start(a.projekt, a.issue, a.kurz, a.typ))
+            print("Gestartet", start(a.projekt, a.issue, a.kurz, a.typ, a.auch))
+            if a.auch:
+                print("Für den Pull Request:", closes(a.issue, a.auch))
         else:
             print("Abgeschlossen", fertig(a.projekt, a.issue))
     except (OSError, KeyError, ValueError, subprocess.SubprocessError) as e:

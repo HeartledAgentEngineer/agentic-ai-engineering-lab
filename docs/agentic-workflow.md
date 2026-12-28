@@ -51,7 +51,7 @@ Format: **`<Projekt> v<Zielversion>: <Kurzthema>`**
 ## 4. Ablauf je Aufgabe (Shuttle-Zyklus)
 
 1. Ein Chat bearbeitet nur sein Projekt. Für ein anderes Projekt ein Issue an dessen Chat geben.
-   Pro Projekt ist genau ein Issue aktiv. Bei einer Übernahme auf Ansage erst die Masterrolle
+   Pro Projekt ist genau ein Issue aktiv, in der Spur „Schnell“ bis zu drei kleine zusammen. Bei einer Übernahme auf Ansage erst die Masterrolle
    wechseln und den Besitz prüfen, offene Änderungen sichern und am selben Tisch fortsetzen.
 2. **Stand prüfen** mit `python werkzeuge/auftrag.py stand [projekt] [--json]`. Der lokale
    Überblick zählt geänderte und neue Dateien sowie Commits, die in den lokal bekannten
@@ -66,9 +66,12 @@ Format: **`<Projekt> v<Zielversion>: <Kurzthema>`**
    nur einen Hinweis. Bei einer Pause im bestehenden Zweig weiterarbeiten. Der Start merkt sich
    Programm und Zeit am Zweig (`git config branch.<zweig>.gestartet`), damit OrbitDesk sofort
    zeigt, wer das Issue gestartet hat. Erkannt werden Claude Code und Codex.
+   **Spur „Schnell“** (`AGENTS.md`, Abschnitt „Arbeitsweise“): `--auch <nr> <nr>` nimmt bis zu zwei
+   weitere offene Issues desselben Projekts in den Zweig. Er trägt die erste Nummer, `fertig` ebenso.
+   Das Werkzeug gibt die Zeile für den Pull Request aus: `Closes #1, closes #2, closes #3`.
 4. **Prüfen** mit dem Projektbefehl. Code und Doku zusammen committen, Branch pushen,
    Pull Request mit `Closes #<nr>` anlegen. Grüne Pflichtprüfungen und Gegenprüfung nach
-   Risikostufe abwarten, dann mergen. Den Hauptordner mit `git pull --ff-only` aktualisieren.
+   Risikostufe und Spur abwarten, dann mergen. Den Hauptordner mit `git pull --ff-only` aktualisieren.
 5. **Abschließen** mit `python werkzeuge/auftrag.py fertig <projekt> <nr>`. Das Werkzeug
    prüft den gemergten Pull Request für denselben Commit und seine Aufnahme in `origin/main`.
    Es lässt den Arbeitsbaum dort detached stehen und entfernt den Aufgabenbranch auf
