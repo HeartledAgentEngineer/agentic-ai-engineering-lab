@@ -75,6 +75,11 @@ OrbitDesk ist die verlässliche Steuerzentrale für mehrere parallele Coding-Pro
   Überschriften, der Hangar ist frei. Das Symbol mit zwei Quadraten setzt Höhe und Breite zurück.
 - **Stand einer Nachricht (#425):** Über dem Chat steht bei Claude, wie weit die letzte Nachricht ist: eingereiht, abgeholt,
   begonnen (nach dem Eingang steht eine Antwort im Protokoll) oder nach 60 Sekunden „Wartet auf Weckung“ mit Grund.
+- **Schlafende Claude-Chats (#597):** Ist der Claude-Prozess eines zugeordneten Chats beendet, setzt OrbitDesk ihn mit
+  `claude --bg --resume` unter derselben Kennung im Hintergrund fort, je Auftrag höchstens einmal. Den Auftrag holt der Chat aus dem
+  Postfach. Läuft er noch oder ist die Chatliste von Claude Code nicht lesbar, wird nicht geweckt. Es gelten die Freigaben aus den
+  Claude-Einstellungen des Nutzers. Nach zehn Minuten Ruhe beendet OrbitDesk den geweckten Chat wieder. Wartet ein Chat auf eine
+  Freigabe oder Antwort, steht das am Projektkopf. Der Arbeitsordner muss in Claude Code freigegeben sein.
 - **Projektansicht (#438):** „Kanban + Chat öffnen“ zeigt „Was noch kommt“ (mit Maus oder ↑ ↓ sortierbar, dieselbe
   Reihenfolge wie Warteschlange und Orbi), „In Arbeit“, Pull Requests nach Stufe und „Abgeschlossen“ mit dem Neuesten oben.
 - **Beschreibung lesen und ändern (#437):** Ein Klick auf eine Karte oder ein Shuttle zeigt den Text des Issues oder Pull

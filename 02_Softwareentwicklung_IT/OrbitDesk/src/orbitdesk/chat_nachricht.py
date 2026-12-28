@@ -495,8 +495,9 @@ def nachricht_stand(sitzung_id: str, nachricht_id: str = "", *, protokoll: Path 
     elif time.time() - gesendet < WECK_FRIST:
         status, meldung = "eingereiht", "Eingereiht, noch nicht abgeholt."
     else:
-        status = "wartet_auf_weckung"
-        meldung = ("Wartet auf Weckung. " + weckdiagnose(sitzung_id, str(roh.get("thema") or ""), zuordnung=zuordnung)
+        from . import claude_wecken      # erst hier, das Modul braucht dieses
+        status, grund = claude_wecken.stand(sitzung_id, nid) or ("wartet_auf_weckung", "")
+        meldung = grund if status == "eingereiht" else ("Wartet auf Weckung. " + (grund or weckdiagnose(sitzung_id, str(roh.get("thema") or ""), zuordnung=zuordnung))
                    + " Eine Zeile von dir in diesem Chat holt den Auftrag ab. Bitte nicht noch einmal senden.")
     return {"id": nid, "status": status, "meldung": meldung,
             "zeit": datetime.fromtimestamp(wann, timezone.utc).isoformat(timespec="seconds")}

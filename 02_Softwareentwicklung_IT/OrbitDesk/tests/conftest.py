@@ -6,7 +6,7 @@ from pathlib import Path
 
 import pytest
 
-from orbitdesk import assistent_vorgaenge, besitz, claude_messen, codex_daemon, modi, issue_reihenfolge, orbi_harness, orbi_log, paare, sprach_agent, zustand
+from orbitdesk import assistent_vorgaenge, besitz, claude_messen, claude_wecken, codex_daemon, modi, issue_reihenfolge, orbi_harness, orbi_log, paare, sprach_agent, zustand
 
 THEMA = "engineering"
 THREAD = "00000000-0000-4000-8000-0000000000a1"
@@ -17,6 +17,15 @@ def _kein_echter_codex_daemon(monkeypatch):
     """Sicherung: Tests starten nie einen echten `codex`-Prozess für den Daemon (Standard-Ausführer = Fake)."""
     monkeypatch.setattr(codex_daemon, "_standard_ausfuehren", lambda liste, timeout: 1)
     codex_daemon._zuruecksetzen()
+
+
+@pytest.fixture(autouse=True)
+def _kein_echter_claude(monkeypatch):
+    """Sicherung (#597): Tests lesen keine echte Chatliste und wecken nie einen echten Claude-Chat."""
+    def gesperrt(*_a, **_k):
+        raise OSError("im Test gesperrt")
+    monkeypatch.setattr(claude_wecken, "_ausfuehren", gesperrt)
+    monkeypatch.setattr(claude_wecken, "_liste", None)
 
 
 class Umgebung:
