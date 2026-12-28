@@ -39,7 +39,7 @@ DATEN = frozenset({"/api/version", "/api/board", "/api/aktivitaet", "/api/commit
 ERLAUBT = SEITEN | DATEN
 STEUERN_LESEN = frozenset({"/api/steuerung", "/api/verwaltung", "/api/chat/mitlesen", "/api/entscheidungen",
                            "/api/orbi/hinweise", "/api/orbi/brain", "/api/orbi/verlauf", "/api/orbi/anruf"})
-STEUERN_SENDEN = frozenset({"/api/steuerung", "/api/chat/senden", "/api/anzeige/chat", "/api/beschreibung", "/api/issue/aktion",
+STEUERN_SENDEN = frozenset({"/api/steuerung", "/api/chat/senden", "/api/anzeige/chat", "/api/hermes/kosten/projekt", "/api/beschreibung", "/api/issue/aktion",
                             "/api/issue/folge", "/api/projekt/folge", "/api/kontingente/messen", "/api/board/neu",
                             "/api/orbi/frage", "/api/orbi/diktat", "/api/orbi/brain", "/api/orbi/starten", "/api/orbi/nachtrag/vorschau",
                             "/api/orbi/nachtrag/freigeben", "/api/orbi/nachtrag/status"})

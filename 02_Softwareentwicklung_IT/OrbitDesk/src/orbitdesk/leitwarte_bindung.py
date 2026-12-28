@@ -7,7 +7,7 @@ from typing import Any
 
 
 # Andere Namen desselben Projekts, etwa der Arbeitsordner wt-agentic-engineering. Gleiche Liste wie in `werkzeuge/auftrag.py`.
-_KURZFORMEN = {"personal-ai": "personal-ai-agent", "personal_ai_agent": "personal-ai-agent", "agentic-engineering": "workspace"}
+_KURZFORMEN = {"personal-ai": "personal-ai-agent", "personal_ai_agent": "personal-ai-agent", "agentic-engineering": "workspace", "document-automation": "docauto"}
 
 
 def projekt(name: str) -> str:
