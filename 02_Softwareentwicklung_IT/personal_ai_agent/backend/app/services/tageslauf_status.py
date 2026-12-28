@@ -35,7 +35,7 @@ LESEN_MAX_BYTES = 1_000_000
 BAUSTEINE_MAX = 10
 TEXT_MAX = 300
 
-SCHALTER = ("an", "whatsapp_chats", "whatsapp_vektoren")
+SCHALTER = ("an", "whatsapp_chats", "whatsapp_vektoren", "agentenverlaeufe")
 ERLAUBTE_FELDER = SCHALTER + ("kamera_ordner", "gemini_export_heute")
 
 
@@ -166,6 +166,7 @@ def status() -> Dict[str, Any]:
         "an": lesbar and einstellungen.get("an") is True,
         "whatsapp_chats": lesbar and einstellungen.get("whatsapp_chats") is True,
         "whatsapp_vektoren": lesbar and einstellungen.get("whatsapp_vektoren") is True,
+        "agentenverlaeufe": lesbar and einstellungen.get("agentenverlaeufe") is True,
         "einstellungen_lesbar": lesbar,
         "kamera_ordner": {"gesetzt": ordner_wert is not None, "wert": ordner_wert},
         "gemini": _gemini(einstellungen),

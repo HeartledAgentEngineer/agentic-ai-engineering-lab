@@ -795,7 +795,7 @@ def hochladen_lauf(
         manifest_anhaengen({
             "name": eintrag["name"],
             "quelle": eintrag["quelle"],
-            "ziel": f"{STANDARD_ZIEL}/{eintrag['name']}",
+            "ziel": f"{ziel_ordner}/{eintrag['name']}",
             "groesse": eintrag["groesse"],
             "pruefsumme": eintrag["pruefsumme"],
             "fileid": fileid,

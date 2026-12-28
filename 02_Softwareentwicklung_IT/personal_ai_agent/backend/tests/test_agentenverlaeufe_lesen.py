@@ -1,5 +1,6 @@
 """Agentenverläufe am PC zusammenstellen (Issue #653). Alle Verläufe und Schlüssel sind erfunden."""
 import importlib
+import gzip
 import json
 import os
 from pathlib import Path
@@ -122,7 +123,7 @@ def test_titel_wird_vor_dem_kuerzen_bereinigt_und_halbe_emojis_stoeren_nicht(m, 
     frage = "Nimm bitte für die Verbindung zum Testserver im Büro dies: password: \"" + GEHEIM + "\" \ud83d"
     _datei(tmp_path / "h/.claude/projects/p/s1.jsonl", [json.dumps(_c("user", frage, 1)), _c("assistant", _text("Ok."), 2)])
     assert m.main(["--heim", str(tmp_path / "h"), "--ziel", str(tmp_path / "z"), "--schreiben"]) == 0
-    assert GEHEIM[:4] not in (tmp_path / "z" / m.PAKET).read_text(encoding="utf-8")
+    assert GEHEIM[:4] not in gzip.decompress((tmp_path / "z" / m.PAKET).read_bytes()).decode("utf-8")
 
 
 def test_lange_zeichenketten_bremsen_nicht(m):
@@ -138,7 +139,7 @@ def test_schreiben_nur_auf_wunsch_und_nie_ins_repo(m, tmp_path, capsys):
     ruf = ["--heim", str(heim), "--ziel", str(ziel)]
     assert m.main(ruf) == 0 and not ziel.exists()
     assert m.main([*ruf, "--schreiben"]) == 0
-    assert [json.loads(z)["id"] for z in (ziel / m.PAKET).read_text(encoding="utf-8").splitlines()] == ["claude-code:s1"]
+    assert [json.loads(z)["id"] for z in gzip.decompress((ziel / m.PAKET).read_bytes()).decode("utf-8").splitlines()] == ["claude-code:s1"]
     assert os.listdir(ziel) == [m.PAKET]
     aus = capsys.readouterr()
     assert "Knopf" not in aus.out + aus.err and str(tmp_path) not in aus.out + aus.err
