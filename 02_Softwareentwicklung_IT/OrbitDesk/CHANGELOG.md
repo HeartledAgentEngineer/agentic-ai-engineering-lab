@@ -1,5 +1,10 @@
 ## Unveröffentlicht
 
+## [0.11.77] - 2026-12-28
+
+### Behoben
+- Eine nur zitierte Frage in einem Bericht gilt nicht mehr als Frage an den Nutzer. Während der Landung wird nichts geparkt (#724).
+
 ## [0.11.76] - 2026-12-28
 
 ### Behoben
