@@ -19,15 +19,15 @@ from typing import Any, Callable
 
 from . import anzeige, assistent, assistent_vorgaenge, chat_inspektor, codex_ziel, kaskade, leiste_auftrag, modelle, modi, orbi_anstoss, paare
 from . import leitwarte_verwaltung as verwaltung, matrix_konfiguration, projekt_folge, rueckgabe, tablet_dienst, tablet_zugang, wechsel
-from . import hook_reste, weiter_wenn_frei, zustand
+from . import hook_reste, projektziel, weiter_wenn_frei, ziele, zustand
 from .leitwarte_bindung import chat_projekt, projekt
 from . import uebersicht_modell as um
 
 ARTEN = ("automatik", "rueckweg", "chat_zusammenhang", "weiter_frei", "schwelle", "alle", "master", "ausfuehrer", "pruefer", "auto", "arbeitsweise",
          "weg", "modell", "fortsetzen", "thema_anlegen",
-         "standard_master", "anmelden", "modelle", "beenden", "hook_reste", "weiter", "anstoss", "zielstart", "zielweiter", "landen", "programme",
+         "standard_master", "anmelden", "modelle", "beenden", "hook_reste", "weiter", "anstoss", "zielstart", "zielweiter", "zielmit", "landen", "programme",
          *tablet_dienst.ARTEN, *verwaltung.ARTEN)
-THEMEN_ARTEN = ("weiter_frei", "master", "ausfuehrer", "pruefer", "auto", "arbeitsweise", "modell", "weiter", "anstoss", "zielstart", "zielweiter", "landen", "programme",
+THEMEN_ARTEN = ("weiter_frei", "master", "ausfuehrer", "pruefer", "auto", "arbeitsweise", "modell", "weiter", "anstoss", "zielstart", "zielweiter", "zielmit", "landen", "programme",
                 *verwaltung.THEMEN_ARTEN)
 ALLE_WERTE = ("kontingent", "zurueck")
 OHNE_FRAGE = ("anmelden", "modelle", *verwaltung.OHNE_FRAGE)       # ändert nichts an der Arbeit: ein Klick genügt
@@ -83,6 +83,10 @@ def stand(aufnehmen: Callable[[], um.Uebersicht] = um.aufnehmen,
     except projekt_folge.sqlite3.Error:
         weiter = landen = ohne_anstoss = ohne_ziel = None        # nicht lesbar: die Oberfläche zeigt den Schalter dann nicht
     try:
+        ziel_mit, ziel_text = projektziel.an(), projektziel.status()
+    except projekt_folge.sqlite3.Error:
+        ziel_mit, ziel_text = None, {}
+    try:
         aussicht = {t: asdict(a) for t, a in aussicht_fn().items()}
     except Exception:  # noqa: BLE001 - nicht prüfbar: die Oberfläche sagt das, statt etwas zu versprechen
         aussicht = {}
@@ -123,6 +127,8 @@ def stand(aufnehmen: Callable[[], um.Uebersicht] = um.aufnehmen,
             # Nur wo die nächste Aufgabe von allein startet, soll der Chat auch ohne Nutzer weiterarbeiten.
             "anstoss": None if not weiter or ohne_anstoss is None or chat_projekt(t.thema) not in weiter else chat_projekt(t.thema) not in ohne_anstoss,
             "zielweiter": None if not weiter or ohne_ziel is None or chat_projekt(t.thema) not in weiter else chat_projekt(t.thema) not in ohne_ziel,
+            "zielmit": None if ziel_mit is None or chat_inspektor.ist_sensibles_thema(t.thema) else chat_projekt(t.thema) in ziel_mit,
+            "zieltext": "" if chat_inspektor.ist_sensibles_thema(t.thema) else ziel_text.get(chat_projekt(t.thema), ""),
             "landen": None if landen is None or chat_inspektor.ist_sensibles_thema(t.thema) else chat_projekt(t.thema) in landen,
             "programme": list(matrix_konfiguration.kaskade_reihenfolge(t.thema)),
             **_modelle(t, snap),
@@ -408,6 +414,35 @@ def _zielweiter_aktion(thema: str, wert: Any) -> um.Aktion:
     return um.Aktion("Codex-Ziel nach dem Limit", frage, lauf)
 
 
+def _zielmit_aktion(thema: str, wert: Any) -> um.Aktion:
+    """#648: Das gespeicherte Projektziel folgt dem Programm, das gerade arbeitet."""
+    if not isinstance(wert, bool):
+        raise SteuerFehler("Projektziel: Wert an/aus (true/false) erforderlich.")
+    if chat_inspektor.ist_sensibles_thema(thema):
+        raise SteuerFehler("Für dieses Projekt weckt OrbitDesk nie einen Chat.")
+    frage = f"{thema}: Projektziel anhalten?\n\nDer laufende Schritt wird noch fertig. Der Text des Ziels bleibt gespeichert."
+    if wert:
+        try:
+            ziel = ziele.goal_lesen(thema)
+        except (ziele.ZielFehler, OSError, ValueError) as fehler:
+            raise SteuerFehler("Das Projektziel ist nicht lesbar.") from fehler
+        if ziel is None or not ziel.zieltext.strip():
+            raise SteuerFehler("Trage zuerst unter „Ziel bearbeiten“ ein Ziel ein.")
+        kurz = ziel.zieltext.strip()
+        frage = (f"{thema}: Am Projektziel arbeiten, bis es erreicht ist?\n\nZiel vom {ziel.aktualisiert[:10]}: "
+                 f"„{kurz[:300] + (' …' if len(kurz) > 300 else '')}“\n\nDer zuständige Chat arbeitet dann von selbst weiter und verbraucht "
+                 "Kontingent. Wechselt das Programm, geht das Ziel mit.")
+
+    def lauf() -> um.Ergebnis:
+        try:
+            projektziel.schalten(thema, wert)
+        except (OSError, ValueError, projekt_folge.sqlite3.Error):
+            return um.Ergebnis(False, f"{thema}: nicht gespeichert.")
+        return um.Ergebnis(True, f"{thema}: " + ("Das Ziel beginnt, sobald der Chat ruht." if wert else "Das Ziel wird angehalten."))
+
+    return um.Aktion("Projektziel verfolgen", frage, lauf)
+
+
 def _landen_aktion(thema: str, wert: Any) -> um.Aktion:
     """#432: Den verbundenen Chat für offene Pull Requests wecken. Zusammenführen macht der Chat. Vorgabe ist aus."""
     if not isinstance(wert, bool):
@@ -531,6 +566,8 @@ def _aktion(snap: um.Uebersicht, art: Any, thema: Any, wert: Any) -> um.Aktion:
             return _ziel_aktion(snap.repo, thema)
         if art == "zielweiter":
             return _zielweiter_aktion(thema, wert)
+        if art == "zielmit":
+            return _zielmit_aktion(thema, wert)
         if art == "landen":
             return _landen_aktion(thema, wert)
         if art == "programme":

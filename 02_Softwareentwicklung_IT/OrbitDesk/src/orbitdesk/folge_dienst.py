@@ -306,11 +306,15 @@ def beobachten(stop: threading.Event):
     """Eigener Takt im Webprozess. Ohne explizite Freigabe kein GitHub- oder Agentenaufruf."""
     while not stop.wait(30):
         try:
-            from . import auslastung, ci_grund, codex_ziel, geparkt, landung, weiter_wenn_frei      # erst hier, weil sie die Prüfungen dieses Moduls benutzen
+            from . import auslastung, ci_grund, codex_ziel, geparkt, landung, projektziel, weiter_wenn_frei      # erst hier, weil sie die Prüfungen dieses Moduls benutzen
             try:
                 codex_ziel.takt(ld.repo_wurzel(), darf=lambda: _auf_main(ld.repo_wurzel()))      # der Knopf braucht auch ohne Automatik Daten
             except Exception:
                 pass      # Ziele nicht lesbar: der letzte Stand bleibt stehen
+            try:
+                projektziel.takt(ld.repo_wurzel(), darf=lambda: _auf_main(ld.repo_wurzel()))      # #648
+            except Exception:
+                pass
             try:
                 auslastung.takt(ld.repo_wurzel())      # #598: nur lesen, alle drei Minuten
             except Exception:

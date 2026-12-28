@@ -70,6 +70,9 @@ _ROH: tuple[tuple[str, str], ...] = (
     ("Diese Aufgabe ist nicht geparkt oder noch nicht beantwortet", "Diese Aufgabe ist nicht geparkt oder wartet noch auf deine Antwort."),
     ("Im Arbeitsordner läuft noch eine andere Aufgabe", f"Im Arbeitsordner läuft noch eine andere Aufgabe. Danach kommt die geparkte an die Reihe. {NICHTS}"),
     # Codex-Ziele nach einem Limit (codex_ziel)
+    ("Codex hat nicht geantwortet", f"Codex hat gerade nicht geantwortet. OrbitDesk versucht es gleich noch einmal. {NICHTS}"),
+    ("Das bisherige Codex-Ziel ließ sich nicht anhalten", "Das alte Ziel in Codex läuft noch. Das neue Programm bekommt seines erst danach."),
+    ("Der bisherige Chat arbeitet noch am Ziel", "Der vorige Chat ist noch nicht fertig. Das neue Programm bekommt das Ziel erst danach."),
     ("Kein Codex-Ziel, das am Limit steht", "In diesem Projekt wartet kein Codex-Ziel darauf, fortgesetzt zu werden."),
     ("Das Ziel wird gerade schon fortgesetzt", "Der letzte Versuch läuft noch. Nach zwei Minuten kannst du es noch einmal versuchen."),
     ("Das Projekt führt gerade ein anderes Programm oder ein anderer Chat", "Das Projekt führt gerade ein anderes Programm oder ein anderer Chat. Das Ziel bleibt deshalb stehen."),
