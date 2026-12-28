@@ -145,7 +145,8 @@ class NachsehenAuftrag(val paket: String, val appName: String, private val begin
     }
 }
 
-data class Gelesen(val appName: String, val text: String)
+/** [begriff] steht nur bei einer selbst ausgefuehrten Suche; dann fragt die Seite Orbi gleich danach. */
+data class Gelesen(val appName: String, val text: String, val begriff: String? = null)
 
 /** Fertiger Text bis zur Abholung durch die Seite: einmal abholbar, hoechstens zehn Minuten, nur im Speicher. */
 class NachsehenAblage {

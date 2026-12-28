@@ -108,14 +108,21 @@ class NachsehenRegelTest {
         assertNull(ablage.abholen(1))
     }
 
-    /** Waechter: Stufe 1 liest nur. Aendernde Aktionen brauchen einen eigenen Auftrag. */
+    /** Waechter: Genau diese Aktionen, jede genau einmal (Stufe 1b, Suche). Jede weitere braucht einen eigenen Auftrag. */
     @Test
-    fun dienstKannNichtsBedienen() {
+    fun dienstKannNurSuchenUndBlaettern() {
         val quelle = File("src/main/java/de/sebastian/heyagent/NachsehenDienst.kt").readText()
             .lines().filterNot { it.trimStart().startsWith("*") || it.trimStart().startsWith("/") }.joinToString("\n")
-        listOf("performAction", "performGlobalAction", "dispatchGesture", "takeScreenshot").forEach {
-            assertFalse(it, quelle.contains(it))
-        }
+        val aktionen = Regex("perform(?:Global)?Action\\(([^,)]*)").findAll(quelle).map { it.groupValues[1].substringAfter("NodeInfo.") }
+        assertEquals(
+            listOf(
+                "ACTION_CLICK", "GLOBAL_ACTION_BACK", "ACTION_FOCUS", "ACTION_SET_TEXT",
+                "AccessibilityAction.ACTION_IME_ENTER.id", "ACTION_SCROLL_FORWARD",
+            ),
+            aktionen.toList(),
+        )
+        assertEquals(aktionen.count(), Regex("perform(Global)?Action").findAll(quelle).count())
+        listOf("dispatchGesture", "takeScreenshot").forEach { assertFalse(it, quelle.contains(it)) }
         val einstellung = File("src/main/res/xml/nachsehen_dienst.xml").readText()
         assertTrue(einstellung.contains("canPerformGestures=\"false\""))
         assertFalse(einstellung.contains("canTakeScreenshot"))

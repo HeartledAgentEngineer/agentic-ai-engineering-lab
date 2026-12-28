@@ -2,6 +2,7 @@ package de.sebastian.heyagent
 
 import android.app.Activity
 import android.content.Intent
+import android.net.Uri
 import android.provider.Settings
 import android.util.Log
 import android.widget.Toast
@@ -25,6 +26,49 @@ class NachsehenDialoge(private val activity: Activity) {
             speicher.freigegeben().isEmpty() -> freigaben()
             else -> appWaehlen()
         }
+    }
+
+    /** Selbst suchen: nur bekannte Apps, nur freigegebene, beim ersten Mal nur nach ausdruecklichem Ja. */
+    fun suchen(kennung: String?, roh: String?) {
+        if (offen?.isShowing == true) return
+        val app = SuchApp.zu(kennung) ?: return
+        val begriff = SuchRegel.begriff(roh) ?: return
+        when {
+            NachsehenDienst.instanz == null -> einschaltenAnbieten()
+            !NachsehenRegel.erlaubt(app.paket, speicher.freigegeben()) -> {
+                Toast.makeText(activity, R.string.nachsehen_erst_freigeben, Toast.LENGTH_LONG).show()
+                freigaben()
+            }
+            !speicher.suchenErlaubt -> zustimmen { sucheBeginnen(app, begriff) }
+            else -> sucheBeginnen(app, begriff)
+        }
+    }
+
+    private fun zustimmen(danach: () -> Unit) {
+        offen = AlertDialog.Builder(activity)
+            .setTitle(R.string.nachsehen_suchen_titel)
+            .setMessage(R.string.nachsehen_suchen_text)
+            .setPositiveButton(R.string.nachsehen_suchen_ja) { _, _ ->
+                speicher.suchenErlaubt = true
+                danach()
+            }
+            .setNegativeButton(R.string.mikro_abbrechen, null)
+            .show()
+    }
+
+    private fun sucheBeginnen(app: SuchApp, begriff: String) {
+        val start = if (app.adresse != null) {
+            Intent(Intent.ACTION_VIEW, Uri.parse(app.adresse)).setPackage(app.paket)
+        } else {
+            activity.packageManager.getLaunchIntentForPackage(app.paket)
+        }
+        val name = installierteApps().firstOrNull { it.paket == app.paket }?.name
+        val dienst = NachsehenDienst.instanz
+        if (start == null || name == null || dienst == null || !dienst.suchen(app, name, begriff)) {
+            Toast.makeText(activity, R.string.nachsehen_geht_nicht, Toast.LENGTH_LONG).show()
+            return
+        }
+        if (!oeffnen(start)) dienst.abbrechen("App nicht geöffnet")
     }
 
     fun schliessen() {
@@ -78,6 +122,11 @@ class NachsehenDialoge(private val activity: Activity) {
             .setTitle(R.string.nachsehen_protokoll)
             .setMessage(speicher.protokoll().joinToString("\n\n").ifEmpty { activity.getString(R.string.nachsehen_leer) })
             .setPositiveButton(android.R.string.ok, null)
+            .apply {
+                if (speicher.suchenErlaubt) {
+                    setNeutralButton(R.string.nachsehen_suchen_nein) { _, _ -> speicher.suchenErlaubt = false }
+                }
+            }
             .show()
     }
 
