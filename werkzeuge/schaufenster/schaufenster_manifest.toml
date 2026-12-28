@@ -15,7 +15,12 @@ raus = [
     "CLAUDE.md", "CLAUDE_EXTENDS.md", "AGENTS.md", "README.md",
 ]
 # Im Schaufenster geschrieben, vom Export nie ueberschrieben.
-geschuetzt = ["README.md", "projects/*/README.md", "agent-setup/README.md"]
+geschuetzt = [
+    "README.md", "projects/*/README.md", "agent-setup/README.md",
+    # Vorfuehrung ohne Konto: gibt es nur im Schaufenster.
+    "projects/orbitdesk/docs/demo.gif", "projects/orbitdesk/scripts/demo_server.py",
+    "projects/orbitdesk/tests/test_demo_server.py",
+]
 # Backstop des Scans: diese Endungen duerfen im Ziel gar nicht vorkommen.
 verbotene_endungen = [".log", ".db", ".sqlite", ".sqlite3", ".wav", ".mp3", ".m4a",
                       ".jpg", ".jpeg", ".heic", ".env", ".key", ".pem", ".pfx"]
@@ -74,11 +79,7 @@ ziel = "projects/elevator-digital-twin"
 rein = ["**/*"]
 
 # ------------------------------------------------------------- Etappe 2 --
-[[projekt]]
-name = "Squirrel game"
-quelle = "02_Softwareentwicklung_IT/eichhoernchen_spiel"
-ziel = "projects/squirrel-game"
-rein = ["index.html"]
+# Squirrel game: liegt nicht mehr im Lab, das Schaufenster ist die einzige Quelle.
 
 [[projekt]]
 name = "University foundations: mail-order company in C"
@@ -187,10 +188,33 @@ raus = ["backend/app/db/life_archive.py"]
 
 # ------------------------------------------------------------- Etappe 6 --
 [[projekt]]
-name = "Master-Schalter"
-quelle = "02_Softwareentwicklung_IT/master-schalter"
-ziel = "projects/master-schalter"
+name = "OrbitDesk"
+quelle = "02_Softwareentwicklung_IT/OrbitDesk"
+ziel = "projects/orbitdesk"
 rein = ["**/*"]
+# Interne Stands- und Uebergabenotizen bleiben im Lab.
+raus = ["STATUS.md", "docs/changelog-*.md", "docs/folgestart.md"]
+
+[[projekt.ersetzen]]
+muster = "Sebastian"
+durch = "Robin"
+[[projekt.ersetzen]]
+muster = "sebastian"
+durch = "robin"
+[[projekt.ersetzen]]
+muster = "SEBASTIAN"
+durch = "ROBIN"
+[[projekt.ersetzen]]
+muster = '\]\(docs/folgestart\.md\)'
+durch = "](https://github.com/HeartledAgentEngineer/agentic-ai-engineering-lab/blob/main/02_Softwareentwicklung_IT/OrbitDesk/docs/folgestart.md)"
+# Diese Tests pruefen Dateien, die es nur im Lab gibt (Workflow, PII-Schranke, post-merge-Hook).
+[[projekt.ersetzen]]
+muster = 'def (test_ci_workflow_parallisiert_\w+|test_github_laesst_nichts_aus|test_ohne_namensliste_wird_gesperrt)\('
+durch = '''@pytest.mark.skip(reason="checks files that exist only in the Lab")
+def \1('''
+[[projekt.ersetzen]]
+muster = 'REPO / "\.githooks/post-merge"\]'
+durch = 'pytest.param(REPO / ".githooks/post-merge", marks=pytest.mark.skip(reason="exists only in the Lab"))]'
 
 [[projekt]]
 name = "Cross-model review"
