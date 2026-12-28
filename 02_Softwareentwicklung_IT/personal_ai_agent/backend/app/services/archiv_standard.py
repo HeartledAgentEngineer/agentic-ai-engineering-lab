@@ -174,9 +174,9 @@ class StandardArchiv:
         aus_gruppen = self.in_gespraechen(thema, kennungen, k) if kennungen else []
         if not aus_gruppen:
             return eigene, ""
-        platz = k if not eigene else max(1, k // 3)
+        platz = k if not eigene else min(max(1, k // 3), k - 1)      # der eigene Chat geht vor
         aus_gruppen = aus_gruppen[:platz]
-        return eigene[:max(k - len(aus_gruppen), 0)] + aus_gruppen, GRUPPEN_HINWEIS
+        return eigene[:k - len(aus_gruppen)] + aus_gruppen, GRUPPEN_HINWEIS if aus_gruppen else ""
 
     def stelle(self, treffer: Dict[str, Any]) -> Optional[str]:
         """Stelle eines Treffers zum Weiterlesen; nur der volle Index kennt sie."""

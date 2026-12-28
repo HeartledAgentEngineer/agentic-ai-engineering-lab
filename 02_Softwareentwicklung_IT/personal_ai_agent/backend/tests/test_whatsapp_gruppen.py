@@ -108,6 +108,8 @@ def test_suche_nimmt_gemeinsame_gruppen_mit(index):
     _setzen(index)
     text = _suchen("Lena Probe")
     assert "Zelt ist rot" in text and "undicht" in text and GRUPPE in text and "eckigen Klammern" in text
+    einer = wz.ausfuehren("archiv_suchen", {"frage": "Zelt", "kontakt": "Lena Probe", "anzahl": 1}).text
+    assert "rot" in einer and "undicht" not in einer and "eckigen" not in einer
     assert "singen" not in text and "Mein Zelt" not in text
     treffer = chat._archiv_treffer("Was habe ich mit Lena Probe über das Zelt geschrieben?", True)
     assert any("undicht" in (t.get("text") or "") for t in treffer) and "eckigen Klammern" in treffer[-1]["hinweis"]
