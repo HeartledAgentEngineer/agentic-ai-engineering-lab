@@ -611,3 +611,66 @@ def test_car_mode_barge_erst_nach_15_chunks():
         assert res["barge_in"] is False
     res = pipeline.ingest_pcm_chunk(lauter)  # 15. Block -> Barge
     assert res["barge_in"] is True
+
+
+# ── Orbi hoert sich nicht selbst (Issue #689) ────────────────────────────────
+
+def _sprechende_pipeline(satz="Morgen wird es sonnig und ziemlich warm im Norden"):
+    """Alle Saetze sind verschickt, der Server ist schon IDLE, das Handy spielt noch ab."""
+    sess = VoiceSession(session_id="test_echo_689", mode="voice_chat")
+    p = sess.pipeline
+    p._tts_fn = lambda _satz: b"mp3"
+    asyncio.run(p.consume_tts_sentence(satz, p._turn_generation))
+    p._zurueck_zu_idle("turn_done", event_type="turn_done")
+    return sess, p
+
+
+def test_nach_turn_done_wird_die_laufende_wiedergabe_nicht_mitgeschrieben():
+    sess, p = _sprechende_pipeline()
+    lauter = struct.pack("<320h", *([12000] * 320))
+    for _ in range(40):
+        p.ingest_pcm_chunk(lauter)
+    assert p._speech_active is False and p._speech_chunks == []
+    p.echo_nachlauf_dauer_s = 0.0
+    p.echo_nachlauf_merken()                       # Handy meldet: fertig gespielt
+    p.ingest_pcm_chunk(lauter)
+    assert p._speech_active is True
+
+
+def test_sperre_endet_auch_ohne_meldung_und_bei_unterbrechung():
+    lauter = struct.pack("<320h", *([12000] * 320))
+    _, p = _sprechende_pipeline()
+    p.wiedergabe_bis = time.monotonic() - 1        # Meldung blieb aus, Zeitgrenze erreicht
+    p.ingest_pcm_chunk(lauter)
+    assert p._speech_active is True
+    _, p = _sprechende_pipeline()
+    assert 2 < p.wiedergabe_bis - time.monotonic() < 15
+    p.trigger_barge_in()
+    p.ingest_pcm_chunk(lauter)
+    assert p._speech_active is True
+
+
+@pytest.mark.parametrize("gehoert, eigenes_echo", [
+    ("wird es sonnig und ziemlich warm", True),
+    ("Morgen wird es sonnig und ziemlich warm, im Norden.", True),
+    ("sonnig und warm", False),                                  # zu kurz fuer ein sicheres Urteil
+    ("Wird es übermorgen auch noch so warm bleiben?", False),
+    ("Stopp", False),
+])
+def test_mitgehoerter_eigener_satz_loest_keine_antwort_aus(gehoert, eigenes_echo):
+    _, p = _sprechende_pipeline()
+    beantwortet = []
+
+    async def antworten(text):
+        beantwortet.append(text)
+
+    p.process_text_turn = antworten
+    p._transcribe_fn = lambda _wav: gehoert
+    asyncio.run(p._transcribe_and_enqueue(b"wav", p._turn_generation))
+    assert beantwortet == ([] if eigenes_echo else [gehoert])
+
+
+def test_alte_saetze_gelten_nicht_mehr_als_echo():
+    _, p = _sprechende_pipeline()
+    p._gesprochen = [(zeit - 120, satz) for zeit, satz in p._gesprochen]
+    assert p._ist_eigenes_echo("wird es sonnig und ziemlich warm") is False
