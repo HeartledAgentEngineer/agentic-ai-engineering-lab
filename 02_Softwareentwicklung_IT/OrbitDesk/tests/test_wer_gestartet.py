@@ -35,7 +35,7 @@ def test_workspace_gehoert_zum_chat_portfolio_optimierung(monkeypatch):
     assert folge_dienst._ordner("workspace", [baum]).name == "wt-agentic-engineering"
 
 
-def test_startfarbe_nur_bis_jemand_arbeitet():
+def test_farbe_bleibt_bis_ein_anderes_programm_uebernimmt():
     import json
     import shutil
     import subprocess
@@ -47,12 +47,47 @@ def test_startfarbe_nur_bis_jemand_arbeitet():
     if not node:
         pytest.skip("Für die Anzeige wird Node.js benötigt.")
     js = leitwarte_ui.render_js()
-    start = js.index("  function startHarness(")
+    start = js.index("  function letzterHarness(")
     code = js[start:js.index("\n  }", start) + 4] + """
 var z; function letzterChatBeleg() { return z; } function harnessSchluessel(x) { return x.toLowerCase(); }
-function bei(minuten, gestartet) { z = {harness:"Codex", zeit:new Date(Date.now() - minuten * 60000).toISOString(), gestartet:gestartet}; return startHarness({}); }
-var erg = [bei(1, true), bei(11, true), bei(1)]; z = null; erg.push(startHarness({}));
+function bei(minuten) { z = {harness:"Codex", zeit:new Date(Date.now() - minuten * 60000).toISOString()}; return letzterHarness({}); }
+var erg = [bei(1), bei(29), bei(3000)]; z = null; erg.push(letzterHarness({}));
 console.log(JSON.stringify(erg));"""
     lauf = subprocess.run([node, "-"], input=code, capture_output=True, encoding="utf-8", timeout=20)
     assert lauf.returncode == 0, lauf.stderr
-    assert json.loads(lauf.stdout) == ["codex", "", "", ""]
+    assert json.loads(lauf.stdout) == ["codex", "codex", "codex", ""]
+
+
+def test_zuletzt_auch_wenn_der_chat_woanders_schreibt(monkeypatch):
+    """#654: Der Chat des Projekts arbeitet in einem fremden Ordner. Am Shuttle steht trotzdem, wer zuletzt daran war."""
+    from orbitdesk import chat_inspektor, issue_thema
+    monkeypatch.setattr(issue_thema, "laden", lambda: {})
+    monkeypatch.setattr(chat_inspektor, "ist_sensibles_thema", lambda _t: False)
+    basis = dict(worktrees=[dict(name="wt-agentic-engineering", branch="docs/workspace-probe-9", projekt="workspace")], prs=[], fehler=[],
+                 issues=[dict(nummer=9, labels=["projekt:workspace"])], aktivitaet=[], stand_alter_s=1)
+    basis["belegungen"] = lb.belegungen(basis)
+    chats = [dict(harness=h, thema=t, worktree="wt-woanders", aktiv=False, zeit=z, geschrieben=z, sitzung="s")
+             for h, t, z in (("Codex", "portfolio-optimierung", ALT), ("Claude", "portfolio-optimierung", START), ("Codex", "beta", NEU))]
+    platz = live.Signale(lambda: basis, lambda _p: [], erkannt=lambda: chats).board()["belegungen"]["workspace"]
+    assert platz["zuletzt"] == {"harness": "Claude", "zeit": START, "ruht": True, "quelle": "portfolio-optimierung"}
+
+
+def test_nach_einem_neustart_nennt_die_besitzdatei_das_programm(tmp_path, monkeypatch):
+    """#654: Noch ist nichts gemessen. Das Shuttle ist trotzdem nicht farblos."""
+    from orbitdesk import chat_inspektor, issue_thema
+    monkeypatch.setattr(issue_thema, "laden", lambda: {})
+    monkeypatch.setattr(chat_inspektor, "ist_sensibles_thema", lambda _t: False)
+    (tmp_path / "alpha.master").write_text(f"claude {START} modus alpha", encoding="utf-8")
+    (tmp_path / "beta.master").write_text("unlesbar", encoding="utf-8")
+    liste = live.uebernahmen(tmp_path)
+    assert liste == {"alpha": {"harness": "Claude", "zeit": START, "ruht": True, "uebernommen": True}}
+    basis = dict(worktrees=[dict(name="wt-alpha", branch="fix/alpha-7", projekt="alpha")], prs=[], fehler=[], aktivitaet=[], stand_alter_s=1,
+                 issues=[dict(nummer=7, labels=["projekt:alpha"])])
+    basis["belegungen"] = lb.belegungen(basis)
+    def zuletzt(chats):
+        stand = live.Signale(lambda: basis, lambda _p: [], erkannt=lambda: chats, uebernahmen=lambda: liste).board()
+        return stand["belegungen"]["alpha"]["zuletzt"]
+    assert zuletzt([]) == liste["alpha"]
+    chat = dict(harness="Codex", thema="alpha", worktree="wt-alpha", aktiv=False, sitzung="s")
+    assert zuletzt([dict(chat, zeit=ALT, geschrieben=ALT)]) == liste["alpha"]           # Übernahme ist neuer als die letzte Arbeit
+    assert zuletzt([dict(chat, zeit=NEU, geschrieben=NEU)])["harness"] == "Codex"       # danach gearbeitet: die Arbeit zählt
