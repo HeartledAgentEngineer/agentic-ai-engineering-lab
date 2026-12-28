@@ -892,6 +892,18 @@ def test_agentenverlaeufe_nur_mit_schalter_und_ausfall_haelt_den_tag_offen(env, 
     assert ("Agentenverläufe: 1.234 neue Nachrichten in 7 Sitzungen" in alles_ausgabe(capsys)) is (code == 0)
 
 
+@pytest.mark.parametrize("code, erwartet", [(0, 0), (1, 1)])
+def test_agentenverlaeufe_nach_bedeutung_nur_mit_eigenem_schalter(env, capsys, code, erwartet):
+    extra = (_attrappe(env, "agenten", 0, "neu: 5 Nachrichten in 1 Sitzungen\n")
+             + _attrappe(env, "vektoren", code, "gerechnet: 3, noch offen: 0\n"))
+    env.einstellungen(an=True, agentenverlaeufe=True, whatsapp_vektoren=True)
+    assert env.lauf("--jetzt", extra=extra) == 0 and _spur(env, "vektoren") == ""
+    env.einstellungen(an=True, agentenverlaeufe=True, agentenverlaeufe_vektoren=True)
+    assert env.lauf("--trocken", extra=extra) == 0 and _spur(env, "vektoren") == ""
+    assert env.lauf("--jetzt", extra=extra) == erwartet and _spur(env, "vektoren") == "--schreiben --quelle agenten|"
+    assert ("Bedeutungssuche: 3 ergänzt" in alles_ausgabe(capsys)) is (code == 0)
+
+
 def test_nachtlauf_wird_beim_start_angemeldet():
     skript = (PROJEKT / "termux" / "tageslauf-nacht.sh").read_text(encoding="utf-8")
     code = "\n".join(z for z in skript.splitlines() if not z.lstrip().startswith("#"))

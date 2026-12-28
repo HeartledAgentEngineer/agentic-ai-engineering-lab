@@ -439,10 +439,10 @@ _MUSTER_AGENTEN = re.compile(r"(?m)^neu: (\d+) Nachrichten in (\d+) Sitzungen")
 _MUSTER_VEKTOREN = re.compile(r"(?m)^gerechnet: (\d+), noch offen: (\d+)")
 
 
-def _werkzeug(skript: str, schreiben: bool) -> Tuple[Optional[int], str]:
+def _werkzeug(skript: str, schreiben: bool, *mehr: str) -> Tuple[Optional[int], str]:
     """``(Exit, Ausgabe)`` eines Werkzeugs; Exit ``None``, wenn es nicht lief oder zu lange brauchte."""
     try:
-        lauf = subprocess.run([sys.executable, "-B", skript] + (["--schreiben"] if schreiben else []),
+        lauf = subprocess.run([sys.executable, "-B", skript] + (["--schreiben"] if schreiben else []) + list(mehr),
                               capture_output=True, text=True, encoding="utf-8", errors="replace",
                               timeout=CHATS_ZEITGRENZE_S, stdin=subprocess.DEVNULL)
     except (OSError, subprocess.SubprocessError):
@@ -477,8 +477,12 @@ def baustein_wa_chats(einstellungen: Dict[str, Any], schreiben: bool, chats_skri
                     f"{text}, Bedeutungssuche nicht ergänzt (Exit {'-' if code is None else code})", zahlen, False)
 
 
-def baustein_agenten(einstellungen: Dict[str, Any], schreiben: bool, skript: str) -> Ergebnis:
-    """Gespraeche mit den Programmieragenten vom PC; nur mit ``agentenverlaeufe: true``."""
+def baustein_agenten(einstellungen: Dict[str, Any], schreiben: bool, skript: str,
+                     vektoren_skript: str) -> Ergebnis:
+    """Gespraeche mit den Programmieragenten vom PC; nur mit ``agentenverlaeufe: true``.
+
+    Text geht nur mit ``agentenverlaeufe_vektoren: true`` an das Einbettungsmodell.
+    """
     name = "agenten"
     if einstellungen.get("agentenverlaeufe") is not True:
         return Ergebnis(name, "nicht_eingerichtet", EXIT_OK, "Agentenverläufe: ausgeschaltet", {}, True)
@@ -489,9 +493,17 @@ def baustein_agenten(einstellungen: Dict[str, Any], schreiben: bool, skript: str
         return Ergebnis(name, "nicht_pruefbar" if exit_code == EXIT_NICHT_PRUEFBAR else "fehler", exit_code,
                         f"Agentenverläufe: nicht aktualisiert (Exit {'-' if code is None else code})", {}, False)
     zahlen = {"neu": int(treffer.group(1)), "sitzungen": int(treffer.group(2))}
-    return Ergebnis(name, "ok", EXIT_OK,
-                    f"Agentenverläufe{'' if schreiben else ' (Trockenlauf)'}: {_zahl(zahlen['neu'])} neue Nachrichten "
-                    f"in {_zahl(zahlen['sitzungen'])} Sitzungen", zahlen, True)
+    text = (f"Agentenverläufe{'' if schreiben else ' (Trockenlauf)'}: {_zahl(zahlen['neu'])} neue Nachrichten "
+            f"in {_zahl(zahlen['sitzungen'])} Sitzungen")
+    if not schreiben or einstellungen.get("agentenverlaeufe_vektoren") is not True:
+        return Ergebnis(name, "ok", EXIT_OK, text, zahlen, True)
+    code, ausgabe = _werkzeug(vektoren_skript, True, "--quelle", "agenten")
+    if code != 0:
+        return Ergebnis(name, "fehler", EXIT_FEHLER,
+                        f"{text}, Bedeutungssuche nicht ergänzt (Exit {'-' if code is None else code})", zahlen, False)
+    treffer = _MUSTER_VEKTOREN.search(ausgabe)
+    zahlen["vektoren"] = int(treffer.group(1)) if treffer else 0
+    return Ergebnis(name, "ok", EXIT_OK, f"{text}, Bedeutungssuche: {_zahl(zahlen['vektoren'])} ergänzt", zahlen, True)
 
 
 # ── Baustein 3: Kamera zaehlen (nur lesend) ────────────────────────────────
@@ -727,7 +739,8 @@ def _bausteine_und_bericht(args: Any, modus: str, schreibend: bool, einstellunge
             einstellungen, schreibend, args.chats_skript, args.vektoren_skript)),
         _isoliert("kamera", lambda: baustein_kamera(einstellungen, stand)),
         _isoliert("gemini", lambda: baustein_gemini(einstellungen)),
-        _isoliert("agenten", lambda: baustein_agenten(einstellungen, schreibend, args.agenten_skript)),
+        _isoliert("agenten", lambda: baustein_agenten(einstellungen, schreibend, args.agenten_skript,
+                                                      args.vektoren_skript)),
     ]
     zeilen += [e.text for e in ergebnisse]
     rc = schlechtester_exit(ergebnisse)

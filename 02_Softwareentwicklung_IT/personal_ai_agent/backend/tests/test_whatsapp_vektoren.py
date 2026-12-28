@@ -130,3 +130,18 @@ def test_anfrage_verlangt_speicherausschluss(wv, monkeypatch):
     gesendet.clear()
     EinbetterOpenRouter("erfunden")(["Text"])
     assert "provider" not in gesendet     # ohne Vorgabe bleibt der Baustein wie bisher
+
+
+def test_agentenverlaeufe_und_whatsapp_bleiben_getrennt(wv, pfad, capsys, monkeypatch):  # noqa: F811
+    from scripts import agentenverlaeufe_import as ai
+    from tests.test_agentenverlaeufe_import import ERST, _sitzung
+    ai.importieren([_sitzung(ERST), _sitzung(ERST, "hermes")], pfad, schreiben=True)
+    dienst = Falsch()
+    monkeypatch.setattr(wv, "_dienst", lambda: dienst)
+    code, aus = _lauf(wv, pfad, capsys, "--quelle", "agenten", "--schreiben")
+    assert code == 0 and "Agentenverlaeufe insgesamt ohne Vektor: 2" in aus and "gerechnet: 2, noch offen: 0" in aus
+    assert all("Bau den" in t for t in dienst.texte)                       # nichts aus WhatsApp gesendet
+    con = sqlite3.connect(pfad)
+    offen = {q for (q,) in con.execute("SELECT DISTINCT source FROM chunks WHERE hat_vektor = 0")}
+    con.close()
+    assert offen == {"whatsapp"}
