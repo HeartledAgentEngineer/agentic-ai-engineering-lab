@@ -1,5 +1,11 @@
 ## Unveröffentlicht
 
+## [0.11.80] - 2026-12-28
+
+### Neu
+- Ändert sich `AGENTS.md` auf main, steht das im nächsten Auftrag an jeden laufenden Chat, mit den geänderten Abschnitten. Es wird dafür kein
+  Chat extra geweckt (#599).
+
 ## [0.11.79] - 2026-12-28
 
 ### Neu

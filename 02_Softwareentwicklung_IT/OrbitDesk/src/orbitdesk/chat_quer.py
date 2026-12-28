@@ -19,7 +19,7 @@ from datetime import datetime
 from pathlib import Path
 from typing import Any, NamedTuple
 
-from . import anzeige, chat_inspektor, chat_mitlesen, leitwarte_bindung, orbi_harness, zusammenhang
+from . import anzeige, chat_inspektor, chat_mitlesen, leitwarte_bindung, orbi_harness, regelstand, zusammenhang
 from .orbi_durchgang import _klartext
 from .orbi_ueberblick import _norm, _programm, _schluessel, _wann
 
@@ -99,7 +99,7 @@ def _beitraege(chat: Chat, bis: Callable[[], bool]):
         zeit = str(obj.get("timestamp") or obj.get("created_at") or "")
         for rolle, text in reversed(list(chat_mitlesen._LESER[chat.harness](obj))):
             if rolle in ("nutzer", "agent") and text and text != chat_mitlesen.BILD and not (rolle == "nutzer" and zusammenhang._EINGESPEIST.match(text)):
-                yield rolle, text, zeit
+                yield rolle, regelstand.ohne_hinweis(text) if rolle == "nutzer" else text, zeit
 
 
 def _heute(zeit: str, jetzt: datetime) -> bool:

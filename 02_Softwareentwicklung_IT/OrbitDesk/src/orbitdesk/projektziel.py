@@ -157,7 +157,7 @@ def _arbeitet(z: dict[str, Any]) -> bool:
 
 
 def _halt_sagen(z: dict[str, Any]) -> bool:
-    return chat_nachricht.senden(z["agent"], z["sitzung"], z["thema"], HALT.format(thema=z["thema"]), hintergrund=True).ok
+    return chat_nachricht.senden(z["agent"], z["sitzung"], z["thema"], HALT.format(thema=z["thema"]), hintergrund=True, regeln=False).ok
 
 
 def _anhalten(z: dict[str, Any], rpc: Callable[..., Any], seit: float) -> bool:

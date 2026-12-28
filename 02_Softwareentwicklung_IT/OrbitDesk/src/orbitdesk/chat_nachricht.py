@@ -28,7 +28,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Callable
 
-from . import ack, agy_senden, auftraege, chat_discovery, chat_inspektor, chat_zuordnung, claude_vorlauf, codex_daemon, codex_senden, modi, signale, zustand
+from . import ack, agy_senden, auftraege, chat_discovery, chat_inspektor, chat_zuordnung, claude_vorlauf, codex_daemon, codex_senden, modi, regelstand, signale, zustand
 
 MAX_EINGABE = 1_000_000
 ERLEDIGT = "erledigt"
@@ -335,7 +335,10 @@ def zurueckziehen(sitzung_id: str, nid: str) -> bool:
     """#694: Einen noch nicht abgeholten Auftrag aus dem Eingang nehmen. False, sobald ihn ein Hook hat: Dann gilt er als angekommen."""
     if not liegt_noch(sitzung_id, nid):
         return False
-    return bestaetigen(sitzung_id, beanspruchen(sitzung_id, [{"id": nid}])) == 1
+    if bestaetigen(sitzung_id, beanspruchen(sitzung_id, [{"id": nid}])) != 1:
+        return False
+    regelstand.zurueck("claude", sitzung_id, nid)
+    return True
 
 
 def freigeben(sitzung_id: str, eintraege: list[dict[str, Any]]) -> None:
@@ -735,7 +738,28 @@ def codex_rollout_pruefen(
     return False
 
 
-def senden(
+def senden(harness: str, sitzung_id: str, thema: str, nachricht: str, *, regeln: bool = True, **mehr: Any) -> SendeErgebnis:
+    """Sendet eine freie Rückmeldung/Antwort rollenneutral an die gebundene Chat-Sitzung.
+
+    `hintergrund=True` startet nur bei Hermes den Lauf abgekoppelt und meldet sofort `eingereiht`; alle anderen Wege bleiben unverändert.
+    Haben sich die Regeln seit dem letzten Auftrag an diesen Chat geändert, hängt hier der Hinweis darauf an (#599). `regeln=False` lässt den
+    Text unverändert: für selbst getippte Nachrichten und reine Haltbefehle. Ein Befehl mit `/` am Anfang bleibt immer, wie er ist.
+    """
+    stand = ""
+    if regeln and (nachricht or "").strip() and not nachricht.lstrip().startswith("/"):
+        h_kan = chat_inspektor._HARNESS_KANONISCH.get((harness or "").strip().lower(), (harness or "").strip().lower())
+        stand = regelstand.aktuell()
+        if satz := regelstand.hinweis(h_kan, sitzung_id, stand):
+            nachricht = f"{nachricht.strip()}\n\n{satz}"
+        else:
+            stand = ""
+    erg = _zustellen(harness, sitzung_id, thema, nachricht, **mehr)
+    if stand and erg.ok:
+        regelstand.merken(erg.harness, sitzung_id, stand, erg.nachricht_id)
+    return erg
+
+
+def _zustellen(
     harness: str,
     sitzung_id: str,
     thema: str,
@@ -753,11 +777,7 @@ def senden(
     hintergrund: bool = False,
     codex_beleg: Callable[[str], None] | None = None,
 ) -> SendeErgebnis:
-    """Sendet eine freie Rückmeldung/Antwort rollenneutral an die gebundene Chat-Sitzung.
-
-    `hintergrund=True` startet nur bei Hermes den Lauf abgekoppelt und meldet sofort
-    `eingereiht`; alle anderen Wege bleiben unverändert.
-    """
+    """Prüfen und auf dem Weg des jeweiligen Programms zustellen (siehe `senden`)."""
     h_kan = chat_inspektor._HARNESS_KANONISCH.get((harness or "").strip().lower(), (harness or "").strip().lower())
     thema_sauber = chat_inspektor._normalisiere_thema(thema)
     text = (nachricht or "").strip()
