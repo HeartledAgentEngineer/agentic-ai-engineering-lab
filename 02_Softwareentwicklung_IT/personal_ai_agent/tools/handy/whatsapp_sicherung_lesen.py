@@ -39,6 +39,7 @@ HIER = os.path.dirname(os.path.abspath(__file__))
 if HIER not in sys.path:
     sys.path.insert(0, HIER)
 
+import whatsapp_schluessel_eingabe as eingabe_hilfe  # noqa: E402
 import whatsapp_sicherung_pruefen as sicherung  # noqa: E402
 
 Abbruch = sicherung.Abbruch
@@ -367,6 +368,10 @@ def _lesen(args: Any) -> int:
 # ── Schluessel ablegen ──────────────────────────────────────────────────────
 
 def _verdeckt_fragen(text: str) -> str:
+    try:                                          # Umbrueche im eingefuegten Schluessel erlaubt (Issue #734)
+        return eingabe_hilfe.am_terminal()
+    except (ImportError, OSError):                # kein Unix-Terminal: einzeilig mit getpass
+        pass
     with warnings.catch_warnings():               # ohne verdeckte Eingabe lieber abbrechen
         warnings.simplefilter("error", getpass.GetPassWarning)
         return getpass.getpass(text)
