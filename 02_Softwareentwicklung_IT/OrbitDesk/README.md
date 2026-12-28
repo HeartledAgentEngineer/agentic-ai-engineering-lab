@@ -107,6 +107,9 @@ OrbitDesk ist die verlässliche Steuerzentrale für mehrere parallele Coding-Pro
 - **Starten bei blockiertem Chat (#694):** Wartet der Claude-Chat auf eine Antwort oder holt er seinen letzten Auftrag zwei Minuten
   lang nicht ab, nimmt „Starten“ das nächste freie Programm und sagt das vor dem „ja“. Der liegen gebliebene Auftrag wird vorher
   zurückgezogen. Hat Claude ihn geholt, startet kein zweiter Chat. Die Frage im Claude-Chat beantwortet weiterhin nur der Nutzer.
+- **Projektverlauf (#600):** „Kanban + Chat“ mischt die Chats von Claude, Codex, Antigravity und Hermes nach Uhrzeit. Vorgabe ist „Alle“, die
+  Filterwahl bleibt im Browser gespeichert. Geschrieben wird an das Programm, das das Projekt laut Besitzdatei führt, bei einem Filter an dessen Chat;
+  der Empfänger steht am Schreibfeld. Gelesen wird stückweise vom Dateiende her, nur lokal. Der Verlauf geht an kein Programm.
 - **Projektziel geht mit (#648):** Mit „Am Projektziel arbeiten, bis es erreicht ist“ (Einstellungen beim Projekt, ab Werk aus) setzt OrbitDesk das
   gespeicherte Ziel als `/goal` im Chat, der das Projekt laut Besitzdatei führt. Wechselt das Programm, hält es das Ziel im alten Chat an und setzt es im
   neuen, sobald der alte nicht mehr daran arbeitet. Codex geht über den App-Server, Claude Code über `claude --bg --resume`, solange der Chat geschlossen ist. Ein offener Claude-Chat und Antigravity
@@ -1891,16 +1894,17 @@ Minuten verzögert; so lange wartet das Shuttle vor der Rampe, höchstens drei M
 
 ## Laufenden Chat am Shuttle mitlesen und schreiben (#360, #371)
 
-Shuttle anklicken und **Kanban + Chat öffnen** wählen. Unter dem Kanban stehen Harness, Zustand, Sitzungs-ID und die
-letzten 80 Beiträge des Chats, der für das Projekt registriert ist. Sind mehrere registriert, zählt der zuletzt
-geschriebene; ist am Shuttle ein Harness bekannt, nur dessen Chat. Ohne registrierten Chat steht der Grund dort.
-Das Mitlesen (`chat_mitlesen.py`, Route `/api/chat/mitlesen`) startet nichts und sendet nichts. Werkzeuge
+Shuttle anklicken und **Kanban + Chat öffnen** wählen. Unter dem Kanban steht der Projektverlauf aller
+registrierten Chats, zuerst die letzten 60 Beiträge, ältere laden beim Hochscrollen nach (#600). Darüber stehen Empfänger, Zustand und
+Sitzungs-ID. Empfänger ist der Chat des gefilterten Programms, sonst der des zuständigen laut Besitzdatei, sonst der am Shuttle bekannte, sonst der
+zuletzt geschriebene. Ohne registrierten Chat steht der Grund dort.
+Das Mitlesen (`chat_verlauf.py`, `chat_mitlesen.py`, Route `/api/chat/mitlesen`) startet nichts und sendet nichts. Werkzeuge
 erscheinen nur mit Namen. Der Text der Beiträge selbst wird nicht gefiltert. Sensible Themen bleiben ohne Inhalt.
 Nachrichten, die während der Arbeit geschrieben wurden, stehen an ihrer Stelle; automatische Meldungen fehlen (#436). Gedanken
 erscheinen eingeklappt: bei Claude Code vollständig, bei Codex als Zusammenfassung. Arbeitet der Chat, lädt die Ansicht alle
 1,5 Sekunden nach, sonst alle 4. Aufgeklapptes und die gelesene Stelle bleiben dabei stehen.
 
-Das Feld unter dem Chat sendet über `/api/chat/senden` höchstens 2.000 Zeichen an den gezeigten Chat, nur auf Enter
+Das Feld unter dem Chat sendet über `/api/chat/senden` höchstens 2.000 Zeichen an den genannten Chat, nur auf Enter
 oder **Senden**. Das Ziel bestimmt der Server aus der Bindung; hat der Chat gewechselt, wird nichts gesendet. Ruht ein
 Claude-Chat ohne Weckweg, liest er die Nachricht erst, wenn dort wieder etwas passiert. Das steht dann unter dem Feld.
 
