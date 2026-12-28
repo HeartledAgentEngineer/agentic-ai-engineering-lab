@@ -14,6 +14,7 @@ import android.net.Uri
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
+import android.os.SystemClock
 import android.provider.Settings
 import android.text.InputType
 import android.util.Log
@@ -47,6 +48,7 @@ import androidx.lifecycle.lifecycleScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import org.json.JSONObject
 
 /**
  * Vollbild-WebView auf das lokale Backend (Termux, 127.0.0.1:8080).
@@ -138,6 +140,9 @@ class MainActivity : AppCompatActivity() {
         registerForActivityResult(ActivityResultContracts.RequestPermission()) { erlaubt ->
             if (erlaubt) AlltagErinnerung.aktualisieren(this)
         }
+
+    /** "Am Handy nachsehen" (Issue #65): Freigaben und App-Wahl laufen nur ueber native Dialoge. */
+    private val nachsehen by lazy { NachsehenDialoge(this) }
 
     private val schlafLeser by lazy { SchlafLeser(this) }
 
@@ -366,6 +371,7 @@ class MainActivity : AppCompatActivity() {
         webView.addJavascriptInterface(SchlafBruecke(), "HeyAgentSchlaf")
         // Stand des Alltagsprotokolls (alltag.js) fuer das Pop-up (S7).
         webView.addJavascriptInterface(AlltagBruecke(), "HeyAgentAlltag")
+        webView.addJavascriptInterface(NachsehenBruecke(), "HeyAgentNachsehen")
         // „In Benutzung"-Spur (15.11.2026): solange Sebastian tippt oder wischt,
         // verschiebt sich der Mi-Fitness-Abgleich nach hinten.
         webView.setOnTouchListener { _, _ ->
@@ -378,6 +384,24 @@ class MainActivity : AppCompatActivity() {
         @JavascriptInterface
         fun abgleichen() {
             runOnUiThread { schlafAbgleichen(fragen = true) }
+        }
+    }
+
+    /** Issue #65: Die Seite darf nur anstossen und das Fertige einmal abholen. */
+    private inner class NachsehenBruecke {
+        @JavascriptInterface
+        fun starten() {
+            runOnUiThread { if (istBackend(Uri.parse(webView.url ?: ""))) nachsehen.starten() }
+        }
+
+        @JavascriptInterface
+        fun abholen() {
+            runOnUiThread {
+                if (!istBackend(Uri.parse(webView.url ?: ""))) return@runOnUiThread
+                val da = NachsehenDienst.ablage.abholen(SystemClock.elapsedRealtime()) ?: return@runOnUiThread
+                val json = JSONObject().put("app", da.appName).put("text", da.text)
+                seiteAufrufen("window.handyNachsehenZeigen && window.handyNachsehenZeigen($json)")
+            }
         }
     }
 
@@ -681,7 +705,8 @@ class MainActivity : AppCompatActivity() {
                         Log.i(TAG, "Nachkontrolle: Backend wieder da - lade Seite")
                         seiteLaden()
                     }
-                    Wiederkehr.NICHTS -> Unit
+                    // Erst wenn die Seite stehen bleibt; nach einem Neuladen holt sie selbst ab.
+                    Wiederkehr.NICHTS -> seiteAufrufen("window.handyNachsehenAbholen && window.handyNachsehenAbholen()")
                 }
             }
         }.start()
@@ -763,6 +788,7 @@ class MainActivity : AppCompatActivity() {
 
     override fun onDestroy() {
         beendet = true
+        nachsehen.schliessen()
         orbiAudiokanalSchliessen()
         miFitnessPruefer.removeCallbacks(miFitnessAuftrag)
         offeneMikrofonAnfrage?.deny()

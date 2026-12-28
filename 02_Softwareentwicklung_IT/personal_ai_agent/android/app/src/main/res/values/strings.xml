@@ -20,4 +20,22 @@
     <string name="bildschirm_hinweis">Damit abends keine Erinnerung kommt, wenn du schon schläfst, schaut Hey Agent nach, wie lange der Bildschirm aus ist. Erlaube dafür auf der nächsten Seite den „Nutzungsdatenzugriff“ für Hey Agent. Gelesen wird nur „Bildschirm an/aus“, keine Apps und keine Inhalte.</string>
     <string name="bildschirm_einstellungen">Erlauben</string>
     <string name="mi_fitness_hinweis">Uhr wird abgeglichen — Mi Fitness wird kurz geöffnet.</string>
+    <string name="nachsehen_dienst_name">Hey Agent: Am Handy nachsehen</string>
+    <string name="nachsehen_dienst_text">Liest den sichtbaren Text einer App, die du freigegeben hast, und nur, wenn du auf „Seite lesen“ tippst. Tippt, wischt und schreibt nichts. Passwort- und Eingabefelder werden übersprungen.</string>
+    <string name="nachsehen_titel">Am Handy nachsehen</string>
+    <string name="nachsehen_einschalten">Schalte dafür auf der nächsten Seite „Hey Agent: Am Handy nachsehen“ ein. Die App liest nur, wenn du auf „Seite lesen“ tippst, und nur in Apps, die du danach freigibst.\n\nIst der Schalter grau: Android-Einstellungen, Apps, Hey Agent, Menü oben rechts, „Eingeschränkte Einstellungen zulassen“.</string>
+    <string name="nachsehen_welche_app">In welcher App nachsehen?</string>
+    <string name="nachsehen_freigaben">Freigaben</string>
+    <string name="nachsehen_freigaben_titel">Welche Apps darf ich lesen?</string>
+    <string name="nachsehen_protokoll">Protokoll</string>
+    <string name="nachsehen_leer">Noch nichts gelesen.</string>
+    <string name="nachsehen_geht_nicht">Nachsehen ist in dieser App nicht möglich.</string>
+    <string name="nachsehen_leiste">Hey Agent liest in %1$s nur, wenn du tippst.</string>
+    <string name="nachsehen_seite_lesen">Seite lesen</string>
+    <string name="nachsehen_fertig">Fertig</string>
+    <string name="nachsehen_verwerfen">Verwerfen</string>
+    <string name="nachsehen_gelesen">Gelesen: %1$d. Blättere weiter oder tippe auf „Fertig“.</string>
+    <string name="nachsehen_voll">Mehr passt nicht hinein. Tippe auf „Fertig“.</string>
+    <string name="nachsehen_falsche_app">Hier lese ich nicht. Wechsle zu %1$s.</string>
+    <string name="nachsehen_nichts_neues">Hier steht nichts Neues.</string>
 </resources>

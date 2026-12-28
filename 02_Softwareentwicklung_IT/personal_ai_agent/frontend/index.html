@@ -15,7 +15,7 @@
     <meta name="agent-schluessel" content="">
     <title>Personal AI Agent</title>
     <link rel="manifest" href="manifest.json">
-    <link rel="stylesheet" href="style.css?v=20261227E">
+    <link rel="stylesheet" href="style.css?v=20261228A">
 </head>
 <body>
     <div id="app">
@@ -65,6 +65,8 @@
                 <button id="tab-btn-sonos" class="modul-tab-btn" role="tab" aria-selected="false" aria-controls="sonos-sheet" type="button"><span class="tab-icon">🔊</span><span class="tab-text">Sonos</span></button>
                 <button id="tab-btn-orbit" class="modul-tab-btn" role="tab" aria-selected="false" aria-controls="orbit-sheet" type="button"><span class="tab-icon">🪐</span><span class="tab-text">Orbit</span></button>
             </nav>
+            <!-- Nur in der Android-App sichtbar (handy_nachsehen.js, Issue #65). -->
+            <button id="handy-nachsehen" class="modul-tab-btn" type="button" hidden><span class="tab-icon">📱</span><span class="tab-text">Am Handy nachsehen</span></button>
             </dialog>
         </header>
         <p id="system-update-status" class="sheet-note" role="status" aria-live="polite" hidden></p>
@@ -1239,6 +1241,7 @@
     <script src="pcloud_hinweis.js?v=20261208A"></script>
     <script defer src="orbit-kanban.js?v=20261226A"></script>
     <script src="app.js?v=20261228E"></script>
+    <script src="handy_nachsehen.js?v=20261228A"></script>
     <script src="erzaehlen.js?v=20261121D"></script>
     <script src="schlaf.js?v=20261103B"></script>
     <script src="alltag.js?v=20261228C"></script>

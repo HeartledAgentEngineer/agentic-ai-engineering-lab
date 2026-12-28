@@ -332,3 +332,16 @@ Zwei Änderungen gegen das Gefühl „20–30 Sekunden warten":
 Dauerhaft hilft zusätzlich: **Termux von der Akku-Optimierung ausnehmen**
 (Android-Einstellungen → Apps → Termux → Akku → „Nicht eingeschränkt"), damit
 die Sitzung samt Backend nicht beendet wird — dann ist der Start nahezu sofort.
+
+---
+
+## Am Handy nachsehen (28.12.2026, Issue #65)
+
+| Datei | Aufgabe | Android-frei? |
+|---|---|---|
+| `NachsehenRegel.kt` | Sperrliste, Textauswahl, Grenzen, einmalige Abholung | ja (JUnit-testbar) |
+| `NachsehenDienst.kt` | Bedienungshilfe mit Leiste, liest nur auf Tippen | nein |
+| `NachsehenDialoge.kt` | Freigaben, App-Wahl, Protokoll | nein |
+| `NachsehenSpeicher.kt` | Freigaben und Protokoll auf dem Gerät | nein |
+
+Einrichtung, Schranken und Grenzen: `../docs/changelog-2026-12-28-handy-nachsehen.md`.
