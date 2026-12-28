@@ -41,6 +41,7 @@ ZEITRAUM_NAMEN = {"min15": "15 Minuten", "min30": "30 Minuten", "stunde": "Letzt
 ZEITRAEUME = tuple(ZEITRAUM_NAMEN)
 CHATS_MAX = 3000
 SCHLUESSEL_NAME = "Hermes Agent"      # Name des Hermes-Schlüssels bei OpenRouter, nie der Schlüssel selbst
+SCHLUESSEL_ALTER_TAGE = 7             # älterer Schlüsselstand wird sichtbar als veraltet markiert (#561)
 PROJEKTE_ALTER_S = 300
 # Zeichenfolgen, die ein Schlüssel oder ein Teil davon sein könnten. OpenRouter benennt namenlose Schlüssel nach ihren Endzeichen.
 _SCHLUESSELTEIL = re.compile(r"sk-|\.\.\.|…|\*\*|[A-Za-z0-9_-]{24,}")
@@ -118,11 +119,12 @@ class Kosten:
     def _leeren(self) -> None:
         self._stelle, self._datei = 0, 0
         self._summen: tuple[Any, dict[str, dict[str, Any]]] | None = None
-        # (Beginn der 5 Minuten, Chat, Modell) -> [Tokens je Feld ..., Aufrufe, letzter Zeitstempel, Aufrufe ohne Angabe je Feld ...,
-        #   feststehender Betrag, dessen Tokens je Feld ..., dessen Aufrufe]
-        self._werte: dict[tuple[int, str, str], list[float]] = {}
+        # (Beginn der 5 Minuten, Chat, Modell, Schlüsselname) -> [Tokens je Feld ..., Aufrufe, letzter Zeitstempel,
+        #   Aufrufe ohne Angabe je Feld ..., feststehender Betrag, dessen Tokens je Feld ..., dessen Aufrufe]
+        self._werte: dict[tuple[int, str, str, str], list[float]] = {}
         self._beginn = 0.0                                          # erster protokollierter Aufruf
         self._echt: dict[str, float] | None = None                  # Kennung des Aufrufs -> abgerechneter Betrag
+        self._echt_schluessel: dict[str, str] = {}                  # Kennung des Aufrufs -> bereinigter Schlüsselname
         self._vorher: tuple[float, float] | None = None             # (Betrag ohne Chat, erster bekannter Chat)
 
     def _nachlesen(self) -> bool:
@@ -167,10 +169,31 @@ class Kosten:
             return None
         return wert if 0 <= wert < 1e6 else None
 
+    @staticmethod
+    def _schluessel_anzeige(roh: Any) -> str:
+        """Bereinigter Schlüssel-Anzeigename; niemals rohe Schlüssel, Fragmente oder sensible Namen (#561)."""
+        text = str(roh or "").strip()
+        if not text:
+            return ""
+        if _SCHLUESSELTEIL.search(text):
+            return "Schlüssel ohne Namen"
+        return "Geschützter Schlüssel" if chat_inspektor._ist_sensibler_kontext(text) else text[:60]
+
     def _abgerechnet(self) -> dict[str, float]:
-        """Von OpenRouter abgerechnete Aufrufe: Kennung -> Dollar."""
-        paare = ((z.get("kennung"), self._betrag(z.get("kosten_usd"))) for z in self._csv(self.abrechnung))
-        return {k: b for k, b in paare if k and b is not None}
+        """Von OpenRouter abgerechnete Aufrufe: Kennung -> Dollar (sammelt optional nachgewiesenen Schlüsselnamen)."""
+        betraege: dict[str, float] = {}
+        schluessel: dict[str, str] = {}
+        for z in self._csv(self.abrechnung):
+            k = z.get("kennung")
+            b = self._betrag(z.get("kosten_usd"))
+            if not k or b is None:
+                continue
+            betraege[k] = b
+            sname = self._schluessel_anzeige(z.get("schluessel") or z.get("Schluessel") or z.get("key_name"))
+            if sname:
+                schluessel[k] = sname
+        self._echt_schluessel = schluessel
+        return betraege
 
     def _vor_der_messung(self) -> tuple[float, float] | None:
         """Chats vor dem ersten Protokolleintrag aus der Sitzungsdatenbank übernehmen und den Rest zum Schlüsselstand bestimmen.
@@ -196,7 +219,7 @@ class Kosten:
         summe = 0.0
         for sid, modell, zuletzt, ein, lesen, schreiben, aus, aufrufe, usd in alte:
             tokens, n = [_zahl(ein), _zahl(lesen), _zahl(schreiben), _zahl(aus)], _zahl(aufrufe) or 1
-            schluessel = (int(zuletzt // _EIMER_S) * _EIMER_S, str(sid), str(modell or ""))
+            schluessel = (int(zuletzt // _EIMER_S) * _EIMER_S, str(sid), str(modell or ""), "")
             self._werte[schluessel] = [*tokens, n, float(zuletzt), 0, 0, 0, 0, float(usd), *tokens, n]
             summe += float(usd)
         stand = next((self._betrag(z.get("Verbrauch USD")) for z in self._csv(self.schluesselstand)
@@ -204,7 +227,7 @@ class Kosten:
         if stand is None:
             return 0.0, float(erster)
         bis, preise = self.schluesselstand.stat().st_mtime, self._preise()      # was bis zum Ablesen schon protokolliert war
-        summe += sum(self._kosten(w, w[10], w[11:15], preise.get(m)) or 0 for (e, _s, m), w in self._werte.items() if self._beginn // _EIMER_S * _EIMER_S <= e < bis)
+        summe += sum(self._kosten(w, w[10], w[11:15], preise.get(m)) or 0 for (e, _s, m, _k), w in self._werte.items() if self._beginn // _EIMER_S * _EIMER_S <= e < bis)
         return max(0.0, stand - summe), float(erster)
 
     def _rest(self, zeitraum: str) -> float:
@@ -229,7 +252,7 @@ class Kosten:
         stand = self._verbrauch()
         if stand is None or bis != float("inf") or not self._vorher or ab > self._vorher[1]:
             return None
-        bekannt = self._vorher[0] + sum(self._kosten(w, w[10], w[11:15], preise.get(m)) or 0 for (_e, _s, m), w in self._werte.items() if w[5] <= stand[1])
+        bekannt = self._vorher[0] + sum(self._kosten(w, w[10], w[11:15], preise.get(m)) or 0 for (_e, _s, m, _k), w in self._werte.items() if w[5] <= stand[1])
         return {"usd": round(stand[0], 6), "offen": round(stand[0] - bekannt, 6),
                 "zeit": datetime.fromtimestamp(stand[1]).astimezone().isoformat(timespec="minutes")}
 
@@ -259,10 +282,12 @@ class Kosten:
             eimer = int(ts // _EIMER_S) * _EIMER_S
         except (ValueError, TypeError, OverflowError, OSError):
             return
-        schluessel = (eimer, str(z.get("session_id") or ""), str(z.get("model") or z.get("model_gewuenscht") or ""))
+        kennung = str(z.get("kennung") or "")
+        key_name = self._schluessel_anzeige(z.get("schluessel") or z.get("key_name") or z.get("api_key_name")) or self._echt_schluessel.get(kennung, "")
+        schluessel = (eimer, str(z.get("session_id") or ""), str(z.get("model") or z.get("model_gewuenscht") or ""), key_name)
         w = self._werte.setdefault(schluessel, [0, 0, 0, 0, 0, 0.0, 0, 0, 0, 0, 0.0, 0, 0, 0, 0, 0])
         self._beginn = min(self._beginn or ts, ts)
-        echt = (self._echt or {}).get(str(z.get("kennung") or ""))
+        echt = (self._echt or {}).get(kennung)
         if echt is not None:
             w[10] += echt
             w[15] += 1
@@ -334,16 +359,25 @@ class Kosten:
 
     def _je_chat(self, zeitraum: str, preise: dict[str, dict[str, float]], nur: str | None = None) -> dict[str, dict[str, Any]]:
         (ab, bis), chats = grenzen(zeitraum, self.uhr()), {}
-        for (eimer, sid, modell), w in self._werte.items():
+        for (eimer, sid, modell, key_name), w in self._werte.items():
             if not ab <= eimer < bis or (nur is not None and sid != nur):
                 continue
-            c = chats.setdefault(sid, {"usd": 0.0, "tokens": 0, "aufrufe": 0, "ohne_preis": 0, "zuletzt": 0.0, "modelle": {}})
+            c = chats.setdefault(sid, {"usd": 0.0, "tokens": 0, "aufrufe": 0, "ohne_preis": 0, "zuletzt": 0.0, "modelle": {}, "schluessel": {}})
             preis = preise.get(modell)
-            c["usd"] += self._kosten(w, w[10], w[11:15], preis) or 0
-            c["ohne_preis"] += 0 if preis else int(w[4] - w[15])
-            c["tokens"] += int(sum(w[:4]))
-            c["aufrufe"] += int(w[4])
+            betrag = self._kosten(w, w[10], w[11:15], preis) or 0.0
+            ohne_p = 0 if preis else int(w[4] - w[15])
+            toks = int(sum(w[:4]))
+            aufr = int(w[4])
+            c["usd"] += betrag
+            c["ohne_preis"] += ohne_p
+            c["tokens"] += toks
+            c["aufrufe"] += aufr
             c["zuletzt"] = max(c["zuletzt"], w[5])
+            sk = c["schluessel"].setdefault(key_name, {"usd": 0.0, "tokens": 0, "aufrufe": 0, "ohne_preis": 0})
+            sk["usd"] += betrag
+            sk["tokens"] += toks
+            sk["aufrufe"] += aufr
+            sk["ohne_preis"] += ohne_p
             m = c["modelle"].setdefault(modell, [0] * 14)
             for ziel, feld in enumerate((0, 1, 2, 3, 4, 6, 7, 8, 9, 10, 11, 12, 13, 14)):
                 m[ziel] += w[feld]
@@ -388,7 +422,7 @@ class Kosten:
 
     def _alle_summen(self, preise: dict[str, dict[str, float]], jetzt: datetime) -> dict[str, dict[str, Any]]:
         fenster = [(grenzen(z, jetzt), {"usd": 0.0, "tokens": 0, "aufrufe": 0, "ohne_preis": 0}) for z in ZEITRAEUME]
-        for (eimer, _sid, modell), w in self._werte.items():
+        for (eimer, _sid, modell, _key), w in self._werte.items():
             preis = preise.get(modell)
             betrag = self._kosten(w, w[10], w[11:15], preis) or 0.0
             for (ab, bis), s in fenster:
@@ -557,13 +591,41 @@ class Kosten:
         zeilen = [(str(z.get("Schluessel") or "").strip(), self._betrag(z.get("Verbrauch USD"))) for z in self._csv(self.schluesselstand)]
         if not zeilen:
             return None
+        mtime = self.schluesselstand.stat().st_mtime
+        dt = datetime.fromtimestamp(mtime).astimezone()
+        veraltet = (self.uhr().timestamp() - mtime) > SCHLUESSEL_ALTER_TAGE * 86400
+        return {
+            "liste": sorted(({"name": self._schluessel_anzeige(n) or "Schlüssel ohne Namen",
+                              "usd": None if b is None else round(b, 6)} for n, b in zeilen),
+                            key=lambda e: -(e["usd"] or 0)),
+            "zeit": dt.isoformat(timespec="minutes"),
+            "quelle": "OpenRouter-Schlüsselstand",
+            "zeitraum": f"Gesamt bis {dt.strftime('%d.%m.%Y')}",
+            "veraltet": veraltet,
+        }
 
-        def name(roh: str) -> str:
-            if not roh or _SCHLUESSELTEIL.search(roh):
-                return "Schlüssel ohne Namen"
-            return "Geschützter Schlüssel" if chat_inspektor._ist_sensibler_kontext(roh) else roh[:60]
-        return {"liste": sorted(({"name": name(n), "usd": None if b is None else round(b, 6)} for n, b in zeilen), key=lambda e: -(e["usd"] or 0)),
-                "zeit": datetime.fromtimestamp(self.schluesselstand.stat().st_mtime).astimezone().isoformat(timespec="minutes")}
+    @staticmethod
+    def _schluessel_aufrufe(je_chat: dict[str, dict[str, Any]], zeitraum: str) -> dict[str, Any]:
+        """#561: Nachgewiesene Schlüssel je Aufruf (inkl. Schlüsselwechsel im Chat) + getrennter Restposten."""
+        je_key: dict[str, dict[str, Any]] = {}
+        unbekannt = {"usd": 0.0, "tokens": 0, "aufrufe": 0, "ohne_preis": 0}
+        for c in je_chat.values():
+            for kname, w in (c.get("schluessel") or {}).items():
+                ziel = je_key.setdefault(kname, {"name": kname, "usd": 0.0, "tokens": 0, "aufrufe": 0, "ohne_preis": 0}) if kname else unbekannt
+                ziel["usd"] += w["usd"]
+                ziel["tokens"] += w["tokens"]
+                ziel["aufrufe"] += w["aufrufe"]
+                ziel["ohne_preis"] += w["ohne_preis"]
+        liste = sorted(
+            ({**v, "usd": round(v["usd"], 6)} for v in je_key.values()),
+            key=lambda e: (-e["usd"], -e["aufrufe"], e["name"]),
+        )
+        return {
+            "liste": liste,
+            "unbekannt": {**unbekannt, "usd": round(unbekannt["usd"], 6)},
+            "quelle": "Aufrufprotokoll",
+            "zeitraum": ZEITRAUM_NAMEN.get(zeitraum, zeitraum),
+        }
 
     @staticmethod
     def kennung(sid: str) -> str:
@@ -578,7 +640,7 @@ class Kosten:
             preise, titel = self._preise(), self._titel()
             if titel is None:
                 return None
-            sid = next((s for s in {s for _e, s, _m in self._werte} | set(titel) if self.kennung(s) == kennung), None)
+            sid = next((s for s in {s for _e, s, _m, _k in self._werte} | set(titel) if self.kennung(s) == kennung), None)
             suche = self._zuordnen(titel)
             if sid is None or suche is None or self._verborgen(sid, titel, suche):
                 return None
@@ -591,13 +653,15 @@ class Kosten:
         """Alle Chats eines Zeitraums, teuerste zuerst; sensible nur als Summe. Chats ohne protokollierten Aufruf stehen ohne Betrag dabei."""
         zeitraum = zeitraum if zeitraum in ZEITRAEUME else "woche"
         leer = {"zeitraum": zeitraum, "summe": None, "sensibel": None, "chats": [], "hinweis": "", "grund": "",
-                "kurs": self.kurs(), "seit": "", "abgleich": None, "schluessel": self.schluessel(), "projekte": []}
+                "kurs": self.kurs(), "seit": "", "abgleich": None, "schluessel": self.schluessel(),
+                "schluessel_aufrufe": None, "projekte": []}
         with self._sperre:
             if not self._nachlesen():
                 return dict(leer, grund="Kein Kostenprotokoll von Hermes gefunden.")
             preise = self._preise()
             je_chat = self._je_chat(zeitraum, preise)
             erster, rest, leer["abgleich"] = self._beginn, self._rest(zeitraum), self._abgleich(zeitraum, preise)
+        leer["schluessel_aufrufe"] = self._schluessel_aufrufe(je_chat, zeitraum)
         ab, bis = grenzen(zeitraum, self.uhr())
         if erster and ab < erster:      # davor hat Hermes keine Aufrufe mitgeschrieben
             leer["seit"] = datetime.fromtimestamp(erster).date().isoformat()
@@ -618,6 +682,7 @@ class Kosten:
         liste = [{"titel": (titel[sid][0] or "Ohne Titel")[:120] if sid in titel else "Gelöschter Chat",
                   "kennung": self.kennung(sid), "herkunft": titel[sid][1] if sid in titel else "", "usd": round(c["usd"], 6), "tokens": c["tokens"],
                   "aufrufe": c["aufrufe"], "ohne_preis": c["ohne_preis"], "modelle": sorted(m for m in c["modelle"] if m)[:4],
+                  "schluessel": sorted(k for k in (c.get("schluessel") or {}) if k),
                   "je_modell": self._aufschluesselung(c["modelle"], preise), **dict(zip(("projekt", "beleg"), suche(sid))),
                   "zuletzt": datetime.fromtimestamp(c["zuletzt"]).astimezone().isoformat(timespec="minutes")}
                  for sid, c in offen[:CHATS_MAX]]
