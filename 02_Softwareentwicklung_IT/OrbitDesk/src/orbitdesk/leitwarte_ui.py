@@ -3677,7 +3677,7 @@ def render_js() -> str:
   }
   // #649: Alles, was die Chats vom Nutzer brauchen, an einer Stelle. Geparkte haben ihr Feld zusätzlich im Hangar.
   var fragenText = {};
-  function fragenZeigen() {
+  function chatFragenZeigen() {
     var feld = el("fragen"), liste = (board && board.fragen) || [], stand = JSON.stringify(liste);
     if (!feld || feld.dataset.stand === stand) { return; }
     var inhalt = feld.querySelector("div"), dort = document.activeElement, aktiv = dort && inhalt.contains(dort) ? dort.dataset.frage : "";
@@ -3900,7 +3900,7 @@ def render_js() -> str:
 
   function dockZeigen() {
     geparktZeigen();
-    fragenZeigen();
+    chatFragenZeigen();
     if (ziehen) { return; }      // #200: nicht unter der Maus neu zeichnen
     if (fokusProjekt) { fokusBauen(fokusProjekt); }
     var b = board || {};
