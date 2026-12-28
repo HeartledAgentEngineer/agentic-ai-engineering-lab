@@ -207,5 +207,9 @@ fi
 if [ -f "$PROJEKT/tools/handy/tageslauf.py" ]; then
     ( cd "$PROJEKT" && nohup python -B tools/handy/tageslauf.py --wenn-faellig --log-ordner "$PROTO_DATEN" >/dev/null 2>&1 & ) || true
 fi
+# Derselbe Lauf auch nachts, ohne dass die App geoeffnet wird (Issue #519).
+if [ -f "$PROJEKT/termux/tageslauf-nacht.sh" ]; then
+    ( nohup bash "$PROJEKT/termux/tageslauf-nacht.sh" --einrichten > "$PROTO_DATEN/tageslauf_nacht.txt" 2>&1 & ) || true
+fi
 
 exit 0
