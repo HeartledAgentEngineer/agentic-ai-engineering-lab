@@ -9066,6 +9066,70 @@ async function appSprachbefehlAusfuehren(text) {
     return true;
 }
 
+// Alles, was sich per Sprache öffnen lässt und nichts ändert. Die Kennungen kommen aus ZIELE
+// (backend/app/services/sprachbefehl_service.py); Unbekanntes bleibt ohne Wirkung.
+const SPRACH_ZIELE = {
+    'sonos': () => { appAktiviereTab('sonos'); return true; },
+    'orbit': () => { appAktiviereTab('orbit'); orbitUntertabZeigen('chat'); return true; },
+    'orbit-aufgaben': () => { appAktiviereTab('orbit'); orbitUntertabZeigen('dashboard'); return true; },
+    'mahlzeiten': () => sprachAlltag('mahlzeiten'),
+    'schlaf': () => sprachAlltag('schlaf'),
+    'tagesablauf': () => sprachAlltag('normal'),
+    'alltag-woche': () => { appAktiviereTab('alltag'); return sprachKlick('alltag-ansicht-woche'); },
+    'alltag-tag': () => { appAktiviereTab('alltag'); return sprachKlick('alltag-ansicht-tag'); },
+    'gedaechtnis': () => { oeffneGedaechtnisBlatt(); return true; },
+    'selbsttest': () => { oeffneSelbsttestBlatt(); return true; },
+    'modelle': () => { oeffneBlatt(); return true; },
+    'menue': () => sprachKlick('seitenmenue-oeffnen'),
+};
+
+function sprachAlltag(bereich) {
+    appAktiviereTab('alltag', { ohneInit: true });
+    return window.alltagSprachNavigation?.({ bereich, tag_offset: 0 }) === true;
+}
+
+/** Klickt nur, was gerade wirklich bedienbar ist. */
+function sprachKlick(id) {
+    const knopf = document.getElementById(id);
+    if (!knopf || knopf.disabled || knopf.closest('[hidden]')) return false;
+    knopf.click();
+    return true;
+}
+
+/** Schließt offene Fenster über ihr eigenes ✕, damit das Ziel nicht dahinter liegt. */
+function sprachFensterSchliessen() {
+    if (document.getElementById('seitenmenue')?.open) sprachKlick('seitenmenue-schliessen');
+    fensterLesen();
+    for (const fenster of [...offeneFenster].reverse()) fenster.schliessen();
+}
+
+function sprachBedienen(name, p) {
+    if (name === 'ziel_oeffnen') {
+        if (!Object.hasOwn(SPRACH_ZIELE, p.ziel)) return false;
+        sprachFensterSchliessen();
+        return SPRACH_ZIELE[p.ziel]();
+    }
+    if (name === 'schliessen') {
+        if (document.getElementById('seitenmenue')?.open) return sprachKlick('seitenmenue-schliessen');
+        fensterLesen();
+        const oben = offeneFenster[offeneFenster.length - 1];
+        if (oben) { oben.schliessen(); return true; }
+        return aktiverTab !== 'chat' && sprachKlick(aktiverTab + '-close');
+    }
+    if (name === 'alltag_vorbereiten') {
+        if (typeof p.text !== 'string' || !p.text.trim()) return false;
+        sprachFensterSchliessen();
+        return sprachAlltag('normal') && window.alltagTextVorbereiten?.(p.text) === true;
+    }
+    if (name === 'alltag_eintragen') {
+        return Boolean(document.getElementById('alltag-text')?.value.trim()) && sprachKlick('alltag-senden');
+    }
+    if (name === 'absenden') {
+        return aktiverTab === 'chat' && Boolean(dom.input.value.trim()) && sprachKlick('send-btn');
+    }
+    return false;
+}
+
 async function appAktionAusfuehren(akt) {
     if (!akt || !akt.aktion) return false;
     const name = akt.aktion;
@@ -9078,6 +9142,7 @@ async function appAktionAusfuehren(akt) {
         const erlaubte = ['chat', 'alltag', 'gruppen', 'erzaehlen'];
         const ziel = p && p.ziel;
         if (!erlaubte.includes(ziel)) return false;
+        if (typeof sprachFensterSchliessen === 'function') sprachFensterSchliessen();
         // Im Telefonmodus keine Navigation ausfuehren und keine falsche
         // Erfolgsaussage erzeugen (der Aufrufer meldet dann keinen Erfolg).
         if (lvGlobal && lvGlobal.carMode && lvGlobal.isCallActive) return false;
@@ -9118,6 +9183,7 @@ async function appAktionAusfuehren(akt) {
         return true;
     } else if (name === 'chat_oeffnen') {
         window.appAktiviereTab?.('chat');
+        if (typeof sprachFensterSchliessen === 'function') sprachFensterSchliessen();
         const modelSheet = document.getElementById('model-sheet');
         if (modelSheet) modelSheet.hidden = true;
         const inp = (typeof dom !== 'undefined' && dom?.input) || document.getElementById('message-input');
@@ -9165,7 +9231,8 @@ async function appAktionAusfuehren(akt) {
         return false;
     } else if (name === 'notiz_hinzufuegen') {
         const erzaehlSheet = document.getElementById('erzaehlen-sheet');
-        const erzaehlOffen = erzaehlSheet && !erzaehlSheet.hidden;
+        const erinnerung = p.art === 'erinnerung'; // gehört ins Gedächtnis, also immer in den Chat
+        const erzaehlOffen = !erinnerung && erzaehlSheet && !erzaehlSheet.hidden;
         const erzaehlText = document.getElementById('erzaehl-text');
         if (erzaehlOffen && erzaehlText) {
             const vorh = erzaehlText.value.trim();
@@ -9176,8 +9243,13 @@ async function appAktionAusfuehren(akt) {
         } else {
             const chatInput = (typeof dom !== 'undefined' && dom?.input) || document.getElementById('message-input');
             if (chatInput) {
+                if (erinnerung) {
+                    if (typeof sprachFensterSchliessen === 'function') sprachFensterSchliessen();
+                    window.appAktiviereTab?.('chat');
+                }
                 const vorh = chatInput.value.trim();
-                const neu = p.text || '';
+                // „Merk dir“ löst beim Absenden das Speichern im Gedächtnis aus.
+                const neu = (erinnerung ? 'Merk dir: ' : '') + (p.text || '');
                 chatInput.value = vorh ? (vorh + ' ' + neu) : neu;
                 chatInput.focus();
                 return true;
@@ -9206,7 +9278,7 @@ async function appAktionAusfuehren(akt) {
         }
         return false;
     }
-    return false;
+    return typeof sprachBedienen === 'function' ? sprachBedienen(name, p) : false;
 }
 
 // ── Reine Hilfsfunktionen fuer RMS-Pegel und PCM-Downsampling (Voll-Duplex) ──
