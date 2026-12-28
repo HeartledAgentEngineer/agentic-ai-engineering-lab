@@ -108,7 +108,7 @@ bash .githooks/hooks-testen.sh
 | RAG-Systeme | `02_Softwareentwicklung_IT/RAG-Systeme` | `#38BDF8` | `python -m pytest -q tests` | — | — |
 | SonosMusicDrop | `02_Softwareentwicklung_IT/SonosMusicDrop` | `#FBBF24` | laut README | laut README | — |
 | Azure-Projekte | `03_Azure_Projects` | `#94A3B8` | `./.venv/Scripts/python.exe -m pytest tests -q` | — | — |
-| Workspace (Chat „Portfolio-Optimierung“) | Workspace-Wurzel und Schaufensterrepo | `#E5E7EB` | je Bereich: `python -m unittest discover -s werkzeuge/tests`, `python -m pytest werkzeuge/schaufenster/tests -q`, `bash .githooks/hooks-testen.sh`; im Schaufenster dessen CI | — | Schaufenster `v*`, nur nach Ja |
+| Workspace (Chat „Portfolio-Optimierung“) | Workspace-Wurzel und Schaufensterrepo | `#E5E7EB` | je Bereich: `python -m pytest werkzeuge/tests -q -p no:cacheprovider`, `python -m pytest werkzeuge/schaufenster/tests -q`, `bash .githooks/hooks-testen.sh`; im Schaufenster dessen CI | — | Schaufenster `v*`, nur nach Ja |
 
 ## 7. Verbote
 
