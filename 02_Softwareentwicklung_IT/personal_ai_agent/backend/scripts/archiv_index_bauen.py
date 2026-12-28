@@ -234,6 +234,7 @@ class EinbetterOpenRouter:
         basis_url: str = STANDARD_BASIS,
         stapel: int = 100,
         wiederholungen: int = 3,
+        anbieter: Optional[Dict[str, Any]] = None,
     ):
         if not schluessel:
             raise ValueError("Kein OPENROUTER_API_KEY vorhanden.")
@@ -242,6 +243,7 @@ class EinbetterOpenRouter:
         self.basis_url = basis_url.rstrip("/")
         self.stapel = max(1, stapel)
         self.wiederholungen = wiederholungen
+        self.anbieter = anbieter          # Vorgaben an OpenRouter, z. B. nur Anbieter ohne Speicherung
         self.token_gesamt = 0
         self.aufrufe = 0
 
@@ -254,7 +256,8 @@ class EinbetterOpenRouter:
                 antwort = httpx.post(
                     f"{self.basis_url}/embeddings",
                     headers={"Authorization": f"Bearer {self.schluessel}"},
-                    json={"model": self.modell, "input": list(texte)},
+                    json={"model": self.modell, "input": list(texte),
+                          **({"provider": self.anbieter} if self.anbieter else {})},
                     timeout=120,
                 )
                 if antwort.status_code >= 400 and versuch + 1 < self.wiederholungen:
