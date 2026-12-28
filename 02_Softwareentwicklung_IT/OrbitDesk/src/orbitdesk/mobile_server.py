@@ -29,7 +29,7 @@ from pathlib import Path
 from typing import Any, Callable
 from urllib.parse import parse_qs, urlparse
 
-from . import anzeige, beschreibung, chat_inspektor, chat_mitlesen, entscheidungen, hermes_kosten, issue_aktionen, kaskade, klartext, leitwarte_aktivitaet, leitwarte_anruf, leitwarte_daten, leitwarte_orbi, leitwarte_start, leitwarte_steuerung, leitwarte_ui, leitwarte_verwaltung, mcp_server, orbi_brain, orbi_proaktiv, mobile_ui, orbi_sortierer, programmsymbol, signale, terminal_backend, uebersicht_modell as um, zustand
+from . import anzeige, beschreibung, chat_inspektor, chat_mitlesen, chat_verlauf, entscheidungen, hermes_kosten, issue_aktionen, kaskade, klartext, leitwarte_aktivitaet, leitwarte_anruf, leitwarte_daten, leitwarte_orbi, leitwarte_start, leitwarte_steuerung, leitwarte_ui, leitwarte_verwaltung, mcp_server, orbi_brain, orbi_proaktiv, mobile_ui, orbi_sortierer, programmsymbol, signale, terminal_backend, uebersicht_modell as um, zustand
 
 STANDARD_HOST = "127.0.0.1"
 STANDARD_PORT = 8765
@@ -715,8 +715,13 @@ class _OrbitDeskHandler(BaseHTTPRequestHandler):
             if not self._bearer_ok():
                 self._sende_json(HTTPStatus.UNAUTHORIZED, {"fehler": "Nicht autorisiert."})
                 return
-            frage = {k: v[0][:200] for k, v in parse_qs(urlparse(self.path).query).items()}
+            frage = {k: v[0][:8000] for k, v in parse_qs(urlparse(self.path).query).items()}
             try:
+                if frage.get("verlauf"):      # #600: alle Programme in einer Zeitfolge
+                    self._sende_json(HTTPStatus.OK, chat_verlauf.stand(
+                        frage.get("thema", ""), frage.get("filter", ""), bevorzugt=frage.get("harness", ""), vor=frage.get("vor", ""),
+                        seit=frage.get("seit", ""), marke=frage.get("marke", "")))
+                    return
                 self._sende_json(HTTPStatus.OK, chat_mitlesen.stand(
                     frage.get("thema", ""), frage.get("harness", ""), marke=frage.get("marke", "")))
             except Exception:  # noqa: BLE001 - saubere Antwort statt Verbindungsabbruch, ohne Inhalt

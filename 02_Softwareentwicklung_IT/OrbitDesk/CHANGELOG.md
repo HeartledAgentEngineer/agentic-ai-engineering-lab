@@ -1,5 +1,14 @@
 ## Unveröffentlicht
 
+## [0.11.79] - 2026-12-28
+
+### Neu
+- „Kanban + Chat“ zeigt einen Projektverlauf über alle Programme in einer Zeitfolge, mit Uhrzeit, Filter je Programm und einer Zeile bei jedem
+  Wechsel. Ältere Teile laden beim Hochscrollen nach. Über dem Verlauf und im Schreibfeld steht, welcher Chat die Nachricht bekommt (#600).
+
+### Behoben
+- Am Handy und im Hochformat blieben dem Chat in dieser Ansicht nur wenige Pixel Höhe (#600).
+
 ## [0.11.78] - 2026-12-28
 
 ### Neu

@@ -13,3 +13,10 @@ def test_chat_hat_im_querformat_eine_eigene_spalte():
     assert re.search(r"#mitlesen \{ grid-column:2; grid-row:1 / 3;", regeln)
     assert re.search(r"#fokus-inhalt \{ grid-column:1;", regeln)
     assert html.index("#mitlesen { flex:0 1 52vh") < block.start()      # die Regel muss nach der Grundform stehen
+
+
+def test_chat_hat_am_handy_und_im_hochformat_hoehe():
+    """#600: Die Ansicht rollt als Ganzes; der Chat behält eine feste Höhe statt des Rests unter Einstellungen und Kanban."""
+    html = leitwarte_ui.render_html()
+    block = re.search(r"@media \(max-width:899px\) \{(\s+#fokus \{.*?)\n    \}", html, re.S)
+    assert block and "overflow:auto" in block[1] and re.search(r"#mitlesen \{ flex:0 0 auto; height:\d+vh; \}", block[1])
