@@ -31,6 +31,23 @@ def projekte() -> set[str]:
         return set()
 
 
+def genannt(text: str, namen: set[str]) -> str:
+    """Das eine Projekt, das im Gesagten vorkommt. Leer, wenn keines oder mehrere genannt sind."""
+    norm = " " + re.sub(r"[\W_]+", " ", text.lower()) + " "
+    treffer = {bindung.projekt(n) for n in namen if f" {re.sub(r'[^0-9a-zäöüß]+', ' ', n.lower()).strip()} " in norm}
+    return treffer.pop() if len(treffer) == 1 else ""
+
+
+def _labels(projekt: str, repo: Path, runner: Callable[[list[str], Path], str]) -> list[str]:
+    return [l["name"] for l in json.loads(runner(["gh", "label", "list", "--search", "projekt:", "--limit", "200", "--json", "name"], repo))
+            if l["name"].lower().startswith("projekt:") and bindung.projekt(l["name"].split(":", 1)[1]) == projekt]
+
+
+def label_fehlt(projekt: str, *, repo: Path | None = None, runner: Callable[[list[str], Path], str] = issue_aktionen._ausfuehren) -> bool:
+    """Schon vor der Rückfrage prüfen, nicht erst nach dem „Ja“ (#771)."""
+    return len(_labels(projekt, repo or ld.repo_wurzel(), runner)) != 1
+
+
 def _pii_funde(text: str, repo: Path, *, namen_pflicht: bool = False) -> list[str]:
     """Nur die Art der Funde, nie der Inhalt."""
     datei = repo / "werkzeuge" / "pii_schranke.py"
@@ -142,8 +159,7 @@ def anlegen(projekt: str, titel: str, text: str = "", *, repo: Path | None = Non
     d = entwurf(projekt, titel, text, repo=repo, pii_fn=pii_fn)
     if kriterien:
         kriterien = entwurf(projekt, titel, "; ".join(punkte(kriterien)), repo=repo, pii_fn=pii_fn)["text"]      # dieselbe Prüfung
-    labels = [l["name"] for l in json.loads(runner(["gh", "label", "list", "--search", "projekt:", "--limit", "200", "--json", "name"], repo))
-              if l["name"].lower().startswith("projekt:") and bindung.projekt(l["name"].split(":", 1)[1]) == d["thema"]]
+    labels = _labels(d["thema"], repo, runner)
     if len(labels) != 1:
         raise Abgelehnt(f"Für {d['thema']} gibt es auf GitHub kein eindeutiges Projekt-Label.")
     offene = json.loads(runner(["gh", "issue", "list", "--state", "open", "--label", labels[0], "--limit", "200",

@@ -14,7 +14,7 @@ import re
 from dataclasses import dataclass, field
 from typing import Any, Callable
 
-from . import alle, assistent, chat_inspektor, chat_nachricht, kosten_budget, modi, orbi_app, paare, protokoll, pruefer_wahl, sprach_zentrale, ziele
+from . import alle, assistent, chat_inspektor, chat_nachricht, kosten_budget, leitwarte_bindung, modi, orbi_app, paare, protokoll, pruefer_wahl, sprach_zentrale, ziele
 
 MAX_SCHRITTE = 12
 LESEN, AENDERN, LOESCHEN = "lesen", "aendern", "loeschen"
@@ -649,6 +649,7 @@ def validieren(roh: Any, themen: list[str] | set[str] | tuple[str, ...], aeusser
     hermes_genannt = "hermes" in f"{aeusserung} {vorige_aeusserung}".lower()
     aktuell = set(themen)
     umbenennungen: dict[str, str] = {}
+    ersetzt: dict[str, str] = {}      # #771: Thema des Modells -> tatsächlich genanntes Projekt
     schritte: list[Schritt] = []
 
     for eintrag in roh:
@@ -684,16 +685,26 @@ def validieren(roh: Any, themen: list[str] | set[str] | tuple[str, ...], aeusser
         # Themen (bestehend)
         if name == "aufgabe_anlegen":        # #392: auch Projekte ohne Chat-Thema; sensible und persönliche Inhalte nie
             from . import issue_anlegen
-            projekt = thema_aufloesen(sauber["thema"], aktuell, umbenennungen) or thema_aufloesen(sauber["thema"], issue_anlegen.projekte())
+            bekannt = issue_anlegen.projekte()
+            projekt = thema_aufloesen(sauber["thema"], aktuell, umbenennungen) or thema_aufloesen(sauber["thema"], bekannt)
+            projekt = issue_anlegen.genannt(aeusserung, bekannt) or issue_anlegen.genannt(vorige_aeusserung, bekannt) or projekt      # #771: das Gesagte zählt
             if projekt is None:
                 return Rueckfrage(f"Das Projekt {_kurz(sauber['thema'])} kenne ich nicht. Zu welchem Projekt gehört die Idee?")
+            projekt = projekt if chat_inspektor.ist_sensibles_thema(projekt) else leitwarte_bindung.chat_projekt(projekt)      # Chatname -> Projekt
             try:
+                ersetzt[sauber["thema"]] = projekt
                 fertig, trotzdem = "; ".join(issue_anlegen.punkte(sauber.get("fertig_wenn"))), sauber.get("trotzdem")
                 sauber = issue_anlegen.entwurf(projekt, sauber["titel"], sauber.get("text", ""))
                 if fertig:
                     sauber["fertig_wenn"] = issue_anlegen.entwurf(projekt, sauber["titel"], fertig)["text"]
             except issue_anlegen.Abgelehnt as fehler:
                 return Rueckfrage(f"{fehler} Ich habe nichts angelegt.")
+            try:
+                ohne_label = issue_anlegen.label_fehlt(projekt)
+            except Exception:  # noqa: BLE001 - ohne GitHub meldet sich das Anlegen selbst
+                ohne_label = False
+            if ohne_label:
+                return Rueckfrage(f"Für {projekt} gibt es auf GitHub kein Projekt-Label. Zu welchem Projekt gehört die Aufgabe?")
             try:
                 schon = None if trotzdem else issue_anlegen.aehnliche(projekt, sauber["titel"])
             except Exception:  # noqa: BLE001 - ohne GitHub fällt nur der Hinweis weg, das Anlegen meldet sich selbst
@@ -717,6 +728,11 @@ def validieren(roh: Any, themen: list[str] | set[str] | tuple[str, ...], aeusser
                 sauber = {"offen": orbi_fragen.finden(projekt, int(nummer) if nummer else None), "text": sauber["text"], "thema": projekt}
             except orbi_fragen.Abgelehnt as fehler:
                 return Rueckfrage(str(fehler))
+        if name in ("auftrag_delegieren", "chat_anweisen") and sauber["thema"] in ersetzt:      # der Auftrag folgt der Aufgabe
+            ziel = leitwarte_bindung.chat_thema(ersetzt[sauber["thema"]], sorted(aktuell))
+            if ziel not in aktuell:
+                return Rueckfrage(f"Für {ersetzt[sauber['thema']]} gibt es keinen eindeutigen Chat. Soll ich nur die Aufgabe anlegen?")
+            sauber["thema"] = ziel
         for arg in _THEMA_ARGUMENTE.get(name, ()):
             gefunden = thema_aufloesen(sauber[arg], aktuell, umbenennungen)
             if gefunden is None:

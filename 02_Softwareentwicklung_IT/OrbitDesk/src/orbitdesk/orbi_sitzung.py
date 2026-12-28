@@ -1132,6 +1132,11 @@ class Sitzung:
         except Exception:  # noqa: BLE001 - fehlende Fakten dürfen die Antwort nicht stoppen
             return ""
 
+    @staticmethod
+    def _projekte() -> list[str]:
+        from . import chat_inspektor, issue_anlegen
+        return sorted(p for p in issue_anlegen.projekte() if not chat_inspektor.ist_sensibles_thema(p))
+
     def _systemtext(self, themen: list[str]) -> str:
         werkzeuge = []
         for name, w in orbi_planer.WERKZEUGE.items():
@@ -1159,6 +1164,7 @@ class Sitzung:
             + "\n".join(werkzeuge)
             + "\nThemen gibt es nur diese (exakte Kennung verwenden, nie raten):\n"
             + ("\n".join(themenzeilen) or "- (keine)")
+            + "\nNur bei aufgabe_anlegen ist thema das Projekt, um das es geht, auch ohne eigenen Chat: " + (", ".join(self._projekte()) or "nur die Themen oben") + "."
             + "\nRollen sind claude, codex, hermes oder agy (agy = Antigravity). Hermes setzt du nur, wenn Sebastian ihn ausdrücklich "
             "nennt. Bezüge wie „das gleiche auch für X“ löst du aus dem bisherigen Verlauf auf. Bei thema_uebergeben ist anstossen "
             "true, wenn Sebastian den Chat anstoßen lassen will, und von der bisherige Master, falls genannt. "
