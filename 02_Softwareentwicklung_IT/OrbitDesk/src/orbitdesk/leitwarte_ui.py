@@ -152,6 +152,7 @@ _SEITE = """<!doctype html>
       border:1px solid var(--rand); box-shadow:0 8px 24px rgba(0,0,0,.65);
       font-size:.73rem; line-height:1.38;
     }
+    #kurzinfo button { pointer-events:auto; margin:7px 0 4px; min-height:38px; }
     #kurzinfo b { color:#fff; display:block; margin-bottom:2px; }
     #kurzinfo .worum { margin-bottom:5px; }
     #kurzinfo .commit { padding-left:8px; border-left:2px solid #6ecdff; margin:2px 0; font-variant-numeric:tabular-nums; }
@@ -4227,15 +4228,15 @@ def render_js() -> str:
     return s.state;
   }
   // #431, #558: Der Pull Request wartet vor dem Schild. Erst frische bestandene Prüfung + Mergefreigabe öffnet es;
-  // bei erneutem Prüflauf, roter Prüfung, neuem Commit, Konflikt, fehlender Freigabe oder veraltetem Stand wird die
-  // Freigabe zurückgenommen und der Platz freigegeben. Erst der bestätigte Merge setzt das Shuttle auf.
+  // #603: Wer einmal im Hangar ist, bleibt drin. Fällt die Freigabe dort weg, gleitet es auf einen Warteplatz und die Plakette
+  // nennt den Grund. Nur im Anflug kehrt es um. Ein veralteter oder ungelesener Stand ist nie ein Grund umzukehren.
   var IM_HANGAR = 0.98, DRINNEN = 0.96;
   // #435: Rechts landet immer nur eins. Wer am weitesten ist, bleibt dran; weitere gemergte warten vor dem Schild oder schwebend.
   function rampenSchiff(alle) {
     return alle.filter(function (sh) { return sh.zustand === "gelandet" && !kranFertig[flugKennung(sh)]; })
       .sort(function (a, b) { return b.fort - a.fort || (a.pr ? a.pr.nummer : 0) - (b.pr ? b.pr.nummer : 0); })[0] || null;
   }
-  function schwebt(sh) { return sh.zustand === "schild" && sh.fort >= FELD_EIN && !sh.rueckkehr && pruefungBestanden(sh); }
+  function schwebt(sh) { return sh.zustand === "schild" && sh.fort >= FELD_EIN && !sh.rueckkehr; }
   function imHangar(sh) { return schwebt(sh) && sh.fort >= DRINNEN; }      // erst jetzt ist es auch mit gültiger Freigabe drinnen
   function pruefungBestanden(sh) {
     if (!sh || sh.zustand !== "schild" || !sh.pr || prStufe(sh.pr) !== "bereit") { return false; }
@@ -4256,6 +4257,11 @@ def render_js() -> str:
       if ((board.fehler || []).some(function (f) { return /^prs:/.test(String(f)); })) { return true; }
     }
     return false;
+  }
+  function freigabeWeg(sh) {      // belegter Grund, nicht bloß fehlende Daten
+    if (pruefungBestanden(sh) || !sh.pr || standVeraltetFuerEinflug(sh)) { return false; }
+    return !(sh.pr.ci === "gruen" && (!sh.pr.merge || sh.pr.merge === "unbekannt") && !sh.pr.entwurf && !sh.pr.freigabe_fehlt &&
+             (!sh.freigabeCommit || sh.pr.pr_commit === sh.freigabeCommit));      // GitHub rechnet nach jedem Merge neu
   }
   function freigabeGrund(sh) {
     if (!sh || !sh.pr) { return "Stand offen"; }
@@ -4281,7 +4287,7 @@ def render_js() -> str:
       if (!o) { return; }
       if (!schwebt(sh)) { o.warteplatz = 0; }
       if (!imHangar(sh)) { o.drinSeit = null; } else if (o.drinSeit == null) { o.drinSeit = jetzt; }
-      if (schwebt(sh) && !o.warteplatz && (landet || imHangar(sh) && jetzt - o.drinSeit >= WARTET_LANGE)) {
+      if (schwebt(sh) && !o.warteplatz && (landet || imHangar(sh) && (freigabeWeg(sh) || jetzt - o.drinSeit >= WARTET_LANGE))) {
         for (var n = 1; n <= WARTEPLAETZE && !o.warteplatz; n++) {
           if (!alle.some(function (x) { return x.orbit && x.orbit.warteplatz === n; })) { o.warteplatz = n; }
         }
@@ -4295,7 +4301,18 @@ def render_js() -> str:
     // #558: Unmittelbar vor/während Einflug Freigabe gegen aktuellen PR, Commit und Standalter prüfen.
     alle.forEach(function (sh) {
       if (sh.zustand !== "schild" || !sh.pr) { sh.rueckkehr = false; sh.freigabeCommit = ""; sh.warteAufAbruf = ""; return; }
-      if ((sh.fort >= FELD_EIN || sh.freigabeCommit) && !pruefungBestanden(sh)) {
+      if (schwebt(sh)) {
+        if (sh.pr.pr_commit && sh.freigabeCommit && sh.pr.pr_commit !== sh.freigabeCommit && !standVeraltetFuerEinflug(sh)) {
+          sh.warteAufAbruf = typeof board !== "undefined" && board ? board.github_abruf : "";      // die grüne Prüfung gehört noch zum alten Commit
+          sh.freigabeCommit = sh.pr.pr_commit; sh.freigabeGrund = "neuer Commit, wird neu geprüft";
+        } else if (pruefungBestanden(sh)) {
+          sh.freigabeCommit = sh.pr.pr_commit || ""; sh.freigabeGrund = ""; sh.warteAufAbruf = "";
+        } else if (freigabeWeg(sh) && !(sh.freigabeGrund && sh.pr.ci !== "rot" && prStufe(sh.pr) !== "loesen")) {
+          sh.freigabeGrund = freigabeGrund(sh);
+        }
+      } else if (sh.freigabeCommit && !sh.rueckkehr && !freigabeWeg(sh)) {
+        // Anflug läuft weiter
+      } else if ((sh.fort >= FELD_EIN || sh.freigabeCommit) && !pruefungBestanden(sh)) {
         if (!sh.rueckkehr) {
           sh.rueckkehr = true;
           sh.freigabeGrund = freigabeGrund(sh);
@@ -4314,7 +4331,7 @@ def render_js() -> str:
     var wartend = alle.filter(function (sh) { return schwebt(sh) && sh.orbit && sh.orbit.warteplatz; }).length;
     var belegt = wartend >= WARTEPLAETZE || alle.some(function (sh) { return (schwebt(sh) && !(sh.orbit && sh.orbit.warteplatz)) || (sh.zustand === "gelandet" && sh.pr && !kranFertig[flugKennung(sh)]); });
     var dran = belegt ? null : alle.filter(function (sh) {
-      return pruefungBestanden(sh) && !schwebt(sh) && !sh.rueckkehr && !(sh.orbit && (sh.orbit.wartePlatz || sh.orbit.kehre));
+      return (pruefungBestanden(sh) || sh.freigabeCommit && !freigabeWeg(sh)) && !schwebt(sh) && !sh.rueckkehr && !(sh.orbit && (sh.orbit.wartePlatz || sh.orbit.kehre));
     }).sort(function (a, b) {
       function platz(sh) { var l = landePlatz(sh.pr.nummer); return l ? l.platz : 999; }
       return platz(a) - platz(b) || a.pr.nummer - b.pr.nummer;
@@ -5909,10 +5926,10 @@ def render_js() -> str:
     } else if (s.pr) {
       var ciText = s.ci === "gruen" ? "CI grün" : s.ci === "rot" ? "CI rot" : s.ci === "laeuft" ? "CI läuft" : "ohne CI";
       // #444: eine Aufgabe, eine Nummer. #431, #558: Freigabe und tatsächlicher Zustand bleiben getrennt.
-      var widerrufen = s.rueckkehr || (s.warteAufAbruf && board && s.warteAufAbruf === board.github_abruf) ||
-        (s.zustand === "schild" && s.fort >= FELD_EIN && !pruefungBestanden(s));
+      var widerrufen = s.rueckkehr || (!schwebt(s) && s.warteAufAbruf && board && s.warteAufAbruf === board.github_abruf);
       github = widerrufen ? "Freigabe zurückgenommen · " + (s.freigabeGrund || freigabeGrund(s)) :
         schwebt(s) && !imHangar(s) ? "Fliegt in den Hangar" :
+        schwebt(s) && !pruefungBestanden(s) ? "Im Hangar · " + (freigabeWeg(s) ? s.freigabeGrund || freigabeGrund(s) : "Stand wird aktualisiert") :
         imHangar(s) ? "Im Hangar · " + mergePhase(s.pr, aktiv) :
         s.ci === "laeuft" ? "Darf ich landen? · Prüfung läuft" :
         s.ci === "gruen" && s.pr.merge === "nachziehen" && !s.pr.entwurf ? "Darf ich landen? · Branch aktualisieren" :
@@ -6126,11 +6143,12 @@ def render_js() -> str:
   var hoverShuttle = null;
   // #494: Der erste Klick oder Tipp markiert nur und lässt die kleine Karte stehen, der zweite auf dasselbe Shuttle öffnet alles.
   var markiert = null, karteFuer = null;
+  var karteZu = false;      // #602: Wer das markierte Shuttle fliegen lässt, will es sehen. Erneutes Antippen zeigt die Karte wieder.
   function markiertesShuttle() {
     return markiert ? shuttles.filter(function (s) { return s.kennung === markiert && (imAktivenOrbit(s) || schwebt(s)); })[0] || null : null;
   }
   function kurzinfoAktualisieren() {
-    var box = el("kurzinfo"), s = hoverShuttle || markiertesShuttle();
+    var box = el("kurzinfo"), s = hoverShuttle || (karteZu ? null : markiertesShuttle());
     karteFuer = s;
     if (!s) { box.classList.add("hidden"); return; }
     leeren(box);
@@ -6140,6 +6158,14 @@ def render_js() -> str:
       [st.agent, st.chat, st.github, s.worktreeVorhanden && s.git].filter(Boolean).forEach(function (t) { knoten("div", t, box); });
     }
     kurzinfoZeilen(s, issueVon(s)).forEach(function (z) { knoten("div", z[1], box, z[0]); });
+    if (s.kennung === markiert && s.projekt) {      // #602: nur an der stehenden Karte, unter der Maus wandert sie mit
+      var hin = knoten("button", "Kanban + Chat", box); hin.type = "button";
+      hin.addEventListener("click", function (ev) {
+        ev.stopPropagation();
+        hoverShuttle = null; markiert = null; kurzinfoAktualisieren();
+        fokusZeigen(s.projekt, arbeitDetail(s).harness);
+      });
+    }
     knoten("div", s.kennung === markiert ? "Nochmal antippen öffnet alles" : "Antippen markiert", box, "leise");
     box.classList.remove("hidden");
     kurzinfoSetzen();
@@ -6153,7 +6179,21 @@ def render_js() -> str:
     box.style.left = Math.max(8, links) + "px";
     box.style.top = Math.max(8, Math.min(innerHeight - box.offsetHeight - 8, y - 18)) + "px";
   }
+  function ziehZeichnen(dpr) {      // #602: Linie zum Ziel, solange gezogen wird
+    var s = orbitZiehen, w = ziehWeg;
+    if (!s || !w || !w.weit || s.px == null) { return; }
+    var geht = !!orbitZielPunkt(w.x, w.y, s), x = w.x * dpr, y = w.y * dpr;
+    cx.save();
+    cx.strokeStyle = geht ? "#8fe3ff" : "#ff9c8f"; cx.lineWidth = 2 * dpr; cx.globalAlpha = 0.9;
+    cx.setLineDash([7 * dpr, 6 * dpr]);
+    cx.beginPath(); cx.moveTo(s.px, s.py); cx.lineTo(x, y); cx.stroke();
+    cx.setLineDash([]);
+    cx.beginPath(); cx.arc(x, y, 24 * dpr, 0, Math.PI * 2); cx.stroke();
+    cx.beginPath(); cx.arc(x, y, 4 * dpr, 0, Math.PI * 2); cx.stroke();
+    cx.restore();
+  }
   function markierungZeichnen(jetzt, dpr) {
+    ziehZeichnen(dpr);
     var s = markiertesShuttle();
     if (markiert && !s && !hoverShuttle && karteFuer) { kurzinfoAktualisieren(); }      // gelandet oder verschwunden
     if (!s || s.px == null) { return; }
@@ -6377,12 +6417,13 @@ def render_js() -> str:
       var bewegt = teil.zuletzt ? pBasis.clone().sub(teil.zuletzt) : null, tempo = bewegt ? bewegt.length() / dtZ : 0;
       teil.zuletzt = pBasis.clone();
       var tangente = kurve.getTangent(Math.max(0.001, Math.min(0.999, tOrbit))).normalize();
-      // Steigen und Sinken höchstens schräg (#368); in Ruhe gilt die Neigung der Bahn.
-      var ruhe = Math.asin(Math.max(-1, Math.min(1, tangente.y))) * Math.cos(lage.gier);
-      var steigen = tempo > 0.02 ? Math.max(-0.6, Math.min(0.6, Math.atan2(bewegt.y, Math.hypot(bewegt.x, bewegt.z)))) : ruhe;
-      var nickZiel = ruhe + (steigen - ruhe) * Math.min(1, tempo / 0.15);
+      // Steigen und Sinken höchstens schräg (#368); in Ruhe liegt das Shuttle waagerecht, auch weit außen (#602).
+      var fahrt = Math.min(1, tempo / 0.9);      // wird schon beim Bremsen waagerecht, nicht erst nach der Ankunft
+      teil.fahrt = teil.fahrt === undefined ? fahrt : teil.fahrt + (fahrt - teil.fahrt) * (1 - Math.exp(-dtZ * 5));
+      var steigen = tempo > 0.02 ? Math.max(-0.6, Math.min(0.6, Math.atan2(bewegt.y, Math.hypot(bewegt.x, bewegt.z)))) : 0;
+      var nickZiel = steigen * fahrt;
       teil.nick = teil.nick === undefined ? nickZiel : teil.nick + (nickZiel - teil.nick) * (1 - Math.exp(-dtZ * 5));
-      teil.gruppe.quaternion.copy(orbitLage(lage.gier + orbitKurs(tangente), teil.nick, orbitBanking(s)));
+      teil.gruppe.quaternion.copy(orbitLage(lage.gier + orbitKurs(tangente) * teil.fahrt, teil.nick, orbitBanking(s)));
       var pNow = pBasis.clone();
       if (!bewegungRuhig()) { pNow.y += Math.sin(jetzt / (imLimit ? 1300 : 900) + s.phase) * 0.008; }   // Grundschweben nur in der Hoehe
       teil.gruppe.position.copy(pNow);
@@ -6728,12 +6769,57 @@ def render_js() -> str:
   }
 
   var orbitZiehen = null;      // #423: gegriffenes Shuttle; es fliegt erst nach dem Loslassen
-  window.addEventListener("mousedown", function (e) {
-    if (e.target && e.target.closest && e.target.closest("#konsole, #anmelden, #nachtrag")) { return; }
+  var ziehWeg = null;          // #602: { x0, y0, x, y, weit } in Bildschirmpunkten, für Finger und Maus
+  function hinfliegen(sh, x, y) {
+    var ziel = sh && orbitZielPunkt(x, y, sh);
+    if (!ziel) { return false; }
+    maus.bewegt = performance.now();
+    orbitZielSetzen(sh, ziel.fort, ziel.hoch, ziel.quer);
+    platzMerken(flugKennung(sh), sh.orbit);
+    if (sh.kennung !== "probe") { hervor = markiert = sh.kennung; }
+    karteZu = true; hoverShuttle = null; kurzinfoAktualisieren();      // freie Sicht auf den Flug
+    if (!el("detailkarte").classList.contains("steuerung")) { detailZeigen(null); }
+    return true;
+  }
+  function ziehStart(x, y) {
     var dpr = pixelDichte();
-    orbitZiehen = shuttles.filter(function (sh) { return shuttleGetroffen(sh, e.clientX * dpr, e.clientY * dpr, dpr); })[0] || null;
+    orbitZiehen = shuttles.filter(function (sh) { return imAktivenOrbit(sh) && shuttleGetroffen(sh, x * dpr, y * dpr, dpr); })[0] || null;
+    ziehWeg = orbitZiehen ? { x0: x, y0: y, x: x, y: y, weit: false } : null;
+  }
+  function ziehBewegen(x, y) {
+    if (!ziehWeg) { return; }
+    ziehWeg.x = x; ziehWeg.y = y; maus.bewegt = performance.now();
+    if (!ziehWeg.weit && Math.hypot(x - ziehWeg.x0, y - ziehWeg.y0) > 12) {
+      ziehWeg.weit = true; karteZu = true; hoverShuttle = null; kurzinfoAktualisieren();
+    }
+  }
+  // Ein Wisch erzeugt im Browser keinen Klick. Ein kurzes Tippen läuft weiter über den Klick.
+  window.addEventListener("touchstart", function (e) {
+    orbitZiehen = null; ziehWeg = null;
+    if (e.touches.length !== 1 || (e.target && e.target.closest && e.target.closest("#konsole, #anmelden, #nachtrag, #kurzinfo"))) { return; }
+    ziehStart(e.touches[0].clientX, e.touches[0].clientY);
+  }, { passive: true });
+  window.addEventListener("touchmove", function (e) {
+    if (!ziehWeg) { return; }
+    if (e.touches.length !== 1) { orbitZiehen = null; ziehWeg = null; return; }
+    if (e.cancelable) { e.preventDefault(); }      // sonst rollt die Seite unter dem Finger
+    ziehBewegen(e.touches[0].clientX, e.touches[0].clientY);
+  }, { passive: false });
+  window.addEventListener("touchend", function (e) {
+    var sh = orbitZiehen, weg = ziehWeg; orbitZiehen = null; ziehWeg = null;
+    if (!sh || !weg || !weg.weit) { return; }
+    if (e.cancelable) { e.preventDefault(); }
+    hinfliegen(sh, weg.x, weg.y); dockZeigen();
+  }, { passive: false });
+  window.addEventListener("touchcancel", function () { orbitZiehen = null; ziehWeg = null; });
+  window.addEventListener("mousedown", function (e) {
+    if (e.target && e.target.closest && e.target.closest("#konsole, #anmelden, #nachtrag, #kurzinfo")) { return; }
+    ziehStart(e.clientX, e.clientY);
   });
   window.addEventListener("mousemove", function (e) {
+    if (ziehWeg && e.buttons === 0) { orbitZiehen = null; ziehWeg = null; }      // außerhalb des Fensters losgelassen
+    if (ziehWeg) { ziehBewegen(e.clientX, e.clientY); if (ziehWeg.weit) { return; } }
+    if (e.target && e.target.closest && e.target.closest("#kurzinfo")) { return; }      // #602: nicht unter dem Finger neu bauen
     var dpr = pixelDichte();
     maus.x = e.clientX * dpr; maus.y = e.clientY * dpr; maus.cx = e.clientX; maus.cy = e.clientY;
     maus.bewegt = performance.now();
@@ -6757,17 +6843,13 @@ def render_js() -> str:
     if (e.target && e.target.closest && e.target.closest("#konsole, #anmelden, #nachtrag")) { return; }
     var dpr = pixelDichte(), x = e.clientX * dpr, y = e.clientY * dpr, treffer = null;
     shuttles.forEach(function (sh) { if (shuttleGetroffen(sh, x, y, dpr)) { treffer = sh; } });
-    var gegriffen = orbitZiehen; orbitZiehen = null;
+    var gegriffen = orbitZiehen, gezogen = !!ziehWeg && ziehWeg.weit; orbitZiehen = null; ziehWeg = null;
+    if (gezogen && gegriffen) { hinfliegen(gegriffen, e.clientX, e.clientY); dockZeigen(); return; }      // auch über einem anderen Shuttle
     if (!treffer) {
-      var zielSh = gegriffen || orbitZielAuswahl(), zielP = zielSh && orbitZielPunkt(e.clientX, e.clientY, zielSh);
-      if (zielP) {
-        maus.bewegt = performance.now();
-        orbitZielSetzen(zielSh, zielP.fort, zielP.hoch, zielP.quer);
-        platzMerken(flugKennung(zielSh), zielSh.orbit);
-        return;
-      }
+      if (hinfliegen(gegriffen || orbitZielAuswahl(), e.clientX, e.clientY)) { return; }
     }
-    var zweiter = !!treffer && markiert === treffer.kennung;
+    var zweiter = !!treffer && markiert === treffer.kennung && !karteZu;
+    karteZu = false;
     hervor = markiert = treffer ? treffer.kennung : null;
     dockZeigen();
     if (!zweiter) { kurzinfoAktualisieren(); return; }

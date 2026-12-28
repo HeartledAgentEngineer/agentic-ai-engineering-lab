@@ -59,7 +59,9 @@ OrbitDesk ist die verlässliche Steuerzentrale für mehrere parallele Coding-Pro
   in welchen Arbeitsordner ein Chat zuletzt geschrieben hat, und zeigt ihn am Shuttle. Antigravity und Hermes erkennt es so
   nicht. Der Chat ist damit nur sichtbar. Verbunden wird er erst mit „Diesen Chat verbinden …“ in der Karte.
 - **Shuttle versetzen (#342, #368):** Klick in die freie Flugfläche setzt das gewählte Schiff genau an diesen Punkt, ohne
-  Auswahl fliegt nichts (#423). Beim Ziehen fliegt es nach dem Loslassen. Seine Flugbahn verschiebt sich parallel mit. Der
+  Auswahl fliegt nichts (#423). Mit Finger oder Maus lässt es sich auch greifen und ziehen: Eine Linie
+  zeigt das Ziel, nach dem Loslassen fliegt es dorthin und steht am Ende waagerecht (#602). Die Infokarte schließt beim
+  Losfliegen; auf ihr führt „Kanban + Chat“ direkt zum Projekt. Seine Flugbahn verschiebt sich parallel mit. Der
   Platz bleibt auch nach dem Neuladen, bis ein Pull Request den Anflug übernimmt. Nach links fliegt es eine waagerechte Kehre
   in die Tiefe und unter den anderen Bahnen zurück, das Dach bleibt oben. Wer wartet, bewegt sich nicht von der Stelle. Eine
   Runde fliegt es nur über „↻ Runde drehen“ in
@@ -1766,7 +1768,8 @@ nur im Arbeitsspeicher liegt.
 | Prüfung bestanden, kein Hindernis | fliegt durch das Schild und schwebt im Hangar, immer nur eins |
 | Prüfung bestanden, aber `main` ist inzwischen weiter | wartet vor dem Schild: „Branch aktualisieren“ |
 | Prüfung rot, Konflikt, Entwurf, blockiert | bleibt vor dem Schild, der Grund steht an der Plakette |
-| noch einmal geprüft nach dem Nachziehen von `main` | bleibt im Hangar: „wird noch einmal geprüft“ |
+| schon im Hangar, dann neuer Commit, neue Prüfung, rot oder Konflikt | bleibt im Hangar auf einem Warteplatz, der Grund steht an der Plakette (#603) |
+| Stand veraltet oder GitHub nicht erreichbar | keine neue Einfahrt, wer drin oder im Anflug ist, bleibt auf Kurs |
 | Merge bestätigt | setzt auf, wird entladen und fliegt an uns vorbei nach hinten rechts, immer nur eins |
 
 Das ist nur Anzeige. Sie mergt nichts und ändert nichts an der Prüfung.
