@@ -13298,10 +13298,23 @@ function tageslaufSchalterText(daten) {
         ? 'Tagesimport ausschalten' : 'Tagesimport einschalten';
 }
 
+/** REINE Beschriftung der beiden WhatsApp-Schalter im Tagesimport (Issue #519). */
+const TAGESLAUF_WHATSAPP = {
+    whatsapp_chats: 'Neue WhatsApp-Nachrichten täglich ins Archiv holen',
+    whatsapp_vektoren: 'Neue Nachrichten auch nach Bedeutung findbar machen (Text geht an OpenRouter, ohne Speicherung)',
+};
+function tageslaufWhatsappText(feld, daten) {
+    const an = !!daten && typeof daten === 'object' && daten[feld] === true;
+    return TAGESLAUF_WHATSAPP[feld] + ': ' + (an ? 'an' : 'aus');
+}
+
 /** REINE Rueckmeldung nach erfolgreichem Speichern (`was` = gesendetes Feld). */
 function tageslaufGespeichertText(was, daten) {
     const d = (daten && typeof daten === 'object') ? daten : null;
     if (d && was === 'an') return 'Gespeichert: Tagesimport ist jetzt ' + (d.an === true ? 'an.' : 'aus.');
+    if (d && Object.prototype.hasOwnProperty.call(TAGESLAUF_WHATSAPP, was)) {
+        return 'Gespeichert. ' + tageslaufWhatsappText(was, d) + '.';
+    }
     if (d && was === 'kamera_ordner' && d.kamera_ordner && typeof d.kamera_ordner.wert === 'string') {
         return 'Gespeichert: Kamera-Ordner ' + d.kamera_ordner.wert;
     }
@@ -13335,6 +13348,12 @@ function zeigeTageslauf(daten) {
     if (stand) stand.textContent = (daten && daten.ok === true && typeof daten.heute === 'string')
         ? 'Stand vom ' + daten.heute : 'Tagesimport';
     if (schalter) schalter.textContent = tageslaufSchalterText(daten);
+    Object.keys(TAGESLAUF_WHATSAPP).forEach((feld) => {
+        const knopf = _tageslaufEl('tageslauf-' + feld);
+        if (!knopf) return;
+        knopf.textContent = tageslaufWhatsappText(feld, daten);
+        knopf.setAttribute('aria-pressed', String(!!daten && daten[feld] === true));
+    });
     // Ein Wert, den Sebastian gerade tippt, wird nie ueberschrieben.
     if (ordner && document.activeElement !== ordner && daten && daten.ok === true && daten.kamera_ordner) {
         ordner.value = typeof daten.kamera_ordner.wert === 'string' ? daten.kamera_ordner.wert : '';
@@ -13350,7 +13369,8 @@ function _tageslaufMeldung(text) {
 
 function _tageslaufSperren(gesperrt) {
     _tageslaufBeschaeftigt = gesperrt;
-    ['tageslauf-schalter', 'tageslauf-ordner-speichern', 'tageslauf-gemini'].forEach((id) => {
+    ['tageslauf-schalter', 'tageslauf-ordner-speichern', 'tageslauf-gemini',
+        'tageslauf-whatsapp_chats', 'tageslauf-whatsapp_vektoren'].forEach((id) => {
         const el = _tageslaufEl(id);
         if (el) el.disabled = gesperrt;
     });
@@ -13402,6 +13422,12 @@ async function speichereTageslauf(was, koerper) {
     if (schalter) schalter.addEventListener('click', () => {
         const an = !(_tageslaufDaten && _tageslaufDaten.an === true);
         speichereTageslauf('an', { an: an });
+    });
+    Object.keys(TAGESLAUF_WHATSAPP).forEach((feld) => {
+        const knopf = _tageslaufEl('tageslauf-' + feld);
+        if (knopf) knopf.addEventListener('click', () => {
+            speichereTageslauf(feld, { [feld]: !(_tageslaufDaten && _tageslaufDaten[feld] === true) });
+        });
     });
     if (speichern && ordner) speichern.addEventListener('click', () => {
         speichereTageslauf('kamera_ordner', { kamera_ordner: ordner.value });

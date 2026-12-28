@@ -240,7 +240,7 @@ def test_gesamtlauf_schreibt_stand_bericht_und_log(env, capsys):
     assert env.lauf() == 0
     ausgabe = alles_ausgabe(capsys)
     assert "WhatsApp-Bilder: 12 hochgeladen" in ausgabe
-    assert "WhatsApp-Chats: nicht eingerichtet (W2 Teil B)" in ausgabe
+    assert "WhatsApp-Chats: ausgeschaltet" in ausgabe
     assert "Kamera: nicht eingerichtet" in ausgabe
     assert "Gemini: Takeout-Export fällig (alle 2 Monate)" in ausgabe
     assert env.w1_aufrufe() == ["--schreiben"]           # ohne --max
@@ -827,3 +827,63 @@ def test_start_laeuft_auch_ohne_tageslauf_werkzeug(tmp_path):
                           env=umgebung, capture_output=True, text=True, encoding="utf-8",
                           timeout=60)
     assert lauf.returncode == 0, lauf.stdout + lauf.stderr
+
+
+# ── WhatsApp-Chats und Nachtlauf (Issue #519) ────────────────────────────────
+
+CHATS_OK = "Sicherung: vor 3 h, 900 Eintraege\nneu: 1234 Nachrichten in 7 Chats, davon 1 neue Chats\nZaunstein\n"
+
+
+def _attrappe(env, name, code, ausgabe):
+    skript = env.wurzel / f"{name}.py"
+    skript.write_text("import sys\n"
+                      f"open({str(env.spur_ordner / name)!r}, 'a').write(' '.join(sys.argv[1:]) + '|')\n"
+                      f"sys.stdout.write({ausgabe!r})\nsys.exit({code})\n", encoding="utf-8")
+    return [f"--{name}-skript", str(skript)]
+
+
+def _spur(env, name):
+    pfad = env.spur_ordner / name
+    return pfad.read_text(encoding="utf-8") if pfad.exists() else ""
+
+
+def test_chats_laufen_nur_mit_schalter_und_ohne_vektoren(env, capsys):
+    extra = _attrappe(env, "chats", 0, CHATS_OK) + _attrappe(env, "vektoren", 0, "")
+    env.einstellungen(an=True, whatsapp_chats="ja")          # nur ein echtes true zaehlt
+    assert env.lauf("--jetzt", extra=extra) == 0 and _spur(env, "chats") == ""
+    env.einstellungen(an=True, whatsapp_chats=True)
+    assert env.lauf("--jetzt", extra=extra) == 0
+    assert _spur(env, "chats") == "--schreiben|" and _spur(env, "vektoren") == ""
+    ausgabe = alles_ausgabe(capsys)
+    assert "WhatsApp-Chats: 1.234 neue Nachrichten in 7 Chats" in ausgabe
+    assert not any(wort in ausgabe + env.log_text() for wort in SENSIBEL)
+    assert env.stand_lesen()["bausteine"]["wa_chats"] == HEUTE.isoformat()
+
+
+def test_vektoren_nur_mit_eigenem_schalter_nach_den_chats(env, capsys):
+    extra = _attrappe(env, "chats", 0, CHATS_OK) + _attrappe(env, "vektoren", 0, "gerechnet: 40, noch offen: 0\n")
+    env.einstellungen(an=True, whatsapp_chats=True, whatsapp_vektoren=True)
+    assert env.lauf("--trocken", extra=extra) == 0
+    assert _spur(env, "chats") == "|" and _spur(env, "vektoren") == ""       # Trockenlauf schreibt und sendet nichts
+    assert env.lauf("--jetzt", extra=extra) == 0
+    assert _spur(env, "vektoren") == "--schreiben|"
+    assert "Bedeutungssuche: 40 ergänzt" in alles_ausgabe(capsys)
+
+
+@pytest.mark.parametrize("chats, vektoren, erwartet", [(3, 0, 3), (1, 0, 1), (0, 1, 1)])
+def test_ausfall_wird_gemeldet_und_der_tag_bleibt_offen(env, capsys, chats, vektoren, erwartet):
+    extra = _attrappe(env, "chats", chats, CHATS_OK if chats == 0 else "") + _attrappe(env, "vektoren", vektoren, "")
+    env.einstellungen(an=True, whatsapp_chats=True, whatsapp_vektoren=True)
+    assert env.lauf(extra=extra) == erwartet
+    assert env.bericht_lesen()["stand_fortgeschrieben"] is False
+    assert "nicht" in [b["text"] for b in env.bericht_lesen()["bausteine"] if b["name"] == "wa_chats"][0]
+    assert (_spur(env, "vektoren") == "") == (chats != 0)    # ohne Import keine Vektoren
+
+
+def test_nachtlauf_wird_beim_start_angemeldet():
+    skript = (PROJEKT / "termux" / "tageslauf-nacht.sh").read_text(encoding="utf-8")
+    code = "\n".join(z for z in skript.splitlines() if not z.lstrip().startswith("#"))
+    assert "tools/handy/tageslauf.py --wenn-faellig" in code and "--pending" in code
+    assert code.index("chmod +x") < code.index("--job-id")   # ohne Ausfuehrrecht lehnt Android den Auftrag ab
+    assert not re.search(r"\b(rm|kill|pkill|curl|git)\b", code)
+    assert 'tageslauf-nacht.sh" --einrichten' in SHARED.read_text(encoding="utf-8")

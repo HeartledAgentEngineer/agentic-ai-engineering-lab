@@ -35,7 +35,8 @@ LESEN_MAX_BYTES = 1_000_000
 BAUSTEINE_MAX = 10
 TEXT_MAX = 300
 
-ERLAUBTE_FELDER = ("an", "kamera_ordner", "gemini_export_heute")
+SCHALTER = ("an", "whatsapp_chats", "whatsapp_vektoren")
+ERLAUBTE_FELDER = SCHALTER + ("kamera_ordner", "gemini_export_heute")
 
 
 class Ablehnung(Exception):
@@ -163,6 +164,8 @@ def status() -> Dict[str, Any]:
         "ok": True,
         "heute": heute,
         "an": lesbar and einstellungen.get("an") is True,
+        "whatsapp_chats": lesbar and einstellungen.get("whatsapp_chats") is True,
+        "whatsapp_vektoren": lesbar and einstellungen.get("whatsapp_vektoren") is True,
         "einstellungen_lesbar": lesbar,
         "kamera_ordner": {"gesetzt": ordner_wert is not None, "wert": ordner_wert},
         "gemini": _gemini(einstellungen),
@@ -224,10 +227,11 @@ def einstellungen_pruefen(koerper: Any) -> Dict[str, Any]:
     if fremd:
         raise Ablehnung(400, "Nicht gespeichert: Unbekannte Angabe.")
     neu: Dict[str, Any] = {}
-    if "an" in koerper:
-        if not isinstance(koerper["an"], bool):
-            raise Ablehnung(400, "Nicht gespeichert: Der Schalter muss ein Ja oder Nein sein.")
-        neu["an"] = koerper["an"]
+    for feld in SCHALTER:
+        if feld in koerper:
+            if not isinstance(koerper[feld], bool):
+                raise Ablehnung(400, "Nicht gespeichert: Der Schalter muss ein Ja oder Nein sein.")
+            neu[feld] = koerper[feld]
     if "kamera_ordner" in koerper:
         pfad = kamera_pfad(koerper["kamera_ordner"])
         if pfad is None:
