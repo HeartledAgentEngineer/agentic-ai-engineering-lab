@@ -368,3 +368,9 @@ die Sitzung samt Backend nicht beendet wird — dann ist der Start nahezu sofort
 | `NachsehenSpeicher.kt` | Freigaben und Protokoll auf dem Gerät | nein |
 
 Einrichtung, Schranken und Grenzen: `../docs/changelog-2026-12-28-handy-nachsehen.md`.
+
+## Neue WhatsApp-Nachrichten (28.12.2026, Issue #519)
+
+`MeldungenDienst` liest eingehende WhatsApp-Benachrichtigungen, sobald der Schalter im Checks-Fenster und der
+Benachrichtigungszugriff in Android an sind (Standard aus). Der Bestand bleibt im Arbeitsspeicher und geht nur an das
+Backend auf demselben Gerät. Einzelheiten: `../docs/changelog-2026-12-28-whatsapp-neu.md`.

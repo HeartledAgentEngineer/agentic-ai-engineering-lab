@@ -59,6 +59,7 @@ Jede signifikante Änderung muss hier dokumentiert werden:
 
 | Datum | Änderung | Begründung | Geprüft von |
 |-------|----------|-----------|-------------|
+| 28.12.2026 | **Neue WhatsApp-Nachrichten (#519):** Die Android-App liest auf Wunsch WhatsApp-Benachrichtigungen mit, Orbi kennt sie über `whatsapp_neu`. Nur im Arbeitsspeicher, höchstens 12 Stunden, Standard aus. `docs/changelog-2026-12-28-whatsapp-neu.md`. |
 | 28.12.2026 | **Weckwort „Hey Orbi“ (#11):** Die Android-App hört auf Wunsch selbst zu, nimmt die Frage schon auf und weckt dabei das Backend. Standard aus. `docs/changelog-2026-12-28-weckwort.md`. |
 | 28.12.2026 | **DeepSeek V4.1 Flash 1214 als Standardmodell (#702):** Chat und Orbi nutzen die Fassung vom 14.12.2026, Rückweg über `LLM_MODEL`. Vergleich mit 1017 und Mistral 5 Flash in `docs/changelog-2026-12-28-deepseek-1214.md`. |
 | 28.12.2026 | **Backend-Wache (#17):** Motorolas Akku-App beendet Termux zur vollen Stunde. Hey Agent sieht eine Minute später nach und startet das Backend unsichtbar neu, abschaltbar im Checks-Fenster. Siehe `docs/changelog-2026-12-28-backend-wache.md`. |

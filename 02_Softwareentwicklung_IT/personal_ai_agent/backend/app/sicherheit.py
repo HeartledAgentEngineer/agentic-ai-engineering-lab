@@ -45,6 +45,7 @@ FRONTEND_DATEIEN = frozenset({
     "schlaf.js", "alltag.js", "sonos.js", "pcloud_hinweis.js", "orbit-kanban.js", "handy_nachsehen.js",
     "backend_wache.js",
     "weckwort.js",
+    "meldungen.js",
     "style.css", "manifest.json", "icon-192.png", "icon-512.png",
 })
 
