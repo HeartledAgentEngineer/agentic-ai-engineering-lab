@@ -1,5 +1,18 @@
 ## Unveröffentlicht
 
+## [0.11.67] - 2026-12-28
+
+### Neu
+- Orbis Kurzbericht über alle laufenden Projekte steht über dem Gespräch und hält sich selbst aktuell: was wartet, hakt, arbeitet, kein
+  frisches Signal hat oder zuletzt gelandet ist. Ohne Sprachmodell und ohne sensible Projekte (#582).
+- Jede Antwort von Orbi und jeder Beitrag eines Agenten beim Mitlesen hat einen Knopf zum Vorlesen, ein zweiter Tipp stoppt. Code und
+  Tabellen werden ausgelassen (#691).
+- „Ansagen“ über dem Pult spricht neue Meldungen: gestartet, wartet auf dich, hakt, gelandet. Altes wird nicht nachgeholt, während eines
+  Anrufs oder Diktats bleibt es still (#691).
+
+### Behoben
+- Die Meldung über eine Landung steht fest über dem Pult, wenn oben Limits und Kosten die Zeile füllen, etwa auf dem Tablet (#692).
+
 ## [0.11.66] - 2026-12-28
 
 ### Behoben

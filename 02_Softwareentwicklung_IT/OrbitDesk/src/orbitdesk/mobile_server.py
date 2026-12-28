@@ -405,6 +405,11 @@ class OrbitDeskWebServer(ThreadingHTTPServer):
                 if int(nr) in stand.get("karten", {}):
                     stand["karten"][int(nr)] = {**stand["karten"][int(nr)], "startklar": False, "grund": z["text"]}
             board = dict(board, issue_stand=stand)
+        from . import orbi_bericht
+        try:
+            board = dict(board, bericht=orbi_bericht.bericht(board))      # #582
+        except Exception as fehler:  # noqa: BLE001 - der Bericht darf den Stand nie verhindern
+            board = dict(board, fehler=[*(board.get("fehler") or []), f"bericht: {type(fehler).__name__}"])
         return board
 
 
