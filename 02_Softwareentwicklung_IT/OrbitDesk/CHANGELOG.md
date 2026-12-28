@@ -1,5 +1,11 @@
 ## Unveröffentlicht
 
+## [0.11.65] - 2026-12-28
+
+### Behoben
+- Die Automatik erreicht auch einen Antigravity-Chat, der länger als fünf Minuten ruht. Bisher wartete der Auftrag dort für immer. Als
+  Ruhe zählt nur eine fertige Antwort am Ende des Protokolls, nicht ein Werkzeugaufruf oder ein Gedankenschritt (#690).
+
 ## [0.11.64] - 2026-12-28
 
 ### Neu
