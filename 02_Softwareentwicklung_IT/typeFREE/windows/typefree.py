@@ -1941,13 +1941,14 @@ POLISH_MAX_TOKENS = 4000
 # Gemini-Modelle der alten Kette mit „ZDR violation (account settings)" ab —
 # Google behält dort jetzt Daten (Missbrauchsschutz), jedes Diktat kam als
 # Rohtext. Darum drei verschiedene Hersteller, damit eine Änderung bei einem
-# nicht wieder alles stilllegt. Messung 02.11.2026 an drei erfundenen
-# Rohtexten (Füllwörter, Denglisch), Reasoning aus: DeepSeek V4.1 Flash
-# 0,5–1,0 s warm (kalt 3,0 s), Mistral Small 3.2 0,9–1,6 s, GPT-4.1 nano
-# 0,9–1,3 s, alle sauber. Preis je Mio. Tokens: DeepSeek 0,05/0,19 $,
-# Mistral 0,075/0,20 $, GPT-4.1 nano 0,10/0,40 $.
+# nicht wieder alles stilllegt. Messung 28.12.2026 an vier erfundenen
+# Rohtexten (je zwei Runden im Wechsel, Reasoning aus, ZDR an):
+# deepseek-v4.1-flash-1214 Median 0,52 s (0,41–1,10 s; R2 0,49 s) gegen
+# deepseek-v4.1-flash (Sept.) Median 0,58 s (0,35–15,02 s; R2 0,52 s),
+# alle 8/8 Ergebnisse zeichengleich sauber; Ausweichmodelle unverändert
+# (Messung 02.11.2026: Mistral Small 3.2 0,9–1,6 s, GPT-4.1 nano 0,9–1,3 s).
 POLISH_MODELLE = (
-    'deepseek/deepseek-v4.1-flash',              # günstigstes ZDR-Modell
+    'deepseek/deepseek-v4.1-flash-1214',         # schnellstes/günstigstes ZDR-Modell (14.12.2026)
     'mistralai/mistral-small-3.2-24b-instruct',  # Ausweichweg, anderer Hersteller
     'openai/gpt-4.1-nano',                       # letzter Ausweichweg
 )
