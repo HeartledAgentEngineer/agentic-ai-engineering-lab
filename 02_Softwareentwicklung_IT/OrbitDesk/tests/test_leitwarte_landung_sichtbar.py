@@ -10,7 +10,7 @@ AUFBAU = """
 const assert = require("node:assert/strict");
 let sichtbar = () => true; const hash = () => 0.5, startRuhe = () => false, ticker = [];
 const hangarZeigen = () => {}, orbitNeu = () => ({}), landePlatz = () => null, tickerZeigen = t => ticker.push(t);
-const taetigkeitVon = () => null, harnessSchluessel = x => x, FELD_AUS = 0.15, FELD_EIN = 0.88;
+const taetigkeitVon = () => null, startHarness = () => "", harnessSchluessel = x => x, FELD_AUS = 0.15, FELD_EIN = 0.88;
 const angefangen = w => /-1$/.test(w.branch);
 var document = { hidden: false }, uhr = 1000, performance = { now: () => uhr };
 let board, shuttles = [], bekannt = new Set(), ersterBau = true, startFrei = 0;

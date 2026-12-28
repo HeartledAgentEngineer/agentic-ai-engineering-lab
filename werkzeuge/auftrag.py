@@ -3,8 +3,10 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import re
 import subprocess
+from datetime import datetime, timezone
 from pathlib import Path
 
 REPO = Path(__file__).resolve().parents[1]
@@ -96,6 +98,12 @@ def stand(name=None):
     return zeilen
 
 
+def programm(umgebung=os.environ):
+    """Das Programm, das diesen Befehl ausführt. Sind beide Kennungen da, ist es unklar: lieber nichts als etwas Falsches."""
+    da = [n for n, k in (("codex", "CODEX_THREAD_ID"), ("claude", "CLAUDE_CODE_SESSION_ID")) if umgebung.get(k)]
+    return da[0] if len(da) == 1 else ""
+
+
 def tisch(name):
     treffer = [(ort, f) for p, ort, f in baeume() if name == p]
     if len(treffer) != 1:
@@ -125,6 +133,11 @@ def start(name, nr, kurz, typ):
     if tisch(name) != (ort, f):
         raise ValueError("Arbeitsbaum hat sich während der Prüfung geändert.")
     git(ort, "switch", "--no-overwrite-ignore", "--no-track", "-c", branch, "refs/remotes/origin/main")
+    if wer := programm():
+        try:      # Nur für die Anzeige in OrbitDesk. `git branch -d` entfernt den Eintrag wieder.
+            git(ort, "config", f"branch.{branch}.gestartet", f"{wer} {datetime.now(timezone.utc).isoformat(timespec='seconds')}")
+        except (OSError, subprocess.SubprocessError):
+            pass
     return branch
 
 

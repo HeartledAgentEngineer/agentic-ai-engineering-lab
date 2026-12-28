@@ -66,6 +66,16 @@ def _technisch(eintraege, projekte, namen):
                    zeit=_zeit(a.get("zeit")), wartet_seit=_zeit(a.get("wartet_seit")))
 
 
+def starts_eintragen(plaetze: dict, baeume: list[dict]) -> None:
+    """#647: Wer den Zweig gestartet hat, zählt mehr als eine ältere Spur im Ordner. Erst neuere Arbeit löst den Start ab."""
+    starts = {(w.get("name"), w.get("branch")): w["gestartet"] for w in baeume if w.get("gestartet")}
+    for platz in plaetze.values():
+        start, alt = starts.get((platz.get("worktree"), platz.get("branch"))), platz.get("zuletzt")
+        if start and platz.get("status") != "aktiv" and (
+                not alt or datetime.fromisoformat(alt["zeit"]) < datetime.fromisoformat(start["zeit"])):
+            platz["zuletzt"] = {**start, "ruht": True, "gestartet": True}
+
+
 class Signale:
     """Nur board() darf die externe Quelle anstoßen. Ein lokaler Leser für alle Clients."""
 
@@ -197,6 +207,7 @@ class Signale:
                 chats = []
             technik_plaetze = lt.belegungen(basis["technik"], basis.get("issues") or [], chats, alter > 60)
             auftrag_chat.anwenden(technik_plaetze, kandidaten, gelandet_branches=gelandet_branches, veraltet=alter > 60)
+            starts_eintragen(technik_plaetze, basis["technik"].get("worktrees") or [])
             stand["technik"] = dict(basis["technik"], belegungen=technik_plaetze)
         zuletzt = {}
         for thema, platz in stand["belegungen"].items():
@@ -224,6 +235,7 @@ class Signale:
             if alt and platz["worktree"]:
                 zuletzt[schluessel] = platz["zuletzt"] = alt
         self._zuletzt = zuletzt
+        starts_eintragen(stand["belegungen"], basis.get("worktrees") or [])
         return stand
 
     def _erkannte_eintragen(self, plaetze) -> None:

@@ -6,13 +6,17 @@ import re
 from typing import Any
 
 
+# Andere Namen desselben Projekts, etwa der Arbeitsordner wt-agentic-engineering. Gleiche Liste wie in `werkzeuge/auftrag.py`.
+_KURZFORMEN = {"personal-ai": "personal-ai-agent", "personal_ai_agent": "personal-ai-agent", "agentic-engineering": "workspace"}
+
+
 def projekt(name: str) -> str:
     name = str(name or "").strip().lower()
-    return "personal-ai-agent" if name in {"personal-ai", "personal_ai_agent"} else name
+    return _KURZFORMEN.get(name, name)
 
 
 # Chats, deren Thema anders heißt als das Projekt, an dem sie arbeiten.
-_CHAT_PROJEKTE = {"weiterbildung": "examtrainer", "readfree-mobile": "readfree"}
+_CHAT_PROJEKTE = {"weiterbildung": "examtrainer", "readfree-mobile": "readfree", "portfolio-optimierung": "workspace"}
 
 
 def chat_projekt(thema: str) -> str:
@@ -145,7 +149,7 @@ def belegungen(board: dict) -> dict[str, dict[str, Any]]:
                 continue
             if quelle == thema:
                 kandidaten.append(a)
-            elif (issue and not a.get("worker") and name == "wt-" + thema
+            elif (issue and not a.get("worker") and name.startswith("wt-") and projekt(name[3:]) == thema
                   and _CHAT_PROJEKTE.get(quelle) == thema
                   and not any(projekt(b["projekt"]) == quelle for b in zweige)
                   and a.get("worktree") in (None, "", name)):
