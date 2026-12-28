@@ -216,6 +216,8 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("pytest_args", nargs="*", help="Zusätzliche Argumente für pytest (nach --).")
     args = parser.parse_args(argv)
 
+    if hasattr(sys.stdout, "reconfigure"):
+        sys.stdout.reconfigure(encoding="utf-8", errors="replace")
     wurzel = projekt_wurzel()
     gruppen = aufteilen(wurzel / "tests")
 
@@ -250,8 +252,6 @@ def main(argv: list[str] | None = None) -> int:
         if not ok:
             print("\n".join(f"FEHLER: {m}" for m in fehler), file=sys.stderr)
             return 1
-        if hasattr(sys.stdout, "reconfigure"):
-            sys.stdout.reconfigure(encoding="utf-8", errors="replace")
         # ohne gemeinsamen pytest-Zwischenspeicher: vier Läufe schrieben sonst in dieselben Dateien
         return alle_nebeneinander({b: [sys.executable, "-m", "pytest", "-q", "-p", "no:cacheprovider", *gruppen[b], *extra]
                                    for b in BEREICHE}, wurzel)
