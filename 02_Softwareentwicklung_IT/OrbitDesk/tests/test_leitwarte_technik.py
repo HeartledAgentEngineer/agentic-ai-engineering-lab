@@ -96,8 +96,8 @@ def test_vom_chat_nur_programm_zeit_und_art():
     platz = lt.belegungen(t, [], [CHAT])["personal-ai-agent"]
     assert (platz["status"], platz["harness"], platz["art"], platz["text"]) == ("aktiv", "Claude", "werkzeug", "nutzt ein Werkzeug")
     assert GEHEIM not in json.dumps(platz)
-    ruht = lt.belegungen(t, [], [dict(CHAT, aktiv=False)])["personal-ai-agent"]
-    assert ruht["status"] == "unbekannt" and ruht["zuletzt"] == {"harness": "Claude", "zeit": CHAT["geschrieben"], "ruht": True}
+    ruht = lt.belegungen(t, [], [dict(CHAT, aktiv=False, eigen=True)])["personal-ai-agent"]
+    assert ruht["status"] == "unbekannt" and ruht["zuletzt"] == {"harness": "Claude", "zeit": CHAT["zeit"], "ruht": True, "geschrieben": CHAT["geschrieben"]}
     assert lt.belegungen(t, [], [dict(CHAT, art=GEHEIM)])["personal-ai-agent"]["art"] == "arbeitet"
     assert lt.belegungen(t, [], [dict(CHAT, harness=GEHEIM)])["personal-ai-agent"]["harness"] == ""
     assert lt.belegungen(t, [], [CHAT], veraltet=True)["personal-ai-agent"]["status"] == "veraltet"
@@ -118,7 +118,7 @@ def test_erkennung_gibt_gesperrten_chat_nur_als_auszug(tmp_path, monkeypatch):
     technik: list = []
     assert ce.schreibende(tmp_path / "claude", tmp_path / "codex", jetzt.timestamp(), gebunden, technik) == []
     assert [e["worktree"] for e in technik] == ["wt-personal-ai-agent"] and technik[0]["art"] == "schreiben"
-    assert set(technik[0]) <= {"harness", "worktree", "aktiv", "geschrieben", "zeit", "art", "wartet_seit"}
+    assert set(technik[0]) <= {"harness", "worktree", "aktiv", "geschrieben", "zeit", "art", "wartet_seit", "eigen"}
     assert GEHEIM not in json.dumps(technik) and ids["a"] not in json.dumps(technik)
     assert ce.schreibende(tmp_path / "claude", tmp_path / "codex", jetzt.timestamp(), gebunden) == [], "ohne Auszug wie bisher"
 

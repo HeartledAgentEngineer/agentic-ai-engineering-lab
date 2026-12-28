@@ -11,7 +11,7 @@ import os
 import shutil
 import psycopg2
 import markdown
-from fastapi import FastAPI, File, UploadFile, HTTPException
+from fastapi import APIRouter, FastAPI, File, UploadFile, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
 from fastapi.responses import FileResponse, HTMLResponse
@@ -27,22 +27,43 @@ load_dotenv()
 
 SUPABASE_CONNECTION_STRING = os.getenv("SUPABASE_CONNECTION_STRING")
 
-app = FastAPI(title="Persönlicher RAG Wissensassistent")
+STANDARD_WEB_ORIGIN = "http://localhost:3000"
 
-# CORS aktivieren (erleichtert den Zugriff z. B. vom Smartphone im selben WLAN)
-app.add_middleware(
-    CORSMiddleware,
-    allow_origins=["*"],
-    allow_credentials=True,
-    allow_methods=["*"],
-    allow_headers=["*"],
-)
+
+def erlaubte_herkuenfte() -> list[str]:
+    """Erlaubte Herkünfte aus RAG_WEB_ORIGIN (Komma-getrennt, Standard: lokale Next.js-Oberfläche)."""
+    roh = os.getenv("RAG_WEB_ORIGIN", STANDARD_WEB_ORIGIN)
+    herkuenfte = [teil.strip() for teil in roh.split(",") if teil.strip()]
+    return herkuenfte or [STANDARD_WEB_ORIGIN]
+
+
+router = APIRouter()
+
+
+def create_app() -> FastAPI:
+    """Erzeugt eine frische App-Instanz (Routen, CORS, statische Ordner).
+
+    Die erlaubte Herkunft wird erst hier aus der Umgebung gelesen, damit Tests
+    RAG_WEB_ORIGIN vor der App-Erzeugung setzen können.
+    """
+    application = FastAPI(title="Persönlicher RAG Wissensassistent")
+    # CORS: nur die eigene Weboberfläche darf den Server aufrufen (kein "*" mehr).
+    application.add_middleware(
+        CORSMiddleware,
+        allow_origins=erlaubte_herkuenfte(),
+        allow_credentials=True,
+        allow_methods=["*"],
+        allow_headers=["*"],
+    )
+    application.include_router(router)
+    _montiere_static(application)
+    return application
 
 # Chat-Request Modell
 class ChatRequest(BaseModel):
     message: str
 
-@app.post("/chat")
+@router.post("/chat")
 async def chat(request: ChatRequest):
     if not request.message.strip():
         raise HTTPException(status_code=400, detail="Nachricht darf nicht leer sein.")
@@ -57,7 +78,7 @@ async def chat(request: ChatRequest):
                 "sources": []
             }
         
-        # Generiere Antwort über Gemini
+        # Generiere Antwort über die LangChain-Kette (Claude, Mistral als Ersatz)
         answer = generate_answer(request.message, chunks)
         
         # Quellen sammeln
@@ -98,23 +119,16 @@ async def chat(request: ChatRequest):
                     "page_number": page_num
                 })
         
-        # Duplikate filtern
-        unique_sources = []
-        seen = set()
-        for src in sources:
-            key = (src["name"], src["url"])
-            if key not in seen:
-                seen.add(key)
-                unique_sources.append(src)
-        
+        # Kein Dedupe: Quelle n muss exakt zu DOKUMENT n im Prompt passen
+        # (Duplikate sind zulässig, sonst verschieben sich die Zitat-Nummern).
         return {
             "answer": answer,
-            "sources": unique_sources
+            "sources": sources
         }
     except Exception as e:
         raise HTTPException(status_code=500, detail=str(e))
 
-@app.post("/sync")
+@router.post("/sync")
 async def sync_file(file: UploadFile = File(...)):
     # Validierung der Dateiendung
     ext = os.path.splitext(file.filename)[1].lower()
@@ -143,7 +157,7 @@ async def sync_file(file: UploadFile = File(...)):
     except Exception as e:
         raise HTTPException(status_code=500, detail=str(e))
 
-@app.get("/documents")
+@router.get("/documents")
 async def list_documents():
     if not SUPABASE_CONNECTION_STRING:
         raise HTTPException(status_code=500, detail="SUPABASE_CONNECTION_STRING fehlt.")
@@ -173,7 +187,7 @@ async def list_documents():
     except Exception as e:
         raise HTTPException(status_code=500, detail=f"Fehler beim Laden der Dokumente: {str(e)}")
 
-@app.delete("/documents/{file_name}")
+@router.delete("/documents/{file_name}")
 async def delete_document(file_name: str):
     if not SUPABASE_CONNECTION_STRING:
         raise HTTPException(status_code=500, detail="SUPABASE_CONNECTION_STRING fehlt.")
@@ -192,7 +206,7 @@ async def delete_document(file_name: str):
     except Exception as e:
         raise HTTPException(status_code=500, detail=f"Fehler beim Löschen des Dokuments: {str(e)}")
 
-@app.post("/documents/reindex")
+@router.post("/documents/reindex")
 async def reindex_document(file_name: str):
     if not SUPABASE_CONNECTION_STRING:
         raise HTTPException(status_code=500, detail="SUPABASE_CONNECTION_STRING fehlt.")
@@ -224,7 +238,7 @@ async def reindex_document(file_name: str):
     except Exception as e:
         raise HTTPException(status_code=500, detail=str(e))
 
-@app.get("/view-doc/{file_name}", response_class=HTMLResponse)
+@router.get("/view-doc/{file_name}", response_class=HTMLResponse)
 async def view_document_html(file_name: str):
     pcloud_dir = r"P:\RAG_Documents"
     file_path = os.path.join(pcloud_dir, file_name)
@@ -390,7 +404,7 @@ async def view_document_html(file_name: str):
     except Exception as e:
         raise HTTPException(status_code=500, detail=str(e))
 
-@app.post("/open-file")
+@router.post("/open-file")
 async def open_file(path: str):
     # Self-healing Fallback: falls Originalpfad nicht existiert, nutze pCloud-Backup
     if not os.path.exists(path):
@@ -407,7 +421,7 @@ async def open_file(path: str):
     except Exception as e:
         raise HTTPException(status_code=500, detail=f"Fehler beim Öffnen der Datei: {str(e)}")
 
-@app.post("/open-folder")
+@router.post("/open-folder")
 async def open_folder(path: str):
     import subprocess
     # Self-healing Fallback: falls Originalpfad nicht existiert, nutze pCloud-Backup
@@ -427,26 +441,37 @@ async def open_folder(path: str):
 
 # Frontend-Ordner statisch bereitstellen (mit PyInstaller sys._MEIPASS Fallback)
 import sys
-if getattr(sys, 'frozen', False):
-    static_dir = os.path.join(sys._MEIPASS, "static")
-else:
-    static_dir = os.path.join(os.path.dirname(__file__), "static")
 
-if os.path.exists(static_dir):
-    app.mount("/static", StaticFiles(directory=static_dir), name="static")
+def _static_dir() -> str:
+    if getattr(sys, 'frozen', False):
+        return os.path.join(sys._MEIPASS, "static")
+    return os.path.join(os.path.dirname(__file__), "static")
 
-# pCloud-Verzeichnis statisch bereitstellen unter /files/
-pcloud_dir = r"P:\RAG_Documents"
-os.makedirs(pcloud_dir, exist_ok=True)
-app.mount("/files", StaticFiles(directory=pcloud_dir), name="files")
 
-@app.get("/")
+def _montiere_static(application: FastAPI) -> None:
+    """Hängt /static und /files nur an, wenn die Ordner existieren (Import bleibt seiteneffektarm)."""
+    static_dir = _static_dir()
+    if os.path.exists(static_dir):
+        application.mount("/static", StaticFiles(directory=static_dir), name="static")
+
+    pcloud_dir = os.getenv("RAG_PCLOUD_DIR", r"P:\RAG_Documents")
+    try:
+        os.makedirs(pcloud_dir, exist_ok=True)
+    except OSError:
+        pass  # z. B. CI ohne Laufwerk P: - Server läuft dann ohne /files
+    if os.path.isdir(pcloud_dir):
+        application.mount("/files", StaticFiles(directory=pcloud_dir), name="files")
+
+@router.get("/")
 async def read_index():
-    index_path = os.path.join(static_dir, "index.html")
+    index_path = os.path.join(_static_dir(), "index.html")
     if os.path.exists(index_path):
         return FileResponse(index_path)
     else:
         return {"message": "Willkommen beim RAG-Server. Frontend-Dateien unter static/ fehlen noch."}
+
+app = create_app()
+
 
 if __name__ == "__main__":
     import uvicorn
