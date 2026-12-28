@@ -52,7 +52,7 @@ class NachsehenRegelTest {
         assertEquals(listOf("Text", "Symbol"), NachsehenRegel.zeilen(baum))
     }
 
-    @Test
+    @Test(timeout = 20_000)
     fun endloserBaumBrichtAb() {
         fun endlos(): LeseKnoten = LeseKnoten("x", null, kinder = { generateSequence { endlos() } })
         assertTrue(NachsehenRegel.zeilen(endlos()).size <= NachsehenRegel.MAX_KNOTEN)

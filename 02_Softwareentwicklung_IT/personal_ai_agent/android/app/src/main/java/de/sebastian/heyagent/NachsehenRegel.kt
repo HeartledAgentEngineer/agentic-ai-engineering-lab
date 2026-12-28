@@ -60,8 +60,9 @@ object NachsehenRegel {
         val ziel = mutableListOf<String>()
         var rest = MAX_KNOTEN
         fun gehe(k: LeseKnoten, tiefe: Int) {
-            if (rest <= 0 || tiefe > MAX_TIEFE) return
-            rest--
+            if (rest <= 0) return
+            rest--              // auch zu tiefe Knoten zaehlen, sonst endet eine endlose Geschwisterreihe dort nie
+            if (tiefe > MAX_TIEFE) return
             if (k.geheim || k.editierbar || !k.sichtbar) return
             val vorher = ziel.size
             val eigener = saeubern(k.text)
