@@ -303,13 +303,14 @@ class OrbitDeskWebServer(ThreadingHTTPServer):
             kosten_fn=lambda: dict(leitwarte_daten.kosten_lesen(), hermes=hermes_kosten.standard().summen(), kurs=hermes_kosten.standard().kurs()),
             aktivitaet_fn=leitwarte_aktivitaet.aktivitaeten, gelandet=True))
         from . import chat_erkennung
-        from .leitwarte_live import Signale
+        from .leitwarte_live import Signale, uebernahmen
         self.erkannt_vorhalter = leitwarte_daten.Vorhalter(chat_erkennung.standard, max_alter_s=10.0)
         self.board_fn = board_fn or self.board_vorhalter.holen
         self.signale = None if board_fn else Signale(
             self.board_fn, baeume=lambda: leitwarte_daten._filtern(
                 leitwarte_daten.worktrees_lesen(leitwarte_daten.repo_wurzel()))[0],
             erkannt=lambda: self.erkannt_vorhalter.ohne_warten().get("liste", []),
+            uebernahmen=uebernahmen,
             technik=lambda: self.erkannt_vorhalter.ohne_warten().get("technik", []),
             kandidaten=lambda: self.erkannt_vorhalter.ohne_warten().get("kandidaten", []))
         self.orbi_frage_fn = orbi_frage_fn or (lambda text, *vorschlag: leitwarte_orbi.frage(text, *vorschlag, board_fn=self.orbi_stand))
@@ -363,8 +364,8 @@ class OrbitDeskWebServer(ThreadingHTTPServer):
         """Ein Lesepfad für Issue-Karten, Chat und Live-Anruf."""
         from . import claude_wecken, codex_ziel, folgestart, issue_reihenfolge, landung, orbi_anstoss, projekt_folge, weiter_wenn_frei, zusammenhang
         board = self.signale.board() if getattr(self, "signale", None) else self.board_fn()
-        if (board.get("stand_alter_s") or 0) > 60 and board.get("belegungen"):
-            from .leitwarte_bindung import belegungen
+        from .leitwarte_bindung import ANZEIGE_S, belegungen
+        if (board.get("stand_alter_s") or 0) > ANZEIGE_S and board.get("belegungen"):
             board = dict(board, belegungen=belegungen(board))
         try:
             if auftraege := folgestart.status():

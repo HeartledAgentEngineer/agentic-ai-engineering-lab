@@ -1,5 +1,13 @@
 ## Unveröffentlicht
 
+## [0.11.55] - 2026-12-28
+
+### Behoben
+- Die Shuttles blinken nicht mehr grau, wenn der PC ausgelastet ist (#654). Farbe und Programm bleiben stehen, bis der Projektstand älter als
+  fünf Minuten ist. Die Chats werden ohnehin jede Sekunde gemessen. Starts und andere Aktionen verlangen weiter einen Stand unter einer Minute.
+- Kein Shuttle ist mehr farblos. Es trägt die Farbe des Programms, das arbeitet, zuletzt daran war, es gestartet oder das Projekt übernommen
+  hat, auch direkt nach einem Neustart, beim Warten und im Limit. Das gilt auch, wenn der Chat des Projekts in einem anderen Ordner schreibt.
+
 ## [0.11.54] - 2026-12-28
 
 ### Behoben

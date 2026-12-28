@@ -109,7 +109,7 @@ if(!(maxX>0 && maxY>0 && Math.max(maxX,maxY)<1))process.exitCode=1;
 
 
 def test_licht_nur_bei_arbeitendem_programm():
-    """#443: Farbe des arbeitenden Programms; wartend, treibend oder im Limit bleibt das Shuttle dunkel."""
+    """#443: Farbe des arbeitenden Programms; seit #654 auch wartend, treibend und im Limit."""
     import shutil
     import subprocess
     import pytest
@@ -124,9 +124,9 @@ const assert=require('assert'); let limit=false;
 const ohneTreibstoff=()=>limit, farbe=h=>({claude:'#f0905f',codex:'#46d17a'})[h];
 assert.equal(lichtFarbe({harness:'claude',taetig:{art:'testen'}}),'#f0905f');
 assert.equal(lichtFarbe({harness:'codex',taetig:{art:'schreiben'}}),'#46d17a');
-assert.equal(lichtFarbe({harness:'claude',taetig:{art:'wartet'}}),'');
+assert.equal(lichtFarbe({harness:'claude',taetig:{art:'wartet'}}),'#f0905f');
 assert.equal(lichtFarbe({harness:''}),''); assert.equal(lichtFarbe({harness:'fremd'}),'');
-limit=true; assert.equal(lichtFarbe({harness:'claude',taetig:{art:'testen'}}),'');
+limit=true; assert.equal(lichtFarbe({harness:'claude'}),'#f0905f');
 """
     subprocess.run([node, "-"], input=(quelle + probe).encode(), check=True, timeout=30)
 
