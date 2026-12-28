@@ -11,6 +11,9 @@ Die Android-App hört auf Wunsch selbst auf „Hey Orbi“ und „Hey Agent“. 
 4. Steht die Seite, beginnt `weckwort.js` das Gespräch und schickt die Aufnahme als erste Frage, dann ohne Begrüßung.
    Ohne Frage begrüßt Orbi wie gewohnt.
 
+**Kein erzwungener Telefonmodus mehr (Issue #763).** Zuerst öffnete das Weckwort immer das Telefonbild, das den Chat
+verdeckt. Jetzt gilt der Auto-Schalter: Ist er aus, läuft ein normales Gespräch, der Chat bleibt sichtbar und bedienbar.
+
 **Datenschutz**
 
 - Standard ist **aus**. Der Schalter steht im Checks-Fenster und nur in der Android-App.
