@@ -241,8 +241,8 @@ class Settings(BaseSettings):
     #   3. personal_ai_agent/archiv_index.db
     #   4. personal_ai_agent/backend/archiv_index.db
     #   5. <Workspace-Wurzel>/Chats von GPT, GEMINI, Claude/db/archiv_index.db
-    #   6. /sdcard/Download/archiv_index.db                     (Handy)
-    #   7. /data/data/com.termux/files/home/archiv_index.db     (Handy, Termux)
+    #   6. /data/data/com.termux/files/home/archiv_index.db     (Handy, Termux)
+    #   7. /sdcard/Download/archiv_index.db   (Handy, nur solange 6 fehlt)
     # Ein Pfad, der nicht existiert, faellt ehrlich durch auf den naechsten;
     # ist keiner da, meldet die Suche "kein_index" statt zu crashen.
     archiv_index_path: str = str(

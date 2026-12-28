@@ -90,21 +90,14 @@ command -v termux-setup-storage >/dev/null 2>&1 && termux-setup-storage
 # transportieren, und ADB kann nicht in den Termux-Heimordner schreiben
 # (App-Sandbox). Deshalb wird er per Kabel nach /sdcard/Download/ geschoben —
 # und hier beim Start nach ~/ geholt. Der Server sucht ihn dort.
-# Ein schon vorhandener Index wird NICHT gelöscht, sondern als
-# ~/archiv_index_alt.db beiseitegelegt (Rückweg bleibt offen).
+# Ersetzt wird nur, wenn die Datei alles enthält, was am Handy steht (#618);
+# der bisherige Index bleibt als ~/archiv_index_alt.db (Rückweg).
 QUELLE_INDEX="$HOME/storage/downloads/archiv_index.db"
 [ -f "$QUELLE_INDEX" ] || QUELLE_INDEX="/sdcard/Download/archiv_index.db"
 if [ -f "$QUELLE_INDEX" ]; then
     echo "── Archiv-Index übernehmen ────────────────────"
-    if [ -f "$HOME/archiv_index.db" ]; then
-        mv -f "$HOME/archiv_index.db" "$HOME/archiv_index_alt.db" \
-            && echo "  · vorheriger Index liegt jetzt als ~/archiv_index_alt.db"
-    fi
-    if mv "$QUELLE_INDEX" "$HOME/archiv_index.db" 2>/dev/null; then
-        echo "  ✔ übernommen: ~/archiv_index.db ($(du -h "$HOME/archiv_index.db" 2>/dev/null | cut -f1))"
-    else
-        echo "  ⚠ Übernahme fehlgeschlagen ($QUELLE_INDEX) – Server startet trotzdem."
-    fi
+    python "$PROJEKT/backend/scripts/archiv_uebernehmen.py" "$QUELLE_INDEX" "$HOME/archiv_index.db" \
+        || echo "  · Server startet mit dem bisherigen Stand."
 fi
 
 # ── Nachpflege-Job einrichten (selbstheilend, idempotent) ─────────────────────

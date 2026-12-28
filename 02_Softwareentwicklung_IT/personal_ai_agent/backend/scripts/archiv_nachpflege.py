@@ -132,6 +132,9 @@ OFFENE_VEKTOREN = "nachpflege_offene_vektoren"
 # So lange wartet ein Lauf, bis ein anderer fertig geschrieben hat.
 SPERRE_WARTEN_S = 60
 
+# Ein ganzer Lauf mit Vektoren kann einige Minuten dauern.
+LAUF_WARTEN_S = 600
+
 
 # ── Reine Funktionen: Inhaltsschluessel ────────────────────────────────────
 def _schluessel(teile: Sequence[Any]) -> str:
@@ -378,7 +381,30 @@ def _vektoren_nachholen(
 
 
 # ── Kern ───────────────────────────────────────────────────────────────────
-def nachpflegen(
+@contextmanager
+def index_sperre(index_pfad: str, warten_s: float = LAUF_WARTEN_S):
+    """Nur ein Programm arbeitet am Index: Nachpflege oder Uebernahme (Issue #618).
+
+    Eigene leere Datei neben dem Index, weil die Uebernahme den Index selbst
+    austauscht. SQLite sperrt sie; endet der Prozess, ist die Sperre weg.
+    """
+    con = sqlite3.connect(f"{index_pfad}.sperre", timeout=warten_s, isolation_level=None)
+    try:
+        con.execute("BEGIN EXCLUSIVE")
+        yield
+    finally:
+        con.close()
+
+
+def nachpflegen(quelle_db: str, index_pfad: str, schreiben: bool = False, **mehr: Any) -> Dict[str, Any]:
+    """Wie ``_nachpflegen``; ein Schreiblauf wartet, bis kein anderer mehr laeuft."""
+    if not schreiben or ist_im_repo(index_pfad) or not os.path.isfile(index_pfad):
+        return _nachpflegen(quelle_db, index_pfad, schreiben=schreiben, **mehr)
+    with index_sperre(index_pfad):
+        return _nachpflegen(quelle_db, index_pfad, schreiben=True, **mehr)
+
+
+def _nachpflegen(
     quelle_db: str,
     index_pfad: str,
     schreiben: bool = False,

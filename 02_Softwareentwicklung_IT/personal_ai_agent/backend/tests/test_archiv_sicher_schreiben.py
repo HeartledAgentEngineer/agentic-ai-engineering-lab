@@ -141,7 +141,8 @@ def test_zwei_laeufe_gleichzeitig_schreiben_nichts_doppelt(umgebung, monkeypatch
         ergebnis = echt(con)
         if not zustand["dran"]:
             zustand["dran"] = True
-            _lauf(umgebung)                # der andere Lauf schreibt genau jetzt
+            # der andere Lauf schreibt genau jetzt, an der Laufsperre vorbei
+            mn._nachpflegen(umgebung["quelle"], umgebung["index"], schreiben=True)
         return ergebnis
     monkeypatch.setattr(mn, "bestand_lesen", dazwischen)
     z = _lauf(umgebung)
