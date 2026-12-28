@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # ==============================================================================
-# pre-push — LAB-AHNEN-SCHRANKE  (Quelle: AGENTS.md, Abschnitt „Technische Schranke“)
+# pre-push — LAB-AHNEN- und PII-SCHRANKE  (Quelle: AGENTS.md, „Technische Schranken“)
 # ==============================================================================
 # Das Lab beginnt mit einem bereinigten Wurzelcommit.
 # Alte Playground-Historie kann persönliche Daten enthalten. Sie darf auch
@@ -10,6 +10,11 @@
 # Lab-Wurzelcommit abstammen (.githooks/lab-wurzel.txt). Sonst bricht der Push ab.
 # Fail-closed: Fehlt die Wurzeldatei oder der Wurzelcommit, bricht ein Lab-Push ab.
 # Pushes an andere Remotes (z. B. das alte Repo) bleiben unberührt.
+#
+# Danach prüft werkzeuge/pii_schranke.py --push jeden ausgehenden Commit einzeln auf
+# Personendaten: Zwischenstände, Merge-Auflösungen, Commit-Texte, Absender, Tags (#581).
+# Auch das ist fail-closed: Ohne Skript oder Python geht nichts ins Lab. Reines Löschen
+# von Zweigen überträgt keine Inhalte und bleibt immer möglich.
 #
 # Notausgang nur für bewusste, begründete Ausnahmen: git push --no-verify
 # ==============================================================================
@@ -42,10 +47,13 @@ wurzel="$(tr -d '[:space:]' < "$WURZEL_DATEI")"
 git cat-file -e "${wurzel}^{commit}" 2>/dev/null \
     || abbruch "Lab-Wurzelcommit ${wurzel:0:12} ist lokal unbekannt (erst: git fetch $remote_name)."
 
+zeilen="$(cat)"       # Git liefert die Refs nur einmal, zwei Prüfungen brauchen sie
+neues=0
 null="0000000000000000000000000000000000000000"
 while read -r lokal_ref lokal_sha remote_ref remote_sha; do
     [[ -z "${lokal_sha:-}" ]] && continue
     [[ "$lokal_sha" == "$null" ]] && continue          # Löschen eines Remote-Branches
+    neues=1
     git merge-base --is-ancestor "$wurzel" "$lokal_sha" 2>/dev/null \
         || abbruch "$lokal_ref stammt nicht vom Lab-Wurzelcommit ab (alte Historie)."
     # Auch eingemergte Fremdhistorie erkennen: Jeder von hier erreichbare Commit
@@ -54,5 +62,31 @@ while read -r lokal_ref lokal_sha remote_ref remote_sha; do
     pfad="$(git rev-list --count --ancestry-path "$wurzel..$lokal_sha")"
     [[ "$alle" == "$pfad" ]] \
         || abbruch "$lokal_ref enthält $((alle - pfad)) Commit(s) aus fremder Historie (Merge mit altem Stand?)."
+done <<< "$zeilen"
+[[ "$neues" -eq 1 ]] || exit 0
+
+# --- PII-Schranke: alle ausgehenden Commits ---------------------------------------------
+pii_abbruch() {  # $1 = Ursache
+    echo "  ⛔ PII-SCHRANKE: $1" >&2
+    echo "     Ohne funktionierende Prüfung geht nichts ins öffentliche Lab." >&2
+    exit 1
+}
+# Immer das Skript neben dem Hook: Es hat denselben Stand, auch in älteren Worktrees,
+# die den Hook des Hauptordners nutzen.
+PII_SKRIPT="$HOOK_DIR/../werkzeuge/pii_schranke.py"
+[[ -f "$PII_SKRIPT" ]] || pii_abbruch "werkzeuge/pii_schranke.py fehlt neben dem Hook"
+PII_PY=""
+for kandidat in python3 python; do      # Version wirklich abfragen: der Store-Platzhalter startet nichts
+    if "$kandidat" -c 'import sys; sys.exit(0 if sys.version_info >= (3, 10) else 1)' </dev/null >/dev/null 2>&1; then
+        PII_PY="$kandidat"
+        break
+    fi
 done
-exit 0
+[[ -n "$PII_PY" ]] || pii_abbruch "Python 3.10+ fehlt (python3/python nicht lauffähig)"
+"$PII_PY" "$PII_SKRIPT" --push "$remote_url" <<< "$zeilen" >&2
+PII_RC=$?
+case "$PII_RC" in
+    0) exit 0 ;;
+    1) echo "  ⛔ PII-SCHRANKE: Push abgebrochen, nichts wurde übertragen (Funde oben)." >&2; exit 1 ;;
+    *) pii_abbruch "pii_schranke.py endete mit Exit $PII_RC (Meldung darüber)" ;;
+esac
