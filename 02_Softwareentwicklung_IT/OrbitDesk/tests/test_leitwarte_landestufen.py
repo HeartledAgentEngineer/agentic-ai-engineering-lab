@@ -163,6 +163,7 @@ def test_im_hangar_fuehrt_nichts_wieder_hinaus():
     assert werte == [[[True, False, True]] * 6, "", True]
 
 
+@pytest.mark.nur_github      # #605: Chrome-Probe, läuft nicht im Kurztest vor dem Commit
 def test_browser_erneute_pruefung_im_hangar_mit_zweitem_shuttle(tmp_path):
     """Echte JS-Kurve im isolierten Browser. Keine laufende Leitwarte, keine echten Aufträge."""
     import os
