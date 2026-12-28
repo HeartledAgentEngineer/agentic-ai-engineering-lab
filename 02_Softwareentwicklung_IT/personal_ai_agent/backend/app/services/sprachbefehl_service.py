@@ -349,6 +349,10 @@ def analysiere_sprachbefehl(text: str) -> Dict[str, Any]:
     if not gefundene_aktionen and ganzer:
         gefundene_aktionen.append(ganzer)
 
+    # Speichern und Absenden brauchen einen eigenen Satz, nie das Ende einer Kette.
+    if len(gefundene_aktionen) > 1:
+        gefundene_aktionen = [a for a in gefundene_aktionen if a["aktion"] not in BESTAETIGT]
+
     if gefundene_aktionen:
         antworten = [a.get("antwort", "") for a in gefundene_aktionen if a.get("antwort")]
         zusammenfassung = " und ".join(antworten) if antworten else "Befehl ausgeführt"

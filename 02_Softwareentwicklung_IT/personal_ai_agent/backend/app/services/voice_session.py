@@ -696,7 +696,8 @@ class FullDuplexVoicePipeline:
         # 1. App-Sprachbefehl pruefen (im Telefonmodus uebersprungen: 'weiter' ist dort
         #    Gespraechsfortsetzung, keine Bildblaetter-Aktion)
         befehl = {} if self.session.car_mode else analysiere_sprachbefehl(user_text)
-        davor, self._letzter_befehl = self._letzter_befehl, befehl.get("aktion")
+        davor = self._letzter_befehl
+        self._letzter_befehl = (befehl.get("aktionen") or [{}])[-1].get("aktion")
         if befehl.get("aktion") in BESTAETIGT and BESTAETIGT[befehl["aktion"]] != davor:
             befehl = {}
         if befehl.get("ist_befehl") is True:

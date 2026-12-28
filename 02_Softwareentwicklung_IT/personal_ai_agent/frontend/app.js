@@ -9231,7 +9231,8 @@ async function appAktionAusfuehren(akt) {
         return false;
     } else if (name === 'notiz_hinzufuegen') {
         const erzaehlSheet = document.getElementById('erzaehlen-sheet');
-        const erzaehlOffen = erzaehlSheet && !erzaehlSheet.hidden;
+        const erinnerung = p.art === 'erinnerung'; // gehört ins Gedächtnis, also immer in den Chat
+        const erzaehlOffen = !erinnerung && erzaehlSheet && !erzaehlSheet.hidden;
         const erzaehlText = document.getElementById('erzaehl-text');
         if (erzaehlOffen && erzaehlText) {
             const vorh = erzaehlText.value.trim();
@@ -9242,10 +9243,13 @@ async function appAktionAusfuehren(akt) {
         } else {
             const chatInput = (typeof dom !== 'undefined' && dom?.input) || document.getElementById('message-input');
             if (chatInput) {
-                if (p.art === 'erinnerung') window.appAktiviereTab?.('chat');
+                if (erinnerung) {
+                    if (typeof sprachFensterSchliessen === 'function') sprachFensterSchliessen();
+                    window.appAktiviereTab?.('chat');
+                }
                 const vorh = chatInput.value.trim();
                 // „Merk dir“ löst beim Absenden das Speichern im Gedächtnis aus.
-                const neu = (p.art === 'erinnerung' ? 'Merk dir: ' : '') + (p.text || '');
+                const neu = (erinnerung ? 'Merk dir: ' : '') + (p.text || '');
                 chatInput.value = vorh ? (vorh + ' ' + neu) : neu;
                 chatInput.focus();
                 return true;

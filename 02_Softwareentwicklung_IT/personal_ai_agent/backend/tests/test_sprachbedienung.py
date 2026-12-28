@@ -65,6 +65,12 @@ def test_bestaetigen_absenden_schliessen():
     assert _aktion("Mach das Menü zu")[0] == "schliessen"
 
 
+def test_bestaetigung_nie_als_teil_einer_kette():
+    e = sb.analysiere_sprachbefehl("Öffne den Tagesablauf und eintragen")
+    assert [a["aktion"] for a in e["aktionen"]] == ["ziel_oeffnen"]
+    assert sb.analysiere_sprachbefehl("eintragen und absenden")["ist_befehl"] is False
+
+
 def test_erinnerung_und_notiz_werden_unterschieden():
     assert _aktion("Erinnerung: Rad reparieren") == ("notiz_hinzufuegen", {"text": "Rad reparieren", "art": "erinnerung"})
     assert _aktion("Notiz: Rad reparieren")[1]["art"] == "notiz"
@@ -96,6 +102,10 @@ def _turns(monkeypatch, *texte):
                     verlauf.append(e["data"]["aktion"])
     asyncio.run(lauf())
     return verlauf
+
+
+def test_kette_mit_vorbereitetem_eintrag_laesst_sich_bestaetigen(monkeypatch):
+    assert _turns(monkeypatch, "Öffne den Tagesablauf und trag ein: 14 Uhr Spaziergang", "eintragen")[-1] == "alltag_eintragen"
 
 
 def test_im_gespraech_gilt_die_bestaetigung_nur_direkt_danach(monkeypatch):

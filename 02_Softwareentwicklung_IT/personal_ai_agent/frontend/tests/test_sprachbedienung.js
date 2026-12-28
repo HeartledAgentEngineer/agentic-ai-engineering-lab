@@ -13,7 +13,7 @@ function bau({ tab = 'chat', felder = {}, verdeckt = [], fenster = [], menueOffe
     const ablauf = [];
     const el = id => ({
         open: id === 'seitenmenue' && menueOffen,
-        hidden: id === 'erzaehlen-sheet',
+        hidden: id === 'erzaehlen-sheet' && tab !== 'erzaehlen',
         value: felder[id] || '', focus() {},
         closest: () => verdeckt.includes(id) ? {} : null,
         click: () => ablauf.push('klick ' + id),
@@ -97,6 +97,10 @@ test('Eintrag wird nur vorbereitet, gespeichert erst nach Bestätigung', async (
 });
 
 test('Erinnerung landet als „Merk dir“ im Chat, absenden erst auf Zuruf', async () => {
+    const erzaehlen = bau({ tab: 'erzaehlen', fenster: ['gedaechtnis'] });
+    assert.equal(await ausfuehren(erzaehlen, 'notiz_hinzufuegen', { text: 'x', art: 'erinnerung' }), true);
+    assert.deepEqual(erzaehlen.ablauf, ['zu gedaechtnis', 'tab chat']);
+    assert.equal(erzaehlen.dom.input.value, 'Merk dir: x');
     const s = bau({ tab: 'alltag' });
     assert.equal(await ausfuehren(s, 'absenden'), false);
     assert.equal(await ausfuehren(s, 'notiz_hinzufuegen', { text: 'Rad reparieren', art: 'erinnerung' }), true);
