@@ -564,6 +564,11 @@ datei_neu "$P_MS/t1.py"
 run_commit "$WT2" -m "T1 passende Tests"
 pruefe_fall "T1-passend" 1 "pfad: $P_MS/t1.py"
 pruefe_ohne_text "T1-passend" "aufruf: -m pytest"
+# T3 (#605): Ein Umlaut im Dateinamen darf das Prüftor nicht umgehen.
+git -C "$WT2" reset -q
+datei_neu "$P_MS/prüfung.py"
+run_commit "$WT2" -m "T3 Umlaut im Dateinamen"
+pruefe_fall "T3-umlaut" 1 "pfad: $P_MS/prüfung.py"
 export ORBITDESK_ALLE_TESTS=1
 run_commit "$WT2" -m "T2 alle Tests"
 unset ORBITDESK_ALLE_TESTS

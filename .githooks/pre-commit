@@ -192,7 +192,8 @@ esac
 # Projekt-Schranke, damit ein Verschieben beide Pfade nennt.
 # P2: Der Exit-Code des Aufrufs wird geprüft. Scheitert git diff, bricht der Hook
 # ab, statt mit leerem CHANGED still durchzulaufen.
-CHANGED="$(git diff --cached --name-only --diff-filter=ACMRD --no-renames)"
+# #605: core.quotePath=false, sonst maskiert Git Umlaute im Pfad und die Datei löst das Prüftor nicht aus.
+CHANGED="$(git -c core.quotePath=false diff --cached --name-only --diff-filter=ACMRD --no-renames)"
 DIFF_RC=$?
 if [[ "$DIFF_RC" -ne 0 ]]; then
     echo "  ⛔ PRÜFTOR: vorgemerkte Dateien nicht lesbar (git diff --cached Exit $DIFF_RC)"
@@ -290,7 +291,7 @@ P_SCHALTER="02_Softwareentwicklung_IT/OrbitDesk"
 if hat_code "$P_SCHALTER"; then
     PY="$(venv_python "$P_SCHALTER/.venv")"
     if [[ -n "$PY" ]]; then
-        # #440: nur die passenden Tests und der Grundtest. Die volle Suite läuft auf GitHub (`OrbitDesk ok`, Pflicht vor dem
+        # #440, #605: nur der Kurztest, höchstens etwa zwei Minuten. Die volle Suite läuft auf GitHub (`OrbitDesk ok`, Pflicht vor dem
         # Merge). Ältere Zweige kennen --passend noch nicht: dann wie früher alles. Voller Lauf: ORBITDESK_ALLE_TESTS=1.
         if [[ "${ORBITDESK_ALLE_TESTS:-0}" != "1" ]] && grep -q -- '"--passend"' "$P_SCHALTER/scripts/testbereiche.py" 2>/dev/null; then
             run_gate "orbitdesk" "$P_SCHALTER" "\"$PY\" scripts/testbereiche.py --passend <<<\"\$CHANGED\""
