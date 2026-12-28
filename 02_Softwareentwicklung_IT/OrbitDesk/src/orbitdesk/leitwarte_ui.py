@@ -1320,7 +1320,7 @@ def render_js() -> str:
     if (!z) { return { wort: "TREIBT", art: "ruht", text: "treibt · niemand arbeitet daran" + plus }; }
     var letzter = harnessSchluessel(z.harness), name = NAME[letzter] || z.harness;
     return { wort: "TREIBT", art: "ruht", text: "treibt · " + (ohneTreibstoff(letzter) ? name + " ist im Limit" :
-      "zuletzt " + name + (z.quelle ? " · Chat " + z.quelle : "") + " · " + vorZeit(z.zeit)) + plus };
+      (z.gestartet ? "gestartet von " : "zuletzt ") + name + (z.quelle ? " · Chat " + z.quelle : "") + " · " + vorZeit(z.zeit)) + plus };
   }
   function brauchtNutzer(w) {      // #632: Orbi hat die Frage nicht selbst beantwortet
     var a = (board.anstoesse || {})[w.projekt];
@@ -5364,7 +5364,9 @@ def render_js() -> str:
       var taet = taetigkeitVon(w.projekt, w.name);
       // #194: nur eine belegte Aktivitaet faerbt das Shuttle. Ohne Beleg bleibt es neutral,
       // statt die Projektrolle (z. B. Claude) zu behaupten.
-      var aktiverHarness = (taet && harnessSchluessel(taet.harness)) || "";
+      // #647: Der Start ist auch ein Beleg. Zehn Minuten lang trägt das Shuttle die Farbe des Programms, das es losgeschickt hat.
+      var los = w.gestartet && Date.now() - Date.parse(w.gestartet.zeit) < 600000 ? w.gestartet : null;
+      var aktiverHarness = (taet && harnessSchluessel(taet.harness)) || (los && z !== "gelandet" && harnessSchluessel(los.harness)) || "";
       neu.push({
         commits: w.commits, git: w.landung ? "" : gitStand(w), vermisst: w.vermisst, ohneBaum: w.ohneBaum, landung: w.landung,
         ungesichert: w.ungesichert, ungepusht: w.ungepusht, eigene: w.eigene, git_zeit: w.git_zeit,

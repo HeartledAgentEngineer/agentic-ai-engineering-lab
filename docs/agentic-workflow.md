@@ -52,7 +52,9 @@ Format: **`<Projekt> v<Zielversion>: <Kurzthema>`**
    passenden Projektlabel und ein freier registrierter Tisch. Der neue Branch heißt
    `<typ>/<projekt>-<kurzname>-<nr>`. Der erste Commit ohne positive Endnummer wird gesperrt.
    Für bereits gepushte Altzweige mit lokal bekanntem gleichnamigem `origin`-Zweig gibt es
-   nur einen Hinweis. Bei einer Pause im bestehenden Zweig weiterarbeiten.
+   nur einen Hinweis. Bei einer Pause im bestehenden Zweig weiterarbeiten. Der Start merkt sich
+   Programm und Zeit am Zweig (`git config branch.<zweig>.gestartet`), damit OrbitDesk sofort
+   zeigt, wer das Issue gestartet hat. Erkannt werden Claude Code und Codex.
 4. **Prüfen** mit dem Projektbefehl. Code und Doku zusammen committen, Branch pushen,
    Pull Request mit `Closes #<nr>` anlegen. Grüne Pflichtprüfungen und Gegenprüfung nach
    Risikostufe abwarten, dann mergen. Den Hauptordner mit `git pull --ff-only` aktualisieren.

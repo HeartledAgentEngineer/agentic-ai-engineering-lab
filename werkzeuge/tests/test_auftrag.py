@@ -44,8 +44,12 @@ class AuftragTest(unittest.TestCase):
     def test_start_stand_fertig(self):
         git = auftrag.git
         self.assertEqual(auftrag.stand()[0]["status"], "frei")
-        branch = self.start()
+        with patch.object(auftrag, "programm", lambda: "codex"):
+            branch = self.start()
         self.assertEqual(branch, "chore/workspace-auftrag-330")
+        self.assertRegex(git(self.repo, "config", f"branch.{branch}.gestartet"), r"^codex 20\d\d-.*\+00:00$")
+        self.assertEqual([auftrag.programm(u) for u in ({}, {"CODEX_THREAD_ID": "x"}, {"CLAUDE_CODE_SESSION_ID": "x"},
+                          {"CODEX_THREAD_ID": "x", "CLAUDE_CODE_SESSION_ID": "x"})], ["", "codex", "claude", ""])
         with self.assertRaises(ValueError):
             self.start()
         git(self.tisch, "commit", "--allow-empty", "-m", "neu")
