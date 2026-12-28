@@ -142,8 +142,10 @@ def _schreiben(index: sqlite3.Connection, zeilen: List[Dict[str, Any]], buch: Ke
                zahlen: Dict[str, Any], mit_telefonbuch: bool, stand: Optional[str]) -> None:
     """Laeuft in der Transaktion des Aufrufers."""
     stand = stand or datetime.now(timezone.utc).isoformat()
-    meta: Dict[str, Any] = {META_GRUPPEN: {**_meta(index, META_GRUPPEN, {}), **buch.gruppen}}
-    if mit_telefonbuch:         # sonst verdraengte ein WhatsApp-Anzeigename den Namen aus dem Telefonbuch
+    alt = _meta(index, META_GRUPPEN, {})
+    # Ohne Telefonbuch nur ergaenzen, sonst verdraengten WhatsApp-Anzeigenamen die Namen von dort.
+    meta: Dict[str, Any] = {META_GRUPPEN: {**alt, **buch.gruppen} if mit_telefonbuch else {**buch.gruppen, **alt}}
+    if mit_telefonbuch:
         meta[META_CHAT_NAMEN] = _namen_mischen(_meta(index, META_CHAT_NAMEN, {}), buch.weitere_namen())
     if zeilen:
         bestand = pflege.bestand_lesen(index)

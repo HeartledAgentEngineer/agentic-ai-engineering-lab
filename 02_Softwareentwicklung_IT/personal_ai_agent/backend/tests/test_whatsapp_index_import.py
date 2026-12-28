@@ -104,15 +104,17 @@ def test_namen_vom_pc_bleiben(pfad):
     con = sqlite3.connect(pfad)
     con.executemany("INSERT INTO meta VALUES (?,?)", [
         (META_CHAT_NAMEN, json.dumps({"wa-alt": ["WhatsApp mit Lena Neumann"], "wa-x": ["WhatsApp mit X"]})),
-        (META_GRUPPEN, json.dumps({"wa-g": {"liste": True, "unbekannt": 0, "personen": []}}))])
+        (META_GRUPPEN, json.dumps({"wa-g": {"liste": True, "unbekannt": 0, "personen": []},
+                                   "whatsapp-gruppe-Zeltlager": {"liste": True, "personen": [{"name": "PC"}]}}))])
     con.commit()
     con.close()
     wii.importieren(_db(CHATS, ALT + NEU), pfad, [], schreiben=True)       # ohne Telefonbuch
     assert json.loads(_meta(pfad)[META_CHAT_NAMEN])["wa-alt"] == ["WhatsApp mit Lena Neumann"]
+    assert '"PC"' in _meta(pfad)[META_GRUPPEN]
     wii.importieren(_db(CHATS, ALT + NEU), pfad, [{**LENA[0], "name": "Lena Muster"}], schreiben=True)
     namen = json.loads(_meta(pfad)[META_CHAT_NAMEN])
     assert namen["wa-alt"] == ["WhatsApp mit Lena Neumann", "WhatsApp mit Lena Muster"] and "wa-x" in namen
-    assert set(json.loads(_meta(pfad)[META_GRUPPEN])) == {"wa-g", "whatsapp-gruppe-Zeltlager"}
+    assert '"PC"' not in _meta(pfad)[META_GRUPPEN] and set(json.loads(_meta(pfad)[META_GRUPPEN])) == {"wa-g", "whatsapp-gruppe-Zeltlager"}
 
 
 def test_nachgeladener_und_geloeschter_anhang_verdoppelt_nichts(pfad):

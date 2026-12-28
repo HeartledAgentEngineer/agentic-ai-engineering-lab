@@ -242,6 +242,7 @@ def datenbank(roh: bytes) -> Any:
     with closing(sqlite3.connect(":memory:")) as con:
         try:
             con.deserialize(roh)
+            del roh                               # SQLite hat eine eigene Kopie
             con.execute("PRAGMA trusted_schema=OFF")
             con.execute("PRAGMA query_only=ON")
             sicherung._speicherbetrieb_erzwingen(con)
