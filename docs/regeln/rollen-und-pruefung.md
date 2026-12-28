@@ -9,9 +9,7 @@ Die Kaskaden-Matrix selbst steht nur in `AGENTS.md` (ein Test in OrbitDesk vergl
 - **Thinker denkt, Worker arbeiten:** Umsetzung läuft über Subagenten bzw. Ausführer mit dem
   günstigeren Worker-Modell, nicht auf der höchsten Stufe. Der Thinker plant und nimmt ab.
 - **Oberstes Prüfgebot (Sebastian, 05.11.2026; gestuft 08.12.2026):** Gilt nach
-  den drei Risikostufen unter `## Risikostufen & Anti-Overthinking`:
-  Stufe 1 ohne Prüfkreis; Stufe 2 als höchstens 1-Runden-Blocker-Ergebnisprüfung
-  am fertigen Code; Stufe 3 voll mit Plan- und Ergebnisprüfung. Wo eine
+  den Risikostufen und Spuren in `AGENTS.md`, Abschnitt „Arbeitsweise“. Wo eine
   Fremdprüfung stattfindet, erfolgt sie in einem frischen Kontext mit einem
   Modell aus einer anderen Familie als die Urheber des jeweiligen
   Prüfgegenstands (für die Ergebnisprüfung gegenüber Thinker und Ausführer) —
@@ -50,12 +48,8 @@ Gilt für die Entwicklungs-Agenten. Zur Laufzeit darf Sebastians Agent auf seine
 Gerät Inhalte über seinen ZDR-Zugang verarbeiten, soweit Sebastian das je Funktion
 freigibt (bisher: Mail-Zusammenfassung, Bewerbungs-Einstufung).
 
-**Freigabe und Gegenprüfung:** Umfang richtet sich nach den Risikostufen oben:
-In **Stufe 1** kein Prüfkreis (direkt bauen & verifizieren). In **Stufe 2**
-keine Plan-Prüfung bei normalen Features/Fixes; der Ausführer setzt in kleinen
-Schritten um, danach höchstens **1** Blocker-Ergebnisprüfung am fertigen Code.
-In **Stufe 3** erstellt der Master den Plan, der Prüfer gibt vor der Umsetzung
-frei und prüft danach das Ergebnis anhand eigener Belege. Wo geprüft wird,
+**Freigabe und Gegenprüfung:** Der Umfang richtet sich nach Risikostufe und Spur
+(`AGENTS.md`, Abschnitt „Arbeitsweise“). In **Stufe 3** erstellt der Master den Plan. Wo geprüft wird,
 ersetzt Selbstprüfung die Gegenprüfung nicht; Freigabe, tatsächliches
 Prüfmodell samt Modellfamilie und Route, geprüfter Stand sowie offene Blocker
 werden lokal dokumentiert. Keine Antwort ist keine Freigabe. Veröffentlichung

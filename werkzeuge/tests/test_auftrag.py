@@ -111,6 +111,18 @@ class AuftragTest(unittest.TestCase):
                 self.start()
         self.assertEqual(auftrag.stand()[0]["status"], "frei")
 
+    def test_schnellspur_mehrere_issues(self):
+        issues = {n: dict(number=n, state="OPEN", labels=[dict(name="projekt:workspace")]) for n in (330, 331, 332, 333)}
+        issues[333]["labels"] = [dict(name="projekt:anderes")]
+        issues[334] = dict(issues[331], number=334, state="CLOSED")
+        self.gh.side_effect = lambda *a: issues[int(a[2])]
+        for auch in ([333], [334], [330], [331, 331], [331, 332, 335], [0]):
+            with self.assertRaises(ValueError):
+                auftrag.start("workspace", 330, "auftrag", "chore", auch)
+            self.assertEqual(auftrag.stand()[0]["status"], "frei")
+        self.assertEqual(auftrag.start("workspace", 330, "auftrag", "chore", [331, 332]), "chore/workspace-auftrag-330")
+        self.assertEqual(auftrag.closes(330, [331, 332]), "Closes #330, closes #331, closes #332")
+
     def test_detached_commit_bleibt(self):
         auftrag.git(self.tisch, "commit", "--allow-empty", "-m", "ungesichert")
         vorher = auftrag.git(self.tisch, "rev-parse", "HEAD")
