@@ -96,9 +96,16 @@ def _codex(obj: dict) -> Iterator[tuple[str, str]]:
         yield "werkzeug", str(nutz.get("name") or "shell")
 
 
+def _ohne_huelle(text: str) -> str:
+    """#587: Antigravity umhüllt die Nachricht mit eigenen Angaben. Übrig bleibt, was der Nutzer geschrieben hat."""
+    innen = re.search(r"<USER_REQUEST>(.*?)(?:</USER_REQUEST>|\Z)", text, re.S)
+    text = innen.group(1) if innen else text
+    return re.sub(r"<(ADDITIONAL_METADATA|USER_SETTINGS_CHANGE)>.*?(?:</\1>|\Z)", "", text, flags=re.S).strip()
+
+
 def _antigravity(obj: dict) -> Iterator[tuple[str, str]]:
     if obj.get("type") == "USER_INPUT":
-        yield "nutzer", _text(obj.get("content"))
+        yield "nutzer", _ohne_huelle(_text(obj.get("content")))
     elif obj.get("type") == "PLANNER_RESPONSE":
         yield "agent", _text(obj.get("content"))
         for aufruf in obj.get("tool_calls") or []:

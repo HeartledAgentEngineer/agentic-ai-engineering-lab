@@ -1,5 +1,16 @@
 ## Unveröffentlicht
 
+## [0.11.72] - 2026-12-28
+
+### Neu
+- Karten im Kanban lassen sich öffnen: Beschreibung, Plan, Zeiten und Commits liegen über dem Kanban. Escape schließt zuerst die
+  Auskunft (#590).
+- „Aktive Projekte“ über „Was noch kommt“ zeigt nur Aufgaben der Projekte, in denen etwas läuft oder angefangen ist. Die Wahl bleibt
+  je Gerät gespeichert (#586).
+
+### Behoben
+- Chats erscheinen beim Mitlesen formatiert statt mit rohen Sternchen und Rauten. Interne Angaben von Antigravity sind ausgeblendet (#587).
+
 ## [0.11.71] - 2026-12-28
 
 ### Geändert
