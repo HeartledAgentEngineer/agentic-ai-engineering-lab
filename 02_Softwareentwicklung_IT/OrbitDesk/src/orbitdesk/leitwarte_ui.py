@@ -168,7 +168,7 @@ _SEITE = """<!doctype html>
     }
     /* #634: Aufgaben mit offener Entscheidung stehen in der Hangarmitte zwischen Start- und Landeplatz. */
     #geparkt {
-      position:absolute; left:50%; top:clamp(300px, 47vh, 580px); transform:translateX(-50%); z-index:2; pointer-events:none;
+      position:absolute; left:50%; top:clamp(300px, 47vh, 580px); transform:translateX(-50%); z-index:0; pointer-events:none;
       display:flex; gap:12px; justify-content:center; width:min(660px, 40vw); max-height:38vh;
     }
     #geparkt:empty { display:none; }
@@ -3083,6 +3083,8 @@ def render_js() -> str:
     einstAbschnitt(inh, "Programme und OrbitDesk");
     steuerKnopf(einstZeile(inh, "Claude", "Nur nötig, wenn die Messung eine Anmeldung verlangt."), "Anmelden", function () { steuerAktion("anmelden", null, null); });
     steuerKnopf(einstZeile(inh, "Modelle der Programme", "Wird auch von selbst abgeglichen."), "Jetzt abgleichen", function () { steuerAktion("modelle", null, null); });
+    steuerKnopf(einstZeile(inh, "Hängende Hilfsprozesse", "Reste abgebrochener Nachrichten-Hooks. Beendet wird erst nach deinem Ja."), "Nachsehen",
+      function () { steuerAktion("hook_reste", null, null); });
     steuerKnopf(einstZeile(inh, "OrbitDesk", "Symbol, Messungen und automatischer Wechsel."), "Beenden", function () { steuerAktion("beenden", null, null); });
     kartei.classList.remove("hidden");
     kartei.scrollTop = stelle;

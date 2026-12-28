@@ -822,6 +822,9 @@ JSON auf stdin; das Modul liest höchstens 1 MB. Die normalen Postfachereignisse
   nehmen dafür die optionalen Parameter `frist` (Sekunden je Sperre) und `bis` (Zeitpunkt nach
   `time.monotonic()`); ohne Angabe bleibt das bisherige Verhalten. Ist beim Bestätigen die Dateisperre
   belegt, ist die Ausgabe schon erfolgt, die Datei bleibt aber liegen und die Nachricht kommt noch einmal.
+- **Hängende Reste (#472):** Bricht Claude Code einen Hook genau beim Start ab, kann unter Windows ein angehaltener Prozess übrig bleiben.
+  `python -m orbitdesk.hook_reste` listet solche Reste, `--beenden` beendet sie; in den Einstellungen gibt es dafür „Nachsehen“. Von selbst
+  wird nichts beendet. Eine Zeitgrenze (`timeout`) von 20 statt 5 Sekunden im Eintrag lässt dem Start unter Last mehr Zeit.
 - **Laufzeit:** gemessen etwa 0,8 bis 1,0 s je Aufruf als eigener Prozess (Windows, venv-Python); davon rund
   0,28 s das Importieren des Moduls samt `modi`. Ziel unter 2 s.
 
