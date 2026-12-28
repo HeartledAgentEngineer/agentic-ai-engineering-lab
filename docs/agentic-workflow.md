@@ -1,6 +1,6 @@
 # Agentic Engineering – Workflow-Kontrakt (verbindlich für alle Harnesses)
 
-Stand 21.12.2026. Abgeleitet aus der Hangar-Spec (`docs/orbitdesk/leitwarte-architektur.md`)
+Stand 28.12.2026. Abgeleitet aus der Hangar-Spec (`docs/orbitdesk/leitwarte-architektur.md`)
 und Sebastians Vorgaben vom 17.12.2026 (ein Arbeitsbaum je Projekt; Issue-Titel mit Projekt,
 Zielversion und Kurzthema; jedes Projekt hängt am Workspace). Gilt für Claude Code, Codex,
 Hermes und Antigravity. Die Kernregeln in `AGENTS.md` bleiben unberührt; dieses Dokument regelt
@@ -12,6 +12,17 @@ den technischen Ablauf und die Zuordnung.
 - **Projekt:** ein Ordner unter `01_IT-OT_Integration/`, `02_Softwareentwicklung_IT/` oder
   `03_Azure_Projects/`. Jedes Projekt hängt am Workspace (oberste Ebene), weil alle Bäume vom
   Hauptordner abzweigen.
+- **Projekt `workspace`:** die oberste Ebene selbst, mit dem Chat „Portfolio-Optimierung“. Beides ist
+  **ein** Projekt. Hierher gehört, was für alle Projekte gilt:
+  - Regeldateien (`AGENTS.md`, `CLAUDE.md`, `docs/regeln/`) und Skills
+  - Arbeitsabläufe, gemeinsame Werkzeuge (`werkzeuge/`), Git-Hooks und die CI
+  - Pflege von Issues, Branches und Pull Requests auf GitHub
+  - das Schaufensterrepo aktuell halten
+
+  Nicht hierher gehört der Code einzelner Projekte, auch nicht der von OrbitDesk. Arbeitsbaum ist
+  `~/.cisim/wt-agentic-engineering`, Label `projekt:workspace`. Änderungen am Schaufensterrepo
+  entstehen in eigenen Arbeitskopien `~/.cisim/wt-pf-<thema>` und werden nach dem Merge entfernt. Damit
+  die Arbeit sichtbar bleibt, bekommt sie ebenfalls ein Lab-Issue mit Branch.
 - **Arbeitsbaum:** genau **einer je Projekt**, `~/.cisim/wt-<projekt>`, detached auf `origin/main`.
   Eine Aufgabe bekommt einen Branch darin: `<typ>/<projekt>-<kurz>-<nr>`. Kein Worktree je Issue.
 - **Code spricht Git**, die Oberfläche übersetzt ins Bild: `worktree`, `branch`, `prNumber`,
@@ -97,8 +108,7 @@ bash .githooks/hooks-testen.sh
 | RAG-Systeme | `02_Softwareentwicklung_IT/RAG-Systeme` | `#38BDF8` | `python -m pytest -q tests` | — | — |
 | SonosMusicDrop | `02_Softwareentwicklung_IT/SonosMusicDrop` | `#FBBF24` | laut README | laut README | — |
 | Azure-Projekte | `03_Azure_Projects` | `#94A3B8` | `./.venv/Scripts/python.exe -m pytest tests -q` | — | — |
-| Lab/Portfolio | `agentic-engineering-lab` (Remote) | `#E879F9` | PII-Schranke im Lab | — | — |
-| Workspace | Workspace-Wurzel | `#E5E7EB` | — | — | — |
+| Workspace (Chat „Portfolio-Optimierung“) | Workspace-Wurzel und Schaufensterrepo | `#E5E7EB` | je Bereich: `python -m pytest werkzeuge/tests -q -p no:cacheprovider`, `python -m pytest werkzeuge/schaufenster/tests -q`, `bash .githooks/hooks-testen.sh`; im Schaufenster dessen CI | — | Schaufenster `v*`, nur nach Ja |
 
 ## 7. Verbote
 
