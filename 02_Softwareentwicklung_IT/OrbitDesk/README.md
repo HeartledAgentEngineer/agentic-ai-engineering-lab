@@ -107,6 +107,10 @@ OrbitDesk ist die verlässliche Steuerzentrale für mehrere parallele Coding-Pro
 - **Starten bei blockiertem Chat (#694):** Wartet der Claude-Chat auf eine Antwort oder holt er seinen letzten Auftrag zwei Minuten
   lang nicht ab, nimmt „Starten“ das nächste freie Programm und sagt das vor dem „ja“. Der liegen gebliebene Auftrag wird vorher
   zurückgezogen. Hat Claude ihn geholt, startet kein zweiter Chat. Die Frage im Claude-Chat beantwortet weiterhin nur der Nutzer.
+- **Geänderte Regeln (#599):** OrbitDesk merkt sich je Chat, welcher Stand von `AGENTS.md` ihm zuletzt mitgegeben wurde (`regelstand.py`). Hat er sich
+  auf `origin/main` geändert, hängt am nächsten Auftrag ein Satz mit den betroffenen Abschnitten, gleich für Claude, Codex, Antigravity und Hermes.
+  Beim ersten Auftrag an einen Chat nennt der Satz nur das Datum der letzten Änderung. Selbst getippte Nachrichten, Haltbefehle und die festen Texte
+  einer Übergabe bleiben unverändert.
 - **Projektverlauf (#600):** „Kanban + Chat“ mischt die Chats von Claude, Codex, Antigravity und Hermes nach Uhrzeit. Vorgabe ist „Alle“, die
   Filterwahl bleibt im Browser gespeichert. Geschrieben wird an das Programm, das das Projekt laut Besitzdatei führt, bei einem Filter an dessen Chat;
   der Empfänger steht am Schreibfeld. Gelesen wird stückweise vom Dateiende her, nur lokal. Der Verlauf geht an kein Programm.
