@@ -117,6 +117,8 @@ def _bereit(ziel, thema):
             return
         if lage == "wartet":
             raise fs.Warten("Chat wartet auf dich")
+    if ziel[0] == "agy" and not st.get("aktiv") and st.get("ruht") is True:
+        return      # #690: gleiche Regel wie bei Claude
     if st.get("aktiv") or st.get("status") != "bereit":
         raise fs.Warten("Zielchat noch nicht bereit")
 

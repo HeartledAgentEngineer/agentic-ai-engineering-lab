@@ -608,6 +608,25 @@ def vorlese_text_gedanken(thema: str) -> str:
     return formatiere_vorlese_gedanken(stand)
 
 
+def _antigravity_ruht(datei: Path) -> bool:
+    """#690: Nach fünf Minuten Ruhe gilt ein Chat als „inaktiv“. Ruht er nur, endet sein Protokoll mit einer fertigen Antwort.
+
+    Endet es mit einem Werkzeugaufruf, einem bloßen Gedankenschritt oder einer Eingabe, läuft vielleicht noch etwas: dann False, ebenso
+    ohne lesbares Protokoll. Nur aus `agent_ausfuehrungs_status` rufen, nach der Sperre für sensible Sitzungen."""
+    try:
+        for roh in _zeilen_rueckwaerts(datei):
+            if not roh.strip():
+                continue
+            zeile = json.loads(roh)
+            art = zeile.get("type") if isinstance(zeile, dict) else None
+            if art in ("USER_INPUT", "GENERIC", "PLANNER_RESPONSE"):
+                inhalt = zeile.get("content")
+                return art == "PLANNER_RESPONSE" and not zeile.get("tool_calls") and isinstance(inhalt, str) and bool(inhalt.strip())
+    except (OSError, ValueError):
+        pass
+    return False
+
+
 def agent_ausfuehrungs_status(
     harness: str,
     session_id: str,
@@ -748,6 +767,7 @@ def agent_ausfuehrungs_status(
                 "harness": "Antigravity",
                 "session_id": session_id,
                 "aktiv": False,
+                "ruht": _antigravity_ruht(log_datei),
                 "status": "inaktiv",
                 "detail": f"Keine Aktivität seit {int(alter // 60)} Minuten",
                 "zeit": zeit_str,
