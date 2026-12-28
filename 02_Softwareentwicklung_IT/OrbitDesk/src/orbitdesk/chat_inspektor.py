@@ -258,6 +258,7 @@ def extrahiere_antigravity_stand_aus_datei(log_pfad: Path) -> dict[str, Any]:
                             "content": content,
                             "thinking": thinking,
                             "step_index": obj.get("step_index"),
+                            "created_at": obj.get("created_at") or "",
                         }
             except Exception:
                 continue

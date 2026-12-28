@@ -1,5 +1,11 @@
 ## Unveröffentlicht
 
+## [0.11.76] - 2026-12-28
+
+### Behoben
+- Eine geparkte Aufgabe übernimmt nur noch ihre eigene Frage. Ist die Zuordnung nicht belegt, wird nicht geparkt und die Frage steht ohne
+  Aufgabennummer am Projekt (#720).
+
 ## [0.11.75] - 2026-12-28
 
 ### Neu
