@@ -1,5 +1,12 @@
 ## Unveröffentlicht
 
+## [0.11.86] - 2026-12-29
+
+### Behoben
+- Nennst du ein Projekt, legt Orbi die Aufgabe dort an, auch wenn es dafür keinen eigenen Chat gibt. Chatnamen werden in ihr Projekt übersetzt, und ein
+  gleichzeitig erteilter Auftrag geht an den Chat dieses Projekts. Fehlt das Projekt-Label auf GitHub, sagt Orbi das vor der Rückfrage und nicht erst nach
+  dem „Ja“ (#771).
+
 ## [0.11.85] - 2026-12-29
 
 ### Neu

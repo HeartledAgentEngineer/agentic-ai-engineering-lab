@@ -23,7 +23,9 @@ OrbitDesk ist die verlässliche Steuerzentrale für mehrere parallele Coding-Pro
 
 - **Idee per Orbi anlegen (#392):** „Mir ist zu OrbitDesk etwas eingefallen: …“ oder „neue Aufgabe für typeFREE: …“, am
   Telefon oder im Textfeld. Orbi liest den Entwurf vor und legt die Aufgabe erst nach „ja“ öffentlich auf GitHub an, mit
-  Projekt-Label und nächster Version. Persönliche Daten und sensible Projekte lehnt Orbi ab (`issue_anlegen.py`).
+  Projekt-Label und nächster Version. Es zählt das Projekt, das du nennst, auch ohne eigenen Chat. Fehlt auf GitHub das
+  Projekt-Label, sagt Orbi das schon vor der Rückfrage. Persönliche Daten und sensible Projekte lehnt Orbi ab
+  (`issue_anlegen.py`).
 - **Auftrag starten:** Links unter „Was noch kommt“ hat jedes Projekt genau einen Start. Dort steht die nächste Aufgabe, du
   wählst ein Programm (oder automatisch nach Kapazität) und tippst „🚀 Starten“. Orbi sagt an, was passiert, und startet erst nach
   „✅ Ja, starten“: Das Programm wird zuständig und sein Chat geweckt. Gibt es noch keinen, legt OrbitDesk ihn an. Eine andere Aufgabe
