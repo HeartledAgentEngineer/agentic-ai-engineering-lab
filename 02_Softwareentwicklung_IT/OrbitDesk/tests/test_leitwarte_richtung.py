@@ -42,7 +42,7 @@ const szene3dBahnKurve=()=>({getTangent:()=>kurs.clone(), getPoint:()=>new THREE
 let punkt, limit=false, kurs=new THREE.Vector3(1,0,0);
 const kehreLage=k=>k;
 const szene3dWeltPunkt=()=>punkt.clone(), ohneTreibstoff=()=>limit;
-let ton='#46d17a'; const lichtFarbe=()=>limit?'':ton;
+let ton='#46d17a'; const lichtFarbe=()=>ton;
 const s={kennung:'probe',fort:0.5,phase:0}, rect={x:0,y:0,w:100,h:100};
 // #423: Der Kurs kommt aus der Bahn und der Kehre; nach links (gier = PI) gilt die Gegenrichtung.
 let jetzt=1000;
@@ -78,8 +78,9 @@ punkt=new THREE.Vector3(1,1,1);
 szene3dZeichnen(0,rect,[s],1);
 assert.equal(szene3d.teile.probe.duese.uniforms.staerke.value,0);
 for(const m of szene3d.teile.probe.materialien) {
-    assert.equal(m.mat.color.getHSL({}).s,0);
-    assert.equal(m.mat.emissiveIntensity,0);
+    // #654: Im Limit steht der Antrieb still, Lack und Lichter behalten ihre Farbe.
+    if(m.mat.name==='Licht') assert.ok(m.mat.emissiveIntensity>0 && m.mat.emissive.getHSL({}).s>0.99);
+    else assert.ok(m.mat.color.equals(m.farbe));
 }
 limit=false;
 szene3dZeichnen(0,rect,[s],1);

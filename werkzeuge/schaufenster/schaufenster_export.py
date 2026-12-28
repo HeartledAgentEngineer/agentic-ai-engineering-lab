@@ -24,7 +24,8 @@ Aufbau:
       einer lokalen Blockliste (liegt nie im Repo) und verbotene Dateitypen.
     * ``[[ersetzen]]`` im Manifest schreibt beim Kopieren z. B. den eigenen
       Windows-Nutzernamen in Pfaden auf ``<user>`` um. Die Werkstatt bleibt
-      unveraendert; nur die Kopie im Schaufenster ist bereinigt.
+      unveraendert; nur die Kopie im Schaufenster ist bereinigt. Regeln unter
+      ``[[projekt.ersetzen]]`` gelten nur fuer dieses eine Projekt.
 
 Exit-Code: 0 = kopiert und 0 Treffer · 1 = Treffer · 2 = Fehler im Aufruf/Manifest.
 
@@ -32,6 +33,7 @@ Aufruf (PowerShell):
     python werkzeuge\\schaufenster\\schaufenster_export.py --ziel "$HOME\\Desktop\\agentic-software-engineering"
     python werkzeuge\\schaufenster\\schaufenster_export.py --ziel <...> --trocken    # nur zeigen
     python werkzeuge\\schaufenster\\schaufenster_export.py --ziel <...> --nur-scan   # nichts kopieren
+    python werkzeuge\\schaufenster\\schaufenster_export.py --ziel <...> --projekt OrbitDesk   # nur ein Projekt
 """
 from __future__ import annotations
 
@@ -64,6 +66,7 @@ class Projekt:
     ziel: str
     rein: list[str]
     raus: list[str] = field(default_factory=list)
+    ersetzen: list[tuple[re.Pattern, str]] = field(default_factory=list)   # nur fuer dieses Projekt
 
 
 @dataclass
@@ -74,6 +77,10 @@ class Manifest:
     verbotene_endungen: set[str]
     erlaubte_treffer: set[str]
     ersetzen: list[tuple[re.Pattern, str]] = field(default_factory=list)
+
+
+def lade_ersetzen(eintrag: dict) -> list[tuple[re.Pattern, str]]:
+    return [(re.compile(e["muster"]), e["durch"]) for e in eintrag.get("ersetzen", [])]
 
 
 def lade_manifest(pfad: Path) -> Manifest:
@@ -87,7 +94,8 @@ def lade_manifest(pfad: Path) -> Manifest:
         if fehlend:
             raise SystemExit(f"Manifest: Projekt {eintrag.get('name', '?')} ohne {sorted(fehlend)}")
         projekte.append(Projekt(eintrag["name"], eintrag["quelle"], eintrag["ziel"],
-                                list(eintrag["rein"]), list(eintrag.get("raus", []))))
+                                list(eintrag["rein"]), list(eintrag.get("raus", [])),
+                                lade_ersetzen(eintrag)))
     allgemein = daten.get("allgemein", {})
     return Manifest(
         projekte=projekte,
@@ -95,7 +103,7 @@ def lade_manifest(pfad: Path) -> Manifest:
         geschuetzt=list(allgemein.get("geschuetzt", [])),
         verbotene_endungen={e.lower() for e in allgemein.get("verbotene_endungen", [])},
         erlaubte_treffer=set(daten.get("erlaubt", {}).get("treffer", [])),
-        ersetzen=[(re.compile(e["muster"]), e["durch"]) for e in daten.get("ersetzen", [])],
+        ersetzen=lade_ersetzen(daten),
     )
 
 
@@ -153,7 +161,10 @@ def versionierte_dateien(quelle: Path) -> set[str]:
     return {p for p in lauf.stdout.decode("utf-8").split("\0") if p}
 
 
-def plane(manifest: Manifest, quelle: Path, ziel: Path) -> Plan:
+def plane(manifest: Manifest, quelle: Path, ziel: Path, nur: str | None = None) -> Plan:
+    """Was wohin kopiert wird. ``nur`` beschraenkt Kopien und Meldungen auf ein Projekt (Name im Manifest)."""
+    if nur is not None and nur not in {p.name for p in manifest.projekte}:
+        raise SystemExit(f"Unbekanntes Projekt: {nur}. Bekannt: {', '.join(p.name for p in manifest.projekte)}")
     plan = Plan()
     versioniert = versionierte_dateien(quelle)
     # Ueber ALLE Projekte gesammelt: ein Projekt kann in den Unterordner eines anderen liefern.
@@ -175,15 +186,17 @@ def plane(manifest: Manifest, quelle: Path, ziel: Path) -> Plan:
             zieldatei = ziel / projekt.ziel / rel
             ziel_rel = zieldatei.relative_to(ziel).as_posix()
             erwartet.add(zieldatei)
+            if nur is not None and projekt.name != nur:
+                continue
             if passt(ziel_rel, manifest.geschuetzt):
                 plan.geschuetzt.append(zieldatei)
                 continue
-            neu = inhalt(datei, manifest.ersetzen)
+            neu = inhalt(datei, manifest.ersetzen + projekt.ersetzen)
             if not zieldatei.exists():
                 plan.kopien.append((neu, zieldatei, "neu"))
             elif zieldatei.read_bytes() != neu:
                 plan.kopien.append((neu, zieldatei, "geaendert"))
-        if not wurzel.is_file():
+        if not wurzel.is_file() and nur in (None, projekt.name):
             zielordner_alle.append(ziel / projekt.ziel)
     # Globale Ausschluesse ohne Markdown: eine CLAUDE.md im Ziel soll als verwaist auffallen.
     artefakte = [m for m in manifest.raus_global if not m.endswith(".md")]
@@ -329,6 +342,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--manifest", type=Path, default=STANDARD_MANIFEST)
     parser.add_argument("--blockliste", type=Path, default=STANDARD_BLOCKLISTE,
                         help="Namen, je Zeile einer; liegt nie im Repo")
+    parser.add_argument("--projekt", help="nur dieses Projekt kopieren (Name im Manifest); geprueft wird immer alles")
     parser.add_argument("--trocken", action="store_true", help="nur anzeigen, nichts schreiben")
     parser.add_argument("--nur-scan", action="store_true", help="nichts kopieren, nur das Ziel pruefen")
     try:
@@ -341,7 +355,7 @@ def main(argv: list[str] | None = None) -> int:
         if not args.ziel.is_dir():
             raise SystemExit(f"Ziel fehlt: {args.ziel}")
         if not args.nur_scan:
-            plan = plane(manifest, args.quelle, args.ziel)
+            plan = plane(manifest, args.quelle, args.ziel, args.projekt)
     except SystemExit as fehler:
         print(f"FEHLER: {fehler}", file=sys.stderr)
         return 2

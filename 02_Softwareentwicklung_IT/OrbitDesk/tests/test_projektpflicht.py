@@ -29,7 +29,7 @@ def test_projektzahlen_und_keine_titelvermutung(board):
     issue_thema.setzen(5, "anderes")
     stand = lb.issue_stand(board)
     assert stand["gesamt"] == 6 and stand["ohne"] == 3
-    assert stand["projekte"] == {"probe": 2, "agentic-engineering": 1}
+    assert stand["projekte"] == {"probe": 2, "workspace": 1}
     assert stand["karten"]["4"]["startklar"]
     assert not stand["karten"]["6"]["startklar"]
     for nr in [2, 3, 5]:

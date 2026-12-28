@@ -15,8 +15,8 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
-from . import chat_inspektor, chat_nachricht, codex_messen, codex_senden, folge_dienst as fd, folgestart as fs
-from . import leitwarte_bindung as bindung, projekt_folge, zusammenhang
+from . import besitz, chat_inspektor, chat_nachricht, codex_messen, codex_senden, folge_dienst as fd, folgestart as fs
+from . import leitwarte_bindung as bindung, leitwarte_daten as ld, paare, projekt_folge, zusammenhang
 
 LIMIT = "usageLimited"
 LAEUFT_S = 120.0              # so lange gilt ein begonnener Versuch als laufend, auch für den Knopf
@@ -193,11 +193,17 @@ def takt(repo: Path, rpc: Callable[..., list[dict[str, Any] | None]] = _ziel_rpc
             continue
 
 
+def _fuehrt_codex(thema: str) -> bool:
+    """Steht Codex in der Besitzdatei? Sonst könnte „Ziel fortsetzen“ nichts bewirken (#647)."""
+    marke = besitz.lesen(besitz.pfad(ld.repo_wurzel(), paare.laufend_bilden(thema)))
+    return bool(marke) and besitz.besitzer(marke) == "codex"
+
+
 def status(uhr: Callable[[], float] = time.time) -> dict[str, dict[str, Any]]:
-    """Für den Projektkopf. Ein erreichtes Ziel verschwindet nach sechs Stunden."""
+    """Für den Projektkopf, nur solange Codex das Projekt führt. Ein erreichtes Ziel verschwindet nach sechs Stunden."""
     ergebnis = {}
     for projekt, z in _zeilen().items():
-        if not z["stand"] or chat_inspektor.ist_sensibles_thema(z["thema"]) or (z["stand"] == "complete" and uhr() - z["seit"] > ANZEIGE_S):
+        if not z["stand"] or chat_inspektor.ist_sensibles_thema(z["thema"]) or (z["stand"] == "complete" and uhr() - z["seit"] > ANZEIGE_S) or not _fuehrt_codex(z["thema"]):
             continue
         frisch = z["ergebnis"] if z["ergebnis"] and uhr() - z["versucht"] < ANZEIGE_S else ""
         ergebnis[projekt] = {"stand": z["stand"], "thema": z["thema"], "text": TEXTE[z["stand"]] + (f" · {frisch}" if frisch else ""),

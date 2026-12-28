@@ -54,11 +54,11 @@ def test_neuladen_wechselt_das_shuttle_nicht():
       var a = fliegt(); board.worktrees.reverse(); return [a, fliegt()];""") == [["wt-1"], ["wt-1"]]
 
 
-def test_landung_neben_neuem_auftrag_bleibt_zu_sehen():
-    assert _erg("""board.worktrees[0].branch = "fix/orbitdesk-neu-11"; landungenGesehen = [];
+def test_landung_neben_neuem_auftrag_nur_auf_wunsch():
+    assert _erg("""board.worktrees[0].branch = "fix/orbitdesk-neu-11";
       board.gelandet = [{ nummer: 7, projekt: "OrbitDesk", branch: "fix/orbitdesk-fertig-10", titel: "x", gemergt: neu }];
-      var a = fliegt(); kranFertig[flugKennung(shuttles.find(s => s.landung))] = true; landungenGesehen = [7]; return [a, fliegt()];""") == [
-        ["landung-7", "wt-o"], ["wt-o"]]
+      var ohne = fliegt(); landungWunsch = 7; var a = fliegt(), sh = shuttles.find(s => s.landung);
+      kranFertig[flugKennung(sh)] = true; landungGezeigt(sh); return [ohne, a, fliegt()];""") == [["wt-o"], ["landung-7", "wt-o"], ["wt-o"]]
 
 
 def test_gerade_aufgeraeumter_ordner_wartet_kurz_auf_die_merge_meldung():

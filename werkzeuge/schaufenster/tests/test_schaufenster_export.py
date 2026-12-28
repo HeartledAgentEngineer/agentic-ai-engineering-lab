@@ -212,6 +212,28 @@ def test_echtes_manifest_ist_gueltig():
     assert "README.md" in manifest.geschuetzt
 
 
+def test_quellen_des_echten_manifests_gibt_es():
+    """Ein umbenannter Projektordner hat den Export fuer alle Projekte gesperrt (#644)."""
+    fehlt = [p.quelle for p in se.lade_manifest(se.STANDARD_MANIFEST).projekte
+             if not (se.STANDARD_QUELLE / p.quelle).exists()]
+    assert fehlt == []
+
+
+def test_ersetzen_je_projekt_und_nur_ein_projekt(aufbau, capsys):
+    quelle, ziel, manifest = aufbau
+    regel = '[[projekt.ersetzen]]\nmuster = "hallo"\ndurch = "hello"\n'
+    manifest.write_text(manifest.read_text(encoding="utf-8").replace(
+        'raus = ["daten_*.json"]\n', 'raus = ["daten_*.json"]\n' + regel), encoding="utf-8")
+    (quelle / "sync.ps1").write_text("Write-Host hallo\n", encoding="utf-8")
+    assert lauf(quelle, ziel, manifest, "--projekt", "Demo") == 0
+    assert (ziel / "projects/demo/app.py").read_text(encoding="utf-8") == "print('hello')\n"
+    assert not (ziel / "agent-setup/sync.ps1").exists()          # anderes Projekt bleibt liegen
+    assert lauf(quelle, ziel, manifest) == 0
+    assert "hallo" in (ziel / "agent-setup/sync.ps1").read_text(encoding="utf-8")   # Regel gilt dort nicht
+    assert lauf(quelle, ziel, manifest, "--projekt", "Gibtsnicht") == 2
+    assert "Unbekanntes Projekt" in capsys.readouterr().err
+
+
 def test_erlaubt_gilt_fuer_vollen_schluessel_nicht_fuer_maske():
     echt = "sk-proj-" + "Z" * 30
     erlaubt = {"sk-proj-AbCdEf0123456789AbCdEf0123456789"}  # pii-schranke: erlaubt

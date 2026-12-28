@@ -78,8 +78,14 @@ def test_lage_sagt_arbeitet_oder_treibt():
 
 
 def test_veralteter_stand_behauptet_kein_treiben():
-    lage = _node("board.stand_alter_s = 90; console.log(JSON.stringify(arbeitsLage(board.worktrees[1])));")
+    lage = _node("board.stand_alter_s = 310; console.log(JSON.stringify(arbeitsLage(board.worktrees[1])));")
     assert lage["wort"] == "STAND ALT" and "treibt" not in lage["text"]
+
+
+def test_langsamer_stand_macht_nichts_grau():
+    """#654: Zwischen einer und fünf Minuten bleibt die Lage dieselbe wie bei frischem Stand."""
+    lage = _node("var a = arbeitsLage(board.worktrees[1]); board.stand_alter_s = 90; console.log(JSON.stringify([a, arbeitsLage(board.worktrees[1])]));")
+    assert lage[0] == lage[1] and lage[0]["wort"] != "STAND ALT"
 
 
 def test_mehrere_chats_heisst_nicht_niemand():
