@@ -29,6 +29,7 @@ FAEHIGKEITEN: dict = {
         "gesichter_merken",       # Personen auf Fotos anlernen/benennen (Gesichter-Katalog)
         "tts_stt",                # Sprachausgabe/Eingabe (falls konfiguriert)
         "musik_statistiken",      # Spotify-/stats.fm-Verlauf seit 2013 & Live-Status
+        "meine_konzerte",         # Eigene Konzerte und Setlists aus Concertify (Issue #785)
         "setlist_kuenstler",      # Setlist.fm: letzte Live-Setlists & kommende Konzerte (10.12.2026)
         "kalender_termine",       # Termine der naechsten Tage aus eigenen ICS-Feeds (11.12.2026)
         "spotify_playlists",      # Spotify-Playlists lesen (11.12.2026)

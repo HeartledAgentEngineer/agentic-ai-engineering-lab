@@ -20,4 +20,17 @@ Stands steht oben im Bereich, neue Konzerte erscheinen erst nach erneutem Senden
 
 **Rückweg:** Die Übernahme legt vor dem Ersetzen eine Sicherung der alten Datei an.
 
-**Noch nicht dabei:** Fragen an Orbi zu den Konzerten, Playlists ändern, automatischer Abgleich (Issue #68).
+**Noch nicht dabei:** Playlists ändern, automatischer Abgleich (Issue #68).
+
+## Schritt 2: Orbi beantwortet Fragen dazu (29.12.2026, Issue #785)
+
+Das neue Werkzeug `meine_konzerte` gilt für Chat und Sprache und liest nur. Beispiele: „Wann ist mein nächstes
+Konzert?“, „Welche Bands spielen auf meinem Festival?“, „Was wird Band X auf meinem Konzert spielen?“.
+
+- Filter nach Band, Ort, Stadt oder Festival, kommende oder vergangene Termine, auf Wunsch mit Setlist.
+- Die Antwort nennt immer den Stand der Daten. Fehlen sie am Handy, sagt Orbi, wie sie dorthin kommen.
+- `setlist_kuenstler` sucht weiter im Netz bei Setlist.fm und verweist für eigene Konzerte auf das neue Werkzeug.
+
+**Messung mit dem Chatmodell**, nur erfundene Fragen, Chat und Sprache, je zwei Läufe: 52 von 52 Fragen gingen allein an
+das richtige Werkzeug. Darunter sind 16 Fragen nach früherer Agentenarbeit und 12 nach dem jetzigen Stand, die Trennung
+aus Issue #760 hält also auch mit dem neuen Sprachtext aus Issue #781.
