@@ -82,10 +82,20 @@ def test_auch_das_modell_kann_nur_strenger_werden(welt, antwort):
     assert not welt.gesendet and oa.status()["alpha"]["phase"] == "nutzer"
 
 
-def test_ein_bericht_ueber_geloeschtes_macht_eine_harmlose_frage_nicht_wichtig(welt):
-    welt.schreiben("Ich habe den alten Test gelöscht. Soll ich mit dem zweiten Kästchen weitermachen?")
+@pytest.mark.parametrize("davor", ["Ich habe das Archiv noch nicht gelöscht.", "Ich habe die erste Hälfte gelöscht."])
+def test_geloeschtes_vor_der_frage_geht_an_den_nutzer(welt, davor):
+    welt.schreiben(davor + " Soll ich weitermachen?")
     welt.takt()
-    assert len(welt.gesendet) == 1
+    assert not welt.gesendet and oa.status()["alpha"]["phase"] == "nutzer"
+
+
+def test_waehrend_des_wartens_gelandet_bekommt_keinen_anstoss(welt):
+    welt.antwort = dict(art="wartet")
+    welt.schreiben("Ich warte auf den Merge.")
+    welt.takt()
+    welt.pr = "gelandet"
+    welt.takt(3600)
+    assert not welt.gesendet
 
 
 def test_nach_der_antwort_des_nutzers_verschwindet_die_meldung(welt):

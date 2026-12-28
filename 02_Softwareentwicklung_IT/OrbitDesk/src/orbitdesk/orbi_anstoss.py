@@ -39,8 +39,6 @@ WICHTIG = re.compile(
     r"|passw|schlüssel|token|zugangsdat|api.?key|secret|anmeld|einlogg|login|berechtigung|veröffentlich|publi[sz]|release|schaufenster"
     r"|deploy|e-?mail|\bmail|verschick|versend|bewerbung ab|\bsps\b|\bplc\b|persönlich|privat|personenbezogen|\bregeln?\b|agents\.md|claude\.md"
     r"|schranke|branch-schutz|no-verify|umgeh|abschalt|deaktivier|einstellungen", re.I)
-_BERICHT = re.compile(r"^\W*(?:ich habe|wir haben|habe|es wurden?)\b(?!.*\b(?:wird|werden|würden?|dabei|dann|danach|muss|müssen)\b)", re.I)
-_ERLEDIGT = re.compile(r"\b(?:gelöscht|entfernt|veröffentlicht|verschickt|angemeldet|umgangen|abgeschaltet)\b", re.I)
 GRENZE = ("Das ist keine Freigabe für Löschen, Kosten, Zugangsdaten, Veröffentlichen außerhalb des Labs, Versand, persönliche Daten, SPS "
           "oder Regeländerungen. Steht so etwas an, frag den Nutzer und arbeite am übrigen weiter.")
 ANWEISUNG = (
@@ -135,11 +133,11 @@ def _arbeitsstand(wt: Path) -> str:
 def _frageteil(text: str) -> tuple[str, str]:
     """Die Sätze mit der Frage, dazu jeweils der Satz davor: Dort stehen oft Preis oder Folge („Das kostet 5 €. Einverstanden?“).
 
-    Nur ein klarer Bericht über schon Erledigtes („Ich habe … gelöscht“) macht eine harmlose Frage nicht wichtig.
+    Auch ein Bericht über Gelöschtes zählt mit: Ob die Frage sich darauf bezieht, lässt sich mit Wörtern nicht sicher erkennen.
     """
     saetze = [s for s in re.split(r"(?<=[.!?])\s+|\n+", text.strip()) if s.strip()][-14:]
     fragen = [i for i, s in enumerate(saetze) if _FRAGE.search(s)]
-    davor = " ".join(_ERLEDIGT.sub("", saetze[i - 1]) if _BERICHT.search(saetze[i - 1]) else saetze[i - 1] for i in fragen if i)
+    davor = " ".join(saetze[i - 1] for i in fragen if i)
     return " ".join(saetze[i] for i in fragen), davor
 
 
@@ -218,6 +216,8 @@ def _pruefen(repo: Path, projekt: str, alt: dict[str, Any] | None, fragen: Calla
     pr = _pull_request(repo, branch)
     if pr in ("offen", "laeuft") and not _frageteil(text)[0] and (pr == "laeuft" or projekt in projekt_folge.landen()):
         return spaeter      # ein offener Pull Request ist Sache der Landung
+    if pr == "gelandet" and not _frageteil(text)[0]:
+        return spaeter      # gelandet: nichts mehr anzustoßen
     stand = _arbeitsstand(fd._ordner(projekt, baeume))
     gleich = alt is not None and alt["issue"] == nr
     z = dict(projekt=projekt, issue=nr, beleg=beleg, stand=stand, frage="", antwort="", zeit=jetzt, phase="",
@@ -229,7 +229,7 @@ def _pruefen(repo: Path, projekt: str, alt: dict[str, Any] | None, fragen: Calla
         urteil = {"art": "gestoppt", "frage": "", "antwort": ""}
     else:
         urteil = _urteil(ziel[0], text, repo, fragen)
-    if urteil["art"] == "fertig" and (pr == "gelandet" or not branch):
+    if (urteil["art"] == "fertig" and not branch) or (pr == "gelandet" and urteil["art"] in ("fertig", "gestoppt", "wartet")):
         _merken({**z, "phase": "erledigt"})      # wirklich fertig: kein Anstoß
         return float("inf")
     if urteil["art"] == "fertig" and pr:
