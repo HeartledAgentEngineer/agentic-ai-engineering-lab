@@ -61,6 +61,7 @@ Keine Vektoren, kein Netz, kein Modellaufruf — nur lokale Dateien.
 from __future__ import annotations
 
 import copy
+import difflib
 import json
 import logging
 import os
@@ -706,6 +707,95 @@ def _profil_ergaenzen(daten: Dict[str, Any], name: str, beziehung: str, notiz: s
     return aenderung
 
 
+def _vergleichsform(name: Any) -> str:
+    """Klein, ohne Akzente und Satzzeichen; nur zum Vergleichen."""
+    zerlegt = unicodedata.normalize("NFKD", str(name or "").casefold())
+    ohne = "".join(z for z in zerlegt if not unicodedata.combining(z))
+    return " ".join(re.sub(r"[^\w\s]", " ", ohne).split())
+
+
+def _person_bezuege(name: str) -> Dict[str, int]:
+    """Was ausser dem Profil an diesem Namen haengt (Zahlen). Wirft bei unlesbaren Dateien."""
+    from app.services import gesichter_service
+
+    ziel = name.casefold()
+    rahmen = 0
+    for eintrag in _korrekturen_lesen().values():
+        entfernt = set(eintrag.get("entfernt") or ())
+        rahmen += sum(1 for i, r in (eintrag.get("rahmen") or {}).items()
+                      if i not in entfernt and (_korrektur_name(r.get("name")) or "").casefold() == ziel)
+    return {
+        "Bildgruppen": sum(1 for n in bestaetigt_lesen().values() if n.casefold() == ziel),
+        "zugeordnete Gesichter": rahmen + sum(
+            1 for z in zugeordnet_lesen().values() if str(z.get("name") or "").casefold() == ziel),
+        "Referenzeinträge": 1 if gesichter_service.person_finden(name) else 0,
+    }
+
+
+def aehnliche_personen(name: str, hoechstens: int = 5) -> List[str]:
+    """Vorhandene Namen, die gleich oder aehnlich klingen (Schreibweise, Teilname, Spitzname)."""
+    ziel = _vergleichsform(name)
+    if not ziel:
+        return []
+    profile = _profile_laden()["profile"]
+    treffer: Dict[str, Tuple[float, str]] = {}
+    for kandidat in list(profile) + list(bestaetigt_lesen().values()):
+        eintrag = profile.get(kandidat)
+        spitz = eintrag.get("spitznamen") if isinstance(eintrag, dict) else None
+        formen = [kandidat] + (spitz if isinstance(spitz, list) else [spitz] if spitz else [])
+        for form in filter(None, map(_vergleichsform, formen)):
+            wert = difflib.SequenceMatcher(None, ziel, form).ratio()
+            if set(ziel.split()) <= set(form.split()) or set(form.split()) <= set(ziel.split()):
+                wert = max(wert, 0.9)
+            if wert >= 0.8 and wert > treffer.get(kandidat.casefold(), (0.0, ""))[0]:
+                treffer[kandidat.casefold()] = (wert, kandidat)
+    return [n for _, n in sorted(treffer.values(), key=lambda t: (-t[0], t[1].casefold()))[:hoechstens]]
+
+
+def leeres_profil_loeschen(name: str, bestaetigt: bool = False) -> Dict[str, Any]:
+    """Ein Profil ohne Gesichter, Gruppen, Referenzen und Kontakt loeschen (Issue #609).
+
+    Ohne ``bestaetigt`` wird nur geprueft und gemeldet, was drinsteht. Loescht nie
+    Fotos, Gesichter oder Zuordnungen; Rueckgaengig stellt das Profil wieder her.
+    """
+    try:
+        sauber = name_saeubern(name)
+        with _SCHREIBSPERRE:
+            daten = _profile_laden()
+            schluessel = _profil_schluessel(daten["profile"], sauber)
+            eintrag = daten["profile"].get(schluessel)
+            if not isinstance(eintrag, dict):
+                return {"ok": False, "fehler": "Es gibt kein eigenes Profil mit diesem Namen.",
+                        "aehnlich": [n for n in aehnliche_personen(sauber) if n in daten["profile"]]}
+            haengt = {k: v for k, v in _person_bezuege(schluessel).items() if v}
+            if eintrag.get("kontakt"):
+                haengt["Telefonbuch-Kontakt"] = 1
+            if haengt:
+                return {"ok": False, "name": schluessel, "bezuege": haengt, "fehler":
+                        "Das Profil ist nicht leer (" + ", ".join(f"{k}: {v}" for k, v in haengt.items()) + ")."}
+            notizen = [n for n in eintrag.get("notizen") or []
+                       if isinstance(n, dict) and not n.get("zurueckgenommen")]
+            angaben = [f"{len(notizen)} Notiz(en)"] if notizen else []
+            angaben += [text for feld, text in (
+                ("geburtstag", "Geburtstag"), ("nummern", "Telefonnummer"), ("beziehung", "Beziehung"),
+                ("vorname", "Vorname"), ("nachname", "Nachname"), ("spitznamen", "Spitzname")) if eintrag.get(feld)]
+            if not bestaetigt:
+                return {"ok": True, "geloescht": False, "name": schluessel, "angaben": angaben}
+            # Erst das Protokoll: So gibt es nie ein geloeschtes Profil ohne Rueckweg.
+            _protokoll_anhaengen({"id": uuid.uuid4().hex[:12],
+                                  "zeit": datetime.now().isoformat(timespec="seconds"),
+                                  "art": "profil_geloescht", "kennung": "",
+                                  "profile_vorher": {schluessel: copy.deepcopy(eintrag)}})
+            daten["profile"].pop(schluessel)
+            _atomar_schreiben(PROFILE_DATEINAME, daten)
+            return {"ok": True, "geloescht": True, "name": schluessel, "angaben": angaben}
+    except GruppenFehler as fehler:
+        return {"ok": False, "fehler": str(fehler)}
+    except OSError as fehler:
+        logger.error("Profil: Loeschen fehlgeschlagen: %s", fehler.__class__.__name__)
+        return {"ok": False, "fehler": f"Löschen fehlgeschlagen ({fehler.__class__.__name__})."}
+
+
 def profil(name: str) -> Dict[str, Any]:
     """Profil einer Person (ohne zurueckgenommene Notizen). Nie ein Wurf."""
     try:
@@ -740,10 +830,14 @@ def profil_ergaenzen(name: str, beziehung: Optional[str] = None, notiz: Optional
                      spitznamen: Optional[Any] = None,
                      geburtstag: Optional[str] = None,
                      telefonnummer: Optional[str] = None,
-                     nummern: Optional[Any] = None) -> Dict[str, Any]:
+                     nummern: Optional[Any] = None,
+                     neu_erlaubt: bool = True) -> Dict[str, Any]:
     """Beziehung setzen, Erinnerung anhaengen, Kontakt verknuepfen, Telefonbuch-
     Felder (Geburtstag, Nummern) ueberschreiben und/oder Namensfelder von Hand
-    setzen. Steht im Protokoll, Rueckgaengig nimmt es zurueck. Nie ein Wurf."""
+    setzen. Steht im Protokoll, Rueckgaengig nimmt es zurueck. Nie ein Wurf.
+
+    Mit ``neu_erlaubt=False`` wird fuer einen unbekannten Namen nichts angelegt,
+    sondern ``unbekannt`` mit aehnlichen Namen gemeldet (Issue #609)."""
     try:
         sauber = name_saeubern(name)
         b = text_saeubern(beziehung, BEZIEHUNG_MAX)
@@ -783,6 +877,10 @@ def profil_ergaenzen(name: str, beziehung: Optional[str] = None, notiz: Optional
             raise GruppenFehler("Bitte eine Beziehung, eine Erinnerung, einen Namen, Geburtstag oder Telefonnummer eingeben.")
         with _SCHREIBSPERRE:
             daten = _profile_laden()
+            if (not neu_erlaubt and _profil_schluessel(daten["profile"], sauber) not in daten["profile"]
+                    and not any(_person_bezuege(sauber).values())):
+                return {"ok": False, "unbekannt": True, "aehnlich": aehnliche_personen(sauber),
+                        "fehler": "Diese Person ist noch nicht bekannt."}
             aenderung = _profil_ergaenzen(daten, sauber, b, n, kennung, "profil",
                                           dict(kontakt) if kontakt else None, felder,
                                           geburtstag=gb_sauber, nummern=nr_sauber)
@@ -3132,7 +3230,7 @@ def _antwort_anwenden(kennung: str, art: str, name: Optional[str],
 
 
 ZURUECKNEHMBAR = ARTEN + ("ausschliessen", "zuordnen", "zuordnen_rahmen", "umbenennen", "loesen", "profil",
-                          "bild_rahmen")
+                          "bild_rahmen", "profil_geloescht")
 
 
 def _offene_eintraege() -> List[Dict[str, Any]]:
