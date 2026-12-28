@@ -528,7 +528,8 @@ def test_cache_schluessel_stehen_auf_20261026a():
     assert m_css and m_css.group(1) >= "20261026A"
 
 
-@pytest.mark.parametrize("feld", ["whatsapp_chats", "whatsapp_vektoren", "agentenverlaeufe"])
+@pytest.mark.parametrize("feld", ["whatsapp_chats", "whatsapp_vektoren", "agentenverlaeufe",
+                                  "agentenverlaeufe_vektoren"])
 def test_einzelne_schalter_sind_aus_und_einzeln_setzbar(client, daten, feld):
     assert _holen(client)[feld] is False
     antwort = client.post(POST_PFAD, json={feld: True}, headers=KOPF)

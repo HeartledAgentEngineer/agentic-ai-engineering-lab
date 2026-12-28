@@ -1,6 +1,8 @@
-"""Neue WhatsApp-Abschnitte im Archiv auch nach Bedeutung auffindbar machen (Issue #661).
+"""Neue Abschnitte im Archiv auch nach Bedeutung auffindbar machen (Issues #661, #653).
 
-Der Import (``whatsapp_importieren.py``) traegt neue Texte nur in die Wortsuche ein. Dieses Werkzeug rechnet
+Ohne weitere Angabe geht es um WhatsApp, mit ``--quelle agenten`` um die Gespraeche mit den Programmieragenten.
+
+Der Import traegt neue Texte nur in die Wortsuche ein. Dieses Werkzeug rechnet
 die fehlenden Vektoren nach. Dafuer gehen die Texte der betroffenen Abschnitte an das Einbettungsmodell des
 Archivs, mit dem Schluessel des Agenten und Speicherausschluss je Anfrage. Ohne ``--schreiben`` ein Probelauf:
 zeigt Anzahl und geschaetzte Kosten, kein Netz. Ausgabe ohne Name, Text und Pfad.
@@ -35,7 +37,11 @@ import whatsapp_sicherung_lesen as lesen  # noqa: E402
 sicherung = lesen.sicherung
 Abbruch = lesen.Abbruch
 
-QUELLE = "whatsapp"
+# Auswahl -> (Name in der Ausgabe, Quellen im Index, Protokoll des Imports in ``meta``)
+AUSWAHL = {
+    "whatsapp": ("WhatsApp", ("whatsapp",), "whatsapp_importe"),
+    "agenten": ("Agentenverlaeufe", ("claude-code", "codex", "antigravity", "hermes"), "agentenverlaeufe_importe"),
+}
 STAPEL = 50
 MAX_ZEICHEN = 12_000            # laengere Texte lehnt das Modell ab; eingebettet wird dann der Anfang
 ZEICHEN_JE_TOKEN = 2.5          # vorsichtig geschaetzt, damit die Kostengrenze eher zu frueh greift
@@ -52,14 +58,16 @@ M_BELEGT = "Suchindex ist gerade belegt oder nicht lesbar - spaeter erneut versu
 M_DIENST = "Einbettungsdienst ausgefallen oder abgelehnt - Gerechnetes ist gespeichert, der Rest folgt beim naechsten Lauf"
 
 
-def offene_abschnitte(con: sqlite3.Connection, alle: bool) -> List[Tuple[int, str]]:
-    """Abschnitte ohne Vektor: die der Importe am Handy, mit ``alle`` jeder WhatsApp-Abschnitt."""
+def offene_abschnitte(con: sqlite3.Connection, alle: bool, auswahl: str = "whatsapp") -> List[Tuple[int, str]]:
+    """Abschnitte ohne Vektor: die der Importe am Handy, mit ``alle`` jeder Abschnitt der Auswahl."""
     from scripts import archiv_nachpflege as pflege
 
+    _name, quellen, protokoll = AUSWAHL[auswahl]
     if alle:
         return [(i, t or "") for i, t in con.execute(
-            "SELECT id, text FROM chunks WHERE source = ? AND hat_vektor = 0 ORDER BY id", (QUELLE,))]
-    zeile = con.execute("SELECT wert FROM meta WHERE schluessel = 'whatsapp_importe'").fetchone()
+            f"SELECT id, text FROM chunks WHERE source IN ({','.join('?' * len(quellen))}) AND hat_vektor = 0 "
+            "ORDER BY id", quellen)]
+    zeile = con.execute("SELECT wert FROM meta WHERE schluessel = ?", (protokoll,)).fetchone()
     bereiche = [lauf["abschnitte"] for lauf in json.loads(zeile[0])] if zeile else []
     return [(i, t or "") for i, t in pflege._offene_chunks(con, bereiche)]
 
@@ -69,14 +77,13 @@ def kosten_cent(texte: Sequence[str]) -> float:
     return sum(min(len(t), MAX_ZEICHEN) for t in texte) / ZEICHEN_JE_TOKEN / 1_000_000 * PREIS_JE_MIO_TOKEN * 100
 
 
-def zaehlen(index_pfad: str, modell: str, alle: bool = False) -> Dict[str, Any]:
+def zaehlen(index_pfad: str, modell: str, alle: bool = False, auswahl: str = "whatsapp") -> Dict[str, Any]:
     """Nur lesen: Was fehlt, was kostet es, passt das Modell zum Bestand?"""
     with closing(sqlite3.connect(f"file:{index_pfad}?mode=ro", uri=True, timeout=5)) as con:
-        texte = [t for _, t in offene_abschnitte(con, alle)]
-        insgesamt = con.execute(
-            "SELECT count(*) FROM chunks WHERE source = ? AND hat_vektor = 0", (QUELLE,)).fetchone()[0]
+        texte = [t for _, t in offene_abschnitte(con, alle, auswahl)]
+        insgesamt = len(offene_abschnitte(con, True, auswahl))
         modelle = {m for (m,) in con.execute("SELECT DISTINCT modell FROM vektoren") if m}
-    return {"offen": len(texte), "whatsapp_ohne_vektor": insgesamt, "cent": kosten_cent(texte),
+    return {"offen": len(texte), "ohne_vektor": insgesamt, "cent": kosten_cent(texte),
             "zeichen": sum(min(len(t), MAX_ZEICHEN) for t in texte), "modell_passt": modelle <= {modell}}
 
 
@@ -91,7 +98,8 @@ class Einbetter:
         return self.dienst([t[:MAX_ZEICHEN] if t.strip() else "-" for t in texte])
 
 
-def nachrechnen(index_pfad: str, einbetter: Any, max_cent: float, alle: bool = False) -> Dict[str, Any]:
+def nachrechnen(index_pfad: str, einbetter: Any, max_cent: float, alle: bool = False,
+                auswahl: str = "whatsapp") -> Dict[str, Any]:
     """Fehlende Vektoren rechnen und buendelweise speichern; Texte und vorhandene Vektoren bleiben unveraendert.
 
     Sendet nur die eigene Auswahl. Die gemeinsame Vormerkliste der Nachpflege bleibt unberuehrt, denn was dort
@@ -102,7 +110,7 @@ def nachrechnen(index_pfad: str, einbetter: Any, max_cent: float, alle: bool = F
     gerechnet, fehler = 0, False
     with pflege.index_sperre(index_pfad):
         with closing(sqlite3.connect(index_pfad, timeout=pflege.SPERRE_WARTEN_S, isolation_level=None)) as con:
-            offen = offene_abschnitte(con, alle)
+            offen = offene_abschnitte(con, alle, auswahl)
             if kosten_cent([t for _, t in offen]) > max_cent:
                 raise Abbruch(sicherung.EXIT_AUFRUF, M_GRENZE)
             for anfang in range(0, len(offen), STAPEL):
@@ -150,9 +158,9 @@ def _lauf(args: Any) -> int:
         if pflege.ist_im_repo(pfad):
             raise Abbruch(sicherung.EXIT_AUFRUF, M_INDEX_REPO)
         try:
-            zahlen = zaehlen(pfad, _modell(), args.alle)
+            zahlen = zaehlen(pfad, _modell(), args.alle, args.quelle)
             print(f"Abschnitte ohne Vektor: {zahlen['offen']}, {zahlen['zeichen']} Zeichen")
-            print(f"WhatsApp insgesamt ohne Vektor: {zahlen['whatsapp_ohne_vektor']}")
+            print(f"{AUSWAHL[args.quelle][0]} insgesamt ohne Vektor: {zahlen['ohne_vektor']}")
             print(f"Geschaetzte Kosten: hoechstens {zahlen['cent']:.2f} US-Cent", flush=True)
             if not zahlen["modell_passt"]:
                 raise Abbruch(sicherung.EXIT_VORAUSSETZUNG, M_MODELL)
@@ -162,7 +170,7 @@ def _lauf(args: Any) -> int:
             if not zahlen["offen"]:
                 print("nichts zu tun")
                 return sicherung.EXIT_OK
-            ergebnis = nachrechnen(pfad, Einbetter(_dienst()), args.max_cent, args.alle)
+            ergebnis = nachrechnen(pfad, Einbetter(_dienst()), args.max_cent, args.alle, args.quelle)
         except sqlite3.Error:
             raise Abbruch(sicherung.EXIT_FEHLER, M_BELEGT) from None
     finally:
@@ -175,9 +183,10 @@ def _lauf(args: Any) -> int:
 
 
 def _argumente(argv: Optional[List[str]]) -> Any:
-    p = sicherung.LeiserParser(description="Fehlende Vektoren fuer neue WhatsApp-Abschnitte nachrechnen.")
+    p = sicherung.LeiserParser(description="Fehlende Vektoren fuer neue Abschnitte nachrechnen.")
+    p.add_argument("--quelle", choices=sorted(AUSWAHL), default="whatsapp", help="welche Abschnitte (Standard: whatsapp)")
     p.add_argument("--schreiben", action="store_true", help="wirklich rechnen und speichern (sonst Probelauf)")
-    p.add_argument("--alle", action="store_true", help="alle WhatsApp-Abschnitte ohne Vektor, nicht nur die importierten")
+    p.add_argument("--alle", action="store_true", help="alle Abschnitte ohne Vektor, nicht nur die importierten")
     p.add_argument("--max-cent", type=sicherung._positiv, default=STANDARD_GRENZE_CENT, help="Kostengrenze in US-Cent")
     p.add_argument("--index", default=None, help="Suchindex (Standard: der vom Agenten genutzte)")
     return p.parse_args(argv)
