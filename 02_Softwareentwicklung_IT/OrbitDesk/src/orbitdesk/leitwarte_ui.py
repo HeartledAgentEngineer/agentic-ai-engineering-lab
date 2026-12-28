@@ -272,6 +272,7 @@ _SEITE = """<!doctype html>
     .fenster-wert { color:var(--muted); font-variant-numeric:tabular-nums; }
     .balken { height:6px; border-radius:4px; background:rgba(255,255,255,.10); overflow:hidden; }
     .fuellung { height:100%; border-radius:4px; }
+    .wert-kurz { display:none; }
     .fenster-reset { font-size:.71rem; color:var(--muted); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
     .kont { pointer-events:auto; }      /* #507: die Leiste laesst Tipps zur Buehne durch, ihre Karten nicht */
     .kont.klickbar { cursor:pointer; } .kont.klickbar:hover { background:rgba(120,190,255,.10); }
@@ -681,7 +682,9 @@ _SEITE = """<!doctype html>
       .fenster-zeile .balken { flex:1 1 20px; height:4px; } .fenster-wert { order:2; } .fenster-reset { order:3; }
       .wert-lang { display:none; }
       #leiste-rechts .kont-zeit { font-size:.66rem; line-height:1.3; overflow:hidden; text-overflow:ellipsis; }
-      .kont:not(.offen) > .fenster-reset:not(:nth-child(2)), .kont:not(.offen) .fenster-zeile .fenster-reset,
+      .kont:not(.offen) .fenster-zeile { flex-wrap:nowrap; } .kont:not(.offen) .fenster-zeile .fenster-reset { flex:none; font-size:.62rem; }
+      .kont:not(.offen) .wert-kurz { display:inline; } .kont.offen .fenster-reset .wert-lang { display:inline; }
+      .kont:not(.offen) > .fenster-reset:not(:nth-child(2)),
       .kont:not(.offen) > .kont-knopf, .kont:not(.offen) > .kosten-projekte { display:none; }
       .kosten-schalter button, .kosten-schalter select { padding-top:0; padding-bottom:0; } .kosten-reihe .kont-knopf { padding:1px 9px; margin:0; }
       .kont.offen { z-index:2; background:rgba(8,24,44,.96); } .kont.offen .fenster-reset { flex-basis:100%; white-space:normal; }
@@ -1445,20 +1448,21 @@ def render_js() -> str:
       var pct = typeof b.prozent === "number" ? Math.max(0, Math.min(100, b.prozent)) : 0;
       fill.style.width = (b.bekannt ? Math.max(pct, 2) : 0) + "%";
       fill.style.background = b.farbe || farbe(abo.harness);
-      if (b.reset) { knoten("div", b.reset, z, "fenster-reset"); }
+      if (b.reset) {      // #658: im flachen Streifen nur die Dauer, sonst der ganze Satz
+        var teile = /^Reset in (.+?)( \([^)]*\))$/.exec(b.reset), rz = knoten("div", teile ? undefined : b.reset, z, "fenster-reset");
+        rz.title = b.reset;
+        if (teile) { knoten("span", "Reset in ", rz, "wert-lang"); knoten("span", "↻ ", rz, "wert-kurz"); knoten("span", teile[1], rz); knoten("span", teile[2], rz, "wert-lang"); }
+      }
     }
     var alleBalken = (abo.balken || []).filter(function (b) { return b.bekannt !== false; });   // #373: ohne Wert kein Balken
     if (!alleBalken.length) { knoten("div", "Noch keine Messung", box, "fenster-reset"); }
-    // #194: Ist das Wochenlimit voll, sind die 5h-Balken sinnlos - ausblenden und einmal sagen, warum.
+    // #194: Ist das Wochenlimit voll, sind die 5h-Balken sinnlos - ausblenden. Warum, sagt der volle Wochenbalken mit seinem Reset (#658).
     // #595: Antigravity zählt Gemini und GPT/Claude getrennt, also gilt das je Gruppe.
     function gruppe(b) { return abo.harness !== "agy" ? "" : /gpt|claude/i.test(String(b.fenster || "")) ? "GPT/Claude" : "Gemini"; }
     var wocheVoll = alleBalken.filter(function (b) {
       return /woche/i.test(String(b.fenster || "")) && typeof b.prozent === "number" && b.prozent >= 100;
     });
     wocheVoll.forEach(function (v) {
-      var hw = knoten("div", (gruppe(v) ? gruppe(v) + ": " : "") + "Wochenlimit aufgebraucht" + (v.reset ? " · " + v.reset : ""),
-                      box, "fenster-reset");
-      hw.style.color = "var(--warn)";
       alleBalken = alleBalken.filter(function (b) { return gruppe(b) !== gruppe(v) || !/5\s*h/i.test(String(b.fenster || "")); });
     });
     if (abo.harness === "agy" || alleBalken.length > 2) {
