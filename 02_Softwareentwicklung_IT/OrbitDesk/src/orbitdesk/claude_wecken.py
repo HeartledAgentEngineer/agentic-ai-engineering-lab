@@ -214,9 +214,12 @@ def _wecken(sitzung: str, nid: str) -> str:
     return eintrag["status"]
 
 
-def _feierabend(chats: dict[str, dict[str, Any]], marken: list[Path]) -> None:
+def _feierabend(marken: list[Path]) -> None:
     for datei in marken:
         m = _lesen(datei)
+        chats = liste(0)      # unmittelbar vor jedem Beenden: Inzwischen kann der Nutzer den Chat selbst geöffnet haben
+        if chats is None:
+            return
         e = chats.get(str(m.get("sitzung"))) or {}
         if e.get("kind") != "background" or not m.get("pid") or e.get("pid") != m["pid"]:      # beendet oder vom Nutzer neu gestartet
             signale._atomar_schreiben(datei, json.dumps({**m, "zu": True}))
@@ -249,11 +252,11 @@ def takt() -> None:
     offen = _offene()
     marken = [d for d in _ordner().glob("*.json") if _ausgeruht(d)]
     # Neues sofort nachsehen, danach höchstens einmal je Minute: Jeder Blick startet einen Prozess.
-    chats = liste(0 if marken or offen != _vorher else 60 if offen else LISTE_RUHIG)
+    chats = liste(0 if offen != _vorher else 60 if offen else LISTE_RUHIG)
     _vorher = offen
     if chats is None:
         return
     for sitzung, nid in offen:
         if _lage(chats, sitzung) == "beendet":
             _wecken(sitzung, nid)
-    _feierabend(chats, marken)
+    _feierabend([d for d in marken if _ausgeruht(d)])      # Wecken kann gedauert haben: Ruhe neu prüfen

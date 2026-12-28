@@ -149,6 +149,16 @@ def test_vom_nutzer_neu_gestarteter_chat_wird_nie_beendet(claude, neu):
     assert claude.aufrufe == []
 
 
+def test_neustart_waehrend_des_weckens_schuetzt_den_chat(claude, monkeypatch):
+    """Codex-Befund: Der Nutzer öffnet den Chat, während derselbe Durchlauf noch einen anderen weckt."""
+    _geweckt_vor_einer_stunde(claude)
+    claude.chat("idle", kind="background", id=SID[:8])
+    monkeypatch.setattr(cw, "_offene", lambda: [("anderer", "msg-1")])
+    monkeypatch.setattr(cw, "_wecken", lambda *_a: claude.chat("busy", kind="background", id=SID[:8], pid=8))
+    cw.takt()
+    assert claude.aufrufe == []
+
+
 def test_fehlversuch_haelt_den_naechsten_auftrag_nicht_auf(claude):
     claude.antwort = "Workspace not trusted"
     _auftrag(300)
