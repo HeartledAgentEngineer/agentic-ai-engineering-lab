@@ -696,6 +696,7 @@ export function createStaticServer(rootDir = __dirname, {
     question: null
   };
 
+  const life = lifetime();
   const server = http.createServer(async (req, res) => {
     let reqUrl;
     let pathname;
@@ -720,6 +721,18 @@ export function createStaticServer(rootDir = __dirname, {
     if (pathname.startsWith("/api/")) {
       const method = (req.method || "GET").toUpperCase();
 
+      if (pathname === "/api/heartbeat" && method === "GET") {
+        if (!isLocalAgentRequest(req, server) || req.headers.origin) return sendJson(res, 403, {});
+        return sendJson(res, 200, { app: "ExamTrainer", pid: process.pid });
+      }
+      if (method === "POST" && ["/api/heartbeat", "/api/bye"].includes(pathname)) {
+        if (!isTrustedLocalBrowserRequest(req, server)) return sendJson(res, 403, {});
+        req.resume();
+        if (pathname === "/api/bye") life.bye();
+        else life.pulse();
+        res.writeHead(204);
+        return res.end();
+      }
       if (pathname === "/api/status" && method === "GET") {
         const packs = packStore.listPacks();
         sendJson(res, 200, {
@@ -1310,9 +1323,11 @@ export function createStaticServer(rootDir = __dirname, {
       });
     });
   });
+  server.life = life;
   return server;
 }
 
+import { lifetime } from "./src/server/lifetime.mjs";
 const isDirectRun =
   process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url);
 
@@ -1324,6 +1339,20 @@ if (isDirectRun) {
     process.exit(1);
   }
   const server = createStaticServer(__dirname);
+  const stop = () => {
+    clearInterval(timer);
+    process.stdin.pause();
+    server.close();
+  };
+  const timer = setInterval(() => {
+    if (server.life.expired()) stop();
+  }, 1000);
+  timer.unref();
+  if (process.env.EXAMTRAINER_TRAY === "1") {
+    process.stdin.once("data", data => {
+      if (data.toString().trim() === "stop") stop();
+    });
+  }
   server.listen(rawPort, host, () => {
     const bound = server.address();
     const port = typeof bound === "object" && bound ? bound.port : rawPort;
