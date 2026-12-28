@@ -901,6 +901,18 @@ class _OrbitDeskHandler(BaseHTTPRequestHandler):
                 return
             self._sende_json(HTTPStatus.OK, {"id": sitzung_id, "programm": programm})
             return
+        if pfad == "/api/hermes/kosten/projekt":      # #561: nur für die Kostenanzeige, steuert keinen Chat
+            body, err_code, err_msg = self._json_body_lesen()
+            if err_code is not None or not isinstance(body, dict) or not all(isinstance(body.get(f), str) for f in ("chat", "projekt")):
+                self._sende_json(err_code or HTTPStatus.BAD_REQUEST, {"fehler": err_msg or "Ungültige Eingabe."})
+                return
+            try:
+                ok = hermes_kosten.standard().projekt_setzen(body["chat"], body["projekt"])
+            except Exception:  # noqa: BLE001 - saubere Antwort statt Verbindungsabbruch, ohne Inhalt
+                self._sende_json(HTTPStatus.INTERNAL_SERVER_ERROR, {"fehler": "Zuordnung konnte nicht gespeichert werden."})
+                return
+            self._sende_json(HTTPStatus.OK if ok else HTTPStatus.CONFLICT, {"ok": True} if ok else {"fehler": "Dieser Chat lässt sich nicht zuordnen."})
+            return
         if pfad == "/api/anzeige/chat":
             if not self._vom_pc():
                 self._sende_json(HTTPStatus.FORBIDDEN, {"fehler": "Zuordnung nur am PC."})

@@ -364,3 +364,113 @@ def test_unbrauchbare_ablesung_aendert_nichts(mit_vorgeschichte, inhalt):
     vorher = q.summen()["gesamt"]["usd"]
     q.verbrauch_datei.write_text(inhalt, encoding="utf-8")
     assert q.chats("gesamt")["abgleich"] is None and q.summen()["gesamt"]["usd"] == vorher
+
+
+# --- #561: Projekte und Schlüssel ---------------------------------------------------------------------------------------
+
+@pytest.fixture
+def mit_projekten(quelle, monkeypatch, tmp_path):
+    """s1 im Projektordner, s3 dessen Unterchat, neu im Hauptordner, s2 sensibel."""
+    monkeypatch.setattr(hk.chat_zuordnung, "zuordnung_lesen", lambda: {"hermes:fest": "beta"})
+    monkeypatch.setattr(chat_inspektor, "ist_sensibles_thema", lambda t: t == "geheim")
+    with sqlite3.connect(quelle.db) as c:
+        c.execute("alter table sessions add column cwd text")
+        c.execute("update sessions set cwd='C:\\repo\\02_IT\\Alpha\\src' where id='s1'")
+        c.executemany("insert into sessions values(?,?,?,?,?)", [("neu", "Alpha und Beta", "cli", None, "C:/repo"), ("fest", "Bestätigt", "cli", None, None),
+                                                                ("zu", "Harmlos", "cli", None, "/x/wt-geheim/02_it/alpha"), ("fremd", "Fremder Baum", "cli", None, "/x/wt-anders/02_it/alpha")])
+    with quelle.log.open("a", encoding="utf-8") as f:
+        f.write("".join(zeile(s) for s in ("neu", "fest", "zu", "fremd")))
+    quelle._projekte_fn = lambda: ({"02_it/alpha": "alpha"}, {"alpha", "beta", "geheim"})
+    return quelle
+
+
+def _projekte(d):
+    return {c["titel"]: (c["projekt"], c["beleg"]) for c in d["chats"]}
+
+
+def test_projekt_nur_mit_beleg_und_reste_getrennt(mit_projekten):
+    d = mit_projekten.chats("gesamt")
+    p = _projekte(d)
+    assert p["Alpha bauen"] == ("alpha", "ordner") and p["Ohne Titel"] == ("alpha", "ordner")      # Unterchat über den Elternchat
+    assert p["Bestätigt"] == ("beta", "bestaetigt")
+    assert p["Alpha und Beta"] == p["Fremder Baum"] == ("", "")             # nie aus dem Titel geraten
+    assert "Harmlos" not in p and d["sensibel"]["anzahl"] == 2 and "geheim" not in json.dumps(d)    # sensibles Projekt: nur Summe
+    assert mit_projekten.einzeln(hk.Kosten.kennung("zu")) is None
+    assert sum(c["usd"] for c in d["chats"]) + d["sensibel"]["usd"] == pytest.approx(d["summe"]["usd"])
+    assert "repo" not in json.dumps(d) and "wt-" not in json.dumps(d), "Arbeitsordner verlassen den Dienst nicht"
+
+
+def test_zuordnung_von_hand_und_ruecknahme(mit_projekten):
+    k, q = hk.Kosten.kennung, mit_projekten
+    assert q.projekt_setzen(k("neu"), "beta") is True and _projekte(q.chats("gesamt"))["Alpha und Beta"] == ("beta", "hand")
+    assert "neu" not in json.loads(q.hand_datei.read_text(encoding="utf-8"))                       # nur die kurze Kennung
+    assert q.projekt_setzen(k("neu"), "") is True and _projekte(q.chats("gesamt"))["Alpha und Beta"] == ("", "")
+    for chat, projekt in (("s1", "beta"), ("s2", "beta"), ("zu", "beta"), ("neu", "geheim"), ("neu", "erfunden"), ("gibtsnicht", "beta")):
+        assert q.projekt_setzen(k(chat), projekt) is False, (chat, projekt)
+
+
+def test_schluessel_nur_mit_namen_und_messdatum(mit_vorgeschichte):
+    q = mit_vorgeschichte
+    assert q.chats("gesamt")["schluessel"]["liste"] == [{"name": "andere", "usd": 999.0}, {"name": "Hermes Agent", "usd": 20.0}]
+    q.schluesselstand.write_text("Schluessel;Verbrauch USD\nsk-xx...ab1;3\nGeheimes Ding;2\nOffen;\n", encoding="utf-8-sig")
+    s = q.schluessel()
+    assert [e["name"] for e in s["liste"]] == ["Schlüssel ohne Namen", "Geschützter Schlüssel", "Offen"] and s["liste"][2]["usd"] is None
+    assert s["zeit"][:10] == datetime.fromtimestamp(q.schluesselstand.stat().st_mtime).date().isoformat()
+    q.schluesselstand.unlink()
+    assert q.schluessel() is None
+
+
+def test_projektordner_kommen_aus_der_schrankenliste(tmp_path):
+    (tmp_path / ".githooks").mkdir()
+    (tmp_path / ".githooks" / "branch-projekte.txt").write_text("# x\n@immer A.md\nab|alpha-beta 02_IT/Alpha_Beta/ .github/x.yml\n", encoding="utf-8")
+    assert hk.projekt_ordner(tmp_path) == {"02_it/alpha_beta": "alpha-beta"} and hk.projekt_ordner(tmp_path / "leer") == {}
+
+
+def test_route_zum_zuordnen(mit_projekten, monkeypatch):
+    monkeypatch.setattr(hk, "standard", lambda: mit_projekten)
+    srv = mobile_server.server_erstellen("127.0.0.1", 0, token=TOKEN, board_fn=lambda: {})
+    Thread(target=srv.serve_forever, daemon=True).start()
+
+    def ruf(daten, token=TOKEN):
+        kopf = {"Content-Type": "application/json", "Authorization": f"Bearer {token}"}
+        try:
+            with urllib.request.urlopen(urllib.request.Request(f"http://127.0.0.1:{srv.server_address[1]}/api/hermes/kosten/projekt",
+                                                               data=json.dumps(daten).encode(), headers=kopf), timeout=5) as a:
+                return a.status
+        except urllib.error.HTTPError as f:
+            return f.code
+    try:
+        gut = {"chat": hk.Kosten.kennung("neu"), "projekt": "beta"}
+        assert ruf(gut, "falsch") == 401 and not mit_projekten.hand_datei.exists()
+        assert ruf(gut) == 200 and ruf({"chat": 1, "projekt": "beta"}) == 400 and ruf(dict(gut, projekt="erfunden")) == 409
+    finally:
+        srv.shutdown(); srv.server_close()
+
+
+def test_sperre_gilt_fuer_die_ganze_elternkette(mit_projekten, monkeypatch):
+    q = mit_projekten
+    monkeypatch.setattr(hk.chat_zuordnung, "zuordnung_lesen", lambda: {"hermes:fest": "weiterbildung", "hermes:offen": "geheim"})
+    monkeypatch.setattr(chat_inspektor, "ist_sensibles_thema", lambda t: t in ("geheim", "unbekannt-geheim"))
+    with sqlite3.connect(q.db) as c:
+        c.executemany("insert into sessions values(?,?,?,?,?)", [("kind", "Kind", "cli", "zu", "/repo/02_it/alpha"), ("offen", "Offen", "cli", None, "/repo/02_it/alpha"),
+                                                                ("neuwt", "Neuer Baum", "cli", None, "/x/wt-unbekannt-geheim/a"), ("enkel", "Enkel", "cli", "neu", "")])
+    with q.log.open("a", encoding="utf-8") as f:
+        f.write("".join(zeile(s) for s in ("kind", "offen", "neuwt", "enkel")))
+    p, k = _projekte(q.chats("gesamt")), hk.Kosten.kennung
+    assert not {"Kind", "Offen", "Neuer Baum"} & set(p) and p["Bestätigt"] == ("examtrainer", "bestaetigt")
+    assert p["Gelöschter Chat"] == ("", "geloescht")
+    assert q.projekt_setzen(k("neu"), "beta") and _projekte(q.chats("gesamt"))["Enkel"] == ("beta", "eltern")
+    assert q.projekt_setzen(k("enkel"), "") is False and q.projekt_setzen(k("enkel"), "alpha") is True
+
+
+def test_kaputte_handdatei_und_fehlendes_repo(mit_projekten):
+    q = mit_projekten
+    q.hand_datei.write_text("{kaputt", encoding="utf-8")
+    with pytest.raises(ValueError):
+        q.projekt_setzen(hk.Kosten.kennung("neu"), "beta")
+    assert q.hand_datei.read_text(encoding="utf-8") == "{kaputt" and q.chats("gesamt")["summe"]
+
+    def ohne_repo():
+        raise RuntimeError("kein Repo")
+    q._projekte_fn, q._projekte_stand = ohne_repo, (float("-inf"), ({}, set()))
+    assert q.chats("gesamt")["projekte"] == [] and q.chats("gesamt")["chats"]
