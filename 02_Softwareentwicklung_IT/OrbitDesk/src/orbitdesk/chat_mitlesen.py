@@ -303,7 +303,7 @@ def senden(thema: Any, harness: Any, sitzung: Any, text: Any) -> dict[str, Any]:
         beleg.vergleich = _abdruck(inhalt)
 
     try:
-        erg = chat_nachricht.senden(h, sid, name, text.strip(), praefix="OrbitDesk", als_user=True,
+        erg = chat_nachricht.senden(h, sid, name, text.strip(), praefix="OrbitDesk", als_user=True, regeln=False,
                                     hintergrund=True, codex_beleg=merken if h == "codex" else None)
         ok, status = erg.ok, erg.status
     except Exception:  # noqa: BLE001 - nach dem Aufruf ist offen, ob etwas ankam

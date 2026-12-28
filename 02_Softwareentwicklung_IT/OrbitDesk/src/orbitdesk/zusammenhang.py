@@ -20,7 +20,7 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any
 
-from . import anzeige, assistent_vorgaenge as av, besitz, chat_inspektor, chat_mitlesen, issue_anlegen, leitwarte_daten as ld
+from . import anzeige, assistent_vorgaenge as av, besitz, chat_inspektor, chat_mitlesen, issue_anlegen, leitwarte_daten as ld, regelstand
 from . import leitwarte_bindung as bindung, paare, signale, status, ziele
 
 ANFANG, ENDE = "<!-- orbitdesk-zusammenhang:anfang -->", "<!-- orbitdesk-zusammenhang:ende -->"
@@ -144,7 +144,7 @@ def _beitraege(harness: str, datei: Path) -> tuple[list[str], str]:
             if rolle == "agent" and text and not antwort:
                 antwort = text
             elif rolle == "nutzer" and text and text != chat_mitlesen.BILD and not _EINGESPEIST.match(text) and "[OrbitDesk-Auftrag" not in text:
-                wuensche.append(text)
+                wuensche.append(regelstand.ohne_hinweis(text))
         if len(wuensche) >= WUENSCHE:
             break
     return wuensche[:WUENSCHE][::-1], antwort

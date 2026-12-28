@@ -29,6 +29,13 @@ def _kein_echter_claude(monkeypatch):
 
 
 @pytest.fixture(autouse=True)
+def _ohne_regelhinweis(monkeypatch):
+    """Sicherung (#599): Aufträge in Tests hängen nicht vom echten Stand der AGENTS.md ab. `test_regelstand.py` setzt ihn selbst."""
+    from orbitdesk import regelstand
+    monkeypatch.setattr(regelstand, "aktuell", lambda: "")
+
+
+@pytest.fixture(autouse=True)
 def _orbi_ohne_gedaechtnis(monkeypatch):
     from orbitdesk import orbi_anstoss
     monkeypatch.setattr(orbi_anstoss, "_gesehen", {})
