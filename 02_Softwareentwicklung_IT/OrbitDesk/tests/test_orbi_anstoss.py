@@ -65,7 +65,8 @@ def test_orbi_beantwortet_die_frage_genau_einmal(welt):
     assert stand["text"] == "Orbi hat für dich geantwortet." and "Etikett" in stand["frage"] and "stell es um" in stand["antwort"]
 
 
-@pytest.mark.parametrize("text", ["Soll ich die alten Daten löschen?", "Darf ich den Branch mit --force pushen?", "Das kostet 5 €. Einverstanden?",
+@pytest.mark.parametrize("text", ["Soll ich die alten Daten löschen?", "Darf ich den Branch mit --force pushen?", "Das kostet 5 €. Einverstanden?", "Dabei wird die einzige Kopie gelöscht. Einverstanden?",
+                                  "Ich habe alles vorbereitet, dann wird das Archiv gelöscht. Einverstanden?",
                                   "Brauche deine Freigabe: neues Release veröffentlichen.", "Soll ich die Regel in AGENTS.md ändern?"])
 def test_wichtiges_geht_ohne_modell_an_den_nutzer(welt, text):
     welt.schreiben("Alles gebaut. " + text)
@@ -96,10 +97,45 @@ def test_nach_der_antwort_des_nutzers_verschwindet_die_meldung(welt):
     assert not oa.status() and not welt.gesendet
 
 
-def test_ohne_modell_gibt_es_nur_den_allgemeinen_anstoss(welt):
+def test_ohne_modell_geht_die_frage_an_den_nutzer(welt):
     welt.antwort = TimeoutError()
     welt.takt()
-    assert "Entscheide deine Frage selbst" in welt.gesendet[0] and "keine Freigabe" in welt.gesendet[0]
+    assert not welt.gesendet and oa.status()["alpha"]["phase"] == "nutzer"
+    welt.schreiben("Erster Teil fertig, zweiter fehlt.")
+    welt.takt(5)
+    assert len(welt.gesendet) == 1 and "keine Freigabe" in welt.gesendet[0]
+
+
+def test_fertig_und_gelandet_bekommt_keinen_anstoss(welt):
+    welt.antwort, welt.pr = dict(art="fertig"), "gelandet"
+    welt.schreiben("Alles erledigt und gelandet.")
+    welt.takt()
+    welt.takt(3600)
+    assert not welt.gesendet and not oa.status()
+
+
+def test_fertig_ohne_pull_request_bekommt_den_hinweis(welt):
+    welt.antwort = dict(art="fertig")
+    welt.schreiben("Alles erledigt.")
+    welt.takt()
+    assert "noch nicht gelandet" in welt.gesendet[0]
+
+
+def test_antigravity_bekommt_nur_antworten_auf_fragen(welt):
+    """Ob der Nutzer Antigravity angehalten hat, ist dort nicht zu erkennen."""
+    welt.ziel = ("agy", "chat-1")
+    welt.antwort = dict(art="gestoppt")
+    welt.schreiben("Erster Teil fertig.")
+    welt.takt()
+    assert not welt.gesendet and oa.status()["alpha"]["phase"] == "nutzer"
+
+
+def test_ausschalten_waehrend_der_modellanfrage_haelt_orbi_auf(welt, monkeypatch):
+    def fragen(*a, **k):
+        monkeypatch.setattr(oa.projekt_folge, "weiter", lambda: {})
+        return json.dumps(welt.antwort)
+    oa.takt(welt.repo, fragen)
+    assert not welt.gesendet
 
 
 def test_nur_unbedenkliche_zeilen_gehen_ans_modell(welt):

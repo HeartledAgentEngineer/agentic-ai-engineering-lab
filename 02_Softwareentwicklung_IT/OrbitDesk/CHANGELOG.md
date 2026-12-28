@@ -7,6 +7,7 @@
   beantwortet die Frage an Stelle des Nutzers oder stößt ihn an. Frage und Antwort stehen am Projekt.
 - Löschen, Geld, Zugangsdaten, Veröffentlichen, Versand, persönliche Daten, SPS und Regeln entscheidet weiter nur der Nutzer.
 - Gilt, wo die nächste Aufgabe von allein startet, und ist je Projekt abschaltbar. Ohne sichtbaren Fortschritt ist nach zwei Anstößen Schluss.
+- Bei Antigravity beantwortet Orbi nur Fragen, weil dort nicht erkennbar ist, ob du selbst angehalten hast.
 
 ## [0.11.50] - 2026-12-28
 

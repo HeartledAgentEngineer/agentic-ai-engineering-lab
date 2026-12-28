@@ -5,7 +5,8 @@ Frage beantwortet er an Stelle des Nutzers, sonst stößt er nur an. Wichtige En
 
 Schranken: Der Chattext geht nur an das Programm, aus dem der Chat stammt (#521). Was wichtig ist, prüft zuerst eine feste
 Wortliste, danach das Modell; im Zweifel entscheidet der Nutzer. Je Stopp gibt es höchstens eine Nachricht, ohne sichtbaren
-Fortschritt höchstens zwei hintereinander. Ein vom Nutzer abgebrochener Chat bleibt liegen. Eine Antwort erteilt keine Rechte.
+Fortschritt höchstens zwei hintereinander. Ein vom Nutzer abgebrochener Chat bleibt liegen; bei Antigravity ist ein Abbruch nicht
+erkennbar, deshalb beantwortet Orbi dort nur Fragen. Eine Antwort erteilt keine Rechte.
 """
 from __future__ import annotations
 
@@ -38,6 +39,7 @@ WICHTIG = re.compile(
     r"|passw|schlüssel|token|zugangsdat|api.?key|secret|anmeld|einlogg|login|berechtigung|veröffentlich|publi[sz]|release|schaufenster"
     r"|deploy|e-?mail|\bmail|verschick|versend|bewerbung ab|\bsps\b|\bplc\b|persönlich|privat|personenbezogen|\bregeln?\b|agents\.md|claude\.md"
     r"|schranke|branch-schutz|no-verify|umgeh|abschalt|deaktivier|einstellungen", re.I)
+_BERICHT = re.compile(r"^\W*(?:ich habe|wir haben|habe|es wurden?)\b(?!.*\b(?:wird|werden|würden?|dabei|dann|danach|muss|müssen)\b)", re.I)
 _ERLEDIGT = re.compile(r"\b(?:gelöscht|entfernt|veröffentlicht|verschickt|angemeldet|umgangen|abgeschaltet)\b", re.I)
 GRENZE = ("Das ist keine Freigabe für Löschen, Kosten, Zugangsdaten, Veröffentlichen außerhalb des Labs, Versand, persönliche Daten, SPS "
           "oder Regeländerungen. Steht so etwas an, frag den Nutzer und arbeite am übrigen weiter.")
@@ -113,12 +115,14 @@ def _ruht(ziel: tuple[str, str], projekt: str) -> bool:
 
 
 def _pull_request(repo: Path, branch: str) -> str:
-    """`""`, `offen` oder `laeuft` (die Prüfung auf GitHub ist noch nicht fertig)."""
+    """`""`, `offen`, `laeuft` (die Prüfung auf GitHub ist noch nicht fertig) oder `gelandet`."""
     if not branch:
         return ""
-    prs = json.loads(ld._ausfuehren(["gh", "pr", "list", "--head", branch, "--state", "open", "--json", "number,statusCheckRollup"], repo))
+    prs = json.loads(ld._ausfuehren(["gh", "pr", "list", "--head", branch, "--state", "all", "--json", "state,statusCheckRollup"], repo))
+    gelandet = any(p.get("state") == "MERGED" for p in prs)
+    prs = [p for p in prs if p.get("state") == "OPEN"]
     if not prs:
-        return ""
+        return "gelandet" if gelandet else ""
     return "laeuft" if any(c.get("status") not in (None, "COMPLETED") or c.get("state") == "PENDING"
                            for p in prs for c in p.get("statusCheckRollup") or []) else "offen"
 
@@ -131,21 +135,21 @@ def _arbeitsstand(wt: Path) -> str:
 def _frageteil(text: str) -> tuple[str, str]:
     """Die Sätze mit der Frage, dazu jeweils der Satz davor: Dort stehen oft Preis oder Folge („Das kostet 5 €. Einverstanden?“).
 
-    Ein Bericht über schon Erledigtes („gelöscht“) macht eine harmlose Frage dagegen nicht wichtig.
+    Nur ein klarer Bericht über schon Erledigtes („Ich habe … gelöscht“) macht eine harmlose Frage nicht wichtig.
     """
     saetze = [s for s in re.split(r"(?<=[.!?])\s+|\n+", text.strip()) if s.strip()][-14:]
     fragen = [i for i, s in enumerate(saetze) if _FRAGE.search(s)]
-    davor = " ".join(_ERLEDIGT.sub("", saetze[i - 1]) for i in fragen if i)
+    davor = " ".join(_ERLEDIGT.sub("", saetze[i - 1]) if _BERICHT.search(saetze[i - 1]) else saetze[i - 1] for i in fragen if i)
     return " ".join(saetze[i] for i in fragen), davor
 
 
 def _urteil(harness: str, text: str, repo: Path, fragen: Callable[..., str]) -> dict[str, str]:
-    """Erst die feste Wortliste, dann das Modell. Ohne Modell: nur ein allgemeiner Anstoß."""
+    """Erst die feste Wortliste, dann das Modell. Ohne Modell geht eine Frage an den Nutzer, sonst gibt es nur einen Anstoß."""
     frage, davor = _frageteil(text)
     kurz = zusammenhang._glatt(frage, 300)
     if frage and WICHTIG.search(f"{davor} {frage}"):
         return {"art": "wichtig", "frage": kurz, "antwort": ""}
-    ersatz = {"art": "frage" if frage else "gestoppt", "frage": kurz, "antwort": ""}
+    ersatz = {"art": "wichtig" if frage else "gestoppt", "frage": kurz, "antwort": ""}
     if chat_inspektor._ist_sensibler_kontext(text):
         return {"art": "wichtig", "frage": "", "antwort": ""}
     sicher = text[-6000:]
@@ -165,6 +169,8 @@ def _urteil(harness: str, text: str, repo: Path, fragen: Callable[..., str]) -> 
         return ersatz
     if art not in ("frage", "gestoppt", "wartet", "fertig") or WICHTIG.search(gemeint) or (art == "frage" and WICHTIG.search(antwort)):
         return {"art": "wichtig", "frage": gemeint, "antwort": ""}
+    if art == "frage" and not antwort:
+        return {"art": "wichtig", "frage": gemeint, "antwort": ""}
     return {"art": art, "frage": gemeint if art == "frage" else "", "antwort": antwort if art == "frage" else ""}
 
 
@@ -172,8 +178,8 @@ def nachricht(projekt: str, nr: int | None, urteil: dict[str, str]) -> str:
     aufgabe = f"Issue #{nr}" if nr else "der laufenden Aufgabe"
     if urteil["antwort"]:
         kern = f"Orbi antwortet an Stelle des Nutzers, der das so eingerichtet hat. Deine Frage: {urteil['frage']} Antwort: {urteil['antwort']} "
-    elif urteil["art"] == "frage":
-        kern = "Orbi vertritt den Nutzer. Entscheide deine Frage selbst: Nimm die kleinste sichere Lösung und begründe sie kurz im Issue. "
+    elif urteil["art"] == "fertig":
+        kern = "Orbi hat gesehen, dass du fertig meldest, der Branch aber noch nicht gelandet ist. "
     else:
         kern = "Orbi hat gesehen, dass du angehalten hast, obwohl noch Arbeit offen ist. "
     return (kern + f"Prüfe mit der Besitzdatei, ob du für {projekt} noch zuständig bist, und arbeite dann an {aufgabe} weiter, bis der Pull "
@@ -210,7 +216,7 @@ def _pruefen(repo: Path, projekt: str, alt: dict[str, Any] | None, fragen: Calla
     if alt and alt["beleg"] == beleg and not (alt["phase"] == "wartet" and jetzt - alt["zeit"] > GEDULD):
         return spaeter if alt["phase"] == "wartet" else float("inf")
     pr = _pull_request(repo, branch)
-    if pr and not _frageteil(text)[0] and (pr == "laeuft" or projekt in projekt_folge.landen()):
+    if pr in ("offen", "laeuft") and not _frageteil(text)[0] and (pr == "laeuft" or projekt in projekt_folge.landen()):
         return spaeter      # ein offener Pull Request ist Sache der Landung
     stand = _arbeitsstand(fd._ordner(projekt, baeume))
     gleich = alt is not None and alt["issue"] == nr
@@ -223,13 +229,20 @@ def _pruefen(repo: Path, projekt: str, alt: dict[str, Any] | None, fragen: Calla
         urteil = {"art": "gestoppt", "frage": "", "antwort": ""}
     else:
         urteil = _urteil(ziel[0], text, repo, fragen)
+    if urteil["art"] == "fertig" and (pr == "gelandet" or not branch):
+        _merken({**z, "phase": "erledigt"})      # wirklich fertig: kein Anstoß
+        return float("inf")
     if urteil["art"] == "fertig" and pr:
         urteil["art"] = "wartet"
+    if ziel[0] == "agy" and urteil["art"] in ("gestoppt", "fertig"):
+        _merken({**z, "phase": "nutzer", "frage": "Antigravity ist stehen geblieben. Hast du es angehalten, oder soll es weitergehen?"})
+        return float("inf")
     if urteil["art"] in ("wichtig", "wartet"):
         _merken({**z, "phase": "nutzer" if urteil["art"] == "wichtig" else "wartet", "frage": urteil["frage"]})
         return float("inf") if urteil["art"] == "wichtig" else spaeter
-    # Das Modell braucht Sekunden: Hat der Nutzer inzwischen geschrieben oder das Projekt gewechselt, bleibt Orbi still.
-    if datei.stat().st_mtime != geaendert or fd._bindung(repo, projekt, freigegeben=True) != ziel or projekt in aus():
+    # Das Modell braucht Sekunden: Hat der Nutzer inzwischen geschrieben, umgeschaltet oder das Projekt gewechselt, bleibt Orbi still.
+    if datei.stat().st_mtime != geaendert or fd._bindung(repo, projekt, freigegeben=True) != ziel \
+            or projekt not in set(projekt_folge.weiter()) - set(aus()):
         return spaeter
     z.update(phase="versand", frage=urteil["frage"], antwort=urteil["antwort"], zahl=z["zahl"] + 1, gesamt=z["gesamt"] + 1)
     _merken(z)      # vor dem Aufruf: nach einem Absturz nie doppelt
