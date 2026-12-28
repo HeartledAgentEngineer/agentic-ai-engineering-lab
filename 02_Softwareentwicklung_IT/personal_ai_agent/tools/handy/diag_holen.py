@@ -29,8 +29,8 @@ Verhalten:
          und der Aufruf endet mit Exit 1.
 
 Bericht (wird gedruckt): je Datei Name, Bytes und Zeit. **Der Inhalt** wird
-  NUR von den beiden **technischen Berichten** ``job_liste.txt`` und
-  ``nachpflege_letzte.txt`` ausgegeben (je auf 40 Zeilen gekappt); dazu die
+  NUR von den **technischen Berichten** ``job_liste.txt``,
+  ``nachpflege_letzte.txt`` und ``whatsapp_bestand.txt`` ausgegeben (je auf 40 Zeilen gekappt); dazu die
   Zeile ``job_1901_belegt=ja|nein|unbekannt``. Der Inhalt von
   ``antworten_letzte.jsonl``, ``auftraege_letzte.jsonl``,
   ``status_letzte.jsonl`` und ``daemon_letzte.txt`` wird **NIE** ausgegeben
@@ -90,9 +90,9 @@ TEMP_SUFFIX = ".teil"
 # "<name>.vorher" daneben — der Rueckweg bleibt offen.
 VORHER_SUFFIX = ".vorher"
 
-# Die beiden Dateien, deren INHALT gezeigt werden darf: technische Berichte,
+# Die Dateien, deren INHALT gezeigt werden darf: technische Berichte,
 # keine privaten Chat-/Auftragsinhalte.
-TECHNISCHE_BERICHTE = ("job_liste.txt", "nachpflege_letzte.txt")
+TECHNISCHE_BERICHTE = ("job_liste.txt", "nachpflege_letzte.txt", "whatsapp_bestand.txt")
 
 # Die feste Job-Kennung des Nachpflege-Jobs (Quelle:
 # termux/nachpflege-einrichten.sh, JOB_ID). Nur fuer die Beleg-Zeile.
