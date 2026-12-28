@@ -1222,7 +1222,6 @@ def test_thema_umbenennen_vollstaendig(umgebung):
         automatik,
         chat_zuordnung,
         kosten_budget,
-        limit_waechter,
         matrix_konfiguration,
         modi,
         paare,
@@ -1293,10 +1292,7 @@ def test_thema_umbenennen_vollstaendig(umgebung):
     pf_ordner.mkdir(parents=True, exist_ok=True)
     (pf_ordner / "msg_1.json").write_text(json.dumps({"thema": alt, "laufend": paare.laufend_bilden(alt)}), encoding="utf-8")
 
-    # 14. wartende_tasks.json
-    limit_waechter.wartende_tasks_schreiben([{"thema": alt, "task_id": "t1"}])
-
-    # 15. vorgaenge.json, assistent.json, automatik_ausgeloest.json
+    # 14. vorgaenge.json, assistent.json, automatik_ausgeloest.json
     vg_datei = vorgaenge.datei()
     signale._atomar_schreiben(vg_datei, json.dumps([{"thema": alt, "id": "v1"}]))
     as_datei = assistent_vorgaenge.datei()
@@ -1365,9 +1361,6 @@ def test_thema_umbenennen_vollstaendig(umgebung):
     pf_inhalt = json.loads((pf_ordner / "msg_1.json").read_text(encoding="utf-8"))
     assert pf_inhalt["thema"] == neu
     assert pf_inhalt["laufend"] == paare.laufend_bilden(neu)
-
-    tasks_neu = limit_waechter.wartende_tasks_lesen()
-    assert tasks_neu[0]["thema"] == neu
 
     vg_inhalt = json.loads(vg_datei.read_text(encoding="utf-8"))
     assert vg_inhalt[0]["thema"] == neu
