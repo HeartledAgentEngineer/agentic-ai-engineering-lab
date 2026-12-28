@@ -61,7 +61,7 @@ def test_alle_variablen_laufen_ueber_die_gemeinsame_stelle():
 
 
 def test_der_alte_name_steht_nur_noch_in_den_weiterleitungen():
-    erlaubt = {"orbitdesk_starter.py", "umgebungsvariablen.py"}
+    erlaubt = {"orbitdesk_starter.py", "umgebungsvariablen.py", "hook_reste.py"}      # #472 erkennt auch Hooks von vor der Umbenennung
     assert {p.name for p in (WURZEL / "src/orbitdesk").rglob("*.py") if "master_schalter" in p.read_text(encoding="utf-8").lower()} == erlaubt
 
 

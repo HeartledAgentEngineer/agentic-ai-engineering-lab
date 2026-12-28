@@ -1,5 +1,12 @@
 ## Unveröffentlicht
 
+## [0.11.59] - 2026-12-28
+
+### Behoben
+- Hängen gebliebene Hook-Prozesse lassen sich in den Einstellungen nachsehen und nach einem Ja beenden (#472). Es zählen nur eigene, die
+  verwaist sind, älter als zehn Minuten und nie gerechnet haben. Ein laufender Hook endet jetzt spätestens nach 30 Sekunden selbst.
+- Das Kästchen einer geparkten Aufgabe liegt nicht mehr über den Einstellungen (#472).
+
 ## [0.11.58] - 2026-12-28
 
 ### Neu

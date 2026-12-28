@@ -19,13 +19,13 @@ from typing import Any, Callable
 
 from . import anzeige, assistent, assistent_vorgaenge, chat_inspektor, codex_ziel, kaskade, leiste_auftrag, modelle, modi, orbi_anstoss, paare
 from . import leitwarte_verwaltung as verwaltung, matrix_konfiguration, projekt_folge, rueckgabe, tablet_dienst, tablet_zugang, wechsel
-from . import weiter_wenn_frei, zustand
+from . import hook_reste, weiter_wenn_frei, zustand
 from .leitwarte_bindung import chat_projekt, projekt
 from . import uebersicht_modell as um
 
 ARTEN = ("automatik", "rueckweg", "chat_zusammenhang", "weiter_frei", "schwelle", "alle", "master", "ausfuehrer", "pruefer", "auto", "arbeitsweise",
          "weg", "modell", "fortsetzen", "thema_anlegen",
-         "standard_master", "anmelden", "modelle", "beenden", "weiter", "anstoss", "zielstart", "zielweiter", "landen", "programme",
+         "standard_master", "anmelden", "modelle", "beenden", "hook_reste", "weiter", "anstoss", "zielstart", "zielweiter", "landen", "programme",
          *tablet_dienst.ARTEN, *verwaltung.ARTEN)
 THEMEN_ARTEN = ("weiter_frei", "master", "ausfuehrer", "pruefer", "auto", "arbeitsweise", "modell", "weiter", "anstoss", "zielstart", "zielweiter", "landen", "programme",
                 *verwaltung.THEMEN_ARTEN)
@@ -457,6 +457,21 @@ def _rueckgabe() -> None:
         print(f"Rückgabe fehlgeschlagen ({type(fehler).__name__})", file=sys.stderr)
 
 
+def _hook_reste_aktion() -> um.Aktion:
+    """#472: hängen gebliebene Hilfsprozesse zeigen und erst nach dem Ja beenden."""
+    anzahl = len(hook_reste.aufraeumen())
+    if not anzahl:
+        raise SteuerFehler("Keine hängenden Hilfsprozesse gefunden.")
+    frage = (f"{anzahl} hängende Hilfsprozesse beenden?\n\nSie sind beim Start stehen geblieben und haben nie gearbeitet. "
+             "Laufende Chats sind nicht betroffen.")
+
+    def lauf() -> um.Ergebnis:
+        weg = len(hook_reste.aufraeumen(True))
+        return um.Ergebnis(weg > 0, f"{weg} hängende Hilfsprozesse beendet." if weg else "Nichts beendet.")
+
+    return um.Aktion("Hilfsprozesse aufräumen", frage, lauf)
+
+
 def _symbol_aktion(art: str) -> um.Aktion:
     titel, frage, gut = {
         "anmelden": ("Anmelden bei Claude", "", "Anmeldung geöffnet. Schließe sie im Browser ab."),
@@ -498,6 +513,8 @@ def _aktion(snap: um.Uebersicht, art: Any, thema: Any, wert: Any) -> um.Aktion:
             return _standard_master_aktion(wert)
         if art in ("anmelden", "modelle", "beenden"):
             return _symbol_aktion(art)
+        if art == "hook_reste":
+            return _hook_reste_aktion()
         if art == "thema_anlegen":
             return _thema_anlegen_aktion(snap, wert)
         if art == "weiter":
