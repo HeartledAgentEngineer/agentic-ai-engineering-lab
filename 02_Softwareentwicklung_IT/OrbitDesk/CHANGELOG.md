@@ -1,5 +1,13 @@
 ## Unveröffentlicht
 
+## [0.11.64] - 2026-12-28
+
+### Neu
+- Shuttles mit Pull Request warten nach der Rechtskurve vor dem Hangartor, Nase nach vorn, bis zu drei hintereinander. Nach der
+  Freigabe fliegen sie von dort ohne Sprung ein. Ohne 3D-Modell bleibt es beim bisherigen Platz im Orbit (#660).
+- Rechts am Tor zeigt eine Markierung den Stand des vordersten Shuttles: Pull Request, CI, Freigabe. Sie weicht Limits, Kosten und
+  Pult aus und entfällt, wenn der Platz nicht reicht oder die Texte ausgeblendet sind (#660).
+
 ## [0.11.63] - 2026-12-28
 
 ### Neu

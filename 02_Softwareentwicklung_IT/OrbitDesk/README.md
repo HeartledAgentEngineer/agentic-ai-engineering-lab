@@ -1802,6 +1802,9 @@ nur im Arbeitsspeicher liegt.
 | Stand veraltet oder GitHub nicht erreichbar | keine neue Einfahrt, wer drin oder im Anflug ist, bleibt auf Kurs |
 | Merge bestätigt | setzt auf, wird entladen und fliegt an uns vorbei nach hinten rechts, immer nur eins |
 
+„Vor dem Schild“ heißt seit v0.11.64: nach der Rechtskurve groß vor dem Hangartor, Nase nach vorn, bis zu drei hintereinander (#660).
+Rechts am Tor steht für das vorderste Shuttle: Pull Request, CI, Freigabe. Ohne 3D-Modell bleibt es beim Platz im Orbit.
+
 Das ist nur Anzeige. Sie mergt nichts und ändert nichts an der Prüfung.
 
 ## Tablet-Zugang startet mit (#488)
