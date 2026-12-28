@@ -221,6 +221,7 @@ class MciSpieler:
         self._mci(f'stop {self.alias}')
 
     def schliessen(self) -> None:
+        self._laenge = None
         self._mci(f'close {self.alias}')
 
 
