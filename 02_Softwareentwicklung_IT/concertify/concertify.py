@@ -41,6 +41,11 @@ app.register_blueprint(create_snapshots_bp(
 ))
 
 from services.support_order_service import reorder_support_acts as _reorder_support_acts  # noqa: E402
+from services.co_headliner_service import (  # noqa: E402
+    get_co_headliners as _get_co_headliners,
+    remove_co_headliner as _remove_co_headliner,
+    set_co_headliner as _set_co_headliner,
+)
 from services.song_state_service import toggle_song_excluded as _toggle_song_excluded, reorder_songs as _reorder_songs  # noqa: E402
 from domain.show_elements import is_show_element  # noqa: E402
 
@@ -1098,6 +1103,7 @@ def clear_concerts():
     concert_data["hamburg_artists"] = {}
     concert_data["rip_artists"] = {}
     concert_data["support_acts"] = {}
+    concert_data["co_headliners"] = {}
     _save_concert_data(concert_data)
     return jsonify({"ok": True})
 
@@ -3561,6 +3567,9 @@ def add_support_act():
 
     cd = json.loads((BASE_DIR / "concert_data.json").read_text(encoding="utf-8")) \
         if (BASE_DIR / "concert_data.json").exists() else {}
+    co_headliners = _get_co_headliners(cd, artist, date)
+    if any(name.casefold() == act.casefold() for name in co_headliners):
+        return jsonify({"ok": True})
     support = cd.setdefault("support_acts", {})
     acts_for_artist = support.setdefault(artist, {})
     acts_for_date   = acts_for_artist.setdefault(date, [])
@@ -3572,18 +3581,19 @@ def add_support_act():
 
 @app.route("/get_support_acts")
 def get_support_acts():
-    """Gibt gespeicherte Support Acts für einen Künstler + Datum zurück."""
+    """Gibt gespeicherte Support Acts und Co-Headliner für einen Künstler + Datum zurück."""
     artist = request.args.get("artist", "").strip()
     date   = request.args.get("date", "").strip()
     cd = json.loads((BASE_DIR / "concert_data.json").read_text(encoding="utf-8")) \
         if (BASE_DIR / "concert_data.json").exists() else {}
     acts = cd.get("support_acts", {}).get(artist, {}).get(date, [])
-    return jsonify({"acts": acts})
+    co_headliners = _get_co_headliners(cd, artist, date)
+    return jsonify({"acts": acts, "co_headliners": co_headliners})
 
 
 @app.route("/remove_support_act", methods=["POST"])
 def remove_support_act():
-    """Entfernt einen Support Act von einem Konzert."""
+    """Entfernt einen Support Act oder Co-Headliner von einem Konzert."""
     data   = request.get_json(force=True) or {}
     artist = data.get("artist", "").strip()
     date   = data.get("date", "").strip()
@@ -3594,8 +3604,31 @@ def remove_support_act():
     acts_list = cd.get("support_acts", {}).get(artist, {}).get(date, [])
     if act in acts_list:
         acts_list.remove(act)
+    _remove_co_headliner(cd, artist, date, act)
     _save_concert_data(cd)
     return jsonify({"ok": True})
+
+
+@app.route("/set_co_headliner", methods=["POST"])
+def set_co_headliner_route():
+    """Stuft einen Act zwischen Support Act und Co-Headliner (Doppel-Headliner) um."""
+    data = request.get_json(force=True) or {}
+    artist = str(data.get("artist", "")).strip()
+    date = str(data.get("date", "")).strip()
+    act = str(data.get("act", "")).strip()
+    enabled = bool(data.get("enabled", True))
+
+    cd = json.loads((BASE_DIR / "concert_data.json").read_text(encoding="utf-8")) \
+        if (BASE_DIR / "concert_data.json").exists() else {}
+    ok, err = _set_co_headliner(cd, artist, date, act, enabled=enabled)
+    if not ok:
+        return jsonify({"ok": False, "error": err}), 400
+    _save_concert_data(cd)
+    return jsonify({
+        "ok": True,
+        "acts": cd.get("support_acts", {}).get(artist, {}).get(date, []),
+        "co_headliners": _get_co_headliners(cd, artist, date),
+    })
 
 
 @app.route("/reorder_support_acts", methods=["POST"])
