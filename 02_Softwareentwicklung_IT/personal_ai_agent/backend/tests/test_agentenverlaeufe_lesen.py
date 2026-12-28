@@ -3,12 +3,12 @@ import importlib
 import gzip
 import json
 import os
+import sqlite3
 from pathlib import Path
 
 import pytest
 
 ORDNER = Path(__file__).resolve().parents[2] / "tools" / "archiv"
-JETZT = 2_000_000_000.0
 GEHEIM = "abcd1234" * 4
 
 
@@ -18,12 +18,10 @@ def m(monkeypatch):
     return importlib.import_module("agentenverlaeufe_lesen")
 
 
-def _datei(pfad, zeilen, alt=True):
+def _datei(pfad, zeilen):
     pfad.parent.mkdir(parents=True, exist_ok=True)
     pfad.write_text("\n".join(z if isinstance(z, str) else json.dumps(z, ensure_ascii=False) for z in zeilen),
                     encoding="utf-8")
-    zeit = JETZT - (100_000 if alt else 60)
-    os.utime(pfad, (zeit, zeit))
 
 
 def _c(art, inhalt, nr, **mehr):
@@ -54,19 +52,63 @@ def _texte(sitzung):
     return [n["text"] for n in sitzung["nachrichten"]]
 
 
-def test_claude_nur_eingabe_und_letzte_antwort(m, tmp_path):
+def test_claude_behaelt_was_im_chat_zu_sehen_war(m, tmp_path):
     _datei(tmp_path / ".claude/projects/p/s1.jsonl", CLAUDE)
     _datei(tmp_path / ".claude/projects/p/s2.jsonl", CLAUDE)                 # abgezweigt, gleicher Verlauf
-    (s,), zahlen = m.sammeln(tmp_path, JETZT)
-    assert _texte(s) == ["Bau den Knopf", "Der Knopf ist fertig.", "Danke, und jetzt rot", "Ist rot."]
+    (s,), zahlen = m.sammeln(tmp_path)
+    assert _texte(s) == ["Bau den Knopf", "Ich sehe nach.", "Der Knopf ist fertig.", "Danke, und jetzt rot", "Ist rot."]
     assert (s["id"], s["titel"], s["projekt"]) == ("claude-code:s1", "Knopf bauen", "musterprojekt")
     assert zahlen["claude-code"]["dateien"] == 2
 
 
-def test_laufende_letzte_antwort_wartet(m, tmp_path):
-    _datei(tmp_path / ".claude/projects/p/s1.jsonl", CLAUDE, alt=False)
-    (s,), _ = m.sammeln(tmp_path, JETZT)
-    assert _texte(s)[-1] == "Danke, und jetzt rot"
+def test_entscheidungen_bleiben_nachvollziehbar(m, tmp_path):
+    def zwischen(nr, herkunft, text):
+        return {"type": "attachment", "uuid": f"a{nr}", "timestamp": f"2026-12-01T10:{nr:02d}:30Z",
+                "attachment": {"type": "queued_command", "origin": {"kind": herkunft}, "prompt": text}}
+    frage = {"question": "Welche Farbe?", "options": [{"label": "Rot", "description": "Fällt auf"}, {"label": "Blau"}]}
+    _datei(tmp_path / ".claude/projects/p/s1.jsonl", [
+        _c("user", "Bau den Knopf", 1),
+        zwischen(2, "human", "Aber bitte rund"), zwischen(3, "human", _text("Mit Bild")),
+        zwischen(4, "task-notification", "fertig"), zwischen(5, "peer", "fremd"),
+        _c("assistant", [{"type": "tool_use", "name": "AskUserQuestion", "input": {"questions": [frage]}}], 6),
+        _c("user", [{"type": "tool_result", "content": "roh"}], 7,
+           toolUseResult={"questions": [frage], "answers": {"Welche Farbe?": ["Rot", "Blau"]}}),
+        _c("assistant", [{"type": "tool_use", "name": "ExitPlanMode", "input": {"plan": "Erst rund, dann rot"}}], 8),
+    ])
+    (s,), _ = m.sammeln(tmp_path)
+    assert _texte(s) == ["Bau den Knopf", "Aber bitte rund", "Mit Bild",
+                         "Frage: Welche Farbe?\n- Rot: Fällt auf\n- Blau:", "Entscheidung: Rot, Blau",
+                         "Plan: Erst rund, dann rot"]
+
+
+def test_hermes_nur_chats_ohne_zurueckgenommenes_und_dopplungen(m, tmp_path):
+    db = tmp_path / "AppData/Local/hermes/state.db"
+    db.parent.mkdir(parents=True)
+    con = sqlite3.connect(db)
+    con.execute("CREATE TABLE sessions (id, source, title, cwd, hidden, started_at)")
+    con.execute("CREATE TABLE messages (id INTEGER PRIMARY KEY, session_id, role, content, timestamp, active, compacted, "
+                "_compressed_summary, display_kind)")
+    con.executemany("INSERT INTO sessions VALUES (?,?,?,?,?,?)", [
+        ("h1", "desktop", "Garten", "/x/wt-garten", 0, 1), ("h2", "desktop", "Garten 2", None, 0, 2),
+        ("h3", "cron", "Zeitplan", None, 0, 3), ("h4", "cli", "Versteckt", None, 1, 4)])
+    con.executemany("INSERT INTO messages (session_id, role, content, timestamp, active, compacted, _compressed_summary, "
+                    "display_kind) VALUES (?,?,?,?,?,?,?,?)", [
+        ("h1", "user", "Was pflanze ich?", 1000.5, 0, 1, 0, None), ("h1", "assistant", "Bohnen.", 1001, 1, 0, 0, None),
+        ("h1", "tool", "Ausgabe", 1002, 1, 0, 0, None), ("h1", "user", "Zurückgenommen", 1003, 0, 0, 0, None),
+        ("h1", "user", "Zusammenfassung", 1004, 1, 0, 1, None), ("h1", "user", "Prozess", 1005, 1, 0, 0, "process_complete"),
+        ("h1", "user", "Lieber Erbsen", 1006, 1, 0, 0, "steer"),
+        ("h2", "user", "Lieber Erbsen", 1006, 1, 0, 0, None), ("h2", "user", "Wann?", 1007, 1, 0, 0, None),
+        ("h3", "user", "Zeitplan", 1008, 1, 0, 0, None), ("h4", "user", "Versteckt", 1009, 1, 0, 0, None)])
+    con.commit()
+    con.close()
+    vorher = db.read_bytes()
+    sitzungen, zahlen = m.sammeln(tmp_path)
+    assert [(s["id"], s["projekt"], _texte(s)) for s in sitzungen] == [
+        ("hermes:h1", "garten", ["Was pflanze ich?", "Bohnen.", "Lieber Erbsen"]), ("hermes:h2", "unbekannt", ["Wann?"])]
+    assert sitzungen[0]["nachrichten"][0]["zeit"] == "1970-01-01T00:16:40.500000+00:00"
+    assert db.read_bytes() == vorher and zahlen["hermes"]["unlesbar"] == 0
+    db.write_bytes(b"kaputt" * 200)
+    assert m.sammeln(tmp_path)[1]["hermes"]["unlesbar"] == 1
 
 
 def test_codex_ohne_vorspann_und_unteragenten(m, tmp_path):
@@ -81,7 +123,7 @@ def test_codex_ohne_vorspann_und_unteragenten(m, tmp_path):
     for name, quelle in (("b", {"subagent": "x"}), ("c", "exec")):
         _datei(tmp_path / f".codex/sessions/2026/12/{name}.jsonl",
                [{"type": "session_meta", "payload": {"cwd": "/a", "source": quelle}}, *verlauf])
-    (s,), _ = m.sammeln(tmp_path, JETZT)
+    (s,), _ = m.sammeln(tmp_path)
     assert _texte(s) == ["Welche Tests fehlen?", "Zwei Stück."] and s["projekt"] == "Beispiel"
 
 
@@ -94,7 +136,7 @@ def test_antigravity_und_prueflaeufe(m, tmp_path):
             {"type": "PLANNER_RESPONSE", "status": "DONE", "created_at": "2026-12-03T08:01:00Z", "content": "Gern."}])
     lauf("eins", "Erkläre mir Azure")
     lauf("zwei", "Du bist unabhaengiger Pruefer. Pruefe nur Blocker.")
-    (s,), zahlen = m.sammeln(tmp_path, JETZT)
+    (s,), zahlen = m.sammeln(tmp_path)
     assert _texte(s) == ["Erkläre mir Azure", "Gern."] and zahlen["antigravity"]["prueflaeufe"] == 1
 
 
