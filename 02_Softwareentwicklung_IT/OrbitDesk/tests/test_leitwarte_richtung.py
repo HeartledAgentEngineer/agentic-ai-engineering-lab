@@ -40,7 +40,7 @@ const szene3dRect={x:0,y:0,w:100,h:100,dpr:1,foto:false}, hangarFotoBereit=false
 const FELD_AUS=0.1, FELD_EIN=0.9;
 const szene3dBahnKurve=()=>({getTangent:()=>kurs.clone(), getPoint:()=>new THREE.Vector3()});
 let punkt, limit=false, kurs=new THREE.Vector3(1,0,0);
-const kehreLage=k=>k;
+const kehreLage=k=>k, imGlas=p=>p;      // die Fenstergrenze prüft test_leitwarte_bahnhoehe (#683)
 const szene3dWeltPunkt=()=>punkt.clone(), ohneTreibstoff=()=>limit;
 let ton='#46d17a'; const lichtFarbe=()=>ton;
 const s={kennung:'probe',fort:0.5,phase:0}, rect={x:0,y:0,w:100,h:100};

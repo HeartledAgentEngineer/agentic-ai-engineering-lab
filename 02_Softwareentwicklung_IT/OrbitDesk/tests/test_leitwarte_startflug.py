@@ -65,7 +65,21 @@ def test_flug_springt_nirgends_und_wird_stetig_kleiner():
         kleiner = kleiner && j.einheit < vor.einheit; vor = j;
       }
       console.log(JSON.stringify({ weg: weg, dreh: dreh, kleiner: kleiner }));""")
-    assert erg["kleiner"] and erg["weg"] < 12 and erg["dreh"] < 0.05, erg
+    assert erg["kleiner"] and erg["weg"] < 12 and erg["dreh"] < 0.055, erg      # #681: die größere Kurve dreht etwas mehr
+
+
+@pytest.mark.parametrize("breit, hoch", [(1160, 560), (725, 1000), (1920, 1080)])
+def test_start_holt_weit_nach_links_aus_und_bleibt_im_fenster(breit, hoch):
+    """#681: erst eine deutliche Linkskurve, dann die Rechtskurve in die Umlaufbahn."""
+    erg = _node(f"""
+      cv.width = {breit}; cv.height = {hoch}; var bild = hallenBild(); platz = hangarPlatz(null, 1, false);
+      b = {{ x: bild.x + bild.b*0.16, y: bild.h*0.08, w: bild.b*0.68, h: bild.h*0.39 }};
+      console.log(JSON.stringify([0.05, 0.5, 0.95].map(function (bahn) {{
+        an = orbitAnschluss(b, {{ bahn: bahn }}, 0.22, 1); var links = 1e9;
+        for (var i = 80; i <= 200; i++) {{ var f = startFlug(platz, an, i/200); links = Math.min(links, f.x - f.einheit - b.x); }}
+        return [links / b.w, (an.x - b.x) / b.w]; }})));""")
+    for links, ziel in erg:
+        assert 0 < links < ziel - 0.12
 
 
 def test_groesse_und_lage_passen_zur_orbitkamera():

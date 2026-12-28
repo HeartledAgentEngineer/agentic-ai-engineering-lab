@@ -141,11 +141,13 @@ def test_ohne_auswahl_fliegt_nichts_und_ziehen_wirkt_erst_nach_dem_loslassen():
 def test_fensterrahmen_schneidet_3d_und_2d_an_derselben_kante():
     js = leitwarte_ui.render_js()
     assert js.count("fensterKante(fb)") == 3      # Funktion, 3D-Zuschnitt, 2D-Zuschnitt
-    kante = js[js.index("  function fensterKante(fb) {"):js.index("  function szene3dZeichnen(")]
+    kante = js[js.index("  var GLAS = "):js.index("  function szene3dZeichnen(")]
     lauf = subprocess.run(["node", "-"], input=kante + "console.log(JSON.stringify(fensterKante({ x: 50, y: 9, w: 1000, h: 300 })));",
                           capture_output=True, encoding="utf-8", timeout=30)
     ecken = json.loads(lauf.stdout)
     assert all(0 <= x <= 1000 and 0 <= y <= 300 for x, y in ecken)      # relativ zum Fenster, passend für clip-path
-    assert ecken[0] == [70, 0] and ecken[5] == [0, 216]                  # links oben schräge Strebe
+    links = [e for e in ecken if e[0] < 500]
+    assert min(links)[0] == pytest.approx(17.9) and [133.4, 9.1] in [[round(x, 1), round(y, 1)] for x, y in links]      # schräge Strebe wie im Bild
+    assert max(y for _, y in ecken) == 300 and all(any(abs(1000 - x - u) < 1e-6 and y == v for u, v in ecken) for x, y in ecken)
     zuschnitt = js[js.index("      cv3.style.clipPath = "):js.index("      szene3d.renderer.setPixelRatio")]
     assert "hangarFotoBereit" in zuschnitt and "/ dpr" in zuschnitt and '"none"' in zuschnitt

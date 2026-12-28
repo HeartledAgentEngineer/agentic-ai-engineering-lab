@@ -283,4 +283,4 @@ def takt(stand_fn, senden_fn, weck_fn=None, belegung_fn=None):
         except Warten as exc:
             _melden(r, str(exc))
         except Exception:
-            _melden(r, "Prüfung fehlgeschlagen · kein weiterer Start")
+            _melden(r, "Prüfung fehlgeschlagen · nächster Versuch folgt")
