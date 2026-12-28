@@ -4,7 +4,9 @@ import logging
 from typing import List
 
 from fastapi import APIRouter, HTTPException, Query
+from pydantic import BaseModel, Field
 
+from app.db.chroma_client import chroma_client
 from app.models import MemoryItem, MemoryCreate, MemoryListResponse
 from app.services.memory_service import memory_service, normalisiere_art, ART_TEXTE
 
@@ -91,20 +93,45 @@ async def vektoren_nachruesten():
 async def wiederholungen_aufraeumen(
     ausfuehren: bool = Query(
         default=False,
-        description="false zeigt nur, was wegfiele; erst true loescht wirklich",
+        description="false zeigt nur, was wegfiele; erst true verschiebt in den Papierkorb",
     )
 ):
     """Raeumt mehrfach gespeicherte Fakten aus dem Gedaechtnis.
 
-    Standardmaessig ein Trockenlauf. Das ist Absicht: Geloeschtes ist hier
-    nicht wiederherstellbar, und wer aufraeumt, sollte vorher sehen, was
-    verschwindet. Der jeweils aelteste Eintrag bleibt stehen.
+    Standardmaessig ein Trockenlauf: Wer aufraeumt, sollte vorher sehen, was
+    verschwindet. Der jeweils aelteste Eintrag bleibt stehen, der Rest geht
+    in den Papierkorb.
     """
     try:
         return memory_service.entferne_wiederholungen(nur_zeigen=not ausfuehren)
     except Exception as e:
         logger.error("Aufraeumen fehlgeschlagen: %s", e)
         raise HTTPException(status_code=500, detail=str(e))
+
+
+class Auswahl(BaseModel):
+    ids: List[str] = Field(max_length=2000)
+
+
+@router.post("/aufraeumen")
+def aufraeumen_vorschlagen():
+    """Vorschlag mit Gruenden, aendert nichts (Issue #652). Kostet je 40 Eintraege einen Modellaufruf."""
+    return memory_service.aufraeum_vorschlag()
+
+
+@router.get("/papierkorb")
+def papierkorb_lesen():
+    return {"eintraege": [{"id": m["id"], "content": m["content"]} for m in chroma_client.papierkorb()]}
+
+
+@router.post("/papierkorb")
+def in_den_papierkorb(auswahl: Auswahl):
+    return {"verschoben": chroma_client.papierkorb_setzen(auswahl.ids, True)}
+
+
+@router.post("/papierkorb/zurueck")
+def aus_dem_papierkorb(auswahl: Auswahl):
+    return {"zurueckgeholt": chroma_client.papierkorb_setzen(auswahl.ids, False)}
 
 
 @router.delete("/clear")

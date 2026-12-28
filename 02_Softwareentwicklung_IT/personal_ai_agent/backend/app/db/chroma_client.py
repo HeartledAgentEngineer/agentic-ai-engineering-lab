@@ -67,7 +67,40 @@ class SimpleMemoryStore:
         """Number of stored items."""
         if not self._loaded:
             self.connect()
-        return len(self._memories)
+        return len(self._aktive())
+
+    # ── Papierkorb (Issue #652) ────────────────────────────────────
+    #
+    # Aussortiertes bleibt mit Vektor und Verlauf in derselben Datei und traegt nur einen Zeitstempel.
+    # Damit ist Verschieben und Zurueckholen je ein einziger, vollstaendiger Schreibvorgang.
+
+    def _aktive(self) -> List[Dict[str, Any]]:
+        return [m for m in self._memories if not m.get("papierkorb")]
+
+    def papierkorb(self) -> List[Dict[str, Any]]:
+        """Aussortierte Eintraege ohne Vektor, zuletzt verschobene zuerst."""
+        if not self._loaded:
+            self.connect()
+        weg = [{k: v for k, v in m.items() if k != "embedding"} for m in self._memories if m.get("papierkorb")]
+        return sorted(weg, key=lambda m: str(m["papierkorb"]), reverse=True)
+
+    def papierkorb_setzen(self, ids: List[str], hinein: bool) -> int:
+        """Verschiebt Eintraege in den Papierkorb oder zurueck; gibt die Zahl der wirklich bewegten zurueck."""
+        if not self._loaded:
+            self.connect()
+        gesucht = set(ids)
+        if not any(m["id"] in gesucht and bool(m.get("papierkorb")) != hinein for m in self._memories):
+            return 0
+        jetzt, anzahl = datetime.utcnow().isoformat(), 0
+        with self._aenderung():
+            for m in self._memories:
+                if m["id"] in gesucht and bool(m.get("papierkorb")) != hinein:
+                    if hinein:
+                        m["papierkorb"] = jetzt
+                    else:
+                        del m["papierkorb"]
+                    anzahl += 1
+        return anzahl
 
     def add_memory(
         self,
@@ -133,7 +166,7 @@ class SimpleMemoryStore:
 
         ergebnis: Dict[str, float] = {}
         uebersprungen = 0
-        for m in self._memories:
+        for m in self._aktive():
             vek = m.get("embedding")
             if not vek:
                 continue
@@ -207,7 +240,7 @@ class SimpleMemoryStore:
             self.connect()
         return [
             {k: v for k, v in m.items() if k != "embedding"}
-            for m in self._memories[-limit:]
+            for m in self._aktive()[-limit:]
         ]
 
     def eintraege_ohne_vektor(self) -> List[Dict[str, Any]]:
@@ -216,7 +249,7 @@ class SimpleMemoryStore:
             self.connect()
         return [
             {"id": m["id"], "content": m.get("content", "")}
-            for m in self._memories
+            for m in self._aktive()
             if not m.get("embedding")
         ]
 
