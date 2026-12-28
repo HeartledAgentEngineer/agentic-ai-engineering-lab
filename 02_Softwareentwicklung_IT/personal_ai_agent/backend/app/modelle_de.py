@@ -166,11 +166,23 @@ MODEL_BESCHREIBUNGEN_DE: dict[str, str] = {
         "Googles fortgeschrittenstes Bildgenerierungs-Modell („Nano Banana Pro“)."
     ),
     # ── DeepSeek ────────────────────────────────────────────────────────
+    "deepseek/deepseek-v4.1-flash-1214": (
+        "DeepSeek V4.1 Flash vom 14.12.2026: günstiges Experten-Gemisch (MoE) "
+        "mit 1M-Token-Kontext, versteht Text und Bilder. Standardmodell dieser App."
+    ),
+    "deepseek/deepseek-v4.1-flash-1017": (
+        "DeepSeek V4.1 Flash vom 17.10.2026: Vorgänger der Fassung 1214."
+    ),
     "deepseek/deepseek-v4.1-flash": (
-        "Neuestes DeepSeek V4.1 Flash: effizienz-optimiertes Experten-Gemisch "
-        "(MoE) mit 1M-Token-Kontext und schnellster Inferenz der V4-Reihe. "
+        "DeepSeek V4.1 Flash vom 10.09.2026: erste Fassung, bis zum 28.12.2026 "
         "Standardmodell dieser App."
     ),
+    # ── Mistral ─────────────────────────────────────────────────────────
+    "mistralai/mistral-5-flash": (
+        "Mistral 5 Flash (Vorschau vom 17.12.2026): günstiges Modell des "
+        "französischen Anbieters mit 1M-Token-Kontext, versteht Text und Bilder."
+    ),
+    # ── DeepSeek, ältere Reihen ─────────────────────────────────────────
     "deepseek/deepseek-v4-flash": (
         "Effizienz-optimiertes Experten-Gemisch (MoE) von DeepSeek mit 284B "
         "Gesamt- und 13B aktiven Parametern sowie 1M-Token-Kontext. Entwickelt "

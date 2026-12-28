@@ -123,10 +123,10 @@ class Settings(BaseSettings):
     # Einstellungen dieses Kontos NICHT routbar und kostet bei der Ausgabe
     # das 3,7-Fache (1,029 statt 0,280 $/Mio). Die Oberfläche behauptete
     # ohnehin schon "V4 Flash" – hier stand nur nie das passende Modell.
-    # Aktuellstes DeepSeek-Flash (V4.1) als Standard-Modell der App.
-    # Hinweis: OpenRouter-ID ist `deepseek/deepseek-v4.1-flash` (mit Punkt).
-    # Hermes selbst (CLI, ~/.hermes/config.yaml) läuft ebenfalls auf diesem Modell.
-    llm_model: str = "deepseek/deepseek-v4.1-flash"
+    # DeepSeek V4.1 Flash in der Fassung vom 14.12.2026 (Issue #702). Die Kennung
+    # ohne Datum bleibt bei OpenRouter auf der Fassung vom 10.09.2026 stehen.
+    # Rückweg: LLM_MODEL=deepseek/deepseek-v4.1-flash in der .env.
+    llm_model: str = "deepseek/deepseek-v4.1-flash-1214"
 
     # Tool Use (docs/spec-tool-use-v1.md): Das Modell waehlt seine Werkzeuge
     # (Handy-Dateien, Archiv, Erinnerungen, Fotos, ...) selbst, statt dass die
@@ -161,12 +161,12 @@ class Settings(BaseSettings):
     # (OpenRouter respektiert dabei die Privacy-/Provider-Einstellungen des
     # Accounts). Kommt die API nicht an, greift diese Fallback-Liste.
     # Kommagetrennte Modell-IDs.
-    allowed_models_fallback: str = "deepseek/deepseek-v4.1-flash,deepseek/deepseek-v4-flash-0731,deepseek/deepseek-v4-flash"
+    allowed_models_fallback: str = "deepseek/deepseek-v4.1-flash-1214,deepseek/deepseek-v4.1-flash,deepseek/deepseek-v4-flash-0731,deepseek/deepseek-v4-flash"
 
     # Schnellauswahl in der Oberfläche: **drei Stufen** statt sechs Einträge
     # (Sebastian, 20.10.2026: „verschlanken"). Wer hier nicht mehr nutzbar ist,
     # wird ausgegraut statt still entfernt – sonst merkt man Änderungen nicht.
-    #   deepseek-v4.1-flash  sparsam und Alltag (das eingestellte Modell oben)
+    #   deepseek-v4.1-flash-1214  sparsam und Alltag (das eingestellte Modell oben)
     #   deepseek-v4-pro      mehr Substanz, gleicher Anbieter
     #   claude-sonnet-5      stark, anderer Anbieter
     # Alle drei standen schon vorher in dieser Liste: es ist **keine** neue
@@ -180,7 +180,7 @@ class Settings(BaseSettings):
     # etwa 0,068/0,168 statt 0,14/0,28 $/Mio). Die Oberfläche zeigt sie live.
     # Messung und Begründung: docs/changelog-2026-10-20-modell-favoriten-schlank.md
     favorite_models: List[str] = [
-        "deepseek/deepseek-v4.1-flash",
+        "deepseek/deepseek-v4.1-flash-1214",
         "deepseek/deepseek-v4-pro",
         "anthropic/claude-sonnet-5",
     ]
@@ -336,8 +336,8 @@ class Settings(BaseSettings):
 
     # Modell fuer die LOKALEN Hermes-Laeufe (Coding-Agent). Der Inbox-Daemon,
     # die tmux-Session und der query-Zweitweg starten `hermes chat` mit diesem
-    # Modell. Wunsch Sebastian (2026-09-15): DeepSeek V4.1 Flash, damit der
-    # Coding-Agent intern dasselbe Modell faehrt wie der Chat.
+    # Modell. Wunsch Sebastian (2026-09-15): DeepSeek V4.1 Flash.
+    # Bleibt auf der Fassung ohne Datum, bis ein Lauf am Handy mit 1214 belegt ist (#703).
     hermes_local_model: str = "deepseek/deepseek-v4.1-flash"
 
     # Gesamt-Zeitbudget eines lokalen Hermes-Auftrags in Sekunden. Coding-
