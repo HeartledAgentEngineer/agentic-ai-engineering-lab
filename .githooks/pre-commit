@@ -192,7 +192,8 @@ esac
 # Projekt-Schranke, damit ein Verschieben beide Pfade nennt.
 # P2: Der Exit-Code des Aufrufs wird geprüft. Scheitert git diff, bricht der Hook
 # ab, statt mit leerem CHANGED still durchzulaufen.
-CHANGED="$(git diff --cached --name-only --diff-filter=ACMRD --no-renames)"
+# #605: core.quotePath=false, sonst maskiert Git Umlaute im Pfad und die Datei löst das Prüftor nicht aus.
+CHANGED="$(git -c core.quotePath=false diff --cached --name-only --diff-filter=ACMRD --no-renames)"
 DIFF_RC=$?
 if [[ "$DIFF_RC" -ne 0 ]]; then
     echo "  ⛔ PRÜFTOR: vorgemerkte Dateien nicht lesbar (git diff --cached Exit $DIFF_RC)"

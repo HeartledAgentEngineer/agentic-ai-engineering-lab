@@ -1502,8 +1502,8 @@ git diff --name-only HEAD | .\.venv\Scripts\python.exe scripts\testbereiche.py -
 Messung am 23.12.2026 (v0.10.83, lokal unter Windows): alle 3.446 Tests nebeneinander in gut **9 Minuten**, nacheinander **14 Minuten**. Ältere Messung: Der Bereich `orbi` (15 Testdateien, 401 Tests) lief in **83,5 s**, gegenüber der seriellen Gesamtsuite (**2.538 Tests in 727,4 s**). In GitHub Actions (`.github/workflows/orbitdesk.yml`) laufen alle vier Bereiche parallel als Matrix-Jobs; `release` (`needs: test`) und der Pflicht-Sammelcheck `OrbitDesk ok` (`needs: [changes, test]`) werden bei jedem fehlgeschlagenen Bereich angehalten.
 
 Im Git-Haken `.githooks/pre-commit` läuft der **Kurztest** (`--passend`), sobald Code dieses Projekts committet wird: Grundtest,
-geänderte Testdateien, gleichnamige Tests geänderter Module. Nach zwei Minuten beginnt kein weiterer Test mehr, die Ausgabe nennt
-die Zahl. Tests mit der Marke `nur_github` (Chrome) lässt er aus. Die volle Suite prüft GitHub vor jedem Merge. Voller Lauf auf dem
+geänderte Testdateien, gleichnamige Tests geänderter Module. Nach zwei Minuten beginnt außer dem Grundtest kein
+weiterer Test mehr, die Ausgabe nennt die Zahl. Tests mit der Marke `nur_github` (Chrome) lässt er aus. Die volle Suite prüft GitHub vor jedem Merge. Voller Lauf auf dem
 PC: `ORBITDESK_ALLE_TESTS=1` vor dem Commit setzen.
 
 ## Fahrplan

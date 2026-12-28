@@ -114,14 +114,14 @@ def test_kurztest_waehlt_nur_was_direkt_zur_aenderung_gehoert(kleines_projekt, p
     assert _lade_testbereiche().passende(pfade, kleines_projekt) == sorted(GRUND) + erwartet
 
 
-def _kurzlauf(tmp_path, sekunden, inhalt):
+def _kurzlauf(tmp_path, sekunden, inhalt, name="test_probe.py"):
     import os
     import subprocess
     import sys
     wurzel = _lade_testbereiche().projekt_wurzel()
-    (tmp_path / "test_probe.py").write_text(inhalt, encoding="utf-8")
+    (tmp_path / name).write_text(inhalt, encoding="utf-8")
     code = (f"import sys, pytest; sys.path.insert(0, {str(wurzel)!r}); import scripts.testbereiche as t; "
-            f"t.KURZTEST_SEKUNDEN = {sekunden}; raise SystemExit(pytest.main(['-q', '-p', 'scripts.testbereiche', 'test_probe.py']))")
+            f"t.KURZTEST_SEKUNDEN = {sekunden}; raise SystemExit(pytest.main(['-q', '-p', 'scripts.testbereiche', {name!r}]))")
     return subprocess.run([sys.executable, "-c", code], cwd=tmp_path, capture_output=True, text=True, encoding="utf-8",
                           timeout=60, env={**os.environ, "PYTHONUTF8": "1"})
 
@@ -135,6 +135,11 @@ def test_nach_der_zeitgrenze_beginnt_kein_test_mehr(tmp_path):
 def test_ein_fehler_vor_der_zeitgrenze_bleibt_rot(tmp_path):
     lauf = _kurzlauf(tmp_path, 1, "import time\ndef test_a(): time.sleep(1.2); assert False\ndef test_b(): pass\n")
     assert lauf.returncode == 1 and "1 failed, 1 skipped" in lauf.stdout
+
+
+def test_grundtest_laeuft_auch_wenn_die_zeit_schon_vor_dem_ersten_test_um_ist(tmp_path):
+    lauf = _kurzlauf(tmp_path, -1, "def test_a(): assert False\n", "test_grundtest.py")
+    assert lauf.returncode == 1 and "1 failed" in lauf.stdout, lauf.stdout + lauf.stderr
 
 
 def test_github_laesst_nichts_aus():

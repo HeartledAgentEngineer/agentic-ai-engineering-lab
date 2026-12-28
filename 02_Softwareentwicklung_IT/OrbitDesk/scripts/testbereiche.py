@@ -173,7 +173,7 @@ def pytest_configure(config) -> None:
 
 
 def pytest_runtest_setup(item) -> None:
-    if time.monotonic() > _kurztest["ende"]:
+    if time.monotonic() > _kurztest["ende"] and f"tests/{item.path.name}" not in GRUNDTEST:      # der Grundtest läuft immer
         import pytest
         _kurztest["offen"] += 1
         pytest.skip("Zeitgrenze des Kurztests, prüft GitHub")
