@@ -113,7 +113,7 @@ def test_im_limit_und_ohne_bewegung():
 
 def test_plakette_sagt_was_der_flug_bedeutet():
     js = leitwarte_ui.render_js()
-    for text in ("Darf ich landen? · Prüfung läuft", "Freigabe zurückgenommen · ", "Im Hangar · setzt nach dem Merge auf"):
+    for text in ("Wartet auf die Prüfung", "Freigabe zurückgenommen · ", "Im Hangar · setzt nach dem Merge auf"):
         assert text in js, text
 
 
@@ -130,7 +130,7 @@ def test_schild_und_bild_sagen_dasselbe():
         return plakettenStand(s, false).github;
       }
       console.log(JSON.stringify([text(0.86, "gruen", "nachziehen"), text(0.9, "gruen"), text(0.98, "gruen"), text(0.98, "gruen", "nachziehen"), text(0.98, "laeuft"), text(0.86, "gruen", "bereit", { veraltet: true })]));""")
-    assert texte == ["Darf ich landen? · Branch aktualisieren", "Fliegt in den Hangar", "Im Hangar · Wartet auf Merge",
+    assert texte == ["Wartet · Branch aktualisieren", "Fliegt in den Hangar", "Im Hangar · Wartet auf Merge",
                      "Im Hangar · main ist weiter, neue Prüfung nötig",
                      "Im Hangar · Prüfung läuft erneut",
                      "Vor dem Schild · Stand veraltet"]

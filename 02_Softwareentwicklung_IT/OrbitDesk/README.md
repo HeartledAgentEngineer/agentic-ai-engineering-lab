@@ -1781,6 +1781,9 @@ bleiben unberührt.
 
 ## Orbi überblickt OrbitDesk (#430)
 
+Ist eine Prüfung auf GitHub rot, liest `ci_grund.py` (#677) das Protokoll der ersten gescheiterten Prüfung, je Commit einmal und höchstens
+drei Versuche lang. Am Shuttle stehen dann Prüfung und Test, in der Auskunft auch die Fehlerzeilen und der Link. Repariert wird dadurch nichts.
+
 Der Kurzbericht über dem Gespräch (`orbi_bericht.py`, #582) nennt je Projekt Aufgabe, Stand, Pull Request und nächsten Schritt. Er entsteht
 bei jedem Abruf neu aus der Leitwarte. „Kein frisches Signal“ heißt weder „fertig“ noch „wartet auf dich“.
 
