@@ -1,9 +1,10 @@
-"""Gespraeche mit Claude Code, Codex und Antigravity am PC fuers Archiv zusammenstellen (Issue #653).
+"""Gespraeche mit Claude Code, Codex, Antigravity und Hermes am PC fuers Archiv zusammenstellen (Issue #653).
 
-Liest die lokalen Verlaufsdateien nur und behaelt je Sitzung, was der Nutzer schrieb, und die letzte
-Antwort darauf. Werkzeugausgaben, Gedankengaenge, Zwischenmeldungen, Systemtexte, Unteragenten und reine
-Prueflaeufe bleiben draussen. Zugangsdaten werden vor dem Speichern ersetzt. Kein Netz, kein Sprachmodell.
-Hermes bleibt aussen vor: Dort liegen die persoenlichen Themen.
+Liest die lokalen Verlaeufe nur und behaelt, was im Chat zu sehen war: alle Eingaben des Nutzers, auch mitten in
+einer Antwort, alle Texte des Agenten samt Zwischenmeldungen, vorgelegte Plaene sowie Rueckfragen mit der
+gewaehlten Antwort. So bleibt nachvollziehbar, wie eine Entscheidung zustande kam. Gedankengaenge und
+Werkzeugausgaben bleiben draussen, ebenso Systemtexte, Unteragenten, Zeitplan-Laeufe und reine Prueflaeufe.
+Zugangsdaten werden vor dem Speichern ersetzt. Kein Netz, kein Sprachmodell.
 
 Ohne ``--schreiben`` ein Probelauf. Ausgabe nur Zahlen, nie Titel, Text oder Pfad.
 
@@ -18,16 +19,17 @@ import gzip
 import json
 import os
 import re
+import sqlite3
 import sys
 import tempfile
-import time
-from datetime import datetime
+from contextlib import closing
+from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Callable, Dict, Iterator, List, Optional, Set, Tuple
 
 PAKET = "agentenverlaeufe.jsonl.gz"
-RUHE_S = 12 * 3600               # so lange still, dann gilt die letzte Antwort als endgueltig
 MAX_TEXT = 6000
+HERMES_CHATS = ("cli", "desktop", "gui", "local", "telegram")      # ohne Zeitplan, Unteragenten, Einzellaeufe
 ERSATZ = "[Zugangsdaten entfernt]"
 
 _WERT = r"""(\\?"[^"\n]{3,}"|\\?'[^'\n]{3,}'|[^\s"',;]{%d,})"""
@@ -112,9 +114,13 @@ _ist_werkzeug, _ist_nachricht, _ist_kopf = map(_art, ("tool_result", "message", 
 
 
 def _claude_zeile(zeile: bytes) -> bool:
+    if b'"queued_command"' in zeile:
+        return True
     if _ist_antwort(zeile):
-        return _ist_text(zeile)
-    return (_ist_nutzer(zeile) and not _ist_werkzeug(zeile)) or _ist_titel(zeile)
+        return _ist_text(zeile) or b'"ExitPlanMode"' in zeile
+    if _ist_nutzer(zeile):
+        return not _ist_werkzeug(zeile) or (b'"answers"' in zeile and b'"questions"' in zeile)
+    return _ist_titel(zeile)
 
 
 def _textteile(inhalt: Any, arten: Tuple[str, ...]) -> str:
@@ -138,11 +144,37 @@ def projekt_aus_ordner(ordner: Any) -> str:
     return "workspace" if "workspace" in str(ordner or "").lower() else "unbekannt"
 
 
+def _auswahl(ergebnis: Any) -> List[Tuple[str, str]]:
+    """Rueckfrage mit Optionen und die Wahl des Nutzers, denn dort fallen die Entscheidungen."""
+    if not isinstance(ergebnis, dict) or not isinstance(ergebnis.get("answers"), dict):
+        return []
+    teile = []
+    for f in ergebnis.get("questions") or []:
+        antwort = ergebnis["answers"].get(f.get("question")) if isinstance(f, dict) else None
+        if not antwort:
+            continue
+        optionen = [f"- {o.get('label')}: {o.get('description') or ''}" for o in f.get("options") or []
+                    if isinstance(o, dict)]
+        teile.append(("assistant", "\n".join([f"Frage: {f['question']}", *optionen])))
+        teile.append(("user", "Entscheidung: " + (", ".join(map(str, antwort)) if isinstance(antwort, list)
+                                                  else str(antwort))))
+    return teile
+
+
 def _claude(pfad: Path, gesehen: Set[str]) -> Dict[str, Any]:
     s: Dict[str, Any] = {"nachrichten": [], "titel": "", "ordner": ""}
     for z in _zeilen(pfad, _claude_zeile):
         if z.get("type") == "custom-title":
             s["titel"] = str(z.get("customTitle") or "")
+        anhang = z.get("attachment")
+        if isinstance(anhang, dict):     # Eingabe, waehrend der Agent noch arbeitete
+            herkunft = anhang.get("origin")
+            mensch = isinstance(herkunft, dict) and herkunft.get("kind") == "human"
+            if mensch and anhang.get("type") == "queued_command" and not z.get("isSidechain") \
+                    and z.get("uuid") not in gesehen:
+                gesehen.add(z.get("uuid"))
+                s["nachrichten"].append(("user", z.get("timestamp"), _textteile(anhang.get("prompt"), ("text",))))
+            continue
         if z.get("type") not in ("user", "assistant") or z.get("isSidechain") or z.get("isMeta") \
                 or z.get("isCompactSummary") or not isinstance(z.get("message"), dict):
             continue
@@ -152,8 +184,12 @@ def _claude(pfad: Path, gesehen: Set[str]) -> Dict[str, Any]:
             continue
         if kennung:
             gesehen.add(kennung)
-        text = _textteile(z["message"].get("content"), ("text",))
-        s["nachrichten"].append((z["type"], z.get("timestamp"), text))
+        inhalt = z["message"].get("content")
+        s["nachrichten"].append((z["type"], z.get("timestamp"), _textteile(inhalt, ("text",))))
+        for t in inhalt if isinstance(inhalt, list) else []:
+            if isinstance(t, dict) and t.get("name") == "ExitPlanMode" and isinstance(t.get("input"), dict):
+                s["nachrichten"].append(("assistant", z.get("timestamp"), "Plan: " + str(t["input"].get("plan") or "")))
+        s["nachrichten"] += [(rolle, z.get("timestamp"), text) for rolle, text in _auswahl(z.get("toolUseResult"))]
     return s
 
 
@@ -185,34 +221,53 @@ def _antigravity(pfad: Path, gesehen: Set[str]) -> Dict[str, Any]:
     return s
 
 
-def verdichten(roh: List[Tuple[str, Any, str]], abgeschlossen: bool) -> List[Dict[str, str]]:
-    """Je Eingabe die letzte Antwort. Eine noch laufende letzte Antwort fehlt bis zum naechsten Lauf."""
+def _hermes(pfad: Path, gesehen: Set[str]) -> Iterator[Tuple[str, Dict[str, Any]]]:
+    """Alle Chats aus der Hermes-Datenbank, nur lesend geoeffnet.
+
+    Zurueckgenommene Nachrichten (weder aktiv noch durchs Komprimieren abgeloest) und Zusammenfassungen fehlen.
+    """
+    with closing(sqlite3.connect(f"{pfad.resolve().as_uri()}?mode=ro", uri=True, timeout=10)) as con:
+        marken = ",".join("?" * len(HERMES_CHATS))
+        sitzungen = con.execute(f"SELECT id, title, cwd FROM sessions WHERE source IN ({marken}) "
+                                "AND NOT coalesce(hidden, 0) ORDER BY started_at, id", HERMES_CHATS).fetchall()
+        for kennung, titel, ordner in sitzungen:
+            s: Dict[str, Any] = {"nachrichten": [], "titel": titel or "", "ordner": ordner or ""}
+            for rolle, zeit, text in con.execute(
+                    "SELECT role, timestamp, content FROM messages WHERE session_id = ? AND role IN ('user', 'assistant') "
+                    "AND (active = 1 OR compacted = 1) AND NOT coalesce(_compressed_summary, 0) "
+                    "AND (display_kind IS NULL OR display_kind = 'steer') ORDER BY timestamp, id", (kennung,)):
+                schluessel = f"{rolle}|{zeit}|{text}"
+                if not isinstance(text, str) or text.startswith("\x00") or schluessel in gesehen:
+                    continue             # fortgesetzte Chats tragen alte Nachrichten noch einmal
+                gesehen.add(schluessel)
+                s["nachrichten"].append((rolle, _iso(zeit), text))
+            yield str(kennung), s
+
+
+def _iso(sekunden: Any) -> str:
+    try:
+        return datetime.fromtimestamp(float(sekunden), timezone.utc).isoformat()
+    except (TypeError, ValueError, OverflowError, OSError):
+        return ""
+
+
+def sichtbar(roh: List[Tuple[str, Any, str]]) -> List[Dict[str, str]]:
+    """Gespraech ohne Hinweise des Programms; beginnt mit der ersten Eingabe des Nutzers."""
     fertig: List[Dict[str, str]] = []
-    antwort: Optional[Dict[str, str]] = None
     for rolle, zeit, text in roh:
         text = _HINWEISE.sub("", text).strip()
         try:
             datetime.fromisoformat(str(zeit).replace("Z", "+00:00"))
         except ValueError:
             continue
-        if not text or (rolle == "user" and _KEINE_EINGABE.match(text)):
+        if not text or (rolle == "user" and _KEINE_EINGABE.match(text)) or (rolle == "assistant" and not fertig):
             continue
-        eintrag = {"rolle": rolle, "zeit": str(zeit), "text": text}
-        if rolle == "assistant":
-            if fertig:                   # ohne vorherige Eingabe ist es kein Gespraech
-                antwort = eintrag
-            continue
-        if antwort:
-            fertig.append(antwort)
-            antwort = None
-        fertig.append(eintrag)
-    if antwort and abgeschlossen:
-        fertig.append(antwort)
+        fertig.append({"rolle": rolle, "zeit": str(zeit), "text": text})
     return fertig
 
 
 def quellen(heim: Path) -> Iterator[Tuple[str, str, Path, Any]]:
-    """(Programm, Sitzungskennung, Datei, Leser)."""
+    """(Programm, Sitzungskennung, Datei, Leser). Bei Hermes stecken alle Sitzungen in einer Datei."""
     for p in sorted((heim / ".claude" / "projects").glob("*/*.jsonl")):
         yield "claude-code", p.stem, p, _claude
     for ordner in ("sessions", "archived_sessions"):
@@ -221,23 +276,32 @@ def quellen(heim: Path) -> Iterator[Tuple[str, str, Path, Any]]:
     for ordner in ("antigravity", "antigravity-cli"):
         for p in sorted((heim / ".gemini" / ordner / "brain").glob("*/.system_generated/logs/transcript.jsonl")):
             yield "antigravity", p.parents[2].name, p, _antigravity
+    for p in (heim / "AppData" / "Local" / "hermes" / "state.db", heim / ".hermes" / "state.db"):
+        if p.is_file():
+            yield "hermes", "", p, _hermes
 
 
-def sammeln(heim: Path, jetzt: Optional[float] = None) -> Tuple[List[Dict[str, Any]], Dict[str, collections.Counter]]:
-    jetzt = time.time() if jetzt is None else jetzt
-    zahlen: Dict[str, collections.Counter] = {}
+def _sitzungen(heim: Path, zahlen: Dict[str, collections.Counter]) -> Iterator[Tuple[str, str, Dict[str, Any]]]:
     gesehen: Set[str] = set()
-    sitzungen = []
     for programm, kennung, pfad, leser in quellen(heim):
         z = zahlen.setdefault(programm, collections.Counter())
         z["dateien"] += 1
         try:
-            roh = leser(pfad, gesehen)
-            ruht = jetzt - pfad.stat().st_mtime > RUHE_S
-        except OSError:
+            if leser is _hermes:
+                for nr, roh in _hermes(pfad, gesehen):
+                    yield programm, nr, roh
+            else:
+                yield programm, kennung, leser(pfad, gesehen)
+        except (OSError, sqlite3.Error):
             z["unlesbar"] += 1
-            continue
-        nachrichten = verdichten(roh["nachrichten"], ruht)
+
+
+def sammeln(heim: Path) -> Tuple[List[Dict[str, Any]], Dict[str, collections.Counter]]:
+    zahlen: Dict[str, collections.Counter] = {}
+    sitzungen = []
+    for programm, kennung, roh in _sitzungen(heim, zahlen):
+        z = zahlen[programm]
+        nachrichten = sichtbar(roh["nachrichten"])
         if not nachrichten:
             continue
         if _PRUEFLAUF.search(nachrichten[0]["text"][:400]):

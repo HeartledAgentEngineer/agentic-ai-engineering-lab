@@ -1,6 +1,6 @@
 # Agentenverläufe täglich ins Archiv am Handy (#653, Schritt 2)
 
-Gespräche mit Claude Code, Codex und Antigravity kommen vom PC in den Suchindex am Handy.
+Gespräche mit Claude Code, Codex, Antigravity und Hermes kommen vom PC in den Suchindex am Handy.
 
 ## Weg
 
@@ -12,7 +12,7 @@ Gespräche mit Claude Code, Codex und Antigravity kommen vom PC in den Suchindex
 
 ## Regeln
 
-- Jedes Programm ist eine eigene Quelle: `claude-code`, `codex`, `antigravity`.
+- Jedes Programm ist eine eigene Quelle: `claude-code`, `codex`, `antigravity`, `hermes`.
 - Angehängt wird in einer Transaktion. Ein kaputtes oder abgeschnittenes Paket schreibt nichts.
 - Wiedererkannt wird eine Nachricht an Quelle, Rolle und Zeitpunkt. Ändern sich die Regeln zum Entfernen von
   Zugangsdaten, entsteht nichts doppelt; schon Gespeichertes behält seinen Text.

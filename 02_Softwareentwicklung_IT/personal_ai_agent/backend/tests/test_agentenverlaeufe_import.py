@@ -78,6 +78,14 @@ def test_zwei_nachrichten_zur_selben_zeit_bleiben_beide_erhalten(pfad):
     assert ai.importieren([_sitzung(paar)], pfad, schreiben=True)["neu"] == 0
 
 
+def test_frage_steht_vor_der_entscheidung_und_hermes_ist_eine_eigene_quelle(pfad):
+    paar = [_n("user", 1, "Los"), _n("assistant", 2, "Frage: Rot?"), _n("user", 2, "Entscheidung: Rot"),
+            _n("assistant", 2, "Frage: Rund?"), _n("user", 2, "Entscheidung: Rund")]
+    ai.importieren([_sitzung(paar, "hermes")], pfad, schreiben=True)
+    assert [t for (t,) in _alle(pfad, "SELECT text FROM nachrichten WHERE source = 'hermes' ORDER BY id")] == [
+        n["text"] for n in paar]
+
+
 def test_lange_antwort_wird_ohne_verlust_geteilt(pfad):
     lang = " ".join(f"Wort{i}" for i in range(900))
     ai.importieren([_sitzung([_n("user", 1, "Frage"), _n("assistant", 2, lang)], "codex")], pfad, schreiben=True)

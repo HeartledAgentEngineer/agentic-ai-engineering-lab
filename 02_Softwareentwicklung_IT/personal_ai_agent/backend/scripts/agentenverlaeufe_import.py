@@ -1,7 +1,7 @@
-"""Gespraeche mit Claude Code, Codex und Antigravity in den Suchindex haengen (Issue #653, Schritt 2).
+"""Gespraeche mit Claude Code, Codex, Antigravity und Hermes in den Suchindex haengen (Issue #653, Schritt 2).
 
 Das Paket stellt ``tools/archiv/agentenverlaeufe_lesen.py`` am PC zusammen. Jedes Programm ist eine eigene
-Quelle (``claude-code``, ``codex``, ``antigravity``) und bleibt damit getrennt von den privaten Chats filterbar.
+Quelle (``claude-code``, ``codex``, ``antigravity``, ``hermes``) und bleibt damit getrennt von den privaten Chats filterbar.
 
 * Haengt nur an, in einer Transaktion. Bricht der Lauf ab, gilt der alte Stand.
 * Eine Nachricht erkennt er an Quelle, Rolle und Zeitpunkt wieder. Der Text zaehlt nicht mit, denn neue Regeln
@@ -23,7 +23,8 @@ from typing import Any, Dict, Iterable, List, Optional, Tuple
 from app.services.archiv_suche import abbruch_zurueckrollen
 from scripts import archiv_nachpflege as pflege
 
-QUELLEN = {"claude-code": "Claude Code", "codex": "Codex", "antigravity": "Antigravity"}
+QUELLEN = {"claude-code": "Claude Code", "codex": "Codex", "antigravity": "Antigravity",
+           "hermes": "Hermes"}
 META_IMPORTE = "agentenverlaeufe_importe"
 ABSCHNITT_ZEICHEN = 1500
 
@@ -48,7 +49,8 @@ def paket_lesen(zeilen: Iterable[str]) -> List[Dict[str, Any]]:
                     "role": n["rolle"], "text": n["text"], "title": str(s["titel"]), "project": str(s["projekt"])})
     except (KeyError, TypeError, ValueError):
         raise PaketKaputt from None
-    return sorted(nachrichten, key=lambda n: (n["timestamp"], n["conversation_id"], n["role"] == "assistant"))
+    # Bei gleicher Zeit gilt die Reihenfolge des Pakets: Frage und Entscheidung tragen denselben Zeitpunkt.
+    return sorted(nachrichten, key=lambda n: (n["timestamp"], n["conversation_id"]))
 
 
 def _utc(zeit: Any) -> str:
