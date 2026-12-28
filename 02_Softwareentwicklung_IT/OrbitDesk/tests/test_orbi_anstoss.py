@@ -213,6 +213,53 @@ def test_hier_bleibt_orbi_still(welt, monkeypatch, fall):
     assert not welt.gesendet and not welt.gefragt
 
 
+def test_abgebrochener_lauf_wird_gemeldet_aber_nicht_angestossen(welt, monkeypatch):
+    """#717: typeFREE #617 trieb eine Stunde, weil der Abbruch still blieb."""
+    welt.schreiben(art="turn_aborted")
+    welt.takt()
+    welt.takt()
+    assert oa.status()["alpha"]["text"] == oa.ABGEBROCHEN and not welt.gesendet and not welt.gefragt
+    assert oa.beantwortet("alpha", oa.ABGEBROCHEN) and not oa.status()
+    oa._gesehen.clear()
+    welt.takt()
+    assert not oa.status()      # derselbe Abbruch meldet sich nur einmal
+    welt.pr = "offen"
+    welt.schreiben(art="turn_aborted")
+    welt.takt()
+    assert not oa.status()      # darum kümmert sich die Landung
+
+
+def test_nach_zwei_anstoessen_uebernimmt_einmal_ein_anderes_programm(welt, monkeypatch):
+    from orbitdesk import fortsetzen
+    rufe = []
+    monkeypatch.setattr(fortsetzen, "anderes_programm", lambda *a: a[5]() and rufe.append(a[:4]) or ("claude", "gesendet"))
+    welt.antwort = dict(art="gestoppt")
+    def runden(text, anzahl):
+        for nr in range(anzahl):
+            welt.schreiben(f"{text} {nr}")
+            oa.takt(welt.repo, lambda *a, **k: json.dumps(welt.antwort), board_fn=dict)
+    runden("app runtime provisioning service is unavailable", 3)
+    assert not rufe      # erst nach fünf Minuten Ruhe
+    os.utime(welt.datei, (time.time() - 400,) * 2)
+    oa.takt(welt.repo, board_fn=dict)
+    assert rufe == [("alpha", "codex", 7, "fix/alpha-x-7")] and len(welt.gesendet) == 2
+    assert oa.status()["alpha"]["text"] == "Codex kam nicht weiter. Der Befehlsdienst des Programms war nicht erreichbar. Claude übernimmt."
+    runden("Steht wieder", 3)      # ohne Wartezeit: Der Wechsel ist verbraucht
+    assert len(rufe) == 1 and oa.status()["alpha"]["phase"] == "nutzer"      # kein zweiter Wechsel, jetzt entscheidet der Nutzer
+
+
+@pytest.mark.parametrize("fall", ["wichtig", "pr", "ohne_board"])
+def test_hier_wechselt_kein_programm(welt, monkeypatch, fall):
+    from orbitdesk import fortsetzen
+    monkeypatch.setattr(fortsetzen, "anderes_programm", lambda *a: pytest.fail("darf nicht wechseln"))
+    welt.antwort = dict(art="gestoppt")
+    for nr in range(3):
+        if nr == 2 and fall == "pr":
+            welt.pr = "offen"
+        welt.schreiben("Soll ich die alten Daten löschen?" if nr == 2 and fall == "wichtig" else f"Steht {nr}", vor=400)
+        oa.takt(welt.repo, lambda *a, **k: json.dumps(welt.antwort), board_fn=None if fall == "ohne_board" else dict)
+
+
 def test_ohne_fortschritt_ist_nach_zwei_anstoessen_schluss(welt):
     for nr in range(4):
         welt.schreiben(f"Soll ich weitermachen? {nr}")
@@ -222,6 +269,110 @@ def test_ohne_fortschritt_ist_nach_zwei_anstoessen_schluss(welt):
     welt.schreiben("Soll ich weitermachen? neu")
     welt.takt()
     assert len(welt.gesendet) == 3
+
+
+def _wechsel(monkeypatch, ergebnisse):
+    from orbitdesk import fortsetzen
+    rufe = []
+    def anderes(*a):
+        erg = ergebnisse[min(len(rufe), len(ergebnisse) - 1)]
+        rufe.append(erg)
+        if erg[0]:
+            assert a[5]()
+        return erg
+    monkeypatch.setattr(fortsetzen, "anderes_programm", anderes)
+    monkeypatch.setattr(fortsetzen, "_besitzer", lambda p: "codex")
+    return rufe
+
+
+def _spaeter(welt, sekunden):
+    oa.takt(welt.repo, lambda *a, **k: json.dumps(welt.antwort), lambda: time.time() + sekunden, board_fn=dict)
+
+
+def test_schweigt_der_chat_nach_dem_anstoss_uebernimmt_ein_anderer(welt, monkeypatch):
+    """#717: Es kommt gar keine neue Nachricht, das Protokoll bleibt unverändert."""
+    rufe = _wechsel(monkeypatch, [("claude", "gesendet")])
+    welt.antwort = dict(art="gestoppt")
+    welt.schreiben("Steht")
+    _spaeter(welt, 0)
+    _spaeter(welt, 600)
+    assert len(welt.gesendet) == 1 and not rufe
+    _spaeter(welt, 1000)
+    assert len(welt.gesendet) == 1 and len(rufe) == 1 and oa.status()["alpha"]["phase"] == "uebergeben"
+    _spaeter(welt, 9000)
+    assert len(rufe) == 1
+
+
+def test_ein_alter_anstoss_loest_nach_einem_neustart_nichts_aus(welt, monkeypatch):
+    rufe = _wechsel(monkeypatch, [("claude", "gesendet")])
+    welt.antwort = dict(art="gestoppt")
+    welt.schreiben("Steht")
+    _spaeter(welt, 0)
+    oa._gesehen.clear()
+    _spaeter(welt, 8 * 3600)
+    assert not rufe
+
+
+def test_nach_einem_fehlversuch_gelten_wartezeit_und_altersgrenze_auch_nach_neustart(welt, monkeypatch):
+    rufe = _wechsel(monkeypatch, [("", "")])
+    welt.antwort = dict(art="gestoppt")
+    welt.schreiben("Steht")
+    _spaeter(welt, 0)
+    _spaeter(welt, 1000)
+    for sekunden, erwartet in ((1100, 1), (2000, 2), (1000 + 7 * 3600, 2)):
+        oa._gesehen.clear()      # Neustart
+        _spaeter(welt, sekunden)
+        assert len(rufe) == erwartet, sekunden
+
+
+@pytest.mark.parametrize("erst", [("", ""), ("claude", "fehler"), ("claude", "doppelt")])
+def test_ohne_versand_bleibt_der_wechsel_moeglich(welt, monkeypatch, erst):
+    rufe = _wechsel(monkeypatch, [erst, ("claude", "gesendet")])
+    welt.antwort = dict(art="gestoppt")
+    welt.schreiben("Steht")
+    _spaeter(welt, 0)
+    _spaeter(welt, 1000)
+    assert oa.status()["alpha"]["text"] == oa.STILL
+    _spaeter(welt, 1100)
+    assert len(rufe) == 1      # nicht im Sekundentakt
+    _spaeter(welt, 2000)
+    assert len(rufe) == 2 and oa.status()["alpha"]["phase"] == "uebergeben"
+
+
+def test_nach_unklarem_versand_oder_antwort_kein_zweiter_wechsel(welt, monkeypatch):
+    rufe = _wechsel(monkeypatch, [("claude", "unklar")])
+    welt.antwort = dict(art="gestoppt")
+    welt.schreiben("Steht")
+    for s in (0, 1000, 2000, 3000):
+        _spaeter(welt, s)
+    assert len(rufe) == 1 and oa.status()["alpha"]["phase"] == "nutzer"
+
+
+def test_bewegt_sich_etwas_im_ordner_wartet_der_wechsel(welt, monkeypatch):
+    rufe = _wechsel(monkeypatch, [("claude", "gesendet")])
+    welt.antwort = dict(art="gestoppt")
+    welt.schreiben("Steht")
+    _spaeter(welt, 0)
+    welt.stand = "b"
+    _spaeter(welt, 1000)
+    assert not rufe
+    _spaeter(welt, 2000)
+    assert len(rufe) == 1
+
+
+def test_antigravity_gilt_nach_einem_anstoss_auch_spaeter_als_ruhig(monkeypatch):
+    stand = dict(aktiv=False, status="inaktiv", ruht=True)
+    monkeypatch.setattr(oa.chat_inspektor, "agent_ausfuehrungs_status", lambda *a, **k: stand)
+    assert oa._ruht(("agy", "x"), "alpha", True) and not oa._ruht(("agy", "x"), "alpha")
+    stand["ruht"] = False
+    assert not oa._ruht(("agy", "x"), "alpha", True)
+
+
+@pytest.mark.parametrize("satz, eigen", [(oa.ABGEBROCHEN, True), (oa.STILL, True), (oa.STILL + oa.DIENST_WEG, True),
+                                         ("Orbi hat schon 2-mal angestoßen, es geht aber nicht weiter.", True),
+                                         ("Orbi hat schon gesagt, dass Ada morgen kommt?", False), (oa.STILL + " Ada kommt morgen?", False)])
+def test_nur_feste_saetze_gelten_als_eigene(satz, eigen):
+    assert oa.eigener_satz(satz) is eigen
 
 
 def test_wer_auf_etwas_wartet_bekommt_erst_geduld_und_dann_einen_anstoss(welt):

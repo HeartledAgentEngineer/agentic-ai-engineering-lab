@@ -81,7 +81,7 @@ PLAUSIBILITY_RATIO = 0.6
 GITHUB_MODELS_BASE_URL_DEFAULT = "https://models.github.ai/inference"
 GITHUB_MODELS_MODEL_DEFAULT = "gpt-4o-mini"
 OPENROUTER_BASE_URL = "https://openrouter.ai/api/v1"
-OPENROUTER_MODEL_DEFAULT = "deepseek/deepseek-v4.1-flash"
+OPENROUTER_MODEL_DEFAULT = "deepseek/deepseek-v4.1-flash-1214"
 
 # Below: the smoothing instruction, carried over verbatim from typeFREE
 # (windows/typefree.py, POLISH_ANWEISUNG, state 2026-11-10). The integration

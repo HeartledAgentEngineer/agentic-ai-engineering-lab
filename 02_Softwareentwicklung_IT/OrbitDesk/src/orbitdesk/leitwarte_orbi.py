@@ -164,16 +164,20 @@ def verlauf(
 ) -> dict[str, Any]:
     """Gemeinsamer Orbi-Verlauf (neueste zuletzt) und technische Traces für das Log-Panel."""
     if verlauf_fn is None:
-        from . import orbi_sitzung
+        from . import orbi_chronik, orbi_sitzung
         roh_verlauf = list(orbi_sitzung.sitzung().verlauf)
+        try:      # #715: Früheres überlebt den Neustart
+            frueher, ereignisse = orbi_chronik.gespraeche(roh_verlauf), orbi_chronik.alle()
+        except Exception:  # noqa: BLE001 - ohne Chronik bleibt der Verlauf dieser Sitzung
+            frueher, ereignisse = [], []
     else:
-        roh_verlauf = verlauf_fn()
+        roh_verlauf, frueher, ereignisse = verlauf_fn(), [], []
     eintraege = [{"aeusserung": str(e.get("aeusserung") or ""), "antwort": str(e.get("antwort") or ""),
                   "schritte": _schritte(e.get("schritte")), **({"zeit": str(e["zeit"])} if e.get("zeit") else {})}
-                 for e in roh_verlauf[-VERLAUF_MAX:] if isinstance(e, dict)]
+                 for e in [*frueher, *roh_verlauf[-VERLAUF_MAX:]] if isinstance(e, dict)]
     roh_traces = traces_fn() if traces_fn else orbi_trace.lesen(letzte=TRACE_MAX)
     traces = [{k: t.get(k) for k in TRACE_FELDER if k in t} for t in roh_traces[-TRACE_MAX:] if isinstance(t, dict)]
-    return {"verlauf": eintraege, "traces": traces}
+    return {"verlauf": eintraege, "traces": traces, "ereignisse": ereignisse}
 
 
 # --- #269: derselbe Verlauf für das Handy ---------------------------------------------------------------

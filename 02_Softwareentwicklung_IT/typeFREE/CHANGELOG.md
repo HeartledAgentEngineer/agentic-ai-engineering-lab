@@ -7,6 +7,8 @@ alles unter „Unveröffentlicht". Aufbau nach „Keep a Changelog".
 
 ## [Unveröffentlicht]
 
+- #617: Die Tests der 30-Sekunden-Grenze tolerieren eine Nanosekunde Rundungsrest. Eine zweite simulierte Uhrzeit hält den früheren Fehler aus #147 erkennbar.
+
 Änderungen ab dem 01.11.2026.
 
 ### Hinzugefügt

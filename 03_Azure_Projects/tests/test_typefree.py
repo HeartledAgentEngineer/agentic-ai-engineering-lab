@@ -56,7 +56,7 @@ def test_typefree_diktat_glaettet(monkeypatch):
     async def falsche_glaettung(text, *, context="", provider=None, env=None):
         assert text == "Ähm also der Test läuft"
         return core.SmoothResult(
-            text="Der Test läuft.", provider="openrouter", model="deepseek/deepseek-v4.1-flash", is_fallback=True
+            text="Der Test läuft.", provider="openrouter", model="deepseek/deepseek-v4.1-flash-1214", is_fallback=True
         )
 
     monkeypatch.setattr(core, "smooth_dictation_text", falsche_glaettung)

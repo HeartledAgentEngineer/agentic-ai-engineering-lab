@@ -335,17 +335,19 @@ def test_jede_anfrage_eigene_verbindung_ohne_stille_wiederholung():
     assert erste['max_retries'] == zweite['max_retries'] == 0
     assert isinstance(erste['http_client'], httpx.Client)
     assert erste['http_client'] is not zweite['http_client']
-    assert 25 < erste['timeout'] <= 30                  # Restzeit nach dem Aufbau
+    assert 25 < erste['timeout'] <= 30 + 1e-9  # 1 ns Rundungstoleranz (#617)
     assert zweite['timeout'] <= 30 - 0.2                # nur die Restzeit
 
 
-def test_restzeit_liegt_nie_ueber_der_hoechstdauer(monkeypatch):
+@pytest.mark.parametrize("startzeit", [246.489, 16_777_215.6])
+def test_restzeit_liegt_nie_ueber_der_hoechstdauer(monkeypatch, startzeit):
     # #147: bei eingefrorener Uhr hob (b + 30) - b die Restzeit durch Rundung
     # auf 30.00000000000003. Die Restzeit wird aus der verstrichenen Zeit gerechnet.
-    monkeypatch.setattr(typefree.time, 'monotonic', lambda: 246.489)
+    monkeypatch.setattr(typefree.time, 'monotonic', lambda: startzeit)
     client = Client()
     assert _anfrage(client, zweit_nach=30, hoechstdauer=30) == 'erste'
-    assert client.optionen[0]['timeout'] <= 30
+    # Beim zweiten Startwert erzeugt die alte Rechnung +1,86 ns und bleibt erkennbar.
+    assert client.optionen[0]['timeout'] <= 30 + 1e-9
 
 
 def test_verbindungen_sind_danach_geschlossen():

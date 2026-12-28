@@ -68,7 +68,7 @@ def test_frisch_gelesene_arbeitsbaeume_heben_nur_diesen_fehler_auf(monkeypatch):
     assert stand["fehler"] == ["issues: TimeoutExpired"] and karte(stand)["startklar"]
 
 
-def test_karte_zeigt_den_hinweis_ueber_dem_startknopf():
+def test_projektkopf_zeigt_den_hinweis_zum_start():
     js = leitwarte_ui.render_js()
-    assert "if (frei.s.hinweis) { knoten(\"div\", frei.s.hinweis, k, \"starthinweis\"); }" in js
+    assert "startbar ? startbar.hinweis : staende[0].grund" in js      # #714: eine Zeile im Kopf statt über dem Knopf
     assert ".starthinweis" in leitwarte_ui.render_html()

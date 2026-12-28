@@ -976,7 +976,8 @@ class Sitzung:
             board = lauf.board_fn()
             fakten = f"Jetzt ist es {datetime.now():%d.%m.%Y %H:%M} Uhr.\n" + orbi_fakten.fakten_text(board) + "\n" + orbi_ueberblick.antwort(board, "alle", None).text
             if zeitfrage:
-                fakten += "\n" + orbi_nachsehen.verlauf_text(stunden)
+                from . import orbi_chronik
+                fakten += "\n" + orbi_nachsehen.verlauf_text(stunden) + "\n" + orbi_chronik.text(stunden)      # #715
             themen = self._themen()
             runden = self._letzte_runden(ausgabe.eintrag)
             if alter_plan is not None:

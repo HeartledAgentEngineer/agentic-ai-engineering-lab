@@ -6,7 +6,7 @@ from datetime import datetime, timedelta, timezone
 
 import pytest
 
-from orbitdesk import leitwarte_ui, orbi_bericht
+from orbitdesk import orbi_bericht
 
 JETZT = datetime(2026, 12, 28, 14, 0, tzinfo=timezone.utc)
 
@@ -76,10 +76,3 @@ def test_sensibles_projekt_kommt_nicht_vor(monkeypatch):
 @pytest.mark.parametrize("board", [{}, {"gelandet": [{"projekt": "alpha", "gemergt": "kaputt"}], "belegungen": {"alpha": None}}])
 def test_leerer_oder_kaputter_stand_bricht_nichts(board):
     assert orbi_bericht.bericht(board, JETZT)["kopf"] == "gerade keine Arbeit belegt"
-
-
-def test_karte_erneuert_sich_und_behaelt_aufgeklapptes():
-    js = leitwarte_ui.render_js()
-    teil = js[js.index("  function berichtZeigen("):js.index("  // #616: Was nach der laufenden Aufgabe kommt")]
-    assert "feld.dataset.stand === stand" in teil and "berichtOffen[k]" in teil and "scrollTop" in teil
-    assert "innerHTML" not in teil and "berichtZeigen();" in js and 'id="bericht"' in leitwarte_ui.render_html()

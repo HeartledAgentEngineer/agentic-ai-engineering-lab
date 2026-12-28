@@ -1,5 +1,70 @@
 ## Unveröffentlicht
 
+## [0.11.75] - 2026-12-28
+
+### Neu
+- Reagiert ein Programm nicht auf Orbis Anstoß oder kommt es nach zweien nicht weiter, übernimmt ein freies anderes denselben Zweig, höchstens einmal je Aufgabe. Ein fest
+  gewählter Master bleibt, Hermes startet nie von allein (#717).
+
+### Behoben
+- Ein abgebrochener Lauf steht am Projekt und im Orbi-Log, mit „Fortsetzen …“. Bisher blieb er still (#717).
+
+## [0.11.74] - 2026-12-28
+
+### Behoben
+- „Welche Aufgaben warten auf ein Limit?“ nennt jetzt die Projekte, die über „Weiter, sobald frei“ wirklich warten. Bisher las Orbi eine
+  Liste, die kein Teil des Programms je gefüllt hat (#484).
+
+### Entfernt
+- Der alte Limit-Wächter mit eigener Merkdatei und eigenem Weckweg. Er war nie angeschlossen, seine Aufgabe erledigt „Weiter, sobald
+  frei“ (#279). Die Auskunft über den nächsten Reset bleibt (#484).
+
+## [0.11.73] - 2026-12-28
+
+### Neu
+- Am Pult steht die Auslastung des PCs mit Ampelfarbe. Ein Antippen zeigt Prozessor, Arbeitsspeicher, laufende und wartende
+  Prüfläufe auf GitHub, die Laufzeit des Tages und ob noch ein Projekt passt. Das ist eine Empfehlung und sperrt nichts (#598).
+
+### Behoben
+- Die Knopfleiste über dem Pult lässt sich am Handy wischen und ragt nicht mehr links aus dem Bild (#598).
+
+## [0.11.72] - 2026-12-28
+
+### Neu
+- Karten im Kanban lassen sich öffnen: Beschreibung, Plan, Zeiten und Commits liegen über dem Kanban. Escape schließt zuerst die
+  Auskunft (#590).
+- „Aktive Projekte“ über „Was noch kommt“ zeigt nur Aufgaben der Projekte, in denen etwas läuft oder angefangen ist. Die Wahl bleibt
+  je Gerät gespeichert (#586).
+
+### Behoben
+- Chats erscheinen beim Mitlesen formatiert statt mit rohen Sternchen und Rauten. Interne Angaben von Antigravity sind ausgeblendet (#587).
+
+## [0.11.71] - 2026-12-28
+
+### Geändert
+- „Was noch kommt“ zeigt mehr Projekte auf einmal: „Kanban“ und „Auto“ stehen in der Titelzeile, Hinweise in einer Zeile. Antippen zeigt
+  alle Hinweise und ihre Knöpfe. Je Projekt steht zuerst nur die nächste Aufgabe da, der Rest hinter „weitere Aufgaben“ (#714).
+
+### Behoben
+- Eine geparkte Aufgabe fliegt nicht mehr neben der neuen her und übernimmt nicht deren Tätigkeit (#700).
+
+## [0.11.70] - 2026-12-28
+
+### Neu
+- Der Orbi-Chat ist ein fortlaufendes Log: Ereignisse mit Uhrzeit (gestartet, wartet auf dich, hakt, arbeitet weiter, gelandet), einzeln
+  vorlesbar, auch nach einem Neustart. Rückfragen wie „Was ist in den letzten 2 Stunden passiert?“ stützen sich darauf (#715).
+- Das Gespräch mit Orbi überlebt den Neustart. Gesperrte Themen und Inhalte aus Chats werden nicht gespeichert (#715).
+
+### Geändert
+- Der Kurzbericht steht nicht mehr über dem Gespräch, den Zustand zeigt der Orbit. Nachrichten stehen nach Uhrzeit, und wer weiter oben
+  liest, bleibt dort (#715).
+
+## [0.11.69] - 2026-12-28
+
+### Behoben
+- Wartende Shuttles bleiben am Hangartor stehen. Bisher sprangen sie beim Auffrischen zurück und flogen noch einmal hin. Fällt die
+  Freigabe kurz vor dem Einflug weg, drehen sie keine neue Runde mehr (#709).
+
 ## [0.11.68] - 2026-12-28
 
 ### Neu

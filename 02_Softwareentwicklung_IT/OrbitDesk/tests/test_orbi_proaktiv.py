@@ -68,7 +68,8 @@ def test_route_und_mcp(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
         oeffner = urllib.request.build_opener(urllib.request.ProxyHandler({}))
         anfrage = urllib.request.Request(url, headers={"Authorization": f"Bearer {TOKEN}"})
         with oeffner.open(anfrage, timeout=5) as antwort:
-            assert json.loads(antwort.read()) == fest
+            daten = json.loads(antwort.read())
+        assert daten["hinweise"][0].pop("zeit") and daten == fest      # #715: jeder Hinweis trägt seine erste Uhrzeit
         with pytest.raises(urllib.error.HTTPError) as fehler:
             oeffner.open(urllib.request.Request(url), timeout=5)
         assert fehler.value.code == 401
