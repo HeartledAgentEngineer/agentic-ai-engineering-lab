@@ -173,11 +173,13 @@ def _stand(repo, r):
     _bereit(ziel, thema)
     wt = _ordner(thema, baeume)
     # #594: Etiketten schreiben den Projektnamen auch mit Unterstrich, deshalb hier vergleichen und nicht bei GitHub filtern.
-    alle = json.loads(ld._ausfuehren(["gh", "issue", "list", "--state", "open", "--limit", "500", "--json", "number,labels"], repo))
+    alle = json.loads(ld._ausfuehren(["gh", "issue", "list", "--state", "open", "--limit", "500", "--json", "number,labels,body"], repo))
     issues = [i for i in alle if any(l["name"].lower().startswith("projekt:") and bindung.projekt(l["name"][8:].lower()) == thema
                                      for l in i["labels"])]
     if len(alle) >= 500 or any(i["number"] == r["issue"] for i in issues):
         raise fs.Warten("Issue-Liste nicht abgeschlossen")
+    from . import geparkt
+    issues = geparkt.ohne_geparkte(thema, issues)      # #634: eine offene Entscheidung hält nur ihre eigene Aufgabe auf
     r["hauptstand"] = abraeumen(repo, wt, r, branch, merge)
     r["bindung"] = ziel
     return dict(worktrees=ld.worktrees_lesen(repo), aktivitaet=aktiv,
@@ -239,16 +241,24 @@ def _weckung(repo, r) -> str:
     return stand["meldung"] if stand.get("status") in ("wartet_auf_weckung", "abgeholt") else ""
 
 
+def _auf_main(repo: Path) -> bool:
+    return ld._ausfuehren(["git", "branch", "--show-current"], repo).strip() == "main"
+
+
 def beobachten(stop: threading.Event):
     """Eigener Takt im Webprozess. Ohne explizite Freigabe kein GitHub- oder Agentenaufruf."""
     while not stop.wait(30):
         try:
-            from . import landung, weiter_wenn_frei      # erst hier, weil beide die Prüfungen dieses Moduls benutzen
+            from . import codex_ziel, geparkt, landung, weiter_wenn_frei      # erst hier, weil sie die Prüfungen dieses Moduls benutzen
+            try:
+                codex_ziel.takt(ld.repo_wurzel(), darf=lambda: _auf_main(ld.repo_wurzel()))      # der Knopf braucht auch ohne Automatik Daten
+            except Exception:
+                pass      # Ziele nicht lesbar: der letzte Stand bleibt stehen
             if not fs.status() and not projekt_folge.weiter() and not projekt_folge.landen() \
                     and not weiter_wenn_frei.offen():
                 continue
             repo = ld.repo_wurzel()
-            if ld._ausfuehren(["git", "branch", "--show-current"], repo).strip() != "main":
+            if not _auf_main(repo):
                 continue
             try:
                 nach_merge(repo)
@@ -260,6 +270,10 @@ def beobachten(stop: threading.Event):
                 pass      # Ein Fehler in der Landung hält die Folgeaufträge nicht auf
             try:
                 weiter_wenn_frei.takt(repo)
+            except Exception:
+                pass
+            try:
+                geparkt.takt(repo)      # vor dem Folgestart: Beantwortetes kommt als Nächstes an die Reihe
             except Exception:
                 pass
             fs.takt(lambda r: _stand(repo, r), lambda r, nr: _senden(repo, r, nr),

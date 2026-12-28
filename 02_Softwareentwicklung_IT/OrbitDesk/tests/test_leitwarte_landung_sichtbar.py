@@ -10,9 +10,8 @@ AUFBAU = """
 const assert = require("node:assert/strict");
 let sichtbar = () => true; const hash = () => 0.5, startRuhe = () => false, ticker = [];
 const hangarZeigen = () => {}, orbitNeu = () => ({}), landePlatz = () => null, tickerZeigen = t => ticker.push(t);
-const taetigkeitVon = () => null, harnessSchluessel = x => x, FELD_AUS = 0.15, FELD_EIN = 0.88;
+const taetigkeitVon = () => null, letzterHarness = () => "", harnessSchluessel = x => x, FELD_AUS = 0.15, FELD_EIN = 0.88;
 const angefangen = w => /-1$/.test(w.branch);
-var speicher = {}, localStorage = { getItem: k => k in speicher ? speicher[k] : null, setItem: (k, v) => { speicher[k] = String(v); } };
 var document = { hidden: false }, uhr = 1000, performance = { now: () => uhr };
 let board, shuttles = [], bekannt = new Set(), ersterBau = true, startFrei = 0;
 const START_DAUER = 2800, ANDOCK_DAUER = 1800, KLAPPE_DAUER = 0;
@@ -21,7 +20,7 @@ function laden(branch, gelandet = [], prs = []) {
   board = { worktrees: [{ name: "wt-x", projekt: "x", branch }], gelandet, prs };
   shuttlesBauen();
 }
-function neuGeladen() { shuttles = []; bekannt = new Set(); ersterBau = true; kranFertig = {}; landungenGesehen = null; }
+function neuGeladen() { shuttles = []; bekannt = new Set(); ersterBau = true; kranFertig = {}; }
 function landen(s) {
   zustandWeiter(s, uhr); assert.equal(s.state, "APPROACH_RIGHT"); s.fort = 1;
   zustandWeiter(s, uhr); uhr += 6100; zustandWeiter(s, uhr); assert.equal(s.state, "CRANE_EXIT"); uhr += 2700; rampeRegeln(shuttles, uhr);
@@ -77,18 +76,14 @@ assert.equal(shuttles.find(s => s.branch === "feat/neu-1").kennung, "wwt-x");
 """)
 
 
-def test_verpasste_landungen_werden_nacheinander_nachgeholt():
+def test_alte_merges_tauchen_nicht_von_selbst_auf():
+    """Nach dem Öffnen, nach dem Neuladen und neben laufender Arbeit: keine Landung aus dem Nichts."""
     _lauf("""
-const offen = [pr(5, "feat/x-5", 3), pr(4, "feat/x-4", 20), pr(3, "feat/x-3", 60 * 13)];
-neuGeladen(); laden("detached", offen);
-assert.equal(shuttles.length, 1); assert.equal(shuttles[0].pr.nummer, 4, "aelteste zuerst, nichts von gestern");
-assert.ok(shuttles[0].fort < 0.5, "sichtbarer Anflug"); assert.ok(ticker[0].includes("#4"));
-document.hidden = true; landen(shuttles[0]);        // Fenster verdeckt: gilt nicht als gezeigt
-neuGeladen(); document.hidden = false; laden("detached", offen);
-assert.equal(shuttles[0].pr.nummer, 4);
-laden("detached", offen); assert.equal(shuttles.length, 1, "immer nur eine"); assert.equal(ticker.length, 2);
-landen(shuttles[0]); laden("detached", offen);
-assert.equal(shuttles.length, 1); assert.equal(shuttles[0].pr.nummer, 5);
+const alt = [pr(5, "feat/x-5", 3), pr(4, "feat/x-4", 20)];
+neuGeladen(); laden("detached", alt); assert.equal(shuttles.length, 0);
+laden("feat/neu-1", alt.concat(pr(6, "feat/x-6", 1))); laden("feat/neu-1", alt);
+assert.deepEqual(shuttles.map(s => s.branch), ["feat/neu-1"]); assert.equal(ticker.length, 0);
+neuGeladen(); laden("feat/x-1", [pr(7, "feat/x-1", 1)]); assert.equal(shuttles.length, 0, "Ordner steht noch auf dem gemergten Branch");
 """)
 
 
@@ -101,14 +96,6 @@ landen(shuttles[0]); laden("detached", board.gelandet); assert.equal(shuttles.le
 """)
     js = leitwarte_ui.render_js()
     assert "Landung ansehen" in js and "landung: p.nummer" in js
-
-
-def test_ohne_speicher_laeuft_die_leitwarte_weiter():
-    _lauf("""
-localStorage = { getItem() { throw Error("gesperrt"); }, setItem() { throw Error("gesperrt"); } };
-neuGeladen(); laden("detached", [pr(7, "feat/x-7")]); laden("detached", [pr(7, "feat/x-7"), pr(8, "feat/x-8")]);
-assert.equal(shuttles.length, 1); assert.equal(shuttles[0].pr.nummer, 8);
-""")
 
 
 def test_wartendes_shuttle_bleibt_am_platz_und_die_landung_wird_angesagt():
@@ -142,42 +129,20 @@ console.log((jetzt - 1000) / 1000);"""
     assert 7.5 < float(r.stdout) < 9.5
 
 
-def test_ausgeblendetes_projekt_blockiert_keine_andere_landung():
-    _lauf("""
-neuGeladen(); const fremd = Object.assign(pr(4, "feat/y-4", 20), { projekt: "y" });
-sichtbar = p => p !== "y"; laden("detached", [pr(5, "feat/x-5"), fremd]);
-assert.equal(shuttles.length, 1); assert.equal(shuttles[0].pr.nummer, 5); assert.deepEqual(ticker, ["Landung: #5 T5"]);
-board.worktrees.push({ name: "wt-y", projekt: "y", branch: "feat/y-4" }); shuttles = []; shuttlesBauen();
-assert.equal(shuttles.length, 1, "ausgeblendeter Arbeitsplatz blockiert nicht");
-""")
-
-
-def test_zweig_mit_mehreren_pull_requests_merkt_den_richtigen():
+def test_zweig_mit_mehreren_pull_requests_zeigt_die_gewuenschte_landung():
     _lauf("""
 neuGeladen(); const beide = [pr(6, "feat/x-6", 3), pr(5, "feat/x-6", 9)];
-laden("detached", beide); assert.equal(shuttles[0].pr.nummer, 5); landen(shuttles[0]);
-laden("detached", beide); assert.equal(shuttles[0].pr.nummer, 6); landen(shuttles[0]);
-laden("detached", beide); assert.equal(shuttles.length, 0); assert.equal(ticker.length, 2);
-neuGeladen(); laden("detached", [pr(8, "feat/x-8")], [{ nummer: 9, branch: "feat/x-8", ci: "gruen" }]);
-assert.equal(shuttles[0].pr.nummer, 8, "schon ein neuer PR offen: trotzdem landet der gemergte");
-landen(shuttles[0]); laden("detached", board.gelandet, board.prs); assert.equal(shuttles.length, 0, "und nur einmal");
+laden("detached", beide); assert.equal(shuttles.length, 0);
+landungZeigen(5); assert.equal(shuttles[0].pr.nummer, 5); laden("detached", beide); assert.equal(shuttles.length, 1, "immer nur eine");
+landen(shuttles[0]); laden("detached", beide); assert.equal(shuttles.length, 0); assert.deepEqual(ticker, ["Landung: #5 T5"]);
 """)
 
 
-def test_nach_dem_neuladen_fliegt_auch_ein_belegter_arbeitsplatz_sichtbar_an():
+def test_im_verdeckten_fenster_laeuft_die_sichtbare_arbeit_zu_ende_und_leeres_board_stoert_nicht():
     _lauf("""
-neuGeladen(); laden(A, [pr(2, A)]);
-assert.equal(shuttles.length, 1); assert.ok(shuttles[0].fort < 0.5); landen(shuttles[0]);
-laden(A, [pr(2, A)]); assert.equal(shuttles.length, 0);
-neuGeladen(); laden(A, [pr(2, A)]); assert.equal(shuttles[0].fort, 1, "kein zweiter Anflug"); assert.equal(ticker.length, 1);
-""")
-
-
-def test_verdecktes_fenster_holt_die_landung_ohne_neuladen_nach_und_leeres_board_stoert_nicht():
-    _lauf("""
-neuGeladen(); laden("detached", [pr(5, "feat/x-5")]); document.hidden = true; landen(shuttles[0]);
-document.hidden = false; laden("detached", [pr(5, "feat/x-5")]);
-assert.equal(shuttles.length, 1, "wird wiederholt"); assert.ok(shuttles[0].fort < 0.5);
+laden(A, [], [{ nummer: 2, branch: A, ci: "gruen" }]); shuttles[0].fort = 0.86; document.hidden = true;
+laden("detached", [pr(2, A)]); document.hidden = false; laden("detached", [pr(2, A)]);
+assert.equal(shuttles.length, 1); assert.equal(shuttles[0].fort, 0.86, "kein Neubeginn");
 landen(shuttles[0]); laden("detached", board.gelandet); assert.equal(shuttles.length, 0);
 laden(A); board = null; shuttlesBauen(); assert.equal(shuttles.length, 1);
 """)

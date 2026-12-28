@@ -1,5 +1,57 @@
 ## Unveröffentlicht
 
+## [0.11.58] - 2026-12-28
+
+### Neu
+- Braucht ein Issue eine wichtige Entscheidung von dir, parkt es in der Hangarmitte und das nächste Issue startet (#634). Die Frage steht
+  dort mit einem Antwortfeld. Nach deiner Antwort kommt das geparkte Issue als Nächstes an die Reihe und holt `main` nach.
+- Höchstens zwei geparkte Issues je Projekt. Was auf einem geparkten aufbaut, rückt nicht nach.
+
+### Behoben
+- Ein angenommener, aber nicht begonnener Folgeauftrag sperrt das Projekt nicht mehr, wenn inzwischen eine andere Aufgabe gelandet ist.
+
+## [0.11.57] - 2026-12-28
+
+### Geändert
+- Auf dem Tablet steht an jedem Limit-Balken klein und grau, wann er zurückgesetzt wird (#658), ohne Tippen. Die gelbe Zeile
+  „Wochenlimit aufgebraucht“ entfällt, der volle Wochenbalken zeigt es mit seinem Reset.
+
+## [0.11.56] - 2026-12-28
+
+### Geändert
+- Die Shuttles liegen im Orbit flacher (#655): gut 17 statt 60 Grad geneigt. Fenster und Seite sind zu sehen, das Dach kippt nicht mehr
+  zum Betrachter.
+
+## [0.11.55] - 2026-12-28
+
+### Behoben
+- Die Shuttles blinken nicht mehr grau, wenn der PC ausgelastet ist (#654). Farbe und Programm bleiben stehen, bis der Projektstand älter als
+  fünf Minuten ist. Die Chats werden ohnehin jede Sekunde gemessen. Starts und andere Aktionen verlangen weiter einen Stand unter einer Minute.
+- Kein Shuttle ist mehr farblos. Es trägt die Farbe des Programms, das arbeitet, zuletzt daran war, es gestartet oder das Projekt übernommen
+  hat, auch direkt nach einem Neustart, beim Warten und im Limit. Das gilt auch, wenn der Chat des Projekts in einem anderen Ordner schreibt.
+
+## [0.11.54] - 2026-12-28
+
+### Behoben
+- Startet ein Programm ein Issue mit `werkzeuge/auftrag.py`, steht es am Shuttle (#647): „gestartet von Codex“, zehn Minuten lang auch in
+  seiner Farbe. Bisher erschien das Programm, das zuletzt im Ordner geschrieben hatte. Erkannt werden Claude Code und Codex.
+- Der Chat „portfolio-optimierung“ zählt zum Projekt `workspace`, ebenso der Arbeitsordner `wt-agentic-engineering`. Am Shuttle steht damit,
+  wer arbeitet, und „nächste Aufgabe“ findet Chat und Ordner.
+- „Ziel fortsetzen“ für Codex erscheint nur noch, wenn Codex das Projekt führt.
+
+## [0.11.53] - 2026-12-28
+
+### Behoben
+- Alte Merges tauchen nicht mehr als graue Shuttles auf, die „Gemergt · im Landeanflug“ melden und nacheinander landen (#643). Es landet nur,
+  was vorher schon zu sehen war. „Landung ansehen“ spielt eine Landung weiterhin auf Wunsch ab.
+
+## [0.11.52] - 2026-12-28
+
+### Neu
+- Ein Codex-Ziel, das am Limit stehen geblieben ist, läuft von allein weiter (#593), sobald Codex frei ist und das Projekt noch Codex
+  gehört. Je Limit gibt es einen Versuch. Abschaltbar je Projekt.
+- Der Stand des Ziels steht am Projekt, mit dem Knopf „Ziel fortsetzen“, auch auf dem Tablet.
+
 ## [0.11.51] - 2026-12-28
 
 ### Neu

@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 from datetime import datetime, timezone
+from pathlib import Path
 import re
 import threading
 import time
@@ -66,11 +67,36 @@ def _technisch(eintraege, projekte, namen):
                    zeit=_zeit(a.get("zeit")), wartet_seit=_zeit(a.get("wartet_seit")))
 
 
+def starts_eintragen(plaetze: dict, baeume: list[dict]) -> None:
+    """#647: Wer den Zweig gestartet hat, zählt mehr als eine ältere Spur im Ordner. Erst neuere Arbeit löst den Start ab."""
+    starts = {(w.get("name"), w.get("branch")): w["gestartet"] for w in baeume if w.get("gestartet")}
+    for platz in plaetze.values():
+        start, alt = starts.get((platz.get("worktree"), platz.get("branch"))), platz.get("zuletzt")
+        if start and platz.get("status") != "aktiv" and (
+                not alt or datetime.fromisoformat(alt["zeit"]) < datetime.fromisoformat(start["zeit"])):
+            platz["zuletzt"] = {**start, "ruht": True, "gestartet": True}
+
+
+def uebernahmen(ordner: Path | None = None) -> dict[str, dict]:
+    """Letzter Halt, etwa kurz nach einem Neustart (#654): Welches Programm das Projekt laut Besitzdatei wann übernommen hat."""
+    from . import besitz, leitwarte_daten as ld, paare
+    ordner = ordner or ld.repo_wurzel() / paare.LAUFEND_BASIS
+    ergebnis: dict[str, dict] = {}
+    for datei in sorted(ordner.glob("*.master")):
+        marke = besitz.lesen(datei)
+        zeit = besitz.besitzzeit(marke) if marke else None
+        programm = {**_PROGRAMME, "hermes": "Hermes"}.get(besitz.besitzer(marke)) if marke else None
+        projekt = lb.chat_projekt(datei.stem)
+        if zeit and programm and (projekt not in ergebnis or zeit > datetime.fromisoformat(ergebnis[projekt]["zeit"])):
+            ergebnis[projekt] = {"harness": programm, "zeit": zeit.isoformat(), "ruht": True, "uebernommen": True}
+    return ergebnis
+
+
 class Signale:
     """Nur board() darf die externe Quelle anstoßen. Ein lokaler Leser für alle Clients."""
 
     def __init__(self, board_fn, messen=gebundene_signale, *, uhr=time.monotonic, baeume=None,
-                 erkannt=lambda: [], technik=lambda: [], kandidaten=lambda: []):
+                 erkannt=lambda: [], technik=lambda: [], kandidaten=lambda: [], uebernahmen=dict):
         self._board_fn, self._messen, self._uhr = board_fn, messen, uhr
         self._sperre = threading.Lock()
         self._basis = None
@@ -83,6 +109,7 @@ class Signale:
         self._anzeigen = Anzeigen(baeume)
         self._technik = technik       # #529: Programm, Zeit und Art für Projekte, von denen nur der technische Stand gezeigt wird
         self._erkannt = erkannt       # #444: wer in den Arbeitsordnern schreibt, auch ohne Verbindung
+        self._uebernahmen = uebernahmen
         self._kandidaten = kandidaten # #564: interne Sitzungskandidaten für explizite, widerrufbare Zuordnung
 
     def chat_anzeigen(self, aktion):
@@ -157,7 +184,7 @@ class Signale:
         aktiv = [a for a in messung if not a["ruht"] and a["thema"] in lb.signal_themen(projekte)]
         chats = [dict(thema=a["thema"], harness=a["harness"], zeit=a["zeit"], text=a["text"], ruht=a["ruht"])
                  for a in messung if a["thema"] in frei and a["thema"] not in projekte
-                 and a["worktree"] in ("", "wt-" + a["thema"]) and a["zeit"] and alter <= 60]
+                 and a["worktree"] in ("", "wt-" + a["thema"]) and a["zeit"] and alter <= lb.ANZEIGE_S]
         def standzeit(a):
             return datetime.fromisoformat(a["zeit"])
 
@@ -177,7 +204,7 @@ class Signale:
             fehler.append("Lokale Messung unvollständig")
         stand = dict(basis, aktivitaet=aktiv, stand_alter_s=round(alter, 1), signal_abruf=self._abruf,
                      signal_fehler=self._fehler, fehler=fehler)
-        stand["belegungen"] = {k: v for k, v in lb.belegungen(stand).items() if k in projekte}
+        stand["belegungen"] = {k: v for k, v in lb.belegungen(stand, lb.ANZEIGE_S).items() if k in projekte}
         stand["chatstand"] = chats
         ok = self._anzeigen.anwenden(stand, messung, self._signale, self._uhr(), aktion)
         if aktion is not None:
@@ -189,14 +216,15 @@ class Signale:
             kandidaten = []
         gelandet_branches = {p.get("branch", "") for p in basis.get("gelandet") or [] if p.get("branch")}
         gelandet_branches |= {p.get("branch", "") for p in (basis.get("technik") or {}).get("gelandet") or [] if p.get("branch")}
-        auftrag_chat.anwenden(stand["belegungen"], kandidaten, gelandet_branches=gelandet_branches, veraltet=alter > 60)
+        auftrag_chat.anwenden(stand["belegungen"], kandidaten, gelandet_branches=gelandet_branches, veraltet=alter > lb.ANZEIGE_S)
         if basis.get("technik"):
             try:
                 chats = self._technik()
             except Exception:  # Ohne Erkennung bleibt der reine Git-Stand.
                 chats = []
-            technik_plaetze = lt.belegungen(basis["technik"], basis.get("issues") or [], chats, alter > 60)
-            auftrag_chat.anwenden(technik_plaetze, kandidaten, gelandet_branches=gelandet_branches, veraltet=alter > 60)
+            technik_plaetze = lt.belegungen(basis["technik"], basis.get("issues") or [], chats, alter > lb.ANZEIGE_S)
+            auftrag_chat.anwenden(technik_plaetze, kandidaten, gelandet_branches=gelandet_branches, veraltet=alter > lb.ANZEIGE_S)
+            starts_eintragen(technik_plaetze, basis["technik"].get("worktrees") or [])
             stand["technik"] = dict(basis["technik"], belegungen=technik_plaetze)
         zuletzt = {}
         for thema, platz in stand["belegungen"].items():
@@ -224,7 +252,23 @@ class Signale:
             if alt and platz["worktree"]:
                 zuletzt[schluessel] = platz["zuletzt"] = alt
         self._zuletzt = zuletzt
+        starts_eintragen(stand["belegungen"], basis.get("worktrees") or [])
+        self._uebernahme_eintragen(stand["belegungen"])
+        self._uebernahme_eintragen((stand.get("technik") or {}).get("belegungen") or {})
         return stand
+
+    def _uebernahme_eintragen(self, plaetze) -> None:
+        """#654: Hat ein Programm das Projekt nach der letzten gemessenen Arbeit übernommen, zählt die Übernahme."""
+        if all(p.get("harness") for p in plaetze.values()):
+            return
+        try:
+            liste = self._uebernahmen()
+        except Exception:  # Ohne Besitzdateien bleibt die bisherige Anzeige.
+            return
+        for thema, platz in plaetze.items():
+            neu, alt = liste.get(thema), _zeit((platz.get("zuletzt") or {}).get("zeit"))
+            if neu and not platz.get("harness") and (not alt or datetime.fromisoformat(neu["zeit"]) > datetime.fromisoformat(alt)):
+                platz["zuletzt"] = neu
 
     def _erkannte_eintragen(self, plaetze) -> None:
         """#444: Arbeitet kein verbundener Chat, zeigt der Platz den, der im Ordner schreibt. Nur Anzeige, kein Versand."""
@@ -234,7 +278,12 @@ class Signale:
             return
         for thema, platz in plaetze.items():
             e = chat_erkennung.fuer_ordner(liste, platz.get("worktree", ""))
-            if not e:
+            if not e:      # #654: Der Chat des Projekts schreibt gerade woanders, etwa im Schaufenster-Repo
+                eigene = [x for x in liste if lb.chat_projekt(x.get("thema") or "") == thema and _zeit(x.get("zeit"))]
+                if eigene:
+                    x = max(eigene, key=lambda x: datetime.fromisoformat(_zeit(x["zeit"])))
+                    platz["_schrieb"] = {"harness": x["harness"], "zeit": _zeit(x["zeit"]), "ruht": True,
+                                         **({"quelle": x["thema"]} if lb.projekt(x["thema"]) != thema else {})}
                 continue
             fremd = lb.projekt(e["thema"]) != thema
             quelle = {"quelle": e["thema"]} if e["thema"] and fremd else {}

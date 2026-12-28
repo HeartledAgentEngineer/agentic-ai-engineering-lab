@@ -213,7 +213,7 @@ function flugKennung(w) { return w.name + "|" + w.branch; }
 function prVon(w) { return w.name === "wt-a" ? prStand : null; }
 function zustandVon(w) { return prVon(w) ? "schild" : "orbit"; }
 function issueVon() { return {}; } function angefangen() { return true; } function sichtbar() { return true; } function taetigkeitVon() { return null; }
-function gitStand() { return null; } function landePlatz() { return null; } function startRuhe() { return true; }
+function gewuenschteLandung() { return null; } function letzterHarness() { return ""; } function gitStand() { return null; } function landePlatz() { return null; } function startRuhe() { return true; }
 function projektKey(p) { return p; } function hangarZeigen() {} function hash(t) { return t.indexOf("a") >= 0 ? 0.4 : 0.7; }
 function bewegungFaktor() { return 1; }
 shuttlesBauen();

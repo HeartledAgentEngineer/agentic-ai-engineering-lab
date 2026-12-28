@@ -31,6 +31,7 @@ def welt(tmp_path, monkeypatch):
     w.schreiben = schreiben
     schreiben()
     monkeypatch.setattr(oa.projekt_folge, "weiter", lambda: {"alpha": ""})
+    monkeypatch.setattr(oa.geparkt, "naechste", lambda *a: None)      # nie GitHub fragen
     monkeypatch.setattr(oa.projekt_folge, "landen", lambda: {"alpha": ""})
     monkeypatch.setattr(oa.fd, "_bindung", lambda *a, **k: w.ziel)
     monkeypatch.setattr(oa.fd, "_chat", lambda p: p)
@@ -136,6 +137,41 @@ def test_antigravity_bekommt_nur_antworten_auf_fragen(welt):
     welt.ziel = ("agy", "chat-1")
     welt.antwort = dict(art="gestoppt")
     welt.schreiben("Erster Teil fertig.")
+    welt.takt()
+    assert not welt.gesendet and oa.status()["alpha"]["phase"] == "nutzer"
+
+
+def test_wichtige_frage_parkt_die_aufgabe_und_der_chat_macht_weiter(welt, monkeypatch):
+    monkeypatch.setattr(oa.geparkt, "naechste", lambda *a: 9)
+    welt.schreiben("Soll ich die alten Daten löschen?")
+    welt.takt()
+    welt.takt()
+    assert len(welt.gesendet) == 1 and "parken alpha 7" in welt.gesendet[0] and "Issue #9" in welt.gesendet[0]
+    assert not oa.status() and "löschen" in oa.geparkt.status()["7"]["frage"]
+
+
+def test_unbestaetigte_parkbitte_bringt_die_frage_zurueck(welt, monkeypatch):
+    monkeypatch.setattr(oa.geparkt, "naechste", lambda *a: 9)
+    welt.schreiben("Soll ich die alten Daten löschen?")
+    welt.takt()
+    assert not oa.status()
+    oa.geparkt.takt(None, lambda: oa.time.time() + 3600)      # der Chat hat nicht geparkt
+    assert "löschen" in oa.status()["alpha"]["frage"] and not oa.geparkt.status()
+
+
+def test_wechsel_waehrend_der_github_abfrage_schickt_nichts(welt, monkeypatch):
+    def naechste(*_a):
+        monkeypatch.setattr(oa, "_unveraendert", lambda *a: False)
+        return 9
+    monkeypatch.setattr(oa.geparkt, "naechste", naechste)
+    welt.schreiben("Soll ich die alten Daten löschen?")
+    welt.takt()
+    assert not welt.gesendet and not oa.geparkt.status()
+
+
+def test_ohne_modell_wird_nicht_geparkt(welt, monkeypatch):
+    monkeypatch.setattr(oa.geparkt, "naechste", lambda *a: 9)
+    welt.antwort = TimeoutError()
     welt.takt()
     assert not welt.gesendet and oa.status()["alpha"]["phase"] == "nutzer"
 

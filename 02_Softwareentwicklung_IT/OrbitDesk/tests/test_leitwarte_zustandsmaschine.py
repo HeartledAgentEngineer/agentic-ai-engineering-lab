@@ -71,9 +71,9 @@ def test_neuer_flug_im_selben_arbeitsbaum():
     code += """
 const assert = require("node:assert/strict");
 const sichtbar = () => true, hash = () => 0.5, startRuhe = () => false;
-const hangarZeigen = () => {}, orbitNeu = () => ({}), landePlatz = () => null;
+const hangarZeigen = () => {}, tickerZeigen = () => {}, orbitNeu = () => ({}), landePlatz = () => null;
 const taetigkeitVon = () => ({harness:"codex"}), harnessSchluessel = x => x;
-const angefangen = w => w.branch === "fix/projekt-2", FELD_AUS = 0.15, FELD_EIN = 0.88;
+const angefangen = w => /projekt-[12]$/.test(w.branch), FELD_AUS = 0.15, FELD_EIN = 0.88;
 let board, shuttles, bekannt, ersterBau, startFrei;
 const START_DAUER = 2800, ANDOCK_DAUER = 1800, KLAPPE_DAUER = 0;
 function laden(branch, landung=false, mitPr=true) {
@@ -84,6 +84,7 @@ function laden(branch, landung=false, mitPr=true) {
 }
 for (const pause of [null, "detached", "", "main", "waehrend"]) {
   shuttles = []; bekannt = new Set(); kranFertig = {}; ersterBau = true; startFrei = 0;
+  laden("feat/projekt-1"); shuttles[0].fort = 1;      // war schon zu sehen (#643)
   laden("feat/projekt-1", true);
   const a = shuttles[0];
   zustandWeiter(a, 0);
