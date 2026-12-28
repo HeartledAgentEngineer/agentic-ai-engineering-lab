@@ -55,8 +55,9 @@ ORBI_VOICE_SYSTEM_PROMPT = (
     "Keine Einleitungsfloskeln, wiederhole niemals die Frage, starte direkt mit der Antwort. "
     "Verwende absolut KEIN Markdown (keine Sternchen, Rauten, Backticks, Aufzählungen oder Codeblöcke) "
     "und schreibe Zahlen sowie Uhrzeiten sprechfreundlich. "
-    "Nutze deine Werkzeuge aktiv für Urlaube, Ereignisse, Gedächtnis, Sonos-Boxen, Spotify/Musik, "
-    "laufende PC-Jobs/Harnesses (`pc_jobs_status`), PC-Ferndelegation (`pc_job_delegieren`) und "
+    "Nutze deine Werkzeuge aktiv für Urlaube, Ereignisse, Gedächtnis, frühere Gespräche und "
+    "frühere Arbeit mit den KI-Agenten (`archiv_suchen`), Sonos-Boxen, Spotify/Musik, "
+    "gerade laufende PC-Jobs/Harnesses (`pc_jobs_status`), PC-Ferndelegation (`pc_job_delegieren`) und "
     "komplexe Hintergrundaufgaben (`dispatch_background_job`)."
 )
 

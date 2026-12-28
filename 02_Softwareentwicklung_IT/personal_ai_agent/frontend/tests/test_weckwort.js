@@ -39,17 +39,17 @@ test('schaltet ein und aus', () => {
     assert.deepEqual(s.geschaltet, [true, false]);
 });
 
-test('nach dem Weckwort beginnt genau ein Gespräch', () => {
+test('nach dem Weckwort beginnt genau ein Gespräch, ohne den Telefonmodus zu erzwingen', () => {
     const rufe = [];
     const client = {
         isCallActive: false,
         deepLinkAutoAnwenden: s => rufe.push(s),
-        startCall(o) { this.isCallActive = true; rufe.push(o.carMode, o.frage); },
+        startCall(o) { this.isCallActive = true; rufe.push('carMode' in o, o.frage); },
     };
     const s = bau(null, client);
     assert.equal(s.window.orbiWeckwortGehoert(), true);
     assert.equal(s.window.orbiWeckwortGehoert(), false);
-    assert.deepEqual(rufe, ['?anruf=auto', true, null]);
+    assert.deepEqual(rufe, [false, null]);
 });
 
 test('die schon gesprochene Frage geht unverändert mit', () => {

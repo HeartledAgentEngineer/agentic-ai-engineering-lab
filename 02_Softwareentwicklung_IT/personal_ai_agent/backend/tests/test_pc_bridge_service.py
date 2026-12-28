@@ -179,3 +179,42 @@ def test_pc_werkzeuge_und_routen_geschuetzt(tmp_path, monkeypatch):
     )
     assert r_del.status_code == 200 and r_del.json()["ok"] is True
     assert c.post("/api/voice/pc-delegieren", json={"auftrag": ""}, headers={"X-API-Key": "geheim-pc-key"}).status_code == 400
+
+
+def test_alter_auftrag_und_fehlende_verbindung_gelten_nicht_als_aktueller_stand(tmp_path, monkeypatch):
+    """Issue #760: Ein liegengebliebener Eintrag wurde als offener PC-Auftrag gemeldet."""
+    from datetime import datetime, timedelta
+
+    alt = (datetime.now().astimezone() - timedelta(days=9)).isoformat(timespec="seconds")
+    neu = datetime.now().astimezone().isoformat(timespec="seconds")
+    monkeypatch.setenv("ORBITDESK_DATA_DIR", str(tmp_path / "fehlt"))
+    monkeypatch.setenv("ORBITDESK_PC_URL", "http://127.0.0.1:8765")
+    monkeypatch.setattr(pc_bridge_service.laufende_arbeiten, "alles", lambda: {"arbeiten": []})
+    eintraege = [{"id": "alt1", "status": "offen", "erstellt": alt, "auftrag": "Alter Auftrag"}]
+    monkeypatch.setattr(auftrag_mod.auftrag_service, "alle", lambda limit: eintraege)
+
+    def weg(*a):
+        raise OSError("weg")
+
+    daten = pc_bridge_service.pc_jobs_status(abruf=weg)
+    assert (daten["offene_auftraege"], daten["alte_auftraege"]) == ([], 1)
+    text = pc_bridge_service.pc_jobs_text(daten)
+    assert text.startswith("Keine Verbindung zu OrbitDesk") and "Alter Auftrag" not in text
+    assert "kein aktueller Stand" in text
+    gesprochen = pc_bridge_service.pc_jobs_text(daten, kurz_fuer_sprache=True)
+    assert gesprochen == "Keine Verbindung zu OrbitDesk. Was am PC läuft, ist gerade unbekannt."
+
+    eintraege.append({"id": "neu1", "status": "offen", "erstellt": neu, "auftrag": "Neuer Auftrag"})
+    assert "Neuer Auftrag" in pc_bridge_service.pc_jobs_text(pc_bridge_service.pc_jobs_status(abruf=weg))
+    monkeypatch.delenv("ORBITDESK_PC_URL")
+    assert "nicht eingerichtet" in pc_bridge_service.pc_jobs_text(pc_bridge_service.pc_jobs_status())
+
+
+def test_werkzeuge_trennen_frueher_und_jetzt():
+    """Issue #760: Fragen nach früherer Arbeit gehören ins Archiv, in Chat und Sprache."""
+    from app.services import voice_session, werkzeuge as wz
+
+    for name in ("pc_jobs_status", "orbitdesk_leitwarte"):
+        assert "allein in archiv_suchen" in wz.REGISTER[name].beschreibung
+    assert "quelle=agenten" in wz.REGISTER["archiv_suchen"].beschreibung
+    assert "`archiv_suchen`" in voice_session.ORBI_VOICE_SYSTEM_PROMPT

@@ -13,8 +13,8 @@
     window.orbiWeckwortGehoert = (base64) => {
         const client = window.liveVoiceClient;
         if (!client || client.isCallActive) return false;
-        client.deepLinkAutoAnwenden('?anruf=auto');
-        client.startCall({ carMode: true, frage: frageLesen(base64) });
+        // Ohne carMode gilt der Auto-Schalter des Nutzers: Das Telefonbild verdeckt sonst den Chat (Issue #763).
+        client.startCall({ frage: frageLesen(base64) });
         return true;
     };
 

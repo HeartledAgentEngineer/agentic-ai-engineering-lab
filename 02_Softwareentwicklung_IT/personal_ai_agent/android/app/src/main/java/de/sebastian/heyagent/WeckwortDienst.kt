@@ -14,6 +14,7 @@ import android.content.pm.ServiceInfo
 import android.media.AudioFormat
 import android.media.AudioManager
 import android.media.AudioRecord
+import android.media.AudioRecordingConfiguration
 import android.media.MediaRecorder
 import android.media.ToneGenerator
 import android.os.Build
@@ -35,6 +36,27 @@ class WeckwortDienst : Service() {
     @Volatile
     private var aktiv = false
     private var faden: Thread? = null
+
+    // Issue #768: Nimmt eine andere App auf, laesst der Dienst das Mikrofon los.
+    @Volatile
+    private var aufnahmen: List<Int> = emptyList()
+
+    @Volatile
+    private var eigeneAufnahme = 0
+    private var fremdMs = 0L
+    private val audio by lazy { getSystemService(AudioManager::class.java) }
+    private val aufnahmenBeobachter = object : AudioManager.AudioRecordingCallback() {
+        override fun onRecordingConfigChanged(configs: List<AudioRecordingConfiguration>) {
+            aufnahmen = configs.map { it.clientAudioSessionId }
+        }
+    }
+
+    /** Darf der Dienst jetzt aufnehmen? Beim Telefonieren und solange andere aufnehmen nie. */
+    private fun darfZuhoeren(): Boolean {
+        val jetzt = SystemClock.elapsedRealtime()
+        if (WeckwortRegel.fremdeAufnahme(aufnahmen, eigeneAufnahme) || audio.mode != AudioManager.MODE_NORMAL) fremdMs = jetzt
+        return WeckwortRegel.mikrofonFrei(fremdMs, jetzt) && WeckwortRegel.zuhoeren(an(this), belegt, trefferMs, jetzt)
+    }
 
     override fun onBind(intent: Intent?): IBinder? = null
 
@@ -58,6 +80,8 @@ class WeckwortDienst : Service() {
         if (faden == null) {
             aktiv = true
             laeuft = true
+            aufnahmen = audio.activeRecordingConfigurations.map { it.clientAudioSessionId }
+            audio.registerAudioRecordingCallback(aufnahmenBeobachter, null)
             faden = Thread(::lauschen, "weckwort").also { it.start() }
         }
         // Android darf einen Mikrofon-Dienst nicht aus dem Hintergrund neu starten; das macht die App beim Oeffnen.
@@ -68,6 +92,7 @@ class WeckwortDienst : Service() {
         aktiv = false
         laeuft = false
         verwerfen()
+        runCatching { audio.unregisterAudioRecordingCallback(aufnahmenBeobachter) }
         faden?.interrupt()
         faden = null
         super.onDestroy()
@@ -77,7 +102,7 @@ class WeckwortDienst : Service() {
         try {
             WeckwortErkenner(assets).use { erkenner ->
                 while (aktiv) {
-                    if (WeckwortRegel.zuhoeren(an(this), belegt, trefferMs, SystemClock.elapsedRealtime())) {
+                    if (darfZuhoeren()) {
                         aufnehmen(erkenner)
                     } else {
                         Thread.sleep(300)
@@ -107,13 +132,14 @@ class WeckwortDienst : Service() {
                 Thread.sleep(5_000)
                 return
             }
+            eigeneAufnahme = mikro.audioSessionId       // vor dem Start, sonst gilt die eigene Aufnahme als fremd
             mikro.startRecording()
             frage = null        // eine alte, nie abgeholte Frage verfaellt
             var rauschen = 1f
             var wach = 0
             val vorlauf = ArrayDeque<FloatArray>()
             val puffer = ShortArray(WeckwortErkenner.RATE / 10)
-            while (aktiv && WeckwortRegel.zuhoeren(an(this), belegt, trefferMs, SystemClock.elapsedRealtime())) {
+            while (aktiv && darfZuhoeren()) {
                 val anzahl = mikro.read(puffer, 0, puffer.size)
                 if (anzahl <= 0) {
                     Thread.sleep(1_000)
