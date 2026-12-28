@@ -1003,7 +1003,7 @@ ohnehin nachkontrolliert.
     3. **Kalender-Andockung**: passende Termine (auch Geburtstage, jährlich
        wiederkehrend).
     4. **Personen-Andockung**: Gesichts-Cluster (neu gerechnet) + im Chat
-       genannte Namen + Sebastians Bestätigung → `Person_00x` wird zu „Romy".
+       genannte Namen + Sebastians Bestätigung → `Person_00x` bekommt ihren Namen.
     5. **Ableitung „wer war mit wem wo"** — nur aus bestätigten Zuordnungen,
        nie geraten: jede Aussage nennt **Datum + Quelle**.
   * **Ablage:** `~/foto_sortierung/ereignisse.jsonl` (privat, außerhalb des
@@ -1164,8 +1164,8 @@ ohnehin nachkontrolliert.
     Lauf in der Suche; Kosten je Lauf < 0,05 $.
 
 * **27.09. ~23:40 — N21 (neu, WICHTIGSTER SCHRITT): Vollständiger WhatsApp-Abzug
-  OHNE Comet zu schließen.** Befund: Es existieren nur **2 Chats** (42.147
-  Nachrichten: Mirella + 9). Der Voll-Abzug scheiterte laut `ARBEITSSTAND.md` an
+  OHNE Comet zu schließen.** Befund: Es existieren nur **2 Chats**
+  (42.147 Nachrichten). Der Voll-Abzug scheiterte laut `ARBEITSSTAND.md` an
   Punkt „Offen: Google-`oauth_token` — Comet hält `Default/Network/Cookies`
   gesperrt". **Lösung:** Die Sperre betrifft nur die **Datei**; der **laufende**
   Browser ist über die Debug-Schnittstelle erreichbar (dieselbe, mit der Comet
@@ -1177,7 +1177,7 @@ ohnehin nachkontrolliert.
   entschlüsseln (Schlüssel liegt vor) → normalisieren → **anhängen** an
   `normalized/messages.jsonl` → Index neu bauen → Einbettungen → Index per Kabel
   aufs Handy → Widget-Tipp`. Prüfkriterium: Zahl der Chats **deutlich > 2**,
-  Gruppen enthalten (u. a. „Fabulous 4"), jede Nachricht mit Titel + Zeitstempel;
+  Gruppen enthalten, jede Nachricht mit Titel + Zeitstempel;
   Kontakte den Chats zugeordnet; Einbettungskosten protokolliert (< 0,50 $).
   Rückfall, falls der Browser-Weg blockiert: pro Chat „Chat exportieren" (ohne
   Medien) und anhängen — funktioniert ohne jede Google-Anmeldung.
@@ -1200,16 +1200,15 @@ ohnehin nachkontrolliert.
   Encryption ab Chromium 151), der Weg funktioniert nur in **dieser** Instanz;
   (2) die Junction im Scratch-Ordner **niemals rekursiv löschen** (sie folgt ins
   echte Profil) — Warnhinweis liegt daneben. Comet blieb unangetastet.
-  * **N19 — Archiv-Suche auf Erwähnungen erweitern.** Befund: „Romy" kommt
-    **48 ×** im Archiv vor — **41 × in WhatsApp** (aber nur *im Mirella-Chat als
-    Thema*), 3 × Google Kalender (u. a. „blink-182 Konzert mit Romy"), 4 ×
-    ChatGPT. Ein eigener Chat mit ihr existiert **nicht**. Die Suche fragt heute
+  * **N19 — Archiv-Suche auf Erwähnungen erweitern.** Befund: Eine gesuchte
+    Person kommt im Archiv mehrfach vor, aber nur als Thema in anderen Gesprächen
+    und im Kalender. Ein eigener Chat existiert im Bestand **nicht**. Die Suche fragt heute
     nur nach dem *Gegenüber*, nicht nach **Erwähnungen** → darum findet sie
     nichts. Prüfkriterium: Frage „was habe ich mit <Person> gemacht?" liefert
     Fundstellen **mit Datum und Quelle**, auch wenn es keinen eigenen Chat gibt.
   * **N20 — Weitere Chats/Gruppen ins Archiv.** Zu exportieren (Sebastian am
-    Handy: „Chat exportieren", **ohne Medien**): der Gruppenchat **„Fabulous 4"**
-    (enthält Romy und weitere Personen) sowie der 1:1-Chat mit Romy.
+    Handy: „Chat exportieren", **ohne Medien**): ein Gruppenchat,
+    in dem die Person vorkommt, sowie der 1:1-Chat mit ihr.
     Danach: **anhängen** (nie neu sortieren), Index auf dem PC neu bauen, per
     Kabel aufs Handy, Widget-Tipp importiert ihn. Damit werden alle Mitglieder
     der Gruppe suchbar — das gilt für jeden weiteren Export gleichermaßen.
@@ -2402,7 +2401,7 @@ ohnehin nachkontrolliert.
     unberuehrt; keine `git`-Befehle im Auftrag.
   - **Naechster Schritt: N27 Schritt 4 (Personen-Andockung)** — Gesichts-Cluster
     neu gerechnet + im Chat genannte Namen + **Sebastians Bestaetigung**, erst
-    dann heisst `Person_00x` „Romy“. **N8 bleibt gesperrt**, bis Sebastians
+    dann bekommt `Person_00x` ihren Namen. **N8 bleibt gesperrt**, bis Sebastians
     Blick auf die 39 sicheren Event-Vorschlaege und die 1.146 datumslosen
     Dateien da ist.
 * **29.09. ~02:30 — N27d gebaut, gemessen und committet** (Planer: Hauptagent ·
@@ -2923,8 +2922,8 @@ ohnehin nachkontrolliert.
     nur auf `_ARCHIV_SIGNALE` („archiv", „alte chats") und
     `_ARCHIV_SIGNALE_WEICH` („was weißt du über", „erinnerst du dich"); „was habe
     ich mit X gemacht?" enthält **kein** Signal → `""` → kein Archiv-Blick. (Eine
-    erste eigene Sonde über den abgeschnittenen Namen `hiline` ergab 0 Treffer —
-    FTS5 vergleicht das **Wort** und „omy" ≠ „romy"; der Fehler lag in
+    erste eigene Sonde über den abgeschnittenen Namen ergab 0 Treffer —
+    FTS5 vergleicht das **Wort** und ein Wortteil zählt nicht; der Fehler lag in
     meiner Sonde, nicht im Index, und ist hiermit offengelegt.)
   - **Gebaut:** `backend/app/services/archiv_suche.py` 1.317 → **1.533 Zeilen**:
     `ArchivSuche.erwaehnung_treffer(name, top_k)` (FTS über **alle** Quellen,

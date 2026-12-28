@@ -403,11 +403,16 @@ class MainActivity : AppCompatActivity() {
         }
 
         @JavascriptInterface
+        fun suchen(app: String?, begriff: String?) {
+            runOnUiThread { if (istBackend(Uri.parse(webView.url ?: ""))) nachsehen.suchen(app, begriff) }
+        }
+
+        @JavascriptInterface
         fun abholen() {
             runOnUiThread {
                 if (!istBackend(Uri.parse(webView.url ?: ""))) return@runOnUiThread
                 val da = NachsehenDienst.ablage.abholen(SystemClock.elapsedRealtime()) ?: return@runOnUiThread
-                val json = JSONObject().put("app", da.appName).put("text", da.text)
+                val json = JSONObject().put("app", da.appName).put("text", da.text).putOpt("begriff", da.begriff)
                 seiteAufrufen("window.handyNachsehenZeigen && window.handyNachsehenZeigen($json)")
             }
         }

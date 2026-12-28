@@ -7,7 +7,7 @@ from app.services.pii_shield import PIIShield
 def test_pii_encoding_and_reversibility():
     shield = PIIShield()
     token_seb = shield.register_person("Max Mustermann", aliases=["Max", "Maxi"])
-    token_fab = shield.register_person("Mirella")
+    token_fab = shield.register_person("Erika")
     token_hh = shield.register_location("Hamburg")
     token_mama = shield.register_role("Mama")
 
@@ -17,13 +17,13 @@ def test_pii_encoding_and_reversibility():
     assert token_mama == "[ROLE_01]"
 
 
-    original = "Hallo Max Mustermann, deine Mama kommt morgen nach Hamburg und trifft Mirella."
+    original = "Hallo Max Mustermann, deine Mama kommt morgen nach Hamburg und trifft Erika."
     encoded = shield.encode(original)
 
     # Sicherstellen, dass keine Klarnamen mehr im encoded Text stehen
     assert "Max Mustermann" not in encoded
     assert "Hamburg" not in encoded
-    assert "Mirella" not in encoded
+    assert "Erika" not in encoded
     assert "Mama" not in encoded
 
     assert "[PERSON_01]" in encoded

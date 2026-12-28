@@ -8356,6 +8356,7 @@ function zeigePersonenVerwaltung() {
 }
 
 async function sendMessage(text, ausWarteschlange = false, blaseSchonGezeigt = false, forceAgent = false, ziel = '') {
+    if (!forceAgent && !ziel && window.handySucheAusText && await window.handySucheAusText(text)) return; // „such in Signal nach …“ (#65)
     // QUIZ-KOMMANDO: "quiz starten", "anlernspiel", "lernspiel", "gesichtsspiel"
     if (text && typeof text === 'string') {
         const t = text.trim().toLowerCase();
@@ -9124,6 +9125,7 @@ function sprachBedienen(name, p) {
     if (name === 'alltag_eintragen') {
         return Boolean(document.getElementById('alltag-text')?.value.trim()) && sprachKlick('alltag-senden');
     }
+    if (name === 'handy_suchen') return window.handySuchen?.(p.app, p.begriff) === true;
     if (name === 'absenden') {
         return aktiverTab === 'chat' && Boolean(dom.input.value.trim()) && sprachKlick('send-btn');
     }
