@@ -9,6 +9,7 @@ import pytest
 
 from orbitdesk import issue_anlegen as ia, leitwarte_daten as ld, orbi_planer as op, sprach_agent
 
+AEHNLICH = ia.aehnliche
 REPO = Path(__file__).resolve().parents[3]
 LABELS = [{"name": "projekt:orbitdesk"}, {"name": "projekt:typefree"}, {"name": "projektidee"}]
 OFFEN = [{"number": 7, "title": "OrbitDesk v0.10.84: Alte Fenster"}, {"number": 9, "title": "OrbitDesk v0.10.9: Älteres"}, {"number": 5, "title": "ohne Muster"}]
@@ -18,6 +19,7 @@ OFFEN = [{"number": 7, "title": "OrbitDesk v0.10.84: Alte Fenster"}, {"number": 
 def umfeld(monkeypatch):
     monkeypatch.setattr(ia.chat_inspektor, "ist_sensibles_thema", lambda t: t == "geheim")
     monkeypatch.setattr(ia, "projekte", lambda: {"readfree"})
+    monkeypatch.setattr(ia, "aehnliche", lambda *a, **k: None)
 
 
 class Gh:
@@ -142,6 +144,51 @@ def test_nach_ja_nennt_orbi_nummer_und_version(ohne_pii, monkeypatch):
 def test_unklares_und_sensibles_fuehrt_zur_rueckfrage(ohne_pii, args, frage):
     erg = op.validieren([{"werkzeug": "aufgabe_anlegen", "args": args}], ["orbitdesk", "geheim"], "")
     assert isinstance(erg, op.Rueckfrage) and frage in erg.text
+
+
+def _roh(**args):
+    return [{"werkzeug": "aufgabe_anlegen", "args": {"thema": "orbitdesk", **args}}]
+
+
+def test_pruefpunkte_werden_vorgelesen_und_als_kaestchen_angelegt(ohne_pii):
+    plan = op.validieren(_roh(titel="Shuttle leuchtet", fertig_wenn="Licht an beim Landen; Aus nach dem Parken"), ["orbitdesk"], "")
+    assert "Fertig ist sie, wenn: Licht an beim Landen; Aus nach dem Parken" in plan.vorlesen()
+    gh = Gh()
+    ia.anlegen("orbitdesk", "Shuttle leuchtet", "", repo=Path("."), runner=gh, pii_fn=lambda *_: [], kriterien=plan.schritte[0].args["fertig_wenn"])
+    assert [p["text"] for p in ld.kurzfassung(gh.erstellt[0]["--body"])["plan"]] == ["Licht an beim Landen", "Aus nach dem Parken"]
+
+
+def test_persoenliches_in_pruefpunkten_verhindert_das_anlegen():
+    gh = Gh()
+    with pytest.raises(ia.Abgelehnt):
+        ia.anlegen("orbitdesk", "Shuttle leuchtet", "", repo=Path("."), runner=gh, pii_fn=lambda t, r: ["Mail"] if "Licht" in t else [], kriterien="Licht an")
+    assert not gh.erstellt
+
+
+def test_aehnliche_aufgabe_fuehrt_zur_frage_statt_zum_doppel(ohne_pii, monkeypatch):
+    offen = [{"number": 7, "title": "OrbitDesk v0.10.84: Shuttle leuchtet beim Landen", "labels": [{"name": "projekt:orbitdesk"}]},
+             {"number": 8, "title": "typeFREE: Shuttle leuchtet beim Landen", "labels": [{"name": "projekt:typefree"}]}]
+    monkeypatch.setattr(ia, "aehnliche", lambda p, t: AEHNLICH(p, t, repo=Path("."), runner=Gh(offen=offen)))
+    erg = op.validieren(_roh(titel="Leuchten vom Shuttle bei Landung"), ["orbitdesk"], "")
+    assert isinstance(erg, op.Rueckfrage) and "Aufgabe 7" in erg.text
+    assert isinstance(op.validieren(_roh(titel="Leuchten vom Shuttle bei Landung", trotzdem="ja"), ["orbitdesk"], ""), op.Plan)
+    assert isinstance(op.validieren(_roh(titel="Kosten als Tabelle"), ["orbitdesk"], ""), op.Plan)
+
+
+def test_ergaenzen_nur_bei_offener_aufgabe_ohne_persoenliches():
+    befehle = []
+
+    def gh(befehl, cwd):
+        befehle.append(befehl)
+        return json.dumps({"title": "T", "state": gh.stand, "labels": gh.labels})
+    gh.stand, gh.labels = "OPEN", [{"name": "projekt:orbitdesk"}]
+    assert ia.ergaenzen(7, "Auch beim Start.", repo=Path("."), runner=gh, pii_fn=lambda *_: []) == "T"
+    assert befehle[-1][:4] == ["gh", "issue", "comment", "7"] and "Auch beim Start." in befehle[-1][-1]
+    for stand, labels, funde in (("CLOSED", gh.labels, []), ("OPEN", [{"name": "projekt:geheim"}], []), ("OPEN", gh.labels, ["Mail"])):
+        gh.stand, gh.labels = stand, labels
+        with pytest.raises(ia.Abgelehnt):
+            ia.ergaenzen(7, "Auch beim Start.", repo=Path("."), runner=gh, pii_fn=lambda *_: funde)
+    assert sum(b[2] == "comment" for b in befehle) == 1
 
 
 def test_projekt_ohne_chat_thema_ist_erlaubt(ohne_pii):

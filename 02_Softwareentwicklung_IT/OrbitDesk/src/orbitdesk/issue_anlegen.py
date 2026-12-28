@@ -70,6 +70,55 @@ def entwurf(projekt: str, titel: str, text: str = "", *, repo: Path | None = Non
     return {"thema": projekt, "titel": titel, "text": text}
 
 
+def punkte(roh: Any) -> list[str]:
+    """Prüfpunkte aus einem Text mit Strichpunkten, höchstens fünf."""
+    return [p[:160] for t in str(roh or "").split(";") if (p := re.sub(r"\s+", " ", t).strip(" .-•"))][:5]
+
+
+_FUELL = {"orbitdesk", "vom", "beim", "zum", "zur", "ins", "aus", "über", "eine", "einen", "einem", "der", "die", "das", "und", "oder", "für", "mit", "auf", "bei", "nicht", "mehr", "wird", "werden", "soll", "von", "den", "dem", "zeigen"}
+
+
+def _worte(text: str) -> set[str]:
+    return {w[:6] for w in re.findall(r"[a-zäöüß]{3,}", text.lower()) if w not in _FUELL}
+
+
+def aehnliche(projekt: str, titel: str, *, repo: Path | None = None, runner: Callable[[list[str], Path], str] = issue_aktionen._ausfuehren) -> tuple[int, str] | None:
+    """Offene Aufgabe desselben Projekts, deren Titel zum großen Teil dieselben Wörter hat."""
+    gesucht = _worte(titel)
+    if len(gesucht) < 2:
+        return None
+    offene = json.loads(runner(["gh", "issue", "list", "--state", "open", "--limit", "200", "--json", "number,title,labels"], repo or ld.repo_wurzel()) or "[]")
+    beste: tuple[float, int, str] | None = None
+    for i in offene:
+        if not any(str(l.get("name", "")).lower().startswith("projekt:") and bindung.projekt(l["name"].split(":", 1)[1]) == projekt for l in i.get("labels") or []):
+            continue
+        kurz = str(i["title"]).split(":", 1)[-1].strip()
+        worte = _worte(kurz)
+        gleich = len(gesucht & worte)
+        anteil = gleich / max(1, min(len(gesucht), len(worte)))
+        if gleich >= 2 and anteil >= 0.6 and (beste is None or anteil > beste[0]):
+            beste = (anteil, i["number"], kurz)
+    return beste[1:] if beste else None
+
+
+def ergaenzen(nummer: int, text: str, *, repo: Path | None = None, runner: Callable[[list[str], Path], str] = issue_aktionen._ausfuehren,
+              pii_fn: Callable[[str, Path], list[str]] = _pii_funde) -> str:
+    """Hängt einen Gedanken als Kommentar an eine offene Aufgabe. Liefert ihren Titel."""
+    repo = repo or ld.repo_wurzel()
+    stand = json.loads(runner(["gh", "issue", "view", str(int(nummer)), "--json", "title,state,labels"], repo))
+    projekte_ = [bindung.projekt(l["name"].split(":", 1)[1]) for l in stand.get("labels") or [] if str(l.get("name", "")).lower().startswith("projekt:")]
+    if stand.get("state") != "OPEN" or not projekte_:
+        raise Abgelehnt(f"Zu {nummer} gibt es keine offene Aufgabe mit Projekt.")
+    d = entwurf(projekte_[0], "Ergänzung", text, repo=repo, pii_fn=pii_fn)
+    if any(chat_inspektor.ist_sensibles_thema(p) for p in projekte_) or not d["text"]:
+        raise Abgelehnt("Dazu ergänze ich nichts.")
+    try:
+        runner(["gh", "issue", "comment", str(int(nummer)), "--body", f"**Ergänzung über Orbi:** {d['text']}"], repo)
+    except subprocess.TimeoutExpired:
+        raise Abgelehnt("GitHub hat nicht rechtzeitig geantwortet. Schau bitte nach, ob die Ergänzung trotzdem da ist.") from None
+    return str(stand["title"])
+
+
 def _voller_titel(projekt: str, titel: str, offene: list[dict[str, Any]]) -> str:
     """`<Projekt> v<nächste Version>: <Kurztitel>`; ohne bekannte Version entfällt sie."""
     treffer = [m for i in offene if (m := _VERSION.match(str(i.get("title", ""))))]
@@ -79,17 +128,20 @@ def _voller_titel(projekt: str, titel: str, offene: list[dict[str, Any]]) -> str
     return f"{letzte[1]} v{letzte[2]}.{letzte[3]}.{int(letzte[4]) + 1}: {titel}"
 
 
-def _text(titel: str, text: str, herkunft: str = "Über Orbi") -> str:
-    return (f"## Kurzfassung\n**Worum geht es?** {text or titel}\n\n**Plan**\n- [ ] Umfang klären\n- [ ] Bauen und testen\n\n"
+def _text(titel: str, text: str, herkunft: str = "Über Orbi", kriterien: str = "") -> str:
+    plan = "\n".join(f"- [ ] {p}" for p in punkte(kriterien)) or "- [ ] Umfang klären\n- [ ] Bauen und testen"
+    return (f"## Kurzfassung\n**Worum geht es?** {text or titel}\n\n**Plan**\n{plan}\n\n"
             f"## Einzelheiten\n{herkunft} angelegt am {date.today().strftime('%d.%m.%Y')}. Der Umfang ist noch nicht ausgearbeitet.\n")
 
 
-def anlegen(projekt: str, titel: str, text: str = "", *, repo: Path | None = None, herkunft: str = "Über Orbi",
+def anlegen(projekt: str, titel: str, text: str = "", *, repo: Path | None = None, herkunft: str = "Über Orbi", kriterien: str = "",
             runner: Callable[[list[str], Path], str] = issue_aktionen._ausfuehren,
             pii_fn: Callable[[str, Path], list[str]] = _pii_funde) -> tuple[int, str]:
     """Legt genau eine Aufgabe an und liefert Nummer und Titel. Wiederholt nie von allein."""
     repo = repo or ld.repo_wurzel()
     d = entwurf(projekt, titel, text, repo=repo, pii_fn=pii_fn)
+    if kriterien:
+        kriterien = entwurf(projekt, titel, "; ".join(punkte(kriterien)), repo=repo, pii_fn=pii_fn)["text"]      # dieselbe Prüfung
     labels = [l["name"] for l in json.loads(runner(["gh", "label", "list", "--search", "projekt:", "--limit", "200", "--json", "name"], repo))
               if l["name"].lower().startswith("projekt:") and bindung.projekt(l["name"].split(":", 1)[1]) == d["thema"]]
     if len(labels) != 1:
@@ -101,7 +153,7 @@ def anlegen(projekt: str, titel: str, text: str = "", *, repo: Path | None = Non
             raise Abgelehnt(f"Diese Aufgabe gibt es schon als Nummer {i['number']}.")
     voll = _voller_titel(d["thema"], d["titel"], offene)
     try:
-        ausgabe = runner(["gh", "issue", "create", "--title", voll, "--body", _text(d["titel"], d["text"], herkunft), "--label", labels[0]], repo)
+        ausgabe = runner(["gh", "issue", "create", "--title", voll, "--body", _text(d["titel"], d["text"], herkunft, kriterien), "--label", labels[0]], repo)
         ld.issues_verwerfen()
     except subprocess.TimeoutExpired:
         raise Abgelehnt("GitHub hat nicht rechtzeitig geantwortet. Schau bitte nach, ob die Aufgabe trotzdem da ist.") from None

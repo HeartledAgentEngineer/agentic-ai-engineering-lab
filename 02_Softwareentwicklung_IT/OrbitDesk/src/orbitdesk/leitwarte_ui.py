@@ -172,6 +172,11 @@ _SEITE = """<!doctype html>
       display:flex; gap:12px; justify-content:center; width:min(660px, 40vw); max-height:38vh;
     }
     #geparkt:empty { display:none; }
+    #fragen { flex:none; border:1px solid var(--warn); border-radius:8px; padding:4px 8px; font-size:.8rem; }
+    #fragen summary { cursor:pointer; min-height:28px; line-height:28px; font-weight:600; } #fragen > div { max-height:38vh; overflow:auto; }
+    #fragen .frage { padding:6px 0; border-top:1px solid rgba(120,180,240,.2); }
+    #fragen textarea { width:100%; min-height:44px; margin:5px 0; box-sizing:border-box; font:inherit; resize:vertical; }
+    #fragen button { min-height:36px; margin-right:6px; }
     #geparkt .park {
       pointer-events:auto; flex:1 1 0; min-width:0; max-width:330px; overflow:auto; padding:10px 12px; border-radius:12px; font-size:.82rem;
       background:rgba(7,16,32,.94); border:1px solid #f2b84b; color:#e6f0ff; overflow-wrap:anywhere;
@@ -867,6 +872,7 @@ _SEITE = """<!doctype html>
             <button type="button" data-frage="Welche Chats warten auf mich?">Was wartet auf mich?</button>
             <button type="button" data-frage="Alle wartenden Shuttles fortsetzen" title="Zeigt erst eine Vorschau">Wartende fortsetzen …</button>
           </div>
+          <details id="fragen" class="hidden"><summary></summary><div></div></details>
           <div id="orbi-liste"></div>
           <div id="orbi-log" class="hidden"></div>
           <form id="orbi-form">
@@ -3656,17 +3662,44 @@ def render_js() -> str:
       if (z.phase !== "geparkt" || z.antwort) { knoten("div", z.text, k); }
       if (z.phase !== "geparkt") { return; }
       var t = knoten("textarea", undefined, k);
-      t.dataset.nr = String(z.issue); t.maxLength = 1000; t.placeholder = "Deine Entscheidung"; t.value = parkText[z.issue] || z.antwort || "";
+      t.dataset.nr = String(z.issue); t.maxLength = 1000; t.placeholder = "Deine Entscheidung"; t.value = parkText[z.issue + "|" + z.frage] || z.antwort || "";
       t.setAttribute("aria-label", "Entscheidung zu Issue " + z.issue);
-      t.addEventListener("input", function () { parkText[z.issue] = t.value; });
+      t.addEventListener("input", function () { parkText[z.issue + "|" + z.frage] = t.value; });
       var s = knoten("button", "Antworten", k);
       s.type = "button";
       s.addEventListener("click", function () {
         if (!t.value.trim()) { t.focus(); return; }
         s.disabled = true;
-        issueAktion(z.issue, "antwort", t.value, function (ok) { s.disabled = false; if (ok) { delete parkText[z.issue]; } });
+        issueAktion(z.issue, "antwort", t.value, function (ok) { s.disabled = false; if (ok) { delete parkText[z.issue + "|" + z.frage]; } }, z.frage);
       });
       if (aktiv === String(z.issue)) { t.focus(); }
+    });
+  }
+  // #649: Alles, was die Chats vom Nutzer brauchen, an einer Stelle. Geparkte haben ihr Feld zusätzlich im Hangar.
+  var fragenText = {};
+  function chatFragenZeigen() {
+    var feld = el("fragen"), liste = (board && board.fragen) || [], stand = JSON.stringify(liste);
+    if (!feld || feld.dataset.stand === stand) { return; }
+    var inhalt = feld.querySelector("div"), dort = document.activeElement, aktiv = dort && inhalt.contains(dort) ? dort.dataset.frage : "";
+    feld.dataset.stand = stand; feld.classList.toggle("hidden", !liste.length); leeren(inhalt);
+    feld.querySelector("summary").textContent = "Das brauchen die Chats von dir · " + liste.length;
+    liste.forEach(function (f) {
+      var k = f.projekt + "#" + f.issue + "#" + f.frage, z = knoten("div", undefined, inhalt, "frage");
+      knoten("b", f.projekt + (f.issue ? " · #" + f.issue : ""), z); knoten("div", f.frage, z);
+      if (!f.issue) { knoten("div", "Ohne Issue-Nummer: Sag es Orbi oder antworte im Chat.", z, "warum"); return; }
+      var t = knoten("textarea", undefined, z), knoepfe = [];
+      t.dataset.frage = k; t.maxLength = 1000; t.placeholder = "Deine Antwort"; t.value = fragenText[k] || "";
+      t.setAttribute("aria-label", "Antwort an " + f.projekt);
+      t.addEventListener("input", function () { fragenText[k] = t.value; });
+      function schicken(text) {
+        if (!text.trim()) { t.focus(); return; }
+        knoepfe.forEach(function (b) { b.disabled = true; });
+        issueAktion(f.issue, "antwort", text, function (ok) { knoepfe.forEach(function (b) { b.disabled = false; }); if (ok) { delete fragenText[k]; } }, f.frage);
+      }
+      [["Antworten", function () { schicken(t.value); }], ["Habe ich erledigt", function () { schicken("Das habe ich erledigt."); }]].forEach(function (p) {
+        var b = knoten("button", p[0], z); b.type = "button"; b.addEventListener("click", p[1]); knoepfe.push(b);
+      });
+      if (aktiv === k) { t.focus(); }
     });
   }
   var anstossOffen = {};      // bleibt beim Auffrischen aufgeklappt
@@ -3721,9 +3754,9 @@ def render_js() -> str:
     ziehbar(g, "projekt", p, p);
     return zu;
   }
-  function issueAktion(nummer, aktion, wert, danach) {
+  function issueAktion(nummer, aktion, wert, danach, frage) {
     var warte = blase("…", "orbi");
-    fetch("/api/issue/aktion", { method: "POST", body: JSON.stringify({ nummer: nummer, aktion: aktion, wert: wert || "" }),
+    fetch("/api/issue/aktion", { method: "POST", body: JSON.stringify({ nummer: nummer, aktion: aktion, wert: wert || "", frage: frage || "" }),
       headers: { Authorization: "Bearer " + token(), "Content-Type": "application/json" } })
       .then(function (r) { return r.json(); })
       .then(function (d) {
@@ -3867,6 +3900,7 @@ def render_js() -> str:
 
   function dockZeigen() {
     geparktZeigen();
+    chatFragenZeigen();
     if (ziehen) { return; }      // #200: nicht unter der Maus neu zeichnen
     if (fokusProjekt) { fokusBauen(fokusProjekt); }
     var b = board || {};

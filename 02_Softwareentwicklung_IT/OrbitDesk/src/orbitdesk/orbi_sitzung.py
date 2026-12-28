@@ -451,6 +451,8 @@ class Sitzung:
                     lauf.ausgefuehrt = True       # ändernder Plan bestätigt: dieser Lauf wird nie zurückgenommen
                     return self._ausfuehren(plan, ausgabe)
                 self._setze_ausstehend(None, lauf)
+                if plan.aus_chat:      # #649: Der Plan trägt Chat-Text, ein bezahltes Modell darf ihn nicht sehen
+                    return self._abschliessen(ausgabe, "Den Plan habe ich verworfen und nichts gesendet. Sag mir deine Antwort bitte noch einmal.")
                 lauf.weg = ("planer", "-")
                 return self._planen(text, ausgabe, alter_plan=plan, alte_aeusserung=plan_aeusserung)
 
@@ -528,6 +530,8 @@ class Sitzung:
             if frage is None:
                 return None
             erg = orbi_ueberblick.antwort(board, *frage)
+            if frage[0] == "fragen":      # #649: Fragetexte aus Chats liest nur die Windows-Stimme vor
+                lauf.chat_inhalt = True
         except Exception:  # noqa: BLE001 - ohne Board gelten die bisherigen Wege
             logger.debug("Überblick nicht lesbar")
             return None
@@ -888,6 +892,8 @@ class Sitzung:
         return antwort
 
     def _ausfuehren(self, plan: orbi_planer.Plan, ausgabe: _Ausgabe) -> str:
+        if plan.aus_chat:
+            ausgabe.lauf.chat_inhalt = ausgabe.eintrag["nur_lokal"] = True
         if plan.fortsetzen:
             from . import fortsetzen
             if ausgabe.lauf.board_fn is None:
@@ -981,7 +987,9 @@ class Sitzung:
             return ""
         self._setze_ausstehend((plan, _uhr(), text), ausgabe.lauf)
         schritte = [{**s.zusammenfassung(), "ok": None} for s in plan.schritte]
-        return self._abschliessen(ausgabe, plan.vorlesen(), schritte)
+        if plan.aus_chat:      # nur die Windows-Stimme liest vor, der Verlauf behält den Chat-Text nicht
+            ausgabe.lauf.chat_inhalt = ausgabe.eintrag["nur_lokal"] = True
+        return self._abschliessen(ausgabe, plan.vorlesen(), schritte, LOKAL_VORGELESEN if plan.aus_chat else None)
 
     def plan_vorschlagen(self, aeusserung: str, roh: list[dict[str, Any]],
                          on_sentence: Callable[[str], None]) -> dict[str, Any]:
@@ -1076,9 +1084,12 @@ class Sitzung:
             "true, wenn Sebastian den Chat anstoßen lassen will, und von der bisherige Master, falls genannt. "
             "Soll etwas erledigt werden, ohne dass Sebastian einen Harness nennt, nimm auftrag_delegieren (OrbitDesk wählt den "
             "Harness mit freier Kapazität); nennt er einen Chat oder Harness, nimm chat_anweisen. "
+            "Beantwortet er eine offene Frage eines Chats oder meldet er etwas als erledigt, nimm frage_beantworten: text ist seine Antwort im "
+            "Wortlaut, projekt oder nummer nur, wenn er sie nennt. "
             "Erzählt er eine neue Idee oder will er sich etwas für später vormerken, nimm aufgabe_anlegen: titel höchstens 80 Zeichen, "
             "text in ein bis drei Sätzen nur aus dem Gesagten, ohne Namen von Personen und ohne persönliche Angaben. Fehlt das "
-            "Projekt, frag danach."
+            "Projekt, frag danach. fertig_wenn: zwei bis vier prüfbare Punkte, mit Strichpunkt getrennt. Gibt es die Aufgabe schon, nimm nach "
+            "seiner Antwort aufgabe_ergaenzen mit ihrer Nummer; will er trotzdem eine neue, setze trotzdem auf ja."
             + orbi_app.ANWEISUNG
         )
 

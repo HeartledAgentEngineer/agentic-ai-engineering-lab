@@ -362,7 +362,7 @@ class OrbitDeskWebServer(ThreadingHTTPServer):
 
     def leitwartenstand(self) -> dict:
         """Ein Lesepfad für Issue-Karten, Chat und Live-Anruf."""
-        from . import claude_wecken, codex_ziel, folgestart, geparkt, issue_reihenfolge, landung, orbi_anstoss, projekt_folge, weiter_wenn_frei, zusammenhang
+        from . import claude_wecken, codex_ziel, folgestart, geparkt, issue_reihenfolge, landung, orbi_anstoss, orbi_fragen, projekt_folge, weiter_wenn_frei, zusammenhang
         board = self.signale.board() if getattr(self, "signale", None) else self.board_fn()
         from .leitwarte_bindung import ANZEIGE_S, belegungen
         if (board.get("stand_alter_s") or 0) > ANZEIGE_S and board.get("belegungen"):
@@ -374,6 +374,9 @@ class OrbitDeskWebServer(ThreadingHTTPServer):
                 board = dict(board, chat_wartet=klartext.ergaenzen(wartende))
             if anstoesse := orbi_anstoss.status():
                 board = dict(board, anstoesse=anstoesse)
+            nummern = {i.get("nummer") for i in board.get("issues") or []}
+            if fragen := [f for f in orbi_fragen.liste() if not f["issue"] or not nummern or f["issue"] in nummern]:
+                board = dict(board, fragen=fragen)
             if ziele := codex_ziel.status():
                 board = dict(board, codexziele=ziele)
             offen = {i.get("nummer") for i in board.get("issues") or []}
@@ -1129,7 +1132,7 @@ class _OrbitDeskHandler(BaseHTTPRequestHandler):
             try:
                 ergebnis = issue_aktionen.ausfuehren(
                     str(body.get("aktion") or ""), int(body.get("nummer") or 0),
-                    wert=str(body.get("wert") or ""), repo=leitwarte_daten.repo_wurzel())
+                    wert=str(body.get("wert") or ""), repo=leitwarte_daten.repo_wurzel(), frage=str(body.get("frage") or ""))
             except issue_aktionen.AktionsFehler as fehler:
                 self._sende_json(HTTPStatus.BAD_REQUEST, {"fehler": str(fehler)})
                 return
