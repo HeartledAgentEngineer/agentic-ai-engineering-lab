@@ -278,13 +278,39 @@ def _archiv_suchen(args: Dict[str, Any]) -> Ergebnis:
         datum = zeitraum_kurz(t.get("beginn"), t.get("ende"))
         text = (t.get("text") or "").strip().replace("\n", " ")[:500]
         titel = (t.get("title") or "").strip()    # sagt, mit wem das Gespräch war
-        zeilen.append(f"[{', '.join(x for x in (quelle, datum, titel) if x)}] {text}")
+        stelle = dienst.stelle(t)
+        zeilen.append(f"[{', '.join(x for x in (quelle, datum, titel, stelle and f'Stelle {stelle}') if x)}] {text}")
     from app.services.archiv_suche import ARCHIV_FLUSS_ANWEISUNG
     return Ergebnis(_kuerzen(
         (f"{fund['hinweis']}\n" if kontakt and fund.get("hinweis") else "")
         + "Fundstellen aus den alten Gesprächen:\n" + "\n".join(zeilen)
         + "\n" + ARCHIV_FLUSS_ANWEISUNG
     ))
+
+
+# ── Werkzeug: archiv_weiterlesen (28.12.2026, Issue #628) ──────────────────
+
+def _archiv_weiterlesen(args: Dict[str, Any]) -> Ergebnis:
+    from app.services.archiv_standard import StandardArchiv
+    from app.services.archiv_suche import ARCHIV_FLUSS_ANWEISUNG
+
+    zurueck = args.get("richtung") == "zurueck"
+    fund = StandardArchiv().weiterlesen(str(args.get("stelle") or "").strip(), "zurueck" if zurueck else "weiter",
+                                        _ganzzahl(args.get("anzahl"), 20, 1, 40))
+    if fund["status"] == "fehler":
+        return Ergebnis("Der Chat-Index ist gerade nicht erreichbar. Sage das so und erfinde nichts.", ok=False)
+    if fund["status"] == "unbekannt":
+        return Ergebnis("Diese Stelle gibt es im Archiv nicht (mehr). Zuerst mit archiv_suchen eine "
+                        "Fundstelle holen und deren Stelle verwenden.", ok=False)
+    wer = {"user": "Sebastian", "kontakt": "Gegenüber", "assistant": "KI", "system": "Hinweis"}
+    zeilen = [f"[{n['tag']}] {wer.get(n['role'], n['role'])}: {n['text']}" for n in fund["nachrichten"]]
+    if fund["naechste"]:
+        rest = (f"{'Davor' if zurueck else 'Danach'} steht noch mehr: archiv_weiterlesen mit "
+                f"richtung={'zurueck' if zurueck else 'weiter'}, stelle={fund['naechste']}")
+    else:
+        rest = "Hier ist der Anfang des Chats." if zurueck else "Hier ist das Ende des Chats im Archiv."
+    return Ergebnis(_kuerzen(f"Verlauf aus „{fund['titel']}“ ({fund['source']}):\n" + "\n".join(zeilen)
+                             + f"\n{rest}\nDie Kennung der Stelle nie nennen.\n" + ARCHIV_FLUSS_ANWEISUNG))
 
 
 # ── Werkzeug: notizen_suchen (07.10.2026) ─────────────────────────────────
@@ -1472,6 +1498,18 @@ REGISTER: Dict[str, Werkzeug] = {w.name: w for w in [
         }, ["frage"]),
         _archiv_suchen,
         "🔧 durchsucht das Gesprächsarchiv …",
+    ),
+    Werkzeug(
+        "archiv_weiterlesen",
+        "Liest im selben Chat ab einer Fundstelle aus archiv_suchen weiter oder zurück. Für: 'wie ging "
+        "das weiter', 'was stand davor', 'lies den Verlauf'. Ohne Stelle zuerst archiv_suchen nutzen.",
+        _obj({
+            "stelle": {"type": "string", "description": "Stelle genau wie im Suchergebnis"},
+            "richtung": {"type": "string", "enum": ["weiter", "zurueck"]},
+            "anzahl": {"type": "integer", "minimum": 1, "maximum": 40},
+        }, ["stelle"]),
+        _archiv_weiterlesen,
+        "🔧 liest im Chatverlauf …",
     ),
     Werkzeug(
         "notizen_suchen",

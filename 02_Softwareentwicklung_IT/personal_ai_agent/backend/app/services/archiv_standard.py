@@ -145,6 +145,19 @@ class StandardArchiv:
             return {"status": "fehler", "namen": [], "gespraeche": [], "gruppe": False}
         return self.voll.gespraeche_zu_kontakt(name)
 
+    def stelle(self, treffer: Dict[str, Any]) -> Optional[str]:
+        """Stelle eines Treffers zum Weiterlesen; nur der volle Index kennt sie."""
+        zeiger, fn = treffer.get("zeiger"), getattr(self.voll, "stelle", None)
+        if not callable(fn) or not isinstance(zeiger, dict) or "ordinal" not in zeiger:
+            return None
+        return fn(zeiger.get("chat_kennung"), zeiger["ordinal"])
+
+    def weiterlesen(self, stelle: str, richtung: str, anzahl: int) -> Dict[str, Any]:
+        """Im Gespraech ab einer Stelle weiterlesen, ohne Rueckfall auf den alten Dienst."""
+        if not getattr(self.voll, "is_available", False):
+            return {"status": "fehler"}
+        return self.voll.weiterlesen(stelle, richtung, anzahl)
+
     def kontakt_in_frage(self, frage: str) -> Optional[Dict[str, Any]]:
         """Kontakt und Thema aus einer Frage nach einem Austausch, sonst None."""
         fn = getattr(self.voll, "kontakt_in_frage", None)
