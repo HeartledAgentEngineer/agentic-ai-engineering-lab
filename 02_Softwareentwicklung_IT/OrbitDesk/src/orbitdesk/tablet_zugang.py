@@ -147,6 +147,18 @@ class _Handler(BaseHTTPRequestHandler):
     def log_message(self, format: str, *args: object) -> None:  # noqa: A002 - Signatur der Basisklasse
         return
 
+    def _inhalt_verwerfen(self) -> None:
+        """Ungelesenes erst lesen, dann antworten. Sonst setzt Windows die Verbindung zurück, und der Grund kommt nicht an (#731)."""
+        laenge = self.headers.get("Content-Length") or ""
+        if self.command != "POST" or getattr(self, "_inhalt_gelesen", False) or not (laenge.isascii() and laenge.isdigit()):
+            return
+        self._inhalt_gelesen = True
+        if int(laenge) <= (orbi_diktat.MAX_BYTES if urlsplit(self.path).path == "/api/orbi/diktat" else MAX_INHALT):
+            try:
+                self.rfile.read(int(laenge))
+            except OSError:
+                return
+
     def _antwort(self, status: int, roh: bytes, kopf: dict[str, str]) -> None:
         try:
             self.send_response(status)
@@ -159,6 +171,7 @@ class _Handler(BaseHTTPRequestHandler):
             return
 
     def _fehler(self, status: int, text: str) -> None:
+        self._inhalt_verwerfen()
         self._antwort(status, json.dumps({"fehler": text}, ensure_ascii=False).encode("utf-8"),
                       {"Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store"})
 
@@ -221,6 +234,7 @@ class _Handler(BaseHTTPRequestHandler):
         if int(laenge) > (orbi_diktat.MAX_BYTES if pfad == "/api/orbi/diktat" else MAX_INHALT):
             self._fehler(413, "Inhalt zu groß.")
             return
+        self._inhalt_gelesen = True
         try:
             inhalt = self.rfile.read(int(laenge))
         except OSError:

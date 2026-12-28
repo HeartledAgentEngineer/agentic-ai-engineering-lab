@@ -528,11 +528,10 @@ _SEITE = """<!doctype html>
     .hinweise[open] .erster { white-space:normal; }
     .hinweise .mehr { flex:none; padding:0 6px; border-radius:8px; background:rgba(120,190,255,.16); }
     .hinweise div { margin:2px 0 4px; color:#d8e6ff; } .hinweise button { min-height:32px; margin:2px 0 6px; }
-    .aufgaben-mehr { align-self:flex-start; font-size:.76rem; padding:3px 10px; min-height:28px; background:none; border-color:transparent; color:#9fd2ff; }
-    #sp-auftraege .karte.kompakt { padding-top:6px; padding-bottom:6px; }
-    .karte.kompakt > .worum, .karte.kompakt > a, .karte.kompakt > .folge, .karte.kompakt > .issue-zeit { display:none; }
-    .karte.kompakt .titel { display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden; }
-    .karte.kompakt .unter { white-space:nowrap; overflow:hidden; text-overflow:ellipsis; margin-top:1px; }
+    /* #746: zwei Scrollstellen. Kopf und Rand scrollen die Projekte, dieser Kasten nur seine Aufgaben. */
+    .aufgaben { flex:none; display:flex; flex-direction:column; gap:7px; max-height:max(58%,150px); overflow-x:hidden; overflow-y:auto; overscroll-behavior:contain;
+      padding:0 4px 0 6px; border-left:2px solid rgba(110,205,255,.28); }
+    .aufgaben > .karte { flex:none; } .aufgaben .karte-kopf { flex-wrap:wrap; } .aufgaben .titel { flex:1 1 8em; }
     #sp-auftraege .ziel-davor { box-shadow:0 -3px 0 0 var(--akzent1); }
     #sp-auftraege .ziel-danach { box-shadow:0 3px 0 0 var(--akzent1); }
     #sp-auftraege .gezogen { opacity:.45; }
@@ -1423,7 +1422,10 @@ def render_js() -> str:
     if (!z) { return { wort: "TREIBT", art: "ruht", text: "treibt · niemand arbeitet daran" + plus }; }
     var letzter = harnessSchluessel(z.harness), name = NAME[letzter] || z.harness;
     return { wort: "TREIBT", art: "ruht", text: "treibt · " + (ohneTreibstoff(letzter) ? name + " ist im Limit" :
-      (z.gestartet ? "gestartet von " : z.uebernommen ? "übernommen von " : "zuletzt ") + name + (z.quelle ? " · Chat " + z.quelle : "") + " · " + vorZeit(z.zeit)) + plus };
+      (z.gestartet ? "gestartet von " : z.uebernommen ? "übernommen von " : "zuletzt ") + name + (z.quelle ? " · Chat " + z.quelle : "") + " · " + vorZeit(z.zeit) + dateienSeit(z)) + plus };
+  }
+  function dateienSeit(z) {      // #579: Lebenszeichen im Chat und letzter Schreibzugriff sind zweierlei
+    return z.geschrieben && Date.parse(z.zeit) - Date.parse(z.geschrieben) > 600000 ? " · Dateien zuletzt " + vorZeit(z.geschrieben) : "";
   }
   function brauchtNutzer(w) {      // #632: Orbi hat die Frage nicht selbst beantwortet
     var a = (board.anstoesse || {})[w.projekt];
@@ -3962,7 +3964,7 @@ def render_js() -> str:
     if (f.phase === "offen") { return "Nächste Aufgabe" + (reihe[0] ? " #" + reihe[0] : "") + ": " + (f.satz || f.text); }
     return "Auftrag für #" + f.ziel + ": " + (f.satz || f.text);
   }
-  var hinweisOffen = {}, alleAufgaben = {};      // bleibt beim Auffrischen aufgeklappt
+  var hinweisOffen = {};      // bleibt beim Auffrischen aufgeklappt
   // #714: Alle Hinweise eines Projekts, der wichtigste zuerst. `dringend` braucht den Nutzer oder erklärt einen Stillstand.
   function projektHinweise(p, grund) {
     var b = board || {}, a = belegung(p), aus = [];
@@ -4073,9 +4075,12 @@ def render_js() -> str:
     el("orbi-liste").scrollTop = el("orbi-liste").scrollHeight;
   }
   function spalte(id, eintraege, bauen, leerText) {
-    var l = el(id), stelle = l.scrollTop; leeren(l);
+    var l = el(id), stelle = l.scrollTop, innen = {};      // #746: auch jedes aufgeklappte Projekt behält seine Stelle
+    Array.prototype.forEach.call(l.querySelectorAll(".aufgaben"), function (a) { innen[a.dataset.aufgaben] = a.scrollTop; });
+    leeren(l);
     if (!eintraege.length) { knoten("div", leerText, l, "leer"); return; }
     eintraege.forEach(function (e) { bauen(l, e); });
+    Array.prototype.forEach.call(l.querySelectorAll(".aufgaben"), function (a) { a.scrollTop = innen[a.dataset.aufgaben] || 0; });
     if (l.scrollTop !== stelle) { l.scrollTop = stelle; }      // #616: Auffrischen springt nicht nach oben
   }
   function sichtbar(projekt) { return !filter || passt(filter, projekt); }
@@ -4209,12 +4214,7 @@ def render_js() -> str:
       .sort(function (a, b) { return Number(!a.p) - Number(!b.p) || projektRang(a.p) - projektRang(b.p) || a.p.localeCompare(b.p) || position(a) - position(b); });
     var fliegt = fliegendeBranches();      // #424: Was nicht fliegt, wartet gebündelt darunter
     var startend = schild.filter(function (p) { return fliegt[p.branch]; }), wartendePrs = schild.filter(function (p) { return !fliegt[p.branch]; });
-    var gruppe = null, zugeklappt = false, eigeneZahl = 0, gezeigt = 0, pf = projektfolge();
-    function aufgabenKnopf(l, p, text, alle) {
-      var k = knoten("button", text, l, "aufgaben-mehr"); k.type = "button";
-      k.setAttribute("aria-expanded", String(!alle)); k.setAttribute("aria-label", text + " von " + p);
-      k.addEventListener("click", function () { alleAufgaben[p] = alle; dockZeigen(); });
-    }
+    var gruppe = null, zugeklappt = false, raum = null, pf = projektfolge();
     var fliegen = flug.filter(function (w) { return fliegt[w.branch]; }).length + startend.length;
     var projekte = Object.keys(issues.reduce(function (m, e) { if (e.p) { m[e.p] = 1; } return m; }, {})).length;
     if (laufende) { el("issue-gesamt").textContent = issues.length + " von " + kopf.gesamt; }
@@ -4224,21 +4224,20 @@ def render_js() -> str:
     spalte("sp-auftraege", issues, function (l, e) {
       if (e.p !== gruppe) {
         gruppe = e.p;
-        zugeklappt = false;
+        zugeklappt = false; raum = l;
         if (e.p) {
           var staende = issues.filter(function (x) { return x.p === e.p; }).map(function (x) { return kartenStatus(x.i, b); });
           var startbar = staende.filter(function (s) { return s.startklar; })[0];
-          eigeneZahl = staende.length; gezeigt = 0;
           zugeklappt = projektKopf(l, e.p, zahlen[e.p] - (b.issues || []).filter(function (i) {
             return begonnen[i.nummer] && issueProjekt(i) === e.p; }).length, startbar ? startbar.hinweis : staende[0].grund);
           projektStart(l, e.p, issues.filter(function (x) { return x.p === e.p; }), b, l.lastChild);
+          if (!zugeklappt) {      // #746: Die Aufgaben scrollen für sich, am Projektkopf scrollen die Projekte
+            raum = knoten("div", undefined, l, "aufgaben"); raum.dataset.aufgaben = e.p;
+            raum.setAttribute("role", "group"); raum.setAttribute("aria-label", "Aufgaben von " + e.p);
+          }
         } else { knoten("div", "Ohne Projekt · " + stand.ohne, l, "gruppe"); }
       }
       if (zugeklappt) { return; }
-      var kurz = !!e.p && !filter && !alleAufgaben[e.p];      // #714: je Projekt zuerst nur die nächste Aufgabe
-      gezeigt += 1;
-      if (kurz && gezeigt === 2) { aufgabenKnopf(l, e.p, "+ " + (eigeneZahl - 1) + (eigeneZahl === 2 ? " weitere Aufgabe" : " weitere Aufgaben"), true); }
-      if (kurz && gezeigt > 1 && hervor !== "i" + e.i.nummer) { return; }
       var status = kartenStatus(e.i, b), thema = status.thema;
       var vorgemerkt = (b.folgestarts || {})[projektKey(thema || e.p)];
       if (vorgemerkt && (vorgemerkt.ueberholt || vorgemerkt.auto && vorgemerkt.phase === "offen")) { vorgemerkt = null; }     // wartet nur oder ist überholt (#594): Start von Hand bleibt möglich
@@ -4249,7 +4248,7 @@ def render_js() -> str:
       var warteliste = wartend(e.p), rang = warteliste.indexOf(e.i.nummer);
       var vorgaenger = rang > 0 ? warteliste[rang - 1] : platz && platz.issue;
       var info = platz ? (vorgaenger ? "Nach #" + vorgaenger : "Nach der laufenden Arbeit") : (e.i.labels || []).join(", ");
-      var k = karte(l, "#" + e.i.nummer + " " + e.i.titel, info, e.i.url,
+      var k = karte(raum, "#" + e.i.nummer + " " + e.i.titel, info, e.i.url,
         "", "i" + e.i.nummer, badge, status.startklar ? "blau" : "warn", {
           titel: "Issue #" + e.i.nummer + " · " + e.i.titel,
           zeilen: ["Projekt: " + (e.p || "nicht zugeordnet"), "Labels: " + ((e.i.labels || []).join(", ") || "keine")]
@@ -4259,7 +4258,6 @@ def render_js() -> str:
             return "Wartet" + (stelle >= 0 ? " auf Platz " + (stelle + 1) + " von " + liste.length : "") + (davor ? ", nach #" + davor : "");
           }
         });
-      if (kurz) { k.classList.add("kompakt"); }
       worumZeigen(k, e.i);
       issueZeitZeigen(k, e.i);
       if (e.p) { nimmtAn(k, "projekt", e.p, e.p); }
@@ -4275,7 +4273,6 @@ def render_js() -> str:
         zu.type = "button";
         zu.addEventListener("click", function () { projektDialog(e.i.nummer, ""); });
       }
-      if (e.p && !kurz && !filter && gezeigt === eigeneZahl && eigeneZahl > 1) { aufgabenKnopf(l, e.p, "Weniger zeigen", false); }
     }, laufende ? "Für die laufenden Projekte steht nichts mehr an." : kopf.leer);
     spalte("sp-flug", flug, function (l, w) {
       var k = karte(l, arbeitName(w), " ", "", "", "w" + w.name, "…", "", arbeitDetail(w));

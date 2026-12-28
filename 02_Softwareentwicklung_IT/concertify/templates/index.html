@@ -328,6 +328,42 @@
     .song-row.in-playlist { opacity: 1; }
     .song-row.excluded   { opacity: 0.35; }
     .song-row.excluded .song-text { text-decoration: line-through; color: #555; }
+    .song-list.is-loading .song-row,
+    .support-act-songs.is-loading .song-row {
+      opacity: 0.45;
+      transition: opacity 0.15s ease;
+    }
+    .setlist-loading-bar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      background: #16202a;
+      border: 1px solid #2a4a6a;
+      border-radius: 6px;
+      padding: 5px 8px;
+      margin-bottom: 6px;
+      font-size: 11px;
+      color: #cfe4f7;
+    }
+    .setlist-cancel-note {
+      font-size: 11px;
+      color: #888;
+      padding: 3px 2px;
+      margin-bottom: 4px;
+    }
+    .cancel-load-btn {
+      background: #2a1518;
+      border: 1px solid #e63946;
+      color: #ff8a93;
+      border-radius: 5px;
+      font-size: 10px;
+      font-weight: 700;
+      padding: 2px 7px;
+      cursor: pointer;
+      white-space: nowrap;
+      flex-shrink: 0;
+    }
     .song-text {
       font-size: 12px;
       color: #aaa;
@@ -5371,6 +5407,75 @@ let _abendUserPickedTour = false; // explizite Nutzerwahl im aktuellen Konzert (
 let _abendFetchSeq     = 0;   // Schutz gegen veraltete _abendFetchSongs-Antworten
 let _abendTourOptions  = [];  // [{value, label, class}] für das Dropdown
 let _abendCoHeadliners = [];  // Co-Headliner / Doppel-Headliner für das aktive Konzert
+let _abendFetchController = null;
+let _abendFetchToken   = 0;
+
+function _abendTourDisplayLabel(tourName) {
+  if (tourName === '__best_of__') return '⭐ Best-of Setlist';
+  if (tourName === '__festival__') return '🎪 Festival';
+  if (tourName === '__concert__') return '🎵 Konzert (letzte 210 Tage)';
+  return (tourName && String(tourName).trim()) ? String(tourName).trim() : 'Aktuelle Setlist (letzte 210 Tage)';
+}
+
+function _abendBuildLoadingBarHtml(artist, tourName, phase, cancelOnClick) {
+  const escHtml = s => String(s || '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/\x22/g, '&quot;')
+    .replace(/\x27/g, '&#39;');
+  const label = _abendTourDisplayLabel(tourName);
+  const phaseHtml = phase ? ' <span style="color:#8cb4d8;">(' + escHtml(phase) + ')</span>' : '';
+  return '<!--loading-bar-start--><div class="setlist-loading-bar" role="status" aria-live="polite">'
+    + '<span>⏳ Lade <b>' + escHtml(artist) + '</b> · ' + escHtml(label) + phaseHtml + '…</span>'
+    + '<button type="button" class="cancel-load-btn" onclick="' + cancelOnClick + '">✕ Abbrechen</button>'
+    + '</div><!--loading-bar-end-->';
+}
+
+function _abendRenderLoadingBar(container, artist, tourName, phase, cancelOnClick) {
+  if (!container) return;
+  container.classList?.add('is-loading');
+  const barHtml = _abendBuildLoadingBarHtml(artist, tourName, phase, cancelOnClick);
+  if (typeof container.insertAdjacentHTML === 'function' && typeof container.querySelectorAll === 'function') {
+    container.querySelectorAll('.setlist-loading-bar, .setlist-cancel-note').forEach(el => el.remove());
+    container.insertAdjacentHTML('afterbegin', barHtml);
+  } else {
+    const cleaned = String(container.innerHTML || '').replace(/<!--loading-bar-start-->[\s\S]*?<!--loading-bar-end-->/g, '');
+    container.innerHTML = barHtml + cleaned;
+  }
+}
+
+function _abendClearLoadingBar(container) {
+  if (!container) return;
+  container.classList?.remove('is-loading');
+  if (typeof container.querySelectorAll === 'function' && typeof container.insertAdjacentHTML === 'function') {
+    container.querySelectorAll('.setlist-loading-bar').forEach(el => el.remove());
+  } else if (typeof container.innerHTML === 'string') {
+    container.innerHTML = container.innerHTML.replace(/<!--loading-bar-start-->[\s\S]*?<!--loading-bar-end-->/g, '');
+  }
+}
+
+function _abendShowCancelNote(container) {
+  if (!container) return;
+  const noteHtml = '<div class="setlist-cancel-note">⏹ Ladevorgang abgebrochen.</div>';
+  if (typeof container.insertAdjacentHTML === 'function' && typeof container.querySelectorAll === 'function') {
+    container.querySelectorAll('.setlist-cancel-note').forEach(el => el.remove());
+    container.insertAdjacentHTML('afterbegin', noteHtml);
+  } else if (!String(container.innerHTML || '').includes('setlist-cancel-note')) {
+    container.innerHTML = noteHtml + String(container.innerHTML || '');
+  }
+}
+
+function abendCancelFetch() {
+  _abendFetchToken += 1;
+  if (_abendFetchController) {
+    _abendFetchController.abort();
+    _abendFetchController = null;
+  }
+  const songList = document.getElementById('abend-song-list');
+  _abendClearLoadingBar(songList);
+  _abendShowCancelNote(songList);
+}
 
 function _abendEffectiveTour() {
   if (_abendSelectedTour && !_abendSelectedTour.startsWith('__')) return _abendSelectedTour;
@@ -5454,6 +5559,12 @@ async function abendLoadConcert() {
   const venue  = document.getElementById('abend-venue-manual').value.trim();
   if (!artist) { alert('Bitte Künstler eingeben.'); return; }
 
+  if (_abendFetchController) {
+    _abendFetchController.abort();
+    _abendFetchController = null;
+  }
+  _abendFetchToken += 1;
+
   _abendArtist = artist;
   _abendDate   = date;
   _abendVenue  = venue;
@@ -5484,6 +5595,7 @@ async function abendLoadConcert() {
 
   const songList = document.getElementById('abend-song-list');
   songList.dataset.artist = artist;
+  songList.innerHTML = '';
 
   _abendSongsVisible = true;
   const toggleBtn = document.getElementById('abend-toggle-all-songs');
@@ -5527,7 +5639,6 @@ async function _abendShowTourDialog(artist) {
     document.getElementById('abend-tour').textContent = `🎸 ${_abendTour}`;
     _abendUpdateDescription();
   }
-  songList.innerHTML = '<div style="color:#555;font-size:12px;padding:6px 0;">Lade Songs…</div>';
 
   const tourPromise = (async () => {
     let tourData = { active_tour: null, past_tours: [], total_shows: 0 };
@@ -5709,9 +5820,7 @@ function abendOnTourSelectChange() {
     document.getElementById('abend-tour').textContent = '';
   }
   _abendUpdateDescription();
-  // Songs für die gewählte Tour neu laden (nicht-blockierend, gleicher Pfad wie Reload)
-  const songList = document.getElementById('abend-song-list');
-  songList.innerHTML = '<div style="color:#555;font-size:12px;padding:6px 0;">Lade Songs…</div>';
+  // Songs für die gewählte Tour neu laden (nicht-blockierend, Layout bleibt stabil)
   _abendFetchSongs('concert', _abendSelectedTour);
 }
 
@@ -5911,7 +6020,6 @@ async function selectTour(mode, tourName) {
   // Dropdown mit aktueller Auswahl befüllen
   _abendFillTourDropdown(tourName);
 
-  songList.innerHTML = '<div style="color:#555;font-size:12px;padding:6px 0;">Lade Songs…</div>';
   await _abendFetchSongs(mode, tourName);
   _abendUpdateDescription();
 }
@@ -5921,14 +6029,26 @@ async function _abendFetchSongs(mode = 'concert', tourName = '', force = false) 
   const mySeq   = ++_abendFetchSeq;
   const songList = document.getElementById('abend-song-list');
   songList.dataset.artist = artist;
+  const hasAbort = typeof _abendFetchController !== 'undefined' && typeof _abendFetchToken !== 'undefined';
+  if (hasAbort && _abendFetchController) {
+    _abendFetchController.abort();
+  }
+  const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
+  if (hasAbort) _abendFetchController = controller;
+  const token = hasAbort ? ++_abendFetchToken : 0;
+  const effectiveTourLabel = tourName || _abendSelectedTour || _abendTour || '';
+  if (typeof _abendRenderLoadingBar === 'function') {
+    _abendRenderLoadingBar(songList, artist, effectiveTourLabel, 'Setlist.fm', 'abendCancelFetch()');
+  }
   try {
     const resp = await fetch('/more_songs', {
       method: 'POST',
       headers: {'Content-Type': 'application/json'},
       body: JSON.stringify({ artist, already_have: [], needed: 40, mode, tour_name: tourName, force, ...getTypeSongCounts() }),
+      ...(controller ? { signal: controller.signal } : {}),
     });
     const data = await resp.json();
-    if (mySeq !== _abendFetchSeq || _abendArtist !== artist) return;
+    if (mySeq !== _abendFetchSeq || (hasAbort && token !== _abendFetchToken) || controller?.signal?.aborted || _abendArtist !== artist) return;
     let   songs     = data.songs     || [];
     const badges    = data.badges    || {};
     const scores    = data.scores    || {};
@@ -5972,16 +6092,21 @@ async function _abendFetchSongs(mode = 'concert', tourName = '', force = false) 
     let uriMap = Object.assign({}, data.uris || {});
     const missingUris = songs.filter(s => !uriMap[s]);
     if (missingUris.length > 0) {
-      songList.innerHTML = '<div style="color:#555;font-size:12px;padding:6px 0;">Prüfe Spotify…</div>';
+      if (typeof _abendRenderLoadingBar === 'function') {
+        _abendRenderLoadingBar(songList, artist, effectiveTourLabel, 'Spotify-Abgleich', 'abendCancelFetch()');
+      }
       try {
         const chk = await fetch('/check_spotify', {
           method: 'POST', headers: {'Content-Type':'application/json'},
           body: JSON.stringify({artist, songs: missingUris}),
+          ...(controller ? { signal: controller.signal } : {}),
         });
         const chkData = await chk.json();
         Object.assign(uriMap, chkData.results || {});
-      } catch(_) {}
-      if (mySeq !== _abendFetchSeq || _abendArtist !== artist) return;
+      } catch(chkErr) {
+        if (chkErr?.name === 'AbortError' || controller?.signal?.aborted) throw chkErr;
+      }
+      if (mySeq !== _abendFetchSeq || (hasAbort && token !== _abendFetchToken) || controller?.signal?.aborted || _abendArtist !== artist) return;
     }
 
     const verified = songs.filter(s => uriMap[s]);
@@ -6060,14 +6185,21 @@ async function _abendFetchSongs(mode = 'concert', tourName = '', force = false) 
     document.getElementById('abend-songs-label').textContent =
       `SETLIST — ${artist.toUpperCase()} · ${window._abendModeLabel || ''} · ${songCount} Songs`;
   } catch(e) {
-    if (mySeq !== _abendFetchSeq || _abendArtist !== artist) return;
-    songList.innerHTML = '<div style="color:#e63946;font-size:12px;">Fehler beim Laden.</div>';
+    if (mySeq !== _abendFetchSeq || (hasAbort && token !== _abendFetchToken)) return;
+    if (typeof _abendClearLoadingBar === 'function') _abendClearLoadingBar(songList);
+    if (e?.name === 'AbortError' || controller?.signal?.aborted) return;
+    if (_abendArtist === artist) {
+      songList.innerHTML = '<div style="color:#e63946;font-size:12px;">Fehler beim Laden.</div>';
+    }
+  } finally {
+    if (hasAbort && _abendFetchController === controller) {
+      _abendFetchController = null;
+      if (typeof _abendClearLoadingBar === 'function') _abendClearLoadingBar(songList);
+    }
   }
 }
 
 function abendReloadSongs() {
-  const songList = document.getElementById('abend-song-list');
-  songList.innerHTML = '<div style="color:#555;font-size:12px;padding:6px 0;">Lade Songs…</div>';
   _abendFetchSongs('concert', _abendSelectedTour, true);
 }
 
@@ -6449,19 +6581,32 @@ function abendToggleAllSupportSongs(btn) {
   }
 }
 
+function supportCancelLoad(btn) {
+  const item = btn?.closest?.('.support-act-item, .co-headliner-card');
+  if (item && item._abortController) {
+    item._abortController.abort();
+  }
+}
+
 async function _abendLoadSupportSongs(songEl, item, tourName, forceRefresh = false) {
   if (songEl.dataset.loading === '1') return;
   songEl.dataset.loading = '1';
+  const hadExistingContent = Boolean(songEl.innerHTML && songEl.innerHTML.trim());
   const refreshButton = item.querySelector('.support-refresh-btn');
   const tourSelect = item.querySelector('.abend-support-tour-select');
   if (refreshButton) refreshButton.disabled = true;
   if (tourSelect) tourSelect.disabled = true;
   const artist = songEl.dataset.artist;
   const arrow  = item.querySelector('.act-arrow');
-  songEl.innerHTML = '<div style="font-size:11px;color:#555;padding:4px 0;">Lade Songs…</div>';
+  const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
+  item._abortController = controller;
+  const signalOpt = controller ? { signal: controller.signal } : {};
+  const initPhase = !item._tourLoaded ? 'Touren laden' : 'Setlist.fm';
+  if (typeof _abendRenderLoadingBar === 'function') {
+    _abendRenderLoadingBar(songEl, artist, tourName, initPhase, 'supportCancelLoad(this)');
+  }
   if (arrow) arrow.textContent = '⏳';
-  try {
-    const buttonsHtml = `
+  const buttonsHtml = `
       ${HAS_KI ? '<button type="button" class="more-btn gemini-only-btn" onclick="loadMoreSongs(this)">＋ Mehr Setlist-Songs</button>' : ''}
       <button type="button" class="more-btn" onclick="loadSpotifyFallback(this)" style="border-color:#1db954; color:#1db954; margin-left:6px;">🎧 Top-10 (Spotify)</button>
       <div class="add-song-wrap">
@@ -6477,10 +6622,15 @@ async function _abendLoadSupportSongs(songEl, item, tourName, forceRefresh = fal
         </div>
       </div>
     `;
-
+  try {
     if (!item._tourLoaded) {
       let td = { active_tour: null, past_tours: [] };
-      try { td = await (await fetch(`/get_tour_options?artist=${encodeURIComponent(artist)}`)).json(); } catch(_) {}
+      try {
+        td = await (await fetch(`/get_tour_options?artist=${encodeURIComponent(artist)}`, signalOpt)).json();
+      } catch(tourErr) {
+        if (tourErr?.name === 'AbortError' || controller?.signal?.aborted) throw tourErr;
+      }
+      if (controller?.signal?.aborted) return;
       item._tourOptions = [{ value: '', label: 'Setlist-Typ wählen' }];
       if (td.active_tour) item._tourOptions.push({ value: td.active_tour.name, label: `🎤 ${td.active_tour.name} (aktuell)` });
       (td.past_tours || []).forEach(t => { const yr = t.from ? t.from.slice(0,4) : ''; item._tourOptions.push({ value: t.name, label: `${t.name}${yr ? ` · ${yr}` : ''}` }); });
@@ -6488,15 +6638,21 @@ async function _abendLoadSupportSongs(songEl, item, tourName, forceRefresh = fal
       item._tourOptions.push({ value: '__festival__', label: '🎪 Festival' });
       item._tourOptions.push({ value: '__best_of__', label: '⭐ Best-of Setlist' });
       item._tourLoaded = !td.error;
+      if (typeof _abendRenderLoadingBar === 'function') {
+        _abendRenderLoadingBar(songEl, artist, tourName, 'Setlist.fm', 'supportCancelLoad(this)');
+      }
     }
+    if (controller?.signal?.aborted) return;
     const opts = item._tourOptions.map(o => `<option value="${_esc(o.value)}"${o.value === tourName ? ' selected' : ''}>${o.label}</option>`).join('');
     const tourSelectHtml = `<div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;margin-bottom:6px;"><select class="abend-support-tour-select" aria-label="Setlist-Typ und Tour für ${_esc(artist)}" onchange="abendSupportTourChange(this)" style="background:#111;border:1px solid #333;border-radius:6px;color:#ddd;font-size:11px;padding:5px 7px;cursor:pointer;max-width:100%;">${opts}</select><button type="button" class="support-refresh-btn" aria-label="Setlist für ${_esc(artist)} neu laden" onclick="supportRefreshSongs(this)" style="font-size:11px;padding:5px 8px;">Neu laden</button></div>`;
 
     const resp = await fetch('/more_songs', {
       method: 'POST', headers: {'Content-Type': 'application/json'},
       body: JSON.stringify({ artist, already_have: [], needed: 30, mode: 'concert', tour_name: tourName, force: forceRefresh, ...getTypeSongCounts() }),
+      ...signalOpt,
     });
     const data = await resp.json();
+    if (controller?.signal?.aborted) return;
     if (data.error === 'rate_limited') {
       songEl.innerHTML = tourSelectHtml + '<div style="color:#f9a825;font-size:11px;padding:4px 0;">⚠️ Setlist.fm Rate-Limit — bitte kurz warten und neu laden.</div>' + buttonsHtml;
       if (arrow) arrow.textContent = '▾';
@@ -6526,13 +6682,21 @@ async function _abendLoadSupportSongs(songEl, item, tourName, forceRefresh = fal
     let uriMap = Object.assign({}, data.uris || {});
     const missing = songs.filter(s => !uriMap[s]);
     if (missing.length) {
+      if (controller?.signal?.aborted) return;
+      if (typeof _abendRenderLoadingBar === 'function') {
+        _abendRenderLoadingBar(songEl, artist, tourName, 'Spotify-Abgleich', 'supportCancelLoad(this)');
+      }
       try {
         const chk = await fetch('/check_spotify', {
           method: 'POST', headers: {'Content-Type': 'application/json'},
           body: JSON.stringify({artist, songs: missing}),
+          ...signalOpt,
         });
         Object.assign(uriMap, (await chk.json()).results || {});
-      } catch(_) {}
+      } catch(chkErr) {
+        if (chkErr?.name === 'AbortError' || controller?.signal?.aborted) throw chkErr;
+      }
+      if (controller?.signal?.aborted) return;
     }
     const verified = songs.filter(s => uriMap[s]);
 
@@ -6583,16 +6747,29 @@ async function _abendLoadSupportSongs(songEl, item, tourName, forceRefresh = fal
     updateBulkButtonsState(songEl);
     if (arrow) arrow.textContent = '▾';
   } catch(e) {
+    if (typeof _abendClearLoadingBar === 'function') _abendClearLoadingBar(songEl);
+    if (e?.name === 'AbortError' || controller?.signal?.aborted) {
+      if (!hadExistingContent) {
+        delete songEl.dataset.loaded;
+        const options = (item._tourOptions || [{value: tourName || '', label: tourName || 'Setlist-Typ wählen'}])
+          .map(option => `<option value="${_esc(option.value)}"${option.value === tourName ? ' selected' : ''}>${option.label}</option>`).join('');
+        const controls = `<div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;margin-bottom:6px;"><select class="abend-support-tour-select" aria-label="Setlist-Typ und Tour für ${_esc(artist)}" onchange="abendSupportTourChange(this)">${options}</select><button type="button" class="support-refresh-btn" aria-label="Setlist für ${_esc(artist)} neu laden" onclick="supportRefreshSongs(this)">Neu laden</button></div>`;
+        songEl.innerHTML = controls + '<div class="setlist-cancel-note">⏹ Ladevorgang abgebrochen.</div>' + buttonsHtml;
+      } else if (typeof _abendShowCancelNote === 'function') {
+        _abendShowCancelNote(songEl);
+      }
+      if (arrow) arrow.textContent = '▾';
+      return;
+    }
     const options = (item._tourOptions || [{value: tourName || '', label: tourName || 'Setlist-Typ wählen'}])
       .map(option => `<option value="${_esc(option.value)}"${option.value === tourName ? ' selected' : ''}>${option.label}</option>`).join('');
     const controls = `<div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;margin-bottom:6px;"><select class="abend-support-tour-select" aria-label="Setlist-Typ und Tour für ${_esc(artist)}" onchange="abendSupportTourChange(this)">${options}</select><button type="button" class="support-refresh-btn" aria-label="Setlist für ${_esc(artist)} neu laden" onclick="supportRefreshSongs(this)">Neu laden</button></div>`;
-    songEl.innerHTML = controls + '<div style="font-size:11px;color:#e63946;padding:4px 0;">Fehler beim Laden.</div>' + `
-      ${HAS_KI ? '<button type="button" class="more-btn gemini-only-btn" onclick="loadMoreSongs(this)">＋ Mehr Setlist-Songs</button>' : ''}
-      <button type="button" class="more-btn" onclick="loadSpotifyFallback(this)" style="border-color:#1db954; color:#1db954; margin-left:6px;">🎧 Top-10 (Spotify)</button>
-    `;
+    songEl.innerHTML = controls + '<div style="font-size:11px;color:#e63946;padding:4px 0;">Fehler beim Laden.</div>' + buttonsHtml;
     if (arrow) arrow.textContent = '▾';
   } finally {
     songEl.dataset.loading = '0';
+    if (item._abortController === controller) item._abortController = null;
+    if (typeof _abendClearLoadingBar === 'function') _abendClearLoadingBar(songEl);
     const currentRefreshButton = item.querySelector('.support-refresh-btn');
     const currentTourSelect = item.querySelector('.abend-support-tour-select');
     if (currentRefreshButton) currentRefreshButton.disabled = false;
@@ -6990,12 +7167,18 @@ function abendPickSearchResult(name, date, venue) {
 }
 
 function resetAbend() {
+  if (_abendFetchController) {
+    _abendFetchController.abort();
+    _abendFetchController = null;
+  }
+  _abendFetchToken += 1;
   document.getElementById('abend-picker-card').style.display = 'block';
   document.getElementById('abend-concert-view').style.display = 'none';
   document.getElementById('abend-concert-select').value = '';
   const customLabel = document.getElementById('abend-custom-select-label');
   if (customLabel) customLabel.textContent = '— Konzert wählen —';
   document.getElementById('abend-playlist-result').textContent = '';
+  _abendClearLoadingBar(document.getElementById('abend-song-list'));
   _abendArtist = _abendDate = _abendVenue = _abendCity = _abendTour = _abendActiveTour = _abendSelectedTour = '';
   _abendUserPickedTour = false;
   _abendCoHeadliners = [];

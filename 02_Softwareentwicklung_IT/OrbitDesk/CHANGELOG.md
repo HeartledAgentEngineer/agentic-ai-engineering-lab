@@ -1,5 +1,16 @@
 ## Unveröffentlicht
 
+## [0.11.81] - 2026-12-28
+
+### Geändert
+- „Was noch kommt“ hat zwei Scrollstellen: Auf den Aufgaben scrollt nur dieses Projekt, am Projektkopf scrollen die Projekte. Ein aufgeklapptes
+  Projekt zeigt sofort alle Aufgaben, der Knopf „weitere Aufgaben“ entfällt (#746).
+
+### Behoben
+- Ein Projekt zeigte das falsche Programm, wenn der Chat eines anderen Projekts dessen Arbeitsordner nebenbei berührt hatte. Jetzt zählt der
+  eigene Chat, sobald er sich danach gemeldet hat. Lebenszeichen und letzter Schreibzugriff stehen getrennt da (#579).
+- Lehnt OrbitDesk eine Sprachaufnahme vom Tablet ab, kommt der echte Grund an und nicht mehr „OrbitDesk antwortet gerade nicht“ (#731).
+
 ## [0.11.80] - 2026-12-28
 
 ### Neu
