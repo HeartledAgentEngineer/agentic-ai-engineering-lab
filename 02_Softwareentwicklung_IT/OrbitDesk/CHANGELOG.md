@@ -1,5 +1,18 @@
 ## Unveröffentlicht
 
+## [0.11.61] - 2026-12-28
+
+### Geändert
+- Beim Start holen die Shuttles weiter nach links aus, bevor sie in die Rechtskurve gehen (#681).
+
+### Behoben
+- Kleine Shuttles lassen sich nicht mehr in den Rahmen des Hangarfensters ziehen. Zuschnitt und Flugbahn folgen jetzt den schrägen Kanten
+  im Bild (#683).
+- „Was noch kommt“ springt beim Auffrischen nicht mehr nach oben (#616). Solange du scrollst, wird die Liste nicht neu gezeichnet.
+- Der Folgeauftrag steht nicht mehr als eigene Karte über allen Projekten, sondern als ein Satz am Kopf seines Projekts, zum Beispiel
+  „Geht nach der laufenden Aufgabe mit #605 weiter“. Schon abgeschlossene Aufgaben wirken dadurch nicht mehr offen (#616).
+- Scheitert das Nachsehen einmal, steht dort „nächster Versuch folgt“. Bisher hieß es fälschlich, es werde nichts mehr gestartet (#616).
+
 ## [0.11.60] - 2026-12-28
 
 ### Neu

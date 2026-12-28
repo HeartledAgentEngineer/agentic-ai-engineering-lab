@@ -214,63 +214,29 @@ def test_ueberholter_folgestart_bei_fremdem_issue_kein_doppelweck_und_spaete_qui
     assert fs.status() == {}
 
 
-def test_oberflaeche_trennt_aufraeumen_von_folgeauftraegen():
-    """#562: Aufräumen behält bei 0 Arbeitsresten seinen Leertext; Folgeaufträge stehen unter In Arbeit bzw. Warteschlange."""
+def test_folgeauftrag_ist_ein_satz_am_projektkopf():
+    """#616: keine eigene Karte über den Projekten, und Erledigtes steht nicht mehr als offen da."""
     import json
     import shutil
     import subprocess
     from orbitdesk import leitwarte_ui
 
+    js = leitwarte_ui.render_js()
+    assert "folgestartsZeigen" not in js and "Folgeauftrag · " not in js
     node = shutil.which("node")
     if not node:
         pytest.skip("node fehlt")
-    js = leitwarte_ui.render_js()
-    assert 'dock = el("sp-gelandet")' not in js, "Folgeaufträge dürfen nicht mehr in sp-gelandet landen"
-    start = js.index("  function folgestartsZeigen(")
-    ende = js.index("\n  }", start) + 4
-    code = """
-var spalten = {
-  "sp-gelandet": { leer: true, kinder: [{ cls: "leer", text: "Alles aufgeräumt." }] },
-  "sp-flug": { kinder: [{ cls: "leer", text: "nichts in Arbeit" }] },
-  "sp-auftraege": { kinder: [{ cls: "leer", text: "Nichts in der Warteschlange" }] },
-};
-function wrap(s) {
-  return {
-    querySelector(sel) { return sel === ".leer" ? s.kinder.find(k => k.cls === "leer") || null : null; },
-    insertBefore(node) { s.kinder.unshift(node); },
-  };
-}
-Object.values(spalten).forEach(s => { s.kinder[0].remove = () => { s.kinder = s.kinder.filter(k => k.cls !== "leer"); }; });
-function el(id) { return spalten[id] ? wrap(spalten[id]) : null; }
-function sichtbar() { return true; }
-function datum(z) { return String(z).slice(0, 16); }
-function knoten(tag, text, parent, cls) {
-  var n = { tag, text: text || "", cls: cls || "", kinder: [] };
-  if (parent) parent.kinder.push(n);
-  return n;
-}
-""" + js[start:ende] + """
-folgestartsZeigen({
-  folgestarts: {
-    orbitdesk: { pr: 501, issue: 400, ziel: 401, phase: "versand", zeit: "2026-12-27T12:00:00Z",
-                 empfang_bestaetigt: false, arbeitsbeginn: false, ueberholt: true, aktives_issue: 405,
-                 satz: "Überholt." },
-    typefree: { pr: 502, issue: 410, ziel: null, phase: "offen", zeit: "2026-12-27T12:05:00Z",
-                empfang_bestaetigt: false, arbeitsbeginn: false, ueberholt: false, satz: "Wartet." },
-  }
-});
-console.log(JSON.stringify({
-  gelandet: spalten["sp-gelandet"].kinder.map(k => k.text),
-  flug: spalten["sp-flug"].kinder.map(k => k.kinder.map(c => c.text)),
-  auftraege: spalten["sp-auftraege"].kinder.map(k => k.kinder.map(c => c.text)),
-}));"""
+    start = js.index("  function folgeSatz(")
+    code = js[start:js.index("\n  }", start) + 4] + """
+var offen = { phase: "offen", issue: 20, auto: true, satz: "Wartet auf Kontingent." };
+console.log(JSON.stringify([
+  folgeSatz(undefined, null, [30]), folgeSatz(offen, 25, [25, 30]), folgeSatz(offen, 25, [25]), folgeSatz(offen, null, [30]),
+  folgeSatz({ phase: "versand", issue: 20, ziel: 30, satz: "Unterwegs." }, null, [30]),
+  folgeSatz({ phase: "versand", issue: 20, ziel: 30, ueberholt: true, satz: "Alt." }, 25, [30])]));"""
     r = subprocess.run([node, "-"], input=code, capture_output=True, encoding="utf-8", timeout=20)
     assert r.returncode == 0, r.stderr[-800:]
-    erg = json.loads(r.stdout)
-    assert erg["gelandet"] == ["Alles aufgeräumt."]
-    assert len(erg["flug"]) == 1 and "PR #501 (#400) → #401" in erg["flug"][0][0]
-    assert "Empfang unbestätigt" in erg["flug"][0][1] and "ungeklärt/überholt · aktiv #405" in erg["flug"][0][1]
-    assert len(erg["auftraege"]) == 1 and "PR #502 (#410) → nächste offene Aufgabe" in erg["auftraege"][0][0]
+    assert json.loads(r.stdout) == ["", "Geht nach der laufenden Aufgabe mit #30 weiter.", "", "Nächste Aufgabe #30: Wartet auf Kontingent.",
+                                    "Auftrag für #30: Unterwegs.", ""]
 
 
 def _reserviert(welt):
