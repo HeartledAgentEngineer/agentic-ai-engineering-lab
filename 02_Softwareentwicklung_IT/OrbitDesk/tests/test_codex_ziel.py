@@ -12,7 +12,7 @@ from orbitdesk import codex_messen, codex_ziel as cz, issue_reihenfolge as ir, l
 @pytest.fixture()
 def welt(tmp_path, monkeypatch):
     monkeypatch.setattr(ir, "PFAD", tmp_path / "folge.sqlite")
-    w = SimpleNamespace(besitz=("codex", "chat-1"), stand="usageLimited", seit=time.time() - 3600, ok=True, status="zugestellt", ruht=True, frei=True, rpc=[], gesendet=[])
+    w = SimpleNamespace(marke="codex", besitz=("codex", "chat-1"), stand="usageLimited", seit=time.time() - 3600, ok=True, status="zugestellt", ruht=True, frei=True, rpc=[], gesendet=[])
     monkeypatch.setattr(cz.chat_inspektor, "ist_sensibles_thema", lambda t: t == "geheim")
     monkeypatch.setattr(cz.chat_inspektor, "gebundene_sitzungen", lambda **k: [("alpha", "codex", "chat-1"), ("geheim", "codex", "chat-2")])
     monkeypatch.setattr(cz.chat_inspektor, "gebundene_sitzung", lambda t, **k: ("codex", "chat-1"))
@@ -20,6 +20,8 @@ def welt(tmp_path, monkeypatch):
     monkeypatch.setattr(cz.zusammenhang, "chat_ruht", lambda *a: w.ruht)
     monkeypatch.setattr(cz.fd, "_bindung", lambda *a, **k: w.besitz)
     monkeypatch.setattr(cz.projekt_folge, "weiter", lambda: {"alpha": ""})
+    monkeypatch.setattr(cz.ld, "repo_wurzel", lambda: tmp_path)
+    monkeypatch.setattr(cz.besitz, "lesen", lambda _p: w.marke)
 
     def frei(*_a):
         if not w.frei:
@@ -184,3 +186,12 @@ def test_unbekannter_chat_haelt_andere_nicht_auf(monkeypatch):
     monkeypatch.setattr(cz.codex_senden, "programm", lambda: "codex")
     monkeypatch.setattr(codex_messen, "_abfragen", lambda _p, _f, fragen, _x: fragen(G()))
     assert cz._ziel_rpc([("thread/goal/get", {})] * 3) == [None, {}, {"status": "paused"}]
+
+
+@pytest.mark.parametrize("marke", ["claude", ""])
+def test_ohne_codex_als_master_keine_zeile(welt, marke):
+    """#647: Führt ein anderes Programm das Projekt, steht am Projekt weder Codex-Ziel noch Knopf."""
+    welt.takt()
+    assert "alpha" in cz.status()
+    welt.marke = marke
+    assert cz.status() == {}

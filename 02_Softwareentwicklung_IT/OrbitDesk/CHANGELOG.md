@@ -1,5 +1,14 @@
 ## Unveröffentlicht
 
+## [0.11.54] - 2026-12-28
+
+### Behoben
+- Startet ein Programm ein Issue mit `werkzeuge/auftrag.py`, steht es am Shuttle (#647): „gestartet von Codex“, zehn Minuten lang auch in
+  seiner Farbe. Bisher erschien das Programm, das zuletzt im Ordner geschrieben hatte. Erkannt werden Claude Code und Codex.
+- Der Chat „portfolio-optimierung“ zählt zum Projekt `workspace`, ebenso der Arbeitsordner `wt-agentic-engineering`. Am Shuttle steht damit,
+  wer arbeitet, und „nächste Aufgabe“ findet Chat und Ordner.
+- „Ziel fortsetzen“ für Codex erscheint nur noch, wenn Codex das Projekt führt.
+
 ## [0.11.53] - 2026-12-28
 
 ### Behoben
