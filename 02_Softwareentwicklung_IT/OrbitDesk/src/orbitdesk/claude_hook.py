@@ -61,6 +61,7 @@ WERKZEUG = "claude"
 FILE_CHANGED_HINWEIS = "OrbitDesk: Technischen Vorbereitungsauftrag aus dem lokalen Signal fortsetzen.\n"
 SPERRFRIST = 0.3                 # Sekunden je Sperre (Themensperre, Dateisperre)
 VORMERK_BUDGET = 0.6             # Sekunden für das Vormerken (danach keine weitere Datei)
+HOECHSTENS_S = 30.0              # danach endet der Prozess in jedem Fall
 BESTAETIGEN_BUDGET = 0.4         # Sekunden für das Bestätigen nach der Ausgabe
 
 
@@ -292,6 +293,15 @@ def _auftrag_bei_stop(kennung: str, ausgabe: Callable[[str], None]) -> bool:
     return True
 
 
+def wachhund() -> None:
+    """Bleibt die Eingabe aus oder hängt etwas, endet der Hook trotzdem (#472)."""
+    import threading
+
+    uhr = threading.Timer(HOECHSTENS_S, os._exit, (0,))
+    uhr.daemon = True
+    uhr.start()
+
+
 def main(eingabe: bytes | None = None) -> int:
     """Einstieg für `python -m`; Rückgabewert immer 0."""
     try:
@@ -303,6 +313,7 @@ def main(eingabe: bytes | None = None) -> int:
 
 
 if __name__ == "__main__":
+    wachhund()
     _rueckgabe = main()
     try:
         sys.stdout.flush()
