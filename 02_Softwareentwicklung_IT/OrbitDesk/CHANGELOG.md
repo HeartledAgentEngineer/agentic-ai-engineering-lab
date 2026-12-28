@@ -1,5 +1,16 @@
 ## Unveröffentlicht
 
+## [0.11.63] - 2026-12-28
+
+### Neu
+- Ist die Automatik eines Projekts an, startet die oberste Aufgabe auch dann, wenn das Projekt gerade ruht (#682). Bisher brauchte es
+  dafür einen Merge im selben Projekt. Es startet immer nur ein ruhendes Projekt zur Zeit, in der Reihenfolge der Warteschlange.
+- Unter 1 GB freiem Arbeitsspeicher wartet der Start. Der Grund steht am Kopf des Projekts (#682).
+- Ein alter Zweig im Arbeitsordner wird freigegeben, wenn genau sein Stand gemergt ist (#682).
+
+### Behoben
+- Die Automatik sortierte Aufgaben nach Nummer statt nach geplanter Version. Jetzt nimmt sie die, die in „Was noch kommt“ oben steht (#682).
+
 ## [0.11.62] - 2026-12-28
 
 ### Neu

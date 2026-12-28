@@ -10,8 +10,10 @@ from datetime import datetime
 from pathlib import Path
 
 from . import anzeige, besitz, chat_inspektor, chat_nachricht, claude_wecken, folgestart as fs, kaskade, leitwarte_aktivitaet
-from . import leitwarte_bindung as bindung, leitwarte_daten as ld, modi, paare, projekt_folge
+from . import leitwarte_bindung as bindung, leitwarte_daten as ld, modi, paare, projekt_folge, rechner
 
+RUHE_TAKT = 120.0         # #682: so oft wird nach ruhenden Projekten gesehen
+SPEICHER_GB = 1.0         # #682: darunter startet kein weiteres ruhendes Projekt
 BEGINN_FRIST = 600.0      # so lange darf ein Chat nach der Quittung brauchen, bis er sichtbar arbeitet
 
 
@@ -145,13 +147,65 @@ def nach_merge(repo, run=ld._ausfuehren) -> list[str]:
         p = max(eigene, key=lambda p: p["mergedAt"])
         issues = [i["number"] for i in p["closingIssuesReferences"]]
         if len(issues) == 1 and p["headRefName"].endswith(f"-{issues[0]}") and fs.automatisch_vormerken(
-                projekt, p["number"], issues[0], p["headRefOid"]):
+                projekt, p["number"], issues[0], p["headRefOid"], p["mergedAt"]):
             neu.append(projekt)
     return neu
 
 
+def _offene_issues(repo, run=ld._ausfuehren):
+    alle = json.loads(run(["gh", "issue", "list", "--state", "open", "--limit", "500", "--json", "number,title,labels,body"], repo))
+    if len(alle) >= 500:
+        raise fs.Warten("Issue-Liste nicht abgeschlossen")
+    return alle
+
+
+def _des_projekts(alle, thema):
+    # #594: Etiketten schreiben den Projektnamen auch mit Unterstrich, deshalb hier vergleichen und nicht bei GitHub filtern.
+    from . import geparkt
+    eigene = [i for i in alle if any(l["name"].lower().startswith("projekt:") and bindung.projekt(l["name"][8:].lower()) == thema
+                                     for l in i["labels"])]
+    return eigene, geparkt.ohne_geparkte(thema, eigene)      # #634: eine offene Entscheidung hält nur ihre eigene Aufgabe auf
+
+
+_ruhe_zuletzt = [0.0]
+
+
+def ruhende(repo, run=ld._ausfuehren, uhr=time.monotonic) -> list[str]:
+    """#682: Ein freigegebenes Projekt mit offenen Aufgaben beginnt auch ohne vorherigen Merge."""
+    freigaben = [p for p in projekt_folge.weiter() if not chat_inspektor.ist_sensibles_thema(p)]
+    if not freigaben or (_ruhe_zuletzt[0] and uhr() - _ruhe_zuletzt[0] < RUHE_TAKT):
+        return []
+    _ruhe_zuletzt[0] = uhr()
+    alle, neu = _offene_issues(repo, run), []
+    wartend = {r["projekt"] for r in fs._offen() if fs.ruhend(r)}
+    for projekt in freigaben:
+        if not _des_projekts(alle, projekt)[1]:
+            if projekt in wartend:
+                fs.zuruecknehmen(projekt, "Keine Aufgabe mehr offen")
+        elif fs.ruhend_vormerken(projekt):
+            neu.append(projekt)
+    return neu
+
+
+def _fertiger_zweig(repo, wt, run=ld._ausfuehren):
+    """#682: Liegt im ruhenden Ordner noch ein Zweig, muss genau sein Stand gemergt sein. Sonst gehört er jemandem."""
+    branch = run(["git", "branch", "--show-current"], wt).strip()
+    if not branch:
+        return "", ""
+    kopf = run(["git", "rev-parse", "HEAD"], wt).strip()
+    prs = json.loads(run(["gh", "pr", "list", "--state", "merged", "--base", "main", "--head", branch, "--limit", "20",
+                          "--json", "headRefOid,isCrossRepository"], repo))
+    if not any(p["headRefOid"] == kopf and p["isCrossRepository"] is False for p in prs):
+        raise fs.Warten("Arbeitskopie inzwischen anders belegt")
+    return branch, kopf
+
+
 def _stand(repo, r):
     thema = r["projekt"]
+    if fs.ruhend(r) and r["phase"] == "offen":
+        frei = rechner.speicher_frei_gb()
+        if frei is not None and frei < SPEICHER_GB:
+            raise fs.Warten("Arbeitsspeicher zu knapp")
     ziel = _bindung(repo, thema)
     baeume = ld.worktrees_lesen(repo)
     aktiv = leitwarte_aktivitaet.worktree_zuordnen(leitwarte_aktivitaet.aktivitaeten(), {w["name"] for w in baeume})
@@ -167,23 +221,23 @@ def _stand(repo, r):
                     issues=[dict(nummer=r["ziel"], labels=["projekt:" + thema])])
     if r.get("erlaubt") == fs.ALLE:
         _frei(ziel[0], thema)
-    branch, merge = mergebeleg(repo, r)
+    ruhe = fs.ruhend(r)
+    branch, merge = ("", "origin/main") if ruhe else mergebeleg(repo, r)
     if any(bindung.chat_projekt(a["thema"]) == thema for a in aktiv):
         raise fs.Warten("Arbeitsphase noch aktiv")
     _bereit(ziel, thema)
     wt = _ordner(thema, baeume)
-    # #594: Etiketten schreiben den Projektnamen auch mit Unterstrich, deshalb hier vergleichen und nicht bei GitHub filtern.
-    alle = json.loads(ld._ausfuehren(["gh", "issue", "list", "--state", "open", "--limit", "500", "--json", "number,labels,body"], repo))
-    issues = [i for i in alle if any(l["name"].lower().startswith("projekt:") and bindung.projekt(l["name"][8:].lower()) == thema
-                                     for l in i["labels"])]
-    if len(alle) >= 500 or any(i["number"] == r["issue"] for i in issues):
+    if ruhe:
+        branch, r["stand"] = _fertiger_zweig(repo, wt, ld._ausfuehren)
+    eigene, issues = _des_projekts(_offene_issues(repo, ld._ausfuehren), thema)
+    if any(i["number"] == r["issue"] for i in eigene):
         raise fs.Warten("Issue-Liste nicht abgeschlossen")
-    from . import geparkt
-    issues = geparkt.ohne_geparkte(thema, issues)      # #634: eine offene Entscheidung hält nur ihre eigene Aufgabe auf
+    if not issues:
+        raise fs.Warten("Keine Folgeaufgabe offen")
     r["hauptstand"] = abraeumen(repo, wt, r, branch, merge)
     r["bindung"] = ziel
     return dict(worktrees=ld.worktrees_lesen(repo), aktivitaet=aktiv,
-                issues=[dict(nummer=i["number"], labels=[l["name"] for l in i["labels"]]) for i in issues],
+                issues=[dict(nummer=i["number"], titel=i.get("title") or "", labels=[l["name"] for l in i["labels"]]) for i in issues],
                 gelandet=[dict(nummer=r["pr"], projekt=thema, branch=branch)])
 
 
@@ -215,7 +269,8 @@ def _vor_dem_senden(repo, r):
 def _senden(repo, r, nr):
     thema = r["projekt"]
     ziel, wt = _vor_dem_senden(repo, r)
-    text = (f"OrbitDesk Folgeauftrag nach PR #{r['pr']}. Prüfe die Zuständigkeit für {thema} und Issue #{nr}. "
+    anlass = "OrbitDesk Startauftrag, das Projekt ruht gerade." if fs.ruhend(r) else f"OrbitDesk Folgeauftrag nach PR #{r['pr']}."
+    text = (f"{anlass} Prüfe die Zuständigkeit für {thema} und Issue #{nr}. "
             f"Quittiere bei gültiger Bindung im OrbitDesk-Paket mit "
             f"python -m orbitdesk.folge_dienst {_quittung(thema, r['pr'], nr)} "
             f"Nur bei erfolgreicher Quittung Issue #{nr} gemäß AGENTS.md im bestehenden {wt.name} bearbeiten. "
@@ -264,6 +319,10 @@ def beobachten(stop: threading.Event):
                 nach_merge(repo)
             except Exception:
                 pass      # GitHub nicht erreichbar: bereits Vorgemerktes läuft trotzdem weiter
+            try:
+                ruhende(repo)      # nach den Merges: Ein frischer Merge hat Vorrang
+            except Exception:
+                pass
             try:
                 landung.takt(repo)
             except Exception:
