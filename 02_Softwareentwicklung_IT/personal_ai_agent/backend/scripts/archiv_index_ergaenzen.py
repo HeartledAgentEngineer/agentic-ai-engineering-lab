@@ -255,6 +255,11 @@ def index_erweitern(
     abgebrochen = False
 
     try:
+        if _meta_lesen(ziel, "nachpflege_zuletzt"):
+            raise FremdeNummern(
+                "Diesen Index hat archiv_nachpflege.py fortgeschrieben, seine Nummern passen nicht "
+                "mehr zur Quelle. Bitte archiv_nachpflege.py verwenden - nichts geschrieben."
+            )
         roh_nachricht = ziel.execute("SELECT max(id) FROM nachrichten").fetchone()[0]
         ab_nachricht = -1 if roh_nachricht is None else int(roh_nachricht)
 
@@ -331,7 +336,7 @@ def index_erweitern(
         # 1) Nachrichten, Chunks und FTS-Zeilen anhaengen (nur neue ids) ------
         if neue_nachrichten:
             ziel.executemany(
-                "INSERT OR REPLACE INTO nachrichten (id, conversation_id, source, timestamp,"
+                "INSERT INTO nachrichten (id, conversation_id, source, timestamp,"
                 " role, text, title, project) VALUES (?,?,?,?,?,?,?,?)",
                 [tuple(z) for z in neue_nachrichten],
             )
@@ -344,7 +349,7 @@ def index_erweitern(
                 kennungen.append(kid)
         if neue_chunks:
             ziel.executemany(
-                "INSERT OR REPLACE INTO chunks (id, conversation_id, source, text, nachricht_ids,"
+                "INSERT INTO chunks (id, conversation_id, source, text, nachricht_ids,"
                 " beginn, ende, title, project, teil, quelldatei, hat_vektor)"
                 " VALUES (?,?,?,?,?,?,?,?,?,?,?,0)",
                 [
@@ -451,6 +456,10 @@ def index_erweitern(
     zaehler["abgebrochen"] = abgebrochen
     zaehler["dauer_s"] = round(time.time() - start, 1)
     return zaehler
+
+
+class FremdeNummern(RuntimeError):
+    """Der Index traegt eigene Nummern; ein Abgleich ueber die Quellnummern verloere Eintraege."""
 
 
 class BudgetUeberschritten(RuntimeError):
@@ -581,6 +590,9 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
                 index, memory_db, archiv, schreiben=schreiben, einbetter=einbetter,
                 budget_usd=args.budget, stapel=args.stapel, vorschau=vorschau,
             )
+    except FremdeNummern as e:
+        print(f"\n{e}")
+        return 2
     except BudgetUeberschritten as e:
         print(f"\nBudget-Grenze: {e}")
         print(bericht_text(memory_z, None, modus))

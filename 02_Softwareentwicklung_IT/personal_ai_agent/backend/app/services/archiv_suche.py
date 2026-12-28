@@ -229,6 +229,26 @@ VEKTOR_HINWEIS = {
 
 
 # ── Hilfen ─────────────────────────────────────────────────────────────────
+def abbruch_zurueckrollen(pfad: str) -> None:
+    """Einen hart abgebrochenen Schreiblauf zuruecknehmen, falls einer herumliegt.
+
+    SQLite stellt den alten Stand aus ``<index>-journal`` selbst wieder her,
+    aber nur ueber eine beschreibbare Verbindung; ``mode=ro`` scheitert sonst
+    dauerhaft. Schreibt gerade ein anderer Lauf, laesst SQLite dessen Journal
+    in Ruhe. Inhalte aendert diese Funktion nie.
+    """
+    if not os.path.exists(f"{pfad}-journal"):
+        return
+    try:
+        verbindung = sqlite3.connect(f"file:{pfad}?mode=rw", uri=True, timeout=5)
+        try:
+            verbindung.execute("SELECT count(*) FROM sqlite_master").fetchone()
+        finally:
+            verbindung.close()
+    except sqlite3.Error as e:
+        logger.warning("Archiv-Index: Zuruecknehmen nicht moeglich (%s)", type(e).__name__)
+
+
 def _normalisiere(wort: str) -> str:
     """Wort auf die Form bringen, die auch FTS5 vergleicht.
 
@@ -424,6 +444,8 @@ class ArchivSuche:
         return self.pfad is not None
 
     def _ro(self) -> sqlite3.Connection:
+        if self.pfad:
+            abbruch_zurueckrollen(self.pfad)
         verbindung = sqlite3.connect(f"file:{self.pfad}?mode=ro", uri=True)
         verbindung.row_factory = sqlite3.Row
         return verbindung
