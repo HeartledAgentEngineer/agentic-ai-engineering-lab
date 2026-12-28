@@ -214,6 +214,31 @@ def test_branch_wechsel_steht_im_protokoll_des_ordners(monkeypatch):
     assert oa._seit_wechsel(None, "fix/alpha-x-7") == 200.0 and oa._seit_wechsel(None, "alpha-x-7") is None
 
 
+@pytest.mark.parametrize("text, frage", [
+    ("- **Zwei Fragen:** Nennt ein Chat mehrere Aufgaben („Soll ich #7 abschließen? Soll ich bei #22 löschen?“), wird nichts geparkt.", False),
+    ("Der Knopf `Soll ich löschen?` ist weg.", False), ('Der Text "Darf ich löschen?" steht jetzt oben.', False),
+    ("Soll ich „alte Daten löschen“ ausführen?", True), ("Meine Frage: „Soll ich die Daten löschen?“", True), ("„Soll ich die Daten löschen?“", True),
+    ("„Soll ich die Daten löschen?“ Bitte antworte mit Ja oder Nein.", True),
+    ("Meine Frage: „Soll ich die Daten löschen?“ Bitte antworte mit Ja oder Nein.", True),
+    ("Ich frage dich „Soll ich die Daten löschen?“, bevor es weitergeht.", True),
+    ("Die entfernte Beispielfrage lautet: „Soll ich die Daten löschen?“", False),
+    ("Soll ich die Daten löschen? Der Knopf heißt „Weg damit?“.", True)])
+def test_zitierte_fragen_sind_keine(text, frage):
+    """#724: Ein Bericht mit einer Beispielfrage sollte mitten in der Landung geparkt werden."""
+    gefunden = oa._frageteil("Alles ist fertig. " + text)[0]
+    assert bool(gefunden) is frage and (not frage or "löschen" in gefunden) and "\x00" not in gefunden
+
+
+@pytest.mark.parametrize("pr, geparkt", [("laeuft", False), ("offen", False), ("", True)])
+def test_waehrend_der_landung_wird_nicht_geparkt(welt, monkeypatch, pr, geparkt):
+    monkeypatch.setattr(oa.geparkt, "naechste", lambda *a: 8)
+    welt.pr = pr
+    welt.schreiben("Soll ich die alten Daten löschen?")
+    welt.takt()
+    assert bool(oa.geparkt.offene("alpha")) is geparkt
+    assert geparkt or "löschen" in oa.status()["alpha"]["frage"]      # die Frage selbst geht nicht verloren
+
+
 def test_unbestaetigte_parkbitte_bringt_die_frage_zurueck(welt, monkeypatch):
     monkeypatch.setattr(oa.geparkt, "naechste", lambda *a: 9)
     welt.schreiben("Soll ich die alten Daten löschen?")
