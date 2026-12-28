@@ -38,24 +38,13 @@ Grundregel (**Make it work → Make it right**): Erst eine kleine, lauffähige
 Version (*Vertical Slice*), danach härten. Prüfaufwand richtet sich nach dem
 Risiko — nicht jedes kleine Projekt bekommt Vollbürokratie:
 
-| Stufe | Gilt für | Ablauf & Prüfung |
-|---|---|---|
-| **1. Prototyp / Lern-App / neues Tool** | Neue Ideen, erste Versionen (z. B. `examtrainer` v0.1) | **Kein Plan-Prüfkreis, kein 5-Satz-Vertrag, keine Abnahmetest-Pflicht.** Direkt lauffähig bauen, Linter/Syntax + 1–2 einfache Funktions-/Smoke-Tests grün → sofort nutzbar. Erst beim Schritt in den Alltag gilt Stufe 2. |
-| **2. Alltags-Projekt** | Läuft regelmäßig (`personal_ai_agent`, `OrbitDesk`, `typeFREE`, `Concertify`) | Eigener Worktree/Branch, knappe 5-Zeilen-Absprache statt Plan-Roman, grüne Tests/CI. **Keine Plan-Prüfung** bei normalen Features/Fixes; **höchstens 1 Ergebnis-Prüfrunde** am fertigen Code (nur Blocker). |
-| **3. Kritisch / Unumkehrbar** | OT/SPS, Datenschutz/Public-Repo, sensible Daten, große Architektur-Umbauten | Volle Strenge: Plan + Fremdprüfung + manuelles Go von Sebastian. |
+Die Stufen, die drei Spuren und die Grenzen für Prüfer stehen nur in `AGENTS.md`, Abschnitt
+„Arbeitsweise“. Hier steht die Herleitung.
 
-**Harte Grenzen gegen Modell-Overthinking (für alle Prüfer & Agenten):**
-
-- **Nur Blocker sperren:** Ein Prüfer darf nur echte Bugs, Sicherheitslücken,
-  Datenverlust-Risiken oder verfehlte Kernfunktionen als Einwand werten.
-  Stil-Wünsche, Doku-Wortklauberei, Zeilennummern-Kosmetik und hypothetische
-  Randfälle sind **kein** Einwand (`URTEIL: FREI`, optional mit kurzem Hinweis).
-- **Runden-Obergrenze:** Höchstens **1 Prüfrunde** (bei echten Blockern 1
-  Nachprüfung, danach Entscheidung durch Master oder Sebastian — kein endloses
-  Pingpong).
-- **WIP-Limit:** Möglichst höchstens **1–2 aktive Themen** gleichzeitig, damit
-  Kontingent und Fokus in sichtbaren Ergebnissen statt in Übergaben und
-  Merge-Konflikten landen.
+**Warum drei Spuren (28.12.2026, #663):** Kleine Korrekturen nahmen denselben Weg wie große Änderungen.
+Gemessen am 28.12.: ein CI-Lauf 4 bis 5 Minuten, eine Gegenprüfung 8 bis 9. Die meiste Zeit kosteten
+Wiederholungen nach rotem Test oder Prüfbefund. Deshalb entfällt die Gegenprüfung dort, wo ein Fehler
+nur die Anzeige trifft und leicht rückgängig zu machen ist.
 
 ## Tüfteln erlaubt, aber strukturiert
 
