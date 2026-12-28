@@ -70,6 +70,7 @@ from scripts.archiv_index_bauen import (  # noqa: E402
     _standard_archiv,
     _vektor_blob,
 )
+from scripts.whatsapp_kennungen import namen_in_index  # noqa: E402
 
 MAX_FEHLVERSUCHE = 5
 
@@ -598,6 +599,8 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         print(bericht_text(memory_z, None, modus))
         return 4
 
+    if schreiben and not args.nur_memory:
+        namen_in_index(quelle, index)
     print(bericht_text(memory_z, index_z, modus))
     if not schreiben:
         print("\nTrockenlauf - nichts geschrieben. Mit --schreiben anhaengen.")

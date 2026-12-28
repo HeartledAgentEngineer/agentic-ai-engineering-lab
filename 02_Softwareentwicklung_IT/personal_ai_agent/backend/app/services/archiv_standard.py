@@ -179,6 +179,8 @@ class StandardArchiv:
                                            "anderem Namen gespeichert sein. Sage das so. Fundstellen oben "
                                            "erwähnen den Namen nur und stammen aus anderen Gesprächen."}]
         treffer = self.in_gespraechen(fund["thema"], fund["gespraeche"])
+        if treffer and fund.get("hinweis"):
+            return treffer + [{"hinweis": fund["hinweis"]}]
         return treffer or [{"hinweis": f"Den Chat mit „{fund['namen'][0]}“ gibt es, zum gefragten Thema wurde "
                                        "darin nichts gefunden. Sage das so."}]
 

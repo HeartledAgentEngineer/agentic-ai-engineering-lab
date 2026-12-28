@@ -732,6 +732,16 @@ def _person_bezuege(name: str) -> Dict[str, int]:
     }
 
 
+def personen_mit_spitzname(spitzname: str) -> List[str]:
+    """Profile, in denen genau dieser Spitzname steht (Schreibweise egal)."""
+    ziel = _vergleichsform(spitzname)
+    if not ziel:
+        return []
+    return [name for name, eintrag in _profile_laden()["profile"].items()
+            if isinstance(eintrag, dict) and isinstance(eintrag.get("spitznamen"), list)
+            and any(_vergleichsform(s) == ziel for s in eintrag["spitznamen"])]
+
+
 def aehnliche_personen(name: str, hoechstens: int = 5) -> List[str]:
     """Vorhandene Namen, die gleich oder aehnlich klingen (Schreibweise, Teilname, Spitzname)."""
     ziel = _vergleichsform(name)
