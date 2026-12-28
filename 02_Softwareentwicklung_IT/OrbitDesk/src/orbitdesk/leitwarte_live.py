@@ -294,5 +294,5 @@ class Signale:
                 art = e.get("art") if e.get("art") in _TEXTE else "arbeitet"
                 platz.update(status="aktiv", nur_anzeige=True, harness=e["harness"], zeit=_zeit(e["zeit"]), art=art,
                              text=_TEXTE[art], wartet_seit=_zeit(e.get("wartet_seit")), **quelle)
-            elif _zeit(e["geschrieben"]):
-                platz["_schrieb"] = {"harness": e["harness"], "zeit": _zeit(e["geschrieben"]), "ruht": True, **quelle}
+            elif ruht := chat_erkennung.ruhend(e, thema):
+                platz["_schrieb"] = {**ruht, **quelle}

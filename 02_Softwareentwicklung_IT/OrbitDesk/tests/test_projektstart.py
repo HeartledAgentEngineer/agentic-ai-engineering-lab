@@ -234,7 +234,16 @@ def test_projektkopf_ist_eine_zeile_mit_aufklappbaren_hinweisen():
     js, css = leitwarte_ui.render_js(), leitwarte_ui.render_html()
     kopf = js[js.index("function hinweiseZeigen("):js.index("function wartend(") if js.index("function wartend(") > js.index("function hinweiseZeigen(") else None]
     assert "hinweisOffen[p] = kasten.open" in kopf and "innerHTML" not in kopf
-    assert 'aufgabenKnopf(l, e.p, "Weniger zeigen", false)' in js and ".karte.kompakt" in css
+
+
+def test_aufgaben_und_projekte_scrollen_getrennt():
+    """#746: Ein aufgeklapptes Projekt zeigt alle Aufgaben in einem eigenen Kasten, beide Stellen bleiben beim Auffrischen."""
+    js, css = leitwarte_ui.render_js(), leitwarte_ui.render_html()
+    assert "aufgabenKnopf" not in js and "alleAufgaben" not in js and ".aufgaben-mehr" not in css
+    kasten = css[css.index("    .aufgaben {"):css.index("    .aufgaben > .karte")]
+    assert "overflow-y:auto" in kasten and "overscroll-behavior:contain" in kasten and "max-height" in kasten
+    spalte = js[js.index("function spalte("):js.index("function spalte(") + 900]
+    assert spalte.index("innen[a.dataset.aufgaben] = a.scrollTop") < spalte.index("leeren(l)") < spalte.index("a.scrollTop = innen[")
 
 
 def test_automatik_gilt_fuer_das_projekt_auch_bei_anderem_chatnamen(monkeypatch, tmp_path):
