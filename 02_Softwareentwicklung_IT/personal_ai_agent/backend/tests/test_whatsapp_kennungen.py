@@ -163,3 +163,50 @@ def test_kaputte_merkdatei_bricht_ab_statt_neu_zu_beginnen(ziel, tmp_path, capsy
     assert _archiv(ziel) == []
     with open(wk.standard_pfad(ziel), encoding="utf-8") as f:
         assert f.read() == "{kaputt"
+
+
+def test_nachricht_mit_eckiger_klammer_wird_nicht_verdoppelt(ziel):
+    chats = [(1, "8001", "g.us", "Probegruppe"), (2, NUMMER, "s.whatsapp.net", None)]
+    con = _db(chats, [(1, 0, 0, "[Info] Treffen", 2), (1, 0, 1, "[A] [B] Punkt", 2)])
+    assert _lauf(ziel, con, {2: "Lena Probe"})["zeilen"][0]["text"] == "[Lena Probe] [Info] Treffen"
+    assert _lauf(ziel, con, {2: "Lena Probe"})["zeilen"] == []
+
+
+@pytest.mark.parametrize("alt, neu", [(1, 2), (2, 1)])
+def test_offen_gilt_fuer_nummer_und_lid_derselben_person(ziel, alt, neu):
+    """Der sichere Teil (neuer LID-Chat) darf den unsicheren Alt-Chat nicht mitziehen."""
+    alt_chat, neu_chat = (alt, NUMMER, "s.whatsapp.net", None), (neu, "9001", "lid", None)
+    texte = [(alt, *n[1:]) for n in TEXTE]
+    _lauf(ziel, _db([alt_chat], texte), {alt: "Lena Probe"})
+    _vergessen(ziel)
+    con = _db([alt_chat, neu_chat], texte + [(neu, 0, 9, "Per LID", None)], zuordnung_lid=[(neu, alt)])
+    for _ in range(2):
+        e = _lauf(ziel, con, {alt: "Lena Muster", neu: "Lena Muster"})
+        assert e["zeilen"] == [] and e["zahlen"]["offene_chats"] == 2
+
+
+def test_gleichstand_genau_an_der_grenze_bleibt_offen(ziel):
+    bestand = [(1, 0, m, f"Nachricht {m}", None) for m in range(21)]
+    _lauf(ziel, _db(EINZEL, bestand), {1: "Lena Probe"})
+    _vergessen(ziel)
+    chats = [(5, "491510000005", "s.whatsapp.net", None), (6, "491510000006", "s.whatsapp.net", None)]
+    gleich = [(c, 0, m, f"Nachricht {m}", None) for c in (5, 6) for m in range(3)]
+    e = _lauf(ziel, _db(chats, gleich), {5: "Bert Probe", 6: "Tilda Probe"})
+    assert e["zeilen"] == [] and e["zahlen"]["offene_chats"] == 2
+
+
+def test_zwei_alte_gespraeche_derselben_person_wechseln_nicht(ziel):
+    """Nummer- und LID-Chat haben je ein altes Gespraech: Neues landet in jedem Lauf im selben."""
+    alt = [(1, 0, m, f"Alt {m}", None) for m in range(8)]
+    lid = [(2, 0, 20 + m, f"Lid {m}", None) for m in range(5)]
+    chats = EINZEL + [(2, "9001", "lid", None)]
+    _lauf(ziel, _db(chats, alt + lid), {1: "Lena Probe", 2: "Lena Muster"})      # noch ohne jid_map: zwei Gespraeche
+    _vergessen(ziel)
+    ziele = []
+    neu = []
+    for minute in (40, 41):
+        neu.append((2, 0, minute, f"Neu {minute}", None))
+        e = _lauf(ziel, _db(chats, alt + lid + neu, zuordnung_lid=[(2, 1)]), {1: "Lena Probe", 2: "Lena Muster"})
+        assert [z["text"] for z in e["zeilen"]] == [f"Neu {minute}"]
+        ziele.append(e["zeilen"][0]["conversation_id"])
+    assert ziele == ["whatsapp-Lena Probe"] * 2

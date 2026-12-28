@@ -126,12 +126,16 @@ def _normtext(text: Optional[str]) -> str:
     return UNSICHTBAR.sub("", text or "").strip()
 
 
-_ABSENDER = re.compile(r"^\[[^\[\]\n]{1,80}\] ")
+_ABSENDER = re.compile(r"^(?:\[[^\[\]\n]{1,80}\] )+")
 
 
 def _vergleichstext(text: Optional[str]) -> str:
-    """Text ohne vorangestellten Absender: Der kann fehlen oder spaeter anders heissen."""
-    return _ABSENDER.sub("", _normtext(text), count=1)
+    """Text ohne vorangestellten Absender: Der kann fehlen oder spaeter anders heissen.
+
+    Alle fuehrenden Klammern fallen weg, auch eigene der Nachricht. Sonst ergaeben
+    ``[Name] [Info] Text`` im Archiv und ``[Info] Text`` in WhatsApp Verschiedenes.
+    """
+    return _ABSENDER.sub("", _normtext(text))
 
 
 def zu_iso_ms(ms: Optional[int]) -> Optional[str]:
@@ -357,7 +361,7 @@ def finde_verknuepfungen(bestehende: Dict[str, Any],
         else:
             # Kein sicherer Beleg, aber zu viel fuer Zufall: fuer baue_zeilen vormerken
             for chat, zahl in zaehler.items():
-                if zahl >= max(1, len(schluessel) * MIN_ANTEIL):
+                if zahl >= max(1, int(len(schluessel) * MIN_ANTEIL)):
                     hinweise[chat].append({"kennung": kennung, "allein": len(zaehler) == 1,
                                            "vollstaendig": zahl == len(schluessel)})
     return {"verknuepft": verknuepft, "bericht": bericht, "hinweise": hinweise}
@@ -480,30 +484,39 @@ def kennungen_zuordnen(chats: Dict[int, Dict[str, Any]], zuordnung: Dict[int, Di
             festlegen(cid, *gemerkt)
     vergeben = {k for k, _ in ergebnis.values()}
     for b in sorted(verknuepfung["bericht"], key=lambda b: -b["treffer"]):
-        if b["chat"] in chats and b["chat"] not in ergebnis and b["kennung"] not in vergeben:
+        if (b["chat"] in chats and b["chat"] not in ergebnis and b["kennung"] not in vergeben
+                and not buch.holen(chats[b["chat"]].get("jids") or [])):     # sonst unten, wie gemerkt
             festlegen(b["chat"], b["kennung"], titel_von(b["kennung"]))
             vergeben.add(b["kennung"])
     for cid in sorted(set(chats) - set(ergebnis)):
+        if cid in ergebnis or cid in offen:
+            continue
+        jids = set(chats[cid].get("jids") or [])
         gemerkt = buch.holen(chats[cid].get("jids") or [])     # andere Form derselben Person
         if gemerkt:
             festlegen(cid, *gemerkt)
             continue
+        # Nummer- und LID-Chat derselben Person werden nur gemeinsam entschieden
+        person = [cid] + [x for x in sorted(chats) if x != cid and x not in ergebnis
+                          and jids & set(chats[x].get("jids") or [])]
         basis, titel = basis_kennung(cid, chats[cid], zuordnung.get(cid))
-        hinweise = [h for h in verknuepfung["hinweise"].get(cid, []) if h["kennung"] not in vergeben]
+        hinweise = [h for x in person for h in verknuepfung["hinweise"].get(x, [])
+                    if h["kennung"] not in vergeben]
         if hinweise:
             h = hinweise[0]
             gleich = re.fullmatch(re.escape(basis) + r"(-\d+)?", h["kennung"]) is not None
-            if len(hinweise) == 1 and h["allein"] and h["vollstaendig"] and gleich:
-                festlegen(cid, h["kennung"], titel_von(h["kennung"]))
-                vergeben.add(h["kennung"])
-            else:
-                offen.add(cid)
-            continue
-        kennung, nummer = basis, 2
-        while kennung in belegt:
-            kennung = f"{basis}-{nummer}"
-            nummer += 1
-        festlegen(cid, kennung, titel)
+            if not (len(hinweise) == 1 and h["allein"] and h["vollstaendig"] and gleich):
+                offen.update(person)
+                continue
+            kennung, titel = h["kennung"], titel_von(h["kennung"])
+            vergeben.add(kennung)
+        else:
+            kennung, nummer = basis, 2
+            while kennung in belegt:
+                kennung = f"{basis}-{nummer}"
+                nummer += 1
+        for x in person:
+            festlegen(x, kennung, titel)
     return ergebnis, offen
 
 
