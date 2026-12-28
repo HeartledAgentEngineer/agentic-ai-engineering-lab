@@ -4582,6 +4582,7 @@ def render_js() -> str:
         !(sh.orbit && (sh.orbit.wartePlatz || sh.orbit.kehre));
     }).sort(function (a, b) { return b.fort - a.fort || a.pr.nummer - b.pr.nummer; }).forEach(function (sh, i) {
       sh.ziel = Math.max(0.66, 0.86 - i * 0.04);
+      if (sh.tor > 0 && sh.fort < FELD_EIN) { sh.ziel = Math.max(sh.ziel, sh.fort); }      // #709: am Tor wartet es weiter, ohne neue Runde
       if (sh.rueckkehr && sh.fort > sh.ziel + 0.01 && typeof kehreNeu === "function" && !startRuhe() && sh.orbit && !sh.orbit.kehre) {
         kehreNeu(sh.orbit, sh.fort, sh.ziel, 0, false);
       }
@@ -5622,6 +5623,7 @@ def render_js() -> str:
         n.fort = 0;
       }
       if (alt) { n.state = alt.state; n.stateSeit = alt.stateSeit; n.orbit = alt.orbit; }
+      if (alt && alt.tor) { n.tor = alt.tor; n.torSeite = alt.torSeite; n.torPlatz = alt.torPlatz; n.torZeit = alt.torZeit; }      // #709: bleibt am Tor
       if (!n.orbit) {
         n.orbit = orbitNeu(n.bahn, n.fort, flug);
         if (n.zustand === "orbit" && n.orbit.wunsch !== undefined && n.startZeit == null) { n.fort = n.orbit.wunsch; }
