@@ -77,8 +77,37 @@ _EINTRAG = (
 )
 
 
+# In einer App am Handy suchen (Issue #65). WhatsApp nur mit „live“ oder „App“: Sonst sucht das Archiv,
+# ganz ohne Bildschirm. Bei YouTube ist immer der eigene Verlauf gemeint.
+_APP = (r"(?P<app>(?:(?:der |die )?(?:signal|telegram)(?:[- ]app)?)|(?:der |die )?whatsapp[- ]app"
+        r"|(?:mein(?:em|en)? |dem |den )?youtube[- ]?verlauf)")
+_APP_SUCHE = tuple(re.compile(muster, re.IGNORECASE) for muster in (
+    rf"(?:bitte )?(?:suche?|schaue?|guck|sieh)(?: bitte)?(?: mal)?(?: live)? (?:in|bei|auf) {_APP}(?: mal)?(?: live)? nach (?P<was>.+)",
+    rf"(?:bitte )?(?:suche?|schaue?|guck|sieh)(?: bitte)?(?: mal)?(?: live)? nach (?P<was>.+?) (?:in|bei|auf) {_APP}",
+    rf"(?:bitte )?durchsuche?(?: bitte)?(?: mal)? {_APP}(?: mal)? nach (?P<was>.+)",
+    r"(?:bitte )?(?:suche?|schaue?|guck)(?: bitte)?(?: mal)? live (?:in|bei|auf) (?P<app>whatsapp)(?: mal)? nach (?P<was>.+)",
+))
+HANDY_APPS = {"signal": "Signal", "telegram": "Telegram", "whatsapp": "WhatsApp", "youtube": "deinem YouTube-Verlauf"}
+
+
+def _app_suche(satz: str) -> Optional[Dict[str, Any]]:
+    s = " ".join(satz.split()).rstrip(".!?")
+    for muster in _APP_SUCHE:
+        m = muster.fullmatch(s)
+        if m:
+            kennung = next(k for k in HANDY_APPS if k in m.group("app").lower())
+            begriff = m.group("was").strip(" \"„“”'")
+            if begriff:
+                return {"aktion": "handy_suchen", "parameter": {"app": kennung, "begriff": begriff[:100]},
+                        "antwort": f"Ich suche am Handy in {HANDY_APPS[kennung]}"}
+    return None
+
+
 def _oberflaechenbefehl(segment: str) -> Optional[Dict[str, Any]]:
     """Befehle, die den GANZEN Satz verlangen; eine Frage mit denselben Woertern bleibt eine Frage."""
+    suche = _app_suche(segment)
+    if suche:
+        return suche
     for muster in _EINTRAG:
         m = muster.fullmatch(segment.strip())
         if m:
@@ -326,7 +355,7 @@ def analysiere_sprachbefehl(text: str) -> Dict[str, Any]:
 
     # Ganzsatz-Vorrang: Notiz-Befehle als Ganzes uebernehmen (kein Zerschneiden an " und ")
     ganzer = _analysiere_einzelbefehl(rohtext)
-    if ganzer and ganzer.get("aktion") in ("notiz_hinzufuegen", "alltag_vorbereiten"):
+    if ganzer and ganzer.get("aktion") in ("notiz_hinzufuegen", "alltag_vorbereiten", "handy_suchen"):
         return {
             "ist_befehl": True,
             "aktionen": [ganzer],

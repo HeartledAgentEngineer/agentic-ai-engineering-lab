@@ -1,5 +1,6 @@
 // „Am Handy nachsehen“ (Issue #65). Lesen und Freigeben macht allein die Android-App; die Seite stößt
-// nur an, zeigt das Gelesene und legt es auf Wunsch ins Eingabefeld. Gesendet wird erst vom Nutzer.
+// nur an. Mitgelesenes zeigt sie und legt es auf Wunsch ins Eingabefeld; das Ergebnis einer vom Nutzer
+// beauftragten Suche schickt sie gleich als Frage an Orbi.
 (function () {
     const bruecke = window.HeyAgentNachsehen;
     let fenster = null;
@@ -36,6 +37,13 @@
         const text = typeof daten?.text === 'string' ? daten.text : '';
         if (!text.trim()) return;
         schliessen();
+        // Selbst gesucht: Der Auftrag kam vom Nutzer, die Zustimmung zum Senden im Android-Dialog.
+        if (typeof daten.begriff === 'string' && daten.begriff) {
+            appAktiviereTab('chat');
+            sendMessage(handyTextBlock(daten.app, text)
+                + `Was steht dort zu „${daten.begriff}“? Antworte kurz, mit Person und Zeit, soweit sichtbar.`);
+            return;
+        }
         fenster = element('div', { id: 'handy-nachsehen-fenster' },
             'position:fixed;inset:0;z-index:3000;display:flex;flex-direction:column;gap:12px;padding:16px;background:var(--bg-secondary);color:var(--text-primary)');
         fenster.setAttribute('role', 'dialog');
@@ -62,6 +70,25 @@
 
     if (!bruecke) return;
     window.handyNachsehenAbholen = () => bruecke.abholen();
+    // Ältere App-Versionen kennen das Suchen nicht; dann läuft der Satz als normale Frage weiter.
+    window.handySuchen = function (app, begriff) {
+        if (typeof bruecke.suchen !== 'function' || typeof app !== 'string' || typeof begriff !== 'string') return false;
+        bruecke.suchen(app, begriff);
+        return true;
+    };
+    window.handySucheAusText = async function (text) {
+        if (typeof text !== 'string' || text.length > 200 || typeof bruecke.suchen !== 'function'
+            || !/signal|telegram|whatsapp|youtube/i.test(text) || !/such|schau|guck|sieh/i.test(text)) return false;
+        try {
+            const antwort = await fetch(`${API_BASE}/api/voice/befehl`, {
+                method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ text }),
+            });
+            const daten = antwort.ok ? await antwort.json() : {};
+            return daten.aktion === 'handy_suchen' && window.handySuchen(daten.parameter.app, daten.parameter.begriff);
+        } catch (_e) {
+            return false;
+        }
+    };
     const starter = document.getElementById('handy-nachsehen');
     if (starter) {
         starter.hidden = false;

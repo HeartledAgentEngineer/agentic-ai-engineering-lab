@@ -31,9 +31,9 @@
     <string name="bildschirm_einstellungen">Erlauben</string>
     <string name="mi_fitness_hinweis">Uhr wird abgeglichen — Mi Fitness wird kurz geöffnet.</string>
     <string name="nachsehen_dienst_name">Hey Agent: Am Handy nachsehen</string>
-    <string name="nachsehen_dienst_text">Liest den sichtbaren Text einer App, die du freigegeben hast, und nur, wenn du auf „Seite lesen“ tippst. Tippt, wischt und schreibt nichts. Passwort- und Eingabefelder werden übersprungen.</string>
+    <string name="nachsehen_dienst_text">Liest den sichtbaren Text einer App, die du freigegeben hast: wenn du auf „Seite lesen“ tippst oder Hey Agent dort suchen lässt. Beim Suchen bedient der Dienst nur die Suche der App und blättert. Er sendet und löscht nichts. Passwort- und Eingabefelder werden nicht gelesen.</string>
     <string name="nachsehen_titel">Am Handy nachsehen</string>
-    <string name="nachsehen_einschalten">Schalte dafür auf der nächsten Seite „Hey Agent: Am Handy nachsehen“ ein. Die App liest nur, wenn du auf „Seite lesen“ tippst, und nur in Apps, die du danach freigibst.\n\nIst der Schalter grau: Android-Einstellungen, Apps, Hey Agent, Menü oben rechts, „Eingeschränkte Einstellungen zulassen“.</string>
+    <string name="nachsehen_einschalten">Schalte dafür auf der nächsten Seite „Hey Agent: Am Handy nachsehen“ ein. Die App liest nur, wenn du auf „Seite lesen“ tippst oder sie suchen lässt, und nur in Apps, die du danach freigibst.\n\nIst der Schalter grau: Android-Einstellungen, Apps, Hey Agent, Menü oben rechts, „Eingeschränkte Einstellungen zulassen“.</string>
     <string name="nachsehen_welche_app">In welcher App nachsehen?</string>
     <string name="nachsehen_freigaben">Freigaben</string>
     <string name="nachsehen_freigaben_titel">Welche Apps darf ich lesen?</string>
@@ -47,5 +47,12 @@
     <string name="nachsehen_gelesen">Gelesen: %1$d. Blättere weiter oder tippe auf „Fertig“.</string>
     <string name="nachsehen_voll">Mehr passt nicht hinein. Tippe auf „Fertig“.</string>
     <string name="nachsehen_falsche_app">Hier lese ich nicht. Wechsle zu %1$s.</string>
+    <string name="nachsehen_leiste_suche">Hey Agent sucht in %1$s nach „%2$s“.</string>
+    <string name="nachsehen_suche_gescheitert">Suche abgebrochen: %1$s.</string>
+    <string name="nachsehen_erst_freigeben">Gib die App zuerst frei, dann such noch einmal.</string>
+    <string name="nachsehen_suchen_titel">Darf Hey Agent selbst suchen?</string>
+    <string name="nachsehen_suchen_text">Auf deinen Auftrag öffnet Hey Agent eine freigegebene App, schreibt den Suchbegriff in deren Suche, blättert und liest.\n\nDas Gelesene geht danach ohne Vorschau an dein Sprachmodell, nur zu Anbietern ohne Speicherung. Es können auch Nachrichten anderer Personen dabei sein.\n\nSenden, löschen und anrufen kann Hey Agent dort nicht. Abschalten kannst du es im Protokoll.</string>
+    <string name="nachsehen_suchen_ja">Erlauben</string>
+    <string name="nachsehen_suchen_nein">Selbst suchen aus</string>
     <string name="nachsehen_nichts_neues">Hier steht nichts Neues.</string>
 </resources>
