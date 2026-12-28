@@ -44,8 +44,8 @@ Aufgaben-Branch nach grünem Prüfbefehl pushen — sofort, ohne Nachfrage (ein 
 2. Offene GitHub-Issues lesen (Labels `claude-pc`, `cloud`, `hermes`). Issue anlegen oder
    übernehmen und mit dem eigenen Label belegen. Ist das Thema belegt: nicht anfangen, im Issue
    nachfragen. Ein Issue = eine prüfbare Änderung; große Aufgaben werden geteilt.
-   Mehrere Issues je Zweig gibt es nur in der Spur „Schnell“ (siehe `## Arbeitsweise`).
-3. Ein Projekt nutzt genau einen stehenden Arbeitsbaum und bearbeitet darin ein Issue zur Zeit.
+3. Ein Projekt nutzt genau einen stehenden Arbeitsbaum und bearbeitet darin ein Issue zur Zeit,
+   in der Spur „Schnell“ bis zu drei kleine zusammen (siehe `## Arbeitsweise`).
    Mit `python werkzeuge/auftrag.py stand` nachsehen. Nur bei freiem Baum einen neuen Zweig ab
    `origin/main` mit `python werkzeuge/auftrag.py start <projekt> <nr> <kurzname> --typ <typ>`
    anlegen. **Erst der Branch, dann einlesen:** Ist das Issue offen und der Baum frei, wird der Zweig
