@@ -16,7 +16,7 @@ function baue({mikrofon = true, native = true} = {}) {
         window: native ? {orbiAnrufAudioPort:{postMessage: wort => signale.push(wort)}} : {},
     });
     env.hilfen.ladeLiveVoiceClient(sandbox);
-    return { client:new sandbox.LiveVoiceClient(), signale };
+    return { client:new sandbox.LiveVoiceClient(), signale, sandbox };
 }
 
 test('Telefonmodus startet und beendet Android-Audio', () => {
@@ -45,4 +45,18 @@ test('Browser ohne nativen Kanal behält den bisherigen Ablauf', () => {
     const {client} = baue({native:false});
     assert.doesNotThrow(() => client.startCall({carMode:true}));
     assert.doesNotThrow(() => client.stopCall());
+});
+
+test('Frage nach dem Weckwort geht nach dem Verbinden genau einmal raus, ohne Begrüßung', () => {
+    const {client, sandbox} = baue();
+    const gesendet = [];
+    client.startCall({carMode:true, frage:new ArrayBuffer(1300)});
+    client.ws = {readyState:sandbox.WebSocket ? sandbox.WebSocket.OPEN : 1, send: d => gesendet.push(typeof d === 'string' ? JSON.parse(d).type : d.byteLength), close() {}};
+    client.isConnected = true;
+    assert.equal(client._greetSent, true);
+    client._ersteFrageSenden();
+    assert.deepEqual(gesendet, [640, 640, 'speech_end']);
+    assert.equal(client._ersteFrage, null);
+    assert.equal(client.state, 'thinking');
+    client.stopCall();
 });
