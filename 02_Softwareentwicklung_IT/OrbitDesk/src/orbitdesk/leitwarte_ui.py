@@ -3647,7 +3647,8 @@ def render_js() -> str:
   var parkText = {};
   function geparktListe() {
     var alle = (board && board.geparkt) || {};
-    return Object.keys(alle).map(function (nr) { return alle[nr]; }).sort(function (x, y) { return x.zeit - y.zeit; });
+    return Object.keys(alle).map(function (nr) { return alle[nr]; }).filter(function (z) { return z.phase !== "gebeten"; }).sort(      // #694: gebeten ist noch nicht geparkt
+      function (x, y) { return x.zeit - y.zeit; });
   }
   function geparktZeigen() {
     var feld = el("geparkt"), liste = geparktListe(), stand = JSON.stringify(liste);
@@ -3656,7 +3657,7 @@ def render_js() -> str:
     feld.dataset.stand = stand; leeren(feld);
     liste.forEach(function (z) {
       var k = knoten("div", undefined, feld, "park");
-      knoten("b", "#" + z.issue + " " + z.projekt + (z.phase === "gebeten" ? " · parkt gleich" : " · geparkt"), k);
+      knoten("b", "#" + z.issue + " " + z.projekt + " · geparkt", k);
       knoten("div", z.frage || z.text, k);
       if (z.antwort) { knoten("div", "Deine Antwort: " + z.antwort, k); }
       if (z.phase !== "geparkt" || z.antwort) { knoten("div", z.text, k); }
@@ -3721,6 +3722,13 @@ def render_js() -> str:
     if (a && a.status === "aktiv" && a.harness) { knoten("span", (NAME[a.harness] || a.harness) + " arbeitet", g, "arbeitet"); }
     var wartet = ((board && board.chat_wartet) || {})[p];      // #597
     if (wartet) { knoten("div", wartet.satz || wartet.text, g, "warum"); }
+    var liegt = ((board && board.auftrag_liegt) || {})[p];      // #694
+    if (liegt) {
+      knoten("div", liegt.text, g, "warum");
+      var aus = knoten("button", "Mit anderem Programm starten", g); aus.type = "button";
+      aus.addEventListener("click", function (ev) { ev.stopPropagation(); auftragStarten(liegt.nummer, "auto"); });
+      aus.addEventListener("keydown", function (ev) { ev.stopPropagation(); });
+    }
     var anstoss = ((board && board.anstoesse) || {})[p];      // #632: Orbi hat geantwortet oder braucht den Nutzer
     if (anstoss) {
       var kasten = knoten("details", undefined, g, "warum anstoss");

@@ -324,6 +324,20 @@ def beanspruchen(sitzung_id: str, eintraege: list[dict[str, Any]]) -> list[dict[
     return meine
 
 
+def liegt_noch(sitzung_id: str, nid: str) -> bool:
+    try:
+        return modi.VORGANG_ID_MUSTER.fullmatch(nid) is not None and (_sitzung_ordner("claude", sitzung_id) / f"{nid}.json").is_file()
+    except ValueError:
+        return False
+
+
+def zurueckziehen(sitzung_id: str, nid: str) -> bool:
+    """#694: Einen noch nicht abgeholten Auftrag aus dem Eingang nehmen. False, sobald ihn ein Hook hat: Dann gilt er als angekommen."""
+    if not liegt_noch(sitzung_id, nid):
+        return False
+    return bestaetigen(sitzung_id, beanspruchen(sitzung_id, [{"id": nid}])) == 1
+
+
 def freigeben(sitzung_id: str, eintraege: list[dict[str, Any]]) -> None:
     """Ausgabe gescheitert: sofort wieder offen, damit das nächste Ereignis den Auftrag bringt."""
     ordner = _sitzung_ordner("claude", sitzung_id)

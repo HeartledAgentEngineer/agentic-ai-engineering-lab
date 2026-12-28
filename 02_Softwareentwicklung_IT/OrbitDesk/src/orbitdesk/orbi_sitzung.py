@@ -920,7 +920,8 @@ class Sitzung:
             from . import fortsetzen, folgestart
             from .leitwarte_bindung import chat_projekt
             args = plan.schritte[0].args
-            ok, text = fortsetzen.karte_starten(plan.startprojekt, plan.startnummer, args["nachricht"], args.get("harness") or "")
+            ok, text = fortsetzen.karte_starten(plan.startprojekt, plan.startnummer, args["nachricht"],
+                                                 plan.startprogramm or args.get("harness") or "")
             if ok:
                 try:
                     folgestart.zuruecknehmen(chat_projekt(plan.startprojekt), "Von Hand gestartet")
@@ -1085,16 +1086,17 @@ class Sitzung:
                 return {"antwort": self._abschliessen(ausgabe, "Projekt nicht eindeutig."), "wartet": False,
                         "schritte": []}
             nummer = re.match(r"Starte Issue #([1-9][0-9]*)\b", aeusserung)
-            ansage = ""
+            ansage = programm = ""
             if nummer:
                 from . import fortsetzen
                 args = ergebnis.schritte[0].args
                 eintrag_neu = fortsetzen.karte(thema, int(nummer[1]), args["nachricht"], args.get("harness") or "")
                 ansage = fortsetzen.karte_text(eintrag_neu)
+                programm = eintrag_neu.ziel      # #694: gestartet wird nur, was angesagt wurde
                 if eintrag_neu.grund:
                     return {"antwort": self._abschliessen(ausgabe, ansage), "wartet": False, "schritte": []}
             karte = orbi_planer.Plan(ergebnis.schritte, startprojekt=thema,
-                                     startnummer=int(nummer[1]) if nummer else None)
+                                     startnummer=int(nummer[1]) if nummer else None, startprogramm=programm)
             self._setze_ausstehend((karte, _uhr(), aeusserung), lauf)
             schritte = [{**s.zusammenfassung(), "ok": None} for s in ergebnis.schritte]
             antwort = self._abschliessen(ausgabe, ansage or ergebnis.vorlesen(), schritte)
