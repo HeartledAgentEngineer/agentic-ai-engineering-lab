@@ -182,7 +182,7 @@ def _projektkopf(eigene, karten, weiter):
     js = leitwarte_ui.render_js()
     fn = js[js.index("function projektStart("):js.index("function wartend(")] + js[js.index("function kartenStatus("):js.index("function projektDialog(")]
     code = """var aus=[],gesendet=[],gestartet=[],startWahl={},REIHE=["claude","codex"];
-      function knoten(t,text,eltern,kl){var n={t:t,text:text,kl:kl,h:{},attr:{},setAttribute:function(a,b){this.attr[a]=b},
+      function knoten(t,text,eltern,kl){var n={t:t,text:text,kl:kl,style:{setProperty:function(){}},dataset:{},h:{},attr:{},setAttribute:function(a,b){this.attr[a]=b},
         addEventListener:function(a,f){this.h[a]=f}};aus.push(n);return n}
       function kurzTitel(t){return t} function treibstoffText(h){return h} function dockZeigen(){} var kanban=[];function fokusZeigen(p){kanban.push(p)}
       function projektfolge(){return board.projektfolge} function auftragStarten(n,h){gestartet.push([n,h])}
@@ -199,10 +199,42 @@ def test_projektkopf_startet_die_oberste_startbare_und_schaltet_die_automatik():
     frei, zu = dict(startklar=True, grund="", thema="probe-chat"), dict(startklar=False, grund="Noch in Arbeit")
     r = _projektkopf([5, 6, 7], {"5": zu, "6": frei, "7": frei}, [])
     assert "Als Nächstes: #6 T" in r["texte"] and r["gestartet"] == [[6, "codex"]] and r["startWahl"] == {"probe": "codex"} and r["kanban"] == ["probe"]
-    assert "↻ Automatik aus" in r["texte"] and r["gesendet"] == [["/api/projekt/folge", dict(projekt="probe", weiter=True)]] and r["weiter"] == ["probe"]
+    assert "↻ Auto aus" in r["texte"] and r["gesendet"] == [["/api/projekt/folge", dict(projekt="probe", weiter=True)]] and r["weiter"] == ["probe"]
     r = _projektkopf([5], {"5": zu}, ["probe"])
-    assert "Noch in Arbeit" in r["texte"] and not r["gestartet"] and "↻ Automatik an" in r["texte"] and r["gesendet"][0][1]["weiter"] is False
+    assert not r["gestartet"] and "↻ Auto an" in r["texte"] and r["gesendet"][0][1]["weiter"] is False
     assert not _projektkopf([5], {"5": zu}, None)["gesendet"]
+
+
+def _hinweise(board, grund=""):
+    node = shutil.which("node")
+    if node is None:
+        pytest.skip("node fehlt")
+    js = leitwarte_ui.render_js()
+    fn = js[js.index("function projektHinweise("):js.index("function hinweiseZeigen(")]
+    code = "var los=[],board=" + json.dumps(board) + """;function belegung(){return null} function wartend(){return []} function datum(){return "28.12."}
+      function folgeSatz(f){return f?"Danach geht es weiter.":""} function auftragStarten(n,h){los.push([n,h])} function steuerAktion(a,t){los.push([a,t])}
+      """ + fn + """var h=projektHinweise("probe",""" + json.dumps(grund) + """);h.forEach(x=>x.knopf&&x.knopf[1]());
+      console.log(JSON.stringify([h.map(x=>[x.text,!!x.dringend,x.knopf?x.knopf[0]:"",x.mehr||[]]),los]));"""
+    return json.loads(subprocess.run([node, "-e", code], capture_output=True, text=True, encoding="utf-8", check=True).stdout)
+
+
+def test_wichtigster_hinweis_zuerst_und_kein_text_geht_verloren():
+    """#714: Eine Zeile am Projekt, der Rest beim Antippen."""
+    assert _hinweise({}) == [[], []]
+    h, los = _hinweise(dict(
+        folgestarts={"probe": {}}, chat_wartet={"probe": dict(text="wartet", satz="Der Chat wartet.")},
+        auftrag_liegt={"probe": dict(nummer=6, text="Liegt seit 9 Minuten.")}, codexziele={"probe": dict(text="Ziel ruht", thema="probe", knopf=True)},
+        anstoesse={"probe": dict(text="Braucht dich.", zeit=1, frage="Welche Farbe?", antwort="")}), "Noch in Arbeit")
+    assert [x[0] for x in h] == ["Liegt seit 9 Minuten.", "Braucht dich. 28.12.", "Der Chat wartet.", "Ziel ruht", "Danach geht es weiter.", "Noch in Arbeit"]
+    assert [x[1] for x in h] == [True, True, True, True, False, False] and h[1][3] == ["Frage: Welche Farbe?"]
+    assert los == [[6, "auto"], ["zielstart", "probe"]]
+
+
+def test_projektkopf_ist_eine_zeile_mit_aufklappbaren_hinweisen():
+    js, css = leitwarte_ui.render_js(), leitwarte_ui.render_html()
+    kopf = js[js.index("function hinweiseZeigen("):js.index("function wartend(") if js.index("function wartend(") > js.index("function hinweiseZeigen(") else None]
+    assert "hinweisOffen[p] = kasten.open" in kopf and "innerHTML" not in kopf
+    assert 'aufgabenKnopf(l, e.p, "Weniger zeigen", false)' in js and ".karte.kompakt" in css
 
 
 def test_automatik_gilt_fuer_das_projekt_auch_bei_anderem_chatnamen(monkeypatch, tmp_path):

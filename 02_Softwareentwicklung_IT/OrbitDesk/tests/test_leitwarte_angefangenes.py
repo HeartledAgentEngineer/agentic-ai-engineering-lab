@@ -128,3 +128,11 @@ def test_plaketten_verdecken_sich_nicht():
         assert a["x"] >= 8 and a["y"] >= 8 and a["x"] + a["w"] <= 1272
         for b in plaetze[:i]:
             assert a["x"] + a["w"] < b["x"] or b["x"] + b["w"] < a["x"] or a["y"] + a["h"] < b["y"] or b["y"] + b["h"] < a["y"]
+
+def test_geparktes_fliegt_nicht_neben_der_neuen_aufgabe():
+    """#700: Derselbe Ordner arbeitet schon an der nächsten Aufgabe."""
+    wechsel = """shuttlesBauen(); board.worktrees[0].branch = board.belegungen.alpha.branch = "feat/alpha-weiter-12"; %s
+      shuttlesBauen(); console.log(JSON.stringify(shuttles.filter(s => s.name === "wt-a").map(s => [s.branch, !!s.taetig])));"""
+    geparkt = 'board.geparkt = { "11": { phase: "beantwortet", branch: "feat/alpha-neu-11" } };'
+    assert _node(wechsel % geparkt) == [["feat/alpha-weiter-12", True]]
+    assert ["feat/alpha-neu-11", True] not in _node(wechsel % "")      # nicht geparkt: wartet kurz auf den Merge, ohne fremde Tätigkeit
