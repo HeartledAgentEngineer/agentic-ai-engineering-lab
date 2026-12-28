@@ -19,6 +19,8 @@
     <string name="weckwort_treffer">Hey! Antippen und lossprechen</string>
     <string name="weckwort_vorn_titel">Orbi darf nach vorn kommen?</string>
     <string name="weckwort_vorn_text">Damit nach „Hey Orbi“ sofort das Gespräch aufgeht, erlaube auf der nächsten Seite „Über anderen Apps einblenden“. Ohne diese Erlaubnis kommt eine Meldung zum Antippen.</string>
+    <string name="meldungen_titel">Neue WhatsApp-Nachrichten mitlesen</string>
+    <string name="meldungen_text">Damit Orbi weiß, was dir gerade jemand geschrieben hat, erlaube auf der nächsten Seite Hey Agent den Benachrichtigungszugriff. Android erlaubt ihn nur für alle Apps zusammen; Hey Agent beachtet ausschließlich WhatsApp. Die Texte bleiben höchstens 12 Stunden im Arbeitsspeicher dieses Handys. Erst wenn du danach fragst, bekommt das Sprachmodell die passenden Nachrichten.</string>
     <string name="alltag_titel">Alltagsprotokoll</string>
     <string name="alltag_kanal">Alltagsprotokoll</string>
     <string name="alltag_kanal_text">Stündliche Erinnerung, offene Stunden nachzutragen. Leise, eine einzige Meldung.</string>

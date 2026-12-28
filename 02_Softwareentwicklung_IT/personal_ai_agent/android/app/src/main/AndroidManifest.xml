@@ -109,6 +109,17 @@
             </intent-filter>
         </service>
 
+        <!-- Neue WhatsApp-Nachrichten (Issue #519): aus, bis der Nutzer Schalter und Android-Zugriff einschaltet. -->
+        <service
+            android:name=".MeldungenDienst"
+            android:exported="true"
+            android:label="@string/meldungen_titel"
+            android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE">
+            <intent-filter>
+                <action android:name="android.service.notification.NotificationListenerService" />
+            </intent-filter>
+        </service>
+
         <service
             android:name=".WeckwortDienst"
             android:exported="false"

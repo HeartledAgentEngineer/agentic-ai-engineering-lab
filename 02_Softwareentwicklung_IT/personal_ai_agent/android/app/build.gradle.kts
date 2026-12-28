@@ -14,8 +14,8 @@ android {
         applicationId = "de.sebastian.heyagent"
         minSdk = 29
         targetSdk = 35
-        versionCode = 11
-        versionName = "0.11-weckwort"
+        versionCode = 12
+        versionName = "0.12-meldungen"
         // sherpa-onnx bringt native Bibliotheken mit; das Handy braucht nur diese.
         ndk { abiFilters += "arm64-v8a" }
     }

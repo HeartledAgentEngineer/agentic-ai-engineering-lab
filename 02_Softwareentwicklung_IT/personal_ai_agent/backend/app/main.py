@@ -54,6 +54,7 @@ from app.router import (
     alltag,
     sonos,
     musik,
+    handy_meldungen,
 )
 
 # Configure logging
@@ -312,6 +313,9 @@ app.include_router(alltag.router, dependencies=[Depends(auth.require_api_key)])
 # Musik-Historie & Live-Status über stats.fm API v1 (2026-11-21): rein lesend,
 # Opt-in über STATSFM_USER oder ~/.config/heyagent/statsfm.json.
 app.include_router(musik.router, dependencies=[Depends(auth.require_api_key)])
+# Neue WhatsApp-Nachrichten aus den Benachrichtigungen (Issue #519): nur im Arbeitsspeicher,
+# die Android-App schickt sie erst, wenn der Nutzer das Mitlesen einschaltet.
+app.include_router(handy_meldungen.router, dependencies=[Depends(auth.require_api_key)])
 
 def _lan_ip() -> Optional[str]:
     """LAN-Adresse des Geräts ermitteln, ohne Netzwerkverkehr zu erzeugen.
