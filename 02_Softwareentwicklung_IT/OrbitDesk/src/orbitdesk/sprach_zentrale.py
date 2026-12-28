@@ -995,8 +995,11 @@ def limit_reset_bericht() -> str:
 
 def wartende_limit_tasks_bericht() -> str:
     """Mundgerechter Sprachbericht über Aufgaben, die auf Limit-Freigaben warten."""
-    from . import limit_waechter
-    return limit_waechter.wartende_tasks_bericht()
+    from . import weiter_wenn_frei
+    warten = {p: z["text"] for p, z in weiter_wenn_frei.status().items() if z["phase"] == "offen"}
+    if not warten:
+        return "Aktuell wartet kein Projekt auf ein freies Kontingent."
+    return " ".join(f"{p} {text}." for p, text in sorted(warten.items()))
 
 
 def thema_umbenennen(alt: str, neu: str) -> str:

@@ -52,7 +52,7 @@ Planer und braucht vorher ein „ja" von Sebastian** — nichts wird ungefragt g
 | „Übernimm den Chat <Kennung> als Thema …" | neuen Chat als Thema registrieren (`chat_uebernehmen`) |
 | „Synchronisiere die Stände" | Branch/HEAD/Themen abgleichen (`staende_synchronisieren`) |
 | „Gleiche die Master ab" · „Gleiche die Master an die Wirklichkeit an" · „Mach einen Master-Abgleich" | zieht die Master auf die Harnesses der registrierten, zuletzt aktiven Chats nach — nur eindeutige Abweichungen; „kontingent" und Themen ohne registrierten Chat bleiben außen vor (`master_abgleichen`) |
-| „Benenne Thema <alt> in <neu> um" | Umbenennung in allen 16 Speichern (`thema_umbenennen`) |
+| „Benenne Thema <alt> in <neu> um" | Umbenennung in allen 15 Speichern (`thema_umbenennen`) |
 | „Lösche das Thema <Name>" | löscht das Thema vollständig (`thema_loeschen`) |
 
 ## 4. Oberfläche & Terminals

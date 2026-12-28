@@ -393,21 +393,7 @@ class Leiste:
             else:
                 self._gemini_messen()   # lokal und billig: wartet nicht auf die Claude-Pause (#373)
             self._modellabgleich_pruefen()   # abgelaufener Modellkatalog wird im Hintergrund erneuert
-            self._limit_waechter_pruefen()
             self._wirklichkeit_takt_pruefen()
-
-    def _limit_waechter_pruefen(self) -> None:
-        """Prüft periodisch wartende Tasks und reaktiviert sie nach Limit-Ablauf."""
-        try:
-            from . import limit_waechter
-            geweckt = limit_waechter.pruefe_und_wecke_faellige_tasks()
-            if geweckt:
-                for t in geweckt:
-                    th = t.get("thema", "")
-                    h = t.get("harness", "")
-                    _protokoll(f"Limit-Wächter: Chat für {th} in {h} reaktiviert")
-        except Exception as fehler:
-            _protokoll(f"Limit-Wächter Fehler: {fehler}")
 
     def _wirklichkeit_takt_pruefen(self) -> None:
         """Prüft periodisch die Master-Wirklichkeit gegen registrierte Chats und protokolliert Abweichungen."""

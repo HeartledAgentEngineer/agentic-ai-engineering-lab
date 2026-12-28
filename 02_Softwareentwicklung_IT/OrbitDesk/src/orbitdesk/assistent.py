@@ -758,7 +758,7 @@ def thema_vollstaendig_loeschen(thema: str, repo: Path | None = None, *, auch_se
 
 
 def thema_umbenennen(altes_thema: str, neues_thema: str, repo: Path | None = None) -> tuple[bool, str]:
-    """Benennt ein Thema in allen 16 aktiven Speichern von OrbitDesk atomar und rückstandslos um."""
+    """Benennt ein Thema in allen 15 aktiven Speichern von OrbitDesk atomar und rückstandslos um."""
     import logging
     import json
     from . import (
@@ -769,7 +769,6 @@ def thema_umbenennen(altes_thema: str, neues_thema: str, repo: Path | None = Non
         automatik,
         chat_zuordnung,
         kosten_budget,
-        limit_waechter,
         matrix_konfiguration,
         modi,
         paare,
@@ -955,20 +954,7 @@ def thema_umbenennen(altes_thema: str, neues_thema: str, repo: Path | None = Non
     except Exception as err:
         logger.warning("postfach/ Migration fehlgeschlagen: %s", err)
 
-    # 14. wartende_tasks.json
-    try:
-        tasks = limit_waechter.wartende_tasks_lesen()
-        geaendert_t = False
-        for t in tasks:
-            if t.get("thema") == alt_clean:
-                t["thema"] = neu_clean
-                geaendert_t = True
-        if geaendert_t:
-            limit_waechter.wartende_tasks_schreiben(tasks)
-    except Exception as err:
-        logger.warning("wartende_tasks.json Migration fehlgeschlagen: %s", err)
-
-    # 15. vorgaenge.json, assistent.json, automatik_ausgeloest.json
+    # 14. vorgaenge.json, assistent.json, automatik_ausgeloest.json
     try:
         # vorgaenge.json
         vg_datei = vorgaenge.datei()
@@ -1012,7 +998,7 @@ def thema_umbenennen(altes_thema: str, neues_thema: str, repo: Path | None = Non
     except Exception as err:
         logger.warning("Vorgangs- und Automatik-Migration fehlgeschlagen: %s", err)
 
-    # 16. .hermes/uebergabe/laufend/<alt>.md und .master
+    # 15. .hermes/uebergabe/laufend/<alt>.md und .master
     try:
         basis_repo = repo or Path(".")
         alt_md = basis_repo / ".hermes" / "uebergabe" / "laufend" / f"{alt_clean}.md"

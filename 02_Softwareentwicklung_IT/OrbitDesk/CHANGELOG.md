@@ -1,5 +1,15 @@
 ## Unveröffentlicht
 
+## [0.11.74] - 2026-12-28
+
+### Behoben
+- „Welche Aufgaben warten auf ein Limit?“ nennt jetzt die Projekte, die über „Weiter, sobald frei“ wirklich warten. Bisher las Orbi eine
+  Liste, die kein Teil des Programms je gefüllt hat (#484).
+
+### Entfernt
+- Der alte Limit-Wächter mit eigener Merkdatei und eigenem Weckweg. Er war nie angeschlossen, seine Aufgabe erledigt „Weiter, sobald
+  frei“ (#279). Die Auskunft über den nächsten Reset bleibt (#484).
+
 ## [0.11.73] - 2026-12-28
 
 ### Neu

@@ -75,14 +75,14 @@ def test_thema_ansage_einzeln(umgebung):
     assert "Endtest" in ansage
 
 
-def test_limit_reset_und_wartende_tasks_berichte(umgebung):
-    b1 = sprach_zentrale.limit_reset_bericht()
-    assert isinstance(b1, str)
-    assert len(b1) > 0
-
-    b2 = sprach_zentrale.wartende_limit_tasks_bericht()
-    assert isinstance(b2, str)
-    assert len(b2) > 0
+def test_limit_reset_und_wartende_projekte(umgebung, monkeypatch):
+    from orbitdesk import weiter_wenn_frei
+    assert sprach_zentrale.limit_reset_bericht()
+    monkeypatch.setattr(weiter_wenn_frei, "status", dict)
+    assert "wartet kein Projekt" in sprach_zentrale.wartende_limit_tasks_bericht()
+    monkeypatch.setattr(weiter_wenn_frei, "status", lambda: {      # #484: nur was wirklich noch wartet
+        "typefree": {"phase": "offen", "text": "macht weiter, sobald Codex frei ist"}, "readfree": {"phase": "gesendet", "text": "geweckt"}})
+    assert sprach_zentrale.wartende_limit_tasks_bericht() == "typefree macht weiter, sobald Codex frei ist."
 
 
 def test_thema_umbenennen_sprachausgabe(umgebung):
