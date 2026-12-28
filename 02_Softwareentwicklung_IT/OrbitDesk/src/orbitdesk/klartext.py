@@ -58,6 +58,15 @@ _ROH: tuple[tuple[str, str], ...] = (
     ("Chatbindung geändert", "Inzwischen ist ein anderer Chat mit dem Projekt verbunden."),
     ("Arbeitsbeginn unbestätigt", "Ob der Auftrag begonnen wurde, ist nicht belegt. Sieh bitte im Chat nach."),
     ("Issue-Liste nicht abgeschlossen", f"GitHub führt die fertige Aufgabe noch als offen. OrbitDesk versucht es gleich noch einmal. {NICHTS}"),
+    # Aufgabe parken (geparkt)
+    ("Offene Änderungen vorhanden. Erst committen", "Im Arbeitsordner liegen noch ungesicherte Änderungen. Der Projektchat muss sie erst sichern."),
+    ("Ein Git-Vorgang ist noch offen", "Im Arbeitsordner ist ein Zusammenführen noch nicht abgeschlossen. Der Projektchat muss es beenden."),
+    ("Für diese Aufgabe ist kein Parken vorgesehen", "Diese Aufgabe wartet auf keine Entscheidung und wird deshalb nicht geparkt."),
+    ("Im Arbeitsordner liegt ein anderer Branch", "Im Arbeitsordner läuft eine andere Aufgabe als die, die geparkt werden soll."),
+    ("Der Branch ist nicht vollständig gepusht", "Der letzte Stand der Aufgabe fehlt noch auf GitHub. Der Projektchat muss ihn erst hochladen."),
+    ("Der Stand hat sich gerade geändert", "Eben kam eine neue Änderung dazu. Der Projektchat muss es noch einmal versuchen."),
+    ("Diese Aufgabe ist nicht geparkt oder noch nicht beantwortet", "Diese Aufgabe ist nicht geparkt oder wartet noch auf deine Antwort."),
+    ("Im Arbeitsordner läuft noch eine andere Aufgabe", f"Im Arbeitsordner läuft noch eine andere Aufgabe. Danach kommt die geparkte an die Reihe. {NICHTS}"),
     # Codex-Ziele nach einem Limit (codex_ziel)
     ("Kein Codex-Ziel, das am Limit steht", "In diesem Projekt wartet kein Codex-Ziel darauf, fortgesetzt zu werden."),
     ("Das Ziel wird gerade schon fortgesetzt", "Der letzte Versuch läuft noch. Nach zwei Minuten kannst du es noch einmal versuchen."),
