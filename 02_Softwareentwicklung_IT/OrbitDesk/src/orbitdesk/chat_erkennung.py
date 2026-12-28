@@ -278,7 +278,7 @@ def schreibende(claude: Path | None = None, codex: Path | None = None, jetzt: fl
             fund = {"harness": name, "worktree": ort, "thema": thema, "sitzung": sid, "aktiv": aktiv,
                     "geschrieben": zeit, "zeit": iso_mtime, **taetigkeit}
             if technik is not None and lt.erlaubt(ort.removeprefix("wt-")):      # nur der Ordner des Projekts, nie ein anderer
-                technik.append(lt.auszug(fund, ("harness", "worktree", "aktiv", "geschrieben", "zeit", "art", "wartet_seit")))
+                technik.append(_auszug(fund))
             if not gesperrt:
                 ergebnis.append(fund)
 
@@ -301,7 +301,7 @@ def schreibende(claude: Path | None = None, codex: Path | None = None, jetzt: fl
                 fund = {"harness": "Antigravity", "worktree": ort, "thema": thema, "sitzung": sid,
                         "aktiv": laeuft, "geschrieben": iso_zeit if laeuft else "", "zeit": iso_zeit, "art": "arbeitet"}
                 if technik is not None and (laeuft or iso_zeit):
-                    technik.append(lt.auszug(fund, ("harness", "worktree", "aktiv", "geschrieben", "zeit", "art", "wartet_seit")))
+                    technik.append(_auszug(fund))
                 if kandidaten is not None:
                     kandidaten.append({"id": kennung("Antigravity", sid), "start_worktree": ort, **fund})
                 continue
@@ -333,7 +333,7 @@ def schreibende(claude: Path | None = None, codex: Path | None = None, jetzt: fl
             fund = {"harness": "Antigravity", "worktree": ort, "thema": thema, "sitzung": sid, "aktiv": aktiv,
                     "geschrieben": zeit or (iso_zeit if aktiv else ""), "zeit": iso_zeit, **taetigkeit}
             if technik is not None and lt.erlaubt(ort.removeprefix("wt-")):
-                technik.append(lt.auszug(fund, ("harness", "worktree", "aktiv", "geschrieben", "zeit", "art", "wartet_seit")))
+                technik.append(_auszug(fund))
             ergebnis.append(fund)
 
     # Gebundene Antigravity-Chats ohne lokales Brain-Transkript (z. B. NUR_TECHNIK-Status aus conversation_summaries.db)
@@ -353,7 +353,7 @@ def schreibende(claude: Path | None = None, codex: Path | None = None, jetzt: fl
             fund = {"harness": "Antigravity", "worktree": ort, "thema": thema, "sitzung": sid,
                     "aktiv": laeuft, "geschrieben": iso_zeit if laeuft else "", "zeit": iso_zeit, "art": "arbeitet"}
             if technik is not None and lt.erlaubt(thema):
-                technik.append(lt.auszug(fund, ("harness", "worktree", "aktiv", "geschrieben", "zeit", "art", "wartet_seit")))
+                technik.append(_auszug(fund))
             if kandidaten is not None:
                 kandidaten.append({"id": kennung("Antigravity", sid), "start_worktree": ort, **fund})
             if not gesperrt and laeuft:
@@ -376,13 +376,36 @@ def schreibende(claude: Path | None = None, codex: Path | None = None, jetzt: fl
             fund = {"harness": "Hermes", "worktree": ort, "thema": thema, "sitzung": sid,
                     "aktiv": True, "geschrieben": iso_zeit, "zeit": iso_zeit, "art": "arbeitet"}
             if technik is not None and lt.erlaubt(thema):
-                technik.append(lt.auszug(fund, ("harness", "worktree", "aktiv", "geschrieben", "zeit", "art", "wartet_seit")))
+                technik.append(_auszug(fund))
             if not gesperrt:
                 ergebnis.append(fund)
 
     if kandidaten is not None:
         kandidaten.sort(key=lambda e: (1 if e["aktiv"] else 0, e["zeit"] or e["geschrieben"]), reverse=True)
     return sorted(ergebnis, key=lambda e: e["geschrieben"] or e["zeit"], reverse=True)
+
+
+def gehoert_zu(chat: dict[str, Any], projekt: str) -> bool | None:
+    """Gehört der Chat zum Projekt? None, wenn sein Thema nicht bekannt ist. Der technische Auszug bringt nur diese Antwort mit."""
+    if "eigen" in chat:
+        return chat["eigen"]
+    return lb.chat_projekt(chat["thema"]) == lb.chat_projekt(projekt) if projekt and chat.get("thema") else None
+
+
+def _auszug(fund: dict[str, Any]) -> dict[str, Any]:
+    return {**lt.auszug(fund, ("harness", "worktree", "aktiv", "geschrieben", "zeit", "art", "wartet_seit")),
+            "eigen": gehoert_zu(fund, _ordner_projekt(fund["worktree"]))}
+
+
+def ruhend(chat: dict[str, Any], projekt: str) -> dict[str, Any] | None:
+    """#579: `zeit` ist das letzte Lebenszeichen im Chat, `geschrieben` der letzte Schreibzugriff im Ordner.
+
+    Bei einem Chat, der nicht zum Projekt gehört, zählt nur, was er hier schrieb: Sein Lebenszeichen kann anderer Arbeit gelten.
+    """
+    schrieb = _iso_zeit(str(chat.get("geschrieben") or ""))
+    lebte = _iso_zeit(str(chat.get("zeit") or "")) if gehoert_zu(chat, projekt) else ""
+    zeit = max((z for z in (schrieb, lebte) if z), key=_sekunden, default="")
+    return {"harness": chat["harness"], "zeit": zeit, "ruht": True, **({"geschrieben": schrieb} if schrieb else {})} if zeit else None
 
 
 def fuer_ordner(liste: list[dict[str, Any]], worktree: str) -> dict[str, Any] | None:
@@ -392,6 +415,11 @@ def fuer_ordner(liste: list[dict[str, Any]], worktree: str) -> dict[str, Any] | 
     ziel_projekt = _ordner_projekt(worktree)
     hier = [e for e in liste if e.get("worktree") == worktree
             or (ziel_projekt and _ordner_projekt(e.get("worktree", "")) == ziel_projekt)]
+    # #579: Der Chat eines anderen Projekts schrieb hier nur nebenbei. Hat sich der eigene Chat danach gemeldet, zählt der eigene.
+    # Auch dann, wenn er zuletzt in einem anderen Ordner schrieb; der Aufrufer sucht ihn dort.
+    eigene = [_sekunden(e["zeit"]) for e in liste if e.get("zeit") and (e in hier or "eigen" not in e) and gehoert_zu(e, ziel_projekt)]
+    if eigene:
+        hier = [e for e in hier if gehoert_zu(e, ziel_projekt) is not False or _sekunden(e["geschrieben"]) > max(eigene)]
     aktiv = [e for e in hier if e["aktiv"]]
     return aktiv[0] if len(aktiv) == 1 else None if aktiv else hier[0] if hier else None
 

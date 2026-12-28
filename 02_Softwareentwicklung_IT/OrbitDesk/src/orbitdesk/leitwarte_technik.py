@@ -61,10 +61,10 @@ def _zeit(wert: Any) -> str:
 def belegungen(technik: dict[str, Any], issues: list[dict[str, Any]], chats: list[dict[str, Any]],
                veraltet: bool = False) -> dict[str, dict[str, Any]]:
     """Wer arbeitet woran: Programm, Zeit und Art der Tätigkeit. Jeder Text stammt aus der festen Liste oben."""
-    from .chat_erkennung import fuer_ordner
+    from .chat_erkennung import fuer_ordner, ruhend
     plaetze = bindung.belegungen({"worktrees": technik.get("worktrees") or [], "prs": technik.get("prs") or [],
                                   "issues": issues, "stand_alter_s": 61 if veraltet else 0})
-    for platz in plaetze.values():
+    for name, platz in plaetze.items():
         platz["nur_technik"] = True
         chat = fuer_ordner(chats, platz.get("worktree", "")) if platz["status"] == "unbekannt" else None
         if not chat or chat.get("harness") not in _PROGRAMME:
@@ -73,8 +73,8 @@ def belegungen(technik: dict[str, Any], issues: list[dict[str, Any]], chats: lis
             art = chat.get("art") if chat.get("art") in _TEXTE else "arbeitet"
             platz.update(status="aktiv", nur_anzeige=True, harness=chat["harness"], zeit=_zeit(chat["zeit"]), art=art,
                          text=_TEXTE[art], wartet_seit=_zeit(chat.get("wartet_seit")))
-        elif _zeit(chat.get("geschrieben")):
-            platz["zuletzt"] = {"harness": chat["harness"], "zeit": _zeit(chat["geschrieben"]), "ruht": True}
+        elif ruht := ruhend(chat, name):
+            platz["zuletzt"] = ruht
     return plaetze
 
 

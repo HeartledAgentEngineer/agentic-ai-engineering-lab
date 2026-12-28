@@ -459,7 +459,10 @@ class _OrbitDeskHandler(BaseHTTPRequestHandler):
             clen = int(self.headers.get("Content-Length") or 0)
         except ValueError:
             return
-        if 0 < clen <= MAX_BODY_BYTES:
+        grenze = MAX_BODY_BYTES
+        if self.path.split("?")[0] == "/api/orbi/diktat":      # eine Aufnahme ist viel größer als jede andere Anfrage (#731)
+            from .orbi_diktat import MAX_BYTES as grenze
+        if 0 < clen <= grenze:
             try:
                 self.rfile.read(clen)
             except OSError:

@@ -150,3 +150,32 @@ def test_alter_ungesicherter_arbeit(tmp_path):
     os.utime(tmp_path / "a.txt", (1_700_000_000, 1_700_000_000))
     assert ld._zuletzt_geaendert(tmp_path, b" M a.txt\0 D weg.txt\0").startswith("2023-11-14")
     assert ld._zuletzt_geaendert(tmp_path, b" D weg.txt\0") == ""
+
+
+def _chat(harness, thema, geschrieben, zeit, aktiv=False):
+    return {"harness": harness, "worktree": "wt-alpha", "thema": thema, "sitzung": A, "aktiv": aktiv, "geschrieben": geschrieben, "zeit": zeit}
+
+
+def test_eigener_chat_geht_vor_dem_nebenbei_schreibenden_eines_anderen_projekts():
+    """#579: Claude aus einem anderen Projekt berührte den Ordner und arbeitet noch, der eigene Chat pausiert gerade."""
+    fremd = _chat("Claude", "beta", "2026-12-28T10:00:00+00:00", "2026-12-28T10:30:00+00:00", aktiv=True)
+    eigen = _chat("Antigravity", "alpha", "", "2026-12-28T10:20:00+00:00")
+    assert ce.fuer_ordner([fremd, eigen], "wt-alpha") is eigen
+    spaeter = dict(fremd, geschrieben="2026-12-28T10:25:00+00:00")      # schrieb nach dem letzten Lebenszeichen des eigenen
+    assert ce.fuer_ordner([spaeter, eigen], "wt-alpha") is spaeter
+    woanders = dict(eigen, worktree="wt-gamma")      # der Aufrufer findet ihn dann über das Projekt
+    assert ce.fuer_ordner([fremd, woanders], "wt-alpha") is None
+    auszug = [ce._auszug(fremd), ce._auszug(eigen)]
+    assert [a["eigen"] for a in auszug] == [False, True] and "beta" not in json.dumps(auszug) and ce.fuer_ordner(auszug, "wt-alpha") is auszug[1]
+    assert ce._sekunden(ce.ruhend(auszug[0], "alpha")["zeit"]) == ce._sekunden(fremd["geschrieben"])
+    ohne = dict(fremd, thema="")
+    assert ce.fuer_ordner([ohne, eigen], "wt-alpha") is ohne
+
+
+def test_lebenszeichen_und_schreibzugriff_getrennt():
+    """#579: 14 Stunden alte Datei, frischer Chat."""
+    alt, frisch = "2026-12-27T20:00:00+00:00", "2026-12-28T10:00:00+00:00"
+    z = ce.ruhend(_chat("Claude", "alpha", alt, frisch), "alpha")
+    assert (ce._sekunden(z["zeit"]), ce._sekunden(z["geschrieben"])) == (ce._sekunden(frisch), ce._sekunden(alt))
+    assert ce._sekunden(ce.ruhend(_chat("Claude", "beta", alt, frisch), "alpha")["zeit"]) == ce._sekunden(alt)
+    assert ce.ruhend(_chat("Claude", "beta", "", frisch), "alpha") is None

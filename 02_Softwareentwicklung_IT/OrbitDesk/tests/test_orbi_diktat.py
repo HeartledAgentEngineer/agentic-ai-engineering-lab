@@ -89,6 +89,37 @@ def test_weg_vom_tablet_bis_zum_text(monkeypatch, tmp_path):
             s.server_close()
 
 
+def test_abgelehnte_lange_aufnahme_nennt_den_grund(monkeypatch, tmp_path):
+    """#731: Ohne den Inhalt zu lesen, setzt Windows die Verbindung zurück; statt des Grundes käme ein Abbruch oder 502."""
+    monkeypatch.setattr(sprach_agent, "transkribiere_wav_bytes", lambda b: pytest.fail("darf nicht gerufen werden"))
+    pc = mobile_server.OrbitDeskWebServer("127.0.0.1", 0, token=TOKEN, status_fn=lambda: {"themen": []})
+    pfad = tmp_path / "tablet.json"
+    tablet = tz.TabletZugang("100.64.0.7", 0, ziel_port=pc.server_address[1], pfad=pfad, ziel_token_fn=lambda: TOKEN, steuern=True)
+    monkeypatch.setattr(tz, "MAX_FEHLVERSUCHE", 99)
+    for s in (pc, tablet):
+        threading.Thread(target=s.serve_forever, daemon=True).start()
+    schluessel = tz.schluessel_anlegen(pfad)
+    lang = ton(od.HOECHSTENS_S - 1)
+
+    def ruf(server, zugang, typ):
+        v = http.client.HTTPConnection("127.0.0.1", server.server_address[1], timeout=10)
+        try:
+            v.request("POST", "/api/orbi/diktat", body=lang, headers={"X-Forwarded-For": "100.64.0.7", "Authorization": "Bearer " + zugang, "Content-Type": typ})
+            return v.getresponse().status
+        except OSError as fehler:
+            return type(fehler).__name__
+        finally:
+            v.close()
+    try:
+        assert {ruf(pc, TOKEN, "text/plain") for _ in range(8)} == {415}
+        assert {ruf(tablet, schluessel, "text/plain") for _ in range(8)} == {415}
+        assert {ruf(tablet, "falsch", "audio/wav") for _ in range(8)} == {401}
+    finally:
+        for s in (tablet, pc):
+            s.shutdown()
+            s.server_close()
+
+
 def test_oberflaeche_sendet_nie_von_selbst():
     js = leitwarte_ui.render_js()
     fertig = js[js.index("async function diktatFertig"):js.index('el("diktat").addEventListener')]
