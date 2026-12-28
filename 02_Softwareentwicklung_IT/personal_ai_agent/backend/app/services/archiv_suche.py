@@ -62,6 +62,7 @@ Sicherheit
 from __future__ import annotations
 
 import calendar
+import hashlib
 import json
 import logging
 import os
@@ -111,6 +112,9 @@ STOPWORTE = {
 }
 
 MIN_LAENGE = 3
+WEITERLESEN_MAX = 40          # Nachrichten je Schritt
+WEITERLESEN_ZEICHEN = 4500    # Text je Schritt, damit das Werkzeug nichts abschneidet
+WEITERLESEN_JE_NACHRICHT = 1500
 
 # Chattitel aus dem Import: Einzelchat „WhatsApp mit X", Gruppe „WhatsApp-Gruppe: X".
 _TITEL_EINZEL = re.compile(r"^(?:whatsapp(?:[ -]chat)?|chat)\s+mit\s+(.+)$", re.IGNORECASE)
@@ -1442,6 +1446,81 @@ class ArchivSuche:
             "fundstelle": zeile(fund, True),
             "kontext_nach": [zeile(z, False) for z in danach],
             "unveraendert": True,
+        }
+
+    # ── Weiterlesen ab einer Fundstelle ──────────────────────────────────
+    @staticmethod
+    def _stelle_von(z: sqlite3.Row) -> str:
+        """„Nummer-Pruefwert": Nach einem neu gebauten Index gilt eine alte Stelle nicht mehr."""
+        roh = "\x1f".join((z["conversation_id"], z["timestamp"] or "", z["text"]))
+        return f"{z['id']}-{hashlib.sha256(roh.encode('utf-8', 'replace')).hexdigest()[:12]}"
+
+    def stelle(self, chat_kennung: str, ordinal: int) -> Optional[str]:
+        """Die Stelle einer Nachricht fuer ``weiterlesen``; None, wenn sie nicht im Index steht."""
+        if not self.is_available:
+            return None
+        try:
+            with self._ro() as db:
+                z = db.execute("SELECT * FROM nachrichten WHERE id = ? AND conversation_id = ?",
+                               (ordinal, chat_kennung)).fetchone()
+        except sqlite3.Error as e:
+            logger.warning("Stelle nicht lesbar: %s", type(e).__name__)
+            return None
+        return self._stelle_von(z) if z else None
+
+    def weiterlesen(self, stelle: str, richtung: str = "weiter", anzahl: int = 20) -> Dict[str, Any]:
+        """Nachrichten desselben Gespraechs ab ``stelle``, zeitlich geordnet.
+
+        ``weiter`` beginnt mit der Stelle selbst, ``zurueck`` endet direkt davor.
+        ``naechste`` ist die Stelle fuer den Folgeschritt, None am Ende oder Anfang.
+        ``status``: ``ok``, ``unbekannt`` oder ``fehler``.
+        """
+        if not self.is_available:
+            return {"status": "fehler"}
+        nummer = str(stelle or "").partition("-")[0]
+        if not re.fullmatch(r"[0-9]{1,15}", nummer):
+            return {"status": "unbekannt"}
+        zurueck = richtung == "zurueck"
+        anzahl = max(1, min(int(anzahl), WEITERLESEN_MAX))
+        # Nach Zeit, nicht nach Nummer: Spaeter importierte Nachrichten stehen hinten im Index.
+        zeit = "substr(COALESCE(timestamp, ''), 1, 19)"
+        vergleich, folge = ("<", "DESC") if zurueck else (">=", "ASC")
+        try:
+            with self._ro() as db:
+                start = db.execute(f"SELECT *, {zeit} AS zeit FROM nachrichten WHERE id = ?",
+                                   (int(nummer),)).fetchone()
+                if start is None or self._stelle_von(start) != stelle:
+                    return {"status": "unbekannt"}
+                kennung = start["conversation_id"]
+                zeilen = db.execute(
+                    f"SELECT * FROM nachrichten WHERE conversation_id = ? AND ({zeit}, id) {vergleich} (?, ?) "
+                    f"ORDER BY {zeit} {folge}, id {folge} LIMIT ?",
+                    (kennung, start["zeit"], start["id"], anzahl + 1),
+                ).fetchall()
+                chat = db.execute("SELECT title FROM gespraeche WHERE conversation_id = ?", (kennung,)).fetchone()
+                spaetere = _chat_namen(self._meta(db).get(META_CHAT_NAMEN)).get(kennung)
+        except sqlite3.Error as e:
+            logger.warning("Weiterlesen fehlgeschlagen: %s", type(e).__name__)
+            return {"status": "fehler"}
+
+        gezeigt: List[sqlite3.Row] = []
+        zeichen = 0
+        for z in zeilen[:anzahl]:
+            zeichen += min(len(z["text"]), WEITERLESEN_JE_NACHRICHT) + 60
+            if gezeigt and zeichen > WEITERLESEN_ZEICHEN:
+                break
+            gezeigt.append(z)
+        mehr = len(zeilen) > len(gezeigt)
+        naechste = None
+        if mehr:
+            naechste = self._stelle_von(gezeigt[-1] if zurueck else zeilen[len(gezeigt)])
+        if zurueck:
+            gezeigt.reverse()
+        return {
+            "status": "ok", "naechste": naechste, "source": start["source"],
+            "titel": spaetere[-1] if spaetere else (chat["title"] if chat else None) or start["title"] or "",
+            "nachrichten": [{"tag": _ortstag(z["timestamp"]), "role": z["role"],
+                             "text": ausschnitt(z["text"], WEITERLESEN_JE_NACHRICHT)} for z in gezeigt],
         }
 
     # ── Statistik ────────────────────────────────────────────────────────
