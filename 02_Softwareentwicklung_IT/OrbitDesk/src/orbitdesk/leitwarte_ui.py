@@ -329,6 +329,18 @@ _SEITE = """<!doctype html>
     .kosten-reihe { display:flex; flex-wrap:wrap; align-items:center; gap:3px 8px; } .kosten-reihe .kont-zeit { flex:1 1 auto; } .kosten-reihe .kont-knopf { flex:none; }
     .kosten-zeit { display:flex; flex-wrap:wrap; align-items:center; gap:4px 8px; margin-top:5px; font-size:.76rem; }
     .kosten-zeit .kosten-weiter { padding:3px 10px; } .kosten-zeit .kosten-wahl { width:30px; } .kosten-zeit.eigen .kosten-weiter { background:#2f7fb5; border-color:#8dd3ff; }
+    @media (max-width:600px) {      /* #561: am Handy zählen Name, Aufrufe und Betrag */
+      #kosten-liste > table > * > tr:not(.kosten-mehr) > :nth-child(2), #kosten-liste > table > * > tr:not(.kosten-mehr) > :nth-child(4) { display:none; }
+      #kosten-liste .kosten-mehr table { display:block; max-width:calc(100vw - 130px); overflow-x:auto; }
+    }
+    #kosten-liste td:first-child .kont-zeit { white-space:normal; }
+    .kosten-gruppe { cursor:pointer; background:rgba(110,205,255,.09); } .kosten-gruppe .kosten-auf { font-weight:650; }
+    .kosten-chat.unter > td:first-child { padding-left:24px; }
+    .kosten-projekt { display:flex; flex-wrap:wrap; align-items:center; gap:4px 8px; margin:0 0 8px; }
+    .kosten-projekt select { font:inherit; color:#e4f2ff; background:#12304b; border:1px solid #488ebc; border-radius:8px; padding:5px 8px; max-width:100%; }
+    #kosten-schluessel { font-size:.82rem; color:#bcd8ef; } #kosten-schluessel summary { cursor:pointer; }
+    #kosten-schluessel .kont-zeit { white-space:normal; margin-top:4px; }
+    #kosten-schluessel .kosten-zeile { max-width:420px; padding:3px 0; }
     .kosten-chat { cursor:pointer; } .kosten-chat:hover { background:rgba(120,190,255,.08); }
     .kosten-auf { font:inherit; color:inherit; background:none; border:0; padding:0; text-align:left; cursor:pointer; overflow-wrap:anywhere; }
     .kosten-auf::before { content:"▸ "; color:#8dd3ff; } .kosten-auf[aria-expanded="true"]::before { content:"▾ "; }
@@ -404,7 +416,7 @@ _SEITE = """<!doctype html>
     #kosten-kopf option { background:#0b1c2f; }
     .kosten-weiter { font:inherit; font-size:.92em; color:var(--text); background:rgba(110,205,255,.14); border:1px solid rgba(110,205,255,.4);
       border-radius:999px; padding:1px 9px; cursor:pointer; white-space:nowrap; }
-    #kosten-mehr-zeigen { font:inherit; font-size:.82rem; color:#e4f2ff; background:#12304b; border:1px solid #488ebc; border-radius:8px; margin:10px; padding:8px 14px; cursor:pointer; }
+    .kosten-mehr-zeigen { font:inherit; font-size:.82rem; color:#e4f2ff; background:#12304b; border:1px solid #488ebc; border-radius:8px; margin:10px; padding:8px 14px; cursor:pointer; }
     #kosten-summe { font-size:.86rem; color:#bcd8ef; }
     #kosten-liste { flex:1; min-height:0; overflow:auto; }
     #kosten-liste table { width:100%; border-collapse:collapse; font-size:.82rem; }
@@ -1035,14 +1047,17 @@ _SEITE = """<!doctype html>
       <button type="button" id="nachtrag-ok">Ziel prüfen</button></footer>
   </dialog>
   <dialog id="kosten-fenster" aria-labelledby="kosten-titel">
-    <div id="kosten-kopf"><strong id="kosten-titel">Hermes-Kosten je Chat</strong>
+    <div id="kosten-kopf"><strong id="kosten-titel">Hermes-Kosten</strong>
       <span id="kosten-zeitwahl"></span>
       <div id="kosten-zeitraum" hidden>
         __ZEITRAEUME__</div>
       <select id="kosten-ordnung" aria-label="Sortierung"><option value="usd">Teuerste zuerst</option>
         <option value="zuletzt">Neueste zuerst</option></select>
+      <select id="kosten-ansicht" aria-label="Gruppierung"><option value="projekte">Nach Projekt</option>
+        <option value="chats">Alle Chats</option></select>
       <button type="button" id="kosten-zu">Schließen</button></div>
     <div id="kosten-summe" role="status"></div>
+    <details id="kosten-schluessel" hidden><summary></summary><div></div></details>
     <div id="kosten-liste" tabindex="0" aria-label="Kosten je Chat"></div>
     <small>Der Knopf unter jedem Chat dreht nur dessen Zeitspanne. Euro: mit 5,5 % Servicegebühr und 19 % Umsatzsteuer, zum Tageskurs der Europäischen Zentralbank. Dollar: reine Nutzung. Abgerechnete Aufrufe zählen mit dem echten Betrag, die übrigen sind geschätzt. Sensible Chats stehen nur als Summe da.</small>
   </dialog>
@@ -1692,23 +1707,118 @@ def render_js() -> str:
     }
     return kostenEinzeln[kennung];
   }
+  // #561: Schlüssel → Projekte → Chats. Zusammengezählt wird nur, was aus dem Aufrufprotokoll stammt.
+  function kostenGruppen(d) {
+    var je = Object.create(null);
+    d.chats.forEach(function (c) {
+      var n = c.projekt || "", g = je[n] = je[n] || { name: n, chats: [], usd: 0, tokens: 0, aufrufe: 0, ohne_preis: 0, zuletzt: c.zuletzt };
+      g.chats.push(c); g.usd += c.usd; g.tokens += c.tokens; g.aufrufe += c.aufrufe; g.ohne_preis += c.ohne_preis;
+      if (new Date(c.zuletzt) > new Date(g.zuletzt)) { g.zuletzt = c.zuletzt; }
+    });
+    return Object.keys(je).map(function (n) { return je[n]; });
+  }
+  function kostenOrdnen(liste, nach) {
+    return liste.slice().sort(function (a, b) {
+      return nach === "zuletzt" ? new Date(b.zuletzt) - new Date(a.zuletzt) : b.usd - a.usd || new Date(b.zuletzt) - new Date(a.zuletzt);
+    });
+  }
+  function kostenRest(rumpf, name, erklaerung, w) {      // Beträge, die zu keinem einzelnen Chat gehören
+    var z = knoten("tr", undefined, rumpf, "kosten-vorher"), was = knoten("td", name, z);
+    knoten("div", erklaerung, was, "kont-zeit");
+    knoten("td", "–", z);
+    knoten("td", w.aufrufe ? String(w.aufrufe) : "–", z, "zahl"); knoten("td", w.tokens ? menge(w.tokens) : "–", z, "zahl");
+    knoten("td", euro(w.usd), z, "zahl").title = usd(w.usd);
+  }
+  function kostenSchluesselZeigen(s) {
+    var box = el("kosten-schluessel"), inhalt = box.querySelector("div"); leeren(inhalt); box.hidden = !s;
+    if (!s) { return; }
+    var tag = new Date(s.zeit).toLocaleDateString("de-DE", { day: "2-digit", month: "2-digit", year: "numeric" });
+    box.querySelector("summary").textContent = "Schlüssel bei OpenRouter · " + s.liste.length + " · Stand " + tag;
+    s.liste.forEach(function (e) {
+      var z = knoten("div", undefined, inhalt, "kosten-zeile"); knoten("span", e.name, z); knoten("span", kostenBetrag(e.usd), z);
+    });
+    knoten("div", "Gesamtverbrauch je Schlüssel bis " + tag + ". Die Projekte unten zeigen dieselben Kosten aus anderer Sicht, bitte nicht addieren. " +
+      "Welcher Schlüssel zu welchem Aufruf gehört, ist nicht aufgezeichnet.", inhalt, "kont-zeit");
+  }
+  async function kostenZuordnen(c, projekt, melden) {
+    try {
+      var r = await fetch("/api/hermes/kosten/projekt", { method: "POST", headers: { Authorization: "Bearer " + token(), "Content-Type": "application/json" },
+        body: JSON.stringify({ chat: c.kennung, projekt: projekt }) });
+      if (!r.ok) { melden(((await r.json().catch(function () { return {}; })).fehler) || "Nicht gespeichert."); return; }
+      kostenLaden(true);      // Unterchats können mitwandern
+    } catch (e) { melden("OrbitDesk ist gerade nicht erreichbar."); }
+  }
+  function kostenProjektZeile(eltern, c, d) {
+    if (c.projekt === undefined) { return; }      // älterer Webserver
+    var z = knoten("div", undefined, eltern, "kosten-projekt");
+    if (c.beleg === "ordner" || c.beleg === "bestaetigt") {
+      knoten("span", "Projekt " + c.projekt + (c.beleg === "ordner" ? ", erkannt am Arbeitsordner" : ", im Chatfenster bestätigt"), z); return;
+    }
+    if (c.beleg === "geloescht") { knoten("span", "Gelöscht, deshalb keinem Projekt zuzuordnen", z); return; }
+    knoten("span", c.beleg === "hand" ? "Von Hand zugeordnet:" : c.beleg === "eltern" ? "Vom Elternchat übernommen:" : "Keinem Projekt zugeordnet:", z);
+    var wahl = knoten("select", undefined, z), meldung = knoten("span", "", z); meldung.setAttribute("role", "status");
+    wahl.setAttribute("aria-label", "Projekt für " + c.titel);
+    if (c.beleg !== "eltern") { knoten("option", c.beleg === "hand" ? "Zuordnung zurücknehmen" : "Projekt wählen …", wahl).value = ""; }
+    (d.projekte || []).forEach(function (p) { knoten("option", p, wahl).value = p; });
+    wahl.value = c.projekt;
+    wahl.addEventListener("click", function (ev) { ev.stopPropagation(); });
+    wahl.addEventListener("change", function () {
+      wahl.disabled = true; meldung.textContent = "Wird gespeichert …";
+      kostenZuordnen(c, wahl.value, function (text) { wahl.disabled = false; wahl.value = c.projekt; meldung.textContent = text; });
+    });
+  }
   function kostenListeZeichnen() {
     var d = kostenStand, liste = el("kosten-liste");
     leeren(liste);
+    kostenSchluesselZeigen(d && d.schluessel);
     if (!d || !d.chats.length) { return; }
+    var gruppiert = el("kosten-ansicht").value === "projekte" && d.chats[0].projekt !== undefined;
     var tab = knoten("table", undefined, liste), zeile = knoten("tr", undefined, knoten("thead", undefined, tab));
-    ["Chat", "Zuletzt", "Aufrufe", "Verbrauch", "Kosten"].forEach(function (t, i) { knoten("th", t, zeile, i > 1 ? "zahl" : ""); });
+    [gruppiert ? "Projekt" : "Chat", "Zuletzt", "Aufrufe", "Verbrauch", "Kosten"].forEach(function (t, i) { knoten("th", t, zeile, i > 1 ? "zahl" : ""); });
     var rumpf = knoten("tbody", undefined, tab), nach = el("kosten-ordnung").value;
-    if (d.vorher > 0) {      // #524: Lücke zwischen den bekannten Chats und dem Stand des Schlüssels
-      var frueher = knoten("tr", undefined, rumpf, "kosten-vorher"), was = knoten("td", "Vor der Messung", frueher);
-      knoten("div", "Bei OpenRouter abgerechnet, keinem Chat mehr zuzuordnen", was, "kont-zeit");
-      for (var v = 0; v < 3; v++) { knoten("td", "–", frueher, v ? "zahl" : ""); }
-      knoten("td", euro(d.vorher), frueher, "zahl").title = usd(d.vorher);
+    function reste() {
+      if (d.vorher > 0) {      // #524: Lücke zwischen den bekannten Chats und dem Stand des Schlüssels
+        kostenRest(rumpf, "Vor der Messung", "Bei OpenRouter abgerechnet, keinem Chat mehr zuzuordnen", { usd: d.vorher });
+      }
+      if (!gruppiert) { return; }
+      if (d.abgleich && d.abgleich.offen >= 0.005) { kostenRest(rumpf, "Ohne Chat", "Abgerechnet, aber von Hermes nicht protokolliert", { usd: d.abgleich.offen }); }
+      if (d.weitere) { kostenRest(rumpf, "Weitere Chats", d.weitere + " Chats, in keinem Projekt mitgezählt", d.weitere_summe); }
+      if (d.sensibel && d.sensibel.anzahl) { kostenRest(rumpf, "Geschützte Chats", d.sensibel.anzahl + " Chats, nur als Summe", d.sensibel); }
     }
-    d.chats.slice().sort(function (a, b) {
-      return nach === "zuletzt" ? new Date(b.zuletzt) - new Date(a.zuletzt) : b.usd - a.usd || new Date(b.zuletzt) - new Date(a.zuletzt);
-    }).slice(0, kostenZeilen).forEach(function (c) {
-      var z = knoten("tr", undefined, rumpf, "kosten-chat"), schluessel = c.titel + "|" + c.zuletzt;
+    if (gruppiert) {
+      var gruppen = kostenGruppen(d);
+      kostenOrdnen(gruppen.filter(function (g) { return g.name; }), nach).concat(gruppen.filter(function (g) { return !g.name; })).forEach(function (g) {
+        var z = knoten("tr", undefined, rumpf, "kosten-gruppe"), erste = knoten("td", undefined, z), offen = !!kostenOffen["p|" + g.name];
+        var auf = knoten("button", g.name || "Ohne Projekt", erste, "kosten-auf"); auf.type = "button"; auf.dataset.gruppe = g.name; auf.setAttribute("aria-expanded", String(offen));
+        knoten("div", g.chats.length + (g.chats.length === 1 ? " Chat" : " Chats") + (g.name ? "" : ", keinem Projekt zugeordnet. Im Chat kannst du eins wählen.") +
+          (g.ohne_preis ? " · " + g.ohne_preis + " Aufrufe ohne Preis" : ""), erste, "kont-zeit");
+        knoten("td", datum(g.zuletzt), z); knoten("td", g.aufrufe ? String(g.aufrufe) : "–", z, "zahl"); knoten("td", g.aufrufe ? menge(g.tokens) : "–", z, "zahl");
+        knoten("td", !g.aufrufe ? "nicht erfasst" : g.ohne_preis === g.aufrufe ? "kein Preis" : euro(g.usd), z, "zahl").title = usd(g.usd);
+        z.addEventListener("click", function () {
+          var hoch = liste.scrollTop; kostenOffen["p|" + g.name] = !offen; kostenListeZeichnen();
+          Array.prototype.forEach.call(liste.querySelectorAll(".kosten-gruppe .kosten-auf"), function (b) { if (b.dataset.gruppe === g.name) { b.focus({ preventScroll: true }); } });
+          liste.scrollTop = hoch;
+        });
+        if (!offen) { return; }
+        kostenOrdnen(g.chats, nach).slice(0, kostenZeilen).forEach(chatZeile);
+        if (g.chats.length > kostenZeilen) { mehrKnopf(knoten("td", undefined, knoten("tr", undefined, rumpf)), g.chats.length); }
+      });
+      reste(); return;
+    }
+    reste();
+    kostenOrdnen(d.chats, nach).slice(0, kostenZeilen).forEach(chatZeile);
+    if (d.chats.length > kostenZeilen) { mehrKnopf(liste, d.chats.length); }
+    function mehrKnopf(eltern, anzahl) {
+      if (eltern.tagName === "TD") { eltern.colSpan = 5; }
+      var weiter = knoten("button", "Weitere zeigen (" + kostenZeilen + " von " + anzahl + ")", eltern, "kosten-mehr-zeigen");
+      weiter.type = "button";
+      weiter.addEventListener("click", function () {
+        var hoch = liste.scrollTop;
+        kostenZeilen += kostenSeite; kostenListeZeichnen(); liste.scrollTop = hoch;
+      });
+    }
+    function chatZeile(c) {
+      var z = knoten("tr", undefined, rumpf, "kosten-chat" + (gruppiert ? " unter" : "")), schluessel = c.titel + "|" + c.zuletzt;
       // #429: Klick auf die Zeile oder den Knopf klappt die Aufschlüsselung je Modell auf
       var erste = knoten("td", undefined, z), auf = knoten("button", c.titel, erste, "kosten-auf");
       auf.type = "button";
@@ -1745,6 +1855,7 @@ def render_js() -> str:
       }
       function stellen(offen) {
         if (offen && !platz.firstChild) {      // erst beim Aufklappen, sonst wird die lange Liste am Tablet träge
+          kostenProjektZeile(platz, c, d);
           if (werte.aufrufe) { kostenModelle(platz, werte, werte === c ? balken.title : ""); }
           else { knoten("div", werte === c ? "Hermes hat für diesen Chat keinen Modellaufruf protokolliert." : "In dieser Zeitspanne kein Modellaufruf.", platz, "kont-zeit"); }
         }
@@ -1755,19 +1866,13 @@ def render_js() -> str:
       for (var i = 0; i < 3; i++) { felder.push(knoten("td", "", z, "zahl")); }
       werteZeigen();
       if (c.kennung && kostenJeChat[c.kennung]) { zeitStellen(kostenJeChat[c.kennung]); } else { zeitZeigen(); }
-    });
-    if (d.chats.length > kostenZeilen) {
-      var weiter = knoten("button", "Weitere zeigen (" + kostenZeilen + " von " + d.chats.length + ")", liste);
-      weiter.type = "button"; weiter.id = "kosten-mehr-zeigen";
-      weiter.addEventListener("click", function () {
-        var hoch = liste.scrollTop;
-        kostenZeilen += kostenSeite; kostenListeZeichnen(); liste.scrollTop = hoch;
-      });
     }
   }
-  async function kostenLaden() {
-    var lauf = ++kostenLauf, kopf = el("kosten-summe");
-    kostenStand = null; kostenEinzeln = {}; kostenJeChat = {}; kostenZeilen = kostenSeite; leeren(el("kosten-liste")); kopf.textContent = "Wird gelesen …";
+  async function kostenLaden(bleiben) {
+    var lauf = ++kostenLauf, kopf = el("kosten-summe"), hoch = bleiben === true ? el("kosten-liste").scrollTop : 0;
+    kostenStand = null; kostenEinzeln = {};
+    if (bleiben !== true) { kostenJeChat = {}; kostenZeilen = kostenSeite; }
+    leeren(el("kosten-liste")); kopf.textContent = "Wird gelesen …";
     try {
       var r = await fetch("/api/hermes/kosten?zeitraum=" + kostenZeitraum, { headers: { Authorization: "Bearer " + token() } });
       var d = await r.json();
@@ -1789,12 +1894,17 @@ def render_js() -> str:
       if (d.seit) { teile.push("Aufrufe einzeln erfasst seit " + d.seit.split("-").reverse().join(".")); }
       teile.push(kostenKurs ? "Kurs vom " + kostenKurs.datum.split("-").reverse().join(".") + ": 1 € = " + usd(kostenKurs.wert).replace(/\d+\.\d+/, kostenKurs.wert.toFixed(4)) : "kein aktueller Eurokurs, deshalb Dollar");
       kopf.textContent = teile.join(" · ");
-      kostenStand = d; kostenListeZeichnen();
+      kostenStand = d; kostenListeZeichnen(); el("kosten-liste").scrollTop = hoch;
     } catch (e) { if (lauf === kostenLauf) { kopf.textContent = "Kosten gerade nicht erreichbar."; } }
   }
   function kostenOeffnen() { if (!el("kosten-fenster").open) { el("kosten-fenster").showModal(); } kostenZeitZeigen(); kostenLaden(); }
   el("kosten-zu").addEventListener("click", function () { el("kosten-fenster").close(); });
   el("kosten-ordnung").addEventListener("change", kostenListeZeichnen);
+  try { if (localStorage.getItem("orbitdesk_kostenansicht") === "chats") { el("kosten-ansicht").value = "chats"; } } catch (e) {}
+  el("kosten-ansicht").addEventListener("change", function () {
+    try { localStorage.setItem("orbitdesk_kostenansicht", el("kosten-ansicht").value); } catch (e) {}
+    kostenListeZeichnen();
+  });
 
   function kostenKarteZeichnen(eltern, kosten, hermesStand) {
     var box = knoten("div", undefined, eltern, "kont");

@@ -1751,6 +1751,14 @@ Anteil am Verbrauch. Aufgeklappt stehen je Modell Tokens und Kosten für neue Ei
   abgerechneten Betrag; was keinem Chat zugeordnet ist, zählt zur Summe. Liegt die Schätzung höher, steht der Unterschied dabei, die Summe bleibt.
 - **Euro:** was die Nutzung wirklich kostet: Guthaben = Nutzung / 0,945, dazu 5,5 % Servicegebühr, darauf 19 % Umsatzsteuer. Dollar ist die reine Nutzung. Umgerechnet zum Tageskurs der Europäischen Zentralbank, Kurs und Datum stehen in der Liste. Der Webserver holt ihn ohne Schlüssel
   (`eurokurs.json` im Datenordner). Ohne Kurs oder mit einem älter als 14 Tage bleibt es bei Dollar. Auch ältere Kosten rechnen mit dem aktuellen Kurs.
+- **Nach Projekt (#561):** Die Liste zeigt zuerst Projekte, ein Klick öffnet die Chats, der nächste die Modelle. „Alle Chats“ schaltet zur flachen Liste. Das
+  Projekt kommt aus dem Arbeitsordner des Chats (`wt-<projekt>` oder ein Ordner aus `.githooks/branch-projekte.txt`), aus seinem Elternchat oder aus einer
+  bestätigten Zuordnung, nie aus Titel oder Modell. Der Rest steht unter „Ohne Projekt“. Dort wählst du im aufgeklappten Chat ein Projekt oder nimmst die Wahl
+  zurück (`kosten_projekte.json` im Datenordner, Route `/api/hermes/kosten/projekt`). Die Wahl gilt nur für die Kosten und steuert keinen Chat.
+  Zeigt ein Beleg des Chats oder eines Elternchats auf ein gesperrtes Projekt, zählt er nur in der Summe „Geschützte Chats“.
+- **Schlüssel (#561):** Name und Gesamtverbrauch je OpenRouter-Schlüssel kommen aus `openrouter_schluessel.csv`, mit dem Datum dieser Datei. Das ist dieselbe
+  Nutzung aus anderer Sicht und wird nicht addiert. Namen, die wie ein Teil eines Schlüssels aussehen, werden ersetzt. Welcher Schlüssel zu welchem Aufruf
+  gehört, zeichnet Hermes nicht auf, deshalb gibt es keine Aufteilung der Chats nach Schlüssel.
 - **Sensible Chats** und ihre Unterchats erscheinen nur als Summe.
 - **Preise:** die neuere aus der Liste von Hermes und der eigenen (`hermes_preise.json` im Datenordner). Sind beide älter
   als ein Tag, ruft der Webserver die öffentliche Modellliste von OpenRouter ohne Schlüssel ab.

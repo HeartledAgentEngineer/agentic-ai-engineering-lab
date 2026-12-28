@@ -1,5 +1,15 @@
 ## Unveröffentlicht
 
+## [0.11.83] - 2026-12-28
+
+- #561: Bei nicht lesbaren Projektordnern bleibt nur die Kostensumme sichtbar. Die Sperre gilt auch in verschachtelten
+  Arbeitsordnern. Die Gruppierung unterstützt auch Projektnamen wie `constructor`.
+
+### Neu
+- Hermes-Kosten nach Projekt: Ein Projekt klappt seine Chats auf, ein Chat seine Modelle. Das Projekt kommt aus dem Arbeitsordner, dem Elternchat oder
+  einer bestätigten Zuordnung. Alles andere steht unter „Ohne Projekt“ und lässt sich von Hand zuordnen und wieder lösen (#561).
+- Verbrauch je OpenRouter-Schlüssel mit Namen und Datum der Messung. Welcher Schlüssel zu welchem Aufruf gehört, zeichnet Hermes nicht auf (#561).
+
 ## [0.11.82] - 2026-12-28
 
 ### Behoben

@@ -13,6 +13,7 @@ Das Protokoll wächst nur am Ende. Deshalb wird ab der letzten Stelle weitergele
 from __future__ import annotations
 
 import csv
+import functools
 import hashlib
 import json
 import os
@@ -24,7 +25,7 @@ from datetime import date, datetime, timedelta
 from pathlib import Path
 from typing import Any, Callable
 
-from . import chat_discovery, chat_inspektor, signale
+from . import chat_discovery, chat_inspektor, chat_zuordnung, entscheidungen, leitwarte_bindung, signale
 
 PREIS_URL = "https://openrouter.ai/api/v1/models"   # öffentliche Preisliste, Abruf ohne Schlüssel
 PREISE_ALTER_S = 24 * 3600
@@ -40,6 +41,9 @@ ZEITRAUM_NAMEN = {"min15": "15 Minuten", "min30": "30 Minuten", "stunde": "Letzt
 ZEITRAEUME = tuple(ZEITRAUM_NAMEN)
 CHATS_MAX = 3000
 SCHLUESSEL_NAME = "Hermes Agent"      # Name des Hermes-Schlüssels bei OpenRouter, nie der Schlüssel selbst
+PROJEKTE_ALTER_S = 300
+# Zeichenfolgen, die ein Schlüssel oder ein Teil davon sein könnten. OpenRouter benennt namenlose Schlüssel nach ihren Endzeichen.
+_SCHLUESSELTEIL = re.compile(r"sk-|\.\.\.|…|\*\*|[A-Za-z0-9_-]{24,}")
 _EIMER_S = 300      # verdichtet auf 5 Minuten; Tages- und Stundengrenzen liegen immer auf einem Eimer
 _FELDER = (("input_tokens", "prompt"), ("cache_read_tokens", "cache_read"), ("cache_write_tokens", "cache_write"),
            ("output_tokens", "completion"))
@@ -77,13 +81,37 @@ def _kurs_holen(url: str) -> str:
         return antwort.read(200_000).decode("utf-8", "replace")
 
 
+def projekt_ordner(repo: Path) -> dict[str, str]:
+    """Ordner im Repo -> Projekt, aus derselben Liste, nach der auch die Commit-Schranke prüft (#561)."""
+    ordner: dict[str, str] = {}
+    try:
+        zeilen = (repo / ".githooks" / "branch-projekte.txt").read_text(encoding="utf-8").splitlines()
+    except (OSError, UnicodeDecodeError):
+        return {}
+    for zeile in zeilen:
+        teile = zeile.split()
+        if teile and teile[0][0] not in "#@":
+            name = leitwarte_bindung.projekt(max(teile[0].split("|"), key=len))
+            ordner.update({t.strip("/").lower(): name for t in teile[1:] if t.endswith("/")})
+    return ordner
+
+
+def _projekte_im_repo() -> tuple[dict[str, str], set[str]]:
+    from . import issue_anlegen, leitwarte_daten      # hier, weil beide viel nachladen
+    ordner = projekt_ordner(leitwarte_daten.repo_wurzel())
+    return ordner, {*ordner.values(), *issue_anlegen.projekte(), "workspace"}
+
+
 class Kosten:
     def __init__(self, log: Path, preise: Path, db: Path, *, eigene_preise: Path, kurs_datei: Path | None = None,
+                 projekte: Callable[[], tuple[dict[str, str], set[str]]] = lambda: ({}, set()),
                  uhr: Callable[[], datetime] = lambda: datetime.now().astimezone()) -> None:
         self.log, self.preise_datei, self.db, self.eigene_preise, self.uhr = log, preise, db, eigene_preise, uhr
         self.kurs_datei = kurs_datei or eigene_preise.with_name("eurokurs.json")
         self.abrechnung, self.schluesselstand = log.with_name("konto_zeilen_auto.csv"), log.with_name("openrouter_schluessel.csv")
         self.verbrauch_datei = log.with_name("openrouter_verbrauch.json")      # #533: von der Hermes-Erweiterung, nur Zahl und Zeit
+        self.hand_datei = eigene_preise.with_name("kosten_projekte.json")      # #561: Kennung -> von Hand gewähltes Projekt
+        self._projekte_fn, self._projekte_stand = projekte, (float("-inf"), ({}, set()))
         self._sperre = threading.Lock()
         self._leeren()
 
@@ -404,6 +432,139 @@ class Kosten:
             sid = eltern
         return False
 
+    # --- #561: Projekte und Schlüssel ---------------------------------------------------------------------------------
+    def _bekannt(self) -> tuple[dict[str, str], set[str]]:
+        """(Ordner -> Projekt, alle Projekte), höchstens alle fünf Minuten neu gelesen."""
+        jetzt = self.uhr().timestamp()
+        if not 0 <= jetzt - self._projekte_stand[0] < PROJEKTE_ALTER_S:
+            try:
+                stand = self._projekte_fn()
+            except Exception:  # noqa: BLE001 - ohne Repo fehlen nur die Projekte, die Kosten bleiben lesbar
+                stand = self._projekte_stand[1]
+            self._projekte_stand = (jetzt, stand)
+        return self._projekte_stand[1]
+
+    def _ordner(self) -> dict[str, str] | None:
+        """Arbeitsordner nur lokal. None bei Lesefehlern, {} bei älterem Schema ohne cwd."""
+        try:
+            con = sqlite3.connect(f"{self.db.as_uri()}?mode=ro", uri=True, timeout=5)
+            try:
+                spalten = {r[1].lower() for r in con.execute("pragma table_info(sessions)")}
+                if "id" not in spalten:
+                    return None
+                if "cwd" not in spalten:
+                    return {}
+                return {str(i): str(o) for i, o in con.execute("select id, cwd from sessions where cwd <> ''")}
+            finally:
+                con.close()
+        except sqlite3.Error:
+            return None
+
+    def _aus_ordner(self, pfad: str) -> str:
+        """Schutz vor Zuordnung: Auch ein verschachteltes gesperrtes Projekt zählt."""
+        if not pfad:
+            return ""
+        ordner, namen = self._bekannt()
+        pfad = "/" + pfad.replace("\\", "/").strip("/").lower() + "/"
+        baeume = [leitwarte_bindung.projekt(b) for b in re.findall(r"/wt-([^/]+)(?=/)", pfad)]
+        treffer = [(len(o), p) for o, p in ordner.items() if f"/{o}/" in pfad]
+        for name in [*baeume, *(p for _, p in treffer)]:
+            if chat_inspektor.ist_sensibles_thema(name):
+                return name
+        if baeume:
+            return baeume[0] if baeume[0] in namen else ""
+        return max(treffer)[1] if treffer else ""
+
+    @staticmethod
+    def _kette(sid: str, titel: dict[str, tuple[str, str, str, float]]) -> list[str]:
+        """Der Chat und seine Elternchats, solange sie bekannt sind."""
+        kette: list[str] = []
+        while sid in titel and sid not in kette:
+            kette.append(sid)
+            sid = titel[sid][2]
+        return kette
+
+    def _hand(self, streng: bool = False) -> dict[str, str]:
+        """Zuordnungen von Hand. `streng` vor dem Schreiben: eine unlesbare Datei wird nie überschrieben."""
+        try:
+            roh = json.loads(self.hand_datei.read_text(encoding="utf-8"))
+            if not isinstance(roh, dict):
+                raise ValueError("Zuordnungen sind kein Objekt")
+        except FileNotFoundError:
+            return {}
+        except (OSError, ValueError):
+            if streng:
+                raise
+            return {}
+        return {k: p for k, p in roh.items() if isinstance(k, str) and isinstance(p, str)}
+
+    def _zuordnen(self, titel: dict[str, tuple[str, str, str, float]]) -> Callable[[str], tuple[str, str, bool]] | None:
+        """Funktion: Chat -> (Projekt, Beleg, gesperrt). Beleg ist `ordner`, `bestaetigt`, `hand`, `eltern`, `geloescht` oder leer.
+
+        Gesperrt ist ein Chat, sobald irgendein Beleg in seiner Elternkette auf ein sensibles Projekt zeigt."""
+        ordner = self._ordner()
+        if ordner is None:
+            return None
+        hand = self._hand()
+        bestaetigt = chat_zuordnung.zuordnung_lesen()
+
+        @functools.cache
+        def suche(sid: str) -> tuple[str, str, bool]:
+            if sid not in titel:
+                return "", "geloescht", False
+            kette, belege = self._kette(sid, titel), []
+            gesperrt = False
+            for einer in kette:      # ein Unterchat ohne eigenen Beleg gehört zum Projekt seines Elternchats
+                thema = bestaetigt.get(f"hermes:{einer}", "")
+                gesperrt = gesperrt or chat_inspektor.ist_sensibles_thema(thema)      # auch der Chatname selbst kann gesperrt sein
+                belege += [(self._aus_ordner(ordner.get(einer, "")), "ordner"), (leitwarte_bindung.chat_projekt(thema), "bestaetigt")]
+            belege += [(hand.get(self.kennung(einer), ""), "hand" if einer == sid else "eltern") for einer in kette]
+            belege = [b for b in belege if b[0]]
+            return (*(belege[0] if belege else ("", "")), gesperrt or any(chat_inspektor.ist_sensibles_thema(p) for p, _b in belege))
+        return suche
+
+    def projekt_setzen(self, kennung: str, projekt: str) -> bool:
+        """Zuordnung von Hand speichern, leer nimmt sie zurück. False, wenn der Chat unbekannt, sensibel oder schon belegt ist."""
+        titel = self._titel()
+        sid = next((s for s in titel or {} if self.kennung(s) == kennung), None)
+        if titel is None or sid is None:
+            return False
+        suche = self._zuordnen(titel)
+        if suche is None or self._verborgen(sid, titel, suche) or suche(sid)[1] in ("ordner", "bestaetigt"):
+            return False
+        if projekt and projekt not in self.waehlbar():
+            return False
+        with self._sperre:
+            hand = self._hand(streng=True)
+            if not projekt and kennung not in hand:
+                return False
+            hand.pop(kennung, None)
+            if projekt:
+                hand[kennung] = projekt
+            entscheidungen.atomar_schreiben(self.hand_datei, json.dumps(hand, ensure_ascii=False, sort_keys=True) + "\n")
+        return True
+
+    def waehlbar(self) -> list[str]:
+        return sorted(p for p in self._bekannt()[1] if not chat_inspektor.ist_sensibles_thema(p))
+
+    @classmethod
+    def _verborgen(cls, sid: str, titel: dict[str, tuple[str, str, str, float]], suche: Callable[[str], tuple[str, str, bool]]) -> bool:
+        """Sensibel nach Titel, Elternchat oder Projekt."""
+        return cls._sensibel(sid, titel) or suche(sid)[2]
+
+    def schluessel(self) -> dict[str, Any] | None:
+        """Verbrauch je Schlüssel, wie ihn das Kostenwerkzeug zuletzt abgelegt hat. Nur Anzeigenamen, nie Teile eines Schlüssels."""
+        zeilen = [(str(z.get("Schluessel") or "").strip(), self._betrag(z.get("Verbrauch USD"))) for z in self._csv(self.schluesselstand)]
+        if not zeilen:
+            return None
+
+        def name(roh: str) -> str:
+            if not roh or _SCHLUESSELTEIL.search(roh):
+                return "Schlüssel ohne Namen"
+            return "Geschützter Schlüssel" if chat_inspektor._ist_sensibler_kontext(roh) else roh[:60]
+        return {"liste": sorted(({"name": name(n), "usd": None if b is None else round(b, 6)} for n, b in zeilen), key=lambda e: -(e["usd"] or 0)),
+                "zeit": datetime.fromtimestamp(self.schluesselstand.stat().st_mtime).astimezone().isoformat(timespec="minutes")}
+
     @staticmethod
     def kennung(sid: str) -> str:
         """Kurzer Schlüssel für die Einzelabfrage; die Sitzungskennung selbst verlässt den Dienst nicht."""
@@ -418,7 +579,8 @@ class Kosten:
             if titel is None:
                 return None
             sid = next((s for s in {s for _e, s, _m in self._werte} | set(titel) if self.kennung(s) == kennung), None)
-            if sid is None or self._sensibel(sid, titel):
+            suche = self._zuordnen(titel)
+            if sid is None or suche is None or self._verborgen(sid, titel, suche):
                 return None
             leer = {"usd": 0.0, "tokens": 0, "aufrufe": 0, "ohne_preis": 0, "modelle": {}}
             stand = {z: self._je_chat(z, preise, sid).get(sid, leer) for z in ZEITRAEUME}
@@ -429,7 +591,7 @@ class Kosten:
         """Alle Chats eines Zeitraums, teuerste zuerst; sensible nur als Summe. Chats ohne protokollierten Aufruf stehen ohne Betrag dabei."""
         zeitraum = zeitraum if zeitraum in ZEITRAEUME else "woche"
         leer = {"zeitraum": zeitraum, "summe": None, "sensibel": None, "chats": [], "hinweis": "", "grund": "",
-                "kurs": self.kurs(), "seit": "", "abgleich": None}
+                "kurs": self.kurs(), "seit": "", "abgleich": None, "schluessel": self.schluessel(), "projekte": []}
         with self._sperre:
             if not self._nachlesen():
                 return dict(leer, grund="Kein Kostenprotokoll von Hermes gefunden.")
@@ -446,16 +608,20 @@ class Kosten:
         for sid, (_t, _q, _e, zuletzt) in titel.items():
             if sid not in je_chat and zuletzt and ab <= zuletzt < bis:
                 je_chat[sid] = {"usd": 0.0, "tokens": 0, "aufrufe": 0, "ohne_preis": 0, "zuletzt": zuletzt, "modelle": {}}
-        verborgen = {sid for sid in je_chat if self._sensibel(sid, titel)}
+        suche = self._zuordnen(titel)
+        if suche is None:
+            return dict(leer, summe=summe, hinweis="Projektordner nicht lesbar. Es wird nur die Summe gezeigt.")
+        leer["projekte"] = self.waehlbar()
+        verborgen = {sid for sid in je_chat if self._verborgen(sid, titel, suche)}
         offen = sorted(((sid, c) for sid, c in je_chat.items() if sid not in verborgen),
                        key=lambda p: (-round(p[1]["usd"], 6), -p[1]["zuletzt"]))
         liste = [{"titel": (titel[sid][0] or "Ohne Titel")[:120] if sid in titel else "Gelöschter Chat",
                   "kennung": self.kennung(sid), "herkunft": titel[sid][1] if sid in titel else "", "usd": round(c["usd"], 6), "tokens": c["tokens"],
                   "aufrufe": c["aufrufe"], "ohne_preis": c["ohne_preis"], "modelle": sorted(m for m in c["modelle"] if m)[:4],
-                  "je_modell": self._aufschluesselung(c["modelle"], preise),
+                  "je_modell": self._aufschluesselung(c["modelle"], preise), **dict(zip(("projekt", "beleg"), suche(sid))),
                   "zuletzt": datetime.fromtimestamp(c["zuletzt"]).astimezone().isoformat(timespec="minutes")}
                  for sid, c in offen[:CHATS_MAX]]
-        return dict(leer, summe=summe, chats=liste, weitere=max(0, len(offen) - CHATS_MAX),
+        return dict(leer, summe=summe, chats=liste, weitere=max(0, len(offen) - CHATS_MAX), weitere_summe=self._summe(c for _s, c in offen[CHATS_MAX:]),
                     sensibel=dict(self._summe(je_chat[sid] for sid in verborgen), anzahl=len(verborgen)))
 
 
@@ -468,7 +634,7 @@ def standard() -> Kosten:
     if _standard is None:
         ordner = Path(os.environ.get("LOCALAPPDATA", str(Path.home()))) / "hermes" / "kosten"
         _standard = Kosten(ordner / "api_calls.jsonl", ordner / "preise.json", chat_discovery.hermes_db_pfad(),
-                           eigene_preise=signale.daten_ordner() / "hermes_preise.json")
+                           eigene_preise=signale.daten_ordner() / "hermes_preise.json", projekte=_projekte_im_repo)
     return _standard
 
 
