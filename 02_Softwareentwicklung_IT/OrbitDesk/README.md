@@ -87,6 +87,8 @@ OrbitDesk ist die verlässliche Steuerzentrale für mehrere parallele Coding-Pro
   Arbeit stehen, antwortet Orbi an Stelle des Nutzers oder stößt ihn an. Der Chattext geht dabei nur an das Programm, aus dem der Chat stammt.
   Was der Nutzer entscheiden muss, prüfen erst eine feste Wortliste, dann das Modell. Ein selbst abgebrochener Claude- oder Codex-Chat bleibt
   liegen. Bei Antigravity ist ein Abbruch nicht erkennbar. Abschaltbar in den Einstellungen des Projekts.
+- **Alle offenen Fragen an einer Stelle (#649):** Über dem Gespräch mit Orbi steht „Das brauchen die Chats von dir“, die älteste Frage zuerst.
+  Beantworten geht im Feld oder gesprochen. `orbi_fragen.py` sendet genau einmal und nur, wenn noch dieselbe Frage offen ist.
 - **Aufgabe parken (#634):** Muss der Nutzer entscheiden, bittet Orbi den Chat, den Stand zu committen, zu pushen und zu parken
   (`python -m orbitdesk.geparkt parken <projekt> <nr>`). Der Arbeitsordner wird frei, das nächste Issue startet von `main`. Lässt sich der
   Stand nicht sauber sichern, wird nicht geparkt und nichts verworfen. Nach der Antwort holt `geparkt holen` den Branch zurück und fügt

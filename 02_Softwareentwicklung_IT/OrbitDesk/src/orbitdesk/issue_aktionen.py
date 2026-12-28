@@ -32,7 +32,7 @@ def _ausfuehren(befehl: list[str], cwd: Path) -> str:
 
 
 def ausfuehren(aktion: str, nummer: int, *, wert: str | None = None, repo: Path | None = None,
-               runner: Runner | None = None) -> dict:
+               runner: Runner | None = None, frage: str = "") -> dict:
     """Fuehrt eine erlaubte Issue-Aktion aus und liefert eine kurze Rueckmeldung."""
     aktion = str(aktion or "").strip().lower()
     if aktion not in AKTIONEN:
@@ -53,9 +53,17 @@ def ausfuehren(aktion: str, nummer: int, *, wert: str | None = None, repo: Path 
             raise AktionsFehler(str(fehler)) from None
         return {"ok": True, "text": f"#{nr} dem Projekt {thema} zugeordnet"}
     if aktion == "antwort":      # #634: Entscheidung zu einer geparkten Aufgabe
-        from . import geparkt
-        projekt = (geparkt.status().get(str(nr)) or {}).get("projekt", "")
+        from . import geparkt, orbi_fragen
+        liegt = geparkt.status().get(str(nr)) or {}
+        projekt = liegt.get("projekt", "")
         try:
+            if projekt and frage and liegt["frage"] != frage:
+                raise ValueError("Der Chat hat inzwischen etwas anderes gefragt. Ich habe nichts gesendet.")
+            if not projekt:      # #649: Frage eines Chats, der nicht geparkt hat
+                offen = orbi_fragen.finden(nummer=nr)
+                if frage and offen["frage"] != frage:      # beantwortet wird nur, was der Nutzer gelesen hat
+                    raise ValueError("Der Chat hat inzwischen etwas anderes gefragt. Ich habe nichts gesendet.")
+                return {"ok": True, "text": orbi_fragen.antworten(offen, str(wert or ""))}
             return {"ok": True, "text": geparkt.antworten(projekt, nr, str(wert or ""))}
         except ValueError as fehler:
             raise AktionsFehler(str(fehler)) from None

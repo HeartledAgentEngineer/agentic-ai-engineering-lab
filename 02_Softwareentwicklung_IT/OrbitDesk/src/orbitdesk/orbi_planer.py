@@ -81,6 +81,7 @@ class Plan:
     startnummer: int | None = None
     startprojekt: str = ""  # nur intern bei einem geprüften Kartenstart gesetzt
     fortsetzen: str = ""    # nur intern (#428): die in der Vorschau gezeigte Auswahl, nie vom Modell
+    aus_chat: bool = False  # nur intern (#649): enthält Chat-Text, geht nie an einen bezahlten Weg
 
     @property
     def nur_lesend(self) -> bool:
@@ -398,19 +399,30 @@ def _aender_thema_anlegen(a: dict) -> Ergebnis:
 
 
 def _vorlesen_aufgabe(a: dict) -> str:
+    from .issue_anlegen import punkte
     text = f": „{a['text']}“" if a.get("text") else ""
+    if fertig := punkte(a.get("fertig_wenn")):
+        text += ". Fertig ist sie, wenn: " + "; ".join(fertig)
     return f"zu {a['thema']} die Aufgabe „{a['titel']}“ anlegen{text}. Das steht dann öffentlich auf GitHub"
 
 
 def _aender_aufgabe_anlegen(a: dict) -> Ergebnis:
     from . import issue_anlegen
     try:
-        nummer, titel = issue_anlegen.anlegen(a["thema"], a["titel"], a.get("text", ""))
+        nummer, titel = issue_anlegen.anlegen(a["thema"], a["titel"], a.get("text", ""), **({"kriterien": a["fertig_wenn"]} if a.get("fertig_wenn") else {}))
     except issue_anlegen.Abgelehnt as fehler:
         return Ergebnis(False, str(fehler))
     version = re.search(r" v(\d+\.\d+\.\d+):", titel)
     return Ergebnis(True, f"Aufgabe {nummer} zu {a['thema']} ist angelegt" + (f", geplant für Version {version[1]}" if version else "")
                     + ". Sie steht gleich am Ende der Warteschlange.")
+
+
+def _aender_aufgabe_ergaenzen(a: dict) -> Ergebnis:
+    from . import issue_anlegen
+    try:
+        return Ergebnis(True, f"Ergänzt bei Aufgabe {a['nummer']}: {issue_anlegen.ergaenzen(int(a['nummer']), a['text'])}.")
+    except issue_anlegen.Abgelehnt as fehler:
+        return Ergebnis(False, str(fehler))
 
 
 def _aender_goal_schritt(a: dict) -> Ergebnis:
@@ -523,7 +535,23 @@ def _vorlesen_uebergeben(a: dict) -> str:
     return text + " (der alte Chat wird nicht benachrichtigt)"
 
 
+def _frage_beantworten(a: dict) -> Ergebnis:
+    from . import orbi_fragen
+    try:
+        return Ergebnis(True, orbi_fragen.antworten(a["offen"], a["text"]))
+    except orbi_fragen.Abgelehnt as fehler:
+        return Ergebnis(False, str(fehler))
+
+
+def _vorlesen_antwort(a: dict) -> str:
+    f = a.get("offen")
+    if not f:
+        return f"die Frage aus {a.get('projekt') or 'dem Projekt'} beantworten"
+    return f"{f['projekt']} auf die Frage „{_kurz(f['frage'], 160)}“ antworten: „{a['text']}“"
+
+
 WERKZEUGE: dict[str, Werkzeug] = dict([
+    _w("frage_beantworten", AENDERN, {"projekt": False, "nummer": False, "text": True}, _vorlesen_antwort, _frage_beantworten),
     _w("status", LESEN, {}, lambda a: "den Gesamtstand vorlesen", _lesen_status),
     _w("kontingente", LESEN, {}, lambda a: "die Kontingente vorlesen", _lesen_kontingente),
     _w("budgets", LESEN, {}, lambda a: "die Budgets vorlesen", _lesen_budgets),
@@ -557,7 +585,10 @@ WERKZEUGE: dict[str, Werkzeug] = dict([
        _vorlesen_uebergeben, _aender_uebergeben),
     _w("thema_anlegen", AENDERN, {"titel": True, "auftrag": False},
        lambda a: f"ein neues Thema {a['titel']} anlegen und delegieren", _aender_thema_anlegen),
-    _w("aufgabe_anlegen", AENDERN, {"thema": True, "titel": True, "text": False}, _vorlesen_aufgabe, _aender_aufgabe_anlegen),
+    _w("aufgabe_anlegen", AENDERN, {"thema": True, "titel": True, "text": False, "fertig_wenn": False, "trotzdem": False}, _vorlesen_aufgabe,
+       _aender_aufgabe_anlegen),
+    _w("aufgabe_ergaenzen", AENDERN, {"nummer": True, "text": True},
+       lambda a: f"bei Aufgabe {a['nummer']} öffentlich auf GitHub ergänzen: „{a['text']}“", _aender_aufgabe_ergaenzen),
     _w("goal_schritt_setzen", AENDERN, {"thema": True, "text": True},
        lambda a: f"den nächsten Schritt für {a['thema']} auf „{_kurz(a['text'], 80)}“ setzen", _aender_goal_schritt),
     _w("ziel_setzen", AENDERN, {"thema": True, "text": True},
@@ -656,9 +687,35 @@ def validieren(roh: Any, themen: list[str] | set[str] | tuple[str, ...], aeusser
             if projekt is None:
                 return Rueckfrage(f"Das Projekt {_kurz(sauber['thema'])} kenne ich nicht. Zu welchem Projekt gehört die Idee?")
             try:
+                fertig, trotzdem = "; ".join(issue_anlegen.punkte(sauber.get("fertig_wenn"))), sauber.get("trotzdem")
                 sauber = issue_anlegen.entwurf(projekt, sauber["titel"], sauber.get("text", ""))
+                if fertig:
+                    sauber["fertig_wenn"] = issue_anlegen.entwurf(projekt, sauber["titel"], fertig)["text"]
             except issue_anlegen.Abgelehnt as fehler:
                 return Rueckfrage(f"{fehler} Ich habe nichts angelegt.")
+            try:
+                schon = None if trotzdem else issue_anlegen.aehnliche(projekt, sauber["titel"])
+            except Exception:  # noqa: BLE001 - ohne GitHub fällt nur der Hinweis weg, das Anlegen meldet sich selbst
+                schon = None
+            if schon:
+                return Rueckfrage(f"Das klingt wie Aufgabe {schon[0]}, „{schon[1]}“. Soll ich es dort ergänzen oder trotzdem eine neue anlegen?")
+        if name == "aufgabe_ergaenzen":
+            from . import issue_anlegen
+            sauber["nummer"] = re.sub(r"\D", "", sauber["nummer"])
+            if not sauber["nummer"] or len(sauber["text"]) > issue_anlegen.TEXT_MAX:
+                return Rueckfrage(f"Ich brauche eine Aufgabennummer und höchstens {issue_anlegen.TEXT_MAX} Zeichen. Ich habe nichts geändert.")
+        if name == "frage_beantworten":      # #649: Vorgelesen und gesendet wird genau die jetzt offene Frage
+            from . import orbi_fragen
+            projekt, nummer = sauber.get("projekt", ""), re.sub(r"\D", "", sauber.get("nummer", ""))
+            namen = {f["projekt"] for f in orbi_fragen.liste()}
+            if projekt:
+                projekt = thema_aufloesen(projekt, aktuell | namen, umbenennungen) or ""
+                if not projekt:
+                    return Rueckfrage("Zu welchem Projekt gehört deine Antwort? Ich habe nichts gesendet.")
+            try:
+                sauber = {"offen": orbi_fragen.finden(projekt, int(nummer) if nummer else None), "text": sauber["text"], "thema": projekt}
+            except orbi_fragen.Abgelehnt as fehler:
+                return Rueckfrage(str(fehler))
         for arg in _THEMA_ARGUMENTE.get(name, ()):
             gefunden = thema_aufloesen(sauber[arg], aktuell, umbenennungen)
             if gefunden is None:
@@ -746,9 +803,14 @@ def validieren(roh: Any, themen: list[str] | set[str] | tuple[str, ...], aeusser
                     "ich habe nichts über den Sprachpfad gesendet."
                 )
 
+        if name in _SENDET and Schritt(name, sauber) in schritte:      # #649: dieselbe Nachricht nie zweimal
+            continue
         schritte.append(Schritt(name, sauber))
 
-    return Plan(tuple(schritte))
+    return Plan(tuple(schritte), aus_chat=any(s.werkzeug == "frage_beantworten" for s in schritte))
+
+
+_SENDET = {"aufgabe_anlegen", "aufgabe_ergaenzen", "frage_beantworten", "chat_anweisen", "auftrag_delegieren"}
 
 
 def _fehlt(werkzeug: str, arg: str) -> str:
