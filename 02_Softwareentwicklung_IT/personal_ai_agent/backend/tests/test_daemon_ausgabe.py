@@ -57,7 +57,7 @@ def test_fallback_mit_bloecken_liefert_den_vollen_text_als_antwort():
     zeilen = [
         "╭─⚕ Hermes ────────────╮",
         "Der Index enthält 82774 Nachrichten.",
-        "Die Suche fand 735 Treffer zu Mirella.",
+        "Die Suche fand 735 Treffer zu Beispielthema.",
         "╰──────────────────────╯",
     ]
     bloecke = []

@@ -8,7 +8,7 @@ oeffnet dieser Dienst sie ausdruecklich schreibgeschuetzt.
 Zwei Suchwege, die zusammen mehr taugen als jeder allein:
 
   **Volltext (FTS5)** findet Woerter. Exakte Begriffe, Eigennamen,
-  Fachvokabular — "TwinCAT", "Mirella", "Bildungsgutschein". Braucht kein Netz,
+  Fachvokabular — "TwinCAT", "Musterfrau", "Bildungsgutschein". Braucht kein Netz,
   keinen Schluessel, kostet nichts und antwortet in Millisekunden.
 
   **Vektoren** finden Bedeutung. "Was hat mich beruflich umgetrieben?" steht
