@@ -495,6 +495,7 @@ def baue_zuordnung(con: sqlite3.Connection, telefonbuch: list[dict],
                     name, quelle_name = "unbekannt", "unbekannt"
                 teilnehmer.append({
                     "name": name,
+                    "jid_row_id": jid_id,
                     "nummer_maske": maske_nummer(person["nummer"]),
                     "quelle": quelle_name,
                     "im_telefonbuch": bool(namen),

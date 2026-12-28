@@ -83,6 +83,7 @@ BACKEND = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 if BACKEND not in sys.path:
     sys.path.insert(0, BACKEND)
 
+from scripts.whatsapp_gruppen import mitglieder_je_gruppe  # noqa: E402
 from scripts.whatsapp_kennungen import Kennungsbuch, KennungenKaputt, standard_pfad  # noqa: E402
 
 # ── Standardpfade (persoenliche Daten, bewusst AUSSERHALB des Repos) ─────────
@@ -200,6 +201,11 @@ def lade_absender(con: sqlite3.Connection, chats: Dict[int, Dict[str, Any]],
         for lid, name in con.execute("SELECT lid_row_id, display_name FROM lid_display_name").fetchall():
             for form in formen.get(lid, []) if name else []:
                 namen[form] = name
+    for eintrag in zuordnung.values():      # Telefonbuch auch fuer Gruppenmitglieder ohne Einzelchat
+        for t in eintrag.get("teilnehmer") or []:
+            if isinstance(t, dict) and t.get("im_telefonbuch") and t.get("name"):
+                for form in formen.get(t.get("jid_row_id"), []):
+                    namen[form] = str(t["name"])
     for chat_id, chat in chats.items():
         name = _name_aus_zuordnung(zuordnung.get(chat_id))
         if name and chat["server"] in ("s.whatsapp.net", "lid"):
@@ -553,9 +559,10 @@ def baue_zeilen(db: sqlite3.Connection, bestehende: Dict[str, Any],
 
     # Nur Chats mit darstellbaren Nachrichten brauchen eine Kennung
     benutzt = {cid for ids in db_schluessel.values() for cid in ids}
+    buch = buch or Kennungsbuch()
     kennungen, offen = kennungen_zuordnen(
         {cid: c for cid, c in chats.items() if cid in benutzt},
-        zuordnung, bestehende, verknuepfung, buch or Kennungsbuch(),
+        zuordnung, bestehende, verknuepfung, buch,
     )
     zahlen["offene_chats"] = len(offen)
     # Schon doppelt angelegte Gespraeche desselben Chats zaehlen beim Abgleich mit
@@ -566,6 +573,11 @@ def baue_zeilen(db: sqlite3.Connection, bestehende: Dict[str, Any],
         if cid in vorhanden:
             vorhanden[cid] |= bestehende["pro_gespraech"][kennung]
     absender = lade_absender(db, chats, zuordnung)
+    gruppen = mitglieder_je_gruppe(db, chats, kennungen, lade_jids(db), absender)
+    buch.gruppen.update(gruppen)
+    zahlen["gruppen"] = len(gruppen)
+    zahlen["gruppen_mitglieder"] = sum(len(g["personen"]) for g in gruppen.values())
+    zahlen["gruppen_unbekannte"] = sum(g["unbekannt"] for g in gruppen.values())
 
     # Nachrichten ohne Chat-Eintrag (verwaist) aussortieren
     mit_chat = [n for n in nachrichten if n["chat"] in chats]
@@ -683,6 +695,8 @@ def bericht_text(ergebnis: Dict[str, Any], bestehende: Dict[str, Any],
     zeilen.append(f"  Duplikate uebersprungen   {_z(z['duplikat'])}")
     zeilen.append(f"  offen (Beleg unsicher)    {_z(z['offen'])} Nachrichten in "
                   f"{_z(z['offene_chats'])} Chats  (nicht importiert)")
+    zeilen.append(f"  Gruppen                   {_z(z['gruppen'])} mit {_z(z['gruppen_mitglieder'])} "
+                  f"benannten Personen, {_z(z['gruppen_unbekannte'])} Mitglieder ohne Namen")
     zeilen.append("")
     zeilen.append("Neue Zeilen:")
     zeilen.append(f"  Zeilen                    {_z(z['neue_zeilen'])}")

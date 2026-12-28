@@ -40,9 +40,13 @@ Beide Dienste bleiben unveraendert. Welcher gerade traegt, sagt ``quelle``
 from __future__ import annotations
 
 import logging
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List, Optional, Tuple
 
 logger = logging.getLogger(__name__)
+
+GRUPPEN_HINWEIS = ("Fundstellen mit „WhatsApp-Gruppe“ im Titel stammen aus gemeinsamen Gruppen, dort schreiben "
+                   "mehrere. Wer schrieb, steht in eckigen Klammern vor der Nachricht. Fehlt die Angabe, die "
+                   "Aussage niemandem zuschreiben.")
 
 
 def _voll() -> Any:
@@ -145,6 +149,35 @@ class StandardArchiv:
             return {"status": "fehler", "namen": [], "gespraeche": [], "gruppe": False}
         return self.voll.gespraeche_zu_kontakt(name)
 
+    def gruppen(self, name: str, fund: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
+        """WhatsApp-Gruppen, in denen eine Person vorkommt."""
+        fn = getattr(self.voll, "gruppen_zu_kontakt", None)
+        if not callable(fn) or not getattr(self.voll, "is_available", False):
+            return {"status": "fehler", "namen": [], "gruppen": []}
+        return fn(name, fund)
+
+    def gruppen_mitglieder(self, kennung: str) -> Optional[Dict[str, Any]]:
+        return self.voll.gruppen_mitglieder(kennung)
+
+    def mit_gruppen(self, name: str, fund: Dict[str, Any], thema: str,
+                    top_k: Optional[int] = None) -> Tuple[List[Dict[str, Any]], str]:
+        """(Treffer, Hinweis): erst der eigene Chat, dazu einzelne Stellen aus gemeinsamen Gruppen.
+
+        Ohne Thema nur der eigene Chat: Das Neueste einer Gruppe hat mit der
+        gefragten Person meist nichts zu tun.
+        """
+        k = top_k or 5
+        eigene = self.in_gespraechen(thema, fund["gespraeche"], k) if fund["gespraeche"] else []
+        if fund.get("gruppe") or not thema.strip():
+            return eigene, ""
+        kennungen = [g["kennung"] for g in self.gruppen(name, fund)["gruppen"]]
+        aus_gruppen = self.in_gespraechen(thema, kennungen, k) if kennungen else []
+        if not aus_gruppen:
+            return eigene, ""
+        platz = k if not eigene else min(max(1, k // 3), k - 1)      # der eigene Chat geht vor
+        aus_gruppen = aus_gruppen[:platz]
+        return eigene[:k - len(aus_gruppen)] + aus_gruppen, GRUPPEN_HINWEIS if aus_gruppen else ""
+
     def stelle(self, treffer: Dict[str, Any]) -> Optional[str]:
         """Stelle eines Treffers zum Weiterlesen; nur der volle Index kennt sie."""
         zeiger, fn = treffer.get("zeiger"), getattr(self.voll, "stelle", None)
@@ -191,9 +224,10 @@ class StandardArchiv:
             return erwaehnt + [{"hinweis": f"Es wurde kein eigener Chat mit „{name}“ gefunden, er kann unter "
                                            "anderem Namen gespeichert sein. Sage das so. Fundstellen oben "
                                            "erwähnen den Namen nur und stammen aus anderen Gesprächen."}]
-        treffer = self.in_gespraechen(fund["thema"], fund["gespraeche"])
-        if treffer and fund.get("hinweis"):
-            return treffer + [{"hinweis": fund["hinweis"]}]
+        treffer, gruppen_hinweis = self.mit_gruppen(name, fund, fund["thema"])
+        hinweise = " ".join(h for h in (fund.get("hinweis"), gruppen_hinweis) if h)
+        if treffer and hinweise:
+            return treffer + [{"hinweis": hinweise}]
         return treffer or [{"hinweis": f"Den Chat mit „{fund['namen'][0]}“ gibt es, zum gefragten Thema wurde "
                                        "darin nichts gefunden. Sage das so."}]
 
