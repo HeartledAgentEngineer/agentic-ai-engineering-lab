@@ -1,6 +1,6 @@
 # Änderungsprotokoll — Concertify
 
-Dieses Protokoll dokumentiert die Entwicklung der lokalen Konzert-Playlist-App
+Dieses Protokoll dokumentiert die Entwicklung der Demo-Konzert-Playlist-App
 Concertify, damit Nutzer und Entwickler den Stand nachvollziehen können.
 Versionsnummern werden erst mit dem ersten Tag `concertify-vX.Y.Z` vergeben —
 vorher trägt dieser Stand die Überschrift „Unveröffentlicht".
@@ -53,6 +53,16 @@ der Pull-Request-Nummer `(#N)` oder, wenn keine genannt ist, der Kurz-SHA.
   (b67e763c).
 
 ### Geändert
+
+- Dokumentation zu Status, Netzwerkzugriff, Datenschutz und Sicherheit ehrlich
+  am Code ausgerichtet: Concertify ist eine Demo (Flask-Entwicklungsserver),
+  bindet auf `0.0.0.0:5000` (im lokalen Netzwerk erreichbar, keine
+  `CONCERTIFY_HOST`-Variable) und besitzt keine Authentifizierung, kein TLS,
+  keine `Host`/`Origin`/`Referer`/`Sec-Fetch-Site`- oder CSRF-Prüfung und
+  keine OAuth-`state`-Prüfung bzw. HTML-Escaping auf `/callback`. Lokale
+  Speicherdateien und ausgehende Drittanbieter-Aufrufe sind explizit benannt;
+  die Korrektur betrifft `README.md`, `CLAUDE.md`, `CHANGELOG.md` und
+  `02_Softwareentwicklung_IT/README.md` (#770).
 
 - Die sieben `/snapshots`-Routen liegen nun gebündelt in `routes/snapshots.py`; URLs und Antworten bleiben erhalten (#70).
 

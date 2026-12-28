@@ -1,8 +1,8 @@
 # Concertify Web — CLAUDE.md
 
 ## Was ist das?
-Flask-Web-App die automatisch Spotify-Playlists für bevorstehende Konzerte erstellt.
-Läuft lokal auf Port 5000. Single-User, kein Auth nötig.
+Demo / funktionaler Prototyp (Flask-Web-App), der automatisch Spotify-Playlists für bevorstehende Konzerte erstellt.
+Bindet auf `0.0.0.0:5000` (auch im lokalen Netzwerk erreichbar). Single-User, **keine** Authentifizierung, **kein** TLS, **keine** Host-/Origin-/CSRF-Prüfung — nur im vertrauenswürdigen Heimnetz oder hinter Firewall betreiben (Details: [README.md](README.md#demo-status-netzwerkzugriff-datenschutz--sicherheit)).
 Früher: SetlistMixPrepper.
 
 ## Stack
@@ -39,8 +39,8 @@ if p.exists(): subprocess.run(['taskkill','/F','/PID',p.read_text().strip()], ca
 "
 python concertify.py
 ```
-Server läuft auf http://localhost:5000 und http://<local-ip>:5000 (Handy).
-Auto-Shutdown nach 5 Min Inaktivität.
+Server bindet mit `app.run(host="0.0.0.0", port=5000, debug=False)` auf allen Netzwerkschnittstellen — erreichbar unter http://localhost:5000 und im LAN/WLAN unter http://<local-ip>:5000 (Handy). Keine Authentifizierung, kein TLS, keine Host-/Origin-/CSRF-Prüfung; siehe `README.md`.
+Auto-Shutdown nach 5 Min Inaktivität (`_idle_watchdog`, `IDLE_TIMEOUT_MINUTES = 5`).
 
 ## Datenstruktur concert_data.json
 ```json
