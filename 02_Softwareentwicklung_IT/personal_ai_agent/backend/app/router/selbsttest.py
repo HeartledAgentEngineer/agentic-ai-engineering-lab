@@ -52,6 +52,7 @@ from fastapi import APIRouter
 
 from app.config import BASE_DIR, settings
 from app.db.chroma_client import chroma_client
+from app.services.archiv_suche import abbruch_zurueckrollen
 from app.services.llm_service import TRANSCRIBE_MODELS
 from app.services.pcloud_service import pcloud_service
 
@@ -205,7 +206,8 @@ def _letzter_commit() -> Dict[str, Any]:
 def _index_info() -> Dict[str, Any]:
     """Zustand des Archiv-Index (``~/archiv_index.db``).
 
-    Nur Größe und Zähler — die Datenbank bleibt unangetastet (``mode=ro``).
+    Nur Größe und Zähler, gelesen mit ``mode=ro``. Einen abgebrochenen
+    Schreiblauf nimmt SQLite vorher zurück (``abbruch_zurueckrollen``).
     Fehlt sie oder sind Tabellen nicht lesbar, steht das als ``error`` drin.
     """
     pfad = index_pfad()
@@ -233,6 +235,7 @@ def _index_info() -> Dict[str, Any]:
     # keine dieser Tabellen haben (anderer Aufbau) — Größe bleibt dann gültig.
     fehler: List[str] = []
     try:
+        abbruch_zurueckrollen(str(pfad))
         uri = Path(pfad).as_uri() + "?mode=ro"
         verbindung = sqlite3.connect(uri, uri=True, timeout=DB_TIMEOUT_S)
         try:
