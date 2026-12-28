@@ -184,7 +184,7 @@ Jeder Schritt: eigener Commit „code + docs", App-Prüfbefehl grün + Handytest
 
 ## Entscheidungen (Sebastian, 29.09.2026)
 
-1. Weckwort-Engine: **openWakeWord** (offline, ONNX).
+1. Weckwort-Engine: **openWakeWord** (offline, ONNX). **Abgelöst am 28.12.2026 durch sherpa-onnx**, siehe `changelog-2026-12-28-weckwort.md`.
 2. Weckwort: **„Hey Agent"**.
 3. Standard-Assistent: **nein, vorerst nicht** — Gemini bleibt Standard-Assistent (auch für Android Auto). Folge: Nach Neustart muss die App einmal geöffnet werden, damit der Mikrofon-Dienst läuft (Android-14-Regel). Offener Prüfpunkt A1c: Koexistenz mit „Hey Google" — gleichzeitiges Mikrofon-Lauschen zweier Apps am Motorola messen (Android erlaubt nur eingeschränkt parallele Aufnahme; Assistent hat Vorrang).
 4. Vorlesen bei ausgeschaltetem Bildschirm: **ja** (nativer Player im Vordergrunddienst).

@@ -59,6 +59,7 @@ Jede signifikante Änderung muss hier dokumentiert werden:
 
 | Datum | Änderung | Begründung | Geprüft von |
 |-------|----------|-----------|-------------|
+| 28.12.2026 | **Weckwort „Hey Orbi“ (#11):** Die Android-App hört auf Wunsch selbst zu, nimmt die Frage schon auf und weckt dabei das Backend. Standard aus. `docs/changelog-2026-12-28-weckwort.md`. |
 | 28.12.2026 | **DeepSeek V4.1 Flash 1214 als Standardmodell (#702):** Chat und Orbi nutzen die Fassung vom 14.12.2026, Rückweg über `LLM_MODEL`. Vergleich mit 1017 und Mistral 5 Flash in `docs/changelog-2026-12-28-deepseek-1214.md`. |
 | 28.12.2026 | **Backend-Wache (#17):** Motorolas Akku-App beendet Termux zur vollen Stunde. Hey Agent sieht eine Minute später nach und startet das Backend unsichtbar neu, abschaltbar im Checks-Fenster. Siehe `docs/changelog-2026-12-28-backend-wache.md`. |
 | 28.12.2026 | **Orbi antwortet nicht mehr auf die eigene Stimme (Issue #689).** Bis zur Meldung `wiedergabe_ende` wird nichts mitgeschrieben, die Schwelle zum Unterbrechen folgt dem Echo-Pegel, mitgehörte eigene Sätze lösen keine Antwort aus. Details: `docs/changelog-2026-12-28-orbi-echo.md`. |

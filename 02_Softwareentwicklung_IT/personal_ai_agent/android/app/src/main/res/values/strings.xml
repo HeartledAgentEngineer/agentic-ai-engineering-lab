@@ -11,6 +11,14 @@
     <string name="mikro_hinweis">Hey Agent darf das Mikrofon nicht benutzen. Öffne die App-Einstellungen und erlaube unter „Berechtigungen“ das Mikrofon.</string>
     <string name="mikro_einstellungen">Einstellungen öffnen</string>
     <string name="mikro_abbrechen">Abbrechen</string>
+    <string name="weckwort_kanal">Weckwort</string>
+    <string name="weckwort_hoert">Hört auf „Hey Orbi“</string>
+    <string name="weckwort_hoert_text">Nur auf diesem Handy. Nichts wird gespeichert oder verschickt.</string>
+    <string name="weckwort_aus">Ausschalten</string>
+    <string name="weckwort_treffer_kanal">Weckwort gehört</string>
+    <string name="weckwort_treffer">Hey! Antippen und lossprechen</string>
+    <string name="weckwort_vorn_titel">Orbi darf nach vorn kommen?</string>
+    <string name="weckwort_vorn_text">Damit nach „Hey Orbi“ sofort das Gespräch aufgeht, erlaube auf der nächsten Seite „Über anderen Apps einblenden“. Ohne diese Erlaubnis kommt eine Meldung zum Antippen.</string>
     <string name="alltag_titel">Alltagsprotokoll</string>
     <string name="alltag_kanal">Alltagsprotokoll</string>
     <string name="alltag_kanal_text">Stündliche Erinnerung, offene Stunden nachzutragen. Leise, eine einzige Meldung.</string>

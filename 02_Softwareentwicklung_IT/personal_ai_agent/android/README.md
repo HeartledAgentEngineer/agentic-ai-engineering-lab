@@ -9,8 +9,8 @@ steht unter „Ungeprüft / bekannte offene Punkte").
 Eine schlanke Android-App, die das Frontend des Agenten als Vollbild-WebView zeigt
 (`http://127.0.0.1:8080/`) und dafür sorgt, dass das Backend läuft: Ist es nicht
 erreichbar, startet die App es über Termux und wartet, bis es antwortet. Die Seite darf das
-Mikrofon für die Sprachaufnahme nutzen (siehe „Mikrofon“). Weckwort und Gesprächsschleife
-folgen in A1c/A1d.
+Mikrofon für die Sprachaufnahme nutzen (siehe „Mikrofon“). Das Weckwort steht unter
+„Weckwort“.
 
 ## Architektur (Ausschnitt A1b aus der Spec)
 
@@ -135,6 +135,23 @@ Grenze: Ist die Termux-Sitzung tot, Termux aber noch offen (`Process completed`)
 Fehlermeldung). Vorbeugend hilft am Handy **Entwickleroptionen → „Einschränkungen für
 untergeordnete Prozesse deaktivieren“** (Android 14+); das ist eine Systemeinstellung und bleibt
 Sebastians Griff.
+
+## Weckwort (28.12.2026, Issue #11)
+
+`WeckwortDienst` hört auf „Hey Orbi“ und „Hey Agent“, sobald der Schalter im Checks-Fenster an ist (Standard aus).
+Erkannt wird auf dem Gerät mit sherpa-onnx, Schreibweisen und Schwellen stehen in `WeckwortRegel`. `WeckwortFrage`
+nimmt die Frage danach auf, während App und Backend starten. Der erste Bau lädt Bibliothek und Modell (zusammen etwa
+58 MB) aus den GitHub-Releases und prüft die Summen in `app/build.gradle.kts`.
+
+Messen ohne Mikrofon (nur Debug-Bau): WAV-Dateien (16 kHz, mono) in den App-Ordner `files/weckwort-probe` legen, dann
+
+```
+adb shell am broadcast -n de.sebastian.heyagent/.WeckwortProbe                    # Treffer je Datei
+adb shell am broadcast -n de.sebastian.heyagent/.WeckwortProbe --ez hoeren true   # was das Modell versteht
+adb logcat -d -s WeckwortProbe:*
+```
+
+Einzelheiten und Messwerte: `../docs/changelog-2026-12-28-weckwort.md`.
 
 ## Backend-Wache (28.12.2026, Issue #17)
 
