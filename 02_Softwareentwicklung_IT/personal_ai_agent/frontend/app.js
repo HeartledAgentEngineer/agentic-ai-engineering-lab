@@ -4769,6 +4769,7 @@ function zeigeBildVollbild(imgEl, gesichter, opts) {
                         },
                     });
                     ov.appendChild(beschrKasten.kasten);
+                    zurueckFenster(beschrKasten.kasten, beschrKasten.schliessen);
                     beschrBtn.addEventListener('click', (ev) => {
                         ev.stopPropagation();
                         beschrKasten.oeffnen();
@@ -4991,6 +4992,7 @@ function zeigeBildVollbild(imgEl, gesichter, opts) {
                     personSucheModal.className = 'vollbild-person-suche-modal';
                     personSucheModal.style.cssText = 'position:fixed;bottom:145px;left:50%;transform:translateX(-50%);width:92vw;max-width:380px;background:#121815;border:2px solid #2e8b57;border-radius:18px;padding:12px;box-shadow:0 8px 32px rgba(0,0,0,0.85);z-index:100001;display:none;flex-direction:column;gap:8px;color:#eee;box-sizing:border-box;max-height:60vh;';
                     ov.appendChild(personSucheModal);
+                    zurueckFenster(personSucheModal, () => { personSucheModal.style.display = 'none'; });
 
                     function bauePersonSucheInhalt() {
                         personSucheModal.textContent = '';
@@ -5295,6 +5297,7 @@ function zeigeBildVollbild(imgEl, gesichter, opts) {
         }
     } catch (_) {}
     document.body.appendChild(ov);
+    zurueckFenster(ov, schliesseBildVollbild);
 }
 
 // Übernimmt die Rahmen aus dem Vollbild-Editor — DREI Faelle, deterministisch
@@ -8027,6 +8030,7 @@ function zeigeReferenzenVollbild(name) {
     footer.appendChild(alleBtn);
     ov.appendChild(footer);
     document.body.appendChild(ov);
+    zurueckFenster(ov, () => ov.remove());
 
     // Laden + Rendern (erfolgt asynchron über die bestehende API).
     // Als Funktion, damit die Liste nach dem Nachbearbeiten eines Rahmens
@@ -8203,6 +8207,7 @@ function zeigePersonenVerwaltung() {
     // alte Status-Blase nachladen auf "lade …"
     status.textContent = 'lade …';
     document.body.appendChild(ov);
+    zurueckFenster(ov, () => ov.remove());
     (async () => {
         try {
             const res = await fetch(`${API_BASE}/api/gesichter`);
@@ -13730,6 +13735,7 @@ function oeffneFotoGross(kacheln, index) {
     panel.appendChild(knoepfe);
     overlay.appendChild(panel);
     document.body.appendChild(overlay);
+    zurueckFenster(overlay, schliesseFotoGross);
     _fotoGrossOverlay = overlay;
     if (document && document.addEventListener) document.addEventListener('keydown', _fotoEscapeHandler);
     _fotoGrossZeigen(index);
@@ -14107,27 +14113,72 @@ function appAktiviereTab(tabId, optionen) {
             modulGeschlossen[tabId] = false;
         }
     }
-    bereichsVerlaufAbgleichen();
+    verlaufAbgleichen();
 }
 
-// Bekannte, Alltag, Sonos und Orbit teilen sich einen Verlaufseintrag, damit die
-// Zurück-Taste in den Chat führt statt aus der App. Erzählen führt eigene Einträge.
+// Zurück-Taste: Jedes offene Fenster und darunter der offene Bereich (Bekannte, Alltag,
+// Sonos, Orbit) hat einen Verlaufseintrag. Zurück schließt so immer das Oberste und
+// verlässt die App erst aus dem Chat. Erzählen führt seine Ebenen selbst.
 const BEREICHE_MIT_EINTRAG = ['gruppen', 'alltag', 'sonos', 'orbit'];
-let bereichsEintragGeht = false; // history.back() ist unterwegs und meldet sich über popstate
+let verlaufGeht = false; // eigenes history.go() ist unterwegs und meldet sich über popstate
 
-function bereichsEintragOben() {
-    try { return Boolean(history.state?.bereich); } catch (_) { return false; }
+// Feste Fenster: [Kennung, Knopf zum Schließen]. Zur Laufzeit gebaute meldet zurueckFenster() an.
+const fensterQuellen = [
+    ['chat-sheet', 'chats-close'], ['memory-sheet', 'memory-close'],
+    ['selbsttest-sheet', 'selbsttest-close'], ['model-sheet', 'model-close'],
+    ['bericht-vorschau', 'bericht-vorschau-zu'], ['car-call-overlay', 'car-call-hangup'],
+    ['gruppen-person', 'gruppen-person-zurueck'], ['gruppen-alle-ansicht', 'gruppen-alle-zurueck'],
+    ['gruppen-detail-zurueck', 'gruppen-detail-zurueck'],
+].map(([id, knopf]) => ({
+    element: () => document.getElementById(id),
+    schliessen: () => document.getElementById(knopf)?.click(),
+}));
+let offeneFenster = []; // unterstes zuerst
+const stilBeobachter = typeof MutationObserver === 'function' ? new MutationObserver(fensterAbgleichen) : null;
+
+/** Meldet ein zur Laufzeit gebautes Fenster an; `schliessen` wirkt wie sein ✕. */
+function zurueckFenster(el, schliessen) {
+    fensterQuellen.push({ element: () => el, schliessen, eigenes: true });
+    stilBeobachter?.observe(el, { attributes: true, attributeFilter: ['style'] });
+    fensterAbgleichen();
 }
 
-function bereichsVerlaufAbgleichen() {
-    if (bereichsEintragGeht) return; // popstate gleicht danach ab
-    const oben = bereichsEintragOben();
-    if (!oben && BEREICHE_MIT_EINTRAG.includes(aktiverTab)) {
-        try { history.pushState({ bereich: true }, ''); } catch (_) { /* ohne Verlauf */ }
-    } else if (oben && aktiverTab === 'chat') {
-        bereichsEintragGeht = true;
-        history.back();
+function fensterOffen(f) {
+    const el = f.element();
+    return Boolean(el && el.isConnected && el.style.display !== 'none' && !el.closest('[hidden]'));
+}
+
+function fensterLesen() {
+    for (let i = fensterQuellen.length - 1; i >= 0; i--) {
+        const f = fensterQuellen[i];
+        if (!f.eigenes) continue;
+        if (f.element().isConnected) f.warDa = true;
+        else if (f.warDa) fensterQuellen.splice(i, 1);
     }
+    const offen = fensterQuellen.filter(fensterOffen);
+    offeneFenster = [...offeneFenster.filter(f => offen.includes(f)), ...offen.filter(f => !offeneFenster.includes(f))];
+}
+
+function fensterAbgleichen() {
+    fensterLesen();
+    verlaufAbgleichen();
+}
+
+function verlaufOben() {
+    try { return history.state || {}; } catch (_) { return {}; }
+}
+
+function verlaufAbgleichen() {
+    const oben = verlaufOben();
+    if (verlaufGeht || oben.seitenmenue) return; // popstate gleicht danach ab
+    const fenster = oben.fenster || 0;
+    const zurueck = schritte => { verlaufGeht = true; history.go(-schritte); };
+    try {
+        if (fenster > offeneFenster.length) return zurueck(fenster - offeneFenster.length);
+        if (!fenster && oben.bereich && aktiverTab === 'chat') return zurueck(1);
+        if (!fenster && !oben.bereich && BEREICHE_MIT_EINTRAG.includes(aktiverTab)) history.pushState({ bereich: true }, '');
+        for (let n = fenster + 1; n <= offeneFenster.length; n++) history.pushState({ ...verlaufOben(), fenster: n }, '');
+    } catch (_) { /* ohne Verlauf */ }
 }
 
 function appTabSync() {
@@ -14186,6 +14237,7 @@ function appTabSync() {
         ev.stopImmediatePropagation(); // sonst schließt der offene Bereich mit
         if (menue.open) menue.close();
         abschliessen();
+        fensterAbgleichen(); // was sich unter dem Menü geändert hat
     });
     dran('seitenmenue', 'click', ev => {
         if (ev.target !== menue) return;
@@ -14251,19 +14303,45 @@ document.addEventListener('keydown', (e) => {
 });
 
 // 5. Verlaufsnavigation & Fenstergröße
-window.addEventListener('popstate', () => {
-    if (bereichsEintragGeht) {
-        bereichsEintragGeht = false;
-        bereichsVerlaufAbgleichen();
-    } else if (BEREICHE_MIT_EINTRAG.includes(aktiverTab)) {
+window.addEventListener('popstate', ev => {
+    // Erzählen darf ein geschlossenes Fenster nicht als eigenen Schritt werten
+    const nurFenster = () => { if (aktiverTab === 'erzaehlen' && verlaufOben().erzaehlen) ev.stopImmediatePropagation(); };
+    if (verlaufGeht) {
+        verlaufGeht = false;
+        nurFenster();
+        fensterAbgleichen();
+        return;
+    }
+    fensterLesen();
+    const { fenster = 0, bereich } = verlaufOben();
+    if (fenster !== offeneFenster.length) {
+        const zu = offeneFenster.slice(fenster).reverse();
+        zu.forEach(f => {
+            f.schliessen();
+            if (f.eigenes || !fensterOffen(f)) return;
+            f.element().hidden = true; // ein toter ✕-Knopf darf Zurück nicht blockieren
+        });
+        // Übersprang der Browser auch den Eintrag des Bereichs, schließt dieser unten mit
+        if (!zu.length || fenster || bereich || !BEREICHE_MIT_EINTRAG.includes(aktiverTab)) {
+            nurFenster();
+            fensterAbgleichen();
+            return;
+        }
+    }
+    if (BEREICHE_MIT_EINTRAG.includes(aktiverTab)) {
         // Wie das Kreuz: Das Modul räumt selbst auf (Aufnahme, Zeitgeber), dann kommt der Chat
-        if (!bereichsEintragOben()) document.getElementById(`${aktiverTab}-close`)?.click();
+        if (!bereich) document.getElementById(`${aktiverTab}-close`)?.click();
     } else if (aktiverTab === 'chat') {
-        bereichsVerlaufAbgleichen(); // übrig gebliebenen Eintrag überspringen
+        verlaufAbgleichen(); // übrig gebliebenen Eintrag überspringen
     } else {
         setTimeout(appTabSync, 0);
     }
 });
+if (stilBeobachter && document.body) {
+    // Fenster gehen über `hidden` auf und zu oder hängen direkt am body
+    new MutationObserver(fensterAbgleichen).observe(document.body, { subtree: true, attributes: true, attributeFilter: ['hidden'] });
+    new MutationObserver(fensterAbgleichen).observe(document.body, { childList: true });
+}
 window.addEventListener('resize', headerHoeheAktualisieren);
 headerHoeheAktualisieren();
 
@@ -14273,4 +14351,6 @@ if (typeof window !== 'undefined') {
 }
 
 // ── Ende Modul-Tab-System ──
+
+zurueckFenster(kontextMenue, kontextMenueSchliessen);
 
