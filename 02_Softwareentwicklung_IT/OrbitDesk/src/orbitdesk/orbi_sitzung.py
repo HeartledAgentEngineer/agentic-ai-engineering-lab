@@ -25,11 +25,12 @@ import time
 import urllib.request
 import uuid
 from collections import deque
+from dataclasses import replace
 from datetime import datetime, timezone
 from typing import Any, Callable
 from uuid import uuid4
 
-from . import modi, orbi_aufgabe, orbi_app, orbi_brain, orbi_harness, orbi_log, orbi_planer, orbi_trace, orbi_ueberblick, paare, sprach_agent
+from . import modi, orbi_aufgabe, orbi_app, orbi_brain, orbi_harness, orbi_log, orbi_nachsehen, orbi_planer, orbi_trace, orbi_ueberblick, paare, sprach_agent
 
 logger = logging.getLogger(__name__)
 
@@ -452,7 +453,9 @@ class Sitzung:
                     return self._ausfuehren(plan, ausgabe)
                 self._setze_ausstehend(None, lauf)
                 if plan.aus_chat:      # #649: Der Plan trägt Chat-Text, ein bezahltes Modell darf ihn nicht sehen
-                    return self._abschliessen(ausgabe, "Den Plan habe ich verworfen und nichts gesendet. Sag mir deine Antwort bitte noch einmal.")
+                    antwort = self._nachsehen(text, ausgabe, plan)
+                    return antwort if antwort is not None else self._abschliessen(
+                        ausgabe, "Den Plan kann ich gerade nicht ändern, ich habe ihn verworfen und nichts gesendet.")
                 lauf.weg = ("planer", "-")
                 return self._planen(text, ausgabe, alter_plan=plan, alte_aeusserung=plan_aeusserung)
 
@@ -498,8 +501,14 @@ class Sitzung:
 
             # 3. Handlungen laufen über den Planer.
             if ist_handlung(text):
+                if orbi_nachsehen.BREIT.search(text) and (antwort := self._nachsehen(text, ausgabe)) is not None:
+                    return antwort      # #673: erst über alle Projekte nachsehen, dann den Plan vorlesen
                 lauf.weg = ("planer", "-")
                 return self._planen(text, ausgabe)
+
+            antwort = self._nachsehen(text, ausgabe)
+            if antwort is not None:
+                return antwort
 
         # 4. Fragen: Streaming-Weg oder gewähltes Orbi-Brain, mit Vor-Netz-Datenschutzschalter.
         return self._frage(text, ausgabe)
@@ -949,6 +958,66 @@ class Sitzung:
             return [p.thema for p in paare.lesen()]
         except Exception:  # noqa: BLE001
             return []
+
+    def _nachsehen(self, text: str, ausgabe: _Ausgabe, alter_plan: orbi_planer.Plan | None = None) -> str | None:
+        """#673: Orbi schlägt selbst nach und antwortet oder schlägt einen Plan vor. None: der bisherige Weg gilt."""
+        lauf = ausgabe.lauf
+        if lauf.board_fn is None or sprach_agent.stream_openrouter_antwort is not _ORIGINAL_STREAM or modell_aufruf is not _ORIGINAL_MODELL_AUFRUF:
+            return None
+        if sprach_agent.stt_blockiert_grund(fokus_thema=lauf.fokus_thema, text=text) or sprach_agent.ist_deterministischer_befehl(text):
+            return None
+        zeitfrage = orbi_nachsehen.ZEIT.search(text) is not None
+        stunden = orbi_nachsehen.stunden_aus(text)
+        try:
+            if orbi_brain.waehle_brain().provider not in orbi_harness.HARNESSE:
+                raise orbi_nachsehen.Gescheitert("kein Abo-Programm frei")
+            from . import orbi_fakten
+            board = lauf.board_fn()
+            fakten = f"Jetzt ist es {datetime.now():%d.%m.%Y %H:%M} Uhr.\n" + orbi_fakten.fakten_text(board) + "\n" + orbi_ueberblick.antwort(board, "alle", None).text
+            if zeitfrage:
+                fakten += "\n" + orbi_nachsehen.verlauf_text(stunden)
+            themen = self._themen()
+            runden = self._letzte_runden(ausgabe.eintrag)
+            if alter_plan is not None:
+                runden.append({"role": "system", "content": orbi_brain.OFFENER_PLAN + json.dumps(
+                    [{"werkzeug": s.werkzeug, "args": s.args} for s in alter_plan.schritte], ensure_ascii=False)})
+            erg = orbi_nachsehen.fragen(self._systemtext(themen), runden, text, fakten=fakten,
+                                        abgebrochen=ausgabe.abgebrochen)
+        except Exception as fehler:  # noqa: BLE001 - dann gilt der bisherige Weg, bei Zeitfragen der belegte Verlauf
+            logger.info("Orbi konnte nicht nachsehen (%s)", type(fehler).__name__)
+            if ausgabe.abgebrochen():
+                return ""
+            if alter_plan is not None or not zeitfrage or ist_handlung(text):
+                return None
+            try:
+                antwort = orbi_nachsehen.kurz_ohne_modell(stunden)
+            except Exception:  # noqa: BLE001 - GitHub nicht erreichbar
+                return None
+            lauf.weg = ("lokal", "verlauf")
+            return self._abschliessen(ausgabe, antwort)
+        if ausgabe.abgebrochen():
+            return ""
+        lauf.weg, lauf._brain_meta = ("nachsehen", "-"), erg["meta"]  # type: ignore[attr-defined]
+        lauf.quellen = [{"titel": t, "zeilen": []} for t in erg["gelesen"]]
+        aus_chat = erg["chat"] or alter_plan is not None
+        if aus_chat:      # Chat-Inhalt: nur die Windows-Stimme liest vor, der Verlauf behält ihn nicht, kein bezahlter Weg sieht ihn
+            lauf.chat_inhalt = ausgabe.eintrag["nur_lokal"] = True
+        merken = LOKAL_VORGELESEN if aus_chat else None
+        if erg["art"] == "plan":
+            plan = orbi_planer.validieren(erg["schritte"], themen, text)
+            if isinstance(plan, orbi_planer.Plan):
+                plan = replace(plan, aus_chat=aus_chat or plan.aus_chat)
+                if plan.aus_chat:
+                    lauf.chat_inhalt, ausgabe.eintrag["nur_lokal"], merken = True, True, LOKAL_VORGELESEN
+                if plan.nur_lesend:
+                    return self._ausfuehren(plan, ausgabe)
+                self._setze_ausstehend((plan, _uhr(), text), lauf)
+                return self._abschliessen(ausgabe, plan.vorlesen(), [{**s.zusammenfassung(), "ok": None} for s in plan.schritte], merken)
+            return self._abschliessen(ausgabe, plan.text if isinstance(plan, orbi_planer.Rueckfrage) else str(plan), verlauf_text=merken)
+        antwort = sprach_agent.SentenceAggregator.bereinige_markdown(erg["text"])
+        if re.search(r"\b(?:ich habe|hab ich|habe ich)\b[^.]*" + _BEHAUPTUNG.pattern, antwort, re.I):
+            antwort = self._ohne_behauptung(antwort)
+        return self._abschliessen(ausgabe, antwort, verlauf_text=merken)
 
     def _planen(self, text: str, ausgabe: _Ausgabe, alter_plan: orbi_planer.Plan | None = None,
                 alte_aeusserung: str = "") -> str:

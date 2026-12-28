@@ -1,5 +1,16 @@
 ## Unveröffentlicht
 
+## [0.11.62] - 2026-12-28
+
+### Neu
+- Orbi schlägt selbst nach (#673). Auf „Was ist in den letzten Stunden passiert?“ nennt er mit Uhrzeit, was gemergt und geschlossen
+  wurde. Für freie Fragen liest er bei Bedarf mehrmals nach: Verlauf, Issues, Pull Requests, Projektdateien und Chats technischer
+  Projekte. Dafür nimmt er ein Abo-Programm mit freiem Kontingent. Wo er nachgesehen hat, steht unter „Quellen“.
+- Aufträge wie „Mach bei allen offenen weiter“ prüft er erst über alle Projekte und zeigt dann einen Plan. Gestartet wird mit deinem Ja.
+
+### Geändert
+- Orbi darf Chats technischer Projekte mit jedem Abo-Programm lesen, nicht nur mit dem Herkunftsprogramm. Bezahlte Wege bekommen sie nie.
+
 ## [0.11.61] - 2026-12-28
 
 ### Geändert
