@@ -1,5 +1,28 @@
 ## Unveröffentlicht
 
+## [0.11.67] - 2026-12-28
+
+### Neu
+- Orbis Kurzbericht über alle laufenden Projekte steht über dem Gespräch und hält sich selbst aktuell: was wartet, hakt, arbeitet, kein
+  frisches Signal hat oder zuletzt gelandet ist. Ohne Sprachmodell und ohne sensible Projekte (#582).
+- Jede Antwort von Orbi und jeder Beitrag eines Agenten beim Mitlesen hat einen Knopf zum Vorlesen, ein zweiter Tipp stoppt. Code und
+  Tabellen werden ausgelassen (#691).
+- „Ansagen“ über dem Pult spricht neue Meldungen: gestartet, wartet auf dich, hakt, gelandet. Altes wird nicht nachgeholt, während eines
+  Anrufs oder Diktats bleibt es still (#691).
+
+### Behoben
+- Die Meldung über eine Landung steht fest über dem Pult, wenn oben Limits und Kosten die Zeile füllen, etwa auf dem Tablet (#692).
+
+## [0.11.66] - 2026-12-28
+
+### Behoben
+- „Starten“ schickt den Auftrag nicht mehr an einen Claude-Chat, der an einer Frage hängt. Es nimmt das nächste freie Programm und sagt
+  das vor dem „ja“. Gestartet wird nur das angesagte Programm (#694).
+- Holt der Claude-Chat einen Auftrag zwei Minuten lang nicht ab, steht das am Projekt, mit dem Knopf „Mit anderem Programm starten“. Der
+  liegen gebliebene Auftrag wird vorher zurückgezogen. Hat Claude ihn doch geholt, startet kein zweiter Chat (#694).
+- Das Schild „parkt gleich“ steht nicht mehr im Hangar. Dort liegt nur, was wirklich geparkt ist. Arbeitet der Chat weiter oder ist die
+  Aufgabe gemergt, endet die Bitte sofort (#694).
+
 ## [0.11.65] - 2026-12-28
 
 ### Behoben

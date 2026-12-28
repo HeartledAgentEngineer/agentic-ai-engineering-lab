@@ -174,6 +174,12 @@ _SEITE = """<!doctype html>
     #geparkt:empty { display:none; }
     #fragen { flex:none; border:1px solid var(--warn); border-radius:8px; padding:4px 8px; font-size:.8rem; }
     #fragen summary { cursor:pointer; min-height:28px; line-height:28px; font-weight:600; } #fragen > div { max-height:38vh; overflow:auto; }
+    #bericht { flex:none; border:1px solid rgba(120,180,240,.35); border-radius:8px; padding:4px 8px; font-size:.8rem; }
+    #bericht summary { cursor:pointer; min-height:28px; line-height:1.35; padding:5px 0; box-sizing:border-box; } #bericht > div { max-height:38vh; overflow:auto; }
+    #bericht > summary { font-weight:600; } #bericht > div > details, #bericht .gelandet { border-top:1px solid rgba(120,180,240,.2); }
+    #bericht [data-lage]::before { content:"●"; margin-right:5px; color:var(--muted); }
+    #bericht [data-lage=wartet]::before { color:var(--warn); } #bericht [data-lage=hakt]::before { color:#ff6b6b; } #bericht [data-lage=arbeitet]::before { color:#46d17a; }
+    #bericht details > div { padding:0 0 6px 14px; line-height:1.4; } #bericht .gelandet { padding:6px 0; line-height:1.4; }
     #fragen .frage { padding:6px 0; border-top:1px solid rgba(120,180,240,.2); }
     #fragen textarea { width:100%; min-height:44px; margin:5px 0; box-sizing:border-box; font:inherit; resize:vertical; }
     #fragen button { min-height:36px; margin-right:6px; }
@@ -240,6 +246,10 @@ _SEITE = """<!doctype html>
       border-bottom:0; background:rgba(9,24,44,.86); color:#d7eeff; cursor:pointer; }
     #stand-neu { font-variant-numeric:tabular-nums; } #stand-neu.warn { color:var(--warn); } #stand-neu:disabled { cursor:default; opacity:.75; }
     #pult-klein, #pult-original { min-width:38px; font-size:.95rem !important; line-height:1; }
+    #ansagen.an { background:rgba(95,176,255,.42); border-color:#8cc8ff; }
+    .laut { float:right; margin:0 0 4px 8px; position:sticky; top:4px; min-width:40px; min-height:32px; padding:3px 9px; font-size:.85rem; line-height:1; border-radius:8px;
+      border:1px solid var(--rand); background:rgba(9,24,44,.7); color:#d7eeff; cursor:pointer; }
+    .laut.an { background:rgba(95,176,255,.42); border-color:#8cc8ff; }
     #pult-knoepfe button:hover, #pult-knoepfe button:focus-visible { background:rgba(40,100,160,.95); }
     .pult-rand { position:absolute; top:16px; bottom:16px; width:12px; z-index:6; cursor:ew-resize; touch-action:none; }
     #pult-rand-links { left:-6px; }
@@ -477,6 +487,10 @@ _SEITE = """<!doctype html>
               rgba(10,20,40,0)); border-bottom:1px solid rgba(120,170,230,.35); }
     #ticker span { position:absolute; white-space:nowrap; top:4px; font-size:.86rem; color:#e9f4ff;
                    animation:ticker-lauf 16s linear 1; }
+    /* #692: Zwischen Limits und Kosten ist keine Lücke: Die Meldung steht dann fest über dem Pult statt dahinter durchzulaufen. */
+    #ticker.fest { top:auto; left:12px; right:12px; height:auto; background:none; border:0; text-align:center; }
+    #ticker.fest span { position:static; display:inline-block; max-width:100%; box-sizing:border-box; white-space:normal; animation:none; padding:6px 14px; border-radius:9px;
+                        background:rgba(14,30,60,.95); border:1px solid rgba(120,170,230,.45); }
     @keyframes ticker-lauf { from { transform:translateX(100vw); } to { transform:translateX(-100%); } }
     .landereihe { font-size:.78rem; color:var(--muted); border:1px dashed rgba(120,170,230,.35); border-radius:6px;
                   padding:5px 7px; margin:0 0 6px; }
@@ -803,6 +817,7 @@ _SEITE = """<!doctype html>
            title="Ziehen ändert die Höhe, ganz nach unten minimiert, Doppelklick setzt zurück"></div>
       <div id="pult-knoepfe">
         <button type="button" id="stand-neu" title="GitHub, Arbeitsordner, Branches und Chats jetzt neu lesen">↻ Aktualisieren</button>
+        <button type="button" id="ansagen" aria-pressed="false" title="Neue Meldungen laut ansagen: gestartet, wartet auf dich, hakt, gelandet">🔔 Ansagen</button>
         <button type="button" id="texte-toggle" aria-pressed="false" title="Textkästen an den Shuttles aus- oder einblenden">Texte ausblenden</button>
         <button type="button" id="demo-knopf" aria-pressed="false" title="Zum Spaß: ein Demo-Shuttle startet, fliegt eine Runde mit Loopings und landet. Es ist nur im Bild.">▶ Demo</button>
         <button type="button" id="gelandet-toggle" aria-expanded="true" aria-controls="dock"
@@ -873,6 +888,7 @@ _SEITE = """<!doctype html>
             <button type="button" data-frage="Alle wartenden Shuttles fortsetzen" title="Zeigt erst eine Vorschau">Wartende fortsetzen …</button>
           </div>
           <details id="fragen" class="hidden"><summary></summary><div></div></details>
+          <details id="bericht" class="hidden"><summary></summary><div></div></details>
           <div id="orbi-liste"></div>
           <div id="orbi-log" class="hidden"></div>
           <form id="orbi-form">
@@ -1037,8 +1053,15 @@ def render_js() -> str:
     if (neu.length) { tickerZeigen(neu.join("   ·   ")); }
   }
   var ersterTicker = true;
+  function tickerPlatz(t, links, rechts, pult) {
+    if (!links || !rechts || !pult || !pult.getBoundingClientRect) { return; }
+    var fest = rechts.getBoundingClientRect().left - links.getBoundingClientRect().right < 260;
+    t.classList.toggle("fest", fest);
+    t.style.bottom = fest ? Math.max(8, Math.round(window.innerHeight - pult.getBoundingClientRect().top) + 40) + "px" : "";      // 40: die Knöpfe über dem Pult
+  }
   function tickerZeigen(text) {
     var t = el("ticker"); leeren(t); knoten("span", text, t); t.classList.remove("hidden");
+    tickerPlatz(t, el("leiste-links"), el("leiste-rechts"), el("konsole"));
     if (tickerUhr) { clearTimeout(tickerUhr); }
     tickerUhr = setTimeout(function () { t.classList.add("hidden"); leeren(t); }, 16500);
   }
@@ -2577,6 +2600,7 @@ def render_js() -> str:
       }
       var z = knoten("div", undefined, liste, "ml " + b.rolle);
       z.dataset.id = id;
+      if (b.rolle === "agent" && b.text) { lautKnopf(z, b.text); }
       knoten("b", (MITLESEN_ROLLE[b.rolle] || b.rolle) + (chatZeit(b.zeit) ? " · " + chatZeit(b.zeit) : ""), z);
       z.appendChild(document.createTextNode(b.text));
     });
@@ -3647,7 +3671,8 @@ def render_js() -> str:
   var parkText = {};
   function geparktListe() {
     var alle = (board && board.geparkt) || {};
-    return Object.keys(alle).map(function (nr) { return alle[nr]; }).sort(function (x, y) { return x.zeit - y.zeit; });
+    return Object.keys(alle).map(function (nr) { return alle[nr]; }).filter(function (z) { return z.phase !== "gebeten"; }).sort(      // #694: gebeten ist noch nicht geparkt
+      function (x, y) { return x.zeit - y.zeit; });
   }
   function geparktZeigen() {
     var feld = el("geparkt"), liste = geparktListe(), stand = JSON.stringify(liste);
@@ -3656,7 +3681,7 @@ def render_js() -> str:
     feld.dataset.stand = stand; leeren(feld);
     liste.forEach(function (z) {
       var k = knoten("div", undefined, feld, "park");
-      knoten("b", "#" + z.issue + " " + z.projekt + (z.phase === "gebeten" ? " · parkt gleich" : " · geparkt"), k);
+      knoten("b", "#" + z.issue + " " + z.projekt + " · geparkt", k);
       knoten("div", z.frage || z.text, k);
       if (z.antwort) { knoten("div", "Deine Antwort: " + z.antwort, k); }
       if (z.phase !== "geparkt" || z.antwort) { knoten("div", z.text, k); }
@@ -3702,6 +3727,35 @@ def render_js() -> str:
       if (aktiv === k) { t.focus(); }
     });
   }
+  // #582: Der laufende Kurzbericht. Eine Karte, die sich erneuert, keine neuen Sprechblasen. Aufgeklapptes und Scrollstand bleiben.
+  var LAGE = { wartet: "wartet auf dich", hakt: "hakt", arbeitet: "in Arbeit", still: "ohne frisches Signal" }, berichtOffen = {};
+  function berichtZeigen() {
+    var feld = el("bericht"), b = board && board.bericht;
+    if (!feld) { return; }
+    feld.classList.toggle("hidden", !b);
+    if (b) { ansagen(b); }
+    var stand = JSON.stringify(b || null);
+    if (!b || feld.dataset.stand === stand) { return; }
+    if (feld.dataset.stand === undefined) {
+      feld.open = localStorage.getItem("orbitdesk_bericht") === "auf";
+      feld.addEventListener("toggle", function () { localStorage.setItem("orbitdesk_bericht", feld.open ? "auf" : "zu"); });
+    }
+    var inhalt = feld.querySelector("div"), oben = inhalt.scrollTop;
+    feld.dataset.stand = stand; leeren(inhalt);
+    feld.querySelector("summary").textContent = "Kurzbericht: " + b.kopf;
+    b.zeilen.forEach(function (z) {
+      var k = z.projekt + "#" + z.nummer, d = knoten("details", undefined, inhalt), s = knoten("summary", z.projekt + (z.nummer ? " #" + z.nummer : "") + ": " + LAGE[z.lage], d), t;
+      s.dataset.lage = z.lage; d.open = !!berichtOffen[k];
+      d.addEventListener("toggle", function () { berichtOffen[k] = d.open; });
+      t = knoten("div", undefined, d);
+      [z.thema, z.satz, z.pr, z.weiter && "Als Nächstes: " + z.weiter + "."].filter(Boolean).forEach(function (x) { knoten("div", x, t); });
+    });
+    if (b.gelandet.length) {
+      var g = knoten("div", undefined, inhalt, "gelandet"); knoten("b", "Zuletzt gelandet", g);
+      b.gelandet.forEach(function (p) { knoten("div", datum(p.zeit) + " · " + p.titel, g); });
+    }
+    inhalt.scrollTop = oben;
+  }
   // #616: Was nach der laufenden Aufgabe kommt, als ein Satz am Kopf des Projekts. Der Grund steht nur da, wenn es klemmt.
   function folgeSatz(f, laeuft, reihe) {
     if (!f) { return ""; }
@@ -3721,6 +3775,13 @@ def render_js() -> str:
     if (a && a.status === "aktiv" && a.harness) { knoten("span", (NAME[a.harness] || a.harness) + " arbeitet", g, "arbeitet"); }
     var wartet = ((board && board.chat_wartet) || {})[p];      // #597
     if (wartet) { knoten("div", wartet.satz || wartet.text, g, "warum"); }
+    var liegt = ((board && board.auftrag_liegt) || {})[p];      // #694
+    if (liegt) {
+      knoten("div", liegt.text, g, "warum");
+      var aus = knoten("button", "Mit anderem Programm starten", g); aus.type = "button";
+      aus.addEventListener("click", function (ev) { ev.stopPropagation(); auftragStarten(liegt.nummer, "auto"); });
+      aus.addEventListener("keydown", function (ev) { ev.stopPropagation(); });
+    }
     var anstoss = ((board && board.anstoesse) || {})[p];      // #632: Orbi hat geantwortet oder braucht den Nutzer
     if (anstoss) {
       var kasten = knoten("details", undefined, g, "warum anstoss");
@@ -3909,7 +3970,7 @@ def render_js() -> str:
 
   function dockZeigen() {
     geparktZeigen();
-    chatFragenZeigen();
+    chatFragenZeigen(); berichtZeigen();
     if (ziehen) { return; }      // #200: nicht unter der Maus neu zeichnen
     if (fokusProjekt) { fokusBauen(fokusProjekt); }
     var b = board || {};
@@ -5877,6 +5938,7 @@ def render_js() -> str:
     var rand = Math.max(0, Math.round(el("konsole").getBoundingClientRect().left));
     document.body.classList.toggle("pult-breit", rand < 96);
     document.body.style.setProperty("--pult-rand", rand + "px");
+    if (!el("ticker").classList.contains("hidden")) { tickerPlatz(el("ticker"), el("leiste-links"), el("leiste-rechts"), el("konsole")); }      // #692: rückt mit, wenn das Pult aufgeht
   }
   if (window.ResizeObserver) {
     var randWache = new ResizeObserver(pultRandMessen);
@@ -7096,6 +7158,7 @@ def render_js() -> str:
   function blase(text, wer, info, zeitIso) {
     var b = knoten("div", undefined, el("orbi-liste"), "blase " + wer);
     knoten("span", uhrzeit(zeitIso), b, "zeit");
+    if (wer.split(" ")[0] === "orbi") { lautKnopf(b, text); }
     b.appendChild(document.createTextNode(text));
     if (info) { knoten("div", info, b, "weg"); }
     el("orbi-liste").scrollTop = el("orbi-liste").scrollHeight;
@@ -7193,15 +7256,15 @@ def render_js() -> str:
         (d.hinweise || []).slice().reverse().forEach(function (h) {
           if (gesehen[h.kennung]) { return; }
           gesehen[h.kennung] = true;
-          neue.push(h.text);
+          if (!ansagenAn || (h.art !== "chat" && h.art !== "pr")) { neue.push(h.text); }      // #691: diese beiden sagt schon der Kurzbericht an
           var b = blase(h.text, "orbi hinweis", "Hinweis · " + h.art);
           if (h.link) {
             var a = knoten("a", "auf GitHub öffnen", b); a.href = h.link; a.target = "_blank"; a.rel = "noopener";
           }
         });
         if (hinweiseBekannt) {      // beim Laden der Seite Altes nicht vorlesen
-          neue.slice(-3).forEach(function (t) { vorlesen(t); });
-          if (neue.length > 3) { vorlesen("Dazu " + (neue.length - 3) + " weitere Meldungen."); }
+          neue.slice(-3).forEach(function (t) { vorlesen(t, false, ansagenAn); });
+          if (neue.length > 3) { vorlesen("Dazu " + (neue.length - 3) + " weitere Meldungen.", false, ansagenAn); }
         }
         hinweiseBekannt = true;
       })
@@ -7327,6 +7390,7 @@ def render_js() -> str:
   }
   function anrufZeigen(d) {
     var an = !!d.aktiv, st = el("anruf-stand");
+    if (an && !anrufAktiv && window.speechSynthesis) { speechSynthesis.cancel(); }      // #691: im Anruf spricht nur der Anruf
     anrufAktiv = an;
     anrufSpricht = d.zustand === "sprechen";
     el("anruf").classList.toggle("an", an);
@@ -7366,22 +7430,100 @@ def render_js() -> str:
   var vorlesenAn = false;
   try { vorlesenAn = localStorage.getItem("orbitdesk-vorlesen") === "1"; } catch (e) {}
   function sprechbar(text) {
-    return String(text || "").replace(/https?:\/\/\S+/g, "").replace(/#(\d+)/g, "Nummer $1")
+    return String(text || "").replace(/```[\s\S]*?(```|$)/g, " Code ausgelassen. ").replace(/^\s*\|.*$/gm, "").replace(/\[([^\]]+)\]\([^)]*\)/g, "$1").replace(/https?:\/\/\S+/g, "").replace(/#(\d+)/g, "Nummer $1")
       .replace(/[*_`>|]|[\u2190-\u2BFF\uFE0F]|[\uD83C-\uD83E][\uDC00-\uDFFF]/g, " ").replace(/\s*\n+\s*/g, ". ").replace(/([.!?:])\s*\./g, "$1").replace(/\s+/g, " ").trim();
   }
-  function vorlesen(text, statt) {      // satzweise, sonst brechen manche Browser lange Texte ab
-    if (!vorlesenAn || anrufAktiv || diktat || !window.speechSynthesis) { return; }
-    if (statt) { speechSynthesis.cancel(); }
-    var rein = sprechbar(text), saetze = rein.slice(0, 900).match(/[^.!?]+[.!?]*/g) || [];
-    if (rein.length > 900) { if (saetze.length > 1) { saetze.pop(); } saetze.push("Den Rest liest du auf dem Bildschirm."); }
+  function vorlesen(text, statt, auch) {
+    if (!vorlesenAn && !auch) { return; }
+    if (statt && window.speechSynthesis) { speechSynthesis.cancel(); }
+    sprechen(text, 900);
+  }
+  function sprechen(text, grenze, fertig) {      // in kurzen Stücken, sonst brechen manche Browser lange Texte ab
+    if (anrufAktiv || diktat || !window.speechSynthesis) { return false; }
+    var rein = sprechbar(text), saetze = rein.slice(0, grenze).match(/[^.!?]+[.!?]*/g) || [];
+    if (rein.length > grenze) { if (saetze.length > 1) { saetze.pop(); } saetze.push("Den Rest liest du auf dem Bildschirm."); }
+    saetze = saetze.reduce(function (alle, s) { return alle.concat(s.match(/.{1,220}(?:\s|$)|.{1,220}/g) || []); }, []).filter(function (s) { return s.trim(); });
+    if (!saetze.length) { return false; }
     var stimme = speechSynthesis.getVoices().filter(function (v) { return /^de/i.test(v.lang); }).sort(function (a, b) { return b.localService - a.localService; })[0];
-    saetze.forEach(function (satz) {
+    saetze.forEach(function (satz, i) {
       var s = new SpeechSynthesisUtterance(satz.trim());
       s.lang = "de-DE";
       if (stimme) { s.voice = stimme; }
+      if (fertig) { s.onerror = fertig; if (i === saetze.length - 1) { s.onend = fertig; } }
       speechSynthesis.speak(s);
     });
+    return true;
   }
+  // #691: Jeder Beitrag lässt sich einzeln vorlesen, ein zweiter Tipp stoppt. Gemerkt wird der Text, weil die Liste neu gezeichnet wird.
+  var liest = null;
+  function lautMalen() {
+    Array.prototype.forEach.call(document.querySelectorAll(".laut"), function (k) {
+      var an = !!liest && k.lautText === liest.text;
+      k.textContent = an ? "■" : "🔈"; k.classList.toggle("an", an);
+      k.setAttribute("aria-label", an ? "Vorlesen stoppen" : "Diesen Text vorlesen");
+    });
+  }
+  function lautKnopf(ziel, text) {
+    if (!window.speechSynthesis) { return; }
+    var k = knoten("button", "🔈", ziel, "laut");
+    k.type = "button"; k.lautText = text; k.title = "Vorlesen, noch ein Tipp stoppt"; k.setAttribute("aria-label", "Diesen Text vorlesen");
+    if (liest && liest.text === text) { k.textContent = "■"; k.classList.add("an"); k.setAttribute("aria-label", "Vorlesen stoppen"); }
+    k.addEventListener("click", function (ev) {
+      ev.stopPropagation();
+      var stopp = !!liest && liest.text === text, lauf = { text: text };
+      liest = null; speechSynthesis.cancel();
+      if (!stopp) {
+        liest = lauf;
+        if (!sprechen(text, 20000, function () { if (liest === lauf) { liest = null; lautMalen(); } })) { liest = null; }
+      }
+      lautMalen();
+    });
+  }
+  // #691: Neues aus dem Kurzbericht ansagen. Der Stand läuft immer mit, damit beim Einschalten nichts Altes nachkommt.
+  var ansagenAn = false, ansageStand = null;
+  try { ansagenAn = localStorage.getItem("orbitdesk-ansagen") === "1"; } catch (e) {}
+  function ansagenNeu(alt, b, jetzt) {
+    var stand = { zeilen: Object.assign({}, alt && alt.zeilen), da: Object.assign({}, alt && alt.da), gesagt: Object.assign({}, alt && alt.gesagt) }, saetze = [];
+    function sagen(k, satz) {      // dieselbe Meldung höchstens alle zehn Minuten
+      if (!alt || (stand.gesagt[k] && jetzt - stand.gesagt[k] < 600000)) { return; }
+      stand.gesagt[k] = jetzt; saetze.push(satz);
+    }
+    b.zeilen.forEach(function (z) {
+      var k = z.projekt + "#" + z.nummer, vorher = stand.zeilen[k], wer = z.projekt + (z.nummer ? ", Nummer " + z.nummer : "");
+      stand.zeilen[k] = z.lage;
+      if (vorher === z.lage) { return; }
+      if (z.lage === "wartet") { sagen(k + "wartet", wer + " wartet auf dich. " + z.satz); }
+      else if (z.lage === "hakt") { sagen(k + "hakt", wer + " hakt. " + z.satz); }
+      else if (!vorher && z.nummer) { sagen(k + "start", wer + " ist gestartet: " + z.thema + "."); }
+    });
+    b.gelandet.forEach(function (p) {
+      var k = p.zeit + p.titel;
+      if (stand.da[k]) { return; }
+      stand.da[k] = true;
+      sagen(k, "Gelandet, " + p.projekt + ": " + p.titel.replace(/^\w+(\([^)]*\))?!?:\s*/, "").replace(/\s*\(#\d+\)/g, "") + ".");
+    });
+    return { stand: stand, saetze: saetze };
+  }
+  function ansagen(b) {
+    var neu = ansagenNeu(ansageStand, b, Date.now());
+    ansageStand = neu.stand;
+    if (!ansagenAn) { return; }
+    neu.saetze.slice(0, 3).forEach(function (t) { sprechen(t, 300); });
+    if (neu.saetze.length > 3) { sprechen("Dazu " + (neu.saetze.length - 3) + " weitere Meldungen.", 300); }
+  }
+  function ansagenZeigen() {
+    var k = el("ansagen");
+    k.classList.toggle("hidden", !window.speechSynthesis);
+    k.classList.toggle("an", ansagenAn); k.setAttribute("aria-pressed", String(ansagenAn));
+    k.textContent = ansagenAn ? "🔔 Ansagen an" : "🔔 Ansagen";
+  }
+  el("ansagen").addEventListener("click", function () {
+    ansagenAn = !ansagenAn;
+    try { localStorage.setItem("orbitdesk-ansagen", ansagenAn ? "1" : "0"); } catch (e) {}
+    ansagenZeigen(); liest = null; speechSynthesis.cancel(); lautMalen();
+    if (ansagenAn) { sprechen("Ansagen sind an. " + (board && board.bericht ? board.bericht.kopf.replace(/ · /g, ", ") + "." : ""), 300); }
+  });
+  ansagenZeigen();
   function vorlesenZeigen() {
     var k = el("vorlesen");
     k.classList.toggle("hidden", !window.speechSynthesis);
