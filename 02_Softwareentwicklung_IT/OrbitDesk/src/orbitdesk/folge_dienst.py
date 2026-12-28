@@ -8,7 +8,7 @@ import threading
 from datetime import datetime
 from pathlib import Path
 
-from . import anzeige, besitz, chat_inspektor, chat_nachricht, folgestart as fs, kaskade, leitwarte_aktivitaet
+from . import anzeige, besitz, chat_inspektor, chat_nachricht, claude_wecken, folgestart as fs, kaskade, leitwarte_aktivitaet
 from . import leitwarte_bindung as bindung, leitwarte_daten as ld, modi, paare, projekt_folge
 
 
@@ -105,6 +105,13 @@ def _bindung(repo, thema, freigegeben=False):
 
 def _bereit(ziel, thema):
     st = chat_inspektor.agent_ausfuehrungs_status(*ziel, thema=thema)
+    if ziel[0] == "claude" and not st.get("aktiv") and st.get("status") != "bereit":
+        # #597: Nach fünf Minuten Ruhe gilt ein Claude-Chat als inaktiv. Ruht oder schläft er nur, kann er den Auftrag trotzdem bekommen.
+        lage = claude_wecken.lage(ziel[1])
+        if lage in ("ruht", "beendet"):
+            return
+        if lage == "wartet":
+            raise fs.Warten("Chat wartet auf dich")
     if st.get("aktiv") or st.get("status") != "bereit":
         raise fs.Warten("Zielchat noch nicht bereit")
 

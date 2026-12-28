@@ -3592,6 +3592,8 @@ def render_js() -> str:
     g.title = "Klick klappt ein oder auf. Ziehen oder Alt + Pfeiltaste ändert die Reihenfolge.";
     knoten("span", "⠿", g, "griff"); knoten("span", (zu ? "▸ " : "▾ ") + p + " · " + anzahl, g);
     if (a && a.status === "aktiv" && a.harness) { knoten("span", (NAME[a.harness] || a.harness) + " arbeitet", g, "arbeitet"); }
+    var wartet = ((board && board.chat_wartet) || {})[p];      // #597
+    if (wartet) { knoten("div", wartet.satz || wartet.text, g, "warum"); }
     if ((projektfolge().weiter || []).indexOf(p) >= 0) {
       var f = ((board && board.folgestarts) || {})[p], laeuft = a && a.status === "aktiv" && a.harness;
       if (f && f.auto && !laeuft) { knoten("div", "Nächste Aufgabe: " + (f.satz || f.text), g, "warum"); }
