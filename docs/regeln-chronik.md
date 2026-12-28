@@ -25,3 +25,4 @@ warum es eine Regel gibt.
 | 16.12.2026 | `Personal AI Agent ok` wird elfter Pflicht-Check für `main` (volle Backend-Suite unter Linux bei jedem betroffenen PR). Verifier-Gate prüft in Arbeitsbäumen mit dem venv des Hauptordners (#58). | `AGENTS.md` Git und Arbeitsablauf |
 | 16.12.2026 | Bibliotheks-Check vor Eigenbau: Infrastruktur aus gepflegten Bibliotheken, Fachlogik selbst, Wahl im PR begründen (#60, aus Playground #416). | `AGENTS.md` Bibliotheks-Check |
 | 24.12.2026 | Rechenlast gehört nach GitHub: Vor dem Commit laufen nur passende Tests und ein Grundtest. Anlass: OrbitDesk prüfte jede kleine Änderung 10 bis 28 Minuten auf dem PC, GitHub prüft dasselbe in rund 3 Minuten (#440). | `AGENTS.md` Git und Arbeitsablauf |
+| 28.12.2026 | PII-Schranke auch vor dem Push ins Lab: alle ausgehenden Commits einzeln, samt Zwischenständen, Commit-Texten und Absendern. Die CI sah bisher nur den Endstand, und erst nach der Veröffentlichung (#581). | `AGENTS.md` Schranken |
