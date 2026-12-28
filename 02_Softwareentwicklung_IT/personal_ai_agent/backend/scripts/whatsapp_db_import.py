@@ -309,30 +309,31 @@ def lade_bestehende(ziel: str) -> Dict[str, Any]:
     Ausserdem: Titel je Gespraech (fuer verknuepfte Gespraeche) und die Menge
     aller Gespraechskennungen (fuer stabile Ersatzkennungen).
     """
+    with io.open(ziel, encoding="utf-8") as f:
+        return bestand_aus_zeilen(json.loads(z) for z in f if z.strip())
+
+
+def bestand_aus_zeilen(saetze: Iterable[Dict[str, Any]]) -> Dict[str, Any]:
+    """Wie :func:`lade_bestehende`, aus beliebiger Quelle (Archivdatei oder Suchindex)."""
     pro_gespraech: Dict[str, Set[Tuple[str, int]]] = collections.defaultdict(set)
     zeilen_je_gespraech: collections.Counter = collections.Counter()
     titel: Dict[str, str] = {}
     alle_kennungen: Set[str] = set()
     zeilen_gesamt = 0
-    with io.open(ziel, encoding="utf-8") as f:
-        for zeile in f:
-            zeile = zeile.strip()
-            if not zeile:
-                continue
-            zeilen_gesamt += 1
-            rec = json.loads(zeile)
-            kennung = rec.get("conversation_id") or ""
-            alle_kennungen.add(kennung)
-            if rec.get("source") != QUELLE:
-                continue
-            zeilen_je_gespraech[kennung] += 1
-            minute = _minute_aus_iso(rec.get("timestamp"))
-            if minute is None:
-                continue
-            schluessel = (_vergleichstext(rec.get("text")), minute)
-            pro_gespraech[kennung].add(schluessel)
-            if kennung not in titel and rec.get("title"):
-                titel[kennung] = rec["title"]
+    for rec in saetze:
+        zeilen_gesamt += 1
+        kennung = rec.get("conversation_id") or ""
+        alle_kennungen.add(kennung)
+        if rec.get("source") != QUELLE:
+            continue
+        zeilen_je_gespraech[kennung] += 1
+        minute = _minute_aus_iso(rec.get("timestamp"))
+        if minute is None:
+            continue
+        schluessel = (_vergleichstext(rec.get("text")), minute)
+        pro_gespraech[kennung].add(schluessel)
+        if kennung not in titel and rec.get("title"):
+            titel[kennung] = rec["title"]
     return {"pro_gespraech": pro_gespraech, "zeilen_je_gespraech": zeilen_je_gespraech,
             "titel": titel, "alle_kennungen": alle_kennungen, "zeilen_gesamt": zeilen_gesamt}
 
@@ -572,6 +573,8 @@ def baue_zeilen(db: sqlite3.Connection, bestehende: Dict[str, Any],
     for kennung, cid in verknuepfung["verknuepft"].items():
         if cid in vorhanden:
             vorhanden[cid] |= bestehende["pro_gespraech"][kennung]
+    ohne_name = ZITAT_ANHANG.strip()
+    anhang_minuten = {cid: {m for t, m in paare if t.endswith(ohne_name)} for cid, paare in vorhanden.items()}
     absender = lade_absender(db, chats, zuordnung)
     gruppen = mitglieder_je_gruppe(db, chats, kennungen, lade_jids(db), absender)
     buch.gruppen.update(gruppen)
@@ -600,7 +603,11 @@ def baue_zeilen(db: sqlite3.Connection, bestehende: Dict[str, Any],
             zahlen["offen"] += 1
             continue
         kennung, titel = kennungen[n["chat"]]
-        if (_vergleichstext(text), int(n["ts"]) // 60000) in vorhanden[n["chat"]]:
+        minute = int(n["ts"]) // 60000
+        # Der Dateiname eines Anhangs kommt erst mit dem Laden und geht mit dem Loeschen wieder.
+        if ((_vergleichstext(text), minute) in vorhanden[n["chat"]] or kategorie == "anhang" and (
+                (ohne_name, minute) in vorhanden[n["chat"]]
+                or text == ohne_name and minute in anhang_minuten[n["chat"]])):
             zahlen["duplikat"] += 1
             continue
         wer = rolle(n, zusatz)
