@@ -95,7 +95,11 @@ OrbitDesk ist die verlässliche Steuerzentrale für mehrere parallele Coding-Pro
 - **Aufgabe parken (#634):** Muss der Nutzer entscheiden, bittet Orbi den Chat, den Stand zu committen, zu pushen und zu parken
   (`python -m orbitdesk.geparkt parken <projekt> <nr>`). Der Arbeitsordner wird frei, das nächste Issue startet von `main`. Lässt sich der
   Stand nicht sauber sichern, wird nicht geparkt und nichts verworfen. Nach der Antwort holt `geparkt holen` den Branch zurück und fügt
-  `main` ein. Ohne Antwort des Modells wird nur gefragt, nicht geparkt.
+  `main` ein. Ohne Antwort des Modells wird nur gefragt, nicht geparkt. Arbeitet der Chat stattdessen weiter oder ist die Aufgabe
+  gemergt, endet die Bitte. Im Hangar liegt nur, was wirklich geparkt ist.
+- **Starten bei blockiertem Chat (#694):** Wartet der Claude-Chat auf eine Antwort oder holt er seinen letzten Auftrag zwei Minuten
+  lang nicht ab, nimmt „Starten“ das nächste freie Programm und sagt das vor dem „ja“. Der liegen gebliebene Auftrag wird vorher
+  zurückgezogen. Hat Claude ihn geholt, startet kein zweiter Chat. Die Frage im Claude-Chat beantwortet weiterhin nur der Nutzer.
 - **Codex-Ziele nach dem Limit (#593):** OrbitDesk liest alle fünf Minuten den Zustand der Codex-Ziele (`/goal`). Steht eines wegen des
   Limits, setzt es das Ziel wieder aktiv und weckt den Chat, sobald Codex frei ist, das Projekt führt und ruht. Pausierte, blockierte und
   fertige Ziele bleiben unberührt, ältere als sieben Tage setzt nur der Knopf fort. Wacht der Chat nicht auf, bleibt der Knopf stehen.
@@ -1670,7 +1674,9 @@ bis zu zwei im Querformat, eines im Hochformat. Nach dem Merge gleitet es zurüc
 
 🎙 neben dem Eingabefeld nimmt bis zu 60 Sekunden auf. `orbi_diktat.py` wandelt die Aufnahme über denselben Dienst wie beim Live-Anruf in Text um;
 sie liegt nur im Arbeitsspeicher. Der Text steht danach im Eingabefeld, gesendet wird er erst von Hand. Bei Sensibel-Modus wird nichts umgewandelt.
-„Vorlesen“ liest Orbis Antworten und neue Meldungen mit der Stimme des Geräts vor, je Gerät einzeln einschaltbar. Der Live-Anruf bleibt am PC.
+„Vorlesen“ liest Orbis Antworten und neue Hinweise mit der Stimme des Geräts vor, je Gerät einzeln einschaltbar.
+Der Knopf 🔈 an einer Antwort oder einem Agentenbeitrag liest nur diesen Text, ein zweiter Tipp stoppt. „🔔 Ansagen“ über dem Pult spricht
+Neues aus dem Kurzbericht: gestartet, wartet auf dich, hakt, gelandet (#691). Der Live-Anruf bleibt am PC.
 
 ## Orbi kennt alle Projekte (#520)
 
@@ -1774,6 +1780,12 @@ verbindest du danach einmal am Shuttle. Ein Projekt, das „nach Kontingent“ l
 bleiben unberührt.
 
 ## Orbi überblickt OrbitDesk (#430)
+
+Ist eine Prüfung auf GitHub rot, liest `ci_grund.py` (#677) das Protokoll der ersten gescheiterten Prüfung, je Commit einmal und höchstens
+drei Versuche lang. Am Shuttle stehen dann Prüfung und Test, in der Auskunft auch die Fehlerzeilen und der Link. Repariert wird dadurch nichts.
+
+Der Kurzbericht über dem Gespräch (`orbi_bericht.py`, #582) nennt je Projekt Aufgabe, Stand, Pull Request und nächsten Schritt. Er entsteht
+bei jedem Abruf neu aus der Leitwarte. „Kein frisches Signal“ heißt weder „fertig“ noch „wartet auf dich“.
 
 Diese Fragen beantwortet Orbi im Chat und im Anruf direkt aus der Leitwarte, ohne Sprachmodell (`orbi_ueberblick.py`):
 

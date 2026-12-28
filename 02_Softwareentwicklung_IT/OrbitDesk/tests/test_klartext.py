@@ -73,7 +73,7 @@ def test_oberflaeche_nennt_lage_und_leeren_orbit():
     if node is None:
         pytest.skip("node fehlt")
     js = leitwarte_ui.render_js()
-    code = js[js.index("  function lageSatz("):js.index("  function ohneTreibstoff(")] + """
+    code = js[js.index("  function rotSatz("):js.index("  function ohneTreibstoff(")] + """
 var NAME = {claude:"Claude"}, pr = null, ta = null, lage = {wort:"TREIBT"}, board = {};
 function arbeitsLage() { return lage; } function prVon() { return pr; } function taetigkeitVon() { return ta; }
 function harnessSchluessel(h) { return h.toLowerCase(); }

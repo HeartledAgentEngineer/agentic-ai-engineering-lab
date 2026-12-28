@@ -79,6 +79,7 @@ class Rueckfrage:
 class Plan:
     schritte: tuple[Schritt, ...]
     startnummer: int | None = None
+    startprogramm: str = ""  # #694: das angesagte Programm, nur mit startnummer
     startprojekt: str = ""  # nur intern bei einem geprüften Kartenstart gesetzt
     fortsetzen: str = ""    # nur intern (#428): die in der Vorschau gezeigte Auswahl, nie vom Modell
     aus_chat: bool = False  # nur intern (#649): enthält Chat-Text, geht nie an einen bezahlten Weg

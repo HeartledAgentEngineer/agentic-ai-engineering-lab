@@ -903,7 +903,7 @@ class FullDuplexVoicePipeline:
     async def _stream_openrouter_sentences(self, user_text: str, gen: int) -> None:
         werkzeuge.neue_nachricht()
         api_key = getattr(settings, "openrouter_api_key", "")
-        model = getattr(settings, "llm_model", "deepseek/deepseek-v4.1-flash")
+        model = settings.llm_model
 
         tts_task = asyncio.create_task(self._tts_stream_consumer(gen))
         self._active_tts_task = tts_task

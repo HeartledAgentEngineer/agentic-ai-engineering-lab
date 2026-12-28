@@ -43,6 +43,7 @@ FRONTEND_DATEIEN = frozenset({
     "index.html", "hermes_status.html", "hermes_status.js",
     "anmelden.js", "app.js", "bild_beschreibung.js", "erzaehlen.js", "gruppen_quiz.js", "pcm-recorder.js", "sw.js",
     "schlaf.js", "alltag.js", "sonos.js", "pcloud_hinweis.js", "orbit-kanban.js", "handy_nachsehen.js",
+    "backend_wache.js",
     "style.css", "manifest.json", "icon-192.png", "icon-512.png",
 })
 
