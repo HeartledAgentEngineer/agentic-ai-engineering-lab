@@ -1408,6 +1408,24 @@ def _spotify_playlists(args: Dict[str, Any]) -> Ergebnis:
     return Ergebnis(spotify_service.playlists_text(daten), ok=bool(daten.get("ok")))
 
 
+def _youtube_verlauf(args: Dict[str, Any]) -> Ergebnis:
+    """Gesehene YouTube-Videos aus dem Google-Export (Issue #645)."""
+    from datetime import date
+
+    from app.services import youtube_verlauf
+
+    grenzen: Dict[str, Optional[str]] = {}
+    for feld in ("von", "bis"):
+        roh = str(args.get(feld) or "").strip()
+        try:
+            grenzen[feld] = date.fromisoformat(roh).isoformat() if roh else None
+        except ValueError:
+            return Ergebnis(f"„{feld}“ ist kein Datum im Format JJJJ-MM-TT.", ok=False)
+    daten = youtube_verlauf.antwort(str(args.get("suche") or ""), kanaele=bool(args.get("kanaele")),
+                                    anzahl=_ganzzahl(args.get("anzahl"), 15, 1, 40), **grenzen)
+    return Ergebnis(_kuerzen(daten["text"]), ok=daten["ok"])
+
+
 def _meine_konzerte(args: Dict[str, Any]) -> Ergebnis:
     """Gespeicherte Konzerte und Setlists aus Concertify (Issue #785)."""
     from app.services import concertify_service
@@ -2076,6 +2094,21 @@ REGISTER: Dict[str, Werkzeug] = {w.name: w for w in [
         }),
         _spotify_playlists,
         "🎧 schaut in die Playlists …",
+    ),
+    Werkzeug(
+        "youtube_verlauf",
+        "Zeigt, welche YouTube-Videos Sebastian gesehen hat, mit Tag, Kanal und Link. Für 'welches Video habe ich "
+        "über X gesehen', 'was habe ich im März auf YouTube geschaut', 'welche Kanäle schaue ich oft' "
+        "(kanaele=true) und als Grundlage für Video-Empfehlungen. Rein lesend.",
+        _obj({
+            "suche": {"type": "string", "description": "Stichwort aus Titel oder Kanal; leer = alle"},
+            "von": {"type": "string", "description": "Erster Tag, JJJJ-MM-TT"},
+            "bis": {"type": "string", "description": "Letzter Tag, JJJJ-MM-TT, zählt mit"},
+            "kanaele": {"type": "boolean", "description": "true = häufigste Kanäle statt einzelner Videos"},
+            "anzahl": {"type": "integer", "minimum": 1, "maximum": 40, "description": "Standard 15"},
+        }),
+        _youtube_verlauf,
+        "📺 schaut in deinen YouTube-Verlauf …",
     ),
     Werkzeug(
         "meine_konzerte",
