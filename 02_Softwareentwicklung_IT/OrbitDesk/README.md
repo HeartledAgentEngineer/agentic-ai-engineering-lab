@@ -107,6 +107,10 @@ OrbitDesk ist die verlässliche Steuerzentrale für mehrere parallele Coding-Pro
 - **Starten bei blockiertem Chat (#694):** Wartet der Claude-Chat auf eine Antwort oder holt er seinen letzten Auftrag zwei Minuten
   lang nicht ab, nimmt „Starten“ das nächste freie Programm und sagt das vor dem „ja“. Der liegen gebliebene Auftrag wird vorher
   zurückgezogen. Hat Claude ihn geholt, startet kein zweiter Chat. Die Frage im Claude-Chat beantwortet weiterhin nur der Nutzer.
+- **Projektziel geht mit (#648):** Mit „Am Projektziel arbeiten, bis es erreicht ist“ (Einstellungen beim Projekt, ab Werk aus) setzt OrbitDesk das
+  gespeicherte Ziel als `/goal` im Chat, der das Projekt laut Besitzdatei führt. Wechselt das Programm, hält es das Ziel im alten Chat an und setzt es im
+  neuen, sobald der alte nicht mehr daran arbeitet. Codex geht über den App-Server, Claude Code über `claude --bg --resume`, solange der Chat geschlossen ist. Ein offener Claude-Chat und Antigravity
+  bekommen das Ziel einmal als Nachricht, Hermes nichts. Ein von Hand gesetztes Ziel im Chat wird nie verändert.
 - **Codex-Ziele nach dem Limit (#593):** OrbitDesk liest alle fünf Minuten den Zustand der Codex-Ziele (`/goal`). Steht eines wegen des
   Limits, setzt es das Ziel wieder aktiv und weckt den Chat, sobald Codex frei ist, das Projekt führt und ruht. Pausierte, blockierte und
   fertige Ziele bleiben unberührt, ältere als sieben Tage setzt nur der Knopf fort. Wacht der Chat nicht auf, bleibt der Knopf stehen.

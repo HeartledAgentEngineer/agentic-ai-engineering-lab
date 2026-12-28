@@ -38,6 +38,8 @@ SCHALTER: dict[str, tuple[str, bool, str, str]] = {
                        "bei {p} nicht mehr für dich antworten"),
     "ziel_nach_limit": ("zielweiter", True, "bei {p} das Codex-Ziel nach einem Limit selbst fortsetzen, das verbraucht Kontingent",
                         "bei {p} das Codex-Ziel nach einem Limit nicht mehr selbst fortsetzen"),
+    "projektziel": ("zielmit", True, "bei {p} am gespeicherten Projektziel arbeiten lassen, bis es erreicht ist, das verbraucht Kontingent, auch wenn du nicht "
+                    "da bist", "bei {p} das Projektziel anhalten"),
     "pull_requests": ("landen", True, "bei {p} den Chat für offene Pull Requests wecken, er darf dann selbst reparieren und zusammenführen, das verbraucht "
                       "Kontingent, auch wenn du nicht da bist", "bei {p} den Chat nicht mehr für Pull Requests wecken"),
     "weiter_wenn_frei": ("weiter_frei", True, "bei {p} weitermachen, sobald das Programm wieder frei ist", "bei {p} nicht mehr auf das Programm warten"),
@@ -326,7 +328,7 @@ _PROJEKT = re.compile(_ZEIG + r"projekt (?P<p>[\w ]+)")
 _NAMEN = {"automatik": "automatik", "rückweg": "rueckweg", "automatischen rückweg": "rueckweg", "chat mitgeben": "chat_mitgeben", "chat bei übergabe mitgeben": "chat_mitgeben",
           "programmwechsel": "wechsel", "automatischen programmwechsel": "wechsel", "automatischen wechsel": "wechsel", "nächste aufgabe": "naechste_aufgabe",
           "nächste aufgabe starten": "naechste_aufgabe", "pull requests zu ende bringen": "pull_requests", "pull requests landen": "pull_requests",
-          "codex ziel fortsetzen": "ziel_nach_limit", "codex ziel": "ziel_nach_limit",
+          "projektziel": "projektziel", "codex ziel fortsetzen": "ziel_nach_limit", "codex ziel": "ziel_nach_limit",
           "orbi antwortet": "orbi_antwortet", "orbis antworten": "orbi_antwortet", "antworten von orbi": "orbi_antwortet",
           "weiter sobald frei": "weiter_wenn_frei", "weitermachen sobald frei": "weiter_wenn_frei"}
 _AN_AUS = re.compile(r"(?:schalte?|stelle?|mache?) (?:die |den |das )?(?P<was>" + "|".join(sorted(_NAMEN, key=len, reverse=True))
