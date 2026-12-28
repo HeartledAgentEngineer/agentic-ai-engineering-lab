@@ -269,6 +269,13 @@ Prototypen sind ausgenommen, bis sie dort ankommen.
 Bis ein Projekt seine Pipeline hat, wird wie bisher ausgeliefert — die Projekt-README sagt
 ehrlich, welcher Stand gilt.
 
+**Schaufensterrepo:** Das Repo als Ganzes trägt eine SemVer-Version (`vX.Y.Z`), ab v1.0.0. Die
+Projekte darin behalten ihre eigenen Versionen. Ein Agent bereitet Änderungsprotokoll und Release-Text
+vor und geht die Freigabeliste dort durch (`docs/release-checklist.md`: alle CI-Jobs grün, voller
+Geheimnis-Scan von Hand gestartet, Gegenprüfung durch eine andere Modellfamilie). Tag und Release setzt
+er erst nach dem Ja des Repo-Eigentümers zu genau dieser Version. Veröffentlichte Tags werden nie verschoben; das
+vorige Release bleibt der Rückweg.
+
 ## Automatischer Durchlauf
 
 Gearbeitet wird kontinuierlich und hybrid (Codex für Coding-Blöcke, Hermes für Qualität und
