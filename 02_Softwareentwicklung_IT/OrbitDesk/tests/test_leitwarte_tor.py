@@ -4,6 +4,7 @@ from __future__ import annotations
 import pytest
 
 from orbitdesk import leitwarte_ui
+from test_leitwarte_landung_sichtbar import _lauf
 from test_leitwarte_startflug import _node
 
 
@@ -91,3 +92,30 @@ def test_wer_schon_weiter_vorn_steht_als_sein_platz_wartet_trotzdem_am_tor():
       var alle = [pr(1, 0.86), pr(2, 0.82), pr(3, 0.80)]; alle[2].ziel = 0.78;      // rückt auf, ein Shuttle fliegt nie zurück
       laufen(alle, 1000, 6000); console.log(JSON.stringify(alle.map(function (sh) { return sh.tor; })));""")
     assert erg == [1, 1, 1]
+
+
+def test_auffrischen_laesst_das_shuttle_am_tor_stehen():
+    """#709: Jeder neue Stand baut die Shuttles neu auf. Der Platz am Tor gehört dazu."""
+    _lauf("""
+laden(A, [], [{ nummer: 2, branch: A, ci: "gruen" }]);
+Object.assign(shuttles[0], { fort: 0.86, tor: 1, torSeite: 1, torPlatz: 1, torZeit: 900 }); const vorher = shuttles[0];
+laden(A, [], [{ nummer: 2, branch: A, ci: "laeuft" }]);
+const s = shuttles[0]; assert.notEqual(s, vorher);
+assert.deepEqual([s.fort, s.tor, s.torSeite, s.torPlatz, s.torZeit], [0.86, 1, 1, 1, 900]);
+laden(A, [pr(2, A)]); assert.equal(shuttles[0].tor, 1, "auch der Einflug beginnt am Tor");
+""")
+
+
+def test_verlorene_freigabe_am_tor_loest_keine_neue_runde_aus():
+    _lauf("""
+const kehren = [], prStufe = p => p.merge === "bereit" ? "bereit" : "loesen"; globalThis.kehreNeu = (o, von, nach) => { kehren.push([von, nach]); o.kehre = {}; };
+function faellt(tor) {
+  shuttles = []; bekannt = new Set(); ersterBau = true;
+  laden(A, [], [{ nummer: 2, branch: A, ci: "gruen", merge: "nachziehen", pr_commit: "c" }]);
+  Object.assign(shuttles[0], { fort: 0.875, tor: tor, freigabeCommit: "c", startZeit: null, orbit: {} });
+  rampeRegeln(shuttles, 5000); rampeRegeln(shuttles, 5033); return shuttles[0];
+}
+const s = faellt(1); assert.equal(kehren.length, 0); assert.equal(s.ziel, 0.875); assert.equal(s.fort, 0.875);
+assert.equal(s.freigabeCommit, ""); assert.equal(s.rueckkehr, false, "sofort wieder bereit für die nächste Freigabe");
+faellt(0); assert.equal(kehren.length, 1, "wer noch im Anflug ist, kehrt wie bisher um");
+""")
