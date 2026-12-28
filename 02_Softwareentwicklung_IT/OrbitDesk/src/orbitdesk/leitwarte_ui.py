@@ -4410,6 +4410,35 @@ def render_js() -> str:
       o.seite = startRuhe() || Math.abs(weg) < 0.004 ? ziel : (o.seite || 0) + weg * (1 - Math.exp(-dt / 700));
     });
   }
+  // #660: Wer auf Prüfung oder Freigabe wartet, hat die Rechtskurve schon geflogen und steht mit der Nase nach vorn vor dem Tor.
+  // Nur Darstellung: `fort` und alle Regeln bleiben, `tor` ist der gezeigte Anteil des Wegs dorthin, `torSeite` der Platz in der Reihe.
+  var TOR_T = 0.38, TOR_DAUER = 3200, TOR_PLAETZE = 3;
+  function vorDemTor(sh) { return (sh.tor || 0) > 0; }
+  function torStrecke(sh) {
+    return Math.max((sh.fort - FELD_EIN) / (1 - FELD_EIN), vorDemTor(sh) ? TOR_T * weich(sh.tor) : 0);
+  }
+  function torWarten(alle, jetzt, dran) {
+    if (typeof szene3d === "undefined" || !szene3d) { return; }
+    var tor = FELD_EIN + TOR_T * (1 - FELD_EIN), reihe = 0;
+    function verlaesst(sh) { return sh.pr && vorDemTor(sh) && (sh === dran || schwebt(sh) || sh.zustand === "gelandet") && sh.fort < tor; }
+    if (alle.some(verlaesst)) { reihe = 1; }      // der Nächste rückt erst nach, wenn das Tor frei ist
+    alle.filter(function (sh) { return sh.zustand === "schild" && !!sh.pr && sh.startZeit == null && sh !== dran && !schwebt(sh); })
+      .sort(function (a, b) { return b.ziel - a.ziel || a.pr.nummer - b.pr.nummer; }).forEach(function (sh) { sh.torPlatz = reihe++; });
+    alle.forEach(function (sh) {
+      var dt = Math.max(0, Math.min(50, jetzt - (sh.torZeit || jetzt))), o = sh.orbit || {};
+      sh.torZeit = jetzt;
+      if (sh.fort >= tor || sh.fort <= FELD_AUS || !sh.pr) { sh.tor = 0; sh.torSeite = 0; return; }
+      var geht = sh.zustand === "schild" && sh !== dran && !schwebt(sh);
+      if (!geht) { sh.torSeite = (sh.torSeite || 0) * Math.exp(-dt / 700); return; }      // fliegt von hier aus ein
+      var da = sh.torPlatz < TOR_PLAETZE && sh.startZeit == null && !o.wartePlatz &&
+        (sh.rueckkehr || !o.kehre && sh.fort > sh.ziel - 0.002);      // auch wer weiter vorn steht als sein Platz: er fliegt nie zurück
+      if (sh.fort > FELD_EIN) { sh.tor = Math.max(sh.tor || 0, torStrecke(sh) / TOR_T); }      // aus dem Einflug zurückgerufen
+      if (da && !vorDemTor(sh)) { sh.torSeite = sh.torPlatz; }
+      sh.tor = startRuhe() ? (da ? 1 : 0) : Math.max(0, Math.min(1, (sh.tor || 0) + (da ? 1 : -1) * dt / TOR_DAUER));
+      var weg = Math.min(sh.torPlatz, TOR_PLAETZE) - (sh.torSeite || 0);
+      sh.torSeite = startRuhe() || Math.abs(weg) < 0.004 ? (sh.torSeite || 0) + weg : (sh.torSeite || 0) + weg * (1 - Math.exp(-dt / 700));
+    });
+  }
   function rampeRegeln(alle, jetzt) {
     // #558: Unmittelbar vor/während Einflug Freigabe gegen aktuellen PR, Commit und Standalter prüfen.
     alle.forEach(function (sh) {
@@ -4468,6 +4497,7 @@ def render_js() -> str:
         kehreNeu(sh.orbit, sh.fort, sh.ziel, 0, false);
       }
     });
+    torWarten(alle, jetzt, dran);
     alle.forEach(function (sh) {
       if (sh.state === "CRANE_EXIT" && jetzt - sh.stateSeit >= KRAN_DAUER && !kranFertig[flugKennung(sh)]) {
         kranFertig[flugKennung(sh)] = true;
@@ -5327,6 +5357,11 @@ def render_js() -> str:
                                            ziel.clone().addScaledVector(vorn, -2.2), ziel);
     var u = 1 - Math.pow(1 - Math.max(0, Math.min(1, t)), 2.4), ort = bahn.getPoint(u);
     if (warte && warte.x > 0) { ort.add(raumOrt(platz.x - warte.x, platz.y, warte.tiefe)).sub(ziel); }
+    if (warte && warte.tor > 0) {      // #660: weitere Wartende links daneben und etwas weiter hinten, nie voreinander
+      var hin = weich(t / 0.38);
+      ort.x -= 2.9 * platz.breite * PARK_EINHEIT / raumMitte().f * warte.tor * hin;
+      ort.multiplyScalar(1 + 0.12 * warte.tor * hin);
+    }
     var f = raumBild(platz, ort, bahn.getTangent(u), 1 - weich(t / 0.45));
     f.lage = start.lage.slerp(f.lage, weich(t / 0.12));
     return f;
@@ -6101,12 +6136,54 @@ def render_js() -> str:
   // Kontingent-Karten und Pult liegen über der Zeichnung: dort wäre eine Plakette unsichtbar. Shuttles bleiben frei (#368).
   function plakettenHindernisse(dpr, alle) {
     var schiffe = (alle || []).filter(function (s) { return s.px > 0 && imAktivenOrbit(s); }).map(function (s) {
+      if (s.tor > 0 && s.heckHoehe) { var gr = s.heckHoehe / 0.18; return { x: s.px - gr * 0.5, y: s.py - s.heckHoehe, w: gr, h: 2 * s.heckHoehe }; }      // #660: groß vor dem Tor
       return { x: s.px - 20 * dpr, y: s.py - 11 * dpr, w: 40 * dpr, h: 22 * dpr };
     });
     return schiffe.concat(Array.prototype.map.call(document.querySelectorAll("#leiste-links .kont, #leiste-rechts .kont, #konsole"), function (k) {
       var r = k.getBoundingClientRect();
       return { x: r.left * dpr, y: r.top * dpr, w: r.width * dpr, h: r.height * dpr };
     }));
+  }
+  // #660: Rechts am Tor steht, wie weit das vorderste Shuttle ist. Farbe und Wort sagen dasselbe.
+  function torStufen(s) {
+    var ci = s.ci === "gruen" ? ["CI grün", "gut"] : s.ci === "rot" ? ["CI rot", "schlecht"] : s.ci === "laeuft" ? ["CI läuft", "laeuft"] : ["CI offen", "offen"];
+    var frei = pruefungBestanden(s) ? ["Freigabe da", "gut"] : s.ci === "gruen" ? [freigabeGrund(s), s.pr.merge === "konflikt" ? "schlecht" : "laeuft"] : ["Freigabe offen", "offen"];
+    return [["Pull Request", "gut"], ci, frei];
+  }
+  function torErstes(alle) {
+    return alle.filter(function (s) { return s.zustand === "schild" && !!s.pr && s.abflug == null && (vorDemTor(s) || schwebt(s)); })
+      .sort(function (a, b) { return (schwebt(b) ? 1 : 0) - (schwebt(a) ? 1 : 0) || b.fort - a.fort || (a.torPlatz || 0) - (b.torPlatz || 0); })[0] || null;
+  }
+  // Weicht Limits, Kosten und Knöpfen nach unten aus. Reicht der Platz bis zum Pult nicht, bleibt die Markierung weg.
+  function torPlatzFrei(b, dpr, w, hoehe, breite, belegt) {
+    var r = { x: w - breite - 8 * dpr, y: b.y + b.w * 0.13, w: breite, h: hoehe }, ende = b.dock ? b.dock.y : cv.height;
+    for (var n = 0; n < belegt.length + 1; n++) {
+      var weg = belegt.filter(function (k) { return !(r.x + r.w < k.x || r.x > k.x + k.w || r.y + r.h < k.y || r.y > k.y + k.h); })[0];
+      if (!weg) { break; }
+      r.y = weg.y + weg.h + 6 * dpr;
+    }
+    return r.y + r.h < ende ? r : null;
+  }
+  function torAnzeige(b, alle, dpr, w, belegt) {
+    var s = texteAus ? null : torErstes(alle);
+    if (!s) { return; }
+    var r = torPlatzFrei(b, dpr, w, 60 * dpr, 118 * dpr, belegt), ton = { gut: "#46d17a", laeuft: "#f5b942", schlecht: "#ff6b6b", offen: "#6b7a8c" };
+    if (!r) { return; }
+    belegt.push(r);
+    cx.save();
+    cx.fillStyle = "rgba(6, 17, 32, 0.86)"; cx.fillRect(r.x, r.y, r.w, r.h);
+    cx.strokeStyle = "#4d6a86"; cx.lineWidth = dpr; cx.strokeRect(r.x, r.y, r.w, r.h);
+    var issue = issueVon(s);
+    cx.fillStyle = "#eef7ff"; cx.font = "700 " + Math.round(10 * dpr) + "px Segoe UI, sans-serif";
+    cx.fillText("Tor · " + (issue ? "#" + issue.nummer : s.projekt || s.name), r.x + 7 * dpr, r.y + 13 * dpr, r.w - 14 * dpr);
+    cx.font = "500 " + Math.round(10 * dpr) + "px Segoe UI, sans-serif";
+    torStufen(s).forEach(function (z, n) {
+      var y = r.y + (27 + 13 * n) * dpr;
+      cx.fillStyle = cx.strokeStyle = ton[z[1]]; cx.beginPath(); cx.arc(r.x + 11 * dpr, y - 3.5 * dpr, 3.2 * dpr, 0, 7);
+      if (z[1] === "offen") { cx.stroke(); } else { cx.fill(); }
+      cx.fillStyle = "#cfe3f5"; cx.fillText(z[0], r.x + 20 * dpr, y, r.w - 26 * dpr);
+    });
+    cx.restore();
   }
   function funkspruchPlakette(s, dpr, w, belegt) {
     if (s.state === "CRANE_EXIT") { return; }
@@ -6543,7 +6620,7 @@ def render_js() -> str:
       if (s.fort > FELD_AUS && s.fort < FELD_EIN) { bahnen.push(s); }
     });
     alle.forEach(function (s) {
-      var imFenster = s.fort > FELD_AUS && s.fort < FELD_EIN && s.abflug == null;    // im Start zeigt es das große Modell
+      var imFenster = s.fort > FELD_AUS && s.fort < FELD_EIN && s.abflug == null && !(s.tor > 0);    // im Start und vor dem Tor zeigt es das große Modell
       if (!imFenster) { return; }
       var teil = szene3dTeil(s);
       teil.gruppe.scale.setScalar(MODELL_KLEIN);
@@ -6816,12 +6893,13 @@ def render_js() -> str:
       blitz *= 0.91;
       var gelandetF = 0;
       alle.forEach(function (sh) {
-        if (sh.fort <= FELD_AUS || sh.fort >= FELD_EIN) {
+        if (sh.fort <= FELD_AUS || sh.fort >= FELD_EIN || sh.tor > 0) {
           if (sh.fort >= 0.999) { sh.platz = gelandetF++; }
           shuttleMalen(sh, fb, jetzt, dpr);
         }
       });
       var belegtF = plakettenHindernisse(dpr, alle);
+      torAnzeige(fb, alle, dpr, w, belegtF);
       plakettenAuswahl(alle).forEach(function (sh) { funkspruchPlakette(sh, dpr, w, belegtF); });
     } else {
       weltraumZeichnen(b, w, h);
@@ -6838,13 +6916,14 @@ def render_js() -> str:
 
       var gelandetN = 0;
       alle.forEach(function (sh) {
-        if (sh.fort <= FELD_AUS || sh.fort >= FELD_EIN) {
+        if (sh.fort <= FELD_AUS || sh.fort >= FELD_EIN || sh.tor > 0) {
           if (sh.fort >= 0.999) { sh.platz = gelandetN++; }
           shuttleMalen(sh, b, jetzt, dpr);
         }
       });
       pultZeichnen(b, h, dpr);
       var belegtN = plakettenHindernisse(dpr, alle);
+      torAnzeige(b, alle, dpr, w, belegtN);
       plakettenAuswahl(alle).forEach(function (sh) { funkspruchPlakette(sh, dpr, w, belegtN); });
     }
     if (szene3d) { szene3dZeichnen(jetzt, fb || b, alle, dpr); }
@@ -6865,10 +6944,10 @@ def render_js() -> str:
     var imLimit = !s.bereit && ohneTreibstoff(s.harness);
     // #194: im Hangar steht kein Shuttle - sichtbar erst knapp hinter der Fensterkante.
     if (s.state !== "CRANE_EXIT" && s.fort <= FELD_AUS + 0.001) { s.px = -9999; s.py = -9999; return; }
-    if ((s.zustand === "gelandet" || s.zustand === "schild") && s.fort >= FELD_EIN) {
-      var park = hangarPlatz(b,dpr,true);
-      var start = orbitUebergang(b,s,FELD_EIN,dpr);
-      var t = (s.fort - FELD_EIN) / (1 - FELD_EIN);
+    if ((s.zustand === "gelandet" || s.zustand === "schild") && (s.fort >= FELD_EIN || s.tor > 0)) {
+      var park = hangarPlatz(b,dpr,true), anfang = Math.min(s.fort, FELD_EIN);
+      var start = orbitUebergang(b,s,anfang,dpr);
+      var t = torStrecke(s);
       var anflug = weich(t), abfahrt = 0;
       if (s.state === "CRANE_EXIT") {
         abfahrt = startRuhe() ? 1 : Math.min(1, Math.max(0, (jetzt - s.stateSeit) / KRAN_DAUER));
@@ -6882,15 +6961,15 @@ def render_js() -> str:
       s.py = start.y + (park.y - start.y) * weich((t - 0.18) / 0.82) + breite * 0.14 * naehe;
       if (s.zustand === "schild" && !startRuhe()) { s.py += Math.sin(jetzt / 1100 + s.phase) * 2 * dpr; }      // schwebt über dem Platz
       var warte = warteVersatz(b, dpr, park, (s.orbit && s.orbit.seite) || 0);
-      s.px -= warte.x; groesse /= warte.tiefe;
-      var flug = szene3d && hangarHolen() ? landeFlug(park, orbitAnschluss(b,s,FELD_EIN,dpr), t, abfahrt, warte) : null, boden = park.boden, versatz = 0;
+      s.px -= warte.x; groesse /= warte.tiefe; warte.tor = s.torSeite || 0;
+      var flug = szene3d && hangarHolen() ? landeFlug(park, orbitAnschluss(b,s,anfang,dpr), t, abfahrt, warte) : null, boden = park.boden, versatz = 0;
       if (flug) {
         versatz = s.zustand === "schild" && !startRuhe() ? Math.sin(jetzt / 1100 + s.phase) * 2 * dpr : 0;
         groesse = breite / flug.tiefe; boden = flug.boden;
         s.heckHoehe = groesse * 0.18; s.px = flug.x; s.py = flug.y + versatz;
       }
-      hangarSchatten(s.px,boden,groesse,(s.zustand === "schild" ? 0.35 * weich((t-0.3)/0.3) : weich((t-0.7)/0.3))*(1-weich(abfahrt)));
-      if (flug) { raumMalen(flug, versatz, 0, lichtFarbe(s), t >= 1 && !abfahrt ? "lande" : ""); }
+      hangarSchatten(s.px,boden,groesse,(s.zustand === "schild" ? 0.35 * weich((t-TOR_T)/0.3) : weich((t-0.7)/0.3))*(1-weich(abfahrt)));
+      if (flug) { raumMalen(flug, versatz, 0, lichtFarbe(s), t >= 1 && !abfahrt ? "lande" : s.tor === 1 && s.torSeite % 1 === 0 && s.fort < FELD_EIN ? "tor" + s.torSeite : ""); }
       else { shuttleRumpf(s.px,s.py,groesse,weich((t-0.5)*2),0,0,true,lichtFarbe(s)); }
       return;
     }
