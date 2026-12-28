@@ -1674,7 +1674,9 @@ bis zu zwei im Querformat, eines im Hochformat. Nach dem Merge gleitet es zurüc
 
 🎙 neben dem Eingabefeld nimmt bis zu 60 Sekunden auf. `orbi_diktat.py` wandelt die Aufnahme über denselben Dienst wie beim Live-Anruf in Text um;
 sie liegt nur im Arbeitsspeicher. Der Text steht danach im Eingabefeld, gesendet wird er erst von Hand. Bei Sensibel-Modus wird nichts umgewandelt.
-„Vorlesen“ liest Orbis Antworten und neue Meldungen mit der Stimme des Geräts vor, je Gerät einzeln einschaltbar. Der Live-Anruf bleibt am PC.
+„Vorlesen“ liest Orbis Antworten und neue Hinweise mit der Stimme des Geräts vor, je Gerät einzeln einschaltbar.
+Der Knopf 🔈 an einer Antwort oder einem Agentenbeitrag liest nur diesen Text, ein zweiter Tipp stoppt. „🔔 Ansagen“ über dem Pult spricht
+Neues aus dem Kurzbericht: gestartet, wartet auf dich, hakt, gelandet (#691). Der Live-Anruf bleibt am PC.
 
 ## Orbi kennt alle Projekte (#520)
 
@@ -1778,6 +1780,9 @@ verbindest du danach einmal am Shuttle. Ein Projekt, das „nach Kontingent“ l
 bleiben unberührt.
 
 ## Orbi überblickt OrbitDesk (#430)
+
+Der Kurzbericht über dem Gespräch (`orbi_bericht.py`, #582) nennt je Projekt Aufgabe, Stand, Pull Request und nächsten Schritt. Er entsteht
+bei jedem Abruf neu aus der Leitwarte. „Kein frisches Signal“ heißt weder „fertig“ noch „wartet auf dich“.
 
 Diese Fragen beantwortet Orbi im Chat und im Anruf direkt aus der Leitwarte, ohne Sprachmodell (`orbi_ueberblick.py`):
 
