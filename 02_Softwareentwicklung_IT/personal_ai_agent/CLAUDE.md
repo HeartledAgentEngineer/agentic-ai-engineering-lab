@@ -59,6 +59,7 @@ Jede signifikante Änderung muss hier dokumentiert werden:
 
 | Datum | Änderung | Begründung | Geprüft von |
 |-------|----------|-----------|-------------|
+| 28.12.2026 | **Erinnerungen aufräumen (#652):** Orbi schlägt Doppeltes, Abgelaufenes und Belangloses vor, Angehaktes kommt in einen Papierkorb mit Rückweg. Neue Erinnerungen werden strenger ausgewählt. `docs/changelog-2026-12-28-erinnerungen-aufraeumen.md`. |
 | 28.12.2026 | **WhatsApp-Schlüssel eingeben (#734):** Die Abfrage nimmt den Schlüssel auch über mehrere Zeilen oder aus der Zwischenablage an und zeigt nur Sterne. `docs/changelog-2026-12-28-whatsapp-schluessel-eingabe.md`. |
 | 28.12.2026 | **Neue WhatsApp-Nachrichten (#519):** Die Android-App liest auf Wunsch WhatsApp-Benachrichtigungen mit, Orbi kennt sie über `whatsapp_neu`. Nur im Arbeitsspeicher, höchstens 12 Stunden, Standard aus. `docs/changelog-2026-12-28-whatsapp-neu.md`. |
 | 28.12.2026 | **Weckwort „Hey Orbi“ (#11):** Die Android-App hört auf Wunsch selbst zu, nimmt die Frage schon auf und weckt dabei das Backend. Standard aus. `docs/changelog-2026-12-28-weckwort.md`. |

@@ -932,7 +932,7 @@ def _erinnerung_speichern(args: Dict[str, Any]) -> Ergebnis:
     if not inhalt:
         return Ergebnis("Kein Inhalt zum Speichern übergeben.", ok=False)
     kategorie = str(args.get("kategorie") or "general").strip()
-    res = memory_service.store_memory(content=inhalt, category=kategorie)
+    res = memory_service.store_memory(content=inhalt, category=kategorie, importance=4)
     return Ergebnis(f"Erinnerung erfolgreich im Gedächtnis gespeichert: „{inhalt}“")
 
 
