@@ -114,3 +114,30 @@ OrbitDesk muss nicht geöffnet sein. Für den vollständig getrennten Betrieb ka
     {"sensibel":false,"codex":"THREAD_ID","claude":"SESSION_ID","hermes":"SESSION_ID","agy":"CONVERSATION_ID"}
 
 Nur für nicht sensible technische Lernaufträge. Die Datei ersetzt die gesamte Zuordnung. Ohne explizites sensibel=false oder bei ungültiger Datei wird keine Sitzung gewählt. Für Claude benötigt auch der Hook Zugriff auf denselben Ordner. Direkter Antigravity-Versand setzt EXAMTRAINER_AGY_SERVER als absoluten Pfad zu language_server.exe und eine bereits für agentapi send-message konfigurierte Prozessumgebung voraus. Der Trainer startet keine KI-Anwendung und kopiert keine Tokens. Ohne diese Datei bleiben die bisherigen lokalen Zuordnungen und der AGY-Adapter erhalten.
+
+### Windows-Start und Beenden (#47)
+
+Für das Tray-Symbol benötigt Windows Node.js ab 20 und Python ab 3.9 mit
+pystray und Pillow. Der Starter verwendet pythonw.exe aus dem Suchpfad.
+Prüfe die Installation mit `python -c "import pystray, PIL"`.
+Bei Bedarf im selben Python mit `python -m pip install pystray Pillow` einrichten.
+pystray stellt das Windows-Menü bereit, Pillow lädt das vorhandene PNG.
+Eine laufende OrbitDesk-Instanz ist dafür nicht erforderlich.
+
+1. Beende einen alten manuell gestarteten Server vor dem ersten Start.
+2. Erstelle eine Verknüpfung zu start.bat im Projektordner. Wähle bei Bedarf
+   assets/favicon.ico als Symbol und lege die Verknüpfung über Win+R → shell:programs
+   ins Startmenü. Die Verknüpfung ersetzt den bisherigen lokalen Startweg.
+3. Der Starter öffnet Chrome oder Edge im App-Fenster nach dem Serverstart.
+   Für denselben Lernstand denselben Browser und dasselbe Profil nutzen.
+   Erneuter Start oder „Öffnen“ öffnet ein Fenster. „Beenden“ stoppt den
+   eigenen Server und das Tray. Ein fremder Prozess am Port wird nicht beendet.
+
+Die Seite meldet sich alle 30 Sekunden unter /api/heartbeat. Bei pagehide
+sendet sie /api/bye. Zum Neuladen bleiben mindestens 15 Sekunden.
+Ohne Meldung endet der direkt gestartete Server nach etwa zwei Minuten,
+auch bei npm start. Weitere aktive Fenster halten ihn am Leben.
+Eingefrorene Tabs oder Ruhezustand können Meldungen unterbrechen.
+Nach einem automatischen Stopp start.bat erneut öffnen.
+
+Tests im Projektordner: `npm test` und `python -B -m unittest test_launcher`.
