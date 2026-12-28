@@ -174,12 +174,6 @@ _SEITE = """<!doctype html>
     #geparkt:empty { display:none; }
     #fragen { flex:none; border:1px solid var(--warn); border-radius:8px; padding:4px 8px; font-size:.8rem; }
     #fragen summary { cursor:pointer; min-height:28px; line-height:28px; font-weight:600; } #fragen > div { max-height:38vh; overflow:auto; }
-    #bericht { flex:none; border:1px solid rgba(120,180,240,.35); border-radius:8px; padding:4px 8px; font-size:.8rem; }
-    #bericht summary { cursor:pointer; min-height:28px; line-height:1.35; padding:5px 0; box-sizing:border-box; } #bericht > div { max-height:38vh; overflow:auto; }
-    #bericht > summary { font-weight:600; } #bericht > div > details, #bericht .gelandet { border-top:1px solid rgba(120,180,240,.2); }
-    #bericht [data-lage]::before { content:"●"; margin-right:5px; color:var(--muted); }
-    #bericht [data-lage=wartet]::before { color:var(--warn); } #bericht [data-lage=hakt]::before { color:#ff6b6b; } #bericht [data-lage=arbeitet]::before { color:#46d17a; }
-    #bericht details > div { padding:0 0 6px 14px; line-height:1.4; } #bericht .gelandet { padding:6px 0; line-height:1.4; }
     #fragen .frage { padding:6px 0; border-top:1px solid rgba(120,180,240,.2); }
     #fragen textarea { width:100%; min-height:44px; margin:5px 0; box-sizing:border-box; font:inherit; resize:vertical; }
     #fragen button { min-height:36px; margin-right:6px; }
@@ -589,6 +583,10 @@ _SEITE = """<!doctype html>
     .blase.ich { align-self:flex-end; background:rgba(40,100,180,.58); }
     .blase.orbi { align-self:flex-start; background:rgba(255,255,255,.08); border:1px solid rgba(120,190,255,.16); }
     .blase.hinweis { border-left:3px solid var(--warn); }
+    .blase.ereignis { align-self:stretch; max-width:none; box-sizing:border-box; padding:4px 10px; font-size:.83rem; word-break:normal; overflow-wrap:anywhere; border-left:3px solid var(--akzent2); }
+    .blase.ereignis .laut { min-width:30px; min-height:28px; padding:2px 5px; }
+    .blase.ereignis .zeit { display:inline; margin:0 7px 0 0; }
+    .blase.ereignis.gelandet { border-left-color:#46d17a; } .blase.ereignis.hakt { border-left-color:#ff6b6b; } .blase.ereignis.wartet { border-left-color:var(--warn); }
     .blase.wechsel { border-left:3px solid var(--akzent2); background:rgba(159,140,240,.13); font-size:.83rem; }
     .blase a { display:block; margin-top:4px; color:#9fd2ff; }
     .weg { font-size:.75rem; color:var(--muted); margin-top:3px; }
@@ -885,6 +883,7 @@ _SEITE = """<!doctype html>
             <button id="reiter-log" type="button">Flug- &amp; Werkzeug-Log</button>
           </div>
           <div id="schnell" class="schnell">
+            <button type="button" data-frage="Was ist in den letzten 2 Stunden passiert?">Was ist passiert?</button>
             <button type="button" data-frage="Was machen alle gerade?">Was machen alle?</button>
             <button type="button" data-frage="Welche Chats arbeiten gerade?">Welche Arbeiten laufen?</button>
             <button type="button" data-frage="Wer hat noch Kontingent?">Wer hat Kontingent?</button>
@@ -892,7 +891,6 @@ _SEITE = """<!doctype html>
             <button type="button" data-frage="Alle wartenden Shuttles fortsetzen" title="Zeigt erst eine Vorschau">Wartende fortsetzen …</button>
           </div>
           <details id="fragen" class="hidden"><summary></summary><div></div></details>
-          <details id="bericht" class="hidden"><summary></summary><div></div></details>
           <div id="orbi-liste"></div>
           <div id="orbi-log" class="hidden"></div>
           <form id="orbi-form">
@@ -3755,35 +3753,6 @@ def render_js() -> str:
       if (aktiv === k) { t.focus(); }
     });
   }
-  // #582: Der laufende Kurzbericht. Eine Karte, die sich erneuert, keine neuen Sprechblasen. Aufgeklapptes und Scrollstand bleiben.
-  var LAGE = { wartet: "wartet auf dich", hakt: "hakt", arbeitet: "in Arbeit", still: "ohne frisches Signal" }, berichtOffen = {};
-  function berichtZeigen() {
-    var feld = el("bericht"), b = board && board.bericht;
-    if (!feld) { return; }
-    feld.classList.toggle("hidden", !b);
-    if (b) { ansagen(b); }
-    var stand = JSON.stringify(b || null);
-    if (!b || feld.dataset.stand === stand) { return; }
-    if (feld.dataset.stand === undefined) {
-      feld.open = localStorage.getItem("orbitdesk_bericht") === "auf";
-      feld.addEventListener("toggle", function () { localStorage.setItem("orbitdesk_bericht", feld.open ? "auf" : "zu"); });
-    }
-    var inhalt = feld.querySelector("div"), oben = inhalt.scrollTop;
-    feld.dataset.stand = stand; leeren(inhalt);
-    feld.querySelector("summary").textContent = "Kurzbericht: " + b.kopf;
-    b.zeilen.forEach(function (z) {
-      var k = z.projekt + "#" + z.nummer, d = knoten("details", undefined, inhalt), s = knoten("summary", z.projekt + (z.nummer ? " #" + z.nummer : "") + ": " + LAGE[z.lage], d), t;
-      s.dataset.lage = z.lage; d.open = !!berichtOffen[k];
-      d.addEventListener("toggle", function () { berichtOffen[k] = d.open; });
-      t = knoten("div", undefined, d);
-      [z.thema, z.satz, z.pr, z.weiter && "Als Nächstes: " + z.weiter + "."].filter(Boolean).forEach(function (x) { knoten("div", x, t); });
-    });
-    if (b.gelandet.length) {
-      var g = knoten("div", undefined, inhalt, "gelandet"); knoten("b", "Zuletzt gelandet", g);
-      b.gelandet.forEach(function (p) { knoten("div", datum(p.zeit) + " · " + p.titel, g); });
-    }
-    inhalt.scrollTop = oben;
-  }
   // #616: Was nach der laufenden Aufgabe kommt, als ein Satz am Kopf des Projekts. Der Grund steht nur da, wenn es klemmt.
   function folgeSatz(f, laeuft, reihe) {
     if (!f) { return ""; }
@@ -3998,7 +3967,7 @@ def render_js() -> str:
 
   function dockZeigen() {
     geparktZeigen();
-    chatFragenZeigen(); berichtZeigen();
+    chatFragenZeigen(); if (board && board.bericht) { ansagen(board.bericht); } ereignisseZeigen(board && board.ereignisse);
     if (ziehen) { return; }      // #200: nicht unter der Maus neu zeichnen
     if (fokusProjekt) { fokusBauen(fokusProjekt); }
     var b = board || {};
@@ -7189,13 +7158,20 @@ def render_js() -> str:
   var WEG_TEXT = { lokal: "lokal gelesen", planer: "Planer", bestaetigung: "Bestätigung", sperre: "Datenschutz-Sperre",
                    llm: "Sprachmodell" };
   function blase(text, wer, info, zeitIso) {
-    var b = knoten("div", undefined, el("orbi-liste"), "blase " + wer);
-    knoten("span", uhrzeit(zeitIso), b, "zeit");
+    var liste = el("orbi-liste"), unten = liste.scrollHeight - liste.scrollTop - liste.clientHeight < 60 || wer === "ich";
+    var b = knoten("div", undefined, liste, "blase " + wer), wann = Date.parse(zeitIso) || Date.now(), vor = b.previousSibling;
+    b.dataset.zeit = wann;      // #715: ein Log nach Uhrzeit, Nachgetragenes rutscht an seine Stelle
+    while (vor && Number(vor.dataset.zeit) > wann) { vor = vor.previousSibling; }
+    if (vor !== b.previousSibling) { liste.insertBefore(b, vor ? vor.nextSibling : liste.firstChild); }
+    knoten("span", chatZeit(zeitIso), b, "zeit");
     if (wer.split(" ")[0] === "orbi") { lautKnopf(b, text); }
     b.appendChild(document.createTextNode(text));
     if (info) { knoten("div", info, b, "weg"); }
-    el("orbi-liste").scrollTop = el("orbi-liste").scrollHeight;
+    if (unten) { liste.scrollTop = liste.scrollHeight; }      // wer weiter oben liest, bleibt dort
     return b;
+  }
+  function chatZeit(iso) {      // Älteres als heute mit Datum
+    return iso && new Date(iso).toDateString() !== new Date().toDateString() ? datum(iso) : uhrzeit(iso);
   }
   function wegInfo(d) {
     if (d.weg === "lokal" && ["orbitstatus", "ueberblick", "fortsetzen", "durchgang", "bedienen"].indexOf(d.intent) >= 0) return "Direkt aus der Leitwarte";
@@ -7226,7 +7202,16 @@ def render_js() -> str:
       });
     });
   }
-  // #430: Das Gespräch bleibt nach dem Neuladen der Seite stehen (letzte zehn Wechsel seit dem Start von OrbitDesk).
+  // #715: Was passiert ist, als Zeile im Chat, jedes Ereignis genau einmal.
+  var ereignisDa = {};
+  function ereignisseZeigen(liste) {
+    (liste || []).forEach(function (e) {
+      if (ereignisDa[e.nr]) { return; }
+      ereignisDa[e.nr] = true;
+      blase(e.text, "orbi ereignis " + e.art, "", e.zeit);
+    });
+  }
+  // #430: Das Gespräch bleibt nach dem Neuladen der Seite stehen, seit #715 auch nach einem Neustart von OrbitDesk.
   var verlaufGeladen = false, verlaufTexte = {};
   async function verlaufLaden() {
     if (!token() || verlaufGeladen) { return; }
@@ -7234,13 +7219,14 @@ def render_js() -> str:
     try {
       var r = await fetch("/api/orbi/verlauf", { headers: { Authorization: "Bearer " + token() } });
       if (!r.ok) { verlaufGeladen = false; return; }
-      var d = await r.json(), liste = el("orbi-liste"), erste = liste.firstChild;
+      var d = await r.json();
+      ereignisseZeigen(d.ereignisse);
       (d.verlauf || []).forEach(function (e) {
         verlaufTexte[e.aeusserung] = verlaufTexte[e.antwort] = true;
-        [blase(e.aeusserung, "ich", "", e.zeit), e.antwort && blase(e.antwort, "orbi", "", e.zeit)].forEach(function (b) {
-          if (b && erste) { liste.insertBefore(b, erste); }
-        });
+        blase(e.aeusserung, "ich", "", e.zeit);
+        if (e.antwort) { blase(e.antwort, "orbi", "", e.zeit); }
       });
+      el("orbi-liste").scrollTop = el("orbi-liste").scrollHeight;
     } catch (e) { verlaufGeladen = false; }
   }
   var wechselGesehen = {}, ersterWechsel = true;
@@ -7290,7 +7276,7 @@ def render_js() -> str:
           if (gesehen[h.kennung]) { return; }
           gesehen[h.kennung] = true;
           if (!ansagenAn || (h.art !== "chat" && h.art !== "pr")) { neue.push(h.text); }      // #691: diese beiden sagt schon der Kurzbericht an
-          var b = blase(h.text, "orbi hinweis", "Hinweis · " + h.art);
+          var b = blase(h.text, "orbi hinweis", "Hinweis · " + h.art, h.zeit);
           if (h.link) {
             var a = knoten("a", "auf GitHub öffnen", b); a.href = h.link; a.target = "_blank"; a.rel = "noopener";
           }

@@ -1,5 +1,16 @@
 ## Unveröffentlicht
 
+## [0.11.70] - 2026-12-28
+
+### Neu
+- Der Orbi-Chat ist ein fortlaufendes Log: Ereignisse mit Uhrzeit (gestartet, wartet auf dich, hakt, arbeitet weiter, gelandet), einzeln
+  vorlesbar, auch nach einem Neustart. Rückfragen wie „Was ist in den letzten 2 Stunden passiert?“ stützen sich darauf (#715).
+- Das Gespräch mit Orbi überlebt den Neustart. Gesperrte Themen und Inhalte aus Chats werden nicht gespeichert (#715).
+
+### Geändert
+- Der Kurzbericht steht nicht mehr über dem Gespräch, den Zustand zeigt der Orbit. Nachrichten stehen nach Uhrzeit, und wer weiter oben
+  liest, bleibt dort (#715).
+
 ## [0.11.69] - 2026-12-28
 
 ### Behoben

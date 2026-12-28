@@ -407,9 +407,11 @@ class OrbitDeskWebServer(ThreadingHTTPServer):
                 if int(nr) in stand.get("karten", {}):
                     stand["karten"][int(nr)] = {**stand["karten"][int(nr)], "startklar": False, "grund": z["text"]}
             board = dict(board, issue_stand=stand)
-        from . import orbi_bericht
+        from . import orbi_bericht, orbi_chronik
         try:
             board = dict(board, bericht=orbi_bericht.bericht(board))      # #582
+            board = dict(board, ereignisse=orbi_chronik.fortschreiben(board))      # #715
+            orbi_chronik.sitzung_sichern()
         except Exception as fehler:  # noqa: BLE001 - der Bericht darf den Stand nie verhindern
             board = dict(board, fehler=[*(board.get("fehler") or []), f"bericht: {type(fehler).__name__}"])
         return board
@@ -759,7 +761,9 @@ class _OrbitDeskHandler(BaseHTTPRequestHandler):
                 self._sende_json(HTTPStatus.UNAUTHORIZED, {"fehler": "Nicht autorisiert."})
                 return
             try:
-                self._sende_json(HTTPStatus.OK, self.server.hinweise_fn())
+                from . import orbi_chronik
+                daten = self.server.hinweise_fn()
+                self._sende_json(HTTPStatus.OK, dict(daten, hinweise=orbi_chronik.hinweise_datieren(daten.get("hinweise") or [])))
             except Exception:  # noqa: BLE001
                 self._sende_json(HTTPStatus.INTERNAL_SERVER_ERROR, {"fehler": "Hinweise konnten nicht geladen werden."})
             return
