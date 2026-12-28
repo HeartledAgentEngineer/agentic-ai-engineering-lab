@@ -1,5 +1,14 @@
 ## Unveröffentlicht
 
+## [0.11.68] - 2026-12-28
+
+### Neu
+- Eine rote Prüfung erklärt sich am Shuttle: welche Prüfung, welcher Test, die Fehlerzeilen und der Link zum Protokoll. Gelesen wird nur
+  bei Rot, je Stand einmal. Nach der Reparatur steht noch eine halbe Stunde da, was rot war (#677).
+
+### Geändert
+- „Darf ich landen?“ steht nur noch am Shuttle, wenn alles grün ist. Sonst steht dort, worauf es wartet (#677).
+
 ## [0.11.67] - 2026-12-28
 
 ### Neu

@@ -247,6 +247,10 @@ _SEITE = """<!doctype html>
     #stand-neu { font-variant-numeric:tabular-nums; } #stand-neu.warn { color:var(--warn); } #stand-neu:disabled { cursor:default; opacity:.75; }
     #pult-klein, #pult-original { min-width:38px; font-size:.95rem !important; line-height:1; }
     #ansagen.an { background:rgba(95,176,255,.42); border-color:#8cc8ff; }
+    .rotgrund { margin:6px 0; padding:8px 10px; border:1px solid rgba(255,107,107,.5); border-radius:8px; background:rgba(60,14,20,.45); }
+    .rotgrund summary { cursor:pointer; min-height:28px; font-weight:600; }
+    .rotgrund a { color:#9fd2ff; }
+    .rotgrund pre { white-space:pre-wrap; overflow-wrap:anywhere; max-height:220px; overflow:auto; font-size:.74rem; margin:6px 0; }
     .laut { float:right; margin:0 0 4px 8px; position:sticky; top:4px; min-width:40px; min-height:32px; padding:3px 9px; font-size:.85rem; line-height:1; border-radius:8px;
       border:1px solid var(--rand); background:rgba(9,24,44,.7); color:#d7eeff; cursor:pointer; }
     .laut.an { background:rgba(95,176,255,.42); border-color:#8cc8ff; }
@@ -1381,6 +1385,28 @@ def render_js() -> str:
     var a = (board.anstoesse || {})[w.projekt];
     return a && a.phase === "nutzer" ? a : null;
   }
+  // #677: Welche Prüfung rot ist und welcher Test, in einem Satz.
+  function rotSatz(pr) {
+    var g = (board.ci_gruende || {})[pr.nummer];
+    if (!g || g.lage !== "rot") { return "Eine Prüfung auf GitHub ist fehlgeschlagen."; }
+    return "Die Prüfung „" + g.pruefung + "“ ist fehlgeschlagen" + (g.weitere_pruefungen ? " (und " + g.weitere_pruefungen + " weitere)" : "") + "." +
+      (g.test ? " Gescheitert ist der Test „" + testName(g.test) + "“" + (g.weitere ? " und " + g.weitere + " weitere" : "") + "." : "");
+  }
+  function testName(t) { return t.replace(/^test_/, "").replace(/_/g, " "); }
+  function rotDetail(ziel, pr) {
+    var g = pr && ((board && board.ci_gruende) || {})[pr.nummer];
+    if (!g) { return; }
+    if (g.lage !== "rot") {
+      knoten("div", "Die Prüfung war rot wegen „" + (g.test ? testName(g.test) : g.pruefung) + "“ und ist jetzt grün.", ziel, "detail-zeile");
+      return;
+    }
+    var auf = knoten("details", undefined, ziel, "rotgrund");
+    knoten("summary", "Warum ist die Prüfung rot?", auf);
+    knoten("div", g.pruefung + (g.test ? " · " + (g.datei ? g.datei + " · " : "") + g.test : ""), auf);
+    if (g.zeilen && g.zeilen.length) { knoten("pre", g.zeilen.join("\n"), auf); }
+    else { knoten("div", g.zeilen ? "Das Protokoll nennt keine Fehlerzeile." : "Das Protokoll wird noch gelesen.", auf); }
+    if (g.link) { var a = knoten("a", "Protokoll auf GitHub öffnen", auf); a.href = g.link; a.target = "_blank"; a.rel = "noopener"; }
+  }
   // #526: Dieselbe Lage in ganzen Sätzen: was passiert, was als Nächstes kommt, ob du etwas tun musst.
   function lageSatz(w) {
     var lage = arbeitsLage(w).wort, pr = prVon(w), ta = taetigkeitVon(w.projekt, w.name), wer = ta ? NAME[harnessSchluessel(ta.harness)] || ta.harness : "";
@@ -1394,13 +1420,14 @@ def render_js() -> str:
       return offen.text + (offen.frage ? " Frage: " + offen.frage : "") + " Antworte bitte im Chat.";
     }
     if (lage === "WARTET AUF DICH") { return wer + " hat eine Frage oder braucht deine Zustimmung. Antworte bitte im Chat."; }
+    if (lage === "ARBEITET" && pr && pr.ci === "rot") { return rotSatz(pr) + " " + wer + " arbeitet gerade in diesem Projekt."; }
     if (lage === "ARBEITET") { return wer + " arbeitet daran. Du musst nichts tun."; }
     if (extra) { return extra; }
     if (!pr) { return "Gerade arbeitet niemand daran. Die Arbeit ist angefangen und bleibt liegen, bis der Chat weitermacht."; }
     if (pr.merge === "gelandet") { return "Die Arbeit ist fertig und schon im Hauptstand. Es fehlt nur noch das Aufräumen."; }
     if (pr.entwurf || pr.merge === "entwurf") { return "Die Arbeit ist noch als Entwurf markiert. Gerade arbeitet niemand daran."; }
     if (pr.merge === "konflikt") { return "Dieselbe Stelle wurde auch im Hauptstand geändert. Der Projektchat muss beides zusammenführen."; }
-    if (pr.ci === "rot") { return "Eine Prüfung auf GitHub ist fehlgeschlagen. Der Projektchat muss sie reparieren."; }
+    if (pr.ci === "rot") { return rotSatz(pr) + " Gerade repariert das niemand. Der Projektchat muss es beheben."; }
     if (pr.ci === "laeuft") { return "GitHub prüft die Arbeit gerade. Du musst nichts tun."; }
     if (pr.freigabe_fehlt) { return "Auf GitHub fehlt noch eine Freigabe."; }
     if (pr.merge === "nachziehen") { return "Der Hauptstand hat sich geändert. Der Projektchat muss ihn übernehmen, danach prüft GitHub neu."; }
@@ -2335,6 +2362,7 @@ def render_js() -> str:
       knoten("p", undefined, rahmen).appendChild(knoten("strong", daten.entwurf.titel));
       textBauen(rahmen, daten.entwurf.text);
     }
+    if (daten.pr) { rotDetail(inh, daten.pr); }
     if (daten.beschreibung) { beschreibungZeigen(inh, daten.beschreibung); }
     if (daten.commitsVon && !daten.gelandet) { commitsZeigen(inh, daten.commitsVon); }
     if (daten.imLimit) {
@@ -3958,7 +3986,7 @@ def render_js() -> str:
     var ta = taetigkeitVon(w.projekt, w.name), h = ta ? harnessSchluessel(ta.harness) : "", pr = prVon(w), z = zustandVon(w);
     var issue = issueVon(w), lage = arbeitsLage(w).text, fehlt = wasFehlt(w);
     return {
-      titel: arbeitName(w), issue: issue, jetzt: lage + " · " + fehlt,
+      titel: arbeitName(w), issue: issue, pr: pr, jetzt: lage + " · " + fehlt,
       beschreibung: issue ? { art: "issue", nummer: issue.nummer } : pr ? { art: "pr", nummer: pr.nummer } : null,
       zeilen: [lageSatz(w)].concat(issue ? [] : ["Lage: " + lage, "Stand: " + fehlt]).concat("Branch: " + (w.branch || "–"))
         .concat(/^(pr|landung)-\d+$/.test(w.name) ? [] : ["Arbeitsordner: " + w.name], issue ? issueZeitVoll(issue) : []),
@@ -4092,7 +4120,7 @@ def render_js() -> str:
                    "Merge-Zustand: " + (MERGE_TEXT[p.merge] || "wird geprüft"),
                    lp ? "Landereihe: Platz " + lp.platz + " · " + lp.hinweis : p.merge === "gelandet" ? "Landereihe: schon in main" : "Landereihe: noch nicht"]
             .concat(p.landung ? ["Stand: " + p.landung.stand.join(", "), "Nächster Schritt: " + p.landung.schritt] : []),
-          thema: p.projekt, url: p.url, issue: zuIssue, beschreibung: { art: "pr", nummer: p.nummer },
+          thema: p.projekt, url: p.url, issue: zuIssue, pr: p, beschreibung: { art: "pr", nummer: p.nummer },
           jetzt: function () { return arbeitsLage(arbeit).text + " · " + wasFehlt(arbeit); }
         });
       worumZeigen(kp, zuIssue);
@@ -6135,6 +6163,7 @@ def render_js() -> str:
     }
     cx.globalAlpha = 1;
   }
+  function rotKurz(g) { var t = g.test ? testName(g.test) : g.pruefung; return t.length > 38 ? t.slice(0, 37) + "…" : t; }
   // #343: Plakette trennt Chat (aktiv / zuletzt / keiner) und GitHub-Phase; auch ohne Farbe eindeutig.
   function plakettenStand(s, imLimit) {
     var aktiv = s.taetig && s.fort < 0.999 ? s.taetig : null, z = aktiv ? null : letzterChatBeleg(s);
@@ -6153,9 +6182,11 @@ def render_js() -> str:
         schwebt(s) && !imHangar(s) ? "Fliegt in den Hangar" :
         schwebt(s) && !pruefungBestanden(s) ? "Im Hangar · " + (freigabeWeg(s) ? s.freigabeGrund || freigabeGrund(s) : "Stand wird aktualisiert") :
         imHangar(s) ? "Im Hangar · " + mergePhase(s.pr, aktiv) :
-        s.ci === "laeuft" ? "Darf ich landen? · Prüfung läuft" :
-        s.ci === "gruen" && s.pr.merge === "nachziehen" && !s.pr.entwurf ? "Darf ich landen? · Branch aktualisieren" :
+        s.ci === "laeuft" ? "Wartet auf die Prüfung" :
+        s.ci === "gruen" && s.pr.merge === "nachziehen" && !s.pr.entwurf ? "Wartet · Branch aktualisieren" :
         standVeraltetFuerEinflug(s) ? "Vor dem Schild · Stand veraltet" :
+        s.ci === "rot" && board && (board.ci_gruende || {})[s.pr.nummer] ? "Prüfung rot · " + rotKurz(board.ci_gruende[s.pr.nummer]) :
+        s.ci === "gruen" && s.pr.merge === "bereit" && !s.pr.entwurf && !s.pr.freigabe_fehlt && !(aktiv && aktiv.art === "wartet") ? "Darf ich landen? · Alles grün" :
         "Pull Request · " + ciText + " · " + mergePhase(s.pr, aktiv);
     } else {
       github = s.vermisst ? "Arbeitsplatz frei · Merge wird geprüft" :
