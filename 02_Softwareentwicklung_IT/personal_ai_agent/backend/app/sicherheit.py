@@ -46,6 +46,7 @@ FRONTEND_DATEIEN = frozenset({
     "backend_wache.js",
     "weckwort.js",
     "meldungen.js",
+    "erinnerungen_aufraeumen.js",
     "style.css", "manifest.json", "icon-192.png", "icon-512.png",
 })
 

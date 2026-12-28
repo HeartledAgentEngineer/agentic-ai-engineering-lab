@@ -98,6 +98,8 @@ IMPORTANCE_GEWICHT = 0.05    # je Stufe ueber 3 - `importance` wird damit gelese
 
 # Sanftes Vergessen: ab 90 Tagen Alter ein kleiner Abzug, gedeckelt.
 ALTER_FREI_TAGE = 90
+TERMIN_ABGELAUFEN_TAGE = 30    # erst dann schlaegt das Aufraeumen einen Termin vor (Issue #652)
+BEURTEILEN_JE_ANFRAGE = 40
 ALTER_ABZUG_MAX = 0.10
 
 ARTEN = ("fakt", "termin", "zustand")
@@ -643,11 +645,11 @@ class MemoryService:
     # ── aufraeumen ─────────────────────────────────────────────────
 
     def entferne_wiederholungen(self, nur_zeigen: bool = True) -> Dict[str, Any]:
-        """Raeumt echte Doppelungen aus dem Bestand.
+        """Raeumt echte Doppelungen aus dem Bestand, in den Papierkorb (Issue #652).
 
         Der jeweils aelteste Eintrag bleibt stehen, spaetere wortgleiche
         Wiederholungen fallen weg. Standardmaessig wird nur berichtet, was
-        passieren wuerde - Loeschen erst mit ``nur_zeigen=False``.
+        passieren wuerde - verschoben wird erst mit ``nur_zeigen=False``.
 
         Wichtig seit der Korrektur-Regel: Eintraege, die sich in einem
         tragenden Wort unterscheiden, sind KEINE Doppelungen und werden hier
@@ -675,8 +677,7 @@ class MemoryService:
                 behalten.append((norm, inhalt))
 
         if not nur_zeigen:
-            for e in entfernen:
-                chroma_client.delete_memory(e["id"])
+            chroma_client.papierkorb_setzen([e["id"] for e in entfernen], True)
             logger.info("%d Wiederholungen entfernt", len(entfernen))
 
         return {
@@ -685,6 +686,37 @@ class MemoryService:
             "entfernt": len(entfernen),
             "nur_gezeigt": nur_zeigen,
             "betroffen": entfernen,
+        }
+
+    def aufraeum_vorschlag(self, mit_modell: bool = True, heute: Optional[date] = None) -> Dict[str, Any]:
+        """Was in den Papierkorb koennte, mit Grund. Aendert nichts (Issue #652).
+
+        Doppelungen und laengst vergangene Termine findet der Dienst selbst. Belangloses beurteilt das
+        Sprachmodell des Agenten mit Speicherausschluss. Wichtiges (ab Stufe 4) wird nie vorgeschlagen.
+        """
+        alle = chroma_client.get_all_memories(limit=100000)
+        gruende = {e["id"]: "doppelt" for e in self.entferne_wiederholungen(nur_zeigen=True)["betroffen"]}
+        for m in alle:
+            _, datum, wiederkehrend = _wirksame_art(m, heute)
+            lage, tage = _lage(datum, heute)
+            if m["id"] not in gruende and not wiederkehrend and lage == "vergangen" and tage <= -TERMIN_ABGELAUFEN_TAGE:
+                gruende[m["id"]] = "termin_vorbei"
+        geschuetzt = {m["id"] for m in alle if int(m.get("importance") or 3) >= 4}
+        offen = [m for m in alle if m["id"] not in gruende and m["id"] not in geschuetzt]
+        beurteilt = 0
+        if mit_modell:
+            for start in range(0, len(offen), BEURTEILEN_JE_ANFRAGE):
+                stapel = offen[start:start + BEURTEILEN_JE_ANFRAGE]
+                nummern = llm_service.belanglose_erinnerungen([m["content"] for m in stapel])
+                if nummern is None:
+                    break                       # Modell nicht erreichbar: der Rest bleibt unbeurteilt
+                beurteilt += len(stapel)
+                gruende.update({stapel[n]["id"]: "belanglos" for n in nummern})
+        return {
+            "gesamt": len(alle),
+            "unbeurteilt": len(offen) - beurteilt,
+            "vorschlaege": [{"id": m["id"], "content": m["content"], "grund": gruende[m["id"]]}
+                            for m in alle if m["id"] in gruende and m["id"] not in geschuetzt],
         }
 
     # ── retrieve ───────────────────────────────────────────────────
@@ -819,9 +851,11 @@ class MemoryService:
             return []   # Text Dritter (#65) wird nie zur Erinnerung über den Nutzer
         facts = llm_service.extract_memories(user_message, llm_reply)
         stored_ids = []
+        # Was der Nutzer aussortiert hat, lernt der Agent nicht von selbst wieder.
+        aussortiert = [_normalisiert(m["content"]) for m in chroma_client.papierkorb()]
 
         for fact in facts:
-            if len(fact) > 10:
+            if len(fact) > 10 and not any(_ist_doppelung(a, _normalisiert(fact)) for a in aussortiert):
                 memory_id = self.store_memory(
                     content=fact,
                     conversation_id=conversation_id,
