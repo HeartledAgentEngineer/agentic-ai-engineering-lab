@@ -34,6 +34,10 @@ _GELANDET = re.compile(
     r"was (?:ist|wurde|hat sich)\b.*\b(?:gelandet|gemergt|ausgeliefert|fertig(?: geworden| gestellt)?)"
     r"|was ist (?:heute|gestern|in der nacht|zuletzt)(?: alles)? passiert")
 _KOSTEN = re.compile(rf"{_FRAGEWORT}.*\b(?:hermes|api)\b.*\b(?:ge)?kost\w*|{_FRAGEWORT}.*\bkost\w*.*\b(?:hermes|api)\b.*|(?:hermes|api)[ -]kosten")
+_FRAGEN = re.compile(      # #649
+    r"(?:was|wofür) (?:brauchen|wollen|wartet|warten) (?:die |alle )?(?:chats|projekte|agenten)(?: denn| gerade| jetzt| noch)* (?:von|auf) mi(?:r|ch)"
+    r"|(?:welche|gibt es|was sind die|lies mir die|zeig mir die) (?:offenen? )?fragen(?: der chats)?(?: sind| habe ich| warten)?(?: noch| gerade)*(?: offen| vor| auf mich)?"
+    r"|wer (?:wartet auf mich|braucht mich|braucht etwas von mir)|was muss ich (?:entscheiden|beantworten)")
 _VERLAUF = re.compile(
     r"was (?:hatte|habe|hab) ich(?: dich| dir)? (?:vorhin|eben|gerade|zuletzt|vorher)(?: noch)? (?:gesagt|gefragt|gewollt|geschrieben)"
     r"|was war (?:meine letzte frage|das letzte)|wor(?:ü|ue)ber haben wir(?: \w+)? (?:gesprochen|geredet)"
@@ -105,6 +109,8 @@ def frage(text: str, board_projekte: list[str]) -> tuple[str, Any] | None:
             ziel = [p for p in board_projekte if _schluessel(p) == name]
             if len(ziel) == 1:
                 return art, ziel[0]
+    if _FRAGEN.fullmatch(text):
+        return "fragen", None
     if _KOSTEN.fullmatch(text):
         return "kosten", None
     if _GELANDET.fullmatch(text):
@@ -358,6 +364,9 @@ def _kosten(board: dict[str, Any]) -> Antwort:
 
 
 def antwort(board: dict[str, Any], art: str, ziel: Any) -> Antwort:
+    if art == "fragen":
+        from . import orbi_fragen
+        return Antwort(orbi_fragen.text(), [])
     board = mit_technik(board)
     erg = {"issue": lambda: _issue(board, ziel), "offen": lambda: _offen(board, ziel), "alle": lambda: _alle(board), "projekt": lambda: _projekt(board, ziel), "landung": lambda: _landung(board, ziel),
            "gelandet": lambda: _gelandet(board), "kosten": lambda: _kosten(board)}[art]()

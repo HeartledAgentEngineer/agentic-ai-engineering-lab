@@ -1,5 +1,14 @@
 ## Unveröffentlicht
 
+## [0.11.60] - 2026-12-28
+
+### Neu
+- „Das brauchen die Chats von dir“ (#649): Über dem Gespräch mit Orbi stehen alle offenen Fragen, die älteste zuerst, mit Antwortfeld und
+  „Habe ich erledigt“. Orbi liest sie auf „Was brauchen die Chats von mir?“ vor und schickt eine gesprochene Antwort nach einer
+  Rückfrage an den richtigen Chat. Jede Antwort geht nur einmal hinaus und nur zu der Frage, die gerade offen ist.
+- Aus einer erzählten Idee macht Orbi einen Entwurf mit Prüfkästchen und liest ihn vor. Gibt es schon etwas Ähnliches, fragt er, ob er es
+  dort ergänzen soll (#649).
+
 ## [0.11.59] - 2026-12-28
 
 ### Behoben

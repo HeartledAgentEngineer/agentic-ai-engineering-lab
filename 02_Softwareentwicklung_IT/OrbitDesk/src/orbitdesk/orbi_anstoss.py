@@ -73,6 +73,23 @@ def _merken(z: dict[str, Any]) -> None:
         db.execute("INSERT OR REPLACE INTO anstoss VALUES (:projekt,:issue,:beleg,:stand,:zahl,:gesamt,:phase,:frage,:antwort,:zeit)", z)
 
 
+_OHNE_FRAGE = "Der Chat braucht eine Entscheidung von dir."
+
+
+def beantwortet(projekt: str, frage: str) -> bool:
+    """#649: Der Nutzer hat genau diese Frage beantwortet. Nur der Erste gewinnt."""
+    with fs._db() as db:
+        db.execute(SCHEMA)
+        return bool(db.execute("UPDATE anstoss SET phase='erledigt' WHERE projekt=? AND phase='nutzer' AND frage=?",
+                               (projekt, "" if frage == _OHNE_FRAGE else frage)).rowcount)
+
+
+def wieder_offen(projekt: str, frage: str) -> None:
+    with fs._db() as db:
+        db.execute("UPDATE anstoss SET phase='nutzer' WHERE projekt=? AND phase='erledigt' AND frage=?",
+                   (projekt, "" if frage == _OHNE_FRAGE else frage))
+
+
 def _aufgabe(projekt: str, baeume: list[dict[str, Any]]) -> tuple[int | None, str]:
     """Die begonnene Aufgabe: der Branch im Arbeitsordner oder ein angenommener, noch nicht begonnener Folgeauftrag."""
     nr, branch = fs._aktives_issue_im_baum(projekt, {"worktrees": baeume})
@@ -323,9 +340,9 @@ def status(uhr: Callable[[], float] = time.time) -> dict[str, dict[str, Any]]:
     """Für den Projektkopf. Der Satz sagt, was Orbi getan hat oder was er vom Nutzer braucht."""
     ergebnis = {}
     for projekt, z in _zeilen().items():
-        if z["phase"] in ("wartet", "erledigt") or uhr() - z["zeit"] > ANZEIGE_S or chat_inspektor.ist_sensibles_thema(projekt):
+        if z["phase"] in ("wartet", "erledigt") or (z["phase"] != "nutzer" and uhr() - z["zeit"] > ANZEIGE_S) or chat_inspektor.ist_sensibles_thema(projekt):
             continue
-        text = {"nutzer": "Der Chat braucht eine Entscheidung von dir." if "angestoßen" not in z["frage"] else z["frage"],
+        text = {"nutzer": _OHNE_FRAGE if "angestoßen" not in z["frage"] else z["frage"],
                 "ungeklaert": "Orbi wollte den Chat anstoßen, die Zustellung ist nicht bestätigt.",
                 }.get(z["phase"], "Orbi hat für dich geantwortet." if z["antwort"] else "Orbi hat den Chat angestoßen.")
         ergebnis[projekt] = {"phase": z["phase"], "text": text, "frage": "" if text == z["frage"] else z["frage"], "antwort": z["antwort"],

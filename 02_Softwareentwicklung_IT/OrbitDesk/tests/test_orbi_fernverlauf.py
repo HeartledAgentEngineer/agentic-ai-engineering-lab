@@ -161,7 +161,7 @@ def test_thema_im_abgeschnittenen_teil_sperrt_trotzdem(sitzung):
 
 def test_grund_eines_fehlschlags_bleibt_am_pc(sitzung, monkeypatch):
     from orbitdesk import orbi_planer
-    plan = SimpleNamespace(fortsetzen="", startprojekt="", startnummer=0, nur_lesend=False, schritte=[])
+    plan = SimpleNamespace(fortsetzen="", startprojekt="", startnummer=0, nur_lesend=False, aus_chat=False, schritte=[])
     schritt = SimpleNamespace(zusammenfassung=lambda: {"werkzeug": "x"})
     aus = orbi_planer.Ausfuehrung()
     aus.ergebnisse.append((schritt, orbi_planer.Ergebnis(False, "GEHEIMTEXT aus einer Ausnahme")))
