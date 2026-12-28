@@ -98,7 +98,8 @@ Im Abo angelegt: `foundry-portfolio-sw` (AIServices, S0, swedencentral) mit dem 
 mit Inferenz-Ende 15.12.2026). Der Zugriff läuft **ohne Schlüssel** über
 `DefaultAzureCredential` (hier: die `az login`-Anmeldung; im Betrieb Managed Identity).
 `LLM_PROVIDER=azure_foundry` in der `.env` schaltet ihn als ersten Glättungsweg; scheitert er,
-greift die Kette auf OpenRouter zurück. Belegt am 10.11.2026: Glättung über
+greift die Kette auf OpenRouter zurück, seit 28.12.2026 mit
+`deepseek/deepseek-v4.1-flash-1214` (Fassung vom 14.12.2026). Belegt am 10.11.2026: Glättung über
 `azure_foundry / DeepSeek-V4.1-Flash`, Kosten pro Aufruf Bruchteile eines Cents.
 
 ## Sicherheit & Identität
