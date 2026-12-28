@@ -27,6 +27,12 @@
     <!-- Issue #42: sichtbare Alltag-Erinnerung mit Vibration statt leisem Kanal. -->
     <uses-permission android:name="android.permission.VIBRATE" />
 
+    <!-- Weckwort "Hey Orbi" / "Hey Agent" (Issue #11): sichtbarer Zuhoer-Dienst, nur nach Einschalten. -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MICROPHONE" />
+    <!-- Nur damit kommt die App nach dem Weckwort aus dem Hintergrund nach vorn (Nutzer erlaubt es selbst). -->
+    <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
+
     <!-- Android 11+: Paket-Sichtbarkeit, damit der Knopf "Termux oeffnen" Termux findet.
          Health Connect als eigene App (bis Android 13). -->
     <queries>
@@ -102,6 +108,11 @@
                 <action android:name="android.service.quicksettings.action.QS_TILE" />
             </intent-filter>
         </service>
+
+        <service
+            android:name=".WeckwortDienst"
+            android:exported="false"
+            android:foregroundServiceType="microphone" />
 
         <!-- "Am Handy nachsehen" (Issue #65): liest nur auf Tippen, nur in freigegebenen Apps.
              Aus, bis der Nutzer sie in den Android-Einstellungen selbst einschaltet. -->

@@ -9571,6 +9571,7 @@ class LiveVoiceClient {
                 if (this.carMode) {
                     try { this.ws.send(JSON.stringify({ type: 'config', car_mode: true })); } catch (_) {}
                 }
+                if (this._ersteFrage) this._ersteFrageSenden();
                 if (!this._greetSent) {
                     this._greetSent = true;
                     try { this.ws.send(JSON.stringify({ type: 'greet' })); } catch (_) {}
@@ -9787,6 +9788,16 @@ class LiveVoiceClient {
         if (this.ws && this.isConnected && this.ws.readyState === (typeof WebSocket !== 'undefined' ? WebSocket.OPEN : 1)) {
             this.ws.send(arrayBuffer);
         }
+    }
+
+    /** Schickt die vor dem Gespraech aufgenommene Frage (PCM16, 16 kHz) in 20-ms-Stuecken, genau einmal. */
+    _ersteFrageSenden() {
+        const ton = this._ersteFrage;
+        this._ersteFrage = null;
+        for (let i = 0; i + 640 <= ton.byteLength; i += 640) this.sendAudioChunk(ton.slice(i, i + 640));
+        this.sendSpeechEnd();
+        this.state = 'thinking';
+        this.updateDiagnoseUi('thinking', 0);
     }
 
     sendInterrupt() {
@@ -10013,7 +10024,9 @@ class LiveVoiceClient {
         this._userHangup = false;
         this._reconnectAttempts = 0;
         this._preRollPcm16 = [];
-        this._greetSent = false;
+        // Issue #11: Nach dem Weckwort kann die erste Frage schon gesprochen sein. Dann keine Begruessung.
+        this._ersteFrage = (opts && opts.frage && opts.frage.byteLength) ? opts.frage : null;
+        this._greetSent = !!this._ersteFrage;
         this.lastError = '';
         this.isCallActive = true;
         if (this.carMode) this._androidAnrufAudio(true);
