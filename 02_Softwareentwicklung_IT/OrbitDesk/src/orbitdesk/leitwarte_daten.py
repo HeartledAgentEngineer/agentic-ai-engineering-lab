@@ -220,6 +220,23 @@ def worktrees_lesen(repo: Path, runner: Runner = _ausfuehren, *, lokal: bool = F
     return eintraege
 
 
+STARTER = {"claude": "Claude", "codex": "Codex"}
+
+
+def gestartet_lesen(repo: Path, runner: Runner = _ausfuehren) -> dict[str, dict[str, str]]:
+    """Welches Programm einen Zweig wann gestartet hat (#647). `auftrag.py start` hinterlegt es am Zweig, Git löscht es mit ihm."""
+    try:
+        zeilen = runner(["git", "config", "--get-regexp", r"^branch\..*\.gestartet$"], repo).splitlines()
+    except Exception:  # noqa: BLE001 - Git meldet „nichts gefunden“ als Fehler
+        return {}
+    ergebnis = {}
+    for zeile in zeilen:
+        treffer = re.fullmatch(r"branch\.(\S+)\.gestartet (claude|codex) (\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\+00:00)", zeile.strip())
+        if treffer:
+            ergebnis[treffer[1]] = {"harness": STARTER[treffer[2]], "zeit": treffer[3]}
+    return ergebnis
+
+
 _laedt: set[tuple[str, ...]] = set()
 
 
@@ -714,6 +731,10 @@ def board_daten(
 
     ergebnis["themen"] = quelle("themen", themen_fn)
     baeume = quelle("worktrees", lambda: worktrees_lesen(repo, runner, lokal=True))
+    starts = gestartet_lesen(repo, runner)
+    for w in baeume:
+        if start := starts.get(w["branch"]):
+            w["gestartet"] = start
     worktrees, w_sensibel = _filtern(baeume)
     technik: dict[str, Any] = {"worktrees": [], "prs": [], "gelandet": []}      # #529: eigener Auszug, nie in den Listen oben
     for w in lt.eigene(baeume, _sensibel):

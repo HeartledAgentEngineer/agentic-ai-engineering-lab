@@ -303,13 +303,14 @@ class OrbitDeskWebServer(ThreadingHTTPServer):
             kosten_fn=lambda: dict(leitwarte_daten.kosten_lesen(), hermes=hermes_kosten.standard().summen(), kurs=hermes_kosten.standard().kurs()),
             aktivitaet_fn=leitwarte_aktivitaet.aktivitaeten, gelandet=True))
         from . import chat_erkennung
-        from .leitwarte_live import Signale
+        from .leitwarte_live import Signale, uebernahmen
         self.erkannt_vorhalter = leitwarte_daten.Vorhalter(chat_erkennung.standard, max_alter_s=10.0)
         self.board_fn = board_fn or self.board_vorhalter.holen
         self.signale = None if board_fn else Signale(
             self.board_fn, baeume=lambda: leitwarte_daten._filtern(
                 leitwarte_daten.worktrees_lesen(leitwarte_daten.repo_wurzel()))[0],
             erkannt=lambda: self.erkannt_vorhalter.ohne_warten().get("liste", []),
+            uebernahmen=uebernahmen,
             technik=lambda: self.erkannt_vorhalter.ohne_warten().get("technik", []),
             kandidaten=lambda: self.erkannt_vorhalter.ohne_warten().get("kandidaten", []))
         self.orbi_frage_fn = orbi_frage_fn or (lambda text, *vorschlag: leitwarte_orbi.frage(text, *vorschlag, board_fn=self.orbi_stand))
@@ -361,10 +362,10 @@ class OrbitDeskWebServer(ThreadingHTTPServer):
 
     def leitwartenstand(self) -> dict:
         """Ein Lesepfad für Issue-Karten, Chat und Live-Anruf."""
-        from . import claude_wecken, folgestart, issue_reihenfolge, landung, orbi_anstoss, projekt_folge, weiter_wenn_frei, zusammenhang
+        from . import claude_wecken, codex_ziel, folgestart, geparkt, issue_reihenfolge, landung, orbi_anstoss, projekt_folge, weiter_wenn_frei, zusammenhang
         board = self.signale.board() if getattr(self, "signale", None) else self.board_fn()
-        if (board.get("stand_alter_s") or 0) > 60 and board.get("belegungen"):
-            from .leitwarte_bindung import belegungen
+        from .leitwarte_bindung import ANZEIGE_S, belegungen
+        if (board.get("stand_alter_s") or 0) > ANZEIGE_S and board.get("belegungen"):
             board = dict(board, belegungen=belegungen(board))
         try:
             if auftraege := folgestart.status():
@@ -373,6 +374,12 @@ class OrbitDeskWebServer(ThreadingHTTPServer):
                 board = dict(board, chat_wartet=klartext.ergaenzen(wartende))
             if anstoesse := orbi_anstoss.status():
                 board = dict(board, anstoesse=anstoesse)
+            if ziele := codex_ziel.status():
+                board = dict(board, codexziele=ziele)
+            offen = {i.get("nummer") for i in board.get("issues") or []}
+            if parkend := {nr: z for nr, z in geparkt.status().items() if int(nr) in offen}:
+                ruhend = {z["branch"] for z in parkend.values() if z["phase"] in ("geparkt", "beantwortet")}
+                board = dict(board, geparkt=parkend, prs=[p for p in board.get("prs") or [] if p.get("branch") not in ruhend])
             if landungen := landung.status():
                 board = dict(board, landungen=klartext.ergaenzen(landungen))
             if warten := weiter_wenn_frei.status():
@@ -388,7 +395,11 @@ class OrbitDeskWebServer(ThreadingHTTPServer):
         if "issues" in board:
             from .leitwarte_bindung import issue_stand
             from .leitwarte_technik import karten_sperren
-            board = dict(board, issue_stand=karten_sperren(issue_stand(board), board.get("technik") or {}))
+            stand = karten_sperren(issue_stand(board), board.get("technik") or {})
+            for nr, z in (board.get("geparkt") or {}).items():
+                if int(nr) in stand.get("karten", {}):
+                    stand["karten"][int(nr)] = {**stand["karten"][int(nr)], "startklar": False, "grund": z["text"]}
+            board = dict(board, issue_stand=stand)
         return board
 
 

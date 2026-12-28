@@ -32,7 +32,7 @@ OrbitDesk ist die verlässliche Steuerzentrale für mehrere parallele Coding-Pro
 - **Hangar-Ansicht:** OrbitDesk Web zeigt oben den Orbit mit einem Shuttle je Worktree (Farbe = Master-Harness, Bahn je Projekt; PR = am CI-Schild, gemergt = Landedeck, Limit = steht und blinkt rot), unten Mitte die Glasscheibe mit Aufträgen (nach Projekt), Im Flug, Schildcheck (CI-Stand) und Gelandet, oben die Energieleiste mit den Kontingenten, rechts Orbi mit Zeitstempeln und Schnellknöpfen. Der Desktop-Start (`orbitdesk.cmd`) öffnet nur noch diese Oberfläche.
 - **Harness-Wechsel sichtbar (#124):** Wechselt ein Thema den Harness, fährt sein Shuttle den Antrieb herunter,
   nimmt die neue Harness-Farbe an und fährt wieder hoch; ein Ticker oben meldet „Batterie leer → Übergabe an …“.
-  Triebwerke und Lichter tragen die Farbe des Programms, das gerade arbeitet; wartet oder treibt ein Shuttle, bleibt es dunkel.
+  Triebwerke und Lichter tragen die Farbe des Programms, das arbeitet oder zuletzt daran war, auch beim Warten und im Limit.
   Laufende Übergaben lassen das Shuttle pulsieren.
 - **Landereihe (#121, #427):** Weil `main` strikt geschützt ist, landet immer nur ein PR. Entwürfe, Konflikte und fehlende
   Prüfungen oder Freigaben stehen darunter mit dem nächsten Schritt. OrbitDesk führt nie selbst zusammen. Das Pult reiht PRs auf, die landen dürfen
@@ -87,6 +87,14 @@ OrbitDesk ist die verlässliche Steuerzentrale für mehrere parallele Coding-Pro
   Arbeit stehen, antwortet Orbi an Stelle des Nutzers oder stößt ihn an. Der Chattext geht dabei nur an das Programm, aus dem der Chat stammt.
   Was der Nutzer entscheiden muss, prüfen erst eine feste Wortliste, dann das Modell. Ein selbst abgebrochener Claude- oder Codex-Chat bleibt
   liegen. Bei Antigravity ist ein Abbruch nicht erkennbar. Abschaltbar in den Einstellungen des Projekts.
+- **Aufgabe parken (#634):** Muss der Nutzer entscheiden, bittet Orbi den Chat, den Stand zu committen, zu pushen und zu parken
+  (`python -m orbitdesk.geparkt parken <projekt> <nr>`). Der Arbeitsordner wird frei, das nächste Issue startet von `main`. Lässt sich der
+  Stand nicht sauber sichern, wird nicht geparkt und nichts verworfen. Nach der Antwort holt `geparkt holen` den Branch zurück und fügt
+  `main` ein. Ohne Antwort des Modells wird nur gefragt, nicht geparkt.
+- **Codex-Ziele nach dem Limit (#593):** OrbitDesk liest alle fünf Minuten den Zustand der Codex-Ziele (`/goal`). Steht eines wegen des
+  Limits, setzt es das Ziel wieder aktiv und weckt den Chat, sobald Codex frei ist, das Projekt führt und ruht. Pausierte, blockierte und
+  fertige Ziele bleiben unberührt, ältere als sieben Tage setzt nur der Knopf fort. Wacht der Chat nicht auf, bleibt der Knopf stehen.
+  Der Zieltext wird weder gespeichert noch geändert.
 - **Projektansicht (#438):** „Kanban + Chat öffnen“ zeigt „Was noch kommt“ (mit Maus oder ↑ ↓ sortierbar, dieselbe
   Reihenfolge wie Warteschlange und Orbi), „In Arbeit“, Pull Requests nach Stufe und „Abgeschlossen“ mit dem Neuesten oben.
 - **Beschreibung lesen und ändern (#437):** Ein Klick auf eine Karte oder ein Shuttle zeigt den Text des Issues oder Pull
@@ -1841,9 +1849,8 @@ Große Shuttles nutzen den Fluchtpunkt des Hangarbilds (Mitte, 37,9 % der Bildh�
 geradeaus entlang der Nase. Vor dem Merge wartet das Shuttle dicht über der Landeposition; aufsetzen und abfliegen kann es erst,
 wenn GitHub den Merge meldet (#491).
 
-Nach dem Merge landet das Shuttle rechts, das Laufband sagt es an. Verpasste Landungen der letzten 12 Stunden holt die
-Leitwarte nacheinander nach. Welche schon zu sehen waren, merkt sich das Fenster lokal (`orbitdesk_landungen`); verdeckte
-Fenster zählen nicht. Erneut abspielen: MERGED-Karte anklicken, **Landung ansehen**. GitHub meldet Merges bis zu zwei
+Nach dem Merge landet das Shuttle rechts, das Laufband sagt es an. Es landet nur ein
+Shuttle, das vorher schon zu sehen war; alte Merges spielt die Leitwarte nicht von selbst nach. Auf Wunsch abspielen: MERGED-Karte anklicken, **Landung ansehen**. GitHub meldet Merges bis zu zwei
 Minuten verzögert; so lange wartet das Shuttle vor der Rampe, höchstens drei Minuten.
 
 ## Laufenden Chat am Shuttle mitlesen und schreiben (#360, #371)

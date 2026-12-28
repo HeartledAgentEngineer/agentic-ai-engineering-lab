@@ -43,7 +43,7 @@ class Anzeigen:
     def anwenden(self, stand, messung, intern, jetzt, aktion=None):
         plaetze = stand["belegungen"]
         chats = stand["chatstand"]
-        if (stand["signal_fehler"] or stand["stand_alter_s"] > 60 or
+        if (stand["signal_fehler"] or stand["stand_alter_s"] > (60 if aktion else 300) or
                 any(str(f).startswith(("issues:", "worktrees:")) for f in stand["fehler"])):
             self._aktiv.clear()
             self._angebote.clear()

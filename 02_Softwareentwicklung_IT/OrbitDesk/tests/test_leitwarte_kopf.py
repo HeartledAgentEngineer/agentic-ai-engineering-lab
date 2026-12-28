@@ -21,5 +21,7 @@ def test_zaehler_wird_aus_dem_board_gefuellt():
     js = _js()
     assert "function hangarZeigen()" in js
     assert "Hangar · " in js
-    assert "in Arbeit" in js and "ohne laufenden Chat" in js and "geparkt" not in js
+    assert "in Arbeit" in js and "ohne laufenden Chat" in js
+    zaehler = js[js.index("function hangarZeigen()"):]
+    assert "geparkt" not in zaehler[:zaehler.index("\n  function ", 1)]      # „geparkt“ heißt seit #634: wartet auf eine Entscheidung
     assert "hangarZeigen();" in js

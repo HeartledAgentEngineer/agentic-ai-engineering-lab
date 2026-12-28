@@ -6,13 +6,17 @@ import re
 from typing import Any
 
 
+# Andere Namen desselben Projekts, etwa der Arbeitsordner wt-agentic-engineering. Gleiche Liste wie in `werkzeuge/auftrag.py`.
+_KURZFORMEN = {"personal-ai": "personal-ai-agent", "personal_ai_agent": "personal-ai-agent", "agentic-engineering": "workspace"}
+
+
 def projekt(name: str) -> str:
     name = str(name or "").strip().lower()
-    return "personal-ai-agent" if name in {"personal-ai", "personal_ai_agent"} else name
+    return _KURZFORMEN.get(name, name)
 
 
 # Chats, deren Thema anders heißt als das Projekt, an dem sie arbeiten.
-_CHAT_PROJEKTE = {"weiterbildung": "examtrainer", "readfree-mobile": "readfree"}
+_CHAT_PROJEKTE = {"weiterbildung": "examtrainer", "readfree-mobile": "readfree", "portfolio-optimierung": "workspace"}
 
 
 def chat_projekt(thema: str) -> str:
@@ -120,8 +124,12 @@ def signal_themen(projekte):
     return projekte | {t for t, ziel in _CHAT_PROJEKTE.items() if ziel in projekte and t not in projekte}
 
 
-def belegungen(board: dict) -> dict[str, dict[str, Any]]:
-    """Ein Arbeitszweig reserviert das Projekt. Nur eine eindeutige Sitzung liefert Farbe."""
+FRISCH_S = 60          # so alt darf der Stand für Starts und andere Aktionen sein
+ANZEIGE_S = 300        # so lange zeigt die Leitwarte Farbe und Programm weiter; die Chats selbst misst sie jede Sekunde (#654)
+
+
+def belegungen(board: dict, frist: float = FRISCH_S) -> dict[str, dict[str, Any]]:
+    """Ein Arbeitszweig reserviert das Projekt. Nur eine eindeutige Sitzung liefert Farbe. Für die reine Anzeige gilt `ANZEIGE_S`."""
     from . import issue_thema
     lokal = issue_thema.laden()
     zweige = [w for w in board.get("worktrees") or [] if w.get("branch") not in
@@ -145,12 +153,12 @@ def belegungen(board: dict) -> dict[str, dict[str, Any]]:
                 continue
             if quelle == thema:
                 kandidaten.append(a)
-            elif (issue and not a.get("worker") and name == "wt-" + thema
+            elif (issue and not a.get("worker") and name.startswith("wt-") and projekt(name[3:]) == thema
                   and _CHAT_PROJEKTE.get(quelle) == thema
                   and not any(projekt(b["projekt"]) == quelle for b in zweige)
                   and a.get("worktree") in (None, "", name)):
                 kandidaten.append(dict(a, nur_anzeige=True))
-        veraltet = (board.get("stand_alter_s") or 0) > 60
+        veraltet = (board.get("stand_alter_s") or 0) > frist
         helfer = [{k: a.get(k, "") for k in ("harness", "art", "zeit", "text", "wartet_seit")}
                   for a in kandidaten if a.get("worker") and issue and not veraltet
                   and (not a.get("worktree") or a.get("worktree") == name)]

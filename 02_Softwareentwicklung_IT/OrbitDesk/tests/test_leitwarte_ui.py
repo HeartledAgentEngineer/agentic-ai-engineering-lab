@@ -114,9 +114,9 @@ def test_panorama_layout_qhd_skalierung_und_funkspruch():
     assert 'id="projekt-wahl"' in html
     assert 'id="schaufenster-box"' in html and 'id="sf-update"' in html
     assert 'id="laufend-toggle"' in html and 'id="dock-laufend"' in html
-    # Funkspruch-Plaketten, Richtungskorrektur, farbloses Limit-Treiben & Turnaround-Knopf
+    # Funkspruch-Plaketten, Richtungskorrektur & Turnaround-Knopf; kein Shuttle wird grau (#654)
     assert "funkspruchPlakette" in js and "plakettenAuswahl" in js
-    assert "grayscale(1)" in js
+    assert "grayscale(1)" not in js
     assert "Manuell übergeben" in js and "Worktree aufräumen & nächste Runde" in js
     assert "kont-balken-grid" in js
 

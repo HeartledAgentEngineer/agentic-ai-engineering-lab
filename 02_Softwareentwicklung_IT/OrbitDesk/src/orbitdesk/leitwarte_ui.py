@@ -166,6 +166,20 @@ _SEITE = """<!doctype html>
       position:fixed; inset:0; z-index:1; pointer-events:none;
       display:grid; grid-template-rows:clamp(290px, 45vh, 560px) minmax(0,1fr); padding:6px 1.2vw 8px;
     }
+    /* #634: Aufgaben mit offener Entscheidung stehen in der Hangarmitte zwischen Start- und Landeplatz. */
+    #geparkt {
+      position:absolute; left:50%; top:clamp(300px, 47vh, 580px); transform:translateX(-50%); z-index:2; pointer-events:none;
+      display:flex; gap:12px; justify-content:center; width:min(660px, 40vw); max-height:38vh;
+    }
+    #geparkt:empty { display:none; }
+    #geparkt .park {
+      pointer-events:auto; flex:1 1 0; min-width:0; max-width:330px; overflow:auto; padding:10px 12px; border-radius:12px; font-size:.82rem;
+      background:rgba(7,16,32,.94); border:1px solid #f2b84b; color:#e6f0ff; overflow-wrap:anywhere;
+    }
+    #geparkt .park b { display:block; margin-bottom:4px; }
+    #geparkt .park textarea { width:100%; min-height:52px; margin:6px 0; box-sizing:border-box; font:inherit; resize:vertical; }
+    #geparkt .park button { min-height:38px; }
+    @media (max-width:900px) { #geparkt { width:94vw; } }
     #hangar-buehne {
       position:relative; width:100%; height:100%; pointer-events:none;
       display:grid; grid-template-columns:16% 68% 16%;
@@ -272,6 +286,7 @@ _SEITE = """<!doctype html>
     .fenster-wert { color:var(--muted); font-variant-numeric:tabular-nums; }
     .balken { height:6px; border-radius:4px; background:rgba(255,255,255,.10); overflow:hidden; }
     .fuellung { height:100%; border-radius:4px; }
+    .wert-kurz { display:none; }
     .fenster-reset { font-size:.71rem; color:var(--muted); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
     .kont { pointer-events:auto; }      /* #507: die Leiste laesst Tipps zur Buehne durch, ihre Karten nicht */
     .kont.klickbar { cursor:pointer; } .kont.klickbar:hover { background:rgba(120,190,255,.10); }
@@ -466,6 +481,7 @@ _SEITE = """<!doctype html>
     .gruppe.projekt { display:flex; flex-wrap:wrap; align-items:center; gap:2px 7px; padding:5px 7px; border-radius:8px; cursor:pointer; }
     .gruppe.projekt:hover, .gruppe.projekt:focus-visible { background:rgba(110,205,255,.1); }
     .gruppe .griff { cursor:grab; opacity:.55; letter-spacing:0; }
+    .gruppe .codexziel button { min-height:32px; margin-left:4px; }
     .gruppe .anstoss summary { cursor:pointer; min-height:24px; } .gruppe .anstoss div { margin:2px 0 4px 14px; color:#d8e6ff; }
     .gruppe .warum { flex-basis:100%; text-transform:none; letter-spacing:0; font-weight:500; color:#ffca81; }
     .gruppe .arbeitet { margin-left:auto; text-transform:none; letter-spacing:0; font-weight:500; color:var(--muted); }
@@ -680,7 +696,9 @@ _SEITE = """<!doctype html>
       .fenster-zeile .balken { flex:1 1 20px; height:4px; } .fenster-wert { order:2; } .fenster-reset { order:3; }
       .wert-lang { display:none; }
       #leiste-rechts .kont-zeit { font-size:.66rem; line-height:1.3; overflow:hidden; text-overflow:ellipsis; }
-      .kont:not(.offen) > .fenster-reset:not(:nth-child(2)), .kont:not(.offen) .fenster-zeile .fenster-reset,
+      .kont:not(.offen) .fenster-zeile { flex-wrap:nowrap; } .kont:not(.offen) .fenster-zeile .fenster-reset { flex:none; font-size:.62rem; }
+      .kont:not(.offen) .wert-kurz { display:inline; } .kont.offen .fenster-reset .wert-lang { display:inline; }
+      .kont:not(.offen) > .fenster-reset:not(:nth-child(2)),
       .kont:not(.offen) > .kont-knopf, .kont:not(.offen) > .kosten-projekte { display:none; }
       .kosten-schalter button, .kosten-schalter select { padding-top:0; padding-bottom:0; } .kosten-reihe .kont-knopf { padding:1px 9px; margin:0; }
       .kont.offen { z-index:2; background:rgba(8,24,44,.96); } .kont.offen .fenster-reset { flex-basis:100%; white-space:normal; }
@@ -771,6 +789,7 @@ _SEITE = """<!doctype html>
       <div id="bucht-lande"></div>
     </div>
     <div id="ticker" class="hidden" role="status" aria-live="polite"></div>
+    <div id="geparkt" role="region" aria-label="Geparkte Aufgaben"></div>
     <div id="station-start" class="station">Worktree-<wbr>Start</div>
     <div id="station-lande" class="station">Merge · main</div>
 
@@ -1238,9 +1257,12 @@ def render_js() -> str:
     var key = projektKey(projekt);
     return Object.prototype.hasOwnProperty.call(liste,key) ? liste[key] : null;
   }
+  // #654: Lädt der Projektstand auf einem ausgelasteten PC langsam, bleiben Farbe und Programm stehen: Die Chats werden jede Sekunde
+  // gemessen. Starts und andere Aktionen verlangen weiterhin einen Stand unter 60 Sekunden.
+  function anzeigeAlt() { return !!board && board.stand_alter_s > 300; }
   function taetigkeitVon(projekt, worktree) {
     var a = belegung(projekt);
-    if (board && board.stand_alter_s > 60) { return null; }
+    if (anzeigeAlt()) { return null; }
     if (a) {
       return a.status === "aktiv" && (!worktree || a.worktree === worktree) ? a : null;
     }
@@ -1295,10 +1317,15 @@ def render_js() -> str:
     var a = belegung(w.projekt);
     return (a && a.branch === w.branch && a.worktree === w.name && a.zuletzt) || null;
   }
+  // #647, #654: Kein Shuttle ist farblos. Arbeitet gerade niemand, trägt es die Farbe des Programms, das zuletzt daran war.
+  function letzterHarness(w) {
+    var z = letzterChatBeleg(w);
+    return z ? harnessSchluessel(z.harness) : "";
+  }
   // #369: „Belegt“ gibt es nicht. Entweder arbeitet jemand daran, oder die Arbeit treibt und zeigt, warum.
   function arbeitsLage(w) {
     var z = board && letzterChatBeleg(w);
-    if (!board || board.stand_alter_s > 60) {     // #444: Der letzte Stand bleibt mit seiner Zeit stehen, bis der neue da ist.
+    if (!board || anzeigeAlt()) {     // #444: Der letzte Stand bleibt mit seiner Zeit stehen, bis der neue da ist.
       var seit = board ? new Date(Date.now() - board.stand_alter_s * 1000).toISOString() : "";
       return { wort: "STAND ALT", art: "warn", text: (z ? "zuletzt " + (NAME[harnessSchluessel(z.harness)] || z.harness) + " " + vorZeit(z.zeit) + " · " : "") +
         (seit ? "Stand " + vorZeit(seit) : "Stand wird geladen") };
@@ -1319,7 +1346,7 @@ def render_js() -> str:
     if (!z) { return { wort: "TREIBT", art: "ruht", text: "treibt · niemand arbeitet daran" + plus }; }
     var letzter = harnessSchluessel(z.harness), name = NAME[letzter] || z.harness;
     return { wort: "TREIBT", art: "ruht", text: "treibt · " + (ohneTreibstoff(letzter) ? name + " ist im Limit" :
-      "zuletzt " + name + (z.quelle ? " · Chat " + z.quelle : "") + " · " + vorZeit(z.zeit)) + plus };
+      (z.gestartet ? "gestartet von " : z.uebernommen ? "übernommen von " : "zuletzt ") + name + (z.quelle ? " · Chat " + z.quelle : "") + " · " + vorZeit(z.zeit)) + plus };
   }
   function brauchtNutzer(w) {      // #632: Orbi hat die Frage nicht selbst beantwortet
     var a = (board.anstoesse || {})[w.projekt];
@@ -1436,20 +1463,21 @@ def render_js() -> str:
       var pct = typeof b.prozent === "number" ? Math.max(0, Math.min(100, b.prozent)) : 0;
       fill.style.width = (b.bekannt ? Math.max(pct, 2) : 0) + "%";
       fill.style.background = b.farbe || farbe(abo.harness);
-      if (b.reset) { knoten("div", b.reset, z, "fenster-reset"); }
+      if (b.reset) {      // #658: im flachen Streifen nur die Dauer, sonst der ganze Satz
+        var teile = /^Reset in (.+?)( \([^)]*\))$/.exec(b.reset), rz = knoten("div", teile ? undefined : b.reset, z, "fenster-reset");
+        rz.title = b.reset;
+        if (teile) { knoten("span", "Reset in ", rz, "wert-lang"); knoten("span", "↻ ", rz, "wert-kurz"); knoten("span", teile[1], rz); knoten("span", teile[2], rz, "wert-lang"); }
+      }
     }
     var alleBalken = (abo.balken || []).filter(function (b) { return b.bekannt !== false; });   // #373: ohne Wert kein Balken
     if (!alleBalken.length) { knoten("div", "Noch keine Messung", box, "fenster-reset"); }
-    // #194: Ist das Wochenlimit voll, sind die 5h-Balken sinnlos - ausblenden und einmal sagen, warum.
+    // #194: Ist das Wochenlimit voll, sind die 5h-Balken sinnlos - ausblenden. Warum, sagt der volle Wochenbalken mit seinem Reset (#658).
     // #595: Antigravity zählt Gemini und GPT/Claude getrennt, also gilt das je Gruppe.
     function gruppe(b) { return abo.harness !== "agy" ? "" : /gpt|claude/i.test(String(b.fenster || "")) ? "GPT/Claude" : "Gemini"; }
     var wocheVoll = alleBalken.filter(function (b) {
       return /woche/i.test(String(b.fenster || "")) && typeof b.prozent === "number" && b.prozent >= 100;
     });
     wocheVoll.forEach(function (v) {
-      var hw = knoten("div", (gruppe(v) ? gruppe(v) + ": " : "") + "Wochenlimit aufgebraucht" + (v.reset ? " · " + v.reset : ""),
-                      box, "fenster-reset");
-      hw.style.color = "var(--warn)";
       alleBalken = alleBalken.filter(function (b) { return gruppe(b) !== gruppe(v) || !/5\s*h/i.test(String(b.fenster || "")); });
     });
     if (abo.harness === "agy" || alleBalken.length > 2) {
@@ -2935,6 +2963,14 @@ def render_js() -> str:
     if (typeof t.anstoss === "boolean") {      // #632
       feld("Orbi antwortet, wenn der Chat stehen bleibt", [{ wert: true, text: "ja" }, { wert: false, text: "nein" }], t.anstoss, "anstoss", function (v) { return v === "true"; });
     }
+    var zielHier = Object.values((board && board.codexziele) || {}).filter(function (z) { return z.thema === t.thema && z.knopf; })[0];
+    if (zielHier) {      // #593: auch für Projekte ohne wartende Aufgaben
+      var zielZeile = knoten("div", zielHier.text + " ", eltern, "detail-zeile");
+      steuerKnopf(zielZeile, "Ziel fortsetzen", function () { steuerAktion("zielstart", t.thema, true); });
+    }
+    if (typeof t.zielweiter === "boolean") {      // #593
+      feld("Codex-Ziel nach dem Limit selbst fortsetzen", [{ wert: true, text: "ja" }, { wert: false, text: "nein" }], t.zielweiter, "zielweiter", function (v) { return v === "true"; });
+    }
     if (typeof t.landen === "boolean") {      // #432
       feld("Pull Requests zu Ende bringen", [{ wert: true, text: "ja" }, { wert: false, text: "nein" }], t.landen, "landen", function (v) { return v === "true"; });
     }
@@ -3599,6 +3635,38 @@ def render_js() -> str:
     dockZeigen();
     return folgeSenden("/api/projekt/folge", { folge: liste }, "projektfolge", vorher);
   }
+  // #634: Wer gerade tippt, verliert beim Auffrischen nichts.
+  var parkText = {};
+  function geparktListe() {
+    var alle = (board && board.geparkt) || {};
+    return Object.keys(alle).map(function (nr) { return alle[nr]; }).sort(function (x, y) { return x.zeit - y.zeit; });
+  }
+  function geparktZeigen() {
+    var feld = el("geparkt"), liste = geparktListe(), stand = JSON.stringify(liste);
+    if (feld.dataset.stand === stand) { return; }
+    var aktiv = document.activeElement && feld.contains(document.activeElement) ? document.activeElement.dataset.nr : "";
+    feld.dataset.stand = stand; leeren(feld);
+    liste.forEach(function (z) {
+      var k = knoten("div", undefined, feld, "park");
+      knoten("b", "#" + z.issue + " " + z.projekt + (z.phase === "gebeten" ? " · parkt gleich" : " · geparkt"), k);
+      knoten("div", z.frage || z.text, k);
+      if (z.antwort) { knoten("div", "Deine Antwort: " + z.antwort, k); }
+      if (z.phase !== "geparkt" || z.antwort) { knoten("div", z.text, k); }
+      if (z.phase !== "geparkt") { return; }
+      var t = knoten("textarea", undefined, k);
+      t.dataset.nr = String(z.issue); t.maxLength = 1000; t.placeholder = "Deine Entscheidung"; t.value = parkText[z.issue] || z.antwort || "";
+      t.setAttribute("aria-label", "Entscheidung zu Issue " + z.issue);
+      t.addEventListener("input", function () { parkText[z.issue] = t.value; });
+      var s = knoten("button", "Antworten", k);
+      s.type = "button";
+      s.addEventListener("click", function () {
+        if (!t.value.trim()) { t.focus(); return; }
+        s.disabled = true;
+        issueAktion(z.issue, "antwort", t.value, function (ok) { s.disabled = false; if (ok) { delete parkText[z.issue]; } });
+      });
+      if (aktiv === String(z.issue)) { t.focus(); }
+    });
+  }
   var anstossOffen = {};      // bleibt beim Auffrischen aufgeklappt
   function projektKopf(l, p, anzahl) {
     var zu = projektfolge().zu.indexOf(p) >= 0, a = belegung(p), g = knoten("div", undefined, l, "gruppe projekt");
@@ -3617,6 +3685,16 @@ def render_js() -> str:
       if (anstoss.frage) { knoten("div", "Frage: " + anstoss.frage, kasten); }
       if (anstoss.antwort) { knoten("div", "Orbi: " + anstoss.antwort, kasten); }
       ["click", "keydown"].forEach(function (art) { kasten.addEventListener(art, function (ev) { ev.stopPropagation(); }); });
+    }
+    var zielStand = ((board && board.codexziele) || {})[p];      // #593
+    if (zielStand) {
+      var zz = knoten("div", zielStand.text + " ", g, "warum codexziel");
+      if (zielStand.knopf) {
+        var zk = knoten("button", "Ziel fortsetzen", zz);
+        zk.type = "button";
+        zk.addEventListener("click", function (ev) { ev.stopPropagation(); steuerAktion("zielstart", zielStand.thema, true); });
+        zk.addEventListener("keydown", function (ev) { ev.stopPropagation(); });
+      }
     }
     if ((projektfolge().weiter || []).indexOf(p) >= 0) {
       var f = ((board && board.folgestarts) || {})[p], laeuft = a && a.status === "aktiv" && a.harness;
@@ -3641,18 +3719,20 @@ def render_js() -> str:
     ziehbar(g, "projekt", p, p);
     return zu;
   }
-  function issueAktion(nummer, aktion, wert) {
+  function issueAktion(nummer, aktion, wert, danach) {
     var warte = blase("…", "orbi");
     fetch("/api/issue/aktion", { method: "POST", body: JSON.stringify({ nummer: nummer, aktion: aktion, wert: wert || "" }),
       headers: { Authorization: "Bearer " + token(), "Content-Type": "application/json" } })
       .then(function (r) { return r.json(); })
       .then(function (d) {
         if (warte && warte.parentNode) { warte.parentNode.removeChild(warte); }
+        if (danach) { danach(!!(d && d.ok)); }
         blase(d && d.ok ? ("✓ " + d.text) : ("Fehler: " + ((d && d.fehler) || "unbekannt")), "orbi");
         laden();
       })
       .catch(function (err) {
         if (warte && warte.parentNode) { warte.parentNode.removeChild(warte); }
+        if (danach) { danach(false); }
         blase("Fehler: " + err.message, "orbi");
       });
   }
@@ -3784,6 +3864,7 @@ def render_js() -> str:
   }
 
   function dockZeigen() {
+    geparktZeigen();
     if (ziehen) { return; }      // #200: nicht unter der Maus neu zeichnen
     if (fokusProjekt) { fokusBauen(fokusProjekt); }
     var b = board || {};
@@ -3832,7 +3913,7 @@ def render_js() -> str:
       var vorgemerkt = (b.folgestarts || {})[projektKey(thema || e.p)];
       if (vorgemerkt && (vorgemerkt.ueberholt || vorgemerkt.auto && vorgemerkt.phase === "offen")) { vorgemerkt = null; }     // wartet nur oder ist überholt (#594): Start von Hand bleibt möglich
       var platz = belegung(thema || e.p);
-      var badge = vorgemerkt && vorgemerkt.ziel === e.i.nummer ? "RESERVIERT" :
+      var badge = (b.geparkt || {})[e.i.nummer] ? "GEPARKT" : vorgemerkt && vorgemerkt.ziel === e.i.nummer ? "RESERVIERT" :
         !e.p ? "ZUORDNEN" : status.startklar && !issues.some(function (x) {      // #594: genau die, die der Projektkopf startet
           return x.p === e.p && position(x) < position(e) && kartenStatus(x.i, b).startklar; }) ? "ALS NÄCHSTES" : "WARTESCHLANGE";
       var warteliste = wartend(e.p), rang = warteliste.indexOf(e.i.nummer);
@@ -4008,7 +4089,7 @@ def render_js() -> str:
     }
     var feld = el("signal-abruf");
     if (!feld) return;
-    var alt = b.stand_alter_s > 60;
+    var alt = b.stand_alter_s > 300;
     feld.textContent = b.signal_fehler ? "Abruf unvollständig" :
       b.signal_wechsel ? "Projektwechsel · Stand folgt" :
       alt ? "Projektstand veraltet" : b.signal_abruf ? "Abruf " + signalZeit({zeit:b.signal_abruf}) : "";
@@ -4038,13 +4119,13 @@ def render_js() -> str:
     board.signal_fehler = !!d.signal_fehler;
     board.signal_wechsel = wechsel;
     signalZeitZeigen(board);
-    if (JSON.stringify(alt) === JSON.stringify(neu) && board.stand_alter_s <= 60) return;
+    if (JSON.stringify(alt) === JSON.stringify(neu) && !anzeigeAlt()) return;
     board.belegungen = neu;
     board.aktivitaet = [];  // keine Ersatzzuordnung aus dem älteren Board
     shuttles.forEach(function (sh) {
       if (!sh.worktreeVorhanden) return;
       sh.taetig = taetigkeitVon(sh.projekt, sh.name);
-      sh.harness = sh.taetig ? harnessSchluessel(sh.taetig.harness) : "";
+      sh.harness = sh.taetig ? harnessSchluessel(sh.taetig.harness) : letzterHarness(sh);
     });
     document.querySelectorAll(".karte[data-kennung]").forEach(function (k) {
       if (k.signalZeigen) k.signalZeigen();
@@ -4199,35 +4280,14 @@ def render_js() -> str:
     return JSON.stringify([w.name, w.branch]);
   }
   var KRAN_MS = 6000, KRAN_DAUER = 2600, kranFertig = {};
-  // Eine Landung gilt erst als gezeigt, wenn sie im sichtbaren Fenster bis zum Ende lief. Der Arbeitsplatz ist nach dem
-  // Merge sofort frei, GitHub meldet den Merge aber erst bis zu zwei Minuten später: So lange wartet das Shuttle.
-  var WARTE_AUF_MERGE = 180000, LANDUNG_FRISCH = 12 * 3600000, landungenGesehen = null, landungWunsch = null;
-  function landungenLaden() {
-    if (landungenGesehen) { return; }
-    try { landungenGesehen = JSON.parse(localStorage.getItem("orbitdesk_landungen")); } catch (e) { landungenGesehen = null; }
-    if (Array.isArray(landungenGesehen)) { return; }
-    landungenGesehen = ((board && board.gelandet) || []).map(function (p) { return p.nummer; });   // Altbestand nicht nachspielen
-    landungenSichern();
-  }
-  function landungenSichern() {
-    try { localStorage.setItem("orbitdesk_landungen", JSON.stringify(landungenGesehen.slice(-80))); } catch (e) {}
-  }
-  function landungOffen(p) {
-    landungenLaden();
-    return p.nummer === landungWunsch ||
-      (Date.now() - Date.parse(p.gemergt) < LANDUNG_FRISCH && landungenGesehen.indexOf(p.nummer) < 0);
-  }
+  // Der Arbeitsplatz ist nach dem Merge sofort frei, GitHub meldet den Merge aber erst bis zu zwei Minuten später: So lange
+  // wartet das Shuttle. Es landet nur, was schon zu sehen war oder was du dir ausdrücklich ansehen willst.
+  var WARTE_AUF_MERGE = 180000, landungWunsch = null;
   function landungGezeigt(sh) {
-    if (!sh.pr || !sh.pr.gemergt || (typeof document !== "undefined" && document.hidden)) { return; }
-    landungenLaden();
-    if (landungWunsch === sh.pr.nummer) { landungWunsch = null; }
-    if (landungenGesehen.indexOf(sh.pr.nummer) < 0) { landungenGesehen.push(sh.pr.nummer); landungenSichern(); }
+    if (sh.pr && landungWunsch === sh.pr.nummer) { landungWunsch = null; }
   }
-  function naechsteLandung(fluege) {
-    if (fluege.some(function (w) { return sichtbar(w.projekt) && zustandVon(w) === "gelandet" && !kranFertig[flugKennung(w)]; })) { return null; }
-    return (board.gelandet || []).filter(function (p) { return sichtbar(p.projekt) && landungOffen(p); }).sort(function (a, b) {
-      return (b.nummer === landungWunsch) - (a.nummer === landungWunsch) || Date.parse(a.gemergt) - Date.parse(b.gemergt);
-    })[0] || null;
+  function gewuenschteLandung() {
+    return landungWunsch === null ? null : (board.gelandet || []).filter(function (p) { return p.nummer === landungWunsch && sichtbar(p.projekt); })[0] || null;
   }
   function landungZeigen(nummer) {
     landungWunsch = nummer;
@@ -4432,8 +4492,7 @@ def render_js() -> str:
   }
   // #443: Das Shuttle leuchtet in der Farbe des Programms, das gerade daran arbeitet. Wartet es, bleibt es dunkel.
   function lichtFarbe(s) {
-    if (!s || !s.harness || (!s.bereit && ohneTreibstoff(s.harness)) || (s.taetig && s.taetig.art === "wartet")) { return ""; }
-    return farbe(s.harness) || "";
+    return s && s.harness ? farbe(s.harness) || "" : "";      // #654: auch wartend und im Limit; den Zustand nennt die Plakette
   }
   function shuttleModell(THREE, nah) {
     // #443, Form A: +X ist der Bug. Beide Detailstufen teilen dieselben Formen und Düsenachsen.
@@ -5163,7 +5222,7 @@ def render_js() -> str:
     var m = raumMitte(), tiefe = -ort.z, r = richtung.clone().normalize(), nick = Math.asin(Math.max(-1, Math.min(1, r.y)));
     return {x: m.x + ort.x / tiefe * m.f, y: m.y - ort.y / tiefe * m.f, einheit: platz.breite * PARK_EINHEIT / tiefe, tiefe: tiefe,
             boden: m.y + (platz.boden - m.y) / tiefe, ort: ort,
-            lage: orbitLage(orbitKurs(r), nick, -1.05 * Math.cos(orbitKurs(r)) * (1 - rolle))};
+            lage: orbitLage(orbitKurs(r), nick, -ORBIT_NEIGUNG * Math.cos(orbitKurs(r)) * (1 - rolle))};
   }
   function raumAnschluss(platz, anschluss) {
     var weit = platz.breite * PARK_EINHEIT / anschluss.einheit, ort = raumOrt(anschluss.x, anschluss.y, weit);
@@ -5262,6 +5321,19 @@ def render_js() -> str:
   }
   function klappeBewegt(jetzt) { return parkSeit > 0 && jetzt - parkSeit < ANDOCK_DAUER + KLAPPE_DAUER; }
   function dockt(jetzt) { return parkSeit > 0 && jetzt - parkSeit < ANDOCK_DAUER; }
+  // #634: Geparkte Shuttles stehen verkleinert in der Hangarmitte, darunter liegt die Karte mit der Frage.
+  function geparkteZeichnen(b, dpr) {
+    var liste = geparktListe();
+    if (!liste.length || !hangarHolen()) { return; }
+    var vorbild = hangarPlatz(b, dpr, false), breite = vorbild.breite * 0.5;
+    liste.forEach(function (z, i) {
+      if (z.phase === "gebeten") { return; }      // fliegt noch oben
+      var x = cv.width / 2 + (i - (liste.length - 1) / 2) * breite * 1.5, boden = vorbild.boden * 0.86;
+      var platz = {x: x, y: boden - breite * 0.205, boden: boden, breite: breite};
+      hangarSchatten(x, boden, breite, 0.8);
+      raumMalen(parkFlug(platz), 0, 0, "", "geparkt" + i);
+    });
+  }
   function ladeshuttleZeichnen(b, dpr, jetzt) {
     if (!hangarHolen()) { ladeshuttleFlach(b, dpr, jetzt); return; }
     var platz = hangarPlatz(b,dpr,false), belegt = false, ruhe = startRuhe();
@@ -5341,15 +5413,14 @@ def render_js() -> str:
       alt.vermisst = alt.vermisst || performance.now();
       if (performance.now() - alt.vermisst < WARTE_AUF_MERGE) { fluege.push(alt); }
     });
-    var landung = ((board && board.gelandet) || []).length ? naechsteLandung(fluege) : null;
-    if (landung) {
+    var landung = board ? gewuenschteLandung() : null;
+    if (landung && !fluege.some(function (w) { return w.landung === landung.nummer; })) {
       var flug = { name: "landung-" + landung.nummer, branch: landung.branch, projekt: landung.projekt, landung: landung.nummer };
-      delete kranFertig[flugKennung(flug)];      // Verdeckt gelaufen: noch einmal von vorn
       shuttles = shuttles.filter(function (sh) { return flugKennung(sh) !== flugKennung(flug); });
       fluege.push(flug);
     }
     fluege = fluege.concat(externeFluege(fluege));      // #369: auch ohne Arbeitsordner auf diesem PC
-    var vorhanden = new Set(fluege.map(flugKennung));
+    var schonDa = new Set(shuttles.map(flugKennung)), vorhanden = new Set(fluege.map(flugKennung));
     Object.keys(kranFertig).forEach(function (k) { if (!vorhanden.has(k)) { delete kranFertig[k]; } });
     fluege = fluegeWaehlen(fluege);
     fluege.forEach(function (w) {
@@ -5362,11 +5433,12 @@ def render_js() -> str:
       }
       aktuell.add(flugKennung(w));
       if (!sichtbar(w.projekt)) { return; }
+      if (!w.landung && zustandVon(w) === "gelandet" && !schonDa.has(flugKennung(w))) { return; }      // alter Merge: keine Geister-Landung
       var z = zustandVon(w), n = jeProjekt[w.projekt] = (jeProjekt[w.projekt] || 0) + 1;
       var taet = taetigkeitVon(w.projekt, w.name);
-      // #194: nur eine belegte Aktivitaet faerbt das Shuttle. Ohne Beleg bleibt es neutral,
-      // statt die Projektrolle (z. B. Claude) zu behaupten.
-      var aktiverHarness = (taet && harnessSchluessel(taet.harness)) || "";
+      // #194: nur belegte Arbeit faerbt das Shuttle, laufende oder die letzte (#654).
+      // Ohne Beleg bleibt es neutral, statt die Projektrolle (z. B. Claude) zu behaupten.
+      var aktiverHarness = (taet && harnessSchluessel(taet.harness)) || letzterHarness(w);
       neu.push({
         commits: w.commits, git: w.landung ? "" : gitStand(w), vermisst: w.vermisst, ohneBaum: w.ohneBaum, landung: w.landung,
         ungesichert: w.ungesichert, ungepusht: w.ungepusht, eigene: w.eigene, git_zeit: w.git_zeit,
@@ -5383,7 +5455,7 @@ def render_js() -> str:
     var vorher = new Map(shuttles.map(function (sh) { return [flugKennung(sh), sh]; }));
     neu.forEach(function (n) {
       var flug = flugKennung(n), alt = vorher.get(flug);
-      var anflug = !alt && n.zustand === "gelandet" && n.pr && landungOffen(n.pr);
+      var anflug = !alt && n.zustand === "gelandet" && !!n.landung;
       n.fort = alt ? alt.fort : anflug ? 0.3 : n.ziel;
       if (n.pr && n.zustand === "gelandet" && (alt ? alt.zustand !== "gelandet" : anflug)) { tickerZeigen("Landung: #" + n.pr.nummer + " " + n.pr.titel); }
       if (alt && n.zustand === "schild" && alt.pr && n.pr && alt.pr.nummer === n.pr.nummer) {
@@ -6068,7 +6140,7 @@ def render_js() -> str:
   function shuttleZeichnen(p, s, t, dpr, winkel, istHover) {
     var ue = s.bereit ? null : uebergabeZustand(s.projekt, t);
     var imLimit = !s.bereit && ohneTreibstoff(s.harness);
-    var f = s.bereit ? "#8b97a8" : imLimit ? "#94a3b8" : (ue && ue.farbe) || farbe(s.harness);
+    var f = (ue && ue.farbe) || farbe(s.harness);
     var skal = Math.max(1.0, Math.min(cv.width, cv.height) / (860 * dpr));
     var g = 1.45 * dpr * p.gr * skal;
     var antrieb = imLimit ? 0 : (ue ? ue.antrieb : 1);
@@ -6104,9 +6176,8 @@ def render_js() -> str:
       cx.fillStyle = glut; cx.beginPath(); cx.arc(-20 * g, 0, gl, 0, 7); cx.fill(); cx.globalAlpha = basis;
     }
     {
-      if (imLimit) { cx.filter = "grayscale(1) brightness(0.74)"; }
       // Star-Trek-Anmutung (#194): runder Rumpf mit zwei Plasma-Gondeln an Pylonen
-      var rumpf = imLimit ? "#7c8796" : "#dce7f5";
+      var rumpf = "#dce7f5";
       cx.fillStyle = rumpf;
       cx.beginPath(); cx.ellipse(0, 0, 12 * g, 4.6 * g, 0, 0, 7); cx.fill();
       cx.beginPath(); cx.moveTo(12.5 * g, 0); cx.lineTo(6 * g, -3.4 * g); cx.lineTo(6 * g, 3.4 * g); cx.closePath(); cx.fill();
@@ -6114,7 +6185,7 @@ def render_js() -> str:
       cx.beginPath(); cx.moveTo(-2 * g, -2.8 * g); cx.lineTo(-6 * g, -7.4 * g); cx.stroke();
       cx.beginPath(); cx.moveTo(-2 * g, 2.8 * g); cx.lineTo(-6 * g, 7.4 * g); cx.stroke();
       [-8.4, 8.4].forEach(function (gy) {
-        cx.fillStyle = imLimit ? "#5f6977" : "#c3d2e6";
+        cx.fillStyle = "#c3d2e6";
         cx.beginPath(); cx.ellipse(-7 * g, gy * g, 7.4 * g, 2.4 * g, 0, 0, 7); cx.fill();
         cx.fillStyle = f;
         // Triebwerksaustritt zeigt nach HINTEN (-x) - das Shuttle fliegt nach rechts.
@@ -6299,10 +6370,11 @@ def render_js() -> str:
   function szene3dFarbwert(schluessel) { return new THREE.Color(farbe(schluessel) || "#8b97a8"); }
   var MODELL_KLEIN = 0.105;
   function orbitKurs(richtung) { return Math.atan2(-richtung.z, richtung.x); }
+  var ORBIT_NEIGUNG = 0.3;      // #655: gut 17 Grad, passend zur flachen Bahn im Bild; vorher 60
   function orbitLage(gier, nick, neigung) {
     // #423: Kurs, Steigen und Neigung getrennt. Der kürzeste Weg zwischen zwei Richtungen ging bei Gegenkurs über das Dach.
     // Rechts wie links ist die Oberseite zu sehen; quer dazu liegt das Schiff waagerecht.
-    return new THREE.Quaternion().setFromEuler(new THREE.Euler(1.05 * Math.cos(gier) + neigung, gier, nick, "YZX"));
+    return new THREE.Quaternion().setFromEuler(new THREE.Euler(ORBIT_NEIGUNG * Math.cos(gier) + neigung, gier, nick, "YZX"));
   }
   // Weicher Lichtschein, der immer zum Betrachter zeigt. Alle teilen sich ein gemaltes Bild.
   function lichtschein(THREE, ton, weite, kraft, x, y, z) {
@@ -6458,14 +6530,13 @@ def render_js() -> str:
         teil.grau = imLimit; teil.ton = ton;
         teil.materialien.forEach(function(m) {
           m.mat.color.copy(m.farbe);
-          if (imLimit) { m.mat.color.setHSL(0,0,m.mat.color.getHSL({}).l * 0.6); }
-          m.mat.emissiveIntensity = imLimit ? 0 : m.leuchten;
-          if (m.mat.name === "Licht" && !imLimit) { lichtSetzen(m.mat, ton && lichtTon(ton)); }
+          m.mat.emissiveIntensity = m.leuchten;
+          if (m.mat.name === "Licht") { lichtSetzen(m.mat, ton && lichtTon(ton)); }
         });
       }
       var licht = lichtTon(ton);
       teil.duese.uniforms.ton.value.copy(licht);
-      var schubZiel = !ton ? 0 : (hoverShuttle === s ? 1 : 0.9);           // ruhiger Antrieb ohne Flackern
+      var schubZiel = !ton || imLimit ? 0 : (hoverShuttle === s ? 1 : 0.9);           // ruhiger Antrieb ohne Flackern
       teil.schub = (imLimit || teil.schub === undefined) ? schubZiel : teil.schub + (schubZiel - teil.schub) * Math.min(1, dtZ * 5);
       teil.duese.uniforms.staerke.value = teil.schub;
       teil.scheine.forEach(function (l) { l.mat.color.copy(licht); l.mat.opacity = l.kraft * teil.schub; });
@@ -6731,6 +6802,7 @@ def render_js() -> str:
       plakettenAuswahl(alle).forEach(function (sh) { funkspruchPlakette(sh, dpr, w, belegtN); });
     }
     if (szene3d) { szene3dZeichnen(jetzt, fb || b, alle, dpr); }
+    geparkteZeichnen(fb || b, dpr);
     ladeshuttleZeichnen(fb || b, dpr, jetzt);
     markierungZeichnen(jetzt, dpr);
   }
