@@ -474,3 +474,52 @@ def test_kaputte_handdatei_und_fehlendes_repo(mit_projekten):
         raise RuntimeError("kein Repo")
     q._projekte_fn, q._projekte_stand = ohne_repo, (float("-inf"), ({}, set()))
     assert q.chats("gesamt")["projekte"] == [] and q.chats("gesamt")["chats"]
+
+
+
+def test_schutz_hat_vorrang_vor_arbeitsbaum_auch_fuer_kinder(mit_projekten):
+    q = mit_projekten
+    q._projekte_fn = lambda: ({"geschuetzt": "geheim", "geschuetzt/src": "alpha"}, {"alpha", "geheim"})
+    with sqlite3.connect(q.db) as c:
+        c.execute("update sessions set cwd='/repo/wt-alpha/geschuetzt/src' where id='s1'")
+    assert not {"Alpha bauen", "Ohne Titel"} & set(_projekte(q.chats("gesamt")))
+    assert q.einzeln(q.kennung("s3")) is None
+    assert not q.projekt_setzen(q.kennung("s1"), "alpha")
+    assert q._aus_ordner("/repo/wt-alpha/wt-geheim/src") == "geheim"
+
+
+def test_ordner_lesefehler_sperrt_details_und_zuordnung(mit_projekten, monkeypatch):
+    q = mit_projekten
+    vorher = q.chats("gesamt")["summe"]
+    verbinden = sqlite3.connect
+
+    def ohne_ordnerzugriff(*args, **kwargs):
+        con = verbinden(*args, **kwargs)
+        con.set_authorizer(lambda op, t, spalte, *_: sqlite3.SQLITE_DENY
+                           if op == sqlite3.SQLITE_READ and spalte == "cwd" else sqlite3.SQLITE_OK)
+        return con
+
+    monkeypatch.setattr(sqlite3, "connect", ohne_ordnerzugriff)
+    d = q.chats("gesamt")
+    assert not d["chats"] and d["summe"] == vorher
+    assert q.einzeln(q.kennung("neu")) is None
+    assert not q.projekt_setzen(q.kennung("neu"), "beta")
+
+
+def test_kostengruppen_auch_fuer_reservierte_namen():
+    import shutil
+    import subprocess
+    from orbitdesk import leitwarte_ui
+
+    node = shutil.which("node")
+    if not node:
+        pytest.skip("Node fehlt")
+    js = leitwarte_ui.render_js()
+    fn = js[js.index("  function kostenGruppen("):js.index("  function kostenOrdnen(")]
+    probe = """
+    const namen = ['constructor','__proto__','toString','alpha','constructor'];
+    const d = {chats: namen.map(projekt => ({projekt, usd: 1, tokens: 2, aufrufe: 1, ohne_preis: 0}))};
+    const gruppen = kostenGruppen(d);
+    if (gruppen.length !== 4 || gruppen.find(g => g.name === 'constructor').usd !== 2) process.exit(1);
+    """
+    subprocess.run([node, "-e", fn + probe], timeout=10, check=True)

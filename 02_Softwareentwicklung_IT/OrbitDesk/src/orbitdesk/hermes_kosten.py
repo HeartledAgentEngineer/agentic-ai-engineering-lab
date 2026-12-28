@@ -444,26 +444,35 @@ class Kosten:
             self._projekte_stand = (jetzt, stand)
         return self._projekte_stand[1]
 
-    def _ordner(self) -> dict[str, str]:
-        """Kennung -> Arbeitsordner des Chats. Er dient nur der Zuordnung und verlässt den Dienst nicht."""
+    def _ordner(self) -> dict[str, str] | None:
+        """Arbeitsordner nur lokal. None bei Lesefehlern, {} bei älterem Schema ohne cwd."""
         try:
             con = sqlite3.connect(f"{self.db.as_uri()}?mode=ro", uri=True, timeout=5)
             try:
+                spalten = {r[1].lower() for r in con.execute("pragma table_info(sessions)")}
+                if "id" not in spalten:
+                    return None
+                if "cwd" not in spalten:
+                    return {}
                 return {str(i): str(o) for i, o in con.execute("select id, cwd from sessions where cwd <> ''")}
             finally:
                 con.close()
-        except sqlite3.Error:      # ältere Datenbank ohne Ordner
-            return {}
+        except sqlite3.Error:
+            return None
 
     def _aus_ordner(self, pfad: str) -> str:
-        """Projekt eines Arbeitsordners. Hauptordner und Unbekanntes bleiben leer, geraten wird nicht."""
+        """Schutz vor Zuordnung: Auch ein verschachteltes gesperrtes Projekt zählt."""
+        if not pfad:
+            return ""
         ordner, namen = self._bekannt()
         pfad = "/" + pfad.replace("\\", "/").strip("/").lower() + "/"
-        baum = re.search(r"/wt-([^/]+)/", pfad)      # der Arbeitsbaum zählt vor dem Ordner darin
-        if baum:
-            name = leitwarte_bindung.projekt(baum.group(1))
-            return name if name in namen or chat_inspektor.ist_sensibles_thema(name) else ""      # Gesperrtes auch ohne Eintrag in der Liste erkennen
+        baeume = [leitwarte_bindung.projekt(b) for b in re.findall(r"/wt-([^/]+)(?=/)", pfad)]
         treffer = [(len(o), p) for o, p in ordner.items() if f"/{o}/" in pfad]
+        for name in [*baeume, *(p for _, p in treffer)]:
+            if chat_inspektor.ist_sensibles_thema(name):
+                return name
+        if baeume:
+            return baeume[0] if baeume[0] in namen else ""
         return max(treffer)[1] if treffer else ""
 
     @staticmethod
@@ -489,11 +498,14 @@ class Kosten:
             return {}
         return {k: p for k, p in roh.items() if isinstance(k, str) and isinstance(p, str)}
 
-    def _zuordnen(self, titel: dict[str, tuple[str, str, str, float]]) -> Callable[[str], tuple[str, str, bool]]:
+    def _zuordnen(self, titel: dict[str, tuple[str, str, str, float]]) -> Callable[[str], tuple[str, str, bool]] | None:
         """Funktion: Chat -> (Projekt, Beleg, gesperrt). Beleg ist `ordner`, `bestaetigt`, `hand`, `eltern`, `geloescht` oder leer.
 
         Gesperrt ist ein Chat, sobald irgendein Beleg in seiner Elternkette auf ein sensibles Projekt zeigt."""
-        ordner, hand = self._ordner(), self._hand()
+        ordner = self._ordner()
+        if ordner is None:
+            return None
+        hand = self._hand()
         bestaetigt = chat_zuordnung.zuordnung_lesen()
 
         @functools.cache
@@ -518,7 +530,7 @@ class Kosten:
         if titel is None or sid is None:
             return False
         suche = self._zuordnen(titel)
-        if self._verborgen(sid, titel, suche) or suche(sid)[1] in ("ordner", "bestaetigt"):
+        if suche is None or self._verborgen(sid, titel, suche) or suche(sid)[1] in ("ordner", "bestaetigt"):
             return False
         if projekt and projekt not in self.waehlbar():
             return False
@@ -567,7 +579,8 @@ class Kosten:
             if titel is None:
                 return None
             sid = next((s for s in {s for _e, s, _m in self._werte} | set(titel) if self.kennung(s) == kennung), None)
-            if sid is None or self._verborgen(sid, titel, self._zuordnen(titel)):
+            suche = self._zuordnen(titel)
+            if sid is None or suche is None or self._verborgen(sid, titel, suche):
                 return None
             leer = {"usd": 0.0, "tokens": 0, "aufrufe": 0, "ohne_preis": 0, "modelle": {}}
             stand = {z: self._je_chat(z, preise, sid).get(sid, leer) for z in ZEITRAEUME}
@@ -596,6 +609,8 @@ class Kosten:
             if sid not in je_chat and zuletzt and ab <= zuletzt < bis:
                 je_chat[sid] = {"usd": 0.0, "tokens": 0, "aufrufe": 0, "ohne_preis": 0, "zuletzt": zuletzt, "modelle": {}}
         suche = self._zuordnen(titel)
+        if suche is None:
+            return dict(leer, summe=summe, hinweis="Projektordner nicht lesbar. Es wird nur die Summe gezeigt.")
         leer["projekte"] = self.waehlbar()
         verborgen = {sid for sid in je_chat if self._verborgen(sid, titel, suche)}
         offen = sorted(((sid, c) for sid, c in je_chat.items() if sid not in verborgen),

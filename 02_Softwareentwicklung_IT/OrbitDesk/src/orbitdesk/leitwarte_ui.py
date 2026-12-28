@@ -1709,7 +1709,7 @@ def render_js() -> str:
   }
   // #561: Schlüssel → Projekte → Chats. Zusammengezählt wird nur, was aus dem Aufrufprotokoll stammt.
   function kostenGruppen(d) {
-    var je = {};
+    var je = Object.create(null);
     d.chats.forEach(function (c) {
       var n = c.projekt || "", g = je[n] = je[n] || { name: n, chats: [], usd: 0, tokens: 0, aufrufe: 0, ohne_preis: 0, zuletzt: c.zuletzt };
       g.chats.push(c); g.usd += c.usd; g.tokens += c.tokens; g.aufrufe += c.aufrufe; g.ohne_preis += c.ohne_preis;
