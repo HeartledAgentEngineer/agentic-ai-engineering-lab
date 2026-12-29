@@ -613,6 +613,202 @@ def _antigravity_ruht(datei: Path) -> bool:
     return False
 
 
+UNVERBUNDEN = "unverbunden"      # so melden Aufrufer einen Chat, der zu keinem Projekt gehört
+
+
+def _live(harness: str, session_id: str, status: str, detail: str, zeit: str, **mehr: Any) -> dict[str, Any]:
+    return {"harness": harness, "session_id": session_id, "aktiv": status == "rechnet", "status": status, "detail": detail, "zeit": zeit, **mehr}
+
+
+def agy_titel_sensibel(session_id: str, db_pfad: Path | None = None) -> bool:
+    """Verrät der Titel ein sensibles Thema? Dann bleibt das Transkript zu."""
+    db_f = db_pfad or chat_discovery.antigravity_db_pfad()
+    if db_f.exists():
+        try:
+            con_t = sqlite3.connect(f"file:{db_f}?mode=ro", uri=True)
+            try:
+                cur_t = con_t.cursor()
+                cur_t.execute("SELECT title FROM conversation_summaries WHERE conversation_id = ?", (session_id,))
+                trow = cur_t.fetchone()
+                if trow and trow[0] and _ist_sensibler_kontext(str(trow[0])):
+                    return True
+            finally:
+                con_t.close()
+        except Exception:
+            pass
+    try:
+        return any(c.sitzung_id == session_id and (_ist_sensibler_kontext(c.thema) or _ist_sensibler_kontext(c.titel))
+                   for c in chat_discovery.antigravity_chats_finden(db_pfad))
+    except Exception:
+        return False
+
+
+def _live_codex(session_id: str, basis_ordner: Path | None, sensibel: bool, jetzt: float) -> dict[str, Any]:
+    ordner = basis_ordner or signale.codex_ordner()
+    if not sensibel:
+        beobachtet = _codex_rollout_status(session_id, ordner, jetzt)
+        if beobachtet is not None:
+            return beobachtet
+    datei = ordner / f"{session_id}.json"
+    if datei.exists():
+        mtime = datei.stat().st_mtime
+        alter = jetzt - mtime
+        zeit_str = datetime.fromtimestamp(mtime, tz=timezone.utc).isoformat()[:19]
+        if alter <= 300:
+            return _live("Codex", session_id, "rechnet", "Codex-Session aktiv", zeit_str)
+        return _live("Codex", session_id, "inaktiv", f"Inaktiv seit {int(alter // 60)} Minuten", zeit_str)
+    return _live("Codex", session_id, "inaktiv", "Keine Session-Datei", "")
+
+
+def _live_claude(session_id: str, basis_ordner: Path | None, jetzt: float) -> dict[str, Any]:
+    ordner = basis_ordner or (signale.daten_ordner() / "status")
+    datei = ordner / f"claude-{session_id}.json"
+    if not datei.exists():
+        datei = ordner / f"{session_id}.json"
+    if datei.exists():
+        mtime = datei.stat().st_mtime
+        alter = jetzt - mtime
+        zeit_str = datetime.fromtimestamp(mtime, tz=timezone.utc).isoformat()[:19]
+        if alter <= 300:
+            try:
+                roh = json.loads(datei.read_text(encoding="utf-8"))
+                if isinstance(roh, dict) and roh.get("zustand") == "ruht":
+                    return _live("Claude", session_id, "bereit", "Bereit für Eingabe", zeit_str)
+            except (OSError, ValueError):
+                pass
+            return _live("Claude", session_id, "rechnet", "Session aktiv modifiziert", zeit_str)
+        return _live("Claude", session_id, "inaktiv", f"Inaktiv seit {int(alter // 60)} Minuten", zeit_str)
+    return _live("Claude", session_id, "inaktiv", "Kein Status", "")
+
+
+def _live_hermes(session_id: str, db_pfad: Path | None, jetzt: float) -> dict[str, Any]:
+    pfad = db_pfad or chat_discovery.hermes_db_pfad()
+    if not pfad.exists():
+        return _live("Hermes", session_id, "inaktiv", "Datenbank nicht gefunden", "")
+
+    try:
+        con = sqlite3.connect(f"file:{pfad}?mode=ro", uri=True)
+        try:
+            cur = con.cursor()
+            cur.execute("SELECT last_activity_at FROM sessions WHERE id = ?", (session_id,))
+            row = cur.fetchone()
+            lmt = row[0] if row else None
+            alter = 9999.0
+            zeit_str = ""
+            if lmt:
+                try:
+                    ts_fl = float(lmt)
+                    alter = jetzt - ts_fl
+                    zeit_str = datetime.fromtimestamp(ts_fl, tz=timezone.utc).isoformat()[:19]
+                except Exception:
+                    pass
+
+            if alter > 300:
+                return _live("Hermes", session_id, "inaktiv", f"Keine Aktivität seit {int(alter // 60)} Minuten", zeit_str)
+
+            cur.execute(
+                "SELECT role FROM messages WHERE session_id = ? ORDER BY id DESC LIMIT 1",
+                (session_id,),
+            )
+            msg_row = cur.fetchone()
+            if msg_row:
+                role = msg_row[0]
+                if role in ("user", "tool"):
+                    return _live("Hermes", session_id, "rechnet", "Rechnet / führt Befehle aus", zeit_str)
+                return _live("Hermes", session_id, "bereit", "Bereit für Eingabe", zeit_str)
+        finally:
+            con.close()
+    except Exception:
+        pass
+
+    return _live("Hermes", session_id, "inaktiv", "Fehler beim Lesen", "")
+
+
+def _live_agy_ohne_transkript(session_id: str, log_datei: Path, db_pfad: Path | None, sensibel: bool, jetzt: float) -> dict[str, Any]:
+    """Transkript fehlt oder ist geschützt: Es zählen nur Zustand und Zeit, nie der Inhalt."""
+    # Prüfen ob session_id evtl. in conversation_summaries.db auffindbar (ohne Transkriptinhalt)
+    db_f = db_pfad or chat_discovery.antigravity_db_pfad()
+    if db_f.exists():
+        try:
+            con = sqlite3.connect(f"file:{db_f}?mode=ro", uri=True)
+            try:
+                cur = con.cursor()
+                cur.execute(
+                    "SELECT status, not_fully_idle, last_modified_time FROM conversation_summaries WHERE conversation_id = ?",
+                    (session_id,),
+                )
+                row = cur.fetchone()
+                if row:
+                    st_val, idle_val, lmt = row
+                    alter = 9999.0
+                    if lmt:
+                        try:
+                            lmt_clean = str(lmt).replace(" ", "T")
+                            if "+" in lmt_clean:
+                                lmt_clean = lmt_clean.split("+")[0] + "+00:00"
+                            lmt_dt = datetime.fromisoformat(lmt_clean)
+                            alter = (datetime.now(timezone.utc) - lmt_dt).total_seconds()
+                        except Exception:
+                            pass
+                    if alter <= 300:
+                        if st_val == "CASCADE_RUN_STATUS_RUNNING" or int(idle_val or 0) == 1:
+                            return _live("Antigravity", session_id, "rechnet", "Modell rechnet oder führt Aktionen aus", str(lmt)[:19])
+                        return _live("Antigravity", session_id, "bereit", "Bereit für Eingabe", str(lmt)[:19])
+                    return _live("Antigravity", session_id, "inaktiv", f"Keine Aktivität seit {int(alter // 60)} Minuten", str(lmt)[:19])
+            finally:
+                con.close()
+        except Exception:
+            pass
+    if sensibel and log_datei.exists():
+        mtime = log_datei.stat().st_mtime
+        alter = jetzt - mtime
+        zeit_str = datetime.fromtimestamp(mtime, tz=timezone.utc).isoformat()[:19]
+        if alter <= 300:
+            return _live("Antigravity", session_id, "rechnet", "Sensible Sitzung aktiv (Transkript geschützt)", zeit_str)
+        return _live("Antigravity", session_id, "inaktiv", f"Keine Aktivität seit {int(alter // 60)} Minuten", zeit_str)
+    return _live("Antigravity", session_id, "inaktiv", "Transkript nicht gefunden", "")
+
+
+def _live_agy(session_id: str, basis_ordner: Path | None, db_pfad: Path | None, sensibel: bool, jetzt: float) -> dict[str, Any]:
+    basis = basis_ordner or (Path.home() / ".gemini" / "antigravity" / "brain" / session_id)
+    log_datei = basis / ".system_generated" / "logs" / "transcript.jsonl"
+    if sensibel or not log_datei.exists():
+        return _live_agy_ohne_transkript(session_id, log_datei, db_pfad, sensibel, jetzt)
+
+    mtime = log_datei.stat().st_mtime
+    alter = jetzt - mtime
+    zeit_str = datetime.fromtimestamp(mtime, tz=timezone.utc).isoformat()[:19]
+
+    if alter > 300:
+        return _live("Antigravity", session_id, "inaktiv", f"Keine Aktivität seit {int(alter // 60)} Minuten", zeit_str, ruht=_antigravity_ruht(log_datei))
+
+    # Transkript rückwärts lesen für den letzten Schritt
+    try:
+        for raw in _zeilen_rueckwaerts(log_datei):
+            raw = raw.strip()
+            if not raw:
+                continue
+            try:
+                obj = json.loads(raw)
+                styp = obj.get("type")
+                if styp == "USER_INPUT":
+                    return _live("Antigravity", session_id, "rechnet", "Verarbeitet Nutzereingabe", zeit_str)
+                if styp == "GENERIC":
+                    return _live("Antigravity", session_id, "rechnet", "Verarbeitet Tool-Rückgabe", zeit_str)
+                if styp == "PLANNER_RESPONSE":
+                    tc = obj.get("tool_calls")
+                    if tc and isinstance(tc, list) and len(tc) > 0:
+                        tname = tc[0].get("name", "Tool") if isinstance(tc[0], dict) else "Tool"
+                        return _live("Antigravity", session_id, "rechnet", f"Führt {tname} aus", zeit_str)
+                    return _live("Antigravity", session_id, "bereit", "Antwort abgeschlossen, bereit für Eingabe", zeit_str)
+            except Exception:
+                continue
+    except Exception:
+        pass
+
+    return _live("Antigravity", session_id, "bereit", "Bereit für Eingabe", zeit_str)
+
+
 def agent_ausfuehrungs_status(
     harness: str,
     session_id: str,
@@ -630,369 +826,27 @@ def agent_ausfuehrungs_status(
     h_kan = _HARNESS_KANONISCH.get(h_norm, h_norm)
     ziel_thema = _normalisiere_thema(thema) if thema else _thema_fuer_sitzung(h_kan, session_id)
     sensibel = _ist_sensibler_kontext(ziel_thema) or _ist_sensibler_kontext(thema)
-    if not sensibel and h_kan == "agy" and thema is None:
-        db_f = db_pfad or chat_discovery.antigravity_db_pfad()
-        if db_f.exists():
-            try:
-                con_t = sqlite3.connect(f"file:{db_f}?mode=ro", uri=True)
-                try:
-                    cur_t = con_t.cursor()
-                    cur_t.execute("SELECT title FROM conversation_summaries WHERE conversation_id = ?", (session_id,))
-                    trow = cur_t.fetchone()
-                    if trow and trow[0] and _ist_sensibler_kontext(str(trow[0])):
-                        sensibel = True
-                finally:
-                    con_t.close()
-            except Exception:
-                pass
-        if not sensibel:
-            try:
-                for c in chat_discovery.antigravity_chats_finden(db_pfad):
-                    if c.sitzung_id == session_id and (_ist_sensibler_kontext(c.thema) or _ist_sensibler_kontext(c.titel)):
-                        sensibel = True
-                        break
-            except Exception:
-                pass
+    if not sensibel and h_kan == "agy" and thema in (None, "", UNVERBUNDEN):      # ohne Projekt verrät nur der Titel, ob es sensibel ist
+        sensibel = agy_titel_sensibel(session_id, db_pfad)
     jetzt = datetime.now(timezone.utc).timestamp()
 
     # 1. Antigravity
     if h_norm in ("antigravity", "agy", "gemini"):
-        basis = basis_ordner or (Path.home() / ".gemini" / "antigravity" / "brain" / session_id)
-        log_datei = basis / ".system_generated" / "logs" / "transcript.jsonl"
-        if sensibel or not log_datei.exists():
-            # Prüfen ob session_id evtl. in conversation_summaries.db auffindbar (ohne Transkriptinhalt)
-            db_f = db_pfad or chat_discovery.antigravity_db_pfad()
-            if db_f.exists():
-                try:
-                    con = sqlite3.connect(f"file:{db_f}?mode=ro", uri=True)
-                    try:
-                        cur = con.cursor()
-                        cur.execute(
-                            "SELECT status, not_fully_idle, last_modified_time FROM conversation_summaries WHERE conversation_id = ?",
-                            (session_id,),
-                        )
-                        row = cur.fetchone()
-                        if row:
-                            st_val, idle_val, lmt = row
-                            alter = 9999.0
-                            if lmt:
-                                try:
-                                    lmt_clean = str(lmt).replace(" ", "T")
-                                    if "+" in lmt_clean:
-                                        lmt_clean = lmt_clean.split("+")[0] + "+00:00"
-                                    lmt_dt = datetime.fromisoformat(lmt_clean)
-                                    alter = (datetime.now(timezone.utc) - lmt_dt).total_seconds()
-                                except Exception:
-                                    pass
-                            if alter <= 300:
-                                if st_val == "CASCADE_RUN_STATUS_RUNNING" or int(idle_val or 0) == 1:
-                                    return {
-                                        "harness": "Antigravity",
-                                        "session_id": session_id,
-                                        "aktiv": True,
-                                        "status": "rechnet",
-                                        "detail": "Modell rechnet oder führt Aktionen aus",
-                                        "zeit": str(lmt)[:19],
-                                    }
-                                return {
-                                    "harness": "Antigravity",
-                                    "session_id": session_id,
-                                    "aktiv": False,
-                                    "status": "bereit",
-                                    "detail": "Bereit für Eingabe",
-                                    "zeit": str(lmt)[:19],
-                                }
-                            return {
-                                "harness": "Antigravity",
-                                "session_id": session_id,
-                                "aktiv": False,
-                                "status": "inaktiv",
-                                "detail": f"Keine Aktivität seit {int(alter // 60)} Minuten",
-                                "zeit": str(lmt)[:19],
-                            }
-                    finally:
-                        con.close()
-                except Exception:
-                    pass
-            if sensibel and log_datei.exists():
-                mtime = log_datei.stat().st_mtime
-                alter = jetzt - mtime
-                zeit_str = datetime.fromtimestamp(mtime, tz=timezone.utc).isoformat()[:19]
-                if alter <= 300:
-                    return {
-                        "harness": "Antigravity",
-                        "session_id": session_id,
-                        "aktiv": True,
-                        "status": "rechnet",
-                        "detail": "Sensible Sitzung aktiv (Transkript geschützt)",
-                        "zeit": zeit_str,
-                    }
-                return {
-                    "harness": "Antigravity",
-                    "session_id": session_id,
-                    "aktiv": False,
-                    "status": "inaktiv",
-                    "detail": f"Keine Aktivität seit {int(alter // 60)} Minuten",
-                    "zeit": zeit_str,
-                }
-            return {
-                "harness": "Antigravity",
-                "session_id": session_id,
-                "aktiv": False,
-                "status": "inaktiv",
-                "detail": "Transkript nicht gefunden",
-                "zeit": "",
-            }
-
-        mtime = log_datei.stat().st_mtime
-        alter = jetzt - mtime
-        zeit_str = datetime.fromtimestamp(mtime, tz=timezone.utc).isoformat()[:19]
-
-        if alter > 300:
-            return {
-                "harness": "Antigravity",
-                "session_id": session_id,
-                "aktiv": False,
-                "ruht": _antigravity_ruht(log_datei),
-                "status": "inaktiv",
-                "detail": f"Keine Aktivität seit {int(alter // 60)} Minuten",
-                "zeit": zeit_str,
-            }
-
-        # Transkript rückwärts lesen für den letzten Schritt
-        try:
-            for raw in _zeilen_rueckwaerts(log_datei):
-                raw = raw.strip()
-                if not raw:
-                    continue
-                try:
-                    obj = json.loads(raw)
-                    styp = obj.get("type")
-                    if styp == "USER_INPUT":
-                        return {
-                            "harness": "Antigravity",
-                            "session_id": session_id,
-                            "aktiv": True,
-                            "status": "rechnet",
-                            "detail": "Verarbeitet Nutzereingabe",
-                            "zeit": zeit_str,
-                        }
-                    if styp == "GENERIC":
-                        return {
-                            "harness": "Antigravity",
-                            "session_id": session_id,
-                            "aktiv": True,
-                            "status": "rechnet",
-                            "detail": "Verarbeitet Tool-Rückgabe",
-                            "zeit": zeit_str,
-                        }
-                    if styp == "PLANNER_RESPONSE":
-                        tc = obj.get("tool_calls")
-                        if tc and isinstance(tc, list) and len(tc) > 0:
-                            tname = tc[0].get("name", "Tool") if isinstance(tc[0], dict) else "Tool"
-                            return {
-                                "harness": "Antigravity",
-                                "session_id": session_id,
-                                "aktiv": True,
-                                "status": "rechnet",
-                                "detail": f"Führt {tname} aus",
-                                "zeit": zeit_str,
-                            }
-                        return {
-                            "harness": "Antigravity",
-                            "session_id": session_id,
-                            "aktiv": False,
-                            "status": "bereit",
-                            "detail": "Antwort abgeschlossen, bereit für Eingabe",
-                            "zeit": zeit_str,
-                        }
-                except Exception:
-                    continue
-        except Exception:
-            pass
-
-        return {
-            "harness": "Antigravity",
-            "session_id": session_id,
-            "aktiv": False,
-            "status": "bereit",
-            "detail": "Bereit für Eingabe",
-            "zeit": zeit_str,
-        }
+        return _live_agy(session_id, basis_ordner, db_pfad, sensibel, jetzt)
 
     # 2. Hermes
     if h_norm in ("hermes", "openrouter", "deepseek"):
-        pfad = db_pfad or chat_discovery.hermes_db_pfad()
-        if not pfad.exists():
-            return {
-                "harness": "Hermes",
-                "session_id": session_id,
-                "aktiv": False,
-                "status": "inaktiv",
-                "detail": "Datenbank nicht gefunden",
-                "zeit": "",
-            }
-
-        try:
-            con = sqlite3.connect(f"file:{pfad}?mode=ro", uri=True)
-            try:
-                cur = con.cursor()
-                cur.execute("SELECT last_activity_at FROM sessions WHERE id = ?", (session_id,))
-                row = cur.fetchone()
-                lmt = row[0] if row else None
-                alter = 9999.0
-                zeit_str = ""
-                if lmt:
-                    try:
-                        ts_fl = float(lmt)
-                        alter = jetzt - ts_fl
-                        zeit_str = datetime.fromtimestamp(ts_fl, tz=timezone.utc).isoformat()[:19]
-                    except Exception:
-                        pass
-
-                if alter > 300:
-                    return {
-                        "harness": "Hermes",
-                        "session_id": session_id,
-                        "aktiv": False,
-                        "status": "inaktiv",
-                        "detail": f"Keine Aktivität seit {int(alter // 60)} Minuten",
-                        "zeit": zeit_str,
-                    }
-
-                cur.execute(
-                    "SELECT role FROM messages WHERE session_id = ? ORDER BY id DESC LIMIT 1",
-                    (session_id,),
-                )
-                msg_row = cur.fetchone()
-                if msg_row:
-                    role = msg_row[0]
-                    if role in ("user", "tool"):
-                        return {
-                            "harness": "Hermes",
-                            "session_id": session_id,
-                            "aktiv": True,
-                            "status": "rechnet",
-                            "detail": "Rechnet / führt Befehle aus",
-                            "zeit": zeit_str,
-                        }
-                    return {
-                        "harness": "Hermes",
-                        "session_id": session_id,
-                        "aktiv": False,
-                        "status": "bereit",
-                        "detail": "Bereit für Eingabe",
-                        "zeit": zeit_str,
-                    }
-            finally:
-                con.close()
-        except Exception:
-            pass
-
-        return {
-            "harness": "Hermes",
-            "session_id": session_id,
-            "aktiv": False,
-            "status": "inaktiv",
-            "detail": "Fehler beim Lesen",
-            "zeit": "",
-        }
+        return _live_hermes(session_id, db_pfad, jetzt)
 
     # 3. Claude Code
     if h_norm in ("claude", "claude code", "claudecode"):
-        ordner = basis_ordner or (signale.daten_ordner() / "status")
-        datei = ordner / f"claude-{session_id}.json"
-        if not datei.exists():
-            datei = ordner / f"{session_id}.json"
-        if datei.exists():
-            mtime = datei.stat().st_mtime
-            alter = jetzt - mtime
-            zeit_str = datetime.fromtimestamp(mtime, tz=timezone.utc).isoformat()[:19]
-            if alter <= 300:
-                try:
-                    roh = json.loads(datei.read_text(encoding="utf-8"))
-                    if isinstance(roh, dict) and roh.get("zustand") == "ruht":
-                        return {
-                            "harness": "Claude",
-                            "session_id": session_id,
-                            "aktiv": False,
-                            "status": "bereit",
-                            "detail": "Bereit für Eingabe",
-                            "zeit": zeit_str,
-                        }
-                except (OSError, ValueError):
-                    pass
-                return {
-                    "harness": "Claude",
-                    "session_id": session_id,
-                    "aktiv": True,
-                    "status": "rechnet",
-                    "detail": "Session aktiv modifiziert",
-                    "zeit": zeit_str,
-                }
-            return {
-                "harness": "Claude",
-                "session_id": session_id,
-                "aktiv": False,
-                "status": "inaktiv",
-                "detail": f"Inaktiv seit {int(alter // 60)} Minuten",
-                "zeit": zeit_str,
-            }
-        return {
-            "harness": "Claude",
-            "session_id": session_id,
-            "aktiv": False,
-            "status": "inaktiv",
-            "detail": "Kein Status",
-            "zeit": "",
-        }
+        return _live_claude(session_id, basis_ordner, jetzt)
 
     # 4. Codex
     if h_norm in ("codex", "chatgpt", "openai"):
-        ordner = basis_ordner or signale.codex_ordner()
-        if not sensibel:
-            beobachtet = _codex_rollout_status(session_id, ordner, jetzt)
-            if beobachtet is not None:
-                return beobachtet
-        datei = ordner / f"{session_id}.json"
-        if datei.exists():
-            mtime = datei.stat().st_mtime
-            alter = jetzt - mtime
-            zeit_str = datetime.fromtimestamp(mtime, tz=timezone.utc).isoformat()[:19]
-            if alter <= 300:
-                return {
-                    "harness": "Codex",
-                    "session_id": session_id,
-                    "aktiv": True,
-                    "status": "rechnet",
-                    "detail": "Codex-Session aktiv",
-                    "zeit": zeit_str,
-                }
-            return {
-                "harness": "Codex",
-                "session_id": session_id,
-                "aktiv": False,
-                "status": "inaktiv",
-                "detail": f"Inaktiv seit {int(alter // 60)} Minuten",
-                "zeit": zeit_str,
-            }
-        return {
-            "harness": "Codex",
-            "session_id": session_id,
-            "aktiv": False,
-            "status": "inaktiv",
-            "detail": "Keine Session-Datei",
-            "zeit": "",
-        }
+        return _live_codex(session_id, basis_ordner, sensibel, jetzt)
 
-    return {
-        "harness": harness,
-        "session_id": session_id,
-        "aktiv": False,
-        "status": "inaktiv",
-        "detail": "Unbekannter Harness",
-        "zeit": "",
-    }
+    return _live(harness, session_id, "inaktiv", "Unbekannter Harness", "")
 
 
 def _zugeordnetes_thema(

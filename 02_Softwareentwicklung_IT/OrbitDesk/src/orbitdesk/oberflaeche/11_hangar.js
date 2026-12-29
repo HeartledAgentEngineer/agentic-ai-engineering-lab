@@ -766,7 +766,6 @@
     return { x: o.x, y: o.y, w: o.w, h: o.h, start: a, lande: z, dock: d };
   }
   function weich(t) { t = Math.max(0, Math.min(1, t)); return t * t * (3 - 2 * t); }
-  function mische(p, q, t) { return { x: p.x + (q.x - p.x) * t, y: p.y + (q.y - p.y) * t }; }
   var FELD_AUS = 0.12, FELD_EIN = 0.88;
   function catmullPunkt(P, t) {
     // Catmull-Rom durch alle Wegpunkte; t in [0,1] ueber die ganze Punktkette.

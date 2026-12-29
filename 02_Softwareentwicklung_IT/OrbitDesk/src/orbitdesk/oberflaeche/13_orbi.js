@@ -269,10 +269,6 @@
   }
   // #475: Orbi öffnet eine Ansicht auf genau dem Gerät, das gefragt hat. Es sind dieselben Wege wie beim Klick.
   function ansichtZeigen(name, zeitraum) {
-    function druecken(id) {
-      if (!el(id) || !el(id).offsetParent) { blase("Das geht nur am PC selbst.", "orbi"); return; }
-      el(id).click();
-    }
     function spalteRechts(auf) { if ((el("gelandet-toggle").getAttribute("aria-expanded") === "true") !== auf) { el("gelandet-toggle").click(); } }
     function pult(klein) { if (el("konsole").classList.contains("klein") !== klein) { el("pult-klein").click(); } }
     function allesZu() {
