@@ -94,7 +94,7 @@ def kleines_projekt(tmp_path):
     wurzel = tmp_path / "OrbitDesk"
     (wurzel / "tests").mkdir(parents=True)
     texte = {"test_grundtest": "", "test_version_konsistenz": "", "test_alpha": "import alpha", "test_alpha_mehr": "",
-             "test_alphabet": "", "test_nutzer": "from x import alpha", "test_fremd": ""}
+             "test_alphabet": "", "test_leitwarte_ui": "", "test_nutzer": "from x import alpha", "test_fremd": ""}
     texte.update({f"test_viele_{i}": "import kern" for i in range(20)})
     texte["test_kern"] = "import kern"
     for name, text in texte.items():
@@ -108,6 +108,7 @@ GRUND = {"tests/test_grundtest.py", "tests/test_version_konsistenz.py"}
 @pytest.mark.parametrize("pfade, erwartet", [
     ([P + "src/m/alpha.py"], ["tests/test_alpha.py", "tests/test_alpha_mehr.py"]),      # #605: nur gleichnamige
     ([P + "src/m/kern.py", P + "tests/test_fremd.py"], ["tests/test_fremd.py", "tests/test_kern.py"]),   # Geändertes zuerst
+    ([P + "src/orbitdesk/oberflaeche/05_chat.js"], ["tests/test_leitwarte_ui.py"]),      # #860: Teile der Oberfläche
     ([P + "tests/test_geloescht.py", P + "README.md", "AGENTS.md"], []),
     ([P + "tests/conftest.py", P + "src/m/ganz_neu.py", '"' + P + 'src/m/\\303\\274.py"'], []),       # Breite prüft GitHub
 ])

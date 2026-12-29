@@ -1583,6 +1583,10 @@ src/orbitdesk/
   anzeige.py   Texte für Tooltip („Lage … · Claude n % · Codex n % verbraucht“), Benachrichtigung; Schwelle und Automatikschalter
   symbol.py    Bild des Symbols (drei Balken mit Oder-Anzeige, Pillow; Statusfarbe auch für die Einstellungen)
   leiste.py    Taskleisten-Symbol (pystray) — Linksklick öffnet das Hauptfenster
+  mobile_server.py  Webserver: Adressen als Tabelle, je Adresse eine Methode, davor Rechner, Schlüssel und Herkunft
+  leitwarte_ui.py   Setzt die Weboberfläche aus den Dateien in `oberflaeche/` zusammen
+  oberflaeche/      `seite.html`, `stil.css` und das JavaScript in nummerierten Teilen (Kontingente, Chat, Hangar, Orbi …).
+                    Die Nummer ist die Reihenfolge, alle Teile teilen sich ihre Variablen. Nach einer Änderung OrbitDesk neu starten.
   cli.py       Befehlszeile `masterwechsel`
 tests/         pytest, nur synthetische Dateien
 ```

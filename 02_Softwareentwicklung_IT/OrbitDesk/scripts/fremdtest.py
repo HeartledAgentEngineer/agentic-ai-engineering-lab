@@ -92,7 +92,10 @@ def aenderung(basis: str) -> tuple[str, list[str]]:
     if neu := _git("ls-files", "--others", "--exclude-standard", "--", "src").split():
         raise Fehler(f"Noch nicht vorgemerkt: {', '.join(neu)}. Erst `git add`, sonst sieht der Prüfer sie nicht.")
     diff = _git("diff", basis, "--no-ext-diff", "--no-color", "--", "src")
-    module = [Path(p).stem for p in _git("diff", basis, "--name-only", "--", "src").splitlines() if p.endswith(".py") and not p.endswith("__init__.py")]
+    geaendert = _git("diff", basis, "--name-only", "--", "src").splitlines()
+    module = [Path(p).stem for p in geaendert if p.endswith(".py") and not p.endswith("__init__.py")]
+    if "leitwarte_ui" not in module and any("/oberflaeche/" in p for p in geaendert):      # wird dort zusammengesetzt (#860)
+        module.append("leitwarte_ui")
     if not module:
         raise Fehler("Am Programmcode hat sich nichts geändert.")
     if len(diff) > DIFF_HOECHSTENS:

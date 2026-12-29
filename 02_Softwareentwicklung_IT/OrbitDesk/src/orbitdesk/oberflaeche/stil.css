@@ -1,0 +1,888 @@
+    :root {
+      --text:#e9f4ff; --muted:#8eb4d6;
+      --glas:rgba(8,22,38,.74); --glas-karte:rgba(6,17,31,.70);
+      --rand:rgba(110,205,255,.42); --rand-weich:rgba(110,205,255,.20);
+      --glanz:rgba(90,195,255,.22);
+      --claude:#f0905f; --codex:#46d17a; --agy:#5fb0ff; --hermes:#b98cf5;
+      --andere:#8b97a8; --warn:#f5b942; --rot:#ff6b6b;
+      --akzent1:#f2a65a; --akzent2:#9f8cf0; --akzent3:#5fb0ff;
+    }
+    * { box-sizing:border-box; }
+    html, body {
+      margin:0; height:100%; color:var(--text); background:#030711;
+      font-family:"Segoe UI", system-ui, sans-serif; overflow:hidden;
+      font-size:clamp(14px, 0.55vw + 6.8px, 18.5px);
+    }
+    .hidden { display:none !important; }
+    #orbit { position:fixed; inset:0; width:100%; height:100%; z-index:0; }
+    /* Kontingente in den oberen Ecken ueber der Hallendecke (#186) */
+    #leiste-links, #leiste-rechts { position:fixed; top:8px; z-index:6; width:min(420px, 28vw);
+      display:flex; flex-direction:column; gap:6px; pointer-events:none; }
+    #leiste-links { left:12px; }
+    #leiste-rechts { right:54px; align-items:flex-end; }
+    #steuerung-knopf { position:fixed; top:8px; right:10px; z-index:7; width:36px; height:36px; font-size:1.15rem; line-height:1;
+      color:var(--text); background:rgba(8,18,34,.72); border:1px solid var(--rand); border-radius:10px; cursor:pointer; }
+    #fragen-knopf { position:fixed; top:50px; right:10px; z-index:7; width:36px; height:36px; padding:0; font-size:.84rem; font-weight:700; cursor:pointer;
+      color:#ffe7b0; background:rgba(60,42,8,.85); border:1px solid var(--warn); border-radius:9px; }
+    .verw { display:flex; flex-direction:column; gap:9px; font-size:.86rem; }
+    .verw label { display:flex; flex-direction:column; gap:3px; color:var(--muted); font-size:.78rem; }
+    .verw input, .verw select, .verw textarea { font:inherit; font-size:.86rem; background:#0b1a2e; color:#e6eefc;
+      border:1px solid var(--rand); border-radius:6px; padding:5px 8px; max-width:100%; }
+    .verw textarea { min-height:70px; resize:vertical; }
+    .verlauf-zeile { display:flex; flex-direction:column; padding:5px 0; border-top:1px solid var(--rand-weich); overflow-wrap:anywhere; }
+    .verlauf-zeile a { color:inherit; }
+    .verw-karte { border:1px solid var(--rand-weich); border-radius:9px; padding:8px 10px; white-space:pre-line; }
+    #steuerung-knopf:hover, #steuerung-knopf:focus-visible { background:rgba(110,205,255,.2); }
+    /* Schmale Leiste: Projektzeile und Reiter entfallen (#186) */
+    #baum, #orbi .reiter { display:none !important; }
+    #orbi-log { display:none !important; }
+    /* Projekt-Fokus (#160): Projekt gross, alles andere tritt zurueck */
+    /*__FENSTER__*/
+    #fokus { position:fixed; inset:26px 26px 96px; z-index:20; border-radius:22px; padding:20px 26px 26px;
+             display:flex; flex-direction:column; gap:14px; overflow:hidden; }
+    #fokus.glas { background:rgba(5,15,29,.96); }      /* Text darunter schien durch (#393) */
+    #fokus-kopf { display:flex; flex-wrap:wrap; justify-content:space-between; align-items:flex-start; gap:8px 16px; padding-right:54px; }
+    #fokus-titel { flex:1 1 220px; min-width:0; overflow-wrap:anywhere; }
+    #fokus-name { font-size:1.55rem; font-weight:700; letter-spacing:.02em; }
+    #fokus-unter { color:var(--muted); font-size:.85rem; margin-top:4px; }
+    #fokus-knoepfe { display:flex; gap:6px; }
+    #fokus-zu, #fokus-knoepfe button { font:inherit; font-size:.78rem; min-width:40px; min-height:40px; color:var(--text); background:#12304a;
+                border:1px solid var(--rand); border-radius:999px; padding:6px 14px; cursor:pointer; }
+    #fokus-zu { position:absolute; top:16px; right:18px; z-index:2; width:40px; padding:0; font-size:1rem; }      /* #848 */
+    #fokus-knoepfe .pfeil { padding:0; font-size:1.3rem; line-height:1; } #fokus-knoepfe button:disabled { opacity:.4; cursor:default; }      /* #853 */
+    #fokus-wer { flex:1 0 100%; min-width:0; }
+    #fokus-wer .einst-projekt { margin:0; padding:0 10px; } #fokus-wer summary { padding:9px 0; } #fokus-wer select { min-height:36px; }
+    #fokus-inhalt { flex:1; min-height:150px; overflow:auto; }
+    .fokus-raster { display:grid; grid-template-columns:repeat(4, minmax(min(250px, 74vw),1fr)); gap:14px; align-items:start; }      /* #833: immer eine Reihe, seitlich wischen */
+    .fokus-stufe { font-size:.76rem; font-weight:700; margin:6px 0 0; }
+    .fokus-stufe.bereit { color:var(--ok); } .fokus-stufe.loesen { color:var(--warn); } .fokus-stufe.laeuft { color:#8fc4ff; }
+    .fokus-karte[draggable="true"] { cursor:grab; }
+    .fokus-spalte { display:flex; flex-direction:column; gap:8px; }
+    .fokus-spalte h3 { font-size:.72rem; text-transform:uppercase; letter-spacing:.09em; color:var(--muted); margin:0 0 2px; }
+    .fokus-karte { border:1px solid var(--rand-weich); border-left:3px solid var(--rand); border-radius:12px;
+                   background:var(--glas-karte); padding:9px 11px; }
+    .fokus-karte-titel { font-size:.84rem; font-weight:600; line-height:1.3; }
+    .fokus-karte-text { font-size:.72rem; color:var(--muted); margin-top:3px; }
+    .fokus-mehr { min-height:36px; padding:6px 12px; font-size:.78rem; }
+    .fokus-leer { color:var(--muted); font-size:.85rem; }
+    /* Terminal im Projekt-Fokus (#162) */
+    /* #360: laufender Chat, #371: mit Nachrichtenfeld */
+    #mitlesen { flex:0 1 52vh; min-height:0; display:flex; flex-direction:column; gap:6px;
+      border-top:1px solid var(--rand-weich); padding-top:10px; }
+    #mitlesen-kopf { font-size:.78rem; color:var(--muted); overflow-wrap:anywhere; }
+    #mitlesen-kopf b { color:var(--text); }
+    .ml-auftrag { padding:5px 8px; margin-top:5px; border-left:3px solid currentColor; background:#0b1c2a; }
+    .ml-auftrag.eingereiht { color:#8dd3ff; }
+    .ml-auftrag.wartet_auf_weckung, .ml-auftrag.unklar { color:var(--warn); }
+    .ml-auftrag.begonnen, .ml-auftrag.angekommen { color:var(--ok); }
+    #mitlesen-filter { display:flex; flex-wrap:wrap; gap:6px; }
+    #mitlesen-filter:empty { display:none; }
+    #mitlesen-leiste { display:flex; flex-wrap:wrap; align-items:center; gap:6px; }
+    #ablauf-vorlesen { margin-left:auto; min-height:32px; padding:3px 11px; font-size:.76rem; } #ablauf-vorlesen.an { background:rgba(95,176,255,.42); border-color:#8cc8ff; }
+    #mitlesen-filter button, .ml-aelter { font:inherit; font-size:.74rem; color:var(--muted); background:none; border:1px solid var(--rand-weich);
+      border-radius:999px; padding:6px 12px; cursor:pointer; }
+    #mitlesen-filter button[aria-pressed="true"] { color:var(--text); border-color:var(--rand); background:rgba(110,205,255,.16); }
+    .ml-aelter { display:block; margin:0 auto 10px; }
+    .ml-wechsel { display:flex; align-items:center; gap:10px; margin:12px 0; font-size:.72rem; color:var(--text); }
+    .ml-wechsel::before, .ml-wechsel::after { content:""; flex:1; border-top:1px solid currentColor; opacity:.45; }
+    #uebergabe-sprung { display:flex; align-items:center; gap:6px; font-size:.74rem; color:var(--muted); }      /* #848 */
+    #uebergabe-sprung button, #chat-ende { font:inherit; font-size:.8rem; min-width:40px; min-height:36px; color:var(--text); background:#12304a;
+      border:1px solid var(--rand); border-radius:999px; padding:4px 12px; cursor:pointer; }
+    #chat-ende { position:relative; z-index:1; flex:none; align-self:center; height:36px; margin:-48px 0 6px; box-shadow:0 4px 14px rgba(0,0,0,.6); }      /* liegt über der Liste und verschiebt nichts */
+    .ml-wechsel.ziel { font-weight:700; background:rgba(110,205,255,.16); border-radius:8px; }
+    #mitlesen-liste { flex:1; min-height:0; overflow:auto; background:#04080f; border:1px solid var(--rand-weich);
+      border-radius:10px; padding:10px 12px; font-size:.8rem; line-height:1.45; }
+    .ml { white-space:pre-wrap; overflow-wrap:anywhere; margin:0 0 9px; padding-left:10px; border-left:2px solid var(--rand-weich); }
+    .ml.nutzer { border-left-color:#ffca81; }
+    .ml.agent { border-left-color:#6ecdff; }
+    .ml.werkzeug { color:var(--muted); font-size:.72rem; }
+    .ml.gedanke { border-left-color:#a78bfa; color:var(--muted); font-size:.74rem; }
+    .ml.gedanke summary { cursor:pointer; }
+    .ml-text { margin:0; padding:0; border:0; font-size:inherit; white-space:normal; }
+    .ml-text hr { border:0; border-top:1px solid var(--rand-weich); margin:8px 0; }
+    .ml > b { display:block; font-size:.68rem; color:var(--muted); font-weight:600; }
+    #chat-senden { display:flex; gap:8px; align-items:flex-end; }
+    #chat-text { flex:1; min-width:0; resize:none; font:inherit; font-size:.84rem; line-height:1.4; color:var(--text);
+      background:#04080f; border:1px solid var(--rand); border-radius:10px; padding:8px 11px; }
+    #chat-text:focus-visible { outline:2px solid #6ecdff; outline-offset:1px; }
+    #chat-diktat { flex:none; min-width:44px; padding:9px 8px; border-radius:10px; font-size:.8rem; font-variant-numeric:tabular-nums; }
+    #chat-los, #terminal-auf { font:inherit; font-size:.8rem; color:var(--text); background:rgba(110,205,255,.16);
+      border:1px solid var(--rand); border-radius:10px; padding:9px 16px; cursor:pointer; }
+    #chat-los:disabled { opacity:.5; cursor:default; }
+    .bild-vorschau { display:flex; align-items:center; gap:10px; margin:0 0 8px; padding:6px 8px; font-size:.76rem; color:var(--muted);
+      background:rgba(110,205,255,.08); border:1px solid rgba(110,205,255,.25); border-radius:10px; }
+    .bild-vorschau.hidden { display:none; }
+    .orbi-lieber { font:inherit; margin-top:6px; padding:5px 12px; min-height:34px; color:var(--text); background:rgba(110,205,255,.16); border:1px solid rgba(110,205,255,.4); border-radius:9px; cursor:pointer; }
+    #chat-anhang:disabled { opacity:.45; cursor:default; }
+    .bild-vorschau canvas { max-width:120px; max-height:72px; border-radius:6px; flex:none; }
+    .bild-vorschau button { margin-left:auto; min-width:36px; min-height:36px; color:var(--text); background:transparent; border:1px solid rgba(110,205,255,.35); border-radius:9px; cursor:pointer; }
+    #chat-wann, #chat-wann-fest { font-size:.74rem; color:var(--muted); }
+    #chat-wann select { font:inherit; color:var(--text); background:rgba(110,205,255,.1); border:1px solid rgba(110,205,255,.3); border-radius:8px; padding:3px 6px; }
+    .ml-auftrag button { font:inherit; margin-left:6px; color:var(--text); background:rgba(110,205,255,.16); border:1px solid rgba(110,205,255,.4); border-radius:8px; padding:1px 8px; cursor:pointer; }
+    #chat-status { min-height:1.2em; font-size:.74rem; color:var(--muted); }
+    #chat-status.warn { color:#ffca81; }
+    #terminal-auf { align-self:flex-start; font-size:.72rem; padding:4px 10px; background:none; color:var(--muted); }
+    #terminal-auf[aria-expanded="false"], #terminal-bereich:not(.auf) { display:none; }      /* #852: nur noch, solange ein Terminal offen ist */
+    #terminal-bereich:not(.offen) #terminal-ausgabe, #terminal-bereich:not(.offen) #terminal-eingabe { display:none; }
+    #terminal-bereich { border-top:1px solid var(--rand-weich); padding-top:10px; display:flex; flex-direction:column; gap:8px; }
+    #terminal-kopf { display:flex; align-items:center; gap:10px; font-size:.78rem; }
+    #terminal-kopf select, #terminal-kopf button { font:inherit; color:var(--text); background:rgba(110,205,255,.12);
+      border:1px solid var(--rand); border-radius:8px; padding:4px 8px; }
+    #terminal-status { color:var(--muted); font-size:.72rem; margin-left:auto; }
+    #terminal-ausgabe { margin:0; height:26vh; overflow:auto; background:#04080f; border:1px solid var(--rand-weich);
+      border-radius:10px; padding:10px 12px; font-family:Consolas,"Cascadia Mono",monospace; font-size:12px;
+      line-height:1.45; color:#d7e9ff; white-space:pre-wrap; }
+    #terminal-eingabe { width:100%; font-family:Consolas,"Cascadia Mono",monospace; font-size:13px;
+      background:#04080f; color:#d7e9ff; border:1px solid var(--rand); border-radius:8px; padding:8px 10px; }
+    #konsole { transition:opacity .25s ease, filter .25s ease, transform .25s ease; }
+    body.fokus #konsole { opacity:.12; filter:blur(3px); transform:scale(.985); pointer-events:none; }
+    /* 3D-Ebene (#154): liegt zwischen Hintergrund (#orbit, z 0) und Glas-Pult (z >= 2). */
+    #orbit3d { position:fixed; inset:0; width:100%; height:100%; z-index:1; pointer-events:none; }
+
+    /* Schwebende Hover-Kurzinfo am Mauszeiger (Shuttle / Kondensstreifen) */
+    #kurzinfo {
+      position:fixed; z-index:8; pointer-events:none; max-width:380px;
+      padding:7px 10px; border-radius:9px; background:rgba(5,15,28,.92);
+      border:1px solid var(--rand); box-shadow:0 8px 24px rgba(0,0,0,.65);
+      font-size:.73rem; line-height:1.38;
+    }
+    #kurzinfo button { pointer-events:auto; margin:7px 0 4px; min-height:38px; }
+    #kurzinfo b { color:#fff; display:block; margin-bottom:2px; }
+    #kurzinfo .worum { margin-bottom:5px; }
+    #kurzinfo .commit { padding-left:8px; border-left:2px solid #6ecdff; margin:2px 0; font-variant-numeric:tabular-nums; }
+    #kurzinfo .leise { color:var(--muted); }
+    .commits { margin-top:9px; max-height:34vh; overflow:auto; }
+    .commits summary { cursor:pointer; padding:3px 0; }
+    .commits .datei { padding-left:18px; color:var(--muted); font-size:.72rem; overflow-wrap:anywhere; }
+
+    /* Bühne oben (freies Orbit-Panorama + Start-/Landebucht), großes Glaspult unten */
+    #ui {
+      position:fixed; inset:0; z-index:1; pointer-events:none;
+      display:grid; grid-template-rows:clamp(290px, 45vh, 560px) minmax(0,1fr); padding:6px 1.2vw 8px;
+    }
+    /* #634: Aufgaben mit offener Entscheidung stehen in der Hangarmitte zwischen Start- und Landeplatz. */
+    #geparkt {
+      position:absolute; left:50%; top:clamp(300px, 47vh, 580px); transform:translateX(-50%); z-index:0; pointer-events:none;
+      display:flex; gap:12px; justify-content:center; width:min(660px, 40vw); max-height:38vh;
+    }
+    #geparkt:empty { display:none; }
+    #fragen { flex:none; border:1px solid var(--warn); border-radius:8px; padding:4px 8px; font-size:.8rem; }
+    #fragen summary { cursor:pointer; min-height:28px; line-height:28px; font-weight:600; } #fragen > div { max-height:38vh; overflow:auto; }
+    #fragen .frage { padding:6px 0; border-top:1px solid rgba(120,180,240,.2); }
+    #fragen textarea { width:100%; min-height:44px; margin:5px 0; box-sizing:border-box; font:inherit; resize:vertical; }
+    #fragen button { min-height:36px; margin-right:6px; }
+    #geparkt .park {
+      pointer-events:auto; flex:1 1 0; min-width:0; max-width:330px; overflow:auto; padding:10px 12px; border-radius:12px; font-size:.82rem;
+      background:rgba(7,16,32,.94); border:1px solid #f2b84b; color:#e6f0ff; overflow-wrap:anywhere;
+    }
+    #geparkt .park b { display:block; margin-bottom:4px; }
+    #geparkt .park textarea { width:100%; min-height:52px; margin:6px 0; box-sizing:border-box; font:inherit; resize:vertical; }
+    #geparkt .park button { min-height:38px; }
+    @media (max-width:900px) { #geparkt { width:94vw; } }
+    #hangar-buehne {
+      position:relative; width:100%; height:100%; pointer-events:none;
+      display:grid; grid-template-columns:16% 68% 16%;
+    }
+    /* #273: Buchten und Fenster geben nur die Flugbahn vor. Die Texte stehen frei: oben zwischen den
+       Kontingentkarten, unten im Rand neben dem Pult (--pult-rand misst pultRandMessen). */
+    #fenster {
+      display:flex; align-items:flex-start; justify-content:space-between; gap:12px;
+      padding:6px 20%; font-size:.67rem; letter-spacing:.18em; text-transform:uppercase;
+      color:rgba(200,232,255,.78); text-shadow:0 1px 4px #000; text-align:center;
+    }
+    .station {
+      position:fixed; bottom:24vh; width:var(--pult-rand, 0px); padding:0 8px; box-sizing:border-box;
+      font-size:.66rem; letter-spacing:.14em; line-height:1.5; text-transform:uppercase; text-align:center;
+      color:rgba(200,232,255,.78); text-shadow:0 1px 4px #000;
+    }
+    #station-start { left:0; }
+    #station-lande { right:0; }
+    body.pult-breit .station { display:none; }
+
+    /* Frontales Glaspult („Bildschirm im Bildschirm“) groß & skaliert für FHD und QHD */
+    #pult-griff { height:8px; margin:-6px auto 2px; width:min(320px, 40%); cursor:move; border-radius:6px;
+      background:linear-gradient(90deg, transparent, rgba(140,220,255,.45), transparent); }
+    #konsole {
+      pointer-events:auto; position:relative; width:min(1560px, calc(100vw - 300px)); margin:0 auto; min-height:0;
+      display:grid; grid-template-rows:auto auto minmax(0,1fr) auto; gap:7px;
+      padding:10px 14px 8px; border-radius:16px;
+      background:linear-gradient(180deg, rgba(9,24,44,.30) 0%, rgba(5,14,28,.40) 100%);      /* #856: der Hangar scheint durch */
+      border:1px solid var(--rand);
+      box-shadow:0 -2px 30px var(--glanz), 0 18px 44px rgba(0,0,0,.78), inset 0 1px 0 rgba(205,240,255,.30);
+      backdrop-filter:blur(3px);
+    }
+    .sparen #konsole { backdrop-filter:none; background:rgba(6,17,33,.55); }
+    #konsole-kern > .glas { background:rgba(6,16,30,.52); }
+    .glas { background:var(--glas); border:1px solid var(--rand-weich); border-radius:11px; }
+    /* #348: Griffe an beiden Raendern ziehen das ganze Pult breiter oder schmaler; es bleibt mittig. */
+    #ui { grid-template-columns:minmax(0,1fr); }   /* Spalte waechst nicht mit: gemerkte Breite bleibt im Fenster */
+    #konsole { max-width:100%; box-sizing:border-box; }
+    /* #352: Das Pult steht unten fest - Ziehen am oberen Griff gibt den Hangar frei. Minimiert bleiben die Überschriften. */
+    #konsole { align-self:end; height:100%; max-height:94vh; }   /* gemerkte Höhe: Griff bleibt in kleinen Fenstern im Bild */
+    /* #476: nie über die Kontingentkarten - --pult-max misst pultPlatzMessen. */
+    #konsole { max-height:min(94vh, var(--pult-max, 94vh)); }
+    #pult-griff { touch-action:none; }
+    #konsole.klein { height:auto !important; }
+    #konsole.klein #konsole-kern .glas > :not(.kappe):not(.spalte), #konsole.klein #spalte-gelandet > :not(.kappe),
+    #konsole.klein #legende-unten, #konsole.klein .trenner::after { display:none !important; }
+    #konsole.klein .kappe { margin:0; padding:0; border:0; }
+    #konsole.klein .voice-box, #konsole.klein .kappe .reiter { display:none; }
+    #konsole.klein #orbi { min-height:0 !important; }        /* sonst 320 px in schmalen Fenstern */
+    #konsole.klein #detailkarte { top:auto; bottom:calc(100% + 34px); }
+    #pult-griff:hover, #pult-griff:focus-visible { background:rgba(160,230,255,.9); outline:none; }
+    #links-toggle { position:absolute; left:16px; bottom:calc(100% + 1px); z-index:4; min-width:38px; padding:4px 11px; font-size:.95rem; line-height:1; border-radius:9px 9px 0 0; border:1px solid var(--rand-weich);
+      border-bottom:0; background:rgba(9,24,44,.14); color:#e6f5ff; text-shadow:0 1px 3px #000, 0 0 8px rgba(0,0,0,.85); cursor:pointer; }
+    #konsole.klein #links-toggle, #konsole.klein #gelandet-toggle { display:none; }
+    #pult-knoepfe { position:absolute; right:16px; bottom:calc(100% + 1px); display:flex; gap:4px; z-index:4; }
+    #pult-knoepfe button { padding:4px 11px; font-size:.78rem; border-radius:9px 9px 0 0; border:1px solid var(--rand);
+      border-bottom:0; background:rgba(9,24,44,.14); border-color:var(--rand-weich); color:#e6f5ff; text-shadow:0 1px 3px #000, 0 0 8px rgba(0,0,0,.85); backdrop-filter:blur(4px); cursor:pointer; }      /* fast durchsichtig */
+    #pult-knoepfe > button[aria-pressed="true"], #pult-knoepfe > button.an { background:rgba(70,150,220,.24); } .sparen #pult-knoepfe button { backdrop-filter:none; background:rgba(9,24,44,.5); }
+    #stand-neu { font-variant-numeric:tabular-nums; } #stand-neu.warn { color:var(--warn); } #stand-neu:disabled { cursor:default; opacity:.75; }
+    #pult-klein, #pult-original, #mehr-knopf, #gelandet-toggle { min-width:38px; font-size:.95rem !important; line-height:1; }
+    #mehr-menue { position:absolute; right:16px; bottom:calc(100% + 38px); z-index:7; display:flex; flex-direction:column; gap:4px; padding:6px;
+      border:1px solid var(--rand); border-radius:10px; background:rgba(9,24,44,.97); }
+    #mehr-menue[hidden] { display:none; }
+    #mehr-menue button { min-height:40px; padding:6px 14px; font-size:.84rem; text-align:left; border-radius:8px; border:1px solid var(--rand-weich);
+      background:none; color:#d7eeff; cursor:pointer; }
+    #mehr-menue button:hover, #mehr-menue button:focus-visible { background:rgba(40,100,160,.95); }
+    #mehr-knopf.gelb { box-shadow:inset 0 3px 0 #ffc65c; } #mehr-knopf.rot { box-shadow:inset 0 3px 0 #ff6b6b; }      /* hohe Auslastung bleibt sichtbar */
+    #ansagen.an { background:rgba(95,176,255,.42); border-color:#8cc8ff; }
+    .rotgrund { margin:6px 0; padding:8px 10px; border:1px solid rgba(255,107,107,.5); border-radius:8px; background:rgba(60,14,20,.45); }
+    .rotgrund summary { cursor:pointer; min-height:28px; font-weight:600; }
+    .rotgrund a { color:#9fd2ff; }
+    .rotgrund pre { white-space:pre-wrap; overflow-wrap:anywhere; max-height:220px; overflow:auto; font-size:.74rem; margin:6px 0; }
+    .laut { display:block; margin:6px 0 0 auto; min-width:40px; min-height:32px; padding:3px 9px; font-size:.85rem; line-height:1; border-radius:8px;
+      border:0; background:none; color:inherit; opacity:.5; cursor:pointer; }      /* ein stilles Zeichen, die Tippfläche bleibt groß */
+    .laut svg { display:block; width:15px; height:15px; margin:auto; fill:none; stroke:currentColor; stroke-width:1.8; stroke-linecap:round; stroke-linejoin:round; }
+    .laut:hover, .laut:focus-visible, .laut.an { opacity:1; }
+    .laut.an { color:#8cc8ff; }
+    .detail-aktionen .laut { margin:0 0 0 auto; }
+    #stimme { min-width:0; max-width:min(52%,260px); text-overflow:ellipsis; }
+    .blase, .ml { position:relative; }      /* #792: Vorlesen steht immer rechts unten, auch wenn Plan oder Knöpfe nachkommen */
+    .blase { flex:none; }      /* eine feste Mindesthöhe ließe die Liste ihre Zeilen sonst zusammendrücken */
+    .blase:has(> .laut), .ml:has(> .laut) { padding-bottom:42px; }
+    .blase > .laut, .ml > .laut { position:absolute; right:6px; bottom:5px; margin:0; }
+    .blase:has(> .laut) > .weg:last-child { margin-bottom:-35px; padding-right:52px; min-height:33px; }      /* die Herkunft teilt sich die Zeile mit dem Knopf */
+    #last-knopf i { display:inline-block; width:9px; height:9px; margin-right:6px; border-radius:50%; background:#8a99a8; }
+    #last-knopf.gruen i { background:#4fd08a; } #last-knopf.gelb i { background:#ffc65c; } #last-knopf.rot i { background:#ff6b6b; }
+    #last-knopf[hidden] { display:none; }
+    @media (max-width:600px) {      /* #598: am Handy wischbar statt links aus dem Bild */
+      #links-toggle { left:6px; } #pult-knoepfe { left:50px; right:6px; overflow-x:auto; scrollbar-width:none; } #pult-knoepfe button { flex:none; white-space:nowrap; }
+    }
+    #pult-knoepfe button:hover, #pult-knoepfe button:focus-visible { background:rgba(40,100,160,.95); }
+    .pult-rand { position:absolute; top:16px; bottom:16px; width:12px; z-index:6; cursor:ew-resize; touch-action:none; }
+    #pult-rand-links { left:-6px; }
+    #pult-rand-rechts { right:-6px; }
+    .pult-rand::after { content:""; position:absolute; left:4px; top:50%; width:4px; height:84px; transform:translateY(-50%);
+      border-radius:4px; background:rgba(140,220,255,.45); }
+    .pult-rand:hover::after, .pult-rand:active::after, .pult-rand:focus-visible::after { background:rgba(160,230,255,.95); }
+    .pult-rand:focus { outline:none; }
+    /* #194: schmaler Bildschirm - Pult wieder breiter, sonst bleibt keine Spalte uebrig. */
+    @media (max-width: 980px) { #konsole { width:96vw; } }
+
+    /* Kontingente (5h / Woche / API-Kosten) kompakt: schlanke Marke + Antigravity 2x breit im 2x2-Raster */
+    #energie {
+      display:flex; align-items:stretch; gap:8px; padding:5px 8px;
+      background:rgba(5,15,28,.64); border:1px solid var(--rand-weich); border-radius:11px;
+    }
+    .marke {
+      display:flex; flex-direction:column; justify-content:center; gap:3px; padding-right:8px;
+      border-right:1px solid var(--rand-weich); flex:0 0 185px; max-width:195px;
+    }
+    .marke-kopf { display:flex; align-items:center; justify-content:space-between; gap:6px; }
+    .marke h1 { margin:0; font-size:1.0rem; letter-spacing:.04em; color:#d7eeff; }
+    .marke h1 span { display:none; }
+    #stand { font-size:.76rem; color:var(--muted); line-height:1.25; }
+    #fehler { color:var(--rot); font-size:.79rem; grid-row:2; display:flex; gap:8px; align-items:center; }
+    #fehler:empty { display:none; }
+
+    #leiste { display:grid; grid-template-columns:1fr 1fr 2fr 1fr; gap:8px; flex:1; min-width:0; }
+    .kont {
+      padding:5px 9px; border-radius:9px; background:rgba(8,24,44,.68);
+      border:1px solid rgba(110,195,255,.22); display:flex; flex-direction:column; gap:3px; min-width:0;
+    }
+    .kont-balken-grid { display:grid; grid-template-columns:1fr 1fr; gap:4px 12px; }
+    .kont-spalte { display:flex; flex-direction:column; gap:3px; min-width:0; }
+    .kont-titel {
+      display:flex; justify-content:space-between; align-items:center; gap:6px;
+      font-size:.86rem; font-weight:700;
+    }
+    .kont-neu { font:inherit; font-size:.72rem; font-weight:400; color:var(--muted); background:rgba(120,180,240,.08);
+      border:1px solid rgba(120,180,240,.28); padding:1px 8px; border-radius:6px; cursor:pointer; white-space:nowrap;
+      pointer-events:auto; }   /* die Leiste selbst laesst Klicks zur Buehne durch */
+    .kont-neu:hover, .kont-neu:focus-visible { color:var(--text); background:rgba(120,180,240,.16); }
+    .kont-neu.alt { color:var(--warn); }
+    .kont-neu:disabled { cursor:default; opacity:.75; }
+    .kont-zeit { font-size:.72rem; color:var(--muted); font-weight:400; white-space:nowrap; }
+    .fenster-zeile { display:flex; flex-direction:column; gap:2px; margin-top:1px; }
+    .fenster-kopf { display:flex; justify-content:space-between; gap:6px; font-size:.78rem; }
+    .fenster-name { color:#c9e4ff; font-weight:600; }
+    .fenster-wert { color:var(--muted); font-variant-numeric:tabular-nums; }
+    .balken { height:6px; border-radius:4px; background:rgba(255,255,255,.10); overflow:hidden; }
+    .fuellung { height:100%; border-radius:4px; }
+    .wert-kurz { display:none; }
+    .fenster-reset { font-size:.71rem; color:var(--muted); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+    .kont { pointer-events:auto; }      /* #507: die Leiste laesst Tipps zur Buehne durch, ihre Karten nicht */
+    .kont.klickbar { cursor:pointer; } .kont.klickbar:hover { background:rgba(120,190,255,.10); }
+    /* #507: Zeitspannen wie in der Hermes-Erweiterung: ein Knopf schaltet weiter, ▾ zeigt alle */
+    .kosten-schalter { display:inline-flex; gap:2px; flex:none; }
+    .kosten-schalter .kosten-weiter { border-radius:8px 3px 3px 8px; } .kosten-schalter .kosten-weiter:last-child { border-radius:8px; }
+    .kosten-wahl { font:inherit; font-size:.92em; width:24px; appearance:none; text-align:center; cursor:pointer; color:transparent; padding:1px 0;
+      border:1px solid rgba(110,205,255,.4); border-radius:3px 8px 8px 3px; background:linear-gradient(45deg,transparent 50%,#8dd3ff 50%) calc(50% - 2px) 55%/5px 5px no-repeat,
+      linear-gradient(135deg,#8dd3ff 50%,transparent 50%) calc(50% + 3px) 55%/5px 5px no-repeat, rgba(110,205,255,.14); }
+    .kosten-wahl option { color:#e4f2ff; background:#0b1c2f; }
+    .kosten-reihe { display:flex; flex-wrap:wrap; align-items:center; gap:3px 8px; } .kosten-reihe .kont-zeit { flex:1 1 auto; } .kosten-reihe .kont-knopf { flex:none; }
+    .kosten-zeit { display:flex; flex-wrap:wrap; align-items:center; gap:4px 8px; margin-top:5px; font-size:.76rem; }
+    .kosten-zeit .kosten-weiter { padding:3px 10px; } .kosten-zeit .kosten-wahl { width:30px; } .kosten-zeit.eigen .kosten-weiter { background:#2f7fb5; border-color:#8dd3ff; }
+    @media (max-width:600px) {      /* #561: am Handy zählen Name, Aufrufe und Betrag */
+      #kosten-liste > table > * > tr:not(.kosten-mehr) > :nth-child(2), #kosten-liste > table > * > tr:not(.kosten-mehr) > :nth-child(4) { display:none; }
+      #kosten-liste .kosten-mehr table { display:block; max-width:calc(100vw - 130px); overflow-x:auto; }
+    }
+    #kosten-liste td:first-child .kont-zeit { white-space:normal; }
+    .kosten-gruppe { cursor:pointer; background:rgba(110,205,255,.09); } .kosten-gruppe .kosten-auf { font-weight:650; }
+    .kosten-chat.unter > td:first-child { padding-left:24px; }
+    .kosten-projekt { display:flex; flex-wrap:wrap; align-items:center; gap:4px 8px; margin:0 0 8px; }
+    .kosten-projekt select { font:inherit; color:#e4f2ff; background:#12304b; border:1px solid #488ebc; border-radius:8px; padding:5px 8px; max-width:100%; }
+    #kosten-schluessel { font-size:.82rem; color:#bcd8ef; } #kosten-schluessel summary { cursor:pointer; }
+    #kosten-schluessel .kont-zeit { white-space:normal; margin-top:4px; }
+    #kosten-schluessel .kosten-zeile { max-width:420px; padding:3px 0; }
+    .kosten-chat { cursor:pointer; } .kosten-chat:hover { background:rgba(120,190,255,.08); }
+    .kosten-auf { font:inherit; color:inherit; background:none; border:0; padding:0; text-align:left; cursor:pointer; overflow-wrap:anywhere; }
+    .kosten-auf::before { content:"▸ "; color:#8dd3ff; } .kosten-auf[aria-expanded="true"]::before { content:"▾ "; }
+    .kosten-chat .balken { margin-top:5px; max-width:260px; }
+    .kosten-mehr > td { background:rgba(4,14,27,.55); } #kosten-liste .kosten-mehr th { position:static; background:none; }
+    .kosten-projekte {
+      max-height:54px; overflow:auto; display:flex; flex-direction:column; gap:2px;
+      font-size:.75rem; color:var(--muted); border-top:1px solid rgba(120,190,255,.14); padding-top:3px;
+    }
+    .konto-schluessel { display:flex; flex-wrap:wrap; align-items:center; gap:4px 12px; padding:6px 0; border-top:1px solid rgba(140,200,255,.12); }
+    .konto-schluessel.aus { opacity:.55; }
+    .konto-name { flex:0 1 190px; min-width:120px; overflow:hidden; text-overflow:ellipsis; font-weight:600; text-align:left; }
+    button.konto-name { background:none; border:0; padding:4px 0; color:#8cc8ff; font:inherit; font-weight:600; cursor:pointer; text-decoration:underline; }
+    .konto-balken { flex:0 0 110px; height:6px; border-radius:3px; background:rgba(140,200,255,.16); overflow:hidden; }
+    .konto-balken i { display:block; height:100%; background:#6fbf8f; } .konto-balken.knapp i { background:var(--warn); } .konto-balken.voll i { background:var(--rot); }
+    .kosten-zeile { display:flex; justify-content:space-between; gap:6px; }
+    .kosten-zeile.warn { color:var(--warn); font-weight:600; }
+    .kosten-zeile.stopp { color:var(--rot); font-weight:700; }
+
+    /* Kompakte Projekt-Auswahl als Dropdown (keine Scrollleiste mehr) + Limit-Status daneben */
+    #baum {
+      display:flex; align-items:center; justify-content:space-between; gap:10px; padding:4px 10px;
+      background:rgba(5,15,28,.52); border-radius:9px; border:1px solid rgba(110,195,255,.16);
+    }
+    .baum-links { display:flex; align-items:center; gap:8px; min-width:0; }
+    .baum-label { font-size:.78rem; letter-spacing:.10em; text-transform:uppercase; color:var(--muted); font-weight:700; white-space:nowrap; }
+    #projekt-wahl {
+      min-width:250px; max-width:440px; padding:4px 10px; border-radius:8px; font:inherit; font-size:.84rem;
+      background:rgba(10,28,50,.92); color:var(--text); border:1px solid var(--rand); cursor:pointer;
+    }
+    #aeste { display:none; }
+
+    /* Pult-Aufteilung (3 luftige Spalten): Links Offene Issues | Mitte Orbi (extra breit) | Rechts Angekommen & Schaufensterrepo */
+    #konsole-kern {
+      display:grid; grid-template-columns:1.05fr 1.45fr 1.05fr; gap:10px; min-height:0;
+    }
+    /* #194: Regler fuer das Spaltenverhaeltnis + schlanke Scrollbalken im Superagent-Look */
+    /* #194: Spalten wie Tabellenspalten am Trenner ziehen (Fenster im Fenster) */
+    /* Feste Zeile: Die ausgeblendete Kopfzeile verschob den Kern sonst aus der Zeile, die den Platz fuellt (#273). */
+    #konsole-kern { display:flex; gap:0; min-height:0; }
+    #konsole-kern { grid-row:3; } #legende-unten { grid-row:4; }
+    #konsole-kern > .glas, #konsole-kern > .spalte { flex:1 1 0; min-width:0; }
+    .trenner { flex:0 0 14px; cursor:col-resize; position:relative; align-self:stretch; z-index:5;
+      touch-action:none; }
+    .trenner::after { content:""; position:absolute; left:5px; top:4%; bottom:4%; width:3px;
+      background:rgba(140,220,255,.30); border-radius:3px; }
+    .trenner:hover::after, .trenner:active::after { background:rgba(160,230,255,.75); width:4px; left:4px; }
+    #energie { display:none !important; }
+    .mini-ecke { position:absolute; top:8px; right:12px; z-index:6; pointer-events:auto; }
+    *::-webkit-scrollbar { width:8px; height:8px; }
+    *::-webkit-scrollbar-track { background:rgba(10,24,44,.5); border-radius:6px; }
+    *::-webkit-scrollbar-thumb { background:linear-gradient(180deg, rgba(120,200,255,.55), rgba(90,160,220,.35));
+      border-radius:6px; border:1px solid rgba(140,220,255,.25); }
+    *::-webkit-scrollbar-thumb:hover { background:rgba(150,220,255,.7); }
+    .kappe {
+      display:flex; align-items:center; justify-content:space-between; gap:8px;
+      margin:0 0 6px; padding-bottom:5px; border-bottom:1px solid rgba(120,190,255,.22);
+      font-size:.80rem; letter-spacing:.08em; text-transform:uppercase; color:#c8e6ff; font-weight:700;
+    }
+    .kappe-links { display:flex; align-items:center; gap:7px; }
+    .kappe-links::before { content:""; width:16px; height:6px; border-radius:3px; background:var(--akzent1); display:inline-block; }
+    .kappe .reiter { display:flex; flex-wrap:wrap; gap:5px; } .kappe .reiter button { text-transform:none; letter-spacing:normal; }
+    .kappe.b .kappe-links::before { background:var(--akzent2); }
+    .kappe.c .kappe-links::before { background:var(--akzent3); }
+
+    #nachtrag { background:#0b1c2f; color:#e4f2ff; border:1px solid #488ebc; border-radius:14px;
+      padding:20px; width:min(440px, calc(100vw - 54px)); overflow-wrap:anywhere; }
+    /* #375: Hermes-Kosten je Chat */
+    .kont-knopf { font:inherit; font-size:.72rem; color:var(--text); background:rgba(110,205,255,.12); cursor:pointer;
+      border:1px solid var(--rand); border-radius:8px; padding:3px 9px; align-self:flex-start; }
+    #kosten-fenster { background:#0b1c2f; color:#e4f2ff; border:1px solid #488ebc; border-radius:14px; padding:20px 22px;
+      width:min(980px, 92vw); max-height:86vh; }
+    #kosten-fenster[open] { display:flex; flex-direction:column; gap:12px; }
+    #kosten-fenster::backdrop { background:rgba(0,6,14,.72); }
+    #kosten-kopf { display:flex; flex-wrap:wrap; gap:10px; align-items:center; }
+    #kosten-kopf strong { font-size:1.1rem; margin-right:auto; }
+    #kosten-kopf > select, #kosten-kopf > button { font:inherit; font-size:.82rem; color:#e4f2ff; background:#12304b;
+      border:1px solid #488ebc; border-radius:9px; padding:7px 11px; }
+    #kosten-kopf option { background:#0b1c2f; }
+    .kosten-weiter { font:inherit; font-size:.92em; color:var(--text); background:rgba(110,205,255,.14); border:1px solid rgba(110,205,255,.4);
+      border-radius:999px; padding:1px 9px; cursor:pointer; white-space:nowrap; }
+    .kosten-mehr-zeigen { font:inherit; font-size:.82rem; color:#e4f2ff; background:#12304b; border:1px solid #488ebc; border-radius:8px; margin:10px; padding:8px 14px; cursor:pointer; }
+    #kosten-summe { font-size:.86rem; color:#bcd8ef; }
+    #kosten-liste { flex:1; min-height:0; overflow:auto; }
+    #kosten-liste table { width:100%; border-collapse:collapse; font-size:.82rem; }
+    #kosten-liste th { position:sticky; top:0; background:#0b1c2f; text-align:left; color:#8dd3ff; font-weight:600; }
+    #kosten-liste th, #kosten-liste td { padding:7px 9px; border-bottom:1px solid rgba(110,195,255,.16); }
+    #kosten-liste td:first-child { overflow-wrap:anywhere; }
+    #kosten-liste .zahl { text-align:right; font-variant-numeric:tabular-nums; white-space:nowrap; }
+    #nachtrag::backdrop { background:rgba(0,6,14,.72); }
+    #nachtrag-ziel { margin:16px 0 4px; color:#8dd3ff; font-weight:600; }
+    #nachtrag-branch, #nachtrag-status { color:#bcd8ef; font-size:.86rem; line-height:1.45; }
+    #nachtrag label { display:block; margin:18px 0 6px; font-size:.88rem; }
+    #nachtrag label[hidden] { display:none; }
+    #nachtrag-text { width:100%; box-sizing:border-box; padding:10px; font:inherit; line-height:1.45;
+      resize:vertical; background:#071524; color:white; border:1px solid #427697; border-radius:7px; }
+    #nachtrag-text:read-only { border-color:#4bc69a; }
+    #nachtrag footer { display:flex; flex-wrap:wrap; gap:8px; justify-content:flex-end; }
+    #nachtrag button { font:inherit; font-size:.85rem; padding:8px 12px; color:#e4f2ff;
+      background:#183753; border:1px solid #427697; border-radius:7px; cursor:pointer; }
+    #nachtrag button:disabled { opacity:.55; cursor:default; }
+    #nachtrag-ok:not(:disabled) { background:#12639c; border-color:#62bcff; }
+    #zuordnen-dialog { color:#e4f2ff; background:#0b1c2f; border:1px solid #488ebc;
+      border-radius:14px; padding:20px; width:min(360px, calc(100vw - 54px)); }
+    #zuordnen-dialog::backdrop { background:rgba(0,6,14,.68); }
+    #zuordnen-dialog p { line-height:1.45; color:#bcd8ef; font-size:.9rem; }
+    #zuordnen-wahl { width:100%; padding:8px; background:#112d48; color:white; border:1px solid #427697; border-radius:6px; }
+    #zuordnen-dialog form { display:flex; gap:8px; justify-content:flex-end; margin-top:16px; }
+    .issue-zahlen { display:flex; flex-wrap:wrap; gap:2px 6px; align-items:center; justify-content:flex-end;
+      color:#bcd8ef; font-size:.74rem; font-weight:500; letter-spacing:normal; text-transform:none; }
+    #issue-ohne { font-size:inherit; padding:1px 7px; color:#ffca81; } #issue-ohne[hidden] { display:none; }
+    #issue-aktive { font-size:inherit; padding:1px 7px; } #issue-aktive[aria-pressed="true"] { background:rgba(95,176,255,.42); border-color:#8cc8ff; }
+    #issue-ohne[aria-pressed="true"] { background:#64411f; color:white; }
+    .starthinweis { color:var(--muted); font-size:.76rem; line-height:1.35; margin-top:5px; }
+    .sperrgrund { color:#ffca81; font-size:.8rem; margin-top:5px; }
+    #auftraege-panel { padding:9px 10px; display:flex; flex-direction:column; min-height:0; }
+    #dock {
+      padding:9px 10px; display:flex; flex-direction:column; gap:8px; min-height:0;
+    }
+    /* #344: Orbit-Listen als großes Fenster über dem Pult (unter der Detailkarte, z 6). Am unteren Pultrand
+       verankert, wächst nach oben bis knapp unter die Kontingentleisten (enden je nach Breite bei 120–135 px). */
+    #orbitlisten { position:absolute; z-index:5; left:50%; bottom:8px; transform:translateX(-50%);
+      width:min(1180px, calc(100% - 40px)); height:min(720px, calc(100vh - 165px)); min-width:300px; min-height:240px;
+      max-width:calc(100% - 16px); max-height:calc(100vh - 165px); resize:both; overflow:hidden; box-sizing:border-box;
+      display:flex; flex-direction:column; gap:8px; padding:10px 12px; border-radius:14px;
+      background:rgba(6,18,34,.97); border:1px solid var(--rand); box-shadow:0 18px 44px rgba(0,0,0,.8); }
+    #orbitlisten.max { left:8px; transform:none; width:calc(100% - 16px) !important;
+      height:calc(100vh - 165px) !important; resize:none; }
+    .ol-kopf { display:flex; align-items:center; gap:10px; flex-wrap:wrap; }
+    .ol-kopf strong { font-size:.84rem; letter-spacing:.07em; text-transform:uppercase; color:#d7eeff; }
+    .ol-knoepfe { margin-left:auto; display:flex; gap:6px; }
+    .ol-reiter { display:none; gap:4px; }
+    .ol-reiter button[aria-selected="true"] { background:rgba(110,205,255,.24); border-color:var(--rand); }
+    .ol-raster { --ol-links:50%; flex:1; min-height:0; display:grid;
+      grid-template-columns:minmax(180px, var(--ol-links)) 12px minmax(180px, 1fr); }
+    .ol-raster .spalte { resize:none; overflow:hidden; min-width:0; }
+    .ol-raster .liste { flex:1; min-height:0; overflow:auto; }
+    #ol-trenner { cursor:col-resize; position:relative; touch-action:none; }
+    #ol-trenner::after { content:""; position:absolute; top:0; bottom:0; left:5px; width:2px; border-radius:2px;
+      background:rgba(120,190,255,.35); }
+    #ol-trenner:hover::after, #ol-trenner:focus-visible::after { background:rgba(160,230,255,.85); width:4px; left:4px; }
+    #orbitlisten.schmal .ol-reiter { display:flex; }
+    #orbitlisten.schmal .ol-raster { grid-template-columns:minmax(0, 1fr); }
+    #orbitlisten.schmal #ol-trenner { display:none; }
+    #orbitlisten.schmal[data-reiter="flug"] #ol-schild,
+    #orbitlisten.schmal[data-reiter="schild"] #ol-flug { display:none; }
+    #schaufenster-box {
+      padding:6px 8px; border-radius:9px; background:rgba(12,32,58,.68);
+      border:1px solid rgba(95,176,255,.32); display:flex; flex-direction:column; gap:4px;
+    }
+    #schaufenster-box .sf-titel { font-size:.74rem; font-weight:700; color:#d7eeff; display:flex; justify-content:space-between; gap:6px; }
+    #schaufenster-box .sf-text { font-size:.78rem; color:var(--muted); line-height:1.35; }
+    .spalte { display:flex; flex-direction:column; min-height:0; flex:1; overflow:auto; }
+    .liste { overflow:auto; display:flex; flex-direction:column; gap:7px; padding-right:3px; flex:1; min-height:0; }
+    .karte {
+      padding:8px 10px; border-radius:9px; background:var(--glas-karte); cursor:pointer;
+      border:1px solid rgba(115,195,255,.22); border-left:3px solid var(--andere); font-size:.86rem;
+    }
+    .karte:hover { border-color:rgba(140,215,255,.48); }
+    .karte-kopf { display:flex; justify-content:space-between; align-items:flex-start; gap:6px; }
+    .karte .titel { font-weight:600; color:#eef7ff; line-height:1.32; }
+    .pill {
+      font-size:.68rem; padding:2px 7px; border-radius:999px; letter-spacing:.04em;
+      text-transform:uppercase; font-weight:700; white-space:nowrap;
+      background:rgba(70,209,122,.18); color:#7ef0a9; border:1px solid rgba(70,209,122,.45);
+    }
+    .pill.warn { background:rgba(245,185,66,.18); color:#ffd275; border-color:rgba(245,185,66,.45); }
+    .pill.rot { background:rgba(255,107,107,.2); color:#ff9e9e; border-color:rgba(255,107,107,.5); }
+    .pill.ruht { background:rgba(148,163,184,.16); color:#c3cfdd; border-color:rgba(148,163,184,.4); }
+    .pill.blau { background:rgba(95,176,255,.18); color:#9fd2ff; border-color:rgba(95,176,255,.45); }
+    .karte .unter { color:var(--muted); font-size:.78rem; margin-top:3px; }
+    .karte a { color:#9fd2ff; font-size:.78rem; display:inline-block; margin-top:3px; text-decoration:none; }
+    .karte a:hover { text-decoration:underline; }
+    .karte.leuchtet { box-shadow:0 0 0 2px #fff, 0 0 18px rgba(130,210,255,.55); }
+    #ton-sperre { position:fixed; top:10px; left:50%; transform:translateX(-50%); z-index:41; min-height:48px; padding:10px 20px; font-size:1rem; font-weight:700; white-space:nowrap;
+      background:#4a3408; border:2px solid var(--warn); color:#fff; } #ton-sperre.hidden { display:none; }      /* #873 */
+    #ticker { position:fixed; top:0; left:calc(min(420px, 28vw) + 20px); right:calc(min(420px, 28vw) + 20px); z-index:40; height:28px; overflow:hidden; pointer-events:none;
+              background:linear-gradient(90deg, rgba(10,20,40,.0), rgba(14,30,60,.92) 12%, rgba(14,30,60,.92) 88%,
+              rgba(10,20,40,0)); border-bottom:1px solid rgba(120,170,230,.35); }
+    #ticker span { position:absolute; white-space:nowrap; top:4px; font-size:.86rem; color:#e9f4ff;
+                   animation:ticker-lauf 16s linear 1; }
+    /* #692: Zwischen Limits und Kosten ist keine Lücke: Die Meldung steht dann fest über dem Pult statt dahinter durchzulaufen. */
+    #ticker.fest { top:auto; left:12px; right:12px; height:auto; background:none; border:0; text-align:center; }
+    #ticker.fest span { position:static; display:inline-block; max-width:100%; box-sizing:border-box; white-space:normal; animation:none; padding:6px 14px; border-radius:9px;
+                        background:rgba(14,30,60,.95); border:1px solid rgba(120,170,230,.45); }
+    @keyframes ticker-lauf { from { transform:translateX(100vw); } to { transform:translateX(-100%); } }
+    .landereihe { font-size:.78rem; color:var(--muted); border:1px dashed rgba(120,170,230,.35); border-radius:6px;
+                  padding:5px 7px; margin:0 0 6px; }
+    .landereihe b { color:#cfe3ff; }
+    .leer { color:var(--muted); font-size:.84rem; font-style:italic; padding:4px 2px; }
+    .gruppe { font-size:.76rem; letter-spacing:.09em; text-transform:uppercase; color:var(--akzent1); margin-top:4px; font-weight:700; }
+    #spalte-gelandet .kappe { flex-wrap:wrap; gap:6px; }
+    #spalte-gelandet .reiter { max-width:100%; }
+    #spalte-gelandet .reiter { flex-wrap:nowrap; gap:4px; } #spalte-gelandet .reiter button { min-height:24px; padding:1px 7px; font-size:.7rem; font-weight:500; white-space:nowrap; }
+    #sp-gelandet .neu-seit { overflow-wrap:anywhere; }
+    @media (max-width:760px) {
+      #konsole-kern { overflow-x:auto; scroll-snap-type:x proximity; }
+      #konsole-kern > .glas, #konsole-kern > .spalte { flex:0 0 94% !important; scroll-snap-align:start; }
+      #konsole-kern > .trenner { display:none !important; }
+      #spalte-gelandet .reiter button { min-height:32px; }
+    }
+    .erledigt-wahl { flex:1 1 130px; min-width:0; max-width:240px; min-height:30px; padding:0 8px; font-weight:500 !important; letter-spacing:normal; text-transform:none; border-radius:8px; border:1px solid rgba(110,205,255,.35); background:#0d2138; color:#eef7ff; font:inherit; }
+    #ge-offen.faellig { border-color:#e0a84a; color:#ffdca0; }
+    .erledigt-reihe { display:flex; gap:6px; } .erledigt-reihe .mini-knopf { flex:none; min-height:40px; }      /* #853 */
+    .erledigt-kopf { flex:1 1 auto; min-width:0; display:flex; align-items:center; gap:8px; min-height:40px; text-align:left; }
+    .erledigt-kopf b { flex:1 1 auto; min-width:0; overflow:hidden; text-overflow:ellipsis; }
+    .neu-seit { font-size:.8rem; color:var(--muted); padding:2px 8px 6px; }
+    .neu-seit summary { cursor:pointer; padding:8px 0; color:#d7eeff; }
+    .neu-seit div { padding:2px 0; line-height:1.35; }
+    .gruppe.projekt { display:flex; flex-wrap:wrap; align-items:center; gap:2px 7px; padding:5px 7px; border-radius:8px; cursor:pointer; }
+    .gruppe.projekt:hover, .gruppe.projekt:focus-visible { background:rgba(110,205,255,.1); }
+    .gruppe .griff { cursor:grab; opacity:.55; letter-spacing:0; }
+    .gruppe .name { flex:1 1 0; min-width:7em; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+    .gruppe .arbeitet { flex:none; text-transform:none; letter-spacing:0; font-weight:500; color:var(--muted); }
+    .gruppe .arbeitet::before { content:""; display:inline-block; width:8px; height:8px; margin-right:5px; border-radius:50%; background:var(--ton); }
+    .gruppe .kopf-knoepfe { flex:0 1 auto; display:flex; flex-wrap:wrap; gap:5px; margin-left:auto; order:1; }
+    .kopf-knoepfe .folgeauto { margin:0; padding:3px 9px; min-height:28px; text-transform:none; letter-spacing:0; }
+    .gruppe .hinweise { order:2; flex:1 1 100%; min-width:0; text-transform:none; letter-spacing:0; font-weight:500; color:var(--muted); cursor:default; }
+    .gruppe .hinweise.dringend > summary { color:#ffca81; }
+    .hinweise summary { display:flex; gap:6px; min-height:22px; align-items:center; cursor:pointer; list-style:none; }
+    .hinweise summary::-webkit-details-marker { display:none; }
+    .hinweise .erster { flex:1 1 auto; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+    .hinweise[open] .erster { white-space:normal; }
+    .hinweise .mehr { flex:none; padding:0 6px; border-radius:8px; background:rgba(120,190,255,.16); }
+    .hinweise div { margin:2px 0 4px; color:#d8e6ff; } .hinweise button { min-height:32px; margin:2px 0 6px; }
+    /* #746: zwei Scrollstellen. Kopf und Rand scrollen die Projekte, dieser Kasten nur seine Aufgaben. */
+    .aufgaben { flex:none; display:flex; flex-direction:column; gap:7px; max-height:max(58%,150px); overflow-x:hidden; overflow-y:auto; overscroll-behavior:contain;
+      padding:0 4px 0 6px; border-left:2px solid rgba(110,205,255,.28); }
+    .aufgaben > .karte { flex:none; } .aufgaben .karte-kopf { flex-wrap:wrap; } .aufgaben .titel { flex:1 1 8em; }
+    #sp-auftraege .ziel-davor { box-shadow:0 -3px 0 0 var(--akzent1); }
+    #sp-auftraege .ziel-danach { box-shadow:0 3px 0 0 var(--akzent1); }
+    #sp-auftraege .gezogen { opacity:.45; }
+    #issue-ueberblick { color:var(--muted); }
+
+    /* Startleiste & Knöpfe */
+    .folge { display:flex; gap:5px; align-items:center; justify-content:flex-end; color:var(--muted); font-size:.72rem; }
+    .folge button { line-height:1; padding:4px 8px; }
+    .folge button:disabled { opacity:.35; cursor:default; }
+    .projektstart { display:flex; align-items:center; flex-wrap:wrap; gap:2px 8px; padding:0 7px 4px; }
+    .projektstart .starthinweis { flex:1 1 9em; min-width:0; margin:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+    .projektstart .start { flex:0 1 auto; flex-wrap:nowrap; margin:0; min-width:0; } .projektstart .start select { min-width:0; max-width:9.5em; }
+    .folgeauto { font-size:.78rem; padding:4px 10px; margin:6px 6px 0 0; }
+    .start { display:flex; gap:6px; margin-top:6px; flex-wrap:wrap; }
+    .start select {
+      flex:1; min-width:0; font-size:.80rem; padding:4px 6px; border-radius:6px; color:inherit;
+      background:rgba(4,14,28,.88); border:1px solid var(--rand);
+    }
+    .start button { font-size:.80rem; padding:4px 10px; }
+    button {
+      padding:6px 11px; border-radius:8px; border:1px solid var(--rand);
+      background:rgba(24,62,108,.52); color:var(--text); cursor:pointer; font:inherit; font-size:.84rem;
+    }
+    button:hover { background:rgba(45,102,168,.65); }
+    button.an { background:rgba(95,176,255,.35); }
+    .mini-knopf { padding:3px 8px; font-size:.76rem; border-radius:6px; }
+
+    /* Mitte: Orbi (Superagent) mit Sprach-Wellenform, Live-Anruf, Chat & Logs */
+    #orbi { padding:9px 10px; display:flex; flex-direction:column; min-height:0; gap:6px; }
+    .voice-box { display:flex; flex-wrap:wrap; align-items:center; gap:6px; flex:1 1 250px; min-width:0; justify-content:flex-end; }
+    .voice-box:not(:has(#anruf.an)) #wellenform { display:none; }      /* die Welle gehört zum Anruf */
+    .voice-box #vorlesen { font-size:.72rem; padding:3px 8px; letter-spacing:normal; text-transform:none; white-space:nowrap; }
+    #vorlesen.an { background:rgba(95,176,255,.3); border-color:#8cc8ff; }
+    #diktat { min-width:44px; font-variant-numeric:tabular-nums; }
+    .mik { display:inline-flex; align-items:center; justify-content:center; gap:6px; }      /* #832: schlichtes Zeichen, ruhige Aufnahme */
+    .mik svg { width:17px; height:17px; fill:none; stroke:currentColor; stroke-width:1.8; stroke-linecap:round; }
+    /* #832: dieselben Farben wie typeFREE. Grau bereit, Grün Aufnahme, Orange wird zu Text, Blau arbeitet. */
+    #orbi, #mitlesen { --auf-bereit:#a9b2bf; --auf-hoert:#3fcf77; --auf-wandelt:#e8963a; --auf-denkt:#4aa3ec; }
+    #diktat, #chat-diktat { color:var(--auf-bereit); }
+    #diktat.an, #chat-diktat.an { background:rgba(8,18,34,.72); color:#d6f5e2; border-color:var(--auf-hoert); }
+    #diktat.wandelt, #chat-diktat.wandelt { background:rgba(8,18,34,.72); color:var(--auf-wandelt); border-color:var(--auf-wandelt); }
+    .mik.an svg { display:none; } .mik.an::before { content:""; width:9px; height:9px; border-radius:2px; background:var(--auf-hoert); }
+    .voice-box #anruf { font-size:.72rem; padding:3px 8px; letter-spacing:normal; text-transform:none; }
+    #wellenform { flex:1 1 30px; width:30px; min-width:0; max-width:120px; height:18px; display:block; }
+    #orbi-brain { flex:0 1 118px; min-width:0; font:inherit; font-size:.68rem; background:rgba(8,18,34,.72);
+      color:var(--text); border:1px solid var(--rand-weich); border-radius:7px; padding:2px 5px; }
+    #orbi .kappe { font-size:.72rem; }
+    /* #481: alles in einer Zeile; der Abruf meldet sich nur, wenn etwas nicht stimmt (eigene Zeile darunter) */
+    #orbi .kappe.orbi-kopf { flex-wrap:wrap; justify-content:flex-start; gap:5px 8px; }
+    .orbi-mitte { display:flex; gap:6px; text-transform:none; letter-spacing:normal; }
+    .orbi-kopf #signal-abruf { flex-basis:100%; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+    .orbi-kopf #signal-abruf:not(.warn) { display:none; }
+    #orbi { container-type:inline-size; }
+    .orbi-kopf .kappe-links { white-space:nowrap; }
+    @container (max-width: 330px) { .orbi-kopf .kappe-links::before { display:none; } }
+    #signal-abruf { margin-left:auto; color:#98c4da; font-size:.69rem; font-weight:500;
+      letter-spacing:normal; text-transform:none; font-variant-numeric:tabular-nums; }
+    #chatstand { font-size:.75rem; color:#b8d9f8; padding:4px 9px; max-height:3.6em;
+      overflow:auto; background:#0b1c2a; border-bottom:1px solid #26445c; flex:none; }
+    #chatstand .aktiv { color:#7ee6c3; }
+    #signal-abruf.warn { color:var(--warn); }
+    #orbi .kappe-links { font-size:.72rem; letter-spacing:.05em; }
+    #orbi .schnell button { font-size:.66rem; padding:2px 6px; }
+    #anruf {
+      font-weight:700; letter-spacing:.04em; font-size:.84rem; white-space:nowrap;
+      background:linear-gradient(90deg, rgba(226,138,52,.88), rgba(245,175,78,.88));
+      color:#0c1320; border:1px solid rgba(255,210,130,.75);
+    }
+    #anruf.an {
+      background:linear-gradient(90deg, rgba(215,58,58,.9), rgba(245,98,98,.9));
+      color:#fff; border-color:#ffb0b0;
+    }
+    .anruf-stand {
+      font-size:.82rem; padding:5px 9px; border-radius:7px;
+      background:rgba(63,207,119,.13); border-left:3px solid var(--auf-hoert);
+    }
+    @media (pointer:coarse) { .anruf-stand.spricht { padding:13px 9px; } }      /* groß genug zum Antippen */
+    .anruf-stand.spricht { background:rgba(95,176,255,.16); border-left-color:#5fb0ff; }
+    .anruf-stand { font-size:.9rem; font-weight:600; }
+    .anruf-stand.denkt { background:rgba(74,163,236,.16); border-left-color:var(--auf-denkt); }
+    .anruf-stand.versteht { background:rgba(232,150,58,.18); border-left-color:var(--auf-wandelt); }
+    .blase.denkt-noch { padding-bottom:7px; }
+    .denkt-noch .laut { display:none; }      /* noch gibt es nichts vorzulesen */
+    .anruf-stand.denkt, .denkt-noch { animation:orbi-denkt 1.6s ease-in-out infinite; }
+    @keyframes orbi-denkt { 50% { opacity:.55; } }
+    @media (prefers-reduced-motion:reduce) { .anruf-stand.denkt, .denkt-noch { animation:none; } }
+    #orbi .reiter { display:flex; gap:6px; }
+    #orbi .reiter button { flex:1; padding:4px 9px; font-size:.82rem; }
+    .schnell { display:flex; gap:5px; overflow-x:auto; scrollbar-width:none; flex:none; }      /* eine Zeile, seitlich wischen */
+    .schnell::-webkit-scrollbar { display:none; } .schnell button { flex:none; white-space:nowrap; }
+    .schnell button { font-size:.77rem; padding:3px 9px; }
+    #orbi-liste, #orbi-log {
+      flex:1; overflow:auto; font-size:.88rem; display:flex; flex-direction:column; gap:6px; min-height:0;
+    }
+    .blase { padding:7px 10px; border-radius:9px; max-width:96%; white-space:pre-wrap; word-break:break-word; line-height:1.38; }
+    .blase .zeit { display:block; font-size:.73rem; color:var(--muted); margin-bottom:2px; }
+    .blase.ich { align-self:flex-end; background:rgba(40,100,180,.58); }
+    .blase.orbi { align-self:flex-start; background:rgba(255,255,255,.08); border:1px solid rgba(120,190,255,.16); }
+    .blase.hinweis { border-left:3px solid var(--warn); }
+    .blase.ereignis { align-self:stretch; max-width:none; box-sizing:border-box; padding:4px 10px; font-size:.83rem; word-break:normal; overflow-wrap:anywhere; border-left:3px solid var(--akzent2); }
+    .blase.ereignis .laut { min-width:30px; min-height:28px; padding:2px 5px; bottom:3px; }
+    .blase.ereignis:has(> .laut) { min-height:34px; padding:4px 46px 4px 10px; }
+    .blase.ereignis:has(> .laut) > .weg:last-child { margin-bottom:0; padding-right:0; min-height:0; }
+    @media (max-width:640px) { .blase.ereignis:has(> .laut) { padding:4px 10px 36px; } }
+    .blase.ereignis .zeit { display:inline; margin:0 7px 0 0; }
+    .blase.ereignis.gelandet { border-left-color:#46d17a; } .blase.ereignis.hakt { border-left-color:#ff6b6b; } .blase.ereignis.wartet { border-left-color:var(--warn); }
+    .blase.ereignis.ablauf.gut { border-left-color:#46d17a; } .blase.ereignis.ablauf.rot { border-left-color:#ff6b6b; }
+    .blase.wechsel { border-left:3px solid var(--akzent2); background:rgba(159,140,240,.13); font-size:.83rem; }
+    .blase a { display:block; margin-top:4px; color:#9fd2ff; }
+    .plan-stand { margin-top:7px; padding:7px 9px; border-left:3px solid #9fb4c8; border-radius:6px; background:rgba(120,190,255,.07); font-size:.85rem; }
+    .plan-stand b { display:block; margin-bottom:3px; } .plan-stand div { margin-top:4px; overflow-wrap:anywhere; }
+    .plan-stand.laeuft { border-left-color:#5fb0ff; }
+    .plan-stand.wartet { border-left-color:#f5af4e; background:rgba(245,175,78,.12); } .plan-stand.fertig { border-left-color:#46d17a; } .plan-stand.fehler { border-left-color:#ff6b6b; }
+    .gruppe-titel { margin:10px 0 4px; font-size:.8rem; color:#9fd2ff; }
+    .weg { font-size:.75rem; color:var(--muted); margin-top:3px; }
+    .quellen { margin-top:5px; font-size:.78rem; color:var(--muted); } .quellen summary { cursor:pointer; color:#9fd2ff; }
+    .quellen b { display:block; margin-top:6px; color:var(--text); } .quellen button { font-size:.76rem; padding:2px 8px; margin-top:3px; }
+    .trace { font-size:.78rem; color:var(--muted); border-bottom:1px solid rgba(120,190,255,.16); padding:4px 0; }
+    .trace b { color:var(--text); font-weight:600; }
+    #orbi form { display:flex; gap:6px; }
+    #orbi-text {
+      flex:1; padding:7px 10px; border-radius:8px; border:1px solid var(--rand);
+      background:rgba(4,14,28,.82); color:var(--text); font:inherit; font-size:.88rem; min-width:0;
+    }
+
+    /* Schließbare Detailkarte im Pult (Abschnitt 5 / Schritt 2: Klick auf Shuttle oder Karte, ✕ / Esc) */
+    #detailkarte.oben { position:fixed; inset:auto; top:50%; left:50%; right:auto; bottom:auto; transform:translate(-50%,-50%); z-index:30;
+      width:min(640px, 94vw); max-height:86vh; }
+    .fokus-karte.offenbar { cursor:pointer; } .fokus-karte.offenbar:hover, .fokus-karte.offenbar:focus-visible { border-color:#8cc8ff; outline:none; }
+    #detailkarte {
+      position:absolute; right:16px; bottom:10px; z-index:6; width:min(460px, 90vw);
+      max-height:calc(100vh - 150px); overflow:auto; overscroll-behavior:contain;
+      padding:14px 16px; border-radius:12px; background:rgba(6,18,34,.96);
+      border:1px solid var(--rand); box-shadow:0 14px 36px rgba(0,0,0,.78);
+    }
+    .detail-kopf { display:flex; justify-content:space-between; align-items:flex-start; gap:8px; margin-bottom:6px; }
+    .detail-titel { font-weight:700; font-size:.98rem; color:#fff; }
+    /* #437: Beschreibung lesen und ändern */
+    #detailkarte.breit { width:min(720px, 94vw); }
+    #detailkarte.neben { left:var(--neben-links); right:auto; width:var(--neben-breite); }
+    .beschr { margin-top:10px; padding-top:8px; border-top:1px solid rgba(120,190,255,.22); font-size:.88rem; line-height:1.5; }
+    .beschr > b, .beschr label { display:block; font-size:.74rem; letter-spacing:.04em; color:#8fb8dc; margin-top:8px; }
+    .beschr h4 { margin:12px 0 4px; font-size:.95rem; color:#eaf5ff; }
+    .beschr p { margin:5px 0; overflow-wrap:anywhere; white-space:pre-line; }
+    .beschr a { color:#9fd2ff; }
+    .beschr ul, .beschr ol { margin:4px 0; padding-left:20px; }
+    .beschr li { margin:2px 0; overflow-wrap:anywhere; }
+    .beschr li.haken { list-style:none; margin-left:-18px; }
+    .beschr li.fertig { color:var(--muted); }
+    .beschr code, .beschr pre { font-family:Consolas,monospace; font-size:.82rem; background:rgba(120,190,255,.1); border-radius:5px; padding:1px 4px; }
+    .beschr pre { padding:8px; overflow:auto; white-space:pre; }
+    .tabelle { overflow-x:auto; margin:6px 0; white-space:normal; }      /* #842: breite Tabellen wischen für sich */
+    .tabelle table { border-collapse:collapse; font-size:.95em; line-height:1.4; }
+    .tabelle th, .tabelle td { padding:5px 10px; border:1px solid rgba(120,190,255,.22); text-align:left; vertical-align:top; min-width:70px; overflow-wrap:normal; }
+    .tabelle th { background:rgba(120,190,255,.1); color:#cfe6fb; } .tabelle .rechts { text-align:right; }
+    .beschr blockquote { margin:6px 0; padding-left:10px; border-left:3px solid rgba(120,190,255,.4); color:var(--muted); }
+    .beschr input, .beschr textarea { width:100%; box-sizing:border-box; font:inherit; color:var(--text); background:rgba(4,14,27,.9);
+      border:1px solid var(--rand); border-radius:8px; padding:7px 9px; }
+    .beschr textarea { min-height:240px; resize:vertical; line-height:1.45; }
+    .beschr .fremd { border:1px solid var(--warn); border-radius:8px; padding:8px 10px; margin:8px 0; }
+    #detailkarte > .detail-kopf { position:sticky; top:-14px; z-index:1; margin-top:-14px; padding:14px 0 6px; background:rgb(6,18,34); }
+    .kurz { margin:2px 0 8px; font-size:.88rem; line-height:1.42; }
+    .kurz b { display:block; margin-top:8px; font-size:.74rem; letter-spacing:.04em; color:#8fb8dc; }
+    .kurz ul { list-style:none; margin:2px 0 0; padding:0; }
+    .kurz li.fertig { color:var(--muted); }
+    .issue-zeit { margin-top:3px; font-size:.74rem; color:#8fb0cc; }
+    .worum { margin-top:3px; font-size:.8rem; line-height:1.35; color:#cfe3f5; }
+    .pruefliste summary { cursor:pointer; padding:8px 0; font-size:.86rem; }
+    .pruefung { display:flex; align-items:center; gap:9px; min-height:40px; padding:4px 8px; border-bottom:1px solid rgba(120,160,200,.18); color:inherit; text-decoration:none; font-size:.86rem; }
+    .pruefung span { flex:1; min-width:0; } .pruefung small { color:var(--muted); text-align:right; }
+    .pruefung i { flex:none; width:10px; height:10px; border-radius:50%; box-sizing:border-box; border:2px solid #6b7a8c; }
+    .pruefung.gut i { background:#46d17a; border-color:#46d17a; } .pruefung.rot i { background:#ff6b6b; border-color:#ff6b6b; } .pruefung.laeuft i { background:#f5b942; border-color:#f5b942; }
+    .detail-zeile { font-size:.86rem; color:var(--muted); margin:5px 0; line-height:1.38; }
+    .chatwahl { display:flex; flex-wrap:wrap; gap:7px; align-items:center; padding:10px;
+      margin-top:10px; background:#0b1c2a; border:1px solid #335575; border-radius:9px; }
+    .chatwahl span { width:100%; font-size:.8rem; color:#b8d9f8; }
+    .chatwahl select { max-width:100%; flex:1; padding:6px; background:#142c42; color:#eff6fc; }
+    .detail-aktionen { display:flex; gap:7px; flex-wrap:wrap; margin-top:10px; }
+
+    /* #111, #393: Einstellungen und Limit-Frage */
+    #limit-frage { grid-row:1; display:flex; gap:8px; align-items:center; flex-wrap:wrap; margin:0; padding:3px 9px;
+      border-radius:8px; border:1px solid var(--warn); background:rgba(245,185,66,.12); font-size:.79rem; }
+    #einst-projekte { scroll-margin-top:56px; outline:none; }
+    #limit-frage > span, #fehler > span { flex:1 1 auto; min-width:0; }
+    #limit-frage .hinweis-zu, #fehler .hinweis-zu { flex:0 0 auto; margin-left:auto; }
+    #limit-frage.info { border-color:var(--rand); background:rgba(80,160,255,.08); color:var(--muted); }
+    #detailkarte.steuerung { width:min(740px, 94vw); max-height:72vh; }
+    .steuer-zeile { display:flex; gap:8px; align-items:center; justify-content:space-between; font-size:.86rem;
+      padding:5px 0; border-bottom:1px solid rgba(120,160,220,.12); }
+    .steuer-zeile select, .steuer-thema select { font-size:.82rem; background:#0b1a2e; color:#e6eefc;
+      border:1px solid var(--rand); border-radius:6px; padding:2px 6px; }
+    .steuer-thema { display:grid; grid-template-columns:1.1fr 1fr 1fr 1fr .7fr; gap:6px; align-items:center;
+      font-size:.84rem; padding:5px 0; border-bottom:1px solid rgba(120,160,220,.10); }
+    .steuer-thema.kopf { color:var(--muted); font-size:.76rem; text-transform:uppercase; letter-spacing:.04em; }
+    .steuer-thema .akt { grid-column:1 / -1; color:var(--muted); font-size:.76rem; }
+    .steuer-zeile input { font:inherit; font-size:.82rem; background:#0b1a2e; color:#e6eefc; border:1px solid var(--rand);
+      border-radius:6px; padding:3px 7px; width:170px; }
+    .steuer-zeile span > select, .steuer-zeile span > button { margin-left:6px; }
+    .einst-abschnitt { margin:14px 0 2px; font-size:.95rem; font-weight:700; }
+    .einst-hilfe { display:block; color:var(--muted); font-size:.76rem; }
+    .einst-projekt { border:1px solid var(--rand-weich); border-radius:9px; margin:5px 0; padding:6px 10px; font-size:.84rem; }
+    .einst-projekt summary, .wartende-prs summary { cursor:pointer; }
+    .wartende-prs summary { padding:8px 2px; color:var(--muted); font-size:.82rem; }
+    .einst-projekt summary b { margin-right:8px; }
+    .einst-projekt summary span { color:var(--muted); font-size:.78rem; }
+    .programm-folge { padding:4px 0; }
+    .programm-folge .mini-knopf:disabled { opacity:.75; cursor:default; }
+    .einst-felder { display:flex; flex-wrap:wrap; gap:8px 16px; padding:8px 0 4px; }
+    .einst-felder label { display:flex; flex-direction:column; gap:2px; font-size:.74rem; color:var(--muted); }
+    .einst-felder select { font-size:.82rem; background:#0b1a2e; color:#e6eefc; border:1px solid var(--rand); border-radius:6px;
+      padding:3px 6px; max-width:230px; }
+    #steuer-frage, #fokus-frage { white-space:pre-line; margin:8px 0; padding:9px; border-radius:8px; border:1px solid var(--warn);
+      background:rgba(245,185,66,.08); font-size:.85rem; }
+
+    /* Feste Harness-Legende unten am Pult (Abschnitt 4a) */
+    #legende-unten {
+      display:flex; justify-content:space-between; align-items:center; gap:12px;
+      padding:2px 6px 0; font-size:.78rem; color:var(--muted);
+    }
+    .leg-punkte { display:flex; gap:14px; flex-wrap:wrap; }
+    .leg-punkt { display:inline-flex; align-items:center; gap:5px; }
+    .leg-punkt i { width:8px; height:8px; border-radius:50%; display:inline-block; }
+
+    #anmelden {
+      position:fixed; z-index:10; inset:0; margin:auto; width:350px; height:190px; padding:18px;
+      background:rgba(8,22,40,.94);
+    }
+    #anmelden input {
+      width:100%; padding:9px; margin:10px 0; border-radius:8px; border:1px solid var(--rand);
+      background:rgba(4,14,30,.9); color:var(--text);
+    }
+
+    @media (max-width: 1180px) {
+      #ui { grid-template-rows:24vh minmax(0,1fr); overflow:auto; }
+      #leiste { grid-template-columns:repeat(2, minmax(150px, 1fr)); }
+      #konsole-kern { grid-template-columns:1fr; overflow:auto; }
+      #dock { grid-template-columns:1fr; }
+      #orbi { min-height:320px; }
+    }
+    /* #481: Tablet und niedrige Fenster - flacher Streifen auf dem Hangarrahmen, er ragt nicht in den Orbit.
+       Tippen auf eine Karte zeigt Reset und Hinweise (.offen). */
+    @media (max-height:820px), (max-width:1180px) {
+      #leiste-links, #leiste-rechts { top:5px; gap:5px; align-items:stretch; width:calc((100vw - 71px) * .57); }
+      #leiste-links { left:8px; width:calc((100vw - 71px) * .43); }
+      #leiste-links > .kont, #leiste-rechts > .kont { box-sizing:border-box; width:auto; min-width:0; padding:2px 7px 3px; gap:1px; cursor:pointer; }
+      #leiste-links .kont-titel, #leiste-rechts .kont-titel { font-size:.76rem; line-height:1.25; white-space:nowrap; }
+      #leiste-links .kont-neu { font-size:.64rem; padding:0 5px; } #leiste-rechts .kont-neu { font-size:.64rem; padding:0 5px; }
+      .kont-balken-grid { gap:1px 10px; } .kont-spalte { gap:1px; }
+      .fenster-zeile { display:flex; flex-flow:row wrap; align-items:center; gap:0 6px; line-height:1.25; }
+      .fenster-kopf { display:contents; font-size:.68rem; }
+      .fenster-name, .fenster-wert { font-size:.68rem; white-space:nowrap; }
+      .fenster-zeile .balken { flex:1 1 20px; height:4px; } .fenster-wert { order:2; } .fenster-reset { order:3; }
+      .wert-lang { display:none; }
+      #leiste-rechts .kont-zeit { font-size:.66rem; line-height:1.3; overflow:hidden; text-overflow:ellipsis; }
+      .kont:not(.offen) .fenster-zeile { flex-wrap:nowrap; } .kont:not(.offen) .fenster-zeile .fenster-reset { flex:none; font-size:.62rem; }
+      .kont:not(.offen) .wert-kurz { display:inline; } .kont.offen .fenster-reset .wert-lang { display:inline; }
+      .kont:not(.offen) > .fenster-reset:not(:nth-child(2)),
+      .kont:not(.offen) > .kont-knopf, .kont:not(.offen) > .kosten-projekte { display:none; }
+      .kosten-schalter button, .kosten-schalter select { padding-top:0; padding-bottom:0; } .kosten-reihe .kont-knopf { padding:1px 9px; margin:0; }
+      .kont.offen { z-index:2; background:rgba(8,24,44,.96); } .kont.offen .fenster-reset { flex-basis:100%; white-space:normal; }
+      #fenster { padding-top:60px; }
+      /* Pult: volle Breite, schmale Ränder, keine Legende - der Platz gehört Aufgaben und Chat */
+      #konsole { width:calc(100vw - 20px); padding:6px 8px 7px; gap:3px; }
+      #konsole-kern > .glas { padding:6px 8px; } #legende-unten { display:none; }
+      #orbi { min-height:0; gap:4px; }
+      #konsole-kern .kappe { font-size:.7rem; letter-spacing:.04em; margin-bottom:2px; padding-bottom:4px; }
+      #konsole-kern .kappe-links::before { width:8px; }
+      #konsole-kern .kappe button, #konsole-kern .kappe select { font-size:.66rem; padding:2px 6px; }
+      .orbi-kopf .voice-box { flex-basis:100px; gap:5px; }
+      #orbi-form input, #orbi-form button { padding-top:5px; padding-bottom:5px; }
+    }
+    @media (min-width:981px) and (max-height:820px), (min-width:981px) and (max-width:1180px) {
+      #ui { grid-template-rows:50vh minmax(0,1fr); overflow:hidden; }     /* die obere Haelfte gehoert dem Orbit */
+      #leiste-links, #leiste-rechts { flex-direction:row; align-items:flex-start; }
+      #leiste-links > .kont, #leiste-rechts > .kont { flex:1 1 0; }
+      #leiste-rechts > .kont:first-child { flex-grow:1.5; }
+    }
+    /* Tablet quer: Kanban links, Chat rechts über die volle Höhe. Untereinander blieben dem Chattext 24 Pixel. */
+    @media (min-width:900px) and (max-height:820px) {
+      #fokus { inset:14px; padding:14px 18px; }
+      #fokus:not(.hidden) { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1fr); grid-template-rows:auto minmax(0,1fr) auto; gap:8px 18px; }
+      #fokus-kopf { grid-column:1; padding-right:0; } #mitlesen-kopf, #mitlesen-leiste { padding-right:50px; }      /* oben rechts liegt das X */
+      #fokus-wer { max-height:36vh; overflow:auto; }
+      #fokus-inhalt { grid-column:1; grid-row:2 / 4; min-height:0; }
+      #mitlesen { grid-column:2; grid-row:1 / 3; border-top:0; padding-top:0; }
+      #terminal-auf { grid-column:2; grid-row:3; justify-self:start; }
+      #terminal-bereich { grid-column:1 / -1; }
+    }
+    /* Hochformat und Handy: Die Ansicht rollt als Ganzes. Sonst nehmen Einstellungen und Kanban dem Chat fast die ganze Höhe (#600). */
+    @media (max-width:899px) {
+      #fokus { inset:10px; padding:14px 14px 18px; overflow:auto; }
+      #fokus-zu { position:sticky; top:0; right:auto; flex:none; align-self:flex-end; margin-bottom:-54px; }      /* bleibt beim Rollen erreichbar */
+      #fokus-wer { max-height:30vh; overflow:auto; }
+      #fokus-inhalt { flex:0 0 auto; max-height:42vh; }
+      #mitlesen { flex:0 0 auto; height:74vh; }
+    }
+    @media (max-height:820px) { #chat-text { height:44px; } }
+    @media (max-width:980px) { #fenster { padding-top:112px; } }
+    /* #826: Am Handy ist immer nur eine Spalte zu sehen, gewechselt wird unten im Pult. */
+    #handy-reiter { display:none; }
+    @media (max-width:600px) {
+      #handy-reiter { display:flex; gap:4px; grid-row:4; padding-top:5px; }
+      #handy-reiter button { flex:1 1 0; min-width:0; min-height:42px; padding:4px; font-size:.8rem; border-radius:9px; border:1px solid var(--rand-weich); background:rgba(9,24,44,.5); color:#c8e6ff; }
+      #handy-reiter button[aria-selected="true"] { background:rgba(110,205,255,.24); border-color:var(--rand); font-weight:700; }
+      #konsole.klein #handy-reiter, #links-toggle, #gelandet-toggle, #pult-rand-links, #pult-rand-rechts, #fenster > span { display:none; }
+      #pult-knoepfe { left:6px; }
+      #konsole-kern { overflow-x:hidden; }
+      #konsole-kern > .glas { display:none !important; flex:1 1 100% !important; }
+      #konsole:not([data-spalte]) #orbi, #konsole[data-spalte="orbi"] #orbi,
+      #konsole[data-spalte="kommt"] #auftraege-panel, #konsole[data-spalte="da"] #dock { display:flex !important; }
+    }

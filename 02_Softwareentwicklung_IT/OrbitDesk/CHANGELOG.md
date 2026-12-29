@@ -1,5 +1,11 @@
 ## Unveröffentlicht
 
+## [0.13.5] - 2026-12-29
+
+### Geändert
+
+- Die Weboberfläche liegt jetzt in eigenen Dateien: eine HTML-Datei, eine CSS-Datei und 16 JavaScript-Teile von „Kontingente“ bis „Anruf“. Vorher steckte alles in einer Python-Datei mit über 9.000 Zeilen. Die ausgelieferte Seite ist Byte für Byte dieselbe (#860).
+
 ## [0.13.4] - 2026-12-29
 
 ### Neu
