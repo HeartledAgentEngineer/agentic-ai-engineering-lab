@@ -669,7 +669,7 @@ def test_zusammenfuehren_leseweg_laesst_nur_den_zusammengefuehrten_eintrag(welt,
     sitzung = orbi_sitzung.sitzung()
     l1, l2 = orbi_sitzung.neuer_lauf(), orbi_sitzung.neuer_lauf()
     _antworten("Welche Chats", l1)
-    assert len(sitzung.verlauf) == 1 and sitzung.verlauf[0]["antwort"] == orbi_sitzung.LOKAL_VORGELESEN and sitzung.verlauf[0]["nur_geraet"] and l1.chat_inhalt
+    assert len(sitzung.verlauf) == 1 and sitzung.verlauf[0]["antwort"] == orbi_sitzung.LOKAL_VORGELESEN and sitzung.verlauf[0]["nur_klaus"] and l1.chat_inhalt
     _antworten("Welche Chats arbeiten gerade", l2, ersetzt=l1)
     assert [e["aeusserung"] for e in sitzung.verlauf] == ["Welche Chats arbeiten gerade"]
 

@@ -187,4 +187,6 @@ def test_plan_mit_chat_text_geht_nie_an_den_bezahlten_weg(gespraech, monkeypatch
 def test_gelesene_chats_bleiben_aus_dem_verlauf(gespraech, monkeypatch):
     monkeypatch.setattr(on, "fragen", lambda *a, **k: {"art": "antwort", "text": "Im Chat ging es um Farben.", "gelesen": ["chat alpha"], "chat": True, "meta": {}})
     assert "Farben" in gespraech.fragen("Worum ging es bei alpha genau?")
+    from orbitdesk import orbi_sitzung
+    assert not orbi_sitzung.nur_klaus(gespraech.laeufe[-1])      # #865: nachgesehen wird nie in Hermes-Chats
     assert gespraech.laeufe[-1].chat_inhalt and "Farben" not in str(list(gespraech.verlauf))

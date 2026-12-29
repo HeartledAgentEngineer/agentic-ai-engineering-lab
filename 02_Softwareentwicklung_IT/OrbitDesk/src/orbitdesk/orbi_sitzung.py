@@ -152,6 +152,14 @@ def _kurz(text: str, grenze: int = 400) -> str:
 _LESEBEFEHL_OHNE_CHATTEXT = frozenset({"limit", "sperren", "wann_frei", "master_passung", "themen"})
 
 
+_CHAT_WERKZEUGE = frozenset({"chat_detail_lesen", "offene_chats_fragen", "thema_ansage"})      # ihre Antwort nennt, was in Chats steht
+
+
+def nur_klaus(lauf: Any) -> bool:
+    """#865: Klaus liest alles, die beiden Google-Stimmen alles außer Hermes. Chattext ohne belegte Herkunft zählt als Hermes."""
+    return bool(getattr(lauf, "chat_inhalt", False)) and not getattr(lauf, "ohne_hermes", False)
+
+
 def _antwort_merken(eintrag: dict[str, Any], text: str) -> None:
     """Antwort gekürzt in den Verlauf. Der Datenschutz wird am ganzen Text geprüft: Der Themenname kann im Abgeschnittenen stehen (#269)."""
     eintrag["antwort"] = _kurz(text)
@@ -478,7 +486,7 @@ class Sitzung:
             if sprach_agent.ist_lokaler_lesebefehl(text):
                 lauf.weg = ("lokal", sprach_agent.lesebefehl_name(text))
                 if lauf.weg[1] not in _LESEBEFEHL_OHNE_CHATTEXT:      # #772: wie jede Antwort mit Chat-Inhalt nur mit lokaler Stimme
-                    lauf.chat_inhalt = eintrag["nur_geraet"] = True
+                    lauf.chat_inhalt = eintrag["nur_klaus"] = True
                 antwort = sprach_agent.befehl_verarbeiten(text)
                 ausgabe.text(antwort)
                 eintrag["antwort"] = LOKAL_VORGELESEN
@@ -600,7 +608,7 @@ class Sitzung:
         frage = chat_quer.frage(text)
         if frage is None:
             return None
-        lauf.weg, lauf.chat_inhalt = ("lokal", "chats"), True
+        lauf.weg, lauf.chat_inhalt, lauf.ohne_hermes = ("lokal", "chats"), True, True      # #865
         try:
             projekte = orbi_ueberblick.lesbare(lauf.board_fn())      # auch ohne Arbeitsordner; Sensibles sperrt `chat_quer.chats`
             return chat_quer.suchen(projekte, frage[1]) if frage[0] == "suche" else chat_quer.tag(projekte, leitwarte_daten.repo_wurzel())
@@ -723,8 +731,10 @@ class Sitzung:
             ausgabe.lauf.wartet = True
             ausgabe.lauf.loeschen = plan.hat_loeschen
             ausgabe.lauf.plan_stand = [{"text": orbi_planer.WERKZEUGE[s.werkzeug].vorlesen(s.args), "stand": "wartet"} for s in plan.schritte]
-        if ausgabe.lauf.chat_inhalt:      # #772: dieselbe Grenze wie im Anruf, auch für das Vorlesen im Browser
-            ausgabe.eintrag["nur_geraet"] = True
+        if nur_klaus(ausgabe.lauf):      # #865: für das Vorlesen im Browser
+            from . import orbi_stimme
+            ausgabe.eintrag["nur_klaus"] = True
+            orbi_stimme.nur_klaus_merken(antwort)
         ausgabe.text(antwort)
         _antwort_merken(ausgabe.eintrag, verlauf_text if verlauf_text is not None else antwort)
         if schritte is not None:
@@ -924,6 +934,9 @@ class Sitzung:
         return antwort
 
     def _ausfuehren(self, plan: orbi_planer.Plan, ausgabe: _Ausgabe) -> str:
+        ausgabe.lauf.ohne_hermes = False
+        if any(s.werkzeug in _CHAT_WERKZEUGE for s in plan.schritte):      # #865: die Antwort kann aus einem Hermes-Chat stammen
+            ausgabe.lauf.chat_inhalt = True
         if plan.aus_chat:
             ausgabe.lauf.chat_inhalt = ausgabe.eintrag["nur_lokal"] = True
         if plan.fortsetzen:
@@ -1028,6 +1041,7 @@ class Sitzung:
         lauf.weg, lauf._brain_meta = ("nachsehen", "-"), erg["meta"]  # type: ignore[attr-defined]
         lauf.quellen = [{"titel": t, "zeilen": []} for t in erg["gelesen"]]
         aus_chat = erg["chat"] or alter_plan is not None
+        lauf.ohne_hermes = erg["art"] == "antwort" and erg["chat"] and alter_plan is None      # #865: `chat_quer` liest Hermes-Chats nie, ein Plan schon
         if aus_chat:      # Chat-Inhalt: nur die Windows-Stimme liest vor, der Verlauf behält ihn nicht, kein bezahlter Weg sieht ihn
             lauf.chat_inhalt = ausgabe.eintrag["nur_lokal"] = True
         merken = LOKAL_VORGELESEN if aus_chat else None
