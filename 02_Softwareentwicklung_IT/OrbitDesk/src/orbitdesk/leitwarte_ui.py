@@ -8873,7 +8873,7 @@ _SKRIPT = r"""(function () {
       .then(function (d) {
         if (!d || !d.start_id) { return; }
         if (!serverStartId) { serverStartId = d.start_id; return; }
-        if (d.start_id !== serverStartId && !anrufAktiv && !ruf && !cfUngesendet() && !chatSendet && !(fokusProjekt && el("chat-text").value.trim()) && !diktat) { location.reload(); }
+        if (d.start_id !== serverStartId && !cfUngesendet() && !chatSendet && !(fokusProjekt && el("chat-text").value.trim()) && !anrufAktiv && !ruf && !diktat) { location.reload(); }
       })
       .catch(function () {});
   }
