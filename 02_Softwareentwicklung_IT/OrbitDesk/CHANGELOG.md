@@ -1,5 +1,12 @@
 ## Unveröffentlicht
 
+## [0.12.19] - 2026-12-29
+
+### Behoben
+
+- Eine Bitte zu einer anderen Aufgabe parkt nicht mehr die laufende. Ist die Zuordnung unklar oder arbeitet der Chat ohnehin weiter, fragt OrbitDesk den Chat einmal nach (#896).
+- Solange sich im Arbeitsordner noch Dateien ändern, wird nicht geparkt (#896).
+
 ## [0.12.18] - 2026-12-29
 
 ### Neu
