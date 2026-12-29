@@ -68,7 +68,14 @@ def _gesichert(schluessel: tuple[str, ...]) -> tuple[str, list[dict[str, Any]]] 
 _BRANCH_MUSTER = re.compile(r"^(?:[a-z]+/)?([a-z0-9]+(?:-ai)?)(?:-|$)")
 
 
+# #789: Diese Optionen verhindern, dass Git nebenbei den Index neu schreibt. Bricht die Frist so eine Abfrage ab, bliebe sonst `index.lock` liegen und
+# blockierte den Arbeitsbaum. `git diff` beachtet nur die zweite Option.
+OHNE_SPERRE = ("--no-optional-locks", "-c", "diff.autoRefreshIndex=false")
+
+
 def _ausfuehren(befehl: list[str], cwd: Path) -> str:
+    if befehl[0] == "git":
+        befehl = ["git", *OHNE_SPERRE, *befehl[1:]]
     # #191: kein Konsolenfenster bei jedem Board-Takt (Windows), kurze Frist statt 30 s Haenger.
     return subprocess.run(
         befehl, cwd=cwd, capture_output=True, text=True, encoding="utf-8", errors="replace",
@@ -124,7 +131,7 @@ def _zuletzt_geaendert(pfad: Path, roh: bytes) -> str:
 
 def _git(pfad: Path, *args: str) -> bytes:
     return subprocess.run(
-        ["git", "--no-optional-locks", *args], cwd=pfad, capture_output=True,
+        ["git", *OHNE_SPERRE, *args], cwd=pfad, capture_output=True,
         check=True, timeout=GIT_FRIST_SEKUNDEN, creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
     ).stdout
 

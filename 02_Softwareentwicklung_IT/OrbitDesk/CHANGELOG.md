@@ -1,5 +1,11 @@
 ## Unveröffentlicht
 
+## [0.11.96] - 2026-12-29
+
+### Behoben
+- Reine Leseabfragen schreiben den Git-Index nicht mehr nebenbei neu. Wurde so eine Abfrage auf einem ausgelasteten PC abgebrochen, konnte eine
+  Sperrdatei liegen bleiben und den Arbeitsbaum blockieren (#789).
+
 ## [0.11.95] - 2026-12-29
 
 ### Behoben
