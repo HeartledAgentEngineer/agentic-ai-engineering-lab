@@ -105,7 +105,7 @@ var liste = { k: [], scrollTop: 0, scrollHeight: 0, clientHeight: 100, get first
 function el() { return liste; }
 function knoten(t, text, eltern) { var b = { dataset: {}, text: text, offsetHeight: 44, appendChild: function (x) { b.inhalt = x; } };
   if (eltern === liste) { liste.insertBefore(b, null); } return b; }
-var document = { createTextNode: function (t) { return t; } }; function lautKnopf() {} function uhrzeit() { return ""; } function datum() { return ""; }
+var document = { createTextNode: function (t) { return t; } }; function lautKnopf() {} function textMitTabellen(b, t) { b.appendChild(t); } function uhrzeit() { return ""; } function datum() { return ""; }
 """ + _teil(js, "  function blase(", "  function wegInfo(") + _teil(js, "  var ereignisDa = {};", "  // #430: Das Gespräch bleibt") + """
 blase("b", "orbi", "", "2026-12-28T15:02:00Z"); blase("a", "orbi", "", "2026-12-28T15:00:00Z"); blase("c", "ich", "", "2026-12-28T15:03:00Z");
 var e = [{ nr: 1, art: "start", text: "e", zeit: "2026-12-28T15:01:00+00:00" }];
