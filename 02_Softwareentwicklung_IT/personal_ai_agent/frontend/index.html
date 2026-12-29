@@ -15,7 +15,7 @@
     <meta name="agent-schluessel" content="">
     <title>Personal AI Agent</title>
     <link rel="manifest" href="manifest.json">
-    <link rel="stylesheet" href="style.css?v=20261229C">
+    <link rel="stylesheet" href="style.css?v=20261229F">
 </head>
 <body>
     <div id="app">
@@ -63,6 +63,7 @@
                 <button id="tab-btn-gruppen" class="modul-tab-btn" role="tab" aria-selected="false" aria-controls="gruppen-sheet" type="button"><span class="tab-icon">👥</span><span class="tab-text">Bekannte</span></button>
                 <button id="tab-btn-alltag" class="modul-tab-btn" role="tab" aria-selected="false" aria-controls="alltag-sheet" type="button"><span class="tab-icon">📅</span><span class="tab-text">Alltag</span></button>
                 <button id="tab-btn-sonos" class="modul-tab-btn" role="tab" aria-selected="false" aria-controls="sonos-sheet" type="button"><span class="tab-icon">🔊</span><span class="tab-text">Sonos</span></button>
+                <button id="tab-btn-readfree" class="modul-tab-btn" role="tab" aria-selected="false" aria-controls="readfree-sheet" type="button"><span class="tab-icon">📖</span><span class="tab-text">readFREE · PDF</span></button>
                 <button id="tab-btn-concertify" class="modul-tab-btn" role="tab" aria-selected="false" aria-controls="concertify-sheet" type="button"><span class="tab-icon">🎸</span><span class="tab-text">Concertify</span></button>
                 <button id="tab-btn-orbit" class="modul-tab-btn" role="tab" aria-selected="false" aria-controls="orbit-sheet" type="button"><span class="tab-icon">🪐</span><span class="tab-text">Orbit</span></button>
             </nav>
@@ -1092,6 +1093,20 @@
     </div>
 
     
+    <!-- readFREE (Issue #726): PDF lesen und mit lokaler Stimme vorlesen. -->
+    <div id="readfree-sheet" hidden role="tabpanel" aria-labelledby="tab-btn-readfree">
+        <div class="sheet-panel sonos-panel">
+            <div class="sheet-head"><h2>readFREE · PDF</h2><button id="readfree-close" class="sheet-close" aria-label="Schließen">×</button></div>
+            <div class="sonos-body">
+                <label>PDF vom Gerät <input id="rf-datei" type="file" accept="application/pdf,.pdf"></label>
+                <form id="rf-suche"><input id="rf-frage" type="search" aria-label="PDF im pCloud-Hauptordner" placeholder="PDF im pCloud-Hauptordner" maxlength="120" required><button>Suchen</button></form>
+                <div id="rf-treffer"></div>
+                <p id="rf-status" role="status">PDF mit Textschicht · bis 8 MB und 100 Seiten</p>
+                <div id="rf-steuerung" hidden><button id="rf-lesen">Vorlesen</button> <button id="rf-stopp">Stopp</button></div>
+                <article id="rf-text"></article>
+            </div>
+        </div>
+    </div>
     <!-- Concertify (Issues #774, #798): drei Reiter wie in der Browser-App, nur lesend. -->
     <div id="concertify-sheet" hidden role="tabpanel" aria-labelledby="tab-btn-concertify">
         <div class="sheet-panel sonos-panel" role="dialog" aria-modal="false" aria-label="Concertify">
@@ -1290,7 +1305,7 @@
     <script src="bild_beschreibung.js?v=20261102B"></script>
     <script src="pcloud_hinweis.js?v=20261208A"></script>
     <script defer src="orbit-kanban.js?v=20261226A"></script>
-    <script src="app.js?v=20261229E"></script>
+    <script src="app.js?v=20261229F"></script>
     <script src="handy_nachsehen.js?v=20261228B"></script>
     <script src="backend_wache.js?v=20261228A"></script>
     <script src="weckwort.js?v=20261228B"></script>
@@ -1301,6 +1316,7 @@
     <script src="alltag.js?v=20261228C"></script>
     <script src="gruppen_quiz.js?v=20261227A"></script>
     <script src="sonos.js?v=20261227A"></script>
+    <script src="readfree.js?v=20261229G"></script>
     <script src="concertify.js?v=20261229A"></script>
     <script src="textauswahl.js?v=20261229A"></script>
     <!-- Weck-Overlay (wecken.js, 30.09.2026) ist seit 01.10.2026 NICHT mehr

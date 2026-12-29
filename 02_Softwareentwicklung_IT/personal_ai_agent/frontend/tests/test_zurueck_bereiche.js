@@ -6,7 +6,7 @@ const vm = require('node:vm');
 const lesen = datei => fs.readFileSync(path.join(__dirname, '..', datei), 'utf8');
 const quelle = lesen('app.js');
 const block = quelle.slice(quelle.indexOf('const modulGeschlossen'), quelle.indexOf('// ── Ende Modul-Tab-System ──'));
-const EIGENE = ['gruppen', 'alltag', 'sonos', 'concertify', 'orbit'];
+const EIGENE = ['gruppen', 'alltag', 'sonos', 'concertify', 'readfree', 'orbit'];
 const ALLE = ['erzaehlen', ...EIGENE];
 const FENSTER = { // Fenster: [Knopf zum Schließen, Bereich]
     'chat-sheet': ['chats-close', 'chat'], 'memory-sheet': ['memory-close', 'chat'],

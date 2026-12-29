@@ -36,6 +36,7 @@
     <!-- Android 11+: Paket-Sichtbarkeit, damit der Knopf "Termux oeffnen" Termux findet.
          Health Connect als eigene App (bis Android 13). -->
     <queries>
+        <intent><action android:name="android.intent.action.TTS_SERVICE" /></intent>
         <package android:name="com.termux" />
         <package android:name="com.google.android.apps.healthdata" />
         <!-- Auswahlliste "Am Handy nachsehen": Apps mit Startsymbol (Issue #65). -->

@@ -42,6 +42,7 @@ ORDINAL_WOERTER: Dict[str, int] = {
 # Die Kennungen stehen gleichlautend in SPRACH_ZIELE (frontend/app.js); ein Test vergleicht beide.
 ZIELE = (
     ("sonos", "Öffne Sonos", r"sonos|lautsprecher"),
+    ("readfree", "Öffne readFREE", r"readfree|read free|pdf[ -]?reader"),
     ("concertify", "Öffne Concertify", r"concertify|konzerte|konzertliste"),
     ("orbit", "Öffne Orbit", r"orbit"),
     ("orbit-aufgaben", "Öffne die Orbit-Übersicht", r"orbit[- ]?(?:übersicht|dashboard|aufgaben)"),

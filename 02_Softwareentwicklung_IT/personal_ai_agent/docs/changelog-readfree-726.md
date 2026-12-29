@@ -1,0 +1,11 @@
+# readFREE im Personal AI Agent (#726)
+
+Im Seitenmenü readFREE wählen. Lokale PDFs über die Dateiauswahl öffnen oder nach einem Dateinamen im pCloud-Hauptordner suchen. „Paul, suche PDF Probe“ funktioniert als Text oder über den Sprachbefehl im Chat. Ein Treffer öffnet direkt, mehrere ergeben eine Auswahl. Die Suche ist auf 30 PDF-Treffer begrenzt und durchsucht keine Unterordner.
+
+Der Lesemodus zeigt die Textschicht mit stabilen Absatzkennungen. Den gewünschten Absatz antippen und Vorlesen wählen. Stopp unterbricht, ein erneuter Start beginnt am aktuellen Absatz. Android benötigt eine installierte deutsche Offline-Stimme. Browser benötigen eine lokale deutsche Web-Speech-Stimme. Kein externes Sprachmodell. Beim Tabwechsel endet die Wiedergabe.
+
+Eigene Meldungen gibt es für Passwortschutz, beschädigte Dateien, Scans ohne Text und zu große Dateien, auch aus der Cloud. Das Vorlesen am Handy braucht die App-Version 0.15; Lesen und Suchen gehen schon mit der alten App.
+
+Grenzen sind 8 MiB, 100 Seiten und 500.000 Zeichen. Keine OCR oder originalgetreue Seitenansicht. Die geschützten POST-Routen verarbeiten die PDF im Speicher und liefern Ergebnisse mit no-store. Der Lesetext bleibt bis zum nächsten Import oder Neuladen im Tab.
+
+Nachweis am PC mit künstlicher PDF im 360 Pixel breiten Chrome-Fenster, echtem Parser und simulierter Sprachausgabe. Die Cloud wurde durch einen Testdienst ersetzt. Echte Android-Tonwiedergabe und private Cloud-Dateien wurden nicht geprüft.
