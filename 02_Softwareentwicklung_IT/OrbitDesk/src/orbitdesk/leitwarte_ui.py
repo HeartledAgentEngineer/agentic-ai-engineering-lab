@@ -8320,7 +8320,7 @@ def render_js() -> str:
     if (ruf !== lauf || lauf.arbeitet || lauf.ohr.spricht) { return; }
     var n = lauf.nach;
     lauf.nach = null;
-    if (n) { rufSatz(lauf, n.stuecke, n.rate, true); } else if (lauf.offen) { var o = lauf.offen; lauf.offen = null; rufAntwort(lauf, o.text, o.nurGeraet); }
+    if (n) { rufSatz(lauf, n.stuecke, n.rate, true); } else if (lauf.offen) { var o = lauf.offen; lauf.offen = null; rufAntwort(lauf, o.text, o.nurGeraet, o.grenze); }
   }
   function rufEcho(gehoert, gesagt) {      // hat das Mikrofon nur Orbi selbst aufgenommen?
     function worte(t) { return String(t || "").toLowerCase().match(/[a-z0-9äöüß]+/g) || []; }
@@ -8332,7 +8332,7 @@ def render_js() -> str:
     if (lauf.falsch >= 2) { lauf.nurTippen = true; }
   }
   async function rufSatz(lauf, stuecke, rate, dazwischen) {
-    var moment = null;
+    var moment = null, vorher = null;      // vorher: fertige Antwort, die wegen des Nachgeschobenen noch niemand gehört hat
     lauf.arbeitet = true;
     rufZeigen(lauf, "verstehen");
     try {
@@ -8358,12 +8358,13 @@ def render_js() -> str:
         if (lauf.offen || lauf.nach || lauf.ohr.spricht) { rufWeiter(lauf); } else { rufHoeren(lauf); }
         return;
       }
-      lauf.offen = null;
+      vorher = lauf.offen; lauf.offen = null;
       if (dazwischen && /^\s*(stopp?|halt|warte( mal)?|abbrechen|schon gut|egal|vergiss (es|das))[\s.!]*$/i.test(d.text)) { lauf.arbeitet = false; rufHoeren(lauf); return; }
       if (dazwischen && /^\s*(ja|jep|jawohl|okay|ok|genau|passt|einverstanden|leg los|dann|mach(e)?( das| es)?|deleg[a-z]+|führ(e)? das aus|bestätigt?)\b/i.test(d.text) && gezeigterVorschlag && d.text.trim().split(/\s+/).length < 5) {
         lauf.arbeitet = false;      // „ja“ zählt erst, wenn der Vorschlag zu Ende vorgelesen ist
-        rufAntwort(lauf, "Ich war noch nicht fertig. Wenn ich das so machen soll, sag bitte noch einmal ja."); return;
+        rufAntwort(lauf, "Ich war noch nicht fertig. " + (vorher ? vorher.text + " " : "") + "Wenn ich das so machen soll, sag bitte noch einmal ja.", vorher && vorher.nurGeraet, 1800); return;
       }
+      if (/^\s*(nein|falsch|quatsch|sondern|ich mein(e|te))\b/i.test(d.text)) { vorher = null; }      // verbessert: die alte Antwort passt nicht mehr
       rufZeigen(lauf, "denken");
       if (!/^\s*(ja|nein)\b/i.test(d.text)) {
         moment = setTimeout(function () {      // dauert es länger, meldet sich Orbi sofort
@@ -8376,26 +8377,29 @@ def render_js() -> str:
       clearTimeout(moment);
       lauf.fehler = 0; lauf.arbeitet = false;
       if (ruf !== lauf) { return; }
-      lauf.offen = x && x.ok ? { text: x.d.antwort, nurGeraet: x.d.nur_geraet } : { text: "Das hat gerade nicht geklappt. Den Grund siehst du im Chat." };
+      lauf.offen = x && x.ok ? { text: x.d.antwort, nurGeraet: x.d.nur_geraet, vorschlag: x.d.wartet ? x.d.vorschlag : "" } : { text: "Das hat gerade nicht geklappt. Den Grund siehst du im Chat." };
+      if (vorher && vorher.vorschlag && x && x.ok && x.d.plan_offen !== vorher.vorschlag) { vorher = null; }      // dieser Vorschlag gilt nicht mehr
+      if (vorher) { lauf.offen = { text: vorher.text + "\n" + lauf.offen.text, nurGeraet: vorher.nurGeraet || lauf.offen.nurGeraet, vorschlag: lauf.offen.vorschlag || vorher.vorschlag, grenze: 1800 }; }
       rufWeiter(lauf);
     } catch (e) {
       clearTimeout(moment); lauf.arbeitet = false;
       if (ruf !== lauf) { return; }
       diktatMelden(e instanceof TypeError ? "OrbitDesk ist gerade nicht erreichbar." : e.message);
       lauf.fehler = (lauf.fehler || 0) + 1;
-      if (lauf.fehler > 2) { rufEnde("Anruf beendet, die Verbindung klappt gerade nicht"); } else { rufHoeren(lauf); }
+      if (lauf.fehler > 2) { rufEnde("Anruf beendet, die Verbindung klappt gerade nicht"); return; }
+      if (vorher || lauf.offen) { lauf.offen = vorher || lauf.offen; rufWeiter(lauf); } else { rufHoeren(lauf); }      // die fertige Antwort geht nicht verloren
     }
   }
-  function rufAntwort(lauf, text, nurGeraet) {
+  function rufAntwort(lauf, text, nurGeraet, grenze) {
     var runde = lauf.runde = (lauf.runde || 0) + 1, wache = null;
     function weiter() { clearTimeout(wache); if (ruf === lauf && lauf.runde === runde && lauf.zustand === "sprechen") { rufHoeren(lauf); } }
     rufZeigen(lauf, "sprechen");
     lauf.sagt = text; lauf.dazwischen = false; lauf.stuecke = []; lauf.ohr.laut = lauf.ohr.eigen = 0;
     lauf.darf = true;
-    var geht = sprechen(text, 900, weiter, nurGeraet);
+    var geht = sprechen(text, grenze || 900, weiter, nurGeraet);
     lauf.darf = false;
     if (!geht) { weiter(); return; }
-    wache = setTimeout(function () { if (ruf === lauf && lauf.runde === runde) { stille(); } }, 20000 + Math.min(1000, String(text || "").length) * 120);      // meldet die Stimme ihr Ende nie, geht es trotzdem weiter
+    wache = setTimeout(function () { if (ruf === lauf && lauf.runde === runde) { stille(); } }, 20000 + Math.min(grenze || 1000, String(text || "").length) * 120);      // meldet die Stimme ihr Ende nie, geht es trotzdem weiter
   }
   function rufVorrat() {      // die kurzen Sätze liegen danach fertig am PC
     if (PC_STIMMEN[stimmeWahl]) { RUF_MOMENT.forEach(function (t) { tonHolen(t, stimmeWahl).catch(function () {}); }); }

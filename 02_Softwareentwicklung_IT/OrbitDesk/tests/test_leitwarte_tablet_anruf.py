@@ -106,8 +106,28 @@ console.log(JSON.stringify([a, b, c, ruf.zustand, gefragt]));""") == [["sprechen
 
 def test_nachgeschobenes_beim_denken_kommt_nach_der_frage_dran_und_wird_nicht_uebertoent():
     assert _js(SATZ + """var los; bremse = new Promise(function (r) { los = r; }); await satz(); var a = ruf.zustand; sttText = "Und seit wann?"; ton(0.2, 900); los(); await ruhe();
-var b = [ruf.zustand, gesprochen.length, gefragt.length]; ton(0.001, 1000); await ruhe(); console.log(JSON.stringify([a, b, gefragt, gesprochen.length, gilt]));""") == [
-        "denken", ["denken", 0, 1], ["Was machen alle?", "Und seit wann?"], 1, ["keiner", "keiner"]]
+var b = [ruf.zustand, gesprochen.length, gefragt.length]; ton(0.001, 1000); await ruhe(); console.log(JSON.stringify([a, b, gefragt, gesprochen, gilt]));""") == [
+        "denken", ["denken", 0, 1], ["Was machen alle?", "Und seit wann?"], [["Alle arbeiten.\nAlle arbeiten.", True]], ["keiner", "keiner"]], "beide Antworten sind zu hören"
+
+
+NACHSCHUB = SATZ + """var los; bremse = new Promise(function (r) { los = r; }); await satz(); ton(0.2, 900); los(); await ruhe(); bremse = null; """
+
+
+def test_wer_sich_verbessert_hoert_die_alte_antwort_nicht_mehr():
+    assert _js(NACHSCHUB + """sttText = "Nein, ich meine gestern."; antwort = { ok: true, d: { antwort: "Gestern lief alles.", nur_geraet: false } }; ton(0.001, 1000); await ruhe();
+console.log(JSON.stringify(gesprochen));""") == [["Gestern lief alles.", False]]
+
+
+def test_ein_ueberholter_vorschlag_wird_nicht_mehr_vorgelesen():
+    ablauf = """antwort = { ok: true, d: { antwort: "Soll ich A?", nur_geraet: false, wartet: true, vorschlag: "a" } };""" + NACHSCHUB
+    assert _js(ablauf + """antwort = { ok: true, d: { antwort: "Soll ich B?", nur_geraet: false, wartet: true, vorschlag: "b", plan_offen: "b" } }; ton(0.001, 1000); await ruhe();
+console.log(JSON.stringify(gesprochen));""") == [["Soll ich B?", False]]
+    assert _js(ablauf + """antwort = { ok: true, d: { antwort: "Seit heute.", nur_geraet: false, plan_offen: "a" } }; ton(0.001, 1000); await ruhe();
+console.log(JSON.stringify(gesprochen));""") == [["Soll ich A?\nSeit heute.", False]]
+
+
+def test_scheitert_das_nachgeschobene_kommt_die_fertige_antwort_trotzdem():
+    assert _js(NACHSCHUB + """sttStatus = 502; ton(0.001, 1000); await ruhe(); console.log(JSON.stringify([gesprochen, gefragt.length]));""") == [[["Alle arbeiten.", True]], 1]
 
 
 def test_ein_geraeusch_beim_denken_verschluckt_die_antwort_nicht():
