@@ -54,6 +54,15 @@ der Pull-Request-Nummer `(#N)` oder, wenn keine genannt ist, der Kurz-SHA.
 
 ### Geändert
 
+- Mindestversionen in `requirements.txt` angehoben: `anthropic` von `>=0.40.0`
+  auf `>=2.20.0` (übernimmt Dependabot PR #143) und `beautifulsoup4` von
+  `>=4.12.0` auf `>=4.15.0` (übernimmt Dependabot PR #144). Beide Aufrufer
+  (`external/claude_concert_client.py`, `external/claude_setlist_client.py`,
+  `BeautifulSoup`-Nutzung mit `html.parser` und `lxml`) wurden gegen
+  `anthropic 2.25.0` und `beautifulsoup4 4.15.0` geprüft; keine inkompatiblen
+  Sampling-Parameter (`temperature`/`top_p`/`top_k`), Fehlerhierarchie
+  unverändert (#805).
+
 - Dokumentation zu Status, Netzwerkzugriff, Datenschutz und Sicherheit ehrlich
   am Code ausgerichtet: Concertify ist eine Demo (Flask-Entwicklungsserver),
   bindet auf `0.0.0.0:5000` (im lokalen Netzwerk erreichbar, keine
