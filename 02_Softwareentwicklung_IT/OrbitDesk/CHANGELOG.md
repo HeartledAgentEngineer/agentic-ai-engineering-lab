@@ -1,5 +1,15 @@
 ## Unveröffentlicht
 
+## [0.11.90] - 2026-12-29
+
+### Behoben
+- Unter jedem Plan von Orbi stehen „Ja“ und „Nein“ als Knöpfe. Nach dem Nachsehen im Projekt fehlten sie, der Plan sah dadurch aus wie schon ausgeführt (#808).
+- „Dann delegier das“, „mach das so“ und ähnliche ganze Sätze gelten als Ja. Löschen braucht weiter „ja, löschen“ (#808).
+
+### Neu
+- Jeder Schritt eines Plans zeigt, ob er wartet, erledigt, gescheitert oder nicht ausgeführt ist. Nach fünf Minuten ohne Antwort steht dort
+  „Abgelaufen. Nichts davon wurde ausgeführt.“ (#808).
+
 ## [0.11.89] - 2026-12-29
 
 ### Neu

@@ -153,6 +153,8 @@ def frage(
         **({"nur_geraet": True} if getattr(lauf, "chat_inhalt", False) else {}),      # Chattext: kein Sprachdienst (#772)
         **({"zeigen": lauf.zeigen} if getattr(lauf, "zeigen", None) else {}),
         **({"wartet": True} if getattr(lauf, "wartet", False) else {}),
+        **({"plan": lauf.plan_stand} if getattr(lauf, "plan_stand", None) else {}),
+        **({"loeschen": True} if getattr(lauf, "wartet", False) and getattr(lauf, "loeschen", False) else {}),
         **({"vorschlag": lauf.vorschlag} if getattr(lauf, "vorschlag", "") else {}),
         **({"quellen": lauf.quellen} if getattr(lauf, "quellen", None) else {}),
     }

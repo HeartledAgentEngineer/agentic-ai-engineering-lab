@@ -643,6 +643,9 @@ _SEITE = """<!doctype html>
     .blase.ereignis.gelandet { border-left-color:#46d17a; } .blase.ereignis.hakt { border-left-color:#ff6b6b; } .blase.ereignis.wartet { border-left-color:var(--warn); }
     .blase.wechsel { border-left:3px solid var(--akzent2); background:rgba(159,140,240,.13); font-size:.83rem; }
     .blase a { display:block; margin-top:4px; color:#9fd2ff; }
+    .plan-stand { margin-top:7px; padding:7px 9px; border-left:3px solid #9fb4c8; border-radius:6px; background:rgba(120,190,255,.07); font-size:.85rem; }
+    .plan-stand b { display:block; margin-bottom:3px; } .plan-stand div { margin-top:4px; overflow-wrap:anywhere; }
+    .plan-stand.wartet { border-left-color:#f5af4e; background:rgba(245,175,78,.12); } .plan-stand.fertig { border-left-color:#46d17a; } .plan-stand.fehler { border-left-color:#ff6b6b; }
     .weg { font-size:.75rem; color:var(--muted); margin-top:3px; }
     .quellen { margin-top:5px; font-size:.78rem; color:var(--muted); } .quellen summary { cursor:pointer; color:#9fd2ff; }
     .quellen b { display:block; margin-top:6px; color:var(--text); } .quellen button { font-size:.76rem; padding:2px 8px; margin-top:3px; }
@@ -4214,13 +4217,47 @@ def render_js() -> str:
       })
       .catch(function (err) { warte.lastChild.textContent = "Fehler: " + err.message; });
   }
-  function bestaetigen(b, wort, vorschlag) {
+  // #808: Was wartet, was ist erledigt? Ein Plan sieht nie aus, als wäre er schon gelaufen.
+  var PLAN_FRIST = 300000, PLAN_ZEICHEN = { wartet: "⏳", erledigt: "✅", gescheitert: "❌", offen: "⏸" };
+  function planKopf(schritte) {
+    function zahl(s) { return schritte.filter(function (x) { return x.stand === s; }).length; }
+    var n = schritte.length, wort = n === 1 ? "Ein Schritt" : n + " Schritte";
+    if (zahl("wartet")) { return "Noch nichts ausgeführt. " + wort + (n === 1 ? " wartet" : " warten") + " auf dein Ja."; }
+    if (zahl("erledigt") === n) { return n === 1 ? "Erledigt." : "Alle " + n + " Schritte sind erledigt."; }
+    return zahl("erledigt") + " von " + n + " erledigt" + (zahl("gescheitert") ? ", " + zahl("gescheitert") + " gescheitert" : "") + (zahl("offen") ? ", " + zahl("offen") + " nicht ausgeführt" : "") + ".";
+  }
+  function planZeigen(b, d) {
+    var s = d.plan;
+    if (!s || !s.length) { return; }
+    var wartet = s.some(function (x) { return x.stand === "wartet"; }), gut = s.every(function (x) { return x.stand === "erledigt"; });
+    var k = knoten("div", undefined, b, "plan-stand " + (wartet ? "wartet" : gut ? "fertig" : "fehler"));
+    knoten("b", planKopf(s), k);
+    s.forEach(function (x) { knoten("div", (PLAN_ZEICHEN[x.stand] || "·") + " " + x.text, k); });
+    if (wartet) {
+      k.dataset.vorschlag = d.vorschlag || "";
+      setTimeout(function () { planEnde(k, "Abgelaufen. Nichts davon wurde ausgeführt."); }, PLAN_FRIST);
+    }
+  }
+  function planEnde(k, text) {
+    if (!k.classList.contains("wartet")) { return; }
+    k.classList.remove("wartet"); k.firstChild.textContent = text;
+    var ja = k.parentNode && k.parentNode.querySelector(".orbi-ja");
+    if (ja) { ja.remove(); }
+  }
+  function planAlt(d) {      // die neue Antwort beendet einen Plan, der noch wartete
+    var beantwortet = d.weg === "bestaetigung" && !d.wartet, ersetzt = d.vorschlag && d.plan;
+    if (!beantwortet && !ersetzt) { return; }
+    Array.prototype.forEach.call(document.querySelectorAll("#orbi-liste .plan-stand.wartet"), function (k) {
+      planEnde(k, ersetzt ? "Ersetzt durch den Plan darunter. Nichts davon wurde ausgeführt." : d.plan ? "Beantwortet, das Ergebnis steht darunter." : "Nicht ausgeführt.");
+    });
+  }
+  function bestaetigen(b, wort, vorschlag, loeschen) {
     Array.prototype.forEach.call(document.querySelectorAll("#orbi-liste .orbi-ja"), function (alt) { alt.remove(); });   // nur die letzte Frage gilt
     var zeile = knoten("div", undefined, b, "start orbi-ja");
     var ja = knoten("button", "✅ Ja, " + (wort || "starten"), zeile), nein = knoten("button", "✖ Nein", zeile);
     ja.type = nein.type = "button";
     function weg(text) { b.removeChild(zeile); fragen(text, vorschlag); }
-    ja.addEventListener("click", function () { weg("ja"); });
+    ja.addEventListener("click", function () { weg(loeschen ? "ja, löschen" : "ja"); });
     nein.addEventListener("click", function () { weg("nein"); });
     el("orbi-liste").scrollTop = el("orbi-liste").scrollHeight;
   }
@@ -7555,7 +7592,7 @@ def render_js() -> str:
   function wegInfo(d) {
     if (d.weg === "lokal" && ["orbitstatus", "ueberblick", "fortsetzen", "durchgang", "bedienen"].indexOf(d.intent) >= 0) return "Direkt aus der Leitwarte";
     var teile = [d.antwortgeber, d.ersatz, "Weg: " + (WEG_TEXT[d.weg] || d.weg || "?") + (d.intent && d.intent !== "-" ? " (" + d.intent + ")" : "")];
-    (d.schritte || []).forEach(function (s) { teile.push("Werkzeug " + s.werkzeug + (s.ergebnis ? ": " + s.ergebnis : "")); });
+    (d.plan ? [] : d.schritte || []).forEach(function (s) { teile.push("Werkzeug " + s.werkzeug + (s.ergebnis ? ": " + s.ergebnis : "")); });
     return teile.filter(Boolean).join(" · ");
   }
   // #430: worauf sich die Antwort stützt. Der Chatbeitrag kommt erst auf Klick, über denselben Weg wie das Mitlesen.
@@ -7716,9 +7753,10 @@ def render_js() -> str:
         if (!x.ok) { blase("Fehler: " + (x.d.fehler || "unbekannt"), "orbi"); return x; }
         var antwort = blase(x.d.antwort || "(keine Antwort)", "orbi", wegInfo(x.d), undefined, !x.d.nur_geraet);
         if (!ausAnruf) { vorlesen(x.d.antwort, true, false, x.d.nur_geraet); }
+        planAlt(x.d); planZeigen(antwort, x.d);
         quellenZeigen(antwort, x.d.quellen);
         orbiZeigen(x.d.zeigen, true);
-        if (x.d.wartet) { bestaetigen(antwort, x.d.intent === "bedienen" ? "machen" : x.d.zeigen && "speichern", x.d.vorschlag); }      // #428: erst die Vorschau, dann ein Klick
+        if (x.d.wartet) { bestaetigen(antwort, x.d.loeschen ? "löschen" : x.d.intent === "bedienen" ? "machen" : x.d.plan ? "ausführen" : x.d.zeigen && "speichern", x.d.vorschlag, x.d.loeschen); }      // #428: erst die Vorschau, dann ein Klick
         if (!el("orbi-log").classList.contains("hidden")) { logLaden(); }
         // #301: Bei erfolgloser Erneuerung keinen zweiten externen Abruf auslösen.
         if (x.d.board_veraltet) { signaleLaden(); } else { laden(); }
