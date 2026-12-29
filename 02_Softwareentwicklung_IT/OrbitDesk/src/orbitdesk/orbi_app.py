@@ -294,7 +294,7 @@ def aufgabe_schieben(a: dict) -> tuple[bool, str]:
 
 # --- Feste Sätze: ohne Modell, sofort ---------------------------------------------------------------------------------
 
-_FUELL = re.compile(r"\b(?:orbi|hey|hallo|bitte|mal|mir|doch|jetzt|gerne?|wieder|kannst du|könntest du)\b")
+_FUELL = re.compile(r"\b(?:orbi|hey|hallo|bitte|mal|mir|doch|jetzt|gerne?|wieder|kannst du|könntest du|kannste|ähm?|äh|öhm?|hm+|also|einmal|okay|ok|danke|eben|schnell)\b")
 _ZEIG = r"(?:zeige?n?|öffne|oeffne|geh(?:e)? (?:zu|in|auf)) (?:die |das |den |unser |unseren )?"
 _ZEITRAUM = {"15 minuten": "min15", "letzten 15 minuten": "min15", "30 minuten": "min30", "letzten 30 minuten": "min30", "3 stunden": "std3",
              "letzten 3 stunden": "std3", "1 jahr": "jahr_roll", "letzten 12 monate": "jahr_roll", "letzten stunde": "stunde", "letzte stunde": "stunde", "heute": "heute", "gestern": "gestern", "24 stunden": "h24", "letzten 24 stunden": "h24",
@@ -325,6 +325,14 @@ _SAETZE: tuple[tuple[str, str], ...] = (
 )
 _KOSTEN = re.compile(_ZEIG + r"(?:hermes )?(?:api )?(?:kosten|kostenliste)(?: je chat)?(?: (?:für |von |der |den |die |seit )*(?P<z>.+))?")
 _PROJEKT = re.compile(_ZEIG + r"projekt (?P<p>[\w ]+)")
+# #796: so wird es gesprochen, mit doppelten Artikeln und dem Verb am Ende
+_ART = r"(?:(?:die|das|den|der|dem|von|vom|für|zu|zum) )*"
+_TAFEL = r"(?:(?:kanban ?)?(?:board|tafel)|kanban|projekt)"
+_TAFEL_AUF = re.compile(r"(?:zeige?n?|öffne|mache?) " + _ART + _TAFEL + " " + _ART + r"(?:projekt )?(?P<p>[\w ]+?)(?: auf)?"
+                        + "|" + _ART + _TAFEL + " " + _ART + r"(?:projekt )?(?P<q>[\w ]+?) (?:öffnen|zeigen|aufmachen)")
+_WEG = r"(?:(?:kanban ?)?(?:fenster|board|tafel|ansicht|karte)|kanban|projekt)"
+_ZU = re.compile(r"(?:schließe?|mache?) (?:(?:das|die|es|den) )*(?:" + _WEG + r" )?(?:zu|" + _WEG + r")"
+                 r"|schließe? (?:das|es)|(?:(?:das|die|es|den) )*(?:" + _WEG + r" )?(?:schließen|zumachen)(?: (?:das |die )?" + _WEG + r")?")
 _NAMEN = {"automatik": "automatik", "rückweg": "rueckweg", "automatischen rückweg": "rueckweg", "chat mitgeben": "chat_mitgeben", "chat bei übergabe mitgeben": "chat_mitgeben",
           "programmwechsel": "wechsel", "automatischen programmwechsel": "wechsel", "automatischen wechsel": "wechsel", "nächste aufgabe": "naechste_aufgabe",
           "nächste aufgabe starten": "naechste_aufgabe", "pull requests zu ende bringen": "pull_requests", "pull requests landen": "pull_requests",
@@ -353,6 +361,10 @@ def erkennen(text: str) -> dict[str, Any] | None:
     if m := _KOSTEN.fullmatch(s):
         zeitraum = _ZEITRAUM.get(m["z"] or "")
         return None if m["z"] and not zeitraum else schritt("ansicht_oeffnen", ansicht="kosten", zeitraum=zeitraum)
+    if _ZU.fullmatch(s) and not re.fullmatch(r"mache? .*(?<! zu)", s):
+        return schritt("ansicht_oeffnen", ansicht="zu")
+    if m := _TAFEL_AUF.fullmatch(s):
+        return schritt("ansicht_oeffnen", ansicht="projekt", thema=m["p"] or m["q"])
     if m := _PROJEKT.fullmatch(s):
         return schritt("ansicht_oeffnen", ansicht="projekt", thema=m["p"])
     for muster, name in _SAETZE:

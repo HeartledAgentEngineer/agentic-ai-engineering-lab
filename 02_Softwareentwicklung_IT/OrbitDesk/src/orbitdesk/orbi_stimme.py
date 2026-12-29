@@ -7,7 +7,10 @@ from __future__ import annotations
 
 import re
 import threading
+import time
 from typing import Callable
+
+from .orbi_diktat import _dauer
 
 HOECHSTENS = 600      # Zeichen je Abschnitt, die Oberfläche teilt längere Texte
 RATE = 24000          # ein Kanal, 16 Bit
@@ -47,6 +50,7 @@ def ton(text: object, stimme: object, erzeugen: Callable[..., object] | None = N
         raise StimmeFehler(403, "Dieser Text ist geschützt und geht an keinen Sprachdienst.")
     if not _ZUGLEICH.acquire(timeout=20):
         raise StimmeFehler(503, "Der Sprachdienst ist gerade ausgelastet.")
+    ab = time.monotonic()
     try:
         pfad = (erzeugen or sprach_agent.klaus_engine.pcm_erzeugen)(text, profil)
         roh = pfad.read_bytes() if pfad else b""      # type: ignore[attr-defined]
@@ -54,6 +58,7 @@ def ton(text: object, stimme: object, erzeugen: Callable[..., object] | None = N
         roh = b""
     finally:
         _ZUGLEICH.release()
+        _dauer("stimme", ab)
     if not roh:
         raise StimmeFehler(502, "Der Sprachdienst antwortet gerade nicht.")
     return roh
