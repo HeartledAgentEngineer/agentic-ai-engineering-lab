@@ -602,7 +602,7 @@ WERKZEUGE: dict[str, Werkzeug] = dict([
     _w("schalter_stellen", AENDERN, {"schalter": True, "wert": True, "thema": False}, orbi_app.vorlesen_schalter, _app(orbi_app.schalten)),
     _w("projekt_verschieben", AENDERN, {"projekt": True, "platz": True, "bezug": False}, orbi_app.vorlesen_projekt,
        _app(orbi_app.projekt_schieben)),
-    _w("aufgabe_verschieben", AENDERN, {"nummer": True, "platz": True, "bezug": False}, orbi_app.vorlesen_aufgabe,
+    _w("aufgabe_verschieben", AENDERN, {"nummer": True, "platz": True, "bezug": False, "thema": False}, orbi_app.vorlesen_aufgabe,
        _app(orbi_app.aufgabe_schieben)),
     _w("thema_loeschen", LOESCHEN, {"thema": True},
        lambda a: f"das Thema {a['thema']} vollständig löschen", _loesch_thema),

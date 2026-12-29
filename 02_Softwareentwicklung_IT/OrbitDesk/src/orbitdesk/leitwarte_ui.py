@@ -4010,6 +4010,13 @@ def render_js() -> str:
     if (index < 0 || liste.length < 2) { return; }
     var zeile = knoten("div", undefined, k, "folge");
     knoten("span", (index + 1) + " / " + liste.length, zeile);
+    var ganz = knoten("button", fertig ? "⤒ Ganz nach oben" : "⤒", zeile);      // #836: ein Klick statt vieler
+    ganz.type = "button"; ganz.disabled = index === 0;
+    ganz.title = "#" + nr + " ganz nach oben"; ganz.setAttribute("aria-label", ganz.title);
+    ganz.addEventListener("click", function () {
+      ganz.disabled = true;
+      folgeSenden("/api/issue/folge", { nummer: nr, vor: liste[0] }, "reihenfolge", board.reihenfolge).then(function () { if (fertig) { fertig(); } });
+    });
     [-1, 1].forEach(function(d) {
       var btn = knoten("button", d < 0 ? "↑" : "↓", zeile);
       btn.type = "button";
