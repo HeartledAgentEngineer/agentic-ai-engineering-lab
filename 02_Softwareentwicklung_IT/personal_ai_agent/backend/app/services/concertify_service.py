@@ -18,7 +18,7 @@ def _pfad() -> str:
 
 def konzerte(heute: Optional[date] = None) -> Dict[str, Any]:
     """Kommende Termine zuerst, vergangene rückwärts. Jeder Act trägt seine Setlist, falls bekannt."""
-    leer = {"ok": False, "stand": "", "kommende": [], "vergangene": []}
+    leer = {"ok": False, "stand": "", "kommende": [], "vergangene": [], "playlists": []}
     try:
         with open(_pfad(), encoding="utf-8") as datei:
             daten = json.load(datei)
@@ -29,12 +29,15 @@ def konzerte(heute: Optional[date] = None) -> Dict[str, Any]:
             for k in daten["konzerte"]
         ]
         stand = str(daten.get("stand") or "")
+        playlists = [{"id": str(p["id"]), "name": str(p["name"]), "erstellt": str(p["erstellt"]),
+                      "bands": [{"name": str(b["name"]), "lieder": [str(t) for t in b["lieder"]]} for b in p["bands"]]}
+                     for p in daten.get("playlists") or []]
     except FileNotFoundError:
         return {**leer, "hinweis": FEHLT}
     except (OSError, ValueError, KeyError, TypeError, AttributeError):
         return {**leer, "hinweis": "Die Konzertdatei ist nicht lesbar. Bitte am PC neu senden."}
     grenze = (heute or date.today()).isoformat()
-    return {"ok": True, "stand": stand, "hinweis": "",
+    return {"ok": True, "stand": stand, "hinweis": "", "playlists": playlists,
             "kommende": [k for k in alle if k["datum"] >= grenze],
             "vergangene": [k for k in reversed(alle) if k["datum"] < grenze]}
 
