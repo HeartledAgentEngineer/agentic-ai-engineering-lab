@@ -123,6 +123,7 @@ def test_antworten_schreibt_ein_weg_ereignis_lokal_ohne_wortlaut(monkeypatch):
     orbi_sitzung.antworten(satz, lambda s: None)
     weg = [e for e in erfasst if e[0] == "weg"]
     assert len(weg) == 1
+    assert weg[0][1].pop("ms") >= 0      # #796: Dauer ohne Wortlaut
     assert weg[0][1] == {"art": "lokal", "intent": "aktive_chats", "zeichen": len(satz)}
     assert satz not in repr(erfasst)
 
@@ -133,6 +134,7 @@ def test_antworten_weg_art_sperre_und_llm(monkeypatch):
     orbi_sitzung.zuruecksetzen()
     monkeypatch.setattr(sprach_agent, "stt_blockiert_grund", lambda **k: "sensibel")
     orbi_sitzung.antworten("Erzähl mir etwas Nettes", lambda s: None)
+    assert erfasst[-1][1].pop("ms") >= 0
     assert erfasst[-1] == ("weg", {"art": "sperre", "intent": "-", "zeichen": len("Erzähl mir etwas Nettes")})
 
 
