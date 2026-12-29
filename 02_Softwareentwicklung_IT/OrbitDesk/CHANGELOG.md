@@ -1,5 +1,12 @@
 ## Unveröffentlicht
 
+## [0.12.14] - 2026-12-29
+
+### Neu
+
+- „Abgeschlossen“ in der Projektansicht zeigt die geschlossenen Issues des Projekts mit Datum, auch wenn dort lange nichts lief. Ältere kommen auf Knopfdruck dazu (#854).
+- Der Projektchat zeigt auch frühere Chats von Claude Code, Codex und Antigravity zum Nachlesen. Fehlt einer, steht der Grund darüber (#854).
+
 ## [0.12.13] - 2026-12-29
 
 ### Neu

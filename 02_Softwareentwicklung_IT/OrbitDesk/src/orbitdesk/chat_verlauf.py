@@ -12,18 +12,32 @@ import heapq
 import json
 import re
 import sqlite3
+import time
+from collections import Counter
 from collections.abc import Iterator
-from datetime import datetime
+from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, NamedTuple
 
-from . import besitz, chat_discovery, chat_mitlesen as cm, leitwarte_daten, paare
+from . import assistent_vorgaenge, besitz, chat_discovery, chat_inspektor, chat_mitlesen as cm, chat_register, leitwarte_bindung as lb, leitwarte_daten, paare
 
 SEITE = 60                   # Beiträge je Stück, Werkzeugschritte in Folge zählen als einer
 FENSTER_MAX = 400            # so viele neue Beiträge hält eine offene Ansicht, danach beginnt sie neu am Ende
 ZEILEN_MAX = 6000            # je Chat und Stück
 ZEILEN_FENSTER = 60_000      # beim Auffrischen der offenen Ansicht, dort begrenzt schon die Lesestelle
 RUNDEN = 5                   # so oft liest ein Aufruf weiter, solange nur Zeilen ohne Beitrag kommen
+FRUEHERE_MAX = 20            # so viele frühere Chats stehen höchstens mit im Verlauf (#854)
+MERKEN_S = 60.0              # so lange gilt die Liste der Codex-Chats und die vergebliche Suche nach einem Protokoll
+FEHLT = "Das Protokoll liegt nicht mehr auf diesem PC."
+GESPERRT = "Gesperrt, weil der Chat auch zu einem sensiblen Thema gehört."
+FREMD = "Gehört inzwischen zu einem anderen Projekt und steht dort."
+HERMES_FRUEHER = "Frühere Chats aus Hermes können Persönliches enthalten und bleiben deshalb in Hermes."
+HERMES_ZU = "Hermes lässt sich gerade nicht lesen. OrbitDesk versucht es weiter."
+ZU_ALT = f"Älter als die {FRUEHERE_MAX} neuesten früheren Chats, die hier stehen."
+UNKLAR = "Die Liste der Übergaben ist nicht lesbar. Frühere Chats bleiben deshalb zu."
+NUR_FRUEHER = "Hier stehen frühere Chats zum Nachlesen. Schreiben kannst du nur an einen Chat, der mit dem Projekt verbunden ist."
+_codex_liste: dict[str, Any] = {"zeit": None, "chats": []}
+_vermisst: dict[tuple[str, str], float] = {}
 _STELLE = re.compile(r"([0-9a-f]{10}):(\d{1,15})")
 
 
@@ -156,6 +170,83 @@ def _hermes_ende(sitzung: str) -> tuple[int, str] | None:
             con.close()
 
 
+def _gehoert(name: str, ziel: str) -> bool:
+    return ziel in (lb.projekt(name), lb.chat_projekt(name))
+
+
+def _sensibel(name: str) -> bool:
+    return any(chat_inspektor.ist_sensibles_thema(n) for n in (name, lb.projekt(name), lb.chat_projekt(name)))
+
+
+def _codex_im_ordner(ziel: str) -> Iterator[tuple[str, str]]:
+    """`(Kennung, Titel)` der Codex-Chats aus dem Arbeitsordner `wt-<projekt>`, früher auch `wt-<projekt>-<kurzname>-<nr>`.
+
+    Andere Ordner zählen nicht: Im Hauptordner liegen Chats aller Art, dort wäre die Zuordnung geraten.
+    """
+    if _codex_liste["zeit"] is None or time.monotonic() - _codex_liste["zeit"] >= MERKEN_S:
+        chats, _status = chat_register._sicher(chat_register._codex, datetime.fromtimestamp(0, timezone.utc))
+        _codex_liste.update(zeit=time.monotonic(), chats=chats)
+    for c in _codex_liste["chats"]:
+        name = c.ordner.replace("\\", "/").rstrip("/").rpartition("/")[2].lower()
+        kurz = name[3:] if name.startswith("wt-") else ""
+        if kurz and not _sensibel(kurz) and (_gehoert(kurz, ziel) or re.fullmatch(re.escape(ziel) + r"-[a-z0-9-]*\d+", kurz)):
+            yield c.kennung, c.titel
+
+
+def _protokoll(harness: str, sitzung: str) -> Path | None:
+    """Wie `cm._datei`, aber eine vergebliche Suche gilt eine Weile. Sie kostet je Chat rund 0,4 s."""
+    if time.monotonic() - _vermisst.get((harness, sitzung), -MERKEN_S) < MERKEN_S:
+        return None
+    datei = cm._datei(harness, sitzung)
+    if datei is None:
+        _vermisst[harness, sitzung] = time.monotonic()
+    return datei
+
+
+def _fruehere(thema: str, aktuell: list[tuple]) -> tuple[list[tuple], list[tuple[str, str]]]:
+    """#854: Chats, die früher an dem Projekt gearbeitet haben, nur zum Lesen. Dazu `(Programm, Grund)` für jeden, der fehlt.
+
+    Verbunden ist je Projekt und Programm nur der jetzige Chat. Die Vorgänger stehen im Verzeichnis der Übergaben, die von Codex
+    zusätzlich in dessen Chatliste. Wer irgendwo zu einem sensiblen Thema gehört, bleibt zu, ohne dass sein Protokoll geöffnet wird.
+    """
+    ziel = lb.projekt(thema)
+    gebunden = chat_inspektor.gebundene_sitzungen()
+    try:
+        vorgaenge = assistent_vorgaenge.lesen_geprueft()
+    except assistent_vorgaenge.AssistentFehler:
+        return [], [("", UNKLAR)]      # darin könnte stehen, dass ein Chat gesperrt ist
+    alle = [(name, h, sid.lower() if h == "codex" else sid) for name, h, sid in gebunden] + [(v.thema, c["werkzeug"], c["kennung"].lower() if c["werkzeug"] == "codex" else c["kennung"]) for v in vorgaenge for c in (v.von_chat, v.nach_chat) if c]
+    gesperrt = {(h, sid) for name, h, sid in alle if _sensibel(name)}
+    fremd = {(h, sid) for name, h, sid in alle[:len(gebunden)] if not _gehoert(name, ziel)}
+    suche = dict.fromkeys((h, sid) for name, h, sid in alle if _gehoert(name, ziel))
+    for sid, titel in _codex_im_ordner(ziel):
+        suche.setdefault(("codex", sid))
+        if chat_inspektor._ist_sensibler_kontext(titel):
+            gesperrt.add(("codex", sid))
+    da, fehlend = {(c[1], c[2].lower() if c[1] == "codex" else c[2]) for c in aktuell}, []
+    gefunden: list[tuple] = []
+    for h, sid in suche:
+        if (h, sid) in da or h not in cm.PROGRAMME or not cm._SITZUNG.fullmatch(sid):
+            continue
+        if (h, sid) in gesperrt or (h, sid) in fremd:
+            fehlend.append((h, GESPERRT if (h, sid) in gesperrt else FREMD))
+            continue
+        if h == "hermes":
+            fehlend.append((h, HERMES_FRUEHER))
+            continue
+        try:
+            datei = _protokoll(h, sid)
+            info = datei.stat() if datei else None
+        except OSError:
+            info = None
+        if info:
+            gefunden.append((info.st_mtime, h, sid, datei, thema, info.st_size))
+        else:
+            fehlend.append((h, FEHLT))
+    gefunden.sort(key=lambda c: -c[0])
+    return gefunden[:FRUEHERE_MAX], fehlend + [(c[1], ZU_ALT) for c in gefunden[FRUEHERE_MAX:]]
+
+
 def _zustaendig(thema: str) -> str:
     """Wer das Projekt laut Besitzdatei führt, leer ohne Datei."""
     try:
@@ -201,28 +292,43 @@ def _mischen(quellen: dict[str, tuple[str, Iterator[Schritt]]], stellen: dict[st
     return aus, False
 
 
+def _zaehlen(luecken: list[tuple[str, str]], filter_: str) -> list[dict[str, Any]]:
+    return [{"harness": h, "grund": g, "zahl": n} for (h, g), n in Counter(luecken).items() if not filter_ or h in ("", filter_)]
+
+
 def stand(thema: str, filter_: str = "", *, bevorzugt: str = "", vor: str = "", seit: str = "", marke: str = "") -> dict[str, Any]:
     """Ohne Lesestelle das neueste Stück, mit `vor` das nächste ältere, mit `seit` alles ab dieser Stelle (für die offene Ansicht)."""
     leer = {"thema": thema, "filter": filter_, "harness": "", "sitzung": "", "status": "", "zeit": "", "marke": "", "beitraege": [],
-            "programme": [], "ab": "", "aelter": False}
-    alle = cm._chats_finden(thema, "")
-    if isinstance(alle, str):
-        return {**leer, "grund": alle}
+            "programme": [], "ab": "", "aelter": False, "fehlend": []}
+    verbunden = cm._chats_finden(thema, "")
+    if isinstance(verbunden, str):
+        if verbunden != cm.KEIN_CHAT:      # gesperrt: auch keine früheren Chats suchen
+            return {**leer, "grund": verbunden}
+        verbunden = []
+    frueher, luecken = _fruehere(thema, verbunden)
+    alle = verbunden + frueher
+    hermes = {c[2]: _hermes_ende(c[2]) for c in alle if c[1] == "hermes"}
+    luecken += [("hermes", HERMES_ZU) for ende in hermes.values() if ende is None]
+    if not alle:
+        return {**leer, "grund": cm.KEIN_CHAT, "fehlend": _zaehlen(luecken, "")}
     programme = sorted({c[1] for c in alle}, key=lambda h: list(cm.PROGRAMME).index(h) if h in cm.PROGRAMME else 9)
     if filter_ and filter_ not in programme:      # gemerkte Wahl aus einem anderen Projekt
         filter_ = ""
     chats = [c for c in alle if not filter_ or c[1] == filter_]
-    hermes = {c[2]: _hermes_ende(c[2]) for c in alle if c[1] == "hermes"}
     chats = [c for c in chats if c[1] != "hermes" or hermes[c[2]]]
     enden = {_schluessel(c[1], c[2]): hermes[c[2]][0] if c[1] == "hermes" else _ende(c[3], c[5]) for c in chats}
     alt = stellen_lesen(vor)
-    kopf = {**leer, "filter": filter_, "programme": programme, "grund": ""}
+    kopf = {**leer, "filter": filter_, "programme": programme, "grund": "", "fehlend": _zaehlen(luecken, filter_)}
     if not vor:
-        ziel = _empfaenger(alle, thema, filter_, bevorzugt)
-        kopf["marke"] = _stellen_text(enden) + f"|{ziel[2]}"
-        kopf.update(cm.kopf(ziel))
-        if ziel[1] == "hermes" and hermes[ziel[2]]:
-            kopf["zeit"] = hermes[ziel[2]][1]
+        # Geschrieben wird nur an verbundene Chats. Hat das gefilterte Programm nur frühere, gibt es kein Ziel (#854).
+        ziel = _empfaenger(verbunden, thema, filter_, bevorzugt) if any(not filter_ or c[1] == filter_ for c in verbunden) else None
+        kopf["marke"] = _stellen_text(enden) + f"|{ziel[2] if ziel else ''}"
+        if ziel:
+            kopf.update(cm.kopf(ziel))
+            if ziel[1] == "hermes" and hermes[ziel[2]]:
+                kopf["zeit"] = hermes[ziel[2]][1]
+        else:
+            kopf["grund"] = NUR_FRUEHER
         if marke and marke == kopf["marke"]:
             return {**{k: v for k, v in kopf.items() if k not in ("beitraege", "ab", "aelter")}, "unveraendert": True}
 

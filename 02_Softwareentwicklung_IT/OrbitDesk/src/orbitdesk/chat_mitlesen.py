@@ -28,6 +28,8 @@ TEXT_MAX = 4000
 BILD = "🖼 Bild angehängt"
 NACHRICHT_MAX = 2000
 PROGRAMME = ("claude", "codex", "agy", "hermes")
+SENSIBEL = "Sensibles Thema. Der Inhalt bleibt bei Hermes."
+KEIN_CHAT = "Kein Chat für dieses Projekt registriert."
 ZEILEN_MAX = 3000   # Obergrenze je Abruf, falls eine Sitzung lange nur Werkzeuge benutzt
 
 _SYSTEMTEXT = re.compile(r"<(system-reminder|environment_context|user_instructions|permissions instructions|"
@@ -182,7 +184,7 @@ def _chats_finden(thema: str, harness: str) -> list[tuple] | str:
     """Registrierte Chats des Projekts, jeder einmal, oder der Grund, warum keiner gezeigt wird."""
     ziel = leitwarte_bindung.projekt(thema)
     if not ziel or chat_inspektor.ist_sensibles_thema(thema) or chat_inspektor.ist_sensibles_thema(ziel):
-        return "Sensibles Thema. Der Inhalt bleibt bei Hermes."
+        return SENSIBEL
     kandidaten: list[tuple] = []
     for name in sorted({thema} | leitwarte_bindung.signal_themen({ziel})):
         if chat_inspektor.ist_sensibles_thema(name):
@@ -198,7 +200,7 @@ def _chats_finden(thema: str, harness: str) -> list[tuple] | str:
             if (info or h == "hermes") and not any((k[1], k[2]) == (h, sid) for k in kandidaten):
                 kandidaten.append((info.st_mtime if info else 0.0, h, sid, datei, name, info.st_size if info else 0))
     if not kandidaten:
-        return "Kein Chat für dieses Projekt registriert."
+        return KEIN_CHAT
     return kandidaten
 
 

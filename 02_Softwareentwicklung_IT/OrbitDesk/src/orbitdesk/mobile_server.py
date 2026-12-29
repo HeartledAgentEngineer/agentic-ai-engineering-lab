@@ -755,6 +755,20 @@ class _OrbitDeskHandler(BaseHTTPRequestHandler):
             except Exception:  # noqa: BLE001 - saubere Antwort statt Verbindungsabbruch, ohne Inhalt
                 self._sende_json(HTTPStatus.SERVICE_UNAVAILABLE, {"fehler": "GitHub antwortet gerade nicht."})
             return
+        if pfad == "/api/projekt/erledigt":   # #854: geschlossene Aufgaben eines Projekts, nur gelesen
+            if not self._bearer_ok():
+                self._sende_json(HTTPStatus.UNAUTHORIZED, {"fehler": "Nicht autorisiert."})
+                return
+            wahl = parse_qs(urlparse(self.path).query)
+            try:
+                from . import leitwarte_verlauf
+                self._sende_json(HTTPStatus.OK, leitwarte_verlauf.projekt_aufgaben(
+                    wahl.get("projekt", [""])[0][:100], int(wahl.get("anzahl", ["100"])[0][:4])))
+            except ValueError:
+                self._sende_json(HTTPStatus.BAD_REQUEST, {"fehler": "Das Projekt oder die Anzahl ist ungültig."})
+            except Exception:  # noqa: BLE001 - saubere Antwort statt Verbindungsabbruch, ohne Inhalt
+                self._sende_json(HTTPStatus.SERVICE_UNAVAILABLE, {"fehler": "GitHub antwortet gerade nicht."})
+            return
         if pfad == "/api/commits":   # #451: Commits einer Aufgabe, nur lokal gelesen
             if not self._bearer_ok():
                 self._sende_json(HTTPStatus.UNAUTHORIZED, {"fehler": "Nicht autorisiert."})

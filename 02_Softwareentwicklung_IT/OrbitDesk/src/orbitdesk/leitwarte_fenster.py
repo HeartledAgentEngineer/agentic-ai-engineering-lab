@@ -106,11 +106,11 @@ JS = r"""
     f.wahl.value = f.verlauf.wahl; f.wahl.hidden = programme.length < 2;
   }
   function cfZeigen(f, d) {
-    var v = f.verlauf, name = NAME[d.harness] || d.harness;
+    var name = NAME[d.harness] || d.harness;
     f.ziel = d.sitzung ? { thema: d.thema, harness: d.harness, sitzung: d.sitzung } : null;
     cfWahlZeigen(f, d.programme || []);
     f.box.style.setProperty("--cf-farbe", farbe(d.harness));
-    if (!f.ziel) { f.lage.textContent = d.grund || d.fehler || "Kein Chat gefunden."; f.an.textContent = ""; leeren(f.liste); cfKnopf(f); return; }
+    if (!f.ziel) { f.lage.textContent = d.grund || d.fehler || "Kein Chat gefunden."; f.an.textContent = ""; cfKnopf(f); if (d.marke) { cfUebernehmen(f, d); } else { leeren(f.liste); } return; }
     if (f.zuletzt && f.zuletzt !== d.sitzung && f.feld.value.trim()) {      // mitten im Schreiben nie still an einen anderen Chat
       f.neu = name; cfStatus(f, "Der Empfänger hat gewechselt. Deine Nachricht ginge jetzt an " + name + ".", true);
     }
@@ -121,6 +121,10 @@ JS = r"""
     var a = d.auftrag;
     if (a && a.meldung && !f.neu && !f.sendet && !f.fehler && (!f.gesendet || Date.parse(a.zeit) >= Date.parse(f.gesendet))) { cfStatus(f, a.meldung, a.status === "unklar" || a.status === "wartet_auf_weckung"); }
     cfKnopf(f);
+    cfUebernehmen(f, d);
+  }
+  function cfUebernehmen(f, d) {
+    var v = f.verlauf;
     if (d.unveraendert) { return; }
     if (!d.fort && f.marke && f.liste.scrollHeight - f.liste.scrollTop - f.liste.clientHeight >= 40) { return; }      // liest gerade weiter oben
     v.neu = d.beitraege;
