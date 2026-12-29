@@ -67,19 +67,19 @@ def test_ohne_pull_request_und_ohne_3d_bleibt_alles_wie_es_war():
     assert erg == [0, 0, 1]
 
 
-def test_jedes_shuttle_vor_dem_tor_traegt_seine_drei_lichter():
+def test_jedes_shuttle_vor_dem_tor_traegt_seine_lichter():
     js = leitwarte_ui.render_js()
     teil = js[js.index("  function torLichter("):js.index("  function funkspruchPlakette(")]
     erg = _node("""
 function vorDemTor(sh) { return (sh.tor || 0) > 0; } function schwebt(sh) { return !!sh.drin; } function pruefungBestanden(sh) { return !!sh.frei; }
-""" + teil + """
+""" + js[js.index("  function pruefZahl("):js.index("  function pruefDauer(")] + teil + """
 function sh(ci, merge, o) { return Object.assign({ zustand: "schild", tor: 1, ci: ci, pr: { merge: merge } }, o); }
 function ton(s) { return torLichter(s).map(function (l) { return l[1]; }).join(" "); }
 console.log(JSON.stringify([ton(sh("laeuft")), ton(sh("rot")), ton(sh("gruen", "konflikt")), ton(sh("gruen", "nachziehen")), ton(sh("gruen", "bereit", { tor: 0, drin: 1, frei: 1 })),
   ton(sh("gruen", "bereit", { tor: 0 })), ton(sh("rot", "", { zustand: "gelandet" })), torLichter(sh("rot")).map(function (l) { return l[0]; })]));""")
-    assert erg[:5] == ["gut laeuft offen", "gut schlecht offen", "gut gut schlecht", "gut gut laeuft", "gut gut gut"]
+    assert erg[:5] == ["laeuft offen", "schlecht offen", "gut schlecht", "gut laeuft", "gut gut"]
     assert erg[5:7] == ["", ""], "nur vor dem Tor und im Einflug"
-    assert erg[7] == ["Pull Request", "Prüfung", "Freigabe"]
+    assert erg[7] == ["Prüfung", "Freigabe"]
     assert "torAnzeige" not in js and '"Tor · "' not in js, "kein eigener Kasten mehr"
 
 

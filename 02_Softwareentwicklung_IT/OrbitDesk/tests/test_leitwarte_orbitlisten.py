@@ -33,6 +33,8 @@ def test_rechte_spalte_hat_schalter_am_pult_und_zwei_reiter():
     assert all(f'id="{k}"' in menue for k in ("last-knopf", "texte-toggle", "demo-knopf"))
     spalte = html[html.index('id="spalte-gelandet"'):html.index('id="sp-gelandet"')]
     assert 'id="ge-offen"' in spalte and 'id="ge-fertig"' in spalte
+    assert spalte.index('id="ge-projekt"') < spalte.index('id="ge-fertig"'), "#877: die Projektauswahl steht fest über der Liste"
+    assert "Branch übrig" in spalte and ">Aufräumen<" not in spalte
 
 
 def test_orbit_listen_fenster_struktur():
