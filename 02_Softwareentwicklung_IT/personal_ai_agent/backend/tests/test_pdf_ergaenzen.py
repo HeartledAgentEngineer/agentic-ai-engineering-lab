@@ -15,8 +15,8 @@ from app.services.sprachbefehl_service import analysiere_sprachbefehl
     ("Schreib auf Seite 2 die Notiz: Hier Unterschrift fehlt", {"art": "notiz", "seite": 2, "text": "Hier Unterschrift fehlt"}),
     ("Notiz auf Seite zwei Bitte prüfen und zurückgeben", {"art": "notiz", "seite": 2, "text": "Bitte prüfen und zurückgeben"}),
     ("Notiere auf der letzten Seite: Kopie an Alpha", {"art": "notiz", "seite": -1, "text": "Kopie an Alpha"}),
-    ("Trag im Feld Name Alpha Beispiel ein", {"art": "feld", "rest": "Name Alpha Beispiel"}),
-    ("Setze das Feld Ort auf Musterstadt", {"art": "feld", "rest": "Ort auf Musterstadt"}),
+    ("Trag im Feld Name Alpha Beispiel ein", {"art": "feld", "rest": "Name Alpha Beispiel", "setzen": False}),
+    ("Setze das Feld Ort auf Musterstadt", {"art": "feld", "rest": "Ort auf Musterstadt", "setzen": True}),
     ("Kreuze das Kästchen Newsletter an", {"art": "kreuz", "rest": "Newsletter"}),
     ("Orbi, häng das PDF Anlage Drei an", {"art": "anhang", "begriff": "Anlage Drei", "vorn": False}),
     ("Füge bitte das PDF Deckblatt vorne an", {"art": "anhang", "begriff": "Deckblatt", "vorn": True})])
@@ -36,6 +36,15 @@ def test_kein_auftrag(satz):
 def test_zwei_auftraege_in_einem_satz_werden_nicht_halb_ausgefuehrt():
     e = analysiere_sprachbefehl("Häng das PDF Anlage an und lösche Seite 2")
     assert "pdf_aendern" not in [a["aktion"] for a in e["aktionen"]]
+
+
+@pytest.mark.parametrize("satz", [
+    "Trag im Feld Name Alpha ein und lösche Seite 2 ein", "Setze das Feld Name auf Alpha und lösche Seite 2",
+    "Notiz auf Seite 1: prüfen und dann das Feld Ort setzen", "Setze das Feld Name auf Alpha und kreuze Newsletter an",
+    "Häng das PDF Anlage hinten an und häng das PDF Beta an"])
+def test_zweiter_auftrag_landet_nie_im_text(satz):
+    with pytest.raises(PdfAenderungFehler, match="zwei Aufträgen"):
+        ergaenzen(b"", zerlegen(satz))
 
 
 T = {"name": "Anlage.pdf", "ordner": "Wohnung", "fileid": 9, "genau": True}
@@ -107,6 +116,10 @@ def test_formularfelder(bau):
     felder = bau.lesen(neu).get_fields()
     assert felder["Name Kind"]["/V"] == "Änne Beispiel" and not felder["Name"].get("/V")
     assert v["schritte"] == ["Feld „Name Kind“: „Änne Beispiel“"]
+    for satz, wert in (("Trag im Feld Name -50 ein", "-50"), ("Setze das Feld Name auf (offen)", "(offen)"),
+                       ("Trag im Feld Name mit Balkon ein", "mit Balkon"), ("Trag im Feld Name ein Kind ein", "ein Kind"),
+                       ("Setze das Feld Name auf +49 und Co", "+49 und Co")):
+        assert bau.lesen(ergaenzen(alt, zerlegen(satz))[1]).get_fields()["Name"]["/V"] == wert
     v, neu2 = ergaenzen(neu, zerlegen("Setze das Feld Name Kind auf Beta"))
     assert v["schritte"] == ["Feld „Name Kind“: „Beta“ statt „Änne Beispiel“"]
     v, neu3 = ergaenzen(neu2, zerlegen("Kreuze Newsletter an"))

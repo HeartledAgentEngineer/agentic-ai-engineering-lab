@@ -20,6 +20,9 @@ _FELD = [re.compile(m, re.IGNORECASE) for m in (
 _KREUZ = re.compile(r"kreuze?(?: bitte)? (?:das )?(?:feld |kästchen )?(?P<rest>.+?) an", re.IGNORECASE)
 _ANHANG = re.compile(r"(?:hänge?|füge?)(?: bitte)?(?: noch)? (?:das |die )?pdf (?P<was>.+?)(?: (?P<wo>hinten|am ende|vorne?|am anfang))? "
                      r"(?:an|hinzu)", re.IGNORECASE)
+# Ein zweiter Auftrag darf nie still als Feldwert oder Notiztext enden.
+_ZWEITER = re.compile(r"\b(?:und|dann|danach|sowie)\b(?:(?=.*\b(?:lösch|entfern|dreh|rotier|verschieb|behalt|trag|schreib|setz|füll|häng|füg|notier)"
+                      r"\w*)(?=.*\b(?:seiten?|feld|pdf)\b)| (?:dann )?kreuze? )", re.IGNORECASE)
 
 
 def zerlegen(satz: str) -> Optional[Dict[str, Any]]:
@@ -33,9 +36,9 @@ def zerlegen(satz: str) -> Optional[Dict[str, Any]]:
                 return None
             return {"art": "notiz", "seite": seite, "text": m["text"].strip()}
     s = s.rstrip(".!? ")
-    for muster in _FELD:
+    for muster, setzen in zip(_FELD, (False, True)):
         if m := muster.fullmatch(s):
-            return {"art": "feld", "rest": m["rest"].strip()}
+            return {"art": "feld", "rest": m["rest"].strip(), "setzen": setzen}
     if m := _KREUZ.fullmatch(s):
         return {"art": "kreuz", "rest": m["rest"].strip()}
     if m := _ANHANG.fullmatch(s):
@@ -67,7 +70,7 @@ def _felder(leser: Any) -> Dict[str, Any]:
     return {n: f for n, f in (leser.get_fields() or {}).items() if f.get("/FT") in ("/Tx", "/Btn")}
 
 
-def _feld(leser: Any, rest: str, art: str) -> Tuple[str, str, str]:
+def _feld(leser: Any, rest: str, art: str, setzen: bool = False) -> Tuple[str, str, str]:
     """(Feldname im PDF, Bezeichnung, neuer Wert). Der längste passende Feldname gewinnt, Gleichstand ist eine Rückfrage."""
     typ = "/Btn" if art == "kreuz" else "/Tx"
     felder = {n: f for n, f in _felder(leser).items() if f.get("/FT") == typ}
@@ -85,7 +88,9 @@ def _feld(leser: Any, rest: str, art: str) -> Tuple[str, str, str]:
         beste = [p for p in passend if p[0] == laenge]
         if len({p[1] for p in beste}) == 1:
             _, name, titel, ende = beste[0]
-            wert = re.sub(r"^\W*(?:(?:auf|mit|den wert|ein)\b)?[\s:„“\"]*", "", rest[ende:], flags=re.IGNORECASE).strip(" „“\"")
+            wert = rest[ende:].strip(" :„“\"")          # Vorzeichen, Klammern und Paragrafen gehören zum Wert
+            if setzen:
+                wert = re.sub(r"^(?:auf|mit)\b", "", wert, flags=re.IGNORECASE).strip(" :„“\"")
             if art == "kreuz":
                 zustaende = [z for z in felder[name].get("/_States_", []) if z != "/Off"]
                 if wert or len(zustaende) != 1:
@@ -101,6 +106,8 @@ def _feld(leser: Any, rest: str, art: str) -> Tuple[str, str, str]:
 
 def ergaenzen(daten: bytes, auftrag: Dict[str, Any], zweites: "Tuple[Dict[str, Any], bytes] | None" = None) -> Tuple[Dict[str, Any], bytes]:
     """(Vorschau, neue Fassung). Beides entsteht im selben Schritt, damit die Vorschau genau das zeigt, was gespeichert wird."""
+    if _ZWEITER.search(str(auftrag.get("text") or auftrag.get("rest") or auftrag.get("begriff"))):
+        raise PdfAenderungFehler("Das klingt nach zwei Aufträgen. Bitte einen nach dem anderen.")
     leser = _oeffnen(daten)
     from pypdf import PdfWriter
     from pypdf.annotations import Text
@@ -122,7 +129,7 @@ def ergaenzen(daten: bytes, auftrag: Dict[str, Any], zweites: "Tuple[Dict[str, A
             schritt = f"Notiz auf Seite {nr}: „{auftrag['text']}“"
             hinweise.append("Die Notiz steht als kleines Symbol oben links auf der Seite, zum Antippen im PDF-Programm.")
         elif art in ("feld", "kreuz"):
-            name, titel, wert = _feld(leser, auftrag["rest"], art)
+            name, titel, wert = _feld(leser, auftrag["rest"], art, auftrag.get("setzen", False))
             alt = str(_felder(leser)[name].get("/V") or "")
             schreiber.update_page_form_field_values(None, {name: wert}, auto_regenerate=True)
             schritt = f"Feld „{titel}“ angekreuzt" if art == "kreuz" else f"Feld „{titel}“: „{wert}“" + (f" statt „{alt}“" if alt else "")

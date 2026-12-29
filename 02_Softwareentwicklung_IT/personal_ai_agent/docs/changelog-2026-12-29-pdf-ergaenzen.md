@@ -12,7 +12,8 @@ Ist im Bereich readFREE ein PDF aus der Cloud offen, geht neben Seitenänderunge
 - **Ein Satz ist ein Auftrag.** Zwei Aufträge in einem Satz werden nicht halb ausgeführt.
 - **Ablauf wie bei den Seiten:** Vorschau, dann Knopf, dann neue Datei neben dem Original. Die Prüfsumme gilt für den Satz und alle beteiligten PDFs.
 - **Nie geraten:** Passen mehrere PDFs oder Felder, nennt der Agent sie und fragt nach. Ein unbekanntes Feld zeigt die vorhandenen Namen.
-- **Inhalte bleiben auf dem Gerät:** feste Regeln in `services/pdf_ergaenzen.py`, kein Sprachmodell.
+- **Inhalte bleiben auf dem Gerät:** feste Regeln in `services/pdf_ergaenzen.py`, kein Sprachmodell. Getippte Feldwerte und Notizen für das
+  offene PDF gehen nie in den Chat, auch wenn der Satz nicht verstanden wird.
 - **Bibliothek:** `pypdf`, schon vorhanden aus Teil 1.
 
 ## Grenzen
