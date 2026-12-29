@@ -5,7 +5,7 @@ const path = require('node:path');
 const src = fs.readFileSync(path.join(__dirname, '..', 'concertify.js'), 'utf8');
 const html = fs.readFileSync(path.join(__dirname, '..', 'index.html'), 'utf8');
 const f = new Function('document', 'window',
-    src + '; return { concertifyGruppieren, concertifyPasst, concertifyLiedText, concertifyDatum };')({ getElementById: () => null }, {});
+    src + '; return { concertifyGruppieren, concertifyPasst, concertifyLiedText, concertifyDatum, concertifyAbend, concertifySpotifyLink };')({ getElementById: () => null }, {});
 
 const k = (act, datum, festival = '') => ({ datum, festival, ort: 'Halle', stadt: 'Musterstadt', buehne: '', von: '', bis: '', acts: [{ name: act, setlist: null }] });
 const gruppen = f.concertifyGruppieren([k('Band A', '2027-02-01'), k('Band B', '2027-02-01'),
@@ -17,7 +17,19 @@ assert.equal(f.concertifyLiedText({ titel: 'X', zugabe: true, gespielt: 4, aus_s
 assert.equal(f.concertifyLiedText({ titel: 'X', gespielt: 0, aus_setlist: false }, 0), 'X (beliebt, nicht aus einer Setlist)');
 assert.match(f.concertifyDatum('2027-02-01'), /01\.02\.2027/);
 assert.equal(f.concertifyDatum('unbekannt'), 'unbekannt');
-for (const id of ['status', 'suche', 'liste', 'frueher', 'frueher-titel', 'frueher-liste', 'close', 'sheet']) {
+assert.deepEqual(f.concertifyAbend({ acts: [{ name: 'Haupt' }, { name: 'Erste' }, { name: 'Zweite' }] }).map((a) => a.name),
+    ['Erste', 'Zweite', 'Haupt']);
+assert.equal(f.concertifySpotifyLink('Abc1234567890'), 'https://open.spotify.com/playlist/Abc1234567890');
+assert.equal(f.concertifySpotifyLink('x/../y'), '');
+// Dieselben Reiter in derselben Reihenfolge wie in der Browser-App.
+const vorlage = fs.readFileSync(path.join(__dirname, '..', '..', '..', 'concertify', 'templates', 'index.html'), 'utf8');
+const reiter = [...vorlage.matchAll(/<label class="tab-btn"[^>]*>([^<]+)</g)].map((m) => m[1]);
+const hier = [...html.matchAll(/id="concertify-tab-[a-z]+"[^>]*>([^<]+)</g)].map((m) => m[1]);
+assert.equal(reiter.length, 3);
+assert.deepEqual(hier, reiter);
+const css = fs.readFileSync(path.join(__dirname, '..', 'style.css'), 'utf8');
+assert.match(css.match(/\.sonos-body \{[^}]*\}/)[0], /min-height: 0;\s*overflow-y: auto;/, 'Inhalt muss scrollen');
+for (const id of ['inhalt', 'bereich-mix', 'bereich-abend', 'bereich-playlists', 'abend-wahl', 'abend', 'playlists-status', 'playlists-liste', 'status', 'suche', 'liste', 'frueher', 'frueher-titel', 'frueher-liste', 'close', 'sheet']) {
     assert.ok(html.includes(`id="concertify-${id}"`), id);
 }
 assert.ok(html.includes('id="tab-btn-concertify"') && html.includes('concertify.js?v='));

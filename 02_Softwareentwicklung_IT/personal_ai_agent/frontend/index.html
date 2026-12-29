@@ -15,7 +15,7 @@
     <meta name="agent-schluessel" content="">
     <title>Personal AI Agent</title>
     <link rel="manifest" href="manifest.json">
-    <link rel="stylesheet" href="style.css?v=20261229A">
+    <link rel="stylesheet" href="style.css?v=20261229B">
 </head>
 <body>
     <div id="app">
@@ -1088,21 +1088,38 @@
     </div>
 
     
-    <!-- Concertify (Issue #774): Konzerte, Bands und Setlists, nur lesend. -->
+    <!-- Concertify (Issues #774, #798): drei Reiter wie in der Browser-App, nur lesend. -->
     <div id="concertify-sheet" hidden role="tabpanel" aria-labelledby="tab-btn-concertify">
         <div class="sheet-panel sonos-panel" role="dialog" aria-modal="false" aria-label="Concertify">
             <div class="sheet-head">
                 <h2>Concertify</h2>
                 <button id="concertify-close" class="sheet-close" title="Schließen" aria-label="Schließen">&times;</button>
             </div>
-            <div class="sonos-body">
-                <p id="concertify-status" class="sonos-status" aria-live="polite">Lade Konzerte …</p>
-                <input id="concertify-suche" type="search" placeholder="Band, Ort oder Festival suchen" aria-label="Konzerte durchsuchen" autocomplete="off">
-                <div id="concertify-liste"></div>
-                <details id="concertify-frueher" hidden>
-                    <summary id="concertify-frueher-titel">Vergangene Konzerte</summary>
-                    <div id="concertify-frueher-liste"></div>
-                </details>
+            <div class="concertify-reiter" role="tablist" aria-label="Bereiche in Concertify">
+                <button type="button" role="tab" id="concertify-tab-mix" aria-controls="concertify-bereich-mix" aria-selected="true">🎵 Setlist-Mix</button>
+                <button type="button" role="tab" id="concertify-tab-abend" aria-controls="concertify-bereich-abend" aria-selected="false">🎤 Konzert-Playlist</button>
+                <button type="button" role="tab" id="concertify-tab-playlists" aria-controls="concertify-bereich-playlists" aria-selected="false">📋 Meine Playlists</button>
+            </div>
+            <div class="sonos-body" id="concertify-inhalt">
+                <div id="concertify-bereich-mix" role="tabpanel" aria-labelledby="concertify-tab-mix">
+                    <p id="concertify-status" class="sonos-status" aria-live="polite">Lade Konzerte …</p>
+                    <input id="concertify-suche" type="search" placeholder="Band, Ort oder Festival suchen" aria-label="Konzerte durchsuchen" autocomplete="off">
+                    <div id="concertify-liste"></div>
+                    <details id="concertify-frueher" hidden>
+                        <summary id="concertify-frueher-titel">Vergangene Konzerte</summary>
+                        <div id="concertify-frueher-liste"></div>
+                    </details>
+                </div>
+                <div id="concertify-bereich-abend" role="tabpanel" aria-labelledby="concertify-tab-abend" hidden>
+                    <p class="sonos-status">Wähle ein Konzert. Die Lieder stehen in der Reihenfolge des Abends: Support, dann Headliner.</p>
+                    <select id="concertify-abend-wahl" aria-label="Konzert wählen"></select>
+                    <div id="concertify-abend"></div>
+                </div>
+                <div id="concertify-bereich-playlists" role="tabpanel" aria-labelledby="concertify-tab-playlists" hidden>
+                    <p id="concertify-playlists-status" class="sonos-status" aria-live="polite"></p>
+                    <div id="concertify-playlists-liste"></div>
+                </div>
+                <p class="concertify-hinweis">Hier nur zum Ansehen. Concertify ist am Handy noch nicht mit Spotify verbunden, neue Suchen und Playlists laufen am PC.</p>
             </div>
         </div>
     </div>
@@ -1279,7 +1296,7 @@
     <script src="alltag.js?v=20261228C"></script>
     <script src="gruppen_quiz.js?v=20261227A"></script>
     <script src="sonos.js?v=20261227A"></script>
-    <script src="concertify.js?v=20261228A"></script>
+    <script src="concertify.js?v=20261229A"></script>
     <script src="textauswahl.js?v=20261229A"></script>
     <!-- Weck-Overlay (wecken.js, 30.09.2026) ist seit 01.10.2026 NICHT mehr
          eingebunden — Wunsch Sebastian: der große Sprechknopf unten doppelte nur
