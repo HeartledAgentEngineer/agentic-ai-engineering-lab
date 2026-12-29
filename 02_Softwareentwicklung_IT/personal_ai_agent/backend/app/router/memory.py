@@ -119,6 +119,14 @@ def aufraeumen_vorschlagen():
     return memory_service.aufraeum_vorschlag()
 
 
+@router.get("/nacht")
+def nachtlauf_lesen():
+    """Zahlen des letzten selbststaendigen Aufraeumens (Issue #814)."""
+    from app.services import erinnerungen_nacht
+
+    return erinnerungen_nacht.bericht()
+
+
 @router.get("/papierkorb")
 def papierkorb_lesen():
     return {"eintraege": [{"id": m["id"], "content": m["content"]} for m in chroma_client.papierkorb()]}

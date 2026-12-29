@@ -40,6 +40,20 @@
         flaeche.replaceChildren(knopf('Aufräumen vorschlagen', vorschlagen), knopf('Papierkorb', papierkorb));
     }
 
+    /** Orbi räumt nachts selbst auf (Issue #814); hier steht, wie viel es war. */
+    async function nachtZeigen() {
+        const n = await api('nacht').catch(() => ({}));
+        if (!n.tag || liste.hidden) return;                 // Auswahl offen: nicht stören
+        const zeile = document.createElement('p');
+        zeile.className = 'memory-nacht';
+        const [j, m, t] = n.tag.split('-');
+        zeile.textContent = `Selbst aufgeräumt am ${t}.${m}.${j}: ${n.verschoben} in den Papierkorb gelegt.`
+            + (n.noch_offen ? ` ${n.noch_offen} folgen in der nächsten Nacht.` : '')
+            + (n.unbeurteilt ? ` ${n.unbeurteilt} noch nicht beurteilt.` : '');
+        start();
+        flaeche.append(zeile);
+    }
+
     /** Auswahlliste mit Haken; ``fertig`` bekommt die Kennungen der angehakten Einträge. */
     function auswahl(eintraege, angehakt, beschriftung, fertig) {
         liste.hidden = true;
@@ -86,6 +100,6 @@
         hinweis.textContent = `${eintraege.length} im Papierkorb. Orbi benutzt sie nicht mehr.`;
     }
 
-    document.getElementById('gedaechtnis-btn')?.addEventListener('click', start);
+    document.getElementById('gedaechtnis-btn')?.addEventListener('click', () => { start(); return nachtZeigen(); });
     start();
 }());

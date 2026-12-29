@@ -48,7 +48,10 @@ def test_papierkorb_nimmt_aus_allem_heraus_und_gibt_unveraendert_zurueck(tmp_pat
     neu_geladen.store_path = chroma_client.store_path
     assert [m["id"] for m in neu_geladen.papierkorb()] == [b]            # uebersteht den Neustart
     assert chroma_client.papierkorb_setzen([b], False) == 1
-    assert json.loads((tmp_path / "memory_store.json").read_text(encoding="utf-8")) == vorher
+    nachher = json.loads((tmp_path / "memory_store.json").read_text(encoding="utf-8"))
+    text = json.dumps(nachher)
+    assert text.count('"behalten": true') == 1                         # Schutz vor dem Nachtlauf (Issue #814)
+    assert json.loads(text.replace(', "behalten": true', "")) == vorher
 
 
 def test_vorschlag_nennt_gruende_schuetzt_wichtiges_und_aendert_nichts(monkeypatch):

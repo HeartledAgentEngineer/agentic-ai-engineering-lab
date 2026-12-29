@@ -23,7 +23,7 @@ import difflib
 import logging
 import re
 from datetime import date, datetime, timezone
-from typing import Any, Dict, List, Optional, Tuple
+from typing import Any, Collection, Dict, List, Optional, Tuple
 
 import httpx
 
@@ -688,11 +688,13 @@ class MemoryService:
             "betroffen": entfernen,
         }
 
-    def aufraeum_vorschlag(self, mit_modell: bool = True, heute: Optional[date] = None) -> Dict[str, Any]:
+    def aufraeum_vorschlag(self, mit_modell: bool = True, heute: Optional[date] = None, *,
+                           nie: Collection[str] = (), bleibt: Collection[str] = ()) -> Dict[str, Any]:
         """Was in den Papierkorb koennte, mit Grund. Aendert nichts (Issue #652).
 
         Doppelungen und laengst vergangene Termine findet der Dienst selbst. Belangloses beurteilt das
         Sprachmodell des Agenten mit Speicherausschluss. Wichtiges (ab Stufe 4) wird nie vorgeschlagen.
+        Fuer den Nachtlauf: ``nie`` schlaegt er nicht vor, ``bleibt`` legt er dem Modell nicht noch einmal vor.
         """
         alle = chroma_client.get_all_memories(limit=100000)
         gruende = {e["id"]: "doppelt" for e in self.entferne_wiederholungen(nur_zeigen=True)["betroffen"]}
@@ -701,20 +703,21 @@ class MemoryService:
             lage, tage = _lage(datum, heute)
             if m["id"] not in gruende and not wiederkehrend and lage == "vergangen" and tage <= -TERMIN_ABGELAUFEN_TAGE:
                 gruende[m["id"]] = "termin_vorbei"
-        geschuetzt = {m["id"] for m in alle if int(m.get("importance") or 3) >= 4}
-        offen = [m for m in alle if m["id"] not in gruende and m["id"] not in geschuetzt]
-        beurteilt = 0
+        geschuetzt = {m["id"] for m in alle if int(m.get("importance") or 3) >= 4 or m["id"] in nie}
+        offen = [m for m in alle if m["id"] not in gruende and m["id"] not in geschuetzt and m["id"] not in bleibt]
+        beurteilt: List[str] = []
         if mit_modell:
             for start in range(0, len(offen), BEURTEILEN_JE_ANFRAGE):
                 stapel = offen[start:start + BEURTEILEN_JE_ANFRAGE]
                 nummern = llm_service.belanglose_erinnerungen([m["content"] for m in stapel])
                 if nummern is None:
                     break                       # Modell nicht erreichbar: der Rest bleibt unbeurteilt
-                beurteilt += len(stapel)
+                beurteilt += [m["id"] for m in stapel]
                 gruende.update({stapel[n]["id"]: "belanglos" for n in nummern})
         return {
             "gesamt": len(alle),
-            "unbeurteilt": len(offen) - beurteilt,
+            "unbeurteilt": len(offen) - len(beurteilt),
+            "beurteilt": beurteilt,
             "vorschlaege": [{"id": m["id"], "content": m["content"], "grund": gruende[m["id"]]}
                             for m in alle if m["id"] in gruende and m["id"] not in geschuetzt],
         }

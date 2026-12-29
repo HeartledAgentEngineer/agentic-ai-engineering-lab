@@ -180,6 +180,10 @@ async def lifespan(app: FastAPI):
             laufende_arbeiten.beende(kennung)
 
     threading.Thread(target=_startup_hintergrund, name="startup-hintergrund", daemon=True).start()
+    if settings.erinnerungen_nachts and not os.environ.get("PYTEST_CURRENT_TEST"):
+        from app.services import erinnerungen_nacht
+
+        threading.Thread(target=erinnerungen_nacht.dauerlauf, name="erinnerungen-nacht", daemon=True).start()
 
     yield
 
