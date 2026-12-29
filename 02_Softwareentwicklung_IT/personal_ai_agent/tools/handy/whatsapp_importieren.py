@@ -64,7 +64,8 @@ def _importieren(args: Any) -> int:
             del roh
             con.set_progress_handler(None, 0)    # die Zeitgrenze gilt fuer die Pruefung, nicht fuer den Import
             try:
-                zahlen = ziel.importieren(con, pfad, kontakte, schreiben=args.schreiben)
+                zahlen = ziel.importieren(con, pfad, kontakte, schreiben=args.schreiben,
+                                          bildpfad="~/foto_sortierung/whatsapp_bilder_zuordnung.json")
             except KennungenKaputt:
                 raise Abbruch(sicherung.EXIT_VORAUSSETZUNG, M_MERKDATEI) from None
             except sqlite3.Error:

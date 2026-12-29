@@ -538,7 +538,7 @@ def kennungen_zuordnen(chats: Dict[int, Dict[str, Any]], zuordnung: Dict[int, Di
 
 def baue_zeilen(db: sqlite3.Connection, bestehende: Dict[str, Any],
                 chats: Dict[int, Dict[str, Any]], zuordnung: Dict[int, Dict[str, Any]],
-                zusatz: Dict[str, Any], buch: Optional[Kennungsbuch] = None) -> Dict[str, Any]:
+                zusatz: Dict[str, Any], buch: Optional[Kennungsbuch] = None, bildabgleich=None) -> Dict[str, Any]:
     """Erzeugt die neuen Zeilen und den Zaehlbericht (keine Inhalte)."""
     nachrichten = [
         {"mid": z["mid"], "chat": z["chat"], "von_mir": z["von_mir"],
@@ -603,6 +603,8 @@ def baue_zeilen(db: sqlite3.Connection, bestehende: Dict[str, Any],
             zahlen["offen"] += 1
             continue
         kennung, titel = kennungen[n["chat"]]
+        if bildabgleich is not None:
+            bildabgleich.merke(n, kennung, iso, rolle(n, zusatz))
         minute = int(n["ts"]) // 60000
         # Der Dateiname eines Anhangs kommt erst mit dem Laden und geht mit dem Loeschen wieder.
         if ((_vergleichstext(text), minute) in vorhanden[n["chat"]] or kategorie == "anhang" and (

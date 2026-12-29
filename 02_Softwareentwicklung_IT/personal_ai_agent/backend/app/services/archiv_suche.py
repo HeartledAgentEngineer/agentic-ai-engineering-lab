@@ -1533,6 +1533,8 @@ class ArchivSuche:
                     "ORDER BY id ASC LIMIT ?",
                     (chat_kennung, ordinal, kontext),
                 ).fetchall()
+                from app.services.whatsapp_bildindex import referenzen
+                bilder = referenzen(db, [*davor, fund, *danach])
                 gespraech = db.execute(
                     "SELECT * FROM gespraeche WHERE conversation_id = ?",
                     (chat_kennung,),
@@ -1550,6 +1552,7 @@ class ArchivSuche:
                 "timestamp": z["timestamp"],
                 "text": z["text"],
                 "ist_fundstelle": ist_fundstelle,
+                **bilder.get(z["id"], {}),
             }
 
         return {
@@ -1625,6 +1628,8 @@ class ArchivSuche:
                     f"ORDER BY {zeit} {folge}, id {folge} LIMIT ?",
                     (kennung, start["zeit"], start["id"], anzahl + 1),
                 ).fetchall()
+                from app.services.whatsapp_bildindex import referenzen
+                bilder = referenzen(db, zeilen)
                 chat = db.execute("SELECT title FROM gespraeche WHERE conversation_id = ?", (kennung,)).fetchone()
                 spaetere = _chat_namen(self._meta(db).get(META_CHAT_NAMEN)).get(kennung)
         except sqlite3.Error as e:
@@ -1648,7 +1653,8 @@ class ArchivSuche:
             "status": "ok", "naechste": naechste, "source": start["source"],
             "titel": spaetere[-1] if spaetere else (chat["title"] if chat else None) or start["title"] or "",
             "nachrichten": [{"tag": _ortstag(z["timestamp"]), "role": z["role"],
-                             "text": ausschnitt(z["text"], WEITERLESEN_JE_NACHRICHT)} for z in gezeigt],
+                             "text": ausschnitt(z["text"], WEITERLESEN_JE_NACHRICHT),
+                             **bilder.get(z["id"], {})} for z in gezeigt],
         }
 
     def quellen_stand(self) -> List[Dict[str, Any]]:

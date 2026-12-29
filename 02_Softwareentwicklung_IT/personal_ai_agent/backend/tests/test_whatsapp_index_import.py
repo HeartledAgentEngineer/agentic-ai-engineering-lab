@@ -166,3 +166,22 @@ def test_werkzeug_meldet_hindernisse_ohne_schaden(umg, pfad, capsys, tmp_path): 
     assert _werkzeug_lauf(umg, pfad, capsys, "--schreiben")[0] == 1
     assert _werkzeug_lauf(umg, pfad + "x", capsys, "--schreiben")[0] == 3
     assert len(_alle(pfad, "nachrichten")) == 7
+
+
+def test_bildreferenzen_fuer_alt_und_neu(pfad, tmp_path):
+    datei = tmp_path / "bilder.json"
+    def beleg(mid, minute):
+        return {"belegt": True, "nachrichten": [
+            {"chat": 1, "nachricht": mid, "zeit_ms": BASIS_MS + minute * 60000, "gesendet": True}]}
+    datei.write_text(json.dumps({"version": 1, "bilder": {"17": beleg(2, 1), "28": beleg(7, 60)}}))
+    con = _db(CHATS, ALT + NEU)
+    for erwartet in (4, 0):
+        zahlen = wii.importieren(con, pfad, LENA, schreiben=True, bildpfad=datei)
+        assert zahlen["neu"] == erwartet
+        dienst = ArchivSuche(pfad)
+        for nr, fid in ((2, "17"), (7, "28")):
+            fund = dienst.original(chat_kennung="wa-alt", ordinal=nr, kontext=1)
+            assert fund["fundstelle"]["bild_fileid"] == fid
+            weiter = dienst.weiterlesen(dienst.stelle("wa-alt", nr))
+            assert weiter["nachrichten"][0]["bild_fileid"] == fid
+    con.close()
