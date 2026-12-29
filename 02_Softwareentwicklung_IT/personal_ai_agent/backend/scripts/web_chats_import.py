@@ -117,13 +117,14 @@ def _versetzt(zeit: str, bekannte: List[str]) -> bool:
     return False
 
 
-def _bestand(index: sqlite3.Connection, quelle: str) -> Tuple[str, List[Tuple[str, str, str]]]:
+def _bestand(index: sqlite3.Connection, quelle: str) -> Tuple[str, List[Tuple[str, str, str, bool]]]:
     """Name der Quelle im Archiv und ihre Nachrichten; aeltere Bestaende fuehren Claude im Web als ``claude``."""
     for name in (quelle, "claude") if quelle == "claude-ai" else (quelle,):
         zeilen = []
         for zeit, rolle, text in index.execute("SELECT timestamp, role, text FROM nachrichten WHERE source = ?", (name,)):
             try:
-                zeilen.append((anhaengen._utc(zeit), rolle, text))
+                zeilen.append((anhaengen._utc(zeit), rolle, text, datetime.fromisoformat(
+                    str(zeit).replace("Z", "+00:00")).tzinfo is None))
             except ValueError:
                 continue
         if zeilen:
@@ -145,8 +146,8 @@ def neue_nachrichten(index: sqlite3.Connection, alle: List[Dict[str, Any]]) -> T
         if bestand:
             letzter = datetime.fromisoformat(max(b[0] for b in bestand)).replace(microsecond=0)
             grenze, ab = letzter.isoformat(), (letzter - timedelta(days=1)).isoformat()
-            for z, r, t in bestand:
-                if z >= ab:
+            for z, r, t, ohne_zone in bestand:
+                if ohne_zone and z >= ab:         # nur diese koennen versetzt sein
                     bekannt.setdefault((r, _glatt(t)), []).append(z)
         hinzu = [{**n, "source": name} for n in davon if n["timestamp"] > grenze
                  and not _versetzt(n["timestamp"], bekannt.get((n["role"], _glatt(n["text"])), []))]

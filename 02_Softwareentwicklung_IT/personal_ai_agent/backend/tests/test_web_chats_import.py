@@ -130,9 +130,10 @@ def _kurz(kennung, *nachrichten):
             "chat_messages": [{"sender": "human", "created_at": z, "text": t} for z, t in nachrichten]}
 
 
-def test_gleiches_ja_in_einem_anderen_chat_geht_nicht_verloren(index):
+@pytest.mark.parametrize("zeit", ["08:20:00", "09:00:00"])
+def test_gleiches_ja_in_einem_anderen_chat_geht_nicht_verloren(index, zeit):
     wc.importieren(wc.nachrichten_bauen([_kurz("a", ("2026-12-21T08:00:00Z", "Ja"))])[0], index, schreiben=True)
-    alle, _ = wc.nachrichten_bauen([_kurz("b", ("2026-12-21T08:20:00Z", "Ja"))])
+    alle, _ = wc.nachrichten_bauen([_kurz("b", (f"2026-12-21T{zeit}Z", "Ja"))])
     assert wc.importieren(alle, index)["claude-ai"]["neu"] == 1
 
 
