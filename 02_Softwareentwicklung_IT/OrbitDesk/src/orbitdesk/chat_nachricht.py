@@ -39,6 +39,7 @@ SPERRE_FRIST = 2.0            # Sekunden Warten auf einen gleichzeitigen Hook
 ANKUNFT_FRIST = 60.0        # so lange darf es dauern, bis eine ausgegebene Nachricht im Protokoll steht
 ANKUNFT_FENSTER = 3600.0    # Älteres wird nicht mehr nachgeholt
 ANKUNFT_ZEILEN = 20_000
+ANKUNFT_ALTE = 1_000      # #862: so viele ältere Zeilen in Folge beenden die Suche; Komprimieren schreibt alte Zeilen neu ans Ende
 VERSUCHE = 3                # so oft wird eine Nachricht insgesamt ausgegeben
 WECK_FRIST = 60.0           # ohne Abholung danach „wartet auf Weckung“
 ANMELDUNG_ALT = 24 * 3600.0
@@ -492,7 +493,7 @@ def _im_protokoll(nid: str, protokoll: Path, seit: float) -> bool | None:
     """Steht die Nachricht seit dem Senden im Chat? `None`: nicht zu entscheiden. Was der Agent selbst schreibt, zählt nicht."""
     if nid in _ANGEKOMMEN:
         return True
-    zeilen = 0
+    zeilen = alte = 0
     for roh in chat_inspektor._zeilen_rueckwaerts(protokoll):
         zeilen += 1
         if zeilen > ANKUNFT_ZEILEN:
@@ -506,7 +507,8 @@ def _im_protokoll(nid: str, protokoll: Path, seit: float) -> bool | None:
             _ANGEKOMMEN.add(nid)
             return True
         try:
-            if datetime.fromisoformat(zeit).timestamp() < seit - 5:
+            alte = alte + 1 if datetime.fromisoformat(zeit).timestamp() < seit - 5 else 0
+            if alte >= ANKUNFT_ALTE:
                 return False
         except (ValueError, TypeError):
             continue

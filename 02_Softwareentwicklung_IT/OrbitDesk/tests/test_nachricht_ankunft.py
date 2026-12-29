@@ -128,3 +128,21 @@ def test_prozessalter_zaehlt_nur_im_eigenen_prozess():
     aus = subprocess.run([sys.executable, "-c", "import time; from orbitdesk import claude_hook as h; h._ALTER_ZAEHLT = True; time.sleep(.3); print(h._prozessalter())"],
                          capture_output=True, text=True, timeout=60, check=True, env={**os.environ, "PYTHONPATH": str(Path(cn.__file__).parents[1])}).stdout
     assert 0.3 <= float(aus) < 50
+
+
+@pytest.mark.parametrize("alte", [1, 300])
+def test_alte_zeilen_hinter_der_nachricht_loesen_keine_zweite_zustellung_aus(chat, alte):
+    """#862: Beim Komprimieren schreibt Claude Code ältere Zeilen mit ihrer alten Uhrzeit ans Ende."""
+    nid = _uebergeben()
+    _anhaengen(chat, "user", f"kam an {nid}")
+    with chat.open("a", encoding="utf-8") as f:
+        f.writelines(_zeile("user", "von früher", -700) for _ in range(alte))
+    assert cn.verlorene_zurueckholen(SID, chat) == [] and not cn.liegt_noch(SID, nid)
+
+
+def test_verlorenes_kommt_trotz_alter_zeilen_wieder_und_die_suche_endet(chat):
+    nid = _uebergeben()
+    with chat.open("a", encoding="utf-8") as f:
+        f.writelines(_zeile("user", "von früher", -700) for _ in range(cn.ANKUNFT_ALTE + 5))
+    chat.write_text("kein json" + chr(10) + chat.read_text(encoding="utf-8"), encoding="utf-8")
+    assert cn.verlorene_zurueckholen(SID, chat) == [nid] and cn.liegt_noch(SID, nid)

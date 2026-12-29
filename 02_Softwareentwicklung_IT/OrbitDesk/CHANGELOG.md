@@ -1,5 +1,10 @@
 ## Unveröffentlicht
 
+## [0.12.3] - 2026-12-29
+
+### Behoben
+- Eine Nachricht kommt nicht mehr doppelt an, wenn der Chat danach seinen Verlauf komprimiert (#862).
+
 ## [0.12.2] - 2026-12-29
 
 ### Neu
