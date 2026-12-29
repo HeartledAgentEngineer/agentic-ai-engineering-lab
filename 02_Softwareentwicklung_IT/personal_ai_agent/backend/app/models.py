@@ -32,9 +32,14 @@ class FileAttachment(BaseModel):
 
 
 class Source(BaseModel):
-    """Eine Fundstelle aus der Websuche."""
+    """Eine Fundstelle aus der Websuche oder einer Archiv-Bildstelle (#635)."""
     url: str
     title: str
+    bild_fileid: Optional[str] = None
+    bild_vorschau_url: Optional[str] = None
+    bild_beschreibung: Optional[str] = None
+    bild_personen: Optional[List[str]] = None
+    bild_datum: Optional[str] = None
 
 
 class ChatRequest(BaseModel):

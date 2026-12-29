@@ -116,3 +116,18 @@ def test_werkzeug_archiv_weiterlesen_zeigt_bildbeschreibung_und_personen(monkeyp
     res = wz.ausfuehren("archiv_weiterlesen", {"stelle": "1-abcdef123456"})
     assert res.ok is True
     assert "Bild vom 2025-07-12 — Buehne im Sonnenuntergang (Personen: Mira, Timo)" in res.text
+    assert len(res.quellen) == 1
+    q = res.quellen[0]
+    assert q["bild_fileid"] == "90001"
+    assert q["bild_vorschau_url"] == "/api/cloud/thumb?fileid=90001&groesse=480x480"
+    assert q["url"] == "/api/cloud/thumb?fileid=90001&groesse=480x480"
+    assert q["bild_beschreibung"] == "Buehne im Sonnenuntergang"
+    assert q["bild_personen"] == ["Mira", "Timo"]
+
+    # End-to-End Pydantic-Validierung gegen das ChatResponse-Quellenmodell (models.Source)
+    from app.models import Source
+
+    modell = Source(**q)
+    assert modell.bild_fileid == "90001"
+    assert modell.bild_vorschau_url == "/api/cloud/thumb?fileid=90001&groesse=480x480"
+    assert modell.bild_personen == ["Mira", "Timo"]

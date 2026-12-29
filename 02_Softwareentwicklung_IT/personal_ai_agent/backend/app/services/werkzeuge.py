@@ -424,21 +424,26 @@ def _archiv_weiterlesen(args: Dict[str, Any]) -> Ergebnis:
     if fund["status"] == "unbekannt":
         return Ergebnis("Diese Stelle gibt es im Archiv nicht (mehr). Zuerst mit archiv_suchen eine "
                         "Fundstelle holen und deren Stelle verwenden.", ok=False)
-    from app.services.whatsapp_bildindex import bild_hinweis_text
+    from app.services.whatsapp_bildindex import bild_hinweis_text, bild_quelle_objekt
 
     wer = {"user": "Sebastian", "kontakt": "Gegenüber", "assistant": "KI", "system": "Hinweis"}
     zeilen = []
+    bild_quellen = []
     for n in fund["nachrichten"]:
         bild_txt = bild_hinweis_text(n)
         zusatz = f" [{bild_txt}]" if bild_txt else ""
         zeilen.append(f"[{n['tag']}] {wer.get(n['role'], n['role'])}: {n['text']}{zusatz}")
+        bq = bild_quelle_objekt(n)
+        if bq:
+            bild_quellen.append(bq)
     if fund["naechste"]:
         rest = (f"{'Davor' if zurueck else 'Danach'} steht noch mehr: archiv_weiterlesen mit "
                 f"richtung={'zurueck' if zurueck else 'weiter'}, stelle={fund['naechste']}")
     else:
         rest = "Hier ist der Anfang des Chats." if zurueck else "Hier ist das Ende des Chats im Archiv."
     return Ergebnis(_kuerzen(f"Verlauf aus „{fund['titel']}“ ({fund['source']}):\n" + "\n".join(zeilen)
-                             + f"\n{rest}\nDie Kennung der Stelle nie nennen.\n" + ARCHIV_FLUSS_ANWEISUNG))
+                             + f"\n{rest}\nDie Kennung der Stelle nie nennen.\n" + ARCHIV_FLUSS_ANWEISUNG),
+                    quellen=bild_quellen)
 
 
 # ── Werkzeug: notizen_suchen (07.10.2026) ─────────────────────────────────

@@ -191,3 +191,29 @@ def bild_hinweis_text(eintrag: dict) -> str:
     if personen:
         text += f" (Personen: {', '.join(personen)})"
     return text
+
+
+def bild_quelle_objekt(eintrag: dict) -> dict | None:
+    """Baut ein Source-kompatibles Quellen-Objekt fuer Chat-Antworten (#635 Schritt 2b)."""
+    if not isinstance(eintrag, dict):
+        return None
+    fid = _gueltige_fileid(eintrag.get("bild_fileid"))
+    if not fid:
+        return None
+    url = str(eintrag.get("bild_vorschau_url") or f"/api/cloud/thumb?fileid={fid}&groesse=480x480").strip()
+    if not url.startswith("/api/cloud/thumb?fileid="):
+        return None
+    tag = str(eintrag.get("bild_datum") or eintrag.get("tag") or str(eintrag.get("timestamp") or "")[:10]).strip()
+    quelle = {
+        "url": url,
+        "title": bild_hinweis_text(eintrag) or (f"Bild vom {tag}" if tag else "Bild aus Chat"),
+        "bild_fileid": fid,
+        "bild_vorschau_url": url,
+    }
+    if eintrag.get("bild_beschreibung"):
+        quelle["bild_beschreibung"] = str(eintrag["bild_beschreibung"]).strip()[:300]
+    if eintrag.get("bild_personen"):
+        quelle["bild_personen"] = [str(p).strip() for p in eintrag["bild_personen"] if str(p).strip()]
+    if tag:
+        quelle["bild_datum"] = tag[:10]
+    return quelle

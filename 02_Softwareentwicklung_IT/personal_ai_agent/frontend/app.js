@@ -1248,6 +1248,13 @@ function addSources(contentDiv, quellen) {
     box.appendChild(titel);
 
     quellen.forEach((q, i) => {
+        if (q && q.bild_fileid) {
+            const karte = archivBildKarteBauen(q);
+            if (karte) {
+                box.appendChild(karte);
+                return;
+            }
+        }
         if (q && q.url) {
             const a = document.createElement('a');
             a.href = q.url;
@@ -1255,10 +1262,6 @@ function addSources(contentDiv, quellen) {
             a.rel = 'noopener noreferrer';
             a.textContent = `${i + 1}. ${q.title || q.url}`;
             box.appendChild(a);
-        }
-        if (q && q.bild_fileid) {
-            const karte = archivBildKarteBauen(q);
-            if (karte) box.appendChild(karte);
         }
     });
     contentDiv.appendChild(box);
@@ -12451,10 +12454,6 @@ async function zeichneErinnerungen() {
                 quelle.className = 'memory-meta';
                 quelle.textContent = `Aus deiner Nachricht vom ${String(f.zeit || '').slice(0, 10).split('-').reverse().join('.')}: „${f.text}“`;
                 zeile.appendChild(quelle);
-            }
-            if (f && f.bild_fileid) {
-                const bildKarte = archivBildKarteBauen(f);
-                if (bildKarte) zeile.appendChild(bildKarte);
             }
 
             const weg = document.createElement('button');

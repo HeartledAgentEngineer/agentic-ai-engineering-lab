@@ -76,17 +76,64 @@ console.log('\n1) archivBildKarteBauen — reines DOM, nur lokale Vorschau-URL, 
     pruefe(fn({ bild_fileid: '90001', bild_vorschau_url: 'https://evil.example/x.jpg' }) === null, 'Externe URL abgelehnt');
 }
 
-console.log('\n2) Aufrufpfad in app.js (addSources & m.fundstelle)');
+console.log('\n2) End-to-End-Datenfluss: mergeQuellen -> addSources -> archivBildKarteBauen');
 {
-    const addSourcesSrc = extractFn(appSrc, 'addSources');
-    pruefe(addSourcesSrc.includes('archivBildKarteBauen('), 'addSources ruft archivBildKarteBauen auf');
-    pruefe(appSrc.includes('if (f && f.bild_fileid)') && appSrc.includes('archivBildKarteBauen(f)'), 'm.fundstelle ruft archivBildKarteBauen auf');
+    const fakeDoc = {
+        createElement(tag) {
+            return {
+                tag,
+                className: '',
+                textContent: '',
+                src: '',
+                href: '',
+                target: '',
+                rel: '',
+                alt: '',
+                loading: '',
+                children: [],
+                appendChild(c) { this.children.push(c); return c; },
+            };
+        },
+    };
+    const bundle = [
+        extractFn(appSrc, 'archivBildKarteBauen'),
+        extractFn(appSrc, 'mergeQuellen'),
+        extractFn(appSrc, 'addSources'),
+        'return { mergeQuellen, addSources };',
+    ].join('\n');
+    const { mergeQuellen, addSources } = new Function('document', 'API_BASE', bundle)(fakeDoc, '');
+
+    const bildQuelle = {
+        url: '/api/cloud/thumb?fileid=90001&groesse=480x480',
+        title: 'Bild vom 2025-07-12 — Buehne im Sonnenuntergang (Personen: Mira, Timo)',
+        bild_fileid: '90001',
+        bild_datum: '2025-07-12',
+        bild_vorschau_url: '/api/cloud/thumb?fileid=90001&groesse=480x480',
+        bild_beschreibung: 'Buehne im Sonnenuntergang',
+        bild_personen: ['Mira', 'Timo'],
+    };
+    const webQuelle = { url: 'https://example.org/info', title: 'Beispielquelle' };
+
+    // Duplikat per mergeQuellen aussortieren, Bild-Quelle bleibt erhalten
+    const zusammen = mergeQuellen([bildQuelle], [bildQuelle, webQuelle]);
+    pruefe(zusammen.length === 2, 'mergeQuellen behaelt Bild-Quelle und dedupliziert per url');
+
+    const contentDiv = fakeDoc.createElement('div');
+    addSources(contentDiv, zusammen);
+    const sourcesBox = contentDiv.children.find((c) => c.className === 'sources');
+    pruefe(Boolean(sourcesBox), 'addSources erzeugt .sources-Container');
+    const bildKarte = sourcesBox && sourcesBox.children.find((c) => c.className === 'archiv-bild-karte');
+    pruefe(Boolean(bildKarte), 'addSources haengt .archiv-bild-karte fuer Bild-Quelle ins DOM');
+    const img = bildKarte && bildKarte.children.find((c) => c.tag === 'img');
+    pruefe(Boolean(img && img.src === '/api/cloud/thumb?fileid=90001&groesse=480x480'), 'Gerenderte Karte zeigt /api/cloud/thumb?fileid=90001&groesse=480x480');
+    const webLink = sourcesBox && sourcesBox.children.find((c) => c.tag === 'a');
+    pruefe(Boolean(webLink && webLink.href === 'https://example.org/info'), 'Normale Web-Quelle bleibt als Link erhalten');
 }
 
 console.log('\n3) Cache-Stand');
 {
     const verMatch = html.match(/app\.js\?v=(\d{8}[A-Z])/);
-    pruefe(Boolean(verMatch && verMatch[1] >= '20261229L'), 'app.js Cache-Stand >= 20261229L');
+    pruefe(Boolean(verMatch && verMatch[1] >= '20261229M'), 'app.js Cache-Stand >= 20261229M');
 }
 
 console.log(fehler ? `\n${fehler} FEHLER` : '\nAlle Prüfungen für WhatsApp-Bildvorschau (#635 2b) bestanden.');
