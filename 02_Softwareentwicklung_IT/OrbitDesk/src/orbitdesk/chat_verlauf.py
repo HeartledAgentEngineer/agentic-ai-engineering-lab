@@ -7,6 +7,8 @@ gespeichert oder an ein Programm gegeben.
 """
 from __future__ import annotations
 
+import contextlib
+import functools
 import hashlib
 import heapq
 import json
@@ -14,7 +16,7 @@ import re
 import sqlite3
 import time
 from collections import Counter
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, NamedTuple
@@ -36,7 +38,8 @@ HERMES_ZU = "Hermes lässt sich gerade nicht lesen. OrbitDesk versucht es weiter
 ZU_ALT = f"Älter als die {FRUEHERE_MAX} neuesten früheren Chats, die hier stehen."
 UNKLAR = "Die Liste der Übergaben ist nicht lesbar. Frühere Chats bleiben deshalb zu."
 NUR_FRUEHER = "Hier stehen frühere Chats zum Nachlesen. Schreiben kannst du nur an einen Chat, der mit dem Projekt verbunden ist."
-_codex_liste: dict[str, Any] = {"zeit": None, "chats": []}
+CODEX_UNKLAR = "Die Chatliste von Codex ist gerade nicht lesbar. Frühere Chats bleiben deshalb zu."
+_codex_liste: dict[str, Any] = {"zeit": None, "chats": [], "alle": []}
 _vermisst: dict[tuple[str, str], float] = {}
 _STELLE = re.compile(r"([0-9a-f]{10}):(\d{1,15})")
 
@@ -178,18 +181,46 @@ def _sensibel(name: str) -> bool:
     return any(chat_inspektor.ist_sensibles_thema(n) for n in (name, lb.projekt(name), lb.chat_projekt(name)))
 
 
-def _codex_im_ordner(ziel: str) -> Iterator[tuple[str, str]]:
+def _codex_alle() -> list[tuple[str, str, str]] | None:
+    """`(Kennung, Ordner, Titel)` wirklich aller Codex-Chats, auch archivierter. Nur um Sensibles zu erkennen; `None`: nicht lesbar."""
+    pfad = chat_register._codex_pfad()
+    if not pfad.is_file():
+        return []
+    try:
+        with contextlib.closing(chat_register._sqlite_oeffnen(pfad)) as con:
+            name = "name" if "name" in chat_register._spalten(con, "threads") else "''"
+            return [(str(k).lower(), str(o or ""), f"{n or ''} {t or ''}") for k, o, t, n in con.execute(f"SELECT id, cwd, title, {name} FROM threads")]
+    except (sqlite3.Error, OSError):
+        return None
+
+
+def _codex_auffrischen() -> None:
+    if _codex_liste["zeit"] is None or time.monotonic() - _codex_liste["zeit"] >= MERKEN_S:
+        chats, _status = chat_register._sicher(chat_register._codex, datetime.fromtimestamp(0, timezone.utc))
+        _codex_liste.update(zeit=time.monotonic(), chats=chats, alle=_codex_alle())
+
+
+def _ordner_kurz(ordner: str) -> str:
+    """Name hinter `wt-`, leer bei jedem anderen Ordner."""
+    name = ordner.replace("\\", "/").rstrip("/").rpartition("/")[2].lower()
+    return name[3:] if name.startswith("wt-") else ""
+
+
+def _ordner_sensibel(ordner: str, sensibel: Callable[[str], bool]) -> bool:
+    """Auch `wt-<projekt>-<kurzname>-<nr>`: Es zählt jeder Anfang des Namens."""
+    teile = _ordner_kurz(ordner).split("-")
+    return any(sensibel("-".join(teile[:n])) for n in range(1, len(teile) + 1) if teile[0])
+
+
+def _codex_im_ordner(ziel: str, sensibel: Callable[[str], bool]) -> Iterator[tuple[str, str]]:
     """`(Kennung, Titel)` der Codex-Chats aus dem Arbeitsordner `wt-<projekt>`, früher auch `wt-<projekt>-<kurzname>-<nr>`.
 
     Andere Ordner zählen nicht: Im Hauptordner liegen Chats aller Art, dort wäre die Zuordnung geraten.
     """
-    if _codex_liste["zeit"] is None or time.monotonic() - _codex_liste["zeit"] >= MERKEN_S:
-        chats, _status = chat_register._sicher(chat_register._codex, datetime.fromtimestamp(0, timezone.utc))
-        _codex_liste.update(zeit=time.monotonic(), chats=chats)
+    _codex_auffrischen()
     for c in _codex_liste["chats"]:
-        name = c.ordner.replace("\\", "/").rstrip("/").rpartition("/")[2].lower()
-        kurz = name[3:] if name.startswith("wt-") else ""
-        if kurz and not _sensibel(kurz) and (_gehoert(kurz, ziel) or re.fullmatch(re.escape(ziel) + r"-[a-z0-9-]*\d+", kurz)):
+        kurz = _ordner_kurz(c.ordner)
+        if kurz and (_gehoert(kurz, ziel) or re.fullmatch(re.escape(ziel) + r"-[a-z0-9-]*\d+", kurz)) and not _ordner_sensibel(c.ordner, sensibel):
             yield c.kennung, c.titel
 
 
@@ -203,33 +234,46 @@ def _protokoll(harness: str, sitzung: str) -> Path | None:
     return datei
 
 
-def _fruehere(thema: str, aktuell: list[tuple]) -> tuple[list[tuple], list[tuple[str, str]]]:
-    """#854: Chats, die früher an dem Projekt gearbeitet haben, nur zum Lesen. Dazu `(Programm, Grund)` für jeden, der fehlt.
+def _chat_schluessel(harness: str, sitzung: str) -> tuple[str, str]:
+    return harness, sitzung.lower() if harness == "codex" else sitzung
+
+
+def _fruehere(thema: str, aktuell: list[tuple]) -> tuple[list[tuple], list[tuple[str, str]], set[tuple[str, str]]]:
+    """#854: Chats, die früher an dem Projekt gearbeitet haben, nur zum Lesen. Dazu `(Programm, Grund)` für jeden, der fehlt, und
+    die gesperrten Chats: Sie bleiben auch dann zu, wenn sie heute mit dem Projekt verbunden sind.
 
     Verbunden ist je Projekt und Programm nur der jetzige Chat. Die Vorgänger stehen im Verzeichnis der Übergaben, die von Codex
     zusätzlich in dessen Chatliste. Wer irgendwo zu einem sensiblen Thema gehört, bleibt zu, ohne dass sein Protokoll geöffnet wird.
     """
     ziel = lb.projekt(thema)
+    sensibel = functools.lru_cache(None)(_sensibel)      # je Abruf neu: Jede Prüfung liest die Einstellungen
     gebunden = chat_inspektor.gebundene_sitzungen()
     try:
         vorgaenge = assistent_vorgaenge.lesen_geprueft()
     except assistent_vorgaenge.AssistentFehler:
-        return [], [("", UNKLAR)]      # darin könnte stehen, dass ein Chat gesperrt ist
+        return [], [("", UNKLAR)], set()      # darin könnte stehen, dass ein Chat gesperrt ist
     alle = [(name, h, sid.lower() if h == "codex" else sid) for name, h, sid in gebunden] + [(v.thema, c["werkzeug"], c["kennung"].lower() if c["werkzeug"] == "codex" else c["kennung"]) for v in vorgaenge for c in (v.von_chat, v.nach_chat) if c]
-    gesperrt = {(h, sid) for name, h, sid in alle if _sensibel(name)}
+    gesperrt = {(h, sid) for name, h, sid in alle if sensibel(name)}
     fremd = {(h, sid) for name, h, sid in alle[:len(gebunden)] if not _gehoert(name, ziel)}
     suche = dict.fromkeys((h, sid) for name, h, sid in alle if _gehoert(name, ziel))
-    for sid, titel in _codex_im_ordner(ziel):
-        suche.setdefault(("codex", sid))
-        if chat_inspektor._ist_sensibler_kontext(titel):
-            gesperrt.add(("codex", sid))
-    da, fehlend = {(c[1], c[2].lower() if c[1] == "codex" else c[2]) for c in aktuell}, []
+    for sid, _titel in _codex_im_ordner(ziel, sensibel):
+        suche.setdefault(("codex", sid.lower()))
+    # Der Arbeitsordner und der Titel sperren auch dann, wenn der Chat nur über eine Übergabe hierher gehört.
+    liste = _codex_liste["alle"]
+    gesucht = {s for h, s in suche if h == "codex"} | {c[2].lower() for c in aktuell if c[1] == "codex"}
+    eintraege = [e for e in liste or [] if e[0] in gesucht]
+    gesperrt |= {("codex", s) for s, ordner, _t in eintraege if _ordner_sensibel(ordner, sensibel)}
+    nur_frueher = {("codex", s) for s, _o, titel in eintraege if chat_inspektor._ist_sensibler_kontext(titel)}
+    da, fehlend = {_chat_schluessel(c[1], c[2]) for c in aktuell}, []
     gefunden: list[tuple] = []
     for h, sid in suche:
         if (h, sid) in da or h not in cm.PROGRAMME or not cm._SITZUNG.fullmatch(sid):
             continue
-        if (h, sid) in gesperrt or (h, sid) in fremd:
-            fehlend.append((h, GESPERRT if (h, sid) in gesperrt else FREMD))
+        if (h, sid) in gesperrt | nur_frueher or (h, sid) in fremd:
+            fehlend.append((h, FREMD if (h, sid) not in gesperrt | nur_frueher else GESPERRT))
+            continue
+        if h == "codex" and liste is None:
+            fehlend.append((h, CODEX_UNKLAR))
             continue
         if h == "hermes":
             fehlend.append((h, HERMES_FRUEHER))
@@ -244,7 +288,7 @@ def _fruehere(thema: str, aktuell: list[tuple]) -> tuple[list[tuple], list[tuple
         else:
             fehlend.append((h, FEHLT))
     gefunden.sort(key=lambda c: -c[0])
-    return gefunden[:FRUEHERE_MAX], fehlend + [(c[1], ZU_ALT) for c in gefunden[FRUEHERE_MAX:]]
+    return gefunden[:FRUEHERE_MAX], fehlend + [(c[1], ZU_ALT) for c in gefunden[FRUEHERE_MAX:]], gesperrt
 
 
 def _zustaendig(thema: str) -> str:
@@ -305,12 +349,15 @@ def stand(thema: str, filter_: str = "", *, bevorzugt: str = "", vor: str = "", 
         if verbunden != cm.KEIN_CHAT:      # gesperrt: auch keine früheren Chats suchen
             return {**leer, "grund": verbunden}
         verbunden = []
-    frueher, luecken = _fruehere(thema, verbunden)
+    frueher, luecken, gesperrt = _fruehere(thema, verbunden)
+    zu = [c for c in verbunden if _chat_schluessel(c[1], c[2]) in gesperrt]
+    verbunden = [c for c in verbunden if c not in zu]
+    luecken += [(c[1], GESPERRT) for c in zu]
     alle = verbunden + frueher
     hermes = {c[2]: _hermes_ende(c[2]) for c in alle if c[1] == "hermes"}
     luecken += [("hermes", HERMES_ZU) for ende in hermes.values() if ende is None]
     if not alle:
-        return {**leer, "grund": cm.KEIN_CHAT, "fehlend": _zaehlen(luecken, "")}
+        return {**leer, "grund": GESPERRT if zu else cm.KEIN_CHAT, "fehlend": _zaehlen(luecken, "")}
     programme = sorted({c[1] for c in alle}, key=lambda h: list(cm.PROGRAMME).index(h) if h in cm.PROGRAMME else 9)
     if filter_ and filter_ not in programme:      # gemerkte Wahl aus einem anderen Projekt
         filter_ = ""
@@ -328,7 +375,7 @@ def stand(thema: str, filter_: str = "", *, bevorzugt: str = "", vor: str = "", 
             if ziel[1] == "hermes" and hermes[ziel[2]]:
                 kopf["zeit"] = hermes[ziel[2]][1]
         else:
-            kopf["grund"] = NUR_FRUEHER
+            kopf["grund"] = GESPERRT if zu else NUR_FRUEHER
         if marke and marke == kopf["marke"]:
             return {**{k: v for k, v in kopf.items() if k not in ("beitraege", "ab", "aelter")}, "unveraendert": True}
 

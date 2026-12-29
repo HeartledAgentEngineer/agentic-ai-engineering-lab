@@ -25,7 +25,7 @@ def _id(nr):
 def welt(tmp_path, monkeypatch):
     """Erfundene Chats: verbunden, früher übergeben oder nur aus der Chatliste von Codex bekannt."""
     monkeypatch.setattr(cm, "_PFADE", {})
-    monkeypatch.setattr(cv, "_codex_liste", {"zeit": None, "chats": []})
+    monkeypatch.setattr(cv, "_codex_liste", {"zeit": None, "chats": [], "alle": []})
     monkeypatch.setattr(cv, "_vermisst", {})
     monkeypatch.setattr(cv, "_zustaendig", lambda t: "")
     monkeypatch.setattr(chat_inspektor, "agent_ausfuehrungs_status", lambda *a, **k: {"status": "inaktiv"})
@@ -139,6 +139,52 @@ def test_sensible_chats_bleiben_ueberall_zu_und_werden_nicht_geoeffnet(welt):
     welt.uebergabe("geheim", ("codex", _id(6)))
     zu = cv.stand("geheim")
     assert zu["grund"] == cm.SENSIBEL and zu["beitraege"] == zu["fehlend"] == zu["programme"] == [] and welt.gesucht == []
+
+
+def test_heute_verbundener_chat_bleibt_zu_wenn_er_je_zu_einem_sensiblen_thema_gehoerte(welt):
+    welt.gebunden += [("probe", "codex", _id(1).upper()), ("probe", "claude", _id(2))]
+    welt.chat("codex", _id(1).upper(), "INHALT")
+    welt.chat("claude", _id(2), "harmlos")
+    welt.uebergabe("geheim", None, ("codex", _id(1)))
+    d = cv.stand("probe")
+    assert texte(d) == ["harmlos"] and d["programme"] == ["claude"] and d["sitzung"] == _id(2)
+    assert d["fehlend"] == [{"harness": "codex", "grund": cv.GESPERRT, "zahl": 1}]
+    welt.gebunden.pop()
+    d = cv.stand("probe")
+    assert d["beitraege"] == [] and d["sitzung"] == d["marke"] == "" and d["grund"] == cv.GESPERRT
+
+
+@pytest.mark.parametrize("ordner, titel", [("/a/wt-geheim", "Knopf"), ("C:\\a\\wt-geheim-knopf-12", "Knopf"), ("/a", "Etwas zu Geheim")])
+@pytest.mark.parametrize("archiviert", [0, 1])
+def test_sensibler_codex_chat_bleibt_auch_ueber_eine_uebergabe_zu(welt, monkeypatch, tmp_path, ordner, titel, archiviert):
+    welt.chat("codex", _id(1), "INHALT")
+    welt.uebergabe("probe", ("codex", _id(1)))
+    welt.codex.append((_id(1), ordner, titel, "user"))
+    welt.liste()
+    with sqlite3.connect(tmp_path / "codex.sqlite") as con:
+        con.execute("update threads set archived = ?", (archiviert,))
+    con.close()
+    d = cv.stand("probe")
+    assert d["beitraege"] == [] and welt.gesucht == [] and d["fehlend"] == [{"harness": "codex", "grund": cv.GESPERRT, "zahl": 1}]
+
+
+def test_unlesbare_codex_liste_haelt_fruehere_codex_chats_zu(welt, tmp_path):
+    welt.chat("codex", _id(1), "INHALT")
+    welt.uebergabe("probe", ("codex", _id(1)))
+    (tmp_path / "codex.sqlite").write_text("keine Datenbank, nur Text " * 50, encoding="utf-8")
+    d = cv.stand("probe")
+    assert d["beitraege"] == [] and d["fehlend"] == [{"harness": "codex", "grund": cv.CODEX_UNKLAR, "zahl": 1}]
+
+
+def test_gesperrter_chat_verschwindet_auch_beim_lesen_weiter_oben():
+    vorspann = """var gemalt = 0, f, mitlesenMarke = "a:9,b:9|x", verlauf = { alt: [{ chat: "a" }, { chat: "b" }], neu: [{ chat: "b" }], ab: "alt" };
+      function verlaufZeichnen() { gemalt++; } function cfMalen() { gemalt++; }
+      var oben = { scrollHeight: 900, scrollTop: 0, clientHeight: 100 }, d = { marke: "a:9|x", beitraege: [{ chat: "a" }], ab: "neu" };
+      """ + _teil("  function verlaufBereinigen(", "  function verlaufKnoten(")
+    assert _js(vorspann + """mitlesenUebernehmen(d, oben); console.log(JSON.stringify([verlauf.alt, verlauf.neu, verlauf.ab, gemalt]));""") == [
+        [{"chat": "a"}], [], "alt", 1]
+    assert _js(vorspann + _teil("  function cfUebernehmen(", "  function cfStart(") + """f = { marke: mitlesenMarke, verlauf: verlauf, liste: oben };
+      cfUebernehmen(f, d); console.log(JSON.stringify([f.verlauf.alt, f.verlauf.neu, f.verlauf.ab, gemalt]));""") == [[{"chat": "a"}], [], "alt", 1]
 
 
 def test_unlesbare_uebergaben_halten_fruehere_chats_zu(welt, monkeypatch):
@@ -291,7 +337,7 @@ def test_abgeschlossen_laedt_aeltere_nach_und_oeffnet_die_aufgabe():
 
 
 def test_ansicht_zeichnet_fruehere_chats_ohne_empfaenger_und_nennt_luecken():
-    e = _js("""var gemalt = [], zeilen = [], teile = {}, NAME = { codex: "Codex" }, mitlesenZiel = null, chatQuittung = null, mitlesenMarke = "", verlauf = {};
+    e = _js("""var gemalt = [], zeilen = [], teile = {}, NAME = { codex: "Codex" }, mitlesenZiel = null, chatQuittung = null, mitlesenMarke = "", verlauf = { alt: [], neu: [] };
       function el(i) { return teile[i] = teile[i] || { value: "", classList: { toggle() {} } }; } function leeren() { gemalt.push("leer"); } function chatStatus() {} function verlaufFilter() {} function sprungZeigen() {}
       function verlaufZeichnen() { gemalt.push(verlauf.neu.length); } function knoten(a, t) { zeilen.push(t); }
       """ + _teil("  function mitlesenZeigen(", "  function verlaufKnoten(") + """

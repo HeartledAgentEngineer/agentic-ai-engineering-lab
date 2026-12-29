@@ -3201,7 +3201,8 @@ _SKRIPT = r"""(function () {
     verlaufFilter(d.programme || []);
     if (!d.sitzung) {
       kopf.textContent = d.grund || d.fehler || "Kein Chat gefunden."; verlaufLuecken(kopf, d.fehlend);
-      if (d.marke) { mitlesenUebernehmen(d, liste); } else { leeren(liste); sprungZeigen(); }      // #854: frühere Chats sind ohne Empfänger lesbar
+      if (d.marke) { mitlesenUebernehmen(d, liste); }      // #854: frühere Chats sind ohne Empfänger lesbar
+      else { verlauf.alt = []; verlauf.neu = []; verlauf.seit = verlauf.ab = ""; verlauf.aelter = false; mitlesenMarke = ""; leeren(liste); sprungZeigen(); }
       return;
     }
     var name = NAME[d.harness] || d.harness;
@@ -3229,8 +3230,17 @@ _SKRIPT = r"""(function () {
       knoten("div", (f.harness ? (f.zahl === 1 ? "Ein Chat" : f.zahl + " Chats") + " aus " + (NAME[f.harness] || f.harness) + (f.zahl === 1 ? " fehlt" : " fehlen") + " hier. " : "") + f.grund, platz);
     });
   }
+  // #854: Was der Server nicht mehr nennt, etwa ein gerade gesperrter Chat, verschwindet sofort, auch beim Lesen weiter oben.
+  function verlaufBereinigen(v, marke) {
+    var da = {}, vorher = v.alt.length + v.neu.length;
+    marke.split("|")[0].split(",").forEach(function (t) { da[t.split(":")[0]] = true; });
+    function bleibt(b) { return da[b.chat]; }
+    v.alt = v.alt.filter(bleibt); v.neu = v.neu.filter(bleibt);
+    return v.alt.length + v.neu.length !== vorher;
+  }
   function mitlesenUebernehmen(d, liste) {
     if (d.unveraendert) { return; }
+    if (mitlesenMarke && verlaufBereinigen(verlauf, d.marke)) { verlaufZeichnen(); }
     // Beginnt der Verlauf neu, während jemand weiter oben liest, wartet das, bis er wieder unten ist.
     if (!d.fort && mitlesenMarke && liste.scrollHeight - liste.scrollTop - liste.clientHeight >= 40) { return; }
     verlauf.neu = d.beitraege;

@@ -29,7 +29,7 @@ function chat(sitzung, mehr) { return Object.assign({ thema: "alpha", harness: "
 """
     js = leitwarte_ui.render_js()
     post = js[js.index("  async function chatPost("):js.index("  el(\"chat-senden\").addEventListener")]
-    aus = subprocess.run(["node", "-"], input=kopf + post + leitwarte_fenster.JS + "\n(async function () {" + rest + "})();", capture_output=True, text=True, encoding="utf-8", timeout=30)
+    aus = subprocess.run(["node", "-"], input=kopf + post + js[js.index("  function verlaufBereinigen("):js.index("  function mitlesenUebernehmen(")] + leitwarte_fenster.JS + "\n(async function () {" + rest + "})();", capture_output=True, text=True, encoding="utf-8", timeout=30)
     assert aus.returncode == 0, aus.stderr
     return json.loads(aus.stdout)
 

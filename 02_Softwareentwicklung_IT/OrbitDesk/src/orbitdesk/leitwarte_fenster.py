@@ -110,7 +110,7 @@ JS = r"""
     f.ziel = d.sitzung ? { thema: d.thema, harness: d.harness, sitzung: d.sitzung } : null;
     cfWahlZeigen(f, d.programme || []);
     f.box.style.setProperty("--cf-farbe", farbe(d.harness));
-    if (!f.ziel) { f.lage.textContent = d.grund || d.fehler || "Kein Chat gefunden."; f.an.textContent = ""; cfKnopf(f); if (d.marke) { cfUebernehmen(f, d); } else { leeren(f.liste); } return; }
+    if (!f.ziel) { f.lage.textContent = d.grund || d.fehler || "Kein Chat gefunden."; f.an.textContent = ""; cfKnopf(f); if (d.marke) { cfUebernehmen(f, d); } else { f.marke = ""; f.verlauf = { alt: [], neu: [], seit: "", ab: "", aelter: false, laedt: false, wahl: f.verlauf.wahl }; leeren(f.liste); } return; }
     if (f.zuletzt && f.zuletzt !== d.sitzung && f.feld.value.trim()) {      // mitten im Schreiben nie still an einen anderen Chat
       f.neu = name; cfStatus(f, "Der Empfänger hat gewechselt. Deine Nachricht ginge jetzt an " + name + ".", true);
     }
@@ -126,6 +126,7 @@ JS = r"""
   function cfUebernehmen(f, d) {
     var v = f.verlauf;
     if (d.unveraendert) { return; }
+    if (f.marke && verlaufBereinigen(v, d.marke)) { cfMalen(f); }
     if (!d.fort && f.marke && f.liste.scrollHeight - f.liste.scrollTop - f.liste.clientHeight >= 40) { return; }      // liest gerade weiter oben
     v.neu = d.beitraege;
     if (!d.fort) { v.alt = []; v.seit = v.ab = d.ab; v.aelter = d.aelter; }
