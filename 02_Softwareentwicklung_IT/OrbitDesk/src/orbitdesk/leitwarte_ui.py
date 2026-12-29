@@ -216,18 +216,19 @@ _SEITE = """<!doctype html>
     body.pult-breit .station { display:none; }
 
     /* Frontales Glaspult („Bildschirm im Bildschirm“) groß & skaliert für FHD und QHD */
-    #pult-griff { height:8px; margin:-6px auto 2px; width:min(320px, 40%); cursor:ns-resize; border-radius:6px;
+    #pult-griff { height:8px; margin:-6px auto 2px; width:min(320px, 40%); cursor:move; border-radius:6px;
       background:linear-gradient(90deg, transparent, rgba(140,220,255,.45), transparent); }
     #konsole {
       pointer-events:auto; position:relative; width:min(1560px, calc(100vw - 300px)); margin:0 auto; min-height:0;
       display:grid; grid-template-rows:auto auto minmax(0,1fr) auto; gap:7px;
       padding:10px 14px 8px; border-radius:16px;
-      background:linear-gradient(180deg, rgba(9,24,44,.60) 0%, rgba(5,14,28,.72) 100%);
+      background:linear-gradient(180deg, rgba(9,24,44,.30) 0%, rgba(5,14,28,.40) 100%);      /* #856: der Hangar scheint durch */
       border:1px solid var(--rand);
       box-shadow:0 -2px 30px var(--glanz), 0 18px 44px rgba(0,0,0,.78), inset 0 1px 0 rgba(205,240,255,.30);
-      backdrop-filter:blur(11px);
+      backdrop-filter:blur(3px);
     }
-    .sparen #konsole { backdrop-filter:none; background:rgba(6,17,33,.9); }
+    .sparen #konsole { backdrop-filter:none; background:rgba(6,17,33,.55); }
+    #konsole-kern > .glas { background:rgba(6,16,30,.52); }
     .glas { background:var(--glas); border:1px solid var(--rand-weich); border-radius:11px; }
     /* #348: Griffe an beiden Raendern ziehen das ganze Pult breiter oder schmaler; es bleibt mittig. */
     #ui { grid-template-columns:minmax(0,1fr); }   /* Spalte waechst nicht mit: gemerkte Breite bleibt im Fenster */
@@ -549,6 +550,7 @@ _SEITE = """<!doctype html>
       #spalte-gelandet .reiter button { min-height:40px; }
     }
     .erledigt-wahl { width:100%; min-height:40px; margin-bottom:6px; padding:0 8px; border-radius:8px; border:1px solid rgba(110,205,255,.35); background:#0d2138; color:#eef7ff; font:inherit; }
+    #ge-offen.faellig { border-color:#e0a84a; color:#ffdca0; }
     .erledigt-kopf { width:100%; display:flex; align-items:center; gap:8px; min-height:40px; text-align:left; }
     .erledigt-kopf b { flex:1 1 auto; min-width:0; overflow:hidden; text-overflow:ellipsis; }
     .neu-seit { font-size:.8rem; color:var(--muted); padding:2px 8px 6px; }
@@ -922,8 +924,8 @@ _SEITE = """<!doctype html>
     <div id="station-lande" class="station">Merge · main</div>
 
     <div id="konsole">
-      <div id="pult-griff" role="separator" aria-orientation="horizontal" tabindex="0" aria-label="Pulthöhe ziehen"
-           title="Ziehen ändert die Höhe, ganz nach unten minimiert, Doppelklick setzt zurück"></div>
+      <div id="pult-griff" role="separator" aria-orientation="horizontal" tabindex="0" aria-label="Pult ziehen: Höhe und Platz"
+           title="Ziehen ändert die Höhe und schiebt zur Seite, ganz nach unten minimiert, Doppelklick setzt zurück"></div>
       <div id="pult-knoepfe">
         <button type="button" id="stand-neu" title="GitHub, Arbeitsordner, Branches und Chats jetzt neu lesen">↻ Aktualisieren</button>
         <button type="button" id="ansagen" aria-pressed="false" title="Sagt von selbst, was passiert: gestartet, wartet auf dich, hakt, gelandet">🔔 Neues ansagen</button>
@@ -1017,8 +1019,8 @@ _SEITE = """<!doctype html>
             <div class="kappe">
               <span class="kappe-links">Angekommen</span>
               <span class="reiter" role="tablist" aria-label="Gemergte Aufgaben">
-                <button id="ge-offen" type="button" role="tab" aria-selected="true" aria-controls="sp-gelandet" class="an mini-knopf" title="Noch aufzuräumen: Arbeitsordner oder Branch liegt noch auf diesem PC">Aufräumen</button>
-                <button id="ge-fertig" type="button" role="tab" aria-selected="false" aria-controls="sp-gelandet" class="mini-knopf">Erledigt</button>
+                <button id="ge-fertig" type="button" role="tab" aria-selected="true" aria-controls="sp-gelandet" class="an mini-knopf">Erledigt</button>
+                <button id="ge-offen" type="button" role="tab" aria-selected="false" aria-controls="sp-gelandet" class="mini-knopf" title="Noch aufzuräumen: Der Branch liegt noch auf diesem PC">Aufräumen</button>
               </span>
             </div>
             <div id="sp-gelandet" class="liste"></div>
@@ -1200,7 +1202,7 @@ def render_js() -> str:
     if (name && wechselLaeuft[name]) { return { farbe: null, antrieb: 0.25 + 0.6 * Math.abs(Math.sin(jetzt / 260)) }; }
     return null;
   }
-  var board = null, filter = "", hervor = null, gelandetReiter = "offen";
+  var board = null, filter = "", hervor = null, gelandetReiter = "fertig";      // #855: Aufzuräumen gibt es selten
   var anrufAktiv = false, anrufSpricht = false;
 
   function el(id) { return document.getElementById(id); }
@@ -1211,7 +1213,7 @@ def render_js() -> str:
   // #426: Symbole wie unter Windows. Gezeigt wird, was der Klick bewirkt: Strich, ein Quadrat, zwei versetzte Quadrate.
   function pultVeraendert() {
     var k = el("konsole");
-    return k.classList.contains("klein") || !!k.style.height || !!k.style.width;
+    return k.classList.contains("klein") || !!k.style.height || !!k.style.width || !!k.style.left;
   }
   function pultSymbole() {
     var klein = el("konsole").classList.contains("klein"), zurueck = pultVeraendert();
@@ -1221,7 +1223,7 @@ def render_js() -> str:
     setzen("pult-klein", klein ? "□" : "─", klein ? "Vergrößern" : "Minimieren",
       klein ? "Pult wieder öffnen" : "nur die Überschriften zeigen");
     setzen("pult-original", zurueck ? "❐" : "□", zurueck ? "Originalgröße" : "Vergrößern",
-      zurueck ? "Höhe und Breite zurücksetzen" : "Pult bis unter die Kontingente");
+      zurueck ? "Höhe, Breite und Platz zurücksetzen" : "Pult bis unter die Kontingente");
   }
   function pultKleinSetzen(an) {
     var k = el("konsole"), knopf = el("pult-klein");
@@ -1248,6 +1250,22 @@ def render_js() -> str:
           else { localStorage.removeItem("orbitdesk_pult_hoehe"); } } catch (e) {}
     pultSymbole();
   }
+  // #858: Abstand von der Mitte. Der Griff bleibt immer erreichbar, nahe der Mitte rastet das Pult ein.
+  var PULT_RAST = 28, pultQuer = 0;
+  function pultQuerBegrenzen(px, breite, fenster) {
+    var weit = Math.max(0, Math.min(breite, fenster) / 2 - 70);
+    return Math.abs(px) < PULT_RAST ? 0 : Math.round(Math.max(-weit, Math.min(weit, px)));
+  }
+  function pultQuerZeigen() {
+    var k = el("konsole"), px = pultQuerBegrenzen(pultQuer, k.getBoundingClientRect().width, window.innerWidth);
+    k.style.left = px ? px + "px" : "";
+    pultSymbole();
+    return px;
+  }
+  function pultQuerSetzen(px) {
+    pultQuer = px; pultQuer = pultQuerZeigen();
+    try { if (pultQuer) { localStorage.setItem("orbitdesk_pult_quer", String(pultQuer)); } else { localStorage.removeItem("orbitdesk_pult_quer"); } } catch (e) {}
+  }
   (function pultGriffDrahten() {
     var griff = el("pult-griff"), k = el("konsole");
     if (!griff || !k) { return; }
@@ -1255,28 +1273,37 @@ def render_js() -> str:
       var alt = parseInt(localStorage.getItem("orbitdesk_pult_hoehe") || "", 10);
       if (alt > 0) { k.style.height = Math.max(PULT_KLEIN_AB, alt) + "px"; }
       if (localStorage.getItem("orbitdesk_pult_klein") === "1") { pultKleinSetzen(true); }
+      pultQuer = parseInt(localStorage.getItem("orbitdesk_pult_quer") || "", 10) || 0;
     } catch (e) {}
+    pultQuerZeigen();
+    window.addEventListener("resize", pultQuerZeigen);      // gemerkt bleibt der gewählte Platz, gezeigt wird, was passt
+    var hoch = false, quer = false, startX = 0, startQuer = 0;
     var zieht = false, startY = 0, startH = 0, vorher = "";
     griff.addEventListener("mousedown", function (ev) {
-      zieht = true; startY = ev.clientY; startH = k.getBoundingClientRect().height; vorher = k.style.height;
+      zieht = true; hoch = quer = false; startX = ev.clientX; startQuer = pultQuer; startY = ev.clientY; startH = k.getBoundingClientRect().height; vorher = k.style.height;
       ev.preventDefault(); griff.focus();
     });
     window.addEventListener("mousemove", function (ev) {
-      if (zieht) { pultHoeheSetzen(startH - (ev.clientY - startY), vorher); }
+      if (!zieht) { return; }
+      hoch = hoch || Math.abs(ev.clientY - startY) > 6; quer = quer || Math.abs(ev.clientX - startX) > 14;      // ein gerader Zug ändert nur eines
+      if (hoch) { pultHoeheSetzen(startH - (ev.clientY - startY), vorher); }
+      if (quer) { pultQuerSetzen(startQuer + ev.clientX - startX); }
     });
     window.addEventListener("mouseup", function () { zieht = false; });
     griff.addEventListener("keydown", function (ev) {
+      var seite = ev.key === "ArrowRight" ? 40 : ev.key === "ArrowLeft" ? -40 : 0;
+      if (seite) { ev.preventDefault(); pultQuerSetzen(pultQuer + seite); return; }
       var schritt = ev.key === "ArrowUp" ? 40 : ev.key === "ArrowDown" ? -40 : 0;
       if (!schritt) { return; }
       ev.preventDefault();
       if (k.classList.contains("klein")) { if (schritt > 0) { pultKleinSetzen(false); } return; }
       pultHoeheSetzen(k.getBoundingClientRect().height + schritt, k.style.height);
     });
-    griff.addEventListener("dblclick", function () { pultKleinSetzen(false); pultHoeheMerken(""); });
+    griff.addEventListener("dblclick", function () { pultKleinSetzen(false); pultHoeheMerken(""); pultQuerSetzen(0); });
     el("pult-klein").addEventListener("click", function () { pultKleinSetzen(!k.classList.contains("klein")); });
     el("pult-original").addEventListener("click", function () {
       if (!pultVeraendert()) { pultHoeheSetzen(window.innerHeight - 170); return; }      // Kontingentkarten bleiben frei
-      pultKleinSetzen(false); pultHoeheMerken("");
+      pultKleinSetzen(false); pultHoeheMerken(""); pultQuerSetzen(0);
       if (pultBreiteZurueck) { pultBreiteZurueck(); }
     });
   })();
@@ -1305,7 +1332,7 @@ def render_js() -> str:
       var breite = pultBreiteBegrenzen(px, platz());
       k.style.width = breite + "px";
       try { localStorage.setItem("orbitdesk_pult_breite", String(breite)); } catch (e) {}
-      melden();
+      pultQuerZeigen(); melden();
     }
     try {
       var alt = parseInt(localStorage.getItem("orbitdesk_pult_breite") || "", 10);
@@ -4665,6 +4692,7 @@ def render_js() -> str:
       knopf.textContent = r[1] + " (" + r[2].length + ")";
       knopf.classList.toggle("an", an); knopf.setAttribute("aria-selected", String(an));
     });
+    el("ge-offen").classList.toggle("faellig", geOffen.length > 0);
     var projekte = gelandetReiter === "fertig" && erledigtDaten && erledigtDaten.projekte;
     if (projekte) { erledigtZeigen(projekte, geOffen); return; }
     if (gelandetReiter === "fertig") {
@@ -4678,7 +4706,7 @@ def render_js() -> str:
         "g" + p.nummer, "MERGED", "", {
           titel: "Gemergt: PR #" + p.nummer + " · " + p.titel,
           zeilen: ["Branch: " + p.branch, "Gemergt am: " + datum(p.gemergt),
-                   p.aufzuraeumen ? "Arbeitsordner oder Branch liegt noch auf diesem PC." : p.aufzuraeumen === false ? "Arbeitsordner und Branch sind aufgeräumt." : "In main übernommen."],
+                   p.aufzuraeumen ? "Übrig ist noch der Branch auf diesem PC. Der Arbeitsordner bleibt für die nächste Aufgabe stehen." : p.aufzuraeumen === false ? "Arbeitsordner und Branch sind aufgeräumt." : "In main übernommen."],
           thema: p.projekt, worktree: p.aufzuraeumen ? p.branch : "", gelandet: true, url: p.url, landung: p.nummer,
           beschreibung: { art: "pr", nummer: p.nummer }
         });
