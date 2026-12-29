@@ -16,7 +16,7 @@ import argparse
 import glob
 import os
 import sqlite3
-from typing import List, Optional
+from typing import List, Optional, Sequence
 
 BACKEND = os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))), "backend")
 if BACKEND not in sys.path:
@@ -28,10 +28,10 @@ DOWNLOADS = ("/sdcard/Download", "~/storage/downloads", "~/Downloads")
 MUSTER = ("takeout-*.zip", "watch-history.json", "Wiedergabeverlauf.json")
 
 
-def finden() -> List[str]:
+def finden(muster: Sequence[str] = MUSTER) -> List[str]:
     """Exporte im ersten Download-Ordner, der welche enthaelt; grosse Exporte haben mehrere Teile."""
     for ordner in DOWNLOADS:
-        gefunden = sorted(d for m in MUSTER for d in glob.glob(os.path.join(os.path.expanduser(ordner), m)))
+        gefunden = sorted(d for m in muster for d in glob.glob(os.path.join(os.path.expanduser(ordner), m)))
         if gefunden:
             return gefunden
     return []
