@@ -23,5 +23,7 @@ Klappt die Verbindung nicht, nennt der Bereich den Grund und den nächsten Schri
 
 **Datenschutz:** Projekte und Hinweise mit geschützten Themen fehlen wie bisher.
 
-**Offen:** Echte Daten kommen erst an, wenn OrbitDesk das Handy zulässt (#765). Bis dahin ist die Ansicht nur mit erfundenen Daten
-geprüft. Fragen und Steuern (Stufe 2 und 3) sind nicht Teil dieser Änderung.
+**Geprüft:** Aufbereitung mit dem echten Board am PC, Darstellung mit erfundenen Daten.
+
+**Offen:** Am Handy kommen Daten erst an, wenn OrbitDesk es zulässt (#765).
+Fragen und Steuern (Stufe 2 und 3) sind nicht Teil dieser Änderung.

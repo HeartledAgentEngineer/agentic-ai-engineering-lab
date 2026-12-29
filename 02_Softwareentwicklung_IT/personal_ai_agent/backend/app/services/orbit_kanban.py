@@ -145,7 +145,7 @@ def projekte_lesen(board, karten):
 
 def limits_lesen(board):
     """Stand der Programme. ``None`` heißt: OrbitDesk liefert ihn (noch) nicht mit."""
-    if not isinstance(board.get("kontingente"), list):
+    if not isinstance(board.get("kontingente"), list) or not board["kontingente"]:
         return None
     from app.services import pc_bridge_service as pc
 

@@ -111,6 +111,7 @@ class TestProjekte(unittest.TestCase):
 
     def test_limits_fehlen_oder_sind_da(self):
         self.assertIsNone(limits_lesen({}))
+        self.assertIsNone(limits_lesen({"kontingente": []}))      # sonst fehlte der Hinweis „ist im Limit“
         self.assertEqual(limits_lesen({"kontingente": [dict(harness="claude", zustand="LIMIT", prozent=100.0, reset="", grund="x")]}),
                          [dict(programm="Claude Code", zustand="limit", prozent=100.0, reset="")])
 
