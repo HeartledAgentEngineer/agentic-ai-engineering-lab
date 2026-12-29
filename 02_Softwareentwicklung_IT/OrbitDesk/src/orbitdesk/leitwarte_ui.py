@@ -3448,7 +3448,7 @@ _SKRIPT = r"""(function () {
       var r = await fetch("/api/chat/senden", { method: "POST",
         headers: { Authorization: "Bearer " + token(), "Content-Type": "application/json" },
         body: JSON.stringify({ thema: ziel.thema, harness: ziel.harness, sitzung: ziel.sitzung, text: text,
-          wann: mehr && mehr.wann || "", vorziehen: mehr && mehr.vorziehen }) });
+          wann: mehr && mehr.wann || undefined, vorziehen: mehr && mehr.vorziehen }) });
       var d = await r.json();
       return { gut: !!(r.ok && d.ok), meldung: d.meldung || d.fehler || "Nicht gesendet.", daten: d };
     } catch (e) {
