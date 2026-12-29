@@ -59,18 +59,6 @@ def test_mutation_ueberschreibt_keine_beschaedigte_registerdatei(tmp_path):
     assert pfad.read_bytes() == original
 
 
-def test_diagnose_zeigt_fingerprint_und_position_ohne_inhalt(tmp_path):
-    pfad = tmp_path / "assistent.json"
-    pfad.write_text(json.dumps([_eintrag(), None]), encoding="utf-8")
-
-    diagnose = av.register_diagnose(pfad)
-
-    assert diagnose.status == "beschädigt"
-    assert diagnose.ungueltige_positionen == (2,)
-    assert len(diagnose.sha256) == 64
-    assert not hasattr(diagnose, "inhalt")
-
-
 def test_wartemodus_kann_nicht_uebersprungen_werden(tmp_path):
     pfad = tmp_path / "assistent.json"
     pfad.write_text(json.dumps([_eintrag(phase="abgabe_fehler", abgabe_modus="warten")]), encoding="utf-8")

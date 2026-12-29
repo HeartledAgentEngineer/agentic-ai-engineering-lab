@@ -917,44 +917,6 @@ def master_wirklichkeit_bericht() -> str:
     return teil
 
 
-def ziel_arbeitet_bereits(master_wert: str, thema: str) -> str:
-    """Hinweissatz, wenn für das Rollenziel des Themas bereits ein registrierter Chat aktiv ist.
-
-    Leer, wenn kein solcher Chat registriert oder auffindbar ist – dann bleibt eine Übergabe sinnvoll.
-    """
-    from . import chat_inspektor, chat_zuordnung
-
-    werkzeug = {"claude": "claude", "codex": "codex", "agy": "agy", "hermes": "hermes"}.get(str(master_wert))
-    if werkzeug is None:
-        return ""
-    try:
-        zuordnung = chat_zuordnung.zuordnung_lesen()
-    except Exception:
-        return ""
-    kennungen = {k.split(":", 1)[1] for k, th in zuordnung.items()
-                 if th == thema and ":" in k and k.startswith(werkzeug + ":")}
-    if werkzeug == "codex":
-        for p in paare.lesen():
-            if p.thema == thema and getattr(p, "codex_thread", None):
-                kennungen.add(p.codex_thread)
-    if not kennungen:
-        return ""
-    try:
-        chats = chat_inspektor.aktive_chats_aller_harnesse(limit=500)
-    except Exception:
-        chats = []
-    harness = _WERKZEUG_ZU_HARNESS[werkzeug]
-    jetzt = datetime.now(timezone.utc)
-    for c in chats:
-        if str(getattr(c, "quelle", "")) != harness or str(getattr(c, "sitzung_id", "")) not in kennungen:
-            continue
-        alter = _alter_sekunden(getattr(c, "zeit", None), jetzt)
-        wann = _alter_worte(alter) if alter is not None else "zuletzt unbekannt"
-        return (f"Hinweis: Beim Ziel läuft bereits ein registrierter Chat im Thema {thema} "
-                f"(zuletzt aktiv {wann}) – „Nur Rolle wechseln“ genügt in der Regel.")
-    return ""
-
-
 def chat_gedanken_vorlesen(thema: str) -> str:
     """Liest die Kernüberlegungen und Gedanken für ein Thema vor."""
     from . import chat_inspektor

@@ -254,18 +254,6 @@ def test_full_duplex_pipeline_und_barge_in():
         loop.close()
 
 
-def test_dispatch_background_job():
-    res = sprach_agent.dispatch_background_job("typefree", "Automatisierte Code-Reviews ausführen")
-    assert res["status"] == "gestartet"
-    assert res["job_id"].startswith("job-")
-    assert res["thema"] == "typefree"
-    assert "Code-Reviews" in res["auftrag"]
-
-    goal = ziele.goal_lesen("typefree")
-    assert goal is not None
-    assert res["job_id"] in goal.naechster_schritt
-
-
 def test_raw_input_stream_ohne_numpy_in_anruf_starten():
     """Verifiziert, dass anruf_starten sd.RawInputStream nutzt (kein numpy erforderlich)."""
     session = sprach_agent.JarvisLiveSession()
@@ -601,62 +589,6 @@ def test_autonome_themen_delegation_und_hermes_schutzschalter(monkeypatch):
 
 # ── Tests für Dynamische Fast-Brain LLM-Sprachausgabe (v0.6.7) ───────────────
 
-def test_dynamische_sprachantwort_mit_llm(monkeypatch):
-    """Verifiziert, dass Fakten bei vorhandenem Key via Fast-Brain dynamisch veredelt werden."""
-    mock_resp = MagicMock()
-    mock_resp.status_code = 200
-    mock_resp.json.return_value = {
-        "choices": [{"message": {"content": "Klar Sebastian, ich habe das Thema master-schalter auf orbitdesk umbenannt!"}}]
-    }
-
-    mock_client = MagicMock()
-    mock_client.post.return_value = mock_resp
-    mock_client.__enter__.return_value = mock_client
-    mock_client.__exit__.return_value = None
-
-    with patch("httpx.Client", return_value=mock_client):
-        res = sprach_agent.dynamische_sprachantwort(
-            prompt="Benenne Thema master-schalter um in orbitdesk",
-            fakten="Thema master-schalter wurde erfolgreich in orbitdesk umbenannt.",
-            api_key="sk-test-key",
-        )
-        assert "Klar Sebastian" in res
-        assert "orbitdesk" in res
-        # Prüfen, dass der Payload die Fakten und den Prompt übermittelt
-        args, kwargs = mock_client.post.call_args
-        payload = kwargs.get("json", {})
-        assert payload["model"] == sprach_agent.FAST_BRAIN_MODELL
-        assert payload["reasoning"] == {"enabled": False, "max_tokens": 0}
-        assert "orbitdesk umbenannt" in payload["messages"][1]["content"]
-
-
-def test_dynamische_sprachantwort_fallback_ohne_key(monkeypatch):
-    """Ohne API-Key muss sofort der deterministische Fakten-Text zurückgegeben werden."""
-    monkeypatch.delenv("OPENROUTER_API_KEY", raising=False)
-    monkeypatch.delenv("OPENROUTER_TTS_KEY", raising=False)
-
-    fakten = "Alle Quoten sind im grünen Bereich. Claude 5h: 12 Prozent."
-    res = sprach_agent.dynamische_sprachantwort("Wie stehen die Quoten?", fakten, api_key="")
-    assert res == fakten
-
-
-def test_dynamische_sprachantwort_fallback_bei_fehler(monkeypatch):
-    """Bei Netzwerk- oder HTTP-Fehler darf kein Crash auftreten, sondern Fallback auf Fakten."""
-    mock_client = MagicMock()
-    mock_client.post.side_effect = RuntimeError("OpenRouter Timeout")
-    mock_client.__enter__.return_value = mock_client
-    mock_client.__exit__.return_value = None
-
-    fakten = "Aktuell rechnet kein Agent aktiv."
-    with patch("httpx.Client", return_value=mock_client):
-        res = sprach_agent.dynamische_sprachantwort(
-            prompt="Wer rechnet gerade?",
-            fakten=fakten,
-            api_key="sk-test-key",
-        )
-        assert res == fakten
-
-
 def test_stream_openrouter_antwort_deterministisch_dynamisch(monkeypatch):
     """Verifiziert das tokenbasierte Streaming dynamischer Fakten bei deterministischen Befehlen."""
     # Simuliere SSE-Streaming-Chunks
@@ -706,7 +638,7 @@ def test_stream_openrouter_antwort_deterministisch_fallback_ohne_key(monkeypatch
 
 
 def test_jarvis_live_session_eingabe_senden_dynamisch():
-    """`eingabe_senden` delegiert an `orbi_sitzung.antworten` (kein direkter `dynamische_sprachantwort`-Aufruf)."""
+    """`eingabe_senden` delegiert an `orbi_sitzung.antworten`."""
     session = sprach_agent.JarvisLiveSession()
 
     def sitzung_antwort(text, on_sentence, cancel=None):
@@ -714,13 +646,11 @@ def test_jarvis_live_session_eingabe_senden_dynamisch():
         return "Nette dynamische Antwort"
 
     with patch.object(sprach_agent.klaus_engine, "sprechen", return_value=True) as mock_sprec, \
-         patch("orbitdesk.orbi_sitzung.antworten", side_effect=sitzung_antwort) as mock_antw, \
-         patch("orbitdesk.sprach_agent.dynamische_sprachantwort") as mock_dyn:
+         patch("orbitdesk.orbi_sitzung.antworten", side_effect=sitzung_antwort) as mock_antw:
         antwort = session.eingabe_senden("Was läuft wo?")
         assert antwort == "Nette dynamische Antwort"
         mock_antw.assert_called_once()
         assert mock_antw.call_args.args[0] == "Was läuft wo?"
-        mock_dyn.assert_not_called()
         mock_sprec.assert_called_once_with("Nette dynamische Antwort", async_play=True)
 
 
@@ -739,27 +669,6 @@ def test_sprach_stil_markdown_bereinigung():
     assert "`" not in sauber
     assert "#" not in sauber
     assert "Klar Sebastian! Das Thema orbitdesk ist jetzt auf Master 1 gesetzt." in sauber
-
-    # 3. dynamische_sprachantwort bereinigt LLM-Ausgaben
-    mock_resp = MagicMock()
-    mock_resp.status_code = 200
-    mock_resp.json.return_value = {
-        "choices": [{"message": {"content": "Alles **erledigt**: Thema `test` ist aktiv!"}}]
-    }
-    mock_client = MagicMock()
-    mock_client.post.return_value = mock_resp
-    mock_client.__enter__.return_value = mock_client
-    mock_client.__exit__.return_value = None
-
-    with patch("httpx.Client", return_value=mock_client):
-        res = sprach_agent.dynamische_sprachantwort(
-            prompt="Status?",
-            fakten="Thema test ist aktiv.",
-            api_key="sk-test",
-        )
-        assert "*" not in res
-        assert "`" not in res
-        assert "Alles erledigt: Thema test ist aktiv!" in res
 
 
 # ── Sprach-Übergabe an einen Master & VAD-Pausentoleranz (v0.6.8) ────────────

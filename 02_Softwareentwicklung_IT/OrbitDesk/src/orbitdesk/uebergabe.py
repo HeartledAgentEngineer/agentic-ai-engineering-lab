@@ -8,7 +8,6 @@ Hinweistext des abgebenden Masters. Pläne erscheinen nur per Positivliste – e
 """
 from __future__ import annotations
 
-import os
 import subprocess
 from datetime import datetime
 from pathlib import Path

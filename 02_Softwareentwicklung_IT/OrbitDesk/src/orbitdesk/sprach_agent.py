@@ -59,10 +59,7 @@ except ImportError:
     httpx = None
 
 from . import (
-    alle,
     anzeige,
-    arbeitsweise,
-    assistent,
     chat_discovery,
     chat_zuordnung,
     kosten_budget,
@@ -71,7 +68,6 @@ from . import (
     orbi_harness,
     orbi_log,
     paare,
-    pruefer_wahl,
     signale,
     sprach_zentrale,
     ziele,
@@ -396,40 +392,6 @@ class SentenceAggregator:
 _hintergrund_jobs: dict[str, dict[str, Any]] = {}
 
 
-def dispatch_background_job(thema: str, auftrag: str) -> dict[str, Any]:
-    """Legt einen nicht-blockierenden Hintergrundauftrag an und aktualisiert das Thema-Goal."""
-    job_id = f"job-{uuid.uuid4().hex[:8]}"
-    job_info = {
-        "status": "gestartet",
-        "job_id": job_id,
-        "thema": thema,
-        "auftrag": auftrag,
-        "zeit": time.time(),
-        "meldung": f"Hintergrundauftrag {job_id} für Thema '{thema}' wurde erfolgreich gestartet.",
-    }
-    _hintergrund_jobs[job_id] = job_info
-
-    try:
-        if hasattr(ziele, "naechsten_schritt_setzen"):
-            getattr(ziele, "naechsten_schritt_setzen")(thema, f"Hintergrundauftrag {job_id}: {auftrag}")
-        else:
-            ziel = ziele.goal_lesen(thema)
-            if ziel:
-                ziel.naechster_schritt = f"Hintergrundauftrag {job_id}: {auftrag}"
-                ziele.goal_speichern(ziel)
-            else:
-                ziele.goal_anlegen_oder_aktualisieren(
-                    thema=thema,
-                    titel=f"Goal für {thema}",
-                    zieltext=f"Autonomes Ziel für {thema}",
-                    naechster_schritt=f"Hintergrundauftrag {job_id}: {auftrag}",
-                )
-    except Exception as err:
-        logger.warning("Goal-Aktualisierung für Background-Job fehlgeschlagen: %s", err)
-
-    return job_info
-
-
 def ist_deterministischer_befehl(prompt: str) -> bool:
     """Erkennt, ob ein Sprachbefehl ein deterministisches OrbitDesk-Kommando ist."""
     s = prompt.strip().lower()
@@ -462,81 +424,6 @@ def ist_deterministischer_befehl(prompt: str) -> bool:
         r"\b(?:mache|starte)\s+(?:die\s+)?übergabe(?:\s+an\s+([a-zA-Z0-9\-_]+))?\b",
     ]
     return any(re.search(m, s) for m in muster)
-
-
-def dynamische_sprachantwort(prompt: str, fakten: str, api_key: str | None = None) -> str:
-    """Verpackt technische Fakten via Fast-Brain LLM in eine charmante, natürliche Sprachantwort."""
-    agg = SentenceAggregator()
-    saubere_fakten = agg.bereinige_markdown(fakten)
-    if not saubere_fakten:
-        return ""
-
-    key = api_key or os.environ.get("OPENROUTER_API_KEY") or os.environ.get("OPENROUTER_TTS_KEY")
-    if not key or ist_lokaler_lesebefehl(prompt):
-        # Chat-Inhalte/-Titel verlassen den Rechner nie: lokale Lesebefehle gehen nicht ans Modell (G9).
-        return saubere_fakten
-
-    sys_prompt = (
-        "Du bist Orbi, Sebastians aufmerksamer, sympathischer und kompetenter Co-Pilot & Leitwarten-Chefsekretär in OrbitDesk.\n"
-        + EVERLAST_SPEECH_STYLE
-        + "\nFormuliere das vorliegende technische Ergebnis bzw. die Faktenlage als nette, abwechslungsreiche und natürliche Sprachantwort für Sebastian. "
-        "Behalte alle Fakten wahrheitsgetreu bei."
-    )
-    user_prompt = f"Sebastian fragte oder beauftragte: {prompt}\nFaktenlage/Ergebnis der Aktion:\n{fakten}"
-    payload = {
-        "model": FAST_BRAIN_MODELL,
-        "messages": [
-            {"role": "system", "content": sys_prompt},
-            {"role": "user", "content": user_prompt},
-        ],
-        "temperature": 0.7,
-        "max_tokens": 120,
-        "reasoning": {"enabled": False, "max_tokens": 0},
-    }
-    orbi_payload_absichern(payload)
-
-    if httpx:
-        try:
-            with httpx.Client(timeout=8.0) as client:
-                resp = client.post(
-                    OPENROUTER_CHAT_URL,
-                    headers={
-                        "Authorization": f"Bearer {key}",
-                        "Content-Type": "application/json",
-                    },
-                    json=payload,
-                )
-                if resp.status_code == 200:
-                    daten = resp.json()
-                    inhalt = daten.get("choices", [{}])[0].get("message", {}).get("content", "").strip()
-                    if inhalt:
-                        sauber = agg.bereinige_markdown(inhalt)
-                        if sauber:
-                            return sauber
-        except Exception as err:
-            logger.debug("Fast-Brain LLM-Verpackung fehlgeschlagen: %s", err)
-    else:
-        try:
-            req = urllib.request.Request(
-                OPENROUTER_CHAT_URL,
-                data=json.dumps(payload).encode("utf-8"),
-                headers={
-                    "Authorization": f"Bearer {key}",
-                    "Content-Type": "application/json",
-                },
-                method="POST",
-            )
-            with urllib.request.urlopen(req, timeout=8) as resp:
-                daten = json.loads(resp.read().decode("utf-8"))
-                inhalt = daten.get("choices", [{}])[0].get("message", {}).get("content", "").strip()
-                if inhalt:
-                    sauber = agg.bereinige_markdown(inhalt)
-                    if sauber:
-                        return sauber
-        except Exception as err:
-            logger.debug("urllib LLM-Verpackung fehlgeschlagen: %s", err)
-
-    return saubere_fakten
 
 
 # ─────────────────────────────────────────────────────────────────────────────

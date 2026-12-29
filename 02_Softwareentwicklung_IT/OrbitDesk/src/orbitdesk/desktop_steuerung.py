@@ -2,13 +2,10 @@
 from __future__ import annotations
 
 import ctypes
-import os
 import subprocess
 import threading
-from pathlib import Path
-from typing import Any
 
-from . import chat_discovery, modi, paare, sprach_zentrale
+from . import chat_discovery, modi, sprach_zentrale
 
 
 def monitore_ermitteln() -> list[tuple[int, int, int, int]]:
@@ -35,22 +32,6 @@ def monitore_ermitteln() -> list[tuple[int, int, int, int]]:
     except Exception:
         # Fallback auf Standard-Auflösung
         return [(0, 0, 1920, 1080)]
-
-
-def berechne_quadranten(monitor: tuple[int, int, int, int]) -> list[tuple[int, int, int, int]]:
-    """Teilt einen Monitor (left, top, right, bottom) in 4 Quadranten (x, y, w, h) auf."""
-    left, top, right, bottom = monitor
-    width = right - left
-    height = bottom - top
-    half_w = width // 2
-    half_h = height // 2
-
-    return [
-        (left, top, half_w, half_h),                    # Oben Links
-        (left + half_w, top, half_w, half_h),           # Oben Rechts
-        (left, top + half_h, half_w, half_h),           # Unten Links
-        (left + half_w, top + half_h, half_w, half_h),  # Unten Rechts
-    ]
 
 
 def themen_session_details(thema: str) -> tuple[str, str, str] | None:

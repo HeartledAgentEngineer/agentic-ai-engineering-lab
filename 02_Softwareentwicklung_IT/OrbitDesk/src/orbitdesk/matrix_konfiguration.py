@@ -170,24 +170,6 @@ def matrix_schreiben(daten: dict[str, Any], datei: Path | None = None) -> bool:
         return False
 
 
-def preset_anwenden(preset_name: str, datei: Path | None = None) -> dict[str, Any]:
-    """Wendet ein vordefiniertes Matrix-Preset an und speichert es."""
-    preset = PRESETS.get(preset_name)
-    if not preset:
-        preset = PRESETS[DEFAULT_PRESET_NAME]
-        preset_name = DEFAULT_PRESET_NAME
-
-    daten = json.loads(json.dumps(DEFAULT_MATRIX))
-    daten["preset"] = preset_name
-    for lage_key in ("lage_1", "lage_2a", "lage_2b", "lage_3"):
-        if lage_key in preset:
-            daten[lage_key].update(preset[lage_key])
-    if "antigravity" in preset:
-        daten["antigravity"].update(preset["antigravity"])
-    matrix_schreiben(daten, datei=datei)
-    return daten
-
-
 def themen_einstellungen_lesen(thema: str, datei: Path | None = None) -> dict[str, Any]:
     """Liest themenspezifische Matrix- und Workflow-Rotationseinstellungen."""
     matrix = matrix_lesen(datei)
@@ -257,5 +239,3 @@ def kaskade_reihenfolge(thema: str, datei: Path | None = None) -> tuple[str, ...
         if isinstance(eintrag, dict) and isinstance(eintrag.get("rotation"), str):
             return rotation_parsen(eintrag["rotation"])
     return STANDARD_KASKADE
-
-

@@ -529,11 +529,6 @@ def _loopback_ziel(adresse: str) -> str | None:
     return f"127.0.0.1:{port}"
 
 
-def _ist_loopback_adresse(adresse: str) -> bool:
-    """Erlaubt ausschließlich `127.0.0.1:<port>` oder `localhost:<port>` — nie fremde Hosts."""
-    return _loopback_ziel(adresse) is not None
-
-
 def _antigravity_server_kandidaten(
     *,
     ordner: Path | None = None,
@@ -1005,12 +1000,6 @@ def gemini_messen(
         except Exception:  # noqa: BLE001 - Sync darf die Quotenmessung nie stören
             pass
     return gemini_lesen(ordner=ordner, jetzt=jetzt, messdatei=target, auto_refresh=False)
-
-
-def gemini_initialisieren_wenn_noetig(jetzt: datetime | None = None) -> None:
-    datei = gemini_datei()
-    if not datei.exists():
-        gemini_messen(jetzt=jetzt, datei=datei)
 
 
 _GEMINI_VERALTET_OHNE_REFRESH = timedelta(minutes=5)

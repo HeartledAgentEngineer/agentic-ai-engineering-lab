@@ -772,7 +772,6 @@ def thema_umbenennen(altes_thema: str, neues_thema: str, repo: Path | None = Non
         matrix_konfiguration,
         modi,
         paare,
-        postfach,
         protokoll,
         pruefer_wahl,
         signale,

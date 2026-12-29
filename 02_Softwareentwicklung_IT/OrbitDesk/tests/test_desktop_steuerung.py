@@ -20,24 +20,6 @@ def test_monitore_ermitteln():
         assert m[3] > m[1]  # bottom > top
 
 
-def test_berechne_quadranten():
-    """Prüft die mathematische 4-Ecken-Aufteilung eines Monitors."""
-    # Monitor 2 aus der echten Live-Messung: X=1536, Y=-101, R=3584, B=1051
-    # B = 2048, H = 1152
-    monitor = (1536, -101, 3584, 1051)
-    quads = desktop_steuerung.berechne_quadranten(monitor)
-
-    assert len(quads) == 4
-    # Oben Links
-    assert quads[0] == (1536, -101, 1024, 576)
-    # Oben Rechts
-    assert quads[1] == (2560, -101, 1024, 576)
-    # Unten Links
-    assert quads[2] == (1536, 475, 1024, 576)
-    # Unten Rechts
-    assert quads[3] == (2560, 475, 1024, 576)
-
-
 def test_vier_ecken_terminals_befehlsbau():
     """Prüft, dass der Windows Terminal Befehl mit Split-Panes korrekt zusammengesetzt wird."""
     themen = ["master-schalter", "personal-ai-agent", "typefree"]

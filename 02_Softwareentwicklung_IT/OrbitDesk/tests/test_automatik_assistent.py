@@ -458,13 +458,10 @@ def test_echter_assistent_fehler_wird_zum_festen_text(umgebung, monkeypatch):
 
 # --- Anzeige: der aktive Weg ist sichtbar ----------------------------------------------------
 
-def test_status_zeile_und_menue_nennen_den_weg_nur_bei_assistent():
+def test_status_zeile_nennt_den_weg_nur_bei_assistent():
     assert automatik.status_zeile(_paar(), [], JETZT) == "bereit"
     assert automatik.status_zeile(_paar(), [], JETZT, anzeige.WEG_ALT) == "bereit"
     assert automatik.status_zeile(_paar(), [], JETZT, anzeige.WEG_ASSISTENT) == "bereit · über Wechselassistent"
-    assert automatik.menue_zeilen([_paar()], [], JETZT) == ["engineering: bereit"]
-    assert automatik.menue_zeilen([_paar()], [], JETZT, anzeige.WEG_ASSISTENT) == \
-        ["engineering: bereit · über Wechselassistent"]
 
 
 def test_protokoll_klartext_der_automatik():

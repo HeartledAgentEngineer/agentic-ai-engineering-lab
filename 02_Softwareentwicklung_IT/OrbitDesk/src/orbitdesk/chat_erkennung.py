@@ -196,22 +196,6 @@ def _iso_zeit(wert: str) -> str:
         return ""
 
 
-def eindeutiger_codex_chat(liste: list[dict[str, Any]], worktree: str) -> dict[str, Any] | None:
-    """#473: Unverbundener, eindeutig arbeitender Codex-Chat in diesem Arbeitsordner (nie bei Konkurrenz)."""
-    if not worktree:
-        return None
-    ziel_projekt = _ordner_projekt(worktree)
-    if ziel_projekt and chat_inspektor.ist_sensibles_thema(ziel_projekt):
-        return None
-    treffer = [e for e in liste if e.get("worktree") == worktree and e.get("aktiv")]
-    if len(treffer) != 1:
-        return None
-    k = treffer[0]
-    if k.get("harness") != "Codex" or k.get("thema"):
-        return None
-    return k
-
-
 def schreibende(claude: Path | None = None, codex: Path | None = None, jetzt: float | None = None,
                 gebunden: list[tuple[str, str, str]] | None = None,
                 technik: list[dict[str, Any]] | None = None,

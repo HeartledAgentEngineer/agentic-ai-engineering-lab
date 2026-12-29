@@ -616,11 +616,6 @@ def test_status_zeile_zeigt_alle_zustaende():
     assert automatik.status_zeile(_paar(), alt, JETZT) == "keine Bestätigung"
 
 
-def test_menue_zeigt_unklare_zustellung():
-    liste = [vorgaenge.Vorgang("x@1", "engineering", "l", "unklar", JETZT.isoformat())]
-    assert automatik.STATUS_UNKLAR in automatik.menue_zeilen([_paar()], liste, JETZT)
-
-
 def test_reservierung_ist_keine_gueltige_codex_besitzmarkierung(umgebung):
     """Eine Reservierung zählt für ein ACK nicht als Übernahme durch Codex."""
     auftrag = Auftrag("engineering", "lauf-1", f"engineering@{int(ENDE.timestamp())}", THREAD,

@@ -33,11 +33,6 @@ HARNESS_WAHL = ("auto", "claude", "codex", "agy", "hermes")
 HARNESS_NAME = {"claude": "Claude", "codex": "Codex", "agy": "Antigravity", "hermes": "Hermes"}
 
 
-def thema_fuer_issue(issue: dict[str, Any], themen: list[str]) -> str:
-    ziel = leitwarte_bindung.zuordnung(issue, issue_thema.laden())[0]
-    return leitwarte_bindung.chat_thema(ziel, themen) if ziel else ""
-
-
 def starten(
     nummer: Any,
     harness: Any,

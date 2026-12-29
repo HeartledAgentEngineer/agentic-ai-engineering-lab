@@ -30,21 +30,10 @@ def test_matrix_schreiben_und_lesen_roundtrip(tmp_path):
     assert "lage_3" in gelesen
 
 
-def test_presets_enthalten_integrative_maschine_und_antigravity(tmp_path):
-    datei = tmp_path / "matrix-preset-test.json"
+def test_presets_enthalten_integrative_maschine_und_antigravity():
     assert "Integrative Maschine (Claude Opus 5.5)" in mk.PRESETS
     assert "Antigravity (Google AI)" in mk.PRESETS
     assert "Gemini 3.8 Flash Fokus" in mk.PRESETS
-
-    # Preset Integrative Maschine anwenden
-    daten = mk.preset_anwenden("Integrative Maschine (Claude Opus 5.5)", datei=datei)
-    assert daten["preset"] == "Integrative Maschine (Claude Opus 5.5)"
-    assert daten["lage_1"]["master"] == "Claude Opus 5.5"
-    assert daten["lage_1"]["worker"] == "Gemini 3.8 Flash"
-
-    # Preset Antigravity anwenden
-    daten_agy = mk.preset_anwenden("Antigravity (Google AI)", datei=datei)
-    assert daten_agy["lage_1"]["master"] == "Gemini (Antigravity)"
 
 
 def test_themen_rotation_lesen_und_schreiben(tmp_path):

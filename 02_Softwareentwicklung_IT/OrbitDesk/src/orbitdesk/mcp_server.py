@@ -30,8 +30,7 @@ from concurrent.futures import Future, TimeoutError as FutureTimeout
 from datetime import datetime, timedelta, timezone
 from typing import Any, Callable
 
-from . import agy_senden, assistent, entscheidungen, kosten_budget, modi, orbi_sortierer, paare, signale, ziele
-from .assistent import ChatRef
+from . import agy_senden, assistent, entscheidungen, kosten_budget, modi, orbi_sortierer, paare, ziele
 
 PROTOKOLL_VERSION = "2024-11-05"
 
@@ -235,7 +234,6 @@ def tool_chat_wecken(args: dict[str, Any]) -> dict[str, Any]:
         code = agy_senden.nachricht_senden(kennung, nachricht, titel=titel)
         return {"werkzeug": "agy", "ergebnis": code, "erfolg": code == "ok"}
     elif werkzeug == "codex":
-        from . import codex_senden
         rc = assistent._codex_senden(kennung, nachricht, transport=None)
         return {"werkzeug": "codex", "ergebnis": rc, "erfolg": rc == "ok"}
     return {"werkzeug": werkzeug, "ergebnis": "unbekanntes_werkzeug", "erfolg": False}

@@ -106,12 +106,6 @@ def test_tooltip_symbol_bleibt_hoechstens_127_zeichen():
     assert len(anzeige.tooltip_symbol("3", [lang, lang])) <= 127
 
 
-def test_themen_zeile_zaehlt_je_masterart():
-    assert anzeige.themen_zeile(["claude", "codex", "hermes", "kontingent", "kontingent"]) ==         "Themen: 3 fest · 2 nach Kontingent"
-    assert anzeige.themen_zeile(["kontingent"]) == "Themen: 0 fest · 1 nach Kontingent"
-    assert anzeige.themen_zeile([]) == "Themen: keine"
-
-
 def test_master_menuezeile():
     z = Zustand("claude", datetime(2026, 10, 14, 19, 50, tzinfo=UTC).isoformat(), None)
     assert anzeige.master_menuezeile(z, zone=UTC) == "Master: Claude Code (seit 14.10. 19:50)"
@@ -130,13 +124,6 @@ def test_lage_zeilen_bekannt_nennt_besetzung():
 def test_lage_zeilen_unbekannt_nennt_grund():
     assert anzeige.lage_zeilen(None, "Codex 5h nach Reset noch nicht neu gemessen") == [
         "Lage ? – Codex 5h nach Reset noch nicht neu gemessen"]
-
-
-def test_master_status_zeile():
-    assert anzeige.master_status_zeile(Zustand("claude", None, None), "1", "") == "Master: Claude Code · Lage 1"
-    assert anzeige.master_status_zeile(Zustand(None, None, None), None, "Claude keine Daten") == \
-        "Master: nicht gesetzt · Lage ? – Claude keine Daten"
-    assert anzeige.master_status_zeile(Zustand("hermes", None, None), "3", "") == "Master: Hermes · Lage 3"
 
 
 def test_schwelle_setzen_roundtrip_und_andere_felder_bleiben(tmp_path):
@@ -239,98 +226,6 @@ def test_rollenauswahl_entspricht_den_planlabels():
     assert anzeige.STANDARD_MODELL == "Standard des Werkzeugs"
 
 
-@pytest.mark.parametrize("master", ["kontingent", "claude", "codex", "hermes", "agy"])
-def test_master_eintraege_haken_genau_eine_wahl(master):
-    eintraege = anzeige.master_eintraege(_stand(master=master))
-
-    assert [e.text for e in eintraege] == ["Nach Kontingent", "Claude Code", "Codex", "Hermes", "Antigravity"]
-    assert all(e.aktiv and not e.hinweis for e in eintraege)
-    assert [e.wert for e in eintraege if e.haken] == [master]
-
-
-@pytest.mark.parametrize("worker", ["workflow", "claude", "codex", "hermes", "agy"])
-def test_worker_eintraege_haken_genau_eine_wahl_und_zeigen_die_vorgabe(worker):
-    eintraege = anzeige.worker_eintraege(_stand(worker=worker))
-    wahl = [e for e in eintraege if e.aktiv]
-
-    assert [e.text for e in wahl] == ["Nach Workflow", "Claude Code", "Codex", "Hermes", "Antigravity"]
-    assert [e.wert for e in wahl if e.haken] == [worker]
-    hinweise = [e.text for e in eintraege if e.hinweis]
-    assert any("Ausführervorgabe" in text for text in hinweise)     # ausdrücklich Vorgabe, keine Sitzung
-    assert any("OpenRouter" in text and "kostenpflichtig" in text for text in hinweise)  # Provider immer sichtbar
-
-
-def test_modell_eintraege_workflow_nur_deaktivierter_hinweis():
-    eintraege = anzeige.modell_eintraege(_stand(worker="workflow"))
-
-    assert len(eintraege) == 1
-    assert eintraege[0].hinweis and not eintraege[0].aktiv and "Workflow" in eintraege[0].text
-
-
-def test_modell_eintraege_hermes_genau_die_feste_kennung():
-    eintraege = anzeige.modell_eintraege(_stand(worker="hermes", modell=modi.HERMES_MODELL))
-    wahl = [e for e in eintraege if e.aktiv]
-
-    assert [e.text for e in wahl] == ["DeepSeek V4.1 Flash"]
-    assert wahl[0].wert == modi.HERMES_MODELL and wahl[0].haken
-    assert any("OpenRouter" in e.text and "kostenpflichtig" in e.text for e in eintraege if e.hinweis)
-
-
-def test_modell_eintraege_dynamische_namen_und_gesetztes_haken():
-    eintraege = anzeige.modell_eintraege(_stand(
-        worker="codex", modell="gpt-6-luna",
-        kataloge=[_katalog("codex", ("gpt-6-luna", "GPT-6 Luna"), ("gpt-6-sol", "GPT-6 Sol"))]))
-
-    assert [e.text for e in eintraege if e.aktiv] == ["GPT-6 Luna", "GPT-6 Sol"]
-    assert [e.wert for e in eintraege if e.haken] == ["gpt-6-luna"]
-    assert not any(e.text == anzeige.STANDARD_MODELL for e in eintraege)   # gespeichertes Modell steht
-
-
-def test_modell_eintraege_standard_ist_bewusst_waehlbar():
-    eintraege = anzeige.modell_eintraege(_stand(
-        worker="claude", modell=None, kataloge=[_katalog("claude", ("opus", "Opus"))]))
-    standard = next(e for e in eintraege if e.text == anzeige.STANDARD_MODELL)
-
-    assert standard.aktiv and standard.wert is None and standard.haken
-    assert [e.wert for e in eintraege if e.aktiv] == ["opus", None]
-
-
-def test_modell_eintraege_veralteter_katalog_sperrt_die_neuauswahl():
-    eintraege = anzeige.modell_eintraege(_stand(
-        worker="codex", modell="gpt-6-luna",
-        kataloge=[_katalog("codex", ("gpt-6-luna", "GPT-6 Luna"), veraltet=True)]))
-
-    assert any("veraltet" in e.text for e in eintraege if e.hinweis)
-    assert not any(e.aktiv for e in eintraege if e.wert is not None)
-
-
-def test_modell_eintraege_katalogfehler_wird_genannt():
-    eintraege = anzeige.modell_eintraege(_stand(
-        worker="codex", kataloge=[_katalog("codex", ("gpt-6-luna", "GPT-6 Luna"),
-                                           fehler="Zeitüberschreitung")]))
-
-    assert any("Zeitüberschreitung" in e.text for e in eintraege if e.hinweis)
-    assert not any(e.aktiv for e in eintraege if e.wert is not None)
-
-
-def test_modell_eintraege_fehlender_katalog_nennt_modelle_aktualisieren():
-    eintraege = anzeige.modell_eintraege(_stand(worker="codex"))
-
-    assert any(anzeige.MODELLE_AKTUALISIEREN in e.text for e in eintraege if e.hinweis)
-    assert not any(e.aktiv and e.wert is not None for e in eintraege)
-
-
-def test_modell_eintraege_gespeichertes_nicht_bestaetigtes_modell_nach_refresh():
-    eintraege = anzeige.modell_eintraege(_stand(
-        worker="codex", modell="gpt-6-alt",
-        kataloge=[_katalog("codex", ("gpt-6-luna", "GPT-6 Luna"))]))
-    alt = next(e for e in eintraege if "gespeichert" in e.text)
-
-    assert alt.text == "gpt-6-alt (gespeichert, nicht bestätigt)"
-    assert not alt.aktiv and alt.haken                       # sichtbar, zur Neuauswahl deaktiviert
-    assert [e.wert for e in eintraege if e.aktiv] == ["gpt-6-luna"]   # nie still ersetzt
-
-
 def test_rollen_zeilen_meldungen_und_schutzhinweis():
     zeilen = anzeige.rollen_zeilen("engineering",
                                    _stand(master="claude", worker="codex", modell="gpt-6-luna"), True)
@@ -352,15 +247,6 @@ def test_rollen_meldungen_sind_codegenau():
         "engineering: Ausführer Claude Code gespeichert – Ausführermodell Standard des Werkzeugs · keine Sitzung gestartet."
     assert anzeige.modell_meldung("engineering", modi.HERMES_MODELL) == \
         "engineering: Ausführermodell DeepSeek V4.1 Flash gespeichert – keine Sitzung gestartet."
-
-
-def test_katalog_zeilen_nennen_nur_fehler_und_veraltetes():
-    assert anzeige.katalog_zeilen([_katalog("codex", ("a", "A"))]) == []
-    assert anzeige.katalog_zeilen([_katalog("codex", fehler="Zeitüberschreitung")]) == \
-        ["Modellkatalog Codex: Zeitüberschreitung"]
-    assert anzeige.katalog_zeilen(
-        [_katalog("claude", ("opus", "Opus"), veraltet=True)]) == \
-        ["Modellkatalog Claude Code: veraltet oder leer – " + anzeige.MODELLE_AKTUALISIEREN]
 
 
 def test_katalog_ausgabe_fuer_die_cli():
