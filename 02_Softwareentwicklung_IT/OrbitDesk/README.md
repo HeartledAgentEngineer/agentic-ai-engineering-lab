@@ -211,6 +211,16 @@ OrbitDesk ist die verlässliche Steuerzentrale für mehrere parallele Coding-Pro
   Branches (auf dem PC, auf GitHub, mit Arbeitsbaum) und was wann aufgeräumt wurde. Dafür vergleicht der Webserver alle zehn
   Minuten Branches und Arbeitsbäume mit dem letzten Stand (`leitwarte_verlauf.py`); die Uhrzeit sagt also, wann es bemerkt
   wurde. Die Datei liegt unter `github-workflow/` im Datenordner. Sensible Projekte und Ordnerpfade zeigt die Seite nicht.
+- **Fertige Branches löschen (#861):** Alle fünf Minuten sieht OrbitDesk nach übrig gebliebenen Branches (`branch_aufraeumen.py`) und
+  löscht höchstens zwei, erst auf dem PC, dann auf GitHub. Bedingungen: Name nach dem Muster `<typ>/<projekt>-<kurz>-<nr>`, Pull Request
+  nach main gemergt, letzter Commit in `origin/main`, nirgends ausgecheckt, kein offener Pull Request, kein rechnender Agent im Projekt
+  und zehn Minuten Ruhe im Arbeitsordner. So kommt es auch `auftrag.py fertig` nicht in die Quere. Nach einem Squash-Merge fehlt der
+  Beleg, der Branch bleibt. Den Grund zeigt „Branch übrig“ auf der Karte. Auf dem PC löscht
+  `git update-ref -d <ref> <commit>` nur genau den geprüften Commit. Sind nicht alle Chats der letzten Stunde lesbar, wartet das Aufräumen. Es läuft
+  neben dem Folgedienst her und hält keine Landung auf. Auf GitHub gilt
+  `--force-with-lease=<ref>:<commit>`: Steht der Branch dort nicht genau auf dem geprüften Commit, wird nichts gelöscht. Vor jeder
+  Löschung steht der Commit in `branch-aufraeumen.jsonl` im Datenordner, danach ein Satz im Orbi-Chat. Zurückholen:
+  `git branch <name> <commit>` und `git push origin <commit>:refs/heads/<name>`.
 - **Einstellungen (#111, #393):** Das Zahnrad oben rechts öffnet sie. Oben steht, was bei einem vollen Abo passiert
   (automatisch wechseln, zurückwechseln, ab wie viel Prozent, wohin, Übergabe von Hand), darunter je Projekt, wer
   zuständig ist, umsetzt und prüft, dann Darstellung, Anmelden bei Claude, Modelle abgleichen und Beenden. Jede Änderung an

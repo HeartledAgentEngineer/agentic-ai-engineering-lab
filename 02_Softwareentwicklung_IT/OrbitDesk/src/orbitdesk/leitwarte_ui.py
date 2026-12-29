@@ -5079,11 +5079,12 @@ _SKRIPT = r"""(function () {
     spalte("sp-gelandet", gelandetReiter === "offen" ? geOffen : geFertig, gelandetKarte, gelandetReiter === "offen" ? "Alles aufgeräumt." : "noch keine gemergten PRs");
   }
   function gelandetKarte(l, p) {
-      karte(l, aufgabeNr(p) + " " + p.titel.replace(/\s*\(#\d+\)$/, ""), "gemergt " + datum(p.gemergt), p.url, harnessVon(p.projekt),
+      var grund = p.aufzuraeumen && p.liegt_grund ? "Bleibt liegen: " + p.liegt_grund : "";      // #861
+      karte(l, aufgabeNr(p) + " " + p.titel.replace(/\s*\(#\d+\)$/, ""), "gemergt " + datum(p.gemergt) + (grund ? ". " + grund : ""), p.url, harnessVon(p.projekt),
         "g" + p.nummer, "MERGED", "", {
           titel: "Gemergt: PR #" + p.nummer + " · " + p.titel,
           zeilen: ["Branch: " + p.branch, "Gemergt am: " + datum(p.gemergt),
-                   p.aufzuraeumen ? "Übrig ist noch der Branch auf diesem PC. Der Arbeitsordner bleibt für die nächste Aufgabe stehen." : p.aufzuraeumen === false ? "Arbeitsordner und Branch sind aufgeräumt." : "In main übernommen."],
+                   p.aufzuraeumen ? "Übrig ist noch der Branch auf diesem PC. Der Arbeitsordner bleibt für die nächste Aufgabe stehen." : p.aufzuraeumen === false ? "Arbeitsordner und Branch sind aufgeräumt." : "In main übernommen."].concat(grund || []),
           thema: p.projekt, worktree: p.aufzuraeumen ? p.branch : "", gelandet: true, url: p.url, landung: p.nummer,
           beschreibung: { art: "pr", nummer: p.nummer }
         });

@@ -1,5 +1,12 @@
 ## Unveröffentlicht
 
+## [0.12.16] - 2026-12-29
+
+### Neu
+
+- OrbitDesk räumt fertige Branches selbst auf, auf dem PC und auf GitHub. Gelöscht wird nur, was gemergt ist, nachweislich in main liegt und nirgends ausgecheckt ist. Jede Löschung steht vorher mit Commit im Protokoll und lässt sich zurückholen (#861).
+- Bleibt ein Branch liegen, steht unter „Branch übrig“ der Grund (#861).
+
 ## [0.12.15] - 2026-12-29
 
 ### Neu

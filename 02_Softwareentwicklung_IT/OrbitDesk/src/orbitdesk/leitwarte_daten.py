@@ -830,8 +830,12 @@ def board_daten(
         except Exception:  # noqa: BLE001 - ohne Branchliste zählen nur die Arbeitsordner
             hier = set()
         hier |= {w["branch"] for w in worktrees + technik["worktrees"]}
+        from . import branch_aufraeumen      # erst hier, weil es dieses Modul benutzt
+        gruende = branch_aufraeumen.gruende()
         for p in ergebnis["gelandet"] + technik_gelandet:      # #426: Arbeitsordner oder Branch liegt noch auf diesem PC
             p["aufzuraeumen"] = p["branch"] in hier
+            if p["aufzuraeumen"] and p["branch"] in gruende:      # #861: warum OrbitDesk ihn nicht selbst löscht
+                p["liegt_grund"] = gruende[p["branch"]]
         technik["gelandet"] = [lt.auszug(p, lt.GELANDET) for p in technik_gelandet]
     if kontingent_fn is not None:
         ergebnis["kontingente"] = quelle("kontingente", kontingent_fn)

@@ -14,7 +14,7 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any
 
-from . import issue_thema, orbi_bericht, orbi_ueberblick, signale, sprach_agent
+from . import branch_aufraeumen, issue_thema, orbi_bericht, orbi_ueberblick, signale, sprach_agent
 from .leitwarte_bindung import zuordnung
 
 DATEI = "orbi-chronik.json"
@@ -100,8 +100,16 @@ def _ablauf(d: dict[str, Any], board: dict[str, Any], jetzt: datetime, neu: Any)
         if gruen or darf:
             sagen("ablauf gut", "gruen" + "frei" * darf, f"{wer}: " + (
                 "Alle Prüfungen bestanden, Landeerlaubnis erteilt." if gruen and darf else "Landeerlaubnis erteilt." if darf else "Alle Prüfungen bestanden."))
+    selbst = branch_aufraeumen.loeschungen(jetzt)
+    for g in selbst:      # #861: Was OrbitDesk selbst gelöscht hat, je Branch ein Satz
+        if g["fertig"] and orbi_bericht._offen(g["projekt"]):
+            wo = " und ".join(t for o, t in (("PC", "auf dem PC"), ("GitHub", "auf GitHub")) if o in g["orte"])
+            neu("ablauf gut", f"branchweg{g['branch']}{g['beginn']}", f"{g['projekt']} #{g['branch'].rpartition('-')[2]}: OrbitDesk hat den fertigen Branch "
+                f"{wo} gelöscht. Seine Arbeit ist in main.", g["zeit"], einmal=True, projekt=g["projekt"])
     for p in board.get("gelandet") or []:
         war = d["prs"].get(str(p.get("nummer")))
+        if war and p.get("aufzuraeumen") is False and any(g["branch"] == p.get("branch") for g in selbst):
+            war["ende"] = "ok"      # der Satz oben genügt
         if not war or war.get("ende") == "ok" or p.get("aufzuraeumen") is None or not (t := teile(p)):
             continue
         gemergt, k = orbi_bericht._zeit(p.get("gemergt")) or jetzt, f"pr{p['nummer']}"
@@ -110,7 +118,7 @@ def _ablauf(d: dict[str, Any], board: dict[str, Any], jetzt: datetime, neu: Any)
             neu("ablauf gut", k + "sauber", f"{t[2]}: Aufgeräumt, der Branch ist weg. Der Arbeitsordner bleibt für die nächste Aufgabe.", jetzt, projekt=t[0])
         elif war.get("ende") != "liegt" and jetzt - gemergt > LIEGT:
             war["ende"] = "liegt"
-            neu("ablauf", k + "liegt", f"{t[2]}: Noch nicht aufgeräumt, der Branch liegt noch auf dem PC.", jetzt, projekt=t[0])
+            neu("ablauf", k + "liegt", f"{t[2]}: Noch nicht aufgeräumt, der Branch liegt noch auf dem PC." + (f" {p['liegt_grund']}" if p.get("liegt_grund") else ""), jetzt, projekt=t[0])
     if board.get("prs") or board.get("gelandet"):
         d["prs_bekannt"] = 1
 
