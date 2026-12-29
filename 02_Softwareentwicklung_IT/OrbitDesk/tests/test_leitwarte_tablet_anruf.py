@@ -4,6 +4,8 @@ from __future__ import annotations
 import json
 import subprocess
 
+import pytest
+
 from orbitdesk import leitwarte_ui
 
 
@@ -153,3 +155,29 @@ def test_stopp_macht_still_und_fragt_nichts():
 def test_dauert_es_laenger_meldet_sich_orbi_sofort():
     assert _js(SATZ + """var los; bremse = new Promise(function (r) { los = r; }); await satz(); var u = uhren.filter(function (x) { return x[1] === 1000; }); u[0][0](); var a = gesprochen.slice(); los(); await ruhe(); u[0][0]();
 console.log(JSON.stringify([u.length, a.length, gesprochen[1], gesprochen.length, ruf.zustand]));""") == [1, 1, ["Alle arbeiten.", True], 2, "sprechen"]
+
+
+SILBEN = "for (var k = 0; k < 8; k++) { ton(0.04, 200); ton(0.012, 100); } ton(0.001, 1500); await ruhe();"
+
+
+@pytest.mark.parametrize("haengt", ["globalThis.speechSynthesis = window.speechSynthesis = { speaking: true };", "tonOffen = 1;"])
+def test_haengende_meldung_es_spricht_etwas_macht_nicht_taub(haengt):
+    """#834: Manche Browser melden dauerhaft, dass sie sprechen. Beim Zuhören zählt trotzdem normale Lautstärke."""
+    assert _js(haengt + "ton(0.001, 1500);" + SILBEN + "console.log(JSON.stringify([gefragt.length, ruf.zustand]));") == [1, "sprechen"]
+
+
+def test_ein_stummes_mikrofon_wird_gemeldet_und_die_meldung_verschwindet_mit_dem_ersten_ton():
+    stumm, da, ruhig = _js("""ton(0, 6000); var a = felder["anruf-stand"].textContent; ton(0.001, 300); var b = felder["anruf-stand"].textContent;
+ton(0.0009, 9000); console.log(JSON.stringify([a, b, felder["anruf-stand"].textContent]));""")
+    assert "Mikrofon liefert keinen Ton" in stumm
+    assert da == "hört" and ruhig == "hört", "ein ruhiger Raum ist kein stummes Mikrofon"
+
+
+def test_haelt_der_browser_den_ton_an_steht_das_da():
+    assert _js("""var geweckt = 0; tonWecken = function () { geweckt++; }; uhren.filter(function (u) { return u[1] === 5000; })[0][0]();
+console.log(JSON.stringify([geweckt, felder["anruf-stand"].textContent]));""") == [1, "⚠ Der Browser hält das Mikrofon an. Lege auf und rufe noch einmal an."]
+
+
+def test_der_kurze_zwischensatz_verstummt_bevor_orbi_wieder_zuhoert():
+    assert _js("""ton(0.2, 900); ton(0.001, 1300); await ruhe(); amEnde(); var still = 0, alt = stille; stille = function () { still++; alt(); };
+tonOffen = 1; ruf.zustand = "denken"; rufHoeren(ruf); console.log(JSON.stringify([still, ruf.zustand]));""") == [1, "hoeren"]

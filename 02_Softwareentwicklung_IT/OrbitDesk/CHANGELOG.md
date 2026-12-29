@@ -1,5 +1,11 @@
 ## Unveröffentlicht
 
+## [0.12.0] - 2026-12-29
+
+### Behoben
+- Der Anruf vom Tablet oder Handy hört wieder normal gesprochene Sätze, auch wenn der Browser fälschlich meldet, dass noch etwas spricht (#834).
+- Kommt vom Mikrofon kein Ton an oder hält der Browser es an, sagt der Anruf das (#834).
+
 ## [0.11.99] - 2026-12-29
 
 ### Neu

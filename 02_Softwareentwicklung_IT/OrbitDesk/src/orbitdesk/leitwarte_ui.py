@@ -8101,7 +8101,8 @@ def render_js() -> str:
     tonOffen++;
     tonKette = (async function () {
       await vorher;
-      while (lauf === tonLauf && window.speechSynthesis && (speechSynthesis.speaking || speechSynthesis.pending)) { await new Promise(function (r) { setTimeout(r, 150); }); }
+      for (var n = 0; n < (ruf ? 10 : 200) && lauf === tonLauf && window.speechSynthesis && (speechSynthesis.speaking || speechSynthesis.pending); n++) {      // #834: nicht ewig, die Meldung kann hängen
+        await new Promise(function (r) { setTimeout(r, 150); }); }
       for (; stelle < teile.length; stelle++) {
         if (lauf !== tonLauf) { return; }
         var roh = await naechster;
@@ -8409,6 +8410,7 @@ def render_js() -> str:
   }
   function rufHoeren(lauf, nichtsGehoert) {
     if (ruf !== lauf) { return; }
+    if (tonOffen && lauf.zustand !== "sprechen") { stille(); }      // ein kurzer Zwischensatz läuft noch: erst verstummen, dann zuhören
     lauf.stuecke = []; lauf.ohr = lauf.ohr || rufOhr(); lauf.taubBis = Date.now() + 350;      // Nachhall abwarten
     lauf.offen = lauf.nach = null; lauf.dazwischen = false;
     if (!nichtsGehoert) { lauf.ohr.still = 0; }      // bloße Geräusche halten den Anruf nicht offen
@@ -8416,9 +8418,15 @@ def render_js() -> str:
   }
   function rufTon(lauf, werte, rate) {
     var hoert = lauf.zustand === "hoeren", redet = lauf.zustand === "sprechen";
+    lauf.kommtTon = true;
     if (ruf !== lauf || !lauf.ohr || (hoert ? Date.now() < lauf.taubBis : lauf.nurTippen)) { return; }
-    var summe = 0, ms = werte.length / rate * 1000, eigen = redet || tonOffen > 0 || !!(window.speechSynthesis && speechSynthesis.speaking);
+    // #834: Beim Zuhören spricht Orbi nicht. Hängt die Meldung „es spricht gerade etwas“, wie bei manchen Browsern, wäre der Anruf sonst taub.
+    var summe = 0, ms = werte.length / rate * 1000, eigen = redet || (!hoert && (tonOffen > 0 || !!(window.speechSynthesis && speechSynthesis.speaking)));
     for (var i = 0; i < werte.length; i++) { summe += werte[i] * werte[i]; }
+    if (hoert && !lauf.tonDa) {      // #834: ein stummes Mikrofon sagen, statt still zu warten
+      if (summe / werte.length > 1e-9) { lauf.tonDa = true; if (lauf.stumm >= 4000) { standZeigen("", ANRUF_TEXT.hoeren); } }
+      else { var vorher = lauf.stumm || 0; lauf.stumm = vorher + ms; if (vorher < 4000 && lauf.stumm >= 4000) { standZeigen("", "⚠ Das Mikrofon liefert keinen Ton. Nutzt es gerade eine andere App?"); } }
+    }
     var was = rufHorchen(lauf.ohr, Math.sqrt(summe / werte.length), ms, eigen);
     if (was === "beginn") {
       if (hoert) { lauf.gilt = gezeigterVorschlag; }      // „ja“ gilt dem Vorschlag, der beim Losreden dastand
@@ -8552,6 +8560,10 @@ def render_js() -> str:
     lauf.quelle.connect(lauf.knoten); lauf.knoten.connect(tonRaum.destination);
     if (navigator.wakeLock) { navigator.wakeLock.request("screen").then(function (w) { if (ruf === lauf) { lauf.wach = w; } else { w.release(); } }).catch(function () {}); }
     rufHoeren(lauf); rufVorrat();
+    setTimeout(function () {      // #834: der Browser reicht gar nichts weiter
+      if (ruf !== lauf || lauf.kommtTon) { return; }
+      tonWecken(); standZeigen("", "⚠ Der Browser hält das Mikrofon an. Lege auf und rufe noch einmal an.");
+    }, 5000);
   }
   function rufEnde(text) {
     var lauf = ruf;
