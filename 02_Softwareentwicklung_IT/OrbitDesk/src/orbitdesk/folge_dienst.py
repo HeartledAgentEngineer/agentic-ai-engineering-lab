@@ -295,7 +295,7 @@ def _weckung(repo, r) -> str:
         return ""
     # #630: Nur dieser Auftrag zählt. Das „abgeholt“ einer anderen Nachricht sagt über ihn nichts.
     stand = chat_nachricht.nachricht_stand(ziel[1], enthaelt=_quittung(r["projekt"], r["pr"], r["ziel"]))
-    return stand["meldung"] if stand.get("status") in ("wartet_auf_weckung", "abgeholt") else ""
+    return stand["meldung"] if stand.get("status") in ("wartet_auf_weckung", "abgeholt", "nicht_angekommen") else ""
 
 
 def _auf_main(repo: Path) -> bool:

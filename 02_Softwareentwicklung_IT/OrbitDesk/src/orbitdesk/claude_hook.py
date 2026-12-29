@@ -61,6 +61,8 @@ WERKZEUG = "claude"
 FILE_CHANGED_HINWEIS = "OrbitDesk: Technischen Vorbereitungsauftrag aus dem lokalen Signal fortsetzen.\n"
 SPERRFRIST = 0.3                 # Sekunden je Sperre (Themensperre, Dateisperre)
 VORMERK_BUDGET = 0.6             # Sekunden für das Vormerken (danach keine weitere Datei)
+ZU_SPAET_S = 3.0                 # Claude Code bricht nach 5 Sekunden ab und verwirft dann die Ausgabe (#847)
+_ALTER_ZAEHLT = False            # nur im eigenen Hook-Prozess, nicht wenn ein anderes Programm das Modul nutzt
 HOECHSTENS_S = 30.0              # danach endet der Prozess in jedem Fall
 BESTAETIGEN_BUDGET = 0.4         # Sekunden für das Bestätigen nach der Ausgabe
 
@@ -204,9 +206,30 @@ def verarbeiten(eingabe: bytes, jetzt: datetime | None = None,
     return None
 
 
+def _prozessalter() -> float:
+    """Sekunden seit dem Start dieses Prozesses, samt Laden von Python. 0, wenn es nicht messbar ist."""
+    if os.name != "nt" or not _ALTER_ZAEHLT:
+        return 0.0
+    try:
+        import ctypes
+        from ctypes import wintypes
+        kern = ctypes.WinDLL("kernel32")
+        kern.GetCurrentProcess.restype = wintypes.HANDLE
+        kern.GetProcessTimes.argtypes = [wintypes.HANDLE] + [ctypes.POINTER(wintypes.FILETIME)] * 4
+        zeiten = [wintypes.FILETIME() for _ in range(4)]
+        if not kern.GetProcessTimes(kern.GetCurrentProcess(), *(ctypes.byref(z) for z in zeiten)):
+            return 0.0
+        start = ((zeiten[0].dwHighDateTime << 32) + zeiten[0].dwLowDateTime) / 1e7 - 11644473600
+        return max(0.0, time.time() - start)
+    except Exception:
+        return 0.0
+
+
 def _empfangen(ereignis: str, kennung: str, ausgabe: Callable[[str], None]) -> None:
     vorgemerkt = _postfach_vormerken(kennung)
     auftraege_vorgemerkt = _auftraege_vormerken(kennung)
+    if _prozessalter() > ZU_SPAET_S:      # Rechner überlastet: Alles bleibt liegen, das nächste Ereignis bringt es
+        return
     nachrichten = _nachrichten_vormerken(kennung)
     if not vorgemerkt and not auftraege_vorgemerkt and not nachrichten:
         return
@@ -313,6 +336,7 @@ def main(eingabe: bytes | None = None) -> int:
 
 
 if __name__ == "__main__":
+    _ALTER_ZAEHLT = True
     wachhund()
     _rueckgabe = main()
     try:

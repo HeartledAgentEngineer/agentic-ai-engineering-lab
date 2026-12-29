@@ -75,6 +75,8 @@ OrbitDesk ist die verlässliche Steuerzentrale für mehrere parallele Coding-Pro
   dann (#367): Der Agent prüft zuerst, was am Issue noch offen ist. Automatische Folgeaufträge warten auf eine frische Liste.
 - **Pulthöhe (#352):** Am oberen Griff ziehen. Ganz nach unten gezogen oder mit „Minimieren“ bleiben nur die
   Überschriften, der Hangar ist frei. Das Symbol mit zwei Quadraten setzt Höhe und Breite zurück.
+- **Ankunft einer Nachricht (#847):** Bei Claude zählt eine Nachricht erst als angekommen, wenn sie im Protokoll des Chats steht. Fehlt sie dort nach einer Minute,
+  stellt OrbitDesk sie erneut zu, insgesamt höchstens dreimal. Danach steht über dem Chat „Nicht angekommen“.
 - **Stand einer Nachricht (#425):** Über dem Chat steht bei Claude, wie weit die letzte Nachricht ist: eingereiht, abgeholt,
   begonnen (nach dem Eingang steht eine Antwort im Protokoll) oder nach 60 Sekunden „Wartet auf Weckung“ mit Grund.
 - **Schlafende Claude-Chats (#597):** Ist der Claude-Prozess eines zugeordneten Chats beendet, setzt OrbitDesk ihn mit
