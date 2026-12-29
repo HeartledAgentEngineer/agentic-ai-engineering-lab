@@ -1,5 +1,13 @@
 ## Unveröffentlicht
 
+## [0.11.97] - 2026-12-29
+
+### Neu
+- Am Shuttle und in der Karte steht die Prüfspur des Pull Requests: schnell, normal oder voll. Fehlt die Angabe, steht „nicht angegeben“ (#664).
+
+### Geändert
+- Der Kurztest vor dem Commit nimmt zusätzlich bis zu zwölf Testdateien mit, die eine geänderte Funktion beim Namen nennen. Neue Wartegründe lösen `test_klartext.py` aus. Er nennt, was er auslässt (#664).
+
 ## [0.11.96] - 2026-12-29
 
 ### Behoben
