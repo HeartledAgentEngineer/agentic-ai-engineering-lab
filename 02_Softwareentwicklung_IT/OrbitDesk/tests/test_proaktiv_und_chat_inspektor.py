@@ -312,6 +312,10 @@ def test_status_leser_hermes_kein_content_und_agy_sensibel_kein_transkript(
         # Auch ohne thema-Parameter erkennt agent_ausfuehrungs_status das sensible Thema über conversation_summaries.db
         st_ohne_thema = chat_inspektor.agent_ausfuehrungs_status("agy", "sess-sens-1", basis_ordner=agy_basis, db_pfad=agy_db)
         assert st_ohne_thema["harness"] == "Antigravity" and "GEHEIM" not in json.dumps(st_ohne_thema, ensure_ascii=False)
+        with patch.object(chat_inspektor, "_zeilen_rueckwaerts", side_effect=AssertionError("sensibles Transkript geöffnet")) as lesen:      # 860
+            for thema in (None, "", chat_inspektor.UNVERBUNDEN):
+                st = chat_inspektor.agent_ausfuehrungs_status("agy", "sess-sens-1", basis_ordner=agy_basis, db_pfad=agy_db, thema=thema)
+                assert st["harness"] == "Antigravity" and not lesen.called, thema
 
 
 def test_alte_lesewege_keine_unscharfe_top20_suche_bei_fehlender_oder_mehrdeutiger_bindung(daten_env: Path):

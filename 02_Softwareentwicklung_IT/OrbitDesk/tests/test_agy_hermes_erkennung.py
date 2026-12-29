@@ -48,6 +48,7 @@ def test_antigravity_schreibort_und_taetigkeit(tmp_path, monkeypatch):
         "thinking": GEHEIM,
         "tool_calls": [{"name": "edit_file", "args": {"Path": f"/work/wt-orbitdesk/src/{GEHEIM}.py"}}],
     }
+    monkeypatch.setattr(chat_inspektor, "agy_titel_sensibel", lambda sid: False)
     datei = _agy_datei(tmp_path / "agy", SID_AGY, eintrag)
     assert ce.schreibort(eintrag) == "wt-orbitdesk"
     assert la.letzte_taetigkeit(datei) == {"art": "schreiben", "text": "schreibt Code"}
@@ -58,6 +59,13 @@ def test_antigravity_schreibort_und_taetigkeit(tmp_path, monkeypatch):
         "Antigravity", "wt-orbitdesk", True, "schreiben",
     )
     assert GEHEIM not in json.dumps(funde)
+
+    # 860: Verrät der Titel ein sensibles Thema, wertet niemand die Tätigkeit aus. Der Chat bleibt trotzdem sichtbar.
+    ce._gelesen.clear()
+    monkeypatch.setattr(chat_inspektor, "agy_titel_sensibel", lambda sid: True)
+    monkeypatch.setattr(la, "letzte_taetigkeit", lambda d: pytest.fail("sensibles Transkript ausgewertet"))
+    funde = ce.schreibende(tmp_path / "claude", tmp_path / "codex", time.time(), gebunden=[], agy=tmp_path / "agy")
+    assert [(f["worktree"], f["aktiv"], f["art"], "text" in f) for f in funde] == [("wt-orbitdesk", True, "arbeitet", False)]
 
 
 def test_antigravity_personal_ai_agent_nur_technik_ohne_transkript(tmp_path, monkeypatch):

@@ -239,7 +239,7 @@ def schreibende(claude: Path | None = None, codex: Path | None = None, jetzt: fl
             start_wt = _einziger(cwd) if cwd else ""
             if not ort and kandidaten is None:
                 continue
-            stand = chat_inspektor.agent_ausfuehrungs_status(h, sid, thema=thema or "unverbunden")
+            stand = chat_inspektor.agent_ausfuehrungs_status(h, sid, thema=thema or chat_inspektor.UNVERBUNDEN)
             laeuft = bool(stand.get("aktiv") or stand.get("status") == "rechnet")
             iso_mtime = datetime.fromtimestamp(mtime, timezone.utc).isoformat()
             taetigkeit = (la.letzte_taetigkeit(datei) if laeuft else None) or {"art": "arbeitet"}
@@ -276,7 +276,7 @@ def schreibende(claude: Path | None = None, codex: Path | None = None, jetzt: fl
             gesperrt = bool(thema) and chat_inspektor.ist_sensibles_thema(thema)
             if gesperrt and ((technik is None and kandidaten is None) or not lt.erlaubt(thema)):
                 continue
-            stand = chat_inspektor.agent_ausfuehrungs_status("agy", sid, thema=thema or "unverbunden")
+            stand = chat_inspektor.agent_ausfuehrungs_status("agy", sid, thema=thema or chat_inspektor.UNVERBUNDEN)
             laeuft = bool(stand.get("aktiv") or stand.get("status") == "rechnet")
             iso_zeit = _iso_zeit(str(stand.get("zeit") or "")) or datetime.fromtimestamp(mtime, timezone.utc).isoformat()
             if gesperrt:
@@ -297,7 +297,8 @@ def schreibende(claude: Path | None = None, codex: Path | None = None, jetzt: fl
                 ort = f"wt-{lb.projekt(thema)}"
             if not ort and kandidaten is None:
                 continue
-            taetigkeit = (la.letzte_taetigkeit(datei) if laeuft else None) or {"art": "arbeitet"}
+            offen = laeuft and (bool(thema) or not chat_inspektor.agy_titel_sensibel(sid))      # ohne Projekt entscheidet der Titel (#860)
+            taetigkeit = (la.letzte_taetigkeit(datei) if offen else None) or {"art": "arbeitet"}
             if kandidaten is not None:
                 kandidaten.append({
                     "id": kennung("Antigravity", sid),

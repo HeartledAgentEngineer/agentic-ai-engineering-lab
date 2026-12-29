@@ -1,5 +1,16 @@
 ## Unveröffentlicht
 
+## [0.13.6] - 2026-12-29
+
+### Geändert
+
+- Die Funktion, die erkennt, ob ein Agent gerade arbeitet, ist je Programm aufgeteilt. Vorher waren es 380 Zeilen am Stück. Kein Verhalten ändert sich (#860).
+- Zwei ungenutzte JavaScript-Funktionen entfernt.
+
+### Behoben
+
+- Bei einem Antigravity-Chat ohne Projekt entscheidet jetzt der Titel, ob das Transkript für Status und Tätigkeit geschlossen bleibt (#860).
+
 ## [0.13.5] - 2026-12-29
 
 ### Geändert
