@@ -1,5 +1,14 @@
 ## Unveröffentlicht
 
+## [0.12.4] - 2026-12-29
+
+### Neu
+- Die Konsole lässt sich am oberen Griff auch nach links und rechts schieben. Nahe der Mitte rastet sie ein, ein Doppelklick stellt sie zurück (#858).
+
+### Geändert
+- Die Konsole ist durchsichtiger, der Hangar scheint durch (#856).
+- „Angekommen“ öffnet mit „Erledigt“. „Aufräumen“ leuchtet, sobald dort etwas liegt (#855).
+
 ## [0.12.3] - 2026-12-29
 
 ### Behoben
