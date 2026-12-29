@@ -3631,7 +3631,7 @@ body.anmelden-offen { overflow: hidden; }
    ========================================= */
 
 /* ── Sonos Music Drop (12.11.2026) ─────────────────────────────────────── */
-#sonos-sheet, #concertify-sheet {
+#readfree-sheet, #sonos-sheet, #concertify-sheet {
     position: fixed;
     top: var(--header-hoehe, 116px);
     inset: var(--header-hoehe, 116px) 0 0 0;
@@ -3643,7 +3643,7 @@ body.anmelden-offen { overflow: hidden; }
     backdrop-filter: blur(3px);
 }
 
-#sonos-sheet[hidden], #concertify-sheet[hidden] { display: none; }
+#readfree-sheet[hidden], #sonos-sheet[hidden], #concertify-sheet[hidden] { display: none; }
 
 /* Farben und Reiter wie in der Concertify-Browser-App (Issue #798). */
 #concertify-sheet .sheet-panel { height: 100%; background: #0d0d0d; border-top: 2px solid #1db954; }
@@ -5002,3 +5002,11 @@ table.daten.tage td .mahlzeit { margin: 0 0 3px; }
 @media (prefers-reduced-motion: reduce) {
     #live-voice-state, .car-call-state { transition: none; }
 }
+#readfree-sheet .sheet-panel { height:100%; background:var(--bg-secondary); }
+#readfree-sheet input, #readfree-sheet button { max-width:100%; min-height:44px; padding:8px; }
+#rf-suche { display:flex; gap:6px; margin:12px 0; }
+#rf-frage { flex:1; min-width:0; }
+#rf-steuerung { position:sticky; top:0; background:var(--bg-secondary); padding:6px; }
+#rf-text { max-width:65ch; margin:auto; line-height:1.75; overflow-wrap:anywhere; }
+#rf-text p { margin:1em 0; }
+#rf-text .aktiv { border-left:3px solid currentColor; padding-left:10px; }

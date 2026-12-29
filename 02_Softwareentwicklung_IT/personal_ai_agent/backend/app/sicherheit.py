@@ -42,7 +42,7 @@ logger = logging.getLogger(__name__)
 FRONTEND_DATEIEN = frozenset({
     "index.html", "hermes_status.html", "hermes_status.js",
     "anmelden.js", "app.js", "bild_beschreibung.js", "erzaehlen.js", "gruppen_quiz.js", "pcm-recorder.js", "sw.js",
-    "schlaf.js", "alltag.js", "concertify.js", "textauswahl.js", "sonos.js", "pcloud_hinweis.js", "orbit-kanban.js", "handy_nachsehen.js",
+    "schlaf.js", "alltag.js", "readfree.js", "concertify.js", "textauswahl.js", "sonos.js", "pcloud_hinweis.js", "orbit-kanban.js", "handy_nachsehen.js",
     "backend_wache.js",
     "weckwort.js",
     "meldungen.js",

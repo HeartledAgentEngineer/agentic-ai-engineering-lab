@@ -45,7 +45,7 @@ test('jedes Ziel tut etwas und jede angeklickte ID gibt es', async () => {
         assert.ok(s.ablauf.length, ziel);
     }
     for (const [, id] of block.matchAll(/sprachKlick\('([^']+)'\)/g)) assert.ok(html.includes(`id="${id}"`), id);
-    for (const t of ['erzaehlen', 'gruppen', 'alltag', 'sonos', 'concertify', 'orbit']) assert.ok(html.includes(`id="${t}-close"`), t);
+    for (const t of ['erzaehlen', 'gruppen', 'alltag', 'sonos', 'concertify', 'readfree', 'orbit']) assert.ok(html.includes(`id="${t}-close"`), t);
 });
 
 test('unbekannte Ziele bleiben ohne Wirkung', async () => {
