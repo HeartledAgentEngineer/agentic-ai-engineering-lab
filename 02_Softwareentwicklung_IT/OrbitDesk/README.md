@@ -134,7 +134,7 @@ OrbitDesk ist die verlässliche Steuerzentrale für mehrere parallele Coding-Pro
   Branches und Chats neu; Spalten und Shuttles zeigen danach denselben Stand. Antwortet GitHub nicht, steht das am Pult, der
   lokale Teil ist trotzdem neu. Von allein bleibt der Stand unter einer Minute alt, solange der Abruf klappt.
 - **Aufgeräumtes Pult (#426):** Die Symbole über dem Pult zeigen, was der Klick bewirkt: Strich minimiert, ein Quadrat
-  vergrößert, zwei Quadrate stellen die Originalgröße her. „Angekommen ausblenden“ klappt die rechte Spalte ganz ein,
+  vergrößert, zwei Quadrate stellen die Originalgröße her. Der Pfeil ganz rechts klappt die Spalte „Angekommen“ ein und aus,
   die beiden übrigen teilen sich den Platz. „Angekommen“ trennt „Aufräumen“ (Arbeitsordner oder Branch liegt noch
   auf diesem PC) von „Erledigt“. Hinweiszeilen lassen sich mit × schließen und kommen erst bei neuer Lage wieder.
 - **Kurzfassung je Aufgabe (#395):** Ein Klick auf Aufgabe, Shuttle oder Pull Request zeigt „Worum geht es?“, „Was hast
@@ -1861,7 +1861,8 @@ nur im Arbeitsspeicher liegt.
 | Merge bestätigt | setzt auf, wird entladen und fliegt an uns vorbei nach hinten rechts, immer nur eins |
 
 „Vor dem Schild“ heißt seit v0.11.64: nach der Rechtskurve groß vor dem Hangartor, Nase nach vorn, bis zu drei hintereinander (#660).
-Rechts am Tor steht für das vorderste Shuttle: Pull Request, CI, Freigabe. Ohne 3D-Modell bleibt es beim Platz im Orbit.
+Jedes Shuttle vor dem Tor zeigt an seiner Beschriftung drei Lichter: Pull Request, Prüfung, Freigabe (#766). Grün heißt erledigt, gelb läuft,
+rot hakt, ein Ring steht noch aus. Den Grund nennt die Zeile darüber, bei wenig Platz erst nach dem Antippen. Ohne 3D-Modell bleibt es beim Platz im Orbit.
 
 Das ist nur Anzeige. Sie mergt nichts und ändert nichts an der Prüfung.
 
