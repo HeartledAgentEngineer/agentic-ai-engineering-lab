@@ -100,7 +100,7 @@ def _namen_mischen(alt: Dict[str, Any], neu: Dict[str, List[str]]) -> Dict[str, 
 
 
 def importieren(con: sqlite3.Connection, index_pfad: str, kontakte: Sequence[Dict[str, Any]],
-                schreiben: bool = False, stand: Optional[str] = None) -> Dict[str, Any]:
+                schreiben: bool = False, stand: Optional[str] = None, bildpfad=None) -> Dict[str, Any]:
     """Zahlen des Laufs; geschrieben wird nur mit ``schreiben=True``."""
     if pflege.ist_im_repo(index_pfad):
         raise ValueError("Index liegt im Projektordner")
@@ -115,18 +115,21 @@ def importieren(con: sqlite3.Connection, index_pfad: str, kontakte: Sequence[Dic
         with closing(sqlite3.connect(index_pfad, timeout=pflege.SPERRE_WARTEN_S, isolation_level=None)) as index:
             index.row_factory = sqlite3.Row
             with pflege._schreibsperre(index):
-                zahlen, zeilen, buch = _rechnen(con, index, index_pfad, kontakte)
+                from app.services.whatsapp_bildindex import Abgleich, laden
+                bilder = Abgleich(laden(bildpfad))
+                zahlen, zeilen, buch = _rechnen(con, index, index_pfad, kontakte, bilder)
                 buch.speichern()        # vor dem Festschreiben: Ein Abbruch danach verdoppelt nichts
                 _schreiben(index, zeilen, buch, zahlen, bool(kontakte), stand)
+                bilder.speichern(index)
     return zahlen
 
 
 def _rechnen(con: sqlite3.Connection, index: sqlite3.Connection, index_pfad: str,
-             kontakte: Sequence[Dict[str, Any]]) -> Any:
+             kontakte: Sequence[Dict[str, Any]], bilder=None) -> Any:
     bestehende = _bestand(index)
     buch = Kennungsbuch.laden(standard_pfad(index_pfad))
     ergebnis = wdi.baue_zeilen(con, bestehende, wdi.lade_chats(con), zuordnung_bauen(con, kontakte),
-                               wdi.lade_zusatz(con), buch)
+                               wdi.lade_zusatz(con), buch, bildabgleich=bilder)
     roh, zeilen = ergebnis["zahlen"], ergebnis["zeilen"]
     neue_chats = {z["conversation_id"] for z in zeilen} - bestehende["alle_kennungen"]
     zahlen = {
