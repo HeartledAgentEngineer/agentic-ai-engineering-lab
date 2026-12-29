@@ -13,3 +13,11 @@ Geprüft mit künstlichen Sicherungs- und Archivdaten. Die Anzeige mit Vorschau,
 - **`backend/app/services/archiv_suche.py` & `werkzeuge.py`:** `original()` und `weiterlesen()` liefern die angereicherten Bildfelder; `_archiv_weiterlesen()` hängt den Bildhinweis im Chat-Kontext an und gibt die Bild-Quellen über `Ergebnis.quellen` bis in die Chat-Antwort (`werkzeug_schleife.py` → `chat.py` → SSE `sources`) weiter.
 - **`frontend/app.js` (`app.js?v=20261229M`):** `mergeQuellen()` behält und dedupliziert Bild-Quellen über ihre lokale `/api/cloud/thumb`-URL; `addSources()` rendert sie über `archivBildKarteBauen()` rein per DOM (`textContent`, kein `innerHTML`, strikt nur `/api/cloud/thumb?fileid=…`).
 - **Tests (ausschließlich synthetisch):** `backend/tests/test_whatsapp_bildindex.py`, `frontend/tests/test_whatsapp_bildvorschau.js`.
+
+
+## Schritt 3: Anlass-Vorschläge aus Bild- und Chat-Bündeln (#635)
+
+- **`backend/app/services/whatsapp_anlass_vorschlaege.py`:** `anlass_vorschlaege_aus_chat()` öffnet den Archiv-Index und `life_archive.db` ausschließlich im Lesemodus (`mode=ro`), bündelt WhatsApp-Bilder desselben Chats innerhalb von `abstand_tage` (Standard: 1 Tag) samt Chat-Nachrichten im selben Zeitraum und liefert rein lesende Vorschläge (`nur_vorschlag=True`, `status="vorschlag"`, `bestaetigung_erforderlich=True`) mit `von`/`bis`, bestätigten `personen`, Bildbeschreibungen und lokalen Vorschau-URLs (`/api/cloud/thumb?fileid=<id>&groesse=480x480`). Bestehende Anlässe bleiben unberührt.
+- **`backend/app/router/archiv_wissen.py`:** Neue Nur-Lese-Route `GET /api/archiv/wissen/anlass-vorschlaege`.
+- **`backend/app/services/werkzeuge.py`:** Neues Chat-Werkzeug `whatsapp_anlass_vorschlaege`, das die Vorschläge mit ausdrücklichem „NUR VORSCHLAG“-Hinweis ausgibt und die lokalen Bild-Quellen über `vorschlaege_bild_quellen()` in die Chat-UI weiterreicht.
+- **Tests (ausschließlich synthetisch):** `backend/tests/test_whatsapp_anlass_vorschlaege.py`.

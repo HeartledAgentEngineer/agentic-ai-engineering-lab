@@ -446,6 +446,47 @@ def _archiv_weiterlesen(args: Dict[str, Any]) -> Ergebnis:
                     quellen=bild_quellen)
 
 
+# ── Werkzeug: whatsapp_anlass_vorschlaege (29.12.2026, Issue #635 Schritt 3) ──
+
+def _whatsapp_anlass_vorschlaege(args: Dict[str, Any]) -> Ergebnis:
+    from app.services.archiv_suche import archiv_suche
+    from app.services.whatsapp_anlass_vorschlaege import (
+        anlass_vorschlaege_aus_chat,
+        vorschlaege_bild_quellen,
+    )
+
+    fund = anlass_vorschlaege_aus_chat(
+        archiv_suche.pfad,
+        abstand_tage=_ganzzahl(args.get("abstand_tage"), 1, 0, 14),
+        min_bilder=_ganzzahl(args.get("min_bilder"), 1, 1, 50),
+        max_vorschlaege=_ganzzahl(args.get("anzahl"), 10, 1, 30),
+        chat_filter=str(args.get("chat") or "").strip() or None,
+    )
+    if fund["status"] == "fehler":
+        return Ergebnis("Der Chat-Index ist gerade nicht erreichbar. Sage das so und erfinde nichts.", ok=False)
+    if not fund["vorschlaege"]:
+        return Ergebnis("Keine WhatsApp-Bilder mit Zuordnung im Archiv gefunden, aus denen sich Anlässe "
+                        "vorschlagen lassen. Es wurde nichts angelegt.")
+    zeilen = []
+    for i, v in enumerate(fund["vorschlaege"], 1):
+        zeitraum = v["von"] if v["von"] == v["bis"] else f"{v['von']} bis {v['bis']}"
+        personen = ", ".join(v["personen"]) if v["personen"] else "noch keine bestätigten Personen"
+        beschr = [b["bild_beschreibung"] for b in v["bilder"] if b.get("bild_beschreibung")][:2]
+        beschr_txt = f" | Bilder: {'; '.join(beschr)}" if beschr else ""
+        zeilen.append(
+            f"{i}. {v['titel_vorschlag']} · Zeitraum: {zeitraum} · Chat: {v['chat_titel']} · "
+            f"{v['bilder_anzahl']} Bild(er), {v['nachrichten_anzahl']} Nachricht(en) · "
+            f"Personen: {personen}{beschr_txt}"
+        )
+    text = (
+        "Anlass-Vorschläge aus WhatsApp-Bildern und -Nachrichten "
+        "(NUR VORSCHLAG — es wurde nichts angelegt und kein bestehender Anlass verändert):\n"
+        + "\n".join(zeilen)
+        + "\nFrage Sebastian, ob er einen Vorschlag bestätigen möchte, bevor irgendetwas gespeichert wird."
+    )
+    return Ergebnis(_kuerzen(text), quellen=vorschlaege_bild_quellen(fund["vorschlaege"]))
+
+
 # ── Werkzeug: notizen_suchen (07.10.2026) ─────────────────────────────────
 
 def _notizen_suchen(args: Dict[str, Any]) -> Ergebnis:
@@ -1799,6 +1840,20 @@ REGISTER: Dict[str, Werkzeug] = {w.name: w for w in [
         }, ["stelle"]),
         _archiv_weiterlesen,
         "🔧 liest im Chatverlauf …",
+    ),
+    Werkzeug(
+        "whatsapp_anlass_vorschlaege",
+        "Bündelt WhatsApp-Bilder und -Nachrichten aus demselben Chat und Zeitraum zu Anlass-Vorschlägen "
+        "mit Datum und erkannten Personen. Rein lesend: legt nichts ohne Bestätigung an. Für: 'schlag "
+        "mir Anlässe aus WhatsApp-Bildern vor', 'welche Anlässe stecken in meinen Chat-Fotos'.",
+        _obj({
+            "chat": {"type": "string", "description": "Optionaler Filter auf Chat-Name"},
+            "abstand_tage": {"type": "integer", "minimum": 0, "maximum": 14},
+            "min_bilder": {"type": "integer", "minimum": 1, "maximum": 50},
+            "anzahl": {"type": "integer", "minimum": 1, "maximum": 30},
+        }),
+        _whatsapp_anlass_vorschlaege,
+        "🔧 bündelt Anlass-Vorschläge aus WhatsApp-Bildern …",
     ),
     Werkzeug(
         "notizen_suchen",
