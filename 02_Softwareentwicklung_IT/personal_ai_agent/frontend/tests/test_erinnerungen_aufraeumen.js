@@ -28,6 +28,7 @@ function bau(antworten) {
     return {
         rufe, liste: teile['memory-list'], hinweis: teile['memory-hint'], flaeche,
         tippe: text => flaeche.kinder.find(k => k.textContent === text).horcher.click(),
+        oeffne: () => teile['gedaechtnis-btn'].horcher.click(),
         zeilen: () => flaeche.kinder.filter(k => k.className === 'memory-wahl'),
     };
 }
@@ -60,6 +61,17 @@ test('aus dem Papierkorb zurückholen, zunächst nichts angehakt', async () => {
     s.zeilen()[0].kinder[0].checked = true;
     await s.tippe('Angehakte zurückholen');
     assert.deepEqual(s.rufe.at(-1), ['/api/memory/papierkorb/zurueck', { ids: ['x'] }]);
+});
+
+test('beim Öffnen steht da, was nachts aufgeräumt wurde', async () => {
+    const s = bau({ '/api/memory/nacht': { tag: '2026-12-29', verschoben: 60, noch_offen: 12, unbeurteilt: 0 } });
+    assert.equal(s.rufe.length, 0);
+    await s.oeffne();
+    assert.equal(s.flaeche.kinder.at(-1).textContent,
+        'Selbst aufgeräumt am 29.12.2026: 60 in den Papierkorb gelegt. 12 folgen in der nächsten Nacht.');
+    const leer = bau({ '/api/memory/nacht': {} });
+    await leer.oeffne();
+    assert.equal(leer.flaeche.kinder.length, 2);
 });
 
 test('Fehler und unbeurteilte Einträge werden gesagt', async () => {

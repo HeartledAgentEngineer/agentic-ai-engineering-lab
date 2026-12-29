@@ -99,6 +99,7 @@ class SimpleMemoryStore:
                         m["papierkorb"] = jetzt
                     else:
                         del m["papierkorb"]
+                        m["behalten"] = True       # der Nachtlauf laesst Zurueckgeholtes in Ruhe (Issue #814)
                     anzahl += 1
         return anzahl
 
