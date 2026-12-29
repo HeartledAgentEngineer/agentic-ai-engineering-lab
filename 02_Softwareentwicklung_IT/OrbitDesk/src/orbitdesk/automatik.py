@@ -460,15 +460,6 @@ def _status_alt(paar: paare.Paar, vorgangsliste: list[vorgaenge.Vorgang], jetzt:
     return "unklar"
 
 
-def menue_zeilen(paare_liste: list[paare.Paar], vorgangsliste: list[vorgaenge.Vorgang],
-                 jetzt: datetime | None = None, weg: str = anzeige.WEG_ALT) -> list[str]:
-    """Eine Zeile je Paar mit Status; unklare Zustellungen werden ausdrücklich benannt."""
-    zeilen = [f"{p.thema}: {status_zeile(p, vorgangsliste, jetzt, weg)}" for p in paare_liste]
-    if any(v.phase in ("sende", "unklar") for v in vorgangsliste):
-        zeilen.append(STATUS_UNKLAR)
-    return zeilen
-
-
 # --- Ablauf -------------------------------------------------------------------
 
 def _neue_lauf_id() -> str:

@@ -21,7 +21,7 @@ from typing import Any, Callable
 from . import anzeige, assistent, assistent_vorgaenge, chat_inspektor, codex_ziel, kaskade, leiste_auftrag, modelle, modi, orbi_anstoss, paare
 from . import leitwarte_verwaltung as verwaltung, matrix_konfiguration, projekt_folge, rueckgabe, openrouter_konto, tablet_dienst, tablet_zugang, wechsel
 from . import eigener_stand, hook_reste, leitwarte_daten, projektziel, weiter_wenn_frei, ziele, zustand
-from .leitwarte_bindung import chat_projekt, projekt
+from .leitwarte_bindung import chat_projekt
 from . import uebersicht_modell as um
 
 ARTEN = ("automatik", "rueckweg", "chat_zusammenhang", "weiter_frei", "schwelle", "alle", "master", "ausfuehrer", "pruefer", "auto", "arbeitsweise",

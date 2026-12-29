@@ -17,7 +17,7 @@ import time
 from collections.abc import Callable
 from datetime import datetime
 from pathlib import Path
-from typing import Any, NamedTuple
+from typing import NamedTuple
 
 from . import anzeige, chat_inspektor, chat_mitlesen, leitwarte_bindung, orbi_harness, regelstand, zusammenhang
 from .orbi_durchgang import _klartext

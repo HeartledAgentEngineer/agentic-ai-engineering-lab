@@ -46,10 +46,6 @@ def zuordnung(issue: dict, lokal: dict[int, str]) -> tuple[str, str]:
     return namen[0], ""
 
 
-def etikett(issue: dict) -> str:
-    return zuordnung(issue, {})[0]
-
-
 def arbeitsplatz(thema: str, baeume: list[dict]) -> str:
     """Nur ein stehender wt-<projekt> ist eine Startfreigabe. Fremde Belegung zählt mit."""
     ziel = chat_projekt(thema)

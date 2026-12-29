@@ -305,38 +305,6 @@ class RegisterDiagnose:
     doppelte_positionen: tuple[int, ...] = ()
 
 
-def register_diagnose(datei_pfad: Path | None = None) -> RegisterDiagnose:
-    """Nicht schreibende, inhaltsfreie Diagnose für das lokale Assistentenregister."""
-    pfad = datei_pfad or datei()
-    try:
-        daten = pfad.read_bytes()
-    except FileNotFoundError:
-        return RegisterDiagnose("fehlend", None)
-    except OSError:
-        return RegisterDiagnose("beschädigt", None)
-    import hashlib
-    fingerprint = hashlib.sha256(daten).hexdigest()
-    try:
-        roh = json.loads(daten.decode("utf-8"))
-    except (ValueError, UnicodeError):
-        return RegisterDiagnose("beschädigt", fingerprint)
-    if not isinstance(roh, list):
-        return RegisterDiagnose("beschädigt", fingerprint)
-    ungültig: list[int] = []
-    doppelt: list[int] = []
-    ids: set[str] = set()
-    for position, eintrag in enumerate(roh, start=1):
-        vorgang = _vorgang(eintrag)
-        if vorgang is None:
-            ungültig.append(position)
-        elif vorgang.id in ids:
-            doppelt.append(position)
-        else:
-            ids.add(vorgang.id)
-    return RegisterDiagnose("beschädigt" if ungültig or doppelt else "lesbar", fingerprint,
-                            tuple(ungültig), tuple(doppelt))
-
-
 def _assistent_schreiben(pfad: Path, inhalt: str) -> None:
     """Wiederholt nur den kurzzeitigen Windows-Zugriffsfehler beim atomaren Ersetzen."""
     for versuch in range(4):

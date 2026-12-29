@@ -29,7 +29,37 @@ from pathlib import Path
 from typing import Any, Callable
 from urllib.parse import parse_qs, urlparse
 
-from . import anzeige, beschreibung, chat_inspektor, chat_mitlesen, chat_verlauf, entscheidungen, hermes_kosten, issue_aktionen, openrouter_konto, kaskade, klartext, leitwarte_aktivitaet, leitwarte_anruf, leitwarte_daten, leitwarte_orbi, leitwarte_start, leitwarte_steuerung, leitwarte_ui, leitwarte_verwaltung, mcp_server, orbi_brain, orbi_proaktiv, mobile_ui, orbi_sortierer, orbi_stand, programmsymbol, signale, terminal_backend, uebersicht_modell as um, zustand
+from . import (
+    anzeige,
+    beschreibung,
+    chat_inspektor,
+    chat_mitlesen,
+    chat_verlauf,
+    entscheidungen,
+    hermes_kosten,
+    issue_aktionen,
+    openrouter_konto,
+    klartext,
+    leitwarte_aktivitaet,
+    leitwarte_anruf,
+    leitwarte_daten,
+    leitwarte_orbi,
+    leitwarte_start,
+    leitwarte_steuerung,
+    leitwarte_ui,
+    leitwarte_verwaltung,
+    mcp_server,
+    orbi_brain,
+    orbi_proaktiv,
+    mobile_ui,
+    orbi_sortierer,
+    orbi_stand,
+    programmsymbol,
+    signale,
+    terminal_backend,
+    uebersicht_modell as um,
+    zustand,
+)
 
 STANDARD_HOST = "127.0.0.1"
 STANDARD_PORT = 8765
@@ -232,22 +262,6 @@ def status_zusammenfassung(*, entscheidungen_pfad: Path | None = None) -> dict[s
         "datenschutz_hinweise_anzahl": datenschutz_anzahl,
         "offene_entscheidungen": len(offene),
     }
-
-
-def _standard_html() -> str:
-    return (
-        "<!doctype html><html lang='de'><head><meta charset='utf-8'>"
-        "<meta name='viewport' content='width=device-width,initial-scale=1'>"
-        "<title>OrbitDesk Mobile</title></head>"
-        "<body style='background:#1f1e1d;color:#ececec;font-family:system-ui,sans-serif;padding:24px'>"
-        "<h1>OrbitDesk Mobile API aktiv</h1>"
-        "<p>Authentifizierte API-Endpunkte: <code>/api/status</code> und <code>/api/entscheidungen</code>.</p>"
-        "<script src='/app.js'></script></body></html>"
-    )
-
-
-def _standard_js() -> str:
-    return "// OrbitDesk Mobile Client (wird in M4b durch die Touch-Wisch-Oberflaeche erweitert)\n"
 
 
 def _erlaubte_hosts_bauen(host: str, port: int) -> set[str]:

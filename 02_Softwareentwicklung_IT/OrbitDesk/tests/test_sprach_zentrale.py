@@ -444,24 +444,6 @@ def test_master_wirklichkeit_bericht_ohne_abweichung():
     assert "Abweichungen" not in bericht
 
 
-def test_ziel_arbeitet_bereits_erkennt_frischen_registrierten_chat():
-    from unittest.mock import patch
-    from types import SimpleNamespace
-    from datetime import datetime, timedelta, timezone
-    from orbitdesk import chat_inspektor, chat_zuordnung
-
-    jetzt = datetime.now(timezone.utc)
-    frisch = (jetzt - timedelta(minutes=30)).strftime("%Y-%m-%dT%H:%M:%S")
-    with patch.object(chat_zuordnung, "zuordnung_lesen", return_value={"claude:445e": "portfolio-optimierung"}), \
-         patch.object(chat_inspektor, "aktive_chats_aller_harnesse",
-                      return_value=[SimpleNamespace(quelle="Claude", sitzung_id="445e", zeit=frisch, thema="t", titel="t")]):
-        hinweis = sprach_zentrale.ziel_arbeitet_bereits("claude", "portfolio-optimierung")
-        leer = sprach_zentrale.ziel_arbeitet_bereits("codex", "portfolio-optimierung")
-    assert "bereits ein registrierter Chat" in hinweis
-    assert "Nur Rolle wechseln" in hinweis
-    assert leer == ""
-
-
 def test_master_wirklichkeit_beruecksichtigt_codex_thread_aus_paar_allein():
     from unittest.mock import patch
     from types import SimpleNamespace
@@ -480,30 +462,6 @@ def test_master_wirklichkeit_beruecksichtigt_codex_thread_aus_paar_allein():
 
     assert zeilen[0]["wirklich"] == "codex"
     assert zeilen[0]["chats"] == 1
-
-
-def test_ziel_codex_nimmt_nur_den_exakten_thread_aus_dem_paar():
-    from unittest.mock import patch
-    from types import SimpleNamespace
-    from datetime import datetime, timezone
-    from orbitdesk import chat_inspektor, chat_zuordnung, paare
-
-    thread = "015accde-1234-7000-8000-000000000000"
-    paar = SimpleNamespace(thema="portfolio-optimierung", codex_thread=thread)
-    chat = SimpleNamespace(quelle="Codex", sitzung_id="anderer-thread",
-                           zeit=datetime.now(timezone.utc).isoformat(), thema="t", titel="t")
-    with patch.object(paare, "lesen", return_value=[paar]), \
-         patch.object(chat_zuordnung, "zuordnung_lesen", return_value={}), \
-         patch.object(chat_inspektor, "aktive_chats_aller_harnesse", return_value=[chat]):
-        hinweis_falsch = sprach_zentrale.ziel_arbeitet_bereits("codex", "portfolio-optimierung")
-    assert hinweis_falsch == ""
-
-    chat.sitzung_id = thread
-    with patch.object(paare, "lesen", return_value=[paar]), \
-         patch.object(chat_zuordnung, "zuordnung_lesen", return_value={}), \
-         patch.object(chat_inspektor, "aktive_chats_aller_harnesse", return_value=[chat]):
-        hinweis_exakt = sprach_zentrale.ziel_arbeitet_bereits("codex", "portfolio-optimierung")
-    assert "bereits ein registrierter Chat" in hinweis_exakt
 
 
 def test_was_laeuft_wo_nennt_fremd_rechnende_agenten():
@@ -567,4 +525,3 @@ def test_haengende_arbeiten_meldet_wartende_meldung(umgebung):
 def test_haengende_arbeiten_ohne_befund(umgebung):
     ansage = sprach_zentrale.haengende_arbeiten_bericht()
     assert "Nichts hängt" in ansage
-

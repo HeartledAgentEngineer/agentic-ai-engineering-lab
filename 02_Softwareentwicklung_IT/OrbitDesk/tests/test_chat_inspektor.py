@@ -54,11 +54,6 @@ def test_aktive_chats_chronologisch_sortiert():
         assert chats[1].quelle == "Hermes"
         assert chats[2].quelle == "Claude"
 
-        text = chat_inspektor.aktive_chats_uebersicht(limit=3)
-        assert "Antigravity" in text
-        assert "Hermes" in text
-        assert "Master Schalter" in text
-
 
 def test_extrahiere_hermes_gedanken(tmp_path: Path):
     """Prüft die Extraktion von reasoning_content aus der Hermes state.db."""

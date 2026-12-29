@@ -107,8 +107,6 @@ def welt(monkeypatch) -> Welt:
     monkeypatch.setattr(chat_inspektor, "wer_rechnet_gerade", lambda *a, **k: [])
     monkeypatch.setattr(chat_inspektor, "aktive_chats_aller_harnesse", lambda *a, **k: [
         SimpleNamespace(quelle="Claude", titel=GEHEIMTITEL, thema="typefree", sitzung_id=GEHEIMKENNUNG, zeit="")])
-    monkeypatch.setattr(chat_inspektor, "aktive_chats_uebersicht",
-                        lambda *a, **k: f"Gerade aktiv sind folgende Chats: In Claude der Chat „{GEHEIMTITEL}“.")
     monkeypatch.setattr(chat_zuordnung, "uebersicht", lambda *a, **k: [])
     # Aktionen: Attrappen (schreibend) mit Protokoll
     log = w.log
@@ -550,10 +548,8 @@ def test_alle_chat_payloads_enthalten_data_collection_deny(welt, monkeypatch, ht
     welt.sag("Wie schätzt du das Ganze ein?")
     monkeypatch.setattr(sprach_zentrale, "wer_arbeitet_gerade_bericht", lambda: "Niemand rechnet")
     welt.sag("Wer rechnet gerade?")
-    # 4. dynamische_sprachantwort
-    sprach_agent.dynamische_sprachantwort("Wie sind die Budgets?", "Alles im grünen Bereich.", api_key="attrappe")
     nutzlasten = welt.modell.payloads + http.payloads
-    assert len(nutzlasten) == 4
+    assert len(nutzlasten) == 3
     for nutzlast in nutzlasten:
         assert nutzlast["provider"]["data_collection"] == "deny"
     planer = welt.modell.payloads[0]
@@ -571,8 +567,6 @@ def test_kein_payload_enthaelt_chat_titel_oder_kennung(welt, monkeypatch, http):
     welt.sag("Wie schätzt du das Ganze ein?")
     monkeypatch.setattr(sprach_zentrale, "wer_arbeitet_gerade_bericht", lambda: "Niemand rechnet")
     welt.sag("Wer rechnet gerade?")
-    sprach_agent.dynamische_sprachantwort("Welche Chats arbeiten gerade?", f"In Claude der Chat {GEHEIMTITEL}.", api_key="attrappe")
-    sprach_agent.dynamische_sprachantwort("Wie sind die Budgets?", "Alles im grünen Bereich.", api_key="attrappe")
     alles = json.dumps(welt.modell.payloads + http.payloads, ensure_ascii=False)
     assert GEHEIMTITEL not in alles and GEHEIMKENNUNG not in alles
     assert "Aktive Chats je Harness: Claude 1" in alles                # nur die Anzahl bleibt im Kontext

@@ -124,12 +124,3 @@ def test_hermes_nur_zustand_und_zuordnung_nie_inhalte(tmp_path, monkeypatch):
         ("Hermes", "orbitdesk", "wt-orbitdesk", True)
     ]
     assert GEHEIM not in json.dumps(funde)
-
-
-def test_eindeutiger_neuer_codex_chat_ohne_konkurrenz(monkeypatch):
-    monkeypatch.setattr(chat_inspektor, "ist_sensibles_thema", lambda t: t == "privat")
-    einzeln = [{"harness": "Codex", "worktree": "wt-orbitdesk", "thema": "", "aktiv": True, "sitzung": SID_CODEX}]
-    assert ce.eindeutiger_codex_chat(einzeln, "wt-orbitdesk") == einzeln[0]
-    assert ce.eindeutiger_codex_chat([dict(einzeln[0], thema="orbitdesk")], "wt-orbitdesk") is None
-    assert ce.eindeutiger_codex_chat([einzeln[0], dict(einzeln[0], harness="Claude")], "wt-orbitdesk") is None
-    assert ce.eindeutiger_codex_chat([dict(einzeln[0], worktree="wt-privat")], "wt-privat") is None

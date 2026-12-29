@@ -73,15 +73,6 @@ def tooltip_symbol(lage: str | None, kontingente: list[Kontingent]) -> str:
     return text if len(text) <= TOOLTIP_MAX else text[: TOOLTIP_MAX - 1] + "…"
 
 
-def themen_zeile(master_je_thema: Iterable[str]) -> str:
-    """Menükopf: Zahl der Themen je Masterart, z. B. „Themen: 3 fest · 2 nach Kontingent“."""
-    masters = list(master_je_thema)
-    if not masters:
-        return "Themen: keine"
-    nach_kontingent = sum(1 for m in masters if m == modi.KONTINGENT)
-    return f"Themen: {len(masters) - nach_kontingent} fest · {nach_kontingent} nach Kontingent"
-
-
 def tooltip(kontingente: list[Kontingent], kopf: str | None = None) -> str:
     """Kurzzeile für `masterwechsel status`: je Abo 5h und Woche (optional mit Kopf), höchstens 127 Zeichen."""
     teile = [kopf] if kopf else []
@@ -419,12 +410,6 @@ def lage_zeilen(lage: str | None, grund: str) -> list[str]:
             f"  Worker: {b.worker}"]
 
 
-def master_status_zeile(z: Zustand, lage: str | None, grund: str) -> str:
-    """Zeile für `masterwechsel status`: „Master: Claude · Lage 1"."""
-    name = MASTER_NAMEN.get(z.master, "nicht gesetzt")
-    return f"Master: {name} · " + (f"Lage {lage}" if lage else "Lage ?" + (f" – {grund}" if grund else ""))
-
-
 def wechsel_hinweis(ergebnis: "Ergebnis") -> str:
     """Text der Windows-Benachrichtigung nach einem Klick auf „Master wechseln“."""
     name = MASTER_NAMEN[ergebnis.master]
@@ -511,65 +496,6 @@ def _hinweis(text: str) -> Eintrag:
     return Eintrag(text, hinweis=True, aktiv=False)
 
 
-def master_eintraege(stand: Rollenstand) -> list[Eintrag]:
-    """Masterwahl je Thema; Haken aus der Momentaufnahme."""
-    return [Eintrag(text, wert, haken=wert == stand.master) for text, wert in MASTER_AUSWAHL]
-
-
-def worker_eintraege(stand: Rollenstand) -> list[Eintrag]:
-    """Ausführervorgabe mit immer sichtbarer Herkunft und Vorgabehinweis."""
-    return ([_hinweis(AUSFUEHRER_VORGABE), _hinweis(HERKUNFT_ZEILE)]
-            + [Eintrag(text, wert, haken=wert == stand.worker) for text, wert in WORKER_AUSWAHL])
-
-
-def modell_eintraege(stand: Rollenstand) -> list[Eintrag]:
-    """Ausführermodell-Einträge: dynamische Katalogmodelle, Hinweise und gespeicherte Auswahl.
-
-    Regeln: „Nach Workflow“ zeigt nur einen deaktivierten Hinweis; Hermes genau das fest
-    freigegebene DeepSeek-Modell. Ein veralteter, fehlerhafter oder fehlender Katalog nennt
-    den Grund und deaktiviert neue Modellwahlen (der Standard des Werkzeugs bleibt bewusst
-    wählbar). Ein gespeichertes, nicht bestätigtes Modell bleibt sichtbar (Haken), ist aber
-    zur Neuauswahl deaktiviert – es wird nie still ersetzt.
-    """
-    if stand.worker == modi.WORKFLOW:
-        return [_hinweis("Nach Workflow – das Modell wählt der Workflow beim Auftrag")]
-    if stand.worker == "hermes":
-        zeilen = [
-            _hinweis(PROVIDER_HERKUNFT["hermes"]),
-            Eintrag(HERMES_MODELL_ANZEIGE, wert=modi.HERMES_MODELL,
-                    haken=stand.modell == modi.HERMES_MODELL),
-        ]
-        if stand.modell != modi.HERMES_MODELL:
-            zeilen.append(Eintrag(f"{stand.modell or 'kein Modell'} (gespeichert, nicht bestätigt)",
-                                  aktiv=False, haken=True))
-        return zeilen
-    katalog = next((k for k in stand.kataloge if k.provider == stand.worker), None)
-    if katalog is None:
-        modelle_im_katalog: tuple[tuple[str, str], ...] = ()
-        katalog_fehler, katalog_veraltet = None, False
-    else:
-        modelle_im_katalog = katalog.modelle
-        katalog_fehler, katalog_veraltet = katalog.fehler, katalog.veraltet
-    kennungen = tuple(kennung for kennung, _ in modelle_im_katalog)
-    brauchbar = bool(katalog_fehler is None and not katalog_veraltet and kennungen)
-    zeilen = [_hinweis(PROVIDER_HERKUNFT[stand.worker])]
-    if not kennungen:
-        zeilen.append(_hinweis(f"Kein Katalog – zuerst „{MODELLE_AKTUALISIEREN}“"))
-    else:
-        if katalog_fehler is not None:
-            zeilen.append(_hinweis(f"Katalogfehler: {katalog_fehler} – zuerst "
-                                   f"„{MODELLE_AKTUALISIEREN}“"))
-        elif katalog_veraltet:
-            zeilen.append(_hinweis(f"Katalog veraltet – zuerst „{MODELLE_AKTUALISIEREN}“"))
-        zeilen += [Eintrag(name, wert=kennung, aktiv=brauchbar, haken=kennung == stand.modell)
-                   for kennung, name in modelle_im_katalog]
-    if stand.modell is None:
-        zeilen.append(Eintrag(STANDARD_MODELL, wert=None, aktiv=True, haken=True))
-    elif stand.modell not in kennungen:
-        zeilen.append(Eintrag(f"{stand.modell} (gespeichert, nicht bestätigt)", aktiv=False, haken=True))
-    return zeilen
-
-
 def rollen_zeilen(thema: str, stand: Rollenstand, geschuetzt: bool) -> list[str]:
     """Drei Zeilen für `masterwechsel profil THEMA`: Wahl, Quelle und Vorgabe-/Schutzart."""
     return [
@@ -592,23 +518,6 @@ def ausfuehrer_meldung(thema: str, worker: str, modell: str | None) -> str:
 
 def modell_meldung(thema: str, modell: str | None) -> str:
     return f"{thema}: Ausführermodell {modell_anzeige(modell)} gespeichert – keine Sitzung gestartet."
-
-
-def feste_themen_zeile(themen: list[str]) -> str:
-    """Menüzeile für Themen mit fester Masterrolle – kein Anspruch auf globale Übernahme."""
-    return "Feste Themenrollen (bleiben beim globalen Wechsel erhalten): " + ", ".join(sorted(themen))
-
-
-def katalog_zeilen(kataloge: tuple[Katalogstand, ...]) -> list[str]:
-    """Menüzeilen für Katalogprobleme; frische, leere Läufe erzeugen keine Zeile."""
-    zeilen: list[str] = []
-    for stand in kataloge:
-        name = PROVIDER_NAMEN.get(stand.provider, stand.provider)
-        if stand.fehler is not None:
-            zeilen.append(f"Modellkatalog {name}: {stand.fehler}")
-        elif stand.veraltet:
-            zeilen.append(f"Modellkatalog {name}: veraltet oder leer – {MODELLE_AKTUALISIEREN}")
-    return zeilen
 
 
 def katalog_ausgabe(stand: Katalogstand) -> list[str]:

@@ -1,5 +1,11 @@
 ## Unveröffentlicht
 
+## [0.13.2] - 2026-12-29
+
+### Geändert
+
+- 22 Python-Funktionen ohne Aufruf und 21 ungenutzte Importe entfernt, zusammen rund 390 Zeilen im Programm. Kein Verhalten ändert sich (#860).
+
 ## [0.13.1] - 2026-12-29
 
 ### Geändert

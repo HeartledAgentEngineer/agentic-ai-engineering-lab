@@ -612,11 +612,11 @@ def test_gemini_veraltete_messung_ohne_refresh_meldet_letzten_messwert(tmp_path)
 
 
 def test_gemini_loopback_schutz_lehnt_fremde_hosts_ab(tmp_path):
-    assert signale._ist_loopback_adresse("127.0.0.1:55305") is True
+    assert signale._loopback_ziel("127.0.0.1:55305") == "127.0.0.1:55305"
     assert signale._loopback_ziel("localhost:55305") == "127.0.0.1:55305"  # R132-3: immer auf IP normalisiert
-    assert signale._ist_loopback_adresse("192.168.1.5:55305") is False
-    assert signale._ist_loopback_adresse("evil.example.com:443") is False
-    assert signale._ist_loopback_adresse("http://127.0.0.1:55305") is False
+    assert signale._loopback_ziel("192.168.1.5:55305") is None
+    assert signale._loopback_ziel("evil.example.com:443") is None
+    assert signale._loopback_ziel("http://127.0.0.1:55305") is None
     assert signale._loopback_ziel("127.0.0.1:²³") is None  # R133-4: Unicode-Ziffern lösen keinen ValueError aus
 
     kand = signale._antigravity_server_kandidaten(

@@ -34,13 +34,6 @@ class Vorschlag:
                 "schritte": [{"werkzeug": roh[0]["werkzeug"], "thema": roh[0]["args"]["thema"], "ok": None}]}
 
 
-def test_thema_nur_aus_ausdruecklicher_zuordnung():
-    themen = [t["thema"] for t in BOARD["themen"]]
-    assert lo.thema_fuer_issue(BOARD["issues"][0], themen) == "orbitdesk"
-    assert lo.thema_fuer_issue(BOARD["issues"][1], themen) == "typefree-mobile"
-    assert lo.thema_fuer_issue(BOARD["issues"][2], themen) == ""
-
-
 def test_automatisch_geht_an_den_router():
     v = Vorschlag()
     erg = lo.starten(12, "auto", board=BOARD, vorschlagen_fn=v)

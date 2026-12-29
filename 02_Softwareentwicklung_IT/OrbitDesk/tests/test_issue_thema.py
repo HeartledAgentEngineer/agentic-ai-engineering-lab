@@ -2,7 +2,7 @@
 import pytest
 
 from orbitdesk import issue_thema
-from orbitdesk import leitwarte_orbi
+from orbitdesk import leitwarte_bindung
 
 
 @pytest.fixture()
@@ -36,12 +36,12 @@ def test_kaputte_datei_ergibt_leere_zuordnung(ablage):
     assert issue_thema.laden() == {}
 
 
-def test_thema_fuer_issue_nimmt_die_zuordnung_vor_dem_titel(ablage):
+def test_zuordnung_gilt_vor_dem_titel(ablage):
     issue_thema.setzen(99, "readfree")
-    thema = leitwarte_orbi.thema_fuer_issue({"nummer": 99, "titel": "orbitdesk: irgendwas"}, ["orbitdesk", "readfree"])
+    thema = leitwarte_bindung.zuordnung({"nummer": 99, "titel": "orbitdesk: irgendwas"}, issue_thema.laden())[0]
     assert thema == "readfree"
 
 
 def test_ohne_zuordnung_ist_der_titel_kein_beleg(ablage):
-    thema = leitwarte_orbi.thema_fuer_issue({"nummer": 7, "titel": "orbitdesk: etwas"}, ["orbitdesk"])
-    assert thema == ""
+    thema = leitwarte_bindung.zuordnung({"nummer": 7, "titel": "orbitdesk: etwas"}, issue_thema.laden())[0]
+    assert not thema

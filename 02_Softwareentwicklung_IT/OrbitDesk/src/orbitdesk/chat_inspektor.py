@@ -162,21 +162,6 @@ def aktive_chats_aller_harnesse(limit: int = 5) -> list[chat_discovery.ChatVorsc
     return alle_chats[:limit]
 
 
-def aktive_chats_uebersicht(limit: int = 3) -> str:
-    """Erzeugt eine kompakte, gesprochene Zusammenfassung der aktuell aktiven Chats für Jarvis."""
-    chats = aktive_chats_aller_harnesse(limit=limit)
-    if not chats:
-        return "Aktuell liegen keine aktiven Chat-Sitzungen in den Harnessen vor."
-
-    teile = []
-    for c in chats:
-        quelle = c.quelle
-        titel = c.titel
-        teile.append(f"In {quelle} der Chat „{titel}“.")
-
-    return "Gerade aktiv sind folgende Chats: " + " ".join(teile)
-
-
 def extrahiere_hermes_stand(session_id: str, db_pfad: Path | None = None) -> dict[str, Any]:
     """Liest den letzten Assistenten-Stand samt Gedankengang (reasoning_content) aus der Hermes state.db."""
     pfad = db_pfad or chat_discovery.hermes_db_pfad()
@@ -1265,4 +1250,3 @@ def chat_inhalt_zusammenfassung(thema: str) -> str:
         return f"Im Chat {ziel_chat.titel} für {slug} arbeitet {harness} an {ziel.titel}."
 
     return f"In {slug} ist der Chat {ziel_chat.titel} mit {harness} aktiv, allerdings liegen noch keine auswertbaren Textinhalte vor."
-
