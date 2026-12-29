@@ -88,6 +88,28 @@ CREATE TABLE IF NOT EXISTS story_links (
     UNIQUE(story_id, target_type, target_id)
 );
 
+-- Beziehungen-Graph (Issue #814, Teil 3): Knoten, Kanten und Fundstellen in SQLite
+CREATE TABLE IF NOT EXISTS graph_knoten (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    typ TEXT NOT NULL,
+    name TEXT NOT NULL,
+    norm_name TEXT NOT NULL,
+    erstellt_am TEXT NOT NULL,
+    UNIQUE(typ, norm_name)
+);
+
+CREATE TABLE IF NOT EXISTS graph_kanten (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    von_id INTEGER NOT NULL REFERENCES graph_knoten(id) ON DELETE CASCADE,
+    zu_id INTEGER NOT NULL REFERENCES graph_knoten(id) ON DELETE CASCADE,
+    relation TEXT NOT NULL,
+    fundstelle TEXT NOT NULL,
+    zeit TEXT,
+    ueberholt INTEGER NOT NULL DEFAULT 0,
+    erstellt_am TEXT NOT NULL,
+    UNIQUE(von_id, zu_id, relation, fundstelle)
+);
+
 -- Indices fuer schnelle Suche und Joins
 CREATE INDEX IF NOT EXISTS idx_photos_jahr ON photos(jahr);
 CREATE INDEX IF NOT EXISTS idx_photos_datei ON photos(datei);
@@ -95,6 +117,10 @@ CREATE INDEX IF NOT EXISTS idx_photo_faces_person ON photo_faces(person_kennung)
 CREATE INDEX IF NOT EXISTS idx_stories_datei ON stories(datei_kennung);
 CREATE INDEX IF NOT EXISTS idx_stories_ereignis ON stories(ereignis_kennung);
 CREATE INDEX IF NOT EXISTS idx_story_links_target ON story_links(target_type, target_id);
+CREATE INDEX IF NOT EXISTS idx_graph_knoten_typ_norm ON graph_knoten(typ, norm_name);
+CREATE INDEX IF NOT EXISTS idx_graph_kanten_von ON graph_kanten(von_id);
+CREATE INDEX IF NOT EXISTS idx_graph_kanten_zu ON graph_kanten(zu_id);
+CREATE INDEX IF NOT EXISTS idx_graph_kanten_rel ON graph_kanten(relation);
 """
 
 
