@@ -40,7 +40,7 @@ function el(id) { return id === "gelandet-toggle" ? knopf : kern; }
 function neu() { knopf = teil(); kern = { children: spalten.slice(), getBoundingClientRect: () => ({ width: 1000 }), insertBefore(g, vor) { this.children.splice(this.children.indexOf(vor), 0, g); } }; layoutRegler(); }
 function bild() { return kern.children.map(k => k.style.display === "none" ? "zu" : k.style.flex || "|"); }
 """ + _js("  function layoutRegler(", "  // #368: Angeklickte Plätze") + """
-var e = []; neu(); e.push(bild()); knopf.h.click(); e.push(bild(), knopf.textContent, knopf.a["aria-expanded"]);
+var e = []; neu(); e.push(bild()); knopf.h.click(); e.push(bild(), knopf.textContent + knopf.title, knopf.a["aria-expanded"]);
 var griff = kern.children[1]; griff.h.mousedown({ clientX: 0, preventDefault() {} }); fenster.mousemove({ clientX: 100 }); fenster.mouseup(); e.push(bild());
 neu(); e.push(bild()); knopf.h.click(); e.push(bild(), "orbitdesk_rechts_zu" in speicher);
 console.log(JSON.stringify(e));""")
@@ -48,7 +48,7 @@ console.log(JSON.stringify(e));""")
         return f"0 0 calc({p:.2f}% - {a}px)"
     offen = [calc(30), "|", calc(50), "|", calc(20, 0)]
     assert erg[0] == offen
-    assert erg[1:4] == [[calc(37.5), "|", calc(62.5, 0), "zu", "zu"], "Angekommen einblenden", "false"]
+    assert erg[1:4] == [[calc(37.5), "|", calc(62.5, 0), "zu", "zu"], "❮Angekommen einblenden", "false"]
     gezogen = [calc(47.5), "|", calc(52.5, 0), "zu", "zu"]      # 100 von 1000 px sind 10 % der sichtbaren Breite
     assert erg[4] == gezogen and erg[5] == gezogen              # gilt auch nach dem Neuladen
     assert erg[6] == [calc(38), "|", calc(42), "|", calc(20, 0)] and erg[7] is False

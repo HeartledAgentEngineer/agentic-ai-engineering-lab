@@ -250,7 +250,14 @@ _SEITE = """<!doctype html>
     #pult-knoepfe button { padding:4px 11px; font-size:.78rem; border-radius:9px 9px 0 0; border:1px solid var(--rand);
       border-bottom:0; background:rgba(9,24,44,.86); color:#d7eeff; cursor:pointer; }
     #stand-neu { font-variant-numeric:tabular-nums; } #stand-neu.warn { color:var(--warn); } #stand-neu:disabled { cursor:default; opacity:.75; }
-    #pult-klein, #pult-original { min-width:38px; font-size:.95rem !important; line-height:1; }
+    #pult-klein, #pult-original, #mehr-knopf, #gelandet-toggle { min-width:38px; font-size:.95rem !important; line-height:1; }
+    #mehr-menue { position:absolute; right:16px; bottom:calc(100% + 38px); z-index:7; display:flex; flex-direction:column; gap:4px; padding:6px;
+      border:1px solid var(--rand); border-radius:10px; background:rgba(9,24,44,.97); }
+    #mehr-menue[hidden] { display:none; }
+    #mehr-menue button { min-height:40px; padding:6px 14px; font-size:.84rem; text-align:left; border-radius:8px; border:1px solid var(--rand-weich);
+      background:none; color:#d7eeff; cursor:pointer; }
+    #mehr-menue button:hover, #mehr-menue button:focus-visible { background:rgba(40,100,160,.95); }
+    #mehr-knopf.gelb { box-shadow:inset 0 3px 0 #ffc65c; } #mehr-knopf.rot { box-shadow:inset 0 3px 0 #ff6b6b; }      /* hohe Auslastung bleibt sichtbar */
     #ansagen.an { background:rgba(95,176,255,.42); border-color:#8cc8ff; }
     .rotgrund { margin:6px 0; padding:8px 10px; border:1px solid rgba(255,107,107,.5); border-radius:8px; background:rgba(60,14,20,.45); }
     .rotgrund summary { cursor:pointer; min-height:28px; font-weight:600; }
@@ -889,15 +896,18 @@ _SEITE = """<!doctype html>
            title="Ziehen ändert die Höhe, ganz nach unten minimiert, Doppelklick setzt zurück"></div>
       <div id="pult-knoepfe">
         <button type="button" id="stand-neu" title="GitHub, Arbeitsordner, Branches und Chats jetzt neu lesen">↻ Aktualisieren</button>
-        <button type="button" id="last-knopf" hidden title="Auslastung von PC und GitHub"><i></i><span></span></button>
         <button type="button" id="ansagen" aria-pressed="false" title="Neue Meldungen laut ansagen: gestartet, wartet auf dich, hakt, gelandet">🔔 Ansagen</button>
-        <button type="button" id="texte-toggle" aria-pressed="false" title="Textkästen an den Shuttles aus- oder einblenden">Texte ausblenden</button>
-        <button type="button" id="demo-knopf" aria-pressed="false" title="Zum Spaß: ein Demo-Shuttle startet, fliegt eine Runde mit Loopings und landet. Es ist nur im Bild.">▶ Demo</button>
-        <button type="button" id="gelandet-toggle" aria-expanded="true" aria-controls="dock"
-                title="Die Spalte „Angekommen“ ein- oder ausblenden">Angekommen ausblenden</button>
+        <button type="button" id="mehr-knopf" aria-expanded="false" aria-controls="mehr-menue" aria-label="Weitere Knöpfe" title="Weitere Knöpfe">⋯</button>
         <button type="button" id="pult-klein" aria-expanded="true" aria-controls="konsole-kern"
                 aria-label="Minimieren" title="Minimieren: nur die Überschriften zeigen">─</button>
         <button type="button" id="pult-original" aria-label="Vergrößern" title="Vergrößern: Pult bis unter die Kontingente">□</button>
+        <button type="button" id="gelandet-toggle" aria-expanded="true" aria-controls="dock"
+                aria-label="Angekommen ausblenden" title="Angekommen ausblenden">❯</button>
+      </div>
+      <div id="mehr-menue" role="group" aria-label="Weitere Knöpfe" hidden>
+        <button type="button" id="last-knopf" hidden title="Auslastung von PC und GitHub"><i></i><span></span></button>
+        <button type="button" id="texte-toggle" aria-pressed="false" title="Textkästen an den Shuttles aus- oder einblenden">Texte ausblenden</button>
+        <button type="button" id="demo-knopf" aria-pressed="false" title="Zum Spaß: ein Demo-Shuttle startet, fliegt eine Runde mit Loopings und landet. Es ist nur im Bild.">▶ Demo</button>
       </div>
       <div id="pult-rand-links" class="pult-rand" role="separator" aria-orientation="vertical" tabindex="0"
            aria-label="Pultbreite am linken Rand ziehen" title="Ziehen ändert die Breite des ganzen Pults, Doppelklick setzt zurück"></div>
@@ -2726,9 +2736,17 @@ def render_js() -> str:
   function lastZeigen(a) {
     var k = el("last-knopf"); k.hidden = !a;
     if (!a) { return; }
+    var mehr = el("mehr-knopf");
+    mehr.className = a.farbe; mehr.title = a.farbe === "gruen" ? "Weitere Knöpfe" : "Weitere Knöpfe · " + a.satz;
     k.className = a.farbe; k.lastChild.textContent = "PC" + (a.pc && a.pc.cpu !== null ? " " + a.pc.cpu + " %" : "");
     k.title = a.satz; k.setAttribute("aria-label", "Auslastung: " + a.satz);
   }
+  function mehrZeigen(auf) { el("mehr-menue").hidden = !auf; el("mehr-knopf").setAttribute("aria-expanded", String(auf)); }
+  el("mehr-knopf").addEventListener("click", function () { mehrZeigen(el("mehr-menue").hidden); });
+  document.addEventListener("click", function (ev) { if (!ev.target.closest("#mehr-knopf")) { mehrZeigen(false); } });      // auch nach der Wahl eines Punkts
+  document.addEventListener("keydown", function (ev) {
+    if (ev.key === "Escape" && !el("mehr-menue").hidden) { ev.stopImmediatePropagation(); mehrZeigen(false); el("mehr-knopf").focus(); }
+  }, true);
   el("last-knopf").addEventListener("click", function () {
     if (board && board.auslastung) { detailZeigen({ titel: "Auslastung", zeilen: lastZeilen(board.auslastung) }); }
   });
@@ -6175,7 +6193,8 @@ def render_js() -> str:
         sp.style.flex = "0 0 calc(" + (breiten[i] * 100 / voll).toFixed(2) + "% - " + abzug + "px)";
       });
       griffe.forEach(function (g) { g.teil.style.display = g.i < letzte ? "" : "none"; });
-      knopf.textContent = rechtsZu ? "Angekommen einblenden" : "Angekommen ausblenden";
+      knopf.textContent = rechtsZu ? "❮" : "❯";      // zeigt, wohin die Spalte geht
+      knopf.title = rechtsZu ? "Angekommen einblenden" : "Angekommen ausblenden"; knopf.setAttribute("aria-label", knopf.title);
       knopf.setAttribute("aria-expanded", String(!rechtsZu));
       try { localStorage.setItem("orbitdesk_spalten", JSON.stringify(breiten)); } catch (e2) {}
     }
@@ -6628,7 +6647,7 @@ def render_js() -> str:
       if (frei(px, rand)) { return { x: px, y: rand }; }
       if (frei(px, unten)) { return { x: px, y: unten }; }
     }
-    return { x: x, y: y };
+    return { x: x, y: y, eng: true };
   }
   // Kontingent-Karten und Pult liegen über der Zeichnung: dort wäre eine Plakette unsichtbar. Shuttles bleiben frei (#368).
   function plakettenHindernisse(dpr, alle) {
@@ -6641,46 +6660,13 @@ def render_js() -> str:
       return { x: r.left * dpr, y: r.top * dpr, w: r.width * dpr, h: r.height * dpr };
     }));
   }
-  // #660: Rechts am Tor steht, wie weit das vorderste Shuttle ist. Farbe und Wort sagen dasselbe.
-  function torStufen(s) {
-    var ci = s.ci === "gruen" ? ["CI grün", "gut"] : s.ci === "rot" ? ["CI rot", "schlecht"] : s.ci === "laeuft" ? ["CI läuft", "laeuft"] : ["CI offen", "offen"];
-    var frei = pruefungBestanden(s) ? ["Freigabe da", "gut"] : s.ci === "gruen" ? [freigabeGrund(s), s.pr.merge === "konflikt" ? "schlecht" : "laeuft"] : ["Freigabe offen", "offen"];
-    return [["Pull Request", "gut"], ci, frei];
-  }
-  function torErstes(alle) {
-    return alle.filter(function (s) { return s.zustand === "schild" && !!s.pr && s.abflug == null && (vorDemTor(s) || schwebt(s)); })
-      .sort(function (a, b) { return (schwebt(b) ? 1 : 0) - (schwebt(a) ? 1 : 0) || b.fort - a.fort || (a.torPlatz || 0) - (b.torPlatz || 0); })[0] || null;
-  }
-  // Weicht Limits, Kosten und Knöpfen nach unten aus. Reicht der Platz bis zum Pult nicht, bleibt die Markierung weg.
-  function torPlatzFrei(b, dpr, w, hoehe, breite, belegt) {
-    var r = { x: w - breite - 8 * dpr, y: b.y + b.w * 0.13, w: breite, h: hoehe }, ende = b.dock ? b.dock.y : cv.height;
-    for (var n = 0; n < belegt.length + 1; n++) {
-      var weg = belegt.filter(function (k) { return !(r.x + r.w < k.x || r.x > k.x + k.w || r.y + r.h < k.y || r.y > k.y + k.h); })[0];
-      if (!weg) { break; }
-      r.y = weg.y + weg.h + 6 * dpr;
-    }
-    return r.y + r.h < ende ? r : null;
-  }
-  function torAnzeige(b, alle, dpr, w, belegt) {
-    var s = texteAus ? null : torErstes(alle);
-    if (!s) { return; }
-    var r = torPlatzFrei(b, dpr, w, 60 * dpr, 118 * dpr, belegt), ton = { gut: "#46d17a", laeuft: "#f5b942", schlecht: "#ff6b6b", offen: "#6b7a8c" };
-    if (!r) { return; }
-    belegt.push(r);
-    cx.save();
-    cx.fillStyle = "rgba(6, 17, 32, 0.86)"; cx.fillRect(r.x, r.y, r.w, r.h);
-    cx.strokeStyle = "#4d6a86"; cx.lineWidth = dpr; cx.strokeRect(r.x, r.y, r.w, r.h);
-    var issue = issueVon(s);
-    cx.fillStyle = "#eef7ff"; cx.font = "700 " + Math.round(10 * dpr) + "px Segoe UI, sans-serif";
-    cx.fillText("Tor · " + (issue ? "#" + issue.nummer : s.projekt || s.name), r.x + 7 * dpr, r.y + 13 * dpr, r.w - 14 * dpr);
-    cx.font = "500 " + Math.round(10 * dpr) + "px Segoe UI, sans-serif";
-    torStufen(s).forEach(function (z, n) {
-      var y = r.y + (27 + 13 * n) * dpr;
-      cx.fillStyle = cx.strokeStyle = ton[z[1]]; cx.beginPath(); cx.arc(r.x + 11 * dpr, y - 3.5 * dpr, 3.2 * dpr, 0, 7);
-      if (z[1] === "offen") { cx.stroke(); } else { cx.fill(); }
-      cx.fillStyle = "#cfe3f5"; cx.fillText(z[0], r.x + 20 * dpr, y, r.w - 26 * dpr);
-    });
-    cx.restore();
+  // #766: Jedes Shuttle vor dem Tor trägt seinen Stand selbst. Farbe und Füllung zeigen ihn, den Grund nennt die Zeile darüber.
+  var TOR_TON = { gut: "#46d17a", laeuft: "#f5b942", schlecht: "#ff6b6b", offen: "#6b7a8c" };
+  function torLichter(s) {
+    if (s.zustand !== "schild" || !s.pr || !(vorDemTor(s) || schwebt(s))) { return []; }
+    var ci = { gruen: "gut", rot: "schlecht", laeuft: "laeuft" }[s.ci] || "offen";
+    var frei = pruefungBestanden(s) ? "gut" : s.pr.merge === "konflikt" ? "schlecht" : s.ci === "gruen" ? "laeuft" : "offen";
+    return [["Pull Request", "gut"], ["Prüfung", ci], ["Freigabe", frei]];
   }
   function funkspruchPlakette(s, dpr, w, belegt) {
     if (s.state === "CRANE_EXIT") { return; }
@@ -6695,14 +6681,19 @@ def render_js() -> str:
     cx.font = "700 " + f1 + "px Segoe UI, sans-serif";
     var w1 = cx.measureText(kopf).width;
     cx.font = "500 " + f2 + "px Segoe UI, sans-serif";
-    var w2 = Math.max.apply(null, zeilen.map(function (z) { return cx.measureText(z).width; }));
-    var padX = 9 * dpr, bw = Math.min(260 * dpr, Math.max(w1, w2) + padX * 2 + 10 * dpr);
-    var bh = (19 + 13 * zeilen.length) * dpr;
-    var bx = Math.max(8 * dpr, Math.min(w - bw - 8 * dpr, s.px - bw * 0.5));
-    var dach = s.py - (s.heckHoehe || 12 * dpr);
-    var by = Math.max(8 * dpr, dach - bh - 12 * dpr);
-    var platz = plakettenPlatz(bx, by, s.py + (s.heckHoehe || 12 * dpr) + 12 * dpr, bw, bh, w, 8 * dpr, belegt);
-    bx = platz.x; by = platz.y;
+    var lichter = torLichter(s), schritt = lichter.map(function (l) { return cx.measureText(l[0]).width + 22 * dpr; });
+    var padX = 9 * dpr, dach = s.py - (s.heckHoehe || 12 * dpr), bw, bh, platz;
+    function messen() {
+      var w2 = Math.max.apply(null, [0].concat(zeilen.map(function (z) { return cx.measureText(z).width; })));
+      bw = Math.min(260 * dpr, Math.max(w1, w2, schritt.reduce(function (n, b) { return n + b; }, 0) - 12 * dpr) + padX * 2 + 10 * dpr);
+      bh = (19 + 13 * zeilen.length + (lichter.length ? 15 : 0)) * dpr;
+      platz = plakettenPlatz(Math.max(8 * dpr, Math.min(w - bw - 8 * dpr, s.px - bw * 0.5)), Math.max(8 * dpr, dach - bh - 12 * dpr), s.py + (s.heckHoehe || 12 * dpr) + 12 * dpr, bw, bh, w, 8 * dpr, belegt);
+    }
+    if (lichter.length && w < 480 * dpr) { zeilen = []; }      // Handybreite: nur Name und Lichter, der Rest steht beim Antippen
+    messen();
+    if (platz.eng && lichter.length && zeilen.length) { zeilen = []; messen(); }
+    if (platz.eng && lichter.length) { s.plakette = null; return; }      // läge nur unlesbar über einer anderen
+    var bx = platz.x, by = platz.y;
     belegt.push({ x: bx, y: by, w: bw, h: bh });
     s.plakette = { x: bx, y: by, w: bw, h: bh };  // fuer Hover: Plakette zeigen, was das Symbol bedeutet
     // Feine Funk-Linie von Plakette zum Shuttle
@@ -6735,6 +6726,14 @@ def render_js() -> str:
     zeilen.forEach(function (text, n) {
       cx.fillStyle = text === s.git || (imLimit && text === st.chat) ? "#ffd275" : text === st.chat ? "#b8d9f8" : "#cfe3f5";
       cx.fillText(text, bx + 8 * dpr, by + (26.5 + 12.7 * n) * dpr, bw - 16 * dpr);
+    });
+    var lx = bx + 11 * dpr, ly = by + (28.5 + 12.7 * zeilen.length) * dpr;
+    lichter.forEach(function (l, n) {
+      cx.fillStyle = cx.strokeStyle = TOR_TON[l[1]]; cx.lineWidth = 1.4 * dpr;
+      cx.beginPath(); cx.arc(lx, ly - 3.5 * dpr, 3.2 * dpr, 0, 7);
+      if (l[1] === "offen") { cx.stroke(); } else { cx.fill(); }
+      cx.fillStyle = "#cfe3f5"; cx.fillText(l[0], lx + 7 * dpr, ly);
+      lx += schritt[n];
     });
     cx.restore();
   }
@@ -7396,7 +7395,6 @@ def render_js() -> str:
         }
       });
       var belegtF = plakettenHindernisse(dpr, alle);
-      torAnzeige(fb, alle, dpr, w, belegtF);
       plakettenAuswahl(alle).forEach(function (sh) { funkspruchPlakette(sh, dpr, w, belegtF); });
     } else {
       weltraumZeichnen(b, w, h);
@@ -7420,7 +7418,6 @@ def render_js() -> str:
       });
       pultZeichnen(b, h, dpr);
       var belegtN = plakettenHindernisse(dpr, alle);
-      torAnzeige(b, alle, dpr, w, belegtN);
       plakettenAuswahl(alle).forEach(function (sh) { funkspruchPlakette(sh, dpr, w, belegtN); });
     }
     if (szene3d) { szene3dZeichnen(jetzt, fb || b, alle, dpr); }
@@ -8067,7 +8064,7 @@ def render_js() -> str:
   var ansagenAn = false, ansageStand = null;
   try { ansagenAn = localStorage.getItem("orbitdesk-ansagen") === "1"; } catch (e) {}
   function ansagenNeu(alt, b, jetzt) {
-    var stand = { zeilen: Object.assign({}, alt && alt.zeilen), da: Object.assign({}, alt && alt.da), gesagt: Object.assign({}, alt && alt.gesagt) }, saetze = [], nurGeraet = {};
+    var stand = { zeilen: Object.assign({}, alt && alt.zeilen), da: Object.assign({}, alt && alt.da), gesagt: Object.assign({}, alt && alt.gesagt) }, saetze = [], nurGeraet = {}, starts = {};
     function sagen(k, satz) {      // dieselbe Meldung höchstens alle zehn Minuten
       if (!alt || (stand.gesagt[k] && jetzt - stand.gesagt[k] < 600000)) { return; }
       stand.gesagt[k] = jetzt; saetze.push(satz);
@@ -8078,7 +8075,7 @@ def render_js() -> str:
       if (vorher === z.lage) { return; }
       if (z.lage === "wartet") { nurGeraet[wer + " wartet auf dich. " + z.satz] = true; sagen(k + "wartet", wer + " wartet auf dich. " + z.satz); }      // die Frage stammt aus dem Chat
       else if (z.lage === "hakt") { sagen(k + "hakt", wer + " hakt. " + z.satz); }
-      else if (!vorher && z.nummer) { sagen(k + "start", wer + " ist gestartet: " + z.thema + "."); }
+      else if (!vorher && z.nummer) { var start = wer + " ist gestartet: " + z.thema + "."; starts[start] = z.nummer; sagen(k + "start", start); }
     });
     b.gelandet.forEach(function (p) {
       var k = p.zeit + p.titel;
@@ -8086,12 +8083,28 @@ def render_js() -> str:
       stand.da[k] = true;
       sagen(k, "Gelandet, " + p.projekt + ": " + p.titel.replace(/^\w+(\([^)]*\))?!?:\s*/, "").replace(/\s*\(#\d+\)/g, "") + ".");
     });
-    return { stand: stand, saetze: saetze, nurGeraet: nurGeraet };
+    return { stand: stand, saetze: saetze, nurGeraet: nurGeraet, starts: starts };
+  }
+  // #801: „ist gestartet“ kommt erst, wenn das Shuttle im Orbit ist. Fliegt fünf Minuten lang nichts, entfällt der Satz.
+  var startAnsagen = [], startTakt = null;
+  function startAnsagenPruefen() {
+    startAnsagen = startAnsagen.filter(function (a) {
+      if (!ansagenAn || Date.now() > a.bis) { return false; }
+      var sh = shuttles.filter(function (s) { return new RegExp("-" + a.nummer + "$").test(s.branch || ""); })[0];
+      if (!sh || sh.startZeit != null) { return true; }
+      sprechen(a.satz, 300); return false;
+    });
+    if (!startAnsagen.length && startTakt) { clearInterval(startTakt); startTakt = null; }
   }
   function ansagen(b) {
     var neu = ansagenNeu(ansageStand, b, Date.now());
     ansageStand = neu.stand;
     if (!ansagenAn) { return; }
+    neu.saetze = neu.saetze.filter(function (t) {
+      if (!neu.starts[t]) { return true; }
+      startAnsagen.push({ satz: t, nummer: neu.starts[t], bis: Date.now() + 300000 }); return false;
+    });
+    if (startAnsagen.length && !startTakt) { startTakt = setInterval(startAnsagenPruefen, 1000); }
     neu.saetze.slice(0, 3).forEach(function (t) { sprechen(t, 300, undefined, neu.nurGeraet[t]); });
     if (neu.saetze.length > 3) { sprechen("Dazu " + (neu.saetze.length - 3) + " weitere Meldungen.", 300); }
   }
