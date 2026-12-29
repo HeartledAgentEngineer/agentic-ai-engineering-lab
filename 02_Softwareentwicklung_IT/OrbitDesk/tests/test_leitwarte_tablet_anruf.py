@@ -181,3 +181,24 @@ console.log(JSON.stringify([geweckt, felder["anruf-stand"].textContent]));""") =
 def test_der_kurze_zwischensatz_verstummt_bevor_orbi_wieder_zuhoert():
     assert _js("""ton(0.2, 900); ton(0.001, 1300); await ruhe(); amEnde(); var still = 0, alt = stille; stille = function () { still++; alt(); };
 tonOffen = 1; ruf.zustand = "denken"; rufHoeren(ruf); console.log(JSON.stringify([still, ruf.zustand]));""") == [1, "hoeren"]
+
+
+@pytest.mark.parametrize("ruhe, sprache", [(0.0005, 0.005), (0.001, 0.008), (0.001, 0.012), (0.004, 0.03), (0.015, 0.09)])
+def test_auch_leise_sprache_kommt_an_und_raeume_mit_grundgeraeusch(ruhe, sprache):
+    """#834: Vorher blieb der Anruf unter einer festen Lautstärke taub und lernte leises Sprechen als Rauschen."""
+    assert _js("""function rede() { for (var i = 0; i < 25; i++) { ton(%s * (i %% 6 === 5 ? 0.3 : 0.7 + 0.12 * (i * 7 %% 5)), 100); } }
+ton(%s, 2500); for (var n = 0; n < 3; n++) { rede(); ton(%s, 1300); await ruhe(); amEnde(); ton(%s, 1200); }
+console.log(JSON.stringify([gefragt.length, ruf.ohr.saetze]));""" % (sprache, ruhe, ruhe, ruhe)) == [3, 3]
+
+
+def test_ein_luefter_geht_nie_an_die_umwandlung():
+    assert _js("""ton(0.001, 2000); ton(0.02, 30000); ton(0.001, 3000); ton(0.02, 30000); await ruhe(); console.log(JSON.stringify([gefragt.length, ruf.zustand]));""") == [0, "hoeren"]
+
+
+def test_messwerte_sind_nur_zahlen(tmp_path, monkeypatch):
+    from orbitdesk import orbi_diktat, orbi_log
+    gemerkt = []
+    monkeypatch.setattr(orbi_log, "ereignis", lambda name, **w: gemerkt.append((name, w)))
+    orbi_diktat.mikro_merken(dict(hoechst=812, grund=-3, saetze=True, rate="48000", text="geheim", dauer_ms=10**12))
+    orbi_diktat.mikro_merken(["x"])
+    assert gemerkt == [("mikro", dict(hoechst=812, grund=0, dauer_ms=10_000_000))]

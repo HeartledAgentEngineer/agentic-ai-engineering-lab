@@ -1280,6 +1280,15 @@ class _OrbitDeskHandler(BaseHTTPRequestHandler):
             except Exception:  # noqa: BLE001 - saubere Antwort statt Verbindungsabbruch
                 self._sende_json(HTTPStatus.INTERNAL_SERVER_ERROR, {"fehler": "Die Aufnahme ließ sich nicht umwandeln."})
             return
+        if pfad == "/api/orbi/mikro":   # #834: Messwerte eines Anrufs am Tablet, nur Zahlen
+            from . import orbi_diktat
+            body, err_code, err_msg = self._json_body_lesen()
+            if err_code is not None or body is None:
+                self._sende_json(err_code or HTTPStatus.BAD_REQUEST, {"fehler": err_msg})
+                return
+            orbi_diktat.mikro_merken(body)
+            self._sende_json(HTTPStatus.OK, {"ok": True})
+            return
         if pfad == "/api/orbi/stimme":   # #772: Orbis Text -> Ton für diesen Browser
             from . import orbi_stimme
             body, err_code, err_msg = self._json_body_lesen()
