@@ -19,7 +19,7 @@ from datetime import datetime
 from typing import Any, Callable
 
 from . import anzeige, assistent, assistent_vorgaenge, chat_inspektor, codex_ziel, kaskade, leiste_auftrag, modelle, modi, orbi_anstoss, paare
-from . import leitwarte_verwaltung as verwaltung, matrix_konfiguration, projekt_folge, rueckgabe, tablet_dienst, tablet_zugang, wechsel
+from . import leitwarte_verwaltung as verwaltung, matrix_konfiguration, projekt_folge, rueckgabe, openrouter_konto, tablet_dienst, tablet_zugang, wechsel
 from . import eigener_stand, hook_reste, leitwarte_daten, projektziel, weiter_wenn_frei, ziele, zustand
 from .leitwarte_bindung import chat_projekt, projekt
 from . import uebersicht_modell as um
@@ -101,6 +101,7 @@ def stand(aufnehmen: Callable[[], um.Uebersicht] = um.aufnehmen,
         "chat_zusammenhang": anzeige.chat_zusammenhang_an(),
         "schwelle": snap.schwelle,
         "tablet": tablet_dienst.stand(),
+        "openrouter": openrouter_konto.standard().lage(),
         "standard_master": zustand.lesen().master,
         "standard_wahl": _wahl(zustand.MASTER, anzeige.MASTER_NAMEN),
         "schwellen": list(anzeige.SCHWELLEN),

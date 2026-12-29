@@ -378,6 +378,12 @@ _SEITE = """<!doctype html>
       max-height:54px; overflow:auto; display:flex; flex-direction:column; gap:2px;
       font-size:.75rem; color:var(--muted); border-top:1px solid rgba(120,190,255,.14); padding-top:3px;
     }
+    .konto-schluessel { display:flex; flex-wrap:wrap; align-items:center; gap:4px 12px; padding:6px 0; border-top:1px solid rgba(140,200,255,.12); }
+    .konto-schluessel.aus { opacity:.55; }
+    .konto-name { flex:0 1 190px; min-width:120px; overflow:hidden; text-overflow:ellipsis; font-weight:600; text-align:left; }
+    button.konto-name { background:none; border:0; padding:4px 0; color:#8cc8ff; font:inherit; font-weight:600; cursor:pointer; text-decoration:underline; }
+    .konto-balken { flex:0 0 110px; height:6px; border-radius:3px; background:rgba(140,200,255,.16); overflow:hidden; }
+    .konto-balken i { display:block; height:100%; background:#6fbf8f; } .konto-balken.knapp i { background:var(--warn); } .konto-balken.voll i { background:var(--rot); }
     .kosten-zeile { display:flex; justify-content:space-between; gap:6px; }
     .kosten-zeile.warn { color:var(--warn); font-weight:600; }
     .kosten-zeile.stopp { color:var(--rot); font-weight:700; }
@@ -1134,7 +1140,7 @@ _SEITE = """<!doctype html>
       <button type="button" id="nachtrag-ok">Ziel prüfen</button></footer>
   </dialog>
   <dialog id="kosten-fenster" aria-labelledby="kosten-titel">
-    <div id="kosten-kopf"><strong id="kosten-titel">Hermes-Kosten</strong>
+    <div id="kosten-kopf"><strong id="kosten-titel">Kosten bei OpenRouter</strong>
       <span id="kosten-zeitwahl"></span>
       <div id="kosten-zeitraum" hidden>
         __ZEITRAEUME__</div>
@@ -1143,8 +1149,8 @@ _SEITE = """<!doctype html>
       <select id="kosten-ansicht" aria-label="Gruppierung"><option value="projekte">Nach Projekt</option>
         <option value="chats">Alle Chats</option></select>
       <button type="button" id="kosten-zu">Schließen</button></div>
-    <div id="kosten-summe" role="status"></div>
     <details id="kosten-schluessel" hidden><summary></summary><div></div></details>
+    <div id="kosten-summe" role="status"></div>
     <div id="kosten-liste" tabindex="0" aria-label="Kosten je Chat"></div>
     <small>Der Knopf unter jedem Chat dreht nur dessen Zeitspanne. Euro: mit 5,5 % Servicegebühr und 19 % Umsatzsteuer, zum Tageskurs der Europäischen Zentralbank. Dollar: reine Nutzung. Abgerechnete Aufrufe zählen mit dem echten Betrag, die übrigen sind geschätzt. Sensible Chats stehen nur als Summe da.</small>
   </dialog>
@@ -1878,13 +1884,43 @@ _SKRIPT = r"""(function () {
     knoten("td", w.aufrufe ? String(w.aufrufe) : "–", z, "zahl"); knoten("td", w.tokens ? menge(w.tokens) : "–", z, "zahl");
     knoten("td", euro(w.usd), z, "zahl").title = usd(w.usd);
   }
+  // #841: Stand direkt von OpenRouter, alle Schlüssel mit Budget. Ein Tipp auf den Schlüssel von Hermes führt zu dessen Chats darunter.
+  var kostenDirektAuf = false;
+  function kostenDirektZeigen(s, box, inhalt) {
+    function summe(feld) { return s.liste.reduce(function (a, e) { return a + (e[feld] || 0); }, 0); }
+    var wann = new Date(s.zeit).toLocaleString("de-DE", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" });
+    box.querySelector("summary").textContent = "OpenRouter · heute " + kostenBetrag(summe("tag")) + " · Woche " + kostenBetrag(summe("woche")) + " · Monat " + kostenBetrag(summe("monat")) +
+      (s.guthaben === null ? "" : " · Guthaben " + kostenBetrag(s.guthaben)) + " · Stand " + wann + (s.veraltet ? " (veraltet)" : "");
+    if (s.fehler) { knoten("div", s.fehler + " Gezeigt wird der letzte Stand.", inhalt, "kont-zeit"); }
+    var takt = { tag: " am Tag", woche: " je Woche", monat: " im Monat" };
+    s.liste.forEach(function (e) {
+      var z = knoten("div", undefined, inhalt, "konto-schluessel" + (e.aus ? " aus" : ""));
+      var name = knoten(e.hermes ? "button" : "span", e.name + (e.aus ? " (abgeschaltet)" : ""), z, "konto-name");
+      if (e.hermes) {
+        name.type = "button"; name.title = "Chats von Hermes zeigen";
+        name.addEventListener("click", function () { box.open = false; var l = el("kosten-liste"); l.scrollIntoView({ block: "nearest" }); l.focus(); });
+      }
+      knoten("span", "heute " + kostenBetrag(e.tag) + " · Woche " + kostenBetrag(e.woche) + " · Monat " + kostenBetrag(e.monat) + " · gesamt " + kostenBetrag(e.usd), z);
+      if (e.budget === null) { knoten("span", "ohne Budget", z, "kont-zeit"); return; }
+      var voll = e.budget > 0 && e.rest !== null ? Math.min(100, Math.max(0, Math.round(100 * (1 - e.rest / e.budget)))) : e.budget > 0 ? 0 : 100;
+      var m = knoten("span", undefined, z, "konto-balken" + (voll >= 90 ? " voll" : voll >= 75 ? " knapp" : ""));
+      m.setAttribute("role", "meter"); m.setAttribute("aria-valuemin", "0"); m.setAttribute("aria-valuemax", "100"); m.setAttribute("aria-valuenow", String(voll));
+      m.setAttribute("aria-label", "Budget von " + e.name + " verbraucht");
+      knoten("i", undefined, m).style.width = voll + "%";
+      knoten("span", (e.rest === null ? "Rest unbekannt von " : kostenBetrag(e.rest) + " von ") + kostenBetrag(e.budget) + (e.rest === null ? "" : " übrig") + (takt[e.je] || ""), z, "kont-zeit");
+    });
+    knoten("div", "OpenRouter rechnet Tag, Woche und Monat nach Weltzeit. Die Chats unten sind nur der Anteil von Hermes, bitte nicht addieren.", inhalt, "kont-zeit");
+  }
   function kostenSchluesselZeigen(s, d) {
     var box = el("kosten-schluessel"), inhalt = box.querySelector("div"); leeren(inhalt);
     var auf = d && d.schluessel_aufrufe;
     var hatAuf = !!(auf && ((auf.liste && auf.liste.length) || (auf.unbekannt && auf.unbekannt.aufrufe > 0)));
     box.hidden = !s && !hatAuf;
     if (!s && !hatAuf) { return; }
-    if (s) {
+    if (s && s.direkt) {
+      if (!kostenDirektAuf) { kostenDirektAuf = box.open = true; }      // einmal aufgeklappt, danach gilt seine Wahl
+      kostenDirektZeigen(s, box, inhalt);
+    } else if (s) {
       var tag = new Date(s.zeit).toLocaleDateString("de-DE", { day: "2-digit", month: "2-digit", year: "numeric" });
       box.querySelector("summary").textContent = (s.quelle || "Schlüssel bei OpenRouter") + " · " + s.liste.length + " · Stand " + tag + (s.veraltet ? " (veraltet)" : "");
       s.liste.forEach(function (e) {
@@ -2047,8 +2083,8 @@ _SKRIPT = r"""(function () {
       var d = await r.json();
       if (lauf !== kostenLauf) { return; }
       if ("kurs" in d) { kostenKurs = d.kurs; }
-      if (!r.ok || !d.summe) { kopf.textContent = d.fehler || d.grund || "Kosten nicht lesbar."; return; }
-      var teile = ["Summe " + euroUndDollar(d.summe.usd), menge(d.summe.tokens), d.summe.aufrufe + " Aufrufe", d.chats.length + " Chats"];
+      if (!r.ok || !d.summe) { kostenSchluesselZeigen(d.schluessel, d); kopf.textContent = d.fehler || d.grund || "Kosten nicht lesbar."; return; }
+      var teile = [(d.schluessel && d.schluessel.direkt ? "Davon Hermes nach Chats: " : "Summe ") + euroUndDollar(d.summe.usd), menge(d.summe.tokens), d.summe.aufrufe + " Aufrufe", d.chats.length + " Chats"];
       if (d.sensibel && d.sensibel.anzahl) { teile.push("davon sensibel " + euro(d.sensibel.usd) + " in " + d.sensibel.anzahl + " Chats"); }
       if (d.summe.ohne_preis) { teile.push(d.summe.ohne_preis + " Aufrufe ohne bekannten Preis"); }
       if (d.weitere) { teile.push(d.weitere + " weitere Chats nicht gezeigt"); }
@@ -3666,6 +3702,25 @@ _SKRIPT = r"""(function () {
       steuerKnopf(geraet, "Speichern", function () { steuerAktion("tablet_geraet", null, geraetFeld.value.trim()); });
       steuerKnopf(einstZeile(inh, "Schlüssel", d.tablet.schluessel ? "Ist angelegt. Ein neuer macht ihn ungültig." : "Fehlt noch, ohne ihn kommt das Tablet nicht hinein."),
         "Neuen anlegen", function () { steuerAktion("tablet_schluessel", null, null); });
+    }
+
+    if (d.openrouter && /^(127\.0\.0\.1|localhost)$/.test(location.hostname)) {      // #841: der Schlüssel kommt nur am PC herein
+      einstAbschnitt(inh, "OpenRouter");
+      var orl = d.openrouter, orz = einstZeile(inh, "Management Key", orl.fehler || (orl.verbunden ? "Verbunden, " + orl.anzahl + " Schlüssel. Er liegt in den Windows-Anmeldeinformationen."
+        : "Damit liest OrbitDesk Kosten und Budgets direkt bei OpenRouter. Er bleibt in den Windows-Anmeldeinformationen."));
+      var orf = knoten("input", undefined, orz); orf.type = "password"; orf.autocomplete = "off"; orf.maxLength = 220; orf.setAttribute("aria-label", "Management Key von OpenRouter");
+      var orSenden = async function (wert) {
+        orf.value = ""; var melde = "OrbitDesk ist gerade nicht erreichbar.";
+        try {
+          var r = await fetch("/api/kosten/openrouter", { method: "POST", headers: { Authorization: "Bearer " + token(), "Content-Type": "application/json" }, body: JSON.stringify(wert === null ? { entfernen: true } : { schluessel: wert }) });
+          var y = await r.json(); melde = r.ok ? (y.verbunden ? "OpenRouter ist verbunden: " + y.anzahl + " Schlüssel gefunden." : "Der Schlüssel ist entfernt.") : (y.fehler || "Nicht gespeichert.");
+          if (r.ok) { d.openrouter = y; }
+        } catch (e) {}
+        blase("⚙ " + melde, "orbi hinweis"); orz.title = melde; orStatus.textContent = melde;
+      };
+      steuerKnopf(orz, "Speichern", function () { if (orf.value.trim()) { orSenden(orf.value); } });
+      if (orl.verbunden) { steuerKnopf(orz, "Entfernen", function () { orSenden(null); }); }
+      var orStatus = knoten("div", "", orz, "kont-zeit"); orStatus.setAttribute("role", "status");
     }
 
     einstAbschnitt(inh, "Darstellung");

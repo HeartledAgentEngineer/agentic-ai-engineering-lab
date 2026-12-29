@@ -1,5 +1,16 @@
 ## Unveröffentlicht
 
+## [0.12.12] - 2026-12-29
+
+### Neu
+
+- Die Kostenansicht beginnt mit OpenRouter: alle Schlüssel mit Verbrauch heute, diese Woche, diesen Monat und insgesamt, dazu Budget, Rest und Guthaben. OrbitDesk fragt alle zehn Minuten direkt dort nach, auch ohne Hermes (#841).
+- In den Einstellungen am PC lässt sich dafür der Management Key eintragen. Er liegt nur in den Windows-Anmeldeinformationen und lässt sich dort wieder entfernen (#841).
+
+### Geändert
+
+- Die Aufteilung nach Chats von Hermes steht darunter. Ein Tipp auf den Schlüssel von Hermes führt dorthin (#841).
+
 ## [0.12.11] - 2026-12-29
 
 ### Geändert
