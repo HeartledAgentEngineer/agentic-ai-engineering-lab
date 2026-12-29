@@ -575,7 +575,7 @@ class Sitzung:
         if sprach_agent.stt_blockiert_grund(fokus_thema=lauf.fokus_thema, text=text):
             return None      # die bisherigen Sperren antworten
         wunsch = orbi_wunsch.erkennen(text, lambda: {*issue_anlegen.projekte(), *self._themen()})
-        if wunsch is None and not frei and self.ausstehend and self.ausstehend[0].nur_aufgaben and orbi_wunsch.abgelehnt(text):
+        if wunsch is None and not frei and self.ausstehend and orbi_wunsch.abgelehnt(text) and self.ausstehend[0].nur_aufgaben:
             lauf.weg, lauf.wartet = ("planer", "issue_wunsch"), True      # nichts Neues, und das Wartende geht nicht verloren
             return self._abschliessen(ausgabe, "Gut, dazu lege ich nichts an. Der vorige Vorschlag wartet noch. Sag Ja zum Anlegen oder Nein zum Verwerfen.")
         if wunsch is None or not (wunsch.titel or frei):
