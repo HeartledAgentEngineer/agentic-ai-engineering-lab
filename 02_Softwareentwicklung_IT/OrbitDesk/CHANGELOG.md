@@ -1,5 +1,21 @@
 ## Unveröffentlicht
 
+## [0.12.8] - 2026-12-29
+
+### Neu
+- Jede Prüfung auf GitHub ist zu sehen: am Shuttle als „Prüfung 3 von 6“ mit einem Punkt je Schritt, beim Antippen als Liste mit Name, Stand, Dauer und Versuch. Ein Tipp öffnet das Protokoll auf GitHub (#868).
+- Über „Angekommen“ steht die Projektauswahl fest oben und gilt für beide Listen (#877).
+- „Was noch kommt“ lässt sich links mit einem Pfeil einklappen, genau wie „Angekommen“ rechts (#880).
+
+### Behoben
+- Beim Start flog das kleine Shuttle bei hochgezogenem Pult in die schräge Torkante. Der Bogen richtet sich jetzt nach der Fensterhöhe (#880).
+- Beim Einklappen wird die Konsole auf dieser Seite schmaler, die übrigen Spalten behalten ihre Breite (#880).
+
+### Geändert
+- Die Infofenster an den Shuttles sind kleiner (#868).
+- Die Konsole bleibt beim Schieben im Bild. Wer am Rand weiter schiebt, macht die äußere Spalte schmaler, beim Zurückschieben wächst sie wieder (#877).
+- Die Knöpfe oben an der Konsole sind fast durchsichtig. „Erledigt“ und „Branch übrig“ sind kleiner, „Branch übrig“ hieß bisher „Aufräumen“ (#877).
+
 ## [0.12.7] - 2026-12-29
 
 ### Neu

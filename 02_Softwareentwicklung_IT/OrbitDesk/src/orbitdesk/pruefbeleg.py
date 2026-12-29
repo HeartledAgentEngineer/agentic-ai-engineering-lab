@@ -11,7 +11,7 @@ import re
 import subprocess
 import threading
 from datetime import datetime, timezone
-from typing import Any
+from typing import Any, Callable
 
 from . import leitwarte_bindung as bindung, signale
 
@@ -50,6 +50,63 @@ def juengste(rollup: Any) -> list[dict[str, Any]]:
         if k not in laeufe or rang >= laeufe[k][0]:
             laeufe[k] = (rang, c)
     return [c for _, c in laeufe.values()]
+
+
+_NAMEN = {"PII-Schranke ok": "Datenschutz", "Abnahmetests im PR pruefen": "Abnahmetests unverändert", "Skript-Tests (.github/scripts)": "Hilfsskripte",
+          "pytest (volle Suite)": "Alle Tests", "pytest": "Tests", "Android Unit-Tests & Debug-Build (Gradle)": "Android-App bauen und testen",
+          "ESLint + node:test": "Codestil und Tests", "Betroffen?": "Muss getestet werden?"}
+
+
+def _alltag(name: str) -> str:
+    """„Tests (orbi, Windows, Python 3.12)“ wird zu „Tests: orbi“."""
+    if name in _NAMEN:
+        return _NAMEN[name]
+    treffer = re.fullmatch(r"(.+?) \(([^()]*)\)", name)
+    if not treffer:
+        return name[:60]
+    rest = [t for t in treffer[2].split(", ") if not re.match(r"(?:Windows|Linux|Python [\d.]+|ohne Azure-Zugang)$", t)]
+    return (treffer[1] + (": " + ", ".join(rest).replace("_", " und ") if rest else ""))[:60]
+
+
+def schritte(rollup: Any, link: Callable[[Any], str]) -> dict[str, Any]:
+    """#868: Jede Prüfung, die wirklich läuft, mit Stand, Dauer und Versuch. Übersprungene Workflows stehen nur als Zahl da.
+
+    Sammelprüfungen („… ok“) melden nur weiter und fehlen, solange sie nicht als einzige rot sind.
+    """
+    alle = [c for c in rollup if isinstance(c, dict) and c.get("name")] if isinstance(rollup, list) else []
+    versuche: dict[tuple[str, str], int] = {}
+    je_ablauf: dict[str, list[dict[str, Any]]] = {}
+    for c in alle:
+        k = (str(c.get("workflowName") or ""), str(c["name"]))
+        versuche[k] = versuche.get(k, 0) + 1
+    for c in juengste(alle):
+        je_ablauf.setdefault(str(c.get("workflowName") or ""), []).append(c)
+    liste, unnoetig = [], 0
+    for ablauf, checks in je_ablauf.items():
+        zeilen = []
+        for c in checks:
+            name, ergebnis = str(c["name"]), str(c.get("conclusion") or "").upper()
+            offen = str(c.get("status") or "").upper() != "COMPLETED" or not ergebnis
+            if ergebnis in ("SKIPPED", "NEUTRAL") or name == "Betroffen?" and not offen and ergebnis == "SUCCESS":
+                continue
+            if name.endswith(" ok") and len(checks) > 1 and (offen or ergebnis == "SUCCESS"):
+                continue
+            von, bis = _zeit(c.get("startedAt")), _zeit(c.get("completedAt"))
+            stand = ("laeuft" if str(c.get("status") or "").upper() == "IN_PROGRESS" else "wartet") if offen else "gut" if ergebnis == "SUCCESS" else "rot"
+            zeilen.append(dict(name=_alltag(name), stand=stand, link=link(c.get("detailsUrl")), versuch=versuche[(ablauf, name)],
+                               dauer=int((bis - von).total_seconds()) if not offen and von and bis and bis >= von else None))
+        zeilen = [z for z in zeilen if not (z["stand"] == "rot" and z["name"].endswith(" ok") and any(x["stand"] == "rot" and x is not z for x in zeilen))]
+        liste += zeilen
+        unnoetig += not zeilen
+    return dict(liste=liste[:30], fertig=sum(z["stand"] == "gut" for z in liste), unnoetig=unnoetig)
+
+
+def _zeit(wert: Any) -> datetime | None:
+    try:
+        zeit = datetime.fromisoformat(str(wert).replace("Z", "+00:00"))
+        return zeit if zeit.year > 2000 else None
+    except ValueError:
+        return None
 
 
 def github(rollup: Any, projekt: str) -> dict[str, str]:

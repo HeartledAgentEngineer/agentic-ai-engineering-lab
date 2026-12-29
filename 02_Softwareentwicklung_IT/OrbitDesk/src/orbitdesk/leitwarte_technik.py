@@ -19,7 +19,7 @@ from .leitwarte_aktivitaet import TEXTE
 NUR_TECHNIK = frozenset({"personal-ai-agent"})      # weitere Projekte nur nach Sebastians ausdrücklicher Entscheidung
 
 BAUM = ("name", "branch", "projekt", "gesperrt", "ungesichert", "ungepusht", "eigene", "geaendert", "git_zeit", "commits", "gestartet")
-PR = ("nummer", "titel", "branch", "entwurf", "aktualisiert", "projekt", "url", "ci", "merge", "freigabe_fehlt", "landung", "pr_commit")
+PR = ("nummer", "titel", "branch", "entwurf", "aktualisiert", "projekt", "url", "ci", "merge", "freigabe_fehlt", "landung", "pr_commit", "pruefungen")
 GELANDET = ("nummer", "titel", "branch", "gemergt", "projekt", "url", "aufzuraeumen")
 
 KEIN_START = "Dieses Projekt startest du in seinem eigenen Chat. OrbitDesk zeigt nur den technischen Stand."
