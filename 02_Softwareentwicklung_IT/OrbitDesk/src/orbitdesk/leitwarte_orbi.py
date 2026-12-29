@@ -141,6 +141,7 @@ def frage(
     rueckgabe = antworten_fn(text, saetze.append, None, lauf=lauf)
     art, intent = getattr(lauf, "weg", ("llm", "-"))
     eintrag = getattr(lauf, "eintrag", None) or {}
+    from .orbi_sitzung import nur_klaus
     return {
         "antwort": str(rueckgabe or " ".join(saetze)).strip(),
         "weg": art,
@@ -150,7 +151,7 @@ def frage(
         "schritte": _schritte(eintrag.get("schritte")),
         **({"eintrag_id": eintrag["id"]} if eintrag.get("id") else {}),
         **{k: True for k in ("nur_lokal", "nicht_fern", "fehlertext") if eintrag.get(k)},
-        **({"nur_geraet": True} if getattr(lauf, "chat_inhalt", False) else {}),      # Chattext: kein Sprachdienst (#772)
+        **({"nur_klaus": True} if nur_klaus(lauf) else {}),      # #865
         **({"zeigen": lauf.zeigen} if getattr(lauf, "zeigen", None) else {}),
         **({"wartet": True} if getattr(lauf, "wartet", False) else {}),
         **({"plan": lauf.plan_stand} if getattr(lauf, "plan_stand", None) else {}),
@@ -178,7 +179,7 @@ def verlauf(
         roh_verlauf, frueher, ereignisse = verlauf_fn(), [], []
     eintraege = [{"aeusserung": str(e.get("aeusserung") or ""), "antwort": str(e.get("antwort") or ""),
                   "schritte": _schritte(e.get("schritte")), **({"zeit": str(e["zeit"])} if e.get("zeit") else {}),
-                  **({"nur_geraet": True} if e.get("nur_geraet") else {})}
+                  **({"nur_klaus": True} if e.get("nur_klaus") else {})}
                  for e in [*frueher, *roh_verlauf[-VERLAUF_MAX:]] if isinstance(e, dict)]
     roh_traces = traces_fn() if traces_fn else orbi_trace.lesen(letzte=TRACE_MAX)
     traces = [{k: t.get(k) for k in TRACE_FELDER if k in t} for t in roh_traces[-TRACE_MAX:] if isinstance(t, dict)]

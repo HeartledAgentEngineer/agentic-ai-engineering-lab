@@ -15,7 +15,7 @@ def _js(rest):
     kopf = """
 var window = {}, tonOffen = 0, gezeigterVorschlag = "", uhren = [], PC_STIMMEN = {}, stimmeWahl = "geraet", ruf = null, anrufAktiv = false, anrufSpricht = false, diktat = null, liest = null, ANRUF_TEXT = { hoeren: "hört", aufgelegt: "aus" }, jetzt = 0;
 Date.now = function () { return jetzt; };
-var felder = {}, gemeldet = [], gefragt = [], gesprochen = [], sttStatus = 200, sttText = "Was machen alle?", antwort = { ok: true, d: { antwort: "Alle arbeiten.", nur_geraet: true } }, amEnde = null;
+var felder = {}, gemeldet = [], gefragt = [], gesprochen = [], sttStatus = 200, sttText = "Was machen alle?", antwort = { ok: true, d: { antwort: "Alle arbeiten.", nur_klaus: true } }, amEnde = null;
 function el(n) { return felder[n] = felder[n] || { classList: { toggle: function () {}, remove: function () {} } }; }
 var stand = []; function standAus() {} function standZeigen(art, text) { stand.push(art || text); el("anruf-stand").textContent = text; }
 function setTimeout(f, ms) { uhren.push([f, ms]); return uhren.length; } function clearTimeout() {}
@@ -116,15 +116,15 @@ NACHSCHUB = SATZ + """var los; bremse = new Promise(function (r) { los = r; }); 
 
 
 def test_wer_sich_verbessert_hoert_die_alte_antwort_nicht_mehr():
-    assert _js(NACHSCHUB + """sttText = "Nein, ich meine gestern."; antwort = { ok: true, d: { antwort: "Gestern lief alles.", nur_geraet: false } }; ton(0.001, 1000); await ruhe();
+    assert _js(NACHSCHUB + """sttText = "Nein, ich meine gestern."; antwort = { ok: true, d: { antwort: "Gestern lief alles.", nur_klaus: false } }; ton(0.001, 1000); await ruhe();
 console.log(JSON.stringify(gesprochen));""") == [["Gestern lief alles.", False]]
 
 
 def test_ein_ueberholter_vorschlag_wird_nicht_mehr_vorgelesen():
-    ablauf = """antwort = { ok: true, d: { antwort: "Soll ich A?", nur_geraet: false, wartet: true, vorschlag: "a" } };""" + NACHSCHUB
-    assert _js(ablauf + """antwort = { ok: true, d: { antwort: "Soll ich B?", nur_geraet: false, wartet: true, vorschlag: "b", plan_offen: "b" } }; ton(0.001, 1000); await ruhe();
+    ablauf = """antwort = { ok: true, d: { antwort: "Soll ich A?", nur_klaus: false, wartet: true, vorschlag: "a" } };""" + NACHSCHUB
+    assert _js(ablauf + """antwort = { ok: true, d: { antwort: "Soll ich B?", nur_klaus: false, wartet: true, vorschlag: "b", plan_offen: "b" } }; ton(0.001, 1000); await ruhe();
 console.log(JSON.stringify(gesprochen));""") == [["Soll ich B?", False]]
-    assert _js(ablauf + """antwort = { ok: true, d: { antwort: "Seit heute.", nur_geraet: false, plan_offen: "a" } }; ton(0.001, 1000); await ruhe();
+    assert _js(ablauf + """antwort = { ok: true, d: { antwort: "Seit heute.", nur_klaus: false, plan_offen: "a" } }; ton(0.001, 1000); await ruhe();
 console.log(JSON.stringify(gesprochen));""") == [["Soll ich A?\nSeit heute.", False]]
 
 

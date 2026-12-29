@@ -1,5 +1,14 @@
 ## Unveröffentlicht
 
+## [0.12.7] - 2026-12-29
+
+### Neu
+- Jede Antwort von Orbi und jeder Beitrag im Projektchat hat einen Vorleseknopf, auch ohne eigene Gerätestimme (#865).
+
+### Geändert
+- Klaus liest auch Texte aus Projektchats vor. Sadaltager und Erinome lesen alles außer Hermes, solche Texte übernimmt Klaus (#865).
+- Der Vorleseknopf ist ein kleines, zurückhaltendes Lautsprecherzeichen ohne Rahmen (#865).
+
 ## [0.12.6] - 2026-12-29
 
 ### Neu

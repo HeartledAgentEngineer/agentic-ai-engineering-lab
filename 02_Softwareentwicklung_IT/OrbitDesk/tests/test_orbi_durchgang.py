@@ -155,7 +155,7 @@ def test_chat_kurz_liest_nur_und_schuetzt_sensibles(welt, monkeypatch):
         dict(rolle="agent", text="Alt."), dict(rolle="agent", text="Die **Tests** sind grün. Ich lande jetzt."), dict(rolle="werkzeug", text="x")]))
     ganz = welt.frage("Was macht der Chat von Alpha?")
     antwort = ganz["antwort"]
-    assert ganz["nur_geraet"] and welt.s.verlauf[-1]["nur_geraet"], "Chattext geht an keinen Sprachdienst (#772)"
+    assert ganz["nur_klaus"] and welt.s.verlauf[-1]["nur_klaus"], "ohne belegte Herkunft liest nur Klaus (#865)"
     assert antwort.startswith("Bei alpha läuft gerade keine Aufgabe.") and antwort.endswith("Die Tests sind grün. Ich lande jetzt.") and "Zuletzt schrieb Claude" in antwort
     assert "bleibt bei Hermes" in welt.frage("Was macht der Chat von geheim?")["antwort"] and gelesen == ["alpha"]
     assert "art" not in welt.s.anzeige and welt.s.verlauf[-1]["nur_lokal"]      # Textfrage: der Bildschirm eines Anrufs bleibt (#475)
