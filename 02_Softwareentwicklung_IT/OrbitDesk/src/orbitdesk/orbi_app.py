@@ -55,7 +55,7 @@ ANWEISUNG = (
     + " (bei kosten optional zeitraum aus " + ", ".join(hermes_kosten.ZEITRAUM_NAMEN) + ", bei projekt das Feld thema); schalter_stellen mit schalter aus "
     + ", ".join(SCHALTER) + " und wert an oder aus, bei schwelle " + "/".join(map(str, anzeige.SCHWELLEN)) + ", bei gleichzeitig 1 bis 5, bei "
     "reihenfolge die Programme mit Komma; projekt_verschieben und aufgabe_verschieben mit platz anfang, ende, vor oder nach, bei vor und nach das "
-    "Vergleichsstück in bezug."
+    "Vergleichsstück in bezug. Nennt er statt der Nummer die Stelle in der Warteschlange, nummer als „Position 14“ und das Projekt in thema."
 )
 
 
@@ -173,8 +173,24 @@ def _schalter_pruefen(_name: str, a: dict, thema: Callable) -> dict:
     return a
 
 
+def _an_stelle(board: dict, stelle: int, projekt: str) -> str:
+    """#836: „Position 14“ meint die Nummer, die in OrbitDesk an der Aufgabe steht. Ohne Projekt nur, wenn es eindeutig ist."""
+    reihen = {p: liste for p, liste in issue_reihenfolge.lesen(board).items() if not chat_inspektor.ist_sensibles_thema(p)}
+    if projekt:
+        reihen = {p: liste for p, liste in reihen.items() if p == _projekt(projekt, board)}
+    treffer = [liste[stelle - 1] for liste in reihen.values() if 1 <= stelle <= len(liste)]
+    if not treffer:
+        raise Abgelehnt(f"Eine Position {stelle} gibt es dort nicht.")
+    if len(treffer) > 1:
+        raise Abgelehnt(f"Position {stelle} gibt es in mehreren Projekten. In welchem?")
+    return str(treffer[0])
+
+
 def _platz_pruefen(name: str, a: dict, _thema: Callable) -> dict:
     board = _board()
+    projekt = a.pop("thema", "")
+    if name == "aufgabe_verschieben" and (stelle := re.fullmatch(r"position (\d{1,3})", a["nummer"].strip().lower())):
+        a["nummer"] = _an_stelle(board, int(stelle[1]), projekt)
     if a["platz"] not in PLAETZE:
         raise Abgelehnt("Wohin? An den Anfang, ans Ende, vor oder hinter etwas anderes?")
     if a["platz"] in ("vor", "nach"):
@@ -346,8 +362,10 @@ _SCHWELLE = re.compile(r"(?:stelle?|setze?) (?:die )?(?:wechsel |limit )?(?:schw
 _GLEICH = re.compile(r"(?:lasse?|erlaube) (?:nur |höchstens )?(?P<w>\d|ein|zwei|drei|vier|fünf) projekte? gleichzeitig(?: arbeiten)?")
 _STANDARD = re.compile(r"(?:setze?|stelle?|mache?) (?:das )?standard ?programm auf (?P<w>[\w ]+)")
 _REIHE = re.compile(r"(?:setze?|stelle?) (?:die )?reihenfolge (?:der programme )?(?:für|bei|von) (?P<p>[\w ]+?) auf (?P<w>[\w ]+)")
-_WOHIN = r"(?:(?:ganz )?nach (?P<o>oben|unten)|(?:an den |ans )(?P<e>anfang|ende)|(?P<r>vor|hinter|nach) (?:die |das )?(?:aufgabe |issue |projekt )?(?P<b>[\w ]+))"
+_WOHIN = r"(?:(?:ganz )?nach (?:ganz )?(?P<o>oben|unten)|(?:an den |ans )(?P<e>anfang|ende)|(?P<r>vor|hinter|nach) (?:die |das )?(?:aufgabe |issue |projekt )?(?P<b>[\w ]+))"
 _AUFGABE_WEG = re.compile(r"(?:schiebe?|setze?|stelle?|ziehe?) (?:die |das )?(?:aufgabe|issue) (?P<n>\d+) " + _WOHIN)
+_STELLE_WEG = re.compile(r"(?:schiebe?|setze?|stelle?|ziehe?|hole?) " + _ART + r"(?:aufgabe |issue )?(?:(?:auf|an|was auf|von) )?" + _ART
+                         + r"(?:warteschlangen ?)?position (?P<n>\d+)(?: (?:bei|von|in|im) (?:dem )?(?:projekt )?(?P<p>[\w ]+?))? " + _WOHIN)
 _PROJEKT_WEG = re.compile(r"(?:schiebe?|setze?|stelle?|ziehe?) (?:das )?projekt (?P<n>[\w ]+?) " + _WOHIN)
 
 
@@ -375,6 +393,8 @@ def erkennen(text: str) -> dict[str, Any] | None:
     for muster, name in ((_SCHWELLE, "schwelle"), (_GLEICH, "gleichzeitig"), (_STANDARD, "standard_programm"), (_REIHE, "reihenfolge")):
         if m := muster.fullmatch(s):
             return schritt("schalter_stellen", schalter=name, wert=_ZAHL.get(m["w"], m["w"]), thema=m.groupdict().get("p"))
+    if (m := _STELLE_WEG.fullmatch(s)) and (m["o"] or m["e"]):      # vor und hinter etwas anderem klärt das Modell
+        return schritt("aufgabe_verschieben", nummer="position " + m["n"], platz="anfang" if "oben" in s or m["e"] == "anfang" else "ende", thema=m["p"])
     for muster, name, feld in ((_AUFGABE_WEG, "aufgabe_verschieben", "nummer"), (_PROJEKT_WEG, "projekt_verschieben", "projekt")):
         if m := muster.fullmatch(s):
             platz = {"oben": "anfang", "unten": "ende", "hinter": "nach"}.get(m["o"] or m["e"] or m["r"], m["o"] or m["e"] or m["r"])
