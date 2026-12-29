@@ -92,12 +92,13 @@ class Speichern(Aenderung):
     pruefsumme: str = Field(pattern=r"^[0-9a-f]{64}$")      # aus der Vorschau: Nur was gezeigt wurde, wird gespeichert
 
 
-def _original(fileid: int):
+def _original(fileid: int, satz: str):
+    """Die Summe gilt für Original und Auftrag: Eine andere Änderung braucht eine eigene Vorschau."""
     dienst = _dienst()
     daten = _ergebnis(lambda: dienst.datei_bytes(fileid, max_bytes=LIMIT))
     if not daten.startswith(b"%PDF-"):
         raise HTTPException(422, "Die Datei ist kein PDF.")
-    return dienst, daten, hashlib.sha256(daten).hexdigest()
+    return dienst, daten, hashlib.sha256(satz.encode() + b"\0" + daten).hexdigest()
 
 
 def _aendern(arbeit):
@@ -110,16 +111,16 @@ def _aendern(arbeit):
 @router.post("/aendern/vorschau")
 def aendern_vorschau(auftrag: Aenderung):
     """Zeigt, was sich ändern würde. Speichert nichts (Issue #851)."""
-    _, daten, summe = _original(auftrag.fileid)
+    _, daten, summe = _original(auftrag.fileid, auftrag.satz)
     return privat({**_aendern(lambda: pdf_aendern.vorschau(daten, auftrag.satz)), "pruefsumme": summe})
 
 
 @router.post("/aendern/speichern")
 def aendern_speichern(auftrag: Speichern):
     """Legt die neue Fassung neben das Original. Das Original bleibt immer unberührt."""
-    dienst, daten, summe = _original(auftrag.fileid)
+    dienst, daten, summe = _original(auftrag.fileid, auftrag.satz)
     if summe != auftrag.pruefsumme:
-        raise HTTPException(409, "Das PDF hat sich inzwischen geändert. Bitte die Vorschau neu ansehen.")
+        raise HTTPException(409, "Das PDF oder der Auftrag hat sich inzwischen geändert. Bitte die Vorschau neu ansehen.")
     neu = _aendern(lambda: pdf_aendern.aendern(daten, auftrag.satz))
     if len(neu) > LIMIT:
         raise HTTPException(413, "Die neue Fassung wäre größer als 8 MB und wurde nicht gespeichert.")

@@ -14,7 +14,7 @@ Ist im Bereich readFREE ein PDF aus der Cloud offen, lassen sich seine Seiten ä
 2. **Speichern:** nur über den Knopf „Neue Fassung speichern“. Ein gesprochenes „Ja“ speichert nicht.
 3. **Ablage:** neue Datei „… (geändert TT.MM.JJJJ).pdf“ im selben Ordner. Das Original wird nie überschrieben, umbenannt oder gelöscht.
 
-Hat sich das PDF seit der Vorschau geändert, wird nicht gespeichert.
+Hat sich das PDF oder der Auftrag seit der Vorschau geändert, wird nicht gespeichert. Ist nur ein Teil des Satzes verstanden, ändert sich nichts.
 
 ## Warum feste Regeln
 

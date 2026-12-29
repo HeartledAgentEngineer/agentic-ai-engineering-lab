@@ -425,6 +425,10 @@ def analysiere_sprachbefehl(text: str) -> Dict[str, Any]:
         if befehl:
             gefundene_aktionen.append(befehl)
 
+    # Blieb ein Teil des Satzes unverstanden, wird kein PDF geändert: Ein halber Auftrag wäre ein anderer Auftrag.
+    if len(gefundene_aktionen) < len(trenner):
+        gefundene_aktionen = [a for a in gefundene_aktionen if a["aktion"] != "pdf_aendern"]
+
     # Falls Aufteilung keine Treffer fand, den Gesamtsatz als Ganzes pruefen
     if not gefundene_aktionen and ganzer:
         gefundene_aktionen.append(ganzer)

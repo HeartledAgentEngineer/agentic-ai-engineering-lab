@@ -97,6 +97,8 @@ const status = () => elements['rf-status'].textContent;
     const speichern = elements['rf-vorschau'].kinder.at(-2);
     speichern.onclick();
     speichern.onclick();                                                 // doppelt getippt speichert einmal
+    elements['rf-vorschau'].kinder.at(-1).onclick();                     // Verwerfen gilt beim Speichern nicht mehr
+    assert.match(status(), /Speichere/);
     await ruhe();
     const gesendet = calls.filter(c => c[0].endsWith('speichern'));
     assert.deepEqual(gesendet, [['/api/readfree/aendern/speichern', { fileid: 8, satz: 'Lösche Seite 1', pruefsumme: 'ab' }]]);

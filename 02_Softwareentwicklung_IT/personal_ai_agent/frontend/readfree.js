@@ -99,7 +99,7 @@
             v.hinweise.forEach(zeile);
             const ja = knopf('Neue Fassung speichern', async () => {
                 if (ja.disabled) return;
-                ja.disabled = true;
+                ja.disabled = nein.disabled = true;       // Der Auftrag läuft schon, „nichts gespeichert“ wäre falsch
                 status('Speichere …');
                 try {
                     const neu = await frage('speichern', {fileid, satz, pruefsumme:v.pruefsumme});
@@ -111,7 +111,7 @@
                     if (id === lauf) status('Verbindung abgebrochen. Sieh im Ordner nach, ob die neue Fassung da ist. Das Original ist unverändert.');
                 }
             });
-            knopf('Verwerfen', () => { ++lauf; feld.hidden = true; status('Verworfen, nichts gespeichert.'); });
+            const nein = knopf('Verwerfen', () => { if (nein.disabled) return; ++lauf; feld.hidden = true; status('Verworfen, nichts gespeichert.'); });
             feld.hidden = false;
             status('Vorschau prüfen. Gespeichert ist noch nichts.');
         } catch (_e) {

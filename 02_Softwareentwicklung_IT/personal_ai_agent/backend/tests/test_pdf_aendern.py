@@ -43,6 +43,8 @@ def test_saetze(satz, folge):
     ("Dreh Seite 2 um 90 Grad", "Richtung"), ("Verschiebe Seite 2", "Wohin"), ("Lösche das", "Welche Seite"),
     ("Mach es schöner", "nicht verstanden"), ("Lösche Seite 2 und dreh Seite 2 nach rechts", "schon weg"),
     ("Behalte Seite 1 bis 5", "nichts ändern"), ("Lösche Seite 5 bis 3", "Seitenbereich"), ("Lösche nicht Seite 3", "keinen Text"),
+    ("Dreh Seite 1 um 90 Grad nach rechts und Seite 2 um 180 Grad", "einzeln"),
+    ("Dreh Seite 1 um 180 Grad und die letzte Seite nach links", "einzeln"),
     ("Lösche Seite 0", "Welche Seite"), ("Lösche alles außer Seite 3", "keinen Text")])
 def test_unklares_wird_nie_geraten(satz, meldung):
     with pytest.raises(PdfAenderungFehler, match=meldung):
@@ -58,6 +60,11 @@ def test_sprachbefehl(satz, ja):
     assert (e.get("aktion") == "pdf_aendern") is ja
     if ja:
         assert e["parameter"] == {"satz": satz} and len(e["aktionen"]) == 1
+
+
+def test_halber_auftrag_wird_nicht_uebernommen():
+    e = analysiere_sprachbefehl("Lösche Seite 2 und drehe Seite 3")          # Drehrichtung fehlt
+    assert "pdf_aendern" not in [a["aktion"] for a in e["aktionen"]]
 
 
 # ── Mit echten PDF-Dateien ─────────────────────────────────────────────
@@ -132,6 +139,9 @@ def test_gespeichert_wird_nur_was_die_vorschau_zeigte(pdf, monkeypatch):
     ordner, name, daten = dienst.gespeichert[0]
     assert ordner == 7 and pdf.lesen(daten) == [(101, 0), (103, 0)] and neu == {"name": name, "fileid": 99}
     assert name.startswith("Probe (geändert ") and name.count("geändert") == 1 and ergaenzt[0][:3] == (5, name, 99)
+    with pytest.raises(HTTPException) as e:             # andere Änderung mit der Summe dieser Vorschau
+        readfree.aendern_speichern(readfree.Speichern(fileid=5, satz="Lösche Seite 1", pruefsumme=v["pruefsumme"]))
+    assert e.value.status_code == 409 and len(dienst.gespeichert) == 1
     dienst.daten = pdf((101, 102))
     with pytest.raises(HTTPException) as e:
         readfree.aendern_speichern(auftrag)
