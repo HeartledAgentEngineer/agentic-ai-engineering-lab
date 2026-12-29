@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import json
 import os
+import subprocess
 import time
 from types import SimpleNamespace
 
@@ -44,6 +45,8 @@ def welt(tmp_path, monkeypatch):
     monkeypatch.setattr(oa, "_arbeitsstand", lambda _: w.stand)
     w.seit = 0.0
     monkeypatch.setattr(oa, "_seit_wechsel", lambda *a: w.seit)
+    w.schreibt = False
+    monkeypatch.setattr(oa, "_wird_geschrieben", lambda _: w.schreibt)
     monkeypatch.setattr(oa.chat_inspektor, "sitzung_letzter_stand", lambda *a, **k: dict(content=w.text, timestamp=f"2026-12-28T10:00:{w.nr:02d}Z"))
     monkeypatch.setattr(oa.chat_nachricht, "senden", lambda h, s, t, text, **k: w.gesendet.append(text) or SimpleNamespace(ok=True))
     def fragen(harness, _modell, messages, **_k):
@@ -157,7 +160,6 @@ def test_wichtige_frage_parkt_die_aufgabe_und_der_chat_macht_weiter(welt, monkey
     ("#22 ist fertig. Alles gebaut. Nun weiter.\nSoll ich die alten Daten löschen?", 0.0, False),
     ("#7 ist fertig. Soll ich bei #22 die alten Daten löschen?", 0.0, False), ("#22 ist fertig. Soll ich bei #7 die alten Daten löschen?", 9e9, True),
     ("Soll ich #7 abschließen? Soll ich bei #22 die alten Daten löschen?", 0.0, False),
-    ("#22 ist fertig, #7 begonnen. Alles gebaut. Nun weiter.\nSoll ich die alten Daten löschen?", 0.0, True),
     ("#22 ist fertig, #7 begonnen. Alles gebaut. Nun weiter.\nSoll ich die alten Daten löschen?", 9e9, False),
     ("PR #90 ist offen. Soll ich die alten Daten löschen?", 0.0, True),
     ("Soll ich die alten Daten löschen?", 0.0, True), ("Soll ich die alten Daten löschen?", 9e9, False), ("Soll ich die alten Daten löschen?", None, False)])
@@ -173,6 +175,103 @@ def test_nur_die_eigene_frage_wird_geparkt(welt, monkeypatch, text, seit, eigen)
         assert not oa.geparkt.offene("alpha") and not welt.gesendet
         z = oa.status()["alpha"]
         assert z["phase"] == "nutzer" and z["issue"] is None and "löschen" in z["frage"]      # die Frage bleibt sichtbar, ohne falsche Nummer
+
+
+@pytest.mark.parametrize("text", [
+    "#22 ist gelandet, #7 begonnen. Alles gebaut. Nun weiter.\nBitte trag am PC den Schlüssel ein, soll ich ihn danach prüfen?",      # der Fall vom 29.12.2026
+    "Soll ich bei #7 später die alten Daten löschen? Ich arbeite inzwischen an den Tests weiter.",
+    "Soll ich bei #7 die alten Daten löschen? An #7 arbeite ich weiter.",
+    "Darf ich die alten Daten löschen? Der Test läuft im Hintergrund."])
+def test_unklare_bitte_parkt_nicht_sondern_fragt_den_chat_einmal(welt, monkeypatch, text):      # #896
+    monkeypatch.setattr(oa.geparkt, "naechste", lambda *a: 8)
+    welt.schreiben(text)
+    welt.takt()
+    welt.takt()
+    assert len(welt.gesendet) == 1 and "Parke deswegen nichts" in welt.gesendet[0] and "parken alpha" not in welt.gesendet[0]
+    z = oa.status()["alpha"]
+    assert not oa.geparkt.offene("alpha") and z["phase"] == "nutzer" and z["issue"] is None and z["frage"]
+    welt.schreiben("Verstanden, die Tests kommen als Nächstes.", vor=-1)      # der Chat arbeitet weiter, die Frage bleibt beim Nutzer
+    welt.takt(5)
+    assert oa.status()["alpha"]["frage"] == z["frage"]
+    welt.antwort = dict(art="gestoppt")
+    welt.takt(120)
+    assert oa.status()["alpha"]["frage"] == z["frage"] and len(welt.gesendet) == 2
+    welt.schreiben("Soll ich bei #7 die alten Daten löschen?")      # so beantwortet der Chat die Rückfrage
+    oa._merken({**oa._zeilen()["alpha"], "zahl": 0})
+    welt.takt()
+    assert set(oa.geparkt.offene("alpha")) == {7}
+    offen = oa.status().get("alpha", {}).get("frage")      # nur eine enthaltene Frage geht im Geparkten auf, eine andere bleibt stehen
+    assert offen == (None if text.startswith(("Darf ich die alten Daten", "Soll ich bei #7 die alten Daten")) else z["frage"])
+
+
+def test_offene_bitte_verschwindet_erst_mit_der_antwort(welt):      # #896, Befund von Codex
+    welt.schreiben("#22 ist gelandet, #7 begonnen. Alles gebaut. Nun weiter.\nDarf ich die alten Daten löschen?")
+    welt.takt()
+    frage = oa.status()["alpha"]["frage"]
+    assert not oa.beantwortet("alpha", "Etwas anderes?") and oa.beantwortet("alpha", frage) and not oa.beantwortet("alpha", frage)
+    assert oa.status().get("alpha", {}).get("phase") != "nutzer"
+    oa.wieder_offen("alpha", frage)      # Zustellung abgelehnt
+    assert oa.status()["alpha"]["frage"] == frage
+    oa._offen_halten("alpha", "Und das Archiv?", time.time() + 60)
+    assert oa.status()["alpha"]["frage"] == f"{frage} Noch offen: Und das Archiv?"
+
+
+def test_parken_einer_anderen_frage_laesst_die_offene_stehen(welt, monkeypatch):      # #896, Nachprüfung durch Codex
+    monkeypatch.setattr(oa.geparkt, "naechste", lambda *a: 8)
+    welt.schreiben("#22 ist gelandet, #7 begonnen. Alles gebaut. Nun weiter.\nDarf ich das alte Archiv löschen?")
+    welt.takt()
+    erste = oa.status()["alpha"]["frage"]
+    welt.schreiben("Soll ich bei #7 den Zugang sperren und die Daten löschen?")
+    oa._merken({**oa._zeilen()["alpha"], "zahl": 0})
+    welt.takt()
+    assert set(oa.geparkt.offene("alpha")) == {7} and oa.status()["alpha"]["frage"] == erste
+
+
+def test_schweigt_der_chat_ist_die_frage_nur_einmal_zu_beantworten(welt):      # #896, Nachprüfung durch Codex
+    welt.schreiben("#22 ist gelandet, #7 begonnen. Alles gebaut. Nun weiter.\nDarf ich die alten Daten löschen?")
+    welt.takt()
+    welt.takt(3600)
+    z = oa.status()["alpha"]
+    assert z["phase"] == "nutzer" and "alten Daten löschen" in z["frage"] and oa._zeilen()["alpha"]["phase"] == "nutzer"
+    assert oa.beantwortet("alpha", z["frage"]) and oa.status().get("alpha", {}).get("phase") != "nutzer"
+
+
+@pytest.mark.parametrize("alt, neu, gleich", [
+    ("Soll ich die alten Daten löschen?", "Soll ich bei #7 die alten Daten löschen?", True), ("Soll ich die alten Daten löschen?", "Soll ich die neuen Daten löschen?", False),
+    ("Soll ich bei #22 die Daten löschen?", "Soll ich bei #7 die Daten löschen?", False), ("", "Soll ich löschen?", False), ("", "", True)])
+def test_nur_eine_enthaltene_frage_wird_ersetzt(alt, neu, gleich):
+    assert oa._enthalten(alt, neu) is gleich
+
+
+@pytest.mark.parametrize("satz, weiter", [
+    ("Ich arbeite ohne deine Antwort weiter.", True),
+    ("An #7 arbeite ich weiter.", True), ("Ich mache mit den Tests weiter.", True), ("Der Bau läuft im Hintergrund.", True), ("Ich fahre mit #7 fort.", True),
+    ("Dann mache ich weiter.", False), ("Ohne Antwort komme ich nicht weiter.", False), ("Sobald du antwortest, arbeite ich weiter.", False), ("Soll ich weitermachen?", False),
+    ("Alles gebaut. Nun weiter.", False)])
+def test_ob_der_chat_ohne_antwort_weiterarbeitet(satz, weiter):
+    assert oa._geht_weiter("Soll ich das löschen? " + satz) is weiter
+
+
+def test_solange_im_ordner_geschrieben_wird_parkt_niemand(welt, monkeypatch):      # #896
+    monkeypatch.setattr(oa.geparkt, "naechste", lambda *a: 8)
+    welt.schreibt = True
+    welt.schreiben("Soll ich die alten Daten löschen?")
+    welt.takt()
+    assert not welt.gesendet and not oa.geparkt.offene("alpha")
+    welt.schreibt = False
+    welt.takt(120)
+    assert set(oa.geparkt.offene("alpha")) == {7}
+
+
+def test_wird_geschrieben_erkennt_frische_und_alte_aenderungen(tmp_path):
+    ruf = lambda *a: subprocess.run(["git", "-c", "user.name=t", "-c", "user.email=t@example.com", *a], cwd=tmp_path, check=True, capture_output=True)  # noqa: E731
+    ruf("init", "-q")
+    datei = tmp_path / "größe neu.txt"
+    datei.write_text("a", encoding="utf-8")
+    assert oa._wird_geschrieben(tmp_path)
+    os.utime(datei, (time.time() - 600,) * 2)
+    assert not oa._wird_geschrieben(tmp_path)
+    assert oa._wird_geschrieben(tmp_path / "fehlt")
 
 
 def test_antwort_auf_eine_fremde_frage_nennt_keine_aufgabe(welt):
