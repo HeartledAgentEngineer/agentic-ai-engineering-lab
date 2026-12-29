@@ -18,6 +18,8 @@ Umsetzung nach `.hermes/plans/2026-12-16_orbitdesk-zielbild-fotorealistisch.md`:
 """
 from __future__ import annotations
 
+from . import leitwarte_fenster
+
 
 ANMELDETEXT = "Bearer-Token (aus <code>masterwechsel web --token-anzeigen</code>):"
 
@@ -28,7 +30,8 @@ def render_html() -> str:
     from .hermes_kosten import ZEITRAUM_NAMEN
     knoepfe = "".join(f'<button type="button" data-zeitraum="{z}" aria-pressed="{"true" if z == "woche" else "false"}">{name}</button>'
                       for z, name in ZEITRAUM_NAMEN.items())
-    return _SEITE.replace("__VERSION__", __version__).replace("__ANMELDETEXT__", ANMELDETEXT).replace("__ZEITRAEUME__", knoepfe)
+    return _SEITE.replace("__VERSION__", __version__).replace("__ANMELDETEXT__", ANMELDETEXT).replace("__ZEITRAEUME__", knoepfe).replace(
+        "/*__FENSTER__*/", leitwarte_fenster.CSS).replace("<!--__FENSTER__-->\n", leitwarte_fenster.HTML)
 
 
 _SEITE = """<!doctype html>
@@ -78,13 +81,15 @@ _SEITE = """<!doctype html>
     #baum, #orbi .reiter { display:none !important; }
     #orbi-log { display:none !important; }
     /* Projekt-Fokus (#160): Projekt gross, alles andere tritt zurueck */
+    /*__FENSTER__*/
     #fokus { position:fixed; inset:26px 26px 96px; z-index:20; border-radius:22px; padding:20px 26px 26px;
              display:flex; flex-direction:column; gap:14px; overflow:hidden; }
     #fokus.glas { background:rgba(5,15,29,.96); }      /* Text darunter schien durch (#393) */
     #fokus-kopf { display:flex; justify-content:space-between; align-items:flex-start; gap:16px; }
     #fokus-name { font-size:1.55rem; font-weight:700; letter-spacing:.02em; }
     #fokus-unter { color:var(--muted); font-size:.85rem; margin-top:4px; }
-    #fokus-zu { font:inherit; font-size:.78rem; color:var(--text); background:rgba(110,205,255,.14);
+    #fokus-fenster { margin-left:auto; }
+    #fokus-zu, #fokus-fenster { font:inherit; font-size:.78rem; color:var(--text); background:rgba(110,205,255,.14);
                 border:1px solid var(--rand); border-radius:999px; padding:6px 14px; cursor:pointer; }
     #fokus-inhalt { flex:1; min-height:150px; overflow:auto; }
     .fokus-raster { display:grid; grid-template-columns:repeat(4, minmax(min(250px, 74vw),1fr)); gap:14px; align-items:start; }      /* #833: immer eine Reihe, seitlich wischen */
@@ -884,6 +889,7 @@ _SEITE = """<!doctype html>
   <div id="leiste-links" aria-label="Kontingente links oben"></div>
   <div id="leiste-rechts" aria-label="Kontingente rechts oben"></div>
   <button id="steuerung-knopf" type="button" aria-label="Einstellungen" title="Einstellungen">⚙</button>
+<!--__FENSTER__-->
   <button id="fragen-knopf" type="button" class="hidden"></button>
   <div id="kurzinfo" class="hidden" role="tooltip"></div>
   <section id="fokus" class="glas hidden" role="dialog" aria-label="Projekt-Fokus">
@@ -893,6 +899,7 @@ _SEITE = """<!doctype html>
         <div id="fokus-unter"></div>
         <div id="fokus-wer"></div>
       </div>
+      <button id="fokus-fenster" type="button" title="Diesen Chat als Fenster lösen, das du verschieben kannst">⧉ Als Fenster</button>
       <button id="fokus-zu" type="button">Zurück · Esc</button>
     </header>
     <div id="fokus-inhalt"></div>
@@ -960,6 +967,7 @@ _SEITE = """<!doctype html>
       <div id="mehr-menue" role="group" aria-label="Weitere Knöpfe" hidden>
         <button type="button" id="last-knopf" hidden title="Auslastung von PC und GitHub"><i></i><span></span></button>
         <button type="button" id="texte-toggle" aria-pressed="false" title="Textkästen an den Shuttles aus- oder einblenden">Texte ausblenden</button>
+        <button type="button" id="cf-knopf" title="Die Chats aller Projekte mit laufender Arbeit nebeneinander">⧉ Aktive Chats zeigen</button>
         <button type="button" id="demo-knopf" aria-pressed="false" title="Zum Spaß: ein Demo-Shuttle startet, fliegt eine Runde mit Loopings und landet. Es ist nur im Bild.">▶ Demo</button>
       </div>
       <div id="pult-rand-links" class="pult-rand" role="separator" aria-orientation="vertical" tabindex="0"
@@ -1156,7 +1164,10 @@ _SEITE = """<!doctype html>
 
 
 def render_js() -> str:
-    return r"""(function () {
+    return _SKRIPT.replace("  /*__FENSTER_JS__*/\n", leitwarte_fenster.JS)
+
+
+_SKRIPT = r"""(function () {
   "use strict";
   var themenListe = [];
   var TOKEN_KEY = "orbitdesk_mobile_token";
@@ -3087,8 +3098,8 @@ def render_js() -> str:
     if (b.rolle === "agent") { z.style.borderLeftColor = farbe(b.harness); }
     return z;
   }
-  function verlaufZeichnen(erstes) {
-    var liste = el("mitlesen-liste");
+  function verlaufZeichnen(erstes) { verlaufMalen(el("mitlesen-liste"), verlauf, verlaufAelter, erstes); }
+  function verlaufMalen(liste, verlauf, aelter, erstes) {      // #852: auch für die Chatfenster
     var unten = erstes || liste.scrollHeight - liste.scrollTop - liste.clientHeight < 40;
     // #436: Aufgeklapptes und die gelesene Stelle überstehen das Nachladen. Der erste sichtbare Beitrag ist der Anker.
     var da = {}, anker = null, versatz = 0;
@@ -3100,7 +3111,7 @@ def render_js() -> str:
     var soll = [], vorher = "";
     if (verlauf.aelter) {
       var mehr = liste.querySelector(".ml-aelter");
-      if (!mehr) { mehr = knoten("button", "Ältere laden", null, "ml-aelter"); mehr.type = "button"; mehr.addEventListener("click", verlaufAelter); }
+      if (!mehr) { mehr = knoten("button", "Ältere laden", null, "ml-aelter"); mehr.type = "button"; mehr.addEventListener("click", aelter); }
       mehr.disabled = verlauf.laedt; mehr.textContent = verlauf.laedt ? "Wird geladen …" : "Ältere laden";
       soll.push(mehr);
     }
@@ -3162,16 +3173,7 @@ def render_js() -> str:
     chatQuittung = null;
     chatSendet = true; feld.readOnly = true; chatKnopf();
     chatStatus("Wird gesendet …");
-    var meldung, gut = false;
-    try {
-      var r = await fetch("/api/chat/senden", { method: "POST",
-        headers: { Authorization: "Bearer " + token(), "Content-Type": "application/json" },
-        body: JSON.stringify({ thema: ziel.thema, harness: ziel.harness, sitzung: ziel.sitzung, text: text }) });
-      var d = await r.json();
-      gut = r.ok && d.ok; meldung = d.meldung || d.fehler || "Nicht gesendet.";
-    } catch (e) {
-      meldung = "Verbindung unterbrochen. Bitte im Chat nachsehen, bevor du erneut sendest.";
-    }
+    var antwort = await chatPost(ziel, text), d = antwort.daten, gut = antwort.gut, meldung = antwort.meldung;
     chatSendet = false; feld.readOnly = false;
     if (lauf === mitlesenLauf) {      // auch wenn der Empfänger inzwischen wechselte: Dieser Text ist weg
       if (gut) { feld.value = zielNeu = ""; }
@@ -3179,6 +3181,17 @@ def render_js() -> str:
       chatStatus(meldung, !gut || (d && d.status === "wartet_auf_weckung"));
     }
     chatKnopf();
+  }
+  async function chatPost(ziel, text) {      // #852: der eine Sendeweg für Projektchat und Fenster
+    try {
+      var r = await fetch("/api/chat/senden", { method: "POST",
+        headers: { Authorization: "Bearer " + token(), "Content-Type": "application/json" },
+        body: JSON.stringify({ thema: ziel.thema, harness: ziel.harness, sitzung: ziel.sitzung, text: text }) });
+      var d = await r.json();
+      return { gut: !!(r.ok && d.ok), meldung: d.meldung || d.fehler || "Nicht gesendet.", daten: d };
+    } catch (e) {
+      return { gut: false, meldung: "Verbindung unterbrochen. Bitte im Chat nachsehen, bevor du erneut sendest.", daten: null };
+    }
   }
   el("chat-senden").addEventListener("submit", function (e) { e.preventDefault(); chatSenden(); });
   el("chat-text").addEventListener("input", chatKnopf);
@@ -3228,6 +3241,7 @@ def render_js() -> str:
     document.body.classList.remove("fokus");
   }
   el("fokus-zu").addEventListener("click", function () { fokusSchliessen(); });
+  /*__FENSTER_JS__*/
 
   // --- Terminal im Projekt-Fokus (#162): echte CLI im Pult, nur auf Klick -------------------------
   var terminalId = "", terminalSeit = 0, terminalTakt = null, terminalGeneration = 0, terminalLiest = false;
@@ -8180,6 +8194,7 @@ def render_js() -> str:
     if (name === "einstellungen") { steuerAbrufen(steuerungOeffnen); }
     if (name === "fragen") { el("fragen-knopf").click(); }
     if (name === "aufraeumen" || name === "erledigt") { pult(false); spalteRechts(true); el(name === "erledigt" ? "ge-fertig" : "ge-offen").click(); }
+    if (name === "chats") { allesZu(); cfAktive(); }
     if (name === "protokoll" || name === "gespraech") { pult(false); reiter(name === "protokoll"); }
     if (name === "terminal") { if (!el("terminal-bereich").classList.contains("auf")) { druecken("terminal-auf"); } }
     if (name === "texte_aus" || name === "texte_an") { texteStellen(name === "texte_aus"); kurzinfoAktualisieren(); }
@@ -8858,13 +8873,13 @@ def render_js() -> str:
       .then(function (d) {
         if (!d || !d.start_id) { return; }
         if (!serverStartId) { serverStartId = d.start_id; return; }
-        if (d.start_id !== serverStartId && !anrufAktiv && !ruf && !diktat) { location.reload(); }
+        if (d.start_id !== serverStartId && !cfUngesendet() && !chatSendet && !(fokusProjekt && el("chat-text").value.trim()) && !anrufAktiv && !ruf && !diktat) { location.reload(); }
       })
       .catch(function () {});
   }
 
   energieZeigen([], [], {});
-  anmeldungAusCode(function () { anmeldungZeigen(false); laden(); verlaufLaden().then(anrufAbholen); hinweiseLaden(); versionPruefen(); fragenLaden(); });
+  anmeldungAusCode(function () { anmeldungZeigen(false); laden(); cfHolen(); verlaufLaden().then(anrufAbholen); hinweiseLaden(); versionPruefen(); fragenLaden(); });
   aktivTakt(signaleLaden, 4000);
   setInterval(hinweiseLaden, 60000);
   setInterval(fragenLaden, 60000);
