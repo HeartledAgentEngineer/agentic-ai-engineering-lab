@@ -106,6 +106,20 @@ def test_stummes_geraet_wird_gemeldet():
 
 def test_offene_frage_aus_dem_chat_liest_das_geraet_nach_dem_pc():
     pc, geraet = _js("""stimmeWahl = "klaus"; ansagenAn = true; ansageStand = { zeilen: {}, da: {}, gesagt: {} };
-(async function () { ansagen({ kopf: "", zeilen: [{ projekt: "beta", nummer: 4, lage: "arbeitet", thema: "Suche", satz: "" }, { projekt: "alpha", nummer: 3, lage: "wartet", satz: "Soll es lila sein?" }], gelandet: [] });
+(async function () { ansagen({ kopf: "", zeilen: [{ projekt: "beta", nummer: 4, lage: "hakt", thema: "Suche", satz: "Die Prüfung ist rot." }, { projekt: "alpha", nummer: 3, lage: "wartet", satz: "Soll es lila sein?" }], gelandet: [] });
 var sofort = gesagt.length; await tonKette; console.log(JSON.stringify([geholt.map(function (g) { return g.text; }), [sofort].concat(texte())])); })();""")
-    assert pc == ["beta, Nummer 4 ist gestartet: Suche."] and geraet[0] == 0 and geraet[-1].strip() == "Soll es lila sein?"
+    assert " ".join(pc) == "beta, Nummer 4 hakt. Die Prüfung ist rot." and geraet[0] == 0 and geraet[-1].strip() == "Soll es lila sein?"
+
+
+def test_startansage_kommt_erst_wenn_das_shuttle_im_orbit_ist():
+    assert _js("""ansagenAn = true; ansageStand = { zeilen: {}, da: {}, gesagt: {} }; var shuttles = [], pruefen = null, aus = [];
+setInterval = function (f) { pruefen = f; return 1; }; clearInterval = function () { pruefen = null; };
+ansagen({ kopf: "", zeilen: [{ projekt: "beta", nummer: 4, lage: "arbeitet", thema: "Suche", satz: "" }], gelandet: [] });
+stimmeWahl = "geraet"; pruefen(); aus.push(texte().length); shuttles = [{ branch: "feat/beta-suche-4", startZeit: 5 }]; pruefen(); aus.push(texte().length);
+shuttles[0].startZeit = null; pruefen(); console.log(JSON.stringify([aus, texte().join(" "), pruefen]));""") == [[0, 0], "beta, Nummer 4 ist gestartet: Suche.", None]
+
+
+def test_startansage_entfaellt_wenn_nichts_fliegt():
+    assert _js("""ansagenAn = true; var shuttles = [], jetzt = 0; Date.now = function () { return jetzt; }; clearInterval = function () {};
+startAnsagen = [{ satz: "alpha ist gestartet.", nummer: 4, bis: 300000 }]; startTakt = 1; jetzt = 299000; startAnsagenPruefen(); var a = startAnsagen.length;
+jetzt = 301000; startAnsagenPruefen(); console.log(JSON.stringify([a, startAnsagen.length, startTakt, texte()]));""") == [1, 0, None, []]

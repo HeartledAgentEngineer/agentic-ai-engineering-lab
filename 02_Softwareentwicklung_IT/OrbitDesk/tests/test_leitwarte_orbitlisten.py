@@ -28,6 +28,9 @@ def test_rechte_spalte_hat_schalter_am_pult_und_zwei_reiter():
     assert html.count('id="gelandet-toggle"') == 1
     knoepfe = html[html.index('<div id="pult-knoepfe">'):html.index('id="pult-rand-links"')]
     assert 'id="gelandet-toggle"' in knoepfe and 'aria-controls="dock"' in knoepfe      # bleibt erreichbar, wenn die Spalte zu ist
+    leiste, menue = knoepfe.split('<div id="mehr-menue"')      # #800: selten Gebrauchtes steht im Menü, der Pfeil ganz rechts
+    assert leiste.rindex("<button") == leiste.index('<button type="button" id="gelandet-toggle"') and leiste.count("<button") == 6
+    assert all(f'id="{k}"' in menue for k in ("last-knopf", "texte-toggle", "demo-knopf"))
     spalte = html[html.index('id="spalte-gelandet"'):html.index('id="sp-gelandet"')]
     assert 'id="ge-offen"' in spalte and 'id="ge-fertig"' in spalte
 

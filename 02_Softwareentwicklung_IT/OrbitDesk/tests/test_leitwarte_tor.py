@@ -67,24 +67,20 @@ def test_ohne_pull_request_und_ohne_3d_bleibt_alles_wie_es_war():
     assert erg == [0, 0, 1]
 
 
-def test_markierung_am_tor_nennt_den_stand_und_weicht_limits_und_pult_aus():
+def test_jedes_shuttle_vor_dem_tor_traegt_seine_drei_lichter():
     js = leitwarte_ui.render_js()
-    teil = js[js.index("  function torStufen("):js.index("  function torAnzeige(")]
+    teil = js[js.index("  function torLichter("):js.index("  function funkspruchPlakette(")]
     erg = _node("""
-function vorDemTor(sh) { return (sh.tor || 0) > 0; } function schwebt(sh) { return !!sh.drin; }
-function pruefungBestanden(sh) { return !!sh.frei; } function freigabeGrund(sh) { return sh.pr.merge === "konflikt" ? "Konflikt mit main" : "main ist weiter"; }
+function vorDemTor(sh) { return (sh.tor || 0) > 0; } function schwebt(sh) { return !!sh.drin; } function pruefungBestanden(sh) { return !!sh.frei; }
 """ + teil + """
-var stufen = [["laeuft"], ["rot"], ["gruen", "konflikt"], ["gruen", "nachziehen"], ["gruen", "bereit", 1]].map(function (z) {
-  return torStufen({ ci: z[0], pr: { merge: z[1] }, frei: z[2] }).slice(1).map(function (x) { return x.join(":"); }).join(" "); });
-function sh(n, o) { return Object.assign({ n: n, zustand: "schild", pr: {}, abflug: null, fort: 0.86, torPlatz: n }, o); }
-var erst = [torErstes([sh(1), sh(2)]), torErstes([sh(2, { tor: 1 }), sh(1, { tor: 1 })]).n, torErstes([sh(1, { tor: 1 }), sh(5, { drin: 1, fort: 0.98 })]).n];
-var feld = { x: 100, y: 80, w: 800, h: 300, dock: { y: 500 } }, karte = { x: 850, y: 0, w: 150, h: 230 };
-var p = torPlatzFrei(feld, 1, 1000, 60, 118, [karte]), eng = torPlatzFrei(Object.assign({}, feld, { dock: { y: 260 } }), 1, 1000, 60, 118, [karte]);
-console.log(JSON.stringify({ stufen: stufen, erst: erst, y: p.y, rechts: p.x + p.w, eng: eng }));""")
-    assert erg["stufen"] == ["CI läuft:laeuft Freigabe offen:offen", "CI rot:schlecht Freigabe offen:offen",
-                             "CI grün:gut Konflikt mit main:schlecht", "CI grün:gut main ist weiter:laeuft", "CI grün:gut Freigabe da:gut"]
-    assert erg["erst"] == [None, 1, 5], "ohne Wartenden keine Markierung, wer schon einfliegt geht vor"
-    assert erg["y"] > 230 and erg["rechts"] < 1000 and erg["eng"] is None
+function sh(ci, merge, o) { return Object.assign({ zustand: "schild", tor: 1, ci: ci, pr: { merge: merge } }, o); }
+function ton(s) { return torLichter(s).map(function (l) { return l[1]; }).join(" "); }
+console.log(JSON.stringify([ton(sh("laeuft")), ton(sh("rot")), ton(sh("gruen", "konflikt")), ton(sh("gruen", "nachziehen")), ton(sh("gruen", "bereit", { tor: 0, drin: 1, frei: 1 })),
+  ton(sh("gruen", "bereit", { tor: 0 })), ton(sh("rot", "", { zustand: "gelandet" })), torLichter(sh("rot")).map(function (l) { return l[0]; })]));""")
+    assert erg[:5] == ["gut laeuft offen", "gut schlecht offen", "gut gut schlecht", "gut gut laeuft", "gut gut gut"]
+    assert erg[5:7] == ["", ""], "nur vor dem Tor und im Einflug"
+    assert erg[7] == ["Pull Request", "Prüfung", "Freigabe"]
+    assert "torAnzeige" not in js and '"Tor · "' not in js, "kein eigener Kasten mehr"
 
 
 def test_wer_schon_weiter_vorn_steht_als_sein_platz_wartet_trotzdem_am_tor():

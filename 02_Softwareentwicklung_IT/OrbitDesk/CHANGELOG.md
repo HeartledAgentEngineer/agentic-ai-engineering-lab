@@ -1,5 +1,16 @@
 ## Unveröffentlicht
 
+## [0.11.92] - 2026-12-29
+
+### Geändert
+- Die Ampel am Tor ist weg. Jedes Shuttle vor dem Tor zeigt seinen Stand selbst: drei Lichter für Pull Request, Prüfung und Freigabe an der eigenen
+  Beschriftung. So sind auch mehrere wartende Projekte gleichzeitig zu lesen (#766).
+- Ist vor dem Tor wenig Platz, etwa in Handybreite, stehen dort nur Name und Lichter. Was unlesbar übereinander läge, bleibt weg (#766).
+- Die Leiste über dem Pult ist aufgeräumt: PC, Texte und Demo liegen hinter „⋯“, „Angekommen“ ist ein Pfeil ganz rechts (#800).
+
+### Behoben
+- „Ist gestartet“ sagt OrbitDesk erst, wenn das Shuttle im Orbit angekommen ist. Vorher kam die Ansage bis zu einer Minute zu früh (#801).
+
 ## [0.11.91] - 2026-12-29
 
 ### Neu
