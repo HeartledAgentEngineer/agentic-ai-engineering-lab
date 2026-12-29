@@ -29,7 +29,7 @@ from pathlib import Path
 from typing import Any, Callable
 from urllib.parse import parse_qs, urlparse
 
-from . import anzeige, beschreibung, chat_inspektor, chat_mitlesen, chat_verlauf, entscheidungen, hermes_kosten, issue_aktionen, kaskade, klartext, leitwarte_aktivitaet, leitwarte_anruf, leitwarte_daten, leitwarte_orbi, leitwarte_start, leitwarte_steuerung, leitwarte_ui, leitwarte_verwaltung, mcp_server, orbi_brain, orbi_proaktiv, mobile_ui, orbi_sortierer, programmsymbol, signale, terminal_backend, uebersicht_modell as um, zustand
+from . import anzeige, beschreibung, chat_inspektor, chat_mitlesen, chat_verlauf, entscheidungen, hermes_kosten, issue_aktionen, kaskade, klartext, leitwarte_aktivitaet, leitwarte_anruf, leitwarte_daten, leitwarte_orbi, leitwarte_start, leitwarte_steuerung, leitwarte_ui, leitwarte_verwaltung, mcp_server, orbi_brain, orbi_proaktiv, mobile_ui, orbi_sortierer, orbi_stand, programmsymbol, signale, terminal_backend, uebersicht_modell as um, zustand
 
 STANDARD_HOST = "127.0.0.1"
 STANDARD_PORT = 8765
@@ -313,7 +313,7 @@ class OrbitDeskWebServer(ThreadingHTTPServer):
             uebernahmen=uebernahmen,
             technik=lambda: self.erkannt_vorhalter.ohne_warten().get("technik", []),
             kandidaten=lambda: self.erkannt_vorhalter.ohne_warten().get("kandidaten", []))
-        self.orbi_frage_fn = orbi_frage_fn or (lambda text, *vorschlag: leitwarte_orbi.frage(text, *vorschlag, board_fn=self.orbi_stand))
+        self.orbi_frage_fn = orbi_frage_fn or (lambda text, *vorschlag: leitwarte_orbi.frage(text, *vorschlag, board_fn=orbi_stand.Quelle(self.orbi_stand, self.leitwartenstand)))
         if orbi_frage_fn is None:
             # #201: Orbi bekommt den belegten Zustand aus dem vorgehaltenen Board.
             from . import orbi_fakten, orbi_sitzung as _orbi_sitzung
@@ -322,7 +322,7 @@ class OrbitDeskWebServer(ThreadingHTTPServer):
         gesammelt = hinweise_vorhalten(lambda: orbi_proaktiv.hinweise())
         self.hinweise_fn = hinweise_fn or (lambda: {"hinweise": [], "fehler": {}}      # #402: „Hinweise: aus“ gilt sofort
                                            if anzeige.proaktiv_modus_lesen() == "stumm" else gesammelt())
-        self.anruf = anruf or leitwarte_anruf.Anruf(board_fn=self.orbi_stand)   # #101: Live-Anruf mit Orbi (Mikrofon nur am PC)
+        self.anruf = anruf or leitwarte_anruf.Anruf(board_fn=orbi_stand.Quelle(self.orbi_stand, self.leitwartenstand))   # #101: Live-Anruf mit Orbi (Mikrofon nur am PC)
         self.starten_fn = starten_fn or leitwarte_orbi.starten   # #103: Auftrag aus der Karte (wartet auf „ja“)
         # #111: Schalter (Automatik, Schwelle, Master je Thema …) – dieselben Aktionen wie Tk/Tray, zweistufig
         # Aufnahme aller Quellen dauert Sekunden: vorhalten wie das Board, nach jeder Aktion im Hintergrund erneuern

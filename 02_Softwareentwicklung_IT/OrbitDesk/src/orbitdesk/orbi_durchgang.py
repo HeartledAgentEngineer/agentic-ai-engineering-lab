@@ -222,6 +222,8 @@ class Durchgang:
 
     def _sichern(self, board: dict[str, Any]) -> str:
         entwurf, p = self.entwurf or {}, self.punkt
+        if "liste" in entwurf and board.get("aktualisierung"):      # #857: der frische Stand kam nicht, der Vorschlag bleibt stehen
+            return "Ich komme gerade nicht an den aktuellen Stand und habe nichts gespeichert. Sag gleich noch einmal Ja."
         self.entwurf = None
         if "liste" in entwurf:
             if issue_reihenfolge.lesen(board).get(p["projekt"], []) != entwurf["liste"]:
