@@ -36,6 +36,7 @@ MODELL_PREISE: dict[str, dict[str, float]] = {
     
     # Günstige Worker / Delegations-Modelle (für Durchsuchungen, Scans, Routine)
     "gpt-6-luna": {"input": 0.50, "output": 1.50, "zwischen": 0.75, "teuer": 0.0},
+    "deepseek-v4.1-flash-1214": {"input": 0.105, "output": 0.45, "zwischen": 0.105, "teuer": 0.0},      # Median der ZDR-Angebote, 28.12.2026 (#703)
     "deepseek-v4.1-flash": {"input": 0.14, "output": 0.28, "zwischen": 0.14, "teuer": 0.0},
     "deepseek-chat": {"input": 0.14, "output": 0.28, "zwischen": 0.14, "teuer": 0.0},
     "gemini-2.0-flash": {"input": 0.075, "output": 0.30, "zwischen": 0.075, "teuer": 0.0},

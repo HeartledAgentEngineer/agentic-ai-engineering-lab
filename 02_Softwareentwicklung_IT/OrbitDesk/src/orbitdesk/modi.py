@@ -11,7 +11,7 @@ Format in `themenmodi.json`:
 * ``master``  – ``kontingent|claude|codex|hermes``
 * ``worker``  – ``workflow|claude|codex|hermes`` (``workflow`` nur mit ``modell: null``)
 * ``modell``  – Kennung oder ``None`` (Standard des Werkzeugs); bei ``hermes`` genau
-  ``deepseek/deepseek-v4.1-flash``
+  ``HERMES_MODELL``; frühere Fassungen in gespeicherten Profilen gelten als diese
 
 Unbekannte Werte, Schlüssel und Versionen werden strikt abgelehnt; eine fehlende Datei oder ein
 fehlendes Thema ergibt ``kontingent/workflow/None``. Version-1-Dateien (Textwerte
@@ -58,8 +58,15 @@ WORKER_WERTE = ("workflow", "claude", "codex", "hermes", "agy")
 WORKFLOW = "workflow"
 ZIEL_ROLLEN = ("claude", "codex", "hermes", "agy")
 VORGANG_ID_MUSTER = re.compile(r"[A-Za-z0-9_-]{1,80}")   # Vorgangs- und Sitzungskennungen des Assistenten
-HERMES_MODELL = "deepseek/deepseek-v4.1-flash"
-HERMES_MODELLE = ("deepseek/deepseek-v4.1-flash", "gpt-6-luna", "azure-foundry/gpt-6-luna")
+HERMES_FRUEHER = ("deepseek/deepseek-v4.1-flash-1017", "deepseek/deepseek-v4.1-flash")      # #703
+
+
+def _hermes_modell(wunsch: str) -> str:
+    """Rückweg ohne neue Version: `ORBITDESK_DEEPSEEK` nennt eine frühere Fassung. Anderes bleibt ohne Wirkung."""
+    return wunsch if wunsch in HERMES_FRUEHER else "deepseek/deepseek-v4.1-flash-1214"
+
+
+HERMES_MODELL = _hermes_modell(os.environ.get("ORBITDESK_DEEPSEEK", ""))
 AGY_MODELLE: tuple[tuple[str, str], ...] = (
     ("gemini-4-neon-xhigh", "Gemini 4 Neon (XHigh)"),
     ("gemini-4-neon-high", "Gemini 4 Neon (High)"),
@@ -146,6 +153,8 @@ def _profil_pruefen(thema: str, roh: object) -> Profil:
         modell = _modell_pruefen(modell)
     if worker == WORKFLOW and modell is not None:
         raise ModusFehler(f"„Nach Workflow“ erlaubt kein festes Modell für {thema!r}")
+    if worker == "hermes" and modell in (*HERMES_FRUEHER, "deepseek/deepseek-v4.1-flash-1214"):
+        modell = HERMES_MODELL      # gespeichert ist immer die Vorgabe von damals, nie eine eigene Wahl
     if worker == "hermes" and modell != HERMES_MODELL:
         raise ModusFehler(f"Hermes nutzt genau {HERMES_MODELL!r}; {thema!r} nennt {modell!r}")
     return Profil(master, worker, modell)

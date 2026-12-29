@@ -981,3 +981,15 @@ def test_wechsel_agy_auf_kontingent_bei_wiederherstellungsfehler_bleibt_wiederho
     modi.master_setzen(THEMA, modi.KONTINGENT, repo=repo)
     assert not modi.ist_zwischenmarke(besitz.lesen(master), THEMA)
     assert not modi.geschuetzt(THEMA, repo=repo)
+
+
+def test_deepseek_1214_und_der_rueckweg(tmp_path):      # 703
+    from orbitdesk import kosten_budget, orbi_brain, sprach_agent
+    neu = "deepseek/deepseek-v4.1-flash-1214"
+    assert {modi.HERMES_MODELL, sprach_agent.FAST_BRAIN_MODELL, orbi_brain.BRAIN_PROFILE["hermes"][1], orbi_brain.BRAIN_PROFILE["openrouter_deepseek"][1]} == {neu}
+    assert modi._hermes_modell("deepseek/deepseek-v4.1-flash") == "deepseek/deepseek-v4.1-flash" and modi._hermes_modell("irgendein/teures-modell") == neu
+    datei = tmp_path / "modi.json"
+    for alt in modi.HERMES_FRUEHER:      # gespeicherte Profile bleiben lesbar
+        datei.write_text(json.dumps({"version": 2, "themen": {"probe": {"master": "claude", "worker": "hermes", "modell": alt}}}), encoding="utf-8")
+        assert modi._lesen(datei)["probe"].modell == neu
+    assert kosten_budget.berechne_kosten_usd(neu, 1_000_000, 1_000_000) == 0.555 and kosten_budget.berechne_kosten_usd(neu[:-5], 1_000_000, 0) == 0.14

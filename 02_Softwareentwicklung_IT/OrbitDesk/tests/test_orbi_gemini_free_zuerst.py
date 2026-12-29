@@ -61,7 +61,7 @@ MINUTEN_429_OPENAI = json.dumps([{
 }])
 
 GEMINI = orbi_brain.BrainWahl("gemini_fast", "gemini", "gemini-4-hydrogen", "Test")
-OPENROUTER = orbi_brain.BrainWahl("openrouter_deepseek", "openrouter", "deepseek/deepseek-v4.1-flash", "Test")
+OPENROUTER = orbi_brain.BrainWahl("openrouter_deepseek", "openrouter", "deepseek/deepseek-v4.1-flash-1214", "Test")
 
 
 # --- Reset-Zeitpunkt (Mitternacht Pacific Time) ------------------------------------------------
@@ -228,7 +228,7 @@ def test_aufrufen_wechselt_bei_429_sofort_zu_openrouter(daten_env: Path, modus: 
         limits=_codex(100.0),
     )
     assert [p for p, _ in aufrufe] == ["gemini", "openrouter"]
-    assert erg["provider"] == "openrouter" and erg["modell"] == "deepseek/deepseek-v4.1-flash"
+    assert erg["provider"] == "openrouter" and erg["modell"] == "deepseek/deepseek-v4.1-flash-1214"
     assert erg["ersatz_fuer"] == "gemini" and "OpenRouter" in erg["ersatz_grund"]
     assert "provider" not in aufrufe[0][1]                           # Gemini-Payload unverändert
     assert aufrufe[1][1]["provider"] == {"data_collection": "deny"}   # OpenRouter immer ohne Datensammlung

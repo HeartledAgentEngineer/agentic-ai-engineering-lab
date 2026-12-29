@@ -152,7 +152,7 @@ def test_vier_programme_mit_den_gewuenschten_modellen():
     assert orbi_brain.BRAIN_PROFILE["claude"] == ("claude", "claude-opus-5-6")
     assert orbi_brain.BRAIN_PROFILE["codex"] == ("codex", "gpt-6.3-astra")
     assert orbi_brain.BRAIN_PROFILE["antigravity"][0] == "agy"
-    assert orbi_brain.BRAIN_PROFILE["hermes"] == ("openrouter", "deepseek/deepseek-v4.1-flash")
+    assert orbi_brain.BRAIN_PROFILE["hermes"] == ("openrouter", "deepseek/deepseek-v4.1-flash-1214")
     assert {"claude", "codex", "antigravity", "hermes"} <= set(anzeige.BRAIN_MODI)
 
 

@@ -92,7 +92,7 @@ def stimmen_profil() -> tuple[str, str, str]:
     """(Modell, Stimme, Cache-Präfix) der gewählten Orbi-Stimme; Klaus bleibt Standard."""
     return STIMMEN_PROFILE.get(anzeige.stimme_lesen(), STIMMEN_PROFILE[anzeige.STANDARD_STIMME])
 PCM_RATE = 24000   # Antwort von `response_format: "pcm"`: audio/pcm;rate=24000;channels=1, 16 bit
-FAST_BRAIN_MODELL = "deepseek/deepseek-v4.1-flash"
+FAST_BRAIN_MODELL = modi.HERMES_MODELL
 
 _STANDARD_SPEECH_STYLE = (
     "SPRECHSTIL (strikt einhalten für natürliche Klaus TTS-Sprachausgabe): "

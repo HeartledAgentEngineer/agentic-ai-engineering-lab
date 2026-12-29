@@ -1,5 +1,11 @@
 ## Unveröffentlicht
 
+## [0.13.8] - 2026-12-29
+
+### Geändert
+
+- Hermes und Orbi nutzen DeepSeek V4.1 Flash in der Fassung 1214 statt der vom September. Gespeicherte Profile laufen weiter, der Rückweg geht über `ORBITDESK_DEEPSEEK` (#703).
+
 ## [0.13.7] - 2026-12-29
 
 ### Neu
