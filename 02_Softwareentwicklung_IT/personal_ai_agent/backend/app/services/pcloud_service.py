@@ -1,4 +1,4 @@
-"""pCloud-Anbindung des Agenten — ausschliesslich LESEND.
+"""pCloud-Anbindung des Agenten — LESEND, mit zwei eng begrenzten Ausnahmen.
 
 Warum dieser Dienst:
     Sebastians pCloud haengt auf dem PC als Laufwerk ``P:\\``. Die App soll
@@ -9,9 +9,11 @@ Warum dieser Dienst:
 
 Regeln des Nutzers, die hier als Code gelten (pCloud kennt keinen
 Nur-Lesen-Scope — der Token duerfte technisch alles):
-    * Einziger Zweck ist LESEN. Fuer Schreiben (nur in den Ordner ``Agent/``)
-      gibt es hier bewusst KEINE Methode, ebenso wenig fuer Umbenennen,
-      Verschieben oder Loeschen.
+    * Zweck ist LESEN. Geschrieben wird nur NEU: der Alltags-Bericht
+      (``hochladen``) und auf Wunsch vom 29.12.2026 die geaenderte Fassung
+      eines PDFs neben dem Original (``daneben_speichern``, Issue #851).
+      Fuer Ueberschreiben, Umbenennen, Verschieben oder Loeschen gibt es
+      hier bewusst KEINE Methode.
     * ``Crypto Folder`` wird nicht geoeffnet und nicht durchsucht.
     * Kein rekursiver Lauf: ``suche`` sieht genau EINEN Ordner durch.
       Einzige Ausnahme ist ``baum`` fuer das PDF-Verzeichnis (Issue #849,
@@ -498,6 +500,40 @@ class PCloudService:
         fileid = metas[0].get("fileid") if isinstance(metas, list) and metas else None
         logger.info("pCloud: Datei hochgeladen (%s, %d Bytes)", sichere_name, len(daten))
         return {"name": sichere_name, "fileid": fileid}
+
+    def datei_ort(self, fileid: int) -> Dict[str, Any]:
+        """Name und Ordner einer Datei (``stat``). Verschluesseltes ist gesperrt."""
+        meta = self._api("/stat", fileid=int(fileid)).get("metadata") or {}
+        if meta.get("encrypted") or meta.get("isfolder") or meta.get("parentfolderid") is None or not meta.get("name"):
+            raise PCloudFehler("Diese Datei laesst sich nicht aendern.")
+        if meta.get("canmodify") is False:
+            raise PCloudFehler("In diesen Ordner darf der Agent nicht speichern.")
+        return {"name": str(meta["name"]), "folderid": int(meta["parentfolderid"])}
+
+    def daneben_speichern(self, folderid: int, name: str, daten: bytes) -> Dict[str, Any]:
+        """Neue Datei in einen Ordner legen. Gibt es den Namen schon, vergibt pCloud einen neuen; ueberschrieben wird nie.
+
+        Protokolliert wird nur die Groesse, nie der Name.
+        """
+        if not self.token:
+            raise PCloudNichtKonfiguriert("pCloud ist nicht konfiguriert: PCLOUD_TOKEN fehlt in der .env.")
+        try:
+            antwort = httpx.post(
+                f"https://{self.host}/uploadfile",
+                params={"auth": self.token, "filename": name, "folderid": int(folderid), "renameifexists": 1, "nopartial": 1},
+                files={"file": (name, daten, "application/pdf")}, timeout=90.0)
+            ergebnis = antwort.json()
+        except Exception as e:                        # fremde Meldung kann die URL samt Token enthalten
+            raise PCloudFehler(f"Unklar, ob die neue Fassung gespeichert ist ({e.__class__.__name__}). Bitte im Ordner "
+                               "nachsehen. Das Original ist unveraendert.") from None
+        code = _als_code(ergebnis.get("result"))
+        if code in ANMELDE_CODES:
+            raise _anmeldefehler(code)
+        meta = (ergebnis.get("metadata") or [{}])[0]
+        if code != 0 or not meta.get("fileid") or meta.get("size") != len(daten):
+            raise PCloudFehler("Die neue Fassung wurde nicht vollstaendig gespeichert. Das Original ist unveraendert.")
+        logger.info("pCloud: neue PDF-Fassung gespeichert (%d Bytes)", len(daten))
+        return {"name": str(meta.get("name") or name), "fileid": meta["fileid"]}
 
 
 def _mb(bytes_wert: int) -> str:
