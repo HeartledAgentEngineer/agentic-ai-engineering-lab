@@ -244,6 +244,7 @@ JS = r"""
     return Object.keys(da).sort().map(function (k) { return da[k]; });
   }
   function cfAktive() {
+    if (!board) { tickerZeigen("Der Stand lädt noch. Versuch es gleich noch einmal."); return; }
     var liste = cfProjekte();
     if (!liste.length) { tickerZeigen("Gerade arbeitet kein Projekt. Über „+ Chat“ öffnest du jedes andere."); cfLeiste(true); return; }
     if (fokusProjekt) { fokusSchliessen(); }

@@ -1,5 +1,12 @@
 ## Unveröffentlicht
 
+## [0.12.17] - 2026-12-29
+
+### Geändert
+
+- „Terminal öffnen“ steht nicht mehr in der Projektansicht, dafür gibt es die Chatfenster. Läuft ein Terminal, lässt es sich weiter ausblenden. „Öffne das Terminal“ geht am PC in einem offenen Projekt (#852).
+- „Alle aktiven Chats“ sagt, wenn der Stand noch lädt, statt „Gerade arbeitet kein Projekt“ (#852).
+
 ## [0.12.16] - 2026-12-29
 
 ### Neu
