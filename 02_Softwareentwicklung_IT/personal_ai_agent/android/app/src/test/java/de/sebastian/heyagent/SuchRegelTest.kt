@@ -38,6 +38,7 @@ class SuchRegelTest {
         ).forEach { assertTrue("$it", SuchRegel.istSuchknopf(it, SuchApp.WHATSAPP)) }
         listOf(
             SuchElement(beschreibung = "Senden"), SuchElement(id = "x:id/search_clear"),
+            SuchElement(id = "x:id/research_button"),
             SuchElement(beschreibung = "Sprachsuche"), SuchElement(text = "Ich suche dich morgen auf"),
             SuchElement(id = "x:id/search", beschreibung = "Anrufen"), SuchElement(text = "Chat"),
         ).forEach { assertFalse("$it", SuchRegel.istSuchknopf(it.copy(oben = true), SuchApp.WHATSAPP)) }
@@ -112,5 +113,22 @@ class SuchRegelTest {
         assertEquals(0, lauf(SuchApp.SIGNAL) { Sicht(true, entwurf = true) }.count { it == Schritt.ZURUECK })
         assertEquals(0, lauf(SuchApp.YOUTUBE) { Sicht(true) }.count { it == Schritt.ZURUECK })
         assertEquals(Schritt.KEIN_FENSTER, lauf(SuchApp.SIGNAL) { Sicht(false) }.last())
+    }
+
+    @Test
+    fun keineTeilwoerterUndKeineGesperrtenFelder() {
+        for (hinweis in listOf("Nachricht an Besucher", "Research", "Suche löschen", "Suchen und senden")) {
+            assertFalse(SuchRegel.istSuchfeld(SuchElement(hinweis = hinweis, editierbar = true), SuchApp.SIGNAL))
+        }
+        assertFalse(SuchRegel.istSuchfeld(feld.copy(id = "x:id/research_input"), SuchApp.SIGNAL))
+        assertFalse(SuchRegel.istSuchfeld(feld.copy(hinweis = "History"), SuchApp.YOUTUBE))
+    }
+
+    @Test
+    fun nurEinSichtbaresEingabefeld() {
+        val nachricht = SuchElement(hinweis = "Nachricht", editierbar = true)
+        assertNull(SuchRegel.eindeutigesFeld(listOf(feld, nachricht), SuchApp.SIGNAL))
+        assertNull(SuchRegel.eindeutigesFeld(listOf(feld, feld), SuchApp.SIGNAL))
+        assertEquals(1, SuchRegel.eindeutigesFeld(listOf(nachricht.copy(sichtbar = false), feld), SuchApp.SIGNAL))
     }
 }
