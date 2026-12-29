@@ -150,6 +150,25 @@ def test_auftrag_fuer_alle_wartet_als_plan_auf_das_ja(gespraech, monkeypatch):
     monkeypatch.setattr(os_.orbi_planer.chat_nachricht, "senden", lambda *a, **k: pytest.fail("ohne Ja gesendet"))
     antwort = gespraech.fragen("Gib allen offenen Projekten den nächsten Auftrag")
     assert "alpha" in antwort and "beta" in antwort and gespraech.ausstehend is not None and len(gespraech.ausstehend[0].schritte) == 2
+    lauf = gespraech.laeufe[-1]
+    assert lauf.wartet and lauf.vorschlag and [s["stand"] for s in lauf.plan_stand] == ["wartet", "wartet"], "#808: sonst fehlt der Ja-Knopf"
+
+
+@pytest.mark.parametrize("satz", ["Ja", "Dann delegier das.", "Okay, mach das so!", "Ja, genau."])
+def test_zustimmung_fuehrt_aus_und_zeigt_je_schritt_das_ergebnis(gespraech, monkeypatch, satz):
+    schritte = [{"werkzeug": "chat_anweisen", "args": {"thema": t, "nachricht": "Mach weiter."}} for t in ("alpha", "beta")]
+    monkeypatch.setattr(on, "fragen", lambda *a, **k: {"art": "plan", "schritte": schritte, "gelesen": [], "chat": False, "meta": {}})
+    monkeypatch.setattr(os_.orbi_planer.chat_inspektor, "gebundene_sitzung", lambda t, **k: ("codex", t))
+    monkeypatch.setattr(os_.orbi_planer.chat_nachricht, "senden", lambda h, s, t, n: SimpleNamespace(ok=t == "alpha", meldung=f"{t}: gesendet" if t == "alpha" else "Chat schläft"))
+    gespraech.fragen("Gib allen offenen Projekten den nächsten Auftrag")
+    gespraech.fragen(satz)
+    lauf = gespraech.laeufe[-1]
+    assert lauf.plan_stand == [{"text": "alpha: gesendet", "stand": "erledigt"}, {"text": "Chat schläft", "stand": "gescheitert"}] and not lauf.wartet
+
+
+@pytest.mark.parametrize("satz", ["Mach das nicht", "Dann delegier das an Codex", "Mach das Board zu", "Okay, aber nur Alpha"])
+def test_halbe_zustimmung_zaehlt_nicht(satz):
+    assert not os_.ist_bestaetigung(satz)
 
 
 def test_plan_mit_chat_text_geht_nie_an_den_bezahlten_weg(gespraech, monkeypatch):
