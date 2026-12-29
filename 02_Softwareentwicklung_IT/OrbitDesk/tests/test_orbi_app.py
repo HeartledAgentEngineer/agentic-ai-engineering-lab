@@ -77,6 +77,9 @@ SAETZE = [
     ("Schieb das Projekt beta ganz nach oben", "projekt_verschieben", {"projekt": "beta", "platz": "anfang"}),
     ("Schieb das Projekt beta hinter gamma", "projekt_verschieben", {"projekt": "beta", "platz": "nach", "bezug": "gamma"}),
     ("Schieb Aufgabe 12 vor Aufgabe 10", "aufgabe_verschieben", {"nummer": "12", "platz": "vor", "bezug": "10"}),
+    ("Schieb Issue 12 ganz nach oben", "aufgabe_verschieben", {"nummer": "12", "platz": "anfang"}),
+    ("Schieb Position 3 bei alpha ganz nach oben", "aufgabe_verschieben", {"nummer": "position 3", "platz": "anfang", "thema": "alpha"}),
+    ("Schieb bitte das Issue auf Warteschlangenposition 3 nach ganz oben", "aufgabe_verschieben", {"nummer": "position 3", "platz": "anfang"}),
     ("Setze Issue #12 ans Ende", "aufgabe_verschieben", {"nummer": "12", "platz": "ende"}),
     ("Schieb das Projekt Personal AI Agent vor document_automation", "projekt_verschieben",
      {"projekt": "personal ai agent", "platz": "vor", "bezug": "document_automation"}),
@@ -149,6 +152,13 @@ def test_aufgabe_verschieben_nur_im_selben_projekt(monkeypatch):
     for satz in ("Schieb Aufgabe 12 vor Aufgabe 10", "Schieb Aufgabe 10 hinter 11", "Setze Aufgabe 10 ans Ende", "Schieb Aufgabe 12 nach oben"):
         assert orbi_planer.ausfuehren(_plan(satz)).ok
     assert rufe == [(12, 10), (10, 12), (10, None), (12, 10)]
+    rufe.clear()
+    for satz in ("Schieb Position 3 ganz nach oben", "Schieb Position 2 bei alpha nach oben"):      # #836
+        assert orbi_planer.ausfuehren(_plan(satz)).ok
+    assert rufe == [(12, 10), (11, 10)]
+    assert "die Aufgabe 12 an den Anfang" in orbi_app.vorlesen_aufgabe(_plan("Schieb Position 3 ganz nach oben").schritte[0].args), "vorgelesen wird die Aufgabe, nicht die Position"
+    assert "in mehreren Projekten" in _plan("Schieb Position 1 nach oben").text
+    assert "gibt es dort nicht" in _plan("Schieb Position 9 bei alpha nach oben").text
     assert "nicht im selben Projekt" in _plan("Schieb Aufgabe 12 vor Aufgabe 20").text
     assert "wartet gerade nicht" in _plan("Schieb Aufgabe 99 nach oben").text
 

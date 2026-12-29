@@ -7,7 +7,8 @@ zu berühren.
 Für `claude` nutzt es unter `<daten_ordner>/chat_nachrichten/claude/<sitzung_id>/`:
 - `<id>.json`: offene Rückmeldung (`art="rueckmeldung"`, `id`, `thema`, `sitzung_id`, `nachricht`, `zeit`)
 - `unterwegs/<id>.<ms>.<pid>.json`: von genau einem Hook beansprucht, Ausgabe läuft (#425)
-- `erledigt/<id>.json`: ausgegebene Rückmeldung; die Dateizeit ist die Abholzeit
+- `erledigt/<id>.json`: ausgegebene Rückmeldung; die Dateizeit ist die Abholzeit. Fehlt sie danach im Protokoll des Chats, hat Claude
+  Code den Hook abgebrochen, und `verlorene_zurueckholen` legt sie wieder offen hin (#847)
 - `nachricht_watch.json`: eigene SessionStart-Watch-Marke (getrennt von `registrierung.json`)
 """
 from __future__ import annotations
@@ -35,6 +36,10 @@ ERLEDIGT = "erledigt"
 UNTERWEGS = "unterwegs"
 ANSPRUCH_FRIST = 30.0       # danach gilt ein Hook, der beansprucht, aber nicht ausgegeben hat, als abgebrochen
 SPERRE_FRIST = 2.0            # Sekunden Warten auf einen gleichzeitigen Hook
+ANKUNFT_FRIST = 60.0        # so lange darf es dauern, bis eine ausgegebene Nachricht im Protokoll steht
+ANKUNFT_FENSTER = 3600.0    # Älteres wird nicht mehr nachgeholt
+ANKUNFT_ZEILEN = 20_000
+VERSUCHE = 3                # so oft wird eine Nachricht insgesamt ausgegeben
 WECK_FRIST = 60.0           # ohne Abholung danach „wartet auf Weckung“
 ANMELDUNG_ALT = 24 * 3600.0
 STAND_HOECHSTALTER = 24 * 3600.0
@@ -335,7 +340,15 @@ def zurueckziehen(sitzung_id: str, nid: str) -> bool:
     """#694: Einen noch nicht abgeholten Auftrag aus dem Eingang nehmen. False, sobald ihn ein Hook hat: Dann gilt er als angekommen."""
     if not liegt_noch(sitzung_id, nid):
         return False
-    if bestaetigen(sitzung_id, beanspruchen(sitzung_id, [{"id": nid}])) != 1:
+    meine = beanspruchen(sitzung_id, [{"id": nid}])
+    try:
+        for eintrag in meine:      # sonst hielte `verlorene_zurueckholen` ihn für verloren und brächte ihn doch noch
+            datei = Path(eintrag["_anspruch"])
+            signale._atomar_schreiben(datei, json.dumps({**json.loads(datei.read_text(encoding="utf-8")), "zurueckgezogen": True}, ensure_ascii=False))
+    except (OSError, ValueError, TypeError):
+        freigeben(sitzung_id, meine)
+        return False
+    if bestaetigen(sitzung_id, meine) != 1:
         return False
     regelstand.zurueck("claude", sitzung_id, nid)
     return True
@@ -446,6 +459,7 @@ def weckdiagnose(sitzung_id: str, thema: str, *, zuordnung: dict[str, str] | Non
 
 
 _BEGONNEN: set[str] = set()
+_ANGEKOMMEN: set[str] = set()      # im Protokoll belegt, das bleibt wahr
 
 
 def _arbeit_begonnen(nid: str, protokoll: Path | None) -> bool:
@@ -472,6 +486,62 @@ def _arbeit_begonnen(nid: str, protokoll: Path | None) -> bool:
     except OSError:
         pass
     return False
+
+
+def _im_protokoll(nid: str, protokoll: Path, seit: float) -> bool | None:
+    """Steht die Nachricht seit dem Senden im Chat? `None`: nicht zu entscheiden. Was der Agent selbst schreibt, zählt nicht."""
+    if nid in _ANGEKOMMEN:
+        return True
+    zeilen = 0
+    for roh in chat_inspektor._zeilen_rueckwaerts(protokoll):
+        zeilen += 1
+        if zeilen > ANKUNFT_ZEILEN:
+            return None
+        try:
+            eintrag = json.loads(roh)
+            art, zeit = eintrag.get("type"), eintrag.get("timestamp")
+        except (ValueError, AttributeError):
+            continue
+        if nid in roh and art in ("attachment", "user", "queue-operation") and "hook_cancelled" not in roh[:2000]:      # „queue-operation“: Claude Code hat sie, der Chat liest sie gleich
+            _ANGEKOMMEN.add(nid)
+            return True
+        try:
+            if datetime.fromisoformat(zeit).timestamp() < seit - 5:
+                return False
+        except (ValueError, TypeError):
+            continue
+    return False if zeilen else None
+
+
+def verlorene_zurueckholen(sitzung_id: str, protokoll: Path | None) -> list[str]:
+    """#847: Bricht Claude Code den Hook wegen Überlast ab, verwirft es dessen Ausgabe, der Hook merkt davon nichts. Belegt ist die Ankunft
+    deshalb erst durch das Protokoll. Was dort fehlt, wird wieder offen, höchstens `VERSUCHE`-mal."""
+    geholt: list[str] = []
+    if protokoll is None:
+        return geholt
+    try:
+        ordner = _sitzung_ordner("claude", sitzung_id)
+    except ValueError:
+        return geholt
+    for datei in sorted((ordner / ERLEDIGT).glob("*.json")):
+        nid = datei.stem
+        try:
+            alter = time.time() - datei.stat().st_mtime
+            if nid in _ANGEKOMMEN or not ANKUNFT_FRIST <= alter <= ANKUNFT_FENSTER:
+                continue
+            roh = json.loads(datei.read_text(encoding="utf-8"))
+            if not isinstance(roh, dict) or roh.get("art") != "rueckmeldung" or roh.get("zurueckgezogen") or roh.get("verloren"):
+                continue
+            if _im_protokoll(nid, protokoll, datetime.fromisoformat(roh["zeit"]).timestamp()) is not False:
+                continue
+            versuche = int(roh.get("versuche") or 1)
+            roh.update({"verloren": True} if versuche >= VERSUCHE else {"versuche": versuche + 1})
+            signale._atomar_schreiben(datei, json.dumps(roh, ensure_ascii=False, indent=2))
+            if not roh.get("verloren") and _verschieben(datei, ordner / datei.name):
+                geholt.append(nid)
+        except (OSError, ValueError, KeyError, TypeError):
+            continue
+    return geholt
 
 
 def nachricht_stand(sitzung_id: str, nachricht_id: str = "", *, protokoll: Path | None = None,
@@ -511,7 +581,10 @@ def nachricht_stand(sitzung_id: str, nachricht_id: str = "", *, protokoll: Path 
             pass
         begonnen = _arbeit_begonnen(nid, protokoll)
         status, meldung = ("begonnen", "Abgeholt, danach hat der Chat weitergearbeitet.") if begonnen else (
-            "abgeholt", "Vom Chat abgeholt. Dass er daran arbeitet, ist noch nicht belegt.")
+            "abgeholt", "Im Chat angekommen. Dass er daran arbeitet, ist noch nicht belegt." if nid in _ANGEKOMMEN else
+            "Vom Chat abgeholt. Ob sie dort steht, wird noch geprüft.")
+        if roh.get("verloren") and not begonnen:
+            status, meldung = "nicht_angekommen", "Nicht angekommen, auch nach mehreren Versuchen. Bitte noch einmal senden."
     elif time.time() - gesendet < WECK_FRIST:
         status, meldung = "eingereiht", "Eingereiht, noch nicht abgeholt."
     else:
@@ -519,6 +592,8 @@ def nachricht_stand(sitzung_id: str, nachricht_id: str = "", *, protokoll: Path 
         status, grund = claude_wecken.stand(sitzung_id, nid) or ("wartet_auf_weckung", "")
         meldung = grund if status == "eingereiht" else ("Wartet auf Weckung. " + (grund or weckdiagnose(sitzung_id, str(roh.get("thema") or ""), zuordnung=zuordnung))
                    + " Eine Zeile von dir in diesem Chat holt den Auftrag ab. Bitte nicht noch einmal senden.")
+    if lage != ERLEDIGT and int(roh.get("versuche") or 1) > 1:
+        meldung = "Kam nicht an, OrbitDesk stellt sie noch einmal zu. " + meldung
     return {"id": nid, "status": status, "meldung": meldung,
             "zeit": datetime.fromtimestamp(wann, timezone.utc).isoformat(timespec="seconds")}
 

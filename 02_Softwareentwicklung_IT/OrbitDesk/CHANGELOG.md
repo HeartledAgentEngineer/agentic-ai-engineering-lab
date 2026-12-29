@@ -1,5 +1,14 @@
 ## Unveröffentlicht
 
+## [0.12.1] - 2026-12-29
+
+### Neu
+- Eine Aufgabe lässt sich mit „⤒“ in einem Klick ganz nach oben schieben, in der Liste, im Kanban und nach dem Anklicken der Aufgabe (#836).
+- Orbi versteht „Schieb Position 14 bei OrbitDesk ganz nach oben“ und liest vorher die Nummer der Aufgabe vor (#836).
+
+### Behoben
+- Nachrichten an Claude Code gehen unter Last nicht mehr verloren. Als angekommen gilt eine Nachricht erst, wenn sie im Protokoll des Chats steht. Fehlt sie dort, stellt OrbitDesk sie bis zu zweimal erneut zu und sagt danach ehrlich, dass sie nicht ankam (#847).
+
 ## [0.12.0] - 2026-12-29
 
 ### Behoben
