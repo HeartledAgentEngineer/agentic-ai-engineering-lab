@@ -1,5 +1,10 @@
 ## Unveröffentlicht
 
+## [0.12.5] - 2026-12-29
+
+### Behoben
+- Startet GitHub eine Prüfung neu, zählt nur noch der jüngste Lauf. Abgebrochene alte Läufe färben den Pull Request nicht mehr rot (#871).
+
 ## [0.12.4] - 2026-12-29
 
 ### Neu
