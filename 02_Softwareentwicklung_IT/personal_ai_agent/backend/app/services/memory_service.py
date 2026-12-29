@@ -501,6 +501,12 @@ def _passt(content: str, begriff: str) -> bool:
     return bool(teile) and all(t in text.split() for t in teile)
 
 
+# Woerter, die nichts belegen: Sie stehen in fast jedem Satz.
+_NUTZERWOERTER = frozenset(
+    "nutzer sebastian seine seinen seinem seiner nicht eine einen einem einer gern gerne seit schon wieder jetzt immer "
+    "noch auch aber oder dass wird wurde werden sind haben hatte kein keine keinen mehr sehr ganz lieber oft viel".split())
+
+
 class MemoryService:
     """Orchestrates memory operations: storage, retrieval, extraction."""
 
@@ -513,8 +519,11 @@ class MemoryService:
         importance: Optional[int] = None,
         conversation_id: Optional[str] = None,
         heute: Optional[date] = None,
+        korrigieren: bool = True,
     ) -> str:
         """Speichert eine Erinnerung - neu, als Korrektur, oder gar nicht.
+
+        ``korrigieren=False`` legt eine Korrektur als eigenen Eintrag an; der Aufrufer loest den alten selbst ab (#814).
 
         Rueckgabe ist immer eine gueltige ID:
 
@@ -540,13 +549,14 @@ class MemoryService:
         wichtig_int = int(importance) if importance else 3
 
         kandidat = self._naechster_verwandter(content)
-        if kandidat is not None:
-            if _ist_korrektur(kandidat.get("content", ""), content):
+        korrektur = kandidat is not None and _ist_korrektur(kandidat.get("content", ""), content)
+        if kandidat is not None and (korrigieren or not korrektur):
+            if korrektur:
                 return self._loese_ab(
                     kandidat, content, art, datum, wiederkehrend, wichtig_int,
                     conversation_id,
                 )
-            logger.info("Bereits bekannt (Doppelung), nichts angelegt: %s", content[:80])
+            logger.info("Bereits bekannt (Doppelung), nichts angelegt")
             return kandidat.get("id") or ""
 
         memory_id = chroma_client.add_memory(
@@ -558,7 +568,7 @@ class MemoryService:
             ereignis_datum=datum,
             wiederkehrend=wiederkehrend,
         )
-        logger.info("Erinnerung gespeichert: %s (art=%s)", content[:80], art)
+        logger.info("Erinnerung gespeichert (art=%s)", art)
         return memory_id
 
     def _naechster_verwandter(self, content: str) -> Optional[Dict[str, Any]]:
@@ -624,7 +634,7 @@ class MemoryService:
 
         if not chroma_client.aktualisiere_memory(kandidat.get("id", ""), felder):
             # Kann nur passieren, wenn der Eintrag zwischenzeitlich fehlt.
-            logger.warning("Abloesung fehlgeschlagen - lege neu an: %s", content[:80])
+            logger.warning("Abloesung fehlgeschlagen - lege neu an")
             return chroma_client.add_memory(
                 content=content,
                 embedding=felder["embedding"],
@@ -637,8 +647,8 @@ class MemoryService:
             )
 
         logger.info(
-            "Korrektur: neue Fassung aktiv, alte in history (%d. Fassung): %s",
-            len(verlauf), content[:80],
+            "Korrektur: neue Fassung aktiv, alte in history (%d. Fassung)",
+            len(verlauf),
         )
         return kandidat.get("id", "")
 
@@ -836,6 +846,38 @@ class MemoryService:
 
     # ── extract & store (LLM-based) ───────────────────────────────
 
+    def aussortiert(self, text: str) -> bool:
+        """Liegt das im Papierkorb? Ueberholtes zaehlt nicht: Es darf wieder wahr werden."""
+        neu = _normalisiert(text)
+        return any(_ist_doppelung(_normalisiert(m["content"]), neu)
+                   for m in chroma_client.papierkorb() if not m.get("ueberholt_durch"))
+
+    @staticmethod
+    def belegt(fakt: str, quelle: str) -> bool:
+        """Grobe Pruefung gegen Erfundenes: Der Fakt teilt mindestens ein tragendes Wort mit der Fundstelle."""
+        def tragend(text: str) -> set:
+            return {w for w in _tokens(text) if len(w) >= 4 or w.isdigit()} - _NUTZERWOERTER
+        return len(fakt) > 10 and bool(tragend(fakt) & tragend(quelle))
+
+    def widerspricht(self, text: str) -> Optional[str]:
+        """Kennung des fast gleichen Eintrags, den ``text`` berichtigt, z. B. eine andere Zahl."""
+        alt = self._naechster_verwandter(text)
+        return alt["id"] if alt and _ist_korrektur(alt.get("content", ""), text) else None
+
+    def ablosen(self, alt: Dict[str, Any], neu_id: str) -> bool:
+        """Alter Fakt in den Papierkorb und in den Verlauf des neuen (#814). Wichtiges und Zurueckgeholtes bleibt."""
+        if int(alt.get("importance") or 3) >= 4 or alt.get("behalten"):
+            return False
+        neu = next((m for m in chroma_client.get_all_memories(limit=100000) if m["id"] == neu_id), None)
+        if neu is None:
+            return False
+        verlauf = list(alt.get("history") or []) + list(neu.get("history") or []) + [{
+            "inhalt": alt.get("content", ""), "abgeloest_am": datetime.now(timezone.utc).isoformat(),
+            "geschrieben_am": alt.get("timestamp"), "art": normalisiere_art(alt.get("category"))}]
+        chroma_client.aktualisiere_memory(neu_id, {"history": verlauf})
+        chroma_client.aktualisiere_memory(alt["id"], {"ueberholt_durch": neu_id})
+        return chroma_client.papierkorb_setzen([alt["id"]], True) == 1
+
     def extract_and_store_memories(
         self,
         user_message: str,
@@ -855,10 +897,9 @@ class MemoryService:
         facts = llm_service.extract_memories(user_message, llm_reply)
         stored_ids = []
         # Was der Nutzer aussortiert hat, lernt der Agent nicht von selbst wieder.
-        aussortiert = [_normalisiert(m["content"]) for m in chroma_client.papierkorb()]
 
         for fact in facts:
-            if len(fact) > 10 and not any(_ist_doppelung(a, _normalisiert(fact)) for a in aussortiert):
+            if len(fact) > 10 and not self.aussortiert(fact):
                 memory_id = self.store_memory(
                     content=fact,
                     conversation_id=conversation_id,

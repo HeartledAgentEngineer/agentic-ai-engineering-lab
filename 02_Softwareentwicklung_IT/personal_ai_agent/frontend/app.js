@@ -12417,6 +12417,14 @@ async function zeichneErinnerungen() {
             kopf.innerHTML = escapeHtml(teile.join(' · '));
             zeile.appendChild(kopf);
 
+            const f = m.fundstelle;                     // woher der Fakt stammt (Issue #814)
+            if (f && f.text) {
+                const quelle = document.createElement('div');
+                quelle.className = 'memory-meta';
+                quelle.textContent = `Aus deiner Nachricht vom ${String(f.zeit || '').slice(0, 10).split('-').reverse().join('.')}: „${f.text}“`;
+                zeile.appendChild(quelle);
+            }
+
             const weg = document.createElement('button');
             weg.type = 'button';
             weg.className = 'memory-del';

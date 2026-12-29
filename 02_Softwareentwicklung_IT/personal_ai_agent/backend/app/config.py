@@ -200,6 +200,8 @@ class Settings(BaseSettings):
     chroma_collection_name: str = "agent_memories"
     # Unnuetze Erinnerungen nachts selbst in den Papierkorb legen (Issue #814)
     erinnerungen_nachts: bool = True
+    # Nachts aus neuen Gespraechen wenige dauerhafte Fakten ableiten (Issue #814)
+    nachdenken_nachts: bool = True
 
     # Einbettungen fuer die Erinnerungen laufen ueber OpenRouter (Entscheidung
     # Sebastian, 25.09.2026; siehe docs/konzept-gedaechtnis.md
