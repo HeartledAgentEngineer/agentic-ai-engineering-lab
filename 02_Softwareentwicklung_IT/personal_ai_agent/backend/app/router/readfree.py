@@ -10,7 +10,7 @@ from pydantic import BaseModel, Field
 from starlette.concurrency import run_in_threadpool
 
 from app.router.cloud import _dienst, _ergebnis
-from app.services import pdf_aendern
+from app.services import pdf_aendern, pdf_ergaenzen
 from app.services.cloud_pdfs import cloud_pdfs
 
 router = APIRouter(prefix="/api/readfree")
@@ -85,43 +85,54 @@ def cloud(auswahl: Auswahl):
 
 class Aenderung(BaseModel):
     fileid: int = Field(gt=0)
-    satz: str = Field(min_length=1, max_length=200)
+    satz: str = Field(min_length=1, max_length=500)
 
 
 class Speichern(Aenderung):
     pruefsumme: str = Field(pattern=r"^[0-9a-f]{64}$")      # aus der Vorschau: Nur was gezeigt wurde, wird gespeichert
 
 
-def _original(fileid: int, satz: str):
-    """Die Summe gilt für Original und Auftrag: Eine andere Änderung braucht eine eigene Vorschau."""
-    dienst = _dienst()
+def _pdf(dienst, fileid: int) -> bytes:
     daten = _ergebnis(lambda: dienst.datei_bytes(fileid, max_bytes=LIMIT))
     if not daten.startswith(b"%PDF-"):
         raise HTTPException(422, "Die Datei ist kein PDF.")
-    return dienst, daten, hashlib.sha256(satz.encode() + b"\0" + daten).hexdigest()
+    return daten
 
 
-def _aendern(arbeit):
+def _bauen(auftrag: "Aenderung"):
+    """(Dienst, Vorschau, neue Fassung). Die Summe gilt für Auftrag und alle beteiligten PDFs: Alles andere braucht eine eigene Vorschau."""
+    dienst = _dienst()
+    daten, satz = _pdf(dienst, auftrag.fileid), auftrag.satz
+    summe = hashlib.sha256(satz.encode() + b"\0" + daten)
     try:
-        return arbeit()
+        teile = pdf_ergaenzen.zerlegen(satz)
+        if teile is None:
+            zeigen, neu = pdf_aendern.vorschau(daten, satz), pdf_aendern.aendern(daten, satz)
+        else:
+            zweites = None
+            if teile["art"] == "anhang":
+                treffer = pdf_ergaenzen.zweites_pdf(teile["begriff"], auftrag.fileid,
+                                                    _ergebnis(lambda: cloud_pdfs.suche(teile["begriff"])))
+                zweites = (treffer, _pdf(dienst, treffer["fileid"]))
+                summe.update(b"\0" + str(treffer["fileid"]).encode() + b"\0" + zweites[1])
+            zeigen, neu = pdf_ergaenzen.ergaenzen(daten, teile, zweites)
     except pdf_aendern.PdfAenderungFehler as e:
         raise HTTPException(422, str(e)) from None
+    return dienst, {**zeigen, "pruefsumme": summe.hexdigest()}, neu
 
 
 @router.post("/aendern/vorschau")
 def aendern_vorschau(auftrag: Aenderung):
     """Zeigt, was sich ändern würde. Speichert nichts (Issue #851)."""
-    _, daten, summe = _original(auftrag.fileid, auftrag.satz)
-    return privat({**_aendern(lambda: pdf_aendern.vorschau(daten, auftrag.satz)), "pruefsumme": summe})
+    return privat(_bauen(auftrag)[1])
 
 
 @router.post("/aendern/speichern")
 def aendern_speichern(auftrag: Speichern):
     """Legt die neue Fassung neben das Original. Das Original bleibt immer unberührt."""
-    dienst, daten, summe = _original(auftrag.fileid, auftrag.satz)
-    if summe != auftrag.pruefsumme:
+    dienst, zeigen, neu = _bauen(auftrag)
+    if zeigen["pruefsumme"] != auftrag.pruefsumme:
         raise HTTPException(409, "Das PDF oder der Auftrag hat sich inzwischen geändert. Bitte die Vorschau neu ansehen.")
-    neu = _aendern(lambda: pdf_aendern.aendern(daten, auftrag.satz))
     if len(neu) > LIMIT:
         raise HTTPException(413, "Die neue Fassung wäre größer als 8 MB und wurde nicht gespeichert.")
     ort = _ergebnis(lambda: dienst.datei_ort(auftrag.fileid))
