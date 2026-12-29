@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import json
 import re
+import subprocess
 import threading
 from datetime import datetime, timezone
 from typing import Any
@@ -24,6 +25,12 @@ def _schluessel(name: Any) -> str:
     return re.sub(r"[^a-z0-9]", "", str(name or "").lower())
 
 
+def _gehoert(workflow: Any, ziel: str) -> bool:
+    """Der Prüflauf darf auch anders heißen als das Projekt: `document_automation` gehört zu `docauto`."""
+    erstes = (str(workflow or "").split() or [""])[0].replace("_", "-")
+    return _schluessel(workflow).startswith(ziel) or _schluessel(bindung.projekt(erstes)) == ziel
+
+
 def github(rollup: Any, projekt: str) -> dict[str, str]:
     """`art`: belegt, uebersprungen, laeuft, rot, ohne (keine eigene Prüfung) oder leer (Pull Request ohne Projekt)."""
     ziel = _schluessel(bindung.projekt(projekt))
@@ -32,7 +39,7 @@ def github(rollup: Any, projekt: str) -> dict[str, str]:
     tests = []
     for c in rollup if isinstance(rollup, list) else []:
         name = str(c.get("name") or "") if isinstance(c, dict) else ""
-        if name and _schluessel(c.get("workflowName")).startswith(ziel) and name != "Betroffen?" and not name.endswith(" ok"):
+        if name and _gehoert(c.get("workflowName"), ziel) and name != "Betroffen?" and not name.endswith(" ok"):
             tests.append((name, str(c.get("conclusion") or "").upper(), str(c.get("status") or "").upper()))
     gut = [n for n, e, _ in tests if e == "SUCCESS"]
     if not tests:
@@ -55,12 +62,23 @@ def _lesen() -> list[dict[str, Any]]:
     return [e for e in roh if isinstance(e, dict)] if isinstance(roh, list) else []
 
 
+def voller_commit(commit: str) -> str:
+    """Schlägt eine Kurzform im Hauptordner nach. Unbekannt oder mehrdeutig ist ein Fehler, geraten wird nicht."""
+    if re.fullmatch(r"[0-9a-f]{40}", commit) or not re.fullmatch(r"[0-9a-f]{7,39}", commit):
+        return commit      # das Format prüft `eintragen`
+    from . import leitwarte_daten as ld      # erst hier, weil es dieses Modul benutzt
+    try:
+        return ld._ausfuehren(["git", "rev-parse", "--verify", "--quiet", commit + "^{commit}"], ld.repo_wurzel()).strip()
+    except (OSError, subprocess.SubprocessError) as fehler:
+        raise ValueError("Der Commit ist hier nicht bekannt oder nicht eindeutig.") from fehler
+
+
 def eintragen(projekt: str, commit: str, typ: str, bestanden: bool) -> dict[str, Any]:
     """Hält eine Abnahme fest. Nur feste Angaben, damit nie Persönliches in der Datei landet."""
     if not re.fullmatch(r"[a-z0-9][a-z0-9-]{0,79}", projekt):
         raise ValueError("Das Projekt ist ungültig.")
-    if not re.fullmatch(r"[0-9a-f]{7,40}", commit):
-        raise ValueError("Der Commit ist ungültig, gebraucht werden 7 bis 40 Zeichen.")
+    if not re.fullmatch(r"[0-9a-f]{40}", commit):      # eine Kurzform könnte zu zwei Commits passen
+        raise ValueError("Der Commit ist ungültig, gebraucht wird die volle Kennung mit 40 Zeichen.")
     if typ not in TYPEN:
         raise ValueError("Der Prüftyp ist unbekannt. Erlaubt: " + ", ".join(TYPEN))
     e = dict(projekt=bindung.projekt(projekt), commit=commit, typ=typ, bestanden=bool(bestanden),
@@ -76,14 +94,15 @@ def lokal(projekt: str, commit: str, noetig: bool, alle: list[dict[str, Any]] | 
     eigene = [e for e in (_lesen() if alle is None else alle) if ziel and e.get("projekt") == ziel]
     if not eigene:
         return "Abnahme am Gerät: nicht nachgewiesen" if noetig else ""
-    e = next((e for e in reversed(eigene) if commit and str(e.get("commit")).startswith(commit[:7])), None)
+    e = next((e for e in reversed(eigene) if commit and e.get("commit") == commit), None)
     if e is None:
         return "Abnahme am Gerät: veraltet, sie galt einem anderen Commit"
     wo = TYPEN.get(str(e.get("typ")), "")
     return f"Abnahme {wo}: " + ("bestanden" if e.get("bestanden") is True else "nicht bestanden")
 
 
-def zeilen(p: dict[str, Any], alle: list[dict[str, Any]] | None = None) -> list[str]:
+def zeilen(p: dict[str, Any], commit: str, alle: list[dict[str, Any]] | None = None) -> list[str]:
+    """`commit` ist die volle Kennung. Das gekürzte `pr_commit` der Anzeige reicht als Beleg nicht."""
     b = p.get("beleg") or {}
     merge = "Merge: in main bestätigt" if p.get("merge") == "gelandet" else "Merge: noch nicht erfolgt"
-    return [t for t in (b.get("text"), lokal(str(p.get("projekt") or ""), str(p.get("pr_commit") or ""), b.get("art") == "ohne", alle), merge) if t]
+    return [t for t in (b.get("text"), lokal(str(p.get("projekt") or ""), str(commit or ""), b.get("art") == "ohne", alle), merge) if t]

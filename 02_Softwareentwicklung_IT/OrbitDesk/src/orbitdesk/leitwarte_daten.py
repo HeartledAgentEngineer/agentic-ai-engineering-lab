@@ -794,7 +794,7 @@ def board_daten(
         if p["ci"] == "gruen" and not p["entwurf"] and in_main_enthalten(repo, oid, runner):
             p["merge"] = "gelandet"
         p["landung"] = landestand(p, prs_alt[0] if prs_alt else None)
-        p["belege"] = pruefbeleg.zeilen(p, abnahmen)
+        p["belege"] = pruefbeleg.zeilen(p, oid, abnahmen)
     ergebnis["github_abruf"] = next(iter(prs_alt or abruf), "")
     technik["prs"] = [lt.auszug(p, lt.PR) for p in technik_prs]
 

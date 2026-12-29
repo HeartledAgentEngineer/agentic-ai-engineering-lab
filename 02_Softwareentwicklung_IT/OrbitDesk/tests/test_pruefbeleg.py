@@ -1,6 +1,8 @@
 """#559: Übersprungene Prüfungen, Sammelprüfungen und fremde Workflows sind kein Beleg für das Projekt."""
 from __future__ import annotations
 
+import subprocess
+
 import pytest
 
 from orbitdesk import cli, leitwarte_daten as ld, pruefbeleg as pb, signale
@@ -42,15 +44,34 @@ def test_unbeteiligte_projekte_blockieren_nicht_und_der_text_nennt_was_lief():
     assert pb.github(SAMMEL, "")["text"] == ""
 
 
+def test_ein_anders_benannter_prueflauf_gehoert_zum_projekt():
+    lauf = [c("ESLint + node:test", workflow="document_automation")]
+    assert pb.github(lauf, "docauto")["art"] == pb.github(lauf, "document-automation")["art"] == "belegt"
+    assert pb.github(lauf, "orbitdesk")["art"] == "ohne"
+
+
+ALT, NEU = "abcdef1" + "0" * 33, "abcdef1" + "1" * 33      # gleiche ersten sieben Zeichen
+
+
 def test_abnahme_am_geraet_gilt_nur_fuer_ihren_commit(tmp_path, monkeypatch, capsys):
     monkeypatch.setattr(signale, "daten_ordner", lambda: tmp_path)
-    p = dict(projekt="alpha", pr_commit="abcdef1", merge="bereit", beleg=dict(art="ohne", text="GitHub: keine"))
-    assert pb.zeilen(p)[1] == "Abnahme am Gerät: nicht nachgewiesen"
-    assert cli.main(["abnahme", "alpha", "abcdef1234", "tablet", "bestanden"]) == 0
-    assert pb.zeilen(p)[1] == "Abnahme am Tablet: bestanden" and "veraltet" in pb.zeilen(dict(p, pr_commit="1234567"))[1]
-    assert pb.lokal("beta", "abcdef1", False) == "" and pb.zeilen(dict(p, merge="gelandet"))[-1] == "Merge: in main bestätigt"
-    pb.eintragen("alpha", "abcdef1234", "handy", False)
-    assert pb.zeilen(p)[1] == "Abnahme am Handy: nicht bestanden", "das jüngste Ergebnis zählt"
-    for falsch in (["abnahme", "alpha", "kein commit", "tablet", "bestanden"], ["abnahme", "alpha", "abcdef1", "Omas Tablet", "bestanden"]):
+    p = dict(projekt="alpha", merge="bereit", beleg=dict(art="ohne", text="GitHub: keine"))
+    assert pb.zeilen(p, ALT)[1] == "Abnahme am Gerät: nicht nachgewiesen"
+    assert cli.main(["abnahme", "alpha", ALT, "tablet", "bestanden"]) == 0
+    assert pb.zeilen(p, ALT)[1] == "Abnahme am Tablet: bestanden"
+    assert all("veraltet" in pb.zeilen(p, anderer)[1] for anderer in (NEU, "abcdef1", ""))
+    assert pb.lokal("beta", ALT, False) == "" and pb.zeilen(dict(p, merge="gelandet"), ALT)[-1] == "Merge: in main bestätigt"
+    pb.eintragen("alpha", ALT, "handy", False)
+    assert pb.zeilen(p, ALT)[1] == "Abnahme am Handy: nicht bestanden", "das jüngste Ergebnis zählt"
+    for falsch in (["abnahme", "alpha", "kein commit", "tablet", "bestanden"], ["abnahme", "alpha", ALT, "Omas Tablet", "bestanden"]):
         assert cli.main(falsch) == 2
     assert "Omas" not in (tmp_path / "abnahmen.json").read_text(encoding="utf-8")
+
+
+def test_eine_kurzform_wird_nachgeschlagen_und_nie_geraten(tmp_path, monkeypatch):
+    monkeypatch.setattr(signale, "daten_ordner", lambda: tmp_path)
+    monkeypatch.setattr(ld, "repo_wurzel", lambda: tmp_path)
+    monkeypatch.setattr(ld, "_ausfuehren", lambda befehl, _wo: NEU + "\n" if "abcdef1^{commit}" in befehl else (_ for _ in ()).throw(
+        subprocess.CalledProcessError(1, befehl)))
+    assert cli.main(["abnahme", "alpha", "abcdef1", "pc", "bestanden"]) == 0 and pb._lesen()[-1]["commit"] == NEU
+    assert cli.main(["abnahme", "alpha", "1234567", "pc", "bestanden"]) == 2 and len(pb._lesen()) == 1

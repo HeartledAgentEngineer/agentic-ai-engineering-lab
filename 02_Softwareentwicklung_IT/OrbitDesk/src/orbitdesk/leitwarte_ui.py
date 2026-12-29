@@ -6638,7 +6638,7 @@ def render_js() -> str:
         s.ci === "gruen" && s.pr.merge === "nachziehen" && !s.pr.entwurf ? "Wartet · Branch aktualisieren" :
         standVeraltetFuerEinflug(s) ? "Vor dem Schild · Stand veraltet" :
         s.ci === "rot" && board && (board.ci_gruende || {})[s.pr.nummer] ? "Prüfung rot · " + rotKurz(board.ci_gruende[s.pr.nummer]) :
-        s.ci === "gruen" && s.pr.merge === "bereit" && !s.pr.entwurf && !s.pr.freigabe_fehlt && !(aktiv && aktiv.art === "wartet") ? "Darf ich landen? · Alles grün" :
+        s.ci === "gruen" && s.pr.merge === "bereit" && !s.pr.entwurf && !s.pr.freigabe_fehlt && !(aktiv && aktiv.art === "wartet") ? "Darf ich landen? · " + (s.pr.beleg && s.pr.beleg.art === "uebersprungen" ? "Projekttests übersprungen" : "Alles grün") :
         "Pull Request · " + ciText + " · " + mergePhase(s.pr, aktiv);
     } else {
       github = s.vermisst ? "Arbeitsplatz frei · Merge wird geprüft" :

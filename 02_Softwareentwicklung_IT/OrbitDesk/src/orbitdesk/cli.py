@@ -1227,7 +1227,7 @@ def _parser() -> argparse.ArgumentParser:
     anlegen.add_argument("--master", default="claude", help="kontingent, claude, codex, hermes oder agy (Standard claude)")
     abnahme = unter.add_parser("abnahme", help="Abnahme am Gerät für einen Commit festhalten (nur lokal)")
     abnahme.add_argument("projekt")
-    abnahme.add_argument("commit", help="7 bis 40 Zeichen")
+    abnahme.add_argument("commit", help="Commit, eine Kurzform wird im Hauptordner nachgeschlagen")
     abnahme.add_argument("typ", metavar="TYP", help="pc, tablet, handy oder browser")
     abnahme.add_argument("ergebnis", choices=("bestanden", "gescheitert"))
     vibe = unter.add_parser("vibe", help="Arbeitsweise Vibe eines Themas ein- oder ausschalten (nur von Hand)")
@@ -1418,7 +1418,7 @@ def main(argv: list[str] | None = None) -> int:
     if args.befehl == "abnahme":
         from . import pruefbeleg
         try:
-            e = pruefbeleg.eintragen(args.projekt, args.commit, args.typ, args.ergebnis == "bestanden")
+            e = pruefbeleg.eintragen(args.projekt, pruefbeleg.voller_commit(args.commit), args.typ, args.ergebnis == "bestanden")
         except ValueError as fehler:
             print(fehler, file=sys.stderr)
             return 2
