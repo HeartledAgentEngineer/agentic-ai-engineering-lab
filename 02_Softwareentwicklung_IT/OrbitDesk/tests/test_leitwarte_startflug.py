@@ -234,3 +234,23 @@ def test_shuttle_liegt_im_orbit_flach():
     js = leitwarte_ui.render_js()
     assert float(re.search(r"ORBIT_NEIGUNG = ([\d.]+)", js).group(1)) <= 0.35
     assert js.count("ORBIT_NEIGUNG * Math.cos(") == 2
+
+
+def test_shuttle_fliegt_beim_hochziehen_der_konsole_nach_hinten():
+    """#883: erst am selben Fleck und gleich groß, dann stetig kleiner bis auf den neuen Platz."""
+    js = _js()
+    erg = _node(js[js.index("  var AUSWEICH_S = "):js.index("  function weichtAus()")] + """
+      var gross = { x: 260, y: 40, w: 900, h: 350 }, klein = { x: 260, y: 40, w: 900, h: 200 }, p = new THREE.Vector3(0.4, -0.3, -0.5), teil = {};
+      function bild(q, f) { var h = Math.tan(kamera.fov * Math.PI / 360) * (kamera.position.z - q.z);
+        return [f.x + (q.x / (h * f.w / f.h) + 1) * f.w / 2, f.y + (1 - q.y / h) * f.h / 2, f.h / h]; }
+      function reihe(f, n) { var r = []; for (var i = 0; i < n; i++) { r.push(bild(ausweichen(teil, p, f, kamera, 0.033, false), f)); } return r; }
+      var vor = reihe(gross, 1)[0], hin = reihe(klein, 150), zurueck = reihe(gross, 150), ruhig = {};
+      ausweichen(ruhig, p, gross, kamera, 0.033, true);
+      console.log(JSON.stringify({ vor: vor, hin: hin, ziel: bild(p, klein), zurueck: zurueck, ruhig: ausweichen(ruhig, p, klein, kamera, 0.033, true).distanceTo(p), ausweg: teil.ausweg }));""")
+    assert all(abs(a - b) < 0.12 * abs(a) for a, b in zip(erg["vor"], erg["hin"][0]))      # kein Sprung im ersten Bild
+    groessen = [b[2] for b in erg["hin"]]
+    assert all(a >= b for a, b in zip(groessen, groessen[1:])) and groessen[20] > groessen[-1] * 1.05
+    assert max(abs(a - b) for a, b in zip(erg["hin"][-1], erg["ziel"])) < 1
+    wieder = [b[2] for b in erg["zurueck"]]
+    assert all(a <= b for a, b in zip(wieder, wieder[1:])) and abs(wieder[-1] - erg["vor"][2]) < 1
+    assert erg["ruhig"] == 0 and erg["ausweg"] is None

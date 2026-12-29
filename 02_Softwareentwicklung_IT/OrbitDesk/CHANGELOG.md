@@ -1,5 +1,13 @@
 ## Unveröffentlicht
 
+## [0.12.10] - 2026-12-29
+
+### Neu
+- Neue Issues und eine geänderte Reihenfolge in „Was noch kommt“ stehen mit Uhrzeit im Orbi-Chat. „Neues ansagen“ liest sie vor (#881).
+
+### Geändert
+- Wird die Konsole hochgezogen, fliegen die Shuttles nach hinten in den freien Bereich, statt nur kleiner zu werden. Beim Herunterziehen kommen sie wieder nach vorn (#883).
+
 ## [0.12.9] - 2026-12-29
 
 ### Neu

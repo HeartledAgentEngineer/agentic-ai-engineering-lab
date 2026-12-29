@@ -7426,6 +7426,25 @@ _SKRIPT = r"""(function () {
     return links.concat(links.slice().reverse().map(function (p) { return [1 - p[0], p[1]]; }))
       .map(function (p) { return [p[0] * fb.w, p[1] * fb.w]; });
   }
+  // #883: Ändert die Konsole die Fenstergröße, bleibt jedes Shuttle zuerst genau dort, wo es zu sehen war, und fliegt dann im Raum auf
+  // seinen neuen Platz: nach hinten, wenn das Fenster kleiner wird, sonst wieder nach vorn. `p` ist der Platz auf der Bahn.
+  var AUSWEICH_S = 0.55;
+  function ausweichen(teil, p, fb, kamera, dt, ruhig) {
+    var alt = teil.rahmen, w = teil.ausweg, steil = Math.tan(kamera.fov * Math.PI / 360);
+    if (alt && (alt.x !== fb.x || alt.y !== fb.y || alt.w !== fb.w || alt.h !== fb.h)) {
+      var war = teil.gezeigt.clone(), halb = steil * (kamera.position.z - war.z);
+      var x = alt.x + (war.x / (halb * alt.w / alt.h) + 1) * alt.w / 2, y = alt.y + (1 - war.y / halb) * alt.h / 2;
+      var tiefe = Math.max(0.6, (kamera.position.z - war.z) * fb.h / alt.h);      // näher heran: im kleineren Fenster gleich groß
+      halb = steil * tiefe;
+      w = new THREE.Vector3(((x - fb.x) / fb.w * 2 - 1) * halb * fb.w / fb.h, (1 - (y - fb.y) / fb.h * 2) * halb, kamera.position.z - tiefe).sub(p);
+    }
+    if (w) { w.multiplyScalar(Math.exp(-dt / AUSWEICH_S)); if (ruhig || w.length() < 0.002) { w = null; } }
+    teil.ausweg = w;
+    teil.rahmen = { x: fb.x, y: fb.y, w: fb.w, h: fb.h };
+    teil.gezeigt = w ? p.clone().add(w) : p.clone();
+    return teil.gezeigt.clone();
+  }
+  function weichtAus() { return !!szene3d && Object.keys(szene3d.teile).some(function (k) { return !!szene3d.teile[k].ausweg; }); }
   function szene3dZeichnen(jetzt, fb, alle, dpr) {
     var cv3 = el("orbit3d");
     var breite = Math.max(1, Math.round(fb.w / dpr)), hoehe = Math.max(1, Math.round(fb.h / dpr));
@@ -7470,6 +7489,7 @@ _SKRIPT = r"""(function () {
       teil.gruppe.quaternion.copy(orbitLage(lage.gier + orbitKurs(tangente) * teil.fahrt, teil.nick, orbitBanking(s)));
       var pNow = pBasis.clone();
       if (!bewegungRuhig()) { pNow.y += Math.sin(jetzt / (imLimit ? 1300 : 900) + s.phase) * 0.008; }   // Grundschweben nur in der Hoehe
+      pNow = ausweichen(teil, pNow, fb, szene3d.kamera, dtZ, bewegungRuhig());
       teil.gruppe.position.copy(pNow);
       szene3dRueckbahn(teil, s, kurve, aspekt, bahnen);
       if (teil.grau !== imLimit || teil.ton !== ton) {
@@ -7613,7 +7633,7 @@ _SKRIPT = r"""(function () {
   }
   function bildZeichnen(jetzt) {
     // Adaptives Frame-Pacing (#169, #345): Abstände in bildAbstand, bei Interaktion, Flug oder Landung 60 FPS.
-    var schnell = anrufAktiv || (jetzt - (maus.bewegt || 0) < 1200) || klappeBewegt(jetzt) || shuttles.some(function (sh) { return inBewegung(sh, jetzt); }) ||
+    var schnell = anrufAktiv || (jetzt - (maus.bewegt || 0) < 1200) || klappeBewegt(jetzt) || weichtAus() || shuttles.some(function (sh) { return inBewegung(sh, jetzt); }) ||
       (!!probe && orbitAnflugAktiv(probe.orbit));   // #342: Anflug fluessig mit 60 FPS, Ruhe bleibt bei 30
     var dtS = Math.min(0.1, Math.max(0.008, (jetzt - (letztes || jetzt)) / 1000));
     var echtS = Math.min(1, Math.max(0, (jetzt - (letztes || jetzt)) / 1000));   // Landung in echter Zeit, auch bei wenigen Bildern

@@ -1,7 +1,7 @@
 """Orbis Chronik: das fortlaufende Log im Chat (#715).
 
 Aus dem Kurzbericht entstehen Ereignisse mit Uhrzeit: gestartet, wartet auf dich, hakt, arbeitet weiter, gelandet. Dazu kommt der Weg
-jedes Pull Requests bis zum Aufräumen (#866). Alle Sätze stehen hier fest, nie kommt Text aus einem Chat hinein. Sie bleiben wie das
+jedes Pull Requests bis zum Aufräumen (#866), dazu neue Issues und eine geänderte Reihenfolge (#881). Außer Titeln stehen alle Sätze hier fest, nie kommt Text aus einem Chat hinein. Sie bleiben wie das
 Gespräch mit Orbi nach einem Neustart erhalten. Alles liegt nur in `orbi-chronik.json` im Datenordner. Nicht gespeichert werden
 Gespräche, die die Datenschutzprüfung sperrt, und Antworten, die Chat-Inhalte tragen können (`nur_lokal`).
 """
@@ -14,7 +14,8 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any
 
-from . import orbi_bericht, orbi_ueberblick, signale, sprach_agent
+from . import issue_thema, orbi_bericht, orbi_ueberblick, signale, sprach_agent
+from .leitwarte_bindung import zuordnung
 
 DATEI = "orbi-chronik.json"
 EREIGNISSE, GESPRAECHE, HINWEISE, NEUE = 600, 100, 300, 30
@@ -31,7 +32,8 @@ def _pfad() -> Path:
 
 
 def _lesen() -> dict[str, Any]:
-    leer: dict[str, Any] = {"nr": 0, "lagen": {}, "ereignisse": [], "gespraeche": [], "hinweise": {}, "prs": {}, "prs_bekannt": 0}
+    leer: dict[str, Any] = {"nr": 0, "lagen": {}, "ereignisse": [], "gespraeche": [], "hinweise": {}, "prs": {}, "prs_bekannt": 0,
+                            "issue_max": 0, "folge": {}, "folge_neu": {}}
     try:
         roh = json.loads(_pfad().read_text(encoding="utf-8"))
     except (OSError, ValueError):
@@ -113,6 +115,55 @@ def _ablauf(d: dict[str, Any], board: dict[str, Any], jetzt: datetime, neu: Any)
         d["prs_bekannt"] = 1
 
 
+def _verschoben(alt: list[int], neu: list[int]) -> int | None:
+    """Die eine Aufgabe, deren neuer Platz den Unterschied erklärt. Beim Tausch von Nachbarn ist es die vorgezogene."""
+    return next((n for n in neu if [x for x in alt if x != n] == [x for x in neu if x != n]), None)
+
+
+def _warteschlange(d: dict[str, Any], board: dict[str, Any], jetzt: datetime, neu: Any) -> None:
+    """#881: Neue Issues und eine geänderte Reihenfolge in „Was noch kommt“."""
+    if any(str(f).startswith("issues") for f in board.get("fehler") or []):
+        return
+    lokal, titel, frisch = issue_thema.laden(), {}, {}
+    issues = [i for i in board.get("issues") or [] if type(i.get("nummer")) is int]
+    for i in sorted(issues, key=lambda i: i["nummer"]):
+        projekt = zuordnung(i, lokal)[0]
+        if not projekt or not orbi_bericht._offen(projekt):
+            continue
+        titel[i["nummer"]] = str(i.get("titel") or "").split(": ", 1)[-1].rstrip(".")
+        if d["issue_max"] and i["nummer"] > d["issue_max"]:
+            frisch.setdefault(projekt, []).append(i)
+    for projekt, liste in frisch.items():
+        nummern = [i["nummer"] for i in liste]
+        zeit = orbi_bericht._zeit(liste[-1].get("erstellt")) or jetzt
+        namen = "; ".join(f"#{n} {titel[n]}" for n in nummern[:3]) + (f" und {len(nummern) - 3} weitere" if len(nummern) > 3 else "")
+        neu("ablauf", f"issue{nummern[-1]}", f"{projekt}: {'Neues Issue' if len(nummern) == 1 else f'{len(nummern)} neue Issues'}, {namen}.",
+            min(zeit, jetzt), einmal=True, projekt=projekt)
+    d["issue_max"] = max([d["issue_max"], *(i["nummer"] for i in issues)])
+    for projekt, liste in (board.get("reihenfolge") or {}).items():
+        alt = d["folge"].get(projekt)
+        if not orbi_bericht._offen(projekt):
+            continue
+        vorher, jetzt_so = [n for n in alt or [] if n in liste], [n for n in liste if n in (alt or [])]
+        if alt is None or vorher == jetzt_so:      # Zugänge und Abgänge ordnen nichts um
+            d["folge"][projekt] = list(liste)
+            d["folge_neu"].pop(projekt, None)
+            continue
+        wartet = d["folge_neu"].get(projekt) or {}
+        if wartet.get("liste") != jetzt_so:      # noch in Bewegung: erst melden, wenn die Liste kurz ruht
+            d["folge_neu"][projekt] = {"liste": jetzt_so, "seit": _iso(jetzt)}
+            continue
+        seit = orbi_bericht._zeit(wartet.get("seit")) or jetzt
+        if jetzt - seit < REIFE:
+            continue
+        n = _verschoben(vorher, jetzt_so)
+        text = (f"#{n} {titel.get(n, '')}".strip() + f", jetzt Platz {liste.index(n) + 1}" if n else
+                "neu sortiert, zuerst " + ", ".join(f"#{x}" for x in liste[:3]))
+        neu("ablauf", f"folge{projekt}{_iso(seit)}", f"{projekt}: Reihenfolge geändert, {text}.", seit, projekt=projekt)
+        d["folge"][projekt] = list(liste)
+        d["folge_neu"].pop(projekt, None)
+
+
 def fortschreiben(board: dict[str, Any], jetzt: datetime | None = None) -> list[dict[str, Any]]:
     """Vergleicht den Kurzbericht mit dem letzten Stand, hält Neues fest und liefert die jüngsten Ereignisse."""
     jetzt = jetzt or datetime.now(timezone.utc)
@@ -150,6 +201,7 @@ def fortschreiben(board: dict[str, Any], jetzt: datetime | None = None) -> list[
             neu("gelandet", f"gelandet{p.get('gemergt')}{p.get('titel')}", f"Gelandet, {p.get('projekt')}: {_titel(str(p.get('titel') or ''))}",
                 orbi_bericht._zeit(p.get("gemergt")) or jetzt, einmal=True)
         _ablauf(d, board, jetzt, neu)
+        _warteschlange(d, board, jetzt, neu)
         if json.dumps(d, sort_keys=True) != vorher:
             _schreiben(d)
         return sorted(d["ereignisse"], key=lambda e: e["nr"])[-NEUE:]
