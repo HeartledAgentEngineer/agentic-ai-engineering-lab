@@ -104,6 +104,22 @@ const status = () => elements['rf-status'].textContent;
     assert.deepEqual(gesendet, [['/api/readfree/aendern/speichern', { fileid: 8, satz: 'Lösche Seite 1', pruefsumme: 'ab' }]]);
     assert.deepEqual(calls.at(-1), ['/api/readfree/cloud', { fileid: 21 }]);
     assert.match(status(), /Original ist unverändert/);
+    aendern = { schritte: ['Notiz auf Seite 1: „Prüfen“'], folge: [[1, 0]], vorher: 1, nachher: 1, hinweise: [], pruefsumme: 'ab' };
+    window.readfreeAendern('Notiz auf Seite 1: Prüfen');
+    await ruhe();
+    assert.deepEqual(texte(), ['Notiz auf Seite 1: „Prüfen“', 'Neue Fassung speichern', 'Verwerfen']);
+    aendern = { ...aendern, schritte: ['Angefügt'], nachher: 3 };
+    window.readfreeAendern('Häng das PDF Probe an');
+    await ruhe();
+    assert.equal(texte()[1], 'Neue Fassung: 3 statt 1 Seiten.');
+    calls = [];
+    aendern = { ok: false, detail: 'Dieses Feld gibt es nicht.' };
+    for (const satz of ['Trag im Feld Geheimzahl 1234', 'Kreuze das da', 'Orbi, kreuze Newsletter an', 'Seite 1 Notiz erfunden']) {   // bleibt beim PDF, nie im Chat
+        assert.equal(await window.readfreeBefehl(satz), true);
+        await ruhe();
+        assert.equal(status(), 'Dieses Feld gibt es nicht.');
+    }
+    assert.ok(calls.length === 4 && calls.every(c => c[0].endsWith('/aendern/vorschau')));
     aendern = { ok: false, detail: 'Das PDF hat nur 2 Seiten.' };
     window.readfreeAendern('Lösche Seite 9');
     await ruhe();
