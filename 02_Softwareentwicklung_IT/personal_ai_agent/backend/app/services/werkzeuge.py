@@ -1028,11 +1028,17 @@ def _erinnerungen_aufraeumen(args: Dict[str, Any]) -> Ergebnis:
 
     from app.services.memory_service import memory_service
 
+    from app.services import erinnerungen_nacht
+
     stand = memory_service.aufraeum_vorschlag()
+    nacht = erinnerungen_nacht.bericht()
     alle = stand["vorschlaege"]
     offen = stand["unbeurteilt"]
     fehlt = (f" {offen} Einträge blieben unbeurteilt, weil das Sprachmodell nicht antwortete. Sag das dazu."
              if offen else "")
+    if nacht:
+        fehlt += (f" Von selbst aufgeräumt wurde zuletzt am {nacht['tag']}: {nacht['verschoben']} in den "
+                  "Papierkorb.")
     _VORSCHLAG.clear()
     if not alle:
         return Ergebnis(f"{stand['gesamt']} Erinnerungen geprüft, nichts zum Aussortieren gefunden.{fehlt}")

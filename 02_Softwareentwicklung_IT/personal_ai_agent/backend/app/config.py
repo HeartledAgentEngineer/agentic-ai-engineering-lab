@@ -198,6 +198,8 @@ class Settings(BaseSettings):
     # ChromaDB
     chroma_persist_dir: str = str(BASE_DIR / "chroma_data")
     chroma_collection_name: str = "agent_memories"
+    # Unnuetze Erinnerungen nachts selbst in den Papierkorb legen (Issue #814)
+    erinnerungen_nachts: bool = True
 
     # Einbettungen fuer die Erinnerungen laufen ueber OpenRouter (Entscheidung
     # Sebastian, 25.09.2026; siehe docs/konzept-gedaechtnis.md

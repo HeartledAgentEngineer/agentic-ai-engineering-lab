@@ -59,6 +59,7 @@ Jede signifikante Änderung muss hier dokumentiert werden:
 
 | Datum | Änderung | Begründung | Geprüft von |
 |-------|----------|-----------|-------------|
+| 29.12.2026 | **Erinnerungen räumen sich nachts selbst auf (#814, Teil 1).** Einmal am Tag ab drei Uhr, höchstens 60 in den Papierkorb, nichts endgültig. Zurückgeholtes und Wichtiges bleibt. Details: `docs/changelog-2026-12-29-erinnerungen-nachts.md` | Aufräumen ging nur auf Zuruf | `tests/test_erinnerungen_nacht.py`, erfundene Daten |
 | 29.12.2026 | **Gemini-Chats aus dem Google-Export (#697, Schritt 1).** `tools/handy/gemini_importieren.py` hängt neue Gemini-Aktivitäten ans Archiv an, Probelauf ohne `--schreiben`, keine Vektoren von selbst. Am echten Export noch zu prüfen. Details: `docs/changelog-2026-12-29-gemini-import.md` | Gemini-Chats im Archiv sind alt | `tests/test_gemini_import.py`, erfundene Daten |
 | 29.12.2026 | **Concertify am Handy mit drei Reitern (#798).** Setlist-Mix, Konzert-Playlist und Meine Playlists wie in der Browser-App; der Inhalt scrollt. Nur lesend, kein Concertify-Server am Handy. Details: `docs/changelog-2026-12-29-concertify-reiter.md` | Ansicht ließ sich nicht scrollen, Reiter fehlten | Chromium 400 × 800, Tests in Backend und Frontend |
 | 29.12.2026 | **Messung zur Bedeutungssuche (#661).** Chatname und Datum im eingebetteten Text bringen mit den vorhandenen Filtern keinen Gewinn, der Bestand wird nicht neu berechnet. Details: `docs/changelog-2026-12-28-whatsapp-vektoren.md` | Entscheidung nach Messung statt Vermutung | 32 erfundene Abschnitte, 72 Fragen |
