@@ -35,6 +35,18 @@ def _offene(board: Mapping[str, Any]) -> dict[int, tuple[str, str]]:
     return aus
 
 
+_EILIG = re.compile(r"\b(?:dringend|eilig|eilt|vorrang(?:ig)?|priorisier\w*|(?:hohe|höchste|oberste)[rn]?\s+priorität|so\s+schnell\s+wie\s+möglich|möglichst\s+(?:schnell|bald)|"
+                    r"(?:ganz|nach)\s+(?:oben|vorn\w*)\s+in\s+(?:der|die)\s+(?:warteschlange|liste)|in\s+der\s+(?:warteschlange|liste)\s+(?:ganz\s+|nach\s+)*(?:oben|vorn\w*))\b", re.I)
+_NICHT_EILIG = re.compile(r"\b(?:nicht|kein\w*|weder|weniger)\b[^.!?,;\n]{0,25}$", re.I)
+_DANACH_NICHT = re.compile(r"^[^.!?,;\n]{0,20}\b(?:nicht|nie|keineswegs)\b", re.I)      # „Das eilt überhaupt nicht“
+
+
+def eilig(text: str) -> bool:
+    """Hat der Nutzer selbst gesagt, dass es drängt? Dann schlägt Orbi den ersten Platz vor (#857)."""
+    text = text or ""
+    return any(not _NICHT_EILIG.search(text[:m.start()]) and not _DANACH_NICHT.search(text[m.end():]) for m in _EILIG.finditer(text))
+
+
 def fremdes_projekt(nummer: int, projekt: str, board: Mapping[str, Any]) -> str:
     """Projekt der Aufgabe, wenn sie bekanntlich zu einem anderen gehört als der Wunsch. Sonst leer."""
     gehoert = _offene(board).get(nummer, ("", ""))[0]

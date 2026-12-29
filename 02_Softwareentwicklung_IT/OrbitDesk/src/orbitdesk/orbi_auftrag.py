@@ -169,7 +169,7 @@ def _anlegen(kennung: str, a: dict[str, Any], pausen: tuple[float, ...] = PAUSEN
 
 def _nachsehen(kennung: str, a: dict[str, Any], pausen: tuple[float, ...]) -> tuple[bool, str]:
     """GitHub hat das Anlegen nicht bestätigt. Es wird nur gelesen, nie wiederholt."""
-    from . import issue_anlegen
+    from . import issue_anlegen, orbi_planer
     gelesen = False
     for pause in pausen:
         _schlafen(pause)
@@ -179,7 +179,7 @@ def _nachsehen(kennung: str, a: dict[str, Any], pausen: tuple[float, ...]) -> tu
         except Exception:  # noqa: BLE001 - GitHub nicht erreichbar, gleich noch einmal lesen
             continue
         if fund:
-            text = f"Aufgabe {fund[0]} zu {a['thema']} ist angelegt. GitHub hat es erst spät bestätigt."
+            text = f"Aufgabe {fund[0]} zu {a['thema']} ist angelegt. GitHub hat es erst spät bestätigt. {orbi_planer.nach_vorn(a, fund[0])}"
             _ende(kennung, "fertig", text)
             return True, text
     if not gelesen:      # bleibt auf `sendet`: Der nächste Start sieht noch einmal nach

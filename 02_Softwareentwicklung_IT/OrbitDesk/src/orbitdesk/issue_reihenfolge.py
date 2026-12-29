@@ -75,6 +75,25 @@ def verschieben(board: dict, nummer: int, vor: int | None, pfad: Path | None = N
     return _umordnen(board, nummer, neu, pfad)
 
 
+def _reserviert(db: sqlite3.Connection, projekt: str) -> bool:
+    return bool(db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='folgestart'").fetchone()
+                and db.execute("SELECT 1 FROM folgestart WHERE projekt=? AND phase IN ('versand','quittiert')", (projekt,)).fetchone())
+
+
+def nach_vorn(projekt: str, nummer: int, pfad: Path | None = None) -> bool:
+    """Eine gerade angelegte Aufgabe an die Spitze, noch bevor das Board sie kennt (#857). `False`: Ein Folgeauftrag ist schon unterwegs."""
+    datei = pfad or PFAD
+    datei.parent.mkdir(parents=True, exist_ok=True)
+    with closing(sqlite3.connect(datei)) as db, db:
+        db.execute(SCHEMA)
+        db.execute("BEGIN IMMEDIATE")
+        if _reserviert(db, projekt):
+            return False
+        vorderste = db.execute("SELECT MIN(position) FROM folge WHERE projekt=?", (projekt,)).fetchone()[0]
+        db.execute("INSERT OR REPLACE INTO folge VALUES (?,?,?)", (projekt, nummer, (vorderste or 0) - 1))
+        return True
+
+
 def _umordnen(board: dict, nummer: int, neu, pfad: Path | None) -> dict[str, list[int]]:
     if any(str(f).startswith(("worktrees:", "issues:")) for f in board.get("fehler") or []):
         raise ValueError("Board unvollständig. Bitte aktualisieren.")
@@ -87,15 +106,15 @@ def _umordnen(board: dict, nummer: int, neu, pfad: Path | None) -> dict[str, lis
         for name, liste in gruppen.items():
             if nummer not in liste:
                 continue
-            if (db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='folgestart'").fetchone()
-                    and db.execute("SELECT 1 FROM folgestart WHERE projekt=? AND phase IN ('versand','quittiert')",
-                                   (name,)).fetchone()):
+            if _reserviert(db, name):
                 raise ValueError("Folgeauftrag bereits reserviert.")
             geordnet = neu(liste)
             if geordnet is None:
                 break
             gruppen[name] = geordnet
-            db.execute("DELETE FROM folge WHERE projekt=?", (name,))
+            # Negativ steht nur, was `nach_vorn` gesetzt hat. Kennt das Board diese Aufgabe noch nicht, bleibt ihr Platz (#857).
+            frisch = [n for (n,) in db.execute("SELECT nr FROM folge WHERE projekt=? AND position<0", (name,)) if n not in liste]
+            db.execute(f"DELETE FROM folge WHERE projekt=? AND nr NOT IN ({','.join('?' * len(frisch))})", (name, *frisch))
             db.executemany("INSERT INTO folge VALUES (?,?,?)",
                            ((name, n, i) for i, n in enumerate(geordnet)))
             return gruppen

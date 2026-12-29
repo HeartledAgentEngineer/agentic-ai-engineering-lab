@@ -2,6 +2,8 @@
 from __future__ import annotations
 
 import json
+import sqlite3
+from contextlib import closing
 
 import pytest
 
@@ -123,3 +125,55 @@ def test_ergaenzung_behaelt_kriterien_und_schutz_des_chattexts(gh, aus_chat):  #
     ("Suche in der Liste", "", "Normal")])
 def test_spur_ist_im_zweifel_die_strengere(titel, text, spur):
     assert ob.spur(titel, text) == spur and f"Vorgeschlagene Spur: {spur}." in ia._text(titel, text)
+
+
+# --- Platz in der Warteschlange ----------------------------------------------------------------------------------
+
+@pytest.mark.parametrize("satz, erwartet", [
+    ("Neues Issue für OrbitDesk, dringend: Der Anruf bricht ab.", True), ("Bitte priorisieren, der Anruf bricht ab.", True),
+    ("Setz es ganz nach oben in der Warteschlange.", True), ("Das hat höchste Priorität.", True), ("Bitte so schnell wie möglich.", True),
+    ("Das ist nicht dringend.", False), ("Das eilt nicht.", False), ("Das eilt überhaupt nicht.", False), ("Es eilt, warte nicht.", True), ("Das hat keine hohe Priorität.", False), ("Es ist nicht wichtig, aber dringend.", True),
+    ("Der Knopf soll nach oben.", False), ("Die Seite lädt nicht schnell genug.", False), ("", False)])
+def test_eilig_ist_nur_was_der_nutzer_so_nennt(satz, erwartet):
+    assert ob.eilig(satz) is erwartet
+
+
+def test_nach_vorn_stellt_die_neue_aufgabe_vor_alle_anderen(tmp_path):
+    from orbitdesk import issue_reihenfolge as ir
+    datei = tmp_path / "folge.sqlite"
+    board = {"issues": [{"nummer": n, "titel": f"X v0.0.{n}: a", "labels": ["projekt:orbitdesk"]} for n in (1, 2, 3, 9)]}
+    assert ir.nach_vorn("orbitdesk", 9, datei) and ir.lesen(board, datei)["orbitdesk"] == [9, 1, 2, 3]
+    ir.verschieben(board, 2, 1, datei)
+    assert ir.nach_vorn("orbitdesk", 3, datei) and ir.lesen(board, datei)["orbitdesk"] == [3, 9, 2, 1]
+    assert ir.nach_vorn("orbitdesk", 77, datei)      # das Board kennt 77 noch nicht, trotzdem übersteht ihr Platz ein Umordnen
+    ir.verschieben(board, 1, 3, datei)
+    neu = {"issues": [*board["issues"], {"nummer": 77, "titel": "X: a", "labels": ["projekt:orbitdesk"]}]}
+    assert ir.lesen(neu, datei)["orbitdesk"] == [77, 1, 3, 9, 2]
+    ir.verschieben(neu, 77, None, datei)
+    assert ir.lesen(neu, datei)["orbitdesk"] == [1, 3, 9, 2, 77]
+    ir.verschieben(board, 3, 1, datei)
+    with closing(sqlite3.connect(datei)) as db, db:
+        db.execute("CREATE TABLE folgestart (projekt TEXT, phase TEXT)")
+        db.execute("INSERT INTO folgestart VALUES ('orbitdesk', 'versand')")
+    assert not ir.nach_vorn("orbitdesk", 2, datei) and ir.lesen(board, datei)["orbitdesk"] == [3, 1, 9, 2]
+
+
+def test_bei_mehreren_wuenschen_raet_orbi_nicht_welcher_draengt(gh):
+    from orbitdesk import orbi_planer
+    roh = [{"werkzeug": "aufgabe_anlegen", "args": {"thema": "orbitdesk", "titel": t}} for t in ("Anruf bricht ab", "Farbe ändern")]
+    satz = "Der Anruf bricht ab, das ist dringend. Die Farbe kann warten."
+    beide, einer = (orbi_planer.validieren(r, ["orbitdesk"], satz, nebenher=True) for r in (roh, roh[:1]))
+    assert ["platz" in s.args for s in beide.schritte] == [False, False] and einer.schritte[0].args["platz"] == "vorn"
+
+
+@pytest.mark.parametrize("a, rueck, satz", [({}, None, "gleich in der Warteschlange"), ({"platz": "vorn"}, True, "ganz vorn"), ({"platz": "vorn"}, False, "schon vergeben"), ({"platz": "vorn"}, OSError(), "ging nicht")])
+def test_der_satz_nennt_den_wirklichen_platz(monkeypatch, a, rueck, satz):
+    from orbitdesk import issue_reihenfolge as ir, orbi_planer
+
+    def vorn(projekt, nummer):
+        assert (projekt, nummer) == ("orbitdesk", 7) and rueck is not None
+        if isinstance(rueck, Exception):
+            raise rueck
+        return rueck
+    monkeypatch.setattr(ir, "nach_vorn", vorn)
+    assert satz in orbi_planer.nach_vorn({"thema": "orbitdesk", **a}, 7)
