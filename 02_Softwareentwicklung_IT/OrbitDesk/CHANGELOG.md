@@ -1,5 +1,14 @@
 ## Unveröffentlicht
 
+## [0.11.91] - 2026-12-29
+
+### Neu
+- Liegt ein Pull Request länger als einen Tag, meldet Orbi das von selbst: höchstens einmal am Tag, gesammelt, mit Alter, Art, Projekten und nächstem Schritt. Er sagt auch, wo „Pull Requests zu Ende bringen“ aus ist (#804).
+- Der Knopf „In Arbeit“ zeigt die Zahl der liegenden Pull Requests. In der Liste stehen eigene Arbeit, automatische Updates und Entwürfe getrennt (#804).
+
+### Geändert
+- Auf die Frage nach offenen Pull Requests trennt Orbi eigene Arbeit, automatische Updates und Entwürfe (#804).
+
 ## [0.11.90] - 2026-12-29
 
 ### Behoben

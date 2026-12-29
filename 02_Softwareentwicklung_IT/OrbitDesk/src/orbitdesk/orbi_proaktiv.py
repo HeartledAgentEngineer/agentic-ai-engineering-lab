@@ -73,6 +73,52 @@ def pr_hinweise(prs: list[dict[str, Any]], landungen: Mapping[str, Any] | None =
     return liste
 
 
+def ohne_landen(prs: list[dict[str, Any]]) -> list[str]:
+    """#804: Projekte dieser Pull Requests, deren Chat OrbitDesk dafür nicht weckt. Unlesbar heißt: keine Aussage."""
+    from . import projekt_folge
+    try:
+        an = projekt_folge.landen()
+        return sorted({str(p["projekt"]) for p in prs if p.get("projekt") and projekt_folge.bindung.chat_projekt(str(p["projekt"])) not in an})
+    except (OSError, ValueError, projekt_folge.sqlite3.Error):
+        return []
+
+
+def liegen_hinweise(prs: list[dict[str, Any]], jetzt: datetime | None = None) -> list[dict[str, Any]]:
+    """#804: Höchstens eine Meldung je Tag über alles, was länger als einen Tag liegt, mit Grund und nächstem Schritt."""
+    from . import leitwarte_daten as ld
+    jetzt = jetzt or datetime.now().astimezone()
+    liegt = sorted(((ld.liegt_seit(p, jetzt.timestamp()), p) for p in prs), key=lambda x: -x[0])
+    liegt = [(tage, p) for tage, p in liegt if tage]
+    if not liegt:
+        return []
+    updates, rot = sum(ld.ist_update(p) for _, p in liegt), sum(p.get("ci") == "rot" for _, p in liegt)
+    entwuerfe = sum(bool(p.get("entwurf")) for _, p in liegt)
+    sonst = sum(not ld.ist_update(p) and not p.get("entwurf") for _, p in liegt)
+    je: dict[str, int] = {}
+    for _, p in liegt:
+        name = p.get("projekt") or "ohne eigenes Projekt"
+        je[name] = je.get(name, 0) + 1
+    arten = [t for z, t in ((updates, f"{updates} automatische Updates" if updates != 1 else "ein automatisches Update"),
+                            (entwuerfe, f"{entwuerfe} Entwürfe" if entwuerfe != 1 else "ein Entwurf"),
+                            (sonst, f"{sonst} aus eigener Arbeit" if sonst != 1 else "einer aus eigener Arbeit")) if z]
+    n, tage = len(liegt), liegt[0][0]
+    text = (f"{n} Pull Requests liegen" if n != 1 else "Ein Pull Request liegt") + f" seit mehr als einem Tag, der älteste seit {tage} {'Tagen' if tage != 1 else 'Tag'}: "
+    text += ", ".join(arten) + (f". Bei {rot} ist die Prüfung rot" if rot else "") + ". Projekte: " + ", ".join(f"{k} ({v})" for k, v in je.items())
+    aus = ohne_landen([p for _, p in liegt])
+    text += f". „Pull Requests zu Ende bringen“ ist aus für {', '.join(aus)}" if aus else ""
+    text += ". Nächster Schritt: Sag mir, welches Projekt sie zu Ende bringen soll, oder öffne sie unter „In Arbeit“."
+    return [{"art": "liegt", "stufe": 2, "text": text, "kennung": _kennung("liegt", jetzt.date(), *sorted(p.get("nummer") or 0 for _, p in liegt))}]
+
+
+def pr_meldungen(prs: list[dict[str, Any]], landungen: Mapping[str, Any] | None = None) -> list[dict[str, Any]]:
+    """Frisches einzeln, Liegengebliebenes gesammelt. Meldet die Wache dort eine Störung, bleibt auch die einzeln stehen."""
+    from . import leitwarte_daten as ld
+    jetzt = datetime.now().astimezone()
+    liegt = {p.get("nummer") for p in prs if ld.liegt_seit(p, jetzt.timestamp())}
+    einzeln = [h for p in prs for h in pr_hinweise([p], landungen) if p.get("nummer") not in liegt or h["stufe"] == 2]
+    return liegen_hinweise(prs, jetzt) + einzeln
+
+
 def _standard_landungen() -> dict[str, Any]:
     from . import landung
     try:
@@ -109,7 +155,7 @@ def hinweise(
     quellen: list[tuple[str, Callable[[], list[dict[str, Any]]]]] = [
         ("harness", lambda: harness_hinweise(*staende_fn())),
         ("chats", lambda: chat_hinweise(wartende_fn())),
-        ("prs", lambda: pr_hinweise(prs_fn(), landungen_fn())),
+        ("prs", lambda: pr_meldungen(prs_fn(), landungen_fn())),
     ]
     for name, fn in quellen:
         try:
