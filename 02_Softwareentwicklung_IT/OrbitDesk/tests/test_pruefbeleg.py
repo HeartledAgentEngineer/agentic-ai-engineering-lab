@@ -94,6 +94,9 @@ FRUEHER, SPAETER = "2026-12-29T05:36:22Z", "2026-12-29T05:36:59Z"
     ([_lauf("SUCCESS", FRUEHER), _lauf("FAILURE", FRUEHER)], "rot"),
     ([_lauf("FAILURE", FRUEHER, "Tests", "typeFREE"), _lauf("SUCCESS", SPAETER, "Tests", "readFREE")], "rot"),      # gleicher Name, andere Prüfung
     ([dict(status="COMPLETED", conclusion="FAILURE"), dict(status="COMPLETED", conclusion="SUCCESS")], "rot"),
+    ([_lauf("FAILURE", None), _lauf("SUCCESS", SPAETER)], "rot"),      # ohne Startzeit ist nicht belegt, dass er überholt ist
+    ([_lauf("SUCCESS", SPAETER), _lauf("FAILURE", "0001-01-01T00:00:00Z")], "rot"),
+    ([_lauf("SUCCESS", None), _lauf("FAILURE", FRUEHER)], "rot"),
 ])
 def test_je_pruefung_zaehlt_nur_der_juengste_lauf(laeufe, ci):
     assert ld.ci_zustand(laeufe) == ci and bool(ld.rote_pruefungen(laeufe)) == (ci == "rot")

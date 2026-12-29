@@ -34,7 +34,8 @@ def _gehoert(workflow: Any, ziel: str) -> bool:
 def juengste(rollup: Any) -> list[dict[str, Any]]:
     """#871: Je Prüfung nur der jüngste Lauf. GitHub lässt abgebrochene und wiederholte Läufe in der Liste stehen.
 
-    Ein noch offener Lauf ist immer der jüngste. Bei gleicher Startzeit gewinnt der nicht bestandene, Einträge ohne Namen bleiben alle.
+    Ein noch offener Lauf ist immer der jüngste. Bei gleicher Startzeit gewinnt der nicht bestandene.
+    Ein nicht bestandener ohne Startzeit gilt als jüngster, weil niemand weiß, ob er überholt ist. Einträge ohne Namen bleiben alle.
     """
     laeufe: dict[Any, tuple[Any, dict[str, Any]]] = {}
     for i, c in enumerate(rollup if isinstance(rollup, list) else []):
@@ -44,7 +45,8 @@ def juengste(rollup: Any) -> list[dict[str, Any]]:
         k = (str(c.get("workflowName") or ""), str(name)) if name else i
         ergebnis = str(c.get("conclusion") or c.get("state") or "").upper()
         offen = ergebnis in ("", "PENDING", "EXPECTED") or str(c.get("status") or "COMPLETED").upper() != "COMPLETED"
-        rang = (offen, str(c.get("startedAt") or ""), ergebnis not in ("SUCCESS", "SKIPPED", "NEUTRAL"))
+        schlecht, start = ergebnis not in ("SUCCESS", "SKIPPED", "NEUTRAL"), str(c.get("startedAt") or "")
+        rang = (offen, "~" if schlecht and (not start or start.startswith("0001")) else start, schlecht)
         if k not in laeufe or rang >= laeufe[k][0]:
             laeufe[k] = (rang, c)
     return [c for _, c in laeufe.values()]
