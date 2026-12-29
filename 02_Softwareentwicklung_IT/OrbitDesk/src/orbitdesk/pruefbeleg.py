@@ -31,14 +31,33 @@ def _gehoert(workflow: Any, ziel: str) -> bool:
     return _schluessel(workflow).startswith(ziel) or _schluessel(bindung.projekt(erstes)) == ziel
 
 
+def juengste(rollup: Any) -> list[dict[str, Any]]:
+    """#871: Je Prüfung nur der jüngste Lauf. GitHub lässt abgebrochene und wiederholte Läufe in der Liste stehen.
+
+    Ein noch offener Lauf ist immer der jüngste. Bei gleicher Startzeit gewinnt der nicht bestandene, Einträge ohne Namen bleiben alle.
+    """
+    laeufe: dict[Any, tuple[Any, dict[str, Any]]] = {}
+    for i, c in enumerate(rollup if isinstance(rollup, list) else []):
+        if not isinstance(c, dict):
+            continue
+        name = c.get("name") or c.get("context")
+        k = (str(c.get("workflowName") or ""), str(name)) if name else i
+        ergebnis = str(c.get("conclusion") or c.get("state") or "").upper()
+        offen = ergebnis in ("", "PENDING", "EXPECTED") or str(c.get("status") or "COMPLETED").upper() != "COMPLETED"
+        rang = (offen, str(c.get("startedAt") or ""), ergebnis not in ("SUCCESS", "SKIPPED", "NEUTRAL"))
+        if k not in laeufe or rang >= laeufe[k][0]:
+            laeufe[k] = (rang, c)
+    return [c for _, c in laeufe.values()]
+
+
 def github(rollup: Any, projekt: str) -> dict[str, str]:
     """`art`: belegt, uebersprungen, laeuft, rot, ohne (keine eigene Prüfung) oder leer (Pull Request ohne Projekt)."""
     ziel = _schluessel(bindung.projekt(projekt))
     if not ziel:
         return {"art": "", "text": ""}
     tests = []
-    for c in rollup if isinstance(rollup, list) else []:
-        name = str(c.get("name") or "") if isinstance(c, dict) else ""
+    for c in juengste(rollup):
+        name = str(c.get("name") or "")
         if name and _gehoert(c.get("workflowName"), ziel) and name != "Betroffen?" and not name.endswith(" ok"):
             tests.append((name, str(c.get("conclusion") or "").upper(), str(c.get("status") or "").upper()))
     gut = [n for n, e, _ in tests if e == "SUCCESS"]

@@ -75,3 +75,31 @@ def test_eine_kurzform_wird_nachgeschlagen_und_nie_geraten(tmp_path, monkeypatch
         subprocess.CalledProcessError(1, befehl)))
     assert cli.main(["abnahme", "alpha", "abcdef1", "pc", "bestanden"]) == 0 and pb._lesen()[-1]["commit"] == NEU
     assert cli.main(["abnahme", "alpha", "1234567", "pc", "bestanden"]) == 2 and len(pb._lesen()) == 1
+
+
+def _lauf(ergebnis, start, name="Abnahme-Waechter ok", workflow="Abnahme-Waechter", status="COMPLETED"):
+    return dict(c(name, ergebnis, workflow, status), startedAt=start)
+
+
+FRUEHER, SPAETER = "2026-12-29T05:36:22Z", "2026-12-29T05:36:59Z"
+
+
+@pytest.mark.parametrize("laeufe, ci", [
+    ([_lauf("FAILURE", FRUEHER), _lauf("SUCCESS", SPAETER)], "gruen"),
+    ([_lauf("SUCCESS", SPAETER), _lauf("CANCELLED", FRUEHER)], "gruen"),      # die Reihenfolge der Liste zählt nicht
+    ([_lauf("SUCCESS", FRUEHER), _lauf("FAILURE", SPAETER)], "rot"),
+    ([_lauf("CANCELLED", FRUEHER)], "rot"),                              # ohne Nachfolger bleibt es rot
+    ([_lauf("FAILURE", FRUEHER), _lauf("", "", status="QUEUED")], "laeuft"),
+    ([_lauf("SUCCESS", FRUEHER), _lauf("", "0001-01-01T00:00:00Z", status="QUEUED")], "laeuft"),
+    ([_lauf("SUCCESS", FRUEHER), _lauf("FAILURE", FRUEHER)], "rot"),
+    ([_lauf("FAILURE", FRUEHER, "Tests", "typeFREE"), _lauf("SUCCESS", SPAETER, "Tests", "readFREE")], "rot"),      # gleicher Name, andere Prüfung
+    ([dict(status="COMPLETED", conclusion="FAILURE"), dict(status="COMPLETED", conclusion="SUCCESS")], "rot"),
+])
+def test_je_pruefung_zaehlt_nur_der_juengste_lauf(laeufe, ci):
+    assert ld.ci_zustand(laeufe) == ci and bool(ld.rote_pruefungen(laeufe)) == (ci == "rot")
+
+
+def test_ueberholter_lauf_haelt_die_landung_nicht_auf():
+    alt, neu = _lauf("FAILURE", FRUEHER, "Tests", "OrbitDesk CI/CD"), _lauf("SUCCESS", SPAETER, "Tests", "OrbitDesk CI/CD")
+    p = ld.pr_eintrag(dict(number=1, headRefName="fix/orbitdesk-x-5", mergeStateStatus="CLEAN", statusCheckRollup=[alt, neu]))
+    assert ld.landestand(p)["frei"] and p["beleg"]["art"] == "belegt" and pb.juengste(None) == [] and pb.juengste(["x"]) == []
