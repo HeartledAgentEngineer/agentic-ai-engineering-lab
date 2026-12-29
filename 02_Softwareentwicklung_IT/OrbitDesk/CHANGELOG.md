@@ -1,5 +1,12 @@
 ## Unveröffentlicht
 
+## [0.11.87] - 2026-12-29
+
+### Neu
+- „📞 Anruf“ gibt es jetzt auch am Tablet und Handy, freihändig über Mikrofon und Lautsprecher des Geräts. Orbi hört zu, merkt am Satzende selbst, dass
+  er dran ist, antwortet mit der gewählten Stimme und hört danach wieder zu. Er hört sich nicht selbst, Antippen unterbricht ihn (#769).
+- Der Anruf endet per Knopf, auf Zuruf („Auflegen“), beim Verlassen der Seite und nach zwei Minuten Stille (#769).
+
 ## [0.11.86] - 2026-12-29
 
 ### Behoben

@@ -1700,7 +1700,12 @@ gespielt wird im Browser. Das kostet wie beim Anruf je Text. „Gerät“ nutzt 
 Chat und das Gerät liest weiter. Texte aus Projektchats, Orbis Antworten mit Chat-Inhalt und offene
 Fragen aus Chats liest immer das Gerät selbst, dieselbe Grenze wie im Live-Anruf.
 Der Knopf 🔈 an einer Antwort oder einem Agentenbeitrag liest nur diesen Text, ein zweiter Tipp stoppt. „🔔 Ansagen“ über dem Pult spricht
-Neues aus dem Kurzbericht: gestartet, wartet auf dich, hakt, gelandet (#691). Der Live-Anruf bleibt am PC.
+Neues aus dem Kurzbericht: gestartet, wartet auf dich, hakt, gelandet (#691). Am PC selbst bleibt „📞 Anruf“ der Live-Anruf über Mikrofon und Lautsprecher des PCs.
+
+Am Tablet und Handy ist „📞 Anruf“ ein Gespräch über das Gerät selbst (#769). Orbi hört zu, erkennt an einer Pause von gut einer Sekunde das Satzende,
+antwortet mit der gewählten Stimme und hört dann wieder zu. Solange er denkt oder spricht, ist das Mikrofon stumm; ein Tipp auf „Orbi spricht“
+unterbricht ihn. Genutzt werden dieselben Wege wie bei 🎙 und „Senden“. Änderungen führt Orbi weiter erst nach „Ja“ aus. „Auflegen“ geht per Knopf oder
+gesprochen. Beim Verlassen der Seite und nach zwei Minuten Stille endet der Anruf von selbst. Der Browser braucht dafür die gesicherte Adresse.
 
 ## Orbi kennt alle Projekte (#520)
 
