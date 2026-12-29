@@ -8,10 +8,11 @@ from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
 from starlette.concurrency import run_in_threadpool
 
-from app.router.cloud import _dienst
+from app.router.cloud import _dienst, _ergebnis
 
 router = APIRouter(prefix="/api/readfree")
 LIMIT = 8 * 1024 * 1024
+ZU_GROSS = "PDF zu groß: höchstens 8 MB."
 
 
 def privat(daten):
@@ -20,16 +21,19 @@ def privat(daten):
 
 def lesen(daten: bytes):
     if len(daten) > LIMIT:
-        raise HTTPException(413, "PDF zu groß")
+        raise HTTPException(413, ZU_GROSS)
     if not daten.startswith(b"%PDF-"):
-        raise HTTPException(422, "Keine PDF")
+        raise HTTPException(422, "Die Datei ist kein PDF.")
     from pdfminer.high_level import extract_text
+    from pdfminer.pdfdocument import PDFPasswordIncorrect
     try:
         text = extract_text(io.BytesIO(daten), maxpages=101)
+    except PDFPasswordIncorrect:
+        raise HTTPException(422, "Das PDF ist mit einem Passwort geschützt.") from None
     except Exception:
-        raise HTTPException(422, "PDF nicht lesbar") from None
+        raise HTTPException(422, "Das PDF ist beschädigt und nicht lesbar.") from None
     if text.count("\f") > 100 or len(text) > 500000:
-        raise HTTPException(413, "PDF zu umfangreich")
+        raise HTTPException(413, "PDF zu umfangreich: höchstens 100 Seiten.")
     teile = []
     for seite, roh in enumerate(text.split("\f"), 1):
         for absatz in re.split(r"\n\s*\n", roh.replace("\u00ad", "")):
@@ -40,7 +44,7 @@ def lesen(daten: bytes):
                 ident = hashlib.sha256(f"{seite}:{len(teile)}:{block}".encode()).hexdigest()[:20]
                 teile.append({"id": ident, "seite": seite, "text": block})
     if not teile:
-        raise HTTPException(422, "Keine Textschicht")
+        raise HTTPException(422, "Kein lesbarer Text im PDF, vermutlich ein Scan.")
     return privat({"abschnitte": teile})
 
 
@@ -49,7 +53,7 @@ async def lokal(request: Request):
     daten = bytearray()
     async for chunk in request.stream():
         if len(daten) + len(chunk) > LIMIT:
-            raise HTTPException(413, "PDF zu groß")
+            raise HTTPException(413, ZU_GROSS)
         daten.extend(chunk)
     return await run_in_threadpool(lesen, bytes(daten))
 
@@ -65,10 +69,7 @@ class Auswahl(BaseModel):
 @router.post("/suche")
 def suche(anfrage: Suche):
     dienst = _dienst()
-    try:
-        treffer = dienst.suche(anfrage.begriff)
-    except Exception:
-        raise HTTPException(502, "Cloud nicht erreichbar") from None
+    treffer = _ergebnis(lambda: dienst.suche(anfrage.begriff))
     return privat([{"name": e["name"], "fileid": e["fileid"]} for e in treffer
                    if not e["ist_ordner"] and e.get("fileid") and e["name"].lower().endswith(".pdf")][:30])
 
@@ -76,8 +77,4 @@ def suche(anfrage: Suche):
 @router.post("/cloud")
 def cloud(auswahl: Auswahl):
     dienst = _dienst()
-    try:
-        daten = dienst.datei_bytes(auswahl.fileid, max_bytes=LIMIT)
-    except Exception:
-        raise HTTPException(502, "PDF nicht verfügbar") from None
-    return lesen(daten)
+    return lesen(_ergebnis(lambda: dienst.datei_bytes(auswahl.fileid, max_bytes=LIMIT)))

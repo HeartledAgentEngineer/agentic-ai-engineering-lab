@@ -7,6 +7,7 @@ import pytest
 from fastapi import HTTPException
 from starlette.requests import Request
 from app.router import readfree as rf
+from app.services.pcloud_service import PCloudZuGross
 
 
 def demo():
@@ -43,6 +44,26 @@ def test_fehler(daten, code):
     with pytest.raises(HTTPException) as e:
         rf.lesen(daten)
     assert e.value.status_code == code
+
+
+def test_passwort_und_scan_haben_eigene_meldungen(monkeypatch):
+    from pdfminer.pdfdocument import PDFPasswordIncorrect
+    def gesperrt(*_a, **_k):
+        raise PDFPasswordIncorrect
+    for ersatz, wort in ((gesperrt, "Passwort"), (lambda *_a, **_k: "", "Scan")):
+        monkeypatch.setattr("pdfminer.high_level.extract_text", ersatz)
+        with pytest.raises(HTTPException) as e:
+            rf.lesen(b"%PDF-1.4")
+        assert e.value.status_code == 422 and wort in e.value.detail
+
+
+def test_zu_grosse_cloud_datei_meldet_die_groesse(monkeypatch):
+    def download(_nr, max_bytes):
+        raise PCloudZuGross("Datei ist zu gross")
+    monkeypatch.setattr(rf, "_dienst", lambda: SimpleNamespace(datei_bytes=download))
+    with pytest.raises(HTTPException) as e:
+        rf.cloud(rf.Auswahl(fileid=7))
+    assert e.value.status_code == 413
 
 
 def test_suche(monkeypatch):

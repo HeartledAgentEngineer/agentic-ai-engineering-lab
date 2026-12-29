@@ -374,8 +374,9 @@ class MainActivity : AppCompatActivity() {
         // Knopf "Mit Uhr abgleichen" der Seite (schlaf.js). Die WebView laedt nur das eigene
         // Backend (fremde Adressen gehen nach aussen); jede Antwort prueft das zusaetzlich.
         webView.addJavascriptInterface(SchlafBruecke(), "HeyAgentSchlaf")
-        // Stand des Alltagsprotokolls (alltag.js) fuer das Pop-up (S7).
+        // PDF vorlesen mit der Stimme auf dem Geraet (readfree.js, Issue #726).
         webView.addJavascriptInterface(leser, "HeyReader")
+        // Stand des Alltagsprotokolls (alltag.js) fuer das Pop-up (S7).
         webView.addJavascriptInterface(AlltagBruecke(), "HeyAgentAlltag")
         webView.addJavascriptInterface(NachsehenBruecke(), "HeyAgentNachsehen")
         webView.addJavascriptInterface(WacheBruecke(), "HeyAgentWache")
@@ -909,7 +910,7 @@ class MainActivity : AppCompatActivity() {
             offen = null
             val motor = tts
             val stimme = motor?.voices?.firstOrNull {
-                it.locale.language == "de" && !it.isNetworkConnectionRequired &&
+                it.locale.language in setOf("de", "deu") && !it.isNetworkConnectionRequired &&
                     "notInstalled" !in it.features.orEmpty()
             }
             if (motor == null || stimme == null || motor.setVoice(stimme) != 0 ||

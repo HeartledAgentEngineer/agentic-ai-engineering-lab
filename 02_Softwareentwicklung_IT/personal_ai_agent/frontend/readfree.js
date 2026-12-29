@@ -48,13 +48,16 @@
         status('Lade …');
         try {
             const lokal = weg === 'lokal';
-            if (lokal && daten.size > 8388608) throw new Error('413');
+            if (lokal && daten.size > 8388608) { status('PDF zu groß: höchstens 8 MB.'); return; }
             const r = await fetch('/api/readfree/' + weg, {method:'POST', cache:'no-store',
                 headers:{'Content-Type':lokal ? 'application/pdf' : 'application/json'},
                 body: lokal ? daten : JSON.stringify(daten)});
-            if (!r.ok) throw new Error(String(r.status));
             const wert = await r.json();
             if (id !== lauf) return;
+            if (!r.ok) {
+                status(typeof wert.detail === 'string' ? wert.detail : wert.detail?.text || 'Laden fehlgeschlagen.');
+                return;
+            }
             if (weg === 'suche') {
                 if (wert.length === 1) return lade('cloud', {fileid:wert[0].fileid});
                 status(wert.length ? 'PDF auswählen' : 'Keine PDF im Hauptordner gefunden.');
@@ -76,8 +79,8 @@
             });
             el('steuerung').hidden = false;
             status('Absatz antippen, um den Start zu wählen.');
-        } catch (e) {
-            if (id === lauf) status({'413':'PDF zu groß.', '422':'PDF nicht lesbar oder ohne Textschicht.'}[e.message] || 'Laden fehlgeschlagen. Verbindung prüfen.');
+        } catch (_e) {
+            if (id === lauf) status('Laden fehlgeschlagen. Verbindung prüfen.');
         }
     }
     el('datei').onchange = e => {

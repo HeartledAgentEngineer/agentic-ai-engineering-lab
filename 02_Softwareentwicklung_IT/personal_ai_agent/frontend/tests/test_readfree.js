@@ -8,6 +8,7 @@ const calls = [];
 const window = {};
 const fetch = async (url,opt) => {
     calls.push([url,JSON.parse(opt.body)]);
+    if (opt.body.includes('Gesperrt')) return {ok:false,status:422,json:async()=>({detail:'Mit Passwort geschützt.'})};
     return {ok:true,json:async()=>url.endsWith('suche') ? [{fileid:8}] : {abschnitte:[{text:'Probe',id:'aa',seite:1}]}};
 };
 let tab;
@@ -22,4 +23,6 @@ setImmediate(()=>{
     window.HeyReader={stop(){},speak(text){spoken=text;}};
     elements['rf-lesen'].onclick();
     assert.equal(spoken,'Probe');
+    window.readfreeBefehl('öffne PDF Gesperrt');
+    setImmediate(()=>assert.equal(elements['rf-status'].textContent,'Mit Passwort geschützt.'));
 });
