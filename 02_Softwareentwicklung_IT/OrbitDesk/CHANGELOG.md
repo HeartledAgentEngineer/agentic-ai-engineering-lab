@@ -1,5 +1,15 @@
 ## Unveröffentlicht
 
+## [0.11.94] - 2026-12-29
+
+### Neu
+- Issues, Pull Requests und Shuttles lassen sich in ihrer Karte vorlesen: bei Issues Titel, Kurzfassung und Plan, dazu die ganze Beschreibung (#792).
+- Die Stimme zum Vorlesen steht in den Einstellungen, mit „Probe hören“. Die Auswahl neben dem Anruf-Knopf entfällt (#792).
+
+### Geändert
+- Der Vorleseknopf sitzt immer rechts unten an der Nachricht (#792).
+- Die Schalter heißen „Antworten vorlesen“ und „Neues ansagen“. Meldungen spricht nur noch „Neues ansagen“, vorher las auch der andere Schalter sie vor (#792).
+
 ## [0.11.93] - 2026-12-29
 
 ### Neu

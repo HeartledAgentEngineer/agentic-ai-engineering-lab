@@ -263,9 +263,16 @@ _SEITE = """<!doctype html>
     .rotgrund summary { cursor:pointer; min-height:28px; font-weight:600; }
     .rotgrund a { color:#9fd2ff; }
     .rotgrund pre { white-space:pre-wrap; overflow-wrap:anywhere; max-height:220px; overflow:auto; font-size:.74rem; margin:6px 0; }
-    .laut { float:right; margin:0 0 4px 8px; position:sticky; top:4px; min-width:40px; min-height:32px; padding:3px 9px; font-size:.85rem; line-height:1; border-radius:8px;
+    .laut { display:block; margin:6px 0 0 auto; min-width:40px; min-height:32px; padding:3px 9px; font-size:.85rem; line-height:1; border-radius:8px;
       border:1px solid var(--rand); background:rgba(9,24,44,.7); color:#d7eeff; cursor:pointer; }
     .laut.an { background:rgba(95,176,255,.42); border-color:#8cc8ff; }
+    .detail-aktionen .laut { margin:0 0 0 auto; }
+    #stimme { min-width:0; max-width:min(52%,260px); text-overflow:ellipsis; }
+    .blase, .ml { position:relative; }      /* #792: Vorlesen steht immer rechts unten, auch wenn Plan oder Knöpfe nachkommen */
+    .blase { flex:none; }      /* eine feste Mindesthöhe ließe die Liste ihre Zeilen sonst zusammendrücken */
+    .blase:has(> .laut), .ml:has(> .laut) { padding-bottom:42px; }
+    .blase > .laut, .ml > .laut { position:absolute; right:6px; bottom:5px; margin:0; }
+    .blase:has(> .laut) > .weg:last-child { margin-bottom:-35px; padding-right:52px; min-height:33px; }      /* die Herkunft teilt sich die Zeile mit dem Knopf */
     #last-knopf i { display:inline-block; width:9px; height:9px; margin-right:6px; border-radius:50%; background:#8a99a8; }
     #last-knopf.gruen i { background:#4fd08a; } #last-knopf.gelb i { background:#ffc65c; } #last-knopf.rot i { background:#ff6b6b; }
     #last-knopf[hidden] { display:none; }
@@ -581,11 +588,9 @@ _SEITE = """<!doctype html>
 
     /* Mitte: Orbi (Superagent) mit Sprach-Wellenform, Live-Anruf, Chat & Logs */
     #orbi { padding:9px 10px; display:flex; flex-direction:column; min-height:0; gap:6px; }
-    .voice-box { display:flex; align-items:center; gap:6px; flex:1 1 130px; min-width:0; justify-content:flex-end; }
+    .voice-box { display:flex; flex-wrap:wrap; align-items:center; gap:6px; flex:1 1 250px; min-width:0; justify-content:flex-end; }
     .voice-box:not(:has(#anruf.an)) #wellenform { display:none; }      /* die Welle gehört zum Anruf */
     .voice-box #vorlesen { font-size:.72rem; padding:3px 8px; letter-spacing:normal; text-transform:none; white-space:nowrap; }
-    #stimme { flex:0 1 84px; min-width:0; font:inherit; font-size:.68rem; background:rgba(8,18,34,.72);
-      color:var(--text); border:1px solid var(--rand-weich); border-radius:7px; padding:2px 5px; }
     #vorlesen.an { background:rgba(95,176,255,.3); border-color:#8cc8ff; }
     #diktat { min-width:44px; font-variant-numeric:tabular-nums; }
     #diktat.an, #chat-diktat.an { background:rgba(215,58,58,.9); color:#fff; border-color:#ffb0b0; }
@@ -627,6 +632,7 @@ _SEITE = """<!doctype html>
     .anruf-stand.spricht { background:rgba(95,176,255,.16); border-left-color:#5fb0ff; }
     .anruf-stand { font-size:.9rem; font-weight:600; }
     .anruf-stand.denkt { background:rgba(245,175,78,.2); border-left-color:#f5af4e; }
+    .blase.denkt-noch { padding-bottom:7px; }
     .denkt-noch .laut { display:none; }      /* noch gibt es nichts vorzulesen */
     .anruf-stand.denkt, .denkt-noch { animation:orbi-denkt 1.6s ease-in-out infinite; }
     @keyframes orbi-denkt { 50% { opacity:.55; } }
@@ -645,7 +651,10 @@ _SEITE = """<!doctype html>
     .blase.orbi { align-self:flex-start; background:rgba(255,255,255,.08); border:1px solid rgba(120,190,255,.16); }
     .blase.hinweis { border-left:3px solid var(--warn); }
     .blase.ereignis { align-self:stretch; max-width:none; box-sizing:border-box; padding:4px 10px; font-size:.83rem; word-break:normal; overflow-wrap:anywhere; border-left:3px solid var(--akzent2); }
-    .blase.ereignis .laut { min-width:30px; min-height:28px; padding:2px 5px; }
+    .blase.ereignis .laut { min-width:30px; min-height:28px; padding:2px 5px; bottom:3px; }
+    .blase.ereignis:has(> .laut) { min-height:34px; padding:4px 46px 4px 10px; }
+    .blase.ereignis:has(> .laut) > .weg:last-child { margin-bottom:0; padding-right:0; min-height:0; }
+    @media (max-width:640px) { .blase.ereignis:has(> .laut) { padding:4px 10px 36px; } }
     .blase.ereignis .zeit { display:inline; margin:0 7px 0 0; }
     .blase.ereignis.gelandet { border-left-color:#46d17a; } .blase.ereignis.hakt { border-left-color:#ff6b6b; } .blase.ereignis.wartet { border-left-color:var(--warn); }
     .blase.wechsel { border-left:3px solid var(--akzent2); background:rgba(159,140,240,.13); font-size:.83rem; }
@@ -896,7 +905,7 @@ _SEITE = """<!doctype html>
            title="Ziehen ändert die Höhe, ganz nach unten minimiert, Doppelklick setzt zurück"></div>
       <div id="pult-knoepfe">
         <button type="button" id="stand-neu" title="GitHub, Arbeitsordner, Branches und Chats jetzt neu lesen">↻ Aktualisieren</button>
-        <button type="button" id="ansagen" aria-pressed="false" title="Neue Meldungen laut ansagen: gestartet, wartet auf dich, hakt, gelandet">🔔 Ansagen</button>
+        <button type="button" id="ansagen" aria-pressed="false" title="Sagt von selbst, was passiert: gestartet, wartet auf dich, hakt, gelandet">🔔 Neues ansagen</button>
         <button type="button" id="mehr-knopf" aria-expanded="false" aria-controls="mehr-menue" aria-label="Weitere Knöpfe" title="Weitere Knöpfe">⋯</button>
         <button type="button" id="pult-klein" aria-expanded="true" aria-controls="konsole-kern"
                 aria-label="Minimieren" title="Minimieren: nur die Überschriften zeigen">─</button>
@@ -953,8 +962,7 @@ _SEITE = """<!doctype html>
             <span class="voice-box">
               <canvas id="wellenform" width="240" height="36" aria-hidden="true"></canvas>
               <button id="anruf" type="button" title="Live-Anruf über Mikrofon und Lautsprecher am PC (Telefonmodus)">📞 Anruf</button>
-              <button id="vorlesen" type="button" aria-pressed="false" title="Antworten und neue Meldungen vorlesen">🔈 Vorlesen</button>
-              <select id="stimme" aria-label="Stimme zum Vorlesen" title="Stimme zum Vorlesen"></select>
+              <button id="vorlesen" type="button" aria-pressed="false" title="Liest dir jede Antwort von Orbi vor. Die Stimme wählst du in den Einstellungen.">🔈 Antworten vorlesen</button>
               <label class="hidden" for="orbi-brain">Gehirn</label>
               <select id="orbi-brain" aria-label="Harness fuer Orbi"></select>
             </span>
@@ -2387,6 +2395,19 @@ def render_js() -> str:
     var folge = issueNr(liste[liste.indexOf(nr) + 1]);
     return folge ? "#" + folge.nummer + " " + kurzTitel(folge.titel) : "";
   }
+  // #792: Was der Knopf an einer Karte vorliest. Bewusst nur Titel und Texte von GitHub, nie eine Frage aus einem Chat.
+  function kartenText(daten) {
+    var k = (daten.issue || {}).kurz, z = [daten.titel];
+    function punkte(wort, liste) {
+      if (!liste || !liste.length) { return; }
+      z.push(wort + ": " + liste.filter(function (s) { return s.fertig; }).length + " von " + liste.length + " erledigt.");
+      liste.forEach(function (s) { z.push((s.fertig ? "Erledigt: " : "Offen: ") + s.text); });
+    }
+    if (k) { z.push(k.worum, k.davon, k.wie); punkte("Plan", k.plan); punkte("Testkriterien", k.test); }
+    else if (daten.issue) { z.push("Für diese Aufgabe gibt es noch keine Kurzfassung."); }
+    else { z = z.concat((daten.zeilen || []).filter(function (t) { return t && !/^(Branch|Arbeitsordner|Labels): |Antworte bitte im Chat/.test(t); })); }
+    return z.filter(Boolean).map(function (t) { return /[.!?:]$/.test(String(t).trim()) ? t : t + "."; }).join("\n");
+  }
   function kurzZeigen(eltern, issue, projekt, jetzt) {
     var box = knoten("div", undefined, eltern, "kurz"), k = issue.kurz || {};
     function zeile(frage, text) { if (text) { knoten("b", frage, box); knoten("div", text, box); } }
@@ -2516,6 +2537,7 @@ def render_js() -> str:
       var leiste = knoten("div", undefined, box, "detail-aktionen");
       steuerKnopf(leiste, beschrEntwurf[schluessel] ? "Entwurf weiterschreiben" : "Bearbeiten", function () { bearbeiten(null); });
       if (d.url) { var a = knoten("a", "Auf GitHub öffnen ↗", leiste); a.href = d.url; a.target = "_blank"; a.rel = "noopener"; }
+      if (d.text.trim()) { lautKnopf(leiste, d.titel + ".\n" + d.text); }
     }
     function bearbeiten(fremd) {
       var e = beschrEntwurf[schluessel] || (beschrEntwurf[schluessel] = { titel: d.titel, text: d.text, fassung: d.fassung });
@@ -2572,6 +2594,7 @@ def render_js() -> str:
       knoten("p", undefined, rahmen).appendChild(knoten("strong", daten.entwurf.titel));
       textBauen(rahmen, daten.entwurf.text);
     }
+    if (daten.titel && !daten.entwurf) { lautKnopf(inh, kartenText(daten)); }
     if (daten.pr) { rotDetail(inh, daten.pr); }
     if (daten.beschreibung) { beschreibungZeigen(inh, daten.beschreibung); }
     if (daten.commitsVon && !daten.gelandet) { commitsZeigen(inh, daten.commitsVon); }
@@ -3467,9 +3490,15 @@ def render_js() -> str:
 
     steuerKnopf(einstZeile(inh, "Verlauf", "Erledigte Aufgaben, Pull Requests, Branches und was wann aufgeräumt wurde."), "Öffnen", function () { verwOeffnen("verlauf"); });
 
+    einstAbschnitt(inh, "Vorlesen und Ansagen auf diesem Gerät");
+    var stimmZeile = einstZeile(inh, "Stimme", "Klaus, Sadaltager und Erinome erzeugt der PC, das kostet ein wenig. „Gerät“ ist kostenlos. Texte aus Projektchats liest immer das Gerät."),
+      stimmWahl = auswahl(stimmZeile, stimmenListe(), stimmeWahl, stimmeSetzen);
+    stimmWahl.id = "stimme"; stimmWahl.setAttribute("aria-label", "Stimme zum Vorlesen");
+    steuerKnopf(einstZeile(inh, "Hörprobe"), "🔈 Probe hören", stimmeProbe);
+
     if (d.orbi) {
       einstAbschnitt(inh, "Orbi");
-      auswahl(einstZeile(inh, "Stimme"), d.orbi.stimmen, d.orbi.stimme, function (v) { steuerAktion("stimme", null, v); }).setAttribute("aria-label", "Stimme");
+      auswahl(einstZeile(inh, "Stimme im Anruf am PC"), d.orbi.stimmen, d.orbi.stimme, function (v) { steuerAktion("stimme", null, v); }).setAttribute("aria-label", "Stimme im Anruf am PC");
       auswahl(einstZeile(inh, "Hinweise", "Zum Beispiel, wenn ein Chat fertig ist oder ein Limit naht."), d.orbi.hinweis_wahl, d.orbi.hinweise,
         function (v) { steuerAktion("hinweise", null, v); }).setAttribute("aria-label", "Hinweise");
       einstSchalter(inh, "Nur über Hermes antworten", "Für Gespräche über persönliche Dinge.", d.orbi.sensibel, "sensibel");
@@ -7711,9 +7740,9 @@ def render_js() -> str:
             var a = knoten("a", "auf GitHub öffnen", b); a.href = h.link; a.target = "_blank"; a.rel = "noopener";
           }
         });
-        if (hinweiseBekannt) {      // beim Laden der Seite Altes nicht vorlesen
-          neue.slice(-3).forEach(function (h) { vorlesen(h.text, false, ansagenAn, h.art === "chat"); });
-          if (neue.length > 3) { vorlesen("Dazu " + (neue.length - 3) + " weitere Meldungen.", false, ansagenAn); }
+        if (hinweiseBekannt && ansagenAn) {      // beim Laden der Seite Altes nicht ansagen; Meldungen gehören zu „Neues ansagen“ (#792)
+          neue.slice(-3).forEach(function (h) { sprechen(h.text, 900, undefined, h.art === "chat"); });
+          if (neue.length > 3) { sprechen("Dazu " + (neue.length - 3) + " weitere Meldungen.", 900); }
         }
         hinweiseBekannt = true;
       })
@@ -7766,7 +7795,7 @@ def render_js() -> str:
         el("orbi-liste").removeChild(warte);
         if (!x.ok) { blase("Fehler: " + (x.d.fehler || "unbekannt"), "orbi"); return x; }
         var antwort = blase(x.d.antwort || "(keine Antwort)", "orbi", wegInfo(x.d), undefined, !x.d.nur_geraet);
-        if (!ausAnruf) { vorlesen(x.d.antwort, true, false, x.d.nur_geraet); }
+        if (!ausAnruf) { vorlesen(x.d.antwort, x.d.nur_geraet); }
         planAlt(x.d); planZeigen(antwort, x.d);
         quellenZeigen(antwort, x.d.quellen);
         orbiZeigen(x.d.zeigen, true);
@@ -7923,9 +7952,9 @@ def render_js() -> str:
     return String(text || "").replace(/```[\s\S]*?(```|$)/g, " Code ausgelassen. ").replace(/^\s*\|.*$/gm, "").replace(/\[([^\]]+)\]\([^)]*\)/g, "$1").replace(/https?:\/\/\S+/g, "").replace(/#(\d+)/g, "Nummer $1")
       .replace(/[*_`>|]|[\u2190-\u2BFF\uFE0F]|[\uD83C-\uD83E][\uDC00-\uDFFF]/g, " ").replace(/\s*\n+\s*/g, ". ").replace(/([.!?:])\s*\./g, "$1").replace(/\s+/g, " ").trim();
   }
-  function vorlesen(text, statt, auch, nurGeraet) {
-    if (!vorlesenAn && !auch) { return; }
-    if (statt) { stille(); }
+  function vorlesen(text, nurGeraet) {      // Orbis Antwort, wenn „Antworten vorlesen“ an ist
+    if (!vorlesenAn) { return; }
+    stille();
     sprechen(text, 900, undefined, nurGeraet);
   }
   // #772: Stimmen. Klaus, Sadaltager und Erinome erzeugt der PC, gespielt wird auf diesem Gerät. „geraet“ spricht der Browser selbst.
@@ -8013,7 +8042,7 @@ def render_js() -> str:
       });
       setTimeout(function () {
         if (!gestartet && !geraetGehoert && lauf === tonLauf) { sprachMelden("Dieses Gerät hat keine nutzbare eigene Stimme. " +
-          (PC_STIMMEN[stimmeWahl] ? "Texte aus Projektchats liest nur das Gerät, deshalb bleibt es hier still." : "Wähle neben „Vorlesen“ Klaus, Sadaltager oder Erinome.")); if (fertig) { fertig(); } }
+          (PC_STIMMEN[stimmeWahl] ? "Texte aus Projektchats liest nur das Gerät, deshalb bleibt es hier still." : "Wähle in den Einstellungen unter „Vorlesen“ Klaus, Sadaltager oder Erinome.")); if (fertig) { fertig(); } }
       }, 5000);
     }
     var warten = 150 - (Date.now() - stillSeit);      // direkt nach dem Abbrechen verschluckt Android den nächsten Satz
@@ -8111,48 +8140,52 @@ def render_js() -> str:
   function ansagenZeigen() {
     var k = el("ansagen");
     k.classList.toggle("an", ansagenAn); k.setAttribute("aria-pressed", String(ansagenAn));
-    k.textContent = ansagenAn ? "🔔 Ansagen an" : "🔔 Ansagen";
+    k.textContent = ansagenAn ? "🔔 Neues ansagen: an" : "🔔 Neues ansagen";
   }
   el("ansagen").addEventListener("click", function () {
     ansagenAn = !ansagenAn;
     try { localStorage.setItem("orbitdesk-ansagen", ansagenAn ? "1" : "0"); } catch (e) {}
     ansagenZeigen(); liest = null; stille(); lautMalen();
-    if (ansagenAn) { sprechen("Ansagen sind an. " + (board && board.bericht ? board.bericht.kopf.replace(/ · /g, ", ") + "." : ""), 300); }
+    if (ansagenAn) { sprechen("Ich sage dir jetzt, wenn etwas passiert. " + (board && board.bericht ? board.bericht.kopf.replace(/ · /g, ", ") + "." : ""), 300); }
   });
   ansagenZeigen();
   function vorlesenZeigen() {
     var k = el("vorlesen");
     k.classList.toggle("an", vorlesenAn);
     k.setAttribute("aria-pressed", String(vorlesenAn));
-    k.textContent = vorlesenAn ? "🔊 Vorlesen an" : "🔈 Vorlesen";
+    k.textContent = vorlesenAn ? "🔊 Antworten vorlesen: an" : "🔈 Antworten vorlesen";
   }
   el("vorlesen").addEventListener("click", function () {
     vorlesenAn = !vorlesenAn;
     try { localStorage.setItem("orbitdesk-vorlesen", vorlesenAn ? "1" : "0"); } catch (e) {}
     vorlesenZeigen();
     stille();
-    if (vorlesenAn) { sprechen("Vorlesen ist an.", 100); }
+    if (vorlesenAn) { sprechen("Ich lese dir jetzt meine Antworten vor.", 100); }
   });
   vorlesenZeigen();
-  function stimmenZeigen() {
-    var wahl = el("stimme"), gibt; leeren(wahl);
-    Object.keys(PC_STIMMEN).forEach(function (k) { knoten("option", PC_STIMMEN[k], wahl).value = k; });
+  function stimmenListe() {
+    var liste = Object.keys(PC_STIMMEN).map(function (k) { return { wert: k, text: PC_STIMMEN[k] }; });
     if (window.speechSynthesis) {
-      knoten("option", "Gerät", wahl).value = "geraet";
-      geraetStimmen().forEach(function (v) { knoten("option", "Gerät: " + v.name, wahl).value = "geraet:" + v.voiceURI; });
+      liste.push({ wert: "geraet", text: "Gerät" });
+      geraetStimmen().forEach(function (v) { liste.push({ wert: "geraet:" + v.voiceURI, text: "Gerät: " + v.name }); });
     }
-    gibt = Array.prototype.some.call(wahl.options, function (o) { return o.value === stimmeWahl; });
-    wahl.value = gibt ? stimmeWahl : /^geraet/.test(stimmeWahl) && window.speechSynthesis ? "geraet" : "klaus";
-    if (!gibt && wahl.value === "klaus") { stimmeWahl = "klaus"; }
+    // Eine gewählte Gerätestimme, die der Browser noch nicht gemeldet hat, bleibt sichtbar statt still zu wechseln.
+    if (/^geraet:/.test(stimmeWahl) && !liste.some(function (o) { return o.wert === stimmeWahl; })) { liste.push({ wert: stimmeWahl, text: "Gerät: gerade nicht verfügbar" }); }
+    return liste;
   }
-  stimmenZeigen();
-  if (window.speechSynthesis && speechSynthesis.addEventListener) { speechSynthesis.addEventListener("voiceschanged", stimmenZeigen); }      // manche Browser liefern sie später
-  el("stimme").addEventListener("change", function () {
-    stimmeWahl = el("stimme").value;
+  function stimmeProbe() { liest = null; stille(); lautMalen(); sprachMeldung = ""; sprechen("Hallo, so klinge ich beim Vorlesen.", 100); }
+  function stimmeSetzen(wert) {
+    stimmeWahl = wert;
     try { localStorage.setItem("orbitdesk-stimme", stimmeWahl); } catch (e) {}
-    liest = null; stille(); lautMalen(); sprachMeldung = "";
-    sprechen("Hallo, so klinge ich beim Vorlesen.", 100);
-  });
+    stimmeProbe();
+  }
+  if (!PC_STIMMEN[stimmeWahl] && !(window.speechSynthesis && /^geraet(:|$)/.test(stimmeWahl))) { stimmeWahl = "klaus"; }
+  if (window.speechSynthesis && speechSynthesis.addEventListener) {
+    speechSynthesis.addEventListener("voiceschanged", function () {      // manche Browser liefern sie später
+      var wahl = el("stimme"); if (!wahl) { return; }
+      leeren(wahl); stimmenListe().forEach(function (o) { knoten("option", o.text, wahl).value = o.wert; }); wahl.value = stimmeWahl;
+    });
+  }
   document.addEventListener("click", tonWecken, true);
   if (!AM_PC) { el("anruf").title = "Freihändig mit Orbi sprechen, über Mikrofon und Lautsprecher dieses Geräts"; }
 

@@ -1698,12 +1698,14 @@ bis zu zwei im Querformat, eines im Hochformat. Nach dem Merge gleitet es zurüc
 🎙 neben dem Eingabefeld nimmt bis zu 60 Sekunden auf. `orbi_diktat.py` wandelt die Aufnahme über denselben Dienst wie beim Live-Anruf in Text um;
 sie liegt nur im Arbeitsspeicher. ⏹ legt den Text ins Eingabefeld, „Senden“ während der Aufnahme schickt ihn gleich ab. Denselben Knopf hat das Nachrichtenfeld im
 Chat eines Projekts oder Issues (#780). Schließt du das Fenster oder wechselst das Projekt, endet die Aufnahme und wird verworfen. Bei Sensibel-Modus wird nichts umgewandelt.
-„Vorlesen“ liest Orbis Antworten und neue Hinweise vor, je Gerät einzeln einschaltbar. Die Stimme steht als Auswahl daneben (#772): Klaus,
+„Antworten vorlesen“ liest jede Antwort von Orbi vor, „Neues ansagen“ meldet von selbst, was passiert. Beides ist je Gerät einzeln einschaltbar.
+Die Stimme steht in den Einstellungen unter „Vorlesen und Ansagen auf diesem Gerät“, mit Hörprobe (#772, #792): Klaus,
 Sadaltager und Erinome erzeugt der PC über denselben Sprachdienst wie beim Live-Anruf (`orbi_stimme.py`, Route `/api/orbi/stimme`, Anfragen verlangen ZDR),
 gespielt wird im Browser. Das kostet wie beim Anruf je Text. „Gerät“ nutzt die Stimmen des Browsers ohne Kosten. Bleibt eine Stimme aus, steht der Grund im
 Chat und das Gerät liest weiter. Texte aus Projektchats, Orbis Antworten mit Chat-Inhalt und offene
 Fragen aus Chats liest immer das Gerät selbst, dieselbe Grenze wie im Live-Anruf.
-Der Knopf 🔈 an einer Antwort oder einem Agentenbeitrag liest nur diesen Text, ein zweiter Tipp stoppt. „🔔 Ansagen“ über dem Pult spricht
+Der Knopf 🔈 sitzt immer rechts unten: an Antworten, Agentenbeiträgen, Karten und Beschreibungen (#792). Er liest nur diesen Text, ein zweiter Tipp
+stoppt. Bei Issues sind das Titel, Kurzfassung und Plan. Fragen aus einem Chat liest er an Karten nicht. „🔔 Neues ansagen“ über dem Pult spricht
 Neues aus dem Kurzbericht: gestartet, wartet auf dich, hakt, gelandet (#691). Am PC selbst bleibt „📞 Anruf“ der Live-Anruf über Mikrofon und Lautsprecher des PCs.
 
 Im Anruf steht durchgehend da, was Orbi tut: zuhören, verstehen, nachdenken, sprechen (#794). Beim Nachdenken laufen die Sekunden mit. Dieselbe Frage
