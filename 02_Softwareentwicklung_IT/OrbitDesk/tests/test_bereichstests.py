@@ -153,3 +153,44 @@ def test_github_laesst_nichts_aus():
 def test_grundtest_dateien_gibt_es_wirklich():
     tb = _lade_testbereiche()
     assert all((tb.projekt_wurzel() / d).is_file() for d in tb.GRUNDTEST)
+
+
+def test_kurztest_findet_die_geaenderten_funktionen():
+    tb = _lade_testbereiche()
+    quelle = "def ganz_oben():\n    a = 1\n    return a\n\nTEXT = r\"\"\"\n  function aussenRum(x) {\n    var y = 1;\n    function innenDrin() {\n      return y;\n    }\n  }\n\"\"\"\n"
+    assert tb.geaenderte_namen(quelle, "@@ -2 +2 @@\n") == {"ganz_oben"}
+    assert tb.geaenderte_namen(quelle, "@@ -6 +6 @@\n") == {"aussenRum"}      # die Definition selbst geändert
+    assert tb.geaenderte_namen(quelle, "@@ -9,0 +9,1 @@\n") == {"innenDrin", "aussenRum"}
+    assert tb.geaenderte_namen(quelle, "") == set()
+
+
+def test_kurztest_nimmt_tests_die_eine_geaenderte_funktion_nennen(tmp_path):
+    import subprocess
+    tb = _lade_testbereiche()
+    wurzel = tmp_path / "02_Softwareentwicklung_IT" / "OrbitDesk"
+    (wurzel / "src").mkdir(parents=True)
+    (wurzel / "tests").mkdir()
+    quelle = wurzel / "src" / "seite.py"
+    quelle.write_text("def seltene_sache():\n    return 1\n\ndef haeufige_sache():\n    return 1\n", encoding="utf-8")
+    for name, text in {"test_a": "haeufige_sache", "test_b": "haeufige_sache", "test_z": "seltene_sache", "test_fremd": "andere_sache",
+                       "test_klartext": ""}.items():
+        (wurzel / "tests" / f"{name}.py").write_text(text, encoding="utf-8")
+
+    def git(*a):
+        subprocess.run(["git", "-c", "user.name=Probe", "-c", "user.email=probe@example.invalid", "-c", "core.hooksPath=", *a],
+                       cwd=tmp_path, check=True, capture_output=True)
+    git("init", "-q"), git("add", "02_Softwareentwicklung_IT"), git("commit", "-qm", "x")
+    pfade = [P + "src/seite.py"]
+    assert tb.namentliche(pfade, wurzel, []) == []
+    quelle.write_text(quelle.read_text(encoding="utf-8").replace("return 1", "return 2"), encoding="utf-8")
+    assert tb.namentliche(pfade, wurzel, []) == ["tests/test_z.py", "tests/test_a.py", "tests/test_b.py"]      # Seltenes zuerst
+    assert tb.namentliche(pfade, wurzel, ["tests/test_z.py"]) == ["tests/test_a.py", "tests/test_b.py"]
+    quelle.write_text(quelle.read_text(encoding="utf-8") + "    raise Warten('neu')\n", encoding="utf-8")
+    assert tb.namentliche(pfade, wurzel, [])[0] == "tests/test_klartext.py"
+
+
+def test_die_pruefspur_kommt_aus_dem_pull_request():
+    from orbitdesk import leitwarte_daten as ld
+    assert "body" in ld.PR_FELDER.split(",")
+    assert ld.pr_eintrag({"number": 1, "body": "Text\r\n**Spur:** Voll (steuert Agenten)\r\n"})["spur"] == "voll"
+    assert [ld.spur(t) for t in ("**Spur:** Schnell", "Spur: **Normal** (Anzeige)", "Die Spur ist normal.", None)] == ["schnell", "normal", "", ""]

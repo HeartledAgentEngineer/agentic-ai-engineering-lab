@@ -4412,7 +4412,7 @@ def render_js() -> str:
     return {
       titel: arbeitName(w), issue: issue, pr: pr, jetzt: lage + " · " + fehlt,
       beschreibung: issue ? { art: "issue", nummer: issue.nummer } : pr ? { art: "pr", nummer: pr.nummer } : null,
-      zeilen: [lageSatz(w)].concat(issue ? [] : ["Lage: " + lage, "Stand: " + fehlt]).concat(pr && pr.belege || [], "Branch: " + (w.branch || "–"))
+      zeilen: [lageSatz(w)].concat(issue ? [] : ["Lage: " + lage, "Stand: " + fehlt]).concat(pr && pr.belege || [], pr ? "Prüfspur: " + (pr.spur || "nicht angegeben") : [], "Branch: " + (w.branch || "–"))
         .concat(/^(pr|landung)-\d+$/.test(w.name) ? [] : ["Arbeitsordner: " + w.name], issue ? issueZeitVoll(issue) : []),
       harness: h, sessionId: terminalZiel(ta), thema: w.projekt, worktree: w.name, imLimit: ohneTreibstoff(h),
       commitsVon: /^(pr|landung)-\d+$/.test(w.name) ? "" : w.name,
@@ -4551,7 +4551,7 @@ def render_js() -> str:
         (CI_TEXT[p.ci] ? " · " + CI_TEXT[p.ci] : "") + (lp ? " · " + lp.hinweis : ""), p.url, harnessVon(p.projekt),
         prKennung(p), ciPill, ciArt, {
           titel: "PR #" + p.nummer + " · " + p.titel,
-          zeilen: [lageSatz(arbeit), "Branch: " + p.branch, "Projekt: " + (p.projekt || "–"), "CI-Stand: " + (CI_TEXT[p.ci] || "keine Prüfung"),
+          zeilen: [lageSatz(arbeit), "Branch: " + p.branch, "Projekt: " + (p.projekt || "–"), "CI-Stand: " + (CI_TEXT[p.ci] || "keine Prüfung"), "Prüfspur: " + (p.spur || "nicht angegeben"),
                    "Merge-Zustand: " + (MERGE_TEXT[p.merge] || "wird geprüft"),
                    lp ? "Landereihe: Platz " + lp.platz + " · " + lp.hinweis : p.merge === "gelandet" ? "Landereihe: schon in main" : "Landereihe: noch nicht"]
             .concat(p.landung ? ["Stand: " + p.landung.stand.join(", "), "Nächster Schritt: " + p.landung.schritt] : [], p.belege || []),
@@ -6705,7 +6705,7 @@ def render_js() -> str:
     var farbeRand = imLimit ? "#f5b942" : st.randHarness ? farbe(st.randHarness) : "#6b7a8c";
     var issue = issueVon(s);
     var kopf = (issue ? "#" + issue.nummer + " " : "") + (s.projekt || s.name) + (st.agent ? " · " + st.agent : "");
-    var zeilen = [st.chat, st.github, s.worktreeVorhanden && s.git].filter(Boolean);
+    var zeilen = [st.chat, [st.github, s.pr && s.pr.spur && "Spur " + s.pr.spur].filter(Boolean).join(" · "), s.worktreeVorhanden && s.git].filter(Boolean);      // #664
     var f1 = Math.round(11 * dpr), f2 = Math.round(10 * dpr);
     cx.font = "700 " + f1 + "px Segoe UI, sans-serif";
     var w1 = cx.measureText(kopf).width;

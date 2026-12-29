@@ -68,7 +68,14 @@ def _gesichert(schluessel: tuple[str, ...]) -> tuple[str, list[dict[str, Any]]] 
 _BRANCH_MUSTER = re.compile(r"^(?:[a-z]+/)?([a-z0-9]+(?:-ai)?)(?:-|$)")
 
 
+# #789: Diese Optionen verhindern, dass Git nebenbei den Index neu schreibt. Bricht die Frist so eine Abfrage ab, bliebe sonst `index.lock` liegen und
+# blockierte den Arbeitsbaum. `git diff` beachtet nur die zweite Option.
+OHNE_SPERRE = ("--no-optional-locks", "-c", "diff.autoRefreshIndex=false")
+
+
 def _ausfuehren(befehl: list[str], cwd: Path) -> str:
+    if befehl[0] == "git":
+        befehl = ["git", *OHNE_SPERRE, *befehl[1:]]
     # #191: kein Konsolenfenster bei jedem Board-Takt (Windows), kurze Frist statt 30 s Haenger.
     return subprocess.run(
         befehl, cwd=cwd, capture_output=True, text=True, encoding="utf-8", errors="replace",
@@ -124,7 +131,7 @@ def _zuletzt_geaendert(pfad: Path, roh: bytes) -> str:
 
 def _git(pfad: Path, *args: str) -> bytes:
     return subprocess.run(
-        ["git", "--no-optional-locks", *args], cwd=pfad, capture_output=True,
+        ["git", *OHNE_SPERRE, *args], cwd=pfad, capture_output=True,
         check=True, timeout=GIT_FRIST_SEKUNDEN, creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
     ).stdout
 
@@ -467,7 +474,16 @@ def liegt_seit(p: dict[str, Any], jetzt: float) -> int:
 
 
 PR_FELDER = ("number,title,headRefName,isDraft,createdAt,updatedAt,url,statusCheckRollup,mergeStateStatus,reviewDecision,headRefOid,"
-             "isCrossRepository,baseRefName,author")
+             "isCrossRepository,baseRefName,author,body")
+
+
+_SPUR = re.compile(r"^\**Spur:[* ]*(Schnell|Normal|Voll)\b", re.M | re.I)
+
+
+def spur(text: Any) -> str:
+    """#664: Prüfspur aus der Beschreibung des Pull Requests. Steht keine da, bleibt es leer statt geraten."""
+    treffer = _SPUR.search(str(text or ""))
+    return treffer[1].lower() if treffer else ""
 
 
 def pr_eintrag(p: dict[str, Any]) -> dict[str, Any]:
@@ -487,6 +503,7 @@ def pr_eintrag(p: dict[str, Any]) -> dict[str, Any]:
         # #343: BLOCKED allein sagt nicht, warum - eine fehlende Freigabe belegt nur GitHubs Freigabestatus
         "freigabe_fehlt": p.get("reviewDecision") in ("REVIEW_REQUIRED", "CHANGES_REQUESTED"),
         "oid": p.get("headRefOid", ""),
+        "spur": spur(p.get("body")),
         # #432: Die Wache weckt nur für eigene Branches nach main
         "fremd": p.get("isCrossRepository"),
         "ziel": p.get("baseRefName", ""),
