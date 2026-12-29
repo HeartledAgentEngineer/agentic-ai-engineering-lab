@@ -15,17 +15,18 @@ from __future__ import annotations
 import sys
 import threading
 from dataclasses import asdict
+from datetime import datetime
 from typing import Any, Callable
 
 from . import anzeige, assistent, assistent_vorgaenge, chat_inspektor, codex_ziel, kaskade, leiste_auftrag, modelle, modi, orbi_anstoss, paare
 from . import leitwarte_verwaltung as verwaltung, matrix_konfiguration, projekt_folge, rueckgabe, tablet_dienst, tablet_zugang, wechsel
-from . import hook_reste, projektziel, weiter_wenn_frei, ziele, zustand
+from . import eigener_stand, hook_reste, leitwarte_daten, projektziel, weiter_wenn_frei, ziele, zustand
 from .leitwarte_bindung import chat_projekt, projekt
 from . import uebersicht_modell as um
 
 ARTEN = ("automatik", "rueckweg", "chat_zusammenhang", "weiter_frei", "schwelle", "alle", "master", "ausfuehrer", "pruefer", "auto", "arbeitsweise",
          "weg", "modell", "fortsetzen", "thema_anlegen",
-         "standard_master", "anmelden", "modelle", "beenden", "hook_reste", "weiter", "anstoss", "zielstart", "zielweiter", "zielmit", "landen", "programme",
+         "standard_master", "anmelden", "modelle", "beenden", "hook_reste", "git_sperre", "weiter", "anstoss", "zielstart", "zielweiter", "zielmit", "landen", "programme",
          *tablet_dienst.ARTEN, *verwaltung.ARTEN)
 THEMEN_ARTEN = ("weiter_frei", "master", "ausfuehrer", "pruefer", "auto", "arbeitsweise", "modell", "weiter", "anstoss", "zielstart", "zielweiter", "zielmit", "landen", "programme",
                 *verwaltung.THEMEN_ARTEN)
@@ -507,6 +508,24 @@ def _hook_reste_aktion() -> um.Aktion:
     return um.Aktion("Hilfsprozesse aufräumen", frage, lauf)
 
 
+def _git_sperre_aktion() -> tuple[um.Aktion, str]:
+    """#471: Die alte Sperrdatei im Hauptordner erst nach dem Ja beiseitelegen. Geprüft wird vorher und noch einmal danach."""
+    repo = leitwarte_daten.repo_wurzel()
+    merkmale, grund = eigener_stand.sperre_pruefen(repo)
+    if merkmale is None:
+        raise SteuerFehler(grund)
+    beleg = eigener_stand.sperrbeleg(merkmale)
+    zeit = datetime.fromtimestamp(merkmale.st_mtime).strftime("%d.%m. um %H:%M")
+    frage = (f"Git-Sperre im Hauptordner lösen?\n\nSie stammt vom {zeit} Uhr, und es läuft kein Git-Befehl. "
+             "Die Datei wird umbenannt, nicht gelöscht. Dateien und Commits bleiben unberührt.")
+
+    def lauf() -> um.Ergebnis:
+        warum = eigener_stand.sperre_loesen(repo, beleg=beleg)
+        return um.Ergebnis(not warum, warum or "Sperre gelöst. Neue Versionen lassen sich jetzt wieder abholen.")
+
+    return um.Aktion("Git-Sperre lösen", frage, lauf), beleg
+
+
 def _symbol_aktion(art: str) -> um.Aktion:
     titel, frage, gut = {
         "anmelden": ("Anmelden bei Claude", "", "Anmeldung geöffnet. Schließe sie im Browser ab."),
@@ -598,7 +617,14 @@ def ausfuehren(anfrage: dict[str, Any], aufnehmen: Callable[[], um.Uebersicht] =
     if not isinstance(anfrage, dict):
         raise SteuerFehler("Anfrage muss ein JSON-Objekt sein.")
     art = anfrage.get("art")
-    aktion = _aktion(aufnehmen(), art, anfrage.get("thema"), anfrage.get("wert"))
+    if art == "git_sperre":
+        aktion, beleg = _git_sperre_aktion()
+        if anfrage.get("bestaetigt") is not True:
+            return {"art": art, "titel": aktion.titel, "frage": aktion.frage, "wartet": True, "beleg": beleg}
+        if anfrage.get("wert") != beleg:
+            raise SteuerFehler("Die Git-Sperre hat sich geändert. Bitte erneut prüfen.")
+    else:
+        aktion = _aktion(aufnehmen(), art, anfrage.get("thema"), anfrage.get("wert"))
     if anfrage.get("bestaetigt") is not True and art not in OHNE_FRAGE:
         return {"art": art, "titel": aktion.titel, "frage": aktion.frage, "wartet": True}
     ergebnis = aktion.ausfuehren()

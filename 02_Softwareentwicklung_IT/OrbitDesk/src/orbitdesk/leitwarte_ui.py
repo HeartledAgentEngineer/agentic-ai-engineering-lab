@@ -3287,6 +3287,7 @@ def render_js() -> str:
       if (!x.ok) { knoten("div", x.d.fehler || "Nicht möglich.", f); steuerKnopf(f, "OK", steuerNeuZeigen); return; }
       knoten("div", x.d.frage || "", f);
       steuerKnopf(f, "✅ Ja", function () {
+        if (art === "git_sperre") { daten.wert = x.d.beleg; }
         daten.bestaetigt = true;
         steuerPost(daten).then(function (y) { steuerFertig(x.d.titel, y, art, thema, wert); });
       });
@@ -3526,6 +3527,8 @@ def render_js() -> str:
     steuerKnopf(einstZeile(inh, "Modelle der Programme", "Wird auch von selbst abgeglichen."), "Jetzt abgleichen", function () { steuerAktion("modelle", null, null); });
     steuerKnopf(einstZeile(inh, "Hängende Hilfsprozesse", "Reste abgebrochener Nachrichten-Hooks. Beendet wird erst nach deinem Ja."), "Nachsehen",
       function () { steuerAktion("hook_reste", null, null); });
+    var haengt = board && board.eigener_stand, version = einstZeile(inh, "Version " + document.title.replace(/^.*?([\d.]+).*$/, "$1"), haengt ? haengt.text : "Hier steht, wenn ein Update hängt.");
+    if (haengt && haengt.sperre) { steuerKnopf(version, "Sperre lösen …", function () { steuerAktion("git_sperre", null, null); }); }
     steuerKnopf(einstZeile(inh, "OrbitDesk", "Symbol, Messungen und automatischer Wechsel."), "Beenden", function () { steuerAktion("beenden", null, null); });
     kartei.classList.remove("hidden");
     kartei.scrollTop = stelle;
@@ -4171,6 +4174,10 @@ def render_js() -> str:
     var b = board || {}, a = belegung(p), aus = [];
     function von(feld) { return (b[feld] || {})[p]; }
     var liegt = von("auftrag_liegt"), anstoss = von("anstoesse"), wartet = von("chat_wartet"), ziel = von("codexziele");
+    var haengt = p === "orbitdesk" && b.eigener_stand;
+    if (haengt) {      // #471: neue Version kommt nicht in Betrieb
+      aus.push({ text: haengt.text, dringend: true, knopf: haengt.sperre && ["Sperre lösen …", function () { steuerAktion("git_sperre", null, null); }] });
+    }
     if (liegt) { aus.push({ text: liegt.text, dringend: true, knopf: ["Mit anderem Programm starten", function () { auftragStarten(liegt.nummer, "auto"); }] }); }      // #694
     if (anstoss) {      // #632: Orbi hat geantwortet oder braucht den Nutzer
       aus.push({ text: anstoss.text + " " + datum(new Date(anstoss.zeit * 1000).toISOString()), dringend: anstoss.phase !== "uebergeben",
