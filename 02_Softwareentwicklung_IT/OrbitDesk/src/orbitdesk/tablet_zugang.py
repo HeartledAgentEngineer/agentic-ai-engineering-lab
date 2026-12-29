@@ -16,6 +16,7 @@ Webserver selbst: Der hielte das Gerät sonst für diesen PC. Der Dienst lässt 
 """
 from __future__ import annotations
 
+import gzip
 import hashlib
 import hmac
 import http.client
@@ -49,6 +50,7 @@ _ENTSCHEIDUNG = re.compile(r"/api/entscheidungen/[a-f0-9]{32}/(antworten|spaeter
 # Hier zählt der eigene Schlüssel des Geräts. Der des PCs soll nie auf dem Tablet eingegeben werden.
 ANMELDETEXT = "Geräteschlüssel für dieses Tablet (nicht der Schlüssel des PCs):"
 MAX_INHALT = 64 * 1024      # der Webserver prüft je Adresse strenger
+PACKEN_AB, _PACKBAR = 1400, ("text/", "application/json", "application/javascript")      # Bilder und Ton sind schon gepackt
 WARTEN_LESEN_S, WARTEN_SENDEN_S = 25.0, 180.0      # Orbi denkt mitunter länger nach
 MAX_FEHLVERSUCHE = 10
 SPERRZEIT_S = 60.0
@@ -166,7 +168,18 @@ class _Handler(BaseHTTPRequestHandler):
             except OSError:
                 return
 
+    def _nimmt_gzip(self) -> bool:
+        for teil in (self.headers.get("Accept-Encoding") or "").lower().split(","):
+            name, _, guete = teil.partition(";")
+            if name.strip() == "gzip":
+                return not re.fullmatch(r"\s*q=0(\.0*)?\s*", guete)
+        return False
+
     def _antwort(self, status: int, roh: bytes, kopf: dict[str, str]) -> None:
+        if kopf.get("Content-Type", "").lower().startswith(_PACKBAR):      # übers Netz zählt jedes Byte, am PC selbst nicht (#860)
+            kopf = {**kopf, "Vary": "Accept-Encoding"}
+            if len(roh) >= PACKEN_AB and self._nimmt_gzip():
+                roh, kopf["Content-Encoding"] = gzip.compress(roh, 5), "gzip"
         try:
             self.send_response(status)
             for name, wert in kopf.items():
