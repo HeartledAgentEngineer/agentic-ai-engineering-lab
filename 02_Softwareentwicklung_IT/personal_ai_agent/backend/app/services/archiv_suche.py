@@ -781,6 +781,7 @@ class ArchivSuche:
     def volltext_suche(
         self, frage: str, top_k: int = 5, gespraeche: Optional[Sequence[str]] = None,
         von: Optional[date] = None, bis: Optional[date] = None, quellen: Optional[Sequence[str]] = None,
+        *, mit_zusammenhang: bool = True,
     ) -> List[Dict[str, Any]]:
         """Nach Wortlaut suchen. Findet Eigennamen zuverlaessig.
 
@@ -796,11 +797,12 @@ class ArchivSuche:
         if not begriffe or not anfrage:
             return []
         filter_sql, filter_werte = _bedingung(gespraeche, von, bis, quellen, "c.")
+        zusammenhang_map: Dict[str, Dict[str, str]] = {}
         try:
             with self._ro() as db:
                 # bm25() ist FTS5s eingebaute Rangfolge: kleinere Werte sind
                 # bessere Treffer. Ohne ORDER BY kaeme Einfuegereihenfolge.
-                zeilen = db.execute(
+                zeilen = list(db.execute(
                     f"""
                     SELECT c.*, bm25(chunks_fts) AS rang
                     FROM chunks_fts f
@@ -810,7 +812,47 @@ class ArchivSuche:
                     LIMIT ?
                     """,
                     (anfrage, *filter_werte, max(top_k * 4, 20)),
-                ).fetchall()
+                ).fetchall())
+
+                if mit_zusammenhang:
+                    from app.services.archiv_zusammenhang import (
+                        zusammenhang_laden,
+                        zusammenhang_treffer_suchen,
+                    )
+
+                    z_treffer = zusammenhang_treffer_suchen(db, anfrage, limit=max(top_k * 3, 15))
+                    bekannte_chunk_ids = {int(z["id"]) for z in zeilen}
+                    for cid, (z_rang, z_info) in z_treffer.items():
+                        zusammenhang_map[cid] = z_info
+                        # Falls kein Chunk dieses Gespraechs ueber chunks_fts kam, besten Chunk holen
+                        if any(str(z["conversation_id"]) == cid for z in zeilen):
+                            continue
+                        kandidaten = db.execute(
+                            f"""
+                            SELECT c.*, ? AS rang
+                            FROM chunks c
+                            WHERE c.conversation_id = ? {filter_sql}
+                            ORDER BY c.id ASC
+                            LIMIT 10
+                            """,
+                            (z_rang, cid, *filter_werte),
+                        ).fetchall()
+                        if not kandidaten:
+                            continue
+                        bester = max(
+                            kandidaten,
+                            key=lambda k: self._passende_begriffe(k["text"], begriffe),
+                        )
+                        if int(bester["id"]) not in bekannte_chunk_ids:
+                            zeilen.append(bester)
+                            bekannte_chunk_ids.add(int(bester["id"]))
+
+                    fehlende_cids = [
+                        str(z["conversation_id"]) for z in zeilen
+                        if str(z["conversation_id"]) not in zusammenhang_map
+                    ]
+                    if fehlende_cids:
+                        zusammenhang_map.update(zusammenhang_laden(db, fehlende_cids))
         except sqlite3.Error as e:
             logger.warning("Volltextsuche fehlgeschlagen: %s", e)
             return []
@@ -821,7 +863,12 @@ class ArchivSuche:
             t = self._chunk_zu_treffer(z, weg="volltext", begriffe=begriffe)
             if not t:
                 continue
-            passend = self._passende_begriffe(z["text"], begriffe)
+            z_info = zusammenhang_map.get(str(z["conversation_id"]))
+            suchtext = z["text"]
+            if z_info:
+                t["zusammenhang"] = z_info
+                suchtext = f"{z['text']} {z_info.get('thema', '')} {z_info.get('kurzfassung', '')}"
+            passend = self._passende_begriffe(suchtext, begriffe)
             t["passende_begriffe"] = passend
             t["stark"] = passend >= noetig
             treffer.append((passend, z["rang"], t))
@@ -1270,7 +1317,8 @@ class ArchivSuche:
     # ── Stufe 1: Hybrid + Urteil ─────────────────────────────────────────
     def hybrid(self, frage: str, top_k: int = 5, modus: str = "hybrid",
                gespraeche: Optional[Sequence[str]] = None, von: Optional[date] = None,
-               bis: Optional[date] = None, quellen: Optional[Sequence[str]] = None) -> Dict[str, Any]:
+               bis: Optional[date] = None, quellen: Optional[Sequence[str]] = None,
+               *, mit_zusammenhang: bool = True) -> Dict[str, Any]:
         """Beide Wege gehen, zusammenfuehren, zeitlich sortieren, ehrlich urteilen.
 
         Mit ``gespraeche`` (Liste von ``conversation_id``), ``von``/``bis`` (Tage in Ortszeit, beide
@@ -1286,13 +1334,31 @@ class ArchivSuche:
         if not self.is_available:
             return self._ergebnis_ohne_index(frage)
 
-        volltext_treffer = self.volltext_suche(frage, top_k * 2, gespraeche, von, bis, quellen) if modus in ("volltext", "hybrid") else []
+        volltext_treffer = (
+            self.volltext_suche(frage, top_k * 2, gespraeche, von, bis, quellen, mit_zusammenhang=mit_zusammenhang)
+            if modus in ("volltext", "hybrid") else []
+        )
         if modus in ("vektor", "hybrid"):
             vektor_treffer, vektor_status = self._semantisch_mit_status(frage, top_k * 2, gespraeche, von, bis, quellen)
         else:
             vektor_treffer, vektor_status = [], "aus"
 
         treffer = self._zusammenfuehren(volltext_treffer, vektor_treffer, top_k)
+
+        # Gespraechs-Zusammenhang an Fundstellen haengen (Issue #698, Schritt 2)
+        if mit_zusammenhang and treffer:
+            from app.services.archiv_zusammenhang import zusammenhang_laden
+
+            fehlende = [t["zeiger"]["chat_kennung"] for t in treffer if "zusammenhang" not in t]
+            if fehlende:
+                try:
+                    with self._ro() as db:
+                        z_map = zusammenhang_laden(db, fehlende)
+                    for t in treffer:
+                        if "zusammenhang" not in t and t["zeiger"]["chat_kennung"] in z_map:
+                            t["zusammenhang"] = z_map[t["zeiger"]["chat_kennung"]]
+                except sqlite3.Error:
+                    pass
 
         # Zeitlich sortieren: Die Frage lautet "was war damals", also ist die
         # Chronologie die richtige Achse — nicht die Aehnlichkeit.
