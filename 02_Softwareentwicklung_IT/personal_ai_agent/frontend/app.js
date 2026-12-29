@@ -9157,6 +9157,11 @@ function sprachBedienen(name, p) {
         sprachFensterSchliessen();
         return window.readfreeSuchen?.(p.begriff, p.vorlesen === true) === true;
     }
+    if (name === 'pdf_aendern') {
+        if (!window.readfreeAendern?.(p.satz)) return false;
+        sprachFensterSchliessen();
+        return true;
+    }
     if (name === 'absenden') {
         return aktiverTab === 'chat' && Boolean(dom.input.value.trim()) && sprachKlick('send-btn');
     }

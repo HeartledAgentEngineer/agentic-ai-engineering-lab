@@ -1,7 +1,7 @@
 (() => {
     const el = id => document.getElementById('rf-' + id);
     if (!el('datei')) return;
-    let lauf = 0, stimme = 0, teile = [], position = 0, vorlesen = false;
+    let lauf = 0, stimme = 0, teile = [], position = 0, vorlesen = false, offen = 0;
     const status = text => { el('status').textContent = text; };
     function stopp() {
         stimme++;
@@ -59,8 +59,70 @@
             el('treffer').append(b);
         }
     }
+    /** Vorschau der Änderung. Gespeichert wird nur über den Knopf und immer als neue Datei neben dem Original (#851). */
+    async function aendern(satz) {
+        const id = ++lauf, fileid = offen, feld = el('vorschau');
+        stopp();
+        feld.hidden = true;
+        feld.replaceChildren();
+        const zeile = text => {
+            const p = document.createElement('p');
+            p.textContent = text;
+            feld.append(p);
+        };
+        const knopf = (text, tun) => {
+            const b = document.createElement('button');
+            b.textContent = text;
+            b.onclick = tun;
+            feld.append(b);
+            return b;
+        };
+        const frage = async (weg, daten) => {
+            const r = await fetch('/api/readfree/aendern/' + weg, {method:'POST', cache:'no-store',
+                headers:{'Content-Type':'application/json'}, body:JSON.stringify(daten)});
+            const wert = await r.json();
+            if (r.ok) return wert;
+            status(typeof wert.detail === 'string' ? wert.detail : wert.detail?.text || 'Ändern fehlgeschlagen.');
+            return null;
+        };
+        status('Ich bereite die Vorschau vor …');
+        try {
+            const v = await frage('vorschau', {fileid, satz});
+            if (!v || id !== lauf) return;
+            v.schritte.forEach(zeile);
+            const bleibt = new Set(v.folge.map(e => e[0]));
+            for (let n = 1; n <= v.vorher; n++) {
+                const anfang = bleibt.has(n) ? '' : teile.find(t => t.seite === n)?.text;
+                if (anfang) zeile('Weg fällt Seite ' + n + ': „' + anfang.slice(0, 60) + (anfang.length > 60 ? ' …' : '') + '“');
+            }
+            zeile('Neue Fassung: ' + v.folge.length + ' statt ' + v.vorher + ' Seiten. Reihenfolge: ' + v.folge.map(e => e[0]).join(', '));
+            v.hinweise.forEach(zeile);
+            const ja = knopf('Neue Fassung speichern', async () => {
+                if (ja.disabled) return;
+                ja.disabled = true;
+                status('Speichere …');
+                try {
+                    const neu = await frage('speichern', {fileid, satz, pruefsumme:v.pruefsumme});
+                    if (!neu || id !== lauf) return;
+                    feld.hidden = true;
+                    await lade('cloud', {fileid:neu.fileid});
+                    status('Gespeichert als „' + neu.name + '“ im selben Ordner. Das Original ist unverändert.');
+                } catch (_e) {
+                    if (id === lauf) status('Verbindung abgebrochen. Sieh im Ordner nach, ob die neue Fassung da ist. Das Original ist unverändert.');
+                }
+            });
+            knopf('Verwerfen', () => { ++lauf; feld.hidden = true; status('Verworfen, nichts gespeichert.'); });
+            feld.hidden = false;
+            status('Vorschau prüfen. Gespeichert ist noch nichts.');
+        } catch (_e) {
+            if (id === lauf) status('Ändern fehlgeschlagen. Verbindung prüfen.');
+        }
+    }
     async function lade(weg, daten, still) {
         const id = ++lauf;
+        offen = 0;
+        el('aendern').hidden = true;
+        el('vorschau').hidden = true;
         window.readfreeStopp();
         teile = [];
         position = 0;
@@ -80,7 +142,13 @@
             const wert = await r.json();
             if (id !== lauf) return;
             if (!r.ok) {
-                status(typeof wert.detail === 'string' ? wert.detail : wert.detail?.text || 'Laden fehlgeschlagen.');
+                const text = typeof wert.detail === 'string' ? wert.detail : wert.detail?.text || 'Laden fehlgeschlagen.';
+                const scan = weg === 'cloud' && /Scan/.test(text);      // nicht vorlesbar, Seiten drehen geht trotzdem
+                if (scan) {
+                    offen = daten.fileid;
+                    el('aendern').hidden = false;
+                }
+                status(text + (scan ? ' Seiten ändern geht trotzdem.' : ''));
                 return;
             }
             if (weg === 'suche') return treffer(wert, daten, id);
@@ -93,6 +161,10 @@
                 el('text').append(p);
             });
             el('steuerung').hidden = false;
+            if (weg === 'cloud') {                       // vom Gerät gewählte Dateien haben keinen Ort zum Speichern
+                offen = daten.fileid;
+                el('aendern').hidden = false;
+            }
             status('Absatz antippen, um den Start zu wählen.');
             // Im Gespräch würde Orbi die Vorlesestimme mithören.
             if (vorlesen && !window.liveVoiceClient?.isCallActive) el('lesen').onclick();
@@ -108,6 +180,7 @@
         e.target.value = '';
     };
     el('suche').onsubmit = e => { e.preventDefault(); vorlesen = false; lade('suche', {begriff:el('frage').value.trim()}); };
+    el('aendern').onsubmit = e => { e.preventDefault(); aendern(el('auftrag').value.trim()); };
     el('lesen').onclick = () => { stopp(); lies(position, stimme); };
     el('stopp').onclick = stopp;
     window.readfreeSuchen = (begriff, laut) => {
@@ -118,13 +191,21 @@
         lade('suche', {begriff:el('frage').value});
         return true;
     };
+    window.readfreeAendern = satz => {
+        if (!offen || typeof satz !== 'string') return false;      // ohne offenes Cloud-PDF ist kein PDF gemeint
+        appAktiviereTab('readfree');
+        el('auftrag').value = satz;
+        aendern(satz);
+        return true;
+    };
     /** Getippter Satz: Ob er ein Befehl ist, entscheidet dieselbe Erkennung wie beim Sprechen (sprachbefehl_service.py). */
     window.readfreeBefehl = async text => {
-        if (typeof text !== 'string' || text.length > 200 || !/pdf|cloud/i.test(text)) return false;
+        if (typeof text !== 'string' || text.length > 200 || !/pdf|cloud/i.test(text) && !(offen && /seite/i.test(text))) return false;
         try {
             const r = await fetch('/api/voice/befehl', {method:'POST', headers:{'Content-Type':'application/json'},
                 body:JSON.stringify({text})});
             const b = r.ok ? await r.json() : {};
+            if (b.aktion === 'pdf_aendern') return window.readfreeAendern(b.parameter.satz);
             return b.aktion === 'pdf_suchen' && window.readfreeSuchen(b.parameter.begriff, b.parameter.vorlesen);
         } catch (_e) {
             return false;

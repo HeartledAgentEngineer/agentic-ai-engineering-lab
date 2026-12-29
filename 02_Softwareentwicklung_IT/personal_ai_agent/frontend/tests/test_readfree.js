@@ -8,12 +8,14 @@ const node = () => ({ kinder: [], append(k) { this.kinder.push(k); }, replaceChi
     classList: { add() {} }, scrollIntoView() {} });
 const document = { getElementById: id => elements[id] ??= node(), createElement: node };
 const window = {};
-let calls = [], suchen = [], befehl = {}, tab, gesprochen = [];
+let calls = [], suchen = [], befehl = {}, tab, gesprochen = [], aendern = {};
 const PDF = { abschnitte: [{ text: 'Probe', id: 'aa', seite: 1 }] };
 const T = (fileid, genau, name = 'P.pdf') => ({ fileid, genau, name, ordner: 'Wohnung', datum: '2026-05-05' });
 const fetch = async (url, opt) => {
     const daten = JSON.parse(opt.body);
     calls.push([url, daten]);
+    if (daten.fileid === 14) return { ok: false, status: 422, json: async () => ({ detail: 'Kein lesbarer Text im PDF, vermutlich ein Scan.' }) };
+    if (url.includes('/aendern/')) return { ok: aendern.ok !== false, json: async () => aendern };
     if (daten.fileid === 13) return { ok: false, status: 422, json: async () => ({ detail: 'Mit Passwort geschützt.' }) };
     return { ok: true, json: async () => url.endsWith('befehl') ? befehl : url.endsWith('suche') ? suchen.shift() : PDF };
 };
@@ -68,4 +70,45 @@ const status = () => elements['rf-status'].textContent;
     window.readfreeSuchen('Gesperrt', false);
     await ruhe();
     assert.equal(status(), 'Mit Passwort geschützt.');
+    assert.equal(window.readfreeAendern('Lösche Seite 1'), false);        // kein Cloud-PDF offen
+    assert.equal(elements['rf-aendern'].hidden, true);
+
+    // Ändern (#851): erst Vorschau, gespeichert nur über den Knopf, danach öffnet sich die neue Fassung.
+    suchen = [{ treffer: [T(8, true)], laeuft: false }];
+    window.readfreeSuchen('Probe', false);
+    await ruhe();
+    assert.equal(elements['rf-aendern'].hidden, false);
+    calls = [];
+    befehl = { aktion: 'pdf_aendern', parameter: { satz: 'Lösche Seite 1' } };
+    aendern = { schritte: ['Seite 1: weggelassen'], folge: [[2, 0]], vorher: 2, hinweise: ['Hinweis'], pruefsumme: 'ab' };
+    assert.equal(await window.readfreeBefehl('Lösche Seite 1'), true);
+    await ruhe();
+    const texte = () => elements['rf-vorschau'].kinder.map(k => k.textContent);
+    assert.deepEqual(texte(), ['Seite 1: weggelassen', 'Weg fällt Seite 1: „Probe“', 'Neue Fassung: 1 statt 2 Seiten. Reihenfolge: 2', 'Hinweis',
+        'Neue Fassung speichern', 'Verwerfen']);
+    assert.ok(!calls.some(c => c[0].endsWith('speichern')));
+    const [ja, nein] = elements['rf-vorschau'].kinder.slice(-2);
+    nein.onclick();
+    assert.equal(elements['rf-vorschau'].hidden, true);
+    assert.ok(!calls.some(c => c[0].endsWith('speichern')));
+    window.readfreeAendern('Lösche Seite 1');
+    await ruhe();
+    aendern = { name: 'P (geändert).pdf', fileid: 21 };
+    const speichern = elements['rf-vorschau'].kinder.at(-2);
+    speichern.onclick();
+    speichern.onclick();                                                 // doppelt getippt speichert einmal
+    await ruhe();
+    const gesendet = calls.filter(c => c[0].endsWith('speichern'));
+    assert.deepEqual(gesendet, [['/api/readfree/aendern/speichern', { fileid: 8, satz: 'Lösche Seite 1', pruefsumme: 'ab' }]]);
+    assert.deepEqual(calls.at(-1), ['/api/readfree/cloud', { fileid: 21 }]);
+    assert.match(status(), /Original ist unverändert/);
+    aendern = { ok: false, detail: 'Das PDF hat nur 2 Seiten.' };
+    window.readfreeAendern('Lösche Seite 9');
+    await ruhe();
+    assert.equal(status(), 'Das PDF hat nur 2 Seiten.');
+    suchen = [{ treffer: [T(14, true)], laeuft: false }];
+    window.readfreeSuchen('Scan', false);
+    await ruhe();
+    assert.match(status(), /Seiten ändern geht trotzdem/);
+    assert.equal(elements['rf-aendern'].hidden, false);
 })().catch(e => { console.error(e); process.exit(1); });

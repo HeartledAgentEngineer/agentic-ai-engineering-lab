@@ -16,6 +16,8 @@ pdfminer.six>=20221105
 # pypdfium2: Seiten eingescannter PDFs rendern (optional – ohne werden die
 # eingebetteten Seitenbilder über pdfminer genommen, z. B. auf Termux)
 pypdfium2>=4.30
+# pypdf: Seiten eines PDFs drehen, löschen, verschieben (optional – ohne nennt der Agent den Befehl zum Nachinstallieren)
+pypdf>=7.4.2,<8
 
 # Lokales RAG & Embeddings (100% CPU, ONNX-basiert)
 fastembed>=0.9.0

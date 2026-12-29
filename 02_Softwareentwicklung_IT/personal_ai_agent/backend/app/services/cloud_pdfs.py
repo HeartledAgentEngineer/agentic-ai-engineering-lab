@@ -188,6 +188,13 @@ class CloudPdfs:
             self._laeuft, self._fertig, self._fehler = True, 0, None
         threading.Thread(target=self._einlesen, name="cloud-pdfs", daemon=True).start()
 
+    def ergaenzen(self, original: int, name: str, fileid: int, tag: str) -> None:
+        """Neue Fassung neben ihrem Original eintragen, damit die Suche sie sofort findet."""
+        alt = next((p for p in self._liste or [] if p["fileid"] == original), None)
+        if alt and self._liste is not None and not self._laeuft:
+            self._liste = [*self._liste, {"name": name, "fileid": fileid, "ordner": alt["ordner"], "datum": tag}]
+            self._sichern()
+
     # ── Suche ───────────────────────────────────────────────────────────
     def _treffer(self, begriff: str) -> List[Dict[str, Any]]:
         gesucht = _woerter(begriff)

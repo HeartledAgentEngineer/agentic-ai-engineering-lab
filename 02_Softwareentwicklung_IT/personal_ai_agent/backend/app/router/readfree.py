@@ -2,6 +2,7 @@
 import hashlib
 import io
 import re
+from datetime import date
 
 from fastapi import APIRouter, HTTPException, Request
 from fastapi.responses import JSONResponse
@@ -9,6 +10,7 @@ from pydantic import BaseModel, Field
 from starlette.concurrency import run_in_threadpool
 
 from app.router.cloud import _dienst, _ergebnis
+from app.services import pdf_aendern
 from app.services.cloud_pdfs import cloud_pdfs
 
 router = APIRouter(prefix="/api/readfree")
@@ -79,3 +81,52 @@ def suche(anfrage: Suche):
 def cloud(auswahl: Auswahl):
     dienst = _dienst()
     return lesen(_ergebnis(lambda: dienst.datei_bytes(auswahl.fileid, max_bytes=LIMIT)))
+
+
+class Aenderung(BaseModel):
+    fileid: int = Field(gt=0)
+    satz: str = Field(min_length=1, max_length=200)
+
+
+class Speichern(Aenderung):
+    pruefsumme: str = Field(pattern=r"^[0-9a-f]{64}$")      # aus der Vorschau: Nur was gezeigt wurde, wird gespeichert
+
+
+def _original(fileid: int):
+    dienst = _dienst()
+    daten = _ergebnis(lambda: dienst.datei_bytes(fileid, max_bytes=LIMIT))
+    if not daten.startswith(b"%PDF-"):
+        raise HTTPException(422, "Die Datei ist kein PDF.")
+    return dienst, daten, hashlib.sha256(daten).hexdigest()
+
+
+def _aendern(arbeit):
+    try:
+        return arbeit()
+    except pdf_aendern.PdfAenderungFehler as e:
+        raise HTTPException(422, str(e)) from None
+
+
+@router.post("/aendern/vorschau")
+def aendern_vorschau(auftrag: Aenderung):
+    """Zeigt, was sich ändern würde. Speichert nichts (Issue #851)."""
+    _, daten, summe = _original(auftrag.fileid)
+    return privat({**_aendern(lambda: pdf_aendern.vorschau(daten, auftrag.satz)), "pruefsumme": summe})
+
+
+@router.post("/aendern/speichern")
+def aendern_speichern(auftrag: Speichern):
+    """Legt die neue Fassung neben das Original. Das Original bleibt immer unberührt."""
+    dienst, daten, summe = _original(auftrag.fileid)
+    if summe != auftrag.pruefsumme:
+        raise HTTPException(409, "Das PDF hat sich inzwischen geändert. Bitte die Vorschau neu ansehen.")
+    neu = _aendern(lambda: pdf_aendern.aendern(daten, auftrag.satz))
+    if len(neu) > LIMIT:
+        raise HTTPException(413, "Die neue Fassung wäre größer als 8 MB und wurde nicht gespeichert.")
+    ort = _ergebnis(lambda: dienst.datei_ort(auftrag.fileid))
+    tag = date.today()
+    stamm = re.sub(r"( \(geändert [\d.]+\))?( \(\d+\))?\.pdf$", "", ort["name"], flags=re.IGNORECASE)
+    name = f"{stamm[:150]} (geändert {tag:%d.%m.%Y}).pdf"
+    fertig = _ergebnis(lambda: dienst.daneben_speichern(ort["folderid"], name, neu))
+    cloud_pdfs.ergaenzen(auftrag.fileid, fertig["name"], fertig["fileid"], tag.isoformat())
+    return privat(fertig)
