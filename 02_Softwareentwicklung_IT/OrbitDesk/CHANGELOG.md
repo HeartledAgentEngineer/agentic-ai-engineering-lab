@@ -1,5 +1,13 @@
 ## Unveröffentlicht
 
+## [0.12.11] - 2026-12-29
+
+### Geändert
+
+- Orbi liest den Stand je Frage nur noch einmal. Zum Einordnen nimmt er den vorhandenen und wartet nur auf einen frischen, wenn die Antwort ihn braucht. „Ja“ und „Nein“ warten gar nicht mehr darauf (#857).
+- Ein langer Bericht, in dem das Wort „Fehler“ vorkommt, gilt nicht mehr als Kurzbefehl „Fehler“ (#857).
+- Lässt sich der Stand nicht auffrischen, speichert Orbi keine neue Reihenfolge und sagt das (#857).
+
 ## [0.12.10] - 2026-12-29
 
 ### Neu

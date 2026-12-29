@@ -2406,6 +2406,7 @@ _RE_LESE_NEUE_CHATS = re.compile(r"\b(neue\s+chats|chats\s+finden|neue\s+themen|
 _RE_LESE_GEDANKEN = re.compile(r"\b(?:gedanken|reasoning|denkprozess|was\s+plant)\s+(?:von|bei|für)?\s*([a-zA-Z0-9\-_]+)?\b")
 _RE_LESE_LAGE = re.compile(r"\b(?:lage|lagebericht|briefing|situation|überblick|morgenlage|wie\s+sieht\s+es\s+aus|wie\s+ist\s+der\s+stand)\b")
 _RE_LESE_THEMEN = re.compile(r"\b(?:welche\s+themen|themenliste|meine\s+themen|was\s+sind\s+meine\s+themen|welche\s+projekte\s+habe\s+ich|wie\s+viele\s+themen)\b")
+LESEBEFEHL_KURZ = 160      # #857: ein einzelnes Wort wie „Fehler“ macht nur aus einem kurzen Satz einen Befehl, nie aus einem Bericht
 _RE_LESE_FEHLER = re.compile(r"\b(?:was\s+ist\s+kaputt|läuft\s+alles|gibt\s+es\s+fehler|fehler|probleme|messfehler|welche\s+messungen\s+fehlen|was\s+funktioniert\s+gerade\s+nicht)\b")
 _RE_LESE_NEUIGKEITEN = re.compile(r"\b(?:was\s+ist\s+neu|neuigkeiten|letzte\s+commits|was\s+hat\s+sich\s+geändert|aktuelle\s+änderungen|was\s+wurde\s+zuletzt\s+gearbeitet)\b")
 _RE_LESE_PROTOKOLL = re.compile(
@@ -2449,7 +2450,7 @@ def ist_lokaler_lesebefehl(text: str) -> bool:
         return True
     if _RE_LESE_LAGE.search(s) or _RE_LESE_THEMEN.search(s):
         return True
-    if _RE_LESE_FEHLER.search(s) or _RE_LESE_NEUIGKEITEN.search(s):
+    if len(s) <= LESEBEFEHL_KURZ and (_RE_LESE_FEHLER.search(s) or _RE_LESE_NEUIGKEITEN.search(s)):
         return True
     if _RE_LESE_PROTOKOLL.search(s):
         return True
@@ -2489,9 +2490,9 @@ def lesebefehl_name(text: str) -> str:
         return "lage"
     if _RE_LESE_THEMEN.search(s):
         return "themen"
-    if _RE_LESE_FEHLER.search(s):
+    if len(s) <= LESEBEFEHL_KURZ and _RE_LESE_FEHLER.search(s):
         return "fehler"
-    if _RE_LESE_NEUIGKEITEN.search(s):
+    if len(s) <= LESEBEFEHL_KURZ and _RE_LESE_NEUIGKEITEN.search(s):
         return "neuigkeiten"
     if _RE_LESE_PROTOKOLL.search(s):
         return "protokoll"

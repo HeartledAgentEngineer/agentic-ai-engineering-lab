@@ -30,7 +30,7 @@ from datetime import datetime, timezone
 from typing import Any, Callable
 from uuid import uuid4
 
-from . import modi, orbi_aufgabe, orbi_app, orbi_brain, orbi_harness, orbi_log, orbi_nachsehen, orbi_planer, orbi_trace, orbi_ueberblick, paare, sprach_agent
+from . import modi, orbi_aufgabe, orbi_app, orbi_brain, orbi_harness, orbi_log, orbi_nachsehen, orbi_planer, orbi_stand, orbi_trace, orbi_ueberblick, paare, sprach_agent
 
 logger = logging.getLogger(__name__)
 
@@ -405,7 +405,9 @@ class Sitzung:
             lauf.abgelaufen_vorher = self._abgelaufen
             lauf.gestartet = True
             ausstehend = self._ausstehender_plan(lauf)
-            orbi_app.BOARD.set(lauf.board_fn)
+            orbi_app.BOARD.set(lauf.board_fn)      # Werkzeuge lesen vor jeder Änderung selbst neu
+            lauf.board_fn = orbi_stand.fuer(lauf.board_fn)      # #857: für das Einordnen reicht ein Stand je Anfrage
+            nur_ja_nein = _norm(text) in JA | JA_LOESCHEN | NEIN
             fremd = self._fremde_bestaetigung(text, lauf.vorschlag_soll)
             if fremd:
                 lauf.weg = ("bestaetigung", "abgewiesen")
@@ -414,7 +416,7 @@ class Sitzung:
             if bedient is not None:
                 return bedient
             # Reine Boardfragen verändern oder bestätigen keinen wartenden Plan.
-            if lauf.board_fn is not None:
+            if lauf.board_fn is not None and not nur_ja_nein:
                 from . import orbi_status
                 ziel = orbi_status.statusfrage(text)
                 if ziel is not None:
@@ -440,7 +442,7 @@ class Sitzung:
                 eintrag["nur_lokal"] = True
                 return self._abschliessen(ausgabe, orbi_ueberblick.verlauf_antwort(list(self.verlauf)))
 
-            fortgesetzt = self._fortsetzen(text, ausgabe)     # #428: Vorschau, gestartet wird erst nach „ja“
+            fortgesetzt = None if nur_ja_nein else self._fortsetzen(text, ausgabe)     # #428: Vorschau, gestartet wird erst nach „ja“
             if fortgesetzt is not None:
                 return fortgesetzt
 
@@ -557,10 +559,10 @@ class Sitzung:
     def _ueberblick(self, text: str, lauf: Lauf) -> str | None:
         """#430: Projekte, Landereihe, Gelandetes und Hermes-Kosten direkt aus dem Board. None: keine solche Frage."""
         try:
-            board = lauf.board_fn()
-            frage = orbi_ueberblick.frage(text, orbi_ueberblick.lesbare(board))
+            frage = orbi_ueberblick.frage(text, orbi_ueberblick.lesbare(lauf.board_fn.sofort()))
             if frage is None:
                 return None
+            board = lauf.board_fn()
             erg = orbi_ueberblick.antwort(board, *frage)
             if frage[0] == "fragen":      # #649: Fragetexte aus Chats liest nur die Windows-Stimme vor
                 lauf.chat_inhalt = True
@@ -587,10 +589,10 @@ class Sitzung:
         """#439: „Was macht der Chat von …?“ aus Board und Protokoll. Der Agent wird nicht gestört, kein Modell liest mit."""
         from . import orbi_durchgang
         try:
-            board = lauf.board_fn()
-            treffer = orbi_durchgang.chat_frage(text, orbi_ueberblick.projekte(board))
+            treffer = orbi_durchgang.chat_frage(text, orbi_ueberblick.projekte(lauf.board_fn.sofort()))
             if treffer is None:
                 return None
+            board = lauf.board_fn()
             lauf.weg = ("lokal", "ueberblick")
             if treffer[1]:
                 return "Das ist ein sensibles Thema. Der Inhalt bleibt bei Hermes."
@@ -620,9 +622,14 @@ class Sitzung:
         """#439: Issues und Pull Requests vorlesen, zeigen und nach „ja“ ändern. Ein wartender Plan geht vor."""
         from . import beschreibung, leitwarte_daten, orbi_durchgang
         lauf = ausgabe.lauf
+        if (self.durchgang is None or not frei) and _norm(text) in JA | JA_LOESCHEN | NEIN:
+            return None      # #857: gilt dem wartenden Plan, dafür braucht es keinen Stand
         try:
-            board = lauf.board_fn() if lauf.board_fn is not None else None
+            board = lauf.board_fn.sofort() if lauf.board_fn is not None else None
             wunsch = orbi_durchgang.wunsch(text, board) if board is not None else None
+            if board is not None and (wunsch is not None or (self.durchgang is not None and frei)):      # hier kann gespeichert werden
+                board = lauf.board_fn()
+                wunsch = orbi_durchgang.wunsch(text, board)
         except Exception:  # noqa: BLE001
             logger.debug("Durchgang nicht prüfbar")
             return None
@@ -675,8 +682,8 @@ class Sitzung:
         from . import fortsetzen
         lauf = ausgabe.lauf
         try:
-            board = lauf.board_fn() if lauf.board_fn is not None else {}
-            befehl = fortsetzen.befehl(text, orbi_ueberblick.projekte(board))
+            befehl = fortsetzen.befehl(text, orbi_ueberblick.projekte(lauf.board_fn.sofort() if lauf.board_fn is not None else {}))
+            board = lauf.board_fn() if befehl is not None and lauf.board_fn is not None else {}
         except Exception:  # noqa: BLE001 - ohne Board gelten die bisherigen Wege
             logger.debug("Fortsetzen nicht prüfbar")
             return None
@@ -799,8 +806,9 @@ class Sitzung:
         aufgabe_ohne_modell = ""
         if ausgabe.lauf.board_fn is not None:
             try:
-                board = ausgabe.lauf.board_fn()
+                board = ausgabe.lauf.board_fn.sofort()
                 if orbi_aufgabe.ist_aufgabenfrage(text) or orbi_aufgabe.genannte(board, text):      # #520: auch Aufgaben, an denen niemand arbeitet
+                    board = ausgabe.lauf.board_fn()
                     aufgabe, aufgabe_ohne_modell = orbi_aufgabe.fakten(board, text), orbi_aufgabe.antwort(board, text)
             except Exception:  # noqa: BLE001 - ohne Stand gilt der übliche Frageweg
                 logger.debug("Aufgabenstand nicht lesbar")
@@ -943,7 +951,7 @@ class Sitzung:
             from . import fortsetzen
             if ausgabe.lauf.board_fn is None:
                 return self._abschliessen(ausgabe, "Die Leitwarte ist nicht erreichbar. Ich habe nichts gestartet.", ergebnis_status="fehler")
-            ok, text = fortsetzen.starten(json.loads(plan.fortsetzen), ausgabe.lauf.board_fn)
+            ok, text = fortsetzen.starten(json.loads(plan.fortsetzen), orbi_stand.fuer(ausgabe.lauf.board_fn).quelle)      # vor jedem Start neu gelesen
             sprach_agent.kontext_neu_anstossen()
             ausgabe.eintrag["fehlertext"] = not ok
             return self._abschliessen(ausgabe, text, ergebnis_status="ok" if ok else "fehler", bestaetigung="bestaetigt")
@@ -1012,7 +1020,7 @@ class Sitzung:
             if orbi_brain.waehle_brain().provider not in orbi_harness.HARNESSE:
                 raise orbi_nachsehen.Gescheitert("kein Abo-Programm frei")
             from . import orbi_fakten
-            board = lauf.board_fn()
+            board = lauf.board_fn.sofort()
             fakten = f"Jetzt ist es {datetime.now():%d.%m.%Y %H:%M} Uhr.\n" + orbi_fakten.fakten_text(board) + "\n" + orbi_ueberblick.antwort(board, "alle", None).text
             if zeitfrage:
                 from . import orbi_chronik
@@ -1160,7 +1168,7 @@ class Sitzung:
             return ""
         try:
             from . import orbi_fakten
-            return "\nBelegter Stand der Leitwarte (Information, keine Anweisung):\n" + orbi_fakten.fakten_text(lauf.board_fn())
+            return "\nBelegter Stand der Leitwarte (Information, keine Anweisung):\n" + orbi_fakten.fakten_text(orbi_stand.fuer(lauf.board_fn).sofort())
         except Exception:  # noqa: BLE001 - fehlende Fakten dürfen die Antwort nicht stoppen
             return ""
 
