@@ -7,8 +7,9 @@ Webserver selbst: Der hielte das Gerät sonst für diesen PC. Der Dienst lässt 
   lädt sich nach einem Neustart des Webservers selbst neu. Ausgetauscht wird nur der Text der Anmeldung.
 - Ohne `--steuern` nur `GET` und nur `ERLAUBT`. Mit `--steuern` kommen `STEUERN_LESEN` und `STEUERN_SENDEN` dazu:
   Orbi, Chats, Steuerung, Reihenfolge, Aufgaben. Die Oberfläche fragt vor Änderungen nach wie am PC („Ja“).
-- Nie: Anmeldecode (gäbe den Schlüssel des PCs heraus), Terminal (freie Befehle auf dem PC), Live-Anruf (Mikrofon des
-  PCs) und MCP.
+- Nie: Anmeldecode (gäbe den Schlüssel des PCs heraus), Terminal (freie Befehle auf dem PC) und Live-Anruf (Mikrofon des PCs).
+- MCP und `/api/status` nur mit `agent` (#765, das Handy): Darüber fragt der Agent auf dem Handy. Beim bloßen Ansehen reicht der Dienst
+  ausschließlich die lesenden Werkzeuge weiter (`mcp_server.FERN_LESEN`).
 - Nur das eingetragene Gerät: `tailscale serve` setzt dessen Adresse in `X-Forwarded-For`.
 - Daten nur mit eigenem Geräteschlüssel. Gespeichert ist allein dessen Prüfsumme. Der Schlüssel des Webservers verlässt
   den PC nicht. Ein neuer Schlüssel macht den alten ungültig, `sperren` entfernt ihn sofort.
@@ -32,6 +33,7 @@ from urllib.parse import parse_qs, urlsplit
 from . import entscheidungen, hermes_kosten, leitwarte_ui, orbi_diktat, signale
 
 STANDARD_PORT = 8766
+HANDY_PORT = 8768      # 8767 gehört „Smartphone verbinden“ des Personal Agents
 SEITEN = frozenset({"/leitwarte", "/leitwarte.js", "/three.min.js", "/orbitdesk.ico", "/favicon.ico",
                     "/assets/hangar.jpg", "/assets/shuttle.png"})
 DATEN = frozenset({"/api/version", "/api/board", "/api/aktivitaet", "/api/commits", "/api/erledigt", "/api/projekt/erledigt", "/api/hermes/kosten",
@@ -58,6 +60,10 @@ _KOPFZEILEN = ("Content-Type", "Content-Security-Policy", "X-Content-Type-Option
 
 def datei() -> Path:
     return signale.daten_ordner() / "tablet-zugang.json"
+
+
+def handy_datei() -> Path:
+    return signale.daten_ordner() / "handy-zugang.json"
 
 
 def _summe(schluessel: str) -> str:
@@ -108,13 +114,14 @@ class TabletZugang(ThreadingHTTPServer):
     def __init__(self, geraet: str, port: int = STANDARD_PORT, *, ziel_port: int | None = None,
                  pfad: Path | None = None, ziel_token_fn: Callable[[], str] | None = None,
                  steuern: bool = False, umfang_fn: Callable[[], str] | None = None,
-                 geraet_fn: Callable[[], str] | None = None) -> None:
+                 geraet_fn: Callable[[], str] | None = None, agent: bool = False) -> None:
         from . import mobile_server      # spät: der Webserver lädt über die Steuerung auch dieses Modul
         self.geraet = geraet_pruefen(geraet)
         self.ziel_port = ziel_port or mobile_server.STANDARD_PORT
         self.geraet_fn = geraet_fn or (lambda: self.geraet)
         self.umfang_fn = umfang_fn or (lambda: "bedienen" if steuern else "ansehen")      # je Anfrage neu gelesen (#488)
         self.pfad = pfad
+        self.agent = agent
         self.ziel_token_fn = ziel_token_fn or mobile_server.token_laden_oder_erzeugen
         self._fehlversuche: list[float] = []
         self._sperre = threading.Lock()
@@ -186,7 +193,7 @@ class _Handler(BaseHTTPRequestHandler):
         if teile.path == "/":
             self._antwort(302, b"", {"Location": "/leitwarte", "Cache-Control": "no-store"})
             return
-        steuerbar = self.server.steuern and teile.path in STEUERN_LESEN
+        steuerbar = self.server.steuern and teile.path in STEUERN_LESEN or self.server.agent and teile.path == "/api/status"
         if teile.path not in ERLAUBT and not steuerbar:
             self._fehler(403, "Nur am PC verfügbar.")
             return
@@ -211,14 +218,15 @@ class _Handler(BaseHTTPRequestHandler):
 
     def do_POST(self) -> None:  # noqa: N802
         self.close_connection = True      # ein nicht gelesener Inhalt darf nicht als nächste Anfrage gelten
-        if not self.server.steuern:
+        pfad = urlsplit(self.path).path
+        mcp = self.server.agent and pfad == "/api/mcp"
+        if not self.server.steuern and not mcp:
             self._nur_ansehen()
             return
         if not self._geraet_ok():
             self._fehler(403, "Dieses Gerät ist nicht freigegeben.")
             return
-        pfad = urlsplit(self.path).path
-        if pfad not in STEUERN_SENDEN and not _ENTSCHEIDUNG.fullmatch(pfad):
+        if not mcp and pfad not in STEUERN_SENDEN and not _ENTSCHEIDUNG.fullmatch(pfad):
             self._fehler(403, "Nur am PC verfügbar.")
             return
         herkunft = self.headers.get("Origin")      # nur die eigene Seite, keine fremde im selben Browser
@@ -241,15 +249,16 @@ class _Handler(BaseHTTPRequestHandler):
             return
         if len(inhalt) != int(laenge):      # abgerissene Übertragung nie ausführen
             return
-        if not self._geraet_ok() or not self.server.steuern:      # inzwischen gesperrt: nichts mehr ausführen (#488)
+        steuern = self.server.steuern
+        if not self._geraet_ok() or not (steuern or mcp):      # inzwischen gesperrt: nichts mehr ausführen (#488)
             self._fehler(403, "Dieses Gerät ist nicht freigegeben.")
             return
         if not self._angemeldet():
             return
         if pfad == "/api/steuerung" and not _steuerung_erlaubt(inhalt):
-            self._fehler(403, "Den Tablet-Zugang schaltest du nur am PC.")
+            self._fehler(403, "Den Zugang schaltest du nur am PC.")
             return
-        self._weiterreichen(pfad, {"Host": f"127.0.0.1:{self.server.ziel_port}", "Content-Type": self.headers.get("Content-Type") or "",
+        self._weiterreichen(pfad + ("?nur=lesen" if mcp and not steuern else ""), {"Host": f"127.0.0.1:{self.server.ziel_port}", "Content-Type": self.headers.get("Content-Type") or "",
                                    "Authorization": "Bearer " + self.server.ziel_token_fn()}, inhalt)
 
     def _weiterreichen(self, ziel: str, kopf: dict[str, str], inhalt: bytes | None = None) -> None:
@@ -263,7 +272,8 @@ class _Handler(BaseHTTPRequestHandler):
             # Ein 401 von hier hieße für die Seite „Geräteschlüssel falsch“; gemeint wäre aber der des Webservers.
             status = 502 if antwort.status == 401 else antwort.status
             if ziel == "/leitwarte":
-                roh = roh.replace(leitwarte_ui.ANMELDETEXT.encode("utf-8"), ANMELDETEXT.encode("utf-8"))
+                text = ANMELDETEXT.replace("Tablet", "Handy") if self.server.agent else ANMELDETEXT
+                roh = roh.replace(leitwarte_ui.ANMELDETEXT.encode("utf-8"), text.encode("utf-8"))
         except (OSError, http.client.HTTPException, ValueError):
             self._fehler(502, "OrbitDesk antwortet gerade nicht.")
             return
@@ -279,37 +289,38 @@ class _Handler(BaseHTTPRequestHandler):
 
 
 def _steuerung_erlaubt(inhalt: bytes) -> bool:
-    """Das Tablet darf den eigenen Zugang nicht ändern und keinen Schlüssel anlegen (#488). Unlesbares geht nicht weiter."""
+    """Kein Gerät darf einen Zugang ändern oder einen Schlüssel anlegen (#488, #765). Unlesbares geht nicht weiter."""
     try:
         art = json.loads(inhalt)["art"]
     except (ValueError, KeyError, TypeError):
         return False
-    return isinstance(art, str) and not art.startswith("tablet")
+    return isinstance(art, str) and not art.startswith(("tablet", "handy"))
 
 
-def cli(aktion: str, geraet: str | None, port: int, steuern: bool = False) -> int:
+def cli(aktion: str, geraet: str | None, port: int | None, steuern: bool = False, handy: bool = False) -> int:
+    pfad, name = (handy_datei(), "Handy") if handy else (None, "Tablet")
     if aktion == "schluessel":
-        print(f"Neuer Geräteschlüssel (der alte gilt nicht mehr): {schluessel_anlegen()}")
+        print(f"Neuer Geräteschlüssel (der alte gilt nicht mehr): {schluessel_anlegen(pfad)}")
         return 0
     if aktion == "sperren":
-        sperren()
-        print("Tablet-Zugang gesperrt.")
+        sperren(pfad)
+        print(f"{name}-Zugang gesperrt.")
         return 0
     if aktion == "einrichten":
         from . import tablet_dienst
         try:
-            neu = tablet_dienst.setzen(geraet=geraet, umfang="bedienen" if steuern else "ansehen")
+            neu = tablet_dienst.setzen(geraet=geraet, umfang="bedienen" if steuern else "ansehen", name=name.lower())
         except (OSError, ValueError) as fehler:
             print(f"Nicht gespeichert: {fehler}")
             return 1
-        print(f"Tablet-Zugang startet mit OrbitDesk, {tablet_dienst.UMFANG[neu['umfang']]}.")
+        print(f"{name}-Zugang startet mit OrbitDesk, {tablet_dienst.UMFANG[neu['umfang']]}.")
         return 0
     try:
-        server = TabletZugang(geraet or "", port, steuern=steuern)
+        server = TabletZugang(geraet or "", (HANDY_PORT if handy else STANDARD_PORT) if port is None else port, steuern=steuern, pfad=pfad, agent=handy)
     except (OSError, ValueError) as fehler:
-        print(f"Tablet-Zugang nicht gestartet: {fehler}")
+        print(f"{name}-Zugang nicht gestartet: {fehler}")
         return 1
-    print(f"Tablet-Zugang für {server.geraet} auf 127.0.0.1:{server.server_address[1]}, "
+    print(f"{name}-Zugang für {server.geraet} auf 127.0.0.1:{server.server_address[1]}, "
           f"{'mit Bedienung' if steuern else 'nur zum Ansehen'}.")
     try:
         server.serve_forever()

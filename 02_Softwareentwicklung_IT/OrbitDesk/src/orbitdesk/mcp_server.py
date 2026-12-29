@@ -485,6 +485,30 @@ FERN_ERLAUBT = frozenset({
     "orbitdesk_hinweise", "orbitdesk_auftrag_starten", "orbitdesk_orbi_verlauf",
 })
 
+FERN_LESEN = frozenset({      # #765: für ein Gerät, das nur ansehen darf. Ohne Orbi und dessen Verlauf
+    "orbitdesk_board", "orbitdesk_status", "orbitdesk_goal_lesen", "orbitdesk_kosten_status", "orbitdesk_entscheidung_status",
+})
+
+def _nennt_sensibles(text: str) -> bool:
+    """Auch in anderer Schreibweise: Jedes Wort zählt wie ein Themenname, samt der bekannten Zweitnamen."""
+    from . import chat_inspektor
+    return chat_inspektor._ist_sensibler_kontext(text) or any(chat_inspektor.ist_sensibles_thema(w) for w in set(re.findall(r"\w+(?:-\w+)*", text)))
+
+
+def _ohne_sensibles(name: str, ergebnis: dict[str, Any], args: dict[str, Any]) -> dict[str, Any]:
+    """Über das Netz bleiben sensible Themen weg, wie auf `/api/status`: das Thema selbst und jeder Text, der eines nennt (#765)."""
+    from . import chat_inspektor
+    if name == "orbitdesk_status":
+        ergebnis["themen"] = [t for t in ergebnis["themen"] if not chat_inspektor.ist_sensibles_thema(t["thema"])]
+        for t in ergebnis["themen"]:
+            t.update({feld: "" for feld in ("goal_titel", "naechster_schritt", "wartegrung") if _nennt_sensibles(str(t[feld] or ""))})
+    elif name in ("orbitdesk_goal_lesen", "orbitdesk_kosten_status") and (
+            chat_inspektor.ist_sensibles_thema(str(args.get("thema") or "").strip())
+            or _nennt_sensibles(json.dumps(ergebnis, ensure_ascii=False).replace("\\n", " "))):
+        return {"gefunden": False, "hinweis": "Nur am PC."}
+    return ergebnis
+
+
 TOOL_ROUTER: dict[str, Callable[[dict[str, Any]], dict[str, Any]]] = {
     "orbitdesk_board": tool_board,
     "orbitdesk_orbi": tool_orbi,
@@ -545,6 +569,8 @@ def handle_rpc_anfrage(anfrage: dict[str, Any], *, erlaubt: frozenset[str] | Non
         try:
             handler = TOOL_ROUTER[tool_name]
             ergebnis = handler(arguments)
+            if erlaubt is not None:
+                ergebnis = _ohne_sensibles(tool_name, ergebnis, arguments)
             return {
                 "jsonrpc": "2.0",
                 "id": req_id,

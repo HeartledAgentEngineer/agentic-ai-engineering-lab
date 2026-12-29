@@ -195,3 +195,29 @@ def test_steuern_nur_vom_geraet_von_der_eigenen_seite_und_nicht_beliebig_gross(a
     assert ruf("/api/steuerung", inhalt=None, mehr=dict(HOST, **{"Content-Length": str(tz.MAX_INHALT + 1)}), **sende)[0] == 413
     assert ruf("/api/steuerung", inhalt=None, mehr=dict(HOST, **{"Content-Length": "-1"}), **sende)[0] == 411
     assert gesehen == [] and ruf.gesendet == []
+
+
+def test_agent_auf_dem_handy_liest_nur_und_das_tablet_kommt_dort_nie_hin(aufbau):      # #765
+    ruf, gesehen, pfad = aufbau
+    neu = tz.schluessel_anlegen(pfad)
+    frage = json.dumps({"jsonrpc": "2.0", "id": 1, "method": "tools/list"})
+    assert ruf("/api/status", schluessel=neu)[0] == 403 and ruf("/api/mcp", methode="POST", schluessel=neu, inhalt=frage)[0] == 403
+    ruf.dienst.umfang_fn = lambda: "bedienen"
+    assert ruf("/api/mcp", methode="POST", schluessel=neu, inhalt=frage)[0] == 403      # das Tablet auch mit Bedienung nicht
+    ruf.dienst.agent, ruf.dienst.umfang_fn = True, lambda: "ansehen"
+    assert ruf("/api/status")[0] == 401 and ruf("/api/mcp", methode="POST", schluessel="falsch", inhalt=frage)[0] == 401
+    assert ruf("/api/mcp", methode="POST", schluessel=neu, inhalt=frage, von="100.64.0.8")[0] == 403
+    assert not gesehen and not ruf.gesendet
+    assert ruf("/api/status", schluessel=neu)[0] == 200 and ruf("/api/mcp?nur=", methode="POST", schluessel=neu, inhalt=frage)[0] == 200
+    assert ruf.gesendet[-1][:2] == ("/api/mcp?nur=lesen", "Bearer pc-token")      # den Umfang setzt der PC, nie das Gerät
+    assert ruf("/api/orbi/frage", methode="POST", schluessel=neu, inhalt="{}")[0] == 403
+    ruf.dienst.umfang_fn = lambda: "bedienen"
+    assert ruf("/api/mcp", methode="POST", schluessel=neu, inhalt=frage)[0] == 200 and ruf.gesendet[-1][0] == "/api/mcp"
+    ruf.dienst.umfang_fn = lambda: "aus"
+    assert ruf("/api/mcp", methode="POST", schluessel=neu, inhalt=frage)[0] == 403
+    assert "dieses Handy" in ruf_seite(ruf)
+
+
+def ruf_seite(ruf):
+    ruf.dienst.umfang_fn = lambda: "ansehen"
+    return ruf("/leitwarte")[1]

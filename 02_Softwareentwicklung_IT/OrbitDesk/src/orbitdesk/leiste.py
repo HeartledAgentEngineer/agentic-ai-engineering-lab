@@ -653,7 +653,7 @@ class Leiste:
         """#488: Ist der Tablet-Zugang an, läuft der Webserver gleich nach der Windows-Anmeldung, ohne Fenster."""
         try:
             from . import leitwarte_start, mobile_server, tablet_dienst
-            if tablet_dienst.lesen()["umfang"] != "aus" and not self._stopp.wait(5) and not leitwarte_start.server_laeuft(
+            if any(tablet_dienst.lesen(n)["umfang"] != "aus" for n in tablet_dienst.NAMEN) and not self._stopp.wait(5) and not leitwarte_start.server_laeuft(
                     mobile_server.STANDARD_PORT):
                 leitwarte_start.server_starten()
         except Exception as fehler:  # noqa: BLE001 - die Leiste läuft auch ohne Tablet

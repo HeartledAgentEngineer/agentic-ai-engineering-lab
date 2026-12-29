@@ -1,5 +1,12 @@
 ## Unveröffentlicht
 
+## [0.12.18] - 2026-12-29
+
+### Neu
+
+- Das Handy bekommt einen eigenen Zugang neben dem Tablet: Einstellungen → „Handy“ mit Adresse, Schlüssel und Umfang. Beide lassen sich einzeln sperren (#765).
+- Ein Agent auf dem Handy kann darüber Board, Status, Ziele und Kosten lesen. Orbi fragen und Aufträge starten geht erst mit „ansehen und bedienen“ (#765).
+
 ## [0.12.17] - 2026-12-29
 
 ### Geändert

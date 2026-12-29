@@ -3654,7 +3654,7 @@ _SKRIPT = r"""(function () {
     steuerNeuZeigen();
     var f = steuerFrageFeld();     // Das Ergebnis steht dort, wo gerade geklickt wurde, und zusätzlich im Verlauf
     if (f) { leeren(f); f.classList.remove("hidden"); knoten("div", text, f); steuerKnopf(f, "OK", steuerNeuZeigen); }
-    blase("⚙ " + titel + (art === "tablet_schluessel" && y.ok ? ": angelegt." : ": " + text), "orbi hinweis");      // der Schlüssel bleibt aus dem Verlauf
+    blase("⚙ " + titel + (/^(tablet|handy)_schluessel$/.test(art) && y.ok ? ": angelegt." : ": " + text), "orbi hinweis");      // der Schlüssel bleibt aus dem Verlauf
     limitFrage();
     setTimeout(function () { steuerAbrufen(); }, 15000);
     laden();
@@ -3693,9 +3693,10 @@ _SKRIPT = r"""(function () {
     else if (art === "schwelle") { steuer.schwelle = wert; }
     else if (art === "weg") { steuer.automatik_weg = wert; }
     else if (art === "standard_master") { steuer.standard_master = wert; }
-    else if (art === "tablet") { steuer.tablet.umfang = wert; }
-    else if (art === "tablet_geraet") { steuer.tablet.geraet = wert; }
-    else if (art === "tablet_schluessel") { steuer.tablet.schluessel = true; }
+    else if (/^(tablet|handy)(_geraet|_schluessel)?$/.test(art)) {
+      var teil = art.split("_");
+      steuer[teil[0]][teil[1] || "umfang"] = teil[1] === "schluessel" ? true : wert;
+    }
     else if (["stimme", "hinweise", "sensibel", "master_folgt"].indexOf(art) >= 0) { if (steuer.orbi) { steuer.orbi[art] = wert; } }
     else if (art === "projekt_loeschen") { steuer.themen = (steuer.themen || []).filter(function (t) { return t.thema !== thema; }); }
     else if (art === "modell") {
@@ -3900,15 +3901,19 @@ _SKRIPT = r"""(function () {
     }
 
     if (d.tablet && /^(127\.0\.0\.1|localhost)$/.test(location.hostname)) {      // #488: schalten kann nur der PC
-      einstAbschnitt(inh, "Tablet");
-      auswahl(einstZeile(inh, "Zugang vom Tablet", "Startet mit OrbitDesk. „Aus“ sperrt sofort."), d.tablet.wahl, d.tablet.umfang,
-        function (v) { steuerAktion("tablet", null, v); }).setAttribute("aria-label", "Zugang vom Tablet");
-      var geraet = knoten("span", undefined, einstZeile(inh, "Adresse des Tablets", "Steht in der Tailscale-App auf dem Tablet, etwa 100.x.y.z."));
-      var geraetFeld = knoten("input", undefined, geraet); geraetFeld.value = d.tablet.geraet; geraetFeld.maxLength = 15;
-      geraetFeld.setAttribute("aria-label", "Adresse des Tablets");
-      steuerKnopf(geraet, "Speichern", function () { steuerAktion("tablet_geraet", null, geraetFeld.value.trim()); });
-      steuerKnopf(einstZeile(inh, "Schlüssel", d.tablet.schluessel ? "Ist angelegt. Ein neuer macht ihn ungültig." : "Fehlt noch, ohne ihn kommt das Tablet nicht hinein."),
-        "Neuen anlegen", function () { steuerAktion("tablet_schluessel", null, null); });
+      ["tablet", "handy"].forEach(function (art) {      // #765: jedes Gerät hat seinen eigenen Zugang
+        var s = d[art], wer = art === "tablet" ? "Tablet" : "Handy";
+        if (!s) { return; }
+        einstAbschnitt(inh, wer);
+        auswahl(einstZeile(inh, "Zugang vom " + wer, "Startet mit OrbitDesk. „Aus“ sperrt sofort."), s.wahl, s.umfang,
+          function (v) { steuerAktion(art, null, v); }).setAttribute("aria-label", "Zugang vom " + wer);
+        var geraet = knoten("span", undefined, einstZeile(inh, "Adresse des " + wer + "s", "Steht in der Tailscale-App auf dem " + wer + ", etwa 100.x.y.z."));
+        var geraetFeld = knoten("input", undefined, geraet); geraetFeld.value = s.geraet; geraetFeld.maxLength = 15;
+        geraetFeld.setAttribute("aria-label", "Adresse des " + wer + "s");
+        steuerKnopf(geraet, "Speichern", function () { steuerAktion(art + "_geraet", null, geraetFeld.value.trim()); });
+        steuerKnopf(einstZeile(inh, "Schlüssel", s.schluessel ? "Ist angelegt. Ein neuer macht ihn ungültig." : "Fehlt noch, ohne ihn kommt das " + wer + " nicht hinein."),
+          "Neuen anlegen", function () { steuerAktion(art + "_schluessel", null, null); });
+      });
     }
 
     if (d.openrouter && /^(127\.0\.0\.1|localhost)$/.test(location.hostname)) {      // #841: der Schlüssel kommt nur am PC herein
