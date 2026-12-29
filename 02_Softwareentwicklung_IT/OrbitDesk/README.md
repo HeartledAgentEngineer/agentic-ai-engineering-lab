@@ -84,6 +84,11 @@ OrbitDesk ist die verlässliche Steuerzentrale für mehrere parallele Coding-Pro
   Überschriften, der Hangar ist frei. Das Symbol mit zwei Quadraten setzt Höhe und Breite zurück.
 - **Ankunft einer Nachricht (#847):** Bei Claude zählt eine Nachricht erst als angekommen, wenn sie im Protokoll des Chats steht. Fehlt sie dort nach einer Minute,
   stellt OrbitDesk sie erneut zu, insgesamt höchstens dreimal. Danach steht über dem Chat „Nicht angekommen“.
+- **Sofort in den Lauf oder danach (#843):** Unter dem Schreibfeld wählst du, wann ein arbeitender Chat die Nachricht liest. „Sofort“ ist
+  voreingestellt und bricht den laufenden Schritt nicht ab. Claude Code liest sie nach dem nächsten Werkzeugaufruf, Codex bekommt sie über
+  `turn/steer` in den laufenden Schritt. Nimmt Codex sie dort nicht an, wird sie eingereiht. Bricht die Verbindung nach dem Absenden ab, steht
+  „Zustellung unklar“ da, und OrbitDesk sendet nicht noch einmal. „Danach“ wartet bis zum Ende des Laufs, bei Claude mit dem Knopf „Doch sofort“.
+  Bei Codex lässt sich eine schon eingereihte Nachricht nicht mehr vorziehen. Bei Antigravity und Hermes gibt es die Wahl nicht.
 - **Stand einer Nachricht (#425):** Über dem Chat steht bei Claude, wie weit die letzte Nachricht ist: eingereiht, abgeholt,
   begonnen (nach dem Eingang steht eine Antwort im Protokoll) oder nach 60 Sekunden „Wartet auf Weckung“ mit Grund.
 - **Schlafende Claude-Chats (#597):** Ist der Claude-Prozess eines zugeordneten Chats beendet, setzt OrbitDesk ihn mit

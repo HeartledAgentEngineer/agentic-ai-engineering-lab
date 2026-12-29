@@ -1,5 +1,12 @@
 ## Unveröffentlicht
 
+## [0.12.21] - 2026-12-29
+
+### Neu
+
+- Eine Nachricht an einen arbeitenden Chat kommt sofort im laufenden Schritt an oder erst danach, das wählst du unter dem Schreibfeld. Möglich bei Claude Code und Codex, der Schritt wird nicht abgebrochen (#843).
+- Bei Claude Code holt „Doch sofort“ eine wartende Nachricht nachträglich in den Lauf, ohne sie doppelt zu senden (#843).
+
 ## [0.12.20] - 2026-12-29
 
 ### Behoben

@@ -33,6 +33,7 @@ from . import ack, agy_senden, auftraege, chat_discovery, chat_inspektor, chat_z
 
 MAX_EINGABE = 1_000_000
 ERLEDIGT = "erledigt"
+SOFORT, DANACH = "sofort", "danach"      # #843: mitten in den laufenden Schritt oder erst nach dem Lauf
 UNTERWEGS = "unterwegs"
 ANSPRUCH_FRIST = 30.0       # danach gilt ein Hook, der beansprucht, aber nicht ausgegeben hat, als abgebrochen
 SPERRE_FRIST = 2.0            # Sekunden Warten auf einen gleichzeitigen Hook
@@ -41,6 +42,7 @@ ANKUNFT_FENSTER = 3600.0    # Älteres wird nicht mehr nachgeholt
 ANKUNFT_ZEILEN = 20_000
 ANKUNFT_ALTE = 1_000      # #862: so viele ältere Zeilen in Folge beenden die Suche; Komprimieren schreibt alte Zeilen neu ans Ende
 VERSUCHE = 3                # so oft wird eine Nachricht insgesamt ausgegeben
+ARBEITET_GILT = 1800.0      # wie `zusammenhang.RUHE_ARBEITET`: so lange kann ein einzelner Schritt dauern
 WECK_FRIST = 60.0           # ohne Abholung danach „wartet auf Weckung“
 ANMELDUNG_ALT = 24 * 3600.0
 STAND_HOECHSTALTER = 24 * 3600.0
@@ -363,8 +365,34 @@ def freigeben(sitzung_id: str, eintraege: list[dict[str, Any]]) -> None:
             _verschieben(Path(eintrag["_anspruch"]), ordner / f"{eintrag['id']}.json")
 
 
-def vormerken(harness: str, sitzung_id: str) -> list[dict[str, Any]]:
-    """Liest offene Rückmeldungen ohne sie zu verschieben."""
+def _arbeitet(sitzung_id: str) -> bool:
+    from . import status
+    stand = status.lesen("claude", sitzung_id)
+    return bool(stand and stand[0] == status.ARBEITET and (datetime.now(timezone.utc) - stand[1]).total_seconds() < ARBEITET_GILT)
+
+
+def vorziehen(sitzung_id: str, nachricht_id: str) -> bool | None:
+    """Eine mit „Danach“ eingereihte Nachricht doch sofort in den Lauf geben. `False`: schon abgeholt. `None`: nicht geklappt oder gerade unterwegs."""
+    try:
+        if modi.VORGANG_ID_MUSTER.fullmatch(nachricht_id) is None:
+            return None
+        ordner = _sitzung_ordner("claude", sitzung_id)
+        with _anspruch_sperre(ordner) as frei:      # dieselbe Sperre wie beim Abholen, sonst könnte sie doppelt da liegen
+            datei = ordner / f"{nachricht_id}.json"
+            if not frei:
+                return None
+            if not datei.is_file():      # unterwegs ist noch nicht angekommen, sie kann zurück in die Schlange
+                return False if (ordner / ERLEDIGT / f"{nachricht_id}.json").is_file() else None
+            roh = json.loads(datei.read_text(encoding="utf-8"))
+            roh.pop("danach", None)
+            signale._atomar_schreiben(datei, json.dumps(roh, ensure_ascii=False, indent=2))
+            return True
+    except (OSError, ValueError):
+        return None
+
+
+def vormerken(harness: str, sitzung_id: str, *, laufend: bool = False) -> list[dict[str, Any]]:
+    """Liest offene Rückmeldungen ohne sie zu verschieben. `laufend`: Was erst danach kommen soll, bleibt liegen."""
     if harness != "claude":
         return []
     try:
@@ -387,6 +415,7 @@ def vormerken(harness: str, sitzung_id: str) -> list[dict[str, Any]]:
             and roh.get("sitzung_id") == sitzung_id
             and isinstance(roh.get("nachricht"), str)
             and roh.get("nachricht", "").strip()
+            and not (laufend and roh.get("danach"))
         ):
             eintrag = dict(roh)
             eintrag.setdefault("id", datei.name.split(".")[0])
@@ -408,7 +437,7 @@ def file_changed_vormerken(eingabe: bytes) -> list[dict[str, Any]]:
             return []
         if not _pfad_gleich(dateipfad, claude_vorlauf.signalpfad(sitzung)):
             return []
-        return vormerken("claude", sitzung)
+        return vormerken("claude", sitzung, laufend=_arbeitet(sitzung))
     except Exception:
         return []
 
@@ -587,6 +616,8 @@ def nachricht_stand(sitzung_id: str, nachricht_id: str = "", *, protokoll: Path 
             "Vom Chat abgeholt. Ob sie dort steht, wird noch geprüft.")
         if roh.get("verloren") and not begonnen:
             status, meldung = "nicht_angekommen", "Nicht angekommen, auch nach mehreren Versuchen. Bitte noch einmal senden."
+    elif roh.get("danach") and _arbeitet(sitzung_id):
+        status, meldung = "danach", "Eingereiht. Der Chat liest sie, sobald er mit dem laufenden Schritt fertig ist."
     elif time.time() - gesendet < WECK_FRIST:
         status, meldung = "eingereiht", "Eingereiht, noch nicht abgeholt."
     else:
@@ -853,6 +884,7 @@ def _zustellen(
     als_user: bool = False,
     hintergrund: bool = False,
     codex_beleg: Callable[[str], None] | None = None,
+    wann: str = "",
 ) -> SendeErgebnis:
     """Prüfen und auf dem Weg des jeweiligen Programms zustellen (siehe `senden`)."""
     h_kan = chat_inspektor._HARNESS_KANONISCH.get((harness or "").strip().lower(), (harness or "").strip().lower())
@@ -903,6 +935,15 @@ def _zustellen(
         exe = codex_senden.programm() if transport is None else (codex_senden.programm() or "codex.exe")
         if not exe:
             return SendeErgebnis(False, "fehler", "codex", sitzung_id, "Codex-Programm nicht gefunden.")
+        if wann == SOFORT:      # #843: mitten in den Lauf. Nur wenn er sicher nichts bekommen hat, wird normal eingereiht
+            from . import codex_lenken
+            if codex_beleg:
+                codex_beleg(text)
+            lage = codex_lenken.mitten_im_lauf(exe, sitzung_id, text)
+            if lage != codex_lenken.KEIN_LAUF:
+                ok = lage == codex_lenken.ANGEKOMMEN
+                return SendeErgebnis(ok, "im_lauf" if ok else "unklar", "codex", sitzung_id,
+                                     "Im laufenden Schritt angekommen." if ok else "Zustellung unklar.")
         befehl = [exe, "queue", "--thread", sitzung_id, "--message", text, "--resume"]
         if transport is None:
             codex_daemon.sicherstellen(exe)
@@ -987,6 +1028,7 @@ def _zustellen(
         "sitzung_id": sitzung_id,
         "nachricht": text,
         "zeit": zeit,
+        **({"danach": True} if wann == DANACH else {}),
     }
     signale._atomar_schreiben(ordner / f"{nid}.json", json.dumps(eintrag, ensure_ascii=False, indent=2))
     if hat_claude_watch(sitzung_id):

@@ -218,6 +218,7 @@ def _chat_finden(thema: str, harness: str) -> tuple | str:
 _VERSAND = {
     "wartet_auf_weckung": "In der Warteschlange. Codex konnte den Chat nicht aufwecken. Bitte nicht erneut senden.",
     "zugestellt": "Angekommen.",
+    "danach": "Eingereiht. Der Chat liest sie, sobald er mit dem laufenden Schritt fertig ist.",
     "eingereiht": "Eingereiht. Der Agent liest sie bei seinem nächsten Schritt.",
     "wartet_auf_sitzungsaktivitaet": "Gespeichert. Der Agent liest sie, sobald in dieser Sitzung wieder etwas passiert.",
 }
@@ -236,6 +237,7 @@ _quittungen: dict[tuple[str, str], _Quittung] = {}
 _sperre = threading.Lock()
 _CODEX = {
     "eingereiht": "In der Warteschlange · Eingang bei Codex noch offen.",
+    "im_lauf": "Im laufenden Schritt angekommen.",
     "angekommen": "Im Codex-Chat angekommen · Bearbeitung noch nicht bestätigt.",
     "wartet_auf_weckung": _VERSAND["wartet_auf_weckung"],
     "unklar": "Zustellung unklar. Vor erneutem Senden bitte den Chat prüfen.",
@@ -270,7 +272,7 @@ def _codex_stand(name: str, sid: str, datei: Path, marke: str) -> dict[str, str]
         beleg = _quittungen.get((name, sid))
     if not beleg:
         return None
-    if beleg.vergleich and beleg.geprueft != marke and beleg.status != "angekommen":
+    if beleg.vergleich and beleg.geprueft != marke and beleg.status not in ("angekommen", "im_lauf"):
         try:
             angekommen = _eingang(datei, beleg)
         except OSError:
@@ -287,18 +289,38 @@ def _codex_stand(name: str, sid: str, datei: Path, marke: str) -> dict[str, str]
     return None
 
 
-def senden(thema: Any, harness: Any, sitzung: Any, text: Any) -> dict[str, Any]:
+def _ziel(thema: str, harness: str, sitzung: str) -> tuple:
+    chats = _chats_finden(thema, harness)
+    if isinstance(chats, str):
+        raise NichtGesendet(chats)
+    chat = ziel_waehlen(chats, thema)      # dieselbe Wahl wie in der Anzeige
+    if chat[2] != sitzung:
+        raise NichtGesendet("Der Chat hat inzwischen gewechselt. Nichts gesendet. Bitte die neue Anzeige prüfen.")
+    return chat
+
+
+def vorziehen(thema: Any, harness: Any, sitzung: Any, nachricht: Any) -> dict[str, Any]:
+    """#843: Eine mit „Danach“ eingereihte Nachricht doch sofort in den Lauf geben. Es bleibt dieselbe Nachricht."""
+    if not all(isinstance(w, str) for w in (thema, harness, sitzung, nachricht)):
+        raise NichtGesendet("Ungültige Eingabe.")
+    chat = _ziel(thema, harness, sitzung)
+    geklappt = chat_nachricht.vorziehen(chat[2], nachricht) if chat[1] == "claude" else None
+    if geklappt is None:
+        raise NichtGesendet("Das ging gerade nicht. Oben steht, ob der Chat die Nachricht schon geholt hat.")
+    if not geklappt:
+        raise NichtGesendet("Die Nachricht ist schon beim Chat.")
+    return {"ok": True, "status": "eingereiht", "meldung": _VERSAND["eingereiht"]}
+
+
+def senden(thema: Any, harness: Any, sitzung: Any, text: Any, wann: Any = "") -> dict[str, Any]:
     """Nachricht an den gezeigten Chat. `sitzung` dient nur dem Abgleich, das Ziel kommt immer aus der Bindung."""
+    if wann not in ("", chat_nachricht.SOFORT, chat_nachricht.DANACH):
+        raise NichtGesendet("Ungültige Eingabe.")
     if not all(isinstance(w, str) for w in (thema, harness, sitzung, text)):
         raise NichtGesendet("Ungültige Eingabe.")
     if not text.strip() or len(text) > NACHRICHT_MAX or "\0" in text:
         raise NichtGesendet("Bitte eine Nachricht mit höchstens 2.000 Zeichen eingeben.")
-    chats = _chats_finden(thema, harness)
-    if isinstance(chats, str):
-        raise NichtGesendet(chats)
-    _mtime, h, sid, _pfad, name, _groesse = ziel_waehlen(chats, thema)      # dieselbe Wahl wie in der Anzeige
-    if sid != sitzung:
-        raise NichtGesendet("Der Chat hat inzwischen gewechselt. Nichts gesendet. Bitte die neue Anzeige prüfen.")
+    _mtime, h, sid, _pfad, name, _groesse = _ziel(thema, harness, sitzung)
     beleg = _Quittung(datetime.now(timezone.utc), "unklar", b"")
 
     def merken(inhalt: str) -> None:
@@ -306,7 +328,8 @@ def senden(thema: Any, harness: Any, sitzung: Any, text: Any) -> dict[str, Any]:
 
     try:
         erg = chat_nachricht.senden(h, sid, name, text.strip(), praefix="OrbitDesk", als_user=True, regeln=False,
-                                    hintergrund=True, codex_beleg=merken if h == "codex" else None)
+                                    hintergrund=True, codex_beleg=merken if h == "codex" else None,
+                                    **({"wann": wann or chat_nachricht.SOFORT} if h in ("claude", "codex") else {}))
         ok, status = erg.ok, erg.status
     except Exception:  # noqa: BLE001 - nach dem Aufruf ist offen, ob etwas ankam
         ok, status = False, "unklar"
@@ -324,6 +347,8 @@ def senden(thema: Any, harness: Any, sitzung: Any, text: Any) -> dict[str, Any]:
                 del _quittungen[min(_quittungen, key=lambda k: _quittungen[k].zeit)]
         return {"ok": beleg.status != "unklar", "status": beleg.status, "meldung": _CODEX[beleg.status],
                 "zeit": beleg.zeit.isoformat()}
+    if ok and h == "claude" and wann == chat_nachricht.DANACH and status == "eingereiht":
+        status = "danach"
     if ok and status in _VERSAND:
         return {"ok": True, "status": status, "meldung": _VERSAND[status]}
     return {"ok": False, "status": "unklar", "meldung": "Zustellung nicht bestätigt. Bitte im Chat nachsehen, bevor du erneut sendest."}
