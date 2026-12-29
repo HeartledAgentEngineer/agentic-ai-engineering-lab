@@ -1,5 +1,12 @@
 ## Unveröffentlicht
 
+## [0.11.88] - 2026-12-29
+
+### Neu
+- Neben dem Nachrichtenfeld im Chat eines Projekts oder Issues steht 🎙. Dort und bei Orbi gilt: „Senden“ während der Aufnahme beendet sie und schickt
+  den erkannten Text gleich ab. ⏹ legt ihn nur ins Feld, zum Nachlesen (#780).
+- Schließt du das Fenster oder wechselst das Projekt, endet die Aufnahme und wird verworfen. So landet nichts im falschen Chat (#780).
+
 ## [0.11.87] - 2026-12-29
 
 ### Neu
