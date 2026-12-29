@@ -26,7 +26,7 @@ jobs:
     outputs:
       relevant: ${{ steps.pruefen.outputs.relevant }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         if: github.event_name == 'pull_request'
         with:
           fetch-depth: 0
@@ -64,8 +64,8 @@ jobs:
       run:
         working-directory: 02_Softwareentwicklung_IT/OrbitDesk
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
         with:
           python-version: "3.12"
           cache: pip
@@ -89,8 +89,8 @@ jobs:
       run:
         working-directory: 02_Softwareentwicklung_IT/OrbitDesk
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
         with:
           python-version: "3.12"
           cache: pip
@@ -115,8 +115,8 @@ jobs:
       run:
         working-directory: 02_Softwareentwicklung_IT/OrbitDesk
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
         with:
           python-version: "3.12"
       # Extra `leiste` (Pillow, pystray): ohne sie baut PyInstaller trotzdem mit Exit 0, der EXE fehlen dann Symbol und Tray.
@@ -130,7 +130,7 @@ jobs:
           if ($fehlt) { $fehlt | ForEach-Object { $_.Line }; exit 1 }
       - name: Paket starten und von außen prüfen
         run: python scripts/web_probe.py --paket dist/orbitdesk.exe
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: startsWith(github.ref, 'refs/tags/orbitdesk-v')
         with:
           name: orbitdesk-exe
@@ -146,12 +146,12 @@ jobs:
       contents: write
     steps:
       # genau die Datei, die der Job `paket` gestartet hat
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
           name: orbitdesk-exe
           path: dist
       - name: Create Release
-        uses: softprops/action-gh-release@v2
+        uses: softprops/action-gh-release@v3
         with:
           files: dist/orbitdesk.exe
           fail_on_unmatched_files: true
