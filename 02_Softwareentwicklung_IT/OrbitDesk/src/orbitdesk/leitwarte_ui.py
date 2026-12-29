@@ -646,6 +646,7 @@ _SEITE = """<!doctype html>
     .plan-stand { margin-top:7px; padding:7px 9px; border-left:3px solid #9fb4c8; border-radius:6px; background:rgba(120,190,255,.07); font-size:.85rem; }
     .plan-stand b { display:block; margin-bottom:3px; } .plan-stand div { margin-top:4px; overflow-wrap:anywhere; }
     .plan-stand.wartet { border-left-color:#f5af4e; background:rgba(245,175,78,.12); } .plan-stand.fertig { border-left-color:#46d17a; } .plan-stand.fehler { border-left-color:#ff6b6b; }
+    .gruppe-titel { margin:10px 0 4px; font-size:.8rem; color:#9fd2ff; }
     .weg { font-size:.75rem; color:var(--muted); margin-top:3px; }
     .quellen { margin-top:5px; font-size:.78rem; color:var(--muted); } .quellen summary { cursor:pointer; color:#9fd2ff; }
     .quellen b { display:block; margin-top:6px; color:var(--text); } .quellen button { font-size:.76rem; padding:2px 8px; margin-top:3px; }
@@ -4487,7 +4488,7 @@ def render_js() -> str:
       if (!fliegt[w.branch]) { knoten("div", "Fliegt nicht mit: Im Projekt läuft schon etwas anderes", k, "unter"); }
     }, "gerade nichts angefangen");
     if (el("laufend-toggle")) {
-      el("laufend-toggle").textContent = "In Arbeit (" + (flug.length + startend.length) + ")";
+      el("laufend-toggle").textContent = "In Arbeit (" + (flug.length + startend.length) + ")" + (liegend(wartendePrs) ? " · " + liegend(wartendePrs) + " liegen" : "");
     }
     if (el("sf-stand")) {
       el("sf-stand").textContent = gelandet.length + " gemergt";
@@ -4519,9 +4520,13 @@ def render_js() -> str:
     spalte("sp-schild", startend, prKarte, "gerade nichts vor der Landung");
     if (wartendePrs.length) {
       var ablage = knoten("details", undefined, el("sp-schild"), "wartende-prs");
-      ablage.open = warOffen;
+      ablage.open = warOffen || !!liegend(wartendePrs);
       knoten("summary", "Wartende Pull Requests (" + wartendePrs.length + ") · fliegen nicht", ablage);
-      wartendePrs.forEach(function (p) { prKarte(ablage, p); });
+      [["Eigene Arbeit", function (p) { return !/^dependabot\//.test(p.branch || "") && !p.entwurf; }], ["Automatische Updates von GitHub", function (p) { return /^dependabot\//.test(p.branch || ""); }],
+       ["Entwürfe", function (p) { return p.entwurf && !/^dependabot\//.test(p.branch || ""); }]].forEach(function (g) {
+        var teil = wartendePrs.filter(g[1]).sort(function (x, y) { return liegtTage(y) - liegtTage(x); });
+        if (teil.length) { knoten("div", g[0] + " (" + teil.length + ")", ablage, "gruppe-titel"); teil.forEach(function (p) { prKarte(ablage, p); }); }
+      });
     }
     var reihe = ((b.landereihe) || []).filter(function (r) { return sichtbar(r.projekt); });
     var gesperrt = schild.filter(function (p) { return p.landung && !p.landung.frei && p.merge !== "gelandet"; });
@@ -6058,10 +6063,17 @@ def render_js() -> str:
     fluegeWaehlen(alle.concat(externeFluege(alle))).forEach(function (w) { if (zustandVon(w) !== "gelandet") { an[w.branch] = true; } });
     return an;
   }
+  // #804: Was länger als einen Tag liegt, steht mit Zahl am Knopf „In Arbeit“. Bei Updates zählt das Anlegen.
+  function liegtTage(p) {
+    var ab = Date.parse((/^dependabot\//.test(p.branch || "") && p.erstellt) || p.aktualisiert);
+    return ab ? Math.max(0, Math.floor((Date.now() - ab) / 86400000)) : 0;
+  }
+  function liegend(prs) { return prs.filter(liegtTage).length; }
   function parkGrund(p) {
     var g = [/^dependabot\//.test(p.branch || "") && "Automatisches Update", (p.entwurf || p.merge === "entwurf") && "Entwurf",
       p.merge === "konflikt" && "Konflikt mit main", p.merge === "nachziehen" && "main fehlt", p.ci === "rot" && "Prüfung rot"].filter(Boolean);
     if (!g.length) { g.push(externBelegt(p) ? "Im Projekt läuft gerade etwas anderes" : "Liegt bereit"); }
+    if (liegtTage(p)) { g.push("liegt seit " + liegtTage(p) + (liegtTage(p) === 1 ? " Tag" : " Tagen")); }
     return g.concat("zuletzt geändert " + (datum(p.aktualisiert) || "unbekannt")).join(" · ");
   }
   // --- Orbit-Physik (#170, Spec Abschnitt 7): Vorwaerts-Heading, Banking, HOLDING_LOOP & REPOSITION_LOOP ---

@@ -337,11 +337,20 @@ def _landung(board: dict[str, Any], nummer: int | None) -> Antwort:
                        else f"Zu #{nummer} gibt es gerade keinen offenen Pull Request.", [])
     if not prs:
         return Antwort("Gerade ist kein Pull Request offen.", [])
-    prs.sort(key=lambda p: (reihe.get(p.get("nummer")) or {}).get("platz", 999))
+    from . import leitwarte_daten as ld, orbi_proaktiv
+    jetzt = datetime.now().timestamp()
+    aus = orbi_proaktiv.ohne_landen([p for p in prs if ld.liegt_seit(p, jetzt)])
+    updates, entwuerfe = sum(map(ld.ist_update, prs)), sum(bool(p.get("entwurf")) and not ld.ist_update(p) for p in prs)
+    alt = [t for t in (ld.liegt_seit(p, jetzt) for p in prs) if t]
+    prs.sort(key=lambda p: ((reihe.get(p.get("nummer")) or {}).get("platz", 999), ld.ist_update(p), bool(p.get("entwurf"))))      # erst die eigene Arbeit
     zeilen = [satz(p) for p in prs[:HOECHSTENS]]
     if len(prs) > HOECHSTENS:
         zeilen.append(f"Dazu {len(prs) - HOECHSTENS} weitere.")
-    return Antwort(f"{len(prs)} offene Pull Requests, {len([p for p in prs if p.get('nummer') in reihe])} in der Landereihe. "
+    teile = [f"{len(prs) - updates - entwuerfe} aus eigener Arbeit", f"{updates} automatische" + ("s Update" if updates == 1 else " Updates") + " von GitHub", f"{entwuerfe} Entw" + ("urf" if entwuerfe == 1 else "ürfe")]
+    return Antwort(f"{len(prs)} offene Pull Requests: " + ", ".join(t for t in teile if not t.startswith("0 "))
+                   + f". In der Landereihe stehen {len([p for p in prs if p.get('nummer') in reihe])}. "
+                   + (f"{len(alt)} liegen länger als einen Tag, der älteste seit {max(alt)} Tagen. " if alt else "")
+                   + (f"„Pull Requests zu Ende bringen“ ist aus für {', '.join(aus)}. " if aus else "") +
                    "Zusammenführen macht der Chat des Projekts.\n" + "\n".join(zeilen), [])
 
 

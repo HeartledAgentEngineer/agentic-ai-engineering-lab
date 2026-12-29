@@ -168,6 +168,9 @@ OrbitDesk ist die verlässliche Steuerzentrale für mehrere parallele Coding-Pro
 - **Sparmodus und Bewegung (#345):** Beides steht in den Einstellungen unter „Darstellung“. „automatisch“ zeichnet in Ruhe 20 Bilder je Sekunde
   und nur 10, solange ein anderes Programm vorn ist. Start, Flug, Landung, Maus und Anruf laufen mit voller Bildrate, bei
   „an“ mit der halben.
+- **Liegende Pull Requests (#804):** Was länger als einen Tag liegt, meldet Orbi einmal am Tag gesammelt, mit Alter, Art,
+  Projekten und nächstem Schritt. Er nennt auch, für welche Projekte „Pull Requests zu Ende bringen“ aus ist. Am Knopf „In
+  Arbeit“ steht die Zahl, die Liste trennt eigene Arbeit, automatische Updates und Entwürfe.
 - **In Arbeit (#344, #369):** „In Arbeit“ in der Orbi-Kopfzeile öffnet ein
   großes Fenster mit „Angefangen“ und „Vor der Landung“ (Pull Request offen) in zwei getrennt scrollbaren Spalten mit ziehbarer
   Trennlinie, bei schmaler Fläche als Reiter; Maximieren, Schließen, Escape schließt nur die oberste Ebene.

@@ -448,7 +448,25 @@ def landezustand(p: dict[str, Any]) -> str:
     return next((code for gilt, code in regeln if gilt), "unbekannt")
 
 
-PR_FELDER = ("number,title,headRefName,isDraft,updatedAt,url,statusCheckRollup,mergeStateStatus,reviewDecision,headRefOid,"
+LIEGT_AB_S = 24 * 3600
+
+
+def ist_update(p: dict[str, Any]) -> bool:
+    return str(p.get("branch") or "").startswith("dependabot/")
+
+
+def liegt_seit(p: dict[str, Any], jetzt: float) -> int:
+    """#804: Volle Tage, die ein Pull Request liegt, sonst 0. Bei Updates zählt das Anlegen, denn GitHub fasst sie ohne Zutun selbst an."""
+    if p.get("merge") == "gelandet":
+        return 0
+    try:
+        ab = datetime.fromisoformat(str((ist_update(p) and p.get("erstellt")) or p.get("aktualisiert") or "").replace("Z", "+00:00")).timestamp()
+    except ValueError:
+        return 0
+    return int((jetzt - ab) // LIEGT_AB_S) if jetzt - ab >= LIEGT_AB_S else 0
+
+
+PR_FELDER = ("number,title,headRefName,isDraft,createdAt,updatedAt,url,statusCheckRollup,mergeStateStatus,reviewDecision,headRefOid,"
              "isCrossRepository,baseRefName,author")
 
 
@@ -458,6 +476,7 @@ def pr_eintrag(p: dict[str, Any]) -> dict[str, Any]:
         "titel": p.get("title", ""),
         "branch": p.get("headRefName", ""),
         "entwurf": bool(p.get("isDraft")),
+        "erstellt": p.get("createdAt", ""),
         "aktualisiert": p.get("updatedAt", ""),
         "projekt": projekt_aus_branch(p.get("headRefName", "")),
         "url": _github_url(p.get("url")),
