@@ -34,8 +34,9 @@ from typing import Any, Callable, Dict, List, Optional, Set
 import httpx
 
 from app.config import settings
-from app.services import openrouter_client, werkzeuge
+from app.services import openrouter_client, web_suche, werkzeuge
 from app.services.llm_service import llm_service
+from app.services.sprach_ansage import ansage
 from app.services.sprachbefehl_service import BESTAETIGT, analysiere_sprachbefehl
 from app.services.auftrag_service import auftrag_service
 from app.services.auftrags_erkennung import ist_auftrag
@@ -44,7 +45,9 @@ from app.services import chat_verlauf
 logger = logging.getLogger(__name__)
 
 _TTS_ENDE = object()
-MAX_VOICE_TOOL_ROUNDS = 3
+MAX_VOICE_TOOL_ROUNDS = 5
+WERKZEUG_WARTEN_S = 40.0       # danach antwortet Orbi mit dem, was da ist (#875)
+WARTEHINWEIS_S = 9.0           # so lange Stille beim Nachschlagen ist in Ordnung, danach ein Lebenszeichen
 MAX_HISTORY_MESSAGES = 32
 
 STANDARD_STILLE_MS = 1500  # 1,5 s Denkpause (75 * 20 ms), damit ganze Saetze zusammenbleiben (#781)
@@ -63,6 +66,23 @@ ORBI_VOICE_SYSTEM_PROMPT = (
     "MCP-Werkzeuge (`orbitdesk_orbi` und `orbitdesk_leitwarte`; Pläne laufen erst nach Sebastians 'ja'). "
     "Weitere Werkzeuge wie `pc_jobs_status`, `pc_job_delegieren` und `dispatch_background_job` bleiben ebenfalls nutzbar."
 )
+
+# Issue #875: Ohne diesen Hinweis blieb die letzte Antwort nach vielen Werkzeugrunden in 5 von 24 Messläufen leer.
+SCHLUSS_HINWEIS = (
+    "Jetzt antworten: Fasse in höchstens zwei gesprochenen Sätzen zusammen, was die Werkzeuge ergeben haben. "
+    "Fehlt etwas, sag offen, was du nicht gefunden hast. Keine weiteren Werkzeuge."
+)
+KEINE_ANTWORT = "Dazu habe ich gerade keine Antwort zustande gebracht. Frag mich bitte noch einmal, gern etwas genauer."
+FEHLER_ANTWORT = "Da ist gerade etwas schiefgegangen. Frag mich bitte noch einmal."
+WEB_AN = (
+    " Du hast Zugriff aufs Internet: Für Aktuelles und Allgemeines wie Wetter, Nachrichten, Öffnungszeiten oder Preise nutze "
+    "`web_suche`. Behaupte nie, du hättest keine Websuche."
+)
+WEB_AUS = (
+    " Die Websuche ist gerade ausgeschaltet. Braucht eine Frage das Internet, sag das kurz: Sebastian schaltet sie im Chat "
+    "über den Knopf Web ein."
+)
+ANSAGE_HINWEIS = " Kündige Werkzeuge nicht an, das übernimmt die App: Rufe sie sofort auf, auch mehrere zugleich."
 
 CAR_MODE_ZUSATZ = (
     " AKTIVER AUTO-MODUS (Freisprechanlage): Halte Antworten extrem knapp (meist 1 kurzer Satz), "
@@ -87,27 +107,6 @@ def gleiche_frage(eine: str, andere: str) -> bool:
     """Wortgleich bis auf Fuellwoerter. Bewusst streng: „morgen“ statt „heute“ ist eine neue Frage."""
     a, b = ([w for w in _WORT.findall(t.casefold()) if w not in _FUELLWOERTER] for t in (eine, andere))
     return bool(a) and a == b
-
-
-def _filler_fuer_werkzeuge(tool_calls: List[Dict[str, Any]]) -> str:
-    namen = {
-        str(((tc.get("function") or {}).get("name") or "")).strip().lower()
-        for tc in (tool_calls or [])
-    }
-    if any(n.startswith("orbitdesk_") for n in namen):
-        return "Ich frage kurz bei OrbitDesk nach."
-    if any(n.startswith("pc_") for n in namen):
-        return "Ich schaue kurz auf deinen PC."
-    if any(n.startswith("sonos") for n in namen):
-        return "Ich steuere Sonos."
-    if any(n.startswith("musik") for n in namen):
-        return "Ich schaue bei deiner Musik nach."
-    if any(k in namen for k in ("ereignis_detail", "fotos_uebersicht", "archiv_suchen", "whatsapp_gruppen", "whatsapp_neu", "archiv_weiterlesen",
-                                   "erinnerungen_suchen")):
-        return "Ich schaue kurz in deinen Erinnerungen nach."
-    if "dispatch_background_job" in namen:
-        return "Ich starte den Hintergrundauftrag."
-    return "Moment, ich prüfe das kurz."
 
 
 def berechne_rms_pegel(pcm_bytes: bytes) -> float:
@@ -363,6 +362,7 @@ class FullDuplexVoicePipeline:
         # Issue #795: Frage in Arbeit (None = keine, "" = wird noch verstanden). Spricht Sebastian waehrenddessen,
         # laeuft die Arbeit weiter, bis der Wortlaut da ist; nur die Antwort wartet so lange.
         self._laufende_frage: Optional[str] = None
+        self._antwort_begonnen: bool = False       # Issue #875: Die Ansage vor dem Nachschlagen zählt nicht als Antwort
         self._nachfrage: bool = False
         self._antwort_frei = asyncio.Event()
         self._antwort_frei.set()
@@ -481,6 +481,17 @@ class FullDuplexVoicePipeline:
         }
         self.speaker_output_queue.put_nowait(event)
         return event
+
+    def laut_unterbrochen(self) -> None:
+        """Das Handy hat laute Töne gehört. Während Orbi noch nachschlägt, entscheidet erst der Wortlaut (#875).
+
+        Sonst verwarf ein Geräusch während „Ich suche …“ die ganze Frage, und es kam nie eine Antwort.
+        """
+        if self._laufende_frage is None or self._antwort_begonnen:
+            self.trigger_barge_in()
+            return
+        self.wiedergabe_bis = 0.0
+        self._nachfrage_beginnt()
 
     def cancel_active_tasks(self) -> None:
         """Beendet Tasks und leert beim Trennen alle Eingabe- und Ausgabepuffer."""
@@ -825,6 +836,7 @@ class FullDuplexVoicePipeline:
         self.interrupt_event.clear()
         gen = self._turn_generation
         self._laufende_frage = user_text
+        self._antwort_begonnen = False
         user_event = await self._chat_event_async("user", user_text)
         # Nach dem await kann ein Barge-In/HANGUP/neuer Turn gelaufen sein.
         # Die bereits persistierte Nutzereingabe bleibt, aber alte Events und
@@ -982,7 +994,7 @@ class FullDuplexVoicePipeline:
                 except Exception:
                     continue
 
-    async def _tool_ausfuehren(self, fn_name: str, fn_args_raw: str) -> tuple[str, Optional[Dict[str, Any]]]:
+    async def _tool_ausfuehren(self, fn_name: str, fn_args_raw: str, nutzer_text: str = "") -> tuple[str, Optional[Dict[str, Any]]]:
         """Fuehrt dispatch_background_job oder ein Portfolio-Werkzeug nicht-blockierend aus."""
         if fn_name == "dispatch_background_job":
             task_desc = ""
@@ -1001,14 +1013,34 @@ class FullDuplexVoicePipeline:
                     self._active_tool_task = None
             return json.dumps(job, ensure_ascii=False), job
 
-        task = asyncio.create_task(asyncio.to_thread(werkzeuge.ausfuehren, fn_name, fn_args_raw or "{}"))
+        if fn_name == "web_suche":
+            aufruf = asyncio.to_thread(self._im_web_suchen, fn_args_raw, nutzer_text)
+        else:
+            aufruf = asyncio.to_thread(self._werkzeug_text, fn_name, fn_args_raw or "{}")
+        task = asyncio.create_task(aufruf)
         self._active_tool_task = task
         try:
-            ergebnis = await task
+            return await asyncio.wait_for(task, WERKZEUG_WARTEN_S), None
+        except asyncio.TimeoutError:
+            logger.warning("Sprachgespräch: Werkzeug %s nach %.0f s nicht fertig", fn_name, WERKZEUG_WARTEN_S)
+            return "Dauert zu lange, noch kein Ergebnis. Sag das offen; ob es noch fertig wird, ist unklar.", None
+        except Exception as e:
+            logger.warning("Sprachgespräch: Werkzeug %s fehlgeschlagen (%s)", fn_name, type(e).__name__)
+            return "Fehlgeschlagen, kein Ergebnis.", None
         finally:
             if self._active_tool_task is task:
                 self._active_tool_task = None
-        return ergebnis.text, None
+
+    @staticmethod
+    def _werkzeug_text(name: str, argumente: str) -> str:
+        return werkzeuge.ausfuehren(name, argumente).text
+
+    def _im_web_suchen(self, argumente: str, nutzer_text: str) -> str:
+        """Gleicher Schutz wie im Chat: nur der geprüfte Suchtext geht ins Netz, nie Verlauf oder Namen."""
+        if not self.session.websuche_an:
+            return "Websuche ist aus."
+        anfrage = str(werkzeuge._args_lesen(argumente).get("anfrage") or "")
+        return web_suche.suchen(anfrage, nutzer_text, max_laenge=web_suche.MAX_ANFRAGE_MODELL).text
 
     async def _stream_openrouter_sentences(self, user_text: str, gen: int) -> None:
         werkzeuge.neue_nachricht()
@@ -1028,16 +1060,27 @@ class FullDuplexVoicePipeline:
                 evt["filler"] = True
             else:
                 gesprochen_teile.append(satz)
+                self._antwort_begonnen = True
+                if warten is not None:
+                    warten.cancel()
             await self.speaker_output_queue.put(evt)
             self.tts_sentence_queue.put_nowait(satz)
 
+        async def _lebenszeichen() -> None:
+            await asyncio.sleep(WARTEHINWEIS_S)
+            await _satz_einreihen("Das dauert noch einen Moment.", filler=True)
+
+        gesagt: Set[str] = set()
+        geantwortet, ansage_bis = False, 0.0
+        warten: Optional[asyncio.Task] = None
         try:
             if not api_key and self._llm_stream_fn is None:
                 logger.warning("OpenRouter API-Schluessel fehlt fuer Live Voice Call.")
                 await _satz_einreihen("Ich bin bereit, aber mein Sprachmodell hat noch keinen API-Schlüssel.")
                 return
 
-            system_prompt = ORBI_VOICE_SYSTEM_PROMPT
+            web_an = self.session.websuche_an
+            system_prompt = ORBI_VOICE_SYSTEM_PROMPT + ANSAGE_HINWEIS + (WEB_AN if web_an else WEB_AUS) + werkzeuge.heute_hinweis()
             if getattr(self.session, "car_mode", False):
                 system_prompt += CAR_MODE_ZUSATZ
 
@@ -1065,24 +1108,27 @@ class FullDuplexVoicePipeline:
                         },
                     },
                 },
-                *werkzeuge.schemata(),
+                *(s for s in werkzeuge.schemata() if web_an or s["function"]["name"] != "web_suche"),
             ]
 
+            schluss = False
             for runde in range(MAX_VOICE_TOOL_ROUNDS + 1):
                 if gen != self._turn_generation or self.interrupt_event.is_set():
                     abgebrochen = True
                     return
 
-                erzwinge_antwort = runde >= MAX_VOICE_TOOL_ROUNDS
+                erzwinge_antwort = schluss or runde >= MAX_VOICE_TOOL_ROUNDS
                 raw_payload: Dict[str, Any] = {
                     "model": model,
                     "messages": turn_messages,
-                    "tools": tools,
-                    "tool_choice": "none" if erzwinge_antwort else "auto",
                     "stream": True,
-                    "max_tokens": 220,
+                    "max_tokens": 1200,        # Nachdenken zählt mit; die Kürze regelt der Auftrag oben
                     "temperature": 0.5,
                 }
+                if erzwinge_antwort:
+                    raw_payload["messages"] = [*turn_messages, {"role": "system", "content": SCHLUSS_HINWEIS}]
+                else:
+                    raw_payload.update(tools=tools, tool_choice="auto")
                 payload = openrouter_client.haerte_payload(raw_payload)
 
                 aggregator = SentenceAggregator()
@@ -1121,6 +1167,7 @@ class FullDuplexVoicePipeline:
                             await _satz_einreihen(s)
 
                 if http_fehler:
+                    geantwortet = True
                     await _satz_einreihen("Entschuldige, ich konnte gerade keine Verbindung zum Modell aufbauen.")
                     return
 
@@ -1129,7 +1176,11 @@ class FullDuplexVoicePipeline:
                     await _satz_einreihen(rest)
 
                 if not tool_calls_map or erzwinge_antwort:
-                    break
+                    geantwortet = bool("".join(runden_text).strip())
+                    if geantwortet or erzwinge_antwort:
+                        break
+                    schluss = True             # leer geblieben: einmal mit klarem Auftrag nachfassen
+                    continue
 
                 # Werkzeuge ausfuehren und sofort waehrenddessen einen Voice-Filler sprechen ("Weiterdenken")
                 ordered_calls = [
@@ -1142,10 +1193,16 @@ class FullDuplexVoicePipeline:
                     if tc.get("name")
                 ]
                 if not ordered_calls:
-                    break
+                    schluss = True
+                    continue
 
-                if not gesprochen_teile:
-                    await _satz_einreihen(_filler_fuer_werkzeuge(ordered_calls), filler=True)
+                self._antwort_begonnen = False     # Was bisher zu hören war, war nur die Ansage
+                if time.monotonic() >= ansage_bis:  # Läuft die letzte Ansage noch, würde eine weitere nur die Antwort aufhalten
+                    satz = ansage(ordered_calls, gesagt)
+                    ansage_bis = time.monotonic() + 1.0 + len(satz) * 0.08
+                    await _satz_einreihen(satz, filler=True)
+                if warten is None:
+                    warten = asyncio.create_task(_lebenszeichen())
 
                 turn_messages.append({
                     "role": "assistant",
@@ -1166,7 +1223,7 @@ class FullDuplexVoicePipeline:
                         "detail": detail,
                         "session_id": self.session.session_id,
                     })
-                    res_text, bg_job = await self._tool_ausfuehren(fn_name, fn_args)
+                    res_text, bg_job = await self._tool_ausfuehren(fn_name, fn_args, user_text)
                     if bg_job is not None:
                         await self.speaker_output_queue.put({"type": "background_job", "job": bg_job})
                     turn_messages.append({
@@ -1174,6 +1231,10 @@ class FullDuplexVoicePipeline:
                         "tool_call_id": call["id"],
                         "content": res_text,
                     })
+
+            if not geantwortet:
+                logger.warning("Sprachgespräch: Modell blieb ohne Antwort (%d Werkzeugrunden).", runde)
+                await _satz_einreihen(KEINE_ANTWORT)
 
             if not abgebrochen and gesprochen_teile and gen == self._turn_generation and not self.interrupt_event.is_set():
                 antwort_voll = " ".join(gesprochen_teile).strip()
@@ -1195,8 +1256,12 @@ class FullDuplexVoicePipeline:
             logger.info("OpenRouter-Stream abgebrochen (Barge-In / Generation Guard)")
             raise
         except Exception as e:
-            logger.exception("Fehler beim SSE-Stream von OpenRouter: %s", e)
+            logger.exception("Fehler beim SSE-Stream von OpenRouter: %s", type(e).__name__)
+            if not geantwortet:
+                await _satz_einreihen(FEHLER_ANTWORT)
         finally:
+            if warten is not None:
+                warten.cancel()
             if abgebrochen or gen != self._turn_generation or self.interrupt_event.is_set():
                 if not tts_task.done():
                     tts_task.cancel()
@@ -1283,6 +1348,7 @@ class VoiceSession:
         self.conversation_id: str = chat_verlauf._get_or_create_conversation(conversation_id)
         self.mode: str = mode  # "voice_chat", "car_call" oder "telephony"
         self.car_mode: bool = bool(car_mode) or (mode == "car_call")
+        self.websuche_an: bool = False       # Schalter „Web“ der Oberfläche, kommt mit jeder Verbindung (#875)
         self.caller_id: Optional[str] = caller_id
         self.state: VoiceSessionState = (
             VoiceSessionState.RINGING if mode == "telephony" else VoiceSessionState.IDLE

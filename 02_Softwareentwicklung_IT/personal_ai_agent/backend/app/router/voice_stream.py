@@ -391,7 +391,10 @@ async def voice_stream_websocket(websocket: WebSocket, session_id: str):
 
                 typ = data.get("type")
                 if typ == "interrupt":
-                    sess.pipeline.trigger_barge_in()
+                    if data.get("grund") == "laut":
+                        sess.pipeline.laut_unterbrochen()
+                    else:
+                        sess.pipeline.trigger_barge_in()
                 elif typ == "speech_end":
                     sess.pipeline.flush_speech_segment()
                     await ws_send_json({
@@ -415,6 +418,8 @@ async def voice_stream_websocket(websocket: WebSocket, session_id: str):
                 elif typ == "config":
                     if isinstance(data.get("car_mode"), bool):
                         sess.car_mode = data["car_mode"]
+                    if data.get("web_search") in ("off", "manual", "auto"):
+                        sess.websuche_an = data["web_search"] != "off"
                     vad = data.get("vad_threshold")
                     if not isinstance(vad, bool) and isinstance(vad, (int, float)):
                         sess.pipeline.vad_rms_threshold = max(0.005, min(0.5, float(vad)))
