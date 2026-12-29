@@ -173,8 +173,7 @@ def test_letzter_abgleich_vor_dem_umbenennen(repo):
 
 
 def test_oberflaeche_sendet_beleg_nach_bestaetigung():
-    from pathlib import Path
     from orbitdesk import leitwarte_ui
-    code = Path(leitwarte_ui.__file__).read_text(encoding="utf-8")
+    code = leitwarte_ui.render_js()
     aktion = code.split("function steuerAktion(", 1)[1].split("function steuerLokal(", 1)[0]
     assert aktion.index("daten.wert = x.d.beleg") < aktion.index("daten.bestaetigt = true") < aktion.rindex("steuerPost(daten)")

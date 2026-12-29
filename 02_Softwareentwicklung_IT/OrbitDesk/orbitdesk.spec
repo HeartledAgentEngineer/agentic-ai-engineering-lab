@@ -14,6 +14,7 @@ a = Analysis(
     pathex=[src_dir],
     binaries=[],
     datas=[(os.path.join(src_dir, 'orbitdesk', 'vendor'), os.path.join('orbitdesk', 'vendor')),
+           (os.path.join(src_dir, 'orbitdesk', 'oberflaeche'), os.path.join('orbitdesk', 'oberflaeche')),
            (os.path.join(src_dir, 'orbitdesk', 'prompts'), os.path.join('orbitdesk', 'prompts'))],
     hiddenimports=[
         *collect_submodules('orbitdesk'),      # viele Module werden erst beim Gebrauch geladen

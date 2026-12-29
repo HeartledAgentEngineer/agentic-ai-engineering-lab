@@ -152,6 +152,7 @@ def pruefen(tests_dir: Path | None = None) -> tuple[bool, list[str]]:
     return not fehler, fehler
 
 
+OBERFLAECHE = "src/orbitdesk/oberflaeche/"
 GRUNDTEST = ("tests/test_grundtest.py", "tests/test_version_konsistenz.py")
 KURZTEST_SEKUNDEN = 120   # danach beginnt kein weiterer Test mehr; ein laufender darf zu Ende laufen
 _kurztest: dict = {"ende": float("inf"), "offen": 0, "dateien": []}
@@ -163,6 +164,8 @@ def passende(pfade: list[str], wurzel: Path) -> list[str]:
     tests = sorted(f"tests/{p.name}" for p in (wurzel / "tests").glob("test_*.py"))
     eigene = [p[len(vorne):] for p in pfade if p.startswith(vorne) and p.endswith(".py")]
     namen = [Path(p).stem for p in eigene if not p.startswith("tests/")]
+    if any(p.startswith(vorne + OBERFLAECHE) for p in pfade):      # HTML, CSS und JavaScript setzt leitwarte_ui zusammen (#860)
+        namen.append("leitwarte_ui")
     gleichnamig = [t for t in tests if any(t == f"tests/test_{n}.py" or t.startswith(f"tests/test_{n}_") for n in namen)]
     # Reihenfolge zählt: Läuft die Zeit ab, fallen zuerst die nur verwandten Tests weg.
     return list(dict.fromkeys(t for t in (*GRUNDTEST, *eigene, *vom_pruefer(namen, wurzel), *gleichnamig) if t in tests))
@@ -205,7 +208,7 @@ def namentliche(pfade: list[str], wurzel: Path, schon: list[str]) -> list[str]:
     """#664: Tests, die eine geänderte Funktion nennen. Seltene Namen zählen mehr, denn sie sagen genauer, worum es geht."""
     vorne, namen, klartext = f"02_Softwareentwicklung_IT/{wurzel.name}/", set(), False
     for pfad in pfade:
-        if not (pfad.startswith(vorne + "src/") and pfad.endswith(".py") and (wurzel / pfad[len(vorne):]).is_file()):
+        if not (pfad.startswith(vorne + "src/") and pfad.endswith((".py", ".js")) and (wurzel / pfad[len(vorne):]).is_file()):
             continue
         # gegen HEAD statt gegen den Index: getestet wird, was im Arbeitsbaum liegt
         diff = subprocess.run(["git", "diff", "HEAD", "-U0", "--no-ext-diff", "--no-color", "--", pfad[len(vorne):]], cwd=wurzel,

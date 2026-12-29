@@ -1,0 +1,309 @@
+<!doctype html>
+<html lang="de">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>OrbitDesk __VERSION__</title>
+  <link rel="icon" href="/orbitdesk.ico" sizes="any">
+  <style>
+/*__STIL__*/
+  </style>
+</head>
+<body>
+  <canvas id="orbit3d" aria-hidden="true"></canvas>
+  <canvas id="orbit" aria-hidden="true"></canvas>
+  <div id="leiste-links" aria-label="Kontingente links oben"></div>
+  <div id="leiste-rechts" aria-label="Kontingente rechts oben"></div>
+  <button id="steuerung-knopf" type="button" aria-label="Einstellungen" title="Einstellungen">⚙</button>
+<!--__FENSTER__-->
+  <button id="fragen-knopf" type="button" class="hidden"></button>
+  <div id="kurzinfo" class="hidden" role="tooltip"></div>
+  <section id="fokus" class="glas hidden" role="dialog" aria-label="Projekt-Fokus">
+    <button id="fokus-zu" type="button" aria-label="Zurück" title="Zurück (Esc)">✕</button>
+    <header id="fokus-kopf">
+      <div id="fokus-titel">
+        <div id="fokus-name"></div>
+        <div id="fokus-unter"></div>
+      </div>
+      <div id="fokus-knoepfe">
+        <button id="fokus-vor" class="pfeil" type="button" aria-label="Voriges laufendes Projekt">‹</button>
+        <button id="fokus-weiter" class="pfeil" type="button" aria-label="Nächstes laufendes Projekt">›</button>
+        <button id="fokus-fenster" type="button" title="Diesen Chat als Fenster lösen, das du verschieben kannst">⧉ Als Fenster</button>
+      </div>
+      <div id="fokus-wer"></div>
+    </header>
+    <div id="fokus-inhalt"></div>
+    <div id="mitlesen" aria-label="Projektverlauf">
+      <div id="mitlesen-kopf" role="status"></div>
+      <div id="mitlesen-leiste">
+        <div id="mitlesen-filter" role="group" aria-label="Verlauf zeigen von"></div>
+        <div id="uebergabe-sprung" class="hidden" role="group" aria-label="Übergaben zwischen den Programmen">
+          <button id="uebergabe-vor" type="button" aria-label="Zur vorigen Übergabe" title="Zur vorigen Übergabe">↑</button>
+          <span id="uebergabe-stand" role="status"></span>
+          <button id="uebergabe-nach" type="button" aria-label="Zur nächsten Übergabe" title="Zur nächsten Übergabe">↓</button>
+        </div>
+        <button id="ablauf-vorlesen" type="button" aria-pressed="false" title="Erzählt den Weg dieses Projekts vom Start über Pull Request und Prüfung bis zum Aufräumen. Solange das Projekt offen ist, schweigen die anderen.">🔔 Ablauf vorlesen</button>
+      </div>
+      <div id="mitlesen-liste" tabindex="0"></div>
+      <button id="chat-ende" class="hidden" type="button">↓ Zur letzten Nachricht</button>
+      <div id="chat-bild" class="bild-vorschau hidden"></div>
+      <form id="chat-senden" class="hidden">
+        <textarea id="chat-text" rows="2" maxlength="2000" placeholder="Nachricht an diesen Chat …"
+                  aria-label="Nachricht an diesen Chat" title="Enter sendet, Umschalt+Enter macht eine neue Zeile"></textarea>
+        <button id="chat-anhang" class="mik" type="button" title="Bild anhängen. Einfügen mit Strg+V geht auch" aria-label="Bild an diesen Chat anhängen"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 12.5l6.2-6.2a3 3 0 0 1 4.3 4.3l-8.1 8.1a5 5 0 0 1-7.1-7.1l7.4-7.4"/></svg></button>
+        <button id="chat-diktat" class="mik" type="button" title="Sprechen. Senden schickt es gleich ab, ein zweiter Klick hier legt den Text erst ins Feld" aria-label="Nachricht an diesen Chat sprechen"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11.5a6.5 6.5 0 0 0 13 0M12 18v3"/></svg><span></span></button>
+        <button id="chat-los" type="submit" disabled>Senden</button>
+      </form>
+      <label id="chat-wann" class="hidden">Der Chat liest sie <select id="chat-wann-wahl"><option value="sofort">sofort, mitten im Lauf</option><option value="danach">danach, wenn er fertig ist</option></select></label>
+      <div id="chat-wann-fest" class="hidden"></div>
+      <div id="chat-status" role="status"></div>
+    </div>
+    <button id="terminal-auf" type="button" aria-expanded="false" aria-controls="terminal-bereich">Terminal ausblenden</button>
+    <div id="terminal-bereich">
+      <div id="terminal-kopf">
+        <select id="terminal-wahl" aria-label="Programm waehlen">
+          <option value="powershell">PowerShell</option>
+          <option value="claude">Claude Code</option>
+          <option value="codex">Codex</option>
+          <option value="agy">Antigravity</option>
+          <option value="hermes">Hermes</option>
+        </select>
+        <button id="terminal-start" type="button">Start</button>
+        <button id="terminal-stop" type="button" disabled>Stop</button>
+        <span id="terminal-status"></span>
+      </div>
+      <pre id="terminal-ausgabe" aria-live="polite"></pre>
+      <input id="terminal-eingabe" type="text" autocomplete="off" spellcheck="false"
+             placeholder="Befehl / Nachricht und Enter" aria-label="Terminal-Eingabe">
+    </div>
+  </section>
+
+  <button id="ton-sperre" class="hidden" type="button">🔇 Ton ist stumm, hier tippen</button>
+  <div id="ui">
+    <div id="hangar-buehne">
+      <div id="bucht-start"></div>
+      <div id="fenster"><span>Branches in Arbeit</span><span>Pull Requests · CI-Pipeline</span></div>
+      <div id="bucht-lande"></div>
+    </div>
+    <div id="ticker" class="hidden" role="status" aria-live="polite"></div>
+    <div id="geparkt" role="region" aria-label="Geparkte Aufgaben"></div>
+    <div id="station-start" class="station">Worktree-<wbr>Start</div>
+    <div id="station-lande" class="station">Merge · main</div>
+
+    <div id="konsole">
+      <div id="pult-griff" role="separator" aria-orientation="horizontal" tabindex="0" aria-label="Pult ziehen: Höhe und Platz"
+           title="Ziehen ändert die Höhe und schiebt zur Seite, ganz nach unten minimiert, Doppelklick setzt zurück"></div>
+      <button type="button" id="links-toggle" aria-expanded="true" aria-controls="konsole-kern" aria-label="Was noch kommt ausblenden" title="Was noch kommt ausblenden">❮</button>
+      <div id="pult-knoepfe">
+        <button type="button" id="stand-neu" title="GitHub, Arbeitsordner, Branches und Chats jetzt neu lesen">↻ Aktualisieren</button>
+        <button type="button" id="ansagen" aria-pressed="false" title="Sagt von selbst, was passiert: gestartet, wartet auf dich, hakt, gelandet">🔔 Neues ansagen</button>
+        <button type="button" id="mehr-knopf" aria-expanded="false" aria-controls="mehr-menue" aria-label="Weitere Knöpfe" title="Weitere Knöpfe">⋯</button>
+        <button type="button" id="pult-klein" aria-expanded="true" aria-controls="konsole-kern"
+                aria-label="Minimieren" title="Minimieren: nur die Überschriften zeigen">─</button>
+        <button type="button" id="pult-original" aria-label="Vergrößern" title="Vergrößern: Pult bis unter die Kontingente">□</button>
+        <button type="button" id="gelandet-toggle" aria-expanded="true" aria-controls="dock"
+                aria-label="Angekommen ausblenden" title="Angekommen ausblenden">❯</button>
+      </div>
+      <div id="mehr-menue" role="group" aria-label="Weitere Knöpfe" hidden>
+        <button type="button" id="last-knopf" hidden title="Auslastung von PC und GitHub"><i></i><span></span></button>
+        <button type="button" id="texte-toggle" aria-pressed="false" title="Textkästen an den Shuttles aus- oder einblenden">Texte ausblenden</button>
+        <button type="button" id="cf-knopf" title="Die Chats aller Projekte mit laufender Arbeit nebeneinander">⧉ Aktive Chats zeigen</button>
+        <button type="button" id="demo-knopf" aria-pressed="false" title="Zum Spaß: ein Demo-Shuttle startet, fliegt eine Runde mit Loopings und landet. Es ist nur im Bild.">▶ Demo</button>
+      </div>
+      <div id="pult-rand-links" class="pult-rand" role="separator" aria-orientation="vertical" tabindex="0"
+           aria-label="Pultbreite am linken Rand ziehen" title="Ziehen ändert die Breite des ganzen Pults, Doppelklick setzt zurück"></div>
+      <div id="pult-rand-rechts" class="pult-rand" role="separator" aria-orientation="vertical" tabindex="0"
+           aria-label="Pultbreite am rechten Rand ziehen" title="Ziehen ändert die Breite des ganzen Pults, Doppelklick setzt zurück"></div>
+      <header id="energie">
+        <div class="marke">
+          <div class="marke-kopf">
+            <h1><span id="hangar-zahl">Hangar</span> <span class="marke-sub">Kontingente &amp; Kosten</span></h1>
+          </div>
+          <div id="stand">lädt … </div>
+        </div>
+        <div id="leiste-hidden" class="hidden" aria-hidden="true"></div>
+      </header>
+
+      <nav id="baum" aria-label="Projekte">
+        <div class="baum-links">
+          <span class="baum-label">Projekt</span>
+          <select id="projekt-wahl" aria-label="Projekt auswählen"></select>
+          <div id="aeste"></div>
+        </div>
+      </nav>
+      <!-- #387: außerhalb der ausgeblendeten Kopf- und Projektzeile, sonst sieht diese Meldungen niemand. -->
+      <div id="limit-frage" class="hidden" role="status"></div>
+      <div id="fehler" role="status"></div>
+
+      <div id="handy-reiter" role="tablist" aria-label="Spalte wählen">
+        <button type="button" role="tab" data-spalte="kommt" aria-controls="auftraege-panel" aria-selected="false">Was noch kommt</button>
+        <button type="button" role="tab" data-spalte="orbi" aria-controls="orbi" aria-selected="true">Orbi</button>
+        <button type="button" role="tab" data-spalte="da" aria-controls="dock" aria-selected="false">Angekommen</button>
+      </div>
+      <div id="konsole-kern">
+        <section id="auftraege-panel" class="glas">
+          <div class="kappe"><span class="kappe-links">Was noch kommt</span>
+            <span class="issue-zahlen"><span id="issue-gesamt" aria-live="polite">lädt …</span>
+              <span id="issue-ueberblick"></span>
+              <button type="button" id="issue-aktive" aria-pressed="false" title="Nur Projekte zeigen, in denen gerade etwas läuft">Aktive Projekte</button>
+              <button type="button" id="issue-ohne" hidden>Ohne Projekt</button></span></div>
+          <div id="sp-auftraege" class="liste"></div>
+        </section>
+
+        <aside id="orbi" class="glas" aria-label="Orbi (Superagent)">
+          <div class="kappe b orbi-kopf"><span class="kappe-links">Orbi</span>
+            <span class="orbi-mitte">
+              <button id="laufend-toggle" class="mini-knopf" type="button" aria-haspopup="dialog" aria-expanded="false"
+                      aria-controls="orbitlisten" title="Alles Angefangene als Liste öffnen">In Arbeit (0)</button>
+            </span>
+            <span class="voice-box">
+              <canvas id="wellenform" width="240" height="36" aria-hidden="true"></canvas>
+              <button id="anruf" type="button" title="Live-Anruf über Mikrofon und Lautsprecher am PC (Telefonmodus)">📞 Anruf</button>
+              <button id="vorlesen" type="button" aria-pressed="false" title="Liest dir jede Antwort von Orbi vor. Die Stimme wählst du in den Einstellungen.">🔈 Antworten vorlesen</button>
+              <label class="hidden" for="orbi-brain">Gehirn</label>
+              <select id="orbi-brain" aria-label="Harness fuer Orbi"></select>
+            </span>
+            <span id="signal-abruf"></span></div>
+          <div id="chatstand" class="hidden" aria-label="Chats außerhalb des Orbits"></div>
+          <div id="anruf-stand" class="anruf-stand hidden" role="status" aria-live="polite"></div>
+          <div class="reiter">
+            <button id="reiter-chat" type="button" class="an">Chat &amp; Meldungen</button>
+            <button id="reiter-log" type="button">Flug- &amp; Werkzeug-Log</button>
+          </div>
+          <details id="fragen" class="hidden"><summary></summary><div></div></details>
+          <div id="orbi-liste"></div>
+          <div id="orbi-log" class="hidden"></div>
+          <div id="schnell" class="schnell hidden" aria-label="Vorschläge">
+            <button type="button" data-frage="Was ist in den letzten 2 Stunden passiert?">Was ist passiert?</button>
+            <button type="button" data-frage="Was machen alle gerade?">Was machen alle?</button>
+            <button type="button" data-frage="Welche Chats arbeiten gerade?">Welche Arbeiten laufen?</button>
+            <button type="button" data-frage="Wer hat noch Kontingent?">Wer hat Kontingent?</button>
+            <button type="button" data-frage="Welche Chats warten auf mich?">Was wartet auf mich?</button>
+            <button type="button" data-frage="Alle wartenden Shuttles fortsetzen" title="Zeigt erst eine Vorschau">Wartende fortsetzen …</button>
+          </div>
+          <div id="orbi-bild" class="bild-vorschau hidden"></div>
+          <form id="orbi-form">
+            <input id="orbi-text" autocomplete="off" maxlength="2000" placeholder="Orbi fragen oder beauftragen …">
+            <button id="orbi-anhang" class="mik" type="button" title="Bild anhängen. Einfügen mit Strg+V geht auch" aria-label="Bild an Orbi anhängen"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 12.5l6.2-6.2a3 3 0 0 1 4.3 4.3l-8.1 8.1a5 5 0 0 1-7.1-7.1l7.4-7.4"/></svg></button>
+            <button id="diktat" class="mik" type="button" title="Sprechen. Senden schickt es gleich ab, ein zweiter Klick hier legt den Text erst ins Feld" aria-label="Nachricht sprechen"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11.5a6.5 6.5 0 0 0 13 0M12 18v3"/></svg><span></span></button>
+            <button type="submit">Senden</button>
+          </form>
+        </aside>
+
+        <main id="dock" class="glas">
+          <section id="spalte-gelandet" class="spalte">
+            <div class="kappe">
+              <span class="kappe-links">Angekommen</span>
+              <select id="ge-projekt" class="erledigt-wahl" aria-label="Projekt auswählen"><option value="">Alle Projekte</option></select>
+              <span class="reiter" role="tablist" aria-label="Gemergte Aufgaben">
+                <button id="ge-fertig" type="button" role="tab" aria-selected="true" aria-controls="sp-gelandet" class="an mini-knopf">Erledigt</button>
+                <button id="ge-offen" type="button" role="tab" aria-selected="false" aria-controls="sp-gelandet" class="mini-knopf" title="Schon gemergt. Noch aufzuräumen: Der Branch liegt noch auf diesem PC">Branch übrig</button>
+              </span>
+            </div>
+            <div id="sp-gelandet" class="liste"></div>
+          </section>
+          <section id="schaufenster-box" aria-label="Schaufensterrepo" class="hidden">
+            <div class="sf-titel">
+              <span>📦 Schaufensterrepo</span>
+              <span id="sf-stand" class="pill blau">bereit</span>
+            </div>
+            <div id="sf-text" class="sf-text">Geprüfte Änderungen aus dem Lab für das englische Schaufensterrepo (agentic-ai-software-engineering) übernehmen.</div>
+            <button id="sf-update" type="button">🚀 Schaufensterrepo-Update vorbereiten</button>
+          </section>
+        </main>
+      </div>
+
+      <section id="orbitlisten" class="glas hidden" role="dialog" aria-modal="false" aria-labelledby="orbitlisten-titel"
+               data-reiter="flug">
+        <div class="ol-kopf">
+          <strong id="orbitlisten-titel">In Arbeit</strong>
+          <span class="ol-reiter" role="tablist" aria-label="Liste wählen">
+            <button type="button" id="ol-reiter-flug" class="mini-knopf" role="tab" aria-selected="true"
+                    aria-controls="ol-flug">Angefangen</button>
+            <button type="button" id="ol-reiter-schild" class="mini-knopf" role="tab" aria-selected="false"
+                    aria-controls="ol-schild">Vor der Landung</button>
+          </span>
+          <span class="ol-knoepfe">
+            <button type="button" id="ol-max" class="mini-knopf" aria-pressed="false">Maximieren</button>
+            <button type="button" id="ol-zu" class="mini-knopf" aria-label="Liste schließen">✕ Schließen</button>
+          </span>
+        </div>
+        <div id="dock-laufend" class="ol-raster">
+          <section class="spalte" id="ol-flug" role="tabpanel" aria-labelledby="ol-reiter-flug">
+            <div class="kappe b"><span class="kappe-links">Angefangen · noch kein Pull Request</span></div>
+            <div id="sp-flug" class="liste"></div>
+          </section>
+          <div id="ol-trenner" role="separator" aria-orientation="vertical" aria-label="Spaltenbreite ziehen"
+               aria-valuemin="20" aria-valuemax="80" aria-valuenow="50" tabindex="0"
+               title="Ziehen oder Pfeiltasten ändern die Breite, Doppelklick setzt zurück"></div>
+          <section class="spalte" id="ol-schild" role="tabpanel" aria-labelledby="ol-reiter-schild">
+            <div class="kappe c"><span class="kappe-links">Vor der Landung · Pull Request offen</span></div>
+            <div id="sp-schild" class="liste"></div>
+          </section>
+        </div>
+      </section>
+
+      <div id="detailkarte" class="hidden" role="dialog" aria-label="Details">
+        <div class="detail-kopf">
+          <div id="detail-titel" class="detail-titel"></div>
+          <button id="detail-zu" class="mini-knopf" type="button" title="Schließen (Esc)">✕</button>
+        </div>
+        <div id="detail-inhalt"></div>
+        <div id="detail-aktionen" class="detail-aktionen"></div>
+      </div>
+
+      <footer id="legende-unten">
+        <div class="leg-punkte">
+          <span class="leg-punkt"><i style="background:var(--claude)"></i>Claude Code</span>
+          <span class="leg-punkt"><i style="background:var(--codex)"></i>Codex</span>
+          <span class="leg-punkt"><i style="background:var(--agy)"></i>Antigravity</span>
+          <span class="leg-punkt"><i style="background:var(--hermes)"></i>Hermes (API)</span>
+        </div>
+        <span>Hover auf Shuttle/Flugbahn = Kurzinfo · Klick = Detailkarte (Esc schließt)</span>
+      </footer>
+    </div>
+  </div>
+
+  <div id="anmelden" class="glas hidden">
+    <div>__ANMELDETEXT__</div>
+    <input id="token" type="password" autocomplete="off">
+    <button id="token-ok" type="button">Verbinden</button>
+  </div>
+  <dialog id="nachtrag" aria-labelledby="nachtrag-titel">
+    <strong id="nachtrag-titel">Nachtrag über Orbi</strong>
+    <div id="nachtrag-ziel"></div>
+    <div id="nachtrag-branch"></div>
+    <label for="nachtrag-text">Frage oder ergänzendes Kriterium</label>
+    <textarea id="nachtrag-text" rows="5" maxlength="2000" autocomplete="off"></textarea>
+    <p id="nachtrag-status" role="status"></p>
+    <footer><button type="button" id="nachtrag-ende">Abbrechen</button>
+      <button type="button" id="nachtrag-zurueck" hidden>Bearbeiten</button>
+      <button type="button" id="nachtrag-ok">Ziel prüfen</button></footer>
+  </dialog>
+  <dialog id="kosten-fenster" aria-labelledby="kosten-titel">
+    <div id="kosten-kopf"><strong id="kosten-titel">Kosten bei OpenRouter</strong>
+      <span id="kosten-zeitwahl"></span>
+      <div id="kosten-zeitraum" hidden>
+        __ZEITRAEUME__</div>
+      <select id="kosten-ordnung" aria-label="Sortierung"><option value="usd">Teuerste zuerst</option>
+        <option value="zuletzt">Neueste zuerst</option></select>
+      <select id="kosten-ansicht" aria-label="Gruppierung"><option value="projekte">Nach Projekt</option>
+        <option value="chats">Alle Chats</option></select>
+      <button type="button" id="kosten-zu">Schließen</button></div>
+    <details id="kosten-schluessel" hidden><summary></summary><div></div></details>
+    <div id="kosten-summe" role="status"></div>
+    <div id="kosten-liste" tabindex="0" aria-label="Kosten je Chat"></div>
+    <small>Der Knopf unter jedem Chat dreht nur dessen Zeitspanne. Euro: mit 5,5 % Servicegebühr und 19 % Umsatzsteuer, zum Tageskurs der Europäischen Zentralbank. Dollar: reine Nutzung. Abgerechnete Aufrufe zählen mit dem echten Betrag, die übrigen sind geschätzt. Sensible Chats stehen nur als Summe da.</small>
+  </dialog>
+  <dialog id="zuordnen-dialog" aria-labelledby="zuordnen-titel">
+    <strong id="zuordnen-titel">Projekt zuordnen</strong>
+    <p id="zuordnen-hinweis"></p>
+    <select id="zuordnen-wahl" aria-label="Projekt wählen"></select>
+    <form method="dialog"><button>Abbrechen</button><button type="button" id="zuordnen-ok">Speichern</button></form>
+  </dialog>
+  <script src="/three.min.js"></script>
+  <template id="laut-bild"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M11 5 6.5 9H3v6h3.5L11 19z"/><path d="M15.5 9a4.2 4.2 0 0 1 0 6M18.5 6a8.4 8.4 0 0 1 0 12"/></svg></template>
+  <template id="laut-stopp"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="6" y="6" width="12" height="12" rx="2"/></svg></template>
+  <script src="/leitwarte.js?v=20261222A"></script>
+</body>
+</html>
