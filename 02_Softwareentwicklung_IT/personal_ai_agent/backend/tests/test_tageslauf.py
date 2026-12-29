@@ -9,6 +9,7 @@ seine Aufrufargumente in eine Spurdatei ausserhalb des Datenordners schreibt.
 """
 from __future__ import annotations
 
+import datetime
 import importlib.util
 import json
 import os
@@ -116,6 +117,7 @@ def env(t, tmp_path, monkeypatch):
     umg = Umgebung(t, tmp_path)
     monkeypatch.setattr(t, "_heute", lambda: HEUTE)
     monkeypatch.setattr(t, "_akku_ausgabe", lambda: None)
+    monkeypatch.setattr(t, "DOWNLOADS", (str(tmp_path / "Download"),))   # nie der echte Ordner
 
     def kein_netz(methode, felder):
         raise AssertionError("pCloud-Aufruf ohne eingerichteten Kamera-Ordner")
@@ -250,7 +252,7 @@ def test_gesamtlauf_schreibt_stand_bericht_und_log(env, capsys):
     bericht = env.bericht_lesen()
     assert bericht["exit"] == 0 and bericht["stand_fortgeschrieben"] is True
     assert [b["name"] for b in bericht["bausteine"]] == [
-        "wa_bilder", "wa_chats", "kamera", "gemini", "agenten"]
+        "wa_bilder", "wa_chats", "kamera", "gemini", "agenten", "web_chats"]
     assert bericht["bausteine"][0]["zahlen"]["hochgeladen"] == 12
     assert "WhatsApp-Bilder: 12 hochgeladen" in env.log_text()
     # nichts Liegengebliebenes: keine Temp-Dateien, Sperre freigegeben
@@ -911,3 +913,38 @@ def test_nachtlauf_wird_beim_start_angemeldet():
     assert code.index("chmod +x") < code.index("--job-id")   # ohne Ausfuehrrecht lehnt Android den Auftrag ab
     assert not re.search(r"\b(rm|kill|pkill|curl|git)\b", code)
     assert 'tageslauf-nacht.sh" --einrichten' in SHARED.read_text(encoding="utf-8")
+
+
+# ── ChatGPT und Claude im Web (Issue #732) ───────────────────────────────────
+
+def _web(env):
+    return [b["text"] for b in env.bericht_lesen()["bausteine"] if b["name"] == "web_chats"][0]
+
+
+def test_neue_zip_datei_wird_einmal_eingelesen_und_danach_erinnert(env, t, monkeypatch):
+    extra = _attrappe(env, "web-chats", 0, "ChatGPT: 90 Nachrichten, Archiv bisher bis: leer, neu: 1200 in 7 Chats bis 2026-12-22\n"
+                                           "Claude: 9 Nachrichten, Archiv bisher bis: 2026-12-01, neu: 34 in 2 Chats bis 2026-12-21\n")
+    env.einstellungen(an=True)
+    assert env.lauf("--jetzt", extra=extra) == 0 and _spur(env, "web-chats") == ""       # ohne ZIP kein Aufruf
+    assert _web(env) == "ChatGPT und Claude: Export fällig (alle 2 Monate)"
+    ordner = env.wurzel / "Download"
+    ordner.mkdir()
+    (ordner / "Zaunstein.zip").write_bytes(b"x")
+    assert env.lauf("--jetzt", extra=extra) == 0 and _spur(env, "web-chats") == "--schreiben|"
+    assert _web(env) == "ChatGPT und Claude: 1.234 neue Nachrichten in 9 Chats"
+    assert env.lauf("--jetzt", extra=extra) == 0 and _spur(env, "web-chats") == "--schreiben|"      # dieselbe Datei nicht noch einmal
+    assert _web(env) == "ChatGPT und Claude: letzter Import vor 0 Tagen"
+    monkeypatch.setattr(t, "_heute", lambda: HEUTE + datetime.timedelta(days=61))
+    assert env.lauf("--jetzt", extra=extra) == 0 and "fällig" in _web(env)
+    assert "Zaunstein" not in env.log_text()
+
+
+@pytest.mark.parametrize("code, erwartet, text", [(3, 0, "fällig"), (1, 1, "nicht aktualisiert")])
+def test_fremde_zip_stoert_nicht_und_ein_fehler_haelt_den_tag_offen(env, code, erwartet, text):
+    (env.wurzel / "Download").mkdir()
+    (env.wurzel / "Download" / "x.zip").write_bytes(b"x")
+    env.einstellungen(an=True)
+    extra = _attrappe(env, "web-chats", code, "")
+    assert env.lauf("--jetzt", extra=extra) == erwartet and text in _web(env)
+    env.lauf("--jetzt", extra=extra)
+    assert _spur(env, "web-chats") == "--schreiben|" * (1 if code == 3 else 2)

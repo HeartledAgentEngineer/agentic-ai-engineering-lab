@@ -13220,6 +13220,11 @@ const DATENSTAND_QUELLEN_NAMEN = {
     fotobuch: 'Fotobuch',
 };
 
+const ARCHIV_QUELLEN_NAMEN = {
+    chatgpt: 'ChatGPT', 'claude-ai': 'Claude im Web', claude: 'Claude', 'claude-code': 'Claude Code', codex: 'Codex',
+    gemini: 'Gemini', antigravity: 'Antigravity', hermes: 'Hermes', whatsapp: 'WhatsApp',
+};
+
 /** Eine Zahl für die Anzeige — ein fehlender Messwert heißt „nicht gemessen". */
 function datenstandZahl(wert) {
     if (typeof wert !== 'number' || !Number.isFinite(wert)) return 'nicht gemessen';
@@ -13249,8 +13254,13 @@ function datenstandZeilen(antwort) {
         return ['Datenstand nicht abrufbar.'];
     }
     const quellen = Array.isArray(antwort.quellen) ? antwort.quellen : [];
-    if (!quellen.length) return ['Keine Quelle gemeldet.'];
-    const zeilen = [];
+    // Zuerst die Chats: Welche Quelle ist bis wann im Archiv? (Issue #732)
+    const zeilen = (Array.isArray(antwort.archiv) ? antwort.archiv : []).flatMap((q, i) => [
+        ...(i ? [] : ['Chats im Archiv']),
+        `  ${ARCHIV_QUELLEN_NAMEN[q.source] || q.source}: bis ${(q.bis || 'unbekannt').split('-').reverse().join('.')}`
+            + ` · ${datenstandZahl(q.nachrichten)} Nachrichten`,
+    ]);
+    if (!quellen.length) return zeilen.concat('Keine Quelle gemeldet.');
     quellen.forEach((q) => {
         const quelle = (q && typeof q === 'object') ? q : {};
         const typ = typeof quelle.quelle_typ === 'string' ? quelle.quelle_typ : '';

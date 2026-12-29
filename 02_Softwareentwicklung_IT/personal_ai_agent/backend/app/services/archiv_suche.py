@@ -99,7 +99,7 @@ KONTEXT_STANDARD = 1
 
 # Sagt jemand „Claude", ist meist beides gemeint: der Chat im Web und Claude Code.
 _AGENTEN = ("claude-code", "codex", "antigravity", "hermes")
-QUELLEN_GRUPPEN = {"claude": ("claude", "claude-code"), "agenten": _AGENTEN, "ki-agenten": _AGENTEN,
+QUELLEN_GRUPPEN = {"claude": ("claude", "claude-ai", "claude-code"), "agenten": _AGENTEN, "ki-agenten": _AGENTEN,
                    "gpt": ("chatgpt",), "chat-gpt": ("chatgpt",)}
 
 MODELLE_VOLLTEXT = ("volltext", "vektor", "hybrid")
@@ -1650,6 +1650,17 @@ class ArchivSuche:
             "nachrichten": [{"tag": _ortstag(z["timestamp"]), "role": z["role"],
                              "text": ausschnitt(z["text"], WEITERLESEN_JE_NACHRICHT)} for z in gezeigt],
         }
+
+    def quellen_stand(self) -> List[Dict[str, Any]]:
+        """Je Quelle Zahl der Nachrichten und Tag der juengsten (Issue #732); leer, wenn der Index fehlt."""
+        try:
+            with self._ro() as db:
+                zeilen = db.execute("SELECT source, count(*) AS anzahl, max(timestamp) AS bis FROM nachrichten "
+                                    "GROUP BY source ORDER BY source").fetchall()
+        except (sqlite3.Error, OSError) as e:
+            logger.warning("Stand der Quellen nicht lesbar: %s", type(e).__name__)
+            return []
+        return [{"source": z["source"], "nachrichten": z["anzahl"], "bis": str(z["bis"] or "")[:10]} for z in zeilen]
 
     # ── Statistik ────────────────────────────────────────────────────────
     def statistik(self) -> Dict[str, Any]:
