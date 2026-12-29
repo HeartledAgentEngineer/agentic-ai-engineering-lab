@@ -17,8 +17,8 @@ var speechSynthesis = { cancel: function () { gestoppt++; }, getVoices: function
 var window = { speechSynthesis: speechSynthesis };
 function SpeechSynthesisUtterance(t) { this.text = t; }
 var document = { querySelectorAll: function () { return knoepfe; } };
-function el() { return { classList: { toggle: function () {} }, setAttribute: function () {}, addEventListener: function () {} }; }
-function knoten(_, text) { var k = { textContent: text, classList: { add: function () {}, toggle: function (n, an) { k.an = an; } }, setAttribute: function () {},
+function el() { return { content: { cloneNode: function () {} }, classList: { toggle: function () {} }, setAttribute: function () {}, addEventListener: function () {} }; }
+function knoten(_, text) { var k = { textContent: text, replaceChildren: function () {}, classList: { contains: function () { return !!k.an; }, toggle: function (n, an) { k.an = an; } }, setAttribute: function () {},
   addEventListener: function (_, f) { k.klick = function () { f({ stopPropagation: function () {} }); }; } }; knoepfe.push(k); return k; }
 var gemeldet = [], geholt = [], gespielt = [], dienst = "gut", Stopp = null;
 function setTimeout(f) { if (dienst === "echt") { f(); } }
@@ -38,11 +38,11 @@ def test_ein_tipp_liest_ganz_vor_der_zweite_stoppt():
     ganz, zeichen, ende, stopp = _js("""
 var lang = "Ein Satz mit Inhalt. ".repeat(100);
 lautKnopf(null, lang); var k = knoepfe[0]; k.klick();
-var ganz = texte().join(" ").length, zeichen = [k.innerHTML];
-gesagt[gesagt.length - 1].onend(); zeichen.push(k.innerHTML);
-k.klick(); var vorher = gestoppt; k.klick(); zeichen.push(k.innerHTML);
+var ganz = texte().join(" ").length, zeichen = [k.an];
+gesagt[gesagt.length - 1].onend(); zeichen.push(k.an);
+k.klick(); var vorher = gestoppt; k.klick(); zeichen.push(k.an);
 console.log(JSON.stringify([ganz, zeichen, liest === null, gestoppt > vorher]));""")
-    assert ganz > 2000 and ["rect" in z for z in zeichen] == [True, False, False] and ende and stopp
+    assert ganz > 2000 and zeichen == [True, False, False] and ende and stopp
 
 
 def test_code_und_tabellen_werden_nicht_buchstabiert():
@@ -54,7 +54,7 @@ def test_im_anruf_und_beim_diktat_bleibt_es_still():
     assert _js("""anrufAktiv = true; lautKnopf(null, "Hallo."); knoepfe[0].klick(); anrufAktiv = false; diktat = {}; knoepfe[0].klick();
 ansagenAn = true; ansageStand = { zeilen: {}, da: {}, gesagt: {} };
 ansagen({ kopf: "", zeilen: [{ projekt: "alpha", nummer: 3, lage: "wartet", satz: "Frage offen." }], gelandet: [] });
-console.log(JSON.stringify([gesagt.length, knoepfe[0].innerHTML.includes("rect")]));""") == [0, False]
+console.log(JSON.stringify([gesagt.length, !!knoepfe[0].an]));""") == [0, False]
 
 
 def test_ansagen_nennen_nur_neues_und_wiederholen_nichts():

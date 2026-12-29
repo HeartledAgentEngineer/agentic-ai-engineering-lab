@@ -1136,6 +1136,8 @@ _SEITE = """<!doctype html>
     <form method="dialog"><button>Abbrechen</button><button type="button" id="zuordnen-ok">Speichern</button></form>
   </dialog>
   <script src="/three.min.js"></script>
+  <template id="laut-bild"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M11 5 6.5 9H3v6h3.5L11 19z"/><path d="M15.5 9a4.2 4.2 0 0 1 0 6M18.5 6a8.4 8.4 0 0 1 0 12"/></svg></template>
+  <template id="laut-stopp"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="6" y="6" width="12" height="12" rx="2"/></svg></template>
   <script src="/leitwarte.js?v=20261222A"></script>
 </body>
 </html>
@@ -8256,19 +8258,20 @@ def render_js() -> str:
   }
   // #691: Jeder Beitrag lässt sich einzeln vorlesen, ein zweiter Tipp stoppt. Gemerkt wird der Text, weil die Liste neu gezeichnet wird.
   var liest = null;
-  var LAUT_BILD = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M11 5 6.5 9H3v6h3.5L11 19z"/><path d="M15.5 9a4.2 4.2 0 0 1 0 6M18.5 6a8.4 8.4 0 0 1 0 12"/></svg>';
-  var LAUT_STOPP = '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="6" y="6" width="12" height="12" rx="2"/></svg>';
+  function lautZeichen(k, an) {      // die beiden Symbole liegen fertig in der Seite, nie als Text im Skript
+    k.replaceChildren(el(an ? "laut-stopp" : "laut-bild").content.cloneNode(true)); k.classList.toggle("an", an);
+    k.setAttribute("aria-label", an ? "Vorlesen stoppen" : "Diesen Text vorlesen");
+  }
   function lautMalen() {
     Array.prototype.forEach.call(document.querySelectorAll(".laut"), function (k) {
       var an = !!liest && k.lautText === liest.text;
-      k.innerHTML = an ? LAUT_STOPP : LAUT_BILD; k.classList.toggle("an", an);
-      k.setAttribute("aria-label", an ? "Vorlesen stoppen" : "Diesen Text vorlesen");
+      if (k.classList.contains("an") !== an) { lautZeichen(k, an); }
     });
   }
   function lautKnopf(ziel, text, nurKlaus) {
-    var k = knoten("button", "", ziel, "laut"); k.innerHTML = LAUT_BILD;
-    k.type = "button"; k.lautText = text; k.title = "Vorlesen, noch ein Tipp stoppt"; k.setAttribute("aria-label", "Diesen Text vorlesen");
-    if (liest && liest.text === text) { k.innerHTML = LAUT_STOPP; k.classList.add("an"); k.setAttribute("aria-label", "Vorlesen stoppen"); }
+    var k = knoten("button", "", ziel, "laut");
+    k.type = "button"; k.lautText = text; k.title = "Vorlesen, noch ein Tipp stoppt";
+    lautZeichen(k, !!liest && liest.text === text);
     k.addEventListener("click", function (ev) {
       ev.stopPropagation();
       var stopp = !!liest && liest.text === text, lauf = { text: text };
