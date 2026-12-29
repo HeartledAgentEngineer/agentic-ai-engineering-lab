@@ -34,6 +34,7 @@ from . import anzeige, beschreibung, chat_inspektor, chat_mitlesen, chat_verlauf
 STANDARD_HOST = "127.0.0.1"
 STANDARD_PORT = 8765
 MAX_BODY_BYTES = 8192
+MIT_BILD = ("/api/chat/senden", "/api/orbi/frage")      # hier darf ein Bild dabei sein (#839)
 STEUERUNG_BODY_BYTES = 65536      # #402: Projektziele sind länger als eine Schaltanfrage
 
 _KARTE_ID_RE = re.compile(r"^[a-f0-9]{32}$")
@@ -313,6 +314,8 @@ class OrbitDeskWebServer(ThreadingHTTPServer):
             uebernahmen=uebernahmen,
             technik=lambda: self.erkannt_vorhalter.ohne_warten().get("technik", []),
             kandidaten=lambda: self.erkannt_vorhalter.ohne_warten().get("kandidaten", []))
+        from . import bilder
+        bilder.aufraeumen()      # #839
         self.orbi_frage_fn = orbi_frage_fn or (lambda text, *vorschlag: leitwarte_orbi.frage(text, *vorschlag, board_fn=orbi_stand.Quelle(self.orbi_stand, self.leitwartenstand), nebenher=True))
         if orbi_frage_fn is None:
             # #201: Orbi bekommt den belegten Zustand aus dem vorgehaltenen Board.
@@ -465,6 +468,8 @@ class _OrbitDeskHandler(BaseHTTPRequestHandler):
         grenze = MAX_BODY_BYTES
         if self.path.split("?")[0] == "/api/orbi/diktat":      # eine Aufnahme ist viel größer als jede andere Anfrage (#731)
             from .orbi_diktat import MAX_BYTES as grenze
+        elif self.path.split("?")[0] in MIT_BILD:      # #839
+            from .bilder import MAX_BODY as grenze
         if 0 < clen <= grenze:
             try:
                 self.rfile.read(clen)
@@ -1288,7 +1293,8 @@ class _OrbitDeskHandler(BaseHTTPRequestHandler):
             return
 
         if pfad == "/api/chat/senden":   # #371: Nachricht an den gezeigten Chat, nur auf ausdrückliches Absenden
-            body, err_code, err_msg = self._json_body_lesen()
+            from . import bilder
+            body, err_code, err_msg = self._json_body_lesen(bilder.MAX_BODY)
             if err_code is not None or body is None:
                 self._sende_json(err_code or HTTPStatus.BAD_REQUEST, {"fehler": err_msg})
                 return
@@ -1296,7 +1302,7 @@ class _OrbitDeskHandler(BaseHTTPRequestHandler):
                 if "vorziehen" in body:      # #843
                     antwort = chat_mitlesen.vorziehen(body.get("thema"), body.get("harness", ""), body.get("sitzung"), body["vorziehen"])
                 else:
-                    antwort = chat_mitlesen.senden(body.get("thema"), body.get("harness", ""), body.get("sitzung"), body.get("text"), body.get("wann", ""))
+                    antwort = chat_mitlesen.senden(body.get("thema"), body.get("harness", ""), body.get("sitzung"), body.get("text"), body.get("wann", ""), body.get("bild"))
             except chat_mitlesen.NichtGesendet as exc:
                 self._sende_json(HTTPStatus.CONFLICT, {"fehler": str(exc)})
                 return
@@ -1347,9 +1353,18 @@ class _OrbitDeskHandler(BaseHTTPRequestHandler):
                 self._sende_json(HTTPStatus.INTERNAL_SERVER_ERROR, {"fehler": "Das Vorlesen hat nicht geklappt."})
             return
         if pfad == "/api/orbi/frage":
-            body, err_code, err_msg = self._json_body_lesen()
+            from . import bilder
+            body, err_code, err_msg = self._json_body_lesen(bilder.MAX_BODY)
             if err_code is not None or body is None:
                 self._sende_json(err_code or HTTPStatus.BAD_REQUEST, {"fehler": err_msg})
+                return
+            if body.get("bild"):      # #839: beantwortet nur die Frage zum Bild und führt nichts aus
+                try:
+                    self._sende_json(HTTPStatus.OK, bilder.orbi(body.get("text"), bilder.pruefen(body["bild"])))
+                except bilder.BildFehler as fehler:
+                    self._sende_json(HTTPStatus.BAD_REQUEST, {"fehler": str(fehler)})
+                except Exception:  # noqa: BLE001 - saubere Antwort statt Verbindungsabbruch
+                    self._sende_json(HTTPStatus.INTERNAL_SERVER_ERROR, {"fehler": "Orbi konnte das Bild nicht ansehen."})
                 return
             text = body.get("text")
             if not isinstance(text, str):

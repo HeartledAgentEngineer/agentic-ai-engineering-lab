@@ -27,13 +27,14 @@ def _node(skript):
 WELT = """
 var teile = {}, meldungen = [], ticker = [], tasten = [], gesendet = [], antworten = [];
 function klassen() { var da = new Set(); return { add: k => da.add(k), remove: k => da.delete(k), contains: k => da.has(k), toggle: (k, an) => an ? da.add(k) : da.delete(k) }; }
-function el(i) { return teile[i] = teile[i] || { id: i, value: "", textContent: "", classList: klassen(), scrollWidth: 10, clientWidth: 10, horcht: {}, addEventListener(a, f) { this.horcht[a] = f; } }; }
+function el(i) { return teile[i] = teile[i] || { id: i, value: "", textContent: "", classList: klassen(), scrollWidth: 10, clientWidth: 10, horcht: {}, appendChild() {}, addEventListener(a, f) { this.horcht[a] = f; } }; }
 el("detailkarte").classList.add("hidden");
 var window = { addEventListener: (a, f) => tasten.push(f) }, document = { body: { classList: klassen() }, querySelector: () => null };
 var shuttles = [{ projekt: "Beta" }, { projekt: "alpha" }, { projekt: "beta" }, { projekt: "" }, { projekt: "alt", zustand: "gelandet" }, { projekt: "gamma" }];
 var fokusProjekt = "", terminalId = "", spricht = false, DIKTAT_CHAT = {}, chatSendet = false, mitlesenLauf = 0, zielNeu = "", zielZuletzt = "", chatQuittung = null, mitlesenZiel = null, ziehen = null;
 function projektKey(p) { return String(p || "").toLowerCase(); } function harnessVon() { return "claude"; } function diktatAn() { return spricht; } function diktatSenden() { return false; }
 function terminalStoppen() {} function terminalZeigen() {} function terminalStatus() {} function detailZeigen() {} function detailOrt() {} function fokusBauen() { fokusPfeile(); } function fokusWer() {}
+function leeren() {} function knoten() { return { setAttribute() {}, addEventListener() {} }; }
 function chatKnopf() {} function chatStatus(t) { meldungen.push(t); } function tickerZeigen(t) { ticker.push(t); }
 function mitlesenStart(p) { mitlesenLauf++; el("chat-text").value = zielNeu = zielZuletzt = ""; mitlesenZiel = { thema: p, harness: "claude", sitzung: "s-" + p, projekt: p }; zielZuletzt = "s-" + p; }
 function mitlesenStop() { mitlesenLauf++; }
@@ -72,6 +73,14 @@ def test_entwurf_bleibt_bei_seinem_projekt_samt_empfaenger():
       a.push(feld.value, zielZuletzt, zielNeu); fokusSchliessen(); a.push(feld.value, entwurfOffen(), ticker.length);
       fokusZeigen("alpha"); a.push(feld.value); feld.value = ""; fokusSchliessen(); fokusZeigen("BETA"); a.push(feld.value, entwurfOffen());""") == [
         "", True, "Für Beta", "alte-sitzung", "Codex", "", True, 3, "Für Alpha", "Für Beta", False]
+
+
+def test_bild_bleibt_bei_seinem_projekt_und_kehrt_nach_einem_fehler_zurueck():      # #839
+    assert _welt("""var bild = { daten: "PNG", flaeche: {} }; fokusZeigen("Beta"); bildSetzen(BILD_CHAT, bild);
+      fokusBlaettern(1); a.push(BILD_CHAT.daten, entwurfOffen()); fokusBlaettern(-1); a.push(BILD_CHAT.daten, entwurfOffen());
+      var s = chatSenden(); fokusBlaettern(1); a.push(BILD_CHAT.daten);
+      antworten.pop()({ gut: false, meldung: "Nicht gesendet.", daten: null }); await s; a.push(BILD_CHAT.daten); fokusBlaettern(-1); a.push(BILD_CHAT.daten);""") == [
+        "", True, "PNG", False, "", "", "PNG"]
 
 
 def test_text_der_gerade_hinausgeht_ist_kein_entwurf_und_kehrt_nur_nach_einem_fehler_zurueck():

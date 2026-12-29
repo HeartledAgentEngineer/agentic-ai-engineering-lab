@@ -1,5 +1,12 @@
 ## Unveröffentlicht
 
+## [0.12.22] - 2026-12-29
+
+### Neu
+
+- Bilder lassen sich an Orbi und im Projektchat anhängen, mit der Büroklammer oder mit Strg+V, auch am Tablet und Handy. Vor dem Senden ist eine Vorschau zu sehen (#839).
+- Orbi beantwortet Fragen zum Bild über das vorhandene Abo von Codex oder Claude. Im Projektchat geht es bei Claude Code und Codex (#839).
+
 ## [0.12.21] - 2026-12-29
 
 ### Neu
