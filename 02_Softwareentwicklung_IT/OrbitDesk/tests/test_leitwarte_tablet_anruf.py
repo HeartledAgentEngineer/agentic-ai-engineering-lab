@@ -15,6 +15,7 @@ var ruf = null, anrufAktiv = false, anrufSpricht = false, diktat = null, liest =
 Date.now = function () { return jetzt; };
 var felder = {}, gemeldet = [], gefragt = [], gesprochen = [], sttStatus = 200, sttText = "Was machen alle?", antwort = { ok: true, d: { antwort: "Alle arbeiten.", nur_geraet: true } }, amEnde = null;
 function el(n) { return felder[n] = felder[n] || { classList: { toggle: function () {}, remove: function () {} } }; }
+var stand = []; function standAus() {} function standZeigen(art, text) { stand.push(art || text); el("anruf-stand").textContent = text; }
 function setTimeout() { return 1; } function clearTimeout() {}
 function blase(t) { gemeldet.push(t); } function diktatMelden(t) { gemeldet.push(t); } function lautMalen() {} function token() { return "x"; } function tonWecken() {}
 function stille() { if (ruf && ruf.zustand === "sprechen") { rufHoeren(ruf); } }
@@ -37,7 +38,7 @@ def test_ein_satz_geht_an_orbi_und_danach_hoert_er_wieder_zu():
 ton(0.001, 1000); ton(0.2, 900); ton(0.001, 900); var vorher = gefragt.length + ruf.zustand; ton(0.001, 400); var stumm = [ruf.zustand, spur.enabled]; await ruhe();
 var waehrend = [ruf.zustand, spur.enabled]; ton(0.5, 3000); await ruhe(); amEnde();
 console.log(JSON.stringify([vorher, stumm, waehrend, gefragt, gesprochen, [ruf.zustand, spur.enabled]]));""")
-    assert vorher == "0hoeren" and stumm == ["denken", False], "erst die Pause beendet den Satz"
+    assert vorher == "0hoeren" and stumm == ["verstehen", False], "erst die Pause beendet den Satz"
     assert waehrend == ["sprechen", False] and gefragt == ["Was machen alle?"], "Orbi hört sich nicht selbst"
     assert gesprochen == [["Alle arbeiten.", True]] and danach == ["hoeren", True]
 
@@ -79,9 +80,10 @@ def test_wer_beim_denken_auflegt_hoert_die_antwort_nicht_mehr():
     teil = js[js.index('  var gezeigterVorschlag = "";'):js.index('  el("token-ok").addEventListener')]
     aus = subprocess.run(["node", "-"], input="""
 var ruf = {}, gelesen = [], losgeht; function reiter() {} function wegInfo() {} function quellenZeigen() {} function orbiZeigen() {} function laden() {} function token() {}
-function blase() { return { lastChild: {} }; } function vorlesen(t) { gelesen.push(t); } function el() { return { removeChild: function () {}, classList: { contains: function () { return true; } } }; }
+function blase() { return { lastChild: {}, classList: { add: function () {}, remove: function () {} } }; } function vorlesen(t) { gelesen.push(t); } function el() { return { removeChild: function () {}, classList: { contains: function () { return true; } } }; }
 function fetch() { return new Promise(function (r) { losgeht = function () { r({ ok: true, json: async function () { return { antwort: "Hallo." }; } }); }; }); }
 """ + teil + """
 (async function () { var p = fragen("Was läuft?"); ruf = null; losgeht(); var x = await p; var a = gelesen.length; p = fragen("Und jetzt?"); losgeht(); await p; console.log(JSON.stringify([a, x.ok, gelesen])); process.exit(0); })();""",
                          capture_output=True, text=True, encoding="utf-8", check=True, timeout=30).stdout
     assert json.loads(aus) == [0, True, ["Hallo."]]
+    assert "b.appendChild(document.createTextNode(text))" in js and "satz.classList" not in js, "der Satz ist reiner Text ohne Klassen"

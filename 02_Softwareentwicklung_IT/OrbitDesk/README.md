@@ -1703,6 +1703,9 @@ Fragen aus Chats liest immer das Gerät selbst, dieselbe Grenze wie im Live-Anru
 Der Knopf 🔈 an einer Antwort oder einem Agentenbeitrag liest nur diesen Text, ein zweiter Tipp stoppt. „🔔 Ansagen“ über dem Pult spricht
 Neues aus dem Kurzbericht: gestartet, wartet auf dich, hakt, gelandet (#691). Am PC selbst bleibt „📞 Anruf“ der Live-Anruf über Mikrofon und Lautsprecher des PCs.
 
+Im Anruf steht durchgehend da, was Orbi tut: zuhören, verstehen, nachdenken, sprechen (#794). Beim Nachdenken laufen die Sekunden mit. Dieselbe Frage
+ein zweites Mal startet nichts doppelt. „Anruf beendet“ verschwindet nach fünf Sekunden.
+
 Am Tablet und Handy ist „📞 Anruf“ ein Gespräch über das Gerät selbst (#769). Orbi hört zu, erkennt an einer Pause von gut einer Sekunde das Satzende,
 antwortet mit der gewählten Stimme und hört dann wieder zu. Solange er denkt oder spricht, ist das Mikrofon stumm; ein Tipp auf „Orbi spricht“
 unterbricht ihn. Genutzt werden dieselben Wege wie bei 🎙 und „Senden“. Änderungen führt Orbi weiter erst nach „Ja“ aus. „Auflegen“ geht per Knopf oder
