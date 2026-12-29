@@ -1,5 +1,11 @@
 ## Unveröffentlicht
 
+## [0.13.9] - 2026-12-29
+
+### Neu
+
+- `scripts/orbi_bewertung.py` misst mit zwölf erfundenen Sätzen, ob Orbis Modell noch den richtigen Plan vorschlägt. Der Lauf startet nur von Hand und führt nichts aus (#132).
+
 ## [0.13.8] - 2026-12-29
 
 ### Geändert
