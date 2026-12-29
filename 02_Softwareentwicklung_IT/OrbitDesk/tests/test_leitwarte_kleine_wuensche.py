@@ -43,9 +43,20 @@ def test_die_aufnahme_zeigt_die_zeit_und_bleibt_bedienbar():
         assert re.search(rf'<button id="{name}" class="mik"[^>]*aria-label="[^"]+"><svg.*?</svg><span></span></button>', html)
     teil = js[js.index("  function diktatKnopf("):js.index("  // Ein Klick auf „Senden“ während der Aufnahme")]
     aus = subprocess.run(["node", "-"], input="""
-var span = {}, an = null, marke = "", k = { querySelector: function () { return span; }, classList: { toggle: function (_, w) { an = w; } }, setAttribute: function (_, w) { marke = w; } };
+var span = {}, an = null, wandelt = null, marke = "", k = { querySelector: function () { return span; }, classList: { toggle: function (n, w) { if (n === "an") { an = w; } else { wandelt = w; } } }, setAttribute: function (_, w) { marke = w; } };
 function el() { return k; } var diktatOrt = { knopf: "diktat", name: "Nachricht sprechen", danach: function () {} };
 """ + teil + """
-diktatKnopf("0:07", true); var a = [span.textContent, an, marke]; diktatKnopf(""); console.log(JSON.stringify([a, [span.textContent, an, marke]]));
+function lage() { return [span.textContent, an, wandelt, marke]; }
+diktatKnopf("0:07", true); var a = lage(); diktatKnopf("…", false, true); var b = lage(); diktatKnopf(""); console.log(JSON.stringify([a, b, lage()]));
 """, capture_output=True, text=True, encoding="utf-8", check=True, timeout=30).stdout
-    assert json.loads(aus) == [["0:07", True, "Aufnahme beenden, der Text kommt ins Feld"], ["", False, "Nachricht sprechen"]]
+    assert json.loads(aus) == [["0:07", True, False, "Aufnahme beenden, der Text kommt ins Feld"], ["…", False, True, "Aufnahme wird zu Text"],
+                               ["", False, False, "Nachricht sprechen"]]
+
+
+def test_aufnahme_traegt_ueberall_dieselben_vier_farben():      # #832: grau bereit, grün Aufnahme, orange wird zu Text, blau arbeitet
+    html, js = leitwarte_ui.render_html(), leitwarte_ui.render_js()
+    assert "#orbi, #mitlesen { --auf-bereit:" in html
+    for regel in (".anruf-stand.versteht { background:rgba(232,150,58,.18); border-left-color:var(--auf-wandelt)", ".anruf-stand.denkt { background:rgba(74,163,236,.16); border-left-color:var(--auf-denkt)",
+                  "#diktat.an, #chat-diktat.an {", "#diktat.wandelt, #chat-diktat.wandelt {"):
+        assert regel in html
+    assert 'st.classList.toggle("versteht", art === "versteht")' in js and "e87878" not in html
