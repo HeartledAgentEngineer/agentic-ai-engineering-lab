@@ -272,6 +272,7 @@ def test_entwurf_geht_nie_still_an_ein_anderes_programm():
     js = leitwarte_ui.render_js()
     teil = js[js.index("  async function chatSenden("):js.index('  el("chat-senden").addEventListener')]
     lauf = subprocess.run(["node", "-e", """
+var DIKTAT_CHAT = {}, diktatAn = function () { return false; }, diktatSenden = diktatAn;
 var gesendet = [], meldungen = [], feld = { value: "Bitte bauen" }, zielNeu = "Codex", chatQuittung = null, chatSendet = false, mitlesenLauf = 1;
 var mitlesenZiel = { thema: "p", harness: "codex", sitzung: "s" };
 function el() { return feld; } function chatStatus(t) { meldungen.push(t); } function chatKnopf() {} function token() { return ""; }
@@ -297,6 +298,7 @@ function leer() { return { value: "", textContent: "", classList: { add: functio
   appendChild: function () {}, addEventListener: function () {}, scrollHeight: 0, scrollTop: 0, clientHeight: 0 }; }
 function el(i) { return teile[i] = teile[i] || leer(); }
 var document = { createTextNode: function () { return {}; } }, NAME = { claude: "Claude Code", codex: "Codex" }, MITLESEN_STATUS = {};
+var DIKTAT_CHAT = {}, spricht = false, diktatAn = function () { return spricht; }, diktatSenden = function () { return false; };
 var mitlesenLauf = 1, mitlesenMarke = "", mitlesenZiel = null, chatSendet = false, chatQuittung = null, zielNeu = "", zielZuletzt = "", verlauf = {};
 function leeren() {} function knoten() {} function chatZeit() { return ""; } function verlaufFilter() {} function verlaufZeichnen() {}
 function chatStatus(t) { meldung = t; } function chatKnopf() {} function token() { return ""; }
@@ -311,8 +313,11 @@ function neustart(entwurfBehalten) { mitlesenLauf++; mitlesenMarke = "";
   await chatSenden(); aus.push(gesendet.length); await chatSenden(); aus.push(gesendet.join(), feld.value);
   feld.value = "Zwei"; dazwischen = function () { kommt("claude"); }; await chatSenden(); aus.push(gesendet.join(), feld.value, meldung, zielNeu);
   neustart(false); kommt("codex"); feld.value = "Drei"; dazwischen = null; await chatSenden(); aus.push(gesendet.join());
+  spricht = true; kommt("claude"); spricht = false; feld.value = "Gesprochen"; await chatSenden(); aus.push(gesendet.length, feld.value);      // #780: Wechsel beim Sprechen
+  await chatSenden(); aus.push(gesendet[3]);
   console.log(JSON.stringify(aus));
 })();"""], capture_output=True, text=True, encoding="utf-8", timeout=30)
     assert lauf.stdout, lauf.stderr
     assert json.loads(lauf.stdout) == ["Der Empfänger hat gewechselt. Deine Nachricht ginge jetzt an Codex.", 0, "codex", "",
-                                       "codex,codex", "", "Angekommen.", "", "codex,codex,codex"]
+                                       "codex,codex", "", "Angekommen.", "", "codex,codex,codex",
+                                       3, "Gesprochen", "claude"]

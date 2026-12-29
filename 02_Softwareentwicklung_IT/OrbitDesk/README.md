@@ -1693,7 +1693,8 @@ bis zu zwei im Querformat, eines im Hochformat. Nach dem Merge gleitet es zurüc
 ## Vom Tablet sprechen und vorlesen lassen (#525)
 
 🎙 neben dem Eingabefeld nimmt bis zu 60 Sekunden auf. `orbi_diktat.py` wandelt die Aufnahme über denselben Dienst wie beim Live-Anruf in Text um;
-sie liegt nur im Arbeitsspeicher. Der Text steht danach im Eingabefeld, gesendet wird er erst von Hand. Bei Sensibel-Modus wird nichts umgewandelt.
+sie liegt nur im Arbeitsspeicher. ⏹ legt den Text ins Eingabefeld, „Senden“ während der Aufnahme schickt ihn gleich ab. Denselben Knopf hat das Nachrichtenfeld im
+Chat eines Projekts oder Issues (#780). Schließt du das Fenster oder wechselst das Projekt, endet die Aufnahme und wird verworfen. Bei Sensibel-Modus wird nichts umgewandelt.
 „Vorlesen“ liest Orbis Antworten und neue Hinweise vor, je Gerät einzeln einschaltbar. Die Stimme steht als Auswahl daneben (#772): Klaus,
 Sadaltager und Erinome erzeugt der PC über denselben Sprachdienst wie beim Live-Anruf (`orbi_stimme.py`, Route `/api/orbi/stimme`, Anfragen verlangen ZDR),
 gespielt wird im Browser. Das kostet wie beim Anruf je Text. „Gerät“ nutzt die Stimmen des Browsers ohne Kosten. Bleibt eine Stimme aus, steht der Grund im
