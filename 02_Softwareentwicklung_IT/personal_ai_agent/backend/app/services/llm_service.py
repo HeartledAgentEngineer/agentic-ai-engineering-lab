@@ -1193,7 +1193,8 @@ class LLMService:
             kosten = float(preis) if isinstance(preis, (int, float)) else None
             roh = antwort.choices[0].message.content or ""
             fakten = json.loads(roh[roh.index("["):roh.rindex("]") + 1])
-            gut = [f for f in fakten if isinstance(f, dict) and isinstance(f.get("fakt"), str)]
+            gut = [f for f in fakten if isinstance(f, dict) and isinstance(f.get("fakt"), str)
+                   and type(f.get("beleg")) is int and 1 <= f["beleg"] <= len(nachrichten)]
             return (gut if gut or not fakten else None), kosten      # nur Unbrauchbares ist keine Antwort
         except Exception as e:
             logger.warning("Nachdenken ohne Ergebnis (%s)", type(e).__name__)

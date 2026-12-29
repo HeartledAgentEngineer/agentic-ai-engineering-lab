@@ -147,7 +147,8 @@ def test_ausgeschaltet_unlesbar_und_ohne_gespraeche_kein_aufruf(modell, tmp_path
 
 
 @pytest.mark.parametrize("roh, soll", [
-    ('["Fehler"]', None), ('[{"error": "x"}]', None), ("Geht nicht", None), ("[]", []),
+    ('["Fehler"]', None), ('[{"error": "x"}]', None), ("Geht nicht", None), ('[{"fakt": "Der Nutzer segelt"}]', None),
+    ('[{"fakt": "Der Nutzer segelt", "beleg": 2}]', None), ("[]", []),
     ('```json\n[{"fakt": "Der Nutzer segelt", "beleg": 1}, "Unsinn"]\n```', [{"fakt": "Der Nutzer segelt", "beleg": 1}])])
 def test_modellaufruf_mit_speicherausschluss_und_kosten(monkeypatch, roh, soll):
     monkeypatch.undo()
