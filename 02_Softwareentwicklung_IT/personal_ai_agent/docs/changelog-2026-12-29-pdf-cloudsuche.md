@@ -34,3 +34,5 @@ Befehl im Chatverlauf auf dem Gerät.
 **Offen:** Probe am Handy.
 
 Eigenbau, weil pCloud für Python kein gepflegtes offizielles Paket anbietet, das Äste begrenzt und teilt.
+
+**Nachtrag (#867):** Endete das Einlesen genau während einer Antwort, ging ein Fehler verloren und es hieß „nicht gefunden“. Behoben.
