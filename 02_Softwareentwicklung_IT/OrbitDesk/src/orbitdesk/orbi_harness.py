@@ -13,6 +13,7 @@ Grenzen:
 from __future__ import annotations
 
 import atexit
+import base64
 import json
 import os
 import shutil
@@ -111,6 +112,11 @@ def _starten(liste: list[str]) -> subprocess.Popen:
     )
 
 
+def _mit_bild(text: str, bild: Path) -> list[dict[str, Any]]:
+    daten = base64.b64encode(bild.read_bytes()).decode("ascii")
+    return [{"type": "image", "source": {"type": "base64", "media_type": "image/png", "data": daten}}, {"type": "text", "text": text}]
+
+
 class Prozess:
     """Ein offenes Programm; `frage` liefert genau eine Antwort oder wirft `HarnessFehler`."""
 
@@ -160,12 +166,13 @@ class Prozess:
             if isinstance(objekt, dict):
                 return objekt
 
-    def frage(self, text: str, frist: float = FRIST_S) -> str:
+    def frage(self, text: str, frist: float = FRIST_S, *, bild: Path | None = None) -> str:
+        """`bild`: PNG-Datei, nur für Codex und Claude (#839)."""
         ende = time.monotonic() + frist
         self.fragen += 1
         if self.harness == "agy":     # kennt hier keine eigene Systemanweisung
             text = f"[Regel]\n{GRUNDREGEL}\n\n{text}"
-        antwort = self._codex(text, ende) if self.harness == "codex" else self._strom(text, ende)
+        antwort = self._codex(text, ende, bild) if self.harness == "codex" else self._strom(_mit_bild(text, bild) if bild else text, ende)
         if not antwort.strip() and self.harness == "agy":
             # Ein versuchter Werkzeugaufruf wird abgelehnt und endet ohne Text: genau einmal nachhaken.
             antwort = self._strom("Werkzeuge sind gesperrt. Beantworte die letzte Nachricht jetzt direkt als Text.", ende)
@@ -174,7 +181,7 @@ class Prozess:
             raise HarnessFehler(self.harness, "leere Antwort")
         return antwort.strip()
 
-    def _strom(self, text: str, ende: float) -> str:
+    def _strom(self, text: str | list, ende: float) -> str:
         claude = self.harness == "claude"
         self._senden({"type" if claude else "event": "user", "message": {"role": "user", "content": text}})
         while True:
@@ -214,10 +221,10 @@ class Prozess:
         if not self._faden_id:
             raise HarnessFehler("codex", "kein Gespräch geöffnet")
 
-    def _codex(self, text: str, ende: float) -> str:
+    def _codex(self, text: str, ende: float, bild: Path | None = None) -> str:
         self.bereitmachen(max(0.01, ende - time.monotonic()))
         self._rpc_ohne_warten("turn/start", {"threadId": self._faden_id, "effort": "high",
-                                              "input": [{"type": "text", "text": text}]})
+                                              "input": [{"type": "text", "text": text}, *([{"type": "localImage", "path": str(bild)}] if bild else [])]})
         teile: list[str] = []
         fertig = ""
         while True:

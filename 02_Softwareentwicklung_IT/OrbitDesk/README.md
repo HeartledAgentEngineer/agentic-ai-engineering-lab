@@ -84,6 +84,13 @@ OrbitDesk ist die verlässliche Steuerzentrale für mehrere parallele Coding-Pro
   Überschriften, der Hangar ist frei. Das Symbol mit zwei Quadraten setzt Höhe und Breite zurück.
 - **Ankunft einer Nachricht (#847):** Bei Claude zählt eine Nachricht erst als angekommen, wenn sie im Protokoll des Chats steht. Fehlt sie dort nach einer Minute,
   stellt OrbitDesk sie erneut zu, insgesamt höchstens dreimal. Danach steht über dem Chat „Nicht angekommen“.
+- **Bilder anhängen (#839):** Die Büroklammer bei Orbi und im Projektchat hängt ein Bild an, Einfügen mit Strg+V geht auch. Am Tablet und Handy
+  öffnet sie die Bildauswahl. Der Browser verkleinert es auf höchstens 1.600 Pixel und schickt ein PNG ohne Aufnahmeort und andere Zusatzdaten.
+  Orbi zeigt es Codex, ersatzweise Claude, über das vorhandene Abo, beantwortet nur die Frage dazu und löscht es danach. Er führt mit einem Bild
+  nichts aus. Der Projektchat bekommt den Pfad der Datei; sie liegt im Datenordner dieses PCs und wird nach einem Tag gelöscht. Das geht bei
+  Claude Code und Codex, bei Antigravity und Hermes ist der Knopf ausgegraut. Bilder gehen an den Anbieter
+  des Programms, also keine privaten Fotos. Darauf weist OrbitDesk je Gerät beim ersten Bild hin, und du bestätigst es einmal. Vorlesen darf Orbis
+  Antwort zu einem Bild nur Klaus. Wechselst du das Projekt oder misslingt das Senden, bleibt das Bild erhalten.
 - **Sofort in den Lauf oder danach (#843):** Unter dem Schreibfeld wählst du, wann ein arbeitender Chat die Nachricht liest. „Sofort“ ist
   voreingestellt und bricht den laufenden Schritt nicht ab. Claude Code liest sie nach dem nächsten Werkzeugaufruf, Codex bekommt sie über
   `turn/steer` in den laufenden Schritt. Nimmt Codex sie dort nicht an, wird sie eingereiht. Bricht die Verbindung nach dem Absenden ab, steht

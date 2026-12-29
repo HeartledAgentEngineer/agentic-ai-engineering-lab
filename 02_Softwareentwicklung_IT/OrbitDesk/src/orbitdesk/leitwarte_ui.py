@@ -153,6 +153,12 @@ _SEITE = """<!doctype html>
     #chat-los, #terminal-auf { font:inherit; font-size:.8rem; color:var(--text); background:rgba(110,205,255,.16);
       border:1px solid var(--rand); border-radius:10px; padding:9px 16px; cursor:pointer; }
     #chat-los:disabled { opacity:.5; cursor:default; }
+    .bild-vorschau { display:flex; align-items:center; gap:10px; margin:0 0 8px; padding:6px 8px; font-size:.76rem; color:var(--muted);
+      background:rgba(110,205,255,.08); border:1px solid rgba(110,205,255,.25); border-radius:10px; }
+    .bild-vorschau.hidden { display:none; }
+    #chat-anhang:disabled { opacity:.45; cursor:default; }
+    .bild-vorschau canvas { max-width:120px; max-height:72px; border-radius:6px; flex:none; }
+    .bild-vorschau button { margin-left:auto; min-width:36px; min-height:36px; color:var(--text); background:transparent; border:1px solid rgba(110,205,255,.35); border-radius:9px; cursor:pointer; }
     #chat-wann, #chat-wann-fest { font-size:.74rem; color:var(--muted); }
     #chat-wann select { font:inherit; color:var(--text); background:rgba(110,205,255,.1); border:1px solid rgba(110,205,255,.3); border-radius:8px; padding:3px 6px; }
     .ml-auftrag button { font:inherit; margin-left:6px; color:var(--text); background:rgba(110,205,255,.16); border:1px solid rgba(110,205,255,.4); border-radius:8px; padding:1px 8px; cursor:pointer; }
@@ -944,9 +950,11 @@ _SEITE = """<!doctype html>
       </div>
       <div id="mitlesen-liste" tabindex="0"></div>
       <button id="chat-ende" class="hidden" type="button">↓ Zur letzten Nachricht</button>
+      <div id="chat-bild" class="bild-vorschau hidden"></div>
       <form id="chat-senden" class="hidden">
         <textarea id="chat-text" rows="2" maxlength="2000" placeholder="Nachricht an diesen Chat …"
                   aria-label="Nachricht an diesen Chat" title="Enter sendet, Umschalt+Enter macht eine neue Zeile"></textarea>
+        <button id="chat-anhang" class="mik" type="button" title="Bild anhängen. Einfügen mit Strg+V geht auch" aria-label="Bild an diesen Chat anhängen"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 12.5l6.2-6.2a3 3 0 0 1 4.3 4.3l-8.1 8.1a5 5 0 0 1-7.1-7.1l7.4-7.4"/></svg></button>
         <button id="chat-diktat" class="mik" type="button" title="Sprechen. Senden schickt es gleich ab, ein zweiter Klick hier legt den Text erst ins Feld" aria-label="Nachricht an diesen Chat sprechen"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11.5a6.5 6.5 0 0 0 13 0M12 18v3"/></svg><span></span></button>
         <button id="chat-los" type="submit" disabled>Senden</button>
       </form>
@@ -1072,8 +1080,10 @@ _SEITE = """<!doctype html>
             <button type="button" data-frage="Welche Chats warten auf mich?">Was wartet auf mich?</button>
             <button type="button" data-frage="Alle wartenden Shuttles fortsetzen" title="Zeigt erst eine Vorschau">Wartende fortsetzen …</button>
           </div>
+          <div id="orbi-bild" class="bild-vorschau hidden"></div>
           <form id="orbi-form">
             <input id="orbi-text" autocomplete="off" maxlength="2000" placeholder="Orbi fragen oder beauftragen …">
+            <button id="orbi-anhang" class="mik" type="button" title="Bild anhängen. Einfügen mit Strg+V geht auch" aria-label="Bild an Orbi anhängen"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 12.5l6.2-6.2a3 3 0 0 1 4.3 4.3l-8.1 8.1a5 5 0 0 1-7.1-7.1l7.4-7.4"/></svg></button>
             <button id="diktat" class="mik" type="button" title="Sprechen. Senden schickt es gleich ab, ein zweiter Klick hier legt den Text erst ins Feld" aria-label="Nachricht sprechen"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11.5a6.5 6.5 0 0 0 13 0M12 18v3"/></svg><span></span></button>
             <button type="submit">Senden</button>
           </form>
@@ -3212,7 +3222,7 @@ _SKRIPT = r"""(function () {
       return;
     }
     var name = NAME[d.harness] || d.harness;
-    if (zielZuletzt && zielZuletzt !== d.sitzung && (feld.value.trim() || diktatAn(DIKTAT_CHAT))) {      // mitten im Schreiben oder Sprechen: nie still an ein anderes Programm
+    if (zielZuletzt && zielZuletzt !== d.sitzung && (feld.value.trim() || BILD_CHAT.daten || diktatAn(DIKTAT_CHAT))) {      // mitten im Schreiben oder Sprechen: nie still an ein anderes Programm
       zielNeu = name;
       chatStatus("Der Empfänger hat gewechselt. Deine Nachricht ginge jetzt an " + name + ".", true);
     }
@@ -3385,9 +3395,9 @@ _SKRIPT = r"""(function () {
   var entwuerfe = Object.create(null);
   function entwurfMerken() {
     if (!fokusProjekt) { return false; }
-    var feld = el("chat-text"), k = projektKey(fokusProjekt), da = !!feld.value.trim() && chatSendet !== mitlesenLauf;      // was gerade hinausgeht, ist kein Entwurf
-    if (da) { entwuerfe[k] = { text: feld.value, neu: zielNeu, zuletzt: zielZuletzt }; } else { delete entwuerfe[k]; }
-    feld.value = "";
+    var feld = el("chat-text"), k = projektKey(fokusProjekt), da = !!(feld.value.trim() || BILD_CHAT.daten) && chatSendet !== mitlesenLauf;      // was gerade hinausgeht, ist kein Entwurf
+    if (da) { entwuerfe[k] = { text: feld.value, neu: zielNeu, zuletzt: zielZuletzt, bild: bildVon(BILD_CHAT) }; } else { delete entwuerfe[k]; }
+    feld.value = ""; bildWeg(BILD_CHAT);
     return da;
   }
   function entwurfHolen(projekt) {
@@ -3395,13 +3405,14 @@ _SKRIPT = r"""(function () {
     if (!e) { return; }
     delete entwuerfe[k];
     el("chat-text").value = e.text; zielNeu = e.neu; zielZuletzt = e.zuletzt;
+    if (e.bild) { bildSetzen(BILD_CHAT, e.bild); }
     chatKnopf();
   }
-  function entwurfZurueck(ziel, text, meldung) {      // Senden misslang, als das Projekt schon verlassen war
+  function entwurfZurueck(ziel, text, meldung, bild) {      // Senden misslang, als das Projekt schon verlassen war
     var k = projektKey(ziel.projekt), offen = !!fokusProjekt && projektKey(fokusProjekt) === k, feld = el("chat-text");
     var rest = offen ? feld.value : (entwuerfe[k] || { text: "" }).text, ganz = text + (rest.trim() ? "\n" + rest : "");
-    if (offen) { feld.value = ganz; zielZuletzt = ziel.sitzung; chatStatus(meldung, true); return; }
-    entwuerfe[k] = { text: ganz, neu: "", zuletzt: ziel.sitzung };
+    if (offen) { feld.value = ganz; zielZuletzt = ziel.sitzung; if (bild && !BILD_CHAT.daten) { bildSetzen(BILD_CHAT, bild); } chatStatus(meldung, true); return; }
+    entwuerfe[k] = { text: ganz, neu: "", zuletzt: ziel.sitzung, bild: entwuerfe[k] && entwuerfe[k].bild || bild };
     tickerZeigen(ziel.projekt + ": " + meldung);
   }
   function entwurfOffen() { return Object.keys(entwuerfe).length > 0; }
@@ -3411,11 +3422,12 @@ _SKRIPT = r"""(function () {
     el("chat-status").textContent = text;
     el("chat-status").classList.toggle("warn", !!warn);
   }
-  function chatKnopf() { el("chat-los").disabled = chatSendet || !(el("chat-text").value.trim() || diktatAn(DIKTAT_CHAT)); }
+  function chatKnopf() { el("chat-los").disabled = chatSendet || !(el("chat-text").value.trim() || BILD_CHAT.daten || diktatAn(DIKTAT_CHAT)); }
   async function chatSenden() {
     if (diktatSenden(DIKTAT_CHAT)) { return; }
     var feld = el("chat-text"), text = feld.value, ziel = mitlesenZiel, lauf = mitlesenLauf;
-    if (chatSendet || !ziel || !text.trim()) { return; }
+    var anhang = bildVon(BILD_CHAT), bild = anhang && anhang.daten;
+    if (chatSendet || !ziel || !(text.trim() || bild)) { return; }
     if (zielNeu) {
       chatStatus("Empfänger ist jetzt " + zielNeu + ". Passt das, sende noch einmal.", true);
       zielNeu = ""; return;
@@ -3423,17 +3435,77 @@ _SKRIPT = r"""(function () {
     chatQuittung = null;
     chatSendet = lauf; feld.readOnly = true; chatKnopf();      // die Nummer sagt, aus welchem Chat gesendet wird
     chatStatus("Wird gesendet …");
-    var antwort = await chatPost(ziel, text, { wann: el("chat-wann-wahl").value }), d = antwort.daten, gut = antwort.gut, meldung = antwort.meldung;
+    var antwort = await chatPost(ziel, text, { wann: el("chat-wann-wahl").value, bild: bild }), d = antwort.daten, gut = antwort.gut, meldung = antwort.meldung;
     chatSendet = false; feld.readOnly = false;
     if (lauf === mitlesenLauf) {      // auch wenn der Empfänger inzwischen wechselte: Dieser Text ist weg
-      if (gut) { feld.value = zielNeu = ""; }
+      if (gut) { feld.value = zielNeu = ""; bildWeg(BILD_CHAT); }
       chatQuittung = d && d.zeit ? { sid: ziel.sitzung, zeit: d.zeit } : null;
       chatStatus(meldung, !gut || (d && d.status === "wartet_auf_weckung"));
-    } else if (!gut) { entwurfZurueck(ziel, text, meldung); }
+    } else if (!gut) { entwurfZurueck(ziel, text, meldung, anhang); }
     chatKnopf();
   }
+  // #839: Bild anhängen. Der Browser verkleinert es und macht ein PNG daraus, dabei fallen Aufnahmeort und andere Zusatzdaten weg.
+  var BILD_CHAT = { knopf: "chat-anhang", platz: "chat-bild", feld: "chat-text", daten: "", nr: 0, melden: function (t) { chatStatus(t, true); }, danach: function () { chatKnopf(); } };
+  var BILD_ORBI = { knopf: "orbi-anhang", platz: "orbi-bild", feld: "orbi-text", daten: "", nr: 0, melden: function (t) { blase(t, "orbi hinweis"); }, danach: function () {} };
+  function bildWeg(ort) { ++ort.nr; ort.daten = ""; leeren(el(ort.platz)); el(ort.platz).classList.add("hidden"); ort.danach(); }
+  function bildVon(ort) { return ort.daten ? { daten: ort.daten, flaeche: ort.flaeche } : null; }
+  function bildSetzen(ort, bild) {
+    bildWeg(ort);
+    var platz = el(ort.platz); ort.daten = bild.daten; ort.flaeche = bild.flaeche;
+    platz.appendChild(bild.flaeche);
+    knoten("span", "Geht mit der nächsten Nachricht mit.", platz);
+    bildZu(ort, platz); platz.classList.remove("hidden"); ort.danach();
+  }
+  function bildZu(ort, platz) {
+    var zu = knoten("button", "✕", platz); zu.type = "button"; zu.title = "Bild entfernen"; zu.setAttribute("aria-label", "Bild entfernen");
+    zu.addEventListener("click", function () { bildWeg(ort); });
+  }
+  // Das Bild verlässt den PC Richtung Programm. Das bestätigt der Nutzer je Gerät einmal selbst.
+  function bildErlaubt() { try { return localStorage.getItem("orbitdesk_bild_ok") === "1"; } catch (e) { return false; } }
+  function bildFragen(ort, datei) {
+    bildWeg(ort);
+    var platz = el(ort.platz);
+    knoten("span", "Bilder gehen an das Programm, das antwortet: Claude (Anthropic) oder Codex (OpenAI). Nur technische Bilder, keine privaten Fotos oder Nachrichten.", platz);
+    var ok = knoten("button", "Verstanden, anhängen", platz); ok.type = "button";
+    ok.addEventListener("click", function () { try { localStorage.setItem("orbitdesk_bild_ok", "1"); } catch (e) {} bildNehmen(ort, datei, true); });
+    bildZu(ort, platz); platz.classList.remove("hidden");
+  }
+  async function bildNehmen(ort, datei, bestaetigt) {
+    if (el(ort.knopf).disabled) { ort.melden(el(ort.knopf).title + "."); return; }
+    if (!bestaetigt && !bildErlaubt()) { bildFragen(ort, datei); return; }
+    bildWeg(ort);
+    var nr = ort.nr, bild;
+    if (!/^image\//.test(datei.type)) { ort.melden("Nur Bilder lassen sich anhängen."); return; }
+    if (datei.size > 40000000) { ort.melden("Das Bild ist zu groß."); return; }
+    try { bild = await createImageBitmap(datei); } catch (e) { ort.melden("Dieses Bild lässt sich hier nicht öffnen. PNG und JPG gehen."); return; }
+    if (nr !== ort.nr) { return; }
+    var mass = Math.min(1, 1600 / Math.max(bild.width, bild.height)), flaeche = document.createElement("canvas"), daten = "";
+    for (var versuch = 0; versuch < 3; versuch++, mass *= .7) {      // ein Foto wird als PNG groß, dann kleiner
+      flaeche.width = Math.max(1, Math.round(bild.width * mass)); flaeche.height = Math.max(1, Math.round(bild.height * mass));
+      flaeche.getContext("2d").drawImage(bild, 0, 0, flaeche.width, flaeche.height);
+      daten = flaeche.toDataURL("image/png").split(",")[1] || "";
+      if (daten.length < 7500000) { break; }
+    }
+    bild.close();
+    if (!daten || daten.length >= 7500000) { ort.melden("Das Bild ist zu groß."); return; }
+    flaeche.setAttribute("role", "img"); flaeche.setAttribute("aria-label", "Vorschau des Bildes");
+    bildSetzen(ort, { daten: daten, flaeche: flaeche });
+  }
+  [BILD_CHAT, BILD_ORBI].forEach(function (ort) {
+    el(ort.knopf).addEventListener("click", function () {
+      var wahl = document.createElement("input"); wahl.type = "file"; wahl.accept = "image/*";
+      wahl.addEventListener("change", function () { if (wahl.files[0]) { bildNehmen(ort, wahl.files[0]); } });
+      wahl.click();
+    });
+    el(ort.feld).addEventListener("paste", function (e) {
+      var datei = Array.prototype.find.call(e.clipboardData && e.clipboardData.files || [], function (f) { return /^image\//.test(f.type); });
+      if (datei) { e.preventDefault(); bildNehmen(ort, datei); }
+    });
+  });
   function wannZeigen(harness) {      // #843: Antigravity und Hermes nehmen die Wahl nicht an
     var geht = harness === "claude" || harness === "codex", fest = el("chat-wann-fest");
+    el("chat-anhang").disabled = !geht;
+    el("chat-anhang").title = geht ? "Bild anhängen. Einfügen mit Strg+V geht auch" : (NAME[harness] || harness) + " kann hier noch keine Bilder ansehen";
     el("chat-wann").classList.toggle("hidden", !geht);
     fest.classList.toggle("hidden", geht);
     fest.textContent = geht ? "" : "Bei " + (NAME[harness] || harness) + " lässt sich nicht wählen, wann der Chat sie liest.";
@@ -3448,7 +3520,7 @@ _SKRIPT = r"""(function () {
       var r = await fetch("/api/chat/senden", { method: "POST",
         headers: { Authorization: "Bearer " + token(), "Content-Type": "application/json" },
         body: JSON.stringify({ thema: ziel.thema, harness: ziel.harness, sitzung: ziel.sitzung, text: text,
-          wann: mehr && mehr.wann || undefined, vorziehen: mehr && mehr.vorziehen }) });
+          wann: mehr && mehr.wann || undefined, vorziehen: mehr && mehr.vorziehen, bild: mehr && mehr.bild || undefined }) });
       var d = await r.json();
       return { gut: !!(r.ok && d.ok), meldung: d.meldung || d.fehler || "Nicht gesendet.", daten: d };
     } catch (e) {
@@ -3469,7 +3541,7 @@ _SKRIPT = r"""(function () {
     var lauf = ++mitlesenLauf, takt = 4000;
     verlauf = { alt: [], neu: [], seit: "", ab: "", aelter: false, laedt: false, filter: "", projekt: projekt, harness: harness || "",
       wahl: entwurfBehalten ? verlauf.wahl : verlaufWahl() };
-    mitlesenZiel = null; if (!entwurfBehalten) { el("chat-text").value = zielNeu = zielZuletzt = ""; } el("chat-senden").classList.add("hidden");
+    mitlesenZiel = null; if (!entwurfBehalten) { el("chat-text").value = zielNeu = zielZuletzt = ""; bildWeg(BILD_CHAT); } el("chat-senden").classList.add("hidden");
     chatQuittung = null; chatStatus(""); chatKnopf();
     mitlesenMarke = "";
     el("mitlesen-kopf").textContent = "Chat wird geladen …";
@@ -8422,9 +8494,18 @@ _SKRIPT = r"""(function () {
   el("orbi-form").addEventListener("submit", function (e) {
     e.preventDefault();
     if (diktatSenden(DIKTAT_ORBI)) { return; }
-    var text = el("orbi-text").value.trim();
-    if (!text) { return; }
+    var text = el("orbi-text").value.trim(), bild = BILD_ORBI.daten;
+    if (!text && !bild) { return; }
     el("orbi-text").value = ""; schnellZeigen(false);
+    if (bild) {
+      var anhang = bildVon(BILD_ORBI); bildWeg(BILD_ORBI);
+      frageSenden(text || "Was ist auf dem Bild zu sehen?", "", bild).then(function (x) {
+        if (x && x.ok) { return; }
+        var feld = el("orbi-text"); feld.value = text + (text && feld.value.trim() ? "\n" : "") + feld.value;
+        if (!BILD_ORBI.daten) { bildSetzen(BILD_ORBI, anhang); } else { blase("Das vorige Bild ging nicht hinaus. Häng es bitte noch einmal an.", "orbi hinweis"); }
+      });
+      return;
+    }
     fragen(text);
   });
   // #475: „ja“ gilt nur dem Vorschlag, den dieses Gerät zuletzt gezeigt hat, nicht einem neueren vom anderen Gerät.
@@ -8441,17 +8522,17 @@ _SKRIPT = r"""(function () {
     fragtGerade = meine;
     return meine.antwort;
   }
-  function frageSenden(text, vorschlag) {
+  function frageSenden(text, vorschlag, bild) {
     reiter(false);
     vorschlag = vorschlag || gezeigterVorschlag;
     var ausAnruf = !!ruf;      // die Antwort spricht der Anruf selbst, nach dem Auflegen niemand mehr (#769)
     if (/^(ja|nein)\b/i.test(text)) {
       gezeigterVorschlag = ""; document.querySelectorAll("#orbi-liste .orbi-ja").forEach(function (alt) { alt.remove(); }); }      // auch getippt beantwortet
-    blase(text, "ich");
+    blase((bild ? "🖼 " : "") + text, "ich");
     var warte = blase("💭 Orbi denkt nach", "orbi"), seit = Date.now(), satz = warte.lastChild;
     warte.classList.add("denkt-noch");
     var geduld = setInterval(function () { satz.textContent = denkText(seit); }, 1000);
-    return fetch("/api/orbi/frage", { method: "POST", body: JSON.stringify({ text: text, vorschlag: vorschlag || "keiner" }),
+    return fetch("/api/orbi/frage", { method: "POST", body: JSON.stringify({ text: text, vorschlag: vorschlag || "keiner", bild: bild || undefined }),
       headers: { Authorization: "Bearer " + token(), "Content-Type": "application/json" } })
       .then(function (r) { return r.json().then(function (d) { return { ok: r.ok, d: d }; }); })
       .then(function (x) {
@@ -8674,7 +8755,7 @@ _SKRIPT = r"""(function () {
     });
     return teile;
   }
-  function pcSprechen(saetze, fertig, stimme) {
+  function pcSprechen(saetze, fertig, stimme, nurKlaus) {
     var lauf = tonLauf, teile = abschnitte(saetze), stelle = 0, vorher = tonKette, bis = Date.now() + 300000;
     function holen(i) { if (i >= teile.length) { return null; } var p = tonHolen(teile[i], stimme); p.catch(function () {}); return p; }
     var naechster = holen(0);
@@ -8694,13 +8775,15 @@ _SKRIPT = r"""(function () {
     })().catch(function (e) {
       if (lauf !== tonLauf) { return; }
       sprachMelden(PC_STIMMEN[stimme] + " ist gerade nicht zu hören: " + (e instanceof TypeError ? "OrbitDesk ist nicht erreichbar." : e.message));
-      if (!geraetSprechen(teile.slice(stelle), fertig) && fertig) { fertig(); }
+      if (!geraetSprechen(teile.slice(stelle), fertig, nurKlaus) && fertig) { fertig(); }
     }).then(function () { tonOffen--; });
   }
   function geraetStimmen() { return window.speechSynthesis ? speechSynthesis.getVoices().filter(function (v) { return /^de/i.test(v.lang); }) : []; }
-  function geraetSprechen(saetze, fertig) {
+  function geraetSprechen(saetze, fertig, nurLokal) {      // nurLokal: Text für Klaus geht nie an eine Browserstimme aus dem Netz
     if (!window.speechSynthesis) { return false; }
-    var alle = geraetStimmen(), name = stimmeWahl.replace(/^geraet:?/, "");
+    var alle = geraetStimmen().filter(function (v) { return !nurLokal || v.localService; });
+    if (nurLokal && !alle.length) { return false; }
+    var name = stimmeWahl.replace(/^geraet:?/, "");
     var stimme = alle.filter(function (v) { return v.voiceURI === name; })[0] || alle.sort(function (a, b) { return b.localService - a.localService; })[0];
     var lauf = tonLauf, gestartet = false;
     function los() {
@@ -8727,13 +8810,13 @@ _SKRIPT = r"""(function () {
     if (rein.length > grenze) { if (saetze.length > 1) { saetze.pop(); } saetze.push("Den Rest liest du auf dem Bildschirm."); }
     saetze = saetze.reduce(function (alle, s) { return alle.concat(s.match(/.{1,220}(?:\s|$)|.{1,220}/g) || []); }, []).filter(function (s) { return s.trim(); });
     if (!saetze.length) { return false; }
-    if (!PC_STIMMEN[stimmeWahl]) {
-      if (!tonOffen) { return geraetSprechen(saetze, fertig); }
+    if (!PC_STIMMEN[stimmeWahl] && !(nurKlaus && !geraetStimmen().some(function (v) { return v.localService; }))) {
+      if (!tonOffen) { return geraetSprechen(saetze, fertig, nurKlaus); }
       var lauf = tonLauf;      // erst ausreden lassen, was der PC gerade spricht
-      tonKette = tonKette.then(function () { if (lauf === tonLauf) { geraetSprechen(saetze, fertig); } });
+      tonKette = tonKette.then(function () { if (lauf === tonLauf) { geraetSprechen(saetze, fertig, nurKlaus); } });
       return !!window.speechSynthesis;
     }
-    pcSprechen(saetze, fertig, nurKlaus ? "klaus" : stimmeWahl);      // #865: Text von Hermes bekommen die beiden Google-Stimmen nie
+    pcSprechen(saetze, fertig, nurKlaus ? "klaus" : stimmeWahl, nurKlaus);      // #865: Text von Hermes bekommen die beiden Google-Stimmen nie
     return true;
   }
   // #691: Jeder Beitrag lässt sich einzeln vorlesen, ein zweiter Tipp stoppt. Gemerkt wird der Text, weil die Liste neu gezeichnet wird.

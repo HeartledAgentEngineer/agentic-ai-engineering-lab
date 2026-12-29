@@ -273,13 +273,14 @@ def test_entwurf_geht_nie_still_an_ein_anderes_programm():
     teil = js[js.index("  async function chatSenden("):js.index('  el("chat-senden").addEventListener')]
     lauf = subprocess.run(["node", "-e", """
 var DIKTAT_CHAT = {}, diktatAn = function () { return false; }, diktatSenden = diktatAn;
-var gesendet = [], meldungen = [], feld = { value: "Bitte bauen" }, zielNeu = "Codex", chatQuittung = null, chatSendet = false, mitlesenLauf = 1;
+var gesendet = [], meldungen = [], feld = { value: "Bitte bauen", addEventListener: function () {}, classList: { add: function () {}, remove: function () {}, toggle: function () {} } }, zielNeu = "Codex", chatQuittung = null, chatSendet = false, mitlesenLauf = 1;
 var mitlesenZiel = { thema: "p", harness: "codex", sitzung: "s" };
-function el() { return feld; } function chatStatus(t) { meldungen.push(t); } function chatKnopf() {} function token() { return ""; }
+function leeren() {} function el() { return feld; } function chatStatus(t) { meldungen.push(t); } function chatKnopf() {} function token() { return ""; }
 async function fetch(u, o) { gesendet.push(JSON.parse(o.body).harness); return { ok: true, json: async function () { return { ok: true, meldung: "Angekommen." }; } }; }
 """ + teil + """
 (async function () { await chatSenden(); var erst = gesendet.length; await chatSenden(); console.log(JSON.stringify([erst, gesendet, meldungen[0], feld.value])); })();"""],
         capture_output=True, text=True, encoding="utf-8", timeout=30)
+    assert lauf.stdout.strip(), lauf.stderr
     assert json.loads(lauf.stdout) == [0, ["codex"], "Empfänger ist jetzt Codex. Passt das, sende noch einmal.", ""], lauf.stderr
     assert "if (chatSendet) { return; }" in js[js.index("  function verlaufFilter("):js.index("  function mitlesenZeigen(")]
 
@@ -294,7 +295,7 @@ def test_filterwechsel_mit_entwurf_fragt_nach_und_ein_wechsel_beim_senden_leert_
     start = next(z for z in js.splitlines() if "mitlesenZiel = null; if (!entwurfBehalten)" in z)
     lauf = subprocess.run(["node", "-e", """
 var gesendet = [], meldung = "", teile = {}, dazwischen = null;
-function leer() { return { value: "", textContent: "", classList: { add: function () {}, toggle: function () {} }, setAttribute: function () {},
+function leer() { return { value: "", textContent: "", classList: { add: function () {}, remove: function () {}, toggle: function () {} }, setAttribute: function () {},
   appendChild: function () {}, addEventListener: function () {}, scrollHeight: 0, scrollTop: 0, clientHeight: 0 }; }
 function el(i) { return teile[i] = teile[i] || leer(); }
 var document = { createTextNode: function () { return {}; } }, NAME = { claude: "Claude Code", codex: "Codex" }, MITLESEN_STATUS = {};
@@ -317,7 +318,7 @@ function neustart(entwurfBehalten) { mitlesenLauf++; mitlesenMarke = "";
   await chatSenden(); aus.push(gesendet[3]);
   console.log(JSON.stringify(aus));
 })();"""], capture_output=True, text=True, encoding="utf-8", timeout=30)
-    assert lauf.stdout, lauf.stderr
+    assert lauf.stdout.strip(), lauf.stderr
     assert json.loads(lauf.stdout) == ["Der Empfänger hat gewechselt. Deine Nachricht ginge jetzt an Codex.", 0, "codex", "",
                                        "codex,codex", "", "Angekommen.", "", "codex,codex,codex",
                                        3, "Gesprochen", "claude"]

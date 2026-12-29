@@ -312,22 +312,31 @@ def vorziehen(thema: Any, harness: Any, sitzung: Any, nachricht: Any) -> dict[st
     return {"ok": True, "status": "eingereiht", "meldung": _VERSAND["eingereiht"]}
 
 
-def senden(thema: Any, harness: Any, sitzung: Any, text: Any, wann: Any = "") -> dict[str, Any]:
+def senden(thema: Any, harness: Any, sitzung: Any, text: Any, wann: Any = "", bild: Any = None) -> dict[str, Any]:
     """Nachricht an den gezeigten Chat. `sitzung` dient nur dem Abgleich, das Ziel kommt immer aus der Bindung."""
     if wann not in ("", chat_nachricht.SOFORT, chat_nachricht.DANACH):
         raise NichtGesendet("Ungültige Eingabe.")
     if not all(isinstance(w, str) for w in (thema, harness, sitzung, text)):
         raise NichtGesendet("Ungültige Eingabe.")
-    if not text.strip() or len(text) > NACHRICHT_MAX or "\0" in text:
+    if not (text.strip() or bild) or len(text) > NACHRICHT_MAX or "\0" in text:
         raise NichtGesendet("Bitte eine Nachricht mit höchstens 2.000 Zeichen eingeben.")
     _mtime, h, sid, _pfad, name, _groesse = _ziel(thema, harness, sitzung)
+    inhalt_text = text.strip()
+    if bild:      # #839
+        from . import bilder
+        if h not in bilder.KANN_BILDER:
+            raise NichtGesendet("Dieses Programm kann hier noch keine Bilder ansehen. Nichts gesendet.")
+        try:
+            inhalt_text = bilder.text_mit_bild(inhalt_text, bilder.ablegen(bilder.pruefen(bild)))
+        except bilder.BildFehler as fehler:
+            raise NichtGesendet(str(fehler)) from None
     beleg = _Quittung(datetime.now(timezone.utc), "unklar", b"")
 
     def merken(inhalt: str) -> None:
         beleg.vergleich = _abdruck(inhalt)
 
     try:
-        erg = chat_nachricht.senden(h, sid, name, text.strip(), praefix="OrbitDesk", als_user=True, regeln=False,
+        erg = chat_nachricht.senden(h, sid, name, inhalt_text, praefix="OrbitDesk", als_user=True, regeln=False,
                                     hintergrund=True, codex_beleg=merken if h == "codex" else None,
                                     **({"wann": wann or chat_nachricht.SOFORT} if h in ("claude", "codex") else {}))
         ok, status = erg.ok, erg.status
