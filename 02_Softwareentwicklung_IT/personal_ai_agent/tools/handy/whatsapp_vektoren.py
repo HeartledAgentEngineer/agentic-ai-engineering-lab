@@ -41,6 +41,7 @@ Abbruch = lesen.Abbruch
 AUSWAHL = {
     "whatsapp": ("WhatsApp", ("whatsapp",), "whatsapp_importe"),
     "agenten": ("Agentenverlaeufe", ("claude-code", "codex", "antigravity", "hermes"), "agentenverlaeufe_importe"),
+    "gemini": ("Gemini", ("gemini",), "gemini_importe"),
 }
 STAPEL = 50
 MAX_ZEICHEN = 12_000            # laengere Texte lehnt das Modell ab; eingebettet wird dann der Anfang

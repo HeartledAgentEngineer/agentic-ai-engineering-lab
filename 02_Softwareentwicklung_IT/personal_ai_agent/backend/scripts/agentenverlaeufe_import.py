@@ -25,6 +25,7 @@ from scripts import archiv_nachpflege as pflege
 
 QUELLEN = {"claude-code": "Claude Code", "codex": "Codex", "antigravity": "Antigravity",
            "hermes": "Hermes"}
+NAMEN = {**QUELLEN, "gemini": "Gemini"}          # Sprecher in den Fundstellen; Gemini kommt aus gemini_import
 META_IMPORTE = "agentenverlaeufe_importe"
 ABSCHNITT_ZEICHEN = 1500
 
@@ -101,7 +102,7 @@ def abschnitte(zeilen: List[Dict[str, Any]], erste_nummer: int, naechster_teil: 
         offen: Optional[Dict[str, Any]] = None
         teil = naechster_teil.get(kennung, 0)
         for nummer, z in eintraege:
-            wer = "Ich" if z["role"] == "user" else QUELLEN[z["source"]]
+            wer = "Ich" if z["role"] == "user" else NAMEN[z["source"]]
             for i, stueck in enumerate(_stuecke(z["text"])):
                 text = f"{wer}: {stueck}" if i == 0 else stueck
                 neu_beginnen = z["role"] == "user" and i == 0
@@ -151,7 +152,7 @@ def _zahlen(alle: List[Dict[str, Any]], neu: List[Dict[str, Any]]) -> Dict[str, 
 
 
 def _schreiben(index: sqlite3.Connection, neu: List[Dict[str, Any]], zahlen: Dict[str, Any],
-               stand: Optional[str]) -> int:
+               stand: Optional[str], protokoll: str = META_IMPORTE) -> int:
     """Laeuft in der Transaktion des Aufrufers."""
     stand = stand or datetime.now(timezone.utc).isoformat()
     bestand = pflege.bestand_lesen(index)
@@ -161,9 +162,9 @@ def _schreiben(index: sqlite3.Connection, neu: List[Dict[str, Any]], zahlen: Dic
     stuecke = abschnitte(neu, erste, teile)
     pflege._text_anhaengen(index, bestand, neu, stuecke, {n["conversation_id"] for n in neu},
                            {"uebersprungen_nachrichten": zahlen["schon_da"]}, stand, vormerken=False)
-    zeile = index.execute("SELECT wert FROM meta WHERE schluessel = ?", (META_IMPORTE,)).fetchone()
+    zeile = index.execute("SELECT wert FROM meta WHERE schluessel = ?", (protokoll,)).fetchone()
     laeufe = json.loads(zeile[0]) if zeile else []
     laeufe.append({"stand": stand, "nachrichten": [erste, erste + len(neu) - 1],
                    "abschnitte": [bestand["max_chunk"] + 1, bestand["max_chunk"] + len(stuecke)]})
-    index.execute("INSERT OR REPLACE INTO meta (schluessel, wert) VALUES (?,?)", (META_IMPORTE, json.dumps(laeufe)))
+    index.execute("INSERT OR REPLACE INTO meta (schluessel, wert) VALUES (?,?)", (protokoll, json.dumps(laeufe)))
     return len(stuecke)
