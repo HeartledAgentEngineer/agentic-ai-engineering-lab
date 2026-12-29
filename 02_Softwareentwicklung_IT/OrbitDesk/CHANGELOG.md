@@ -1,5 +1,11 @@
 ## Unveröffentlicht
 
+## [0.11.98] - 2026-12-29
+
+### Neu
+- OrbitDesk sagt, wenn eine neue Version seit zehn Minuten nicht in Betrieb kommt, und nennt den Grund: nicht abgeholt, Git gesperrt oder Neustart nötig. Der Hinweis steht am Projekt „orbitdesk“ und in den Einstellungen (#471).
+- Eine alte Git-Sperre im Hauptordner lässt sich nach Rückfrage lösen. Die Datei wird umbenannt, nicht gelöscht, und nur, wenn kein Git läuft (#471).
+
 ## [0.11.97] - 2026-12-29
 
 ### Neu
