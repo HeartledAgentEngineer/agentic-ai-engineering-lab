@@ -156,7 +156,7 @@ _SEITE = """<!doctype html>
     #chat-status { min-height:1.2em; font-size:.74rem; color:var(--muted); }
     #chat-status.warn { color:#ffca81; }
     #terminal-auf { align-self:flex-start; font-size:.72rem; padding:4px 10px; background:none; color:var(--muted); }
-    #terminal-bereich:not(.auf) { display:none; }
+    #terminal-auf[aria-expanded="false"], #terminal-bereich:not(.auf) { display:none; }      /* #852: nur noch, solange ein Terminal offen ist */
     #terminal-bereich:not(.offen) #terminal-ausgabe, #terminal-bereich:not(.offen) #terminal-eingabe { display:none; }
     #terminal-bereich { border-top:1px solid var(--rand-weich); padding-top:10px; display:flex; flex-direction:column; gap:8px; }
     #terminal-kopf { display:flex; align-items:center; gap:10px; font-size:.78rem; }
@@ -949,7 +949,7 @@ _SEITE = """<!doctype html>
       </form>
       <div id="chat-status" role="status"></div>
     </div>
-    <button id="terminal-auf" type="button" aria-expanded="false" aria-controls="terminal-bereich">Terminal öffnen</button>
+    <button id="terminal-auf" type="button" aria-expanded="false" aria-controls="terminal-bereich">Terminal ausblenden</button>
     <div id="terminal-bereich">
       <div id="terminal-kopf">
         <select id="terminal-wahl" aria-label="Programm waehlen">
@@ -3439,7 +3439,6 @@ _SKRIPT = r"""(function () {
   });
   function terminalZeigen(auf) {
     el("terminal-bereich").classList.toggle("auf", auf);
-    el("terminal-auf").textContent = auf ? "Terminal ausblenden" : "Terminal öffnen";
     el("terminal-auf").setAttribute("aria-expanded", String(auf));
   }
   el("terminal-auf").addEventListener("click", function () { terminalZeigen(!el("terminal-bereich").classList.contains("auf")); });
@@ -8527,7 +8526,7 @@ _SKRIPT = r"""(function () {
     if (name === "aufraeumen" || name === "erledigt") { pult(false); spalteRechts(true); el(name === "erledigt" ? "ge-fertig" : "ge-offen").click(); }
     if (name === "chats") { allesZu(); cfAktive(); }
     if (name === "protokoll" || name === "gespraech") { pult(false); reiter(name === "protokoll"); }
-    if (name === "terminal") { if (!el("terminal-bereich").classList.contains("auf")) { druecken("terminal-auf"); } }
+    if (name === "terminal") { if (el("chat-senden").parentElement.offsetParent) { terminalZeigen(true); } else { blase("Öffne dafür am PC zuerst ein Projekt.", "orbi"); } }
     if (name === "texte_aus" || name === "texte_an") { texteStellen(name === "texte_aus"); kurzinfoAktualisieren(); }
     if (name === "angekommen_aus" || name === "angekommen_an") { spalteRechts(name === "angekommen_an"); }
     if (name === "pult_klein" || name === "pult_gross") { pult(name === "pult_klein"); }

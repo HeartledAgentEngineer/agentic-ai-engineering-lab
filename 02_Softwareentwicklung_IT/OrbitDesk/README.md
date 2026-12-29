@@ -1935,7 +1935,7 @@ Auch „dann delegier das“ oder „mach das so“ zählt als Ja, nur als ganze
 | Projekte und Aufgaben ordnen | „Schieb das Projekt ShotReader nach oben“, „Schieb Aufgabe 12 vor Aufgabe 10“ |
 
 Sensible Projekte steuert und nennt Orbi hier nicht. Nur von Hand gehen Tablet-Zugang, Modellwahl, Chats verbinden, Anmelden und OrbitDesk beenden; dafür
-öffnet Orbi die Einstellungen. Das Terminal öffnet sich nur am PC.
+öffnet Orbi die Einstellungen. „Öffne das Terminal“ geht nur am PC in einem offenen Projekt; einen eigenen Knopf hat es nicht mehr, dafür gibt es die Chatfenster.
 
 ## Heckklappe des Shuttles (#492)
 

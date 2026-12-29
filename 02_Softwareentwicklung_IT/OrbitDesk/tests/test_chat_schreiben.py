@@ -84,7 +84,7 @@ def test_route_mit_token_und_ablehnung(versand):
 def test_feld_steht_unter_dem_chat_und_terminal_ist_eingeklappt():
     html, js = leitwarte_ui.render_html(), leitwarte_ui.render_js()
     assert html.index('id="mitlesen-liste"') < html.index('id="chat-text"') < html.index('id="terminal-auf"') < html.index('id="terminal-bereich"')
-    assert "#terminal-bereich:not(.auf) { display:none; }" in html
+    assert '#terminal-auf[aria-expanded="false"], #terminal-bereich:not(.auf) { display:none; }' in html and "Terminal öffnen" not in html
     assert 'e.key === "Enter" && !e.shiftKey' in js
     assert js.count('"/api/chat/senden"') == 1
 
