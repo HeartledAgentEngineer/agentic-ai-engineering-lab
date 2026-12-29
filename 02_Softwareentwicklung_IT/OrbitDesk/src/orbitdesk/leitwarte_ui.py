@@ -85,12 +85,17 @@ _SEITE = """<!doctype html>
     #fokus { position:fixed; inset:26px 26px 96px; z-index:20; border-radius:22px; padding:20px 26px 26px;
              display:flex; flex-direction:column; gap:14px; overflow:hidden; }
     #fokus.glas { background:rgba(5,15,29,.96); }      /* Text darunter schien durch (#393) */
-    #fokus-kopf { display:flex; justify-content:space-between; align-items:flex-start; gap:16px; }
+    #fokus-kopf { display:flex; flex-wrap:wrap; justify-content:space-between; align-items:flex-start; gap:8px 16px; padding-right:54px; }
+    #fokus-titel { flex:1 1 220px; min-width:0; overflow-wrap:anywhere; }
     #fokus-name { font-size:1.55rem; font-weight:700; letter-spacing:.02em; }
     #fokus-unter { color:var(--muted); font-size:.85rem; margin-top:4px; }
-    #fokus-fenster { margin-left:auto; }
-    #fokus-zu, #fokus-fenster { font:inherit; font-size:.78rem; color:var(--text); background:rgba(110,205,255,.14);
+    #fokus-knoepfe { display:flex; gap:6px; }
+    #fokus-zu, #fokus-knoepfe button { font:inherit; font-size:.78rem; min-width:40px; min-height:40px; color:var(--text); background:#12304a;
                 border:1px solid var(--rand); border-radius:999px; padding:6px 14px; cursor:pointer; }
+    #fokus-zu { position:absolute; top:16px; right:18px; z-index:2; width:40px; padding:0; font-size:1rem; }      /* #848 */
+    #fokus-knoepfe .pfeil { padding:0; font-size:1.3rem; line-height:1; } #fokus-knoepfe button:disabled { opacity:.4; cursor:default; }      /* #853 */
+    #fokus-wer { flex:1 0 100%; min-width:0; }
+    #fokus-wer .einst-projekt { margin:0; padding:0 10px; } #fokus-wer summary { padding:9px 0; } #fokus-wer select { min-height:36px; }
     #fokus-inhalt { flex:1; min-height:150px; overflow:auto; }
     .fokus-raster { display:grid; grid-template-columns:repeat(4, minmax(min(250px, 74vw),1fr)); gap:14px; align-items:start; }      /* #833: immer eine Reihe, seitlich wischen */
     .fokus-stufe { font-size:.76rem; font-weight:700; margin:6px 0 0; }
@@ -123,6 +128,11 @@ _SEITE = """<!doctype html>
     .ml-aelter { display:block; margin:0 auto 10px; }
     .ml-wechsel { display:flex; align-items:center; gap:10px; margin:12px 0; font-size:.72rem; color:var(--text); }
     .ml-wechsel::before, .ml-wechsel::after { content:""; flex:1; border-top:1px solid currentColor; opacity:.45; }
+    #uebergabe-sprung { display:flex; align-items:center; gap:6px; font-size:.74rem; color:var(--muted); }      /* #848 */
+    #uebergabe-sprung button, #chat-ende { font:inherit; font-size:.8rem; min-width:40px; min-height:36px; color:var(--text); background:#12304a;
+      border:1px solid var(--rand); border-radius:999px; padding:4px 12px; cursor:pointer; }
+    #chat-ende { position:relative; z-index:1; flex:none; align-self:center; height:36px; margin:-48px 0 6px; box-shadow:0 4px 14px rgba(0,0,0,.6); }      /* liegt über der Liste und verschiebt nichts */
+    .ml-wechsel.ziel { font-weight:700; background:rgba(110,205,255,.16); border-radius:8px; }
     #mitlesen-liste { flex:1; min-height:0; overflow:auto; background:#04080f; border:1px solid var(--rand-weich);
       border-radius:10px; padding:10px 12px; font-size:.8rem; line-height:1.45; }
     .ml { white-space:pre-wrap; overflow-wrap:anywhere; margin:0 0 9px; padding-left:10px; border-left:2px solid var(--rand-weich); }
@@ -572,7 +582,8 @@ _SEITE = """<!doctype html>
     }
     .erledigt-wahl { flex:1 1 130px; min-width:0; max-width:240px; min-height:30px; padding:0 8px; font-weight:500 !important; letter-spacing:normal; text-transform:none; border-radius:8px; border:1px solid rgba(110,205,255,.35); background:#0d2138; color:#eef7ff; font:inherit; }
     #ge-offen.faellig { border-color:#e0a84a; color:#ffdca0; }
-    .erledigt-kopf { width:100%; display:flex; align-items:center; gap:8px; min-height:40px; text-align:left; }
+    .erledigt-reihe { display:flex; gap:6px; } .erledigt-reihe .mini-knopf { flex:none; min-height:40px; }      /* #853 */
+    .erledigt-kopf { flex:1 1 auto; min-width:0; display:flex; align-items:center; gap:8px; min-height:40px; text-align:left; }
     .erledigt-kopf b { flex:1 1 auto; min-width:0; overflow:hidden; text-overflow:ellipsis; }
     .neu-seit { font-size:.8rem; color:var(--muted); padding:2px 8px 6px; }
     .neu-seit summary { cursor:pointer; padding:8px 0; color:#d7eeff; }
@@ -872,7 +883,8 @@ _SEITE = """<!doctype html>
     @media (min-width:900px) and (max-height:820px) {
       #fokus { inset:14px; padding:14px 18px; }
       #fokus:not(.hidden) { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1fr); grid-template-rows:auto minmax(0,1fr) auto; gap:8px 18px; }
-      #fokus-kopf { grid-column:1; } #fokus-wer { max-height:36vh; overflow:auto; }
+      #fokus-kopf { grid-column:1; padding-right:0; } #mitlesen-kopf, #mitlesen-leiste { padding-right:50px; }      /* oben rechts liegt das X */
+      #fokus-wer { max-height:36vh; overflow:auto; }
       #fokus-inhalt { grid-column:1; grid-row:2 / 4; min-height:0; }
       #mitlesen { grid-column:2; grid-row:1 / 3; border-top:0; padding-top:0; }
       #terminal-auf { grid-column:2; grid-row:3; justify-self:start; }
@@ -881,6 +893,7 @@ _SEITE = """<!doctype html>
     /* Hochformat und Handy: Die Ansicht rollt als Ganzes. Sonst nehmen Einstellungen und Kanban dem Chat fast die ganze Höhe (#600). */
     @media (max-width:899px) {
       #fokus { inset:10px; padding:14px 14px 18px; overflow:auto; }
+      #fokus-zu { position:sticky; top:0; right:auto; flex:none; align-self:flex-end; margin-bottom:-54px; }      /* bleibt beim Rollen erreichbar */
       #fokus-wer { max-height:30vh; overflow:auto; }
       #fokus-inhalt { flex:0 0 auto; max-height:42vh; }
       #mitlesen { flex:0 0 auto; height:74vh; }
@@ -899,23 +912,33 @@ _SEITE = """<!doctype html>
   <button id="fragen-knopf" type="button" class="hidden"></button>
   <div id="kurzinfo" class="hidden" role="tooltip"></div>
   <section id="fokus" class="glas hidden" role="dialog" aria-label="Projekt-Fokus">
+    <button id="fokus-zu" type="button" aria-label="Zurück" title="Zurück (Esc)">✕</button>
     <header id="fokus-kopf">
-      <div>
+      <div id="fokus-titel">
         <div id="fokus-name"></div>
         <div id="fokus-unter"></div>
-        <div id="fokus-wer"></div>
       </div>
-      <button id="fokus-fenster" type="button" title="Diesen Chat als Fenster lösen, das du verschieben kannst">⧉ Als Fenster</button>
-      <button id="fokus-zu" type="button">Zurück · Esc</button>
+      <div id="fokus-knoepfe">
+        <button id="fokus-vor" class="pfeil" type="button" aria-label="Voriges laufendes Projekt">‹</button>
+        <button id="fokus-weiter" class="pfeil" type="button" aria-label="Nächstes laufendes Projekt">›</button>
+        <button id="fokus-fenster" type="button" title="Diesen Chat als Fenster lösen, das du verschieben kannst">⧉ Als Fenster</button>
+      </div>
+      <div id="fokus-wer"></div>
     </header>
     <div id="fokus-inhalt"></div>
     <div id="mitlesen" aria-label="Projektverlauf">
       <div id="mitlesen-kopf" role="status"></div>
       <div id="mitlesen-leiste">
         <div id="mitlesen-filter" role="group" aria-label="Verlauf zeigen von"></div>
+        <div id="uebergabe-sprung" class="hidden" role="group" aria-label="Übergaben zwischen den Programmen">
+          <button id="uebergabe-vor" type="button" aria-label="Zur vorigen Übergabe" title="Zur vorigen Übergabe">↑</button>
+          <span id="uebergabe-stand" role="status"></span>
+          <button id="uebergabe-nach" type="button" aria-label="Zur nächsten Übergabe" title="Zur nächsten Übergabe">↓</button>
+        </div>
         <button id="ablauf-vorlesen" type="button" aria-pressed="false" title="Erzählt den Weg dieses Projekts vom Start über Pull Request und Prüfung bis zum Aufräumen. Solange das Projekt offen ist, schweigen die anderen.">🔔 Ablauf vorlesen</button>
       </div>
       <div id="mitlesen-liste" tabindex="0"></div>
+      <button id="chat-ende" class="hidden" type="button">↓ Zur letzten Nachricht</button>
       <form id="chat-senden" class="hidden">
         <textarea id="chat-text" rows="2" maxlength="2000" placeholder="Nachricht an diesen Chat …"
                   aria-label="Nachricht an diesen Chat" title="Enter sendet, Umschalt+Enter macht eine neue Zeile"></textarea>
@@ -2993,6 +3016,8 @@ _SKRIPT = r"""(function () {
       return issueProjekt(is) === projektKey(projekt) && !begonnen[is.nummer];
     }).map(function (is) { return { i: is, p: projektKey(projekt) }; }).sort(function (a, b) { return position(a) - position(b); });
     unter.push(offen.length + " kommen noch");
+    if (cfAlle.some(function (f) { return !f.klein; })) { unter.push("✕ führt zurück zu deinen Chatfenstern"); }      // #848
+    fokusPfeile();
     el("fokus-unter").textContent = unter.join(" · ");
     var kern = el("fokus-inhalt"); leeren(kern);
     var raster = knoten("div", undefined, kern, "fokus-raster");
@@ -3042,14 +3067,55 @@ _SKRIPT = r"""(function () {
   }
   function fokusZeigen(projekt, harness) {
     if (!projekt) { return; }
+    entwurfMerken();
     fokusProjekt = projekt;
     fokusBauen(projekt);
     el("fokus").classList.remove("hidden");
     document.body.classList.add("fokus");
     // #360: den laufenden Chat mitlesen. Eine zweite Sitzung oeffnet nur „Chat fortsetzen (Terminal)“.
     mitlesenStart(projekt, harness);
+    entwurfHolen(projekt);
     fokusWer(projekt);
   }
+  // #853: Blättern durch die laufenden Projekte, in der Reihenfolge der Shuttles im Hangar.
+  function fokusReihe() {
+    var da = {};
+    return shuttles.filter(function (sh) {
+      var k = projektKey(sh.projekt);
+      if (!k || da[k] || sh.zustand === "gelandet") { return false; }
+      return (da[k] = true);
+    }).map(function (sh) { return sh.projekt; });
+  }
+  function fokusNachbar(schritt) {
+    var liste = fokusReihe(), hier = projektKey(fokusProjekt), i = liste.map(projektKey).indexOf(hier);
+    var ziel = i < 0 ? liste[schritt > 0 ? 0 : liste.length - 1] : liste[(i + schritt + liste.length) % liste.length];
+    return ziel && projektKey(ziel) !== hier ? ziel : "";
+  }
+  function fokusPfeile() {
+    [["fokus-vor", -1, "Voriges"], ["fokus-weiter", 1, "Nächstes"]].forEach(function (p) {
+      var ziel = fokusNachbar(p[1]), b = el(p[0]);
+      b.disabled = !ziel;
+      b.title = ziel ? p[2] + " laufendes Projekt: " + ziel : "Gerade läuft kein weiteres Projekt";
+    });
+  }
+  function fokusBlaettern(schritt) {
+    var ziel = fokusNachbar(schritt);
+    if (!ziel) { return; }
+    if (diktatAn(DIKTAT_CHAT)) { chatStatus("Die Aufnahme läuft noch. Beende sie, dann kannst du blättern.", true); return; }
+    if (terminalId) { terminalZeigen(true); terminalStatus("Das Terminal läuft noch. Beende es mit Stop, dann kannst du blättern."); return; }
+    fokusSchliessen();
+    fokusZeigen(ziel, harnessVon(ziel));
+  }
+  el("fokus-vor").addEventListener("click", function () { fokusBlaettern(-1); });
+  el("fokus-weiter").addEventListener("click", function () { fokusBlaettern(1); });
+  window.addEventListener("keydown", function (e) {
+    var schritt = { ArrowLeft: -1, ArrowRight: 1 }[e.key], karte = el("detailkarte").classList, ort = e.target;
+    if (!schritt || !fokusProjekt || e.defaultPrevented || e.repeat || e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) { return; }
+    if (document.querySelector("dialog[open]") || karte.contains("oben") && !karte.contains("hidden")) { return; }
+    if (ort.closest && ort.closest("input, textarea, select, [contenteditable]")) { return; }      // hier wird getippt
+    if (ort.closest && ort.closest("#fokus-inhalt") && el("fokus-inhalt").scrollWidth > el("fokus-inhalt").clientWidth) { return; }      // hier rollt das Kanban
+    e.preventDefault(); fokusBlaettern(schritt);
+  });
   // --- Laufenden Chat mitlesen (#360): nur Lesen, nur solange die Detailansicht offen ist ---------
   var mitlesenLauf = 0, mitlesenMarke = "", mitlesenZiel = null, chatSendet = false;
   var MITLESEN_STATUS = { rechnet: "arbeitet", bereit: "wartet auf Eingabe", inaktiv: "ruht" };
@@ -3085,11 +3151,11 @@ _SKRIPT = r"""(function () {
       chatStatus("");
       chatQuittung = null;
     }
-    mitlesenZiel = d.sitzung ? { thema: d.thema, harness: d.harness, sitzung: d.sitzung } : null;
+    mitlesenZiel = d.sitzung ? { thema: d.thema, harness: d.harness, sitzung: d.sitzung, projekt: verlauf.projekt } : null;
     el("chat-senden").classList.toggle("hidden", !mitlesenZiel);
     verlauf.filter = d.filter || "";
     verlaufFilter(d.programme || []);
-    if (!d.sitzung) { kopf.textContent = d.grund || d.fehler || "Kein Chat gefunden."; leeren(liste); return; }
+    if (!d.sitzung) { kopf.textContent = d.grund || d.fehler || "Kein Chat gefunden."; leeren(liste); sprungZeigen(); return; }
     var name = NAME[d.harness] || d.harness;
     if (zielZuletzt && zielZuletzt !== d.sitzung && (feld.value.trim() || diktatAn(DIKTAT_CHAT))) {      // mitten im Schreiben oder Sprechen: nie still an ein anderes Programm
       zielNeu = name;
@@ -3134,7 +3200,7 @@ _SKRIPT = r"""(function () {
     if (b.rolle === "agent") { z.style.borderLeftColor = farbe(b.harness); }
     return z;
   }
-  function verlaufZeichnen(erstes) { verlaufMalen(el("mitlesen-liste"), verlauf, verlaufAelter, erstes); }
+  function verlaufZeichnen(erstes) { verlaufMalen(el("mitlesen-liste"), verlauf, verlaufAelter, erstes); sprungZeigen(); }
   function verlaufMalen(liste, verlauf, aelter, erstes) {      // #852: auch für die Chatfenster
     var unten = erstes || liste.scrollHeight - liste.scrollTop - liste.clientHeight < 40;
     // #436: Aufgeklapptes und die gelesene Stelle überstehen das Nachladen. Der erste sichtbare Beitrag ist der Anker.
@@ -3191,6 +3257,73 @@ _SKRIPT = r"""(function () {
       "&filter=" + encodeURIComponent(verlauf.wahl);
   }
   el("mitlesen-liste").addEventListener("scroll", function () { if (this.scrollTop < 80 && mitlesenMarke) { verlaufAelter(); } });
+  // #848: zur letzten Nachricht und von Übergabe zu Übergabe springen
+  var sprungOrt = 0, sprungMeldung = "", sprungBis = 0;
+  function amEnde(liste) { return liste.scrollHeight - liste.scrollTop - liste.clientHeight < 40; }
+  function sprungZeigen() {
+    var liste = el("mitlesen-liste"), marken = Array.from(liste.querySelectorAll(".ml-wechsel")), n = marken.length;
+    var i = marken.findIndex(function (z) { return z.classList.contains("ziel"); });
+    el("chat-ende").classList.toggle("hidden", amEnde(liste));
+    el("uebergabe-sprung").classList.toggle("hidden", !n && (!verlauf.aelter || !!verlauf.filter));
+    el("uebergabe-stand").textContent = Date.now() < sprungBis ? sprungMeldung : i >= 0 ? "Übergabe " + (i + 1) + " von " + n : n + (n === 1 ? " Übergabe" : " Übergaben");
+  }
+  // lagen: Abstand jeder Trennzeile zum oberen Rand der Liste. jetzt: zuletzt angesprungene, falls seither nicht gescrollt wurde.
+  function uebergabeZiel(lagen, jetzt, schritt, hoehe, ende) {
+    if (jetzt >= 0) { return lagen[jetzt + schritt] === undefined ? -1 : jetzt + schritt; }
+    if (schritt > 0) { return ende ? -1 : lagen.findIndex(function (y) { return y > 12; }); }
+    var grenze = ende ? hoehe : 4;      // ganz unten zählt auch, was gerade zu sehen ist
+    return lagen.filter(function (y) { return y < grenze; }).length - 1;
+  }
+  async function uebergabeSpringen(schritt, nochmal) {
+    var liste = el("mitlesen-liste"), marken = Array.from(liste.querySelectorAll(".ml-wechsel")), oben = liste.getBoundingClientRect().top, lauf = mitlesenLauf;
+    var lagen = marken.map(function (z) { return z.getBoundingClientRect().top - oben; });
+    var jetzt = Math.abs(liste.scrollTop - sprungOrt) < 2 ? marken.findIndex(function (z) { return z.classList.contains("ziel"); }) : -1;
+    var i = uebergabeZiel(lagen, jetzt, schritt, liste.clientHeight, amEnde(liste));
+    if (i < 0) {
+      if (schritt < 0 && verlauf.aelter && !nochmal) {      // die vorige Übergabe kann im noch nicht geladenen Teil liegen
+        await verlaufAelter();
+        if (lauf === mitlesenLauf) { uebergabeSpringen(schritt, true); }
+        return;
+      }
+      sprungMeldung = schritt > 0 ? "Danach kommt keine." : verlauf.aelter ? "Noch keine gefunden, ↑ sucht weiter." : "Davor gibt es keine.";
+      sprungBis = Date.now() + 4000; sprungZeigen();
+      return;
+    }
+    marken.forEach(function (z, n) { z.classList.toggle("ziel", n === i); });
+    liste.scrollTop += lagen[i] - 8;
+    sprungOrt = liste.scrollTop; sprungBis = 0;
+    sprungZeigen();
+  }
+  el("mitlesen-liste").addEventListener("scroll", sprungZeigen);
+  el("uebergabe-vor").addEventListener("click", function () { uebergabeSpringen(-1); });
+  el("uebergabe-nach").addEventListener("click", function () { uebergabeSpringen(1); });
+  el("chat-ende").addEventListener("click", function () {
+    var liste = el("mitlesen-liste"); liste.scrollTop = liste.scrollHeight; liste.focus({ preventScroll: true });
+  });
+  // #853: Begonnene Texte je Projekt, nur im Speicher dieser Seite. Der gemerkte Empfänger hält die Rückfrage beim Wechsel am Leben.
+  var entwuerfe = Object.create(null);
+  function entwurfMerken() {
+    if (!fokusProjekt) { return false; }
+    var feld = el("chat-text"), k = projektKey(fokusProjekt), da = !!feld.value.trim() && chatSendet !== mitlesenLauf;      // was gerade hinausgeht, ist kein Entwurf
+    if (da) { entwuerfe[k] = { text: feld.value, neu: zielNeu, zuletzt: zielZuletzt }; } else { delete entwuerfe[k]; }
+    feld.value = "";
+    return da;
+  }
+  function entwurfHolen(projekt) {
+    var k = projektKey(projekt), e = entwuerfe[k];
+    if (!e) { return; }
+    delete entwuerfe[k];
+    el("chat-text").value = e.text; zielNeu = e.neu; zielZuletzt = e.zuletzt;
+    chatKnopf();
+  }
+  function entwurfZurueck(ziel, text, meldung) {      // Senden misslang, als das Projekt schon verlassen war
+    var k = projektKey(ziel.projekt), offen = !!fokusProjekt && projektKey(fokusProjekt) === k, feld = el("chat-text");
+    var rest = offen ? feld.value : (entwuerfe[k] || { text: "" }).text, ganz = text + (rest.trim() ? "\n" + rest : "");
+    if (offen) { feld.value = ganz; zielZuletzt = ziel.sitzung; chatStatus(meldung, true); return; }
+    entwuerfe[k] = { text: ganz, neu: "", zuletzt: ziel.sitzung };
+    tickerZeigen(ziel.projekt + ": " + meldung);
+  }
+  function entwurfOffen() { return Object.keys(entwuerfe).length > 0; }
   // #371: Enter sendet an die gezeigte Sitzung; der Server prüft sie erneut. Kein automatischer zweiter Versuch.
   var chatQuittung = null, zielNeu = "", zielZuletzt = "";
   function chatStatus(text, warn) {
@@ -3207,7 +3340,7 @@ _SKRIPT = r"""(function () {
       zielNeu = ""; return;
     }
     chatQuittung = null;
-    chatSendet = true; feld.readOnly = true; chatKnopf();
+    chatSendet = lauf; feld.readOnly = true; chatKnopf();      // die Nummer sagt, aus welchem Chat gesendet wird
     chatStatus("Wird gesendet …");
     var antwort = await chatPost(ziel, text), d = antwort.daten, gut = antwort.gut, meldung = antwort.meldung;
     chatSendet = false; feld.readOnly = false;
@@ -3215,7 +3348,7 @@ _SKRIPT = r"""(function () {
       if (gut) { feld.value = zielNeu = ""; }
       chatQuittung = d && d.zeit ? { sid: ziel.sitzung, zeit: d.zeit } : null;
       chatStatus(meldung, !gut || (d && d.status === "wartet_auf_weckung"));
-    }
+    } else if (!gut) { entwurfZurueck(ziel, text, meldung); }
     chatKnopf();
   }
   async function chatPost(ziel, text) {      // #852: der eine Sendeweg für Projektchat und Fenster
@@ -3248,7 +3381,7 @@ _SKRIPT = r"""(function () {
     chatQuittung = null; chatStatus(""); chatKnopf();
     mitlesenMarke = "";
     el("mitlesen-kopf").textContent = "Chat wird geladen …";
-    leeren(el("mitlesen-liste"));
+    leeren(el("mitlesen-liste")); sprungZeigen();
     while (lauf === mitlesenLauf) {
       if (!document.hidden) {
         try {
@@ -3268,6 +3401,7 @@ _SKRIPT = r"""(function () {
   function mitlesenStop() { ++mitlesenLauf; }
   function fokusSchliessen() {
     terminalStoppen();
+    if (entwurfMerken()) { tickerZeigen("Dein Text für " + fokusProjekt + " ist noch nicht gesendet. Er wartet in der Projektansicht."); }
     mitlesenStop();
     el("terminal-bereich").classList.remove("offen");
     terminalZeigen(false);
@@ -3597,6 +3731,7 @@ _SKRIPT = r"""(function () {
     }
     if ((t.programme || []).length) { programmFolge(eltern, t); }
   }
+  var fokusEinstAuf = false;
   function fokusWer(projekt) {      // im Projekt-Fokus: wer ist zuständig, und hier umstellen
     var ziel = el("fokus-wer"); leeren(ziel);
     var frage = knoten("div", undefined, ziel); frage.id = "fokus-frage"; frage.classList.add("hidden");
@@ -3604,8 +3739,11 @@ _SKRIPT = r"""(function () {
     var name = (themaZu(projekt) || {}).thema || projekt;
     var t = (steuer.themen || []).filter(function (x) { return x.thema === name; })[0];
     if (!t) { return; }
-    einstFelder(ziel, t);
-    knoten("span", einstLimitText(t), ziel, "einst-hilfe");
+    var kasten = knoten("details", undefined, ziel, "einst-projekt"), kopf = knoten("summary", undefined, kasten);      // #848: zugeklappt eine Zeile
+    kasten.open = fokusEinstAuf;
+    kasten.addEventListener("toggle", function () { fokusEinstAuf = kasten.open; });
+    knoten("b", "Einstellungen", kopf); knoten("span", einstLimitText(t), kopf);
+    einstFelder(kasten, t);
   }
   function steuerungOeffnen() {
     if (!steuer) { steuerAbrufen(function () { if (steuer) { steuerungOeffnen(); } }); return; }
@@ -4897,11 +5035,15 @@ _SKRIPT = r"""(function () {
         if (!gezeigt.length) { knoten("div", "Keine erledigten Aufgaben für diese Auswahl.", l, "leer"); }
         return;
       }
-      var auf = !!erledigtAuf[g.projekt], kopf = knoten("button", undefined, l, "erledigt-kopf");
+      var auf = !!erledigtAuf[g.projekt], reihe = knoten("div", undefined, l, "erledigt-reihe"), kopf = knoten("button", undefined, reihe, "erledigt-kopf");
       kopf.type = "button"; kopf.setAttribute("aria-expanded", String(auf));
       knoten("span", auf ? "▾" : "▸", kopf); knoten("b", g.projekt || "Ohne Projekt", kopf); knoten("span", String(g.aufgaben.length), kopf, "pill");
       kopf.addEventListener("click", function () { erledigtAuf[g.projekt] = !auf; dockZeigen(); });
-      if (g.projekt) { neuSeitZeigen(l, g); }
+      if (g.projekt) {      // #853
+        var hin = (((board && board.themen) || []).filter(function (t) { return projektKey(t.thema) === projektKey(g.projekt); })[0] || {}).thema || g.projekt;
+        steuerKnopf(reihe, "Ansehen", function () { fokusZeigen(hin, harnessVon(hin)); }).setAttribute("aria-label", "Projektansicht von " + g.projekt + " öffnen");
+        neuSeitZeigen(l, g);
+      }
       if (!auf) { return; }
       var alle = erledigtAlle[g.projekt];
       (alle ? g.aufgaben : g.aufgaben.slice(0, ERLEDIGT_KURZ)).forEach(function (p) { gelandetKarte(l, p); });
@@ -8948,7 +9090,7 @@ _SKRIPT = r"""(function () {
       .then(function (d) {
         if (!d || !d.start_id) { return; }
         if (!serverStartId) { serverStartId = d.start_id; return; }
-        if (d.start_id !== serverStartId && !cfUngesendet() && !chatSendet && !(fokusProjekt && el("chat-text").value.trim()) && !anrufAktiv && !ruf && !diktat) { location.reload(); }
+        if (d.start_id !== serverStartId && !cfUngesendet() && !chatSendet && !(fokusProjekt && el("chat-text").value.trim()) && !entwurfOffen() && !anrufAktiv && !ruf && !diktat) { location.reload(); }
       })
       .catch(function () {});
   }

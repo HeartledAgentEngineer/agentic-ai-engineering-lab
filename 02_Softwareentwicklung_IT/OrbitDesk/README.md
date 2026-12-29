@@ -128,6 +128,12 @@ OrbitDesk ist die verlässliche Steuerzentrale für mehrere parallele Coding-Pro
   Der Zieltext wird weder gespeichert noch geändert.
 - **Projektansicht (#438):** „Kanban + Chat öffnen“ zeigt „Was noch kommt“ (mit Maus oder ↑ ↓ sortierbar, dieselbe
   Reihenfolge wie Warteschlange und Orbi), „In Arbeit“, Pull Requests nach Stufe und „Abgeschlossen“ mit dem Neuesten oben.
+  Das X oben rechts oder Esc führt zurück. Die Einstellungen des Projekts sind eine Zeile und klappen auf Klick auf (#848).
+- **Im Projektchat springen (#848):** Wer hochgescrollt hat, sieht den Knopf „Zur letzten Nachricht“. Mit ↑ und ↓ springst du zur vorigen und
+  nächsten Übergabe zwischen den Programmen. Liegt die vorige weiter oben, lädt ↑ ein Stück älteren Verlauf nach.
+- **Durch Projekte blättern (#853):** ‹ und › in der Projektansicht führen zum vorigen und nächsten laufenden Projekt, am PC auch die Pfeiltasten
+  links und rechts, solange du nicht in einem Feld schreibst. Ein begonnener Text bleibt bei seinem Projekt, bis du die Seite schließt, und wird
+  nirgends gespeichert. Unter „Erledigt“ öffnet „Ansehen“ die Projektansicht.
 - **Beschreibung lesen und ändern (#437):** Ein Klick auf eine Karte oder ein Shuttle zeigt den Text des Issues oder Pull
   Requests mit Häkchenliste. „Bearbeiten“ ändert Titel und Text, geschrieben wird erst mit „Auf GitHub speichern“. Hat sich
   der Text dort inzwischen geändert, bleibt er stehen und beide Fassungen erscheinen. Ein Entwurf übersteht das Schließen
