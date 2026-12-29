@@ -1,5 +1,16 @@
 ## Unveröffentlicht
 
+## [0.12.15] - 2026-12-29
+
+### Neu
+
+- Orbi erkennt den Wunsch nach einem neuen Issue sofort und zeigt Projekt und Titel, ohne erst in den Chats nachzusehen. Ähnliche Issues sucht er nebenher und ergänzt sie (#857).
+- Lange Fehlermeldungen an Orbi werden zu einem Vorschlag für ein Issue (#857).
+
+### Geändert
+
+- „Ja“ wird sofort bestätigt, das Anlegen läuft im Hintergrund. Erfolg und Fehlschlag stehen im Orbi-Chat und werden angesagt. Jedes Issue wird höchstens einmal gesendet, auch nach doppeltem „Ja“ oder Neustart (#857).
+
 ## [0.12.14] - 2026-12-29
 
 ### Neu

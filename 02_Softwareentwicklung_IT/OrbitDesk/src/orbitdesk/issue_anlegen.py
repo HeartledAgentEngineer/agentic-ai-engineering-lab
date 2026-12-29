@@ -16,6 +16,7 @@ from typing import Any, Callable
 from . import chat_inspektor, issue_aktionen, leitwarte_bindung as bindung, leitwarte_daten as ld
 
 TITEL_MIN, TITEL_MAX, TEXT_MAX = 3, 80, 600
+WUNSCH_MAX = 2000      # #857: so viel nimmt das Orbi-Textfeld an, eine Fehlermeldung ist schnell länger als 600 Zeichen
 _VERSION = re.compile(r"^(.+?)\s+v(\d+)\.(\d+)\.(\d+)\s*:", re.I)
 
 
@@ -66,15 +67,15 @@ def _pii_funde(text: str, repo: Path, *, namen_pflicht: bool = False) -> list[st
     return sorted({f.kategorie for z in zeilen for f in pii.pruefe_zeile("aufgabe", 1, z, erlaubt, namen)})
 
 
-def entwurf(projekt: str, titel: str, text: str = "", *, repo: Path | None = None,
+def entwurf(projekt: str, titel: str, text: str = "", *, repo: Path | None = None, laenge: int = TEXT_MAX,
             pii_fn: Callable[[str, Path], list[str]] = _pii_funde) -> dict[str, str]:
     """Bereinigt und prüft. Jede Ablehnung ist ein `Abgelehnt` mit Grund."""
     projekt = bindung.projekt(projekt)
     if not projekt or chat_inspektor.ist_sensibles_thema(projekt):
         raise Abgelehnt(f"Zu {projekt or 'diesem Projekt'} lege ich keine Aufgabe an, das Projekt ist sensibel und GitHub ist öffentlich.")
     titel, text = (re.sub(r"\s+", " ", str(w or "")).strip() for w in (titel, text))
-    if len(text) > TEXT_MAX:
-        raise Abgelehnt(f"Die Beschreibung ist länger als {TEXT_MAX} Zeichen. Bitte kürzer.")
+    if len(text) > laenge:
+        raise Abgelehnt(f"Die Beschreibung ist länger als {laenge} Zeichen. Bitte kürzer.")
     try:
         funde = pii_fn(f"{titel}\n{text}\n", repo or ld.repo_wurzel())      # im Original, vor jeder Bereinigung
     except Exception:  # noqa: BLE001 - ohne Prüfung geht nichts nach draußen
@@ -145,6 +146,17 @@ def _voller_titel(projekt: str, titel: str, offene: list[dict[str, Any]]) -> str
     return f"{letzte[1]} v{letzte[2]}.{letzte[3]}.{int(letzte[4]) + 1}: {titel}"
 
 
+def _marke(kennung: str) -> str:
+    """Unsichtbar auf GitHub. Daran findet OrbitDesk ein Issue wieder, dessen Anlegen niemand bestätigt hat (#857)."""
+    return f"<!-- orbitdesk-auftrag: {kennung} -->"
+
+
+def finden(kennung: str, *, repo: Path | None = None, runner: Callable[[list[str], Path], str] = issue_aktionen._ausfuehren) -> tuple[int, str] | None:
+    """Nur lesen: das Issue mit dieser Kennung, auch wenn es schon geschlossen ist."""
+    liste = json.loads(runner(["gh", "issue", "list", "--state", "all", "--limit", "200", "--json", "number,title,body"], repo or ld.repo_wurzel()) or "[]")
+    return next(((int(i["number"]), str(i["title"])) for i in liste if _marke(kennung) in str(i.get("body") or "")), None)
+
+
 def _text(titel: str, text: str, herkunft: str = "Über Orbi", kriterien: str = "") -> str:
     plan = "\n".join(f"- [ ] {p}" for p in punkte(kriterien)) or "- [ ] Umfang klären\n- [ ] Bauen und testen"
     return (f"## Kurzfassung\n**Worum geht es?** {text or titel}\n\n**Plan**\n{plan}\n\n"
@@ -152,11 +164,14 @@ def _text(titel: str, text: str, herkunft: str = "Über Orbi", kriterien: str = 
 
 
 def anlegen(projekt: str, titel: str, text: str = "", *, repo: Path | None = None, herkunft: str = "Über Orbi", kriterien: str = "",
+            laenge: int = TEXT_MAX, marke: str = "", vor_dem_senden: Callable[[], None] = lambda: None,
             runner: Callable[[list[str], Path], str] = issue_aktionen._ausfuehren,
             pii_fn: Callable[[str, Path], list[str]] = _pii_funde) -> tuple[int, str]:
-    """Legt genau eine Aufgabe an und liefert Nummer und Titel. Wiederholt nie von allein."""
+    """Legt genau eine Aufgabe an und liefert Nummer und Titel. Wiederholt nie von allein.
+
+    `vor_dem_senden` läuft nach allen Prüfungen, direkt vor dem einen Aufruf, der etwas anlegt (#857)."""
     repo = repo or ld.repo_wurzel()
-    d = entwurf(projekt, titel, text, repo=repo, pii_fn=pii_fn)
+    d = entwurf(projekt, titel, text, repo=repo, pii_fn=pii_fn, laenge=laenge)
     if kriterien:
         kriterien = entwurf(projekt, titel, "; ".join(punkte(kriterien)), repo=repo, pii_fn=pii_fn)["text"]      # dieselbe Prüfung
     labels = _labels(d["thema"], repo, runner)
@@ -167,9 +182,10 @@ def anlegen(projekt: str, titel: str, text: str = "", *, repo: Path | None = Non
     for i in offene:
         if str(i["title"]).split(":", 1)[-1].strip().lower() == d["titel"].lower():
             raise Abgelehnt(f"Diese Aufgabe gibt es schon als Nummer {i['number']}.")
-    voll = _voller_titel(d["thema"], d["titel"], offene)
+    voll, koerper = _voller_titel(d["thema"], d["titel"], offene), _text(d["titel"], d["text"], herkunft, kriterien) + (f"\n{_marke(marke)}\n" if marke else "")
+    vor_dem_senden()
     try:
-        ausgabe = runner(["gh", "issue", "create", "--title", voll, "--body", _text(d["titel"], d["text"], herkunft, kriterien), "--label", labels[0]], repo)
+        ausgabe = runner(["gh", "issue", "create", "--title", voll, "--body", koerper, "--label", labels[0]], repo)
         ld.issues_verwerfen()
     except subprocess.TimeoutExpired:
         raise Abgelehnt("GitHub hat nicht rechtzeitig geantwortet. Schau bitte nach, ob die Aufgabe trotzdem da ist.") from None

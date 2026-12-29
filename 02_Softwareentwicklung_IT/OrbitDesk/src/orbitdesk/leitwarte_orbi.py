@@ -119,10 +119,12 @@ def frage(
     antworten_fn: Callable[..., str] | None = None,
     lauf_fn: Callable[[], Any] | None = None,
     board_fn: Callable[[], dict] | None = None,
+    nebenher: bool = False,
 ) -> dict[str, Any]:
     """Eine Textfrage an Orbi; liefert Antwort, Weg (Art, Lesebefehl) und Werkzeugschritte.
 
     `vorschlag` ist die Kennung des Vorschlags, den das Gerät zeigt: „ja“ gilt nur diesem (#475).
+    `nebenher`: Das Gerät holt Nachgereichtes selbst ab (#857). Sonst, etwa am Handy, wartet die Antwort auf das Ergebnis.
     """
     if antworten_fn is None or lauf_fn is None:
         from . import orbi_sitzung   # spät: lädt den Sprachagenten erst beim ersten Chat
@@ -136,6 +138,7 @@ def frage(
     saetze: list[str] = []
     lauf = lauf_fn()
     lauf.nur_hier, lauf.vorschlag_soll = True, vorschlag[:64]
+    lauf.nebenher = nebenher
     if board_fn is not None:
         lauf.board_fn = board_fn
     rueckgabe = antworten_fn(text, saetze.append, None, lauf=lauf)
@@ -158,6 +161,7 @@ def frage(
         **({"plan_offen": lauf.plan_offen} if getattr(lauf, "plan_offen", None) is not None else {}),
         **({"loeschen": True} if getattr(lauf, "wartet", False) and getattr(lauf, "loeschen", False) else {}),
         **({"vorschlag": lauf.vorschlag} if getattr(lauf, "vorschlag", "") else {}),
+        **({"nebenher": lauf.nebenher_id} if getattr(lauf, "nebenher_id", "") else {}),
         **({"quellen": lauf.quellen} if getattr(lauf, "quellen", None) else {}),
     }
 

@@ -207,6 +207,19 @@ def fortschreiben(board: dict[str, Any], jetzt: datetime | None = None) -> list[
         return sorted(d["ereignisse"], key=lambda e: e["nr"])[-NEUE:]
 
 
+def melden(art: str, kennung: str, text: str, projekt: str = "", jetzt: datetime | None = None) -> dict[str, Any]:
+    """#857: Hält ein Ergebnis fest, das nicht aus dem Stand kommt, etwa ein angelegtes oder gescheitertes Issue."""
+    with _sperre:
+        d = _lesen()
+        if schon := next((e for e in reversed(d["ereignisse"]) if (e.get("kennung"), e.get("text")) == (kennung, text)), None):
+            return schon      # nach einem Neustart nachgeholt
+        d["nr"] += 1
+        ereignis = dict(nr=d["nr"], art=art, kennung=kennung, text=text, zeit=_iso(jetzt or datetime.now(timezone.utc)), **({"projekt": projekt} if projekt else {}))
+        d["ereignisse"].append(ereignis)
+        _schreiben(d)
+        return ereignis
+
+
 def gespraeche(verlauf: list[dict[str, Any]], jetzt: datetime | None = None) -> list[dict[str, Any]]:
     """Sichert fertige Wechsel der Sitzung und liefert die früheren, die nicht mehr in der Sitzung stehen."""
     jetzt = jetzt or datetime.now(timezone.utc)

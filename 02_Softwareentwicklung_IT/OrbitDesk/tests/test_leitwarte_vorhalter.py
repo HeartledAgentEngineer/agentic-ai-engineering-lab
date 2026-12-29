@@ -101,7 +101,7 @@ def _orbi_server(tmp_path, monkeypatch, v):
     monkeypatch.setattr(folgestart, "status", lambda: {})
     monkeypatch.setattr(issue_reihenfolge, "lesen", lambda b: {})
     monkeypatch.setattr(leitwarte_orbi, "frage",
-                        lambda text, board_fn: orbi_status.antwort(board_fn(), "aktiv"))
+                        lambda text, board_fn, **_k: orbi_status.antwort(board_fn(), "aktiv"))
     srv = mobile_server.server_erstellen("127.0.0.1", 0, token="t"*40, entscheidungen_pfad=tmp_path / "e.jsonl",
                                          board_fn=v.holen, zustellen_async=False)
     srv.board_vorhalter = v

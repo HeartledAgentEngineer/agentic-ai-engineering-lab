@@ -6,7 +6,7 @@ Sicherheits- und Datenschutzgrenzen (fail-closed, Plan M4 Fassung 3):
   (`127.0.0.1`, `::1`, `localhost`) oder eine explizite private/VPN-Einzel-IP (RFC 1918,
   Tailscale `100.64.0.0/10`, IPv6 ULA).
 - Kein Dateisystem-Serving: ausschließlich fest verdrahtete Routen (`/`, `/app.js`, `/leitwarte`, `/leitwarte.js`, `/api/status`,
-  `/api/board`, `/api/mcp` (POST, MCP-Allowlist), `/api/orbi/frage` (POST), `/api/anmelden` (POST, Einmal-Code, nur Loopback), `/api/orbi/verlauf`, `/api/orbi/hinweise`, `/api/entscheidungen`, `/api/entscheidungen/<id>/antworten`, `/api/entscheidungen/<id>/spaeter`).
+  `/api/board`, `/api/mcp` (POST, MCP-Allowlist), `/api/orbi/frage` (POST), `/api/anmelden` (POST, Einmal-Code, nur Loopback), `/api/orbi/verlauf`, `/api/orbi/nebenher`, `/api/orbi/hinweise`, `/api/entscheidungen`, `/api/entscheidungen/<id>/antworten`, `/api/entscheidungen/<id>/spaeter`).
 - Alle `/api/*`-Endpunkte verlangen `Authorization: Bearer <token>` mit konstantzeitigem Vergleich
   (`hmac.compare_digest`), `Host`-Header-Allowlist (DNS-Rebinding-Schutz) und auf `POST` zusätzlich
   `Origin`/`Referer`-Prüfung, `Content-Type: application/json` sowie hartes 8-KB-Body-Limit (`413`).
@@ -313,10 +313,11 @@ class OrbitDeskWebServer(ThreadingHTTPServer):
             uebernahmen=uebernahmen,
             technik=lambda: self.erkannt_vorhalter.ohne_warten().get("technik", []),
             kandidaten=lambda: self.erkannt_vorhalter.ohne_warten().get("kandidaten", []))
-        self.orbi_frage_fn = orbi_frage_fn or (lambda text, *vorschlag: leitwarte_orbi.frage(text, *vorschlag, board_fn=orbi_stand.Quelle(self.orbi_stand, self.leitwartenstand)))
+        self.orbi_frage_fn = orbi_frage_fn or (lambda text, *vorschlag: leitwarte_orbi.frage(text, *vorschlag, board_fn=orbi_stand.Quelle(self.orbi_stand, self.leitwartenstand), nebenher=True))
         if orbi_frage_fn is None:
             # #201: Orbi bekommt den belegten Zustand aus dem vorgehaltenen Board.
-            from . import orbi_fakten, orbi_sitzung as _orbi_sitzung
+            from . import orbi_auftrag, orbi_fakten, orbi_sitzung as _orbi_sitzung
+            orbi_auftrag.aufholen()      # #857: bestätigte Issues, die ein Neustart unterbrochen hat
             _orbi_sitzung.fakten_setzen(lambda: orbi_fakten.fakten_text(self.board_fn()))
         self.orbi_verlauf_fn = orbi_verlauf_fn or leitwarte_orbi.verlauf
         gesammelt = hinweise_vorhalten(lambda: orbi_proaktiv.hinweise())
@@ -793,6 +794,13 @@ class _OrbitDeskHandler(BaseHTTPRequestHandler):
                 self._sende_json(HTTPStatus.OK, hermes_kosten.standard().chats(zeitraum))
             except Exception:  # noqa: BLE001 - saubere Antwort statt Verbindungsabbruch, ohne Inhalt
                 self._sende_json(HTTPStatus.INTERNAL_SERVER_ERROR, {"fehler": "Kosten konnten nicht gelesen werden."})
+            return
+        if pfad == "/api/orbi/nebenher":   # #857: Ergebnis der Suche oder des Anlegens im Hintergrund
+            if not self._bearer_ok():
+                self._sende_json(HTTPStatus.UNAUTHORIZED, {"fehler": "Nicht autorisiert."})
+                return
+            from . import orbi_auftrag
+            self._sende_json(HTTPStatus.OK, orbi_auftrag.stand(parse_qs(urlparse(self.path).query).get("id", [""])[0][:64]))
             return
         if pfad == "/api/orbi/hinweise":
             if not self._bearer_ok():

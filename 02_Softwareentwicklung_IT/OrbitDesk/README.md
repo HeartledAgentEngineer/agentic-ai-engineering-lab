@@ -26,6 +26,13 @@ OrbitDesk ist die verlässliche Steuerzentrale für mehrere parallele Coding-Pro
   Projekt-Label und nächster Version. Es zählt das Projekt, das du nennst, auch ohne eigenen Chat. Fehlt auf GitHub das
   Projekt-Label, sagt Orbi das schon vor der Rückfrage. Persönliche Daten und sensible Projekte lehnt Orbi ab
   (`issue_anlegen.py`).
+- **Neues Issue ohne Warten (#857):** „Neues Issue für OrbitDesk: …“ oder „… Leg dafür ein Issue an“ erkennt Orbi ohne Sprachmodell
+  (`orbi_wunsch.py`) und zeigt sofort Projekt und Titel. Eine lange Fehlermeldung mit genau einem Projektnamen gilt als Beschreibung.
+  Label und ähnliche Issues prüft Orbi nebenher und ergänzt den Vorschlag. „Ja“ wird sofort beantwortet, angelegt wird im
+  Hintergrund (`orbi_auftrag.py`), und das Ergebnis steht als Zeile im Orbi-Chat. „Neues ansagen“ liest sie vor. Vor dem Senden steht der
+  Auftrag in `orbi-auftraege.sqlite`, deshalb entsteht auch bei doppeltem „Ja“ oder Neustart nur ein Issue. Antwortet GitHub nicht, sucht
+  Orbi das Issue an einer unsichtbaren Kennung und sendet nie ein zweites Mal. Vom Handy-Agenten aus wartet die Antwort weiter auf das
+  Ergebnis. Dauern stehen als `issue_vorschlag`, `issue_suche`, `issue_bestaetigt`, `issue_angelegt` und `issue_gescheitert` in `orbi.log`.
 - **Auftrag starten:** Links unter „Was noch kommt“ hat jedes Projekt genau einen Start. Dort steht die nächste Aufgabe, du
   wählst ein Programm (oder automatisch nach Kapazität) und tippst „🚀 Starten“. Orbi sagt an, was passiert, und startet erst nach
   „✅ Ja, starten“: Das Programm wird zuständig und sein Chat geweckt. Gibt es noch keinen, legt OrbitDesk ihn an. Eine andere Aufgabe
