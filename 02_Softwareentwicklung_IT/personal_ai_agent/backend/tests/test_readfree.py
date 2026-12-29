@@ -67,8 +67,8 @@ def test_zu_grosse_cloud_datei_meldet_die_groesse(monkeypatch):
 
 
 def test_suche(monkeypatch):
-    def suche(q):
-        return [dict(name=name, ist_ordner=ordner, fileid=4)
-                for name, ordner in [("A.PDF",False),("B.PDF",True),("C.txt",False)]]
-    monkeypatch.setattr(rf, "_dienst", lambda: SimpleNamespace(suche=suche))
-    assert json.loads(rf.suche(rf.Suche(begriff="A")).body) == [{"name":"A.PDF","fileid":4}]
+    stand = {"treffer": [], "laeuft": True, "fertig": 1, "gesamt": 9}
+    monkeypatch.setattr(rf, "_dienst", lambda: None)
+    monkeypatch.setattr(rf, "cloud_pdfs", SimpleNamespace(suche=lambda q, n: stand if (q, n) == ("A", True) else None))
+    antwort = rf.suche(rf.Suche(begriff="A", nachfrage=True))
+    assert json.loads(antwort.body) == stand and antwort.headers["cache-control"] == "no-store"

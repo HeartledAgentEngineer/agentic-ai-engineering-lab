@@ -14,6 +14,8 @@ Nur-Lesen-Scope — der Token duerfte technisch alles):
       Verschieben oder Loeschen.
     * ``Crypto Folder`` wird nicht geoeffnet und nicht durchsucht.
     * Kein rekursiver Lauf: ``suche`` sieht genau EINEN Ordner durch.
+      Einzige Ausnahme ist ``baum`` fuer das PDF-Verzeichnis (Issue #849,
+      Wunsch vom 29.12.2026), mit Grenze fuer Groesse und Dauer.
     * Der Token ist ein Geheimnis: Er steht nur im Request und taucht in
       keiner Fehlermeldung und keinem Log auf (siehe ``_ohne_geheimnis``).
 
@@ -27,6 +29,7 @@ import base64
 import json as _json
 import logging
 import os
+import time
 from typing import Any, Dict, List, Optional
 
 import httpx
@@ -323,6 +326,40 @@ class PCloudService:
         # "Banane", auch bei Umlauten).
         eintraege.sort(key=lambda e: (not e["ist_ordner"], e["name"].casefold()))
         return eintraege
+
+    def baum(self, folderid: int, max_bytes: int, timeout: float) -> Dict[str, Any]:
+        """Ein Ordner samt allem darunter in einer Abfrage, nur die noetigen Felder.
+
+        Wird die Antwort zu gross oder dauert sie zu lange, kommt ``PCloudZuGross``;
+        der Aufrufer teilt den Ast dann eine Ebene tiefer.
+        """
+        token = self.token
+        if not token:
+            raise PCloudNichtKonfiguriert("pCloud ist nicht konfiguriert: PCLOUD_TOKEN fehlt in der .env.")
+        felder = {"folderid": int(folderid), "recursive": 1, "auth": token,
+                  "filtermeta": "name,isfolder,folderid,fileid,modified,contents"}
+        roh, beginn = bytearray(), time.monotonic()
+        try:
+            with httpx.stream("GET", f"https://{self.host}/listfolder", params=felder, timeout=timeout) as antwort:
+                if antwort.status_code != 200:
+                    raise PCloudFehler(f"pCloud antwortete mit HTTP {antwort.status_code}.")
+                for stueck in antwort.iter_bytes():
+                    roh += stueck
+                    if len(roh) > max_bytes or time.monotonic() - beginn > timeout:
+                        raise PCloudZuGross("Ordner zu umfangreich fuer eine Abfrage.")
+            daten = _json.loads(roh)
+        except PCloudFehler:
+            raise
+        except httpx.TimeoutException:
+            raise PCloudZuGross("Ordner zu umfangreich fuer eine Abfrage.") from None
+        except Exception as e:                        # fremde Meldung kann die URL samt Token enthalten
+            raise PCloudFehler(f"pCloud nicht erreichbar ({e.__class__.__name__}).") from None
+        code = _als_code(daten.get("result"))
+        if code in ANMELDE_CODES:
+            raise _anmeldefehler(code)
+        if code != 0:
+            raise PCloudFehler(f"pCloud meldet Fehler {code}.")
+        return daten.get("metadata") or {}
 
     def suche(self, begriff: str, folderid: int = 0) -> List[Dict[str, Any]]:
         """Namenssuche in EINEM Ordner — Gross-/Kleinschreibung egal.

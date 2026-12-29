@@ -8382,7 +8382,7 @@ function zeigePersonenVerwaltung() {
 }
 
 async function sendMessage(text, ausWarteschlange = false, blaseSchonGezeigt = false, forceAgent = false, ziel = '', wartendesZitat = '') {
-    if (!forceAgent && !ziel && window.readfreeBefehl?.(text)) return;
+    if (!forceAgent && !ziel && await window.readfreeBefehl?.(text)) return; // „such das PDF … in meiner Cloud“ (#849)
     if (!forceAgent && !ziel && window.handySucheAusText && await window.handySucheAusText(text)) return; // „such in Signal nach …“ (#65)
     // QUIZ-KOMMANDO: "quiz starten", "anlernspiel", "lernspiel", "gesichtsspiel"
     if (text && typeof text === 'string') {
@@ -9056,7 +9056,6 @@ async function sendAudioForTranscription(audioBlob) {
 // =========================================
 
 async function appSprachbefehlAusfuehren(text) {
-    if (window.readfreeBefehl?.(text)) return true;
     if (!text || typeof text !== 'string') return false;
     let daten = null;
     try {
@@ -9154,6 +9153,10 @@ function sprachBedienen(name, p) {
         return Boolean(document.getElementById('alltag-text')?.value.trim()) && sprachKlick('alltag-senden');
     }
     if (name === 'handy_suchen') return window.handySuchen?.(p.app, p.begriff) === true;
+    if (name === 'pdf_suchen') {
+        sprachFensterSchliessen();
+        return window.readfreeSuchen?.(p.begriff, p.vorlesen === true) === true;
+    }
     if (name === 'absenden') {
         return aktiverTab === 'chat' && Boolean(dom.input.value.trim()) && sprachKlick('send-btn');
     }

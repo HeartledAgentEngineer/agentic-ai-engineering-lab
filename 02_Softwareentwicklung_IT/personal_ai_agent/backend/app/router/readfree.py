@@ -9,6 +9,7 @@ from pydantic import BaseModel, Field
 from starlette.concurrency import run_in_threadpool
 
 from app.router.cloud import _dienst, _ergebnis
+from app.services.cloud_pdfs import cloud_pdfs
 
 router = APIRouter(prefix="/api/readfree")
 LIMIT = 8 * 1024 * 1024
@@ -60,6 +61,7 @@ async def lokal(request: Request):
 
 class Suche(BaseModel):
     begriff: str = Field(min_length=1, max_length=120)
+    nachfrage: bool = False      # wartet auf das laufende Einlesen, stößt keines an
 
 
 class Auswahl(BaseModel):
@@ -68,10 +70,9 @@ class Auswahl(BaseModel):
 
 @router.post("/suche")
 def suche(anfrage: Suche):
-    dienst = _dienst()
-    treffer = _ergebnis(lambda: dienst.suche(anfrage.begriff))
-    return privat([{"name": e["name"], "fileid": e["fileid"]} for e in treffer
-                   if not e["ist_ordner"] and e.get("fileid") and e["name"].lower().endswith(".pdf")][:30])
+    """PDFs in der ganzen Cloud; beim ersten Mal liest der Agent die Ordner ein und meldet den Fortschritt (Issue #849)."""
+    _dienst()
+    return privat(_ergebnis(lambda: cloud_pdfs.suche(anfrage.begriff, anfrage.nachfrage)))
 
 
 @router.post("/cloud")

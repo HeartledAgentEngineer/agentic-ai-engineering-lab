@@ -92,6 +92,43 @@ _APP_SUCHE = tuple(re.compile(muster, re.IGNORECASE) for muster in (
 HANDY_APPS = {"signal": "Signal", "telegram": "Telegram", "whatsapp": "WhatsApp", "youtube": "deinem YouTube-Verlauf"}
 
 
+# Ein PDF in der Cloud suchen und im Bereich readFREE öffnen (Issue #849). Verlangt ein Suchwort am Satzanfang und
+# entweder „PDF“ oder „in der Cloud“; Fragen, Fotos und andere Orte bleiben beim Agenten.
+_PDF_ANREDE = re.compile(r"(?:(?:hey|ey|hallo|okay|ok|paul|orbi|bitte|(?:kannst|könntest) du)[\s,]+)+", re.IGNORECASE)
+_PDF_VERB = re.compile(r"(?:such(?:e|st)?|find(?:e|est)?|öffne|zeige?|hole?|lies|lese)\b", re.IGNORECASE)
+_PDF_VERB_AM_ENDE = re.compile(r"\s+(?:heraus|raus)?(?:suchen|finden|öffnen|zeigen|holen|vorlesen)$", re.IGNORECASE)
+_PDF_VORLESEN = re.compile(r"\s+(?:und\s+(?:dann\s+)?)?(?:lies|lese)\s+(?:(?:es|sie|das|die)\s+)?(?:mir\s+)?(?:bitte\s+)?vor$"
+                           r"|\s+(?:und\s+)?vorlesen$", re.IGNORECASE)
+_PDF_CLOUD = re.compile(r"\b(?:in|aus|auf|von)\s+(?:der|meiner)\s+p?-?cloud\b", re.IGNORECASE)
+_PDF_WORT = re.compile(r"\bpdf(?:s|[- ](?:datei|dokument))?\b", re.IGNORECASE)
+_PDF_NICHT = re.compile(r"\b(?:wie|ob|dass|was|warum|wann|wer|heraus|bild\w*|foto\w*|videos?|internet|web|netz|pc|rechner|computer|"
+                        r"handy|downloads?|archiv|chats?|whatsapp|signal|mails?|erstell\w*|reader)\b", re.IGNORECASE)
+_PDF_FUELL = {"mal", "mir", "bitte", "das", "die", "der", "den", "dem", "ein", "eine", "einen", "einer", "mein", "meine", "meinen",
+              "meiner", "nach", "über", "zu", "zum", "zur", "mit", "vom", "von", "namens", "raus", "vor", "datei", "dokument",
+              "doch", "heißt"}
+
+
+def _pdf_suche(satz: str) -> Optional[Dict[str, Any]]:
+    s = _PDF_ANREDE.sub("", " ".join(satz.split()).rstrip(".!? "), count=1) if _PDF_ANREDE.match(satz) else \
+        " ".join(satz.split()).rstrip(".!? ")
+    if len(s.split()) > 20 or not (_PDF_WORT.search(s) or _PDF_CLOUD.search(s)):
+        return None
+    vorn, hinten = _PDF_VERB.match(s), _PDF_VERB_AM_ENDE.search(s)
+    if not vorn and not hinten:
+        return None
+    vorlesen = bool(_PDF_VORLESEN.search(s) or re.match(r"(?:lies|lese)\b", s, re.IGNORECASE))
+    rest = _PDF_VERB.sub("", s, count=1) if vorn else s
+    rest = _PDF_VERB_AM_ENDE.sub("", _PDF_VORLESEN.sub("", rest))
+    rest = _PDF_WORT.sub(" ", _PDF_CLOUD.sub(" ", rest))
+    if _PDF_NICHT.search(rest):
+        return None
+    begriff = " ".join(w for w in re.findall(r"[\w.&-]+", rest) if w.lower() not in _PDF_FUELL).strip(" .-&")
+    if not begriff:
+        return None
+    return {"aktion": "pdf_suchen", "parameter": {"begriff": begriff[:120], "vorlesen": vorlesen},
+            "antwort": "Ich suche das PDF in deiner Cloud"}
+
+
 def _app_suche(satz: str) -> Optional[Dict[str, Any]]:
     s = " ".join(satz.split()).rstrip(".!?")
     for muster in _APP_SUCHE:
@@ -119,6 +156,9 @@ def _oberflaechenbefehl(segment: str) -> Optional[Dict[str, Any]]:
     for kennung, ansage, muster in _ZIEL_MUSTER:
         if muster.fullmatch(s):
             return {"aktion": "ziel_oeffnen", "parameter": {"ziel": kennung}, "antwort": ansage}
+    pdf = _pdf_suche(segment)
+    if pdf:
+        return pdf
     if _SCHLIESSEN.fullmatch(s):
         return {"aktion": "schliessen", "parameter": {}, "antwort": "Geschlossen"}
     if _BESTAETIGEN.fullmatch(s):
@@ -357,7 +397,7 @@ def analysiere_sprachbefehl(text: str) -> Dict[str, Any]:
 
     # Ganzsatz-Vorrang: Notiz-Befehle als Ganzes uebernehmen (kein Zerschneiden an " und ")
     ganzer = _analysiere_einzelbefehl(rohtext)
-    if ganzer and ganzer.get("aktion") in ("notiz_hinzufuegen", "alltag_vorbereiten", "handy_suchen"):
+    if ganzer and ganzer.get("aktion") in ("notiz_hinzufuegen", "alltag_vorbereiten", "handy_suchen", "pdf_suchen"):
         return {
             "ist_befehl": True,
             "aktionen": [ganzer],
