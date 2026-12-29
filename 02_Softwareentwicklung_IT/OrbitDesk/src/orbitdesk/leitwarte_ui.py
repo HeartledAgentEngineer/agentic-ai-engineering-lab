@@ -655,8 +655,12 @@ _SEITE = """<!doctype html>
     #diktat { min-width:44px; font-variant-numeric:tabular-nums; }
     .mik { display:inline-flex; align-items:center; justify-content:center; gap:6px; }      /* #832: schlichtes Zeichen, ruhige Aufnahme */
     .mik svg { width:17px; height:17px; fill:none; stroke:currentColor; stroke-width:1.8; stroke-linecap:round; }
-    #diktat.an, #chat-diktat.an { background:rgba(8,18,34,.72); color:#f1d3d3; border-color:rgba(232,120,120,.55); }
-    .mik.an svg { display:none; } .mik.an::before { content:""; width:9px; height:9px; border-radius:2px; background:#e87878; }
+    /* #832: dieselben Farben wie typeFREE. Grau bereit, Grün Aufnahme, Orange wird zu Text, Blau arbeitet. */
+    #orbi, #mitlesen { --auf-bereit:#a9b2bf; --auf-hoert:#3fcf77; --auf-wandelt:#e8963a; --auf-denkt:#4aa3ec; }
+    #diktat, #chat-diktat { color:var(--auf-bereit); }
+    #diktat.an, #chat-diktat.an { background:rgba(8,18,34,.72); color:#d6f5e2; border-color:var(--auf-hoert); }
+    #diktat.wandelt, #chat-diktat.wandelt { background:rgba(8,18,34,.72); color:var(--auf-wandelt); border-color:var(--auf-wandelt); }
+    .mik.an svg { display:none; } .mik.an::before { content:""; width:9px; height:9px; border-radius:2px; background:var(--auf-hoert); }
     .voice-box #anruf { font-size:.72rem; padding:3px 8px; letter-spacing:normal; text-transform:none; }
     #wellenform { flex:1 1 30px; width:30px; min-width:0; max-width:120px; height:18px; display:block; }
     #orbi-brain { flex:0 1 118px; min-width:0; font:inherit; font-size:.68rem; background:rgba(8,18,34,.72);
@@ -689,12 +693,13 @@ _SEITE = """<!doctype html>
     }
     .anruf-stand {
       font-size:.82rem; padding:5px 9px; border-radius:7px;
-      background:rgba(90,200,140,.14); border-left:3px solid #6fdc9c;
+      background:rgba(63,207,119,.13); border-left:3px solid var(--auf-hoert);
     }
     @media (pointer:coarse) { .anruf-stand.spricht { padding:13px 9px; } }      /* groß genug zum Antippen */
     .anruf-stand.spricht { background:rgba(95,176,255,.16); border-left-color:#5fb0ff; }
     .anruf-stand { font-size:.9rem; font-weight:600; }
-    .anruf-stand.denkt { background:rgba(245,175,78,.2); border-left-color:#f5af4e; }
+    .anruf-stand.denkt { background:rgba(74,163,236,.16); border-left-color:var(--auf-denkt); }
+    .anruf-stand.versteht { background:rgba(232,150,58,.18); border-left-color:var(--auf-wandelt); }
     .blase.denkt-noch { padding-bottom:7px; }
     .denkt-noch .laut { display:none; }      /* noch gibt es nichts vorzulesen */
     .anruf-stand.denkt, .denkt-noch { animation:orbi-denkt 1.6s ease-in-out infinite; }
@@ -8591,7 +8596,7 @@ _SKRIPT = r"""(function () {
     var st = el("anruf-stand"), zaehlt = art === "denkt" || art === "versteht";
     if (zaehlt && standUhr && standUhr.art === art) { return; }
     if (standUhr) { clearInterval(standUhr.takt); standUhr = null; }
-    st.classList.toggle("denkt", zaehlt);
+    st.classList.toggle("denkt", zaehlt); st.classList.toggle("versteht", art === "versteht");
     if (!zaehlt) { if (st.textContent !== text) { st.textContent = text; } return; }
     var seit = Date.now(); st.textContent = denkText(seit, art === "versteht");
     standUhr = { art: art, takt: setInterval(function () { st.textContent = denkText(seit, art === "versteht"); }, 1000) };
@@ -8995,10 +9000,10 @@ _SKRIPT = r"""(function () {
 
   // --- Sprechen statt tippen (#525): aufnehmen, in Text umwandeln, prüfen. Gesendet wird nur von Hand. ---
   var diktat = null, DIKTAT_S = 60;
-  function diktatKnopf(text, an) {      // „“ heißt bereit; während der Aufnahme steht die Zeit im Knopf
+  function diktatKnopf(text, an, wandelt) {      // „“ heißt bereit; während der Aufnahme steht die Zeit im Knopf
     var k = el(diktatOrt.knopf);
-    k.querySelector("span").textContent = text; k.classList.toggle("an", !!an);
-    k.setAttribute("aria-label", an ? "Aufnahme beenden, der Text kommt ins Feld" : diktatOrt.name);
+    k.querySelector("span").textContent = text; k.classList.toggle("an", !!an); k.classList.toggle("wandelt", !!wandelt);
+    k.setAttribute("aria-label", an ? "Aufnahme beenden, der Text kommt ins Feld" : wandelt ? "Aufnahme wird zu Text" : diktatOrt.name);
     diktatOrt.danach();
   }
   // Ein Klick auf „Senden“ während der Aufnahme beendet sie und schickt den erkannten Text gleich ab. Der Aufnahmeknopf füllt nur das Feld.
@@ -9067,7 +9072,7 @@ _SKRIPT = r"""(function () {
   async function diktatFertig(lauf) {
     var fertig = false;
     if (lauf.abbruch || lauf.ort.weg(lauf)) { lauf.teile = []; diktat = null; diktatKnopf(""); return; }
-    diktatKnopf("…");
+    diktatKnopf("…", false, true);
     try {
       var wav = await alsWav(new Blob(lauf.teile, { type: lauf.geraet.mimeType }));
       lauf.teile = [];

@@ -1,5 +1,11 @@
 ## Unveröffentlicht
 
+## [0.12.24] - 2026-12-29
+
+### Geändert
+
+- Die Aufnahme trägt überall dieselben Farben wie typeFREE: Grau ist bereit, Grün nimmt auf, Orange wird zu Text, Blau arbeitet (#832).
+
 ## [0.12.23] - 2026-12-29
 
 ### Neu
