@@ -495,6 +495,7 @@ def pr_eintrag(p: dict[str, Any]) -> dict[str, Any]:
         "ci": ci_zustand(p.get("statusCheckRollup")),
         "rot": rote_pruefungen(p.get("statusCheckRollup")),
         "beleg": pruefbeleg.github(p.get("statusCheckRollup"), projekt_aus_branch(p.get("headRefName", ""))),
+        "pruefungen": pruefbeleg.schritte(p.get("statusCheckRollup"), _github_url),
         "merge": merge_zustand(p.get("mergeStateStatus")),
         # #343: BLOCKED allein sagt nicht, warum - eine fehlende Freigabe belegt nur GitHubs Freigabestatus
         "freigabe_fehlt": p.get("reviewDecision") in ("REVIEW_REQUIRED", "CHANGES_REQUESTED"),

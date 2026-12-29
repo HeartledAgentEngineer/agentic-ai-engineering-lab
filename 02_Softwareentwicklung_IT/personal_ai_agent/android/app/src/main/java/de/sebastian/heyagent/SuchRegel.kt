@@ -47,7 +47,8 @@ data class SuchElement(
 object SuchRegel {
     const val MAX_BEGRIFF = 100
 
-    private val SUCHE = Regex("such|search", RegexOption.IGNORE_CASE)
+    private val SUCHE = Regex("""(?:such(?:e|en)|search)(?:\s+.*)?""", RegexOption.IGNORE_CASE)
+    private val SUCH_ID = Regex("(?:^|_)search(?:_|$|(?:View|Input|EditText|Button)$)", RegexOption.IGNORE_CASE)
     private val KNOPF = Regex("suche|suchen|search", RegexOption.IGNORE_CASE)
     private val VERLAUF = Regex("(wiedergabe)?verlauf durchsuchen|search (watch )?history", RegexOption.IGNORE_CASE)
     private val NIE = Regex(
@@ -64,9 +65,16 @@ object SuchRegel {
 
     fun istSuchfeld(e: SuchElement, app: SuchApp): Boolean {
         if (!e.editierbar || e.geheim || !e.sichtbar) return false
-        val merkmale = listOf(kurzeId(e), e.hinweis.orEmpty(), e.beschreibung.orEmpty())
-        if (merkmale.none { SUCHE.containsMatchIn(it) }) return false
-        return app.feldMuss == null || merkmale.drop(1).any { app.feldMuss.containsMatchIn(it) }
+        val teile = listOf(e.hinweis.orEmpty().trim(), e.beschreibung.orEmpty().trim())
+        if ((teile + kurzeId(e)).any { NIE.containsMatchIn(it) }) return false
+        if (app.feldMuss != null) return teile.any { VERLAUF.matches(it) }
+        return SUCH_ID.containsMatchIn(kurzeId(e)) || teile.any { SUCHE.matches(it) }
+    }
+
+    /** Bei mehreren Eingabefeldern niemals das erste auf Verdacht beschreiben. */
+    fun eindeutigesFeld(elemente: List<SuchElement>, app: SuchApp): Int? {
+        val i = elemente.indices.singleOrNull { elemente[it].sichtbar && elemente[it].editierbar }
+        return i?.takeIf { istSuchfeld(elemente[it], app) }
     }
 
     /**
@@ -79,7 +87,7 @@ object SuchRegel {
         // YouTube: Der Verlauf hat seine Suche in der Liste. Nur der genaue Wortlaut zaehlt.
         if (app.feldMuss != null) return VERLAUF.matches(e.text.orEmpty().trim()) || VERLAUF.matches(beschreibung)
         // Messenger: Kennung aus der App oder Beschreibung ausserhalb von Listen, nie sichtbarer Text.
-        return e.oben && (kurzeId(e).contains("search", ignoreCase = true) || (!e.inListe && KNOPF.matches(beschreibung)))
+        return e.oben && (SUCH_ID.containsMatchIn(kurzeId(e)) || (!e.inListe && KNOPF.matches(beschreibung)))
     }
 
     private fun gesperrt(e: SuchElement): Boolean =
