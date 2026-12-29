@@ -207,14 +207,17 @@ class CloudPdfs:
     def suche(self, begriff: str, nachfrage: bool = False) -> Dict[str, Any]:
         """Treffer und Stand des Verzeichnisses. ``nachfrage``: wartet nur auf ein laufendes Einlesen."""
         self._laden()
-        if self._fehler and not self._laeuft and nachfrage:
-            raise self._fehler
         treffer = self._treffer(begriff)
         alter = time.time() - self._zeit
         if not nachfrage and (self._liste is None or alter > FRISCH_S or (not treffer and alter > NACHSEHEN_S)):
             self._anstossen()
+        laeuft = self._laeuft
+        if not laeuft:                               # eben fertig geworden: erst jetzt stehen Liste und Fehler fest
+            treffer = self._treffer(begriff)
+            if self._fehler and (nachfrage or not treffer):
+                raise self._fehler
         # ``erster``: Das Verzeichnis entsteht gerade erst, weitere Treffer können folgen.
-        return {"treffer": treffer, "laeuft": self._laeuft, "erster": self._erster, "fertig": self._fertig,
+        return {"treffer": treffer, "laeuft": laeuft, "erster": self._erster, "fertig": self._fertig,
                 "teilweise": self._teilweise}
 
 

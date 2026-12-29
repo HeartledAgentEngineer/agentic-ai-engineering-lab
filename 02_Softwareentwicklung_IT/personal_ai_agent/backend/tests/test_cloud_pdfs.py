@@ -125,6 +125,20 @@ def test_nicht_erreichbar_ist_kein_leeres_ergebnis(dienst, cloud, caplog):
     assert _suche(dienst, "Mietvertrag") and "Mietvertrag" not in caplog.text and "Wohnung" not in caplog.text
 
 
+@pytest.mark.parametrize("kaputt", [False, True])
+def test_einlesen_endet_waehrend_der_antwort(dienst, cloud, kaputt):
+    def sofort():
+        dienst._laeuft, dienst._fehler = True, None
+        dienst._einlesen()
+    dienst._anstossen = sofort
+    cloud.kaputt = {10, 11} if kaputt else set()
+    if kaputt:
+        with pytest.raises(PCloudFehler):
+            dienst.suche("Mietvertrag")
+    else:
+        assert [t["fileid"] for t in dienst.suche("Mietvertrag")["treffer"]] == [2]
+
+
 @pytest.mark.parametrize("satz,begriff,vorlesen", [
     ("Suche PDF Probe", "Probe", False),
     ("Paul, such mal bitte das PDF Mietvertrag in meiner Cloud.", "Mietvertrag", False),

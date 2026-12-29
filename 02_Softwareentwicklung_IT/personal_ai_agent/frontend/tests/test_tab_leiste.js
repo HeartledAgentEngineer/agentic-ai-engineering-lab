@@ -32,11 +32,11 @@ async function main() {
     pruefe(!indexHtml.includes('id="codechat-btn"') && !indexHtml.includes('id="loop-btn"'),
         'Programmier-Chat-Knopf UND Hermes-Werkzeug-Knopf entfernt (14.12.2026, Wunsch Sebastian)');
     pruefe(indexHtml.includes('id="orbit-tab-dashboard"') && indexHtml.includes('id="orbit-tab-chat"'),
-        'Orbit-Leitwarte zweigeteilt: Orbi Chat + Kanban (#270)');
+        'Orbit-Leitwarte zweigeteilt: Orbi Chat + Projekte (#270, #867)');
     const posTabChat = indexHtml.indexOf('id="orbit-tab-chat"');
     const posTabKanban = indexHtml.indexOf('id="orbit-tab-dashboard"');
     pruefe(posTabChat > 0 && posTabKanban > posTabChat,
-        'Reihenfolge im OrbitDesk-Tab: Orbi Chat zuerst, dann Kanban (#270)');
+        'Reihenfolge im OrbitDesk-Tab: Orbi Chat zuerst, dann Projekte (#270)');
     pruefe((indexHtml.match(/class="orbit-untertab\b/g) || []).length === 2,
         'Genau zwei OrbitDesk-Untertabs vorhanden (#270)');
     pruefe(/id="orbit-tab-chat"[^>]*aria-selected="true"/.test(indexHtml) &&

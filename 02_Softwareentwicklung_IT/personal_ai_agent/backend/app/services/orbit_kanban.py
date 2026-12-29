@@ -97,6 +97,82 @@ def verlauf_lesen(board):
     return sorted(verlauf, key=lambda e: e["zeit"], reverse=True)
 
 
+def _text(wert, laenge=160):
+    return wert.strip()[:laenge] if isinstance(wert, str) else ""
+
+
+def _dicts(liste):
+    return [e for e in liste if isinstance(e, dict)] if isinstance(liste, list) else []
+
+
+def projekte_lesen(board, karten):
+    """Je Projekt: Aufgabe, Agent, letzter Schritt und Prüfstand (#867). Wartende zuerst, danach arbeitende.
+
+    ``technik`` ist der eigene Auszug von OrbitDesk für Projekte, deren Inhalte geschützt sind. Er nennt nur den technischen Stand.
+    """
+    from app.services import pc_bridge_service as pc
+
+    technik = board.get("technik") if isinstance(board.get("technik"), dict) else {}
+    prs = _dicts(board.get("prs")) + _dicts(technik.get("prs"))
+    plaetze = {}
+    for quelle in (technik.get("belegungen"), board.get("belegungen")):
+        for name, platz in (quelle.items() if isinstance(quelle, dict) else ()):
+            if isinstance(platz, dict) and (platz.get("branch") or _schluessel(name) not in plaetze):
+                plaetze[_schluessel(name)] = (str(name), platz)
+    namen = {_schluessel(k["projekt"]): k["projekt"] for k in reversed(karten) if k["projekt"] != "Unbekannt"}
+    projekte = []
+    for kennung in namen.keys() | plaetze.keys():
+        name, platz = plaetze.get(kennung, (namen.get(kennung), {}))
+        eigene = [k for k in karten if _schluessel(k["projekt"]) == kennung]
+        karte = next((k for k in eigene if k["nummer"] == platz.get("issue")), {})
+        pr = next((p for p in prs if platz.get("branch") and p.get("branch") == platz["branch"]
+                   and p.get("merge") != "gelandet"), None)
+        stand = ((pr or {}).get("landung") or {}).get("stand")
+        aktiv = platz.get("status") == "aktiv"
+        projekte.append({
+            "projekt": namen.get(kennung, name), "nummer": karte.get("nummer"), "titel": karte.get("titel", ""),
+            "url": karte.get("url", ""),
+            "lage": "frei" if not platz else "unklar" if not aktiv else "wartet" if platz.get("art") == "wartet" else "arbeitet",
+            "agent": pc._harness_anzeige(platz.get("harness")) if aktiv and platz.get("harness") else "",
+            "schritt": _text(platz.get("text")) if aktiv else "",
+            "zeit": _text(platz.get("wartet_seit") or platz.get("zeit"), 40) if aktiv else "",
+            "pruefung": ", ".join(_text(s) for s in stand[:2]) if isinstance(stand, list) else "",
+            "offen": len(eigene),
+        })
+    folge = {"wartet": 0, "arbeitet": 1, "unklar": 2, "frei": 3}
+    return sorted(projekte, key=lambda p: (folge[p["lage"]], p["projekt"].lower()))
+
+
+def limits_lesen(board):
+    """Stand der Programme. ``None`` heißt: OrbitDesk liefert ihn (noch) nicht mit."""
+    if not isinstance(board.get("kontingente"), list) or not board["kontingente"]:
+        return None
+    from app.services import pc_bridge_service as pc
+
+    return [{"programm": pc._harness_anzeige(k.get("harness")), "zustand": _text(k.get("zustand"), 20).lower(),
+             "prozent": k["prozent"] if type(k.get("prozent")) in (int, float) else None,
+             "reset": _text(k.get("reset"), 40)}
+            for k in _dicts(board["kontingente"])]
+
+
+def hinweise_lesen():
+    """Wartende Chats und Limits. ``None`` heißt „nicht lesbar“, das ist etwas anderes als „nichts offen“."""
+    from app.services import orbitdesk_mcp as omcp
+    from app.services import pc_bridge_service as pc
+
+    try:
+        daten = omcp.hinweise_abfragen()
+    except omcp.OrbitDeskMCPFehler:
+        return None
+    # Pull Requests stehen schon beim Projekt, reine Fertig-Meldungen (Stufe 0) sind keine offene Frage.
+    hinweise = [{"art": h["art"], "text": _text(h.get("text"), 300)} for h in _dicts(daten.get("hinweise"))
+                if h.get("art") in ("chat", "limit", "limit_nah", "messung") and h.get("stufe")
+                and _text(h.get("text")) and not pc._thema_ist_sensibel(h.get("text"))]
+    if not hinweise and daten.get("fehler"):
+        return None
+    return hinweise
+
+
 def board_lesen():
     import json
     import os
@@ -105,6 +181,7 @@ def board_lesen():
     import httpx
 
     from app.services import pc_bridge_service as pc
+    from app.services.orbitdesk_mcp import HTTP_GRUND
 
     basis = os.environ.get("ORBITDESK_PC_URL", "").strip().rstrip("/")
     if not basis or not os.environ.get("ORBITDESK_PC_TOKEN", "").strip():
@@ -130,9 +207,13 @@ def board_lesen():
         alt = bool(board.get("fehler") or board.get("stand_alter_s", 0) > 60
                    or (board.get("issue_stand") or {}).get("verfuegbar") is False)
         verlauf = [e for e in verlauf_lesen(board) if not pc._thema_ist_sensibel(e["projekt"])]
-        return {"status": "veraltet" if alt else "ok", "karten": sichtbar, "verlauf": verlauf,
+        projekte = [p for p in projekte_lesen(board, sichtbar) if not pc._thema_ist_sensibel(p["projekt"])]
+        return {"status": "veraltet" if alt else "ok", "karten": sichtbar, "verlauf": verlauf, "projekte": projekte,
+                "limits": limits_lesen(board), "hinweise": hinweise_lesen(),
                 "abruf": datetime.now(timezone.utc).isoformat()}
     except httpx.RequestError:
         return {"status": "offline"}
-    except (httpx.HTTPStatusError, ValueError, AttributeError, KeyError, IndexError, TypeError):
+    except httpx.HTTPStatusError as e:
+        return {"status": HTTP_GRUND.get(e.response.status_code, ("fehler",))[0]}
+    except (ValueError, AttributeError, KeyError, IndexError, TypeError):
         return {"status": "fehler"}
