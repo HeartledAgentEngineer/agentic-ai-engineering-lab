@@ -296,6 +296,24 @@ def test_zwei_fragen_ohne_zusammenfuehren_laufen_nacheinander(szene):
     assert s.aufrufe[1]["ersetzt"] is None
 
 
+def test_dieselbe_frage_noch_einmal_startet_keinen_zweiten_lauf(szene):
+    s = szene()
+
+    async def ablauf():
+        s.start()
+        await s.p.text_input_queue.put("Was machen alle?")
+        await s.warte(lambda: len(s.aufrufe) == 1)
+        await s.p.text_input_queue.put("was machen alle")                      # #794: Ungeduld, keine neue Frage
+        await asyncio.sleep(0.2)
+        assert len(s.aufrufe) == 1 and not s.p.interrupt_event.is_set() and s.p.zustand == Z.DENKEN
+        s.freigabe.set()
+        await s.warte(lambda: s.p._letzter.ende.done())
+        await s.p.text_input_queue.put("Was machen alle?")                     # danach ist es wieder eine Frage
+        await s.warte(lambda: len(s.aufrufe) == 2)
+
+    s.laufen(ablauf)
+
+
 def test_zweiter_teil_nach_beginn_der_sprachausgabe_wird_nicht_zusammengefuehrt(szene):
     def verhalten(s, e, on_sentence):
         if e["text"] == "Frage":
@@ -940,5 +958,5 @@ def test_frage_nutzt_den_kontext_cache(kontext, monkeypatch):
 
 def test_version_steht_im_fenstertitel():
     from orbitdesk import __version__, leitwarte_ui
-    assert __version__ == "0.11.88"
+    assert __version__ == "0.11.89"
     assert f"<title>OrbitDesk {__version__}" in leitwarte_ui.render_html()

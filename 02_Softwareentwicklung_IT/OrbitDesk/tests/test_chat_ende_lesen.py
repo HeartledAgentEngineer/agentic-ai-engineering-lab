@@ -79,4 +79,4 @@ def test_hinweise_laufen_nie_doppelt():
 def test_seite_stapelt_keine_hinweise_und_meldet_langes_warten():
     js = leitwarte_ui.render_js()
     assert "if (!token() || hinweiseLaeuft) { return; }" in js
-    assert "Orbi arbeitet noch" in js
+    assert "Orbi ist noch dran" in js
