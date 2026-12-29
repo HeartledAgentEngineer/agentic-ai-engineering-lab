@@ -1225,6 +1225,11 @@ def _parser() -> argparse.ArgumentParser:
     anlegen = unter.add_parser("thema-anlegen", help="Thema ohne Codex-Paar anlegen (Profil + Besitzdatei)")
     anlegen.add_argument("thema", help="neues Thema (^[a-z0-9][a-z0-9-]{0,79}$)")
     anlegen.add_argument("--master", default="claude", help="kontingent, claude, codex, hermes oder agy (Standard claude)")
+    abnahme = unter.add_parser("abnahme", help="Abnahme am Gerät für einen Commit festhalten (nur lokal)")
+    abnahme.add_argument("projekt")
+    abnahme.add_argument("commit", help="7 bis 40 Zeichen")
+    abnahme.add_argument("typ", metavar="TYP", help="pc, tablet, handy oder browser")
+    abnahme.add_argument("ergebnis", choices=("bestanden", "gescheitert"))
     vibe = unter.add_parser("vibe", help="Arbeitsweise Vibe eines Themas ein- oder ausschalten (nur von Hand)")
     vibe.add_argument("thema", help="vorhandenes Thema")
     vibe.add_argument("zustand", choices=("an", "aus"), help="an oder aus")
@@ -1410,6 +1415,15 @@ def main(argv: list[str] | None = None) -> int:
         return _modus_cli(args)
     if args.befehl == "profil":
         return _profil_cli(args)
+    if args.befehl == "abnahme":
+        from . import pruefbeleg
+        try:
+            e = pruefbeleg.eintragen(args.projekt, args.commit, args.typ, args.ergebnis == "bestanden")
+        except ValueError as fehler:
+            print(fehler, file=sys.stderr)
+            return 2
+        print(f"Festgehalten: {e['projekt']} {e['commit'][:7]} {pruefbeleg.TYPEN[e['typ']]}, {args.ergebnis}.")
+        return 0
     if args.befehl == "vibe":
         return _vibe_cli(args)
     if args.befehl == "pruefer-setzen":

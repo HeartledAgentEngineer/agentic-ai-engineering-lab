@@ -4412,7 +4412,7 @@ def render_js() -> str:
     return {
       titel: arbeitName(w), issue: issue, pr: pr, jetzt: lage + " · " + fehlt,
       beschreibung: issue ? { art: "issue", nummer: issue.nummer } : pr ? { art: "pr", nummer: pr.nummer } : null,
-      zeilen: [lageSatz(w)].concat(issue ? [] : ["Lage: " + lage, "Stand: " + fehlt]).concat("Branch: " + (w.branch || "–"))
+      zeilen: [lageSatz(w)].concat(issue ? [] : ["Lage: " + lage, "Stand: " + fehlt]).concat(pr && pr.belege || [], "Branch: " + (w.branch || "–"))
         .concat(/^(pr|landung)-\d+$/.test(w.name) ? [] : ["Arbeitsordner: " + w.name], issue ? issueZeitVoll(issue) : []),
       harness: h, sessionId: terminalZiel(ta), thema: w.projekt, worktree: w.name, imLimit: ohneTreibstoff(h),
       commitsVon: /^(pr|landung)-\d+$/.test(w.name) ? "" : w.name,
@@ -4554,7 +4554,7 @@ def render_js() -> str:
           zeilen: [lageSatz(arbeit), "Branch: " + p.branch, "Projekt: " + (p.projekt || "–"), "CI-Stand: " + (CI_TEXT[p.ci] || "keine Prüfung"),
                    "Merge-Zustand: " + (MERGE_TEXT[p.merge] || "wird geprüft"),
                    lp ? "Landereihe: Platz " + lp.platz + " · " + lp.hinweis : p.merge === "gelandet" ? "Landereihe: schon in main" : "Landereihe: noch nicht"]
-            .concat(p.landung ? ["Stand: " + p.landung.stand.join(", "), "Nächster Schritt: " + p.landung.schritt] : []),
+            .concat(p.landung ? ["Stand: " + p.landung.stand.join(", "), "Nächster Schritt: " + p.landung.schritt] : [], p.belege || []),
           thema: p.projekt, url: p.url, issue: zuIssue, pr: p, beschreibung: { art: "pr", nummer: p.nummer },
           jetzt: function () { return arbeitsLage(arbeit).text + " · " + wasFehlt(arbeit); }
         });
@@ -6627,7 +6627,7 @@ def render_js() -> str:
     if (s.zustand === "gelandet") {
       github = s.fort < 0.999 ? "Gemergt · im Landeanflug" : s.worktreeVorhanden ? "✓ Gelandet · Worktree aufräumen" : "✓ Gelandet";
     } else if (s.pr) {
-      var ciText = s.ci === "gruen" ? "CI grün" : s.ci === "rot" ? "CI rot" : s.ci === "laeuft" ? "CI läuft" : "ohne CI";
+      var ciText = s.ci === "gruen" ? s.pr.beleg && s.pr.beleg.art === "uebersprungen" ? "CI grün, Projekttests übersprungen" : "CI grün" : s.ci === "rot" ? "CI rot" : s.ci === "laeuft" ? "CI läuft" : "ohne CI";
       // #444: eine Aufgabe, eine Nummer. #431, #558: Freigabe und tatsächlicher Zustand bleiben getrennt.
       var widerrufen = s.rueckkehr || (!schwebt(s) && s.warteAufAbruf && board && s.warteAufAbruf === board.github_abruf);
       github = widerrufen ? "Freigabe zurückgenommen · " + (s.freigabeGrund || freigabeGrund(s)) :

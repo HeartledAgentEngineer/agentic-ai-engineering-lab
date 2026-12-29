@@ -1,5 +1,16 @@
 ## Unveröffentlicht
 
+## [0.11.95] - 2026-12-29
+
+### Behoben
+- Ein Pull Request, dessen Prüfungen alle übersprungen wurden, gilt nicht mehr als grün und nicht mehr als landefähig (#559).
+
+### Neu
+- Karte und Shuttle nennen getrennt: welche Tests des Projekts GitHub wirklich ausgeführt hat, ob eine Abnahme am Gerät vorliegt und ob der Merge
+  bestätigt ist. Sammelprüfungen und fremde Projekte zählen nicht als Test (#559).
+- `masterwechsel abnahme <projekt> <commit> <pc|tablet|handy|browser> <bestanden|gescheitert>` hält eine Abnahme fest, nur lokal und nur für diesen
+  Commit (#559).
+
 ## [0.11.94] - 2026-12-29
 
 ### Neu

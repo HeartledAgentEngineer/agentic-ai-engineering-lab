@@ -1,0 +1,89 @@
+"""Was für einen Pull Request wirklich belegt ist (#559): Prüfungen auf GitHub und die Abnahme an einem echten Gerät, getrennt.
+
+Ein grüner Haken kann heißen, dass die Tests des Projekts übersprungen wurden. Sammelprüfungen („… ok“) und fremde Workflows zählen deshalb nicht als
+Test. Abnahmen stehen nur lokal in `abnahmen.json`: Projekt, Commit, Prüftyp, Ergebnis, Zeit. Kein freier Text, keine Gerätekennung.
+Das hier ist Anzeige. Ob gemergt werden darf, entscheidet weiter der Branchschutz auf GitHub.
+"""
+from __future__ import annotations
+
+import json
+import re
+import threading
+from datetime import datetime, timezone
+from typing import Any
+
+from . import leitwarte_bindung as bindung, signale
+
+DATEI = "abnahmen.json"
+TYPEN = {"pc": "am PC", "tablet": "am Tablet", "handy": "am Handy", "browser": "im Browser"}
+HOECHSTENS = 200
+_sperre = threading.Lock()
+
+
+def _schluessel(name: Any) -> str:
+    return re.sub(r"[^a-z0-9]", "", str(name or "").lower())
+
+
+def github(rollup: Any, projekt: str) -> dict[str, str]:
+    """`art`: belegt, uebersprungen, laeuft, rot, ohne (keine eigene Prüfung) oder leer (Pull Request ohne Projekt)."""
+    ziel = _schluessel(bindung.projekt(projekt))
+    if not ziel:
+        return {"art": "", "text": ""}
+    tests = []
+    for c in rollup if isinstance(rollup, list) else []:
+        name = str(c.get("name") or "") if isinstance(c, dict) else ""
+        if name and _schluessel(c.get("workflowName")).startswith(ziel) and name != "Betroffen?" and not name.endswith(" ok"):
+            tests.append((name, str(c.get("conclusion") or "").upper(), str(c.get("status") or "").upper()))
+    gut = [n for n, e, _ in tests if e == "SUCCESS"]
+    if not tests:
+        return {"art": "ohne", "text": "GitHub: keine eigene Prüfung für dieses Projekt"}
+    if any(e not in ("SUCCESS", "SKIPPED", "NEUTRAL", "") for _, e, _ in tests):
+        return {"art": "rot", "text": "GitHub: eine Prüfung dieses Projekts ist nicht bestanden"}
+    if any(not e for _, e, _ in tests):
+        return {"art": "laeuft", "text": "GitHub: die Tests dieses Projekts laufen noch"}
+    if not gut:
+        return {"art": "uebersprungen", "text": "GitHub: kein Test dieses Projekts ausgeführt, nur übersprungen"}
+    mehr = f" und {len(gut) - 2} weitere" if len(gut) > 2 else ""
+    return {"art": "belegt", "text": "GitHub: bestanden " + ", ".join(gut[:2]) + mehr}
+
+
+def _lesen() -> list[dict[str, Any]]:
+    try:
+        roh = json.loads((signale.daten_ordner() / DATEI).read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return []
+    return [e for e in roh if isinstance(e, dict)] if isinstance(roh, list) else []
+
+
+def eintragen(projekt: str, commit: str, typ: str, bestanden: bool) -> dict[str, Any]:
+    """Hält eine Abnahme fest. Nur feste Angaben, damit nie Persönliches in der Datei landet."""
+    if not re.fullmatch(r"[a-z0-9][a-z0-9-]{0,79}", projekt):
+        raise ValueError("Das Projekt ist ungültig.")
+    if not re.fullmatch(r"[0-9a-f]{7,40}", commit):
+        raise ValueError("Der Commit ist ungültig, gebraucht werden 7 bis 40 Zeichen.")
+    if typ not in TYPEN:
+        raise ValueError("Der Prüftyp ist unbekannt. Erlaubt: " + ", ".join(TYPEN))
+    e = dict(projekt=bindung.projekt(projekt), commit=commit, typ=typ, bestanden=bool(bestanden),
+             zeit=datetime.now(timezone.utc).isoformat(timespec="seconds"))
+    with _sperre:
+        signale._atomar_schreiben(signale.daten_ordner() / DATEI, json.dumps([*_lesen(), e][-HOECHSTENS:], ensure_ascii=False))
+    return e
+
+
+def lokal(projekt: str, commit: str, noetig: bool, alle: list[dict[str, Any]] | None = None) -> str:
+    """Eine Zeile zur Abnahme am Gerät. Leer, wenn das Projekt keine kennt und GitHub selbst prüft."""
+    ziel = bindung.projekt(projekt)
+    eigene = [e for e in (_lesen() if alle is None else alle) if ziel and e.get("projekt") == ziel]
+    if not eigene:
+        return "Abnahme am Gerät: nicht nachgewiesen" if noetig else ""
+    e = next((e for e in reversed(eigene) if commit and str(e.get("commit")).startswith(commit[:7])), None)
+    if e is None:
+        return "Abnahme am Gerät: veraltet, sie galt einem anderen Commit"
+    wo = TYPEN.get(str(e.get("typ")), "")
+    return f"Abnahme {wo}: " + ("bestanden" if e.get("bestanden") is True else "nicht bestanden")
+
+
+def zeilen(p: dict[str, Any], alle: list[dict[str, Any]] | None = None) -> list[str]:
+    b = p.get("beleg") or {}
+    merge = "Merge: in main bestätigt" if p.get("merge") == "gelandet" else "Merge: noch nicht erfolgt"
+    return [t for t in (b.get("text"), lokal(str(p.get("projekt") or ""), str(p.get("pr_commit") or ""), b.get("art") == "ohne", alle), merge) if t]
