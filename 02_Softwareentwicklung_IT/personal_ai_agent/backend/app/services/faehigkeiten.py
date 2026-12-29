@@ -30,6 +30,7 @@ FAEHIGKEITEN: dict = {
         "tts_stt",                # Sprachausgabe/Eingabe (falls konfiguriert)
         "musik_statistiken",      # Spotify-/stats.fm-Verlauf seit 2013 & Live-Status
         "youtube_verlauf",        # Gesehene Videos aus dem Google-Export (Issue #645)
+        "youtube_video",          # Inhalt eines Videos aus den Untertiteln (Issue #812)
         "meine_konzerte",         # Eigene Konzerte und Setlists aus Concertify (Issue #785)
         "setlist_kuenstler",      # Setlist.fm: letzte Live-Setlists & kommende Konzerte (10.12.2026)
         "kalender_termine",       # Termine der naechsten Tage aus eigenen ICS-Feeds (11.12.2026)
