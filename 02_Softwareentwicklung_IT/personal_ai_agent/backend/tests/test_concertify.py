@@ -12,7 +12,10 @@ werkzeug = importlib.util.module_from_spec(_spez)
 _spez.loader.exec_module(werkzeug)
 
 QUELLE = {
-    "last_updated": "2026-12-01", "spotify_display_name": "Beispielkonto", "concert_history": [{"playlist_id": "x"}],
+    "last_updated": "2026-12-01", "spotify_display_name": "Beispielkonto", "concert_history": [
+        {"playlist_id": "Abc1234567890", "playlist_name": "Alter Abend", "created_at": "2026-01-05T10:00:00", "artists": {
+            "Testband": {"songs": ["Lied 1", "Lied 2"], "uris": {"Lied 1": "spotify:track:abc"}}}},
+        {"playlist_id": "x/../y", "playlist_name": "Neuer Abend", "created_at": "2026-05-01", "artists": {}}],
     "hamburg_artists": {
         "Testband": {"dates": ["2027-02-01", "2026-11-01", "kaputt"], "venue": "Halle A",
                      "venues": {"2027-02-01": "Halle B"}, "cities": {"2027-02-01": "Musterstadt"}}},
@@ -42,13 +45,18 @@ def test_vom_pc_bis_in_die_ansicht(tmp_path, monkeypatch, capsys):
     assert befehle[0][:4] == ["adb", "-P", "5038", "push"]
     text = ziel.read_text(encoding="utf-8")
     assert "spotify:" not in text and "Beispielkonto" not in text and "Fremd" not in text
-    assert "Testband" not in capsys.readouterr().out                                    # nur Zahlen
+    ausgabe = capsys.readouterr().out
+    assert "Playlists: 2" in ausgabe and "Testband" not in ausgabe                      # nur Zahlen
 
     monkeypatch.setenv("CONCERTIFY_JSON", str(ziel))
     erg = concertify_service.konzerte(heute=date(2026, 12, 28))
     assert erg["ok"] and erg["stand"] == "2026-12-01"
     assert [k["datum"] for k in erg["kommende"]] == ["2027-02-01", "2027-06-05"]
     assert [k["datum"] for k in erg["vergangene"]] == ["2026-11-01"]
+    assert erg["playlists"] == [
+        {"id": "", "name": "Neuer Abend", "erstellt": "2026-05-01", "bands": []},       # unbrauchbare Kennung: kein Link
+        {"id": "Abc1234567890", "name": "Alter Abend", "erstellt": "2026-01-05",
+         "bands": [{"name": "Testband", "lieder": ["Lied 1", "Lied 2"]}]}]
     erstes = erg["kommende"][0]
     assert (erstes["ort"], erstes["stadt"]) == ("Halle B", "Musterstadt")
     assert [a["name"] for a in erstes["acts"]] == ["Testband", "VORBAND"]

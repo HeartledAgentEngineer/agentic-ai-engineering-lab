@@ -1,7 +1,8 @@
 """Konzerte aus Concertify -> concertify.json -> Handy (Issue #774, erster Schritt von #68).
 
 Concertify bleibt am PC die Quelle; hier wird nur gelesen. Uebertragen wird, was die Ansicht braucht:
-Termine, Orte, Vorprogramm und Setlists. Spotify-Kennungen, Kontoname und Playlists bleiben am PC.
+Termine, Orte, Vorprogramm, Setlists und die mit Concertify erstellten Playlists (Name, Lieder, Kennung fuer den
+Link). Kontoname, Titel-Kennungen und Zugangsdaten bleiben am PC.
 
   * ohne Schalter: Trockenlauf, zeigt nur Zahlen
   * ``--schreiben``: schreibt ``~/foto_sortierung/concertify.json``
@@ -14,6 +15,7 @@ from __future__ import annotations
 import argparse
 import json
 import os
+import re
 import subprocess
 import sys
 from datetime import date
@@ -66,12 +68,26 @@ def _setlist(s: Dict[str, Any]) -> Dict[str, Any]:
     }
 
 
+def _playlists(daten: Dict[str, Any]) -> List[Dict[str, Any]]:
+    """Neueste zuerst, wie in der Browser-App."""
+    liste = []
+    for p in daten.get("concert_history") or []:
+        kennung = str(p.get("playlist_id") or "")
+        liste.append({
+            "id": kennung if re.fullmatch(r"[A-Za-z0-9]{10,40}", kennung) else "",
+            "name": str(p.get("playlist_name") or "Ohne Namen"), "erstellt": str(p.get("created_at") or "")[:10],
+            "bands": [{"name": band, "lieder": [str(t) for t in (b or {}).get("songs") or []]}
+                      for band, b in (p.get("artists") or {}).items()],
+        })
+    return sorted(liste, key=lambda p: p["erstellt"], reverse=True)
+
+
 def bauen(daten: Dict[str, Any]) -> Dict[str, Any]:
     konzerte = _konzerte(daten)
     gebraucht = {n.casefold() for k in konzerte for n in [k["act"], *k["vorprogramm"]]}
     setlists = {act: _setlist(s) for act, s in (daten.get("setlist_data") or {}).items() if act.casefold() in gebraucht}
     return {"stand": daten.get("last_updated") or "", "konzerte": konzerte,
-            "setlists": {a: s for a, s in setlists.items() if s["lieder"]}}
+            "setlists": {a: s for a, s in setlists.items() if s["lieder"]}, "playlists": _playlists(daten)}
 
 
 def main(argv=None, ausfuehren: Callable[[List[str]], Tuple[int, str]] = _ausfuehren) -> int:
@@ -92,7 +108,8 @@ def main(argv=None, ausfuehren: Callable[[List[str]], Tuple[int, str]] = _ausfue
     except (OSError, ValueError, AttributeError) as fehler:
         print(f"Concertify-Daten nicht lesbar ({fehler.__class__.__name__}).")
         return 3
-    print(f"Termine: {len(paket['konzerte'])} · Setlists: {len(paket['setlists'])} · Stand: {paket['stand']}")
+    print(f"Termine: {len(paket['konzerte'])} · Setlists: {len(paket['setlists'])} · "
+          f"Playlists: {len(paket['playlists'])} · Stand: {paket['stand']}")
     if not (a.schreiben or a.senden):
         print("Trockenlauf, nichts geschrieben. Mit --senden aufs Handy bringen.")
         return 0
