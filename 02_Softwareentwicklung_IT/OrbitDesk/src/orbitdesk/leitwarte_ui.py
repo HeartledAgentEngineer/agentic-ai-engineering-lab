@@ -618,6 +618,12 @@ _SEITE = """<!doctype html>
     }
     @media (pointer:coarse) { .anruf-stand.spricht { padding:13px 9px; } }      /* groß genug zum Antippen */
     .anruf-stand.spricht { background:rgba(95,176,255,.16); border-left-color:#5fb0ff; }
+    .anruf-stand { font-size:.9rem; font-weight:600; }
+    .anruf-stand.denkt { background:rgba(245,175,78,.2); border-left-color:#f5af4e; }
+    .denkt-noch .laut { display:none; }      /* noch gibt es nichts vorzulesen */
+    .anruf-stand.denkt, .denkt-noch { animation:orbi-denkt 1.6s ease-in-out infinite; }
+    @keyframes orbi-denkt { 50% { opacity:.55; } }
+    @media (prefers-reduced-motion:reduce) { .anruf-stand.denkt, .denkt-noch { animation:none; } }
     #orbi .reiter { display:flex; gap:6px; }
     #orbi .reiter button { flex:1; padding:4px 9px; font-size:.82rem; }
     .schnell { display:flex; gap:5px; overflow-x:auto; scrollbar-width:none; flex:none; }      /* eine Zeile, seitlich wischen */
@@ -7678,20 +7684,33 @@ def render_js() -> str:
   });
   // #475: „ja“ gilt nur dem Vorschlag, den dieses Gerät zuletzt gezeigt hat, nicht einem neueren vom anderen Gerät.
   var gezeigterVorschlag = "";
+  var fragtGerade = null;      // #794: dieselbe Frage noch einmal, während Orbi daran arbeitet, startet keinen zweiten Lauf
+  function gleicheFrage(a, b) { function kern(t) { return String(t).toLowerCase().replace(/[^a-z0-9äöüß]+/g, " ").trim(); } return kern(a) !== "" && kern(a) === kern(b); }
   function fragen(text, vorschlag) {
+    if (fragtGerade && !/^(ja|nein)\b/i.test(text) && gleicheFrage(fragtGerade.text, text)) {
+      reiter(false); blase("Deine Frage ist schon angekommen, Orbi arbeitet daran.", "orbi hinweis");
+      return fragtGerade.antwort;
+    }
+    var meine = { text: text };
+    meine.antwort = frageSenden(text, vorschlag).finally(function () { if (fragtGerade === meine) { fragtGerade = null; } });
+    fragtGerade = meine;
+    return meine.antwort;
+  }
+  function frageSenden(text, vorschlag) {
     reiter(false);
     vorschlag = vorschlag || gezeigterVorschlag;
     var ausAnruf = !!ruf;      // die Antwort spricht der Anruf selbst, nach dem Auflegen niemand mehr (#769)
     if (/^(ja|nein)\b/i.test(text)) {
       gezeigterVorschlag = ""; document.querySelectorAll("#orbi-liste .orbi-ja").forEach(function (alt) { alt.remove(); }); }      // auch getippt beantwortet
     blase(text, "ich");
-    var warte = blase("…", "orbi");
-    var geduld = setTimeout(function () { warte.lastChild.textContent = "Orbi arbeitet noch …"; }, 10000);
+    var warte = blase("💭 Orbi denkt nach", "orbi"), seit = Date.now(), satz = warte.lastChild;
+    warte.classList.add("denkt-noch");
+    var geduld = setInterval(function () { satz.textContent = denkText(seit); }, 1000);
     return fetch("/api/orbi/frage", { method: "POST", body: JSON.stringify({ text: text, vorschlag: vorschlag || "keiner" }),
       headers: { Authorization: "Bearer " + token(), "Content-Type": "application/json" } })
       .then(function (r) { return r.json().then(function (d) { return { ok: r.ok, d: d }; }); })
       .then(function (x) {
-        clearTimeout(geduld);
+        clearInterval(geduld);
         if (x.ok && x.d.vorschlag) { gezeigterVorschlag = x.d.vorschlag; }
         el("orbi-liste").removeChild(warte);
         if (!x.ok) { blase("Fehler: " + (x.d.fehler || "unbekannt"), "orbi"); return x; }
@@ -7705,7 +7724,7 @@ def render_js() -> str:
         if (x.d.board_veraltet) { signaleLaden(); } else { laden(); }
         return x;
       })
-      .catch(function (err) { clearTimeout(geduld); warte.lastChild.textContent = "Fehler: " + err.message; });
+      .catch(function (err) { clearInterval(geduld); warte.classList.remove("denkt-noch"); warte.lastChild.textContent = "Fehler: " + err.message; });
   }
   el("token-ok").addEventListener("click", function () {
     tokenMerken(el("token").value.trim());
@@ -7728,6 +7747,27 @@ def render_js() -> str:
   }
 
   // --- Live-Anruf (#101): Mikrofon und Lautsprecher am PC, Telefonmodus im Sprachagenten --------
+  // #794: Solange Orbi arbeitet, läuft die Zeit sichtbar mit und der Satz wechselt. Stillstand soll nie wie „nicht gehört“ aussehen.
+  function denkText(seit, versteht) {
+    var s = Math.max(0, Math.floor((Date.now() - seit) / 1000)), wort = versteht ? "✍ Orbi versteht noch, was du gesagt hast" :
+      s < 10 ? "💭 Orbi denkt nach" : s < 30 ? "💭 Orbi ist noch dran, deine Frage ist angekommen" : "💭 Das dauert länger, Orbi arbeitet weiter";
+    return wort + (s ? " · " + s + " s" : "");
+  }
+  var standUhr = null;
+  function standZeigen(art, text) {      // „denkt“ und „versteht“ zählen mit, alles andere steht fest da
+    var st = el("anruf-stand"), zaehlt = art === "denkt" || art === "versteht";
+    if (zaehlt && standUhr && standUhr.art === art) { return; }
+    if (standUhr) { clearInterval(standUhr.takt); standUhr = null; }
+    st.classList.toggle("denkt", zaehlt);
+    if (!zaehlt) { if (st.textContent !== text) { st.textContent = text; } return; }
+    var seit = Date.now(); st.textContent = denkText(seit, art === "versteht");
+    standUhr = { art: art, takt: setInterval(function () { st.textContent = denkText(seit, art === "versteht"); }, 1000) };
+  }
+  var standWeg = null;
+  function standAus() {      // „Anruf beendet“ gibt den Platz nach fünf Sekunden wieder frei
+    clearTimeout(standWeg);
+    standWeg = setTimeout(function () { if (!anrufAktiv && !ruf) { el("anruf-stand").classList.add("hidden"); } }, 5000);
+  }
   var ANRUF_TEXT = { verbinden: "📞 Verbinde …", verbunden: "🟢 Verbunden", hoeren: "🟢 Orbi hört zu",
                      denken: "💭 Orbi denkt nach", sprechen: "🔊 Orbi spricht – hört sich dabei nicht selbst",
                      unterbrochen: "✋ Unterbrochen – Orbi hört zu", aufgelegt: "Anruf beendet", bereit: "" };
@@ -7785,14 +7825,16 @@ def render_js() -> str:
   }
   var AM_PC = /^(127\.0\.0\.1|localhost)$/.test(location.hostname);
   function anrufZeigen(d) {
-    var an = !!d.aktiv, st = el("anruf-stand");
+    var an = !!d.aktiv, st = el("anruf-stand"), warAn = anrufAktiv;
     if (an && !anrufAktiv) { stille(); }      // #691: im Anruf spricht nur der Anruf
     anrufAktiv = an;
     anrufSpricht = d.zustand === "sprechen";
     if (AM_PC) { el("anruf").classList.toggle("an", an); el("anruf").textContent = an ? "🔴 Auflegen" : "📞 Anruf"; }
-    st.classList.toggle("hidden", !an && d.zustand !== "aufgelegt");
+    if (an || warAn) { st.classList.remove("hidden"); if (!an) { standAus(); } }
     st.classList.toggle("spricht", d.zustand === "sprechen");
-    st.textContent = (ANRUF_TEXT[d.zustand] || d.zustand || "") + (d.info && !ANRUF_TEXT[d.zustand] ? " · " + d.info : "");
+    var hoert = /Sprache erkannt/.test(d.info || "") && an, versteht = d.zustand === "denken" && /verarbeitet Sprache/.test(d.info || "");
+    standZeigen(hoert ? "" : an && d.zustand === "denken" ? versteht ? "versteht" : "denkt" : "",
+      hoert ? "🎙 Orbi hört dich gerade" : (ANRUF_TEXT[d.zustand] || d.zustand || "") + (d.info && !ANRUF_TEXT[d.zustand] ? " · " + d.info : ""));
     (d.zeilen || []).forEach(function (z) {
       anrufAb = Math.max(anrufAb, z.nr);
       if (verlaufTexte[z.text]) { delete verlaufTexte[z.text]; return; }      // steht nach dem Neuladen schon im Verlauf
@@ -8157,7 +8199,8 @@ def render_js() -> str:
     var an = ruf === lauf, st = el("anruf-stand");
     el("anruf").classList.toggle("an", an); el("anruf").textContent = an ? "🔴 Auflegen" : "📞 Anruf";
     st.classList.remove("hidden"); st.classList.toggle("spricht", anrufSpricht);
-    st.textContent = text || (anrufSpricht ? "🔊 Orbi spricht · hier antippen unterbricht" : ANRUF_TEXT[zustand]);
+    standZeigen(an && zustand === "denken" ? "denkt" : an && zustand === "verstehen" ? "versteht" : "",
+      text || (anrufSpricht ? "🔊 Orbi spricht · hier antippen unterbricht" : ANRUF_TEXT[zustand]));
   }
   function rufHoeren(lauf, nichtsGehoert) {
     if (ruf !== lauf) { return; }
@@ -8170,13 +8213,15 @@ def render_js() -> str:
     var summe = 0, ms = werte.length / rate * 1000;
     for (var i = 0; i < werte.length; i++) { summe += werte[i] * werte[i]; }
     var was = rufHorchen(lauf.ohr, Math.sqrt(summe / werte.length), ms);
+    if (was === "beginn") { standZeigen("", "🎙 Orbi hört dich gerade"); }
+    if (was === "nichts") { standZeigen("", ANRUF_TEXT.hoeren); }
     lauf.stuecke.push(new Float32Array(werte));
     if (was === "nichts" || (!lauf.ohr.spricht && was !== "ende")) { while (lauf.stuecke.length * ms > 600) { lauf.stuecke.shift(); } }      // nur ein kurzer Vorlauf bleibt
     if (was === "stille") { rufEnde("Anruf beendet, weil es lange still war"); }
     if (was === "ende") { var stuecke = lauf.stuecke; lauf.stuecke = []; rufSatz(lauf, stuecke, rate); }
   }
   async function rufSatz(lauf, stuecke, rate) {
-    rufZeigen(lauf, "denken");
+    rufZeigen(lauf, "verstehen");
     try {
       var menge = stuecke.reduce(function (n, s) { return n + s.length; }, 0), ton = tonRaum.createBuffer(1, menge, rate), ort = 0;
       stuecke.forEach(function (s) { ton.getChannelData(0).set(s, ort); ort += s.length; });
@@ -8189,6 +8234,7 @@ def render_js() -> str:
       if (r.status === 401 || r.status === 403) { diktatMelden(d.fehler || "Nicht erlaubt."); rufEnde("Anruf beendet"); return; }
       if (!r.ok) { throw new Error(d.fehler || "Die Umwandlung hat nicht geklappt."); }
       if (/^\s*(auflegen|leg (bitte )?auf|anruf beenden|tschüss|tschüß)[\s.!]*$/i.test(d.text)) { rufEnde("Anruf beendet"); return; }
+      rufZeigen(lauf, "denken");
       var x = await fragen(d.text);
       lauf.fehler = 0;
       if (ruf !== lauf) { return; }
@@ -8243,7 +8289,7 @@ def render_js() -> str:
     if (lauf.wach) { lauf.wach.release().catch(function () {}); }
     lauf.stuecke = [];
     stille();
-    rufZeigen(lauf, "aufgelegt", text);
+    rufZeigen(lauf, "aufgelegt", text); standAus();
   }
   el("anruf-stand").addEventListener("click", function () { if (ruf && ruf.zustand === "sprechen") { stille(); } });
   document.addEventListener("visibilitychange", function () { if (document.hidden) { rufEnde("Anruf beendet, weil die Seite verlassen wurde"); } });

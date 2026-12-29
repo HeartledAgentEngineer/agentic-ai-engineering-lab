@@ -1,5 +1,15 @@
 ## Unveröffentlicht
 
+## [0.11.89] - 2026-12-29
+
+### Neu
+- Im Gespräch steht durchgehend da, was Orbi tut: hört zu, hört dich gerade, versteht noch, denkt nach, spricht. Beim Denken laufen die Sekunden mit
+  und nach zehn Sekunden wechselt der Satz. Das gilt für den Anruf am PC und am Tablet, getippte Fragen zählen genauso (#794).
+
+### Geändert
+- Dieselbe Frage noch einmal, während Orbi daran arbeitet, startet keinen zweiten Lauf mehr. Orbi sagt, dass sie angekommen ist (#794).
+- „Anruf beendet“ verschwindet nach fünf Sekunden und gibt den Platz im Chat frei (#794).
+
 ## [0.11.88] - 2026-12-29
 
 ### Neu

@@ -1275,6 +1275,10 @@ QUITTUNG_NACH_S = 2.0             # Sofortquittung erst, wenn es nach der Abgabe
 QUITTUNGEN = ("Moment.", "Ich schau nach.")
 
 
+def _frage_kern(text: str) -> str:
+    return " ".join(re.findall(r"\w+", text.lower()))
+
+
 def _bestaetigung(text: str) -> bool:
     from . import orbi_sitzung   # später Import: orbi_sitzung importiert dieses Modul
     return orbi_sitzung.ist_bestaetigung(text)
@@ -1866,6 +1870,11 @@ class FullDuplexVoicePipeline:
             text, abgabe = item.text, item.abgabe
         else:
             text, abgabe = str(item), None
+        if (lauf is not None and self._lauf_laeuft() and not _bestaetigung(text)
+                and _frage_kern(text) and _frage_kern(text) == _frage_kern(lauf.text)):
+            orbi_log.ereignis("verbinden", ergebnis="gleiche_frage")
+            self._setze_zustand(LiveAnrufZustand.DENKEN, "Orbi denkt nach …")
+            return lauf   # #794: dieselbe Frage noch einmal, der laufende Lauf beantwortet sie schon
         alt = self._letzter if self._verbindung_erlaubt(abgabe) else None
         if alt is not None and self._darf_verbinden(text, alt):
             return await self._verbinden(text, abgabe, alt)
