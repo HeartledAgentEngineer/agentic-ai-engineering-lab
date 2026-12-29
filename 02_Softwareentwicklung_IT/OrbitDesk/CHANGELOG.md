@@ -1,5 +1,11 @@
 ## Unveröffentlicht
 
+## [0.12.9] - 2026-12-29
+
+### Neu
+- Chats lassen sich in OrbitDesk als eigene Fenster lösen, verschieben, in der Größe ziehen, in eine Leiste ablegen und als Raster ordnen – inklusive Orbi-Befehl „Zeig mir alle aktiven Chats“ (#852).
+- Beim Wechsel aus dem Projektchat zu „Als Fenster“ wird ein angefangener Textentwurf übernommen; ungesendete Entwürfe schützen vor automatischem Neuladen, und Sendefehler werden nicht von älteren Zustellmeldungen überschrieben (#852).
+
 ## [0.12.8] - 2026-12-29
 
 ### Neu
