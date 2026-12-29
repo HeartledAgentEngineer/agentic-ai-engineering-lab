@@ -73,9 +73,10 @@ def test_messung_fragenliste_graph_schlaegt_flache_wortsuche_bei_2_hop(tmp_path)
     ]
 
     messung = messen_gegen_wortsuche(fragenliste, fakten, graph)
-    # 100 % Trefferquote beim SQLite-Graph inkl. aller 2-Hop-Fragen und 100 % Fundstellen-Abdeckung
-    assert messung["graph_treffer"] == len(fragenliste)
+    # Exakte gemessene Werte festnageln (Graph 8/8, 4/4 bei 2-Hop vs. flache Wortsuche 5/8, 1/4 bei 2-Hop)
+    assert messung["graph_treffer"] == 8
+    assert messung["flach_treffer"] == 5
     assert messung["zwei_hop_graph"] == 4
-    assert messung["zwei_hop_graph"] > messung["zwei_hop_flach"]
+    assert messung["zwei_hop_flach"] == 1
     assert messung["fundstellen_abdeckung"] == 1.0
     assert messung["sqlite_reicht"] is True

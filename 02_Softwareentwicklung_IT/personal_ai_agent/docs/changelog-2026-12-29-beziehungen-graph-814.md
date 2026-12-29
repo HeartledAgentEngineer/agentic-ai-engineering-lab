@@ -14,6 +14,6 @@ Teil 3 von **#814** fordert: prüfen, ob Verbindungen zwischen Personen, Orten, 
 - **Neu `backend/tests/test_beziehungen_graph.py`:**
   - Rein synthetische Testdaten (erfundene Personen, Orte, Ereignisse, Themen in `tmp_path`).
   - Messergebnis über 8 synthetische Fragen (3× 1-Hop, 4× 2-Hop, 1× Negativfrage):
-    - **SQLite-Graph:** 8/8 Treffer (**4/4 bei 2-Hop-Fragen**), **100 % Fundstellen-Abdeckung**, Antwortzeit im einstelligen Millisekundenbereich.
-    - **Flache Wortsuche:** findet 1-Hop-Fakten, scheitert aber bei 2-Hop-Verknüpfungen über gemeinsame Ereignisse/Orte.
-    - **Fazit:** Die vorhandenen SQLite-Tabellen in `life_archive.db` liefern messbar bessere Verknüpfungsantworten bei minimaler Latenz — eine eigene Graphdatenbank ist nicht erforderlich.
+    - **SQLite-Graph:** 8/8 Treffer (**4/4 bei 2-Hop-Fragen**), **100 % Fundstellen-Abdeckung**.
+    - **Flache Wortsuche:** 5/8 Treffer (**1/4 bei 2-Hop-Fragen** — nur Teilworttreffer „fest“ in „Sommerfest“, fehlende Brücken bei den übrigen 3 Verknüpfungsfragen).
+    - **Fazit:** Die vorhandenen SQLite-Tabellen in `life_archive.db` liefern messbar bessere Verknüpfungsantworten (`dauer_je_frage_ms < 250 ms`) — eine eigene Graphdatenbank ist nicht erforderlich.
