@@ -1,21 +1,25 @@
 """Orbis Chronik: das fortlaufende Log im Chat (#715).
 
-Aus dem Kurzbericht entstehen Ereignisse mit Uhrzeit: gestartet, wartet auf dich, hakt, arbeitet weiter, gelandet. Sie bleiben wie das
+Aus dem Kurzbericht entstehen Ereignisse mit Uhrzeit: gestartet, wartet auf dich, hakt, arbeitet weiter, gelandet. Dazu kommt der Weg
+jedes Pull Requests bis zum Aufräumen (#866). Alle Sätze stehen hier fest, nie kommt Text aus einem Chat hinein. Sie bleiben wie das
 Gespräch mit Orbi nach einem Neustart erhalten. Alles liegt nur in `orbi-chronik.json` im Datenordner. Nicht gespeichert werden
 Gespräche, die die Datenschutzprüfung sperrt, und Antworten, die Chat-Inhalte tragen können (`nur_lokal`).
 """
 from __future__ import annotations
 
 import json
+import re
 import threading
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any
 
-from . import orbi_bericht, signale, sprach_agent
+from . import orbi_bericht, orbi_ueberblick, signale, sprach_agent
 
 DATEI = "orbi-chronik.json"
-EREIGNISSE, GESPRAECHE, HINWEISE, NEUE = 300, 100, 300, 30
+EREIGNISSE, GESPRAECHE, HINWEISE, NEUE = 600, 100, 300, 30
+PRS = 100
+LIEGT = timedelta(minutes=15)      # so lange darf das Aufräumen nach dem Merge dauern
 NUR_KURZ = "Diese Antwort stand nur bis zum Neustart im Chat."
 RUHE = timedelta(minutes=10)      # dieselbe Meldung höchstens alle zehn Minuten
 REIFE = timedelta(seconds=20)     # so lange kann ein Satz noch zurückgenommen werden
@@ -27,7 +31,7 @@ def _pfad() -> Path:
 
 
 def _lesen() -> dict[str, Any]:
-    leer: dict[str, Any] = {"nr": 0, "lagen": {}, "ereignisse": [], "gespraeche": [], "hinweise": {}}
+    leer: dict[str, Any] = {"nr": 0, "lagen": {}, "ereignisse": [], "gespraeche": [], "hinweise": {}, "prs": {}, "prs_bekannt": 0}
     try:
         roh = json.loads(_pfad().read_text(encoding="utf-8"))
     except (OSError, ValueError):
@@ -40,6 +44,7 @@ def _schreiben(d: dict[str, Any]) -> None:
     d["gespraeche"] = d["gespraeche"][-GESPRAECHE:]
     d["hinweise"] = dict(list(d["hinweise"].items())[-HINWEISE:])
     d["lagen"] = dict(list(d["lagen"].items())[-EREIGNISSE:])
+    d["prs"] = dict(list(d["prs"].items())[-PRS:])
     signale._atomar_schreiben(_pfad(), json.dumps(d, ensure_ascii=False))
 
 
@@ -49,6 +54,63 @@ def _iso(zeit: datetime) -> str:
 
 def _titel(titel: str) -> str:
     return titel.split(": ", 1)[1] if ": " in titel and " " not in titel.split(": ", 1)[0] else titel
+
+
+def _pruefung(rot: list[dict[str, str]]) -> str:
+    """Name der ersten gescheiterten Prüfung, wie man ihn vorliest."""
+    name = re.sub(r",? *(Windows|Linux|Python [\d.]+)", "", str((rot[0] if rot else {}).get("name") or ""))
+    return " ".join(re.sub(r"[()]", " ", name).split())
+
+
+def _ablauf(d: dict[str, Any], board: dict[str, Any], jetzt: datetime, neu: Any) -> None:
+    """#866: Pull Request, Prüfung, Nacharbeit, Landeerlaubnis und Aufräumen. Gemeldet wird nur ein belegter Wechsel."""
+    board = orbi_ueberblick.mit_technik(board)
+    hakt = {(z["projekt"], z["nummer"]) for z in (board.get("bericht") or {}).get("zeilen") or [] if z["lage"] == "hakt"}
+
+    def teile(p: dict[str, Any]) -> tuple[str, int, str] | None:
+        nr, projekt = re.search(r"-(\d+)$", str(p.get("branch") or "")), str(p.get("projekt") or "")
+        return (projekt, int(nr[1]), f"{projekt} #{nr[1]}") if nr and orbi_bericht._offen(projekt) else None      # ohne Aufgabe, etwa Dependabot: still
+    for p in board.get("prs") or []:
+        if not (t := teile(p)):
+            continue
+        projekt, nr, wer = t
+        k, ci, commit = str(p.get("nummer")), str(p.get("ci") or ""), str(p.get("pr_commit") or "")
+        frei = ci == "gruen" and p.get("merge") == "bereit" and bool((p.get("landung") or {}).get("frei"))
+        alt = d["prs"].get(k)
+        war = alt or {"ci": "", "rot": False, "frei": ""}
+        jetzt_so = dict(war, ci=ci or war["ci"], rot=war["rot"] and ci != "gruen" or ci == "rot", frei=commit if frei else war["frei"], ende="")
+        d["prs"][k] = jetzt_so
+        if not d["prs_bekannt"]:
+            continue
+
+        def sagen(art: str, was: str, text: str) -> None:
+            neu(art, f"pr{k}{commit}{was}", text, jetzt, projekt=projekt)
+        laeuft = ci == "laeuft" and war["ci"] != "laeuft"
+        if alt is None:
+            sagen("ablauf", "neu", f"{wer} hat einen Pull Request." + (" Die Prüfung läuft." if laeuft else ""))
+        elif laeuft:
+            sagen("ablauf", "laeuft", f"{wer}: Nachgearbeitet, die Prüfung läuft erneut." if war["rot"] else
+                  f"{wer}: Die Prüfung läuft noch einmal." if war["ci"] == "gruen" else f"{wer}: Die Prüfung läuft.")
+        if ci == "rot" and war["ci"] != "rot" and (projekt, nr) not in hakt:      # sonst sagt es schon „hakt“
+            name = _pruefung(p.get("rot") or [])
+            sagen("ablauf rot", "rot", f"{wer}: Prüfung fehlgeschlagen{', ' + name if name else ''}. Es geht zurück in die Nacharbeit.")
+        gruen, darf = ci == "gruen" and war["ci"] != "gruen", frei and war["frei"] != commit
+        if gruen or darf:
+            sagen("ablauf gut", "gruen" + "frei" * darf, f"{wer}: " + (
+                "Alle Prüfungen bestanden, Landeerlaubnis erteilt." if gruen and darf else "Landeerlaubnis erteilt." if darf else "Alle Prüfungen bestanden."))
+    for p in board.get("gelandet") or []:
+        war = d["prs"].get(str(p.get("nummer")))
+        if not war or war.get("ende") == "ok" or p.get("aufzuraeumen") is None or not (t := teile(p)):
+            continue
+        gemergt, k = orbi_bericht._zeit(p.get("gemergt")) or jetzt, f"pr{p['nummer']}"
+        if not p["aufzuraeumen"]:
+            war["ende"] = "ok"
+            neu("ablauf gut", k + "sauber", f"{t[2]}: Aufgeräumt, der Branch ist weg. Der Arbeitsordner bleibt für die nächste Aufgabe.", jetzt, projekt=t[0])
+        elif war.get("ende") != "liegt" and jetzt - gemergt > LIEGT:
+            war["ende"] = "liegt"
+            neu("ablauf", k + "liegt", f"{t[2]}: Noch nicht aufgeräumt, der Branch liegt noch auf dem PC.", jetzt, projekt=t[0])
+    if board.get("prs") or board.get("gelandet"):
+        d["prs_bekannt"] = 1
 
 
 def fortschreiben(board: dict[str, Any], jetzt: datetime | None = None) -> list[dict[str, Any]]:
@@ -61,13 +123,13 @@ def fortschreiben(board: dict[str, Any], jetzt: datetime | None = None) -> list[
         vorher = json.dumps(d, sort_keys=True)
         letzte = {e.get("kennung"): orbi_bericht._zeit(e.get("zeit")) for e in d["ereignisse"]}
 
-        def neu(art: str, kennung: str, text: str, zeit: datetime, einmal: bool = False) -> None:
+        def neu(art: str, kennung: str, text: str, zeit: datetime, einmal: bool = False, projekt: str = "") -> None:
             alt = letzte.get(kennung)
             if alt and (einmal or zeit - alt < RUHE):
                 return
             d["nr"] += 1
             letzte[kennung] = zeit
-            d["ereignisse"].append(dict(nr=d["nr"], art=art, kennung=kennung, text=text, zeit=_iso(zeit)))
+            d["ereignisse"].append(dict(nr=d["nr"], art=art, kennung=kennung, text=text, zeit=_iso(zeit), **({"projekt": projekt} if projekt else {})))
 
         for z in bericht.get("zeilen") or []:
             k, lage = f"{z['projekt']}#{z['nummer']}", z["lage"]
@@ -87,6 +149,7 @@ def fortschreiben(board: dict[str, Any], jetzt: datetime | None = None) -> list[
         for p in orbi_bericht.gelandete(board, jetzt):
             neu("gelandet", f"gelandet{p.get('gemergt')}{p.get('titel')}", f"Gelandet, {p.get('projekt')}: {_titel(str(p.get('titel') or ''))}",
                 orbi_bericht._zeit(p.get("gemergt")) or jetzt, einmal=True)
+        _ablauf(d, board, jetzt, neu)
         if json.dumps(d, sort_keys=True) != vorher:
             _schreiben(d)
         return sorted(d["ereignisse"], key=lambda e: e["nr"])[-NEUE:]

@@ -9,7 +9,7 @@ import io
 import threading
 import time
 import wave
-from typing import Callable
+from typing import Any, Callable
 
 HOECHSTENS_S = 60
 MAX_BYTES = 2_000_000      # 60 Sekunden Sprache, 16 kHz, ein Kanal, 16 Bit
@@ -40,6 +40,14 @@ def _dauer(teil: str, ab: float) -> None:
     """#796: Wie lange ein Abschnitt des Gesprächs dauert, steht ohne Wortlaut in `orbi.log`."""
     from . import orbi_log
     orbi_log.ereignis("dauer", teil=teil, ms=round((time.monotonic() - ab) * 1000))
+
+
+def mikro_merken(werte: Any) -> None:
+    """#834: Was das Mikrofon im Anruf gehört hat, als feste Liste ganzer Zahlen in `orbi.log`. Alles andere fällt weg."""
+    from . import orbi_log
+    if isinstance(werte, dict):
+        orbi_log.ereignis("mikro", **{k: min(max(werte[k], 0), 10_000_000) for k in ("hoechst", "grund", "beginne", "saetze", "dauer_ms", "rate", "laeuft", "nur_tippen")
+                                      if type(werte.get(k)) is int})
 
 
 def umwandeln(ton: bytes, stt: Callable[[bytes], str] | None = None) -> str:
