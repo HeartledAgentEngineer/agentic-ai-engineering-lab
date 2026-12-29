@@ -183,6 +183,8 @@ def test_der_satz_nennt_den_wirklichen_platz(monkeypatch, a, rueck, satz):
     ("Ohne das zweite", 3, [0, 2]), ("Ja, aber ohne das zweite.", 2, [0]), ("Nur das erste", 3, [0]), ("Leg nur das erste und das dritte an", 3, [0, 2]),
     ("Nein, das letzte nicht", 3, [0, 1]), ("Ohne Nummer 2", 2, [0]), ("Ohne Nummer zwei", 2, [0]), ("Lass das erste weg", 2, [1]),
     ("Streich Nummer 1 und 3", 3, [1]), ("Nur das erste", 1, None), ("Ohne das vierte", 3, None), ("Ohne das erste und das zweite", 2, None),
+    ("Nicht nur das erste", 3, None), ("Nein, nicht nur das erste", 3, None), ("Ohne nur das erste", 3, None), ("Lass das erste", 2, None),
+    ("Nicht das erste weg", 2, None), ("Das erste nicht weglassen", 2, None), ("Nicht das zweite", 2, [0]),
     ("ja", 2, None), ("Nur zwei Farben bitte", 2, None), ("Ohne das zweite Fenster geht es nicht", 2, None), ("Das zweite soll nach typeFREE", 2, None),
 ])
 def test_einzelne_wuensche_streichen(satz, anzahl, bleiben):      # 857

@@ -24,11 +24,16 @@ def ergaenzen_bei(text: str) -> int | None:
 
 
 _ZAHL = r"(?:erste[nsr]?|zweite[nsr]?|dritte[nsr]?|vierte[nsr]?|fünfte[nsr]?|letzte[nsr]?|(?<=nummer\s)(?:eins|zwei|drei|vier|fünf)|[1-9]\d?\.?)"
-_LISTE = rf"(?:(?:das|die|den|der|dem|nummer|aufgabe|wunsch|punkt|issue|nur)\s+)*{_ZAHL}(?:(?:\s*,\s*|\s+und\s+)(?:(?:das|die|den|der|dem|nummer|aufgabe|wunsch|punkt)\s+)*{_ZAHL})*(?:\s+(?:aufgabe|wunsch|punkt|issue))?"
+_LISTE = rf"(?:(?:das|die|den|der|dem|nummer|aufgabe|wunsch|punkt|issue)\s+)*{_ZAHL}(?:(?:\s*,\s*|\s+und\s+)(?:(?:das|die|den|der|dem|nummer|aufgabe|wunsch|punkt)\s+)*{_ZAHL})*(?:\s+(?:aufgabe|wunsch|punkt|issue))?"
 _AUFTAKT = r"^\W*(?:(?:nein|ja|gut|ok|okay|bitte|dann|lieber|aber|doch)\W+)*"
-_WEG = re.compile(rf"{_AUFTAKT}(?:(?:aber\s+)?(?:ohne|nicht|streich\w*|verwirf|lass)\s+(?P<a>{_LISTE})(?:\s+(?:bitte\s+)?(?:weg|raus|aus))?|(?P<b>{_LISTE})\s+(?:bitte\s+)?(?:nicht|weglassen|streichen|weg|raus))\W*$", re.I)
+_WEG = re.compile(rf"{_AUFTAKT}(?:(?:aber\s+)?(?:ohne|nicht|streich\w*|verwirf)\s+(?P<a>{_LISTE})|(?:aber\s+)?lass\s+(?P<c>{_LISTE})\s+(?:bitte\s+)?(?:weg|raus|aus)|(?P<b>{_LISTE})\s+(?:bitte\s+)?(?:nicht|weglassen|streichen|weg|raus))\W*$", re.I)
 _NUR = re.compile(rf"{_AUFTAKT}(?:(?:leg|nimm|mach)\s+)?(?:bitte\s+)?nur\s+(?P<a>{_LISTE})(?:\s+(?:an|anlegen|bitte))?\W*$", re.I)
 _WERT = {"ers": 1, "ein": 1, "zwe": 2, "dri": 3, "dre": 3, "vie": 4, "fün": 5}
+
+
+def ist_auswahl(text: str) -> bool:
+    """Streicht der Satz einzelne Wünsche? Dann gilt er genau dem gezeigten Vorschlag."""
+    return bool(_WEG.match(text or "") or _NUR.match(text or ""))
 
 
 def auswahl(text: str, anzahl: int) -> list[int] | None:
@@ -36,7 +41,7 @@ def auswahl(text: str, anzahl: int) -> list[int] | None:
     weg, nur = _WEG.match(text or ""), _NUR.match(text or "")
     if anzahl < 2 or not (weg or nur):
         return None
-    worte = re.findall(_ZAHL, (nur["a"] if nur else weg["a"] or weg["b"]).lower())
+    worte = re.findall(_ZAHL, (nur["a"] if nur else weg["a"] or weg["b"] or weg["c"]).lower())
     genannt = {anzahl if w.startswith("letzt") else int(w.rstrip(".")) if w[0].isdigit() else _WERT[w[:3]] for w in worte}
     if not genannt or max(genannt) > anzahl:
         return None

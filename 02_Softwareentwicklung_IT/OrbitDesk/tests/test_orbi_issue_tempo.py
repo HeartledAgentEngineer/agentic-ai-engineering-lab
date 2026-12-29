@@ -446,6 +446,10 @@ def test_mehrere_wuensche_ein_ja_und_einzelne_lassen_sich_streichen(gh):
     neu = _frage("Ja, aber ohne das zweite", alt)
     assert neu["wartet"] and [p["stand"] for p in neu["plan"]] == ["wartet"] * 2 and [x["werkzeug"] for x in neu["schritte"]] == ["aufgabe_anlegen"] * 2
     assert "ohne „Liste hängt beim Öffnen“" in neu["antwort"] and gh.erstellt == 0 and neu["vorschlag"] != alt
+    vorher = s.ausstehend
+    for soll in (alt, "keiner"):      # „Weglassen“ auf einer alten Karte oder an einem anderen Gerät
+        fremd = _frage("Ohne Nummer 2", soll)
+        assert "nichts geändert" in fremd["antwort"] and s.ausstehend is vorher
     _frage("ja", alt), gh.alle()
     assert gh.erstellt == 0      # das Ja einer alten Karte gilt nicht dem neuen Vorschlag
     ja = _frage("ja", s._vorschlag_kennung())

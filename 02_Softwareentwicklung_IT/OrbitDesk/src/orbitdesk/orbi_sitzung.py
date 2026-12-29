@@ -296,7 +296,7 @@ class Sitzung:
 
         Ohne Kennung (Anruf, Handy) gilt der bisherige Weg. `KEIN_VORSCHLAG` heißt: Dieses Gerät zeigt keinen.
         """
-        if not soll or (_norm(text) not in (*JA, *JA_LOESCHEN, *NEIN) and not orbi_bezug.ergaenzen_bei(text)):      # auch „Ergänz es bei …“ gilt genau einem
+        if not soll or (_norm(text) not in (*JA, *JA_LOESCHEN, *NEIN) and not orbi_bezug.ergaenzen_bei(text) and not orbi_bezug.ist_auswahl(text)):      # auch „Ergänz es bei …“ und „ohne das zweite“ gelten genau einem
             return ""
         wartet = self._vorschlag_kennung()
         if wartet == soll:
