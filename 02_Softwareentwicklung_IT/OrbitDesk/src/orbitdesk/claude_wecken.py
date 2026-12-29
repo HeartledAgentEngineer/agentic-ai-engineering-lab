@@ -262,6 +262,18 @@ def _ausgeruht(datei: Path) -> bool:
     return protokoll is None or time.time() - protokoll.stat().st_mtime > FEIERABEND
 
 
+def _ankunft_pruefen() -> None:
+    """#847: Was ausgegeben wurde, aber in keinem Chat steht, wird vor dem Nachfassen wieder offen."""
+    for schluessel in chat_zuordnung.zuordnung_lesen():
+        if schluessel.startswith("claude:"):
+            sitzung = schluessel[7:]
+            if cn.verlorene_zurueckholen(sitzung, _protokoll(sitzung)):
+                try:
+                    cn._wecke_claude_signal(sitzung, datetime.now(timezone.utc).isoformat())
+                except OSError:
+                    continue      # liegt trotzdem wieder im Eingang, der nächste Schritt des Chats holt es
+
+
 def beobachten(stop: threading.Event) -> None:
     """Eigener Faden im Webserver: Ein langsames Claude Code hält so weder Landungen noch Folgeaufträge auf."""
     while not stop.wait(30):
@@ -274,6 +286,7 @@ def beobachten(stop: threading.Event) -> None:
 def takt() -> None:
     """Ohne Auftrag wird die Prozessliste nur alle fünf Minuten gelesen. Entschieden wird immer mit einer frischen."""
     global _vorher
+    _ankunft_pruefen()
     offen = _offene()
     marken = [d for d in _ordner().glob("*.json") if _ausgeruht(d)]
     # Neues sofort nachsehen, danach höchstens einmal je Minute: Jeder Blick startet einen Prozess.
