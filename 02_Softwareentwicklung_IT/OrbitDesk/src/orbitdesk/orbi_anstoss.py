@@ -176,7 +176,7 @@ def _pull_request(repo: Path, branch: str) -> str:
     if not prs:
         return "gelandet" if gelandet else ""
     return "laeuft" if any(c.get("status") not in (None, "COMPLETED") or c.get("state") == "PENDING"
-                           for p in prs for c in p.get("statusCheckRollup") or []) else "offen"
+                           for p in prs for c in ld.pruefbeleg.juengste(p.get("statusCheckRollup"))) else "offen"
 
 
 def _arbeitsstand(wt: Path) -> str:

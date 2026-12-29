@@ -332,13 +332,9 @@ _CI_LAEUFT = {"IN_PROGRESS", "QUEUED", "PENDING", "WAITING", "REQUESTED", "EXPEC
 
 
 def ci_zustand(rollup: Any) -> str:
-    """CI-Stand eines PR aus `statusCheckRollup`: rot, laeuft, gruen oder leer. Nur Übersprungenes belegt nichts, das ist auch leer (#559)."""
-    if not isinstance(rollup, list) or not rollup:
-        return ""
+    """CI-Stand eines PR aus `statusCheckRollup`: rot, laeuft, gruen oder leer. Je Prüfung zählt der jüngste Lauf. Nur Übersprungenes belegt nichts, das ist auch leer (#559)."""
     ergebnisse = []
-    for check in rollup:
-        if not isinstance(check, dict):
-            continue
+    for check in pruefbeleg.juengste(rollup):
         ergebnis = str(check.get("conclusion") or check.get("state") or "").upper()
         status = str(check.get("status") or "").upper()
         ergebnisse.append((ergebnis, status))
@@ -352,7 +348,7 @@ def ci_zustand(rollup: Any) -> str:
 def rote_pruefungen(rollup: Any) -> list[dict[str, str]]:
     """#677: Name und Link der gescheiterten Prüfungen. Sammelprüfungen („… ok“) kommen zuletzt, sie melden nur weiter."""
     rot = [{"name": str(c.get("name") or c.get("context") or "Prüfung")[:120], "link": _github_url(c.get("detailsUrl") or c.get("targetUrl"))}
-           for c in rollup if isinstance(c, dict) and str(c.get("conclusion") or c.get("state") or "").upper() in _CI_ROT] if isinstance(rollup, list) else []
+           for c in pruefbeleg.juengste(rollup) if str(c.get("conclusion") or c.get("state") or "").upper() in _CI_ROT]
     return sorted(rot, key=lambda r: (r["name"].endswith(" ok"), r["name"]))
 
 
