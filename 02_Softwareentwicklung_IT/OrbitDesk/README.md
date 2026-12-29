@@ -118,6 +118,8 @@ OrbitDesk ist die verlässliche Steuerzentrale für mehrere parallele Coding-Pro
 - **Projektverlauf (#600):** „Kanban + Chat“ mischt die Chats von Claude, Codex, Antigravity und Hermes nach Uhrzeit. Vorgabe ist „Alle“, die
   Filterwahl bleibt im Browser gespeichert. Geschrieben wird an das Programm, das das Projekt laut Besitzdatei führt, bei einem Filter an dessen Chat;
   der Empfänger steht am Schreibfeld. Gelesen wird stückweise vom Dateiende her, nur lokal. Der Verlauf geht an kein Programm.
+  Frühere Chats aus Übergaben und aus dem Codex-Arbeitsordner `wt-<projekt>` stehen zum Lesen mit darin, höchstens die 20 neuesten (#854).
+  Fehlt einer oder ist er gesperrt, steht der Grund über dem Verlauf. Geschrieben wird nur an verbundene Chats.
 - **Projektziel geht mit (#648):** Mit „Am Projektziel arbeiten, bis es erreicht ist“ (Einstellungen beim Projekt, ab Werk aus) setzt OrbitDesk das
   gespeicherte Ziel als `/goal` im Chat, der das Projekt laut Besitzdatei führt. Wechselt das Programm, hält es das Ziel im alten Chat an und setzt es im
   neuen, sobald der alte nicht mehr daran arbeitet. Codex geht über den App-Server, Claude Code über `claude --bg --resume`, solange der Chat geschlossen ist. Ein offener Claude-Chat und Antigravity
@@ -128,6 +130,7 @@ OrbitDesk ist die verlässliche Steuerzentrale für mehrere parallele Coding-Pro
   Der Zieltext wird weder gespeichert noch geändert.
 - **Projektansicht (#438):** „Kanban + Chat öffnen“ zeigt „Was noch kommt“ (mit Maus oder ↑ ↓ sortierbar, dieselbe
   Reihenfolge wie Warteschlange und Orbi), „In Arbeit“, Pull Requests nach Stufe und „Abgeschlossen“ mit dem Neuesten oben.
+  „Abgeschlossen“ liest die geschlossenen Issues des Projekts selbst von GitHub, 15 auf einmal und höchstens 500 (#854).
   Das X oben rechts oder Esc führt zurück. Die Einstellungen des Projekts sind eine Zeile und klappen auf Klick auf (#848).
 - **Im Projektchat springen (#848):** Wer hochgescrollt hat, sieht den Knopf „Zur letzten Nachricht“. Mit ↑ und ↓ springst du zur vorigen und
   nächsten Übergabe zwischen den Programmen. Liegt die vorige weiter oben, lädt ↑ ein Stück älteren Verlauf nach.

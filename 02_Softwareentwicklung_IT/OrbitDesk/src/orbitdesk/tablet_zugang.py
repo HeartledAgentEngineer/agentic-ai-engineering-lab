@@ -34,7 +34,7 @@ from . import entscheidungen, hermes_kosten, leitwarte_ui, orbi_diktat, signale
 STANDARD_PORT = 8766
 SEITEN = frozenset({"/leitwarte", "/leitwarte.js", "/three.min.js", "/orbitdesk.ico", "/favicon.ico",
                     "/assets/hangar.jpg", "/assets/shuttle.png"})
-DATEN = frozenset({"/api/version", "/api/board", "/api/aktivitaet", "/api/commits", "/api/erledigt", "/api/hermes/kosten",
+DATEN = frozenset({"/api/version", "/api/board", "/api/aktivitaet", "/api/commits", "/api/erledigt", "/api/projekt/erledigt", "/api/hermes/kosten",
                    "/api/beschreibung"})
 ERLAUBT = SEITEN | DATEN
 STEUERN_LESEN = frozenset({"/api/steuerung", "/api/verwaltung", "/api/chat/mitlesen", "/api/entscheidungen",
@@ -195,7 +195,7 @@ class _Handler(BaseHTTPRequestHandler):
             if not self._angemeldet():
                 return
             kopf["Authorization"] = "Bearer " + self.server.ziel_token_fn()
-        frage = teile.query if steuerbar or teile.path in ("/api/commits", "/api/beschreibung") else ""
+        frage = teile.query if steuerbar or teile.path in ("/api/commits", "/api/beschreibung", "/api/projekt/erledigt") else ""
         if teile.path == "/api/hermes/kosten":        # nur die bekannten Zeiträume, sensible Chats bleiben eine Summe
             werte = parse_qs(teile.query)
             zeitraum, einer = werte.get("zeitraum", [""])[0], werte.get("chat", [""])[0]

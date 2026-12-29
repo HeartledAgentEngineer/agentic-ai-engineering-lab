@@ -107,6 +107,7 @@ _SEITE = """<!doctype html>
                    background:var(--glas-karte); padding:9px 11px; }
     .fokus-karte-titel { font-size:.84rem; font-weight:600; line-height:1.3; }
     .fokus-karte-text { font-size:.72rem; color:var(--muted); margin-top:3px; }
+    .fokus-mehr { min-height:36px; padding:6px 12px; font-size:.78rem; }
     .fokus-leer { color:var(--muted); font-size:.85rem; }
     /* Terminal im Projekt-Fokus (#162) */
     /* #360: laufender Chat, #371: mit Nachrichtenfeld */
@@ -3000,6 +3001,57 @@ _SKRIPT = r"""(function () {
     if (randfarbe) { k.style.borderLeftColor = randfarbe; }
     return k;
   }
+  // #854: `board.gelandet` kennt nur die letzten Pull Requests aller Projekte zusammen, ein ruhendes fehlt darin. Deshalb eigene Abfrage.
+  var FERTIG_SEITE = 15, fertigStaende = Object.create(null);
+  function fertigLaden(projekt, anzahl) {
+    var key = projektKey(projekt), s = fertigStaende[key];
+    if (!s) { s = fertigStaende[key] = { aufgaben: [], zeigen: FERTIG_SEITE, anzahl: 100, zeit: 0, fehler: "", grund: "", gesperrt: 0 }; }
+    anzahl = anzahl || s.anzahl;
+    if (s.laedt || (anzahl === s.anzahl && Date.now() - s.zeit < 300000)) { return s; }
+    s.laedt = true;
+    fetch("/api/projekt/erledigt?projekt=" + encodeURIComponent(key) + "&anzahl=" + anzahl, { headers: { Authorization: "Bearer " + token() } })
+      .then(function (r) { return r.json().then(function (d) { if (!r.ok) { throw new Error(d.fehler); } return d; }); })
+      .then(function (d) { s.aufgaben = d.aufgaben; s.mehr = d.mehr; s.grund = d.grund; s.gesperrt = d.gesperrt; s.anzahl = anzahl; s.fehler = ""; })
+      .catch(function () { s.fehler = "Die geschlossenen Aufgaben lassen sich gerade nicht laden."; })
+      .then(function () { s.laedt = false; s.zeit = Date.now(); if (fokusProjekt && projektKey(fokusProjekt) === key) { fokusBauen(fokusProjekt); } });
+    return s;
+  }
+  function fertigZeigen(sp, projekt) {
+    var s = fertigLaden(projekt), nummern = {};
+    s.aufgaben.forEach(function (a) { nummern["#" + a.nummer] = true; });
+    var liste = s.aufgaben.map(function (a) { return { zeit: a.zeit, a: a }; });
+    (board.gelandet || []).forEach(function (p) {      // Pull Requests ohne eigene Aufgabe in der Liste
+      if (projektKey(p.projekt) === projektKey(projekt) && !nummern[aufgabeNr(p)]) { liste.push({ zeit: p.gemergt, p: p }); }
+    });
+    liste.sort(function (a, b) { return String(b.zeit || "").localeCompare(String(a.zeit || "")); });
+    liste.slice(0, s.zeigen).forEach(function (e) {
+      var a = e.a, p = e.p;
+      if (a) {
+        fokusKarte(sp, "#" + a.nummer + " " + a.titel, "geschlossen " + datum(a.zeit), "", function () {
+          return { titel: "Issue #" + a.nummer + " · " + a.titel, thema: projekt, gelandet: true, url: a.url, zeilen: ["Geschlossen: " + datum(a.zeit)],
+                   beschreibung: { art: "issue", nummer: a.nummer } };
+        });
+        return;
+      }
+      fokusKarte(sp, aufgabeNr(p) + " " + p.titel.replace(/\s*\(#\d+\)$/, ""), "gemergt " + datum(p.gemergt), "", function () {
+        return { titel: aufgabeNr(p) + " " + p.titel, url: p.url, zeilen: ["Gemergt: " + datum(p.gemergt), "Branch: " + (p.branch || "–")],
+                 beschreibung: { art: "pr", nummer: p.nummer } };
+      });
+    });
+    if (s.laedt) { knoten("div", "Geschlossene Aufgaben werden geladen …", sp, "fokus-leer"); }
+    else if (s.fehler) {
+      knoten("div", s.fehler, sp, "fokus-leer");
+      steuerKnopf(sp, "Noch einmal versuchen", function () { s.zeit = 0; fokusBauen(projekt); }).classList.add("fokus-mehr");
+    } else if (!liste.length && !s.grund) { knoten("div", "Zu diesem Projekt gibt es noch keine geschlossene Aufgabe.", sp, "fokus-leer"); }
+    if (liste.length > s.zeigen || (s.mehr && !s.laedt)) {
+      steuerKnopf(sp, "Ältere Aufgaben zeigen", function () {
+        s.zeigen += FERTIG_SEITE;
+        if (s.zeigen > liste.length && s.mehr) { fertigLaden(projekt, s.anzahl + 100); }
+        fokusBauen(projekt);
+      }).classList.add("fokus-mehr");
+    } else if (s.grund) { knoten("div", s.grund, sp, "fokus-leer"); }
+    if (s.gesperrt) { knoten("div", (s.gesperrt === 1 ? "Eine Aufgabe ist gesperrt, weil sie ein sensibles Thema nennt." : s.gesperrt + " Aufgaben sind gesperrt, weil sie ein sensibles Thema nennen."), sp, "fokus-leer"); }
+  }
   function fokusBauen(projekt) {
     if (!board || !projekt || ziehen) { return; }      // nicht unter der Maus neu zeichnen
     var thema = themaZu(projekt) || {};
@@ -3054,16 +3106,8 @@ _SKRIPT = r"""(function () {
     });
     var sp4 = knoten("section", undefined, raster, "fokus-spalte");
     knoten("h3", "Abgeschlossen", sp4);
-    var fertig = (board.gelandet || []).filter(function (p) { return projektKey(p.projekt) === projektKey(projekt); })
-      .sort(function (a, b) { return String(b.gemergt || "").localeCompare(String(a.gemergt || "")); });
-    fertig.slice(0, 15).forEach(function (p) {
-      fokusKarte(sp4, aufgabeNr(p) + " " + p.titel.replace(/\s*\(#\d+\)$/, ""), "gemergt " + datum(p.gemergt), "", function () {
-        return { titel: aufgabeNr(p) + " " + p.titel, url: p.url, zeilen: ["Gemergt: " + datum(p.gemergt), "Branch: " + (p.branch || "–")],
-                 beschreibung: { art: "pr", nummer: p.nummer } };
-      });
-    });
-    if (fertig.length > 15) { knoten("div", "und " + (fertig.length - 15) + " ältere", sp4, "fokus-leer"); }
-    if (!kern.querySelector(".fokus-karte")) { knoten("div", "Für dieses Projekt liegt gerade nichts vor.", kern, "fokus-leer"); }
+    fertigZeigen(sp4, projekt);
+    if (!kern.querySelector(".fokus-karte") && !fertigLaden(projekt).laedt) { knoten("div", "Für dieses Projekt liegt gerade nichts vor.", kern, "fokus-leer"); }
   }
   function fokusZeigen(projekt, harness) {
     if (!projekt) { return; }
@@ -3155,7 +3199,12 @@ _SKRIPT = r"""(function () {
     el("chat-senden").classList.toggle("hidden", !mitlesenZiel);
     verlauf.filter = d.filter || "";
     verlaufFilter(d.programme || []);
-    if (!d.sitzung) { kopf.textContent = d.grund || d.fehler || "Kein Chat gefunden."; leeren(liste); sprungZeigen(); return; }
+    if (!d.sitzung) {
+      kopf.textContent = d.grund || d.fehler || "Kein Chat gefunden."; verlaufLuecken(kopf, d.fehlend);
+      if (d.marke) { mitlesenUebernehmen(d, liste); }      // #854: frühere Chats sind ohne Empfänger lesbar
+      else { verlauf.alt = []; verlauf.neu = []; verlauf.seit = verlauf.ab = ""; verlauf.aelter = false; mitlesenMarke = ""; leeren(liste); sprungZeigen(); }
+      return;
+    }
     var name = NAME[d.harness] || d.harness;
     if (zielZuletzt && zielZuletzt !== d.sitzung && (feld.value.trim() || diktatAn(DIKTAT_CHAT))) {      // mitten im Schreiben oder Sprechen: nie still an ein anderes Programm
       zielNeu = name;
@@ -3173,7 +3222,27 @@ _SKRIPT = r"""(function () {
     var a = d.auftrag;      // #425: eingereiht, abgeholt und begonnen sind drei verschiedene Dinge
     if (a && a.meldung) { knoten("div", "Letzte Nachricht" + (chatZeit(a.zeit) ? " · " + chatZeit(a.zeit) : "") + ": " + a.meldung, kopf,
       "ml-auftrag " + a.status); }
+    verlaufLuecken(kopf, d.fehlend);
+    mitlesenUebernehmen(d, liste);
+  }
+  function verlaufLuecken(platz, fehlend) {      // #854: Warum steht ein Chat nicht im Verlauf?
+    (fehlend || []).forEach(function (f) {
+      knoten("div", (f.harness ? (f.zahl === 1 ? "Ein Chat" : f.zahl + " Chats") + " aus " + (NAME[f.harness] || f.harness) + (f.zahl === 1 ? " fehlt" : " fehlen") + " hier. " : "") + f.grund, platz);
+    });
+  }
+  // #854: Was der Server nicht mehr nennt, etwa ein gerade gesperrter Chat, verschwindet sofort, auch beim Lesen weiter oben.
+  function verlaufBereinigen(v, marke) {
+    var da = {}, vorher = v.alt.length + v.neu.length;
+    marke.split("|")[0].split(",").forEach(function (t) { da[t.split(":")[0]] = true; });
+    function bleibt(b) { return da[b.chat]; }
+    v.erlaubt = bleibt;      // gilt auch für ältere Beiträge, die gerade noch unterwegs sind
+    v.alt = v.alt.filter(bleibt); v.neu = v.neu.filter(bleibt);
+    return v.alt.length + v.neu.length !== vorher;
+  }
+  function verlaufErlaubt(v, beitraege) { return (beitraege || []).filter(v.erlaubt || function () { return true; }); }
+  function mitlesenUebernehmen(d, liste) {
     if (d.unveraendert) { return; }
+    if (verlaufBereinigen(verlauf, d.marke) && mitlesenMarke) { verlaufZeichnen(); }
     // Beginnt der Verlauf neu, während jemand weiter oben liest, wartet das, bis er wieder unten ist.
     if (!d.fort && mitlesenMarke && liste.scrollHeight - liste.scrollTop - liste.clientHeight >= 40) { return; }
     verlauf.neu = d.beitraege;
@@ -3210,7 +3279,7 @@ _SKRIPT = r"""(function () {
       da[z.dataset.id] = z;
       if (!anker && z.offsetTop + z.offsetHeight > liste.scrollTop) { anker = z.dataset.id; versatz = z.offsetTop - liste.scrollTop; }
     });
-    var soll = [], vorher = "";
+    var soll = [], vorher = null;
     if (verlauf.aelter) {
       var mehr = liste.querySelector(".ml-aelter");
       if (!mehr) { mehr = knoten("button", "Ältere laden", null, "ml-aelter"); mehr.type = "button"; mehr.addEventListener("click", aelter); }
@@ -3218,12 +3287,12 @@ _SKRIPT = r"""(function () {
       soll.push(mehr);
     }
     verlauf.alt.concat(verlauf.neu).forEach(function (b) {
-      if (vorher && b.harness !== vorher) {      // Programmwechsel
+      if (vorher && (b.harness !== vorher.harness || b.chat !== vorher.chat)) {      // anderes Programm oder anderer Chat (#854)
         var w = da["w|" + b.id];
-        if (!w) { w = knoten("div", "Weiter mit " + (NAME[b.harness] || b.harness), null, "ml-wechsel"); w.dataset.id = "w|" + b.id; w.style.color = farbe(b.harness); }
+        if (!w) { w = knoten("div", (b.harness !== vorher.harness ? "Weiter mit " : "Weiter in einem anderen Chat mit ") + (NAME[b.harness] || b.harness), null, "ml-wechsel" + (b.harness !== vorher.harness ? " programm" : "")); w.dataset.id = "w|" + b.id; w.style.color = farbe(b.harness); }
         soll.push(w);
       }
-      vorher = b.harness;
+      vorher = b;
       var z = da[b.id];
       soll.push(z && z.mlText === b.text ? z : verlaufKnoten(b, z));      // Unverändertes bleibt stehen, sonst ruckelt das Tablet
     });
@@ -3247,7 +3316,7 @@ _SKRIPT = r"""(function () {
       var r = await fetch(verlaufWeg() + "&vor=" + encodeURIComponent(ab), { headers: { Authorization: "Bearer " + token() } });
       var d = await r.json();
       if (lauf === mitlesenLauf && ab === verlauf.ab && r.ok) {
-        verlauf.alt = (d.beitraege || []).concat(verlauf.alt); verlauf.ab = d.ab; verlauf.aelter = !!d.aelter;
+        verlauf.alt = verlaufErlaubt(verlauf, d.beitraege).concat(verlauf.alt); verlauf.ab = d.ab; verlauf.aelter = !!d.aelter;
       }
     } catch (e) { /* der Knopf bleibt stehen */ }
     if (lauf === mitlesenLauf) { verlauf.laedt = false; verlaufZeichnen(); }
@@ -3261,7 +3330,7 @@ _SKRIPT = r"""(function () {
   var sprungOrt = 0, sprungMeldung = "", sprungBis = 0;
   function amEnde(liste) { return liste.scrollHeight - liste.scrollTop - liste.clientHeight < 40; }
   function sprungZeigen() {
-    var liste = el("mitlesen-liste"), marken = Array.from(liste.querySelectorAll(".ml-wechsel")), n = marken.length;
+    var liste = el("mitlesen-liste"), marken = Array.from(liste.querySelectorAll(".ml-wechsel.programm")), n = marken.length;
     var i = marken.findIndex(function (z) { return z.classList.contains("ziel"); });
     el("chat-ende").classList.toggle("hidden", amEnde(liste));
     el("uebergabe-sprung").classList.toggle("hidden", !n && (!verlauf.aelter || !!verlauf.filter));
@@ -3275,7 +3344,7 @@ _SKRIPT = r"""(function () {
     return lagen.filter(function (y) { return y < grenze; }).length - 1;
   }
   async function uebergabeSpringen(schritt, nochmal) {
-    var liste = el("mitlesen-liste"), marken = Array.from(liste.querySelectorAll(".ml-wechsel")), oben = liste.getBoundingClientRect().top, lauf = mitlesenLauf;
+    var liste = el("mitlesen-liste"), marken = Array.from(liste.querySelectorAll(".ml-wechsel.programm")), oben = liste.getBoundingClientRect().top, lauf = mitlesenLauf;
     var lagen = marken.map(function (z) { return z.getBoundingClientRect().top - oben; });
     var jetzt = Math.abs(liste.scrollTop - sprungOrt) < 2 ? marken.findIndex(function (z) { return z.classList.contains("ziel"); }) : -1;
     var i = uebergabeZiel(lagen, jetzt, schritt, liste.clientHeight, amEnde(liste));
