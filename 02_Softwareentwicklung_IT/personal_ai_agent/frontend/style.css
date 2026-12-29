@@ -3645,10 +3645,24 @@ body.anmelden-offen { overflow: hidden; }
 
 #sonos-sheet[hidden], #concertify-sheet[hidden] { display: none; }
 
-#concertify-suche { width: 100%; min-height: 44px; padding: 8px 12px; border-radius: 10px; font-size: 1rem;
+/* Farben und Reiter wie in der Concertify-Browser-App (Issue #798). */
+#concertify-sheet .sheet-panel { height: 100%; background: #0d0d0d; border-top: 2px solid #1db954; }
+#concertify-sheet .sheet-head h2, .concertify-karte h3 { color: #1db954; }
+.concertify-reiter { display: flex; flex-shrink: 0; gap: 4px; padding: 0 8px; background: #111; border-bottom: 1px solid #222; }
+.concertify-reiter button { flex: 1; min-width: 0; min-height: 48px; padding: 8px 4px; font: inherit; font-size: 0.8rem; font-weight: 600;
+    color: #9a9a9a; background: none; border: none; border-bottom: 3px solid transparent; cursor: pointer; }
+.concertify-reiter button[aria-selected="true"] { color: #1db954; border-bottom-color: #1db954; }
+.concertify-karte, .concertify-konzert { margin: 10px 0; padding: 6px 14px; background: #1a1a1a; border: 1px solid #2a2a2a; border-radius: 12px; }
+.concertify-karte h3 { margin: 8px 0 4px; font-size: 0.8rem; text-transform: uppercase; letter-spacing: 1px; }
+.concertify-karte > summary span { display: block; font-size: 0.85rem; color: var(--text-secondary); }
+.concertify-spotify { display: inline-block; margin: 4px 0 8px; padding: 12px 18px; font-weight: 700; color: #000; background: #1db954;
+    border-radius: 50px; text-decoration: none; }
+#concertify-inhalt { padding-top: 12px; }
+#concertify-inhalt .sonos-status { margin-bottom: 8px; }
+.concertify-hinweis { margin-top: 14px; font-size: 0.8rem; color: var(--text-secondary); }
+#concertify-suche, #concertify-abend-wahl { width: 100%; min-height: 44px; padding: 8px 12px; border-radius: 10px; font-size: 1rem;
     color: inherit; background: rgba(255, 255, 255, 0.06); border: 1px solid rgba(255, 255, 255, 0.2); }
 #concertify-sheet summary { min-height: 44px; padding: 10px 0; cursor: pointer; overflow-wrap: anywhere; }
-.concertify-konzert { border-bottom: 1px solid rgba(255, 255, 255, 0.12); }
 .concertify-konzert > summary span { display: block; font-size: 0.85rem; color: var(--text-secondary); }
 .concertify-act { margin: 0 0 6px 14px; font-size: 0.95rem; }
 .concertify-act ol { padding-left: 28px; }
@@ -3664,6 +3678,10 @@ body.anmelden-offen { overflow: hidden; }
     flex-direction: column;
     gap: 10px;
     padding: 0 16px 18px;
+    /* Ohne diese drei Zeilen liess sich ein langer Inhalt nicht scrollen (Issue #798). */
+    min-height: 0;
+    overflow-y: auto;
+    overscroll-behavior: contain;
 }
 
 .sonos-status { font-size: 0.9rem; color: var(--text-secondary); }

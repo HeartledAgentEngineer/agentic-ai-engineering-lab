@@ -130,7 +130,7 @@ Nicht ungeschützt in fremden Netzwerken oder öffentlich im Internet betreiben.
 ```bash
 pip install -r requirements.txt
 ```
-Die Mindestversionen stehen in `requirements.txt` (zuletzt angehoben am 19.11.2026: Flask 3.1.3, lxml 6.1.3, requests 2.34.2, spotipy 2.26.0, python-dotenv 1.2.4).
+Die Mindestversionen stehen in `requirements.txt` (zuletzt angehoben am 29.12.2026: `anthropic>=2.20.0`, `beautifulsoup4>=4.15.0`; zuvor 19.11.2026: Flask 3.1.3, lxml 6.1.3, requests 2.34.2, spotipy 2.26.0, python-dotenv 1.2.4).
 
 ### 2. `.env`-Datei konfigurieren
 Erstelle eine `.env`-Datei basierend auf [.env.example](.env.example):
