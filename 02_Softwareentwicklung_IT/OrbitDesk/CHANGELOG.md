@@ -1,5 +1,11 @@
 ## Unveröffentlicht
 
+## [0.13.3] - 2026-12-29
+
+### Geändert
+
+- Der Webserver findet seine 51 festen Adressen über eine Tabelle, jede hat eine eigene Funktion. Vorher steckten sie in zwei langen Funktionen mit 536 und 269 Zeilen. Kein Verhalten ändert sich (#860).
+
 ## [0.13.2] - 2026-12-29
 
 ### Geändert
