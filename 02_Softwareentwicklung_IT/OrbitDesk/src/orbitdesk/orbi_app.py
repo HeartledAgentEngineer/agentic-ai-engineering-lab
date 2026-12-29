@@ -20,7 +20,7 @@ ANSICHTEN = {
     "fragen": "die offenen Fragen", "aufraeumen": "was noch aufzuräumen ist", "erledigt": "die erledigten Aufgaben",
     "protokoll": "das Protokoll", "gespraech": "unser Gespräch", "terminal": "das Terminal",
     "texte_aus": "nur die Shuttles, ohne Texte", "texte_an": "die Texte im Orbit", "angekommen_aus": "das Pult ohne die Spalte Angekommen",
-    "angekommen_an": "die Spalte Angekommen", "pult_klein": "das Pult klein", "pult_gross": "das Pult groß",
+    "chats": "alle aktiven Chats nebeneinander", "angekommen_an": "die Spalte Angekommen", "pult_klein": "das Pult klein", "pult_gross": "das Pult groß",
     "zu": "wieder den Orbit", "neu_lesen": "gleich den neuen Stand", "messen": "gleich die neu gemessenen Kontingente", "projekt": "das Projekt",
 }
 PLAETZE = ("anfang", "ende", "vor", "nach")
@@ -328,6 +328,7 @@ _SAETZE: tuple[tuple[str, str], ...] = (
     (_ZEIG + r"(?:erledigten? aufgaben|erledigte[ns]?)", "erledigt"),
     (_ZEIG + r"(?:protokoll|flug log|werkzeug log|log)", "protokoll"),
     (_ZEIG + r"(?:gespräch|chat und meldungen)", "gespraech"),
+    (_ZEIG + r"(?:alle (?:aktiven |laufenden |offenen )?|(?:aktiven|laufenden) )chats(?: nebeneinander)?", "chats"),
     (_ZEIG + r"terminal", "terminal"),
     (r"(?:blende|mache?) (?:die |alle )?(?:texte|textkästen|textboxen|beschreibungen) (?:aus|weg)|texte (?:aus|weg|ausblenden)", "texte_aus"),
     (r"(?:blende|mache?) (?:die |alle )?(?:texte|textkästen|textboxen|beschreibungen) (?:ein|an)|texte (?:ein|an|einblenden)", "texte_an"),

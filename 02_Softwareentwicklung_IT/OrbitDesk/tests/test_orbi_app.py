@@ -49,6 +49,7 @@ SAETZE = [
     ("Blende Angekommen ein", "ansicht_oeffnen", {"ansicht": "angekommen_an"}),
     ("Mach das Pult klein", "ansicht_oeffnen", {"ansicht": "pult_klein"}),
     ("Mach das Pult groß", "ansicht_oeffnen", {"ansicht": "pult_gross"}),
+    ("Zeig mir alle aktiven Chats", "ansicht_oeffnen", {"ansicht": "chats"}),
     ("Schließ das Fenster", "ansicht_oeffnen", {"ansicht": "zu"}),
     ("Kannst du das jetzt bitte wieder schließen, das Fenster?", "ansicht_oeffnen", {"ansicht": "zu"}),
     ("Mach das Board wieder zu", "ansicht_oeffnen", {"ansicht": "zu"}),
