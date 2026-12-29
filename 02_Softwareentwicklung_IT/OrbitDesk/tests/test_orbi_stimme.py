@@ -77,10 +77,10 @@ def test_antwort_mit_chatinhalt_erreicht_den_sprachdienst_nie(monkeypatch, tmp_p
 def test_oberflaeche_gibt_nur_freies_an_den_sprachdienst():
     js = leitwarte_ui.render_js()
     assert "lautKnopf(b, text, !pcStimme)" in js, "ohne ausdrückliche Freigabe liest das Gerät"
-    assert "vorlesen(x.d.antwort, true, false, x.d.nur_geraet)" in js and "e.zeit, !e.nur_geraet)" in js
+    assert "vorlesen(x.d.antwort, x.d.nur_geraet)" in js and "e.zeit, !e.nur_geraet)" in js
 
 
 def test_chattexte_liest_nur_das_geraet():
     js = leitwarte_ui.render_js()
-    assert "lautKnopf(z, b.text, true)" in js and 'id="stimme"' in leitwarte_ui.render_html()
+    assert "lautKnopf(z, b.text, true)" in js and 'stimmWahl.id = "stimme"' in js
     assert js.count("speechSynthesis.cancel()") == 1, "Anhalten gilt immer für beide Wege"
