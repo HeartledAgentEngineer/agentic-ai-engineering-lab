@@ -144,7 +144,7 @@ class SimpleMemoryStore:
             entry["wiederkehrend"] = True
         with self._aenderung():
             self._memories.append(entry)
-        logger.debug("Added memory: %s... (id=%s)", content[:50], memory_id)
+        logger.debug("Added memory (id=%s)", memory_id)
         return memory_id
 
     def vektor_score(self, query_embedding: List[float]) -> Dict[str, float]:

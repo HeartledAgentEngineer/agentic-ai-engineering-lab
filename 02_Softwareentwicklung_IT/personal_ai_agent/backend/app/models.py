@@ -143,6 +143,8 @@ class MemoryItem(BaseModel):
     # Datum, das jedes Jahr wiederkommt (Geburtstag) - es laeuft nicht ab.
     ereignis_datum: Optional[str] = None
     wiederkehrend: bool = False
+    # Woher der Fakt stammt (Issue #814): gespraech, zeit, text der eigenen Nachricht
+    fundstelle: Optional[dict] = None
     # ``art`` ist derselbe Wert wie ``category``, nur garantiert auf
     # ``fakt``/``termin``/``zustand`` normalisiert; ``art_text`` ist der
     # Anzeigename („Fakt", „Termin", „Zustand") für die Oberfläche.

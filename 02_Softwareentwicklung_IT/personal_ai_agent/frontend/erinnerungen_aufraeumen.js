@@ -43,13 +43,18 @@
     /** Orbi räumt nachts selbst auf (Issue #814); hier steht, wie viel es war. */
     async function nachtZeigen() {
         const n = await api('nacht').catch(() => ({}));
-        if (!n.tag || liste.hidden) return;                 // Auswahl offen: nicht stören
+        const g = n.nachgedacht || {};
+        if ((!n.tag && !g.tag) || liste.hidden) return;     // Auswahl offen: nicht stören
+        const tag = iso => iso.split('-').reverse().join('.');
         const zeile = document.createElement('p');
         zeile.className = 'memory-nacht';
-        const [j, m, t] = n.tag.split('-');
-        zeile.textContent = `Selbst aufgeräumt am ${t}.${m}.${j}: ${n.verschoben} in den Papierkorb gelegt.`
-            + (n.noch_offen ? ` ${n.noch_offen} folgen in der nächsten Nacht.` : '')
-            + (n.unbeurteilt ? ` ${n.unbeurteilt} noch nicht beurteilt.` : '');
+        zeile.textContent = [
+            g.tag && `Nachgedacht am ${tag(g.tag)}: ${g.gelernt} gelernt, ${g.abgeloest} Überholtes abgelöst.`
+                + (g.kosten_usd ? ` Kosten: ${(g.kosten_usd * 100).toFixed(2).replace('.', ',')} US-Cent.` : ''),
+            n.tag && `Selbst aufgeräumt am ${tag(n.tag)}: ${n.verschoben} in den Papierkorb gelegt.`
+                + (n.noch_offen ? ` ${n.noch_offen} folgen in der nächsten Nacht.` : '')
+                + (n.unbeurteilt ? ` ${n.unbeurteilt} noch nicht beurteilt.` : ''),
+        ].filter(Boolean).join(' ');
         start();
         flaeche.append(zeile);
     }

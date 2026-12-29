@@ -40,6 +40,7 @@ async def list_memories(limit: int = Query(default=50, ge=1, le=200)):
                 art=normalisiere_art(m.get("category")),
                 art_text=ART_TEXTE.get(normalisiere_art(m.get("category")), ""),
                 history=m.get("history", []),
+                fundstelle=m.get("fundstelle"),
             )
             for m in memories_data
         ]
@@ -121,10 +122,10 @@ def aufraeumen_vorschlagen():
 
 @router.get("/nacht")
 def nachtlauf_lesen():
-    """Zahlen des letzten selbststaendigen Aufraeumens (Issue #814)."""
-    from app.services import erinnerungen_nacht
+    """Zahlen des letzten selbststaendigen Aufraeumens und Nachdenkens (Issue #814)."""
+    from app.services import erinnerungen_nacht, nachdenken
 
-    return erinnerungen_nacht.bericht()
+    return {**erinnerungen_nacht.bericht(), "nachgedacht": nachdenken.bericht()}
 
 
 @router.get("/papierkorb")

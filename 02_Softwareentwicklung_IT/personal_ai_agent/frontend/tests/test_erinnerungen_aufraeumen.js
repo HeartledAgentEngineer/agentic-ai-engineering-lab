@@ -69,7 +69,11 @@ test('beim Öffnen steht da, was nachts aufgeräumt wurde', async () => {
     await s.oeffne();
     assert.equal(s.flaeche.kinder.at(-1).textContent,
         'Selbst aufgeräumt am 29.12.2026: 60 in den Papierkorb gelegt. 12 folgen in der nächsten Nacht.');
-    const leer = bau({ '/api/memory/nacht': {} });
+    const beides = bau({ '/api/memory/nacht': { nachgedacht: { tag: '2026-12-29', gelernt: 3, abgeloest: 1, kosten_usd: 0.0042 } } });
+    await beides.oeffne();
+    assert.equal(beides.flaeche.kinder.at(-1).textContent,
+        'Nachgedacht am 29.12.2026: 3 gelernt, 1 Überholtes abgelöst. Kosten: 0,42 US-Cent.');
+    const leer = bau({ '/api/memory/nacht': { nachgedacht: {} } });
     await leer.oeffne();
     assert.equal(leer.flaeche.kinder.length, 2);
 });
