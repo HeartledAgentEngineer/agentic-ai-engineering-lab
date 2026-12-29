@@ -813,6 +813,9 @@ function blaseHatLesbarenText(contentDiv) {
 /** Legt eine Nachrichtenblase an und gibt ihren Inhaltsbereich zurück,
  *  damit der Streaming-Weg sie nachträglich befüllen kann. */
 function addMessage(content, role, zeit, bildPfad, opts) {
+    // Gespeicherte Nachrichten tragen ihr Zitat als Anhang, live kommt es über opts.zitat (Issue #790).
+    let zitat = (opts && opts.zitat) || '';
+    if (role === 'user' && !zitat) ({ text: content, zitat } = zitatTrennen(content));
     const div = document.createElement('div');
     div.className = `message ${role}`;
     // Live-Blase ohne Inhalt (Streaming startet mit ''): Sie bleibt unsichtbar,
@@ -872,10 +875,16 @@ function addMessage(content, role, zeit, bildPfad, opts) {
                 }
     } else {
         contentDiv.innerHTML = `<p>${escapeHtml(content)}</p>`;
+        if (zitat) {
+            const kasten = document.createElement('div');
+            kasten.className = 'antwort-zitat';
+            kasten.textContent = zitat;
+            contentDiv.prepend(kasten);
+        }
     }
     inner.appendChild(contentDiv);
-    // Knopf-Zeile unter der Blase: „↩ Antworten" (nur mit Inhalt) und
-    // „📋 Kopieren" (immer — wird mit der Blase sichtbar).
+    // Knopf-Zeile unter der Blase: „↩ Antworten" und „📋 Kopieren"; beide werden
+    // mit der Blase sichtbar.
     const knopfZeile = document.createElement('div');
     knopfZeile.style.cssText = 'display:flex;justify-content:flex-end;gap:10px;margin-top:2px;padding:0 4px';
     // WhatsApp-artige Datumstrennung: Immer wenn sich der Kalendertag ändert,
@@ -915,9 +924,10 @@ function addMessage(content, role, zeit, bildPfad, opts) {
         inner.appendChild(zeitDiv);
     }
     // WhatsApp-artiger '↩ Antworten'-Knopf: erlaubt, auf genau diese
-    // Nachricht (Text ODER Bild) konkret zu antworten. Nur bei realem Inhalt.
-    const zitatText = (content || '').trim();
-    if (zitatText) {
+    // Nachricht (Text ODER Bild) konkret zu antworten. Der Text wird erst beim
+    // Antippen gelesen: Eine gestreamte Antwort ist beim Anlegen noch leer und
+    // bekam deshalb bis Issue #790 keinen Knopf.
+    {
         const antBtn = document.createElement('button');
         antBtn.type = 'button';
         antBtn.textContent = '↩ Antworten';
@@ -929,7 +939,7 @@ function addMessage(content, role, zeit, bildPfad, opts) {
         antBtn.addEventListener('mouseleave', () => { antBtn.style.color = '#7aaa'; antBtn.style.opacity = '0.75'; });
         antBtn.addEventListener('click', () => {
             const zeitRef = (zeit === undefined) ? new Date().toISOString() : (zeit || '');
-            setzeAntwortAuf(role, zitatText, zeitRef, bildPfad);
+            setzeAntwortAuf(role, kontextTextAusBlase(div), zeitRef, bildPfad);
         });
         knopfZeile.appendChild(antBtn);
     }
@@ -3107,6 +3117,22 @@ function setzeAntwortAuf(rolle, text, zeit, bildPfad) {
     v.classList.remove('hidden');
     const inp = document.getElementById('message-input'); if (inp) inp.focus();
 }
+/** Zitat für genau diese Nachricht entnehmen; danach ist die Vorschau leer. Ein Zitat, das während der laufenden
+ *  Antwort gewählt wird, gehört so zur nächsten Nachricht und geht nicht mehr verloren. */
+function nimmAntwortAuf() {
+    const text = _antwortAuf ? _antwortAuf.text : '';
+    clearAntwortAuf();
+    return text;
+}
+
+/** Trennt den Zitat-Anhang, den der Server an die gespeicherte Nachricht hängt (chat.py, _zitat_anhang). */
+function zitatTrennen(inhalt) {
+    const roh = inhalt || '';
+    const i = roh.indexOf('\n\n[Antwort des Nutzers auf diese frühere Nachricht');
+    const ende = i < 0 ? -1 : roh.indexOf(']\n', i);
+    return ende < 0 ? { text: roh, zitat: '' } : { text: roh.slice(0, i), zitat: roh.slice(ende + 2).trim() };
+}
+
 function clearAntwortAuf() {
     _antwortAuf = null;
     const v = document.getElementById('antwort-vorschau');
@@ -3227,7 +3253,7 @@ function startAuftragTracking(aidKurz, contentDiv) {
 }
 
 /** Rückfallweg auf den nicht-streamenden Endpunkt. */
-async function sendMessageFallback(text, contentDiv, entry, zustand, vorleser) {
+async function sendMessageFallback(text, contentDiv, entry, zustand, vorleser, zitat) {
     const res = await fetch(`${API_BASE}/api/chat`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -3238,7 +3264,7 @@ async function sendMessageFallback(text, contentDiv, entry, zustand, vorleser) {
             model: state.model,
             no_retention: state.noRetention,
             // WhatsApp-artiges Antwort-Zitat (falls gesetzt)
-            antwort_auf: _antwortAuf ? _antwortAuf.text : undefined,
+            antwort_auf: zitat || undefined,
             // Auch im Fallback müssen Dateien mit – sonst fehlt das Bild
             // beim zweiten Versuch, wenn der Streaming-Weg scheiterte.
             files: state.pendingFiles.length > 0
@@ -8355,7 +8381,7 @@ function zeigePersonenVerwaltung() {
     })();
 }
 
-async function sendMessage(text, ausWarteschlange = false, blaseSchonGezeigt = false, forceAgent = false, ziel = '') {
+async function sendMessage(text, ausWarteschlange = false, blaseSchonGezeigt = false, forceAgent = false, ziel = '', wartendesZitat = '') {
     if (!forceAgent && !ziel && window.handySucheAusText && await window.handySucheAusText(text)) return; // „such in Signal nach …“ (#65)
     // QUIZ-KOMMANDO: "quiz starten", "anlernspiel", "lernspiel", "gesichtsspiel"
     if (text && typeof text === 'string') {
@@ -8425,7 +8451,7 @@ async function sendMessage(text, ausWarteschlange = false, blaseSchonGezeigt = f
     if (state.abbruch && !ausWarteschlange && !blaseSchonGezeigt && !_laufenderAuftragKurz) {
         if (!text.trim()) return;
         const element = zeigeWartendeNachricht(text);
-        state.warteschlange.push({ text, element });
+        state.warteschlange.push({ text, element, zitat: nimmAntwortAuf() });
         return;
     }
     if (!text.trim()) return;
@@ -8456,7 +8482,8 @@ async function sendMessage(text, ausWarteschlange = false, blaseSchonGezeigt = f
     // wird nicht bearbeitet" (Befund Sebastian 10.12.2026, Issue #356).
     _gespraechToken++;
     setLoading(true);
-    const userContentDiv = blaseSchonGezeigt ? null : addMessage(text, 'user');
+    const zitat = ausWarteschlange ? wartendesZitat : nimmAntwortAuf();
+    const userContentDiv = blaseSchonGezeigt ? null : addMessage(text, 'user', undefined, undefined, { zitat });
     // Dateivorschau in der Nachricht anzeigen, falls vorhanden.
     // WICHTIG: Bei Diktat (blaseSchonGezeigt=true) ist userContentDiv null —
     // die Blase wurde schon vorab erzeugt. Bei Dateien (z. B. Screenshot +
@@ -8478,7 +8505,7 @@ async function sendMessage(text, ausWarteschlange = false, blaseSchonGezeigt = f
     // ueberfluessig (Stand 2026-09-06, Auftrag Sebastian). Nachrichten nehmen
     // dort den normalen Sende-/Streamweg.
     if (_laufenderAuftragKurz && state.conversationId !== 'conv_code') {
-        const eingabeText = text.trim();
+        const eingabeText = text.trim() + (zitat ? `\n\nBezieht sich auf: „${zitat}“` : '');
         let gesendet = false;
         try {
             const resE = await fetch(`${API_BASE}/api/auftraege/${_laufenderAuftragKurz}/eingabe`, {
@@ -8496,7 +8523,6 @@ async function sendMessage(text, ausWarteschlange = false, blaseSchonGezeigt = f
         );
         setLoading(false);
         state.abbruch = null;
-        clearAntwortAuf(); // Zitat an einen laufenden Hermes-Kommentar ist wirkungslos
         return;
     }
 
@@ -8638,7 +8664,7 @@ async function sendMessage(text, ausWarteschlange = false, blaseSchonGezeigt = f
                 // deepseek-v4.1-flash 27 und gemini-2.5-flash 4 passende Anbieter.
                 no_retention: state.noRetention,
                 // WhatsApp-artiges Antwort-Zitat (falls gesetzt)
-                antwort_auf: _antwortAuf ? _antwortAuf.text : undefined,
+                antwort_auf: zitat || undefined,
                 // Nur image/pdf senden (sonst 422 am ChatRequest-Literal["image","pdf"].
                 files: state.pendingFiles.length > 0
                     ? state.pendingFiles
@@ -8900,7 +8926,7 @@ async function sendMessage(text, ausWarteschlange = false, blaseSchonGezeigt = f
         if (!antwort) {
             console.warn('Streaming fehlgeschlagen, versuche Normalweg:', err);
             try {
-                return await sendMessageFallback(text, contentDiv, entry, zustand, vorleser);
+                return await sendMessageFallback(text, contentDiv, entry, zustand, vorleser, zitat);
             } catch (err2) {
                 err = err2;
             }
@@ -8949,8 +8975,6 @@ async function sendMessage(text, ausWarteschlange = false, blaseSchonGezeigt = f
                 if (!inhalt && !m.classList.contains('gedanken-strom')) { try { m.remove(); } catch (_e) {} }
             }
         } catch (_e) {}
-        // WhatsApp-Zitat nach dem Absenden weg (wie WhatsApp).
-        clearAntwortAuf();
     }
 }
 
@@ -9006,7 +9030,7 @@ async function sendAudioForTranscription(audioBlob) {
             // Sprache muss auch während laufender Arbeit absendbar sein,
             // Wunsch 2026-09-15).
             setzeEingabe(gesamt);
-            addMessage(gesamt, 'user');
+            addMessage(gesamt, 'user', undefined, undefined, { zitat: _antwortAuf ? _antwortAuf.text : '' });
             dom.input.value = '';
             dom.input.style.height = 'auto';
             await sendMessage(gesamt, false, true); // drittes Flag: Diktat (Blase schon gezeigt)
@@ -11254,7 +11278,7 @@ async function sendeUndArbeiteAb(text) {
         naechste.element.remove();
         // ausWarteschlange=true → nicht erneut einreihen, sondern wirklich senden
         // (auch wenn währenddessen wieder ein Stream läuft).
-        await sendMessage(naechste.text, true);
+        await sendMessage(naechste.text, true, false, false, '', naechste.zitat);
     }
 }
 
@@ -11285,7 +11309,7 @@ async function handleSubmit() {
         if (_laufenderAuftragKurz) {
             await sendMessage(text);
         } else {
-            state.warteschlange.push({ text, element: zeigeWartendeNachricht(text) });
+            state.warteschlange.push({ text, element: zeigeWartendeNachricht(text), zitat: nimmAntwortAuf() });
             updateSendButton();
         }
         return;

@@ -83,7 +83,9 @@ pruefe('die Auswahl gilt für den ganzen Verlauf, nicht nur je Blase',
 // Kein Block darf die Auswahl im Verlauf wieder abschalten.
 const ausschalter = bloecke.filter(b =>
   /user-select\s*:\s*none/.test(b.rumpf)
-  && /(message-content|gedanken|#messages|#chat-container|\.message\b)/.test(b.selektor));
+  // Erlaubt: Knöpfe und, nur während einer Auswahl, noch nicht gesehene Nachrichten (Issue #790).
+  && b.selektor.split(',').some(s => !/\.nicht-gesehen|\bbutton\s*$/.test(s)
+    && /(message-content|gedanken|#messages|#chat-container|\.message\b)/.test(s)));
 pruefe('keine user-select:none-Regel trifft Blaseninhalt',
   ausschalter.length === 0,
   'Blocker gefunden: ' + ausschalter.map(b => b.selektor).join(' | '));
