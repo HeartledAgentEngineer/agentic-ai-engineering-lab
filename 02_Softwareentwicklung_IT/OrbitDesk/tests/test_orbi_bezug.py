@@ -190,3 +190,13 @@ def test_der_satz_nennt_den_wirklichen_platz(monkeypatch, a, rueck, satz):
 def test_einzelne_wuensche_streichen(satz, anzahl, bleiben):      # 857
     from orbitdesk import orbi_bezug
     assert orbi_bezug.auswahl(satz, anzahl) == bleiben
+
+
+@pytest.mark.parametrize("satz, ja", [
+    ("Ohne Nummer 2", True), ("Nicht nur das erste", True), ("Lass das erste", True), ("Das erste nicht weglassen", True), ("Nur das erste und das dritte", True),
+    ("ja", False), ("Das erste", False), ("Nur zwei Farben bitte", False), ("Das zweite soll nach typeFREE", False), ("Ohne das zweite Fenster geht es nicht", False),
+    ("Nicht nur " * 400, False),
+])
+def test_auswahlsatz_erkennen(satz, ja):      # 857
+    from orbitdesk import orbi_bezug
+    assert orbi_bezug.ist_auswahl(satz) is ja

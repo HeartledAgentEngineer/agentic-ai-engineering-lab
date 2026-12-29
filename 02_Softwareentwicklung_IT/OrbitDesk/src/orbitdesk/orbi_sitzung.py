@@ -578,6 +578,9 @@ class Sitzung:
             return self._lieber_ergaenzen(nummer, text, ausgabe)
         if not frei and self.ausstehend and self.ausstehend[0].nur_aufgaben and (bleiben := orbi_bezug.auswahl(text, len(self.ausstehend[0].schritte))):
             return self._auswaehlen(bleiben, text, ausgabe)
+        if not frei and self.ausstehend and self.ausstehend[0].nur_aufgaben and orbi_bezug.ist_auswahl(text):      # unklar: nachfragen, der Vorschlag bleibt
+            lauf.weg, lauf.wartet = ("planer", "issue_auswahl"), True
+            return self._abschliessen(ausgabe, "Welche Wünsche soll ich weglassen? Sag zum Beispiel: ohne das zweite. Der Vorschlag wartet noch, ich habe nichts geändert.")
         wunsch = orbi_wunsch.erkennen(text, lambda: {*issue_anlegen.projekte(), *self._themen()})
         if wunsch is None and not frei and self.ausstehend and orbi_wunsch.abgelehnt(text) and self.ausstehend[0].nur_aufgaben:
             lauf.weg, lauf.wartet = ("planer", "issue_wunsch"), True      # nichts Neues, und das Wartende geht nicht verloren
