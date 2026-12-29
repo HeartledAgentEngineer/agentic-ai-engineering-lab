@@ -17,8 +17,8 @@ var speechSynthesis = { cancel: function () { gestoppt++; }, getVoices: function
 var window = { speechSynthesis: speechSynthesis };
 function SpeechSynthesisUtterance(t) { this.text = t; }
 var document = { querySelectorAll: function () { return knoepfe; } };
-function el() { return { classList: { toggle: function () {} }, setAttribute: function () {}, addEventListener: function () {} }; }
-function knoten(_, text) { var k = { textContent: text, classList: { add: function () {}, toggle: function (n, an) { k.an = an; } }, setAttribute: function () {},
+function el() { return { content: { cloneNode: function () {} }, classList: { toggle: function () {} }, setAttribute: function () {}, addEventListener: function () {} }; }
+function knoten(_, text) { var k = { textContent: text, replaceChildren: function () {}, classList: { contains: function () { return !!k.an; }, toggle: function (n, an) { k.an = an; } }, setAttribute: function () {},
   addEventListener: function (_, f) { k.klick = function () { f({ stopPropagation: function () {} }); }; } }; knoepfe.push(k); return k; }
 var gemeldet = [], geholt = [], gespielt = [], dienst = "gut", Stopp = null;
 function setTimeout(f) { if (dienst === "echt") { f(); } }
@@ -38,11 +38,11 @@ def test_ein_tipp_liest_ganz_vor_der_zweite_stoppt():
     ganz, zeichen, ende, stopp = _js("""
 var lang = "Ein Satz mit Inhalt. ".repeat(100);
 lautKnopf(null, lang); var k = knoepfe[0]; k.klick();
-var ganz = texte().join(" ").length, zeichen = [k.textContent];
-gesagt[gesagt.length - 1].onend(); zeichen.push(k.textContent);
-k.klick(); var vorher = gestoppt; k.klick(); zeichen.push(k.textContent);
+var ganz = texte().join(" ").length, zeichen = [k.an];
+gesagt[gesagt.length - 1].onend(); zeichen.push(k.an);
+k.klick(); var vorher = gestoppt; k.klick(); zeichen.push(k.an);
 console.log(JSON.stringify([ganz, zeichen, liest === null, gestoppt > vorher]));""")
-    assert ganz > 2000 and zeichen == ["■", "🔈", "🔈"] and ende and stopp
+    assert ganz > 2000 and zeichen == [True, False, False] and ende and stopp
 
 
 def test_code_und_tabellen_werden_nicht_buchstabiert():
@@ -54,7 +54,7 @@ def test_im_anruf_und_beim_diktat_bleibt_es_still():
     assert _js("""anrufAktiv = true; lautKnopf(null, "Hallo."); knoepfe[0].klick(); anrufAktiv = false; diktat = {}; knoepfe[0].klick();
 ansagenAn = true; ansageStand = { zeilen: {}, da: {}, gesagt: {} };
 ansagen({ kopf: "", zeilen: [{ projekt: "alpha", nummer: 3, lage: "wartet", satz: "Frage offen." }], gelandet: [] });
-console.log(JSON.stringify([gesagt.length, knoepfe[0].textContent]));""") == [0, "🔈"]
+console.log(JSON.stringify([gesagt.length, !!knoepfe[0].an]));""") == [0, False]
 
 
 def test_ansagen_nennen_nur_neues_und_wiederholen_nichts():
@@ -95,20 +95,21 @@ def test_anhalten_beendet_auch_die_stimme_vom_pc():
 console.log(JSON.stringify([gespielt.length, ende, gemeldet.length, gesagt.length])); })();""") == [1, 0, 0, 0]
 
 
-def test_chattexte_gehen_nie_an_den_sprachdienst():
-    assert _js("""stimmeWahl = "klaus"; lautKnopf(null, "Text aus einem Chat.", true); knoepfe[0].klick();
-console.log(JSON.stringify([geholt.length, texte()]));""") == [0, ["Text aus einem Chat."]]
+def test_jede_antwort_hat_einen_knopf_und_hermes_liest_klaus():
+    assert _js("""stimmeWahl = "erinome"; window.speechSynthesis = null; lautKnopf(null, "Von Hermes.", true); lautKnopf(null, "Aus dem Projektchat.", false);
+(async function () { knoepfe[0].klick(); await tonKette; knoepfe[1].klick(); await tonKette;
+console.log(JSON.stringify([geholt.map(function (g) { return [g.stimme, g.text]; }), gespielt.length])); })();""") == [[["klaus", "Von Hermes."], ["erinome", "Aus dem Projektchat."]], 2]
 
 
 def test_stummes_geraet_wird_gemeldet():
     assert "keine nutzbare eigene Stimme" in _js("""dienst = "echt"; sprechen("Hallo.", 100); console.log(JSON.stringify(gemeldet));""")[0]
 
 
-def test_offene_frage_aus_dem_chat_liest_das_geraet_nach_dem_pc():
-    pc, geraet = _js("""stimmeWahl = "klaus"; ansagenAn = true; ansageStand = { zeilen: {}, da: {}, gesagt: {} };
+def test_offene_frage_aus_dem_chat_liest_klaus():
+    pc = _js("""stimmeWahl = "erinome"; ansagenAn = true; ansageStand = { zeilen: {}, da: {}, gesagt: {} };
 (async function () { ansagen({ kopf: "", zeilen: [{ projekt: "beta", nummer: 4, lage: "hakt", thema: "Suche", satz: "Die Prüfung ist rot." }, { projekt: "alpha", nummer: 3, lage: "wartet", satz: "Soll es lila sein?" }], gelandet: [] });
-var sofort = gesagt.length; await tonKette; console.log(JSON.stringify([geholt.map(function (g) { return g.text; }), [sofort].concat(texte())])); })();""")
-    assert sorted(t.strip() for t in pc) == ["Die Prüfung ist rot.", "alpha, Nummer 3 wartet auf dich.", "beta, Nummer 4 hakt."] and geraet[0] == 0 and geraet[-1].strip() == "Soll es lila sein?"
+await tonKette; console.log(JSON.stringify(geholt.map(function (g) { return [g.stimme, g.text.trim()]; }))); })();""")
+    assert sorted(pc) == [["erinome", "Die Prüfung ist rot."], ["erinome", "alpha, Nummer 3 wartet auf dich."], ["erinome", "beta, Nummer 4 hakt."], ["klaus", "Soll es lila sein?"]]
 
 
 def test_startansage_kommt_erst_wenn_das_shuttle_im_orbit_ist():
