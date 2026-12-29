@@ -29,6 +29,9 @@ Bausteine (Fehler eines Bausteins stoppt die anderen nicht):
        Vergleich mit der Zahl des letzten vollstaendigen Laufs. Keine Dateinamen.
     4. Gemini: nur Erinnerung, wenn der letzte Takeout-Export mehr als 60 Tage zurueckliegt
        oder unbekannt ist. Kein Netz.
+    5. Web-Chats: Liegt seit dem letzten Mal eine neue ZIP-Datei im Download-Ordner, liest
+       ``web_chats_importieren.py`` daraus die Chats von ChatGPT und Claude. Rein lokal. Sonst eine
+       Erinnerung, wenn der letzte Import mehr als 60 Tage zurueckliegt.
 
 Schutz:
     * Nie loeschen. Geloescht wird nur die eigene Sperrkennung beim Freigeben der Sperre.
@@ -60,6 +63,7 @@ schlechteste Exit der Bausteine.
 from __future__ import annotations
 
 import datetime
+import glob
 import json
 import os
 import re
@@ -91,6 +95,8 @@ W1_ZEITGRENZE_S = 2 * 3600
 CHATS_SKRIPT = os.path.join(HIER, "whatsapp_importieren.py")
 VEKTOREN_SKRIPT = os.path.join(HIER, "whatsapp_vektoren.py")
 AGENTEN_SKRIPT = os.path.join(HIER, "agentenverlaeufe_importieren.py")
+WEB_CHATS_SKRIPT = os.path.join(HIER, "web_chats_importieren.py")
+DOWNLOADS = ("/sdcard/Download", "~/storage/downloads")
 CHATS_ZEITGRENZE_S = 3600
 SPERRE_ALTER_S = 6 * 3600
 AKKU_GRENZE = 20
@@ -436,6 +442,7 @@ def baustein_wa_bilder(skript: str, schreiben: bool, akku_zu_niedrig: bool,
 
 _MUSTER_CHATS = re.compile(r"(?m)^neu: (\d+) Nachrichten in (\d+) Chats")
 _MUSTER_AGENTEN = re.compile(r"(?m)^neu: (\d+) Nachrichten in (\d+) Sitzungen")
+_MUSTER_WEB_CHATS = re.compile(r"(?m), neu: (\d+) in (\d+) Chats")
 _MUSTER_VEKTOREN = re.compile(r"(?m)^gerechnet: (\d+), noch offen: (\d+)")
 
 
@@ -592,10 +599,53 @@ def baustein_gemini(einstellungen: Dict[str, Any]) -> Ergebnis:
                     f"Gemini: ok (letzter Export vor {_zahl(tage)} Tagen)", {"tage": tage}, True)
 
 
+# ── Baustein 5: ChatGPT und Claude im Web (Issue #732) ─────────────────────
+
+def _neueste_zip() -> int:
+    """Zeitstempel der juengsten ZIP-Datei im Download-Ordner, 0 ohne eine. Kein Name wird ausgegeben."""
+    zeiten = [0]
+    for ordner in DOWNLOADS:
+        for datei in glob.glob(os.path.join(os.path.expanduser(ordner), "*.zip")):
+            try:
+                zeiten.append(int(os.path.getmtime(datei)))
+            except OSError:
+                continue
+    return max(zeiten)
+
+
+def baustein_web_chats(stand: Dict[str, Any], schreiben: bool, skript: str) -> Ergebnis:
+    name = "web_chats"
+    zip_zeit = _neueste_zip()
+    if zip_zeit and zip_zeit != stand.get("web_chats_zip"):
+        code, ausgabe = _werkzeug(skript, schreiben)
+        funde = [(int(n), int(c)) for n, c in _MUSTER_WEB_CHATS.findall(ausgabe)]
+        if code == EXIT_OK and funde:
+            neu, chats = sum(n for n, _ in funde), sum(c for _, c in funde)
+            return Ergebnis(name, "ok", EXIT_OK,
+                            f"ChatGPT und Claude{'' if schreiben else ' (Trockenlauf)'}: {_zahl(neu)} neue Nachrichten "
+                            f"in {_zahl(chats)} Chats", {"neu": neu, "chats": chats, "zip": zip_zeit}, True)
+        if code != EXIT_NICHT_PRUEFBAR or "kein Chat-Export gefunden" not in ausgabe:
+            # Fehlt etwa der Suchindex, bleibt die Datei fuer den naechsten Lauf offen.
+            offen = code == EXIT_NICHT_PRUEFBAR
+            return Ergebnis(name, "nicht_pruefbar" if offen else "fehler", EXIT_NICHT_PRUEFBAR if offen else EXIT_FEHLER,
+                            f"ChatGPT und Claude: nicht aktualisiert (Exit {'-' if code is None else code})", {}, False)
+    zahlen = {"zip": zip_zeit}
+    bausteine = stand.get("bausteine")
+    try:
+        letzter = datetime.date.fromisoformat(bausteine["web_chats"])  # type: ignore[index]
+        tage = (_heute() - letzter).days
+    except (KeyError, TypeError, ValueError):
+        tage = -1
+    if 0 <= tage <= GEMINI_TAGE:
+        return Ergebnis(name, "aktuell", EXIT_OK, f"ChatGPT und Claude: letzter Import vor {_zahl(tage)} Tagen", zahlen, True)
+    return Ergebnis(name, "erinnerung", EXIT_OK, "ChatGPT und Claude: Export fällig (alle 2 Monate)", zahlen, True)
+
+
 # ── Ablauf ─────────────────────────────────────────────────────────────────
 
 BAUSTEIN_LABEL = {"wa_bilder": "WhatsApp-Bilder", "wa_chats": "WhatsApp-Chats",
-                  "kamera": "Kamera", "gemini": "Gemini", "agenten": "Agentenverläufe"}
+                  "kamera": "Kamera", "gemini": "Gemini", "agenten": "Agentenverläufe",
+                  "web_chats": "ChatGPT und Claude"}
 
 
 def _isoliert(name: str, funktion: Callable[[], Ergebnis]) -> Ergebnis:
@@ -633,6 +683,8 @@ def _argumente(argv: Optional[List[str]] = None):
                    help="Pfad des Vektoren-Werkzeugs (nur fuer Tests)")
     p.add_argument("--agenten-skript", default=AGENTEN_SKRIPT, dest="agenten_skript",
                    help="Pfad des Agentenverlaeufe-Werkzeugs (nur fuer Tests)")
+    p.add_argument("--web-chats-skript", default=WEB_CHATS_SKRIPT, dest="web_chats_skript",
+                   help="Pfad des Web-Chats-Werkzeugs (nur fuer Tests)")
     p.add_argument("--w1-zeitgrenze", type=float, default=W1_ZEITGRENZE_S, dest="w1_zeitgrenze",
                    help="Zeitgrenze des WhatsApp-Bausteins in Sekunden (Standard 7200)")
     return p.parse_args(argv)
@@ -741,6 +793,7 @@ def _bausteine_und_bericht(args: Any, modus: str, schreibend: bool, einstellunge
         _isoliert("gemini", lambda: baustein_gemini(einstellungen)),
         _isoliert("agenten", lambda: baustein_agenten(einstellungen, schreibend, args.agenten_skript,
                                                       args.vektoren_skript)),
+        _isoliert("web_chats", lambda: baustein_web_chats(stand, schreibend, args.web_chats_skript)),
     ]
     zeilen += [e.text for e in ergebnisse]
     rc = schlechtester_exit(ergebnisse)
@@ -756,12 +809,14 @@ def _bausteine_und_bericht(args: Any, modus: str, schreibend: bool, einstellunge
                 neu["letzter_gesamtlauf"] = heute
                 bausteine = dict(neu["bausteine"]) if isinstance(neu.get("bausteine"), dict) else {}
                 for e in ergebnisse:
-                    if e.status == "ok" and e.name in ("wa_bilder", "wa_chats", "kamera", "agenten"):
+                    if e.status == "ok" and e.name in ("wa_bilder", "wa_chats", "kamera", "agenten", "web_chats"):
                         bausteine[e.name] = heute
                 neu["bausteine"] = bausteine
                 kamera = next(e for e in ergebnisse if e.name == "kamera")
                 if kamera.status == "ok":
                     neu["kamera_zahl"] = kamera.zahlen["dateien"]
+                web = next(e for e in ergebnisse if e.name == "web_chats")
+                neu["web_chats_zip"] = web.zahlen.get("zip", 0)
                 _atomar_schreiben(stand_pfad, json.dumps(neu, ensure_ascii=False, indent=2) + "\n")
                 fortgeschrieben = True
         except Schutzverstoss as fehler:

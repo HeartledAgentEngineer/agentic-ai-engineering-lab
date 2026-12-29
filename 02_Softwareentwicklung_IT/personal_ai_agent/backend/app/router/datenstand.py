@@ -33,7 +33,7 @@ from fastapi import APIRouter, HTTPException, Query, Request
 
 from app.router import auth
 from app.sicherheit import client_ist_loopback
-from app.services import import_status
+from app.services import archiv_suche as archiv, import_status
 
 logger = logging.getLogger(__name__)
 
@@ -68,6 +68,7 @@ def fotoquellen_stand(
     return {
         "ok": True,
         **bericht,
+        "archiv": archiv.archiv_suche.quellen_stand(),
         "aus_cache": bool(ergebnis.get("aus_cache")),
         "dauer_sekunden": round(float(dauer), 2) if isinstance(dauer, (int, float)) else None,
         "gemessen_sekunden": round(float(ergebnis.get("gemessen_sekunden") or 0.0), 2),
