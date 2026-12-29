@@ -435,6 +435,21 @@ body {
     -webkit-touch-callout: default;
 }
 
+/* Waehrend einer Auswahl noch nicht gesehene Nachrichten: nicht mitmarkieren
+   (textauswahl.js, Issue #790). Sonst nimmt der Griff am oberen Rand den
+   ganzen Chat mit. */
+#messages > .nicht-gesehen,
+#messages > .nicht-gesehen * {
+    -webkit-user-select: none;
+    user-select: none;
+}
+#header,
+#chat-aktuell,
+#messages .message button {
+    -webkit-user-select: none;
+    user-select: none;
+}
+
 /* ── Bilder in Chat-Nachrichten ──────────────────────────────────────────── */
 /* Hochgeladene Bilder werden in der Sprechblase inline dargestellt.
    Ohne max-width würden große Bilder die Chat-Blase sprengen. */
@@ -2406,6 +2421,10 @@ button.footer-note:hover {
 .antwort-vorschau { display:flex; align-items:flex-start; gap:8px; padding:8px 12px;
     margin:6px 12px 0; background:var(--bg2,#1a2a24); border-left:3px solid var(--accent,#4a7);
     border-radius:8px; font-size:0.82rem; }
+/* Zitat in der gesendeten Nachricht (Issue #790) */
+.antwort-zitat { border-left:3px solid currentColor; padding:2px 8px; margin-bottom:6px; opacity:0.75;
+    font-size:0.82rem; white-space:pre-line; overflow:hidden; display:-webkit-box; -webkit-box-orient:vertical;
+    -webkit-line-clamp:3; }
 .antwort-vorschau .av-inhalt { flex:1; min-width:0; }
 .antwort-vorschau .av-rolle { font-weight:600; color:var(--accent,#8cf); margin-bottom:2px; }
 .antwort-vorschau .av-text { color:#cfd6cf; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }

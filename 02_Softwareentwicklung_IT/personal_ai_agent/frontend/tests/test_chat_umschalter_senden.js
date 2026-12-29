@@ -34,7 +34,7 @@ console.log('\n1) Senden überholt einen laufenden Verlaufs-Ladevorgang (#356)')
 {
     const body = extractFn(app, 'sendMessage');
     const posBump = body.indexOf('_gespraechToken++');
-    const posPush = body.indexOf("addMessage(text, 'user')");
+    const posPush = body.indexOf("addMessage(text, 'user'");
     pruefe('sendMessage hebt den Verlaufs-Token an (Senden überholt das Laden)', posBump !== -1);
     pruefe('der Token-Anstieg steht VOR dem lokalen Push der User-Blase',
         posBump !== -1 && posPush !== -1 && posBump < posPush);

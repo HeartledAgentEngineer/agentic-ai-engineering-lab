@@ -652,8 +652,8 @@ def _zitat_anhang(request: Any) -> str:
         z = (getattr(request, "antwort_auf", "") or "").strip()
         if not z:
             return ""
-        if len(z) > 400:
-            z = z[:397] + "..."
+        if len(z) > 2000:
+            z = z[:1997] + "..."
         kopf = "[Antwort des Nutzers auf diese frühere Nachricht — beziehe dich primär auf DIESES Zitat:]"
         return "\n\n" + kopf + "\n" + z
     except Exception:
