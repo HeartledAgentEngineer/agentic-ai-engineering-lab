@@ -358,3 +358,33 @@ def test_kontingente_messen_braucht_anmeldung_und_liefert_nur_zahlen(server_umge
     status, _, rumpf = _anfrage(ziel, methode="POST", token=token, body=b"{}")
     assert status == 200 and laeufe == [1]
     assert json.loads(rumpf) == {"gemessen": True, "abos": [{"name": "Claude"}], "kontingente": []}
+
+
+def test_jede_adresse_hat_ihre_methode_und_jede_methode_ihre_adresse():      # 860
+    from orbitdesk import mobile_server as ms, tablet_zugang as tz
+    handler = ms._OrbitDeskHandler
+    for routen, art in ((ms._GET_ROUTEN, "_get_"), (ms._POST_ROUTEN, "_post_")):
+        assert all(name.startswith(art) and callable(getattr(handler, name)) for name in routen.values())
+        muster = {"_get_asset", "_get_terminal", "_post_terminal", "_post_antworten", "_post_spaeter"}      # Adressen mit Kennung darin
+        assert {n for n in vars(handler) if n.startswith(art)} - muster == set(routen.values())
+    assert tz.ERLAUBT | tz.STEUERN_LESEN <= set(ms._GET_ROUTEN) | set(ms._ERLAUBTE_ASSETS)
+    assert tz.STEUERN_SENDEN <= set(ms._POST_ROUTEN)
+
+
+def test_ohne_schluessel_kommt_keine_adresse_durch(server_umgebung, monkeypatch):      # 860: gilt für jede Zeile der Tabelle, auch für künftige
+    basis, token, _ = server_umgebung
+    erreicht: list[str] = []
+    handler = mobile_server._OrbitDeskHandler
+    for name in [n for n in vars(handler) if n.startswith("_post_")]:
+        monkeypatch.setattr(handler, name, lambda self, *a, _n=name: (erreicht.append(_n), self._sende_json(200, {})))
+    kennung = "0123456789ab"
+    senden = [*mobile_server._POST_ROUTEN, f"/api/terminal/{kennung}/input", f"/api/terminal/{kennung}/stop",
+              f"/api/entscheidungen/{kennung}/antworten", f"/api/entscheidungen/{kennung}/spaeter"]
+    for weg in senden:
+        assert _anfrage(basis + weg, methode="POST", body=b"{}")[0] == 401, weg
+        assert _anfrage(basis + weg, methode="POST", body=b"{}", token="falsch")[0] == 401, weg
+    assert erreicht == []
+    assert _anfrage(basis + senden[0], methode="POST", body=b"{}", token=token, extra_headers={"Origin": "https://fremd.example"})[0] == 403 and erreicht == []
+    offen = {"/", "/leitwarte", "/leitwarte.js", "/three.min.js", "/orbitdesk.ico", "/favicon.ico", "/app.js"}      # nur die Seite selbst, keine Daten
+    for weg in [w for w in mobile_server._GET_ROUTEN if w not in offen] + [f"/api/terminal/{kennung}"]:
+        assert _anfrage(basis + weg)[0] == 401, weg

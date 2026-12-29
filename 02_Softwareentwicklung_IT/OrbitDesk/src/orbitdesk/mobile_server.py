@@ -449,6 +449,64 @@ def hinweise_vorhalten(fn: Callable[[], dict[str, Any]]) -> Callable[[], dict[st
     return leitwarte_daten.Vorhalter(fn, max_alter_s=HINWEISE_ALTER_S).holen
 
 
+# Adresse -> Methode (#860). Was hier nicht steht, endet mit 404. Vor jeder POST-Methode prüft `do_POST` Rechner, Schlüssel und Herkunft.
+_GET_ROUTEN = {
+    "/": "_get_start",
+    "/leitwarte": "_get_leitwarte",
+    "/leitwarte.js": "_get_leitwarte_js",
+    "/three.min.js": "_get_three_min_js",
+    "/orbitdesk.ico": "_get_symbol",
+    "/favicon.ico": "_get_symbol",
+    "/app.js": "_get_app_js",
+    "/api/version": "_get_version",
+    "/api/status": "_get_status",
+    "/api/aktivitaet": "_get_aktivitaet",
+    "/api/board": "_get_board",
+    "/api/steuerung": "_get_steuerung",
+    "/api/verwaltung": "_get_verwaltung",
+    "/api/chat/mitlesen": "_get_chat_mitlesen",
+    "/api/beschreibung": "_get_beschreibung",
+    "/api/erledigt": "_get_erledigt",
+    "/api/projekt/erledigt": "_get_projekt_erledigt",
+    "/api/commits": "_get_commits",
+    "/api/hermes/kosten": "_get_hermes_kosten",
+    "/api/orbi/nebenher": "_get_orbi_nebenher",
+    "/api/orbi/hinweise": "_get_orbi_hinweise",
+    "/api/orbi/brain": "_get_orbi_brain",
+    "/api/orbi/verlauf": "_get_orbi_verlauf",
+    "/api/orbi/anruf": "_get_orbi_anruf",
+    "/api/entscheidungen": "_get_entscheidungen",
+}
+_POST_ROUTEN = {
+    "/api/auftrag/chat": "_post_auftrag_chat",
+    "/api/auftrag/chat/oeffnen": "_post_auftrag_chat_oeffnen",
+    "/api/hermes/kosten/projekt": "_post_hermes_kosten_projekt",
+    "/api/kosten/openrouter": "_post_kosten_openrouter",
+    "/api/anzeige/chat": "_post_anzeige_chat",
+    "/api/terminal/start": "_post_terminal_start",
+    "/api/mcp": "_post_mcp",
+    "/api/orbi/anruf": "_post_orbi_anruf",
+    "/api/steuerung": "_post_steuerung",
+    "/api/orbi/starten": "_post_orbi_starten",
+    "/api/issue/folge": "_post_issue_folge",
+    "/api/projekt/folge": "_post_projekt_folge",
+    "/api/beschreibung": "_post_beschreibung",
+    "/api/issue/aktion": "_post_issue_aktion",
+    "/api/kontingente/messen": "_post_kontingente_messen",
+    "/api/board/neu": "_post_board_neu",
+    "/api/orbi/brain": "_post_orbi_brain",
+    "/api/orbi/nachtrag/vorschau": "_post_orbi_nachtrag",
+    "/api/orbi/nachtrag/freigeben": "_post_orbi_nachtrag",
+    "/api/orbi/nachtrag/status": "_post_orbi_nachtrag",
+    "/api/chat/senden": "_post_chat_senden",
+    "/api/orbi/diktat": "_post_orbi_diktat",
+    "/api/orbi/mikro": "_post_orbi_mikro",
+    "/api/orbi/stimme": "_post_orbi_stimme",
+    "/api/orbi/frage": "_post_orbi_frage",
+    "/api/ansage/sortieren": "_post_ansage_sortieren",
+}
+
+
 class _OrbitDeskHandler(BaseHTTPRequestHandler):
     server: OrbitDeskWebServer
     timeout = 10
@@ -614,270 +672,279 @@ class _OrbitDeskHandler(BaseHTTPRequestHandler):
             self._sende_json(HTTPStatus.FORBIDDEN, {"fehler": "Host nicht erlaubt."})
             return
         pfad = urlparse(self.path).path
-        if pfad == "/":
-            self._sende_text(HTTPStatus.OK, self.server.html_fn(), "text/html; charset=utf-8")
-            return
-        if pfad == "/leitwarte":
-            self._sende_text(HTTPStatus.OK, leitwarte_ui.render_html(), "text/html; charset=utf-8")
-            return
-        if pfad == "/leitwarte.js":
-            self._sende_text(HTTPStatus.OK, leitwarte_ui.render_js(), "application/javascript; charset=utf-8")
-            return
-        if pfad == "/three.min.js":
-            # Three.js lokal aus dem Paket (MIT); kein CDN, CSP bleibt script-src 'self' (#154).
-            roh = three_js_bytes()
-            if roh is None:
-                self._sende_json(HTTPStatus.NOT_FOUND, {"fehler": "Three.js nicht vorhanden."})
-                return
-            self._sende_bytes(HTTPStatus.OK, roh, "application/javascript; charset=utf-8",
-                              cache="private, max-age=86400")
-            return
-        if pfad in ("/orbitdesk.ico", "/favicon.ico"):
-            roh = programmsymbol.ico_bytes()
-            if roh is None:
-                self._sende_json(HTTPStatus.NOT_FOUND, {"fehler": "Symbol nicht vorhanden."})
-                return
-            self._sende_bytes(HTTPStatus.OK, roh, "image/x-icon", cache="private, max-age=86400")
+        if name := _GET_ROUTEN.get(pfad):
+            getattr(self, name)()
             return
         if pfad in _ERLAUBTE_ASSETS:
-            datei_name, mime = _ERLAUBTE_ASSETS[pfad]
-            try:
-                assets_ordner = (signale.daten_ordner() / "assets").resolve()
-                datei_pfad = (assets_ordner / datei_name).resolve()
-                if datei_pfad.parent != assets_ordner or not datei_pfad.is_file():
-                    self._sende_json(HTTPStatus.NOT_FOUND, {"fehler": "Asset nicht vorhanden."})
-                    return
-                if datei_pfad.stat().st_size > _MAX_ASSET_BYTES:
-                    self._sende_json(HTTPStatus.REQUEST_ENTITY_TOO_LARGE, {"fehler": "Asset zu groß."})
-                    return
-                roh = datei_pfad.read_bytes()
-            except OSError:
-                self._sende_json(HTTPStatus.NOT_FOUND, {"fehler": "Asset nicht lesbar."})
-                return
-            self._sende_bytes(HTTPStatus.OK, roh, mime, cache="private, max-age=3600")
-            return
-        if pfad == "/app.js":
-            self._sende_text(HTTPStatus.OK, self.server.js_fn(), "application/javascript; charset=utf-8")
-            return
-        if pfad == "/api/version":
-            if not self._bearer_ok():
-                self._sende_json(HTTPStatus.UNAUTHORIZED, {"fehler": "Nicht autorisiert."})
-                return
-            from . import __version__
-            self._sende_json(HTTPStatus.OK, {"version": __version__, "start_id": _SERVER_START_ID})
+            self._get_asset(pfad)
             return
         m_terminal = _TERMINAL_RE.match(pfad)
         if m_terminal:
-            if not self._bearer_ok():
-                self._sende_json(HTTPStatus.UNAUTHORIZED, {"fehler": "Nicht autorisiert."})
-                return
-            try:
-                seit = int(parse_qs(urlparse(self.path).query).get("seit", ["0"])[0])
-            except ValueError:
-                seit = 0
-            try:
-                self._sende_json(HTTPStatus.OK, terminal_backend.lies(m_terminal.group(1), seit))
-            except terminal_backend.TerminalFehler as fehler:
-                self._sende_json(HTTPStatus.NOT_FOUND, {"fehler": str(fehler)})
-            return
-        if pfad == "/api/status":
-            if not self._bearer_ok():
-                self._sende_json(HTTPStatus.UNAUTHORIZED, {"fehler": "Nicht autorisiert."})
-                return
-            try:
-                self._sende_json(HTTPStatus.OK, self.server.status_fn())
-            except Exception:  # noqa: BLE001 - saubere 500-Antwort statt Verbindungsabbruch
-                self._sende_json(HTTPStatus.INTERNAL_SERVER_ERROR, {"fehler": "Status konnte nicht geladen werden."})
-            return
-        if pfad == "/api/aktivitaet":
-            if not self._bearer_ok():
-                self._sende_json(HTTPStatus.UNAUTHORIZED, {"fehler": "Nicht autorisiert."})
-                return
-            try:
-                daten = self.server.signale.kurz() if self.server.signale else None
-                if daten is None:
-                    self._sende_json(HTTPStatus.SERVICE_UNAVAILABLE, {"fehler": "Board noch nicht geladen."})
-                else:
-                    self._sende_json(HTTPStatus.OK, daten)
-            except Exception:
-                self._sende_json(HTTPStatus.SERVICE_UNAVAILABLE, {"fehler": "Aktivität nicht verfügbar."})
-            return
-        if pfad == "/api/board":
-            if not self._bearer_ok():
-                self._sende_json(HTTPStatus.UNAUTHORIZED, {"fehler": "Nicht autorisiert."})
-                return
-            try:
-                board = self.server.leitwartenstand()
-                self._sende_json(HTTPStatus.OK, board)
-            except Exception:  # noqa: BLE001 - saubere 500-Antwort statt Verbindungsabbruch
-                self._sende_json(HTTPStatus.INTERNAL_SERVER_ERROR, {"fehler": "Board konnte nicht geladen werden."})
-            return
-        if pfad == "/api/steuerung":   # #111: Schaltzustand (nur lesen)
-            if not self._bearer_ok():
-                self._sende_json(HTTPStatus.UNAUTHORIZED, {"fehler": "Nicht autorisiert."})
-                return
-            try:
-                self._sende_json(HTTPStatus.OK, self.server.steuerung_stand_fn())
-            except Exception:  # noqa: BLE001 - saubere 500-Antwort statt Verbindungsabbruch
-                self._sende_json(HTTPStatus.INTERNAL_SERVER_ERROR, {"fehler": "Steuerung konnte nicht gelesen werden."})
-            return
-        if pfad == "/api/verwaltung":   # #402: Chattitel und Zieltexte, deshalb nur am PC selbst
-            if not self._bearer_ok():
-                self._sende_json(HTTPStatus.UNAUTHORIZED, {"fehler": "Nicht autorisiert."})
-                return
-            if not self._vom_pc():
-                self._sende_json(HTTPStatus.FORBIDDEN, {"fehler": "Nur am PC selbst."})
-                return
-            frage = {k: v[0][:100] for k, v in parse_qs(urlparse(self.path).query).items()}
-            try:
-                self._sende_json(HTTPStatus.OK, leitwarte_verwaltung.daten(frage.get("teil", ""), frage.get("thema", "")))
-            except um.AktionAbgelehnt as fehler:
-                self._sende_json(HTTPStatus.BAD_REQUEST, {"fehler": str(fehler)})
-            except Exception:  # noqa: BLE001 - saubere Antwort statt Verbindungsabbruch, ohne Inhalt
-                self._sende_json(HTTPStatus.INTERNAL_SERVER_ERROR, {"fehler": "Seite konnte nicht geladen werden."})
-            return
-        if pfad == "/api/chat/mitlesen":   # #360: laufenden Chat eines Projekts nur lesen
-            if not self._bearer_ok():
-                self._sende_json(HTTPStatus.UNAUTHORIZED, {"fehler": "Nicht autorisiert."})
-                return
-            frage = {k: v[0][:8000] for k, v in parse_qs(urlparse(self.path).query).items()}
-            try:
-                if frage.get("verlauf"):      # #600: alle Programme in einer Zeitfolge
-                    self._sende_json(HTTPStatus.OK, chat_verlauf.stand(
-                        frage.get("thema", ""), frage.get("filter", ""), bevorzugt=frage.get("harness", ""), vor=frage.get("vor", ""),
-                        seit=frage.get("seit", ""), marke=frage.get("marke", "")))
-                    return
-                self._sende_json(HTTPStatus.OK, chat_mitlesen.stand(
-                    frage.get("thema", ""), frage.get("harness", ""), marke=frage.get("marke", "")))
-            except Exception:  # noqa: BLE001 - saubere Antwort statt Verbindungsabbruch, ohne Inhalt
-                self._sende_json(HTTPStatus.INTERNAL_SERVER_ERROR, {"fehler": "Chat konnte nicht gelesen werden."})
-            return
-        if pfad == "/api/beschreibung":   # #437: Text eines Issues oder Pull Requests, nur gelesen
-            if not self._bearer_ok():
-                self._sende_json(HTTPStatus.UNAUTHORIZED, {"fehler": "Nicht autorisiert."})
-                return
-            wahl = parse_qs(urlparse(self.path).query)
-            try:
-                self._sende_json(HTTPStatus.OK, beschreibung.lesen(
-                    wahl.get("art", [""])[0], wahl.get("nummer", [""])[0], repo=leitwarte_daten.repo_wurzel()))
-            except ValueError as fehler:
-                self._sende_json(HTTPStatus.BAD_REQUEST, {"fehler": str(fehler)})
-            except Exception:  # noqa: BLE001 - saubere Antwort statt Verbindungsabbruch
-                self._sende_json(HTTPStatus.SERVICE_UNAVAILABLE, {"fehler": "GitHub antwortet gerade nicht."})
-            return
-        if pfad == "/api/erledigt":   # #756: gemergte Aufgaben je Projekt, nur gelesen
-            if not self._bearer_ok():
-                self._sende_json(HTTPStatus.UNAUTHORIZED, {"fehler": "Nicht autorisiert."})
-                return
-            try:
-                from . import erledigt
-                self._sende_json(HTTPStatus.OK, erledigt.lesen(leitwarte_daten.repo_wurzel()))
-            except Exception:  # noqa: BLE001 - saubere Antwort statt Verbindungsabbruch, ohne Inhalt
-                self._sende_json(HTTPStatus.SERVICE_UNAVAILABLE, {"fehler": "GitHub antwortet gerade nicht."})
-            return
-        if pfad == "/api/projekt/erledigt":   # #854: geschlossene Aufgaben eines Projekts, nur gelesen
-            if not self._bearer_ok():
-                self._sende_json(HTTPStatus.UNAUTHORIZED, {"fehler": "Nicht autorisiert."})
-                return
-            wahl = parse_qs(urlparse(self.path).query)
-            try:
-                from . import leitwarte_verlauf
-                self._sende_json(HTTPStatus.OK, leitwarte_verlauf.projekt_aufgaben(
-                    wahl.get("projekt", [""])[0][:100], int(wahl.get("anzahl", ["100"])[0][:4])))
-            except ValueError:
-                self._sende_json(HTTPStatus.BAD_REQUEST, {"fehler": "Das Projekt oder die Anzahl ist ungültig."})
-            except Exception:  # noqa: BLE001 - saubere Antwort statt Verbindungsabbruch, ohne Inhalt
-                self._sende_json(HTTPStatus.SERVICE_UNAVAILABLE, {"fehler": "GitHub antwortet gerade nicht."})
-            return
-        if pfad == "/api/commits":   # #451: Commits einer Aufgabe, nur lokal gelesen
-            if not self._bearer_ok():
-                self._sende_json(HTTPStatus.UNAUTHORIZED, {"fehler": "Nicht autorisiert."})
-                return
-            ordner = parse_qs(urlparse(self.path).query).get("ordner", [""])[0][:200]
-            try:
-                self._sende_json(HTTPStatus.OK, leitwarte_daten.commits_der_aufgabe(leitwarte_daten.repo_wurzel(), ordner))
-            except Exception:  # noqa: BLE001 - saubere Antwort statt Verbindungsabbruch, ohne Inhalt
-                self._sende_json(HTTPStatus.INTERNAL_SERVER_ERROR, {"fehler": "Commits konnten nicht gelesen werden."})
-            return
-        if pfad == "/api/hermes/kosten":   # #375: Verbrauch je Chat, nur Zahlen und Titel
-            if not self._bearer_ok():
-                self._sende_json(HTTPStatus.UNAUTHORIZED, {"fehler": "Nicht autorisiert."})
-                return
-            frage = parse_qs(urlparse(self.path).query)
-            zeitraum, einer = frage.get("zeitraum", [""])[0][:20], frage.get("chat", [""])[0][:20]
-            try:
-                if einer:      # #507: ein Chat über alle Zeiträume
-                    stand = hermes_kosten.standard().einzeln(einer)
-                    self._sende_json(HTTPStatus.OK if stand else HTTPStatus.NOT_FOUND, stand or {"fehler": "Chat nicht gefunden."})
-                    return
-                self._sende_json(HTTPStatus.OK, hermes_kosten.standard().chats(zeitraum))
-            except Exception:  # noqa: BLE001 - saubere Antwort statt Verbindungsabbruch, ohne Inhalt
-                self._sende_json(HTTPStatus.INTERNAL_SERVER_ERROR, {"fehler": "Kosten konnten nicht gelesen werden."})
-            return
-        if pfad == "/api/orbi/nebenher":   # #857: Ergebnis der Suche oder des Anlegens im Hintergrund
-            if not self._bearer_ok():
-                self._sende_json(HTTPStatus.UNAUTHORIZED, {"fehler": "Nicht autorisiert."})
-                return
-            from . import orbi_auftrag
-            self._sende_json(HTTPStatus.OK, orbi_auftrag.stand(parse_qs(urlparse(self.path).query).get("id", [""])[0][:64]))
-            return
-        if pfad == "/api/orbi/hinweise":
-            if not self._bearer_ok():
-                self._sende_json(HTTPStatus.UNAUTHORIZED, {"fehler": "Nicht autorisiert."})
-                return
-            try:
-                from . import orbi_chronik
-                daten = self.server.hinweise_fn()
-                self._sende_json(HTTPStatus.OK, dict(daten, hinweise=orbi_chronik.hinweise_datieren(daten.get("hinweise") or [])))
-            except Exception:  # noqa: BLE001
-                self._sende_json(HTTPStatus.INTERNAL_SERVER_ERROR, {"fehler": "Hinweise konnten nicht geladen werden."})
-            return
-        if pfad == "/api/orbi/brain":   # #198: welcher Harness ist Orbis Gehirn
-            if not self._bearer_ok():
-                self._sende_json(HTTPStatus.UNAUTHORIZED, {"fehler": "Nicht autorisiert."})
-                return
-            self._sende_json(HTTPStatus.OK, {"modus": anzeige.brain_modus_lesen(),
-                                             "profile": list(orbi_brain.BRAIN_PROFILE)})
-            return
-        if pfad == "/api/orbi/verlauf":
-            if not self._bearer_ok():
-                self._sende_json(HTTPStatus.UNAUTHORIZED, {"fehler": "Nicht autorisiert."})
-                return
-            try:
-                self._sende_json(HTTPStatus.OK, self.server.orbi_verlauf_fn())
-            except Exception:  # noqa: BLE001
-                self._sende_json(HTTPStatus.INTERNAL_SERVER_ERROR, {"fehler": "Verlauf konnte nicht geladen werden."})
-            return
-        if pfad == "/api/orbi/anruf":   # #101: Zustand und neue Gesprächszeilen des Live-Anrufs
-            if not self._bearer_ok():
-                self._sende_json(HTTPStatus.UNAUTHORIZED, {"fehler": "Nicht autorisiert."})
-                return
-            if not self._vom_pc():
-                self._sende_json(HTTPStatus.FORBIDDEN, {"fehler": "Anruf nur am PC selbst."})
-                return
-            try:
-                ab = int((parse_qs(urlparse(self.path).query).get("ab") or ["0"])[0])
-            except ValueError:
-                ab = 0
-            self._sende_json(HTTPStatus.OK, self.server.anruf.stand(ab))
-            return
-        if pfad == "/api/entscheidungen":
-            if not self._bearer_ok():
-                self._sende_json(HTTPStatus.UNAUTHORIZED, {"fehler": "Nicht autorisiert."})
-                return
-            try:
-                karten = entscheidungen.offene_lesen(inkl_sensibel=False, pfad=self.server.entscheidungen_pfad)
-            except Exception:  # noqa: BLE001 - saubere 500-Antwort statt Verbindungsabbruch
-                self._sende_json(HTTPStatus.INTERNAL_SERVER_ERROR, {"fehler": "Karten konnten nicht geladen werden."})
-                return
-            liste = []
-            for k in karten:
-                eintrag = k.als_oeffentliches_dict()
-                eintrag["kontext_link_sicher"] = entscheidungen.kontext_ref_ist_sicherer_link(k.kontext_ref)
-                liste.append(eintrag)
-            self._sende_json(HTTPStatus.OK, {"karten": liste})
+            self._get_terminal(m_terminal)
             return
         self._sende_json(HTTPStatus.NOT_FOUND, {"fehler": "Route nicht gefunden."})
+
+    def _get_asset(self, pfad: str) -> None:
+        datei_name, mime = _ERLAUBTE_ASSETS[pfad]
+        try:
+            assets_ordner = (signale.daten_ordner() / "assets").resolve()
+            datei_pfad = (assets_ordner / datei_name).resolve()
+            if datei_pfad.parent != assets_ordner or not datei_pfad.is_file():
+                self._sende_json(HTTPStatus.NOT_FOUND, {"fehler": "Asset nicht vorhanden."})
+                return
+            if datei_pfad.stat().st_size > _MAX_ASSET_BYTES:
+                self._sende_json(HTTPStatus.REQUEST_ENTITY_TOO_LARGE, {"fehler": "Asset zu groß."})
+                return
+            roh = datei_pfad.read_bytes()
+        except OSError:
+            self._sende_json(HTTPStatus.NOT_FOUND, {"fehler": "Asset nicht lesbar."})
+            return
+        self._sende_bytes(HTTPStatus.OK, roh, mime, cache="private, max-age=3600")
+
+    def _get_terminal(self, m_terminal: re.Match[str]) -> None:
+        if not self._bearer_ok():
+            self._sende_json(HTTPStatus.UNAUTHORIZED, {"fehler": "Nicht autorisiert."})
+            return
+        try:
+            seit = int(parse_qs(urlparse(self.path).query).get("seit", ["0"])[0])
+        except ValueError:
+            seit = 0
+        try:
+            self._sende_json(HTTPStatus.OK, terminal_backend.lies(m_terminal.group(1), seit))
+        except terminal_backend.TerminalFehler as fehler:
+            self._sende_json(HTTPStatus.NOT_FOUND, {"fehler": str(fehler)})
+
+    def _get_start(self) -> None:
+        self._sende_text(HTTPStatus.OK, self.server.html_fn(), "text/html; charset=utf-8")
+
+    def _get_leitwarte(self) -> None:
+        self._sende_text(HTTPStatus.OK, leitwarte_ui.render_html(), "text/html; charset=utf-8")
+
+    def _get_leitwarte_js(self) -> None:
+        self._sende_text(HTTPStatus.OK, leitwarte_ui.render_js(), "application/javascript; charset=utf-8")
+
+    def _get_three_min_js(self) -> None:
+        # Three.js lokal aus dem Paket (MIT); kein CDN, CSP bleibt script-src 'self' (#154).
+        roh = three_js_bytes()
+        if roh is None:
+            self._sende_json(HTTPStatus.NOT_FOUND, {"fehler": "Three.js nicht vorhanden."})
+            return
+        self._sende_bytes(HTTPStatus.OK, roh, "application/javascript; charset=utf-8",
+                          cache="private, max-age=86400")
+
+    def _get_symbol(self) -> None:
+        roh = programmsymbol.ico_bytes()
+        if roh is None:
+            self._sende_json(HTTPStatus.NOT_FOUND, {"fehler": "Symbol nicht vorhanden."})
+            return
+        self._sende_bytes(HTTPStatus.OK, roh, "image/x-icon", cache="private, max-age=86400")
+
+    def _get_app_js(self) -> None:
+        self._sende_text(HTTPStatus.OK, self.server.js_fn(), "application/javascript; charset=utf-8")
+
+    def _get_version(self) -> None:
+        if not self._bearer_ok():
+            self._sende_json(HTTPStatus.UNAUTHORIZED, {"fehler": "Nicht autorisiert."})
+            return
+        from . import __version__
+        self._sende_json(HTTPStatus.OK, {"version": __version__, "start_id": _SERVER_START_ID})
+
+    def _get_status(self) -> None:
+        if not self._bearer_ok():
+            self._sende_json(HTTPStatus.UNAUTHORIZED, {"fehler": "Nicht autorisiert."})
+            return
+        try:
+            self._sende_json(HTTPStatus.OK, self.server.status_fn())
+        except Exception:  # noqa: BLE001 - saubere 500-Antwort statt Verbindungsabbruch
+            self._sende_json(HTTPStatus.INTERNAL_SERVER_ERROR, {"fehler": "Status konnte nicht geladen werden."})
+
+    def _get_aktivitaet(self) -> None:
+        if not self._bearer_ok():
+            self._sende_json(HTTPStatus.UNAUTHORIZED, {"fehler": "Nicht autorisiert."})
+            return
+        try:
+            daten = self.server.signale.kurz() if self.server.signale else None
+            if daten is None:
+                self._sende_json(HTTPStatus.SERVICE_UNAVAILABLE, {"fehler": "Board noch nicht geladen."})
+            else:
+                self._sende_json(HTTPStatus.OK, daten)
+        except Exception:
+            self._sende_json(HTTPStatus.SERVICE_UNAVAILABLE, {"fehler": "Aktivität nicht verfügbar."})
+
+    def _get_board(self) -> None:
+        if not self._bearer_ok():
+            self._sende_json(HTTPStatus.UNAUTHORIZED, {"fehler": "Nicht autorisiert."})
+            return
+        try:
+            board = self.server.leitwartenstand()
+            self._sende_json(HTTPStatus.OK, board)
+        except Exception:  # noqa: BLE001 - saubere 500-Antwort statt Verbindungsabbruch
+            self._sende_json(HTTPStatus.INTERNAL_SERVER_ERROR, {"fehler": "Board konnte nicht geladen werden."})
+
+    def _get_steuerung(self) -> None:      # #111: Schaltzustand (nur lesen)
+        if not self._bearer_ok():
+            self._sende_json(HTTPStatus.UNAUTHORIZED, {"fehler": "Nicht autorisiert."})
+            return
+        try:
+            self._sende_json(HTTPStatus.OK, self.server.steuerung_stand_fn())
+        except Exception:  # noqa: BLE001 - saubere 500-Antwort statt Verbindungsabbruch
+            self._sende_json(HTTPStatus.INTERNAL_SERVER_ERROR, {"fehler": "Steuerung konnte nicht gelesen werden."})
+
+    def _get_verwaltung(self) -> None:      # #402: Chattitel und Zieltexte, deshalb nur am PC selbst
+        if not self._bearer_ok():
+            self._sende_json(HTTPStatus.UNAUTHORIZED, {"fehler": "Nicht autorisiert."})
+            return
+        if not self._vom_pc():
+            self._sende_json(HTTPStatus.FORBIDDEN, {"fehler": "Nur am PC selbst."})
+            return
+        frage = {k: v[0][:100] for k, v in parse_qs(urlparse(self.path).query).items()}
+        try:
+            self._sende_json(HTTPStatus.OK, leitwarte_verwaltung.daten(frage.get("teil", ""), frage.get("thema", "")))
+        except um.AktionAbgelehnt as fehler:
+            self._sende_json(HTTPStatus.BAD_REQUEST, {"fehler": str(fehler)})
+        except Exception:  # noqa: BLE001 - saubere Antwort statt Verbindungsabbruch, ohne Inhalt
+            self._sende_json(HTTPStatus.INTERNAL_SERVER_ERROR, {"fehler": "Seite konnte nicht geladen werden."})
+
+    def _get_chat_mitlesen(self) -> None:      # #360: laufenden Chat eines Projekts nur lesen
+        if not self._bearer_ok():
+            self._sende_json(HTTPStatus.UNAUTHORIZED, {"fehler": "Nicht autorisiert."})
+            return
+        frage = {k: v[0][:8000] for k, v in parse_qs(urlparse(self.path).query).items()}
+        try:
+            if frage.get("verlauf"):      # #600: alle Programme in einer Zeitfolge
+                self._sende_json(HTTPStatus.OK, chat_verlauf.stand(
+                    frage.get("thema", ""), frage.get("filter", ""), bevorzugt=frage.get("harness", ""), vor=frage.get("vor", ""),
+                    seit=frage.get("seit", ""), marke=frage.get("marke", "")))
+                return
+            self._sende_json(HTTPStatus.OK, chat_mitlesen.stand(
+                frage.get("thema", ""), frage.get("harness", ""), marke=frage.get("marke", "")))
+        except Exception:  # noqa: BLE001 - saubere Antwort statt Verbindungsabbruch, ohne Inhalt
+            self._sende_json(HTTPStatus.INTERNAL_SERVER_ERROR, {"fehler": "Chat konnte nicht gelesen werden."})
+
+    def _get_beschreibung(self) -> None:      # #437: Text eines Issues oder Pull Requests, nur gelesen
+        if not self._bearer_ok():
+            self._sende_json(HTTPStatus.UNAUTHORIZED, {"fehler": "Nicht autorisiert."})
+            return
+        wahl = parse_qs(urlparse(self.path).query)
+        try:
+            self._sende_json(HTTPStatus.OK, beschreibung.lesen(
+                wahl.get("art", [""])[0], wahl.get("nummer", [""])[0], repo=leitwarte_daten.repo_wurzel()))
+        except ValueError as fehler:
+            self._sende_json(HTTPStatus.BAD_REQUEST, {"fehler": str(fehler)})
+        except Exception:  # noqa: BLE001 - saubere Antwort statt Verbindungsabbruch
+            self._sende_json(HTTPStatus.SERVICE_UNAVAILABLE, {"fehler": "GitHub antwortet gerade nicht."})
+
+    def _get_erledigt(self) -> None:      # #756: gemergte Aufgaben je Projekt, nur gelesen
+        if not self._bearer_ok():
+            self._sende_json(HTTPStatus.UNAUTHORIZED, {"fehler": "Nicht autorisiert."})
+            return
+        try:
+            from . import erledigt
+            self._sende_json(HTTPStatus.OK, erledigt.lesen(leitwarte_daten.repo_wurzel()))
+        except Exception:  # noqa: BLE001 - saubere Antwort statt Verbindungsabbruch, ohne Inhalt
+            self._sende_json(HTTPStatus.SERVICE_UNAVAILABLE, {"fehler": "GitHub antwortet gerade nicht."})
+
+    def _get_projekt_erledigt(self) -> None:      # #854: geschlossene Aufgaben eines Projekts, nur gelesen
+        if not self._bearer_ok():
+            self._sende_json(HTTPStatus.UNAUTHORIZED, {"fehler": "Nicht autorisiert."})
+            return
+        wahl = parse_qs(urlparse(self.path).query)
+        try:
+            from . import leitwarte_verlauf
+            self._sende_json(HTTPStatus.OK, leitwarte_verlauf.projekt_aufgaben(
+                wahl.get("projekt", [""])[0][:100], int(wahl.get("anzahl", ["100"])[0][:4])))
+        except ValueError:
+            self._sende_json(HTTPStatus.BAD_REQUEST, {"fehler": "Das Projekt oder die Anzahl ist ungültig."})
+        except Exception:  # noqa: BLE001 - saubere Antwort statt Verbindungsabbruch, ohne Inhalt
+            self._sende_json(HTTPStatus.SERVICE_UNAVAILABLE, {"fehler": "GitHub antwortet gerade nicht."})
+
+    def _get_commits(self) -> None:      # #451: Commits einer Aufgabe, nur lokal gelesen
+        if not self._bearer_ok():
+            self._sende_json(HTTPStatus.UNAUTHORIZED, {"fehler": "Nicht autorisiert."})
+            return
+        ordner = parse_qs(urlparse(self.path).query).get("ordner", [""])[0][:200]
+        try:
+            self._sende_json(HTTPStatus.OK, leitwarte_daten.commits_der_aufgabe(leitwarte_daten.repo_wurzel(), ordner))
+        except Exception:  # noqa: BLE001 - saubere Antwort statt Verbindungsabbruch, ohne Inhalt
+            self._sende_json(HTTPStatus.INTERNAL_SERVER_ERROR, {"fehler": "Commits konnten nicht gelesen werden."})
+
+    def _get_hermes_kosten(self) -> None:      # #375: Verbrauch je Chat, nur Zahlen und Titel
+        if not self._bearer_ok():
+            self._sende_json(HTTPStatus.UNAUTHORIZED, {"fehler": "Nicht autorisiert."})
+            return
+        frage = parse_qs(urlparse(self.path).query)
+        zeitraum, einer = frage.get("zeitraum", [""])[0][:20], frage.get("chat", [""])[0][:20]
+        try:
+            if einer:      # #507: ein Chat über alle Zeiträume
+                stand = hermes_kosten.standard().einzeln(einer)
+                self._sende_json(HTTPStatus.OK if stand else HTTPStatus.NOT_FOUND, stand or {"fehler": "Chat nicht gefunden."})
+                return
+            self._sende_json(HTTPStatus.OK, hermes_kosten.standard().chats(zeitraum))
+        except Exception:  # noqa: BLE001 - saubere Antwort statt Verbindungsabbruch, ohne Inhalt
+            self._sende_json(HTTPStatus.INTERNAL_SERVER_ERROR, {"fehler": "Kosten konnten nicht gelesen werden."})
+
+    def _get_orbi_nebenher(self) -> None:      # #857: Ergebnis der Suche oder des Anlegens im Hintergrund
+        if not self._bearer_ok():
+            self._sende_json(HTTPStatus.UNAUTHORIZED, {"fehler": "Nicht autorisiert."})
+            return
+        from . import orbi_auftrag
+        self._sende_json(HTTPStatus.OK, orbi_auftrag.stand(parse_qs(urlparse(self.path).query).get("id", [""])[0][:64]))
+
+    def _get_orbi_hinweise(self) -> None:
+        if not self._bearer_ok():
+            self._sende_json(HTTPStatus.UNAUTHORIZED, {"fehler": "Nicht autorisiert."})
+            return
+        try:
+            from . import orbi_chronik
+            daten = self.server.hinweise_fn()
+            self._sende_json(HTTPStatus.OK, dict(daten, hinweise=orbi_chronik.hinweise_datieren(daten.get("hinweise") or [])))
+        except Exception:  # noqa: BLE001
+            self._sende_json(HTTPStatus.INTERNAL_SERVER_ERROR, {"fehler": "Hinweise konnten nicht geladen werden."})
+
+    def _get_orbi_brain(self) -> None:      # #198: welcher Harness ist Orbis Gehirn
+        if not self._bearer_ok():
+            self._sende_json(HTTPStatus.UNAUTHORIZED, {"fehler": "Nicht autorisiert."})
+            return
+        self._sende_json(HTTPStatus.OK, {"modus": anzeige.brain_modus_lesen(),
+                                         "profile": list(orbi_brain.BRAIN_PROFILE)})
+
+    def _get_orbi_verlauf(self) -> None:
+        if not self._bearer_ok():
+            self._sende_json(HTTPStatus.UNAUTHORIZED, {"fehler": "Nicht autorisiert."})
+            return
+        try:
+            self._sende_json(HTTPStatus.OK, self.server.orbi_verlauf_fn())
+        except Exception:  # noqa: BLE001
+            self._sende_json(HTTPStatus.INTERNAL_SERVER_ERROR, {"fehler": "Verlauf konnte nicht geladen werden."})
+
+    def _get_orbi_anruf(self) -> None:      # #101: Zustand und neue Gesprächszeilen des Live-Anrufs
+        if not self._bearer_ok():
+            self._sende_json(HTTPStatus.UNAUTHORIZED, {"fehler": "Nicht autorisiert."})
+            return
+        if not self._vom_pc():
+            self._sende_json(HTTPStatus.FORBIDDEN, {"fehler": "Anruf nur am PC selbst."})
+            return
+        try:
+            ab = int((parse_qs(urlparse(self.path).query).get("ab") or ["0"])[0])
+        except ValueError:
+            ab = 0
+        self._sende_json(HTTPStatus.OK, self.server.anruf.stand(ab))
+
+    def _get_entscheidungen(self) -> None:
+        if not self._bearer_ok():
+            self._sende_json(HTTPStatus.UNAUTHORIZED, {"fehler": "Nicht autorisiert."})
+            return
+        try:
+            karten = entscheidungen.offene_lesen(inkl_sensibel=False, pfad=self.server.entscheidungen_pfad)
+        except Exception:  # noqa: BLE001 - saubere 500-Antwort statt Verbindungsabbruch
+            self._sende_json(HTTPStatus.INTERNAL_SERVER_ERROR, {"fehler": "Karten konnten nicht geladen werden."})
+            return
+        liste = []
+        for k in karten:
+            eintrag = k.als_oeffentliches_dict()
+            eintrag["kontext_link_sicher"] = entscheidungen.kontext_ref_ist_sicherer_link(k.kontext_ref)
+            liste.append(eintrag)
+        self._sende_json(HTTPStatus.OK, {"karten": liste})
 
     def _auftragsstand(self) -> dict[str, Any]:
         """Die reservierten Arbeitskopien für Start und Sortierung frisch prüfen."""
@@ -907,528 +974,534 @@ class _OrbitDeskHandler(BaseHTTPRequestHandler):
         if not self._origin_ok():
             self._sende_json(HTTPStatus.FORBIDDEN, {"fehler": "Origin/Referer nicht erlaubt."})
             return
-
-        if pfad == "/api/auftrag/chat":
-            if not self._vom_pc():
-                self._sende_json(HTTPStatus.FORBIDDEN, {"fehler": "Zuordnung nur am PC."})
-                return
-            body, err_code, err_msg = self._json_body_lesen()
-            if err_code is not None or not isinstance(body, dict):
-                self._sende_json(err_code or HTTPStatus.BAD_REQUEST, {"fehler": err_msg or "Ungültige Eingabe."})
-                return
-            if not self.server.signale:
-                self._sende_json(HTTPStatus.SERVICE_UNAVAILABLE, {"fehler": "Signal nicht verfügbar."})
-                return
-            from . import auftrag_chat
-            try:
-                antwort = self.server.signale.auftrag_chat_setzen(body)
-            except auftrag_chat.AuftragChatFehler as fehler:
-                self._sende_json(HTTPStatus.CONFLICT, {"fehler": str(fehler)})
-                return
-            except Exception:
-                self._sende_json(HTTPStatus.SERVICE_UNAVAILABLE, {"fehler": "Zuordnung gerade nicht möglich."})
-                return
-            self._sende_json(HTTPStatus.OK, antwort)
-            return
-        if pfad == "/api/auftrag/chat/oeffnen":
-            if not self._vom_pc():
-                self._sende_json(HTTPStatus.FORBIDDEN, {"fehler": "Originalchat nur am PC öffnen."})
-                return
-            body, err_code, err_msg = self._json_body_lesen()
-            if err_code is not None or not isinstance(body, dict):
-                self._sende_json(err_code or HTTPStatus.BAD_REQUEST, {"fehler": err_msg or "Ungültige Eingabe."})
-                return
-            from . import auftrag_chat
-            try:
-                baeume = leitwarte_daten.worktrees_lesen(leitwarte_daten.repo_wurzel(), lokal=True)
-                programm, sitzung_uuid, arbeits_pfad = auftrag_chat.original_chat_sitzung(body.get("ziel"), baeume)
-                sitzung_id = terminal_backend.starte(programm, umgebung=dict(os.environ), resume=sitzung_uuid, cwd=arbeits_pfad)
-            except auftrag_chat.AuftragChatFehler as fehler:
-                self._sende_json(HTTPStatus.CONFLICT, {"fehler": str(fehler)})
-                return
-            except terminal_backend.TerminalFehler as fehler:
-                self._sende_json(HTTPStatus.BAD_REQUEST, {"fehler": str(fehler)})
-                return
-            except Exception:
-                self._sende_json(HTTPStatus.SERVICE_UNAVAILABLE, {"fehler": "Originalchat ließ sich nicht öffnen."})
-                return
-            self._sende_json(HTTPStatus.OK, {"id": sitzung_id, "programm": programm})
-            return
-        if pfad == "/api/hermes/kosten/projekt":      # #561: nur für die Kostenanzeige, steuert keinen Chat
-            body, err_code, err_msg = self._json_body_lesen()
-            if err_code is not None or not isinstance(body, dict) or not all(isinstance(body.get(f), str) for f in ("chat", "projekt")):
-                self._sende_json(err_code or HTTPStatus.BAD_REQUEST, {"fehler": err_msg or "Ungültige Eingabe."})
-                return
-            try:
-                ok = hermes_kosten.standard().projekt_setzen(body["chat"], body["projekt"])
-            except Exception:  # noqa: BLE001 - saubere Antwort statt Verbindungsabbruch, ohne Inhalt
-                self._sende_json(HTTPStatus.INTERNAL_SERVER_ERROR, {"fehler": "Zuordnung konnte nicht gespeichert werden."})
-                return
-            self._sende_json(HTTPStatus.OK if ok else HTTPStatus.CONFLICT, {"ok": True} if ok else {"fehler": "Dieser Chat lässt sich nicht zuordnen."})
-            return
-        if pfad == "/api/kosten/openrouter":      # #841: der Schlüssel kommt nur am PC herein und nie wieder heraus
-            if not self._vom_pc():
-                self._sende_json(HTTPStatus.FORBIDDEN, {"fehler": "Der Schlüssel lässt sich nur am PC eintragen."})
-                return
-            body, err_code, err_msg = self._json_body_lesen()
-            if err_code is not None or not isinstance(body, dict) or not (body.get("entfernen") is True or isinstance(body.get("schluessel"), str)):
-                self._sende_json(err_code or HTTPStatus.BAD_REQUEST, {"fehler": err_msg or "Ungültige Eingabe."})
-                return
-            konto = openrouter_konto.standard()
-            try:
-                konto.entfernen() if body.get("entfernen") is True else konto.eintragen(body["schluessel"])
-            except openrouter_konto.KontoFehler as fehler:
-                self._sende_json(HTTPStatus.CONFLICT, {"fehler": str(fehler)})
-                return
-            except Exception:  # noqa: BLE001 - nie mit Inhalt antworten
-                self._sende_json(HTTPStatus.INTERNAL_SERVER_ERROR, {"fehler": "Nicht gespeichert."})
-                return
-            self._sende_json(HTTPStatus.OK, konto.lage())
-            return
-        if pfad == "/api/anzeige/chat":
-            if not self._vom_pc():
-                self._sende_json(HTTPStatus.FORBIDDEN, {"fehler": "Zuordnung nur am PC."})
-                return
-            body, err_code, err_msg = self._json_body_lesen()
-            if err_code is not None or not isinstance(body, dict):
-                self._sende_json(err_code or HTTPStatus.BAD_REQUEST, {"fehler": "Ungültige Eingabe."})
-                return
-            try:
-                ok = self.server.signale and self.server.signale.chat_anzeigen(body)
-            except Exception:
-                self._sende_json(HTTPStatus.SERVICE_UNAVAILABLE, {"fehler": "Signal nicht verfügbar."})
-                return
-            if not ok:
-                self._sende_json(HTTPStatus.CONFLICT, {"fehler": "Zuordnung nicht mehr eindeutig. Karte neu öffnen."})
-                return
-            self._sende_json(HTTPStatus.OK, {"ok": True})
-            return
-        if pfad == "/api/terminal/start":
-            body, err_code, err_msg = self._json_body_lesen()
-            if err_code is not None or body is None:
-                self._sende_json(err_code or HTTPStatus.BAD_REQUEST, {"fehler": err_msg})
-                return
-            try:
-                sitzung_id = _terminal_start(body, self._auftragsstand)
-            except terminal_backend.TerminalFehler as fehler:
-                self._sende_json(HTTPStatus.BAD_REQUEST, {"fehler": str(fehler)})
-                return
-            self._sende_json(HTTPStatus.OK, {"id": sitzung_id,
-                                             "programme": sorted(terminal_backend.ERLAUBTE_PROGRAMME)})
+        if name := _POST_ROUTEN.get(pfad):
+            getattr(self, name)()
             return
         m_terminal = _TERMINAL_RE.match(pfad)
         if m_terminal:
-            aktion = m_terminal.group(2)
-            body, err_code, err_msg = self._json_body_lesen()
-            if err_code is not None or body is None:
-                self._sende_json(err_code or HTTPStatus.BAD_REQUEST, {"fehler": err_msg})
-                return
-            try:
-                if aktion == "input":
-                    antwort = terminal_backend.schreibe(m_terminal.group(1), str(body.get("text", "")),
-                                                        str(body.get("taste") or ""))
-                elif aktion == "stop":
-                    antwort = terminal_backend.stoppe(m_terminal.group(1))
-                else:
-                    self._sende_json(HTTPStatus.NOT_FOUND, {"fehler": "Unbekannte Aktion."})
-                    return
-            except terminal_backend.TerminalFehler as fehler:
-                self._sende_json(HTTPStatus.BAD_REQUEST, {"fehler": str(fehler)})
-                return
-            self._sende_json(HTTPStatus.OK, antwort)
+            self._post_terminal(m_terminal)
             return
-
         m_antw = _ANTWORT_PFAD_RE.match(pfad)
         if m_antw:
-            karte_id = m_antw.group(1)
-            if not _KARTE_ID_RE.match(karte_id):
-                self._sende_json(HTTPStatus.BAD_REQUEST, {"fehler": "Ungültige Karten-ID."})
-                return
-            body, err_code, err_msg = self._json_body_lesen()
-            if err_code is not None or body is None:
-                self._sende_json(err_code or HTTPStatus.BAD_REQUEST, {"fehler": err_msg})
-                return
-            entscheidung = body.get("entscheidung")
-            feedback = body.get("feedback", "")
-            if not isinstance(entscheidung, str) or not isinstance(feedback, str):
-                self._sende_json(HTTPStatus.BAD_REQUEST, {"fehler": "Felder 'entscheidung' und 'feedback' müssen Texte sein."})
-                return
-            try:
-                karte = entscheidungen.antworten(
-                    karte_id,
-                    entscheidung.strip().lower(),
-                    feedback=feedback,
-                    inkl_sensibel=False,
-                    pfad=self.server.entscheidungen_pfad,
-                )
-            except entscheidungen.EntscheidungFehler as fehler:
-                msg = str(fehler)
-                if "bereits entschieden" in msg:
-                    self._sende_json(HTTPStatus.CONFLICT, {"fehler": msg})
-                elif "nicht gefunden" in msg:
-                    self._sende_json(HTTPStatus.NOT_FOUND, {"fehler": msg})
-                else:
-                    self._sende_json(HTTPStatus.BAD_REQUEST, {"fehler": msg})
-                return
-            except Exception:  # noqa: BLE001 - saubere 500-Antwort
-                self._sende_json(HTTPStatus.INTERNAL_SERVER_ERROR, {"fehler": "Interner Fehler beim Speichern."})
-                return
-            self._antwort_zustellen_bg(karte)
-            self._sende_json(HTTPStatus.OK, {"erfolg": True, "karte": karte.als_oeffentliches_dict()})
+            self._post_antworten(m_antw)
             return
-
         m_sp = _SPAETER_PFAD_RE.match(pfad)
         if m_sp:
-            karte_id = m_sp.group(1)
-            if not _KARTE_ID_RE.match(karte_id):
-                self._sende_json(HTTPStatus.BAD_REQUEST, {"fehler": "Ungültige Karten-ID."})
+            self._post_spaeter(m_sp)
+            return
+        self._sende_json(HTTPStatus.NOT_FOUND, {"fehler": "Route nicht gefunden."})
+
+    def _post_terminal(self, m_terminal: re.Match[str]) -> None:
+        aktion = m_terminal.group(2)
+        body, err_code, err_msg = self._json_body_lesen()
+        if err_code is not None or body is None:
+            self._sende_json(err_code or HTTPStatus.BAD_REQUEST, {"fehler": err_msg})
+            return
+        try:
+            if aktion == "input":
+                antwort = terminal_backend.schreibe(m_terminal.group(1), str(body.get("text", "")),
+                                                    str(body.get("taste") or ""))
+            elif aktion == "stop":
+                antwort = terminal_backend.stoppe(m_terminal.group(1))
+            else:
+                self._sende_json(HTTPStatus.NOT_FOUND, {"fehler": "Unbekannte Aktion."})
                 return
-            body, err_code, err_msg = self._json_body_lesen()
-            if err_code is not None or body is None:
-                self._sende_json(err_code or HTTPStatus.BAD_REQUEST, {"fehler": err_msg})
-                return
+        except terminal_backend.TerminalFehler as fehler:
+            self._sende_json(HTTPStatus.BAD_REQUEST, {"fehler": str(fehler)})
+            return
+        self._sende_json(HTTPStatus.OK, antwort)
+
+    def _post_antworten(self, m_antw: re.Match[str]) -> None:
+        karte_id = m_antw.group(1)
+        if not _KARTE_ID_RE.match(karte_id):
+            self._sende_json(HTTPStatus.BAD_REQUEST, {"fehler": "Ungültige Karten-ID."})
+            return
+        body, err_code, err_msg = self._json_body_lesen()
+        if err_code is not None or body is None:
+            self._sende_json(err_code or HTTPStatus.BAD_REQUEST, {"fehler": err_msg})
+            return
+        entscheidung = body.get("entscheidung")
+        feedback = body.get("feedback", "")
+        if not isinstance(entscheidung, str) or not isinstance(feedback, str):
+            self._sende_json(HTTPStatus.BAD_REQUEST, {"fehler": "Felder 'entscheidung' und 'feedback' müssen Texte sein."})
+            return
+        try:
+            karte = entscheidungen.antworten(
+                karte_id,
+                entscheidung.strip().lower(),
+                feedback=feedback,
+                inkl_sensibel=False,
+                pfad=self.server.entscheidungen_pfad,
+            )
+        except entscheidungen.EntscheidungFehler as fehler:
+            msg = str(fehler)
+            if "bereits entschieden" in msg:
+                self._sende_json(HTTPStatus.CONFLICT, {"fehler": msg})
+            elif "nicht gefunden" in msg:
+                self._sende_json(HTTPStatus.NOT_FOUND, {"fehler": msg})
+            else:
+                self._sende_json(HTTPStatus.BAD_REQUEST, {"fehler": msg})
+            return
+        except Exception:  # noqa: BLE001 - saubere 500-Antwort
+            self._sende_json(HTTPStatus.INTERNAL_SERVER_ERROR, {"fehler": "Interner Fehler beim Speichern."})
+            return
+        self._antwort_zustellen_bg(karte)
+        self._sende_json(HTTPStatus.OK, {"erfolg": True, "karte": karte.als_oeffentliches_dict()})
+
+    def _post_spaeter(self, m_sp: re.Match[str]) -> None:
+        karte_id = m_sp.group(1)
+        if not _KARTE_ID_RE.match(karte_id):
+            self._sende_json(HTTPStatus.BAD_REQUEST, {"fehler": "Ungültige Karten-ID."})
+            return
+        body, err_code, err_msg = self._json_body_lesen()
+        if err_code is not None or body is None:
+            self._sende_json(err_code or HTTPStatus.BAD_REQUEST, {"fehler": err_msg})
+            return
+        try:
+            karte = entscheidungen.spaeter(
+                karte_id,
+                inkl_sensibel=False,
+                pfad=self.server.entscheidungen_pfad,
+            )
+        except entscheidungen.EntscheidungFehler as fehler:
+            msg = str(fehler)
+            if "bereits entschieden" in msg:
+                self._sende_json(HTTPStatus.CONFLICT, {"fehler": msg})
+            elif "nicht gefunden" in msg:
+                self._sende_json(HTTPStatus.NOT_FOUND, {"fehler": msg})
+            else:
+                self._sende_json(HTTPStatus.BAD_REQUEST, {"fehler": msg})
+            return
+        except Exception:  # noqa: BLE001 - saubere 500-Antwort
+            self._sende_json(HTTPStatus.INTERNAL_SERVER_ERROR, {"fehler": "Interner Fehler beim Speichern."})
+            return
+        self._sende_json(HTTPStatus.OK, {"erfolg": True, "karte": karte.als_oeffentliches_dict()})
+
+    def _post_auftrag_chat(self) -> None:
+        if not self._vom_pc():
+            self._sende_json(HTTPStatus.FORBIDDEN, {"fehler": "Zuordnung nur am PC."})
+            return
+        body, err_code, err_msg = self._json_body_lesen()
+        if err_code is not None or not isinstance(body, dict):
+            self._sende_json(err_code or HTTPStatus.BAD_REQUEST, {"fehler": err_msg or "Ungültige Eingabe."})
+            return
+        if not self.server.signale:
+            self._sende_json(HTTPStatus.SERVICE_UNAVAILABLE, {"fehler": "Signal nicht verfügbar."})
+            return
+        from . import auftrag_chat
+        try:
+            antwort = self.server.signale.auftrag_chat_setzen(body)
+        except auftrag_chat.AuftragChatFehler as fehler:
+            self._sende_json(HTTPStatus.CONFLICT, {"fehler": str(fehler)})
+            return
+        except Exception:
+            self._sende_json(HTTPStatus.SERVICE_UNAVAILABLE, {"fehler": "Zuordnung gerade nicht möglich."})
+            return
+        self._sende_json(HTTPStatus.OK, antwort)
+
+    def _post_auftrag_chat_oeffnen(self) -> None:
+        if not self._vom_pc():
+            self._sende_json(HTTPStatus.FORBIDDEN, {"fehler": "Originalchat nur am PC öffnen."})
+            return
+        body, err_code, err_msg = self._json_body_lesen()
+        if err_code is not None or not isinstance(body, dict):
+            self._sende_json(err_code or HTTPStatus.BAD_REQUEST, {"fehler": err_msg or "Ungültige Eingabe."})
+            return
+        from . import auftrag_chat
+        try:
+            baeume = leitwarte_daten.worktrees_lesen(leitwarte_daten.repo_wurzel(), lokal=True)
+            programm, sitzung_uuid, arbeits_pfad = auftrag_chat.original_chat_sitzung(body.get("ziel"), baeume)
+            sitzung_id = terminal_backend.starte(programm, umgebung=dict(os.environ), resume=sitzung_uuid, cwd=arbeits_pfad)
+        except auftrag_chat.AuftragChatFehler as fehler:
+            self._sende_json(HTTPStatus.CONFLICT, {"fehler": str(fehler)})
+            return
+        except terminal_backend.TerminalFehler as fehler:
+            self._sende_json(HTTPStatus.BAD_REQUEST, {"fehler": str(fehler)})
+            return
+        except Exception:
+            self._sende_json(HTTPStatus.SERVICE_UNAVAILABLE, {"fehler": "Originalchat ließ sich nicht öffnen."})
+            return
+        self._sende_json(HTTPStatus.OK, {"id": sitzung_id, "programm": programm})
+
+    def _post_hermes_kosten_projekt(self) -> None:      # #561: nur für die Kostenanzeige, steuert keinen Chat
+        body, err_code, err_msg = self._json_body_lesen()
+        if err_code is not None or not isinstance(body, dict) or not all(isinstance(body.get(f), str) for f in ("chat", "projekt")):
+            self._sende_json(err_code or HTTPStatus.BAD_REQUEST, {"fehler": err_msg or "Ungültige Eingabe."})
+            return
+        try:
+            ok = hermes_kosten.standard().projekt_setzen(body["chat"], body["projekt"])
+        except Exception:  # noqa: BLE001 - saubere Antwort statt Verbindungsabbruch, ohne Inhalt
+            self._sende_json(HTTPStatus.INTERNAL_SERVER_ERROR, {"fehler": "Zuordnung konnte nicht gespeichert werden."})
+            return
+        self._sende_json(HTTPStatus.OK if ok else HTTPStatus.CONFLICT, {"ok": True} if ok else {"fehler": "Dieser Chat lässt sich nicht zuordnen."})
+
+    def _post_kosten_openrouter(self) -> None:      # #841: der Schlüssel kommt nur am PC herein und nie wieder heraus
+        if not self._vom_pc():
+            self._sende_json(HTTPStatus.FORBIDDEN, {"fehler": "Der Schlüssel lässt sich nur am PC eintragen."})
+            return
+        body, err_code, err_msg = self._json_body_lesen()
+        if err_code is not None or not isinstance(body, dict) or not (body.get("entfernen") is True or isinstance(body.get("schluessel"), str)):
+            self._sende_json(err_code or HTTPStatus.BAD_REQUEST, {"fehler": err_msg or "Ungültige Eingabe."})
+            return
+        konto = openrouter_konto.standard()
+        try:
+            konto.entfernen() if body.get("entfernen") is True else konto.eintragen(body["schluessel"])
+        except openrouter_konto.KontoFehler as fehler:
+            self._sende_json(HTTPStatus.CONFLICT, {"fehler": str(fehler)})
+            return
+        except Exception:  # noqa: BLE001 - nie mit Inhalt antworten
+            self._sende_json(HTTPStatus.INTERNAL_SERVER_ERROR, {"fehler": "Nicht gespeichert."})
+            return
+        self._sende_json(HTTPStatus.OK, konto.lage())
+
+    def _post_anzeige_chat(self) -> None:
+        if not self._vom_pc():
+            self._sende_json(HTTPStatus.FORBIDDEN, {"fehler": "Zuordnung nur am PC."})
+            return
+        body, err_code, err_msg = self._json_body_lesen()
+        if err_code is not None or not isinstance(body, dict):
+            self._sende_json(err_code or HTTPStatus.BAD_REQUEST, {"fehler": "Ungültige Eingabe."})
+            return
+        try:
+            ok = self.server.signale and self.server.signale.chat_anzeigen(body)
+        except Exception:
+            self._sende_json(HTTPStatus.SERVICE_UNAVAILABLE, {"fehler": "Signal nicht verfügbar."})
+            return
+        if not ok:
+            self._sende_json(HTTPStatus.CONFLICT, {"fehler": "Zuordnung nicht mehr eindeutig. Karte neu öffnen."})
+            return
+        self._sende_json(HTTPStatus.OK, {"ok": True})
+
+    def _post_terminal_start(self) -> None:
+        body, err_code, err_msg = self._json_body_lesen()
+        if err_code is not None or body is None:
+            self._sende_json(err_code or HTTPStatus.BAD_REQUEST, {"fehler": err_msg})
+            return
+        try:
+            sitzung_id = _terminal_start(body, self._auftragsstand)
+        except terminal_backend.TerminalFehler as fehler:
+            self._sende_json(HTTPStatus.BAD_REQUEST, {"fehler": str(fehler)})
+            return
+        self._sende_json(HTTPStatus.OK, {"id": sitzung_id,
+                                         "programme": sorted(terminal_backend.ERLAUBTE_PROGRAMME)})
+
+    def _post_mcp(self) -> None:
+        body, err_code, err_msg = self._json_body_lesen()
+        if err_code is not None or body is None:
+            self._sende_json(err_code or HTTPStatus.BAD_REQUEST, {"fehler": err_msg})
+            return
+        if "id" not in body:   # JSON-RPC-Notification (z. B. notifications/initialized): angenommen, keine Antwort
+            self._sende_text(HTTPStatus.ACCEPTED, "", "application/json; charset=utf-8")
+            return
+        self._sende_json(HTTPStatus.OK, mcp_server.handle_rpc_anfrage(body, erlaubt=mcp_server.FERN_LESEN if urlparse(self.path).query else mcp_server.FERN_ERLAUBT,
+                                                                          board_fn=self.server.leitwartenstand))
+
+    def _post_orbi_anruf(self) -> None:      # #101: Anruf starten/beenden; Mikrofon und Lautsprecher sind die des PCs
+        if not self._vom_pc():
+            self._sende_json(HTTPStatus.FORBIDDEN, {"fehler": "Anruf nur am PC selbst."})
+            return
+        body, err_code, err_msg = self._json_body_lesen()
+        if err_code is not None or body is None:
+            self._sende_json(err_code or HTTPStatus.BAD_REQUEST, {"fehler": err_msg})
+            return
+        aktion = body.get("aktion")
+        if aktion not in ("start", "ende"):
+            self._sende_json(HTTPStatus.BAD_REQUEST, {"fehler": "Feld 'aktion' muss 'start' oder 'ende' sein."})
+            return
+        try:
+            stand = self.server.anruf.starten() if aktion == "start" else self.server.anruf.beenden()
+        except Exception:  # noqa: BLE001 - saubere 500-Antwort statt Verbindungsabbruch
+            self._sende_json(HTTPStatus.INTERNAL_SERVER_ERROR, {"fehler": "Anruf konnte nicht geschaltet werden."})
+            return
+        self._sende_json(HTTPStatus.OK, stand)
+
+    def _post_steuerung(self) -> None:      # #111: erst Rückfrage, nach „Ja“ (bestaetigt) ausführen – nur am PC selbst
+        if not self._vom_pc():
+            self._sende_json(HTTPStatus.FORBIDDEN, {"fehler": "Steuerung nur am PC selbst."})
+            return
+        body, err_code, err_msg = self._json_body_lesen(STEUERUNG_BODY_BYTES)
+        if err_code is not None or body is None:
+            self._sende_json(err_code or HTTPStatus.BAD_REQUEST, {"fehler": err_msg})
+            return
+        try:
+            ergebnis = self.server.steuerung_fn(body)
+            if ergebnis.get("wartet") is False and self.server.steuerung_vorhalter is not None:
+                self.server.steuerung_vorhalter.vorwaermen()   # neuer Stand im Hintergrund
+        except leitwarte_steuerung.SteuerFehler as fehler:
+            self._sende_json(HTTPStatus.BAD_REQUEST, {"fehler": str(fehler)})
+            return
+        except Exception:  # noqa: BLE001 - saubere 500-Antwort statt Verbindungsabbruch
+            self._sende_json(HTTPStatus.INTERNAL_SERVER_ERROR, {"fehler": "Aktion konnte nicht ausgeführt werden."})
+            return
+        self._sende_json(HTTPStatus.OK, ergebnis)
+
+    def _post_orbi_starten(self) -> None:      # #103: Issue + Treibstoff -> ausstehender Auftrag, gesendet erst nach „ja“
+        body, err_code, err_msg = self._json_body_lesen()
+        if err_code is not None or body is None:
+            self._sende_json(err_code or HTTPStatus.BAD_REQUEST, {"fehler": err_msg})
+            return
+        try:
+            ergebnis = self.server.starten_fn(body.get("issue"), body.get("harness"), board=self._auftragsstand())
+        except leitwarte_orbi.FrageFehler as fehler:
+            self._sende_json(HTTPStatus.BAD_REQUEST, {"fehler": str(fehler)})
+            return
+        except Exception:  # noqa: BLE001 - saubere 500-Antwort statt Verbindungsabbruch
+            self._sende_json(HTTPStatus.INTERNAL_SERVER_ERROR, {"fehler": "Auftrag konnte nicht vorbereitet werden."})
+            return
+        self._sende_json(HTTPStatus.OK, ergebnis)
+
+    def _post_issue_folge(self) -> None:
+        from . import issue_reihenfolge
+        body, err_code, err_msg = self._json_body_lesen()
+        if err_code is not None or body is None:
+            self._sende_json(err_code or HTTPStatus.BAD_REQUEST, {"fehler": err_msg})
+            return
+        try:
+            if "nummer" in body:      # #200: an eine beliebige Stelle gezogen
+                folge = issue_reihenfolge.verschieben(self._auftragsstand(), body.get("nummer"), body.get("vor"))
+            else:
+                folge = issue_reihenfolge.tauschen(self._auftragsstand(), body.get("vorher"), body.get("nachher"))
+        except ValueError as fehler:
+            self._sende_json(HTTPStatus.CONFLICT, {"fehler": str(fehler)})
+            return
+        except Exception:
+            self._sende_json(HTTPStatus.INTERNAL_SERVER_ERROR, {"fehler": "Sortierung nicht gespeichert."})
+            return
+        self._sende_json(HTTPStatus.OK, {"reihenfolge": folge})
+
+    def _post_projekt_folge(self) -> None:      # #200: Projekte ordnen, einklappen, Grenze für gleichzeitige Arbeit
+        from . import projekt_folge
+        body, err_code, err_msg = self._json_body_lesen()
+        if err_code is not None or body is None:
+            self._sende_json(err_code or HTTPStatus.BAD_REQUEST, {"fehler": err_msg})
+            return
+        try:
+            projekt_folge.aendern(body)
+            stand = projekt_folge.lesen(self.server.leitwartenstand())
+        except ValueError as fehler:
+            self._sende_json(HTTPStatus.BAD_REQUEST, {"fehler": str(fehler)})
+            return
+        except Exception:  # noqa: BLE001 - saubere 500-Antwort statt Verbindungsabbruch
+            self._sende_json(HTTPStatus.INTERNAL_SERVER_ERROR, {"fehler": "Nicht gespeichert."})
+            return
+        self._sende_json(HTTPStatus.OK, {"projektfolge": stand})
+
+    def _post_beschreibung(self) -> None:      # #437: nur auf ausdrücklichen Klick, nie über eine fremde Änderung hinweg
+        body, err_code, err_msg = self._json_body_lesen(400_000)
+        if err_code is not None or body is None:
+            self._sende_json(err_code or HTTPStatus.BAD_REQUEST, {"fehler": err_msg})
+            return
+        try:
+            stand = beschreibung.speichern(
+                body.get("art"), body.get("nummer"), titel=body.get("titel"), text=body.get("text"),
+                fassung=body.get("fassung"), repo=leitwarte_daten.repo_wurzel())
+        except beschreibung.Konflikt as fehler:
+            self._sende_json(HTTPStatus.CONFLICT, {"fehler": str(fehler), "stand": fehler.stand})
+            return
+        except ValueError as fehler:
+            self._sende_json(HTTPStatus.BAD_REQUEST, {"fehler": str(fehler)})
+            return
+        except Exception:  # noqa: BLE001
+            self._sende_json(HTTPStatus.SERVICE_UNAVAILABLE, {
+                "fehler": "GitHub hat nicht bestätigt. Dein Text bleibt hier stehen; bitte vor dem nächsten Versuch auf GitHub nachsehen."})
+            return
+        leitwarte_daten.github_verwerfen(leitwarte_daten.repo_wurzel())
+        if self.server.board_vorhalter is not None:
+            self.server.board_vorhalter.vorwaermen()
+        self._sende_json(HTTPStatus.OK, stand)
+
+    def _post_issue_aktion(self) -> None:      # #235: Issue schliessen oder umbenennen
+        body, err_code, err_msg = self._json_body_lesen()
+        if err_code is not None or body is None:
+            self._sende_json(err_code or HTTPStatus.BAD_REQUEST, {"fehler": err_msg})
+            return
+        try:
+            ergebnis = issue_aktionen.ausfuehren(
+                str(body.get("aktion") or ""), int(body.get("nummer") or 0),
+                wert=str(body.get("wert") or ""), repo=leitwarte_daten.repo_wurzel(), frage=str(body.get("frage") or ""))
+        except issue_aktionen.AktionsFehler as fehler:
+            self._sende_json(HTTPStatus.BAD_REQUEST, {"fehler": str(fehler)})
+            return
+        except Exception:  # noqa: BLE001
+            self._sende_json(HTTPStatus.INTERNAL_SERVER_ERROR, {"fehler": "Aktion fehlgeschlagen."})
+            return
+        if self.server.board_vorhalter is not None:
+            self.server.board_vorhalter.vorwaermen()
+        self._sende_json(HTTPStatus.OK, ergebnis)
+
+    def _post_kontingente_messen(self) -> None:      # #373: jetzt messen, nur Zahlen zurück
+        try:
+            gemessen = self.server.frischmessung.messen()
+            frisch = {"abos": leitwarte_daten.abos_lesen(), "kontingente": leitwarte_daten.kontingente_lesen()}
+        except Exception:  # noqa: BLE001 - saubere Antwort statt Verbindungsabbruch
+            self._sende_json(HTTPStatus.SERVICE_UNAVAILABLE, {"fehler": "Messung nicht möglich."})
+            return
+        if self.server.board_vorhalter is not None:
+            self.server.board_vorhalter.ergaenzen(**frisch)
+        self._sende_json(HTTPStatus.OK, {"gemessen": gemessen, **frisch})
+
+    def _post_board_neu(self) -> None:      # #434: alles neu lesen, nichts ändern
+        try:
+            gelungen = self.server.neu_lesen()
+            self._sende_json(HTTPStatus.OK, dict(self.server.leitwartenstand(), neu_gelesen=gelungen))
+        except Exception:  # noqa: BLE001 - saubere Antwort statt Verbindungsabbruch
+            self._sende_json(HTTPStatus.SERVICE_UNAVAILABLE, {"fehler": "Der Stand lässt sich gerade nicht neu lesen."})
+
+    def _post_orbi_brain(self) -> None:      # #198: Profil setzen
+        body, err_code, err_msg = self._json_body_lesen()
+        if err_code is not None or body is None:
+            self._sende_json(err_code or HTTPStatus.BAD_REQUEST, {"fehler": err_msg})
+            return
+        try:
+            anzeige.brain_modus_setzen(str(body.get("modus") or "auto"))
+        except ValueError as fehler:
+            self._sende_json(HTTPStatus.BAD_REQUEST, {"fehler": str(fehler)})
+            return
+        self._sende_json(HTTPStatus.OK, {"modus": anzeige.brain_modus_lesen(),
+                                         "profile": list(orbi_brain.BRAIN_PROFILE)})
+
+    def _post_orbi_nachtrag(self) -> None:
+        pfad = urlparse(self.path).path
+        body, err_code, err_msg = self._json_body_lesen()
+        if err_code is not None or body is None:
+            self._sende_json(err_code or HTTPStatus.BAD_REQUEST, {"fehler": "Ungültige Eingabe."})
+            return
+        from .orbi_nachtrag import Gesperrt
+        try:
+            kanal = self.server.nachtraege
+            if pfad.endswith("/status"):
+                antwort = kanal.status(body.get("beleg"))
+            elif pfad.endswith("/vorschau"):
+                antwort = kanal.vorschau(self._auftragsstand, body.get("ziel"), body.get("text"))
+            else:
+                antwort = kanal.freigeben(self._auftragsstand, body.get("freigabe"), body.get("text"))
+        except Gesperrt as exc:
+            self._sende_json(HTTPStatus.CONFLICT, {"fehler": str(exc)})
+            return
+        except Exception:
+            self._sende_json(HTTPStatus.SERVICE_UNAVAILABLE, {"fehler": "Ziel oder Versand nicht prüfbar."})
+            return
+        self._sende_json(HTTPStatus.OK, antwort)
+
+    def _post_chat_senden(self) -> None:      # #371: Nachricht an den gezeigten Chat, nur auf ausdrückliches Absenden
+        from . import bilder
+        body, err_code, err_msg = self._json_body_lesen(bilder.MAX_BODY)
+        if err_code is not None or body is None:
+            self._sende_json(err_code or HTTPStatus.BAD_REQUEST, {"fehler": err_msg})
+            return
+        try:
+            if "vorziehen" in body:      # #843
+                antwort = chat_mitlesen.vorziehen(body.get("thema"), body.get("harness", ""), body.get("sitzung"), body["vorziehen"])
+            else:
+                antwort = chat_mitlesen.senden(body.get("thema"), body.get("harness", ""), body.get("sitzung"), body.get("text"), body.get("wann", ""), body.get("bild"))
+        except chat_mitlesen.NichtGesendet as exc:
+            self._sende_json(HTTPStatus.CONFLICT, {"fehler": str(exc)})
+            return
+        except Exception:  # noqa: BLE001 - scheitert nur vor dem Versand
+            self._sende_json(HTTPStatus.INTERNAL_SERVER_ERROR, {"fehler": "Chat nicht prüfbar. Nichts gesendet."})
+            return
+        self._sende_json(HTTPStatus.OK, antwort)
+
+    def _post_orbi_diktat(self) -> None:      # #525: Aufnahme -> Text. Nichts wird gespeichert, nichts an Orbi gesendet
+        from . import orbi_diktat
+        laenge = self.headers.get("Content-Length") or ""
+        if (self.headers.get("Content-Type") or "").split(";", 1)[0].strip().lower() != "audio/wav":
+            self._sende_json(HTTPStatus.UNSUPPORTED_MEDIA_TYPE, {"fehler": "Content-Type muss audio/wav sein."})
+            return
+        if not (laenge.isascii() and laenge.isdigit()) or int(laenge) > orbi_diktat.MAX_BYTES:
+            self.close_connection = True
+            self._sende_json(HTTPStatus.REQUEST_ENTITY_TOO_LARGE, {"fehler": f"Höchstens {orbi_diktat.HOECHSTENS_S} Sekunden am Stück."})
+            return
+        self._inhalt_gelesen = True
+        try:
+            self._sende_json(HTTPStatus.OK, {"text": orbi_diktat.umwandeln(self.rfile.read(int(laenge)))})
+        except orbi_diktat.DiktatFehler as fehler:
+            self._sende_json(fehler.status, {"fehler": str(fehler)})
+        except Exception:  # noqa: BLE001 - saubere Antwort statt Verbindungsabbruch
+            self._sende_json(HTTPStatus.INTERNAL_SERVER_ERROR, {"fehler": "Die Aufnahme ließ sich nicht umwandeln."})
+
+    def _post_orbi_mikro(self) -> None:      # #834: Messwerte eines Anrufs am Tablet, nur Zahlen
+        from . import orbi_diktat
+        body, err_code, err_msg = self._json_body_lesen()
+        if err_code is not None or body is None:
+            self._sende_json(err_code or HTTPStatus.BAD_REQUEST, {"fehler": err_msg})
+            return
+        orbi_diktat.mikro_merken(body)
+        self._sende_json(HTTPStatus.OK, {"ok": True})
+
+    def _post_orbi_stimme(self) -> None:      # #772: Orbis Text -> Ton für diesen Browser
+        from . import orbi_stimme
+        body, err_code, err_msg = self._json_body_lesen()
+        if err_code is not None or body is None:
+            self._sende_json(err_code or HTTPStatus.BAD_REQUEST, {"fehler": err_msg})
+            return
+        try:
+            self._sende_bytes(HTTPStatus.OK, orbi_stimme.ton(body.get("text"), body.get("stimme")), "application/octet-stream")
+        except orbi_stimme.StimmeFehler as fehler:
+            self._sende_json(fehler.status, {"fehler": str(fehler)})
+        except Exception:  # noqa: BLE001 - saubere Antwort statt Verbindungsabbruch
+            self._sende_json(HTTPStatus.INTERNAL_SERVER_ERROR, {"fehler": "Das Vorlesen hat nicht geklappt."})
+
+    def _post_orbi_frage(self) -> None:
+        from . import bilder
+        body, err_code, err_msg = self._json_body_lesen(bilder.MAX_BODY)
+        if err_code is not None or body is None:
+            self._sende_json(err_code or HTTPStatus.BAD_REQUEST, {"fehler": err_msg})
+            return
+        if body.get("bild"):      # #839: beantwortet nur die Frage zum Bild und führt nichts aus
             try:
-                karte = entscheidungen.spaeter(
-                    karte_id,
-                    inkl_sensibel=False,
+                self._sende_json(HTTPStatus.OK, bilder.orbi(body.get("text"), bilder.pruefen(body["bild"])))
+            except bilder.BildFehler as fehler:
+                self._sende_json(HTTPStatus.BAD_REQUEST, {"fehler": str(fehler)})
+            except Exception:  # noqa: BLE001 - saubere Antwort statt Verbindungsabbruch
+                self._sende_json(HTTPStatus.INTERNAL_SERVER_ERROR, {"fehler": "Orbi konnte das Bild nicht ansehen."})
+            return
+        text = body.get("text")
+        if not isinstance(text, str):
+            self._sende_json(HTTPStatus.BAD_REQUEST, {"fehler": "Feld 'text' (string) erforderlich."})
+            return
+        try:
+            vorschlag = body.get("vorschlag")      # #475: „ja“ gilt nur dem Vorschlag, den dieses Gerät zeigt
+            self._sende_json(HTTPStatus.OK, self.server.orbi_frage_fn(text, *([vorschlag] if vorschlag and isinstance(vorschlag, str) else [])))
+        except leitwarte_orbi.FrageFehler as fehler:
+            self._sende_json(HTTPStatus.BAD_REQUEST, {"fehler": str(fehler)})
+        except Exception:  # noqa: BLE001 - saubere 500-Antwort statt Verbindungsabbruch
+            self._sende_json(HTTPStatus.INTERNAL_SERVER_ERROR, {"fehler": "Orbi konnte nicht antworten."})
+
+    def _post_ansage_sortieren(self) -> None:
+        body, err_code, err_msg = self._json_body_lesen()
+        if err_code is not None or body is None:
+            self._sende_json(err_code or HTTPStatus.BAD_REQUEST, {"fehler": err_msg})
+            return
+        text = body.get("text")
+        als_karten = body.get("als_karten", True)
+        if not isinstance(text, str) or not isinstance(als_karten, bool):
+            self._sende_json(
+                HTTPStatus.BAD_REQUEST,
+                {"fehler": "Felder 'text' (string) und optional 'als_karten' (bool) erforderlich."},
+            )
+            return
+        try:
+            vorschlaege = list(orbi_sortierer.sortieren(text, erlaube_sensibel=False))
+            antwort: dict[str, Any] = {
+                "erfolg": True,
+                "vorschlaege": [v.als_dict() for v in vorschlaege],
+                "karten": [],
+                "unklar": [v.als_dict() for v in vorschlaege if v.typ == "unklar"],
+            }
+            if als_karten:
+                abgelegt = orbi_sortierer.als_entscheidungskarten(
+                    vorschlaege,
+                    erlaube_sensibel=False,
                     pfad=self.server.entscheidungen_pfad,
                 )
-            except entscheidungen.EntscheidungFehler as fehler:
-                msg = str(fehler)
-                if "bereits entschieden" in msg:
-                    self._sende_json(HTTPStatus.CONFLICT, {"fehler": msg})
-                elif "nicht gefunden" in msg:
-                    self._sende_json(HTTPStatus.NOT_FOUND, {"fehler": msg})
-                else:
-                    self._sende_json(HTTPStatus.BAD_REQUEST, {"fehler": msg})
-                return
-            except Exception:  # noqa: BLE001 - saubere 500-Antwort
-                self._sende_json(HTTPStatus.INTERNAL_SERVER_ERROR, {"fehler": "Interner Fehler beim Speichern."})
-                return
-            self._sende_json(HTTPStatus.OK, {"erfolg": True, "karte": karte.als_oeffentliches_dict()})
-            return
-
-        if pfad == "/api/mcp":
-            body, err_code, err_msg = self._json_body_lesen()
-            if err_code is not None or body is None:
-                self._sende_json(err_code or HTTPStatus.BAD_REQUEST, {"fehler": err_msg})
-                return
-            if "id" not in body:   # JSON-RPC-Notification (z. B. notifications/initialized): angenommen, keine Antwort
-                self._sende_text(HTTPStatus.ACCEPTED, "", "application/json; charset=utf-8")
-                return
-            self._sende_json(HTTPStatus.OK, mcp_server.handle_rpc_anfrage(body, erlaubt=mcp_server.FERN_LESEN if urlparse(self.path).query else mcp_server.FERN_ERLAUBT,
-                                                                              board_fn=self.server.leitwartenstand))
-            return
-        if pfad == "/api/orbi/anruf":   # #101: Anruf starten/beenden; Mikrofon und Lautsprecher sind die des PCs
-            if not self._vom_pc():
-                self._sende_json(HTTPStatus.FORBIDDEN, {"fehler": "Anruf nur am PC selbst."})
-                return
-            body, err_code, err_msg = self._json_body_lesen()
-            if err_code is not None or body is None:
-                self._sende_json(err_code or HTTPStatus.BAD_REQUEST, {"fehler": err_msg})
-                return
-            aktion = body.get("aktion")
-            if aktion not in ("start", "ende"):
-                self._sende_json(HTTPStatus.BAD_REQUEST, {"fehler": "Feld 'aktion' muss 'start' oder 'ende' sein."})
-                return
-            try:
-                stand = self.server.anruf.starten() if aktion == "start" else self.server.anruf.beenden()
-            except Exception:  # noqa: BLE001 - saubere 500-Antwort statt Verbindungsabbruch
-                self._sende_json(HTTPStatus.INTERNAL_SERVER_ERROR, {"fehler": "Anruf konnte nicht geschaltet werden."})
-                return
-            self._sende_json(HTTPStatus.OK, stand)
-            return
-        if pfad == "/api/steuerung":   # #111: erst Rückfrage, nach „Ja“ (bestaetigt) ausführen – nur am PC selbst
-            if not self._vom_pc():
-                self._sende_json(HTTPStatus.FORBIDDEN, {"fehler": "Steuerung nur am PC selbst."})
-                return
-            body, err_code, err_msg = self._json_body_lesen(STEUERUNG_BODY_BYTES)
-            if err_code is not None or body is None:
-                self._sende_json(err_code or HTTPStatus.BAD_REQUEST, {"fehler": err_msg})
-                return
-            try:
-                ergebnis = self.server.steuerung_fn(body)
-                if ergebnis.get("wartet") is False and self.server.steuerung_vorhalter is not None:
-                    self.server.steuerung_vorhalter.vorwaermen()   # neuer Stand im Hintergrund
-            except leitwarte_steuerung.SteuerFehler as fehler:
-                self._sende_json(HTTPStatus.BAD_REQUEST, {"fehler": str(fehler)})
-                return
-            except Exception:  # noqa: BLE001 - saubere 500-Antwort statt Verbindungsabbruch
-                self._sende_json(HTTPStatus.INTERNAL_SERVER_ERROR, {"fehler": "Aktion konnte nicht ausgeführt werden."})
-                return
-            self._sende_json(HTTPStatus.OK, ergebnis)
-            return
-        if pfad == "/api/orbi/starten":   # #103: Issue + Treibstoff -> ausstehender Auftrag, gesendet erst nach „ja“
-            body, err_code, err_msg = self._json_body_lesen()
-            if err_code is not None or body is None:
-                self._sende_json(err_code or HTTPStatus.BAD_REQUEST, {"fehler": err_msg})
-                return
-            try:
-                ergebnis = self.server.starten_fn(body.get("issue"), body.get("harness"), board=self._auftragsstand())
-            except leitwarte_orbi.FrageFehler as fehler:
-                self._sende_json(HTTPStatus.BAD_REQUEST, {"fehler": str(fehler)})
-                return
-            except Exception:  # noqa: BLE001 - saubere 500-Antwort statt Verbindungsabbruch
-                self._sende_json(HTTPStatus.INTERNAL_SERVER_ERROR, {"fehler": "Auftrag konnte nicht vorbereitet werden."})
-                return
-            self._sende_json(HTTPStatus.OK, ergebnis)
-            return
-        if pfad == "/api/issue/folge":
-            from . import issue_reihenfolge
-            body, err_code, err_msg = self._json_body_lesen()
-            if err_code is not None or body is None:
-                self._sende_json(err_code or HTTPStatus.BAD_REQUEST, {"fehler": err_msg})
-                return
-            try:
-                if "nummer" in body:      # #200: an eine beliebige Stelle gezogen
-                    folge = issue_reihenfolge.verschieben(self._auftragsstand(), body.get("nummer"), body.get("vor"))
-                else:
-                    folge = issue_reihenfolge.tauschen(self._auftragsstand(), body.get("vorher"), body.get("nachher"))
-            except ValueError as fehler:
-                self._sende_json(HTTPStatus.CONFLICT, {"fehler": str(fehler)})
-                return
-            except Exception:
-                self._sende_json(HTTPStatus.INTERNAL_SERVER_ERROR, {"fehler": "Sortierung nicht gespeichert."})
-                return
-            self._sende_json(HTTPStatus.OK, {"reihenfolge": folge})
-            return
-        if pfad == "/api/projekt/folge":   # #200: Projekte ordnen, einklappen, Grenze für gleichzeitige Arbeit
-            from . import projekt_folge
-            body, err_code, err_msg = self._json_body_lesen()
-            if err_code is not None or body is None:
-                self._sende_json(err_code or HTTPStatus.BAD_REQUEST, {"fehler": err_msg})
-                return
-            try:
-                projekt_folge.aendern(body)
-                stand = projekt_folge.lesen(self.server.leitwartenstand())
-            except ValueError as fehler:
-                self._sende_json(HTTPStatus.BAD_REQUEST, {"fehler": str(fehler)})
-                return
-            except Exception:  # noqa: BLE001 - saubere 500-Antwort statt Verbindungsabbruch
-                self._sende_json(HTTPStatus.INTERNAL_SERVER_ERROR, {"fehler": "Nicht gespeichert."})
-                return
-            self._sende_json(HTTPStatus.OK, {"projektfolge": stand})
-            return
-        if pfad == "/api/beschreibung":   # #437: nur auf ausdrücklichen Klick, nie über eine fremde Änderung hinweg
-            body, err_code, err_msg = self._json_body_lesen(400_000)
-            if err_code is not None or body is None:
-                self._sende_json(err_code or HTTPStatus.BAD_REQUEST, {"fehler": err_msg})
-                return
-            try:
-                stand = beschreibung.speichern(
-                    body.get("art"), body.get("nummer"), titel=body.get("titel"), text=body.get("text"),
-                    fassung=body.get("fassung"), repo=leitwarte_daten.repo_wurzel())
-            except beschreibung.Konflikt as fehler:
-                self._sende_json(HTTPStatus.CONFLICT, {"fehler": str(fehler), "stand": fehler.stand})
-                return
-            except ValueError as fehler:
-                self._sende_json(HTTPStatus.BAD_REQUEST, {"fehler": str(fehler)})
-                return
-            except Exception:  # noqa: BLE001
-                self._sende_json(HTTPStatus.SERVICE_UNAVAILABLE, {
-                    "fehler": "GitHub hat nicht bestätigt. Dein Text bleibt hier stehen; bitte vor dem nächsten Versuch auf GitHub nachsehen."})
-                return
-            leitwarte_daten.github_verwerfen(leitwarte_daten.repo_wurzel())
-            if self.server.board_vorhalter is not None:
-                self.server.board_vorhalter.vorwaermen()
-            self._sende_json(HTTPStatus.OK, stand)
-            return
-        if pfad == "/api/issue/aktion":   # #235: Issue schliessen oder umbenennen
-            body, err_code, err_msg = self._json_body_lesen()
-            if err_code is not None or body is None:
-                self._sende_json(err_code or HTTPStatus.BAD_REQUEST, {"fehler": err_msg})
-                return
-            try:
-                ergebnis = issue_aktionen.ausfuehren(
-                    str(body.get("aktion") or ""), int(body.get("nummer") or 0),
-                    wert=str(body.get("wert") or ""), repo=leitwarte_daten.repo_wurzel(), frage=str(body.get("frage") or ""))
-            except issue_aktionen.AktionsFehler as fehler:
-                self._sende_json(HTTPStatus.BAD_REQUEST, {"fehler": str(fehler)})
-                return
-            except Exception:  # noqa: BLE001
-                self._sende_json(HTTPStatus.INTERNAL_SERVER_ERROR, {"fehler": "Aktion fehlgeschlagen."})
-                return
-            if self.server.board_vorhalter is not None:
-                self.server.board_vorhalter.vorwaermen()
-            self._sende_json(HTTPStatus.OK, ergebnis)
-            return
-        if pfad == "/api/kontingente/messen":   # #373: jetzt messen, nur Zahlen zurück
-            try:
-                gemessen = self.server.frischmessung.messen()
-                frisch = {"abos": leitwarte_daten.abos_lesen(), "kontingente": leitwarte_daten.kontingente_lesen()}
-            except Exception:  # noqa: BLE001 - saubere Antwort statt Verbindungsabbruch
-                self._sende_json(HTTPStatus.SERVICE_UNAVAILABLE, {"fehler": "Messung nicht möglich."})
-                return
-            if self.server.board_vorhalter is not None:
-                self.server.board_vorhalter.ergaenzen(**frisch)
-            self._sende_json(HTTPStatus.OK, {"gemessen": gemessen, **frisch})
-            return
-        if pfad == "/api/board/neu":   # #434: alles neu lesen, nichts ändern
-            try:
-                gelungen = self.server.neu_lesen()
-                self._sende_json(HTTPStatus.OK, dict(self.server.leitwartenstand(), neu_gelesen=gelungen))
-            except Exception:  # noqa: BLE001 - saubere Antwort statt Verbindungsabbruch
-                self._sende_json(HTTPStatus.SERVICE_UNAVAILABLE, {"fehler": "Der Stand lässt sich gerade nicht neu lesen."})
-            return
-        if pfad == "/api/orbi/brain":   # #198: Profil setzen
-            body, err_code, err_msg = self._json_body_lesen()
-            if err_code is not None or body is None:
-                self._sende_json(err_code or HTTPStatus.BAD_REQUEST, {"fehler": err_msg})
-                return
-            try:
-                anzeige.brain_modus_setzen(str(body.get("modus") or "auto"))
-            except ValueError as fehler:
-                self._sende_json(HTTPStatus.BAD_REQUEST, {"fehler": str(fehler)})
-                return
-            self._sende_json(HTTPStatus.OK, {"modus": anzeige.brain_modus_lesen(),
-                                             "profile": list(orbi_brain.BRAIN_PROFILE)})
-            return
-        if pfad in ("/api/orbi/nachtrag/vorschau", "/api/orbi/nachtrag/freigeben", "/api/orbi/nachtrag/status"):
-            body, err_code, err_msg = self._json_body_lesen()
-            if err_code is not None or body is None:
-                self._sende_json(err_code or HTTPStatus.BAD_REQUEST, {"fehler": "Ungültige Eingabe."})
-                return
-            from .orbi_nachtrag import Gesperrt
-            try:
-                kanal = self.server.nachtraege
-                if pfad.endswith("/status"):
-                    antwort = kanal.status(body.get("beleg"))
-                elif pfad.endswith("/vorschau"):
-                    antwort = kanal.vorschau(self._auftragsstand, body.get("ziel"), body.get("text"))
-                else:
-                    antwort = kanal.freigeben(self._auftragsstand, body.get("freigabe"), body.get("text"))
-            except Gesperrt as exc:
-                self._sende_json(HTTPStatus.CONFLICT, {"fehler": str(exc)})
-                return
-            except Exception:
-                self._sende_json(HTTPStatus.SERVICE_UNAVAILABLE, {"fehler": "Ziel oder Versand nicht prüfbar."})
-                return
+                antwort["karten"] = abgelegt.get("karten", [])
+                antwort["unklar"] = abgelegt.get("unklar", [])
             self._sende_json(HTTPStatus.OK, antwort)
-            return
-
-        if pfad == "/api/chat/senden":   # #371: Nachricht an den gezeigten Chat, nur auf ausdrückliches Absenden
-            from . import bilder
-            body, err_code, err_msg = self._json_body_lesen(bilder.MAX_BODY)
-            if err_code is not None or body is None:
-                self._sende_json(err_code or HTTPStatus.BAD_REQUEST, {"fehler": err_msg})
-                return
-            try:
-                if "vorziehen" in body:      # #843
-                    antwort = chat_mitlesen.vorziehen(body.get("thema"), body.get("harness", ""), body.get("sitzung"), body["vorziehen"])
-                else:
-                    antwort = chat_mitlesen.senden(body.get("thema"), body.get("harness", ""), body.get("sitzung"), body.get("text"), body.get("wann", ""), body.get("bild"))
-            except chat_mitlesen.NichtGesendet as exc:
-                self._sende_json(HTTPStatus.CONFLICT, {"fehler": str(exc)})
-                return
-            except Exception:  # noqa: BLE001 - scheitert nur vor dem Versand
-                self._sende_json(HTTPStatus.INTERNAL_SERVER_ERROR, {"fehler": "Chat nicht prüfbar. Nichts gesendet."})
-                return
-            self._sende_json(HTTPStatus.OK, antwort)
-            return
-
-        if pfad == "/api/orbi/diktat":   # #525: Aufnahme -> Text. Nichts wird gespeichert, nichts an Orbi gesendet
-            from . import orbi_diktat
-            laenge = self.headers.get("Content-Length") or ""
-            if (self.headers.get("Content-Type") or "").split(";", 1)[0].strip().lower() != "audio/wav":
-                self._sende_json(HTTPStatus.UNSUPPORTED_MEDIA_TYPE, {"fehler": "Content-Type muss audio/wav sein."})
-                return
-            if not (laenge.isascii() and laenge.isdigit()) or int(laenge) > orbi_diktat.MAX_BYTES:
-                self.close_connection = True
-                self._sende_json(HTTPStatus.REQUEST_ENTITY_TOO_LARGE, {"fehler": f"Höchstens {orbi_diktat.HOECHSTENS_S} Sekunden am Stück."})
-                return
-            self._inhalt_gelesen = True
-            try:
-                self._sende_json(HTTPStatus.OK, {"text": orbi_diktat.umwandeln(self.rfile.read(int(laenge)))})
-            except orbi_diktat.DiktatFehler as fehler:
-                self._sende_json(fehler.status, {"fehler": str(fehler)})
-            except Exception:  # noqa: BLE001 - saubere Antwort statt Verbindungsabbruch
-                self._sende_json(HTTPStatus.INTERNAL_SERVER_ERROR, {"fehler": "Die Aufnahme ließ sich nicht umwandeln."})
-            return
-        if pfad == "/api/orbi/mikro":   # #834: Messwerte eines Anrufs am Tablet, nur Zahlen
-            from . import orbi_diktat
-            body, err_code, err_msg = self._json_body_lesen()
-            if err_code is not None or body is None:
-                self._sende_json(err_code or HTTPStatus.BAD_REQUEST, {"fehler": err_msg})
-                return
-            orbi_diktat.mikro_merken(body)
-            self._sende_json(HTTPStatus.OK, {"ok": True})
-            return
-        if pfad == "/api/orbi/stimme":   # #772: Orbis Text -> Ton für diesen Browser
-            from . import orbi_stimme
-            body, err_code, err_msg = self._json_body_lesen()
-            if err_code is not None or body is None:
-                self._sende_json(err_code or HTTPStatus.BAD_REQUEST, {"fehler": err_msg})
-                return
-            try:
-                self._sende_bytes(HTTPStatus.OK, orbi_stimme.ton(body.get("text"), body.get("stimme")), "application/octet-stream")
-            except orbi_stimme.StimmeFehler as fehler:
-                self._sende_json(fehler.status, {"fehler": str(fehler)})
-            except Exception:  # noqa: BLE001 - saubere Antwort statt Verbindungsabbruch
-                self._sende_json(HTTPStatus.INTERNAL_SERVER_ERROR, {"fehler": "Das Vorlesen hat nicht geklappt."})
-            return
-        if pfad == "/api/orbi/frage":
-            from . import bilder
-            body, err_code, err_msg = self._json_body_lesen(bilder.MAX_BODY)
-            if err_code is not None or body is None:
-                self._sende_json(err_code or HTTPStatus.BAD_REQUEST, {"fehler": err_msg})
-                return
-            if body.get("bild"):      # #839: beantwortet nur die Frage zum Bild und führt nichts aus
-                try:
-                    self._sende_json(HTTPStatus.OK, bilder.orbi(body.get("text"), bilder.pruefen(body["bild"])))
-                except bilder.BildFehler as fehler:
-                    self._sende_json(HTTPStatus.BAD_REQUEST, {"fehler": str(fehler)})
-                except Exception:  # noqa: BLE001 - saubere Antwort statt Verbindungsabbruch
-                    self._sende_json(HTTPStatus.INTERNAL_SERVER_ERROR, {"fehler": "Orbi konnte das Bild nicht ansehen."})
-                return
-            text = body.get("text")
-            if not isinstance(text, str):
-                self._sende_json(HTTPStatus.BAD_REQUEST, {"fehler": "Feld 'text' (string) erforderlich."})
-                return
-            try:
-                vorschlag = body.get("vorschlag")      # #475: „ja“ gilt nur dem Vorschlag, den dieses Gerät zeigt
-                self._sende_json(HTTPStatus.OK, self.server.orbi_frage_fn(text, *([vorschlag] if vorschlag and isinstance(vorschlag, str) else [])))
-            except leitwarte_orbi.FrageFehler as fehler:
-                self._sende_json(HTTPStatus.BAD_REQUEST, {"fehler": str(fehler)})
-            except Exception:  # noqa: BLE001 - saubere 500-Antwort statt Verbindungsabbruch
-                self._sende_json(HTTPStatus.INTERNAL_SERVER_ERROR, {"fehler": "Orbi konnte nicht antworten."})
-            return
-        if pfad == "/api/ansage/sortieren":
-            body, err_code, err_msg = self._json_body_lesen()
-            if err_code is not None or body is None:
-                self._sende_json(err_code or HTTPStatus.BAD_REQUEST, {"fehler": err_msg})
-                return
-            text = body.get("text")
-            als_karten = body.get("als_karten", True)
-            if not isinstance(text, str) or not isinstance(als_karten, bool):
-                self._sende_json(
-                    HTTPStatus.BAD_REQUEST,
-                    {"fehler": "Felder 'text' (string) und optional 'als_karten' (bool) erforderlich."},
-                )
-                return
-            try:
-                vorschlaege = list(orbi_sortierer.sortieren(text, erlaube_sensibel=False))
-                antwort: dict[str, Any] = {
-                    "erfolg": True,
-                    "vorschlaege": [v.als_dict() for v in vorschlaege],
-                    "karten": [],
-                    "unklar": [v.als_dict() for v in vorschlaege if v.typ == "unklar"],
-                }
-                if als_karten:
-                    abgelegt = orbi_sortierer.als_entscheidungskarten(
-                        vorschlaege,
-                        erlaube_sensibel=False,
-                        pfad=self.server.entscheidungen_pfad,
-                    )
-                    antwort["karten"] = abgelegt.get("karten", [])
-                    antwort["unklar"] = abgelegt.get("unklar", [])
-                self._sende_json(HTTPStatus.OK, antwort)
-            except (orbi_sortierer.SortierFehler, entscheidungen.EntscheidungFehler) as fehler:
-                self._sende_json(HTTPStatus.BAD_REQUEST, {"fehler": str(fehler)})
-            except Exception:  # noqa: BLE001 - saubere 500-Antwort
-                self._sende_json(HTTPStatus.INTERNAL_SERVER_ERROR, {"fehler": "Sortierung fehlgeschlagen."})
-            return
-
-        self._sende_json(HTTPStatus.NOT_FOUND, {"fehler": "Route nicht gefunden."})
+        except (orbi_sortierer.SortierFehler, entscheidungen.EntscheidungFehler) as fehler:
+            self._sende_json(HTTPStatus.BAD_REQUEST, {"fehler": str(fehler)})
+        except Exception:  # noqa: BLE001 - saubere 500-Antwort
+            self._sende_json(HTTPStatus.INTERNAL_SERVER_ERROR, {"fehler": "Sortierung fehlgeschlagen."})
 
 
 def server_erstellen(
