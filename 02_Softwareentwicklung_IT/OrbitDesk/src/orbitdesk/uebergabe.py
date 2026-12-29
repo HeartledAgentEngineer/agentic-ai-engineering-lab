@@ -80,7 +80,7 @@ def haupt_wurzel(repo: Path) -> Path:
 
 def _git(repo: Path, args: list[str]) -> str:
     try:
-        lauf = subprocess.run(["git", "-c", "core.quotepath=false", *args], cwd=repo, capture_output=True,
+        lauf = subprocess.run(["git", "--no-optional-locks", "-c", "diff.autoRefreshIndex=false", "-c", "core.quotepath=false", *args], cwd=repo, capture_output=True,
                               text=True, encoding="utf-8", errors="replace", timeout=30,
                               creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
     except (OSError, subprocess.SubprocessError) as fehler:

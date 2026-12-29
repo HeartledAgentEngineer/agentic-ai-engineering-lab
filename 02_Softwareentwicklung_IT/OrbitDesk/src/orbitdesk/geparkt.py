@@ -126,7 +126,7 @@ def nicht_geparkt(projekt: str, issue: int, *, melden: bool = True, uhr: Callabl
 
 
 def _git(ort: Path) -> Callable[..., str]:
-    return lambda *args: subprocess.run(["git", *args], cwd=ort, capture_output=True, text=True, encoding="utf-8", errors="replace",
+    return lambda *args: subprocess.run(["git", *ld.OHNE_SPERRE, *args], cwd=ort, capture_output=True, text=True, encoding="utf-8", errors="replace",
                                         timeout=GIT_S, check=True, creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0)).stdout.strip()
 
 

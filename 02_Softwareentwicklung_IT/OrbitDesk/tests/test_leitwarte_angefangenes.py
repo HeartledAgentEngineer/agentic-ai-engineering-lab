@@ -103,7 +103,7 @@ def test_zeitueberschreitung_zeigt_den_letzten_stand(tmp_path, monkeypatch):
     antworten = {"status": b"?? neu\0", "rev-list": b"2\n", "branch": b"fix/x-1\n", "log": b""}
 
     def lauf(args, **kw):
-        return subprocess.CompletedProcess(args, 0, stdout=antworten[args[2]])
+        return subprocess.CompletedProcess(args, 0, stdout=antworten[args[1 + len(ld.OHNE_SPERRE)]])
     monkeypatch.setattr(ld.subprocess, "run", lauf)
     assert ld.arbeitsstand(tmp_path, "fix/x-1") == {"ungesichert": 1, "ungepusht": 2, "eigene": 2, "geaendert": "", "commits": []}
 
