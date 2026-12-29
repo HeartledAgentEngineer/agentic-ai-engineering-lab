@@ -587,7 +587,7 @@ class Sitzung:
             return self._planen(text, ausgabe, wunsch=True)
         self._setze_ausstehend(None, lauf)
         plan = orbi_planer.validieren([{"werkzeug": "aufgabe_anlegen", "args": {"thema": wunsch.projekt, "titel": wunsch.titel, "text": wunsch.text}}],
-                                      self._themen(), "", nebenher=lauf.nebenher)
+                                      self._themen(), "", nebenher=lauf.nebenher, wortlaut=text)
         vorher = "" if frei else "Den vorigen Vorschlag habe ich verworfen. "
         if isinstance(plan, orbi_planer.Rueckfrage):
             return self._abschliessen(ausgabe, vorher + plan.text)

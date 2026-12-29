@@ -1,5 +1,11 @@
 ## Unveröffentlicht
 
+## [0.13.4] - 2026-12-29
+
+### Neu
+
+- Sagst du bei einem neuen Wunsch, dass es drängt, schlägt Orbi den ersten Platz in der Warteschlange vor. Nach deinem „Ja“ steht die Aufgabe dort (#857).
+
 ## [0.13.3] - 2026-12-29
 
 ### Geändert

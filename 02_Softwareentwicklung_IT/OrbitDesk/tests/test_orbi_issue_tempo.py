@@ -417,3 +417,18 @@ def test_seite_meldet_den_fehlschlag_einmal_im_chat_und_als_ansage():
     kopf, klassen, blasen, gesagt = _js("""karte.k = ["laeuft"]; var d = { fertig: true, art: "anlegen", ok: false, text: "Nicht angelegt.", ereignisse: [{ nr: 3, text: "Nicht angelegt.", projekt: "x" }] };
 nebenherZeigen(b, d); nebenherZeigen(b, { fertig: true, unbekannt: true }); console.log(JSON.stringify([karte.firstChild.textContent, karte.k, blasen, gesagt]));""")
     assert "nicht geklappt" in kopf and klassen == ["fehler"] and blasen == ["Nicht angelegt."] == gesagt
+
+
+@pytest.mark.parametrize("spaet", [False, True])
+def test_dringender_wunsch_kommt_nach_dem_ja_nach_vorn(gh, monkeypatch, tmp_path, spaet):
+    from orbitdesk import issue_reihenfolge as ir
+    monkeypatch.setattr(ir, "PFAD", tmp_path / "folge.sqlite")
+    erste = _frage(SATZ + " Das ist dringend.")
+    assert "ganz nach vorn in die Warteschlange" in erste["antwort"]
+    gh.alle()
+    assert not ir.PFAD.exists()      # vor dem Ja ändert sich nichts
+    gh.antwort = subprocess.TimeoutExpired("gh", 1) if spaet else None
+    _frage("Ja", erste["vorschlag"])
+    gh.alle()
+    board = {"issues": [{"nummer": n, "titel": "X v0.0.1: a", "labels": ["projekt:orbitdesk"]} for n in (3, 501)]}
+    assert gh.erstellt == 1 and ir.lesen(board)["orbitdesk"] == [501, 3]

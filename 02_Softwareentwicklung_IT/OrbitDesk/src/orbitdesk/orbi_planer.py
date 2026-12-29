@@ -411,7 +411,22 @@ def _vorlesen_aufgabe(a: dict) -> str:
         text = f": „{_kurz(a['text'], 160)}“ (gekürzt vorgelesen, angelegt werden alle {len(a['text'])} Zeichen)"
     if fertig := punkte(a.get("fertig_wenn")):
         text += ". Fertig ist sie, wenn: " + "; ".join(fertig)
+    if a.get("platz") == "vorn":
+        text += ". Sie kommt ganz nach vorn in die Warteschlange, weil es drängt"
     return f"zu {a['thema']} die Aufgabe „{a['titel']}“ anlegen{text}. Das steht dann öffentlich auf GitHub"
+
+
+def nach_vorn(a: dict, nummer: int) -> str:
+    """Der Satz zum Platz. Das Issue gibt es schon, ein Fehler hier darf das Ergebnis also nicht kippen."""
+    if a.get("platz") != "vorn":
+        return "Sie steht gleich in der Warteschlange."
+    from . import issue_reihenfolge
+    try:
+        if issue_reihenfolge.nach_vorn(leitwarte_bindung.projekt(a["thema"]), nummer):
+            return "Sie steht gleich ganz vorn in der Warteschlange."
+    except (OSError, issue_reihenfolge.sqlite3.Error):
+        return "Nach vorn schieben ging nicht, sie steht an ihrem üblichen Platz in der Warteschlange."
+    return "Der nächste Auftrag ist schon vergeben, deshalb steht sie an ihrem üblichen Platz in der Warteschlange."
 
 
 def aufgabe_anlegen(a: dict, **mehr: Any) -> Ergebnis:
@@ -426,7 +441,7 @@ def aufgabe_anlegen(a: dict, **mehr: Any) -> Ergebnis:
         return Ergebnis(False, str(fehler))
     version = re.search(r" v(\d+\.\d+\.\d+):", titel)
     return Ergebnis(True, f"Aufgabe {nummer} zu {a['thema']} ist angelegt" + (f", geplant für Version {version[1]}" if version else "")
-                    + ". Sie steht gleich am Ende der Warteschlange.")
+                    + ". " + nach_vorn(a, nummer))
 
 
 def _aender_aufgabe_ergaenzen(a: dict) -> Ergebnis:
@@ -644,7 +659,7 @@ def _neues_thema_norm(text: str) -> str | None:
 # ─────────────────────────────────────────────────────────────────────────────
 
 def validieren(roh: Any, themen: list[str] | set[str] | tuple[str, ...], aeusserung: str,
-               vorige_aeusserung: str = "", *, nebenher: bool = False) -> Plan | Rueckfrage:
+               vorige_aeusserung: str = "", *, nebenher: bool = False, wortlaut: str = "") -> Plan | Rueckfrage:
     """Prüft rohe Schritte gegen die feste Werkzeugliste. Ergebnis: `Plan` oder `Rueckfrage` (dann läuft NICHTS).
 
     * nur Werkzeuge der Liste, nur erlaubte Argumente, höchstens 12 Schritte;
@@ -696,7 +711,7 @@ def validieren(roh: Any, themen: list[str] | set[str] | tuple[str, ...], aeusser
 
         # Themen (bestehend)
         if name == "aufgabe_anlegen":        # #392: auch Projekte ohne Chat-Thema; sensible und persönliche Inhalte nie
-            from . import issue_anlegen
+            from . import issue_anlegen, orbi_bezug
             bekannt = issue_anlegen.projekte()
             projekt = thema_aufloesen(sauber["thema"], aktuell, umbenennungen) or thema_aufloesen(sauber["thema"], bekannt)
             projekt = issue_anlegen.genannt(aeusserung, bekannt) or issue_anlegen.genannt(vorige_aeusserung, bekannt) or projekt      # #771: das Gesagte zählt
@@ -711,6 +726,8 @@ def validieren(roh: Any, themen: list[str] | set[str] | tuple[str, ...], aeusser
                     sauber["fertig_wenn"] = issue_anlegen.entwurf(projekt, sauber["titel"], fertig)["text"]
             except issue_anlegen.Abgelehnt as fehler:
                 return Rueckfrage(f"{fehler} Ich habe nichts angelegt.")
+            if orbi_bezug.eilig(wortlaut or aeusserung):      # nur die eigenen Worte des Nutzers zählen, nicht die des Modells
+                sauber["platz"] = "vorn"
             try:
                 ohne_label = not nebenher and issue_anlegen.label_fehlt(projekt)
             except Exception:  # noqa: BLE001 - ohne GitHub meldet sich das Anlegen selbst
@@ -836,6 +853,10 @@ def validieren(roh: Any, themen: list[str] | set[str] | tuple[str, ...], aeusser
             continue
         schritte.append(Schritt(name, sauber))
 
+    neue = [s for s in schritte if s.werkzeug == "aufgabe_anlegen"]
+    if len(neue) > 1:      # welcher der Wünsche drängt, ist dann nicht sicher
+        for s in neue:
+            s.args.pop("platz", None)
     return Plan(tuple(schritte), aus_chat=any(s.werkzeug == "frage_beantworten" for s in schritte))
 
 
