@@ -6,6 +6,7 @@ from fastapi.testclient import TestClient
 
 from app.router import voice_stream
 from app.services import orbitdesk_mcp as omcp
+from app.routen import alle_routen
 
 
 def _client():
@@ -20,7 +21,7 @@ def test_orbi_routen_haengen_hinter_anmeldung():
 
     routen = {
         getattr(r, "path", ""): [d.call for d in r.dependant.dependencies]
-        for r in main.app.routes
+        for r in alle_routen(main.app)
         if getattr(r, "path", "") in ("/api/voice/orbi-verlauf", "/api/voice/orbi-nachricht")
     }
     assert "/api/voice/orbi-verlauf" in routen

@@ -23,6 +23,7 @@ sys.path.insert(0, BACKEND)
 
 from app.config import settings  # noqa: E402
 from app.services.llm_service import llm_service  # noqa: E402
+from app.routen import alle_routen
 
 # Gültiger WAV-Kopf — mehr braucht der Endpunkt nicht zu erkennen.
 WAV = b"RIFF" + b"\x00" * 400
@@ -74,7 +75,7 @@ def _post(client, pfad, daten, name="audio.wav", typ="audio/wav"):
 def _route(pfad):
     from app.main import app
 
-    for route in app.routes:
+    for route in alle_routen(app):
         if getattr(route, "path", None) == pfad and "POST" in getattr(route, "methods", set()):
             return route
     return None

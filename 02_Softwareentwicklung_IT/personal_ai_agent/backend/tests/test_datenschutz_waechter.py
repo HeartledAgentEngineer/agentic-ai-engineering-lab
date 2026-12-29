@@ -28,6 +28,7 @@ from pathlib import Path
 import pytest
 
 from app.config import bindung_hinweis, ist_loopback
+from app.routen import alle_routen, ist_api_route
 
 # ── Pfade und Namen ─────────────────────────────────────────────────────────
 # Der Testordner liegt unter backend/tests/ → drei Ebenen bis zum Repo.
@@ -75,13 +76,11 @@ def _api_routen() -> dict[str, list[list[str]]]:
     Liefert {Pfad: [Liste der Abhängigkeitsnamen je Registrierung]}. Nur
     ``APIRoute`` zählt — ein statischer Mount ist keine API-Route.
     """
-    from fastapi.routing import APIRoute
-
     from app.main import app
 
     ergebnis: dict[str, list[list[str]]] = {}
-    for route in app.routes:
-        if not isinstance(route, APIRoute):
+    for route in alle_routen(app):
+        if not ist_api_route(route):
             continue
         if not route.path.startswith("/api"):
             continue

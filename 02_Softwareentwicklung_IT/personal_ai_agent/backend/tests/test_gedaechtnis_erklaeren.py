@@ -24,6 +24,7 @@ sys.path.insert(0, BACKEND)
 from app.db.chroma_client import chroma_client  # noqa: E402
 from app.router import memory as memory_router  # noqa: E402
 from app.services import memory_service as memory_mod  # noqa: E402
+from app.routen import alle_routen
 
 HEUTE = date(2026, 9, 25)
 
@@ -181,7 +182,7 @@ def test_route_ist_registriert():
 
     routen = [
         (getattr(r, "path", ""), set(getattr(r, "methods", set()) or set()))
-        for r in app.routes
+        for r in alle_routen(app)
     ]
     treffer = [m for p, m in routen if p == "/api/memory/erklaeren"]
     assert treffer, "Route /api/memory/erklaeren fehlt"

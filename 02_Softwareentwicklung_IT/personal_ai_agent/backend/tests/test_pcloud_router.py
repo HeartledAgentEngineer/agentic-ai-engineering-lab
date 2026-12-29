@@ -19,6 +19,7 @@ sys.path.insert(0, BACKEND)
 from app.config import settings  # noqa: E402
 from app.router import cloud as router_mod  # noqa: E402
 from app.services import pcloud_service as service_mod  # noqa: E402
+from app.routen import alle_routen
 
 MASK = "se" + "*" * 15 + ".com"          # erfundene Adresse fuer den Maskentest
 JPEG = b"\xff\xd8\xff\xe0" + b"x" * 20   # rohe Bildbytes, wie thumb() sie liefert
@@ -119,7 +120,7 @@ def fake(monkeypatch) -> FakeDienst:
 def _route(pfad):
     from app.main import app
 
-    for route in app.routes:
+    for route in alle_routen(app):
         if getattr(route, "path", None) == pfad and "GET" in getattr(route, "methods", set()):
             return route
     return None

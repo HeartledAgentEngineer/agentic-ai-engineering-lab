@@ -8,6 +8,7 @@ from fastapi.testclient import TestClient
 from app.router import sonos
 from app.services import sonos_drop
 from app.services.sonos_drop import DropEngine
+from app.routen import alle_routen
 
 
 class FakeSteuerung:
@@ -90,7 +91,7 @@ def test_route_haengt_hinter_der_anmeldung():
     from app import main
     from app.router import auth
     treffer = {}
-    for route in main.app.routes:
+    for route in alle_routen(main.app):
         if getattr(route, "path", "").startswith("/api/sonos/"):
             treffer[route.path] = [d.call for d in route.dependant.dependencies]
     assert "/api/sonos/stand" in treffer and "/api/sonos/drop" in treffer
