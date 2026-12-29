@@ -1,5 +1,17 @@
 ## Unveröffentlicht
 
+## [0.12.13] - 2026-12-29
+
+### Neu
+
+- In der Projektansicht führen ‹ und › zum vorigen und nächsten laufenden Projekt, am PC auch die Pfeiltasten. Ein begonnener Text bleibt bei seinem Projekt (#853).
+- Unter „Erledigt“ öffnet „Ansehen“ die Projektansicht (#853).
+- Im Projektchat springen ↑ und ↓ von Übergabe zu Übergabe zwischen den Programmen. Wer hochgescrollt hat, kommt mit „Zur letzten Nachricht“ wieder nach unten (#848).
+
+### Geändert
+
+- „Zurück“ ist ein X oben rechts, Esc bleibt. Die Einstellungen des Projekts sind eine Zeile und klappen bei Bedarf auf (#848).
+
 ## [0.12.12] - 2026-12-29
 
 ### Neu
