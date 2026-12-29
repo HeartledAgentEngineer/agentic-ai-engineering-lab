@@ -1709,9 +1709,10 @@ Neues aus dem Kurzbericht: gestartet, wartet auf dich, hakt, gelandet (#691). Am
 Im Anruf steht durchgehend da, was Orbi tut: zuhören, verstehen, nachdenken, sprechen (#794). Beim Nachdenken laufen die Sekunden mit. Dieselbe Frage
 ein zweites Mal startet nichts doppelt. „Anruf beendet“ verschwindet nach fünf Sekunden.
 
-Am Tablet und Handy ist „📞 Anruf“ ein Gespräch über das Gerät selbst (#769). Orbi hört zu, erkennt an einer Pause von gut einer Sekunde das Satzende,
-antwortet mit der gewählten Stimme und hört dann wieder zu. Solange er denkt oder spricht, ist das Mikrofon stumm; ein Tipp auf „Orbi spricht“
-unterbricht ihn. Genutzt werden dieselben Wege wie bei 🎙 und „Senden“. Änderungen führt Orbi weiter erst nach „Ja“ aus. „Auflegen“ geht per Knopf oder
+Am Tablet und Handy ist „📞 Anruf“ ein Gespräch über das Gerät selbst (#769). Orbi hört zu, erkennt an einer Pause von 0,9 Sekunden das Satzende,
+antwortet mit der gewählten Stimme und hört auch beim Denken und Sprechen weiter zu (#796). Dazwischenreden, „Stopp“ oder ein Tipp auf „Orbi
+spricht“ unterbricht ihn. Nachgeschobenes kommt nach der laufenden Frage dran. Ein „Ja“ mitten in seinem Satz führt nichts aus. Hält er sich zweimal
+selbst für dich, bleibt das Mikrofon beim Sprechen für diesen Anruf stumm. Dauert eine Antwort länger als eine Sekunde, sagt er kurz Bescheid. Genutzt werden dieselben Wege wie bei 🎙 und „Senden“. Änderungen führt Orbi weiter erst nach „Ja“ aus. „Auflegen“ geht per Knopf oder
 gesprochen. Beim Verlassen der Seite und nach zwei Minuten Stille endet der Anruf von selbst. Der Browser braucht dafür die gesicherte Adresse.
 
 ## Orbi kennt alle Projekte (#520)

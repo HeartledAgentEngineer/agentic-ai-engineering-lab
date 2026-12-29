@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import io
 import threading
+import time
 import wave
 from typing import Callable
 
@@ -35,6 +36,12 @@ def _pruefen(ton: bytes) -> None:
         raise DiktatFehler(422, "Die Aufnahme war zu kurz.")
 
 
+def _dauer(teil: str, ab: float) -> None:
+    """#796: Wie lange ein Abschnitt des Gesprächs dauert, steht ohne Wortlaut in `orbi.log`."""
+    from . import orbi_log
+    orbi_log.ereignis("dauer", teil=teil, ms=round((time.monotonic() - ab) * 1000))
+
+
 def umwandeln(ton: bytes, stt: Callable[[bytes], str] | None = None) -> str:
     """Text der Aufnahme. Jeder Fehlschlag kommt als ganzer Satz, den die Oberfläche zeigt."""
     from . import sprach_agent
@@ -43,11 +50,13 @@ def umwandeln(ton: bytes, stt: Callable[[bytes], str] | None = None) -> str:
         raise DiktatFehler(403, "Der Sensibel-Modus ist an. Gesprochenes wird deshalb nicht umgewandelt.")
     if not _EINE_ZUR_ZEIT.acquire(blocking=False):
         raise DiktatFehler(409, "Eine andere Aufnahme wird gerade umgewandelt.")
+    ab = time.monotonic()
     try:
         text = (stt or sprach_agent.transkribiere_wav_bytes)(ton)
         fehler = None if stt else sprach_agent.STT_LETZTER_FEHLER
     finally:
         _EINE_ZUR_ZEIT.release()
+        _dauer("umwandeln", ab)
     if text:
         return text
     if fehler:

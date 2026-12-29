@@ -11,16 +11,16 @@ def _js(rest):
     js = leitwarte_ui.render_js()
     teil = js[js.index("  var RUF_PAUSE_MS"):js.index('  el("anruf-stand").addEventListener')]
     kopf = """
-var ruf = null, anrufAktiv = false, anrufSpricht = false, diktat = null, liest = null, ANRUF_TEXT = { hoeren: "hört", aufgelegt: "aus" }, jetzt = 0;
+var window = {}, tonOffen = 0, gezeigterVorschlag = "", uhren = [], PC_STIMMEN = {}, stimmeWahl = "geraet", ruf = null, anrufAktiv = false, anrufSpricht = false, diktat = null, liest = null, ANRUF_TEXT = { hoeren: "hört", aufgelegt: "aus" }, jetzt = 0;
 Date.now = function () { return jetzt; };
 var felder = {}, gemeldet = [], gefragt = [], gesprochen = [], sttStatus = 200, sttText = "Was machen alle?", antwort = { ok: true, d: { antwort: "Alle arbeiten.", nur_geraet: true } }, amEnde = null;
 function el(n) { return felder[n] = felder[n] || { classList: { toggle: function () {}, remove: function () {} } }; }
 var stand = []; function standAus() {} function standZeigen(art, text) { stand.push(art || text); el("anruf-stand").textContent = text; }
-function setTimeout() { return 1; } function clearTimeout() {}
+function setTimeout(f, ms) { uhren.push([f, ms]); return uhren.length; } function clearTimeout() {}
 function blase(t) { gemeldet.push(t); } function diktatMelden(t) { gemeldet.push(t); } function lautMalen() {} function token() { return "x"; } function tonWecken() {}
 function stille() { if (ruf && ruf.zustand === "sprechen") { rufHoeren(ruf); } }
 function sprechen(t, _, fertig, nur) { if (ruf && !ruf.darf) { return false; } gesprochen.push([t, !!nur]); amEnde = fertig; return true; }
-async function wavAus() { return "wav"; } async function fragen(t) { gefragt.push(t); return antwort; }
+async function wavAus() { return "wav"; } var gilt = [], bremse = null; async function fragen(t, v) { gefragt.push(t); gilt.push(v); if (bremse) { await bremse; } return antwort; }
 async function fetch() { return { status: sttStatus, ok: sttStatus === 200, json: async function () { return { text: sttText, fehler: "kaputt" }; } }; }
 var spur = { enabled: true, gestoppt: false, stop: function () { this.gestoppt = true; } }, strom = { getTracks: function () { return [spur]; }, getAudioTracks: function () { return [spur]; } };
 Object.defineProperty(globalThis, "navigator", { value: { mediaDevices: { getUserMedia: async function () { return strom; } } }, configurable: true });
@@ -35,11 +35,11 @@ async function ruhe() { for (var i = 0; i < 30; i++) { await null; } }
 
 def test_ein_satz_geht_an_orbi_und_danach_hoert_er_wieder_zu():
     vorher, stumm, waehrend, gefragt, gesprochen, danach = _js("""
-ton(0.001, 1000); ton(0.2, 900); ton(0.001, 900); var vorher = gefragt.length + ruf.zustand; ton(0.001, 400); var stumm = [ruf.zustand, spur.enabled]; await ruhe();
-var waehrend = [ruf.zustand, spur.enabled]; ton(0.5, 3000); await ruhe(); amEnde();
+ton(0.001, 1000); ton(0.2, 900); ton(0.001, 700); var vorher = gefragt.length + ruf.zustand; ton(0.001, 400); var stumm = [ruf.zustand, spur.enabled]; await ruhe();
+var waehrend = [ruf.zustand, spur.enabled]; ton(0.05, 3000); await ruhe(); amEnde();
 console.log(JSON.stringify([vorher, stumm, waehrend, gefragt, gesprochen, [ruf.zustand, spur.enabled]]));""")
-    assert vorher == "0hoeren" and stumm == ["verstehen", False], "erst die Pause beendet den Satz"
-    assert waehrend == ["sprechen", False] and gefragt == ["Was machen alle?"], "Orbi hört sich nicht selbst"
+    assert vorher == "0hoeren" and stumm == ["verstehen", True], "erst die Pause beendet den Satz"
+    assert waehrend == ["sprechen", True] and gefragt == ["Was machen alle?"], "Orbi hört sich nicht selbst"
     assert gesprochen == [["Alle arbeiten.", True]] and danach == ["hoeren", True]
 
 
@@ -87,3 +87,69 @@ function fetch() { return new Promise(function (r) { losgeht = function () { r({
                          capture_output=True, text=True, encoding="utf-8", check=True, timeout=30).stdout
     assert json.loads(aus) == [0, True, ["Hallo."]]
     assert "b.appendChild(document.createTextNode(text))" in js and "satz.classList" not in js, "der Satz ist reiner Text ohne Klassen"
+
+
+SATZ = "async function satz() { ton(0.001, 400); ton(0.2, 900); ton(0.001, 1300); await ruhe(); }\n"
+
+
+def test_dazwischenreden_unterbricht_orbi_und_der_satz_kommt_an():
+    assert _js(SATZ + """await satz(); var a = ruf.zustand; ton(0.005, 1000); ton(0.2, 400); var b = [ruf.zustand, ruf.ohr.spricht, ruf.stuecke.length > 3];
+sttText = "Und was ist mit gestern?"; ton(0.2, 600); ton(0.001, 1000); await ruhe(); console.log(JSON.stringify([a, b, gefragt]));""") == [
+        "sprechen", ["hoeren", True, True], ["Was machen alle?", "Und was ist mit gestern?"]]
+
+
+def test_orbi_hoert_sich_nicht_selbst_und_nach_zwei_fehlgriffen_gilt_antippen():
+    assert _js(SATZ + """await satz(); ton(0.05, 5000); var a = [ruf.zustand, gefragt.length]; async function echo() { ton(0.005, 1000); ton(0.3, 900); sttText = "alle arbeiten"; ton(0.001, 1000); await ruhe(); }
+await echo(); var b = [gefragt.length, !!ruf.nurTippen]; sttText = "Neu?"; await satz(); await echo(); sttText = "Weiter?"; await satz(); var c = [ruf.zustand, ruf.nurTippen, spur.enabled]; ton(0.005, 1000); ton(0.4, 2000);
+console.log(JSON.stringify([a, b, c, ruf.zustand, gefragt]));""") == [["sprechen", 1], [1, False], ["sprechen", True, False], "sprechen", ["Was machen alle?", "Neu?", "Weiter?"]]
+
+
+def test_nachgeschobenes_beim_denken_kommt_nach_der_frage_dran_und_wird_nicht_uebertoent():
+    assert _js(SATZ + """var los; bremse = new Promise(function (r) { los = r; }); await satz(); var a = ruf.zustand; sttText = "Und seit wann?"; ton(0.2, 900); los(); await ruhe();
+var b = [ruf.zustand, gesprochen.length, gefragt.length]; ton(0.001, 1000); await ruhe(); console.log(JSON.stringify([a, b, gefragt, gesprochen, gilt]));""") == [
+        "denken", ["denken", 0, 1], ["Was machen alle?", "Und seit wann?"], [["Alle arbeiten.\nAlle arbeiten.", True]], ["keiner", "keiner"]], "beide Antworten sind zu hören"
+
+
+NACHSCHUB = SATZ + """var los; bremse = new Promise(function (r) { los = r; }); await satz(); ton(0.2, 900); los(); await ruhe(); bremse = null; """
+
+
+def test_wer_sich_verbessert_hoert_die_alte_antwort_nicht_mehr():
+    assert _js(NACHSCHUB + """sttText = "Nein, ich meine gestern."; antwort = { ok: true, d: { antwort: "Gestern lief alles.", nur_geraet: false } }; ton(0.001, 1000); await ruhe();
+console.log(JSON.stringify(gesprochen));""") == [["Gestern lief alles.", False]]
+
+
+def test_ein_ueberholter_vorschlag_wird_nicht_mehr_vorgelesen():
+    ablauf = """antwort = { ok: true, d: { antwort: "Soll ich A?", nur_geraet: false, wartet: true, vorschlag: "a" } };""" + NACHSCHUB
+    assert _js(ablauf + """antwort = { ok: true, d: { antwort: "Soll ich B?", nur_geraet: false, wartet: true, vorschlag: "b", plan_offen: "b" } }; ton(0.001, 1000); await ruhe();
+console.log(JSON.stringify(gesprochen));""") == [["Soll ich B?", False]]
+    assert _js(ablauf + """antwort = { ok: true, d: { antwort: "Seit heute.", nur_geraet: false, plan_offen: "a" } }; ton(0.001, 1000); await ruhe();
+console.log(JSON.stringify(gesprochen));""") == [["Soll ich A?\nSeit heute.", False]]
+
+
+def test_scheitert_das_nachgeschobene_kommt_die_fertige_antwort_trotzdem():
+    assert _js(NACHSCHUB + """sttStatus = 502; ton(0.001, 1000); await ruhe(); console.log(JSON.stringify([gesprochen, gefragt.length]));""") == [[["Alle arbeiten.", True]], 1]
+
+
+def test_ein_geraeusch_beim_denken_verschluckt_die_antwort_nicht():
+    assert _js(SATZ + """var los; bremse = new Promise(function (r) { los = r; }); await satz(); ton(0.2, 900); los(); await ruhe(); sttStatus = 422; ton(0.001, 1000); await ruhe();
+console.log(JSON.stringify([gefragt.length, gesprochen, ruf.zustand]));""") == [1, [["Alle arbeiten.", True]], "sprechen"]
+
+
+def test_ja_mitten_im_vorlesen_fuehrt_nichts_aus():
+    gefragt, gesagt, gilt = _js(SATZ + """antwort.d.antwort = "Soll ich das Projekt schieben?"; await satz(); gezeigterVorschlag = "v1"; ton(0.005, 1000); sttText = "Ja, mach das."; ton(0.2, 900); ton(0.001, 1000); await ruhe();
+var zuerst = gefragt.length; amEnde(); await satz(); console.log(JSON.stringify([[zuerst, gefragt[1]], gesprochen[1][0], gilt]));""")
+    assert gefragt == [1, "Ja, mach das."] and "noch nicht fertig" in gesagt and gilt == ["keiner", "v1"]
+
+
+def test_ja_beim_denken_gilt_nie_einem_vorschlag_den_niemand_gehoert_hat():
+    assert _js(SATZ + """var los; bremse = new Promise(function (r) { los = r; }); await satz(); ton(0.2, 900); gezeigterVorschlag = "neu"; sttText = "Ja."; los(); await ruhe(); ton(0.001, 1000); await ruhe();
+console.log(JSON.stringify([gefragt.length, gesprochen[0][0].indexOf("noch nicht fertig") > 0]));""") == [1, True]
+
+
+def test_stopp_macht_still_und_fragt_nichts():
+    assert _js(SATZ + """await satz(); ton(0.005, 1000); sttText = "Stopp."; ton(0.2, 900); ton(0.001, 1000); await ruhe(); console.log(JSON.stringify([gefragt.length, ruf.zustand]));""") == [1, "hoeren"]
+
+
+def test_dauert_es_laenger_meldet_sich_orbi_sofort():
+    assert _js(SATZ + """var los; bremse = new Promise(function (r) { los = r; }); await satz(); var u = uhren.filter(function (x) { return x[1] === 1000; }); u[0][0](); var a = gesprochen.slice(); los(); await ruhe(); u[0][0]();
+console.log(JSON.stringify([u.length, a.length, gesprochen[1], gesprochen.length, ruf.zustand]));""") == [1, 1, ["Alle arbeiten.", True], 2, "sprechen"]
