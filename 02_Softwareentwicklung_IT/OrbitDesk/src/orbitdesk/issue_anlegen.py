@@ -159,8 +159,10 @@ def finden(kennung: str, *, repo: Path | None = None, runner: Callable[[list[str
 
 def _text(titel: str, text: str, herkunft: str = "Über Orbi", kriterien: str = "") -> str:
     plan = "\n".join(f"- [ ] {p}" for p in punkte(kriterien)) or "- [ ] Umfang klären\n- [ ] Bauen und testen"
+    from .orbi_bezug import spur
     return (f"## Kurzfassung\n**Worum geht es?** {text or titel}\n\n**Plan**\n{plan}\n\n"
-            f"## Einzelheiten\n{herkunft} angelegt am {date.today().strftime('%d.%m.%Y')}. Der Umfang ist noch nicht ausgearbeitet.\n")
+            f"## Einzelheiten\n{herkunft} angelegt am {date.today().strftime('%d.%m.%Y')}. Der Umfang ist noch nicht ausgearbeitet.\n"
+            f"Vorgeschlagene Spur: {spur(titel, text)}. Im Zweifel gilt die strengere.\n")
 
 
 def anlegen(projekt: str, titel: str, text: str = "", *, repo: Path | None = None, herkunft: str = "Über Orbi", kriterien: str = "",

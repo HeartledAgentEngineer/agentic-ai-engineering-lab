@@ -1,5 +1,13 @@
 ## Unveröffentlicht
 
+## [0.12.23] - 2026-12-29
+
+### Neu
+
+- Orbi versteht, worauf du dich beziehst: „dazu noch“ gilt dem zuletzt genannten Projekt und der zuletzt genannten Aufgabe, auch nach einem Projektwechsel mitten im Gespräch (#857).
+- Betrifft ein Wunsch eine offene Aufgabe, schlägt Orbi die Ergänzung vor statt einer neuen. Bei ähnlichen Aufgaben genügt der Knopf „Bei … ergänzen“ (#857).
+- Neue Aufgaben nennen eine vorgeschlagene Spur (#857).
+
 ## [0.12.22] - 2026-12-29
 
 ### Neu

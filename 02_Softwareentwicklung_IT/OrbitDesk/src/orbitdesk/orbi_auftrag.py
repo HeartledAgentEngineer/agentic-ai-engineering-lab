@@ -87,18 +87,19 @@ def suchen(schluessel: str, aufgaben: list[dict[str, Any]], danach: Callable[[st
 
     def arbeit() -> None:
         from . import issue_anlegen
-        ab, saetze = time.monotonic(), []
+        ab, saetze, nummer = time.monotonic(), [], 0
         for a in aufgaben:
             try:
                 if issue_anlegen.label_fehlt(a["thema"]):
                     saetze.append(f"Für {a['thema']} gibt es auf GitHub kein Projekt-Label, so kann ich die Aufgabe nicht anlegen. Nenne mir bitte ein anderes Projekt.")
                 elif schon := issue_anlegen.aehnliche(a["thema"], a["titel"]):
+                    nummer = schon[0] if len(aufgaben) == 1 else 0      # dann bietet die Karte „Bei … ergänzen“ an
                     saetze.append(f"Das klingt wie Aufgabe {schon[0]}, „{schon[1]}“. Mit Ja lege ich trotzdem eine neue an. Sonst sag mir, dass ich es bei {schon[0]} ergänzen soll.")
             except Exception:  # noqa: BLE001 - die Suche ist nur ein Hinweis
                 saetze.append("Ob es schon eine ähnliche Aufgabe gibt, konnte ich gerade nicht prüfen.")
         text = " ".join(dict.fromkeys(saetze))
         orbi_log.ereignis("dauer", teil="issue_suche", ms=round((time.monotonic() - ab) * 1000))
-        _merken(schluessel, fertig=True, text=text)
+        _merken(schluessel, fertig=True, text=text, **({"nummer": nummer} if nummer else {}))
         if text and danach is not None:
             danach(text)
     _im_hintergrund(arbeit)

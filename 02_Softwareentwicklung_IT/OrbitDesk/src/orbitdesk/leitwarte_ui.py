@@ -156,6 +156,7 @@ _SEITE = """<!doctype html>
     .bild-vorschau { display:flex; align-items:center; gap:10px; margin:0 0 8px; padding:6px 8px; font-size:.76rem; color:var(--muted);
       background:rgba(110,205,255,.08); border:1px solid rgba(110,205,255,.25); border-radius:10px; }
     .bild-vorschau.hidden { display:none; }
+    .orbi-lieber { font:inherit; margin-top:6px; padding:5px 12px; min-height:34px; color:var(--text); background:rgba(110,205,255,.16); border:1px solid rgba(110,205,255,.4); border-radius:9px; cursor:pointer; }
     #chat-anhang:disabled { opacity:.45; cursor:default; }
     .bild-vorschau canvas { max-width:120px; max-height:72px; border-radius:6px; flex:none; }
     .bild-vorschau button { margin-left:auto; min-width:36px; min-height:36px; color:var(--text); background:transparent; border:1px solid rgba(110,205,255,.35); border-radius:9px; cursor:pointer; }
@@ -4829,6 +4830,10 @@ _SKRIPT = r"""(function () {
     if (d.art === "suche") {
       if (!karte || !karte.classList.contains("wartet")) { return; }      // schon beantwortet
       knoten("div", "🔎 " + d.text, karte);
+      if (d.nummer) {      // #857
+        var lieber = knoten("button", "Bei " + d.nummer + " ergänzen", karte, "orbi-lieber"); lieber.type = "button";
+        lieber.addEventListener("click", function () { lieber.disabled = true; fragen("Ergänz es bei Aufgabe " + d.nummer, b.dataset.vorschlag); });      // gilt nur dem Vorschlag dieser Karte
+      }
       nachsagen(d.text, "", function () { return karte.classList.contains("wartet"); });
       return;
     }
@@ -8544,7 +8549,7 @@ _SKRIPT = r"""(function () {
         if (!ausAnruf) { vorlesen(x.d.antwort, x.d.nur_klaus); }
         planAlt(x.d); planZeigen(antwort, x.d);
         quellenZeigen(antwort, x.d.quellen);
-        if (x.d.nebenher) { nebenherHolen(x.d.nebenher, antwort); }      // #857
+        if (x.d.nebenher) { antwort.dataset.vorschlag = x.d.vorschlag || ""; nebenherHolen(x.d.nebenher, antwort); }      // #857
         orbiZeigen(x.d.zeigen, true);
         if (x.d.wartet) { bestaetigen(antwort, x.d.loeschen ? "löschen" : x.d.intent === "bedienen" ? "machen" : x.d.plan ? "ausführen" : x.d.zeigen && "speichern", x.d.vorschlag, x.d.loeschen); }      // #428: erst die Vorschau, dann ein Klick
         if (!el("orbi-log").classList.contains("hidden")) { logLaden(); }

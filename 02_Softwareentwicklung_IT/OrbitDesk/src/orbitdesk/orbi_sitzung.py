@@ -30,7 +30,7 @@ from datetime import datetime, timezone
 from typing import Any, Callable
 from uuid import uuid4
 
-from . import issue_anlegen, modi, orbi_aufgabe, orbi_app, orbi_auftrag, orbi_brain, orbi_harness, orbi_log, orbi_nachsehen, orbi_planer, orbi_stand, orbi_trace, orbi_ueberblick, orbi_wunsch, paare, sprach_agent
+from . import issue_anlegen, modi, orbi_aufgabe, orbi_app, orbi_auftrag, orbi_bezug, orbi_brain, orbi_harness, orbi_log, orbi_nachsehen, orbi_planer, orbi_stand, orbi_trace, orbi_ueberblick, orbi_wunsch, paare, sprach_agent
 
 logger = logging.getLogger(__name__)
 
@@ -296,7 +296,7 @@ class Sitzung:
 
         Ohne Kennung (Anruf, Handy) gilt der bisherige Weg. `KEIN_VORSCHLAG` heißt: Dieses Gerät zeigt keinen.
         """
-        if not soll or _norm(text) not in (*JA, *JA_LOESCHEN, *NEIN):
+        if not soll or (_norm(text) not in (*JA, *JA_LOESCHEN, *NEIN) and not orbi_bezug.ergaenzen_bei(text)):      # auch „Ergänz es bei …“ gilt genau einem
             return ""
         wartet = self._vorschlag_kennung()
         if wartet == soll:
@@ -574,6 +574,8 @@ class Sitzung:
         lauf = ausgabe.lauf
         if sprach_agent.stt_blockiert_grund(fokus_thema=lauf.fokus_thema, text=text):
             return None      # die bisherigen Sperren antworten
+        if not frei and (nummer := orbi_bezug.ergaenzen_bei(text)) and self.ausstehend and self.ausstehend[0].nur_aufgaben:
+            return self._lieber_ergaenzen(nummer, text, ausgabe)
         wunsch = orbi_wunsch.erkennen(text, lambda: {*issue_anlegen.projekte(), *self._themen()})
         if wunsch is None and not frei and self.ausstehend and orbi_wunsch.abgelehnt(text) and self.ausstehend[0].nur_aufgaben:
             lauf.weg, lauf.wartet = ("planer", "issue_wunsch"), True      # nichts Neues, und das Wartende geht nicht verloren
@@ -591,6 +593,36 @@ class Sitzung:
             return self._abschliessen(ausgabe, vorher + plan.text)
         self._vorschlagen(plan, text, lauf, suchen=True)
         return self._abschliessen(ausgabe, vorher + plan.vorlesen(), [{**s.zusammenfassung(), "ok": None} for s in plan.schritte])
+
+    def _lieber_ergaenzen(self, nummer: int, text: str, ausgabe: _Ausgabe) -> str:
+        """Aus der wartenden neuen Aufgabe wird eine Ergänzung. Geschrieben wird auch sie erst nach „ja“."""
+        lauf, alt = ausgabe.lauf, self.ausstehend[0]
+        lauf.weg = ("planer", "issue_ergaenzen")
+        if alt.aus_chat:      # der Chat-Text wandert mit, also auch sein Schutz
+            lauf.chat_inhalt = ausgabe.eintrag["nur_lokal"] = True
+        merken = LOKAL_VORGELESEN if alt.aus_chat else None
+        grund = ""
+        if len(alt.schritte) > 1:      # sonst landen fremde Wünsche in einer Aufgabe
+            grund = f"Der Vorschlag enthält {len(alt.schritte)} Wünsche. Sag mir einzeln, welcher zu Aufgabe {nummer} gehört."
+        else:
+            try:
+                fremd = orbi_bezug.fremdes_projekt(nummer, alt.schritte[0].args["thema"], orbi_stand.fuer(lauf.board_fn).sofort()) if lauf.board_fn else ""
+            except Exception:  # noqa: BLE001 - ohne Board entscheidet der Nutzer am vorgelesenen Vorschlag
+                fremd = ""
+            if fremd:
+                grund = f"Aufgabe {nummer} gehört zu {fremd}, dein Wunsch zu {alt.schritte[0].args['thema']}. Ich habe nichts geändert."
+        if grund:
+            lauf.wartet = True
+            return self._abschliessen(ausgabe, grund + " Der vorige Vorschlag wartet noch.", None, merken)
+        inhalt = " ".join(". ".join(t for t in (s.args["titel"], s.args.get("text", ""), s.args.get("fertig_wenn") and f"Fertig, wenn: {s.args['fertig_wenn']}") if t)
+                          for s in alt.schritte)
+        plan = orbi_planer.validieren([{"werkzeug": "aufgabe_ergaenzen", "args": {"nummer": str(nummer), "text": inhalt}}], self._themen(), "")
+        if not isinstance(plan, orbi_planer.Plan):
+            lauf.wartet = True      # der vorige Vorschlag bleibt stehen
+            return self._abschliessen(ausgabe, plan.text + " Der vorige Vorschlag wartet noch.", None, merken)
+        plan = replace(plan, aus_chat=alt.aus_chat)
+        self._vorschlagen(plan, text, lauf, suchen=False)
+        return self._abschliessen(ausgabe, plan.vorlesen(), [{**s.zusammenfassung(), "ok": None} for s in plan.schritte], merken)
 
     def _vorschlagen(self, plan: orbi_planer.Plan, text: str, lauf: Lauf, *, suchen: bool) -> None:
         """Der Plan wartet ab jetzt auf „ja“. Bei neuen Aufgaben läuft die Suche nach ähnlichen nebenher (#857)."""
@@ -1321,14 +1353,24 @@ class Sitzung:
             "Beantwortet er eine offene Frage eines Chats oder meldet er etwas als erledigt, nimm frage_beantworten: text ist seine Antwort im "
             "Wortlaut, projekt oder nummer nur, wenn er sie nennt. "
             "Erzählt er eine neue Idee oder will er sich etwas für später vormerken, nimm aufgabe_anlegen: titel höchstens 80 Zeichen, "
-            "text in ein bis drei Sätzen nur aus dem Gesagten, ohne Namen von Personen und ohne persönliche Angaben. Fehlt das "
-            "Projekt, frag danach. fertig_wenn: zwei bis vier prüfbare Punkte, mit Strichpunkt getrennt. Gibt es die Aufgabe schon, nimm nach "
+            "text in ein bis drei Sätzen nur aus dem Gesagten, ohne Namen von Personen und ohne persönliche Angaben. "
+            "fertig_wenn: zwei bis vier prüfbare Punkte, mit Strichpunkt getrennt. Gibt es die Aufgabe schon, nimm nach "
             "seiner Antwort aufgabe_ergaenzen mit ihrer Nummer; will er trotzdem eine neue, setze trotzdem auf ja. "
             "Eine längere Fehlermeldung ist eine Beschreibung, keine Frage: Schlage dafür aufgabe_anlegen vor."
+            + orbi_bezug.ANWEISUNG
             + orbi_app.ANWEISUNG
         )
 
-    def _nachrichten(self, text: str, themen: list[str], alter_plan: orbi_planer.Plan | None) -> list[dict[str, str]]:
+    def _bezug(self, text: str, lauf: Lauf | None) -> str:
+        """#857: worauf sich „das“ bezieht. Ohne Board fehlt nur der Hinweis."""
+        if lauf is None or lauf.board_fn is None:
+            return ""
+        try:
+            return orbi_bezug.lesen(text, self.verlauf, {*self._projekte(), *self._themen()}, orbi_stand.fuer(lauf.board_fn).sofort())
+        except Exception:  # noqa: BLE001 - der Bezug ist nur eine Hilfe
+            return ""
+
+    def _nachrichten(self, text: str, themen: list[str], alter_plan: orbi_planer.Plan | None, bezug: str = "") -> list[dict[str, str]]:
         nachrichten: list[dict[str, str]] = [{"role": "system", "content": self._systemtext(themen)}]
         if _FAKTEN_QUELLE is not None:
             try:
@@ -1347,6 +1389,8 @@ class Sitzung:
             nachrichten.append({"role": "user", "content": aeuss})
             nachrichten.append({"role": "assistant", "content": json.dumps(
                 {"antwort": e["antwort"], "schritte": e["schritte"]}, ensure_ascii=False)})
+        if bezug:
+            nachrichten.append({"role": "system", "content": bezug})
         if alter_plan is not None:
             nachrichten.append({"role": "system", "content": orbi_brain.OFFENER_PLAN + json.dumps(
                 [{"werkzeug": s.werkzeug, "args": s.args} for s in alter_plan.schritte], ensure_ascii=False)})
@@ -1362,7 +1406,7 @@ class Sitzung:
         lauf: Lauf | None = None,
     ) -> list | str | None:
         """Rohe Schritte (Liste), eine Antwort des Modells (Text) oder `None` bei jedem Ausfall."""
-        nachrichten = self._nachrichten(text, themen, alter_plan)
+        nachrichten = self._nachrichten(text, themen, alter_plan, self._bezug(text, lauf))
         _, prompt_ver = orbi_brain.lade_prompt("orbi_brain_v1")
         fokus = lauf.fokus_thema if lauf is not None else None
         grund = sprach_agent.stt_blockiert_grund(

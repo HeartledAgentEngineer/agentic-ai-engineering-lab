@@ -84,6 +84,10 @@ OrbitDesk ist die verlässliche Steuerzentrale für mehrere parallele Coding-Pro
   Überschriften, der Hangar ist frei. Das Symbol mit zwei Quadraten setzt Höhe und Breite zurück.
 - **Ankunft einer Nachricht (#847):** Bei Claude zählt eine Nachricht erst als angekommen, wenn sie im Protokoll des Chats steht. Fehlt sie dort nach einer Minute,
   stellt OrbitDesk sie erneut zu, insgesamt höchstens dreimal. Danach steht über dem Chat „Nicht angekommen“.
+- **Orbi versteht den Bezug (#857):** Sagst du „dazu noch“ oder nennst kein Projekt, bezieht Orbi das auf das zuletzt genannte Projekt und die
+  zuletzt genannte Aufgabe. Er bekommt dafür deren offene Aufgaben mit und schlägt eine Ergänzung vor, wenn dein Wunsch dieselbe Sache betrifft.
+  Aus dem Gespräch gehen dabei nur Projektnamen und Nummern ein, keine sensiblen Projekte. Findet die Suche zu einem neuen Vorschlag etwas
+  Ähnliches, steht „Bei <Nummer> ergänzen“ auf der Karte. Neue Aufgaben nennen eine vorgeschlagene Spur. Geschrieben wird weiter erst nach „Ja“.
 - **Bilder anhängen (#839):** Die Büroklammer bei Orbi und im Projektchat hängt ein Bild an, Einfügen mit Strg+V geht auch. Am Tablet und Handy
   öffnet sie die Bildauswahl. Der Browser verkleinert es auf höchstens 1.600 Pixel und schickt ein PNG ohne Aufnahmeort und andere Zusatzdaten.
   Orbi zeigt es Codex, ersatzweise Claude, über das vorhandene Abo, beantwortet nur die Frage dazu und löscht es danach. Er führt mit einem Bild
