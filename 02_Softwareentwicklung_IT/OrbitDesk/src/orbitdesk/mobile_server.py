@@ -29,7 +29,7 @@ from pathlib import Path
 from typing import Any, Callable
 from urllib.parse import parse_qs, urlparse
 
-from . import anzeige, beschreibung, chat_inspektor, chat_mitlesen, chat_verlauf, entscheidungen, hermes_kosten, issue_aktionen, kaskade, klartext, leitwarte_aktivitaet, leitwarte_anruf, leitwarte_daten, leitwarte_orbi, leitwarte_start, leitwarte_steuerung, leitwarte_ui, leitwarte_verwaltung, mcp_server, orbi_brain, orbi_proaktiv, mobile_ui, orbi_sortierer, orbi_stand, programmsymbol, signale, terminal_backend, uebersicht_modell as um, zustand
+from . import anzeige, beschreibung, chat_inspektor, chat_mitlesen, chat_verlauf, entscheidungen, hermes_kosten, issue_aktionen, openrouter_konto, kaskade, klartext, leitwarte_aktivitaet, leitwarte_anruf, leitwarte_daten, leitwarte_orbi, leitwarte_start, leitwarte_steuerung, leitwarte_ui, leitwarte_verwaltung, mcp_server, orbi_brain, orbi_proaktiv, mobile_ui, orbi_sortierer, orbi_stand, programmsymbol, signale, terminal_backend, uebersicht_modell as um, zustand
 
 STANDARD_HOST = "127.0.0.1"
 STANDARD_PORT = 8765
@@ -924,6 +924,25 @@ class _OrbitDeskHandler(BaseHTTPRequestHandler):
                 self._sende_json(HTTPStatus.INTERNAL_SERVER_ERROR, {"fehler": "Zuordnung konnte nicht gespeichert werden."})
                 return
             self._sende_json(HTTPStatus.OK if ok else HTTPStatus.CONFLICT, {"ok": True} if ok else {"fehler": "Dieser Chat lässt sich nicht zuordnen."})
+            return
+        if pfad == "/api/kosten/openrouter":      # #841: der Schlüssel kommt nur am PC herein und nie wieder heraus
+            if not self._vom_pc():
+                self._sende_json(HTTPStatus.FORBIDDEN, {"fehler": "Der Schlüssel lässt sich nur am PC eintragen."})
+                return
+            body, err_code, err_msg = self._json_body_lesen()
+            if err_code is not None or not isinstance(body, dict) or not (body.get("entfernen") is True or isinstance(body.get("schluessel"), str)):
+                self._sende_json(err_code or HTTPStatus.BAD_REQUEST, {"fehler": err_msg or "Ungültige Eingabe."})
+                return
+            konto = openrouter_konto.standard()
+            try:
+                konto.entfernen() if body.get("entfernen") is True else konto.eintragen(body["schluessel"])
+            except openrouter_konto.KontoFehler as fehler:
+                self._sende_json(HTTPStatus.CONFLICT, {"fehler": str(fehler)})
+                return
+            except Exception:  # noqa: BLE001 - nie mit Inhalt antworten
+                self._sende_json(HTTPStatus.INTERNAL_SERVER_ERROR, {"fehler": "Nicht gespeichert."})
+                return
+            self._sende_json(HTTPStatus.OK, konto.lage())
             return
         if pfad == "/api/anzeige/chat":
             if not self._vom_pc():

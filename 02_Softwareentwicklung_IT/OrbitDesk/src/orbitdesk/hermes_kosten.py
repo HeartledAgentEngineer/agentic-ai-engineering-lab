@@ -25,7 +25,7 @@ from datetime import date, datetime, timedelta
 from pathlib import Path
 from typing import Any, Callable
 
-from . import chat_discovery, chat_inspektor, chat_zuordnung, entscheidungen, leitwarte_bindung, signale
+from . import chat_discovery, chat_inspektor, chat_zuordnung, entscheidungen, leitwarte_bindung, openrouter_konto, signale
 
 PREIS_URL = "https://openrouter.ai/api/v1/models"   # öffentliche Preisliste, Abruf ohne Schlüssel
 PREISE_ALTER_S = 24 * 3600
@@ -105,13 +105,14 @@ def _projekte_im_repo() -> tuple[dict[str, str], set[str]]:
 
 class Kosten:
     def __init__(self, log: Path, preise: Path, db: Path, *, eigene_preise: Path, kurs_datei: Path | None = None,
-                 projekte: Callable[[], tuple[dict[str, str], set[str]]] = lambda: ({}, set()),
+                 projekte: Callable[[], tuple[dict[str, str], set[str]]] = lambda: ({}, set()), konto: Any = None,
                  uhr: Callable[[], datetime] = lambda: datetime.now().astimezone()) -> None:
         self.log, self.preise_datei, self.db, self.eigene_preise, self.uhr = log, preise, db, eigene_preise, uhr
         self.kurs_datei = kurs_datei or eigene_preise.with_name("eurokurs.json")
         self.abrechnung, self.schluesselstand = log.with_name("konto_zeilen_auto.csv"), log.with_name("openrouter_schluessel.csv")
         self.verbrauch_datei = log.with_name("openrouter_verbrauch.json")      # #533: von der Hermes-Erweiterung, nur Zahl und Zeit
         self.hand_datei = eigene_preise.with_name("kosten_projekte.json")      # #561: Kennung -> von Hand gewähltes Projekt
+        self.konto = konto                                              # #841: direkter Stand von OpenRouter
         self._projekte_fn, self._projekte_stand = projekte, (float("-inf"), ({}, set()))
         self._sperre = threading.Lock()
         self._leeren()
@@ -236,7 +237,12 @@ class Kosten:
         return self._vorher[0] if self._vorher and ab <= self._vorher[1] and self._beginn < bis else 0.0
 
     def _verbrauch(self) -> tuple[float, float] | None:
-        """(Dollar, Zeitpunkt) der letzten Ablesung am Hermes-Schlüssel (#533)."""
+        """(Dollar, Zeitpunkt) der letzten Ablesung am Hermes-Schlüssel (#533), die neuere aus Hermes und OpenRouter (#841)."""
+        direkt = self.konto.stand() if self.konto else None
+        eigen = next(((float(z["usd"]), float(direkt["zeit"])) for z in direkt["liste"] if z["name"] == SCHLUESSEL_NAME and z["usd"] is not None), None) if direkt else None
+        return max((s for s in (eigen, self._verbrauch_von_hermes()) if s), key=lambda s: s[1], default=None)
+
+    def _verbrauch_von_hermes(self) -> tuple[float, float] | None:
         try:
             d = json.loads(self.verbrauch_datei.read_text(encoding="utf-8"))
             usd, zeit = d["verbrauch_usd"], d["zeit"]
@@ -588,6 +594,12 @@ class Kosten:
 
     def schluessel(self) -> dict[str, Any] | None:
         """Verbrauch je Schlüssel, wie ihn das Kostenwerkzeug zuletzt abgelegt hat. Nur Anzeigenamen, nie Teile eines Schlüssels."""
+        direkt = self.konto.stand() if self.konto else None
+        if direkt:      # #841: ohne Umweg über Hermes
+            liste = [{**z, "name": self._schluessel_anzeige(z["name"]) or "Schlüssel ohne Namen", "hermes": z["name"] == SCHLUESSEL_NAME} for z in direkt["liste"]]
+            return {"direkt": True, "liste": sorted(liste, key=lambda e: (e["aus"], -(e["monat"] or 0), -(e["usd"] or 0), e["name"])), "quelle": "OpenRouter",
+                    "zeit": datetime.fromtimestamp(direkt["zeit"]).astimezone().isoformat(timespec="minutes"), "guthaben": direkt["guthaben"],
+                    "veraltet": direkt["veraltet"], "fehler": direkt["fehler"]}
         zeilen = [(str(z.get("Schluessel") or "").strip(), self._betrag(z.get("Verbrauch USD"))) for z in self._csv(self.schluesselstand)]
         if not zeilen:
             return None
@@ -699,13 +711,18 @@ def standard() -> Kosten:
     if _standard is None:
         ordner = Path(os.environ.get("LOCALAPPDATA", str(Path.home()))) / "hermes" / "kosten"
         _standard = Kosten(ordner / "api_calls.jsonl", ordner / "preise.json", chat_discovery.hermes_db_pfad(),
-                           eigene_preise=signale.daten_ordner() / "hermes_preise.json", projekte=_projekte_im_repo)
+                           eigene_preise=signale.daten_ordner() / "hermes_preise.json", projekte=_projekte_im_repo,
+                             konto=openrouter_konto.standard())
     return _standard
 
 
 def preise_pflegen(stop: threading.Event) -> None:
-    """Dienst des Webservers: hält Preisliste und Eurokurs aktuell, auch ohne laufendes Hermes-Gateway."""
+    """Dienst des Webservers: hält Preisliste, Eurokurs und den Stand von OpenRouter aktuell, auch ohne Hermes."""
+    runde = 0
     while not stop.is_set():
-        standard().preise_auffrischen()
-        standard().kurs_auffrischen()
-        stop.wait(3600)
+        if runde % 6 == 0:      # stündlich
+            standard().preise_auffrischen()
+            standard().kurs_auffrischen()
+        openrouter_konto.standard().auffrischen()      # alle zehn Minuten (#841)
+        runde += 1
+        stop.wait(600)
