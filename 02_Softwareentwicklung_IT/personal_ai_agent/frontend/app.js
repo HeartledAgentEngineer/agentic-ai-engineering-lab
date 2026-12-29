@@ -1248,12 +1248,18 @@ function addSources(contentDiv, quellen) {
     box.appendChild(titel);
 
     quellen.forEach((q, i) => {
-        const a = document.createElement('a');
-        a.href = q.url;
-        a.target = '_blank';
-        a.rel = 'noopener noreferrer';
-        a.textContent = `${i + 1}. ${q.title}`;
-        box.appendChild(a);
+        if (q && q.url) {
+            const a = document.createElement('a');
+            a.href = q.url;
+            a.target = '_blank';
+            a.rel = 'noopener noreferrer';
+            a.textContent = `${i + 1}. ${q.title || q.url}`;
+            box.appendChild(a);
+        }
+        if (q && q.bild_fileid) {
+            const karte = archivBildKarteBauen(q);
+            if (karte) box.appendChild(karte);
+        }
     });
     contentDiv.appendChild(box);
 }
@@ -12446,6 +12452,10 @@ async function zeichneErinnerungen() {
                 quelle.textContent = `Aus deiner Nachricht vom ${String(f.zeit || '').slice(0, 10).split('-').reverse().join('.')}: „${f.text}“`;
                 zeile.appendChild(quelle);
             }
+            if (f && f.bild_fileid) {
+                const bildKarte = archivBildKarteBauen(f);
+                if (bildKarte) zeile.appendChild(bildKarte);
+            }
 
             const weg = document.createElement('button');
             weg.type = 'button';
@@ -14596,7 +14606,7 @@ function archivBildKarteBauen(eintrag) {
     if (!eintrag || typeof eintrag !== 'object') return null;
     const fid = String(eintrag.bild_fileid || '').trim();
     if (!/^\d{1,19}$/.test(fid)) return null;
-    const url = String(eintrag.bild_vorschau_url || `/api/cloud/thumb?fileid=${fid}&size=320x320`).trim();
+    const url = String(eintrag.bild_vorschau_url || `/api/cloud/thumb?fileid=${fid}&groesse=480x480`).trim();
     if (!url.startsWith('/api/cloud/thumb?fileid=')) return null;
 
     const karte = document.createElement('div');

@@ -165,7 +165,7 @@ def bild_anreichern(eintraege, *, meta_fn=None) -> list:
         fid = _gueltige_fileid(e.get("bild_fileid"))
         if not fid:
             continue
-        e["bild_vorschau_url"] = f"/api/cloud/thumb?fileid={fid}&size=320x320"
+        e["bild_vorschau_url"] = f"/api/cloud/thumb?fileid={fid}&groesse=480x480"
         info = meta.get(fid) or {}
         if info.get("beschreibung"):
             e["bild_beschreibung"] = str(info["beschreibung"]).strip()[:300]

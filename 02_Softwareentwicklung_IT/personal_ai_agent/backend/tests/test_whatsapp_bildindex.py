@@ -79,7 +79,7 @@ def test_bild_anreichern_beschreibung_personen_und_weiterlesen_text(tmp_path, mo
         {"tag": "2025-07-12", "role": "user", "text": "Ohne Bild"},
     ])
     mit_bild = angereichert[0]
-    assert mit_bild["bild_vorschau_url"] == "/api/cloud/thumb?fileid=90001&size=320x320"
+    assert mit_bild["bild_vorschau_url"] == "/api/cloud/thumb?fileid=90001&groesse=480x480"
     assert mit_bild["bild_beschreibung"] == "Buehne im Sonnenuntergang"
     assert mit_bild["bild_personen"] == ["Mira", "Timo"]
     assert "bild_vorschau_url" not in angereichert[1]

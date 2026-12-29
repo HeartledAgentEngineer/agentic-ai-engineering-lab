@@ -54,27 +54,39 @@ console.log('\n1) archivBildKarteBauen — reines DOM, nur lokale Vorschau-URL, 
     const karte = fn({
         bild_fileid: '90001',
         bild_datum: '2025-07-12',
-        bild_vorschau_url: '/api/cloud/thumb?fileid=90001&size=320x320',
+        bild_vorschau_url: '/api/cloud/thumb?fileid=90001&groesse=480x480',
         bild_beschreibung: 'Buehne im Sonnenuntergang',
         bild_personen: ['Mira', 'Timo'],
     });
     pruefe(Boolean(karte && karte.className === 'archiv-bild-karte'), 'Karte fuer gueltige Fundstelle erzeugt');
     const img = karte.children.find((c) => c.tag === 'img');
-    pruefe(Boolean(img && img.src === '/api/cloud/thumb?fileid=90001&size=320x320'), 'Lokale Vorschau-URL korrekt gesetzt');
+    pruefe(Boolean(img && img.src === '/api/cloud/thumb?fileid=90001&groesse=480x480'), 'Lokale Vorschau-URL (groesse=480x480) korrekt gesetzt');
     const texte = karte.children.map((c) => c.textContent).join(' | ');
     pruefe(texte.includes('Bild vom 2025-07-12'), 'Datumstext „Bild vom ...“ enthalten');
     pruefe(texte.includes('Buehne im Sonnenuntergang'), 'Bildbeschreibung enthalten');
     pruefe(texte.includes('Personen: Mira, Timo'), 'Erkannte Personen enthalten');
+
+    // Standard-Fallback ohne explizite bild_vorschau_url nutzt ebenfalls groesse=480x480
+    const karteDefault = fn({ bild_fileid: '90002', bild_datum: '2025-07-13' });
+    const imgDefault = karteDefault && karteDefault.children.find((c) => c.tag === 'img');
+    pruefe(Boolean(imgDefault && imgDefault.src === '/api/cloud/thumb?fileid=90002&groesse=480x480'), 'Standard-URL nutzt groesse=480x480');
 
     // Externe URL oder ungueltige fileid werden strikt abgelehnt
     pruefe(fn({ bild_fileid: 'abc', bild_vorschau_url: 'https://evil.example/x.jpg' }) === null, 'Ungueltige fileid abgelehnt');
     pruefe(fn({ bild_fileid: '90001', bild_vorschau_url: 'https://evil.example/x.jpg' }) === null, 'Externe URL abgelehnt');
 }
 
-console.log('\n2) Cache-Stand');
+console.log('\n2) Aufrufpfad in app.js (addSources & m.fundstelle)');
+{
+    const addSourcesSrc = extractFn(appSrc, 'addSources');
+    pruefe(addSourcesSrc.includes('archivBildKarteBauen('), 'addSources ruft archivBildKarteBauen auf');
+    pruefe(appSrc.includes('if (f && f.bild_fileid)') && appSrc.includes('archivBildKarteBauen(f)'), 'm.fundstelle ruft archivBildKarteBauen auf');
+}
+
+console.log('\n3) Cache-Stand');
 {
     const verMatch = html.match(/app\.js\?v=(\d{8}[A-Z])/);
-    pruefe(Boolean(verMatch && verMatch[1] >= '20261229K'), 'app.js Cache-Stand >= 20261229K');
+    pruefe(Boolean(verMatch && verMatch[1] >= '20261229L'), 'app.js Cache-Stand >= 20261229L');
 }
 
 console.log(fehler ? `\n${fehler} FEHLER` : '\nAlle Prüfungen für WhatsApp-Bildvorschau (#635 2b) bestanden.');
