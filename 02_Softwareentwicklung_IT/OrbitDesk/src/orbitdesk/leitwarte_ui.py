@@ -153,6 +153,9 @@ _SEITE = """<!doctype html>
     #chat-los, #terminal-auf { font:inherit; font-size:.8rem; color:var(--text); background:rgba(110,205,255,.16);
       border:1px solid var(--rand); border-radius:10px; padding:9px 16px; cursor:pointer; }
     #chat-los:disabled { opacity:.5; cursor:default; }
+    #chat-wann, #chat-wann-fest { font-size:.74rem; color:var(--muted); }
+    #chat-wann select { font:inherit; color:var(--text); background:rgba(110,205,255,.1); border:1px solid rgba(110,205,255,.3); border-radius:8px; padding:3px 6px; }
+    .ml-auftrag button { font:inherit; margin-left:6px; color:var(--text); background:rgba(110,205,255,.16); border:1px solid rgba(110,205,255,.4); border-radius:8px; padding:1px 8px; cursor:pointer; }
     #chat-status { min-height:1.2em; font-size:.74rem; color:var(--muted); }
     #chat-status.warn { color:#ffca81; }
     #terminal-auf { align-self:flex-start; font-size:.72rem; padding:4px 10px; background:none; color:var(--muted); }
@@ -947,6 +950,8 @@ _SEITE = """<!doctype html>
         <button id="chat-diktat" class="mik" type="button" title="Sprechen. Senden schickt es gleich ab, ein zweiter Klick hier legt den Text erst ins Feld" aria-label="Nachricht an diesen Chat sprechen"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11.5a6.5 6.5 0 0 0 13 0M12 18v3"/></svg><span></span></button>
         <button id="chat-los" type="submit" disabled>Senden</button>
       </form>
+      <label id="chat-wann" class="hidden">Der Chat liest sie <select id="chat-wann-wahl"><option value="sofort">sofort, mitten im Lauf</option><option value="danach">danach, wenn er fertig ist</option></select></label>
+      <div id="chat-wann-fest" class="hidden"></div>
       <div id="chat-status" role="status"></div>
     </div>
     <button id="terminal-auf" type="button" aria-expanded="false" aria-controls="terminal-bereich">Terminal ausblenden</button>
@@ -3221,8 +3226,14 @@ _SKRIPT = r"""(function () {
       if (!chatSendet) chatStatus("");
     }
     var a = d.auftrag;      // #425: eingereiht, abgeholt und begonnen sind drei verschiedene Dinge
-    if (a && a.meldung) { knoten("div", "Letzte Nachricht" + (chatZeit(a.zeit) ? " · " + chatZeit(a.zeit) : "") + ": " + a.meldung, kopf,
-      "ml-auftrag " + a.status); }
+    if (a && a.meldung) {
+      var zeile = knoten("div", "Letzte Nachricht" + (chatZeit(a.zeit) ? " · " + chatZeit(a.zeit) : "") + ": " + a.meldung, kopf, "ml-auftrag " + a.status);
+      if (a.status === "danach" && a.id) {
+        var vor = knoten("button", "Doch sofort", zeile), vorZiel = mitlesenZiel; vor.type = "button";
+        vor.addEventListener("click", function () { chatVorziehen(vorZiel, a.id, vor); });
+      }
+    }
+    wannZeigen(d.harness);
     verlaufLuecken(kopf, d.fehlend);
     mitlesenUebernehmen(d, liste);
   }
@@ -3412,7 +3423,7 @@ _SKRIPT = r"""(function () {
     chatQuittung = null;
     chatSendet = lauf; feld.readOnly = true; chatKnopf();      // die Nummer sagt, aus welchem Chat gesendet wird
     chatStatus("Wird gesendet …");
-    var antwort = await chatPost(ziel, text), d = antwort.daten, gut = antwort.gut, meldung = antwort.meldung;
+    var antwort = await chatPost(ziel, text, { wann: el("chat-wann-wahl").value }), d = antwort.daten, gut = antwort.gut, meldung = antwort.meldung;
     chatSendet = false; feld.readOnly = false;
     if (lauf === mitlesenLauf) {      // auch wenn der Empfänger inzwischen wechselte: Dieser Text ist weg
       if (gut) { feld.value = zielNeu = ""; }
@@ -3421,11 +3432,23 @@ _SKRIPT = r"""(function () {
     } else if (!gut) { entwurfZurueck(ziel, text, meldung); }
     chatKnopf();
   }
-  async function chatPost(ziel, text) {      // #852: der eine Sendeweg für Projektchat und Fenster
+  function wannZeigen(harness) {      // #843: Antigravity und Hermes nehmen die Wahl nicht an
+    var geht = harness === "claude" || harness === "codex", fest = el("chat-wann-fest");
+    el("chat-wann").classList.toggle("hidden", !geht);
+    fest.classList.toggle("hidden", geht);
+    fest.textContent = geht ? "" : "Bei " + (NAME[harness] || harness) + " lässt sich nicht wählen, wann der Chat sie liest.";
+  }
+  async function chatVorziehen(ziel, id, knopf) {
+    knopf.disabled = true;
+    var antwort = await chatPost(ziel, "", { vorziehen: id });
+    if (mitlesenZiel && mitlesenZiel.sitzung === ziel.sitzung) { chatStatus(antwort.meldung, !antwort.gut); }
+  }
+  async function chatPost(ziel, text, mehr) {      // #852: der eine Sendeweg für Projektchat und Fenster
     try {
       var r = await fetch("/api/chat/senden", { method: "POST",
         headers: { Authorization: "Bearer " + token(), "Content-Type": "application/json" },
-        body: JSON.stringify({ thema: ziel.thema, harness: ziel.harness, sitzung: ziel.sitzung, text: text }) });
+        body: JSON.stringify({ thema: ziel.thema, harness: ziel.harness, sitzung: ziel.sitzung, text: text,
+          wann: mehr && mehr.wann || undefined, vorziehen: mehr && mehr.vorziehen }) });
       var d = await r.json();
       return { gut: !!(r.ok && d.ok), meldung: d.meldung || d.fehler || "Nicht gesendet.", daten: d };
     } catch (e) {

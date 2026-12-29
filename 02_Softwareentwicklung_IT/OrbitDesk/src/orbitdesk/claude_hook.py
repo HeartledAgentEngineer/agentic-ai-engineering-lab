@@ -234,7 +234,7 @@ def _empfangen(ereignis: str, kennung: str, ausgabe: Callable[[str], None]) -> N
     auftraege_vorgemerkt = _auftraege_vormerken(kennung)
     if _prozessalter() > ZU_SPAET_S:      # Rechner überlastet: Alles bleibt liegen, das nächste Ereignis bringt es
         return
-    nachrichten = _nachrichten_vormerken(kennung)
+    nachrichten = _nachrichten_vormerken(kennung, laufend=ereignis == "PostToolUse")
     if not vorgemerkt and not auftraege_vorgemerkt and not nachrichten:
         return
     zeilen = [EINLEITUNG, *(v.nachricht.text for v in vorgemerkt), *(a.text for a in auftraege_vorgemerkt)]
@@ -268,11 +268,11 @@ def _ausgeben_oder_freigeben(ausgabe: Callable[[str], None], paket: dict, kennun
         raise
 
 
-def _nachrichten_vormerken(kennung: str) -> list:
+def _nachrichten_vormerken(kennung: str, laufend: bool = False) -> list:
     """Chat-Rückmeldungen, die dieser Hook allein ausgeben darf (`chat_nachricht.beanspruchen`)."""
     try:
         from . import chat_nachricht
-        return chat_nachricht.beanspruchen(kennung, chat_nachricht.vormerken(WERKZEUG, kennung))
+        return chat_nachricht.beanspruchen(kennung, chat_nachricht.vormerken(WERKZEUG, kennung, laufend=laufend))
     except Exception:
         return []
 
