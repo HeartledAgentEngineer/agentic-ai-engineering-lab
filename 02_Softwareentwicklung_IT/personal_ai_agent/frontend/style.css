@@ -5006,6 +5006,8 @@ table.daten.tage td .mahlzeit { margin: 0 0 3px; }
 #readfree-sheet input, #readfree-sheet button { max-width:100%; min-height:44px; padding:8px; }
 #rf-suche { display:flex; gap:6px; margin:12px 0; }
 #rf-frage { flex:1; min-width:0; }
+#rf-treffer button { display:block; width:100%; margin:6px 0; text-align:left; overflow-wrap:anywhere; }
+#rf-treffer small { display:block; color:var(--text-secondary); }
 #rf-steuerung { position:sticky; top:0; background:var(--bg-secondary); padding:6px; }
 #rf-text { max-width:65ch; margin:auto; line-height:1.75; overflow-wrap:anywhere; }
 #rf-text p { margin:1em 0; }

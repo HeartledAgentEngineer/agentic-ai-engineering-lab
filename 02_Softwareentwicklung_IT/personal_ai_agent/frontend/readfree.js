@@ -1,7 +1,7 @@
 (() => {
     const el = id => document.getElementById('rf-' + id);
     if (!el('datei')) return;
-    let lauf = 0, stimme = 0, teile = [], position = 0;
+    let lauf = 0, stimme = 0, teile = [], position = 0, vorlesen = false;
     const status = text => { el('status').textContent = text; };
     function stopp() {
         stimme++;
@@ -37,15 +37,40 @@
         s.onerror = () => weiter(false);
         window.speechSynthesis.speak(s);
     }
-    async function lade(weg, daten) {
+    /** Trefferliste oder, bei einem klaren Treffer, gleich das PDF. Fragt nach, solange die Ordner noch eingelesen werden. */
+    function treffer(wert, daten, id) {
+        const genau = wert.treffer.filter(t => t.genau);
+        // Entsteht das Verzeichnis gerade erst, können weitere passende PDFs folgen: zeigen, aber nicht von selbst öffnen.
+        const klar = wert.erster ? null : genau.length === 1 ? genau[0] : wert.treffer.length === 1 ? wert.treffer[0] : null;
+        if (klar) return lade('cloud', {fileid:klar.fileid});
+        const weiter = wert.laeuft && (wert.erster || !wert.treffer.length);
+        if (weiter) setTimeout(() => { if (id === lauf) lade('suche', {...daten, nachfrage:true}, true); }, 2000);
+        status(weiter ? 'Ich lese deine Cloud-Ordner ein, bisher ' + wert.fertig + '. Das dauert ein paar Minuten.'
+            : wert.treffer.length ? 'PDF auswählen'
+                : 'Kein passendes PDF in der Cloud gefunden.' + (wert.teilweise ? ' Sehr tief liegende Ordner sind nicht dabei.' : ''));
+        el('treffer').replaceChildren();
+        for (const t of wert.treffer) {
+            const b = document.createElement('button');
+            const ort = document.createElement('small');
+            b.textContent = t.name;
+            ort.textContent = [t.ordner || 'Hauptordner', t.datum.split('-').reverse().join('.')].filter(Boolean).join(' · ');
+            b.append(ort);
+            b.onclick = () => lade('cloud', {fileid:t.fileid});
+            el('treffer').append(b);
+        }
+    }
+    async function lade(weg, daten, still) {
         const id = ++lauf;
         window.readfreeStopp();
         teile = [];
         position = 0;
         el('steuerung').hidden = true;
         el('text').replaceChildren();
-        el('treffer').replaceChildren();
-        status('Lade …');
+        if (weg === 'lokal') vorlesen = false;
+        if (!still) {
+            el('treffer').replaceChildren();
+            status('Lade …');
+        }
         try {
             const lokal = weg === 'lokal';
             if (lokal && daten.size > 8388608) { status('PDF zu groß: höchstens 8 MB.'); return; }
@@ -58,17 +83,7 @@
                 status(typeof wert.detail === 'string' ? wert.detail : wert.detail?.text || 'Laden fehlgeschlagen.');
                 return;
             }
-            if (weg === 'suche') {
-                if (wert.length === 1) return lade('cloud', {fileid:wert[0].fileid});
-                status(wert.length ? 'PDF auswählen' : 'Keine PDF im Hauptordner gefunden.');
-                for (const t of wert) {
-                    const b = document.createElement('button');
-                    b.textContent = t.name;
-                    b.onclick = () => lade('cloud', {fileid:t.fileid});
-                    el('treffer').append(b);
-                }
-                return;
-            }
+            if (weg === 'suche') return treffer(wert, daten, id);
             teile = wert.abschnitte;
             teile.forEach((a,i) => {
                 const p = document.createElement('p');
@@ -79,6 +94,10 @@
             });
             el('steuerung').hidden = false;
             status('Absatz antippen, um den Start zu wählen.');
+            // Im Gespräch würde Orbi die Vorlesestimme mithören.
+            if (vorlesen && !window.liveVoiceClient?.isCallActive) el('lesen').onclick();
+            else if (vorlesen) status('Zum Vorlesen das Gespräch beenden und Vorlesen antippen.');
+            vorlesen = false;
         } catch (_e) {
             if (id === lauf) status('Laden fehlgeschlagen. Verbindung prüfen.');
         }
@@ -88,15 +107,27 @@
         if (f) lade('lokal', f);
         e.target.value = '';
     };
-    el('suche').onsubmit = e => { e.preventDefault(); lade('suche', {begriff:el('frage').value.trim()}); };
+    el('suche').onsubmit = e => { e.preventDefault(); vorlesen = false; lade('suche', {begriff:el('frage').value.trim()}); };
     el('lesen').onclick = () => { stopp(); lies(position, stimme); };
     el('stopp').onclick = stopp;
-    window.readfreeBefehl = text => {
-        const m = /^(?:paul[,\s]+)?(?:suche?|öffne|finde)\s+(?:die\s+)?pdf\s+(.+)/i.exec(String(text).trim());
-        if (!m) return false;
+    window.readfreeSuchen = (begriff, laut) => {
+        if (typeof begriff !== 'string' || !begriff.trim()) return false;
         appAktiviereTab('readfree');
-        el('frage').value = m[1].trim();
+        el('frage').value = begriff.trim();
+        vorlesen = laut === true;
         lade('suche', {begriff:el('frage').value});
         return true;
+    };
+    /** Getippter Satz: Ob er ein Befehl ist, entscheidet dieselbe Erkennung wie beim Sprechen (sprachbefehl_service.py). */
+    window.readfreeBefehl = async text => {
+        if (typeof text !== 'string' || text.length > 200 || !/pdf|cloud/i.test(text)) return false;
+        try {
+            const r = await fetch('/api/voice/befehl', {method:'POST', headers:{'Content-Type':'application/json'},
+                body:JSON.stringify({text})});
+            const b = r.ok ? await r.json() : {};
+            return b.aktion === 'pdf_suchen' && window.readfreeSuchen(b.parameter.begriff, b.parameter.vorlesen);
+        } catch (_e) {
+            return false;
+        }
     };
 })();
