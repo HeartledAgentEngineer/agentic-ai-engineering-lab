@@ -1,5 +1,18 @@
 ## Unveröffentlicht
 
+## [0.11.93] - 2026-12-29
+
+### Neu
+- Im Anruf am Tablet hört Orbi weiter zu, während er denkt oder spricht. Dazwischenreden unterbricht ihn, Nachgeschobenes kommt direkt danach dran.
+  „Stopp“ macht ihn still. Hält er sich zweimal selbst für dich, gilt für diesen Anruf wieder nur Antippen (#796).
+- Dauert eine Antwort länger als eine Sekunde, meldet sich Orbi sofort kurz (#796).
+- `orbi.log` hält fest, wie lange Umwandeln, Denken und Stimme dauern, ohne Wortlaut (#796).
+
+### Geändert
+- „Öffne mal das Kanban-Board für …“ und „kannst du das wieder schließen“ gehen ohne Sprachmodell, auch mit Füllwörtern (#796).
+- Das Satzende gilt nach 0,9 statt 1,1 Sekunden Pause (#796).
+- Ein „Ja“ mitten in Orbis Satz führt nichts aus. Orbi bittet darum, es danach zu wiederholen (#796).
+
 ## [0.11.92] - 2026-12-29
 
 ### Geändert

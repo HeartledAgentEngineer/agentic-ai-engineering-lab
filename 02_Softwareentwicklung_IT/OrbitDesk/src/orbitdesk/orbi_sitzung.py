@@ -377,7 +377,7 @@ class Sitzung:
                 lauf.eintrag["fertig"] = True
             # Ein Ereignis je Anfrage, ohne Wortlaut: Weg (lokal/planer/bestaetigung/sperre/llm) und Lesebefehl-Name.
             art, intent = getattr(lauf, "weg", ("llm", "-"))
-            orbi_log.ereignis("weg", art=art, intent=intent, zeichen=len(text))
+            orbi_log.ereignis("weg", art=art, intent=intent, zeichen=len(text), ms=round((time.monotonic() - lauf.t_start) * 1000))
 
     def _antworten(self, text: str, on_sentence: Callable[[str], None], cancel: Any = None, *,
                    lauf: Lauf, ersetzt: Lauf | None = None, fokus_thema: str | None = None) -> str:
@@ -534,6 +534,8 @@ class Sitzung:
         if roh is None:
             return None
         plan = orbi_planer.validieren([roh], self._themen(), text)
+        if isinstance(plan, orbi_planer.Rueckfrage) and roh["args"].get("ansicht") == "projekt":
+            return None      # #796: verhörter Projektname, das Sprachmodell kann ihn meist zuordnen
         ausgabe.lauf.weg = ("lokal", "bedienen")
         if isinstance(plan, orbi_planer.Rueckfrage):
             return self._abschliessen(ausgabe, plan.text)

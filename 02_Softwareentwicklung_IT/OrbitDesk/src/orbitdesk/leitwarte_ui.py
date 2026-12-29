@@ -8243,11 +8243,23 @@ def render_js() -> str:
   el("chat-diktat").addEventListener("click", function () { if (!diktat) { diktatStarten(DIKTAT_CHAT); } else { diktatStoppen(); } });
 
   // --- Anruf auf diesem Gerät (#769): zuhören, Satzende erkennen, fragen, antworten, wieder zuhören. Dieselben Wege wie 🎙 und Senden. ---
-  var RUF_PAUSE_MS = 1100, RUF_HOECHSTENS_MS = 50000, RUF_STILL_MS = 120000;
-  function rufOhr() { return { grund: 0.004, laut: 0, leise: 0, dauer: 0, still: 0, spricht: false }; }
+  var RUF_PAUSE_MS = 900, RUF_HOECHSTENS_MS = 50000, RUF_STILL_MS = 120000;
+  var RUF_MOMENT_MS = 1000, RUF_MOMENT = ["Okay, einen Moment.", "Moment, ich schaue nach."];
+  function rufOhr() { return { grund: 0.004, laut: 0, leise: 0, dauer: 0, still: 0, spricht: false, echo: 0, eigen: 0 }; }
   // Ein Stück Ton auswerten. „ende“ heißt: Satz fertig, „nichts“: nur ein Geräusch, „stille“: lange hat niemand gesprochen.
-  function rufHorchen(o, pegel, ms) {
+  // `eigen`: Aus dem Lautsprecher kommt gerade Orbis Stimme. Dann zählt nur, was deutlich lauter ist als ihr Rest im Mikrofon.
+  function rufHorchen(o, pegel, ms, eigen) {
     var da = pegel > Math.max(0.012, o.grund * 3);
+    if (eigen && !o.spricht) {
+      o.eigen += ms;
+      if (o.eigen < 600 || pegel < Math.max(0.02, o.echo * 2)) { o.echo = o.echo ? o.echo + (pegel - o.echo) * 0.15 : pegel; }
+      da = o.eigen >= 600 && pegel > Math.max(0.03, o.echo * 3);
+      o.laut = da ? o.laut + ms : 0; o.still = 0;
+      if (o.laut < 300) { return ""; }
+      o.spricht = true; o.leise = 0; o.dauer = o.laut;
+      return "beginn";
+    }
+    if (!eigen) { o.eigen = 0; }
     o.grund += (pegel - o.grund) * (da ? 0.002 : 0.05);      // gleichmäßiges Rauschen gilt nach und nach als Ruhe
     if (!o.spricht) {
       o.laut = da ? o.laut + ms : 0; o.still += ms;
@@ -8263,32 +8275,65 @@ def render_js() -> str:
   }
   function rufZeigen(lauf, zustand, text) {
     lauf.zustand = zustand; anrufSpricht = zustand === "sprechen";
-    if (lauf.strom) { lauf.strom.getAudioTracks().forEach(function (t) { t.enabled = zustand === "hoeren"; }); }      // stumm, solange Orbi denkt oder spricht
+    if (lauf.strom) { lauf.strom.getAudioTracks().forEach(function (t) { t.enabled = zustand === "hoeren" || !lauf.nurTippen; }); }      // #796: hört auch beim Denken und Sprechen zu
     var an = ruf === lauf, st = el("anruf-stand");
     el("anruf").classList.toggle("an", an); el("anruf").textContent = an ? "🔴 Auflegen" : "📞 Anruf";
     st.classList.remove("hidden"); st.classList.toggle("spricht", anrufSpricht);
     standZeigen(an && zustand === "denken" ? "denkt" : an && zustand === "verstehen" ? "versteht" : "",
-      text || (anrufSpricht ? "🔊 Orbi spricht · hier antippen unterbricht" : ANRUF_TEXT[zustand]));
+      text || (anrufSpricht ? "🔊 Orbi spricht · " + (lauf.nurTippen ? "hier antippen unterbricht" : "sprich einfach dazwischen oder tippe hier") : ANRUF_TEXT[zustand]));
   }
   function rufHoeren(lauf, nichtsGehoert) {
     if (ruf !== lauf) { return; }
     lauf.stuecke = []; lauf.ohr = lauf.ohr || rufOhr(); lauf.taubBis = Date.now() + 350;      // Nachhall abwarten
+    lauf.offen = lauf.nach = null; lauf.dazwischen = false;
     if (!nichtsGehoert) { lauf.ohr.still = 0; }      // bloße Geräusche halten den Anruf nicht offen
     rufZeigen(lauf, "hoeren");
   }
   function rufTon(lauf, werte, rate) {
-    if (ruf !== lauf || lauf.zustand !== "hoeren" || Date.now() < lauf.taubBis) { return; }
-    var summe = 0, ms = werte.length / rate * 1000;
+    var hoert = lauf.zustand === "hoeren", redet = lauf.zustand === "sprechen";
+    if (ruf !== lauf || !lauf.ohr || (hoert ? Date.now() < lauf.taubBis : lauf.nurTippen)) { return; }
+    var summe = 0, ms = werte.length / rate * 1000, eigen = redet || tonOffen > 0 || !!(window.speechSynthesis && speechSynthesis.speaking);
     for (var i = 0; i < werte.length; i++) { summe += werte[i] * werte[i]; }
-    var was = rufHorchen(lauf.ohr, Math.sqrt(summe / werte.length), ms);
-    if (was === "beginn") { standZeigen("", "🎙 Orbi hört dich gerade"); }
-    if (was === "nichts") { standZeigen("", ANRUF_TEXT.hoeren); }
+    var was = rufHorchen(lauf.ohr, Math.sqrt(summe / werte.length), ms, eigen);
+    if (was === "beginn") {
+      if (hoert) { lauf.gilt = gezeigterVorschlag; }      // „ja“ gilt dem Vorschlag, der beim Losreden dastand
+      else if (redet) {      // dazwischengeredet: Orbi verstummt, der Anfang des Satzes bleibt erhalten
+        var anfang = lauf.stuecke; stille();
+        if (lauf.zustand !== "hoeren") { rufHoeren(lauf); }
+        lauf.stuecke = anfang; lauf.taubBis = 0; lauf.dazwischen = true; hoert = true;
+      }
+      if (hoert) { standZeigen("", "🎙 Orbi hört dich gerade"); }
+    }
+    if (was === "nichts" && hoert) { standZeigen("", ANRUF_TEXT.hoeren); }
     lauf.stuecke.push(new Float32Array(werte));
     if (was === "nichts" || (!lauf.ohr.spricht && was !== "ende")) { while (lauf.stuecke.length * ms > 600) { lauf.stuecke.shift(); } }      // nur ein kurzer Vorlauf bleibt
-    if (was === "stille") { rufEnde("Anruf beendet, weil es lange still war"); }
-    if (was === "ende") { var stuecke = lauf.stuecke; lauf.stuecke = []; rufSatz(lauf, stuecke, rate); }
+    if (was === "stille") { if (hoert) { rufEnde("Anruf beendet, weil es lange still war"); } else { lauf.ohr.still = 0; } }
+    if (was === "ende") {
+      var stuecke = lauf.stuecke; lauf.stuecke = [];
+      if (hoert) { rufSatz(lauf, stuecke, rate, lauf.dazwischen); return; }
+      lauf.nach = { stuecke: (lauf.nach ? lauf.nach.stuecke : []).concat(stuecke), rate: rate };      // kommt gleich nach der laufenden Frage dran
+    }
+    if (!hoert && (was === "ende" || was === "nichts")) { rufWeiter(lauf); }
   }
-  async function rufSatz(lauf, stuecke, rate) {
+  // #796: Erst das Nachgeschobene, dann die Antwort. Wer noch redet, wird nicht übertönt.
+  function rufWeiter(lauf) {
+    if (ruf !== lauf || lauf.arbeitet || lauf.ohr.spricht) { return; }
+    var n = lauf.nach;
+    lauf.nach = null;
+    if (n) { rufSatz(lauf, n.stuecke, n.rate, true); } else if (lauf.offen) { var o = lauf.offen; lauf.offen = null; rufAntwort(lauf, o.text, o.nurGeraet); }
+  }
+  function rufEcho(gehoert, gesagt) {      // hat das Mikrofon nur Orbi selbst aufgenommen?
+    function worte(t) { return String(t || "").toLowerCase().match(/[a-z0-9äöüß]+/g) || []; }
+    var da = worte(gesagt), w = worte(gehoert);
+    return w.length > 1 && w.filter(function (x) { return da.indexOf(x) >= 0; }).length >= w.length * 0.8;
+  }
+  function rufFalsch(lauf) {      // zweimal grundlos unterbrochen: für diesen Anruf gilt wieder nur Antippen
+    lauf.falsch = (lauf.falsch || 0) + 1;
+    if (lauf.falsch >= 2) { lauf.nurTippen = true; }
+  }
+  async function rufSatz(lauf, stuecke, rate, dazwischen) {
+    var moment = null;
+    lauf.arbeitet = true;
     rufZeigen(lauf, "verstehen");
     try {
       var menge = stuecke.reduce(function (n, s) { return n + s.length; }, 0), ton = tonRaum.createBuffer(1, menge, rate), ort = 0;
@@ -8298,16 +8343,43 @@ def render_js() -> str:
       var r = await fetch("/api/orbi/diktat", { method: "POST", body: wav, headers: { Authorization: "Bearer " + token(), "Content-Type": "audio/wav" } });
       var d = await r.json();
       if (ruf !== lauf) { return; }      // aufgelegt: nichts mehr an Orbi geben
-      if (r.status === 422) { rufHoeren(lauf, true); return; }      // nichts verstanden
+      if (r.status === 422) {      // nichts verstanden
+        lauf.arbeitet = false;
+        if (lauf.dazwischen) { rufFalsch(lauf); }
+        if (lauf.offen || lauf.nach || lauf.ohr.spricht) { rufWeiter(lauf); } else { rufHoeren(lauf, true); }
+        return;
+      }
       if (r.status === 401 || r.status === 403) { diktatMelden(d.fehler || "Nicht erlaubt."); rufEnde("Anruf beendet"); return; }
       if (!r.ok) { throw new Error(d.fehler || "Die Umwandlung hat nicht geklappt."); }
       if (/^\s*(auflegen|leg (bitte )?auf|anruf beenden|tschüss|tschüß)[\s.!]*$/i.test(d.text)) { rufEnde("Anruf beendet"); return; }
+      if (dazwischen && rufEcho(d.text, lauf.sagt)) {
+        lauf.arbeitet = false;
+        if (lauf.dazwischen) { rufFalsch(lauf); }
+        if (lauf.offen || lauf.nach || lauf.ohr.spricht) { rufWeiter(lauf); } else { rufHoeren(lauf); }
+        return;
+      }
+      lauf.offen = null;
+      if (dazwischen && /^\s*(stopp?|halt|warte( mal)?|abbrechen|schon gut|egal|vergiss (es|das))[\s.!]*$/i.test(d.text)) { lauf.arbeitet = false; rufHoeren(lauf); return; }
+      if (dazwischen && /^\s*(ja|jep|jawohl|okay|ok|genau|passt|einverstanden|leg los|dann|mach(e)?( das| es)?|deleg[a-z]+|führ(e)? das aus|bestätigt?)\b/i.test(d.text) && gezeigterVorschlag && d.text.trim().split(/\s+/).length < 5) {
+        lauf.arbeitet = false;      // „ja“ zählt erst, wenn der Vorschlag zu Ende vorgelesen ist
+        rufAntwort(lauf, "Ich war noch nicht fertig. Wenn ich das so machen soll, sag bitte noch einmal ja."); return;
+      }
       rufZeigen(lauf, "denken");
-      var x = await fragen(d.text);
-      lauf.fehler = 0;
+      if (!/^\s*(ja|nein)\b/i.test(d.text)) {
+        moment = setTimeout(function () {      // dauert es länger, meldet sich Orbi sofort
+          if (ruf !== lauf || !lauf.arbeitet || lauf.ohr.spricht) { return; }
+          lauf.sagt = RUF_MOMENT[lauf.momentNr = ((lauf.momentNr || 0) + 1) % RUF_MOMENT.length];
+          lauf.darf = true; sprechen(lauf.sagt, 100); lauf.darf = false;
+        }, RUF_MOMENT_MS);
+      }
+      var x = await fragen(d.text, dazwischen ? (/^\s*nein\b/i.test(d.text) ? gezeigterVorschlag : "") || "keiner" : lauf.gilt || "keiner");
+      clearTimeout(moment);
+      lauf.fehler = 0; lauf.arbeitet = false;
       if (ruf !== lauf) { return; }
-      if (x && x.ok) { rufAntwort(lauf, x.d.antwort, x.d.nur_geraet); } else { rufAntwort(lauf, "Das hat gerade nicht geklappt. Den Grund siehst du im Chat."); }
+      lauf.offen = x && x.ok ? { text: x.d.antwort, nurGeraet: x.d.nur_geraet } : { text: "Das hat gerade nicht geklappt. Den Grund siehst du im Chat." };
+      rufWeiter(lauf);
     } catch (e) {
+      clearTimeout(moment); lauf.arbeitet = false;
       if (ruf !== lauf) { return; }
       diktatMelden(e instanceof TypeError ? "OrbitDesk ist gerade nicht erreichbar." : e.message);
       lauf.fehler = (lauf.fehler || 0) + 1;
@@ -8318,11 +8390,15 @@ def render_js() -> str:
     var runde = lauf.runde = (lauf.runde || 0) + 1, wache = null;
     function weiter() { clearTimeout(wache); if (ruf === lauf && lauf.runde === runde && lauf.zustand === "sprechen") { rufHoeren(lauf); } }
     rufZeigen(lauf, "sprechen");
+    lauf.sagt = text; lauf.dazwischen = false; lauf.stuecke = []; lauf.ohr.laut = lauf.ohr.eigen = 0;
     lauf.darf = true;
     var geht = sprechen(text, 900, weiter, nurGeraet);
     lauf.darf = false;
     if (!geht) { weiter(); return; }
     wache = setTimeout(function () { if (ruf === lauf && lauf.runde === runde) { stille(); } }, 20000 + Math.min(1000, String(text || "").length) * 120);      // meldet die Stimme ihr Ende nie, geht es trotzdem weiter
+  }
+  function rufVorrat() {      // die kurzen Sätze liegen danach fertig am PC
+    if (PC_STIMMEN[stimmeWahl]) { RUF_MOMENT.forEach(function (t) { tonHolen(t, stimmeWahl).catch(function () {}); }); }
   }
   async function rufStarten() {
     if (anrufAktiv) { blase("Am PC läuft gerade ein Anruf.", "orbi hinweis"); return; }
@@ -8346,7 +8422,7 @@ def render_js() -> str:
     lauf.knoten.onaudioprocess = function (e) { rufTon(lauf, e.inputBuffer.getChannelData(0), e.inputBuffer.sampleRate); };
     lauf.quelle.connect(lauf.knoten); lauf.knoten.connect(tonRaum.destination);
     if (navigator.wakeLock) { navigator.wakeLock.request("screen").then(function (w) { if (ruf === lauf) { lauf.wach = w; } else { w.release(); } }).catch(function () {}); }
-    rufHoeren(lauf);
+    rufHoeren(lauf); rufVorrat();
   }
   function rufEnde(text) {
     var lauf = ruf;
