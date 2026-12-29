@@ -17,6 +17,7 @@ _TEILE: Dict[str, Tuple[str, Tuple[str, ...]]] = {
     "archiv_weiterlesen": ("lese im Chat weiter", ()),
     "whatsapp_neu": ("schaue in deine neuen WhatsApp-Nachrichten", ()),
     "whatsapp_gruppen": ("schaue in deine WhatsApp-Gruppen", ()),
+    "whatsapp_anlass_vorschlaege": ("schaue nach Anlass-Vorschlägen aus deinen WhatsApp-Bildern", ()),
     "erinnerungen_suchen": ("suche in deinen Erinnerungen", ("frage",)),
     "notizen_suchen": ("suche in deinen Notizen", ("frage", "person")),
     "dateien_suchen": ("suche in deinen Dateien", ("stichwort",)),

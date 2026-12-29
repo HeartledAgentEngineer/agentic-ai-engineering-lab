@@ -7,6 +7,7 @@ Router: Wissensspeicher — Zeitachse, Original-Nachlesen, Bewusstsein.
   GET /api/archiv/wissen/frage        Hybridsuche, Treffer zeitlich sortiert
   GET /api/archiv/wissen/original     Originaltext einer Fundstelle + Kontext
   GET /api/archiv/wissen/ueberblick   Prompt-Baustein „was mein Agent weiß"
+  GET /api/archiv/wissen/anlass-vorschlaege  Rein lesende Anlass-Vorschlaege (#635)
 
 Diese Datei ist absichtlich **neu und separat** von ``router/archiv.py``
 (dort stehen ``/status`` und ``/suche``): Der Haupt-Agent hängt sie mit einer
@@ -101,3 +102,25 @@ def ueberblick() -> Dict[str, Any]:
     System-Prompt — Einbauort steht in ``docs/konzept-wissensspeicher.md``.
     """
     return _dienst().ueberblick()
+
+
+@router.get("/anlass-vorschlaege")
+def anlass_vorschlaege(
+    abstand_tage: int = Query(default=1, ge=0, le=14, description="Max. Tagesabstand im selben Chat"),
+    min_bilder: int = Query(default=1, ge=1, le=50, description="Mindestzahl Bilder je Vorschlag"),
+    limit: int = Query(default=20, ge=1, le=100, description="Hoechstzahl Vorschlaege"),
+    chat: str = Query(default="", description="Optionaler Filter auf Chat-Titel oder -Kennung"),
+) -> Dict[str, Any]:
+    """Rein lesende Anlass-Vorschlaege aus WhatsApp-Bildern & -Nachrichten (#635 Schritt 3).
+
+    Legt keine Anlaesse an und veraendert keine bestehenden Daten.
+    """
+    from app.services.whatsapp_anlass_vorschlaege import anlass_vorschlaege_aus_chat
+
+    return anlass_vorschlaege_aus_chat(
+        _dienst().pfad,
+        abstand_tage=abstand_tage,
+        min_bilder=min_bilder,
+        max_vorschlaege=limit,
+        chat_filter=chat or None,
+    )
