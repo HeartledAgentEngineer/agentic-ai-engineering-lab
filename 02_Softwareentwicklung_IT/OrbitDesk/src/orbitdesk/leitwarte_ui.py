@@ -539,6 +539,22 @@ _SEITE = """<!doctype html>
     .landereihe b { color:#cfe3ff; }
     .leer { color:var(--muted); font-size:.84rem; font-style:italic; padding:4px 2px; }
     .gruppe { font-size:.76rem; letter-spacing:.09em; text-transform:uppercase; color:var(--akzent1); margin-top:4px; font-weight:700; }
+    #spalte-gelandet .kappe { flex-wrap:wrap; gap:6px; }
+    #spalte-gelandet .reiter { max-width:100%; }
+    #spalte-gelandet .reiter button { min-height:32px; }
+    #sp-gelandet .neu-seit { overflow-wrap:anywhere; }
+    @media (max-width:760px) {
+      #konsole-kern { overflow-x:auto; scroll-snap-type:x proximity; }
+      #konsole-kern > .glas, #konsole-kern > .spalte { flex:0 0 94% !important; scroll-snap-align:start; }
+      #konsole-kern > .trenner { display:none !important; }
+      #spalte-gelandet .reiter button { min-height:40px; }
+    }
+    .erledigt-wahl { width:100%; min-height:40px; margin-bottom:6px; padding:0 8px; border-radius:8px; border:1px solid rgba(110,205,255,.35); background:#0d2138; color:#eef7ff; font:inherit; }
+    .erledigt-kopf { width:100%; display:flex; align-items:center; gap:8px; min-height:40px; text-align:left; }
+    .erledigt-kopf b { flex:1 1 auto; min-width:0; overflow:hidden; text-overflow:ellipsis; }
+    .neu-seit { font-size:.8rem; color:var(--muted); padding:2px 8px 6px; }
+    .neu-seit summary { cursor:pointer; padding:8px 0; color:#d7eeff; }
+    .neu-seit div { padding:2px 0; line-height:1.35; }
     .gruppe.projekt { display:flex; flex-wrap:wrap; align-items:center; gap:2px 7px; padding:5px 7px; border-radius:8px; cursor:pointer; }
     .gruppe.projekt:hover, .gruppe.projekt:focus-visible { background:rgba(110,205,255,.1); }
     .gruppe .griff { cursor:grab; opacity:.55; letter-spacing:0; }
@@ -4600,21 +4616,90 @@ def render_js() -> str:
     }
     // #426: „Noch aufzuräumen“ heißt, Arbeitsordner oder Branch liegen noch auf diesem PC (`aufzuraeumen` vom Server).
     var geOffen = gelandet.filter(function (p) { return p.aufzuraeumen; }), geFertig = gelandet.filter(function (p) { return !p.aufzuraeumen; });
+    if (gelandetReiter === "fertig") { erledigtLaden(); }
     [["ge-offen", "Aufräumen", geOffen, "offen"], ["ge-fertig", "Erledigt", geFertig, "fertig"]].forEach(function (r) {
       var an = gelandetReiter === r[3], knopf = el(r[0]);
       knopf.textContent = r[1] + " (" + r[2].length + ")";
       knopf.classList.toggle("an", an); knopf.setAttribute("aria-selected", String(an));
     });
-    spalte("sp-gelandet", gelandetReiter === "offen" ? geOffen : geFertig, function (l, p) {
+    var projekte = gelandetReiter === "fertig" && erledigtDaten && erledigtDaten.projekte;
+    if (projekte) { erledigtZeigen(projekte, geOffen); return; }
+    if (gelandetReiter === "fertig") {
+      spalte("sp-gelandet", [], gelandetKarte, erledigtFehler ? "Verlauf nicht erreichbar. Erneuter Abruf in einer Minute." : "Projekte werden geladen …");
+      return;
+    }
+    spalte("sp-gelandet", gelandetReiter === "offen" ? geOffen : geFertig, gelandetKarte, gelandetReiter === "offen" ? "Alles aufgeräumt." : "noch keine gemergten PRs");
+  }
+  function gelandetKarte(l, p) {
       karte(l, aufgabeNr(p) + " " + p.titel.replace(/\s*\(#\d+\)$/, ""), "gemergt " + datum(p.gemergt), p.url, harnessVon(p.projekt),
         "g" + p.nummer, "MERGED", "", {
           titel: "Gemergt: PR #" + p.nummer + " · " + p.titel,
           zeilen: ["Branch: " + p.branch, "Gemergt am: " + datum(p.gemergt),
-                   p.aufzuraeumen ? "Arbeitsordner oder Branch liegt noch auf diesem PC." : "Arbeitsordner und Branch sind aufgeräumt."],
+                   p.aufzuraeumen ? "Arbeitsordner oder Branch liegt noch auf diesem PC." : p.aufzuraeumen === false ? "Arbeitsordner und Branch sind aufgeräumt." : "In main übernommen."],
           thema: p.projekt, worktree: p.aufzuraeumen ? p.branch : "", gelandet: true, url: p.url, landung: p.nummer,
           beschreibung: { art: "pr", nummer: p.nummer }
         });
-    }, gelandetReiter === "offen" ? "Alles aufgeräumt." : "noch keine gemergten PRs");
+  }
+  // #756: „Erledigt“ nach Projekten. Die lange Liste kommt erst, wenn der Reiter offen ist, und höchstens jede Minute neu.
+  var erledigtDaten = null, erledigtZeit = 0, erledigtLaeuft = false, erledigtFehler = false, erledigtProjekt = "",
+      erledigtAuf = Object.create(null), erledigtAlle = Object.create(null), neuAuf = Object.create(null), ERLEDIGT_KURZ = 5;
+  function erledigtLaden() {
+    if (erledigtLaeuft || Date.now() - erledigtZeit < 60000) { return; }
+    erledigtLaeuft = true;
+    fetch("/api/erledigt", { headers: { Authorization: "Bearer " + token() } })
+      .then(function (r) { return r.ok ? r.json() : null; })
+      .then(function (d) {
+        erledigtFehler = !d || !Array.isArray(d.projekte);
+        if (!erledigtFehler) { erledigtDaten = d; }
+      })
+      .catch(function () { erledigtFehler = true; })
+      .then(function () { erledigtLaeuft = false; erledigtZeit = Date.now(); if (gelandetReiter === "fertig") { listenAuffrischen(); } });
+  }
+  function aufgabeTitel(p) { return aufgabeNr(p) + " " + kurzTitel(p.titel.replace(/\s*\(#\d+\)$/, "")); }
+  function neuSeitZeigen(l, g) {
+    if (!g.schaufenster) {
+      knoten("div", erledigtDaten.schaufenster_lesbar ? "Schaufenster: keine Übernahme gefunden, Stand unbekannt" : "Schaufenster: gerade nicht lesbar", l, "neu-seit");
+      return;
+    }
+    if (!g.neu) { knoten("div", "Schaufenster ist auf dem Stand vom " + datum(g.schaufenster), l, "neu-seit"); return; }
+    var kasten = knoten("details", undefined, l, "neu-seit");
+    kasten.open = !!neuAuf[g.projekt];
+    kasten.addEventListener("toggle", function () { neuAuf[g.projekt] = kasten.open; });
+    knoten("summary", "Neu seit dem Schaufenster: " + (g.mindestens ? "mindestens " : "") + g.neu, kasten);
+    knoten("div", "Letzte Übernahme " + datum(g.schaufenster), kasten);
+    g.alle.slice(0, g.neu).forEach(function (p) { knoten("div", aufgabeTitel(p), kasten); });
+  }
+  function erledigtZeigen(projekte, nochAufzuraeumen) {
+    var offen = new Set(nochAufzuraeumen.map(function (p) { return p.nummer; }));
+    projekte = projekte.filter(function (g) { return sichtbar(g.projekt); }).map(function (g) {
+      var fertig = g.aufgaben.filter(function (p) { return !offen.has(p.nummer); });
+      return Object.assign({}, g, { aufgaben: fertig, alle: g.aufgaben });      // „Neu“ zählt auch, was noch aufzuräumen ist
+    }).filter(function (g) { return g.aufgaben.length || g.neu; });
+    el("ge-fertig").textContent = "Erledigt (" + projekte.reduce(function (n, g) { return n + g.aufgaben.length; }, 0) + ")";
+    if (!projekte.some(function (g) { return g.projekt === erledigtProjekt; })) { erledigtProjekt = ""; }
+    var gezeigt = projekte.filter(function (g) { return !erledigtProjekt || g.projekt === erledigtProjekt; });
+    spalte("sp-gelandet", [null].concat(gezeigt), function (l, g) {
+      if (!g) {
+        if (erledigtFehler) { knoten("div", "Aktualisierung fehlgeschlagen · letzter bekannter Stand", l, "neu-seit"); }
+        if (!projekte.length) { knoten("div", "Keine erledigten Aufgaben für diese Auswahl.", l, "leer"); return; }
+        var wahl = auswahl(l, [{ wert: "", text: "Alle Projekte" }].concat(projekte.map(function (x) { return { wert: x.projekt, text: (x.projekt || "Ohne Projekt") + " · " + x.aufgaben.length }; })),
+          erledigtProjekt, function (v) { erledigtProjekt = v; if (v) { erledigtAuf[v] = true; } l.scrollTop = 0; dockZeigen(); });
+        wahl.classList.add("erledigt-wahl"); wahl.setAttribute("aria-label", "Projekt auswählen");
+        return;
+      }
+      var auf = !!erledigtAuf[g.projekt], kopf = knoten("button", undefined, l, "erledigt-kopf");
+      kopf.type = "button"; kopf.setAttribute("aria-expanded", String(auf));
+      knoten("span", auf ? "▾" : "▸", kopf); knoten("b", g.projekt || "Ohne Projekt", kopf); knoten("span", String(g.aufgaben.length), kopf, "pill");
+      kopf.addEventListener("click", function () { erledigtAuf[g.projekt] = !auf; dockZeigen(); });
+      if (g.projekt) { neuSeitZeigen(l, g); }
+      if (!auf) { return; }
+      var alle = erledigtAlle[g.projekt];
+      (alle ? g.aufgaben : g.aufgaben.slice(0, ERLEDIGT_KURZ)).forEach(function (p) { gelandetKarte(l, p); });
+      if (!alle && g.aufgaben.length > ERLEDIGT_KURZ) {
+        steuerKnopf(l, (g.aufgaben.length - ERLEDIGT_KURZ) + " weitere zeigen", function () { erledigtAlle[g.projekt] = true; dockZeigen(); });
+      }
+    }, "");
+    if (erledigtDaten.ab) { knoten("div", "Gemergt seit " + datum(erledigtDaten.ab) + ". Älteres steht auf GitHub.", el("sp-gelandet"), "neu-seit"); }
   }
   [["ge-offen", "offen"], ["ge-fertig", "fertig"]].forEach(function (r) {
     el(r[0]).addEventListener("click", function () { gelandetReiter = r[1]; dockZeigen(); });

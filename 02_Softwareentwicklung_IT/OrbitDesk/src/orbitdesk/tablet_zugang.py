@@ -34,7 +34,7 @@ from . import entscheidungen, hermes_kosten, leitwarte_ui, orbi_diktat, signale
 STANDARD_PORT = 8766
 SEITEN = frozenset({"/leitwarte", "/leitwarte.js", "/three.min.js", "/orbitdesk.ico", "/favicon.ico",
                     "/assets/hangar.jpg", "/assets/shuttle.png"})
-DATEN = frozenset({"/api/version", "/api/board", "/api/aktivitaet", "/api/commits", "/api/hermes/kosten",
+DATEN = frozenset({"/api/version", "/api/board", "/api/aktivitaet", "/api/commits", "/api/erledigt", "/api/hermes/kosten",
                    "/api/beschreibung"})
 ERLAUBT = SEITEN | DATEN
 STEUERN_LESEN = frozenset({"/api/steuerung", "/api/verwaltung", "/api/chat/mitlesen", "/api/entscheidungen",

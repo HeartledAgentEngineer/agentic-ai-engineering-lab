@@ -745,6 +745,16 @@ class _OrbitDeskHandler(BaseHTTPRequestHandler):
             except Exception:  # noqa: BLE001 - saubere Antwort statt Verbindungsabbruch
                 self._sende_json(HTTPStatus.SERVICE_UNAVAILABLE, {"fehler": "GitHub antwortet gerade nicht."})
             return
+        if pfad == "/api/erledigt":   # #756: gemergte Aufgaben je Projekt, nur gelesen
+            if not self._bearer_ok():
+                self._sende_json(HTTPStatus.UNAUTHORIZED, {"fehler": "Nicht autorisiert."})
+                return
+            try:
+                from . import erledigt
+                self._sende_json(HTTPStatus.OK, erledigt.lesen(leitwarte_daten.repo_wurzel()))
+            except Exception:  # noqa: BLE001 - saubere Antwort statt Verbindungsabbruch, ohne Inhalt
+                self._sende_json(HTTPStatus.SERVICE_UNAVAILABLE, {"fehler": "GitHub antwortet gerade nicht."})
+            return
         if pfad == "/api/commits":   # #451: Commits einer Aufgabe, nur lokal gelesen
             if not self._bearer_ok():
                 self._sende_json(HTTPStatus.UNAUTHORIZED, {"fehler": "Nicht autorisiert."})

@@ -137,6 +137,9 @@ OrbitDesk ist die verlässliche Steuerzentrale für mehrere parallele Coding-Pro
   vergrößert, zwei Quadrate stellen die Originalgröße her. Der Pfeil ganz rechts klappt die Spalte „Angekommen“ ein und aus,
   die beiden übrigen teilen sich den Platz. „Angekommen“ trennt „Aufräumen“ (Arbeitsordner oder Branch liegt noch
   auf diesem PC) von „Erledigt“. Hinweiszeilen lassen sich mit × schließen und kommen erst bei neuer Lage wieder.
+- **Erledigt nach Projekten (#756):** „Erledigt“ zeigt die letzten 300 gemergten Pull Requests je Projekt zum Aufklappen, auch für
+  ein einzelnes Projekt. „Neu seit dem Schaufenster“ nennt die Aufgaben seit der letzten Übernahme ins Schaufensterrepo. Ohne
+  belegte Übernahme steht dort „Stand unbekannt“, reicht die Liste nicht so weit zurück, „mindestens“.
 - **Kurzfassung je Aufgabe (#395):** Ein Klick auf Aufgabe, Shuttle oder Pull Request zeigt „Worum geht es?“, „Was hast
   du davon?“, „Plan“, „Jetzt gerade“ und „Danach“. Die ersten drei stehen in der GitHub-Aufgabe und werden vom
   arbeitenden Agenten gepflegt, der Rest kommt aus Git, Chat-Signal und Reihenfolge. Aufbau in der Aufgabe:
