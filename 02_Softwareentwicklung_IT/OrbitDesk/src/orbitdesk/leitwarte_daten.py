@@ -564,10 +564,10 @@ GELANDET_LIMIT = 12
 
 
 def gelandet_lesen(repo: Path, runner: Runner = _ausfuehren,
-                   uhr: Callable[[], float] = time.monotonic) -> list[dict[str, Any]]:
+                   uhr: Callable[[], float] = time.monotonic, limit: int = GELANDET_LIMIT) -> list[dict[str, Any]]:
     """Zuletzt gemergte Pull Requests (Spalte „Gelandet“ und Lichter am Dock)."""
     roh = _gh_json("pr", "number,title,headRefName,mergedAt,url", repo, runner, uhr,
-                   zustand="merged", limit=GELANDET_LIMIT)
+                   zustand="merged", limit=limit)
     return [{
         "nummer": p.get("number"),
         "titel": p.get("title", ""),

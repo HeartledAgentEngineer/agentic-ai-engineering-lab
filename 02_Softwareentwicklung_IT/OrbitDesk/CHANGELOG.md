@@ -1,5 +1,11 @@
 ## Unveröffentlicht
 
+## [0.11.99] - 2026-12-29
+
+### Neu
+- „Erledigt“ ist nach Projekten geordnet, lässt sich nach Projekt filtern und reicht 300 Pull Requests zurück statt zwölf (#756).
+- Je Projekt steht „Neu seit dem Schaufenster“ mit den Aufgaben seit der letzten Übernahme. Gibt es keinen belegten Stand, steht „Stand unbekannt“ (#756).
+
 ## [0.11.98] - 2026-12-29
 
 ### Neu
