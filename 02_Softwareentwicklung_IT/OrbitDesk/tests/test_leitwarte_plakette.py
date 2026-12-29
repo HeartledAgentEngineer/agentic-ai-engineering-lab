@@ -47,6 +47,16 @@ def test_github_phase_nur_aus_belegtem_zustand():
                    "keinPr": ""}
 
 
+def test_uebersprungene_projekttests_stehen_auch_bei_landebereitschaft_da():
+    erg = _lauf("""
+        board = { stand_alter_s: 3 };
+        var satz = function (art) { return plakettenStand({ projekt: "alpha", name: "wt-alpha", branch: "fix/alpha-31", fort: 0.8, zustand: "schild", ci: "gruen",
+          pr: { nummer: 7, merge: "bereit", ci: "gruen", beleg: { art: art } } }, false).github; };
+        console.log(JSON.stringify([satz("belegt"), satz("uebersprungen")]));
+    """)
+    assert erg == ["Darf ich landen? · Alles grün", "Darf ich landen? · Projekttests übersprungen"]      # #559
+
+
 def test_plakette_chat_aktiv_zuletzt_oder_offen_und_wechsel():
     erg = _lauf("""
         board = { stand_alter_s: 3, belegungen: { alpha: { branch: "fix/alpha-31", worktree: "wt-alpha", issue: 31,

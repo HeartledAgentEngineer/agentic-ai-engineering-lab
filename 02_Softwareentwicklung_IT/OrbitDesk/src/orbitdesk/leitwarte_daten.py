@@ -27,7 +27,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Callable
 
-from . import chat_inspektor, leitwarte_aktivitaet, leitwarte_bindung, leitwarte_technik as lt, protokoll, signale, umgebungsvariablen
+from . import chat_inspektor, leitwarte_aktivitaet, leitwarte_bindung, leitwarte_technik as lt, protokoll, pruefbeleg, signale, umgebungsvariablen
 from .entscheidungen import atomar_schreiben
 
 Runner = Callable[[list[str], Path], str]
@@ -325,7 +325,7 @@ _CI_LAEUFT = {"IN_PROGRESS", "QUEUED", "PENDING", "WAITING", "REQUESTED", "EXPEC
 
 
 def ci_zustand(rollup: Any) -> str:
-    """CI-Stand eines PR aus `statusCheckRollup`: rot, laeuft, gruen oder leer (keine Checks)."""
+    """CI-Stand eines PR aus `statusCheckRollup`: rot, laeuft, gruen oder leer. Nur Übersprungenes belegt nichts, das ist auch leer (#559)."""
     if not isinstance(rollup, list) or not rollup:
         return ""
     ergebnisse = []
@@ -339,7 +339,7 @@ def ci_zustand(rollup: Any) -> str:
         return "rot"
     if any(s in _CI_LAEUFT or e in _CI_LAEUFT or (not e and s != "COMPLETED") for e, s in ergebnisse):
         return "laeuft"
-    return "gruen"
+    return "gruen" if any(e == "SUCCESS" for e, _ in ergebnisse) else ""
 
 
 def rote_pruefungen(rollup: Any) -> list[dict[str, str]]:
@@ -482,6 +482,7 @@ def pr_eintrag(p: dict[str, Any]) -> dict[str, Any]:
         "url": _github_url(p.get("url")),
         "ci": ci_zustand(p.get("statusCheckRollup")),
         "rot": rote_pruefungen(p.get("statusCheckRollup")),
+        "beleg": pruefbeleg.github(p.get("statusCheckRollup"), projekt_aus_branch(p.get("headRefName", ""))),
         "merge": merge_zustand(p.get("mergeStateStatus")),
         # #343: BLOCKED allein sagt nicht, warum - eine fehlende Freigabe belegt nur GitHubs Freigabestatus
         "freigabe_fehlt": p.get("reviewDecision") in ("REVIEW_REQUIRED", "CHANGES_REQUESTED"),
@@ -785,6 +786,7 @@ def board_daten(
     alle_prs = quelle("prs", lambda: prs_lesen(repo, runner, uhr, bei_alt=prs_veraltet, abruf=abruf))
     prs, p_sensibel = _filtern(alle_prs)
     technik_prs = lt.eigene(alle_prs, _sensibel)
+    abnahmen = pruefbeleg._lesen()
     for p in prs + technik_prs:
         # Die Liste ist bis zu 60 s alt, bei gestörtem GitHub Stunden: Was schon in main liegt, wartet nicht mehr.
         oid = p.pop("oid", "")
@@ -792,6 +794,7 @@ def board_daten(
         if p["ci"] == "gruen" and not p["entwurf"] and in_main_enthalten(repo, oid, runner):
             p["merge"] = "gelandet"
         p["landung"] = landestand(p, prs_alt[0] if prs_alt else None)
+        p["belege"] = pruefbeleg.zeilen(p, oid, abnahmen)
     ergebnis["github_abruf"] = next(iter(prs_alt or abruf), "")
     technik["prs"] = [lt.auszug(p, lt.PR) for p in technik_prs]
 
