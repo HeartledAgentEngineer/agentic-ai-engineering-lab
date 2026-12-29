@@ -1,5 +1,15 @@
 ## Unveröffentlicht
 
+## [0.12.6] - 2026-12-29
+
+### Neu
+- „Neues ansagen“ erzählt den ganzen Weg: Pull Request, Prüfung mit Ergebnis, Nacharbeit, Landeerlaubnis, Landung und Aufräumen. Dieselben Sätze stehen im Orbi-Chat (#866).
+- Im Projektchat liest „Ablauf vorlesen“ nur den Weg dieses Projekts vor, nie einzelne Chatbeiträge (#866).
+
+### Behoben
+- Der Anruf am Tablet hört auch leise Sprache. Bisher galt eine feste Lautstärke, und leises Sprechen wurde als Hintergrund gelernt. Die Welle zeigt jetzt, was das Mikrofon wirklich hört (#834).
+- Nach einem Update holt „Neues ansagen“ nach, was beim Neuladen geschah. Sperrt der Browser den Ton, steht groß „Ton ist stumm, hier tippen“ da, und ein Tipp genügt (#873).
+
 ## [0.12.5] - 2026-12-29
 
 ### Behoben

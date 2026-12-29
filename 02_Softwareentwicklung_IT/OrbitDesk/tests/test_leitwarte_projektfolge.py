@@ -160,7 +160,7 @@ def test_oberflaeche_ziehen_einklappen_tastatur_und_ueberblick():
     html, js = leitwarte_ui.render_html(), leitwarte_ui.render_js()
     assert 'id="issue-ueberblick"' in html
     dock = js[js.index("  function dockZeigen("):]
-    assert "if (ziehen) { return; }" in dock[:200]                 # die Liste springt nicht unter der Maus weg
+    assert dock.index("if (ziehen) { return; }") < dock.index("fokusBauen(")                 # die Liste springt nicht unter der Maus weg
     for teil in ('"aria-expanded"', "ev.altKey", "projektRang(a.p) - projektRang(b.p)", '"Projekte gleichzeitig"', '" von höchstens "'):
         assert teil in js, teil
 

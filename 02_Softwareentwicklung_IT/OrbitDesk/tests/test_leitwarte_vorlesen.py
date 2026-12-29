@@ -11,7 +11,7 @@ def _js(rest):
     js = leitwarte_ui.render_js()
     teil = js[js.index("  var vorlesenAn = false;"):js.index("  function ansagenZeigen(")]
     kopf = """
-var gesagt = [], gestoppt = 0, anrufAktiv = false, diktat = null, board = null, knoepfe = [];
+var fokusProjekt = "", gesagt = [], gestoppt = 0, anrufAktiv = false, diktat = null, board = null, knoepfe = [];
 var localStorage = { getItem: function () { return null; }, setItem: function () {} };
 var speechSynthesis = { cancel: function () { gestoppt++; }, getVoices: function () { return []; }, speak: function (s) { gesagt.push(s); } };
 var window = { speechSynthesis: speechSynthesis };
@@ -67,7 +67,7 @@ r = ansagenNeu(r.stand, { zeilen: [z(5, "still")], gelandet: [] }, 2000);
 r = ansagenNeu(r.stand, { zeilen: [z(5, "hakt")], gelandet: [p] }, 3000);
 console.log(JSON.stringify([erst, neu, r.saetze]));""")
     assert erst == [] and flackern == []
-    assert neu == ["alpha, Nummer 4 ist gestartet: Suche.", "alpha, Nummer 5 hakt. Bitte antworten.", "Gelandet, beta: Start klappt."]
+    assert neu == ["alpha, Nummer 4 ist gestartet: Suche.", "alpha, Nummer 5 hakt. Bitte antworten.", "Gelandet, beta: Start klappt. Der Merge ist durch."]
 
 
 def test_der_schalter_steht_in_der_reihe_ueber_dem_pult():
@@ -108,7 +108,7 @@ def test_offene_frage_aus_dem_chat_liest_das_geraet_nach_dem_pc():
     pc, geraet = _js("""stimmeWahl = "klaus"; ansagenAn = true; ansageStand = { zeilen: {}, da: {}, gesagt: {} };
 (async function () { ansagen({ kopf: "", zeilen: [{ projekt: "beta", nummer: 4, lage: "hakt", thema: "Suche", satz: "Die Prüfung ist rot." }, { projekt: "alpha", nummer: 3, lage: "wartet", satz: "Soll es lila sein?" }], gelandet: [] });
 var sofort = gesagt.length; await tonKette; console.log(JSON.stringify([geholt.map(function (g) { return g.text; }), [sofort].concat(texte())])); })();""")
-    assert " ".join(pc) == "beta, Nummer 4 hakt. Die Prüfung ist rot." and geraet[0] == 0 and geraet[-1].strip() == "Soll es lila sein?"
+    assert sorted(t.strip() for t in pc) == ["Die Prüfung ist rot.", "alpha, Nummer 3 wartet auf dich.", "beta, Nummer 4 hakt."] and geraet[0] == 0 and geraet[-1].strip() == "Soll es lila sein?"
 
 
 def test_startansage_kommt_erst_wenn_das_shuttle_im_orbit_ist():
@@ -121,5 +121,5 @@ shuttles[0].startZeit = null; pruefen(); console.log(JSON.stringify([aus, texte(
 
 def test_startansage_entfaellt_wenn_nichts_fliegt():
     assert _js("""ansagenAn = true; var shuttles = [], jetzt = 0; Date.now = function () { return jetzt; }; clearInterval = function () {};
-startAnsagen = [{ satz: "alpha ist gestartet.", nummer: 4, bis: 300000 }]; startTakt = 1; jetzt = 299000; startAnsagenPruefen(); var a = startAnsagen.length;
+startAnsagen = [{ satz: "alpha ist gestartet.", projekt: "alpha", nummer: 4, bis: 300000 }]; startTakt = 1; jetzt = 299000; startAnsagenPruefen(); var a = startAnsagen.length;
 jetzt = 301000; startAnsagenPruefen(); console.log(JSON.stringify([a, startAnsagen.length, startTakt, texte()]));""") == [1, 0, None, []]

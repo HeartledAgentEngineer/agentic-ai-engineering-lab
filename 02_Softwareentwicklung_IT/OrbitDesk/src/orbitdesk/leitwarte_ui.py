@@ -110,6 +110,8 @@ _SEITE = """<!doctype html>
     .ml-auftrag.begonnen, .ml-auftrag.angekommen { color:var(--ok); }
     #mitlesen-filter { display:flex; flex-wrap:wrap; gap:6px; }
     #mitlesen-filter:empty { display:none; }
+    #mitlesen-leiste { display:flex; flex-wrap:wrap; align-items:center; gap:6px; }
+    #ablauf-vorlesen { margin-left:auto; min-height:32px; padding:3px 11px; font-size:.76rem; } #ablauf-vorlesen.an { background:rgba(95,176,255,.42); border-color:#8cc8ff; }
     #mitlesen-filter button, .ml-aelter { font:inherit; font-size:.74rem; color:var(--muted); background:none; border:1px solid var(--rand-weich);
       border-radius:999px; padding:6px 12px; cursor:pointer; }
     #mitlesen-filter button[aria-pressed="true"] { color:var(--text); border-color:var(--rand); background:rgba(110,205,255,.16); }
@@ -524,6 +526,8 @@ _SEITE = """<!doctype html>
     .karte a { color:#9fd2ff; font-size:.78rem; display:inline-block; margin-top:3px; text-decoration:none; }
     .karte a:hover { text-decoration:underline; }
     .karte.leuchtet { box-shadow:0 0 0 2px #fff, 0 0 18px rgba(130,210,255,.55); }
+    #ton-sperre { position:fixed; top:10px; left:50%; transform:translateX(-50%); z-index:41; min-height:48px; padding:10px 20px; font-size:1rem; font-weight:700; white-space:nowrap;
+      background:#4a3408; border:2px solid var(--warn); color:#fff; } #ton-sperre.hidden { display:none; }      /* #873 */
     #ticker { position:fixed; top:0; left:calc(min(420px, 28vw) + 20px); right:calc(min(420px, 28vw) + 20px); z-index:40; height:28px; overflow:hidden; pointer-events:none;
               background:linear-gradient(90deg, rgba(10,20,40,.0), rgba(14,30,60,.92) 12%, rgba(14,30,60,.92) 88%,
               rgba(10,20,40,0)); border-bottom:1px solid rgba(120,170,230,.35); }
@@ -677,6 +681,7 @@ _SEITE = """<!doctype html>
     @media (max-width:640px) { .blase.ereignis:has(> .laut) { padding:4px 10px 36px; } }
     .blase.ereignis .zeit { display:inline; margin:0 7px 0 0; }
     .blase.ereignis.gelandet { border-left-color:#46d17a; } .blase.ereignis.hakt { border-left-color:#ff6b6b; } .blase.ereignis.wartet { border-left-color:var(--warn); }
+    .blase.ereignis.ablauf.gut { border-left-color:#46d17a; } .blase.ereignis.ablauf.rot { border-left-color:#ff6b6b; }
     .blase.wechsel { border-left:3px solid var(--akzent2); background:rgba(159,140,240,.13); font-size:.83rem; }
     .blase a { display:block; margin-top:4px; color:#9fd2ff; }
     .plan-stand { margin-top:7px; padding:7px 9px; border-left:3px solid #9fb4c8; border-radius:6px; background:rgba(120,190,255,.07); font-size:.85rem; }
@@ -882,7 +887,10 @@ _SEITE = """<!doctype html>
     <div id="fokus-inhalt"></div>
     <div id="mitlesen" aria-label="Projektverlauf">
       <div id="mitlesen-kopf" role="status"></div>
-      <div id="mitlesen-filter" role="group" aria-label="Verlauf zeigen von"></div>
+      <div id="mitlesen-leiste">
+        <div id="mitlesen-filter" role="group" aria-label="Verlauf zeigen von"></div>
+        <button id="ablauf-vorlesen" type="button" aria-pressed="false" title="Erzählt den Weg dieses Projekts vom Start über Pull Request und Prüfung bis zum Aufräumen. Solange das Projekt offen ist, schweigen die anderen.">🔔 Ablauf vorlesen</button>
+      </div>
       <div id="mitlesen-liste" tabindex="0"></div>
       <form id="chat-senden" class="hidden">
         <textarea id="chat-text" rows="2" maxlength="2000" placeholder="Nachricht an diesen Chat …"
@@ -912,6 +920,7 @@ _SEITE = """<!doctype html>
     </div>
   </section>
 
+  <button id="ton-sperre" class="hidden" type="button">🔇 Ton ist stumm, hier tippen</button>
   <div id="ui">
     <div id="hangar-buehne">
       <div id="bucht-start"></div>
@@ -4515,7 +4524,7 @@ def render_js() -> str:
 
   function dockZeigen() {
     geparktZeigen();
-    chatFragenZeigen(); if (board && board.bericht) { ansagen(board.bericht); } ereignisseZeigen(board && board.ereignisse);
+    chatFragenZeigen(); if (board && board.bericht) { ansagen(board.bericht); } ablaufAnsagen(board && board.ereignisse); ereignisseZeigen(board && board.ereignisse);
     if (ziehen) { return; }      // #200: nicht unter der Maus neu zeichnen
     if (fokusProjekt) { fokusBauen(fokusProjekt); }
     var b = board || {};
@@ -7002,7 +7011,9 @@ def render_js() -> str:
     var n = 32, st = w / n;
     for (var i = 0; i < n; i++) {
       var fenster = Math.sin((i / n) * Math.PI);
-      var amp = anrufAktiv || ruf
+      var amp = ruf && !anrufSpricht      // #834: die Welle zeigt, was das Mikrofon wirklich hört
+        ? (0.06 + 0.9 * Math.min(1, Math.sqrt(ruf.pegel || 0) * 3.2) * (0.6 + 0.4 * Math.abs(Math.sin(jetzt / 110 + i * 0.9)))) * fenster
+        : anrufAktiv || ruf
         ? (0.24 + 0.72 * Math.abs(Math.sin(jetzt / (anrufSpricht ? 85 : 170) + i * 0.55))) * fenster
         : (0.10 + 0.13 * Math.sin(jetzt / 520 + i * 0.4)) * fenster;
       var bh = Math.max(2, amp * h * 0.88);
@@ -8139,8 +8150,11 @@ def render_js() -> str:
   }
   function tonWecken() {      // Browser geben Ton erst nach einem Tipp frei
     var Raum = window.AudioContext || window.webkitAudioContext;
-    if (!tonRaum && Raum) { try { tonRaum = new Raum(); } catch (e) { return; } }
+    if (!tonRaum && Raum) { try { tonRaum = new Raum(); tonRaum.onstatechange = tonSperreZeigen; } catch (e) { return; } }
     if (tonRaum && tonRaum.state !== "running") { tonRaum.resume().catch(function () {}); }
+  }
+  function tonSperreZeigen() {      // #873: nach dem Neuladen bleibt der Ton bis zum ersten Tipp gesperrt
+    el("ton-sperre").classList.toggle("hidden", !(ansagenAn || vorlesenAn || ablaufAn) || !tonRaum || tonRaum.state === "running");
   }
   function stille() {
     tonLauf++;
@@ -8154,9 +8168,11 @@ def render_js() -> str:
     if (!r.ok) { throw new Error(((await r.json().catch(function () { return {}; })).fehler) || "Der Sprachdienst antwortet gerade nicht."); }
     return r.arrayBuffer();
   }
-  async function tonSpielen(roh, lauf) {
+  async function tonSpielen(roh, lauf, bis) {
     tonWecken();
     for (var i = 0; i < 20 && tonRaum && tonRaum.state !== "running"; i++) { await new Promise(function (r) { setTimeout(r, 100); }); }
+    if (tonRaum && tonRaum.state !== "running" && !ruf) { tonSperreZeigen(); }
+    while (tonRaum && tonRaum.state !== "running" && !ruf && lauf === tonLauf && Date.now() < bis) { await new Promise(function (r) { setTimeout(r, 200); }); }
     if (lauf !== tonLauf) { return; }
     if (!tonRaum || tonRaum.state !== "running") { throw new Error("Der Browser gibt den Ton noch nicht frei. Tippe einmal auf die Seite."); }
     var werte = new Int16Array(roh, 0, roh.byteLength >> 1), puffer = tonRaum.createBuffer(1, Math.max(1, werte.length), 24000), ziel = puffer.getChannelData(0);
@@ -8175,7 +8191,7 @@ def render_js() -> str:
     return teile;
   }
   function pcSprechen(saetze, fertig) {
-    var lauf = tonLauf, stimme = stimmeWahl, teile = abschnitte(saetze), stelle = 0, vorher = tonKette;
+    var lauf = tonLauf, stimme = stimmeWahl, teile = abschnitte(saetze), stelle = 0, vorher = tonKette, bis = Date.now() + 300000;
     function holen(i) { if (i >= teile.length) { return null; } var p = tonHolen(teile[i], stimme); p.catch(function () {}); return p; }
     var naechster = holen(0);
     tonOffen++;
@@ -8187,7 +8203,7 @@ def render_js() -> str:
         if (lauf !== tonLauf) { return; }
         var roh = await naechster;
         naechster = holen(stelle + 1);
-        await tonSpielen(roh, lauf);
+        await tonSpielen(roh, lauf, bis);
         sprachMeldung = "";
       }
       if (lauf === tonLauf && fertig) { fertig(); }
@@ -8265,33 +8281,61 @@ def render_js() -> str:
   // #691: Neues aus dem Kurzbericht ansagen. Der Stand läuft immer mit, damit beim Einschalten nichts Altes nachkommt.
   var ansagenAn = false, ansageStand = null;
   try { ansagenAn = localStorage.getItem("orbitdesk-ansagen") === "1"; } catch (e) {}
+  // #866: Im geöffneten Projekt erzählt „Ablauf vorlesen“ nur dessen Weg, sonst gilt „Neues ansagen“ für alle.
+  var ablaufAn = false, ablaufNr = null;
+  try { ablaufAn = localStorage.getItem("orbitdesk-ablauf") === "1"; } catch (e) {}
+  function ansageDarf(projekt) {
+    function kern(t) { return String(t || "").toLowerCase().replace(/[^a-z0-9]/g, ""); }
+    return ablaufAn && fokusProjekt ? kern(projekt) === kern(fokusProjekt) : ansagenAn;
+  }
+  // #873: Nach einem Update lädt die Seite neu. Der Stand der letzten zehn Minuten bleibt, damit nichts dazwischen verloren geht.
+  function ansageMerken() {
+    try { localStorage.setItem("orbitdesk-ansagestand", JSON.stringify({ zeit: Date.now(), stand: ansageStand, nr: ablaufNr, starts: startAnsagen })); } catch (e) {}
+  }
+  function ansageHolen() {
+    try {
+      var g = JSON.parse(localStorage.getItem("orbitdesk-ansagestand") || "null");
+      if (!g || !(Date.now() - g.zeit < 600000)) { return; }
+      if (g.stand && g.stand.zeilen && g.stand.da && g.stand.gesagt) { ansageStand = g.stand; }
+      if (Number.isInteger(g.nr)) { ablaufNr = g.nr; }
+      if (Array.isArray(g.starts)) { startAnsagen = g.starts; if (startAnsagen.length) { startTakt = setInterval(startAnsagenPruefen, 1000); } }
+    } catch (e) {}
+  }
+  function ablaufAnsagen(liste) {      // Pull Request, Prüfung, Landeerlaubnis, Aufräumen. Altes kommt beim Laden nicht nach
+    if (!liste) { return; }
+    var bis = liste.reduce(function (m, e) { return Math.max(m, e.nr); }, ablaufNr || 0);
+    var neu = ablaufNr === null ? [] : liste.filter(function (e) { return e.nr > ablaufNr && /^ablauf/.test(e.art) && ansageDarf(e.projekt); });
+    ablaufNr = bis; ansageMerken();
+    neu.slice(-4).forEach(function (e) { sprechen(e.text, 300); });
+  }
   function ansagenNeu(alt, b, jetzt) {
-    var stand = { zeilen: Object.assign({}, alt && alt.zeilen), da: Object.assign({}, alt && alt.da), gesagt: Object.assign({}, alt && alt.gesagt) }, saetze = [], nurGeraet = {}, starts = {};
+    var stand = { zeilen: Object.assign({}, alt && alt.zeilen), da: Object.assign({}, alt && alt.da), gesagt: Object.assign({}, alt && alt.gesagt) }, saetze = [], nurGeraet = {}, starts = {}, projekte = {}, projekt = "";
     function sagen(k, satz) {      // dieselbe Meldung höchstens alle zehn Minuten
       if (!alt || (stand.gesagt[k] && jetzt - stand.gesagt[k] < 600000)) { return; }
-      stand.gesagt[k] = jetzt; saetze.push(satz);
+      stand.gesagt[k] = jetzt; saetze.push(satz); projekte[satz] = projekt;
     }
     b.zeilen.forEach(function (z) {
       var k = z.projekt + "#" + z.nummer, vorher = stand.zeilen[k], wer = z.projekt + (z.nummer ? ", Nummer " + z.nummer : "");
+      projekt = z.projekt;
       stand.zeilen[k] = z.lage;
       if (vorher === z.lage) { return; }
-      if (z.lage === "wartet") { nurGeraet[wer + " wartet auf dich. " + z.satz] = true; sagen(k + "wartet", wer + " wartet auf dich. " + z.satz); }      // die Frage stammt aus dem Chat
+      if (z.lage === "wartet") { nurGeraet[z.satz] = true; sagen(k + "wartet", wer + " wartet auf dich."); sagen(k + "frage", z.satz); }      // die Frage stammt aus dem Chat
       else if (z.lage === "hakt") { sagen(k + "hakt", wer + " hakt. " + z.satz); }
       else if (!vorher && z.nummer) { var start = wer + " ist gestartet: " + z.thema + "."; starts[start] = z.nummer; sagen(k + "start", start); }
     });
     b.gelandet.forEach(function (p) {
       var k = p.zeit + p.titel;
       if (stand.da[k]) { return; }
-      stand.da[k] = true;
-      sagen(k, "Gelandet, " + p.projekt + ": " + p.titel.replace(/^\w+(\([^)]*\))?!?:\s*/, "").replace(/\s*\(#\d+\)/g, "") + ".");
+      stand.da[k] = true; projekt = p.projekt;
+      sagen(k, "Gelandet, " + p.projekt + ": " + p.titel.replace(/^\w+(\([^)]*\))?!?:\s*/, "").replace(/\s*\(#\d+\)/g, "") + ". Der Merge ist durch.");
     });
-    return { stand: stand, saetze: saetze, nurGeraet: nurGeraet, starts: starts };
+    return { stand: stand, saetze: saetze, nurGeraet: nurGeraet, starts: starts, projekte: projekte };
   }
   // #801: „ist gestartet“ kommt erst, wenn das Shuttle im Orbit ist. Fliegt fünf Minuten lang nichts, entfällt der Satz.
   var startAnsagen = [], startTakt = null;
   function startAnsagenPruefen() {
     startAnsagen = startAnsagen.filter(function (a) {
-      if (!ansagenAn || Date.now() > a.bis) { return false; }
+      if (!ansageDarf(a.projekt) || Date.now() > a.bis) { return false; }
       var sh = shuttles.filter(function (s) { return new RegExp("-" + a.nummer + "$").test(s.branch || ""); })[0];
       if (!sh || sh.startZeit != null) { return true; }
       sprechen(a.satz, 300); return false;
@@ -8301,15 +8345,16 @@ def render_js() -> str:
   function ansagen(b) {
     var neu = ansagenNeu(ansageStand, b, Date.now());
     ansageStand = neu.stand;
-    if (!ansagenAn) { return; }
     neu.saetze = neu.saetze.filter(function (t) {
+      if (!ansageDarf(neu.projekte[t])) { return false; }
       if (!neu.starts[t]) { return true; }
-      startAnsagen.push({ satz: t, nummer: neu.starts[t], bis: Date.now() + 300000 }); return false;
+      startAnsagen.push({ satz: t, nummer: neu.starts[t], projekt: neu.projekte[t], bis: Date.now() + 300000 }); return false;
     });
     if (startAnsagen.length && !startTakt) { startTakt = setInterval(startAnsagenPruefen, 1000); }
-    neu.saetze.slice(0, 3).forEach(function (t) { sprechen(t, 300, undefined, neu.nurGeraet[t]); });
-    if (neu.saetze.length > 3) { sprechen("Dazu " + (neu.saetze.length - 3) + " weitere Meldungen.", 300); }
+    neu.saetze.slice(0, 4).forEach(function (t) { sprechen(t, 300, undefined, neu.nurGeraet[t]); });
+    if (neu.saetze.length > 4) { sprechen("Dazu " + (neu.saetze.length - 4) + " weitere Meldungen.", 300); }
   }
+  ansageHolen();
   function ansagenZeigen() {
     var k = el("ansagen");
     k.classList.toggle("an", ansagenAn); k.setAttribute("aria-pressed", String(ansagenAn));
@@ -8322,6 +8367,18 @@ def render_js() -> str:
     if (ansagenAn) { sprechen("Ich sage dir jetzt, wenn etwas passiert. " + (board && board.bericht ? board.bericht.kopf.replace(/ · /g, ", ") + "." : ""), 300); }
   });
   ansagenZeigen();
+  function ablaufZeigen() {
+    var k = el("ablauf-vorlesen");
+    k.classList.toggle("an", ablaufAn); k.setAttribute("aria-pressed", String(ablaufAn));
+    k.textContent = ablaufAn ? "🔔 Ablauf vorlesen: an" : "🔔 Ablauf vorlesen";
+  }
+  el("ablauf-vorlesen").addEventListener("click", function () {
+    ablaufAn = !ablaufAn;
+    try { localStorage.setItem("orbitdesk-ablauf", ablaufAn ? "1" : "0"); } catch (e) {}
+    ablaufZeigen(); liest = null; stille(); lautMalen();
+    if (ablaufAn) { sprechen("Ich erzähle dir, wie es mit " + fokusProjekt + " weitergeht.", 300); }
+  });
+  ablaufZeigen();
   function vorlesenZeigen() {
     var k = el("vorlesen");
     k.classList.toggle("an", vorlesenAn);
@@ -8360,6 +8417,7 @@ def render_js() -> str:
     });
   }
   document.addEventListener("click", tonWecken, true);
+  if (ansagenAn || vorlesenAn || ablaufAn) { tonWecken(); setTimeout(tonSperreZeigen, 1500); }
   if (!AM_PC) { el("anruf").title = "Freihändig mit Orbi sprechen, über Mikrofon und Lautsprecher dieses Geräts"; }
 
   // --- Sprechen statt tippen (#525): aufnehmen, in Text umwandeln, prüfen. Gesendet wird nur von Hand. ---
@@ -8456,31 +8514,35 @@ def render_js() -> str:
   // --- Anruf auf diesem Gerät (#769): zuhören, Satzende erkennen, fragen, antworten, wieder zuhören. Dieselben Wege wie 🎙 und Senden. ---
   var RUF_PAUSE_MS = 900, RUF_HOECHSTENS_MS = 50000, RUF_STILL_MS = 120000;
   var RUF_MOMENT_MS = 1000, RUF_MOMENT = ["Okay, einen Moment.", "Moment, ich schaue nach."];
-  function rufOhr() { return { grund: 0.004, laut: 0, leise: 0, dauer: 0, still: 0, spricht: false, echo: 0, eigen: 0 }; }
+  function rufOhr() { return { grund: 0.004, laut: 0, leise: 0, dauer: 0, still: 0, spricht: false, echo: 0, eigen: 0, summe: 0, zahl: 0, rest: 0, hoechst: 0, beginne: 0, saetze: 0 }; }
   // Ein Stück Ton auswerten. „ende“ heißt: Satz fertig, „nichts“: nur ein Geräusch, „stille“: lange hat niemand gesprochen.
   // `eigen`: Aus dem Lautsprecher kommt gerade Orbis Stimme. Dann zählt nur, was deutlich lauter ist als ihr Rest im Mikrofon.
   function rufHorchen(o, pegel, ms, eigen) {
-    var da = pegel > Math.max(0.012, o.grund * 3);
+    // #834: Ruhe ist, was in den Pausen übrig bleibt. Leiser wird sofort übernommen, lauter nur langsam. So zählt auch leise Sprache,
+    // und sie wird nicht selbst als Rauschen gelernt. Vorher galt fest 0,012, leise Mikrofone kamen nie darüber.
+    if (!eigen) { o.grund += (pegel - o.grund) * Math.min(1, ms / (pegel < o.grund ? 200 : 4500)); o.hoechst = Math.max(o.hoechst, pegel); }
+    var da = pegel > Math.max(0.0025, o.grund * 2.5);
     if (eigen && !o.spricht) {
       o.eigen += ms;
       if (o.eigen < 600 || pegel < Math.max(0.02, o.echo * 2)) { o.echo = o.echo ? o.echo + (pegel - o.echo) * 0.15 : pegel; }
       da = o.eigen >= 600 && pegel > Math.max(0.03, o.echo * 3);
       o.laut = da ? o.laut + ms : 0; o.still = 0;
       if (o.laut < 300) { return ""; }
-      o.spricht = true; o.leise = 0; o.dauer = o.laut;
+      o.spricht = true; o.leise = o.summe = o.zahl = o.rest = 0; o.dauer = o.laut; o.beginne += 1;
       return "beginn";
     }
     if (!eigen) { o.eigen = 0; }
-    o.grund += (pegel - o.grund) * (da ? 0.002 : 0.05);      // gleichmäßiges Rauschen gilt nach und nach als Ruhe
     if (!o.spricht) {
       o.laut = da ? o.laut + ms : 0; o.still += ms;
-      if (o.laut >= 120) { o.spricht = true; o.leise = 0; o.dauer = o.laut; return "beginn"; }
+      if (o.laut >= 120) { o.spricht = true; o.leise = o.summe = o.zahl = o.rest = 0; o.dauer = o.laut; o.beginne += 1; return "beginn"; }
       return o.still >= RUF_STILL_MS ? "stille" : "";
     }
     o.dauer += ms;
-    if (da) { o.laut += ms; o.leise = 0; } else { o.leise += ms; }
+    if (da) { o.laut += ms; o.leise = o.rest = 0; o.summe += pegel; o.zahl += 1; } else { o.leise += ms; o.rest += pegel * ms; }
     if (o.leise < RUF_PAUSE_MS && o.dauer < RUF_HOECHSTENS_MS) { return ""; }
-    var genug = o.laut >= 300;
+    // Nach einem Satz wird es deutlich leiser. Bleibt es gleich laut, war es ein Lüfter und geht nicht an die Umwandlung.
+    var genug = o.laut >= 300 && (!o.leise || o.rest / o.leise < 0.6 * o.summe / Math.max(1, o.zahl));
+    if (genug) { o.saetze += 1; }
     o.spricht = false; o.laut = o.leise = o.dauer = 0;
     return genug ? "ende" : "nichts";
   }
@@ -8512,6 +8574,7 @@ def render_js() -> str:
       if (summe / werte.length > 1e-9) { lauf.tonDa = true; if (lauf.stumm >= 4000) { standZeigen("", ANRUF_TEXT.hoeren); } }
       else { var vorher = lauf.stumm || 0; lauf.stumm = vorher + ms; if (vorher < 4000 && lauf.stumm >= 4000) { standZeigen("", "⚠ Das Mikrofon liefert keinen Ton. Nutzt es gerade eine andere App?"); } }
     }
+    lauf.pegel = Math.max(Math.sqrt(summe / werte.length), (lauf.pegel || 0) * 0.7); lauf.gehoertMs = (lauf.gehoertMs || 0) + ms; lauf.rate = rate;
     var was = rufHorchen(lauf.ohr, Math.sqrt(summe / werte.length), ms, eigen);
     if (was === "beginn") {
       if (hoert) { lauf.gilt = gezeigterVorschlag; }      // „ja“ gilt dem Vorschlag, der beim Losreden dastand
@@ -8645,14 +8708,23 @@ def render_js() -> str:
     lauf.quelle.connect(lauf.knoten); lauf.knoten.connect(tonRaum.destination);
     if (navigator.wakeLock) { navigator.wakeLock.request("screen").then(function (w) { if (ruf === lauf) { lauf.wach = w; } else { w.release(); } }).catch(function () {}); }
     rufHoeren(lauf); rufVorrat();
+    setTimeout(function () { if (ruf === lauf && lauf.ohr && !lauf.ohr.saetze) { rufMessen(lauf); } }, 15000);
     setTimeout(function () {      // #834: der Browser reicht gar nichts weiter
       if (ruf !== lauf || lauf.kommtTon) { return; }
       tonWecken(); standZeigen("", "⚠ Der Browser hält das Mikrofon an. Lege auf und rufe noch einmal an.");
     }, 5000);
   }
+  // #834: Nur Zahlen, damit sich ein tauber Anruf später erklären lässt: Pegel, Sätze, Dauer. Nie Ton oder Text.
+  function rufMessen(lauf) {
+    var o = lauf.ohr || rufOhr();
+    fetch("/api/orbi/mikro", { method: "POST", keepalive: true, headers: { Authorization: "Bearer " + token(), "Content-Type": "application/json" },
+      body: JSON.stringify({ hoechst: Math.round(o.hoechst * 1e5), grund: Math.round(o.grund * 1e5), beginne: o.beginne, saetze: o.saetze, dauer_ms: Math.round(lauf.gehoertMs || 0),
+        rate: Math.round(lauf.rate || 0), laeuft: tonRaum && tonRaum.state === "running" ? 1 : 0, nur_tippen: lauf.nurTippen ? 1 : 0 }) }).catch(function () {});
+  }
   function rufEnde(text) {
     var lauf = ruf;
     if (!lauf) { return; }
+    rufMessen(lauf);
     ruf = null;
     if (lauf.strom) { lauf.strom.getTracks().forEach(function (t) { t.onended = null; t.stop(); }); }
     if (lauf.knoten) { lauf.knoten.onaudioprocess = null; lauf.knoten.disconnect(); lauf.quelle.disconnect(); }
