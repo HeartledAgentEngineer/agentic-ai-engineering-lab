@@ -34,6 +34,7 @@ sys.path.insert(0, BACKEND)
 from app.config import settings  # noqa: E402
 from app.services.pcloud_service import PCloudFehler  # noqa: E402
 import app.router.selbsttest as st  # noqa: E402
+from app.routen import alle_routen
 
 PFAD = "/api/selbsttest"
 
@@ -123,7 +124,7 @@ def fake_pcloud(monkeypatch) -> FakePCloud:
 def _route(pfad):
     from app.main import app
 
-    for route in app.routes:
+    for route in alle_routen(app):
         if getattr(route, "path", None) == pfad and "GET" in getattr(route, "methods", set()):
             return route
     return None

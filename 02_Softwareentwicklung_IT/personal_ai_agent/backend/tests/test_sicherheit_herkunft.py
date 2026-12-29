@@ -18,6 +18,7 @@ from fastapi.testclient import TestClient
 from app import sicherheit
 from app.config import settings
 from app.main import app
+from app.routen import alle_routen
 
 FRONTEND = Path(__file__).resolve().parents[2] / "frontend"
 ATTRAPPE = 'Attrappe"<&>schluessel'
@@ -386,7 +387,7 @@ def test_beide_seiten_tragen_den_platzhalter():
 
 
 def test_keine_route_liefert_den_schluessel_als_skript():
-    pfade = {getattr(r, "path", "") for r in app.routes}
+    pfade = {getattr(r, "path", "") for r in alle_routen(app)}
     assert "/api/konfig" not in pfade
     quelltext = (Path(__file__).resolve().parents[1] / "app" / "main.py").read_text(encoding="utf-8")
     assert "__API_KEY__" not in quelltext

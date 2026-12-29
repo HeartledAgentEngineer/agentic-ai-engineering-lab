@@ -13,6 +13,7 @@ from fastapi.testclient import TestClient
 
 from app.router import alltag
 from app.services import alltag_speicher
+from app.routen import alle_routen
 
 
 @pytest.fixture()
@@ -65,7 +66,7 @@ def test_route_haengt_hinter_der_anmeldung():
     from app import main
     from app.router import auth
     treffer = {}
-    for route in main.app.routes:
+    for route in alle_routen(main.app):
         if getattr(route, "path", "") == "/api/alltag/bericht":
             treffer[route.path] = [d.call for d in route.dependant.dependencies]
     assert "/api/alltag/bericht" in treffer

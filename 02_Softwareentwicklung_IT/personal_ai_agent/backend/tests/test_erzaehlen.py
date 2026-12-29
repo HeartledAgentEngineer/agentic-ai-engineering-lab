@@ -22,6 +22,7 @@ BACKEND = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, BACKEND)
 
 from app.services import erzaehl_service  # noqa: E402
+from app.routen import alle_routen
 
 PFAD_EREIGNISSE = "/api/erzaehlen/ereignisse"
 PFAD_GESCHICHTEN = "/api/erzaehlen/geschichten"
@@ -418,7 +419,7 @@ def test_route_get_geschichten_gefiltert(client, mit_ereignissen, geschichten_pf
 def test_route_haengt_am_api_key_schutz():
     from app.main import app
 
-    for route in app.routes:
+    for route in alle_routen(app):
         if getattr(route, "path", None) == PFAD_EREIGNISSE:
             namen = [getattr(d.dependency, "__name__", "") for d in route.dependencies]
             assert "require_api_key" in namen, f"Key-Schutz fehlt: {namen}"

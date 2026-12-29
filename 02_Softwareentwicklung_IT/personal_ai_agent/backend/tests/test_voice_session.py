@@ -13,6 +13,7 @@ from app.services.voice_session import (
     VoiceSessionState,
     voice_session_manager,
 )
+from app.routen import alle_routen, ist_api_route
 
 
 def test_session_lifecycle_and_transitions():
@@ -490,7 +491,6 @@ def test_zdr_payload_verlauf_und_tool_loop_mit_voice_filler(tmp_path, monkeypatc
 
 
 def test_loopback_cookie_auth_fuer_websocket_und_kein_url_schluessel(monkeypatch):
-    from fastapi.routing import APIRoute
     from app.config import settings
     from app.main import app
     from app.router import auth
@@ -499,8 +499,8 @@ def test_loopback_cookie_auth_fuer_websocket_und_kein_url_schluessel(monkeypatch
     auth._SITZUNGEN.clear()
     try:
         # 1. Alle /api/voice/* APIRoutes haengen hinter require_api_key
-        for route in app.routes:
-            if isinstance(route, APIRoute) and route.path.startswith("/api/voice/"):
+        for route in alle_routen(app):
+            if ist_api_route(route) and route.path.startswith("/api/voice/"):
                 assert any(dep.call is auth.require_api_key for dep in route.dependant.dependencies), route.path
 
         def _loopback_client(adresse="127.0.0.1"):
