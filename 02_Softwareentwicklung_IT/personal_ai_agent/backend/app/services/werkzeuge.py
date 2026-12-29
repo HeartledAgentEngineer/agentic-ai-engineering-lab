@@ -1432,6 +1432,15 @@ def _youtube_verlauf(args: Dict[str, Any]) -> Ergebnis:
     return Ergebnis(_kuerzen(daten["text"]), ok=daten["ok"])
 
 
+def _youtube_video(args: Dict[str, Any]) -> Ergebnis:
+    """Inhalt eines YouTube-Videos ueber seine Untertitel (Issue #812)."""
+    from app.services import youtube_video
+
+    ok, text = youtube_video.antwort(str(args.get("video") or ""), suche=str(args.get("suche") or ""),
+                                     ab_minute=_ganzzahl(args.get("ab_minute"), 0, 0, 100_000))
+    return Ergebnis(text, ok=ok, grenze=youtube_video.MAX_ZEICHEN + 1000)
+
+
 def _meine_konzerte(args: Dict[str, Any]) -> Ergebnis:
     """Gespeicherte Konzerte und Setlists aus Concertify (Issue #785)."""
     from app.services import concertify_service
@@ -2115,6 +2124,19 @@ REGISTER: Dict[str, Werkzeug] = {w.name: w for w in [
         }),
         _youtube_verlauf,
         "📺 schaut in deinen YouTube-Verlauf …",
+    ),
+    Werkzeug(
+        "youtube_video",
+        "Liest den gesprochenen Inhalt EINES YouTube-Videos aus den Untertiteln, mit Minutenangaben. Für 'fass das "
+        "Video zusammen', 'was sagt er in dem Video zu X', oder wenn Sebastian einen YouTube-Link schickt. Ohne Link "
+        "zuerst mit youtube_verlauf suchen. Rein lesend.",
+        _obj({
+            "video": {"type": "string", "description": "Link oder Kennung des Videos"},
+            "suche": {"type": "string", "description": "nur die Stellen mit diesem Stichwort; leer = ganzer Inhalt"},
+            "ab_minute": {"type": "integer", "minimum": 0, "description": "bei langen Videos hier weiterlesen"},
+        }, ["video"]),
+        _youtube_video,
+        "📺 hört sich das Video an …",
     ),
     Werkzeug(
         "meine_konzerte",
