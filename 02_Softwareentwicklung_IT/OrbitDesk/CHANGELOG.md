@@ -8,7 +8,7 @@
 
 ### Neu
 - Jeder Schritt eines Plans zeigt, ob er wartet, erledigt, gescheitert oder nicht ausgeführt ist. Nach fünf Minuten ohne Antwort steht dort
-  „Abgelaufen. Nichts davon wurde ausgeführt.“ (#808).
+  „Abgelaufen. Von hier aus wurde nichts ausgeführt.“ (#808).
 
 ## [0.11.89] - 2026-12-29
 

@@ -133,6 +133,7 @@ class Lauf:
         self.vorschlag = ""        # #475: Kennung des Vorschlags, den dieser Lauf vorgelesen hat
         self.wartet = False
         self.loeschen = False
+        self.plan_offen: str | None = None      # #808: Kennung dessen, was nach diesem Lauf wirklich noch wartet; leer: nichts
         self.plan_stand: list[dict[str, str]] = []      # #808: je Schritt „wartet“, „erledigt“, „gescheitert“ oder „offen“
         self.vorschlag_soll = ""   # #475: Kennung des Vorschlags, den das fragende Gerät zeigt
         self.durchgang_vorher: tuple[Any] | None = None   # #439: Schnappschuss, sobald dieser Lauf den Durchgang bewegt
@@ -370,6 +371,7 @@ class Sitzung:
         try:
             return self._antworten(text, on_sentence, cancel, lauf=lauf, ersetzt=ersetzt, fokus_thema=fokus_thema)
         finally:
+            lauf.plan_offen = self._vorschlag_kennung()
             if lauf.eintrag is not None:
                 lauf.eintrag["zeit_antwort"] = datetime.now(timezone.utc).isoformat(timespec="seconds")
                 lauf.eintrag["fertig"] = True

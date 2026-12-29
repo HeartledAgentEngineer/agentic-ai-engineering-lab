@@ -4234,8 +4234,8 @@ def render_js() -> str:
     knoten("b", planKopf(s), k);
     s.forEach(function (x) { knoten("div", (PLAN_ZEICHEN[x.stand] || "·") + " " + x.text, k); });
     if (wartet) {
-      k.dataset.vorschlag = d.vorschlag || "";
-      setTimeout(function () { planEnde(k, "Abgelaufen. Nichts davon wurde ausgeführt."); }, PLAN_FRIST);
+      k.dataset.vorschlag = d.vorschlag || ""; k.dataset.loeschen = d.loeschen ? "1" : "";
+      setTimeout(function () { planEnde(k, "Abgelaufen. Von hier aus wurde nichts ausgeführt."); }, PLAN_FRIST);
     }
   }
   function planEnde(k, text) {
@@ -4244,11 +4244,16 @@ def render_js() -> str:
     var ja = k.parentNode && k.parentNode.querySelector(".orbi-ja");
     if (ja) { ja.remove(); }
   }
-  function planAlt(d) {      // die neue Antwort beendet einen Plan, der noch wartete
-    var beantwortet = d.weg === "bestaetigung" && !d.wartet, ersetzt = d.vorschlag && d.plan;
-    if (!beantwortet && !ersetzt) { return; }
+  function planAlt(d) {      // was wirklich noch wartet, sagt der PC mit `plan_offen`
+    if (typeof d.plan_offen !== "string") { return; }
     Array.prototype.forEach.call(document.querySelectorAll("#orbi-liste .plan-stand.wartet"), function (k) {
-      planEnde(k, ersetzt ? "Ersetzt durch den Plan darunter. Nichts davon wurde ausgeführt." : d.plan ? "Beantwortet, das Ergebnis steht darunter." : "Nicht ausgeführt.");
+      if (k.dataset.vorschlag !== d.plan_offen) {
+        planEnde(k, d.wartet ? "Gilt nicht mehr, der neue Vorschlag steht darunter." : d.weg === "bestaetigung" && d.plan ? "Beantwortet, das Ergebnis steht darunter." :
+          d.weg === "bestaetigung" ? "Verworfen. Von hier aus wurde nichts ausgeführt." : "Gilt nicht mehr. Von hier aus wurde nichts ausgeführt.");
+      } else if (k.parentNode && !k.parentNode.querySelector(".orbi-ja")) {      // etwa „ja“ bei einem Löschplan: er wartet weiter
+        gezeigterVorschlag = d.plan_offen;
+        bestaetigen(k.parentNode, k.dataset.loeschen ? "löschen" : "ausführen", d.plan_offen, !!k.dataset.loeschen);
+      }
     });
   }
   function bestaetigen(b, wort, vorschlag, loeschen) {
