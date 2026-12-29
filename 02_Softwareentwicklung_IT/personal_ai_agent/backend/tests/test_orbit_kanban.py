@@ -1,6 +1,6 @@
 import unittest
 
-from app.services.orbit_kanban import karten_lesen, verlauf_lesen
+from app.services.orbit_kanban import karten_lesen, limits_lesen, projekte_lesen, verlauf_lesen
 
 
 def ticket(repo="a", labels=None):
@@ -76,6 +76,45 @@ class TestKanban(unittest.TestCase):
                 karten_lesen(board)
 
 
+class TestProjekte(unittest.TestCase):
+    def lesen(self, **teile):
+        board = dict(issues=[ticket(labels=["projekt:alpha_app"]), dict(ticket("a", ["projekt:beta"]), nummer=8,
+                     url="https://github.com/test/a/issues/8")], **teile)
+        return projekte_lesen(board, karten_lesen(board))
+
+    def platz(self, **felder):
+        return dict(dict(branch="feat/alpha-app-test-7", issue=7, status="aktiv", harness="codex", art="werkzeug",
+                         text="Werkzeug Bash", zeit="2026-01-01T10:00:00Z", wartet_seit=""), **felder)
+
+    def test_aufgabe_agent_schritt_und_pruefstand(self):
+        pr = dict(branch="feat/alpha-app-test-7", merge="blockiert", landung={"stand": ["Prüfung läuft"]})
+        alpha, beta = self.lesen(belegungen={"alpha-app": self.platz()}, prs=[pr])
+        self.assertEqual(alpha, dict(
+            projekt="alpha_app", nummer=7, titel="Test", url="https://github.com/test/a/issues/7", lage="arbeitet",
+            agent="Codex", schritt="Werkzeug Bash", zeit="2026-01-01T10:00:00Z", pruefung="Prüfung läuft", offen=1))
+        self.assertEqual((beta["projekt"], beta["lage"], beta["agent"], beta["offen"]), ("beta", "frei", "", 1))
+
+    def test_wartende_zuerst_mit_wartezeit(self):
+        erstes = self.lesen(belegungen={"alpha-app": self.platz(), "beta": self.platz(
+            branch="fix/beta-x-8", issue=8, art="wartet", wartet_seit="2026-01-01T09:00:00Z")})[0]
+        self.assertEqual((erstes["projekt"], erstes["lage"], erstes["zeit"]), ("beta", "wartet", "2026-01-01T09:00:00Z"))
+
+    def test_alter_stand_nennt_keinen_agenten(self):
+        for status in ("veraltet", "mehrdeutig", "unbekannt"):
+            alpha = self.lesen(belegungen={"alpha-app": self.platz(status=status)})[0]
+            self.assertEqual((alpha["lage"], alpha["agent"], alpha["schritt"]), ("unklar", "", ""))
+
+    def test_technischer_auszug_und_unbrauchbare_werte(self):
+        alpha = self.lesen(technik={"belegungen": {"alpha_app": self.platz()}, "prs": None}, belegungen=None)[0]
+        self.assertEqual(alpha["agent"], "Codex")
+        self.assertEqual(len(self.lesen(belegungen=[1], technik=[], prs=None)), 2)
+
+    def test_limits_fehlen_oder_sind_da(self):
+        self.assertIsNone(limits_lesen({}))
+        self.assertEqual(limits_lesen({"kontingente": [dict(harness="claude", zustand="LIMIT", prozent=100.0, reset="", grund="x")]}),
+                         [dict(programm="Claude Code", zustand="limit", prozent=100.0, reset="")])
+
+
 class TestAbruf(unittest.TestCase):
     def setUp(self):
         import os
@@ -94,7 +133,7 @@ class TestAbruf(unittest.TestCase):
         daten = self.lesen()
         self.assertEqual(daten["status"], "veraltet")
         self.assertEqual(daten["karten"][0]["nummer"], 7)
-        self.assertEqual(self.abruf.call_args.args[2]["params"]["name"], "orbitdesk_board")
+        self.assertEqual(self.abruf.call_args_list[0].args[2]["params"]["name"], "orbitdesk_board")
 
     def test_sensible_projekte_fehlen_ueberall(self):
         import json
@@ -116,6 +155,30 @@ class TestAbruf(unittest.TestCase):
         os.environ["ORBITDESK_PC_URL"] = "https://example.invalid"
         self.assertEqual(self.lesen()["status"], "gesperrt")
         self.abruf.assert_not_called()
+
+    def antworten(self, hinweise):
+        import json
+
+        def abruf(methode, url, anfrage):
+            name = anfrage["params"]["name"]
+            daten = dict(issues=[ticket()]) if name == "orbitdesk_board" else hinweise
+            return dict(id=anfrage["id"], result={"content": [{"text": json.dumps(daten)}]})
+        self.abruf.side_effect = abruf
+        return self.lesen()["hinweise"]
+
+    def test_hinweise_nur_offene_fragen_und_limits(self):
+        liste = [dict(art="chat", stufe=1, text="Alpha wartet auf dich"), dict(art="chat", stufe=0, text="Beta ist fertig"),
+                 dict(art="pr", stufe=2, text="PR #9"), dict(art="chat", stufe=1, text="Tagebuch wartet auf dich")]
+        self.assertEqual(self.antworten(dict(hinweise=liste, fehler={})), [dict(art="chat", text="Alpha wartet auf dich")])
+        self.assertEqual(self.antworten(dict(hinweise=[], fehler={})), [])
+        self.assertIsNone(self.antworten(dict(hinweise=[], fehler={"chats": "OSError"})))
+
+    def test_abgewiesen_nennt_den_grund(self):
+        import httpx
+        for code, status in ((403, "kein_zugang"), (401, "schluessel"), (500, "fehler")):
+            anfrage = httpx.Request("POST", "http://127.0.0.1")
+            self.abruf.side_effect = httpx.HTTPStatusError("x", request=anfrage, response=httpx.Response(code, request=anfrage))
+            self.assertEqual(self.lesen(), {"status": status})
 
     def test_fehler_ohne_rohdaten(self):
         self.abruf.return_value = {"id": "kanban", "error": {"message": "Testdetail"}}

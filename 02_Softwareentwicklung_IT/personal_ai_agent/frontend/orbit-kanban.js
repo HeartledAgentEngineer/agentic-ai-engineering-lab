@@ -5,6 +5,16 @@
     const stand = document.getElementById('kanban-stand');
     const neu = document.getElementById('kanban-neu');
     const verlaufListe = document.getElementById('kanban-verlauf');
+    const projektListe = document.getElementById('orbit-projekte');
+    const hinweisListe = document.getElementById('orbit-hinweise');
+    const LAGE = {
+        wartet: ['wartet auf dich', '#ffca66'], arbeitet: ['arbeitet', '#7fe0a0'],
+        unklar: ['begonnen, gerade kein Agent erkannt', '#9ab'], frei: ['frei', '#9ab']
+    };
+    let projekte = [];
+    let hinweise = [];
+    let limits = null;
+    let zuletzt = '';
     let karten = [];
     let verlauf = [];
     const offen = {'In Arbeit': true, 'In Prüfung': true, 'Offen': false};
@@ -28,6 +38,55 @@
         return karte;
     }
 
+    function zeile(text, stil) {
+        const p = document.createElement('div');
+        p.textContent = text;
+        p.style.cssText = stil || '';
+        return p;
+    }
+
+    function vor(wert) {
+        const min = Math.round((Date.now() - new Date(wert).getTime()) / 60000);
+        if (!wert || Number.isNaN(min) || min < 0) return '';
+        return min < 1 ? 'gerade eben' : min < 60 ? 'vor ' + min + ' Min.' : min < 1440 ? 'vor ' + Math.floor(min / 60) + ' Std.'
+            : 'vor ' + Math.floor(min / 1440) + (min < 2880 ? ' Tag' : ' Tagen');
+    }
+
+    function uebersichtAnzeigen() {
+        hinweisListe.replaceChildren();
+        if (hinweise === null) hinweisListe.append(zeile('Wartende Chats sind gerade nicht lesbar.', 'color:#ffca66'));
+        for (const h of hinweise || []) {
+            // Liefert OrbitDesk die Limits als Zahlen, wäre derselbe Satz doppelt.
+            if (h.art !== 'chat' && limits) continue;
+            hinweisListe.append(zeile((h.art === 'chat' ? '💬 ' : '⏳ ') + h.text,
+                'padding:10px 12px;margin:8px 0;border-left:3px solid #ffca66;background:#241f10;border-radius:6px'));
+        }
+        if (limits && limits.length) {
+            hinweisListe.append(zeile('Limits: ' + limits.map(l => l.programm + ' '
+                + (l.zustand === 'limit' ? 'voll' + (l.reset ? ' bis ' + new Date(l.reset).toLocaleString('de-DE', {dateStyle: 'short', timeStyle: 'short'}) : '')
+                    : l.prozent === null ? 'nicht gemessen' : Math.round(l.prozent) + ' %')).join(' · '), 'margin:8px 0;color:#8a9'));
+        }
+        projektListe.replaceChildren();
+        for (const p of projekte.filter(e => !filter.value || schluessel(e.projekt) === schluessel(filter.value))) {
+            const [wort, farbe] = LAGE[p.lage] || LAGE.unklar;
+            const karte = document.createElement(p.url ? 'a' : 'div');
+            karte.style.cssText = 'display:block;min-height:44px;padding:12px;margin:8px 0;background:#14271e;border-radius:10px;color:inherit;'
+                + 'text-decoration:none;border-left:4px solid ' + farbe;
+            if (p.url) {
+                karte.href = p.url;
+                karte.target = '_blank';
+                karte.rel = 'noopener noreferrer';
+            }
+            const kopf = zeile(p.projekt, 'font-weight:bold');
+            karte.append(kopf, zeile([p.agent, wort, vor(p.zeit)].filter(Boolean).join(' · '), 'color:' + farbe));
+            if (p.nummer) karte.append(zeile('#' + p.nummer + ' ' + p.titel));
+            if (p.schritt && p.lage === 'arbeitet' && p.schritt !== wort) karte.append(zeile('Zuletzt: ' + p.schritt));
+            if (p.pruefung) karte.append(zeile('Prüfstand: ' + p.pruefung));
+            karte.append(zeile(p.offen === 1 ? '1 offene Aufgabe' : p.offen + ' offene Aufgaben', 'color:#8a9;font-size:0.85rem'));
+            projektListe.append(karte);
+        }
+    }
+
     function verlaufAnzeigen() {
         verlaufListe.replaceChildren();
         const auswahl = verlauf.filter(e => !filter.value || schluessel(e.projekt) === schluessel(filter.value));
@@ -40,6 +99,7 @@
     }
 
     function anzeigen() {
+        uebersichtAnzeigen();
         verlaufAnzeigen();
         liste.replaceChildren();
         const auswahl = karten.filter(k => !filter.value || k.projekt === filter.value);
@@ -58,13 +118,17 @@
         }
     }
 
-    async function laden() {
+    async function laden(still) {
         if (neu.disabled) return;
         neu.disabled = true;
-        stand.textContent = 'Aufgaben werden geladen …';
+        if (still !== true) stand.textContent = 'Projekte werden geladen …';
         const meldungen = {
-            einrichten: 'PC-Verbindung einrichten', gesperrt: 'PC-Adresse gesperrt',
-            offline: 'PC offline', fehler: 'Abruf fehlgeschlagen'
+            einrichten: 'Noch keine Verbindung zu OrbitDesk. Im Agenten fehlen Adresse und Schlüssel deines PCs.',
+            gesperrt: 'Die eingetragene PC-Adresse ist gesperrt. Erlaubt sind nur Adressen im privaten Netz.',
+            kein_zugang: 'Dein PC ist erreichbar, aber OrbitDesk lässt dieses Handy noch nicht zu. Dafür fehlt am PC noch die Freigabe in OrbitDesk.',
+            schluessel: 'OrbitDesk kennt den hinterlegten Schlüssel nicht. Trag den aktuellen Schlüssel neu ein.',
+            offline: 'Dein PC ist gerade nicht erreichbar. Prüf, ob er an ist und OrbitDesk läuft.',
+            fehler: 'OrbitDesk hat unverständlich geantwortet. Versuch es gleich noch einmal.'
         };
         try {
             const res = await fetch('/api/voice/pc-kanban', {cache: 'no-store'});
@@ -73,8 +137,22 @@
                 stand.textContent = (meldungen[daten.status] || meldungen.fehler) + zeit;
                 return;
             }
+            const {abruf, ...inhalt} = daten;
+            zeit = ' · Letzter Abruf ' + new Date(abruf).toLocaleString('de-DE');
+            const info = daten.karten.length ? daten.karten.length + (daten.karten.length === 1 ? ' Aufgabe' : ' Aufgaben') : 'Keine offenen Aufgaben';
+            stand.textContent = (daten.status === 'veraltet' ? 'Veraltet · ' : '') + info + zeit;
+            // Unverändert: nur die Zeiten auffrischen, damit aufgeklappte Gruppen beim Mitlesen stehen bleiben.
+            const gleich = JSON.stringify(inhalt) === zuletzt;
+            zuletzt = JSON.stringify(inhalt);
             karten = daten.karten;
             verlauf = daten.verlauf || [];
+            projekte = daten.projekte || [];
+            hinweise = daten.hinweise === undefined ? [] : daten.hinweise;
+            limits = daten.limits || null;
+            if (gleich) {
+                uebersichtAnzeigen();
+                return;
+            }
             const vorher = filter.value;
             filter.replaceChildren(new Option('Alle Projekte', ''));
             for (const projekt of [...new Set(karten.map(k => k.projekt))].sort()) {
@@ -83,9 +161,6 @@
             }
             filter.value = vorher;
             if (filter.selectedIndex < 0) filter.selectedIndex = 0;
-            zeit = ' · Letzter Abruf ' + new Date(daten.abruf).toLocaleString('de-DE');
-            const info = karten.length ? karten.length + ' Aufgaben' : 'Keine offenen Aufgaben';
-            stand.textContent = (daten.status === 'veraltet' ? 'Veraltet · ' : '') + info + zeit;
             anzeigen();
         } catch {
             stand.textContent = 'Verbindung zur App unterbrochen' + zeit;
@@ -100,7 +175,8 @@
         sichtbar = jetzt;
     }
     filter.addEventListener('change', anzeigen);
-    neu.addEventListener('click', laden);
+    neu.addEventListener('click', () => laden());
+    setInterval(() => { if (sichtbar && !document.hidden) laden(true); }, 30000);
     new ResizeObserver(sichtbarkeit).observe(panel);
     sichtbarkeit();
 })();

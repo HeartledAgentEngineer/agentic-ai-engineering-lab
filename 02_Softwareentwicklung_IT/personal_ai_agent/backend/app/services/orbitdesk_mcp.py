@@ -34,6 +34,13 @@ FERN_ERLAUBT = frozenset({
 })
 
 
+# Diese Antworten haben einen eigenen nächsten Schritt, deshalb nicht nur „HTTP 403“ (Issue #867).
+HTTP_GRUND = {
+    401: ("schluessel", "OrbitDesk kennt den hinterlegten Schlüssel nicht."),
+    403: ("kein_zugang", "OrbitDesk lässt dieses Gerät noch nicht zu."),
+}
+
+
 class OrbitDeskMCPFehler(Exception):
     """Fehler beim Aufruf des OrbitDesk-MCP-Endpunkts (Konfiguration, Netz, Protokoll, Sperre)."""
 
@@ -135,10 +142,8 @@ def mcp_aufrufen(
         ) from err
     except httpx.HTTPStatusError as err:
         status = err.response.status_code if err.response is not None else "?"
-        raise OrbitDeskMCPFehler(
-            f"OrbitDesk-PC antwortet mit HTTP {status}.",
-            code="http_fehler",
-        ) from err
+        code, meldung = HTTP_GRUND.get(status, ("http_fehler", f"OrbitDesk-PC antwortet mit HTTP {status}."))
+        raise OrbitDeskMCPFehler(meldung, code=code) from err
     except OrbitDeskMCPFehler:
         raise
     except Exception as err:
