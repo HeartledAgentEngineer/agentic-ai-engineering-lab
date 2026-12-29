@@ -22,7 +22,7 @@ _ANHANG = re.compile(r"(?:hänge?|füge?)(?: bitte)?(?: noch)? (?:das |die )?pdf
                      r"(?:an|hinzu)", re.IGNORECASE)
 # Ein zweiter Auftrag darf nie still als Feldwert oder Notiztext enden.
 _ZWEITER = re.compile(r"\b(?:und|dann|danach|sowie)\b(?:(?=.*\b(?:lösch|entfern|dreh|rotier|verschieb|behalt|trag|schreib|setz|füll|häng|füg|notier)"
-                      r"\w*)(?=.*\b(?:seiten?|feld|pdf)\b)| (?:dann )?kreuze? )", re.IGNORECASE)
+                      r"\w*)(?=.*\b(?:seiten?|(?:formular)?feld|kästchen|pdf)\b)|(?=.*\bkreuze?\b))", re.IGNORECASE)
 
 
 def zerlegen(satz: str) -> Optional[Dict[str, Any]]:

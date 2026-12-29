@@ -114,12 +114,12 @@ const status = () => elements['rf-status'].textContent;
     assert.equal(texte()[1], 'Neue Fassung: 3 statt 1 Seiten.');
     calls = [];
     aendern = { ok: false, detail: 'Dieses Feld gibt es nicht.' };
-    for (const satz of ['Trag im Feld Geheimzahl 1234', 'Kreuze das da', 'Seite 1 Notiz erfunden']) {   // bleibt beim PDF, nie im Chat
+    for (const satz of ['Trag im Feld Geheimzahl 1234', 'Kreuze das da', 'Orbi, kreuze Newsletter an', 'Seite 1 Notiz erfunden']) {   // bleibt beim PDF, nie im Chat
         assert.equal(await window.readfreeBefehl(satz), true);
         await ruhe();
         assert.equal(status(), 'Dieses Feld gibt es nicht.');
     }
-    assert.ok(calls.length === 3 && calls.every(c => c[0].endsWith('/aendern/vorschau')));
+    assert.ok(calls.length === 4 && calls.every(c => c[0].endsWith('/aendern/vorschau')));
     aendern = { ok: false, detail: 'Das PDF hat nur 2 Seiten.' };
     window.readfreeAendern('Lösche Seite 9');
     await ruhe();

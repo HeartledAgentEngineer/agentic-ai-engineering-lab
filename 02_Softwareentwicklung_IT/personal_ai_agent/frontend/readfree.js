@@ -203,7 +203,7 @@
     /** Getippter Satz: Ob er ein Befehl ist, entscheidet dieselbe Erkennung wie beim Sprechen (sprachbefehl_service.py). */
     window.readfreeBefehl = async text => {
         // Feldwerte und Notizen für das offene PDF gehen nie in den Chat, auch wenn der Satz nicht verstanden wird (#851).
-        if (offen && typeof text === 'string' && /\b(?:formular)?feld\b|\bkästchen\b|^\W*(?:kreuze?|notiere?)\b|\bnotiz\b.*\bseite\b|\bseite\b.*\bnotiz\b/i.test(text)) {
+        if (offen && typeof text === 'string' && /\b(?:formular)?feld\b|\bkästchen\b|\b(?:kreuze?|notiere?)\b|\bnotiz\b.*\bseite\b|\bseite\b.*\bnotiz\b/i.test(text)) {
             return window.readfreeAendern(text);
         }
         if (typeof text !== 'string' || text.length > 500 || !/pdf|cloud/i.test(text) && !(offen && /seite/i.test(text))) return false;

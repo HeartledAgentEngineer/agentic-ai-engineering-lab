@@ -41,6 +41,7 @@ def test_zwei_auftraege_in_einem_satz_werden_nicht_halb_ausgefuehrt():
 @pytest.mark.parametrize("satz", [
     "Trag im Feld Name Alpha ein und lösche Seite 2 ein", "Setze das Feld Name auf Alpha und lösche Seite 2",
     "Notiz auf Seite 1: prüfen und dann das Feld Ort setzen", "Setze das Feld Name auf Alpha und kreuze Newsletter an",
+    "Notiz auf Seite 1: Prüfen und setze das Formularfeld Ort auf Bonn", "Setze das Feld Name auf Alpha und bitte kreuze Newsletter an",
     "Häng das PDF Anlage hinten an und häng das PDF Beta an"])
 def test_zweiter_auftrag_landet_nie_im_text(satz):
     with pytest.raises(PdfAenderungFehler, match="zwei Aufträgen"):
