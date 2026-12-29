@@ -1778,6 +1778,7 @@ class FullDuplexVoicePipeline:
         stt_ms = getattr(abgabe, "stt_ms", None) if abgabe is not None else 0
         lauf_obj = orbi_sitzung.neuer_lauf(fokus_thema=self._aktueller_fokus(), stt_ms=stt_ms)
         lauf_obj.board_fn = getattr(self, "board_fn", None)
+        lauf_obj.nebenher, lauf_obj.nebenher_sagen = True, self.nachmelden
         if self._tasks:
             lauf_obj.ton_bereit = threading.Event()
         handle = _Lauf(text, gen, lauf_obj)
@@ -1805,6 +1806,18 @@ class FullDuplexVoicePipeline:
         if abgabe is not None:
             abgabe.zugestellt = True
         return handle
+
+    def nachmelden(self, satz: str, gilt: Callable[[], bool] = lambda: True) -> None:
+        """#857: Ergebnis aus dem Hintergrund, gesprochen erst, wenn gerade niemand redet. Läuft im Thread des Auftrags."""
+        ende = time.monotonic() + 60
+        while self._aktiv and time.monotonic() < ende and gilt():
+            if self.zustand == LiveAnrufZustand.HOEREN and not self._lauf_laeuft() and not self._aktuelle_aufnahme_chunks:
+                try:
+                    asyncio.run_coroutine_threadsafe(self.tts_sentence_queue.put((self._generation, satz)), self.loop)
+                except RuntimeError:      # inzwischen aufgelegt; die Meldung steht im Orbi-Chat
+                    pass
+                return
+            time.sleep(0.25)
 
     async def _abwarten(self, ende: Any) -> None:
         """Task, den `trigger_barge_in` abbrechen darf; der Arbeitsthread selbst (`ende`) bleibt davon unberührt."""

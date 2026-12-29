@@ -83,10 +83,15 @@ class Plan:
     startprojekt: str = ""  # nur intern bei einem geprüften Kartenstart gesetzt
     fortsetzen: str = ""    # nur intern (#428): die in der Vorschau gezeigte Auswahl, nie vom Modell
     aus_chat: bool = False  # nur intern (#649): enthält Chat-Text, geht nie an einen bezahlten Weg
+    auftrag: str = ""       # nur intern (#857): Kennung des Vorschlags, unter der genau einmal angelegt wird
 
     @property
     def nur_lesend(self) -> bool:
         return not self.fortsetzen and all(WERKZEUGE[s.werkzeug].art == LESEN for s in self.schritte)
+
+    @property
+    def nur_aufgaben(self) -> bool:
+        return bool(self.schritte) and all(s.werkzeug == "aufgabe_anlegen" for s in self.schritte)
 
     @property
     def hat_loeschen(self) -> bool:
@@ -400,17 +405,23 @@ def _aender_thema_anlegen(a: dict) -> Ergebnis:
 
 
 def _vorlesen_aufgabe(a: dict) -> str:
-    from .issue_anlegen import punkte
+    from .issue_anlegen import TEXT_MAX, punkte
     text = f": „{a['text']}“" if a.get("text") else ""
+    if len(a.get("text") or "") > TEXT_MAX:      # #857: eine lange Fehlermeldung liest niemand ganz vor
+        text = f": „{_kurz(a['text'], 160)}“ (gekürzt vorgelesen, angelegt werden alle {len(a['text'])} Zeichen)"
     if fertig := punkte(a.get("fertig_wenn")):
         text += ". Fertig ist sie, wenn: " + "; ".join(fertig)
     return f"zu {a['thema']} die Aufgabe „{a['titel']}“ anlegen{text}. Das steht dann öffentlich auf GitHub"
 
 
-def _aender_aufgabe_anlegen(a: dict) -> Ergebnis:
+def aufgabe_anlegen(a: dict, **mehr: Any) -> Ergebnis:
     from . import issue_anlegen
+    if a.get("fertig_wenn"):
+        mehr["kriterien"] = a["fertig_wenn"]
+    if len(a.get("text", "")) > issue_anlegen.TEXT_MAX:
+        mehr["laenge"] = issue_anlegen.WUNSCH_MAX
     try:
-        nummer, titel = issue_anlegen.anlegen(a["thema"], a["titel"], a.get("text", ""), **({"kriterien": a["fertig_wenn"]} if a.get("fertig_wenn") else {}))
+        nummer, titel = issue_anlegen.anlegen(a["thema"], a["titel"], a.get("text", ""), **mehr)
     except issue_anlegen.Abgelehnt as fehler:
         return Ergebnis(False, str(fehler))
     version = re.search(r" v(\d+\.\d+\.\d+):", titel)
@@ -587,7 +598,7 @@ WERKZEUGE: dict[str, Werkzeug] = dict([
     _w("thema_anlegen", AENDERN, {"titel": True, "auftrag": False},
        lambda a: f"ein neues Thema {a['titel']} anlegen und delegieren", _aender_thema_anlegen),
     _w("aufgabe_anlegen", AENDERN, {"thema": True, "titel": True, "text": False, "fertig_wenn": False, "trotzdem": False}, _vorlesen_aufgabe,
-       _aender_aufgabe_anlegen),
+       aufgabe_anlegen),
     _w("aufgabe_ergaenzen", AENDERN, {"nummer": True, "text": True},
        lambda a: f"bei Aufgabe {a['nummer']} öffentlich auf GitHub ergänzen: „{a['text']}“", _aender_aufgabe_ergaenzen),
     _w("goal_schritt_setzen", AENDERN, {"thema": True, "text": True},
@@ -633,13 +644,14 @@ def _neues_thema_norm(text: str) -> str | None:
 # ─────────────────────────────────────────────────────────────────────────────
 
 def validieren(roh: Any, themen: list[str] | set[str] | tuple[str, ...], aeusserung: str,
-               vorige_aeusserung: str = "") -> Plan | Rueckfrage:
+               vorige_aeusserung: str = "", *, nebenher: bool = False) -> Plan | Rueckfrage:
     """Prüft rohe Schritte gegen die feste Werkzeugliste. Ergebnis: `Plan` oder `Rueckfrage` (dann läuft NICHTS).
 
     * nur Werkzeuge der Liste, nur erlaubte Argumente, höchstens 12 Schritte;
     * Themen nie raten (`thema_aufloesen`), Rollen über `rolle_erkennen` (unbekannt = Rückfrage, nie ein Standard);
     * Hermes nur, wenn „hermes“ in der aktuellen oder der vorigen Äußerung steht;
-    * Umbenennungen werden mitgeführt (Folgeschritte für A oder B laufen auf B).
+    * Umbenennungen werden mitgeführt (Folgeschritte für A oder B laufen auf B);
+    * `nebenher` (#857): Label und ähnliche Aufgaben prüft der Aufrufer im Hintergrund, GitHub hält den Vorschlag dann nicht auf.
     """
     if not isinstance(roh, (list, tuple)) or not roh:
         return Rueckfrage("Das habe ich nicht sicher verstanden, ich habe nichts geändert.")
@@ -694,19 +706,19 @@ def validieren(roh: Any, themen: list[str] | set[str] | tuple[str, ...], aeusser
             try:
                 ersetzt[sauber["thema"]] = projekt
                 fertig, trotzdem = "; ".join(issue_anlegen.punkte(sauber.get("fertig_wenn"))), sauber.get("trotzdem")
-                sauber = issue_anlegen.entwurf(projekt, sauber["titel"], sauber.get("text", ""))
+                sauber = issue_anlegen.entwurf(projekt, sauber["titel"], sauber.get("text", ""), laenge=issue_anlegen.WUNSCH_MAX)
                 if fertig:
                     sauber["fertig_wenn"] = issue_anlegen.entwurf(projekt, sauber["titel"], fertig)["text"]
             except issue_anlegen.Abgelehnt as fehler:
                 return Rueckfrage(f"{fehler} Ich habe nichts angelegt.")
             try:
-                ohne_label = issue_anlegen.label_fehlt(projekt)
+                ohne_label = not nebenher and issue_anlegen.label_fehlt(projekt)
             except Exception:  # noqa: BLE001 - ohne GitHub meldet sich das Anlegen selbst
                 ohne_label = False
             if ohne_label:
                 return Rueckfrage(f"Für {projekt} gibt es auf GitHub kein Projekt-Label. Zu welchem Projekt gehört die Aufgabe?")
             try:
-                schon = None if trotzdem else issue_anlegen.aehnliche(projekt, sauber["titel"])
+                schon = None if trotzdem or nebenher else issue_anlegen.aehnliche(projekt, sauber["titel"])
             except Exception:  # noqa: BLE001 - ohne GitHub fällt nur der Hinweis weg, das Anlegen meldet sich selbst
                 schon = None
             if schon:

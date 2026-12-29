@@ -715,6 +715,7 @@ _SEITE = """<!doctype html>
     .blase a { display:block; margin-top:4px; color:#9fd2ff; }
     .plan-stand { margin-top:7px; padding:7px 9px; border-left:3px solid #9fb4c8; border-radius:6px; background:rgba(120,190,255,.07); font-size:.85rem; }
     .plan-stand b { display:block; margin-bottom:3px; } .plan-stand div { margin-top:4px; overflow-wrap:anywhere; }
+    .plan-stand.laeuft { border-left-color:#5fb0ff; }
     .plan-stand.wartet { border-left-color:#f5af4e; background:rgba(245,175,78,.12); } .plan-stand.fertig { border-left-color:#46d17a; } .plan-stand.fehler { border-left-color:#ff6b6b; }
     .gruppe-titel { margin:10px 0 4px; font-size:.8rem; color:#9fd2ff; }
     .weg { font-size:.75rem; color:var(--muted); margin-top:3px; }
@@ -4691,11 +4692,12 @@ _SKRIPT = r"""(function () {
       .catch(function (err) { warte.lastChild.textContent = "Fehler: " + err.message; });
   }
   // #808: Was wartet, was ist erledigt? Ein Plan sieht nie aus, als wäre er schon gelaufen.
-  var PLAN_FRIST = 300000, PLAN_ZEICHEN = { wartet: "⏳", erledigt: "✅", gescheitert: "❌", offen: "⏸" };
+  var PLAN_FRIST = 300000, PLAN_ZEICHEN = { wartet: "⏳", erledigt: "✅", gescheitert: "❌", offen: "⏸", laeuft: "🛠" };
   function planKopf(schritte) {
     function zahl(s) { return schritte.filter(function (x) { return x.stand === s; }).length; }
     var n = schritte.length, wort = n === 1 ? "Ein Schritt" : n + " Schritte";
     if (zahl("wartet")) { return "Noch nichts ausgeführt. " + wort + (n === 1 ? " wartet" : " warten") + " auf dein Ja."; }
+    if (zahl("laeuft")) { return "Bestätigt. Ich lege es gerade an."; }      // #857
     if (zahl("erledigt") === n) { return n === 1 ? "Erledigt." : "Alle " + n + " Schritte sind erledigt."; }
     return zahl("erledigt") + " von " + n + " erledigt" + (zahl("gescheitert") ? ", " + zahl("gescheitert") + " gescheitert" : "") + (zahl("offen") ? ", " + zahl("offen") + " nicht ausgeführt" : "") + ".";
   }
@@ -4703,13 +4705,54 @@ _SKRIPT = r"""(function () {
     var s = d.plan;
     if (!s || !s.length) { return; }
     var wartet = s.some(function (x) { return x.stand === "wartet"; }), gut = s.every(function (x) { return x.stand === "erledigt"; });
-    var k = knoten("div", undefined, b, "plan-stand " + (wartet ? "wartet" : gut ? "fertig" : "fehler"));
+    var k = knoten("div", undefined, b, "plan-stand " + (wartet ? "wartet" : s.some(function (x) { return x.stand === "laeuft"; }) ? "laeuft" : gut ? "fertig" : "fehler"));
     knoten("b", planKopf(s), k);
     s.forEach(function (x) { knoten("div", (PLAN_ZEICHEN[x.stand] || "·") + " " + x.text, k); });
     if (wartet) {
       k.dataset.vorschlag = d.vorschlag || ""; k.dataset.loeschen = d.loeschen ? "1" : "";
       setTimeout(function () { planEnde(k, "Abgelaufen. Von hier aus wurde nichts ausgeführt."); }, PLAN_FRIST);
     }
+  }
+  // #857: Was Orbi nebenher tut (ähnliche Issues suchen, anlegen), wird nachgereicht. Klappt das Abholen nicht, bringt es die Chronik.
+  function nebenherHolen(id, b, seit) {
+    seit = seit || Date.now();
+    fetch("/api/orbi/nebenher?id=" + encodeURIComponent(id), { headers: { Authorization: "Bearer " + token() } })
+      .then(function (r) { return r.ok ? r.json() : {}; })
+      .catch(function () { return {}; })
+      .then(function (d) {
+        if (d.fertig) { nebenherZeigen(b, d); }
+        else if (Date.now() - seit < 180000) { setTimeout(function () { nebenherHolen(id, b, seit); }, 1000); }
+      });
+  }
+  function nebenherZeigen(b, d) {
+    var karte = b.querySelector(".plan-stand");
+    if (d.unbekannt || !d.text) { return; }
+    if (d.art === "suche") {
+      if (!karte || !karte.classList.contains("wartet")) { return; }      // schon beantwortet
+      knoten("div", "🔎 " + d.text, karte);
+      nachsagen(d.text, "", function () { return karte.classList.contains("wartet"); });
+      return;
+    }
+    if (karte) {
+      karte.classList.remove("laeuft"); karte.classList.add(d.ok ? "fertig" : "fehler");
+      karte.firstChild.textContent = d.ok ? "Erledigt." : "Das hat nicht geklappt, der Grund steht darunter.";
+    }
+    if (!(d.ereignisse || []).length) { blase(d.text, "orbi hinweis"); nachsagen(d.text, ""); }
+    ereignisseZeigen(d.ereignisse);
+    (d.ereignisse || []).forEach(function (e) {
+      if (gesagtNr[e.nr]) { return; }
+      gesagtNr[e.nr] = true; nachsagen(e.text, e.projekt);
+    });
+    laden();
+  }
+  function nachsagen(text, projekt, gilt) {      // im Anruf erst, wenn niemand redet
+    var lauf = ruf, bis = Date.now() + 60000;
+    if (!lauf) { if (vorlesenAn || ansageDarf(projekt)) { sprechen(text, 600); } return; }
+    (function warten() {
+      if (ruf !== lauf || Date.now() > bis || (gilt && !gilt())) { return; }
+      if (lauf.zustand === "hoeren" && !(lauf.ohr && lauf.ohr.spricht)) { rufAntwort(lauf, text, false, 600); return; }
+      setTimeout(warten, 500);
+    })();
   }
   function planEnde(k, text) {
     if (!k.classList.contains("wartet")) { return; }
@@ -8392,6 +8435,7 @@ _SKRIPT = r"""(function () {
         if (!ausAnruf) { vorlesen(x.d.antwort, x.d.nur_klaus); }
         planAlt(x.d); planZeigen(antwort, x.d);
         quellenZeigen(antwort, x.d.quellen);
+        if (x.d.nebenher) { nebenherHolen(x.d.nebenher, antwort); }      // #857
         orbiZeigen(x.d.zeigen, true);
         if (x.d.wartet) { bestaetigen(antwort, x.d.loeschen ? "löschen" : x.d.intent === "bedienen" ? "machen" : x.d.plan ? "ausführen" : x.d.zeigen && "speichern", x.d.vorschlag, x.d.loeschen); }      // #428: erst die Vorschau, dann ein Klick
         if (!el("orbi-log").classList.contains("hidden")) { logLaden(); }
@@ -8695,7 +8739,7 @@ _SKRIPT = r"""(function () {
   var ansagenAn = false, ansageStand = null;
   try { ansagenAn = localStorage.getItem("orbitdesk-ansagen") === "1"; } catch (e) {}
   // #866: Im geöffneten Projekt erzählt „Ablauf vorlesen“ nur dessen Weg, sonst gilt „Neues ansagen“ für alle.
-  var ablaufAn = false, ablaufNr = null;
+  var ablaufAn = false, ablaufNr = null, gesagtNr = {};      // #857: gesagtNr hat `nebenherZeigen` schon vorgelesen
   try { ablaufAn = localStorage.getItem("orbitdesk-ablauf") === "1"; } catch (e) {}
   function ansageDarf(projekt) {
     function kern(t) { return String(t || "").toLowerCase().replace(/[^a-z0-9]/g, ""); }
@@ -8717,9 +8761,9 @@ _SKRIPT = r"""(function () {
   function ablaufAnsagen(liste) {      // Pull Request, Prüfung, Landeerlaubnis, Aufräumen. Altes kommt beim Laden nicht nach
     if (!liste) { return; }
     var bis = liste.reduce(function (m, e) { return Math.max(m, e.nr); }, ablaufNr || 0);
-    var neu = ablaufNr === null ? [] : liste.filter(function (e) { return e.nr > ablaufNr && /^ablauf/.test(e.art) && ansageDarf(e.projekt); });
+    var neu = ablaufNr === null ? [] : liste.filter(function (e) { return e.nr > ablaufNr && !gesagtNr[e.nr] && /^ablauf/.test(e.art) && ansageDarf(e.projekt); });
     ablaufNr = bis; ansageMerken();
-    neu.slice(-4).forEach(function (e) { sprechen(e.text, 300); });
+    neu.slice(-4).forEach(function (e) { gesagtNr[e.nr] = true; sprechen(e.text, 300); });
   }
   function ansagenNeu(alt, b, jetzt) {
     var stand = { zeilen: Object.assign({}, alt && alt.zeilen), da: Object.assign({}, alt && alt.da), gesagt: Object.assign({}, alt && alt.gesagt) }, saetze = [], nurKlaus = {}, starts = {}, projekte = {}, projekt = "";

@@ -30,7 +30,7 @@ from datetime import datetime, timezone
 from typing import Any, Callable
 from uuid import uuid4
 
-from . import modi, orbi_aufgabe, orbi_app, orbi_brain, orbi_harness, orbi_log, orbi_nachsehen, orbi_planer, orbi_stand, orbi_trace, orbi_ueberblick, paare, sprach_agent
+from . import issue_anlegen, modi, orbi_aufgabe, orbi_app, orbi_auftrag, orbi_brain, orbi_harness, orbi_log, orbi_nachsehen, orbi_planer, orbi_stand, orbi_trace, orbi_ueberblick, orbi_wunsch, paare, sprach_agent
 
 logger = logging.getLogger(__name__)
 
@@ -137,6 +137,9 @@ class Lauf:
         self.plan_stand: list[dict[str, str]] = []      # #808: je Schritt „wartet“, „erledigt“, „gescheitert“ oder „offen“
         self.vorschlag_soll = ""   # #475: Kennung des Vorschlags, den das fragende Gerät zeigt
         self.durchgang_vorher: tuple[Any] | None = None   # #439: Schnappschuss, sobald dieser Lauf den Durchgang bewegt
+        self.nebenher = False      # #857: Der Aufrufer kann ein Ergebnis nachreichen; sonst wartet die Antwort darauf
+        self.nebenher_id = ""      # #857: darunter holt die Seite das Nachgereichte ab
+        self.nebenher_sagen: Callable[..., None] | None = None      # #857: im Anruf am PC gesprochen
 
 
 def neuer_lauf(*, fokus_thema: str | None = None, stt_ms: int | None = None) -> Lauf:
@@ -248,6 +251,7 @@ class Sitzung:
         self.durchgang: Any = None            # #439: laufender Durchgang durch Issues und Pull Requests
         self.anzeige: dict[str, Any] = {"nr": 0}
         self._abgelaufen = False
+        self._bestaetigt: dict[str, Any] | None = None      # #857: zuletzt bestätigte neue Aufgaben, für ein doppeltes „ja“
         self.epoche, self._nr = uuid4().hex[:8], 0      # #269: Kennung je Wechsel, neu nach jedem Start oder Zurücksetzen
 
     # --- Zustand ----------------------------------------------------------------
@@ -260,6 +264,7 @@ class Sitzung:
             self.ausstehend = None
             self._ausstehend_lauf = None
             self._abgelaufen = False
+            self._bestaetigt = None
 
     def anruf_beenden(self) -> None:
         """Ein ausstehender Plan verfällt mit dem Anruf, ein Durchgang ebenso."""
@@ -408,6 +413,9 @@ class Sitzung:
             orbi_app.BOARD.set(lauf.board_fn)      # Werkzeuge lesen vor jeder Änderung selbst neu
             lauf.board_fn = orbi_stand.fuer(lauf.board_fn)      # #857: für das Einordnen reicht ein Stand je Anfrage
             nur_ja_nein = _norm(text) in JA | JA_LOESCHEN | NEIN
+            doppelt = self._schon_bestaetigt(text, ausgabe)
+            if doppelt is not None:
+                return doppelt
             fremd = self._fremde_bestaetigung(text, lauf.vorschlag_soll)
             if fremd:
                 lauf.weg = ("bestaetigung", "abgewiesen")
@@ -415,6 +423,9 @@ class Sitzung:
             bedient = self._bedienen(text, ausgabe, frei=ausstehend is None)     # #475
             if bedient is not None:
                 return bedient
+            gewuenscht = None if nur_ja_nein else self._issue_wunsch(text, ausgabe, frei=ausstehend is None)     # #857: vor allem, was nachsieht
+            if gewuenscht is not None:
+                return gewuenscht
             # Reine Boardfragen verändern oder bestätigen keinen wartenden Plan.
             if lauf.board_fn is not None and not nur_ja_nein:
                 from . import orbi_status
@@ -469,6 +480,8 @@ class Sitzung:
                         return self._abschliessen(ausgabe, "Zum Löschen brauche ich dein ausdrückliches Okay. Bitte sag: ja, löschen. "
                                                            "Der Plan bleibt stehen.")
                 elif norm in JA:
+                    if plan.nur_aufgaben:      # #857: vor dem Verwerfen merken, was bestätigt ist
+                        self._bestaetigt = {"vorschlag": self._vorschlag_kennung(), "eintrag": eintrag, "kennung": ""}
                     self._setze_ausstehend(None, lauf)
                     lauf.ausgefuehrt = True       # ändernder Plan bestätigt: dieser Lauf wird nie zurückgenommen
                     return self._ausfuehren(plan, ausgabe)
@@ -555,6 +568,91 @@ class Sitzung:
         ausgabe.lauf.wartet = True
         vorher = "" if frei else "Den vorigen Vorschlag habe ich verworfen. "      # „ja“ gilt immer nur dem letzten
         return self._abschliessen(ausgabe, vorher + plan.vorlesen(), [{**s.zusammenfassung(), "ok": None} for s in plan.schritte])
+
+    def _issue_wunsch(self, text: str, ausgabe: _Ausgabe, *, frei: bool) -> str | None:
+        """#857: „Neues Issue für …“ wird ohne Nachsehen zum Vorschlag. Fehlt Projekt oder Inhalt, fragt Orbi nur einmal das Modell."""
+        lauf = ausgabe.lauf
+        if sprach_agent.stt_blockiert_grund(fokus_thema=lauf.fokus_thema, text=text):
+            return None      # die bisherigen Sperren antworten
+        wunsch = orbi_wunsch.erkennen(text, lambda: {*issue_anlegen.projekte(), *self._themen()})
+        if wunsch is None and not frei and self.ausstehend and orbi_wunsch.abgelehnt(text) and self.ausstehend[0].nur_aufgaben:
+            lauf.weg, lauf.wartet = ("planer", "issue_wunsch"), True      # nichts Neues, und das Wartende geht nicht verloren
+            return self._abschliessen(ausgabe, "Gut, dazu lege ich nichts an. Der vorige Vorschlag wartet noch. Sag Ja zum Anlegen oder Nein zum Verwerfen.")
+        if wunsch is None or not (wunsch.titel or frei):
+            return None      # ein wartender Plan wird sonst wie bisher vom Modell geändert
+        lauf.weg = ("planer", "issue_wunsch")
+        if not wunsch.titel:
+            return self._planen(text, ausgabe, wunsch=True)
+        self._setze_ausstehend(None, lauf)
+        plan = orbi_planer.validieren([{"werkzeug": "aufgabe_anlegen", "args": {"thema": wunsch.projekt, "titel": wunsch.titel, "text": wunsch.text}}],
+                                      self._themen(), "", nebenher=lauf.nebenher)
+        vorher = "" if frei else "Den vorigen Vorschlag habe ich verworfen. "
+        if isinstance(plan, orbi_planer.Rueckfrage):
+            return self._abschliessen(ausgabe, vorher + plan.text)
+        self._vorschlagen(plan, text, lauf, suchen=True)
+        return self._abschliessen(ausgabe, vorher + plan.vorlesen(), [{**s.zusammenfassung(), "ok": None} for s in plan.schritte])
+
+    def _vorschlagen(self, plan: orbi_planer.Plan, text: str, lauf: Lauf, *, suchen: bool) -> None:
+        """Der Plan wartet ab jetzt auf „ja“. Bei neuen Aufgaben läuft die Suche nach ähnlichen nebenher (#857)."""
+        if not plan.nur_aufgaben:
+            self._setze_ausstehend((plan, _uhr(), text), lauf)
+            return
+        plan = replace(plan, auftrag=uuid4().hex)
+        self._setze_ausstehend((plan, _uhr(), text), lauf)
+        self._dauer(lauf, "issue_vorschlag")
+        if not (suchen and lauf.nebenher):
+            return
+        lauf.nebenher_id = "s" + plan.auftrag
+
+        def wartet() -> bool:
+            offen = self.ausstehend
+            return offen is not None and offen[0].auftrag == plan.auftrag
+        sagen = lauf.nebenher_sagen
+        orbi_auftrag.suchen(lauf.nebenher_id, [s.args for s in plan.schritte], (lambda satz: sagen(satz, wartet)) if sagen else None)
+
+    @staticmethod
+    def _dauer(lauf: Lauf, teil: str) -> None:
+        orbi_log.ereignis("dauer", teil=teil, ms=round((time.monotonic() - lauf.t_start) * 1000))
+
+    def _aufgaben_anlegen(self, plan: orbi_planer.Plan, ausgabe: _Ausgabe) -> str:
+        """#857: „Ja“ sofort beantworten, anlegen im Hintergrund. Das Ergebnis kommt als Meldung in den Chat und in die Ansage."""
+        lauf, eintrag = ausgabe.lauf, ausgabe.eintrag
+        kennung = "a" + (plan.auftrag or uuid4().hex)
+
+        def danach(ergebnisse: list[tuple[bool, str]]) -> None:
+            text = " ".join(t for _, t in ergebnisse)
+            with self._sperre:      # erst wenn „Ist bestätigt“ im Verlauf steht
+                eintrag["schritte"] = [{**s.zusammenfassung(), "ok": ok} for s, (ok, _) in zip(plan.schritte, ergebnisse)]
+                if text and eintrag["antwort"] != LOKAL_VORGELESEN:
+                    _antwort_merken(eintrag, text)      # damit Orbi die Nummer später kennt
+                eintrag["fehlertext"] = not all(ok for ok, _ in ergebnisse)
+            sprach_agent.kontext_neu_anstossen()
+            if lauf.nebenher_sagen is not None and text:
+                lauf.nebenher_sagen(text)
+        namen = " und ".join(f"„{s.args['titel']}“ zu {s.args['thema']}" for s in plan.schritte)
+        try:
+            neu = orbi_auftrag.starten(kennung, [s.args for s in plan.schritte], danach)
+        except (OSError, sqlite3.Error):      # ohne Vormerkung wäre „genau einmal“ nicht sicher
+            return self._abschliessen(ausgabe, "Ich kann den Auftrag gerade nicht sicher vormerken. Es ist nichts angelegt.", ergebnis_status="fehler")
+        lauf.nebenher_id = kennung
+        lauf.plan_stand = [{"text": orbi_planer.WERKZEUGE[s.werkzeug].vorlesen(s.args), "stand": "laeuft"} for s in plan.schritte]
+        self._dauer(lauf, "issue_bestaetigt")
+        return self._abschliessen(ausgabe, f"Ist bestätigt. Ich lege {namen} jetzt an und melde mich mit dem Ergebnis." if neu else "Das ist schon bestätigt und läuft.",
+                                  [{**s.zusammenfassung(), "ok": None} for s in plan.schritte], LOKAL_VORGELESEN if plan.aus_chat else None, bestaetigung="bestaetigt")
+
+    def _schon_bestaetigt(self, text: str, ausgabe: _Ausgabe) -> str | None:
+        """#857: Ein zweites „ja“ zum selben Vorschlag legt nichts noch einmal an und fragt kein Modell."""
+        war, soll = self._bestaetigt, ausgabe.lauf.vorschlag_soll
+        if war is None or _norm(text) not in JA:
+            return None
+        direkt = self.ausstehend is None and soll in ("", KEIN_VORSCHLAG) and self.verlauf and self.verlauf[-1] is war["eintrag"] \
+            and not (self.durchgang is not None and self.durchgang.entwurf)
+        if not direkt and not (soll and soll == war["vorschlag"]):
+            return None
+        ausgabe.lauf.weg = ("bestaetigung", "doppelt")
+        stand = orbi_auftrag.stand(war["kennung"]) if war["kennung"] else {"text": war["eintrag"]["antwort"], "fertig": True}
+        war["eintrag"] = ausgabe.eintrag
+        return self._abschliessen(ausgabe, "Das hast du schon bestätigt. " + (stand.get("text") or "" if stand.get("fertig") else "Ich lege es gerade an, es bleibt bei einem Mal."))
 
     def _ueberblick(self, text: str, lauf: Lauf) -> str | None:
         """#430: Projekte, Landereihe, Gelandetes und Hermes-Kosten direkt aus dem Board. None: keine solche Frage."""
@@ -955,6 +1053,11 @@ class Sitzung:
             sprach_agent.kontext_neu_anstossen()
             ausgabe.eintrag["fehlertext"] = not ok
             return self._abschliessen(ausgabe, text, ergebnis_status="ok" if ok else "fehler", bestaetigung="bestaetigt")
+        if getattr(ausgabe.lauf, "nebenher", False) and plan.nur_aufgaben:
+            antwort = self._aufgaben_anlegen(plan, ausgabe)
+            if self._bestaetigt is not None:
+                self._bestaetigt["kennung"] = ausgabe.lauf.nebenher_id
+            return antwort
         if plan.startprojekt:
             from .leitwarte_bindung import startsperre
             grund = startsperre(plan.startprojekt, plan.startnummer)
@@ -1061,7 +1164,7 @@ class Sitzung:
                     lauf.chat_inhalt, ausgabe.eintrag["nur_lokal"], merken = True, True, LOKAL_VORGELESEN
                 if plan.nur_lesend:
                     return self._ausfuehren(plan, ausgabe)
-                self._setze_ausstehend((plan, _uhr(), text), lauf)
+                self._vorschlagen(plan, text, lauf, suchen=False)
                 return self._abschliessen(ausgabe, plan.vorlesen(), [{**s.zusammenfassung(), "ok": None} for s in plan.schritte], merken)
             return self._abschliessen(ausgabe, plan.text if isinstance(plan, orbi_planer.Rueckfrage) else str(plan), verlauf_text=merken)
         antwort = sprach_agent.SentenceAggregator.bereinige_markdown(erg["text"])
@@ -1070,7 +1173,7 @@ class Sitzung:
         return self._abschliessen(ausgabe, antwort, verlauf_text=merken)
 
     def _planen(self, text: str, ausgabe: _Ausgabe, alter_plan: orbi_planer.Plan | None = None,
-                alte_aeusserung: str = "") -> str:
+                alte_aeusserung: str = "", wunsch: bool = False) -> str:
         themen = self._themen()
         vorige = " ".join(x for x in (alte_aeusserung, self.verlauf[-1]["aeusserung"] if self.verlauf else "") if x)
         roh = self._roh_vom_modell(text, themen, alter_plan, lauf=ausgabe.lauf)
@@ -1081,12 +1184,16 @@ class Sitzung:
             ergebnis: orbi_planer.Plan | orbi_planer.Rueckfrage | str = antwort
         elif roh is None:          # Modell nicht erreichbar/kein Schlüssel/ungültig: nur die Regex-Einzelschritte
             einzel = sprach_agent.einzelschritt_erkennen(text)
-            if einzel is None:
+            if wunsch:      # #857
+                ergebnis = orbi_planer.Rueckfrage("Sag mir bitte Projekt und Inhalt in einem Satz, zum Beispiel: Neues Issue für OrbitDesk: Die Schrift ist zu klein. "
+                                                  "Ich habe noch nichts angelegt.")
+            elif einzel is None:
                 ergebnis = orbi_planer.Rueckfrage("Das habe ich nicht sicher verstanden, ich habe nichts geändert.")
             else:
                 ergebnis = orbi_planer.validieren([einzel], themen, text, vorige)
         else:
-            ergebnis = orbi_planer.validieren(roh, themen, text, vorige)
+            nebenher = ausgabe.lauf.nebenher and all(isinstance(s, dict) and s.get("werkzeug") == "aufgabe_anlegen" for s in roh)      # #857
+            ergebnis = orbi_planer.validieren(roh, themen, text, vorige, nebenher=nebenher)
 
         if isinstance(ergebnis, str):
             antwort = self._ohne_behauptung(ergebnis)
@@ -1104,7 +1211,8 @@ class Sitzung:
             return self._ausfuehren(plan, ausgabe)
         if ausgabe.abgebrochen():   # unterbrochen/zurückgenommen: ein nie vorgelesener Plan darf nicht ausstehen
             return ""
-        self._setze_ausstehend((plan, _uhr(), text), ausgabe.lauf)
+        trotzdem = isinstance(roh, list) and any((s.get("args") or {}).get("trotzdem") for s in roh if isinstance(s, dict))
+        self._vorschlagen(plan, text, ausgabe.lauf, suchen=not trotzdem)
         schritte = [{**s.zusammenfassung(), "ok": None} for s in plan.schritte]
         if plan.aus_chat:      # nur die Windows-Stimme liest vor, der Verlauf behält den Chat-Text nicht
             ausgabe.lauf.chat_inhalt = ausgabe.eintrag["nur_lokal"] = True
@@ -1215,7 +1323,8 @@ class Sitzung:
             "Erzählt er eine neue Idee oder will er sich etwas für später vormerken, nimm aufgabe_anlegen: titel höchstens 80 Zeichen, "
             "text in ein bis drei Sätzen nur aus dem Gesagten, ohne Namen von Personen und ohne persönliche Angaben. Fehlt das "
             "Projekt, frag danach. fertig_wenn: zwei bis vier prüfbare Punkte, mit Strichpunkt getrennt. Gibt es die Aufgabe schon, nimm nach "
-            "seiner Antwort aufgabe_ergaenzen mit ihrer Nummer; will er trotzdem eine neue, setze trotzdem auf ja."
+            "seiner Antwort aufgabe_ergaenzen mit ihrer Nummer; will er trotzdem eine neue, setze trotzdem auf ja. "
+            "Eine längere Fehlermeldung ist eine Beschreibung, keine Frage: Schlage dafür aufgabe_anlegen vor."
             + orbi_app.ANWEISUNG
         )
 

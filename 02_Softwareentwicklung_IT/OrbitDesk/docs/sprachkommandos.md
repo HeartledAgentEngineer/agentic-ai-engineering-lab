@@ -39,6 +39,7 @@ Planer und braucht vorher ein „ja" von Sebastian** — nichts wird ungefragt g
 | „Nächster Schritt für <Thema> auf …" | setzt nur den nächsten Schritt (`goal_schritt_setzen`) |
 | „Lösche das Goal für <Thema>" | entfernt das Goal (`goal_loeschen`; Löschen braucht „ja löschen") |
 | „Neues Thema <Name>: <Auftrag>" | legt Thema an und delegiert (`thema_anlegen`) |
+| „Neues Issue für <Projekt>: …" · „… Leg dafür bitte ein Issue an" · lange Fehlermeldung mit Projektname | schlägt sofort Projekt und Titel vor, ohne Sprachmodell (`orbi_wunsch.py`); angelegt wird nach „ja" im Hintergrund (`aufgabe_anlegen`, `orbi_auftrag.py`) |
 
 ## 3. Rollen, Übergaben, Stände (Autonomie mit Kontrolle)
 
