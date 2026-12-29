@@ -17,6 +17,7 @@ from fastapi.testclient import TestClient
 from app.config import settings
 from app.router import musik as musik_router
 from app.services import erzaehl_service, faehigkeiten, statsfm_service, werkzeuge
+from app.routen import alle_routen
 
 
 @pytest.fixture(autouse=True)
@@ -274,7 +275,7 @@ def test_router_alle_fuenf_routen_und_api_key_schutz(monkeypatch):
 
     # Haupt-App schützt /api/musik/... über require_api_key
     from app import main as app_main
-    routen = [r for r in app_main.app.routes if getattr(r, "path", "").startswith("/api/musik")]
+    routen = [r for r in alle_routen(app_main.app) if getattr(r, "path", "").startswith("/api/musik")]
     assert len(routen) >= 5
     for r in routen:
         deps = [getattr(d.dependency, "__name__", "") for d in r.dependencies]

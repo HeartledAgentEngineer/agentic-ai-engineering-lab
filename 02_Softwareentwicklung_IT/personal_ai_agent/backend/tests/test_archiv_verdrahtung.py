@@ -44,6 +44,7 @@ from app.services import archiv_suche as archiv_suche_mod  # noqa: E402
 from app.services import llm_service as llm_service_mod  # noqa: E402
 from app.services.archiv_suche import ArchivSuche  # noqa: E402
 from scripts.archiv_index_bauen import baue_index  # noqa: E402
+from app.routen import alle_routen
 
 # ── Kuenstliche Testdaten ──────────────────────────────────────────────────
 # Bewusst harmlose Beispielsaetze MIT eigenen Markern: Was im Baustein nicht
@@ -179,7 +180,7 @@ def _ohne_schluessel(monkeypatch) -> None:
 def _routen(app):
     """Alle (Pfad, Methode)-Paare einer FastAPI-App."""
     paare = []
-    for route in app.routes:
+    for route in alle_routen(app):
         pfad = getattr(route, "path", None)
         methoden = getattr(route, "methods", None)
         if not pfad or not methoden:
@@ -235,7 +236,7 @@ def test_api_routen_stehen_vor_dem_frontend_mount():
     from app.main import app
 
     positionen = {
-        getattr(route, "path", ""): i for i, route in enumerate(app.routes)
+        getattr(route, "path", ""): i for i, route in enumerate(alle_routen(app))
     }
     mount = positionen.get("")
     if mount is None:

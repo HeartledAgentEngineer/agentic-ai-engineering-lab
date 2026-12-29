@@ -27,6 +27,7 @@ BACKEND = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, BACKEND)
 
 from app.services import beziehungen_service as b  # noqa: E402
+from app.routen import alle_routen
 
 UEBERSICHT_PFAD = "/api/beziehungen/uebersicht"
 TAG_PFAD = "/api/beziehungen/tag"
@@ -195,7 +196,7 @@ def selbsttest_ohne_netz(monkeypatch):
 def _route(gesucht: str):
     from app.main import app
 
-    for route in app.routes:
+    for route in alle_routen(app):
         if getattr(route, "path", None) == gesucht and "GET" in getattr(route, "methods", set()):
             return route
     return None

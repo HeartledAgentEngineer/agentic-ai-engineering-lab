@@ -26,6 +26,7 @@ REPO = os.path.dirname(BACKEND)
 sys.path.insert(0, BACKEND)
 
 from app.services import foto_bilder  # noqa: E402
+from app.routen import alle_routen
 
 PFAD = "/api/fotos/bilder"
 DIENST_DATEI = os.path.join(BACKEND, "app", "services", "foto_bilder.py")
@@ -144,7 +145,7 @@ def client(monkeypatch):
 def _route(gesucht: str):
     from app.main import app
 
-    for route in app.routes:
+    for route in alle_routen(app):
         if getattr(route, "path", None) == gesucht and "GET" in getattr(route, "methods", set()):
             return route
     return None

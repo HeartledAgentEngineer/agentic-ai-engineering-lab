@@ -6,6 +6,7 @@ from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
 from app.router import alltag
+from app.routen import alle_routen
 
 
 @pytest.fixture()
@@ -63,7 +64,7 @@ def test_main_haengt_router_hinter_die_anmeldung():
     from app import main
     from app.router import auth
     pfade = {}
-    for route in main.app.routes:
+    for route in alle_routen(main.app):
         if getattr(route, "path", "").startswith("/api/alltag/schlaf"):
             pfade[route.path] = [d.call for d in route.dependant.dependencies]
     assert "/api/alltag/schlaf" in pfade

@@ -52,6 +52,7 @@ from fastapi import APIRouter
 
 from app.config import BASE_DIR, settings
 from app.db.chroma_client import chroma_client
+from app.routen import alle_routen
 from app.services.archiv_suche import abbruch_zurueckrollen
 from app.services.llm_service import TRANSCRIBE_MODELS
 from app.services.pcloud_service import pcloud_service
@@ -440,7 +441,7 @@ def _sprache_info() -> Dict[str, Any]:
         # Import auf Modulebene wäre ein Ringschluss.
         from app.main import app as _app
 
-        for route in getattr(_app, "routes", []):
+        for route in alle_routen(_app):
             pfad = getattr(route, "path", None)
             methoden = getattr(route, "methods", set()) or set()
             if pfad == "/api/transcribe" and "POST" in methoden:

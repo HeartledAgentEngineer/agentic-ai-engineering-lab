@@ -19,6 +19,7 @@ sys.path.insert(0, BACKEND)
 
 from app.config import settings  # noqa: E402
 from app.services import mail_service as service_mod  # noqa: E402
+from app.routen import alle_routen
 
 MAIL_JSON = {
     "konten": [
@@ -54,7 +55,7 @@ def test_route_ist_eingehaengt(client):
     """GET /api/mail/diagnose existiert in der App."""
     from app.main import app
 
-    pfade = {getattr(route, "path", None) for route in app.routes}
+    pfade = {getattr(route, "path", None) for route in alle_routen(app)}
     assert "/api/mail/diagnose" in pfade
 
 
