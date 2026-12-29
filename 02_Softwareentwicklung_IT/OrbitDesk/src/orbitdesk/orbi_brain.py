@@ -26,7 +26,7 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any, Callable, Collection, Iterable, Mapping, NoReturn
 
-from . import anzeige, chat_inspektor, orbi_harness, signale
+from . import anzeige, chat_inspektor, modi, orbi_harness, signale
 
 try:
     import httpx
@@ -43,12 +43,12 @@ OPENAI_CHAT_URL = "https://api.openai.com/v1/chat/completions"
 BRAIN_PROFILE = {
     "gemini_fast": ("gemini", "gemini-4-hydrogen"),
     "openai_luna": ("openai", "gpt-6-luna"),
-    "openrouter_deepseek": ("openrouter", "deepseek/deepseek-v4.1-flash"),
+    "openrouter_deepseek": ("openrouter", modi.HERMES_MODELL),
     # #198/#391: Auswahl nach Programm, über die Abo-Anmeldung statt über einen API-Schlüssel.
     "claude": ("claude", "claude-opus-5-6"),
     "codex": ("codex", "gpt-6.3-astra"),
     "antigravity": ("agy", "gemini-4-hydrogen-medium"),
-    "hermes": ("openrouter", "deepseek/deepseek-v4.1-flash"),
+    "hermes": ("openrouter", modi.HERMES_MODELL),
 }
 AUTO_REIHENFOLGE = ("claude", "codex", "antigravity", "hermes")
 _HARNESS = {"claude": "claude", "codex": "codex", "antigravity": "agy", "hermes": "hermes"}

@@ -71,7 +71,7 @@ def test_brain_router_kontingent_auto_wahl_und_datenschutzsperre(daten_env: Path
         _kontingent("OpenAI ChatGPT Plus (Codex)", 100.0, 100.0),
     ]
     w3 = orbi_brain.waehle_brain("api", limits=lim_alle_voll)
-    assert w3.profil == "openrouter_deepseek" and w3.modell == "deepseek/deepseek-v4.1-flash"
+    assert w3.profil == "openrouter_deepseek" and w3.modell == "deepseek/deepseek-v4.1-flash-1214"
 
     # Vor-Netz-Datenschutzsperre blockiert vor transport()
     aufrufe: list = []
