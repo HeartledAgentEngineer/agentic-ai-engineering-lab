@@ -80,6 +80,11 @@ Die Kernregeln stehen in `AGENTS.md`. Den Ablauf und die Werkzeugaufrufe erklär
       Hauptordners, damit die Lab-Ahnen-Schranke auch dort greift. In solchen
       Worktrees nie `origin/main` mergen oder darauf rebasen; ihre Arbeit kommt als
       Patch in einen neuen Worktree ab `origin/main`.
+    - **WECHSEL-SCHRANKE (seit 29.12.2026, #827, `.githooks/pre-commit`):** Löst OrbitDesk einen
+      Claude- oder Codex-Chat beim Limit ab, committet dieser Chat im Arbeitsordner nicht weiter,
+      solange laut Besitzdatei ein anderes Programm zuständig ist. Die Änderungen bleiben liegen.
+      Andere Chats, andere Ordner und Handarbeit sind nicht betroffen. Sind zwei Chatkennungen in
+      der Umgebung, wird nicht gesperrt.
     - **LAB-AHNEN-SCHRANKE (seit 14.12.2026, `.githooks/pre-push`):** Geht ein Push an das
       öffentliche Lab, muss jeder übertragene Commit vom Lab-Wurzelcommit abstammen
       (`.githooks/lab-wurzel.txt`). Ein alter Playground-Branch oder ein Merge mit alter

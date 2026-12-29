@@ -13,7 +13,8 @@
 # T1–T3 (fail-closed: mktemp, LF-Prüfung, Vorbereitung) und N2 (Notausgang
 # --no-verify in F19b) sowie reine LF-Zeilenenden der Hook-Dateien.
 # F28: geerbtes GIT_DIR erreicht die Prüfläufe nicht.
-# Exit 0 = alle ok (76 Einzelprüfungen).
+# W1–W7: WECHSEL-SCHRANKE, ein beim Limit abgelöster Chat committet nicht weiter.
+# Exit 0 = alle ok (83 Einzelprüfungen).
 # ==============================================================================
 set -u
 
@@ -173,6 +174,26 @@ echo "f4" >> "$WT/README.md"
 git -C "$WT" add README.md
 run_commit "$WT" -m "F4 Doku im Worktree"
 pruefe_fall "F4-worktree-doku" 0 ""
+
+# W1–W7: Wechsel-Schranke (#827) mit erfundenen Kennungen und eigenem Datenordner
+W_DATEN="$TMP/daten"; W_ID="11111111-2222-3333-4444-555555555555"
+mkdir -p "$W_DATEN/abgeloest"
+wechsel_fall() {  # $1 Name, $2 Exit, $3 Text, $4 Besitzer, $5 Arbeitsordner, $6 Claude-Kennung, $7 Codex-Kennung
+    printf '%s 2026-12-28T21:50:30Z\n' "$4" > "$TMP/probe.master"
+    printf 'claude\r\n%s\r\n%s\r\n' "$TMP/probe.master" "$5" > "$W_DATEN/abgeloest/$W_ID"
+    echo "$1" >> "$WT/README.md"
+    git -C "$WT" add README.md
+    LAST_OUT="$(ORBITDESK_DATEN="$W_DATEN" CLAUDE_CODE_SESSION_ID="$6" CODEX_THREAD_ID="$7" git -C "$WT" commit -m "$1" 2>&1)"
+    LAST_EXIT=$?
+    pruefe_fall "$1" "$2" "$3"
+}
+wechsel_fall "W1-abgeloest"        1 "WECHSEL-SCHRANKE" codex      "$(basename "$WT")" "$W_ID" ""
+if git -C "$WT" diff --cached --quiet; then echo "FEHLER W2-nichts-verworfen"; FEHLER=1; else echo "ok    W2-nichts-verworfen"; fi
+wechsel_fall "W3-besitz-zurueck"   0 "" claude     "$(basename "$WT")" "$W_ID" ""
+wechsel_fall "W4-anderer-ordner"   0 "" codex      "wt-anderes"        "$W_ID" ""
+wechsel_fall "W5-anderer-chat"     0 "" codex      "$(basename "$WT")" "99999999-2222-3333-4444-555555555555" ""
+wechsel_fall "W6-zwei-kennungen"   0 "" codex      "$(basename "$WT")" "$W_ID" "neu-1"
+wechsel_fall "W7-reserviert"       0 "" reserviert "$(basename "$WT")" "$W_ID" ""
 
 # F4a: neue unnummerierte Branches, auch mit Ziffern mitten im Namen, bleiben gesperrt.
 git -C "$WT" branch -m feat/ohne-42-ende

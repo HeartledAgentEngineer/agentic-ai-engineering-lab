@@ -564,7 +564,7 @@ def test_belegte_globale_sperre_haelt_den_hook_nicht_auf(umgebung, capsys):
 
 # Paketmodule, die der Hook auf dem UserPromptSubmit-Pfad erst in `main()` lädt (#234); der Wächtertest unten hält
 # die Gleichheit der Importmengen fest.
-HOOK_PAKETMODULE = ("auftraege", "chat_nachricht", "claude_vorlauf", "modi", "postfach", "status")
+HOOK_PAKETMODULE = ("abgeloest", "auftraege", "chat_nachricht", "claude_vorlauf", "modi", "postfach", "status")
 
 
 def _leerlauf_code(module: tuple[str, ...] = ()) -> str:

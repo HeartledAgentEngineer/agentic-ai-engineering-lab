@@ -226,6 +226,10 @@ def _prozessalter() -> float:
 
 
 def _empfangen(ereignis: str, kennung: str, ausgabe: Callable[[str], None]) -> None:
+    from . import abgeloest
+    if _prozessalter() <= ZU_SPAET_S and (text := abgeloest.hinweis(kennung)):      # #827: geht vor, alles andere kommt mit dem nächsten Ereignis
+        ausgabe(json.dumps({"hookSpecificOutput": {"hookEventName": ereignis, "additionalContext": text}}, ensure_ascii=True))
+        return
     vorgemerkt = _postfach_vormerken(kennung)
     auftraege_vorgemerkt = _auftraege_vormerken(kennung)
     if _prozessalter() > ZU_SPAET_S:      # Rechner überlastet: Alles bleibt liegen, das nächste Ereignis bringt es

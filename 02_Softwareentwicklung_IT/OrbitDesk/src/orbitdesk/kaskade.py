@@ -1129,6 +1129,8 @@ def _kandidat_ausfuehren(
             return automatik.Stand(kandidat.thema, "Vorgang oder Kennung existiert bereits – kein zweiter Versand")
 
     # Außerhalb der Themensperre fortsetzen (Transporte nie unter Sperre!)
+    if kandidat.aktion == "limit_wechsel":
+        zusammenhang.abloesen(kandidat.thema, kandidat.von, repo, master_pfad)
     protokoll.schreiben(angelegt.id, angelegt.thema, "kaskade_ausgeloest", f"{kandidat.aktion}:{kandidat.von}->{kandidat.ziel}")
     if nachweis.ausnahme_alter:
         alter = jetzt - signale._iso(nachweis.kopfzeit)

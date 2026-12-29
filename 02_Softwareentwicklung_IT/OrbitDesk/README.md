@@ -1727,6 +1727,13 @@ eingestellten Schwelle. Nach der Meldung reichen 20 Sekunden Stille im alten Cha
 Eintrag in `.claude/settings.local.json`: derselbe Befehl wie bei `Stop`, unter `StopFailure` mit `"matcher": "rate_limit"`.
 Ohne den Eintrag bleibt es beim normalen Messtakt.
 
+**Es schreibt immer nur ein Programm (#827):** Arbeitet der alte Chat bei gemessenen 100 % noch weiter, wartet der Wechsel auf die echte Limit-Meldung oder
+auf Ruhe: zwei Minuten, wenn der Chat die Übergabe selbst freigegeben hat, sonst fünf. Meldet er zuletzt „arbeitet“, gilt das höchstens 30 Minuten. Läuft
+irgendwo auf dem PC gerade ein Commit oder Push, beginnt das neue Programm erst danach (nur unter Windows geprüft).
+Ein abgelöster Claude-Chat erfährt den Wechsel nach seinem nächsten Werkzeugaufruf. Commits eines abgelösten Claude- oder Codex-Chats hält
+`.githooks/pre-commit` im Arbeitsordner an, bis der Besitz zurückkommt. Verworfen wird nichts. Antigravity hat keine Chatkennung in der
+Umgebung, dort greift nur das Warten.
+
 ## Warteposition im Hangar (#546)
 
 Wartet ein Shuttle im Hangar länger als 20 Sekunden auf den Merge oder setzt ein anderes auf, gleitet es auf einen Platz links vom Landeplatz:

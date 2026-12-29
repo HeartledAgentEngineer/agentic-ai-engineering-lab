@@ -1,5 +1,13 @@
 ## Unveröffentlicht
 
+## [0.12.20] - 2026-12-29
+
+### Behoben
+
+- Beim Programmwechsel schreibt nur noch ein Programm: Arbeitet der alte Chat trotz gemessener 100 % weiter, wartet der Wechsel auf die echte Limit-Meldung oder auf Ruhe (#827).
+- Ein abgelöster Claude-Chat erfährt den Wechsel nach seinem nächsten Werkzeugaufruf, Commits abgelöster Claude- und Codex-Chats hält der Git-Hook an. Verworfen wird nichts (#827).
+- Läuft noch ein Commit oder Push, beginnt das neue Programm erst danach (#827).
+
 ## [0.12.19] - 2026-12-29
 
 ### Behoben

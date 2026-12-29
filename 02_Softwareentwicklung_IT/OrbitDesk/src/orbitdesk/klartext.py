@@ -124,6 +124,7 @@ _ROH: tuple[tuple[str, str], ...] = (
     ("Der alte Chat war eben noch aktiv", f"Der bisherige Chat hat eben noch gearbeitet. OrbitDesk wartet, bis er ruht. {NICHTS}"),
     ("Der alte Chat meldet noch Arbeit", f"Der bisherige Chat arbeitet noch. OrbitDesk wartet, bis er ruht. {NICHTS}"),
     ("Im Arbeitsordner wurde eben noch geschrieben", f"Im Arbeitsordner wurde eben noch gespeichert. OrbitDesk wartet, bis dort Ruhe ist. {NICHTS}"),
+    ("Ein Commit oder Push läuft noch", f"Im Arbeitsordner wird gerade noch etwas gesichert. Das nächste Programm beginnt erst danach. {NICHTS}"),
     ("Arbeitsordner gerade nicht lesbar", f"Der Arbeitsordner ließ sich gerade nicht lesen. OrbitDesk versucht es noch einmal. {NICHTS}"),
     ("Mehrere Arbeitsordner", "Das Projekt hat mehrere Arbeitsordner. Der Projektchat muss aufräumen, bis nur einer übrig ist."),
     ("Sensibles Thema", "Dieses Projekt enthält persönliche Daten und wird nicht übergeben."),
