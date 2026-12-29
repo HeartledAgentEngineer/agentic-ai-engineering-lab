@@ -35,7 +35,7 @@ def _node(probe: str):
         "var szene3d = { kamera: kamera, kurven: {} };",
         stueck("function shuttleModell(", "// Eigene Kamera"),
         stueck("  function hallenSpiegelung(", "  function hangarAnsicht("),
-        stueck("  function orbitAnschluss(", "  function dockt("),
+        stueck("  function orbitAnschluss(", "  function dockt("), stueck("  var GLAS = [[", "  function fensterKante("),
         stueck("  function szene3dBahnKurve(", "  function szene3dTeil("),
         stueck("  function hallenBild(", "  function hangarSchatten("),
         "var b = { x: 260, y: 40, w: 900, h: 250 }, cv = { width: 1500, height: 900 }, platz = hangarPlatz(null, 1, false), s = { bahn: 0.4 };",
@@ -80,6 +80,21 @@ def test_start_holt_weit_nach_links_aus_und_bleibt_im_fenster(breit, hoch):
         return [links / b.w, (an.x - b.x) / b.w]; }})));""")
     for links, ziel in erg:
         assert 0 < links < ziel - 0.12
+
+
+@pytest.mark.parametrize("hoehe", [0.39, 0.3, 0.26])
+@pytest.mark.parametrize("breit, hoch", [(1400, 820), (800, 1100), (1920, 1080)])
+def test_kleines_shuttle_fliegt_beim_start_nie_in_die_torkante(breit, hoch, hoehe):
+    """#880: Ist das Pult hochgezogen, wird das Fenster niedriger, und seine linke Kante läuft schräg."""
+    erg = _node(f"""
+      cv.width = {breit}; cv.height = {hoch}; var bild = hallenBild(); platz = hangarPlatz(null, 1, false);
+      b = {{ x: bild.x + bild.b*0.16, y: bild.h*0.08, w: bild.b*0.68, h: bild.h*{hoehe} }};
+      console.log(JSON.stringify([0.05, 0.5, 0.95].map(function (bahn) {{
+        an = orbitAnschluss(b, {{ bahn: bahn }}, 0.22, 1); var luft = 1e9;
+        for (var i = 0; i <= 200; i++) {{ var f = startFlug(platz, an, i/200);
+          if (f.y < b.y + b.h && f.einheit < platz.breite * PARK_EINHEIT * 0.5) {{ luft = Math.min(luft, (f.x - f.einheit - b.x) / b.w - glasEinzug((f.y - b.y) / b.w)); }} }}
+        return luft; }})));""")
+    assert min(erg) > 0.02, erg
 
 
 def test_groesse_und_lage_passen_zur_orbitkamera():

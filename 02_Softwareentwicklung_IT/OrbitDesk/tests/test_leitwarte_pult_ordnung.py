@@ -34,15 +34,17 @@ def test_rechte_spalte_klappt_samt_trenner_ein_und_merkt_ihre_breite():
     erg = _node(SPEICHER + """
 speicher.orbitdesk_spalten = "[30,50,20]"; var fenster = {};
 function teil() { return { style: {}, h: {}, a: {}, setAttribute(n, w) { this.a[n] = w; }, addEventListener(n, f) { this.h[n] = f; } }; }
-var spalten = [teil(), teil(), teil()], knopf = teil(), kern, document = { createElement: teil };
+var spalten = [teil(), teil(), teil()], knopf = teil(), links = teil(), kern, document = { createElement: teil };
 var window = { addEventListener: (n, f) => { fenster[n] = f; }, removeEventListener: n => { delete fenster[n]; } };
-function el(id) { return id === "gelandet-toggle" ? knopf : kern; }
-function neu() { knopf = teil(); kern = { children: spalten.slice(), getBoundingClientRect: () => ({ width: 1000 }), insertBefore(g, vor) { this.children.splice(this.children.indexOf(vor), 0, g); } }; layoutRegler(); }
+function el(id) { return id === "gelandet-toggle" ? knopf : id === "links-toggle" ? links : kern; }
+var pultDruck = 0, pultSpalten = null; function pultQuerZeigen() { pultSpalten.anwenden(); }
+window.innerWidth = 1400; function neu() { knopf = teil(); links = teil(); kern = { children: spalten.slice(), getBoundingClientRect: () => ({ width: 1000 }), insertBefore(g, vor) { this.children.splice(this.children.indexOf(vor), 0, g); } }; layoutRegler(); }
 function bild() { return kern.children.map(k => k.style.display === "none" ? "zu" : k.style.flex || "|"); }
 """ + _js("  function layoutRegler(", "  // #368: Angeklickte Plätze") + """
 var e = []; neu(); e.push(bild()); knopf.h.click(); e.push(bild(), knopf.textContent + knopf.title, knopf.a["aria-expanded"]);
 var griff = kern.children[1]; griff.h.mousedown({ clientX: 0, preventDefault() {} }); fenster.mousemove({ clientX: 100 }); fenster.mouseup(); e.push(bild());
 neu(); e.push(bild()); knopf.h.click(); e.push(bild(), "orbitdesk_rechts_zu" in speicher);
+speicher.orbitdesk_spalten = "[30,50,20]"; neu(); links.h.click(); e.push(bild(), links.textContent + links.title, pultSpalten.zu()); neu(); e.push(bild()); links.h.click(); e.push(bild(), "orbitdesk_links_zu" in speicher);
 console.log(JSON.stringify(e));""")
     def calc(p, a=14):
         return f"0 0 calc({p:.2f}% - {a}px)"
@@ -52,6 +54,9 @@ console.log(JSON.stringify(e));""")
     gezogen = [calc(47.5), "|", calc(52.5, 0), "zu", "zu"]      # 100 von 1000 px sind 10 % der sichtbaren Breite
     assert erg[4] == gezogen and erg[5] == gezogen              # gilt auch nach dem Neuladen
     assert erg[6] == [calc(38), "|", calc(42), "|", calc(20, 0)] and erg[7] is False
+    nur_rechts = ["zu", "zu", calc(71.43), "|", calc(28.57, 0)]      # links geht genauso zu und bleibt nach dem Neuladen zu
+    assert erg[8:11] == [nur_rechts, "❯Was noch kommt einblenden", {"links": 0.3, "rechts": 0}]
+    assert erg[11] == nur_rechts and erg[12] == offen and erg[13] is False
 
 
 def test_weggeklickter_hinweis_kommt_erst_bei_neuer_lage_wieder():

@@ -34,7 +34,7 @@ function griff() { var h = {}, a = {}; return { h: h, a: a, addEventListener: fu
 var links = griff(), rechts = griff(), pult = { style: { width: "" }, parentElement: { clientWidth: 1420 },
   getBoundingClientRect: function () { return { width: parseFloat(this.style.width) || 1100 }; } };
 function el(id) { return { konsole: pult, "pult-rand-links": links, "pult-rand-rechts": rechts }[id]; }
-var window = { addEventListener: function () {} }; function pultSymbole() {} function pultQuerZeigen() {}
+var window = { addEventListener: function () {} }; function pultSymbole() {} var pultDruck = 0, pultBasis = 0; function pultQuerZeigen() {} function pultQuerZeigen() {}
 function getComputedStyle() { return { paddingLeft: "10px", paddingRight: "10px" }; }
 """ + block + """
 function ziehen(g, dx) { g.h.pointerdown({ button: 0, clientX: 500, pointerId: 1, preventDefault: function () {} });
