@@ -939,12 +939,13 @@ def test_neue_zip_datei_wird_einmal_eingelesen_und_danach_erinnert(env, t, monke
     assert "Zaunstein" not in env.log_text()
 
 
-@pytest.mark.parametrize("code, erwartet, text", [(3, 0, "fällig"), (1, 1, "nicht aktualisiert")])
-def test_fremde_zip_stoert_nicht_und_ein_fehler_haelt_den_tag_offen(env, code, erwartet, text):
+@pytest.mark.parametrize("code, ausgabe, erwartet, text", [
+    (3, "kein Chat-Export gefunden\n", 0, "fällig"), (3, "", 3, "nicht aktualisiert"), (1, "", 1, "nicht aktualisiert")])
+def test_fremde_zip_stoert_nicht_und_ein_fehler_haelt_den_tag_offen(env, code, ausgabe, erwartet, text):
     (env.wurzel / "Download").mkdir()
     (env.wurzel / "Download" / "x.zip").write_bytes(b"x")
     env.einstellungen(an=True)
-    extra = _attrappe(env, "web-chats", code, "")
+    extra = _attrappe(env, "web-chats", code, ausgabe)
     assert env.lauf("--jetzt", extra=extra) == erwartet and text in _web(env)
     env.lauf("--jetzt", extra=extra)
-    assert _spur(env, "web-chats") == "--schreiben|" * (1 if code == 3 else 2)
+    assert _spur(env, "web-chats") == "--schreiben|" * (2 if erwartet else 1)

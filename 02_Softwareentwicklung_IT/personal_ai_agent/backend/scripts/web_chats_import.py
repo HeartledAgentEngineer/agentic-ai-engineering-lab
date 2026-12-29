@@ -97,13 +97,24 @@ def nachrichten_bauen(gespraeche: Iterable[Any]) -> Tuple[List[Dict[str, Any]], 
         except (AttributeError, KeyError, OSError, OverflowError, TypeError, ValueError):
             unlesbar += 1
             continue
-        if len(liste) > len(fertig.get((quelle, kennung), [])):   # in zwei Exporten: der laengere Stand
+        bisher = fertig.get((quelle, kennung))
+        if liste and (not bisher or (liste[-1]["timestamp"], len(liste)) > (bisher[-1]["timestamp"], len(bisher))):
+            # in zwei Exporten: der juengere Stand
             fertig[quelle, kennung] = liste
     return sorted((n for liste in fertig.values() for n in liste), key=lambda n: n["timestamp"]), unlesbar
 
 
 def _glatt(text: Any) -> str:
     return " ".join(str(text or "").split()).casefold()
+
+
+def _versetzt(zeit: str, bekannte: List[str]) -> bool:
+    """Dieselbe Nachricht, nur ohne Zeitzone gespeichert: Der Abstand betraegt genau null bis drei Stunden."""
+    for alt in bekannte:
+        abstand = (datetime.fromisoformat(zeit) - datetime.fromisoformat(alt)).total_seconds()
+        if -2 <= abstand <= 3 * 3600 + 2 and abs(abstand - 3600 * round(abstand / 3600)) <= 2:
+            return True
+    return False
 
 
 def _bestand(index: sqlite3.Connection, quelle: str) -> Tuple[str, List[Tuple[str, str, str]]]:
@@ -121,7 +132,7 @@ def _bestand(index: sqlite3.Connection, quelle: str) -> Tuple[str, List[Tuple[st
 
 
 def neue_nachrichten(index: sqlite3.Connection, alle: List[Dict[str, Any]]) -> Tuple[List[Dict[str, Any]], Dict[str, Any]]:
-    """Alles nach dem juengsten Eintrag der Quelle. Gleicher Text kurz danach gilt als bekannt."""
+    """Alles nach dem juengsten Eintrag der Quelle. Um ganze Stunden versetzte Doppelte gelten als bekannt."""
     neu: List[Dict[str, Any]] = []
     zahlen: Dict[str, Any] = {}
     for quelle in QUELLEN:
@@ -129,14 +140,16 @@ def neue_nachrichten(index: sqlite3.Connection, alle: List[Dict[str, Any]]) -> T
         if not davon:
             continue
         name, bestand = _bestand(index, quelle)
-        grenze, nah, bekannt = "", "", set()
+        grenze = ""
+        bekannt: Dict[Tuple[str, str], List[str]] = {}
         if bestand:
             letzter = datetime.fromisoformat(max(b[0] for b in bestand)).replace(microsecond=0)
             grenze, ab = letzter.isoformat(), (letzter - timedelta(days=1)).isoformat()
-            nah = (letzter + timedelta(hours=3)).isoformat()      # alte Zeiten koennen ohne Zeitzone gespeichert sein
-            bekannt = {(r, _glatt(t)) for z, r, t in bestand if z >= ab}
+            for z, r, t in bestand:
+                if z >= ab:
+                    bekannt.setdefault((r, _glatt(t)), []).append(z)
         hinzu = [{**n, "source": name} for n in davon if n["timestamp"] > grenze
-                 and not (n["timestamp"] <= nah and (n["role"], _glatt(n["text"])) in bekannt)]
+                 and not _versetzt(n["timestamp"], bekannt.get((n["role"], _glatt(n["text"])), []))]
         neu += hinzu
         zahlen[quelle] = {"gelesen": len(davon), "neu": len(hinzu), "chats": len({n["conversation_id"] for n in hinzu}),
                           "bisher_bis": grenze[:10], "bis": hinzu[-1]["timestamp"][:10] if hinzu else ""}

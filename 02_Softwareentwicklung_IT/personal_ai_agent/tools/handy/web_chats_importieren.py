@@ -55,6 +55,7 @@ def _lauf(args: Any) -> int:
             except ziel.ExportKaputt:            # irgendeine andere ZIP-Datei im Download-Ordner
                 continue
         if not gespraeche:
+            print("kein Chat-Export gefunden")   # daran erkennt der Tageslauf eine fremde ZIP-Datei
             raise Abbruch(sicherung.EXIT_FEHLER if args.export else sicherung.EXIT_VORAUSSETZUNG, M_EXPORT)
         nachrichten, unlesbar = ziel.nachrichten_bauen(gespraeche)
         try:

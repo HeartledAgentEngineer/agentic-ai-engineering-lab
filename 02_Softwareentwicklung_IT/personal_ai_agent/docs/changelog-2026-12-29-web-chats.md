@@ -24,5 +24,8 @@ der letzte Import über zwei Monate her ist.
 
 **Nebenbei behoben:** Die Suche mit der Quelle „Claude“ schließt jetzt auch `claude-ai` ein.
 
+**Gegenprüfung (Codex):** drei Einwände, alle behoben: gleiche kurze Texte in verschiedenen Chats galten als doppelt, bei zwei
+Exporten gewann der längere statt der jüngere Stand, ein fehlender Suchindex galt im Tagesimport als erledigt.
+
 **Offen:** Probe mit einem echten Export am Handy. Das Format ist aus den bekannten Feldern der Exporte abgeleitet und nur mit
 erfundenen Dateien getestet.

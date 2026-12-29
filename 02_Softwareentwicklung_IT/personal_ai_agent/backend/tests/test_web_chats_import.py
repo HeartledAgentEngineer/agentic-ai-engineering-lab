@@ -125,13 +125,33 @@ def test_vorhandener_name_claude_wird_weiterbenutzt_und_zeitversatz_nicht_doppel
     assert _alle(index, "SELECT DISTINCT source FROM nachrichten WHERE conversation_id = 'c1'") == [("claude",)]
 
 
+def _kurz(kennung, *nachrichten):
+    return {"uuid": kennung, "name": "K", "created_at": "2026-12-21T08:00:00Z",
+            "chat_messages": [{"sender": "human", "created_at": z, "text": t} for z, t in nachrichten]}
+
+
+def test_gleiches_ja_in_einem_anderen_chat_geht_nicht_verloren(index):
+    wc.importieren(wc.nachrichten_bauen([_kurz("a", ("2026-12-21T08:00:00Z", "Ja"))])[0], index, schreiben=True)
+    alle, _ = wc.nachrichten_bauen([_kurz("b", ("2026-12-21T08:20:00Z", "Ja"))])
+    assert wc.importieren(alle, index)["claude-ai"]["neu"] == 1
+
+
+def test_bei_zwei_exporten_gilt_der_juengere_stand():
+    alt = _kurz("a", ("2026-12-21T08:00:00Z", "Eins"), ("2026-12-21T08:01:00Z", "Zwei"), ("2026-12-21T08:02:00Z", "Drei"))
+    neu = _kurz("a", ("2026-12-21T08:00:00Z", "Eins"), ("2026-12-22T08:00:00Z", "Neu gefragt"))
+    for reihe in ([alt, neu], [neu, alt]):
+        assert [n["text"] for n in wc.nachrichten_bauen(reihe)[0]] == ["Eins", "Neu gefragt"]
+
+
 def test_fehlender_und_fremder_export(index, tmp_path, monkeypatch, capsys):
     fremd = _zip(tmp_path / "x.zip", {"conversations.json": [{"etwas": 1}]})
     assert werkzeug.main(["--index", index, "--export", fremd]) == 1
     monkeypatch.setattr(werkzeug.export, "DOWNLOADS", (str(tmp_path / "leer"),))
-    assert werkzeug.main(["--index", index]) == 3
+    capsys.readouterr()
+    assert werkzeug.main(["--index", index]) == 3 and "kein Chat-Export gefunden" in capsys.readouterr().out
     assert werkzeug.main(["--index", str(tmp_path / "fehlt.db")]) == 3
-    assert str(tmp_path) not in "".join(capsys.readouterr())
+    gelesen = "".join(capsys.readouterr())
+    assert str(tmp_path) not in gelesen and "kein Chat-Export" not in gelesen      # fehlender Index ist etwas anderes
 
 
 def test_schleife_im_verlauf_haengt_nicht():

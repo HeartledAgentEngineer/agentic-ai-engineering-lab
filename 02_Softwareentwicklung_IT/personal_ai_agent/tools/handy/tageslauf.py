@@ -624,8 +624,10 @@ def baustein_web_chats(stand: Dict[str, Any], schreiben: bool, skript: str) -> E
             return Ergebnis(name, "ok", EXIT_OK,
                             f"ChatGPT und Claude{'' if schreiben else ' (Trockenlauf)'}: {_zahl(neu)} neue Nachrichten "
                             f"in {_zahl(chats)} Chats", {"neu": neu, "chats": chats, "zip": zip_zeit}, True)
-        if code != EXIT_NICHT_PRUEFBAR:           # 3 = in den ZIP-Dateien steckt kein Chat-Export
-            return Ergebnis(name, "fehler", EXIT_FEHLER,
+        if code != EXIT_NICHT_PRUEFBAR or "kein Chat-Export gefunden" not in ausgabe:
+            # Fehlt etwa der Suchindex, bleibt die Datei fuer den naechsten Lauf offen.
+            offen = code == EXIT_NICHT_PRUEFBAR
+            return Ergebnis(name, "nicht_pruefbar" if offen else "fehler", EXIT_NICHT_PRUEFBAR if offen else EXIT_FEHLER,
                             f"ChatGPT und Claude: nicht aktualisiert (Exit {'-' if code is None else code})", {}, False)
     zahlen = {"zip": zip_zeit}
     bausteine = stand.get("bausteine")
