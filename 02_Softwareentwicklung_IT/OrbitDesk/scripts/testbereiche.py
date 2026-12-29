@@ -8,13 +8,14 @@ Teilt alle `tests/test_*.py`-Dateien eindeutig und vollständig auf vier Bereich
 
 Jede Testdatei landet deterministisch in genau einem Bereich (kein Doppeltest, kein Verlust).
 
-`--passend` (#440, #605) ist der Kurztest vor dem Commit: Grundtest, geänderte Testdateien und die gleichnamigen Tests
-geänderter Module, höchstens zwei Minuten. Alles andere prüft GitHub vor dem Merge.
+`--passend` (#440, #605) ist der Kurztest vor dem Commit: Grundtest, geänderte Testdateien, die gleichnamigen Tests
+geänderter Module und Tests, die eine geänderte Funktion beim Namen nennen (#664), höchstens zwei Minuten. Alles andere prüft GitHub vor dem Merge.
 """
 from __future__ import annotations
 
 import argparse
 import fnmatch
+import re
 import subprocess
 import sys
 import tempfile
@@ -153,7 +154,7 @@ def pruefen(tests_dir: Path | None = None) -> tuple[bool, list[str]]:
 
 GRUNDTEST = ("tests/test_grundtest.py", "tests/test_version_konsistenz.py")
 KURZTEST_SEKUNDEN = 120   # danach beginnt kein weiterer Test mehr; ein laufender darf zu Ende laufen
-_kurztest = {"ende": float("inf"), "offen": 0}
+_kurztest: dict = {"ende": float("inf"), "offen": 0, "dateien": []}
 
 
 def passende(pfade: list[str], wurzel: Path) -> list[str]:
@@ -167,21 +168,65 @@ def passende(pfade: list[str], wurzel: Path) -> list[str]:
     return list(dict.fromkeys(t for t in (*GRUNDTEST, *eigene, *gleichnamig) if t in tests))
 
 
+NAMENTLICH_HOECHSTENS = 12
+_NAME = re.compile(r"^\s*(?:async\s+)?(?:def|function|class)\s+(\w+)|^\s*(?:var|let|const)\s+(\w+)\s*=\s*(?:async\s+)?function\b")
+
+
+def geaenderte_namen(quelle: str, diff: str) -> set[str]:
+    """Namen der Funktionen, Klassen und JS-Funktionen, in denen `diff` (ohne Umfeld, -U0) Zeilen ändert."""
+    zeilen, namen = quelle.splitlines(), set()
+    for ab, anzahl in re.findall(r"^@@ -\S+ \+(\d+)(?:,(\d+))? @@", diff, re.M):
+        for nr in range(int(ab), int(ab) + max(1, int(anzahl or 1))):
+            if not 0 < nr <= len(zeilen) or not zeilen[nr - 1].strip():
+                continue
+            tiefe = len(zeilen[nr - 1]) - len(zeilen[nr - 1].lstrip()) + 1      # +1: die geänderte Zeile selbst kann die Definition sein
+            for zeile in reversed(zeilen[:nr]):
+                einzug = len(zeile) - len(zeile.lstrip())
+                if zeile.strip() and einzug < tiefe:
+                    if treffer := _NAME.match(zeile):
+                        namen.add(treffer[1] or treffer[2])
+                    tiefe = einzug
+                if not tiefe:
+                    break
+    return {n for n in namen if len(n) > 3 and not n.startswith("__")}
+
+
+def namentliche(pfade: list[str], wurzel: Path, schon: list[str]) -> list[str]:
+    """#664: Tests, die eine geänderte Funktion nennen. Seltene Namen zählen mehr, denn sie sagen genauer, worum es geht."""
+    vorne, namen, klartext = f"02_Softwareentwicklung_IT/{wurzel.name}/", set(), False
+    for pfad in pfade:
+        if not (pfad.startswith(vorne + "src/") and pfad.endswith(".py") and (wurzel / pfad[len(vorne):]).is_file()):
+            continue
+        # gegen HEAD statt gegen den Index: getestet wird, was im Arbeitsbaum liegt
+        diff = subprocess.run(["git", "diff", "HEAD", "-U0", "--no-ext-diff", "--no-color", "--", pfad[len(vorne):]], cwd=wurzel,
+                              capture_output=True, encoding="utf-8", errors="replace", check=False).stdout or ""
+        namen |= geaenderte_namen((wurzel / pfad[len(vorne):]).read_text(encoding="utf-8", errors="replace"), diff)
+        klartext = klartext or bool(re.search(r"^\+.*\bWarten\(", diff, re.M))
+    texte = {f"tests/{p.name}": set(re.findall(r"\w+", p.read_text(encoding="utf-8", errors="replace"))) for p in (wurzel / "tests").glob("test_*.py")}
+    haeufig = {n: sum(n in t for t in texte.values()) for n in namen}
+    wert = {datei: sum(1 / haeufig[n] for n in namen & worte) for datei, worte in texte.items() if namen & worte}
+    if klartext and "tests/test_klartext.py" in texte:      # ein neuer Wartegrund braucht dort seinen Satz
+        wert["tests/test_klartext.py"] = float("inf")
+    return [d for d in sorted(wert, key=lambda d: (-wert[d], d)) if d not in schon]
+
+
 # Die folgenden Hooks wirken nur, wenn der Kurztest diese Datei mit `-p scripts.testbereiche` als pytest-Erweiterung lädt.
 def pytest_configure(config) -> None:
-    _kurztest.update(ende=time.monotonic() + KURZTEST_SEKUNDEN, offen=0)
+    _kurztest.update(ende=time.monotonic() + KURZTEST_SEKUNDEN, offen=0, dateien=[])
 
 
 def pytest_runtest_setup(item) -> None:
     if time.monotonic() > _kurztest["ende"] and f"tests/{item.path.name}" not in GRUNDTEST:      # der Grundtest läuft immer
         import pytest
         _kurztest["offen"] += 1
+        if item.path.name not in _kurztest["dateien"]:
+            _kurztest["dateien"].append(item.path.name)
         pytest.skip("Zeitgrenze des Kurztests, prüft GitHub")
 
 
 def pytest_terminal_summary(terminalreporter) -> None:
     if _kurztest["offen"]:
-        terminalreporter.write_line(f"Zeitgrenze erreicht: {_kurztest['offen']} ausgewählte Tests übernimmt GitHub.")
+        terminalreporter.write_line(f"Zeitgrenze erreicht: {_kurztest['offen']} ausgewählte Tests übernimmt GitHub, aus: {', '.join(_kurztest['dateien'])}.")
 
 
 def alle_nebeneinander(befehle: dict[str, list[str]], wurzel: Path) -> int:
@@ -241,10 +286,16 @@ def main(argv: list[str] | None = None) -> int:
     extra = [a for a in args.pytest_args if a != "--"]
     if args.passend:
         roh = sys.stdin.buffer.read().decode("utf-8", "replace")
-        dateien = passende([z.strip() for z in roh.splitlines() if z.strip()], wurzel)
+        pfade = [z.strip() for z in roh.splitlines() if z.strip()]
+        dateien = passende(pfade, wurzel)
+        genannt = namentliche(pfade, wurzel, dateien)
+        dateien += genannt[:NAMENTLICH_HOECHSTENS]
         gesamt = sum(len(v) for v in gruppen.values())
         print(f"Kurztest: {len(dateien)} von {gesamt} Testdateien. Die volle Suite, auch die übrigen {gesamt - len(dateien)}, "
               "prüft GitHub vor dem Merge.", flush=True)
+        if genannt:
+            print(f"Weil sie geänderte Funktionen nennen, dabei: {', '.join(Path(d).stem for d in genannt[:NAMENTLICH_HOECHSTENS])}"
+                  + (f". Weitere {len(genannt) - NAMENTLICH_HOECHSTENS} prüft nur GitHub." if len(genannt) > NAMENTLICH_HOECHSTENS else "."), flush=True)
         return subprocess.run([sys.executable, "-m", "pytest", "-q", "-p", "scripts.testbereiche", "-m", "not nur_github",
                                *dateien, *extra], cwd=wurzel, check=False).returncode
     if args.alle:

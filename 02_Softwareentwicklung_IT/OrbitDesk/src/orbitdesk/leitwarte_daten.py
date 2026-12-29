@@ -474,7 +474,16 @@ def liegt_seit(p: dict[str, Any], jetzt: float) -> int:
 
 
 PR_FELDER = ("number,title,headRefName,isDraft,createdAt,updatedAt,url,statusCheckRollup,mergeStateStatus,reviewDecision,headRefOid,"
-             "isCrossRepository,baseRefName,author")
+             "isCrossRepository,baseRefName,author,body")
+
+
+_SPUR = re.compile(r"^\**Spur:[* ]*(Schnell|Normal|Voll)\b", re.M | re.I)
+
+
+def spur(text: Any) -> str:
+    """#664: Prüfspur aus der Beschreibung des Pull Requests. Steht keine da, bleibt es leer statt geraten."""
+    treffer = _SPUR.search(str(text or ""))
+    return treffer[1].lower() if treffer else ""
 
 
 def pr_eintrag(p: dict[str, Any]) -> dict[str, Any]:
@@ -494,6 +503,7 @@ def pr_eintrag(p: dict[str, Any]) -> dict[str, Any]:
         # #343: BLOCKED allein sagt nicht, warum - eine fehlende Freigabe belegt nur GitHubs Freigabestatus
         "freigabe_fehlt": p.get("reviewDecision") in ("REVIEW_REQUIRED", "CHANGES_REQUESTED"),
         "oid": p.get("headRefOid", ""),
+        "spur": spur(p.get("body")),
         # #432: Die Wache weckt nur für eigene Branches nach main
         "fremd": p.get("isCrossRepository"),
         "ziel": p.get("baseRefName", ""),
