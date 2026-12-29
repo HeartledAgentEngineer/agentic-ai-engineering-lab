@@ -29,7 +29,8 @@ Projekte sind ausgeschlossen. Er prüft in GitHub den Merge nach main, den
 geprüften Stand, das zu schließende Issue und die Pflichtprüfungen. Vor dem
 Umschalten müssen Änderungen und laufende Git-Vorgänge abgeschlossen sein.
 Die stehende Kopie wird ohne Löschung auf origin/main gestellt. Das Aufräumen
-der Branches bleibt Teil des normalen Merge-Ablaufs.
+der Branches bleibt Teil des normalen Merge-Ablaufs. Bleibt dabei ein fertiger
+Branch liegen, löscht ihn `branch_aufraeumen.py` später selbst (#861, siehe README).
 
 ## Freigabe je Projekt mit dem Schalter
 
