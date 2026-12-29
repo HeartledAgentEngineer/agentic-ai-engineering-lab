@@ -19,7 +19,7 @@ assert.match(f.concertifyDatum('2027-02-01'), /01\.02\.2027/);
 assert.equal(f.concertifyDatum('unbekannt'), 'unbekannt');
 assert.deepEqual(f.concertifyAbend({ acts: [{ name: 'Haupt' }, { name: 'Erste' }, { name: 'Zweite' }] }).map((a) => a.name),
     ['Erste', 'Zweite', 'Haupt']);
-assert.equal(f.concertifySpotifyLink('Abc1234567890'), 'https://open.spotify.com/playlist/Abc1234567890');
+assert.equal(f.concertifySpotifyLink('Abc1234567890'), 'spotify:playlist:Abc1234567890');
 assert.equal(f.concertifySpotifyLink('x/../y'), '');
 // Dieselben Reiter in derselben Reihenfolge wie in der Browser-App.
 const vorlage = fs.readFileSync(path.join(__dirname, '..', '..', '..', 'concertify', 'templates', 'index.html'), 'utf8');

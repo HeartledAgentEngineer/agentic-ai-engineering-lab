@@ -45,8 +45,9 @@ function concertifyAbend(konzert) {
     return [...support, headliner];
 }
 
+/** Öffnet direkt die Spotify-App, ohne fremde Webadresse in der Oberfläche. */
 function concertifySpotifyLink(id) {
-    return /^[A-Za-z0-9]{10,40}$/.test(id || '') ? `https://open.spotify.com/playlist/${id}` : '';
+    return /^[A-Za-z0-9]{10,40}$/.test(id || '') ? `spotify:playlist:${id}` : '';
 }
 
 const CONCERTIFY_REITER = ['mix', 'abend', 'playlists'];
@@ -138,8 +139,6 @@ const CONCERTIFY_REITER = ['mix', 'abend', 'playlists'];
         if (ziel) {
             const a = neu('a', 'In Spotify öffnen', 'concertify-spotify');
             a.href = ziel;
-            a.target = '_blank';
-            a.rel = 'noopener noreferrer';
             d.append(a);
         }
         p.bands.forEach((b) => {

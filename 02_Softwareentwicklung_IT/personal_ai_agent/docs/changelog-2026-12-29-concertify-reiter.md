@@ -10,7 +10,8 @@ werden noch selbst scrollen. Alles unterhalb des Bildschirms war unerreichbar. D
   `concertify/templates/index.html`.
   - **Setlist-Mix:** Termine, Bands und Setlists mit Suche (bisherige Ansicht).
   - **Konzert-Playlist:** ein Konzert wählen, Lieder in der Reihenfolge des Abends (Support, dann Headliner).
-  - **Meine Playlists:** mit Concertify erstellte Playlists mit Liedern und Knopf „In Spotify öffnen“.
+  - **Meine Playlists:** mit Concertify erstellte Playlists mit Liedern und Knopf „In Spotify öffnen“
+    (`spotify:`-Link direkt in die App, keine fremde Webadresse in der Oberfläche).
 - Dunkle Karten und Grün wie in der Browser-App.
 - `tools/handy/concertify_aufs_handy.py` nimmt die erstellten Playlists mit. Titel-Kennungen, Kontoname und Zugangsdaten
   bleiben am PC.
