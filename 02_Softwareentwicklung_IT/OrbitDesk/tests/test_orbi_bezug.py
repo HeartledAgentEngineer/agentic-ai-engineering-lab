@@ -189,7 +189,7 @@ def test_der_satz_nennt_den_wirklichen_platz(monkeypatch, a, rueck, satz):
 ])
 def test_einzelne_wuensche_streichen(satz, anzahl, bleiben):      # 857
     from orbitdesk import orbi_bezug
-    assert orbi_bezug.auswahl(satz, anzahl) == bleiben
+    assert orbi_bezug.auswahl(satz, anzahl) == bleiben and (bleiben is None or orbi_bezug.ist_auswahl(satz))
 
 
 @pytest.mark.parametrize("satz, ja", [
