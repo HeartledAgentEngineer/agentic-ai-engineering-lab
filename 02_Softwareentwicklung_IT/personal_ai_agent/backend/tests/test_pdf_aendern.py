@@ -45,6 +45,7 @@ def test_saetze(satz, folge):
     ("Behalte Seite 1 bis 5", "nichts ändern"), ("Lösche Seite 5 bis 3", "Seitenbereich"), ("Lösche nicht Seite 3", "keinen Text"),
     ("Dreh Seite 1 um 90 Grad nach rechts und Seite 2 um 180 Grad", "einzeln"),
     ("Dreh Seite 1 um 180 Grad und die letzte Seite nach links", "einzeln"),
+    ("Dreh Seite 1 um 180 Grad und dann noch mal um 180 Grad", "einzeln"),
     ("Lösche Seite 0", "Welche Seite"), ("Lösche alles außer Seite 3", "keinen Text")])
 def test_unklares_wird_nie_geraten(satz, meldung):
     with pytest.raises(PdfAenderungFehler, match=meldung):

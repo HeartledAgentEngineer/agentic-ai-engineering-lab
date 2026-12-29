@@ -86,7 +86,7 @@ def plan(satz: str, anzahl: int) -> Dict[str, Any]:
     for art, rest in _teile(_glatt(satz)):
         grad, ziel = None, None
         if art == "drehen":
-            if len(re.findall(_SEITEN.pattern + r"|\bletzten? seite\b", rest)) > 1:       # „Seite 1 nach rechts und Seite 2 um 180 Grad“
+            if len(re.findall(_SEITEN.pattern + r"|\bletzten? seite\b", rest)) > 1 or len(_GRAD.findall(rest)) > 1:
                 raise PdfAenderungFehler("Nenne bitte jede Drehung einzeln, zum Beispiel: Dreh Seite 1 nach rechts und dreh Seite 2 nach links.")
             if m := _GRAD.search(rest):
                 grad, rest = int(m[1]), _GRAD.sub(" ", rest)
