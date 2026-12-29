@@ -96,23 +96,22 @@ def _uebernehmen(fakt: Dict[str, Any], nachrichten: List[Dict[str, Any]], bestan
     quelle = nachrichten[beleg - 1]
     if not memory_service.belegt(text, quelle["text"]) or memory_service.aussortiert(text):
         return None
-    vorher = {m["id"]: m["content"] for m in chroma_client.get_all_memories(limit=100000)}
-    kennung = memory_service.store_memory(text, conversation_id=quelle["gespraech"])
+    vorher = {m["id"] for m in chroma_client.get_all_memories(limit=100000)}
+    alte = {memory_service.widerspricht(text)}
+    nr = fakt.get("ersetzt")
+    kennung = memory_service.store_memory(text, conversation_id=quelle["gespraech"], korrigieren=False)
     if not kennung:
         return None
     eintraege = {m["id"]: m for m in chroma_client.get_all_memories(limit=100000)}
-    korrigiert = kennung in vorher and eintraege.get(kennung, {}).get("content") != vorher[kennung]
-    if korrigiert or not eintraege.get(kennung, {}).get("fundstelle"):
+    if not eintraege.get(kennung, {}).get("fundstelle"):
         chroma_client.aktualisiere_memory(kennung, {"fundstelle": {
             "gespraech": quelle["gespraech"], "zeit": quelle["zeit"].isoformat(timespec="minutes"),
             "text": quelle["text"][:200]}})
-    nr = fakt.get("ersetzt")
-    if type(nr) is int and 1 <= nr <= len(bestand):
-        alt = bestand[nr - 1]
-        jetzt = eintraege.get(alt["id"], {})
-        if alt["id"] != kennung and jetzt.get("content") == alt["content"] and memory_service.ablosen(jetzt, kennung):
-            return True
-    if korrigiert:                                # store_memory hat die alte Fassung schon in den Verlauf gelegt
+    if type(nr) is int and 1 <= nr <= len(bestand) and eintraege.get(bestand[nr - 1]["id"], {}).get(
+            "content") == bestand[nr - 1]["content"]:          # inzwischen geaendert: nicht anfassen
+        alte.add(bestand[nr - 1]["id"])
+    weg = [memory_service.ablosen(eintraege[k], kennung) for k in alte if k in eintraege and k != kennung]
+    if any(weg):
         return True
     return False if kennung not in vorher else None
 
@@ -143,7 +142,8 @@ def lauf(jetzt: Optional[datetime] = None) -> Optional[Dict[str, Any]]:
             if nachrichten and zeichen > MAX_ZEICHEN:
                 break
             nachrichten.append(n)
-        stand.update(tag=heute, versuche=versuche + 1)
+        # ``bis`` steht ab dem ersten Versuch fest: Faellt das Modell tagelang aus, wandert das Fenster nicht weiter.
+        stand.update(tag=heute, versuche=versuche + 1, bis=seit.isoformat())
         vorher = stand.get("bericht") or {}
         kosten = vorher.get("kosten_usd", 0.0) if vorher.get("tag") == heute else 0.0
         zahlen = {"tag": heute, "gelesen": 0, "gelernt": 0, "abgeloest": 0, "noch_offen": len(alle), "kosten_usd": kosten}

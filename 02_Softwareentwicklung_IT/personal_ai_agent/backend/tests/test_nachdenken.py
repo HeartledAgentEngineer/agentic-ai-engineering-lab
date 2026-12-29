@@ -1,5 +1,4 @@
 """Nachts über Gespräche nachdenken (Issue #814, Teil 2). Alle Gespräche sind erfunden, kein Netz."""
-import json
 from datetime import datetime, timedelta
 from types import SimpleNamespace
 
@@ -74,15 +73,20 @@ def test_wichtiges_und_zurueckgeholtes_wird_nicht_abgeloest(modell):
     assert {wichtig, geholt} <= {m["id"] for m in _aktiv().values()} and len(_aktiv()) == 4
 
 
-def test_korrektur_beim_speichern_bekommt_die_neue_fundstelle(modell):
-    kennung = _alt("Der Nutzer hat 2 Katzen")
+@pytest.mark.parametrize("wichtig", [3, 5])
+def test_fast_gleicher_widerspruch_geht_ueber_papierkorb_und_schutz(modell, wichtig, caplog):
+    caplog.set_level("DEBUG")
+    kennung = _alt("Der Nutzer hat 2 Katzen", importance=wichtig)
     chroma_client.aktualisiere_memory(kennung, {"fundstelle": {"text": "alte Stelle"}})
     _sagt("Wir haben jetzt 3 Katzen")
-    modell.fakten = [{"fakt": "Der Nutzer hat 3 Katzen", "beleg": 1, "ersetzt": 1}]
+    modell.fakten = [{"fakt": "Der Nutzer hat 3 Katzen", "beleg": 1, "ersetzt": None}]
     zahlen = nachdenken.lauf(NACHT)
     neu = _aktiv()["Der Nutzer hat 3 Katzen"]
-    assert neu["fundstelle"]["text"] == "Wir haben jetzt 3 Katzen" and len(_aktiv()) == 1
-    assert (zahlen["gelernt"], zahlen["abgeloest"]) == (1, 1)
+    assert neu["fundstelle"]["text"] == "Wir haben jetzt 3 Katzen" and neu["id"] != kennung
+    frei = wichtig < 4
+    assert (zahlen["gelernt"], zahlen["abgeloest"], len(_aktiv())) == ((1, 1, 1) if frei else (1, 0, 2))
+    assert [m["id"] for m in chroma_client.papierkorb()] == ([kennung] if frei else [])
+    assert "Katzen" not in caplog.text                        # kein Erinnerungstext im Protokoll
 
 
 @pytest.mark.parametrize("fakt", [
@@ -125,8 +129,10 @@ def test_ohne_antwort_bleiben_die_gespraeche_fuer_morgen(modell):
     laeufe = [nachdenken.lauf(NACHT) for _ in range(4)]
     assert [bool(e) for e in laeufe] == [True, True, True, False]
     assert nachdenken.bericht()["kosten_usd"] == 0.006 and nachdenken.bericht()["noch_offen"] == 1
+    for tag in (1, 2, 3):                                     # tagelanger Ausfall: Nichts faellt aus dem Fenster
+        nachdenken.lauf(NACHT + timedelta(days=tag))
     modell.fakten = []
-    nachdenken.lauf(NACHT + timedelta(days=1))
+    nachdenken.lauf(NACHT + timedelta(days=4))
     assert modell.gesehen[-1] == ["Ich lerne Segeln"]
 
 
@@ -140,17 +146,19 @@ def test_ausgeschaltet_unlesbar_und_ohne_gespraeche_kein_aufruf(modell, tmp_path
     assert nachdenken.lauf(NACHT) is None and modell.gesehen == []
 
 
-def test_modellaufruf_mit_speicherausschluss_und_kosten(monkeypatch):
+@pytest.mark.parametrize("roh, soll", [
+    ('["Fehler"]', None), ('[{"error": "x"}]', None), ("Geht nicht", None), ("[]", []),
+    ('```json\n[{"fakt": "Der Nutzer segelt", "beleg": 1}, "Unsinn"]\n```', [{"fakt": "Der Nutzer segelt", "beleg": 1}])])
+def test_modellaufruf_mit_speicherausschluss_und_kosten(monkeypatch, roh, soll):
     monkeypatch.undo()
     aufruf = {}
 
     def create(**kw):
         aufruf.update(kw)
-        inhalt = "```json\n" + json.dumps([{"fakt": "Der Nutzer segelt", "beleg": 1, "ersetzt": None}, "Unsinn"]) + "\n```"
-        return SimpleNamespace(choices=[SimpleNamespace(message=SimpleNamespace(content=inhalt))], usage=SimpleNamespace(cost=0.003))
+        return SimpleNamespace(choices=[SimpleNamespace(message=SimpleNamespace(content=roh))], usage=SimpleNamespace(cost=0.003))
     ersatz = SimpleNamespace(is_configured=True, model="test/modell", _extra_body=llm_service._extra_body,
                              client=SimpleNamespace(chat=SimpleNamespace(completions=SimpleNamespace(create=create))))
     nachricht = {"text": "Ich segle", "davor": "", "zeit": NACHT, "gespraech": "conv_main"}
     fakten, kosten = type(llm_service).nachdenken(ersatz, [nachricht], ["Alt"])
-    assert (fakten, kosten) == ([{"fakt": "Der Nutzer segelt", "beleg": 1, "ersetzt": None}], 0.003)
+    assert (fakten, kosten) == (soll, 0.003)
     assert aufruf["extra_body"]["provider"]["data_collection"] == "deny"

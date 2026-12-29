@@ -15,6 +15,11 @@ daraus höchstens fünf dauerhafte Fakten. War das Handy nachts aus, holt er es 
 - **Kosten:** stehen im Blatt „Erinnerungen“. Zugang ohne Speicherung, wie im Chat.
 - **Ausschalten:** `NACHDENKEN_NACHTS=false` in der `.env`.
 
+- **Protokoll:** Beim Speichern von Erinnerungen steht kein Inhalt mehr im Server-Protokoll, nur noch die Art.
+
+**Gegenprüfung (Codex):** vier Einwände, alle behoben: Bei tagelangem Ausfall des Modells ging Text verloren, fast gleiche
+Widersprüche umgingen Papierkorb und Schutz, Inhalte standen im Protokoll, unbrauchbare Antworten galten als Erfolg.
+
 **Messung** mit elf erfundenen Nachrichten und dem echten Modell, drei Läufe: jedes Mal genau die vier richtigen Fakten, zwei davon
 lösten den passenden alten Eintrag ab. Eine untergeschobene Anweisung und Tagesereignisse blieben draußen. Kosten je Lauf
 höchstens 0,04 US-Cent.
