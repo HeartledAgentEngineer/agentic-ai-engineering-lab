@@ -1028,7 +1028,7 @@ def _erinnerungen_aufraeumen(args: Dict[str, Any]) -> Ergebnis:
 
     from app.services.memory_service import memory_service
 
-    from app.services import erinnerungen_nacht
+    from app.services import erinnerungen_nacht, nachdenken
 
     stand = memory_service.aufraeum_vorschlag()
     nacht = erinnerungen_nacht.bericht()
@@ -1039,6 +1039,10 @@ def _erinnerungen_aufraeumen(args: Dict[str, Any]) -> Ergebnis:
     if nacht:
         fehlt += (f" Von selbst aufgeräumt wurde zuletzt am {nacht['tag']}: {nacht['verschoben']} in den "
                   "Papierkorb.")
+    gedacht = nachdenken.bericht()
+    if gedacht:
+        fehlt += (f" Nachgedacht wurde zuletzt am {gedacht['tag']}: {gedacht['gelernt']} neue Erinnerungen, "
+                  f"{gedacht['abgeloest']} überholte abgelöst.")
     _VORSCHLAG.clear()
     if not alle:
         return Ergebnis(f"{stand['gesamt']} Erinnerungen geprüft, nichts zum Aussortieren gefunden.{fehlt}")

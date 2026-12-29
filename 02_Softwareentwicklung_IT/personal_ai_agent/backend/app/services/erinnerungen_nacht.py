@@ -100,10 +100,13 @@ def lauf(jetzt: Optional[datetime] = None) -> Optional[Dict[str, Any]]:
 
 def dauerlauf() -> None:
     """Hintergrundfaden des Servers. Der erste Blick kommt spaet, damit der Start frei bleibt."""
+    from app.services import nachdenken
+
     time.sleep(300)
     while True:
-        try:
-            lauf()
-        except Exception as fehler:               # Meldung koennte Inhalt tragen, deshalb nur die Art
-            logger.warning("Nachtlauf Erinnerungen fehlgeschlagen (%s)", type(fehler).__name__)
+        for schritt in (nachdenken.lauf, lauf):   # erst lernen, dann aufraeumen
+            try:
+                schritt()
+            except Exception as fehler:           # Meldung koennte Inhalt tragen, deshalb nur die Art
+                logger.warning("Nachtlauf Erinnerungen fehlgeschlagen (%s)", type(fehler).__name__)
         time.sleep(WARTEN_S)
