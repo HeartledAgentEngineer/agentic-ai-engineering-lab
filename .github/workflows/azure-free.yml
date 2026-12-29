@@ -29,7 +29,7 @@ jobs:
     outputs:
       relevant: ${{ steps.pruefen.outputs.relevant }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         if: github.event_name == 'pull_request'
         with:
           fetch-depth: 0
@@ -61,8 +61,8 @@ jobs:
       AZURE_AUTH_MODE: ""
       AUTH_LOKAL_OFFEN: ""
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
         with:
           python-version: "3.12"
           cache: pip

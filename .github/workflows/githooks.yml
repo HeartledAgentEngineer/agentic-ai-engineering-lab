@@ -33,7 +33,7 @@ jobs:
     outputs:
       relevant: ${{ steps.pruefen.outputs.relevant }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         if: github.event_name == 'pull_request'
         with:
           fetch-depth: 0
@@ -68,7 +68,7 @@ jobs:
       - name: LF-Checkout sicherstellen
         shell: bash
         run: git config --global core.autocrlf false
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: Git-Version
         shell: bash
         run: git --version
