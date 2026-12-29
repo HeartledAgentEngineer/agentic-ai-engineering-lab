@@ -1,5 +1,12 @@
 ## Unveröffentlicht
 
+## [0.13.0] - 2026-12-29
+
+### Neu
+
+- Ein Prüfer aus einer anderen Modellfamilie schreibt eigene Tests für den neuen Teil einer Änderung. GitHub führt sie ohne und mit der Änderung aus und wird rot, wenn sie nichts Neues prüfen (#872).
+- In der Prüfliste am Shuttle steht dafür „Eigene Tests vom Prüfer“ mit ihrer Anzahl (#872).
+
 ## [0.12.25] - 2026-12-29
 
 ### Geändert

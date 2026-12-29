@@ -165,7 +165,17 @@ def passende(pfade: list[str], wurzel: Path) -> list[str]:
     namen = [Path(p).stem for p in eigene if not p.startswith("tests/")]
     gleichnamig = [t for t in tests if any(t == f"tests/test_{n}.py" or t.startswith(f"tests/test_{n}_") for n in namen)]
     # Reihenfolge zählt: Läuft die Zeit ab, fallen zuerst die nur verwandten Tests weg.
-    return list(dict.fromkeys(t for t in (*GRUNDTEST, *eigene, *gleichnamig) if t in tests))
+    return list(dict.fromkeys(t for t in (*GRUNDTEST, *eigene, *vom_pruefer(namen, wurzel), *gleichnamig) if t in tests))
+
+
+def vom_pruefer(module: list[str], wurzel: Path) -> list[str]:
+    """#872: Tests eines fremden Prüfers nennen in ihrer Kennzeile die Module, für die sie geschrieben sind (`scripts/fremdtest.py`)."""
+    treffer = []
+    for p in sorted((wurzel / "tests").glob("test_fremd_*.py")):
+        m = re.search(r"^# fremdtest: .* module=(\S*) ", p.read_text(encoding="utf-8", errors="replace"), re.M)
+        if m and set(m[1].split(",")) & set(module):
+            treffer.append(f"tests/{p.name}")
+    return treffer
 
 
 NAMENTLICH_HOECHSTENS = 12

@@ -69,7 +69,8 @@ def test_ci_workflow_parallisiert_alle_bereiche_und_sichert_release_und_ok():
     assert "testbereiche.py --run ${{ matrix.bereich }}" in text
     assert "needs: [test, paket]" in text
     assert "name: OrbitDesk ok" in text
-    assert "needs: [changes, test, linux, paket]" in text
+    assert "needs: [changes, test, linux, fremd, paket]" in text
+    assert 'case "$FREMD" in success|skipped)' in text and "scripts/fremdtest.py auswerten" in text and "scripts/fremdtest.py pruefen" in text      # #872
     assert "web_probe.py --paket dist/orbitdesk.exe" in text
     assert '[ "$LINUX" = "success" ]' in text and "scripts/web_probe.py --harness codex" in text      # #346
 

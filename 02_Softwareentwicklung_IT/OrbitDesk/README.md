@@ -1597,6 +1597,20 @@ Vollständige Suite:
 .\.venv\Scripts\python.exe -m pytest -q
 ```
 
+**Tests vom fremden Prüfer** (`scripts/fremdtest.py`, #872): In den Spuren Normal und Voll schreibt ein Programm aus einer anderen Modellfamilie
+eigene Tests für den neuen Teil. Es bekommt das Ziel aus dem Issue und die Änderung am Programmcode, nicht die Begründung oder die Tests des Entwicklers.
+
+```powershell
+.\.venv\Scripts\python.exe scripts\fremdtest.py schreiben 872 --pruefer codex      # schreiben lassen, dann ohne und mit der Änderung ausführen
+.\.venv\Scripts\python.exe scripts\fremdtest.py nachbessern 872 --hinweis "…"      # einmal: einem roten Test begründet widersprechen
+```
+
+Die Tests bleiben als `tests/test_fremd_<nr>.py` im Projekt. Eine Prüfsumme zeigt, ob jemand sie geändert hat. Erlaubt ist das nur mit
+`fremdtest.py anpassen <nr> --hinweis "<Grund>"`, und der Grund erscheint im Bericht. Löschen braucht einen Grund in `tests/fremdtests_entfernt.txt`. Auf GitHub führt ein eigener Prüfschritt neue Dateien ohne und mit der Änderung
+aus: Ist kein Test ohne die Änderung rot oder einer mit ihr, wird der Pull Request rot. Er heißt „Eigene Tests vom Prüfer: <Anzahl>“, steht auch in der
+Liste am Shuttle und nennt, wie viele neue Python-Zeilen berührt werden. JavaScript ist darin nicht messbar. Fremder Testcode läuft in Kopien mit leerem
+Benutzerordner, ohne Schlüssel und nur mit erlaubten Importen. Das schützt vor Versehen, eine Sandbox ist es nicht.
+
 Schnelle **Bereichstests** (`scripts/testbereiche.py`, #176) für gezielte Änderungen — jede Testdatei ist genau einem der vier Bereiche zugeordnet:
 
 ```powershell
