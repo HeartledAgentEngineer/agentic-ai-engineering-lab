@@ -112,6 +112,7 @@
     .bild-vorschau { display:flex; align-items:center; gap:10px; margin:0 0 8px; padding:6px 8px; font-size:.76rem; color:var(--muted);
       background:rgba(110,205,255,.08); border:1px solid rgba(110,205,255,.25); border-radius:10px; }
     .bild-vorschau.hidden { display:none; }
+    .orbi-ohne { margin-left:8px; } .plan-stand:not(.wartet) .orbi-ohne { display:none; }
     .orbi-lieber { font:inherit; margin-top:6px; padding:5px 12px; min-height:34px; color:var(--text); background:rgba(110,205,255,.16); border:1px solid rgba(110,205,255,.4); border-radius:9px; cursor:pointer; }
     #chat-anhang:disabled { opacity:.45; cursor:default; }
     .bild-vorschau canvas { max-width:120px; max-height:72px; border-radius:6px; flex:none; }

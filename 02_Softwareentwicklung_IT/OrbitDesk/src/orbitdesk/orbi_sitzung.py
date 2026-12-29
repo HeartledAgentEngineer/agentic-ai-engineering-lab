@@ -576,6 +576,8 @@ class Sitzung:
             return None      # die bisherigen Sperren antworten
         if not frei and (nummer := orbi_bezug.ergaenzen_bei(text)) and self.ausstehend and self.ausstehend[0].nur_aufgaben:
             return self._lieber_ergaenzen(nummer, text, ausgabe)
+        if not frei and self.ausstehend and self.ausstehend[0].nur_aufgaben and (bleiben := orbi_bezug.auswahl(text, len(self.ausstehend[0].schritte))):
+            return self._auswaehlen(bleiben, text, ausgabe)
         wunsch = orbi_wunsch.erkennen(text, lambda: {*issue_anlegen.projekte(), *self._themen()})
         if wunsch is None and not frei and self.ausstehend and orbi_wunsch.abgelehnt(text) and self.ausstehend[0].nur_aufgaben:
             lauf.weg, lauf.wartet = ("planer", "issue_wunsch"), True      # nichts Neues, und das Wartende geht nicht verloren
@@ -593,6 +595,18 @@ class Sitzung:
             return self._abschliessen(ausgabe, vorher + plan.text)
         self._vorschlagen(plan, text, lauf, suchen=True)
         return self._abschliessen(ausgabe, vorher + plan.vorlesen(), [{**s.zusammenfassung(), "ok": None} for s in plan.schritte])
+
+    def _auswaehlen(self, bleiben: list[int], text: str, ausgabe: _Ausgabe) -> str:
+        """Einzelne Wünsche aus dem wartenden Vorschlag streichen. Der Rest wartet weiter auf „ja“."""
+        lauf, alt = ausgabe.lauf, self.ausstehend[0]
+        lauf.weg = ("planer", "issue_auswahl")
+        if alt.aus_chat:
+            lauf.chat_inhalt = ausgabe.eintrag["nur_lokal"] = True
+        plan = replace(alt, schritte=tuple(alt.schritte[i] for i in bleiben))
+        self._vorschlagen(plan, text, lauf, suchen=False)
+        weg = [s.args["titel"] for i, s in enumerate(alt.schritte) if i not in bleiben]
+        return self._abschliessen(ausgabe, f"Gut, ohne {' und '.join(f'„{t}“' for t in weg)}. " + plan.vorlesen(),
+                                  [{**s.zusammenfassung(), "ok": None} for s in plan.schritte], LOKAL_VORGELESEN if alt.aus_chat else None)
 
     def _lieber_ergaenzen(self, nummer: int, text: str, ausgabe: _Ausgabe) -> str:
         """Aus der wartenden neuen Aufgabe wird eine Ergänzung. Geschrieben wird auch sie erst nach „ja“."""

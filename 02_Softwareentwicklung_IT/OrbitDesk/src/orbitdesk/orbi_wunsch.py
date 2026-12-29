@@ -33,6 +33,7 @@ _DAZU = re.compile(r"\b(?:start|delegier|übergib|beauftrag|bearbeit|leg)\w*\s+(
                    r"\bund\s+(?:dann\s+)?(?:starte?|delegiere?|übergib)\b", re.I)
 _STARK = re.compile(r"\b(?:fehlermeldung|traceback|stack\s?trace|errno|\w*error\b|\w*exception\b|fehlgeschlagen|absturz|abgestürzt|stürzt|folgende\w*\s+fehler)|\bfehler\s*:", re.I)
 _BEFEHL = re.compile(r"(?:^|[.!?\n])\s*(?:bitte\s+)?(?:sag|schreib|frag|antworte|delegier|start|übernimm|übergib|erklär|prüf|schau|such|find|zeig|fass|lies|hilf|stell|setz|mach|gib|beheb|reparier|fix)\w*\b", re.I)
+_AUFZAEHLUNG = re.compile(r"(?:^|[\s:])(?:erstens|zweitens|drittens|viertens|fünftens)\b|(?:^|\n|:)\s*(?:\d{1,2}[.)]|[-*•])\s+\w", re.I)
 _VORREDE = re.compile(r"^(?:mir\s+ist\s+(?:gerade\s+|eben\s+)?aufgefallen|ich\s+habe?\s+(?:gerade\s+|eben\s+)?(?:gemerkt|gesehen|bemerkt)|es\s+wäre\s+(?:gut|schön|toll))\W+(?:dass|wenn)\s+", re.I)
 # Nur wenn klar ist, wo der Name endet: am nächsten Trenner, am doppelten Anführungszeichen oder am Zeilenende (O'Neil hat ein einfaches). Sonst bleibt der Pfad stehen,
 # und die Prüfung auf persönliche Daten hält das Issue auf. Ein Name kann aus mehreren Wörtern bestehen.
@@ -115,7 +116,7 @@ def erkennen(text: str, projekte: Callable[[], Iterable[str]]) -> Wunsch | None:
     satz = text[anfang:m.end() + 40]
     if _ANDERS.search(satz) or _verneint(satz) or (m.start() > 200 and re.search(r"[.!?\n]\s*\w", text[m.end():])):
         return None      # mitten in einem langen Text ist es ein Zitat, keine Bitte
-    if len(treffer) > 1 or _DAZU.search(text):
+    if len(treffer) > 1 or _DAZU.search(text) or len(_AUFZAEHLUNG.findall(text)) > 1:
         return Wunsch()      # mehrere Schritte ordnet das Modell
     namen = _namen(projekte())
     inhalt = _inhalt(text[:anfang], text[m.end():], namen)
