@@ -79,7 +79,7 @@ def test_wer_beim_denken_auflegt_hoert_die_antwort_nicht_mehr():
     js = leitwarte_ui.render_js()
     teil = js[js.index('  var gezeigterVorschlag = "";'):js.index('  el("token-ok").addEventListener')]
     aus = subprocess.run(["node", "-"], input="""
-var ruf = {}, gelesen = [], losgeht; function reiter() {} function wegInfo() {} function quellenZeigen() {} function orbiZeigen() {} function laden() {} function token() {}
+var ruf = {}, gelesen = [], losgeht; function reiter() {} function wegInfo() {} function quellenZeigen() {} function planAlt() {} function planZeigen() {} function orbiZeigen() {} function laden() {} function token() {}
 function blase() { return { lastChild: {}, classList: { add: function () {}, remove: function () {} } }; } function vorlesen(t) { gelesen.push(t); } function el() { return { removeChild: function () {}, classList: { contains: function () { return true; } } }; }
 function fetch() { return new Promise(function (r) { losgeht = function () { r({ ok: true, json: async function () { return { antwort: "Hallo." }; } }); }; }); }
 """ + teil + """

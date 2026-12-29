@@ -49,7 +49,10 @@ LOKAL_VORGELESEN = "Chat-Inhalt lokal vorgelesen"
 
 _uhr: Callable[[], float] = time.monotonic   # in Tests ersetzbar
 
-JA = frozenset({"ja", "passt", "mach das", "genau", "okay", "ja bitte"})
+JA = frozenset({"ja", "passt", "mach das", "genau", "okay", "ja bitte"}
+               | {a + b for a in ("", "ja ", "dann ", "ja dann ", "okay ", "okay dann ") for b in      # #808: so wird zugestimmt, nur als ganzer Satz
+                  ("delegier das", "delegiere das", "mach das", "mach das so", "mach es", "mach es so", "mach das bitte", "führ das aus", "führe das aus", "leg los")}
+               | {"ja genau", "ja gerne", "ja passt", "ja okay", "okay ja", "einverstanden"})
 JA_LOESCHEN = frozenset({"ja löschen"})
 NEIN = frozenset({"nein", "abbrechen", "stopp", "doch nicht"})
 
@@ -128,6 +131,10 @@ class Lauf:
         self.board_veraltet = False
         self.nur_hier = False      # #475: Textfeld eines Geräts; ein laufender Anruf zeigt die Ansicht dann nicht mit
         self.vorschlag = ""        # #475: Kennung des Vorschlags, den dieser Lauf vorgelesen hat
+        self.wartet = False
+        self.loeschen = False
+        self.plan_offen: str | None = None      # #808: Kennung dessen, was nach diesem Lauf wirklich noch wartet; leer: nichts
+        self.plan_stand: list[dict[str, str]] = []      # #808: je Schritt „wartet“, „erledigt“, „gescheitert“ oder „offen“
         self.vorschlag_soll = ""   # #475: Kennung des Vorschlags, den das fragende Gerät zeigt
         self.durchgang_vorher: tuple[Any] | None = None   # #439: Schnappschuss, sobald dieser Lauf den Durchgang bewegt
 
@@ -364,6 +371,7 @@ class Sitzung:
         try:
             return self._antworten(text, on_sentence, cancel, lauf=lauf, ersetzt=ersetzt, fokus_thema=fokus_thema)
         finally:
+            lauf.plan_offen = self._vorschlag_kennung()
             if lauf.eintrag is not None:
                 lauf.eintrag["zeit_antwort"] = datetime.now(timezone.utc).isoformat(timespec="seconds")
                 lauf.eintrag["fertig"] = True
@@ -708,6 +716,11 @@ class Sitzung:
             self.durchgang.entwurf = None      # #439: nach einer anderen Antwort speichert „ja“ keinen alten Vorschlag
         if getattr(ausgabe.lauf, "wartet", False) or (self.ausstehend is not None and self._ausstehend_lauf is ausgabe.lauf):
             ausgabe.lauf.vorschlag = self._vorschlag_kennung()
+        if self.ausstehend is not None and self._ausstehend_lauf is ausgabe.lauf:      # #808: jeder wartende Plan bekommt den Ja-Knopf
+            plan = self.ausstehend[0]
+            ausgabe.lauf.wartet = True
+            ausgabe.lauf.loeschen = plan.hat_loeschen
+            ausgabe.lauf.plan_stand = [{"text": orbi_planer.WERKZEUGE[s.werkzeug].vorlesen(s.args), "stand": "wartet"} for s in plan.schritte]
         if ausgabe.lauf.chat_inhalt:      # #772: dieselbe Grenze wie im Anruf, auch für das Vorlesen im Browser
             ausgabe.eintrag["nur_geraet"] = True
         ausgabe.text(antwort)
@@ -951,6 +964,9 @@ class Sitzung:
             if einzeln.ok and schritt.werkzeug == "ansicht_oeffnen":
                 self._anzeigen(ausgabe.lauf, orbi_app.zeigen(schritt.args))      # öffnet sich dort, woher die Frage kam
         antwort = ergebnis.text()
+        if not plan.nur_lesend:
+            ausgabe.lauf.plan_stand = [{"text": e.text, "stand": "erledigt" if e.ok else "gescheitert"} for _, e in ergebnis.ergebnisse] + [
+                {"text": orbi_planer.WERKZEUGE[s.werkzeug].vorlesen(s.args), "stand": "offen"} for s in ergebnis.offen]
         schritte = [{**s.zusammenfassung(), "ok": e.ok} for s, e in ergebnis.ergebnisse]
         schritte += [{**s.zusammenfassung(), "ok": None} for s in ergebnis.offen]
         if plan.nur_lesend:

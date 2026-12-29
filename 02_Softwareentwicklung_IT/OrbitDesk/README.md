@@ -1875,6 +1875,9 @@ Getippt oder im Anruf, am PC und am Tablet. Ansichten öffnen sich sofort, und z
 einem Anruf am PC. Änderungen liest Orbi mit ihrer Folge vor und führt sie erst nach „Ja“ aus. „Ja“ gilt nur dem Vorschlag,
 den dieses Gerät zeigt; gehört der offene Vorschlag zu einem anderen Gerät, sagt Orbi das und ändert nichts. Es gelten dieselben Prüfungen wie beim Klick.
 
+Unter jedem Plan stehen „Ja“ und „Nein“ als Knöpfe und je Schritt der Stand: wartet, erledigt, gescheitert oder nicht ausgeführt (#808).
+Auch „dann delegier das“ oder „mach das so“ zählt als Ja, nur als ganzer Satz. Nach fünf Minuten läuft der Plan ab und sagt das.
+
 | Was | Beispielsatz |
 |---|---|
 | Kosten, auch mit Zeitraum | „Zeig mir die Kosten von diesem Monat“ |
