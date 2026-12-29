@@ -34,3 +34,7 @@ bleibt die Vorschau.
 **Bibliothek:** keine neue, Android bringt `AccessibilityService` mit.
 
 Tests: `SuchRegelTest.kt`, `backend/tests/test_handy_suchen.py`, `frontend/tests/test_handy_nachsehen.js`.
+
+## Schutz vor uneindeutigen Eingabefeldern (#65)
+
+Der Dienst trägt den Suchbegriff nur ein, wenn genau ein sichtbares Eingabefeld vorhanden ist und die Suchmerkmale passen. Bei zwei Suchfeldern oder einem zusätzlichen Nachrichtenfeld bleibt die Eingabe aus. Ein Hinweis wie „Nachricht an Besucher“ und Kennungen wie research_input reichen nicht aus. Bei YouTube muss die Bezeichnung ausdrücklich auf die Verlaufssuche verweisen. Die Prüfung verwendet künstliche Oberflächenelemente. Geänderte Beschriftungen in echten Apps können dazu führen, dass die Suche ausbleibt.

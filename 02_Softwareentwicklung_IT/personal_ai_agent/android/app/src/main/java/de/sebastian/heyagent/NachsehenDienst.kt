@@ -129,10 +129,11 @@ class NachsehenDienst : AccessibilityService() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) clearCache()
         val wurzel = fensterVon(a.paket)
         val elemente = wurzel?.let(::alle).orEmpty()
-        val feld = elemente.firstOrNull { SuchRegel.istSuchfeld(merkmale(it), s.app) }
+        val felder = elemente.map { merkmale(it) }
+        val feld = SuchRegel.eindeutigesFeld(felder, s.app)?.let { elemente[it] }
         val knopf = wurzel?.let { w -> elemente.firstNotNullOfOrNull { suchknopf(it, w, s.app) } }
-        val entwurf = elemente.any { SuchRegel.istEntwurf(merkmale(it)) }
-        val imChat = elemente.any { SuchRegel.istAnderesFeld(merkmale(it), s.app) }
+        val entwurf = felder.any { SuchRegel.istEntwurf(it) }
+        val imChat = feld == null && felder.any { it.sichtbar && it.editierbar }
         when (s.ablauf.naechster(Sicht(wurzel != null, feld != null, knopf != null, entwurf, imChat))) {
             Schritt.WARTEN -> Unit
             Schritt.KNOPF -> knopf?.performAction(AccessibilityNodeInfo.ACTION_CLICK)
