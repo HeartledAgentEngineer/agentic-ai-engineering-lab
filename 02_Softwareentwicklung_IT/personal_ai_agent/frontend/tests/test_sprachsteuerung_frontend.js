@@ -258,7 +258,7 @@ console.log('\n5) LiveVoiceClient: 200-ms-Barge-In, 22-Frame-Nachlauf & UI-Diagn
 
     // A. Diagnose-UI Aktualisierung
     client.updateDiagnoseUi('listening', 0.42);
-    pruefe(diagState.textContent === 'LISTENING', 'updateDiagnoseUi setzt State auf LISTENING');
+    pruefe(diagState.textContent === '🎙️ Hört dich …', 'updateDiagnoseUi zeigt den Zustand auf Deutsch (#795)');
     pruefe(diagBar.style.width === '42%', 'updateDiagnoseUi setzt Pegelbalken auf 42%');
     pruefe(diagText.textContent === '🎙️ 42 %', 'updateDiagnoseUi setzt Pegeltext auf 42 %');
 
@@ -325,15 +325,17 @@ console.log('\n5) LiveVoiceClient: 200-ms-Barge-In, 22-Frame-Nachlauf & UI-Diagn
     pruefe(client.inUtterance === false, 'inUtterance wird nach speech_end zurueckgesetzt');
     pruefe(client.state === 'thinking', 'State wechselt nach thinking');
 
-    // D. Barge-In waehrend THINKING + Mute-Schalter
+    // D. Beim Nachdenken entscheidet der Server nach dem Wortlaut (#795) + Mute-Schalter
     let bargeInThinking = 0;
     client.sendInterrupt = () => { bargeInThinking++; };
     client.state = 'thinking';
     client.speakingSpeechFrames = 0;
+    chunksSent.length = 0;
     for (let i = 0; i < 10; i++) {
         client.processPcmFrame20ms(lauterFrame, pcmBuf);
     }
-    pruefe(bargeInThinking === 1, '10 laute Frames waehrend THINKING loesen Barge-In aus');
+    pruefe(bargeInThinking === 0 && client.state === 'thinking', 'Lautstaerke allein bricht das Nachdenken nicht ab');
+    pruefe(chunksSent.length === 10, 'das Gesprochene geht trotzdem an den Server');
     pruefe(client.toggleMute() === true, 'toggleMute schaltet stumm');
     pruefe(client.toggleMute() === false, 'erneutes toggleMute hebt stumm auf');
 }

@@ -3873,10 +3873,10 @@ table.daten.tage td .mahlzeit { margin: 0 0 3px; }
     gap: 14px;
     color: #eef3fb;
 }
-.car-call-kopf { display: flex; justify-content: space-between; align-items: center; gap: 10px; }
+.car-call-kopf { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 10px; }
 .car-call-titel { font-size: 1.15rem; font-weight: 700; }
 .car-call-state {
-    font-size: 0.95rem;
+    font-size: 1.25rem;
     font-weight: 700;
     padding: 4px 10px;
     border-radius: 999px;
