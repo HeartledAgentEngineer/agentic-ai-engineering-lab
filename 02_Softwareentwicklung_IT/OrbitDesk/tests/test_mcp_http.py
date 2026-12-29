@@ -132,3 +132,44 @@ def test_mcp_board_meldet_projektzahlen_und_sperre(monkeypatch):
     assert stand["gesamt"] == 2 and stand["ohne"] == 1
     assert "Folgeauftrag" in stand["karten"]["21"]["grund"]
     assert not stand["karten"]["22"]["startklar"]
+
+
+def test_nur_lesen_laesst_orbi_und_auftraege_weg(server):      # #765: so fragt der Dienst für ein Gerät, das nur ansehen darf
+    _, antwort = _rpc(server + "?nur=lesen", {"jsonrpc": "2.0", "id": 1, "method": "tools/list"})
+    assert {t["name"] for t in antwort["result"]["tools"]} == mcp_server.FERN_LESEN < mcp_server.FERN_ERLAUBT
+    for name in mcp_server.FERN_ERLAUBT - mcp_server.FERN_LESEN:
+        _, antwort = _rpc(server + "?nur=lesen", {"jsonrpc": "2.0", "id": 2, "method": "tools/call", "params": {"name": name, "arguments": {}}})
+        assert antwort["error"]["code"] == -32601
+
+
+@pytest.mark.parametrize("weg", ["", "?nur=lesen"])
+def test_sensible_themen_gehen_nie_ueber_das_netz(server, monkeypatch, weg):      # #765, Befund von Codex
+    from types import SimpleNamespace as N
+
+    from orbitdesk import anzeige, ziele
+    monkeypatch.setattr(anzeige, "sensible_themen_lesen", lambda: ("geheimprojekt",))
+    monkeypatch.setattr(mcp_server.paare, "lesen", lambda: [N(thema="geheimprojekt"), N(thema="orbitdesk"), N(thema="typefree")])
+    for thema, schritt in (("geheimprojekt", "Innerer Schritt"), ("orbitdesk", "Danach geheimprojekt ansehen"), ("typefree", "Tests")):
+        ziele.goal_anlegen_oder_aktualisieren(thema, titel="Ziel " + thema, zieltext="Text", naechster_schritt=schritt)
+
+    def ruf(name, **args):
+        antwort = _rpc(server + weg, {"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": {"name": name, "arguments": args}})[1]
+        return antwort["result"]["content"][0]["text"]
+    status = ruf("orbitdesk_status")
+    assert [t["thema"] for t in json.loads(status)["themen"]] == ["orbitdesk", "typefree"] and "Tests" in status and "geheim" not in status
+    for name in ("orbitdesk_goal_lesen", "orbitdesk_kosten_status"):
+        antwort = ruf(name, thema="geheimprojekt")
+        assert "geheim" not in antwort and "Innerer" not in antwort
+    assert "geheim" not in ruf("orbitdesk_goal_lesen", thema="orbitdesk") and json.loads(ruf("orbitdesk_goal_lesen", thema="typefree"))["gefunden"]
+
+
+@pytest.mark.parametrize("name", ["type-free", "typefree"])
+def test_sensible_themen_auch_unter_dem_zweitnamen(server, monkeypatch, name):      # #765, Nachprüfung durch Codex
+    from orbitdesk import anzeige, ziele
+    monkeypatch.setattr(anzeige, "sensible_themen_lesen", lambda: ("type-free",))
+    ziele.goal_anlegen_oder_aktualisieren(name, titel="Inneres Ziel", zieltext="Text")
+    ziele.goal_anlegen_oder_aktualisieren("orbitdesk", titel="Ziel", zieltext=f"Erst {name}\nweiter")
+    for werkzeug in ("orbitdesk_goal_lesen", "orbitdesk_kosten_status"):
+        for thema in (name, "orbitdesk") if werkzeug == "orbitdesk_goal_lesen" else (name,):
+            antwort = _rpc(server, {"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": {"name": werkzeug, "arguments": {"thema": thema}}})[1]
+            assert json.loads(antwort["result"]["content"][0]["text"]) == {"gefunden": False, "hinweis": "Nur am PC."}

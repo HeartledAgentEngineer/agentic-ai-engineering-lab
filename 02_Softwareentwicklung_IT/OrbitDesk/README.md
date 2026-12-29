@@ -1686,7 +1686,7 @@ Webserver weitergibt: Bilder, Board, Tätigkeit, Commits, Beschreibungen und Her
 eigenen Tailscale-Netz erreichbar. Zugelassen ist nur das angegebene Gerät, und Daten gibt es nur mit dem Schlüssel aus
 `masterwechsel tablet schluessel`. `masterwechsel tablet sperren` sperrt ihn sofort. Orbi, Chatinhalte und jede Bedienung sind dort
 gesperrt, bis der Umfang „ansehen und bedienen“ gewählt ist. Dann gehen Orbi, Chats, Steuerung, Reihenfolge und Aufgaben wie am PC; vor Änderungen fragt die Oberfläche nach. Terminal,
-Live-Anruf (Mikrofon des PCs), Anmeldecode und MCP bleiben auch dann am PC. Nie Port 8765 direkt weiterleiten: Der Webserver hielte das Gerät für diesen PC.
+Live-Anruf (Mikrofon des PCs), Anmeldecode und MCP bleiben beim Tablet auch dann am PC. Nie Port 8765 direkt weiterleiten: Der Webserver hielte das Gerät für diesen PC.
 
 ## Orbi-Verlauf für das Handy (#269)
 
@@ -1912,6 +1912,12 @@ Einstellungen → „Tablet“: aus, nur ansehen oder ansehen und bedienen, dazu
 Webserver mit und hat nach einem Update denselben Stand. Ist er an, startet das Symbol nach der Windows-Anmeldung auch den Webserver, ohne ein
 Fenster zu öffnen. „Aus“ sperrt sofort. Geschaltet wird nur am PC; das Tablet kann den eigenen Zugang nicht ändern. Auf der Kommandozeile:
 `masterwechsel tablet einrichten --geraet 100.x.y.z --steuern`. `tailscale serve` merkt sich seine Weiterleitung selbst.
+
+**Handy (#765):** Darunter steht derselbe Abschnitt noch einmal für das Handy, mit eigener Adresse, eigenem Schlüssel und eigenem Umfang. Jedes
+Gerät lässt sich einzeln sperren. Der Dienst hört auf `127.0.0.1:8768`; `tailscale serve --bg --https=10000 http://127.0.0.1:8768` macht ihn im
+eigenen Tailscale-Netz erreichbar. Auf der Kommandozeile gilt `--handy`, etwa `masterwechsel tablet einrichten --handy --geraet 100.x.y.z`.
+Über diesen Zugang erreicht auch ein Agent auf dem Handy OrbitDesk: `/api/status` und die lesenden Werkzeuge von `/api/mcp` (Board, Status, Ziel,
+Kosten, Stand einer Entscheidung). Orbi fragen und Aufträge starten geht erst mit „ansehen und bedienen“.
 
 ## OrbitDesk über Orbi bedienen (#475)
 

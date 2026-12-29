@@ -101,6 +101,7 @@ def stand(aufnehmen: Callable[[], um.Uebersicht] = um.aufnehmen,
         "chat_zusammenhang": anzeige.chat_zusammenhang_an(),
         "schwelle": snap.schwelle,
         "tablet": tablet_dienst.stand(),
+        "handy": tablet_dienst.stand("handy"),
         "openrouter": openrouter_konto.standard().lage(),
         "standard_master": zustand.lesen().master,
         "standard_wahl": _wahl(zustand.MASTER, anzeige.MASTER_NAMEN),
@@ -325,35 +326,37 @@ def _zusammenhang_aktion(wert: Any) -> um.Aktion:
 
 
 def _tablet_aktion(art: str, wert: Any) -> um.Aktion:
-    """#488: Zugang für ein Gerät im eigenen Tailscale-Netz. Nur vom PC aus erreichbar."""
-    if art == "tablet_schluessel":
-        return um.Aktion("Neuer Tablet-Schlüssel", "Einen neuen Schlüssel anlegen?\n\nDer bisherige gilt dann sofort nicht mehr; das Tablet fragt "
-                         "nach dem neuen.", lambda: um.Ergebnis(True, "Diesen Schlüssel am Tablet eingeben, er wird nur jetzt angezeigt: "
-                                                                + tablet_zugang.schluessel_anlegen()))
+    """#488, #765: Zugang für Tablet oder Handy im eigenen Tailscale-Netz. Nur vom PC aus erreichbar."""
+    name, _, feld = art.partition("_")
+    wer = name.capitalize()
+    if feld == "schluessel":
+        return um.Aktion(f"Neuer {wer}-Schlüssel", "Einen neuen Schlüssel anlegen?\n\nDer bisherige gilt dann sofort nicht mehr; das "
+                         f"{wer} fragt nach dem neuen.", lambda: um.Ergebnis(True, f"Diesen Schlüssel am {wer} eingeben, er wird nur jetzt angezeigt: "
+                                                                + tablet_zugang.schluessel_anlegen(tablet_dienst.schluesseldatei(name))))
     if not isinstance(wert, str):
-        raise SteuerFehler("Tablet: Text erforderlich.")
-    if art == "tablet" and wert not in tablet_dienst.UMFANG:
-        raise SteuerFehler("Tablet: aus, ansehen oder bedienen.")
-    if art == "tablet_geraet":
+        raise SteuerFehler(f"{wer}: Text erforderlich.")
+    if not feld and wert not in tablet_dienst.UMFANG:
+        raise SteuerFehler(f"{wer}: aus, ansehen oder bedienen.")
+    if feld:
         try:
             wert = tablet_zugang.geraet_pruefen(wert)
         except ValueError as fehler:
             raise SteuerFehler(str(fehler)) from None
-    elif wert != "aus" and not tablet_dienst.lesen()["geraet"]:
-        raise SteuerFehler("Trag zuerst die Tailscale-Adresse des Tablets ein.")
-    frage = {"aus": "Tablet-Zugang ausschalten?\n\nDas Tablet ist sofort gesperrt.",
-             "ansehen": "Das Tablet darf OrbitDesk ansehen, aber nichts ändern?\n\nDer Zugang startet mit OrbitDesk.",
-             "bedienen": "Das Tablet darf OrbitDesk ansehen und bedienen?\n\nWer Tablet und Schlüssel hat, kann damit Orbi und die Chats steuern. "
+    elif wert != "aus" and not tablet_dienst.lesen(name)["geraet"]:
+        raise SteuerFehler(f"Trag zuerst die Tailscale-Adresse des {wer}s ein.")
+    frage = {"aus": f"{wer}-Zugang ausschalten?\n\nDas {wer} ist sofort gesperrt.",
+             "ansehen": f"Das {wer} darf OrbitDesk ansehen, aber nichts ändern?\n\nDer Zugang startet mit OrbitDesk.",
+             "bedienen": f"Das {wer} darf OrbitDesk ansehen und bedienen?\n\nWer Gerät und Schlüssel hat, kann damit Orbi und die Chats steuern. "
                          "Der Zugang startet mit OrbitDesk."}.get(wert, f"Nur noch das Gerät {wert} zulassen?")
 
     def lauf() -> um.Ergebnis:
         try:
-            tablet_dienst.setzen(**({"geraet": wert} if art == "tablet_geraet" else {"umfang": wert}))
+            tablet_dienst.setzen(**({"geraet": wert} if feld else {"umfang": wert}), name=name)
         except (OSError, ValueError):
             return um.Ergebnis(False, "Nicht gespeichert.")
-        return um.Ergebnis(True, "Gerät gespeichert." if art == "tablet_geraet" else f"Tablet-Zugang: {tablet_dienst.UMFANG[wert]}.")
+        return um.Ergebnis(True, "Gerät gespeichert." if feld else f"{wer}-Zugang: {tablet_dienst.UMFANG[wert]}.")
 
-    return um.Aktion("Tablet-Zugang", frage, lauf)
+    return um.Aktion(f"{wer}-Zugang", frage, lauf)
 
 
 def _weiter_frei_aktion(repo: Any, thema: str, wert: Any) -> um.Aktion:

@@ -132,4 +132,25 @@ def test_kommandozeile_richtet_ein(capsys):
 def test_oberflaeche_zeigt_schalter_nur_am_pc_und_haelt_den_schluessel_aus_dem_verlauf():
     js = leitwarte_ui.render_js()
     assert r'if (d.tablet && /^(127\.0\.0\.1|localhost)$/.test(location.hostname))' in js
-    assert 'art === "tablet_schluessel" && y.ok ? ": angelegt."' in js
+    assert '/^(tablet|handy)_schluessel$/.test(art) && y.ok ? ": angelegt."' in js
+
+
+def test_handy_hat_eigenen_zugang_und_laesst_das_tablet_in_ruhe(ordner, monkeypatch, capsys):
+    monkeypatch.setattr(tz.signale, "daten_ordner", lambda: ordner)
+    tablet = tz.schluessel_anlegen()
+    td.setzen(geraet=GERAET, umfang="bedienen")
+    with pytest.raises(ls.SteuerFehler, match="Handys"):
+        schalten("handy", "ansehen")
+    assert schalten("handy_geraet", "100.64.0.9")["ok"] and "Handy" in schalten("handy", "ansehen", ja=False)["frage"]
+    assert schalten("handy", "ansehen")["ok"] and td.lesen("handy") == {"geraet": "100.64.0.9", "umfang": "ansehen"}
+    handy = schalten("handy_schluessel")["text"].split()[-1]
+    datei = tz.handy_datei()
+    assert tz.schluessel_gueltig(handy, datei) and not tz.schluessel_gueltig(tablet, datei) and not tz.schluessel_gueltig(handy)
+    assert schalten("handy", "aus")["ok"] and tz.cli("sperren", None, None, handy=True) == 0
+    assert not tz.schluessel_gueltig(handy, datei) and tz.schluessel_gueltig(tablet)
+    assert td.lesen() == {"geraet": GERAET, "umfang": "bedienen"}
+
+
+def test_kein_geraet_schaltet_den_zugang_des_anderen():
+    for art in td.ARTEN:
+        assert not tz._steuerung_erlaubt(json.dumps({"art": art, "wert": "aus"}).encode())

@@ -66,7 +66,7 @@
                                       Entscheidungskarten (Decision Deck) anzeigen, einreichen oder interaktiv beantworten
     masterwechsel web [--host 127.0.0.1] [--port 8765] [--token-anzeigen]
                                       Lokalen geschützten Web-/Mobile-Server starten (nur Loopback oder privates VPN)
-    masterwechsel tablet einrichten|start|schluessel|sperren [--geraet 100.x.y.z] [--port 8766] [--steuern]
+    masterwechsel tablet einrichten|start|schluessel|sperren [--handy] [--geraet 100.x.y.z] [--port 8766] [--steuern]
                                       OrbitDesk auf einem Gerät im Tailscale-Netz ansehen (#481)
     masterwechsel mcp                 OrbitDesk MCP-Server über stdio starten
 
@@ -992,7 +992,8 @@ def _web_cli(args: argparse.Namespace) -> int:
     if port == mobile_server.STANDARD_PORT:      # Testserver mit eigenem Port öffnen keinen Zugang nach draußen und wecken keine Chats
         threading.Thread(target=claude_wecken.beobachten, args=(stop,), daemon=True, name="Claude wecken").start()
         threading.Thread(target=orbi_anstoss.beobachten, args=(stop, server.orbi_stand), daemon=True, name="Orbi Anstoß").start()
-        threading.Thread(target=tablet_dienst.beobachten, args=(stop,), daemon=True, name="Tablet-Wächter").start()
+        for geraet in tablet_dienst.NAMEN:
+            threading.Thread(target=tablet_dienst.beobachten, args=(stop,), kwargs={"name": geraet}, daemon=True, name=f"{geraet.capitalize()}-Wächter").start()
     threading.Thread(target=folge_dienst.beobachten, args=(stop,), daemon=True, name="Folgestart").start()
     threading.Thread(target=hermes_kosten.preise_pflegen, args=(stop,), daemon=True, name="Hermes-Preise").start()
     threading.Thread(target=leitwarte_verlauf.beobachten, args=(stop,), daemon=True, name="Aufräumverlauf").start()
@@ -1347,7 +1348,8 @@ def _parser() -> argparse.ArgumentParser:
     tablet_parser = unter.add_parser("tablet", help="OrbitDesk auf einem Gerät im Tailscale-Netz ansehen")
     tablet_parser.add_argument("aktion", choices=("einrichten", "start", "schluessel", "sperren"))
     tablet_parser.add_argument("--geraet", default=None, help="Tailscale-Adresse des Geräts (für 'einrichten' und 'start')")
-    tablet_parser.add_argument("--port", type=int, default=8766, help="Port auf diesem PC (Standard: 8766)")
+    tablet_parser.add_argument("--port", type=int, default=None, help="Port auf diesem PC (Standard: 8766, Handy 8768)")
+    tablet_parser.add_argument("--handy", action="store_true", help="Der eigene Zugang für das Handy statt des Tablets")
     tablet_parser.add_argument("--steuern", action="store_true", help="Auch bedienen: Orbi, Chats, Steuerung, Aufgaben (sonst nur ansehen)")
     entsch_parser = unter.add_parser("entscheidung", help="Entscheidungskarten (Decision Deck) verwalten")
     entsch_unter = entsch_parser.add_subparsers(dest="entscheidung_aktion", required=True)
@@ -1484,7 +1486,7 @@ def main(argv: list[str] | None = None) -> int:
         return _mcp_cli()
     if args.befehl == "tablet":
         from . import tablet_zugang
-        return tablet_zugang.cli(args.aktion, args.geraet, args.port, args.steuern)
+        return tablet_zugang.cli(args.aktion, args.geraet, args.port, args.steuern, args.handy)
     if args.befehl == "web":
         return _web_cli(args)
     if args.befehl == "entscheidung":
