@@ -1605,6 +1605,14 @@ Vollständige Suite:
 .\.venv\Scripts\python.exe -m pytest -q
 ```
 
+**Versteht Orbis Modell noch, was gemeint ist?** (`scripts/orbi_bewertung.py`, #132): Zwölf erfundene Sätze gehen mit Orbis echter Anweisung an das
+Modell, feste Regeln prüfen Werkzeug, Projekt und Zahl der Schritte. Ausgeführt wird nichts. Der Lauf braucht den OpenRouter-Schlüssel in der Umgebung,
+startet nur von Hand und lohnt sich vor einer neuen Modellfassung oder nach Änderungen an der Anweisung.
+
+```powershell
+.\.venv\Scripts\python.exe scripts\orbi_bewertung.py --modell deepseek/deepseek-v4.1-flash-1214
+```
+
 **Tests vom fremden Prüfer** (`scripts/fremdtest.py`, #872): In den Spuren Normal und Voll schreibt ein Programm aus einer anderen Modellfamilie
 eigene Tests für den neuen Teil. Es bekommt das Ziel aus dem Issue und die Änderung am Programmcode, nicht die Begründung oder die Tests des Entwicklers.
 
