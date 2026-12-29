@@ -78,6 +78,15 @@ GREET_TEXT_AUTO = "Hallo Sebastian, Auto-Modus aktiv. Sprich einfach los."
 
 ECHO_VERGLEICH_S = 45.0        # so lange gilt ein gesprochener Satz als moegliches Echo (#689)
 _WORT = re.compile(r"\w+")
+# Issue #795: Diese Woerter machen aus einer wiederholten Frage keine neue.
+_FUELLWOERTER = frozenset("äh ähm also bitte hallo hey mal noch nochmal orbi".split())
+NACHFRAGE_WARTEN_S = 12.0
+
+
+def gleiche_frage(eine: str, andere: str) -> bool:
+    """Wortgleich bis auf Fuellwoerter. Bewusst streng: „morgen“ statt „heute“ ist eine neue Frage."""
+    a, b = ([w for w in _WORT.findall(t.casefold()) if w not in _FUELLWOERTER] for t in (eine, andere))
+    return bool(a) and a == b
 
 
 def _filler_fuer_werkzeuge(tool_calls: List[Dict[str, Any]]) -> str:
@@ -351,6 +360,16 @@ class FullDuplexVoicePipeline:
         )
         self.conversation_history: List[Dict[str, str]] = []
 
+        # Issue #795: Frage in Arbeit (None = keine, "" = wird noch verstanden). Spricht Sebastian waehrenddessen,
+        # laeuft die Arbeit weiter, bis der Wortlaut da ist; nur die Antwort wartet so lange.
+        self._laufende_frage: Optional[str] = None
+        self._nachfrage: bool = False
+        self._antwort_frei = asyncio.Event()
+        self._antwort_frei.set()
+        self._active_nachfrage_task: Optional[asyncio.Task] = None
+        self._nachfrage_nr: int = 0
+        self._offene_nachfragen: Dict[int, int] = {}       # Nummer -> Generation, solange die STT laeuft
+
         # Aktive Hintergrund-Tasks & persistenter HTTP-Client (spart TLS-Handshake je Zug)
         self._active_llm_task: Optional[asyncio.Task] = None
         self._active_tts_task: Optional[asyncio.Task] = None
@@ -432,6 +451,9 @@ class FullDuplexVoicePipeline:
         self._barge_in_counter = 0
         self._barge_in_sprache.clear()
         self.wiedergabe_bis = 0.0
+        self._laufende_frage = None
+        self._offene_nachfragen.clear()
+        self._nachfrage_ende()
 
         # 1. Queues sofort synchron leeren (< 1 ms)
         self.leere_queue(self.tts_sentence_queue)
@@ -476,7 +498,10 @@ class FullDuplexVoicePipeline:
         self._speech_active = False
         self._silence_counter = 0
         self._barge_in_counter = 0
-        for attr in ("_active_transcribe_task", "_active_llm_task", "_active_tool_task", "_active_tts_task"):
+        self._laufende_frage = None
+        self._offene_nachfragen.clear()
+        self._nachfrage_ende()
+        for attr in ("_active_transcribe_task", "_active_nachfrage_task", "_active_llm_task", "_active_tool_task", "_active_tts_task"):
             task = getattr(self, attr, None)
             if task and not task.done():
                 task.cancel()
@@ -500,6 +525,8 @@ class FullDuplexVoicePipeline:
 
     def _zurueck_zu_idle(self, reason: str, *, event_type: str = "state_change") -> None:
         """Setzt die Session sauber auf IDLE zurueck und informiert das Frontend."""
+        self._laufende_frage = None
+        self._nachfrage_ende()
         if self.session.state == VoiceSessionState.HANGUP:
             return
         self.session.transition(VoiceSessionState.IDLE, reason)
@@ -526,6 +553,27 @@ class FullDuplexVoicePipeline:
         await self.consume_tts_sentence(gruss, gen)
         if gen == self._turn_generation and not self.interrupt_event.is_set():
             self._zurueck_zu_idle("greeting_done", event_type="turn_done")
+
+    def _nachfrage_beginnt(self) -> None:
+        self._nachfrage = True
+        self._antwort_frei.clear()
+
+    def _nachfrage_fertig(self) -> None:
+        """Gibt die Antwort frei, wenn nichts mehr aufgenommen oder verstanden wird."""
+        if not self._offene_nachfragen and not self._speech_active:
+            self._nachfrage_ende()
+
+    def _nachfrage_ende(self) -> None:
+        self._nachfrage = False
+        self._antwort_frei.set()
+
+    async def _nachfrage_abwarten(self) -> None:
+        """Haelt die Antwort zurueck, solange Sebastian dazwischen spricht."""
+        if self._nachfrage:
+            try:
+                await asyncio.wait_for(self._antwort_frei.wait(), NACHFRAGE_WARTEN_S)
+            except asyncio.TimeoutError:
+                self._nachfrage_ende()
 
     def _klingt_nach_sprache(self) -> bool:
         """Prüft die letzten 40 ms (2 Blöcke) mit dem Sprachfilter aus ``sonos_drop``.
@@ -584,11 +632,15 @@ class FullDuplexVoicePipeline:
         self._pre_roll_chunks.append(chunk)
 
         barge_in_triggered = False
+        spielt_noch = time.monotonic() < self.wiedergabe_bis
+        arbeitet = self._laufende_frage is not None and not spielt_noch
+        nachfrage_gestartet = False
 
         # 1. Barge-In waehrend SPEAKING oder THINKING (nur bei Stimme, siehe Sprachfilter).
         #    Echo-Schutz (12.12.2026): Im Auto-/Lautsprecher-Betrieb (car_mode) verlangt
         #    Unterbrechen mehr - sonst bricht Orbi sich mit der eigenen Stimme ab.
-        if self.session.state in (VoiceSessionState.SPEAKING, VoiceSessionState.THINKING):
+        if (self.session.state in (VoiceSessionState.SPEAKING, VoiceSessionState.THINKING)
+                and not self._nachfrage):
             car = bool(getattr(self.session, "car_mode", False))
             barge_schwelle = self.vad_rms_threshold * (
                 self.car_barge_schwelle_faktor if car else 1.0
@@ -603,8 +655,14 @@ class FullDuplexVoicePipeline:
                 )
                 if (self._barge_in_counter >= barge_ziel
                         and sum(self._barge_in_sprache) >= self.barge_in_sprach_min):
-                    self.trigger_barge_in()
-                    barge_in_triggered = True
+                    if arbeitet:              # Issue #795: erst verstehen, dann ueber den Abbruch entscheiden
+                        self._nachfrage_beginnt()
+                        nachfrage_gestartet = True
+                        self._barge_in_counter = 0
+                        self._barge_in_sprache.clear()
+                    else:
+                        self.trigger_barge_in()
+                        barge_in_triggered = True
                     # Neuen Sprachpuffer mit echtem Pre-Roll aus dem Barge-In-Fenster fuellen
                     self._speech_active = True
                     self._silence_counter = 0
@@ -621,13 +679,15 @@ class FullDuplexVoicePipeline:
         #    (inkl. Pre-Roll) und sind davon nicht betroffen. Nach dem Wiedergabe-Ende (Client
         #    meldet "wiedergabe_ende") startet zusaetzlich fuer ~0,6 s kein neues Segment.
         #    Issue #689: Dasselbe gilt, solange das Handy verschickte Saetze noch abspielt.
-        spielt_noch = time.monotonic() < self.wiedergabe_bis
-        if spielt_noch or self.session.state in (VoiceSessionState.SPEAKING, VoiceSessionState.THINKING):
+        if spielt_noch or (not self._nachfrage and self.session.state in (
+                VoiceSessionState.SPEAKING, VoiceSessionState.THINKING)):
             self._speech_active = False
             self._silence_counter = 0
             self._speech_chunks = []
-        if not barge_in_triggered:
+        if not barge_in_triggered and not nachfrage_gestartet:
             if rms >= self.vad_rms_threshold and not spielt_noch and not self._echo_nachlauf_aktiv():
+                if arbeitet and not self._nachfrage and self.session.state == VoiceSessionState.LISTENING:
+                    self._nachfrage_beginnt()  # die erste Frage wird gerade noch verstanden
                 self._speech_active = True
                 self._silence_counter = 0
                 self._speech_chunks.append(chunk)
@@ -655,6 +715,9 @@ class FullDuplexVoicePipeline:
         self._silence_counter = 0
 
         if len(chunks) < self.min_speech_chunks:
+            if self._laufende_frage is not None:  # kurzes Geraeusch: Die laufende Frage bleibt in Arbeit (#795)
+                self._nachfrage_fertig()
+                return None
             if self.session.state not in (VoiceSessionState.SPEAKING, VoiceSessionState.HANGUP):
                 self._zurueck_zu_idle("segment_too_short")
             return None
@@ -665,6 +728,13 @@ class FullDuplexVoicePipeline:
 
         try:
             loop = asyncio.get_running_loop()
+            if self._laufende_frage is not None:
+                self._nachfrage_beginnt()
+                self._nachfrage_nr += 1
+                self._offene_nachfragen[self._nachfrage_nr] = gen
+                self._active_nachfrage_task = loop.create_task(self._nachfrage_pruefen(wav_bytes, self._nachfrage_nr))
+                return wav_bytes
+            self._laufende_frage = ""
             task = loop.create_task(self._transcribe_and_enqueue(wav_bytes, gen))
             self._active_transcribe_task = task
         except RuntimeError:
@@ -702,19 +772,49 @@ class FullDuplexVoicePipeline:
 
         if text and text.strip():
             sauberer_text = text.strip()
-            # Bewusst ohne await bis process_text_turn seine Generation liest: Im
-            # Event-Loop kann so kein Barge-in/HANGUP zwischen Pruefung und Uebergabe
-            # laufen (Queues sind unbegrenzt, put_nowait wirft nicht).
-            self.text_input_queue.put_nowait(sauberer_text)
-            self.speaker_output_queue.put_nowait({
-                "type": "transcript",
-                "text": sauberer_text,
-                "session_id": self.session.session_id,
-            })
-            await self.process_text_turn(sauberer_text)
+            await self._frage_uebernehmen(sauberer_text)
         else:
             # Leere Transkription (z. B. kurzes Geraeusch): Frontend aus 'thinking' befreien
             self._zurueck_zu_idle("empty_transcript")
+
+    async def _frage_uebernehmen(self, text: str) -> None:
+        # Bewusst ohne await bis process_text_turn seine Generation liest: Im
+        # Event-Loop kann so kein Barge-in/HANGUP zwischen Pruefung und Uebergabe
+        # laufen (Queues sind unbegrenzt, put_nowait wirft nicht).
+        gen = self._turn_generation
+        self._laufende_frage = text
+        self.text_input_queue.put_nowait(text)
+        self.speaker_output_queue.put_nowait({
+            "type": "transcript",
+            "text": text,
+            "session_id": self.session.session_id,
+        })
+        try:
+            await self.process_text_turn(text)
+        finally:
+            if gen == self._turn_generation:
+                self._laufende_frage = None
+
+    async def _nachfrage_pruefen(self, wav_bytes: bytes, nr: int) -> None:
+        """Waehrend der Arbeit gesprochen: Wiederholtes wird uebergangen, Neues loest die alte Frage ab (#795)."""
+        try:
+            text = (await asyncio.to_thread(self._transcribe_fn, wav_bytes) or "").strip()
+        except Exception as e:
+            logger.error("Zwischenruf nicht verstanden: %s", type(e).__name__)
+            text = ""
+        gen = self._offene_nachfragen.pop(nr, None)
+        if gen != self._turn_generation or self.session.state == VoiceSessionState.HANGUP:
+            return
+        if not text or self._ist_eigenes_echo(text) or gleiche_frage(text, self._laufende_frage or ""):
+            self._nachfrage_fertig()
+            return
+        # Die neueste Frage gewinnt: Aeltere fallen weg, spaeter Gesprochenes darf diese noch abloesen.
+        juengere = [n for n in self._offene_nachfragen if n > nr]
+        self.trigger_barge_in()
+        self._offene_nachfragen = dict.fromkeys(juengere, self._turn_generation)
+        if juengere or self._speech_active:      # auch ein Satz, der gerade noch aufgenommen wird
+            self._nachfrage_beginnt()
+        await self._frage_uebernehmen(text)
 
     async def process_text_turn(self, user_text: str) -> None:
         """Verarbeitet eine Nutzer-Eingabe: Befehl -> Auftrag -> OpenRouter SSE Fast-Brain."""
@@ -724,6 +824,7 @@ class FullDuplexVoicePipeline:
             return
         self.interrupt_event.clear()
         gen = self._turn_generation
+        self._laufende_frage = user_text
         user_event = await self._chat_event_async("user", user_text)
         # Nach dem await kann ein Barge-In/HANGUP/neuer Turn gelaufen sein.
         # Die bereits persistierte Nutzereingabe bleibt, aber alte Events und
@@ -784,15 +885,16 @@ class FullDuplexVoicePipeline:
             return
 
         # 3. Paralleles Vollduplex: OpenRouter ZDR/Tool-Stream + nebenlaeufiger TTS-Consumer
-        self._active_llm_task = asyncio.create_task(
+        llm_task = self._active_llm_task = asyncio.create_task(
             self._stream_openrouter_sentences(user_text, gen)
         )
         try:
-            await self._active_llm_task
+            await llm_task
         except asyncio.CancelledError:
             pass
         finally:
-            self._active_llm_task = None
+            if self._active_llm_task is llm_task:  # sonst gehoert er schon der naechsten Frage
+                self._active_llm_task = None
 
     async def _run_tts_queue_consumer(self, gen: int) -> None:
         """Konsumiert alle Teilsaetze aus tts_sentence_queue ueber _active_tts_task."""
@@ -1111,15 +1213,11 @@ class FullDuplexVoicePipeline:
 
     async def consume_tts_sentence(self, satz: str, gen: int) -> None:
         """Synthetisiert und sendet einen einzelnen Teilsatz (nicht-blockierend via to_thread)."""
+        await self._nachfrage_abwarten()
         if gen != self._turn_generation or self.interrupt_event.is_set():
             return
 
         self.session.transition(VoiceSessionState.SPEAKING, "tts_speaking")
-        await self.speaker_output_queue.put({
-            "type": "state_change",
-            "state": VoiceSessionState.SPEAKING.value,
-            "session_id": self.session.session_id,
-        })
 
         try:
             mp3_bytes = await asyncio.to_thread(self._tts_fn, satz)
@@ -1127,10 +1225,17 @@ class FullDuplexVoicePipeline:
             logger.error("TTS-Synthese fehlgeschlagen: %s", e)
             mp3_bytes = None
 
+        await self._nachfrage_abwarten()
         if gen != self._turn_generation or self.interrupt_event.is_set():
             logger.info("Veraltetes TTS-Audio (Gen %d vs %d) verworfen.", gen, self._turn_generation)
             return
 
+        # Erst jetzt ist etwas zu hoeren. Frueher gemeldet, braeche das Handy beim Zwischenruf sofort ab (#795).
+        await self.speaker_output_queue.put({
+            "type": "state_change",
+            "state": VoiceSessionState.SPEAKING.value,
+            "session_id": self.session.session_id,
+        })
         if mp3_bytes:
             audio_b64 = base64.b64encode(mp3_bytes).decode("ascii")
             self._wiedergabe_merken(satz)
