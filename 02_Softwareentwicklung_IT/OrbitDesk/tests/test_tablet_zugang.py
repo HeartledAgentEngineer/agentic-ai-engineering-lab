@@ -1,6 +1,7 @@
 """Zugang zum Ansehen für ein Gerät im privaten Netz (#481)."""
 from __future__ import annotations
 
+import gzip
 import http.client
 import json
 import threading
@@ -221,3 +222,25 @@ def test_agent_auf_dem_handy_liest_nur_und_das_tablet_kommt_dort_nie_hin(aufbau)
 def ruf_seite(ruf):
     ruf.dienst.umfang_fn = lambda: "ansehen"
     return ruf("/leitwarte")[1]
+
+
+@pytest.mark.parametrize("wunsch, gepackt", [("gzip, deflate, br", True), ("br;q=1.0, GZIP;q=0.5", True), ("gzip;q=0", False), ("br", False), (None, False)])
+def test_grosse_texte_gehen_gepackt_ans_geraet(aufbau, wunsch, gepackt):      # 860
+    ruf, _, pfad = aufbau
+    neu = tz.schluessel_anlegen(pfad)
+
+    def holen(weg):
+        v = http.client.HTTPConnection("127.0.0.1", ruf.dienst.server_address[1], timeout=5)
+        v.request("GET", weg, headers={"X-Forwarded-For": GERAET, "Authorization": "Bearer " + neu, **({"Accept-Encoding": wunsch} if wunsch else {})})
+        a = v.getresponse()
+        roh = a.read()
+        v.close()
+        assert a.status == 200 and a.getheader("Vary") == "Accept-Encoding" and int(a.getheader("Content-Length")) == len(roh)
+        return a.getheader("Content-Encoding"), roh
+
+    art, roh = holen("/leitwarte")
+    assert (art == "gzip") == gepackt
+    seite = (gzip.decompress(roh) if gepackt else roh).decode()
+    assert tz.ANMELDETEXT in seite and seite.rstrip().endswith("</html>")      # erst der eigene Text, dann packen
+    assert not gepackt or len(roh) < len(seite.encode()) / 3
+    assert holen("/api/board") == (None, b'{"ok": true}')      # Kleines lohnt nicht

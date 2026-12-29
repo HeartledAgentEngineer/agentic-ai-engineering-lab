@@ -1719,6 +1719,7 @@ eigenen Tailscale-Netz erreichbar. Zugelassen ist nur das angegebene Gerät, und
 `masterwechsel tablet schluessel`. `masterwechsel tablet sperren` sperrt ihn sofort. Orbi, Chatinhalte und jede Bedienung sind dort
 gesperrt, bis der Umfang „ansehen und bedienen“ gewählt ist. Dann gehen Orbi, Chats, Steuerung, Reihenfolge und Aufgaben wie am PC; vor Änderungen fragt die Oberfläche nach. Terminal,
 Live-Anruf (Mikrofon des PCs), Anmeldecode und MCP bleiben beim Tablet auch dann am PC. Nie Port 8765 direkt weiterleiten: Der Webserver hielte das Gerät für diesen PC.
+Texte ab 1,4 KB gehen gepackt (gzip) an das Gerät, der erste Aufruf braucht so rund 330 statt 1210 KB (#860).
 
 ## Orbi-Verlauf für das Handy (#269)
 

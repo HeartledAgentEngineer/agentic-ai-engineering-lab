@@ -1,5 +1,11 @@
 ## Unveröffentlicht
 
+## [0.13.1] - 2026-12-29
+
+### Geändert
+
+- Tablet und Handy laden die Oberfläche gepackt: rund 330 statt 1210 KB beim ersten Aufruf (#860).
+
 ## [0.13.0] - 2026-12-29
 
 ### Neu
