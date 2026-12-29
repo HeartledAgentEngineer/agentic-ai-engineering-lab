@@ -132,6 +132,7 @@ _SEITE = """<!doctype html>
     #chat-text { flex:1; min-width:0; resize:none; font:inherit; font-size:.84rem; line-height:1.4; color:var(--text);
       background:#04080f; border:1px solid var(--rand); border-radius:10px; padding:8px 11px; }
     #chat-text:focus-visible { outline:2px solid #6ecdff; outline-offset:1px; }
+    #chat-diktat { flex:none; min-width:44px; padding:9px 8px; border-radius:10px; font-size:.8rem; font-variant-numeric:tabular-nums; }
     #chat-los, #terminal-auf { font:inherit; font-size:.8rem; color:var(--text); background:rgba(110,205,255,.16);
       border:1px solid var(--rand); border-radius:10px; padding:9px 16px; cursor:pointer; }
     #chat-los:disabled { opacity:.5; cursor:default; }
@@ -580,7 +581,7 @@ _SEITE = """<!doctype html>
       color:var(--text); border:1px solid var(--rand-weich); border-radius:7px; padding:2px 5px; }
     #vorlesen.an { background:rgba(95,176,255,.3); border-color:#8cc8ff; }
     #diktat { min-width:44px; font-variant-numeric:tabular-nums; }
-    #diktat.an { background:rgba(215,58,58,.9); color:#fff; border-color:#ffb0b0; }
+    #diktat.an, #chat-diktat.an { background:rgba(215,58,58,.9); color:#fff; border-color:#ffb0b0; }
     .voice-box #anruf { font-size:.72rem; padding:3px 8px; letter-spacing:normal; text-transform:none; }
     #wellenform { flex:1 1 30px; width:30px; min-width:0; max-width:120px; height:18px; display:block; }
     #orbi-brain { flex:0 1 118px; min-width:0; font:inherit; font-size:.68rem; background:rgba(8,18,34,.72);
@@ -837,6 +838,7 @@ _SEITE = """<!doctype html>
       <form id="chat-senden" class="hidden">
         <textarea id="chat-text" rows="2" maxlength="2000" placeholder="Nachricht an diesen Chat …"
                   aria-label="Nachricht an diesen Chat" title="Enter sendet, Umschalt+Enter macht eine neue Zeile"></textarea>
+        <button id="chat-diktat" type="button" title="Sprechen. Senden schickt es gleich ab, ⏹ legt den Text erst ins Feld" aria-label="Nachricht an diesen Chat sprechen">🎙</button>
         <button id="chat-los" type="submit" disabled>Senden</button>
       </form>
       <div id="chat-status" role="status"></div>
@@ -956,7 +958,7 @@ _SEITE = """<!doctype html>
           <div id="orbi-log" class="hidden"></div>
           <form id="orbi-form">
             <input id="orbi-text" autocomplete="off" maxlength="2000" placeholder="Orbi fragen oder beauftragen …">
-            <button id="diktat" type="button" title="Sprechen, dann prüfen und senden" aria-label="Nachricht sprechen">🎙</button>
+            <button id="diktat" type="button" title="Sprechen. Senden schickt es gleich ab, ⏹ legt den Text erst ins Feld" aria-label="Nachricht sprechen">🎙</button>
             <button type="submit">Senden</button>
           </form>
         </aside>
@@ -2856,7 +2858,7 @@ def render_js() -> str:
     verlaufFilter(d.programme || []);
     if (!d.sitzung) { kopf.textContent = d.grund || d.fehler || "Kein Chat gefunden."; leeren(liste); return; }
     var name = NAME[d.harness] || d.harness;
-    if (zielZuletzt && zielZuletzt !== d.sitzung && feld.value.trim()) {      // mitten im Schreiben: nie still an ein anderes Programm
+    if (zielZuletzt && zielZuletzt !== d.sitzung && (feld.value.trim() || diktatAn(DIKTAT_CHAT))) {      // mitten im Schreiben oder Sprechen: nie still an ein anderes Programm
       zielNeu = name;
       chatStatus("Der Empfänger hat gewechselt. Deine Nachricht ginge jetzt an " + name + ".", true);
     }
@@ -2962,8 +2964,9 @@ def render_js() -> str:
     el("chat-status").textContent = text;
     el("chat-status").classList.toggle("warn", !!warn);
   }
-  function chatKnopf() { el("chat-los").disabled = chatSendet || !el("chat-text").value.trim(); }
+  function chatKnopf() { el("chat-los").disabled = chatSendet || !(el("chat-text").value.trim() || diktatAn(DIKTAT_CHAT)); }
   async function chatSenden() {
+    if (diktatSenden(DIKTAT_CHAT)) { return; }
     var feld = el("chat-text"), text = feld.value, ziel = mitlesenZiel, lauf = mitlesenLauf;
     if (chatSendet || !ziel || !text.trim()) { return; }
     if (zielNeu) {
@@ -7667,6 +7670,7 @@ def render_js() -> str:
   });
   el("orbi-form").addEventListener("submit", function (e) {
     e.preventDefault();
+    if (diktatSenden(DIKTAT_ORBI)) { return; }
     var text = el("orbi-text").value.trim();
     if (!text) { return; }
     el("orbi-text").value = "";
@@ -8044,12 +8048,26 @@ def render_js() -> str:
 
   // --- Sprechen statt tippen (#525): aufnehmen, in Text umwandeln, prüfen. Gesendet wird nur von Hand. ---
   var diktat = null, DIKTAT_S = 60;
-  function diktatKnopf(text, an) { el("diktat").textContent = text; el("diktat").classList.toggle("an", !!an); }
-  function diktatMelden(text) { blase("🎙 " + text, "orbi hinweis"); }
-  async function diktatStarten() {
+  function diktatKnopf(text, an) { var k = el(diktatOrt.knopf); k.textContent = text; k.classList.toggle("an", !!an); diktatOrt.danach(); }
+  // Ein Klick auf „Senden“ während der Aufnahme beendet sie und schickt den erkannten Text gleich ab. ⏹ füllt nur das Feld.
+  function diktatAn(ort) { return !!diktat && diktat.ort === ort; }
+  function diktatSenden(ort) {
+    if (!diktatAn(ort)) { return false; }
+    if (diktat.geraet) { diktat.senden = true; diktatStoppen(); }
+    return true;
+  }
+  function diktatMelden(text) { diktatOrt.melden(text); }
+  // #780: dieselbe Aufnahme für Orbi und für den geöffneten Projektchat. „weg“ heißt: Das Feld gehört nicht mehr zu dem, was gesprochen wurde.
+  var DIKTAT_ORBI = { knopf: "diktat", feld: "orbi-text", melden: function (t) { blase("🎙 " + t, "orbi hinweis"); }, danach: function () {}, weg: function () { return false; },
+    senden: function () { el("orbi-form").requestSubmit(); } };
+  var DIKTAT_CHAT = { knopf: "chat-diktat", feld: "chat-text", melden: function (t) { chatStatus("🎙 " + t, true); }, danach: chatKnopf, senden: chatSenden,
+    weg: function (lauf) { return verlauf.projekt !== lauf.projekt || !el("mitlesen-kopf").offsetParent; } };
+  var diktatOrt = DIKTAT_ORBI;
+  async function diktatStarten(ort) {
+    diktatOrt = ort;
     if (ruf) { diktatMelden("Im Anruf hört Orbi schon zu."); return; }
     if (!navigator.mediaDevices || !window.MediaRecorder) { diktatMelden("Das Mikrofon gibt der Browser nur über die gesicherte Adresse frei."); return; }
-    var lauf = diktat = { teile: [], abbruch: false };
+    var lauf = diktat = { teile: [], abbruch: false, ort: ort, projekt: verlauf.projekt };
     stille();
     diktatKnopf("…");
     try { lauf.strom = await navigator.mediaDevices.getUserMedia({ audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true } }); }
@@ -8058,6 +8076,7 @@ def render_js() -> str:
       diktatMelden(e.name === "NotAllowedError" ? "Das Mikrofon ist gesperrt. Erlaube es neben der Adresse im Browser." : "Kein Mikrofon gefunden.");
       return;
     }
+    if (ort.weg(lauf)) { lauf.strom.getTracks().forEach(function (t) { t.stop(); }); diktat = null; diktatKnopf("🎙"); return; }
     lauf.geraet = new MediaRecorder(lauf.strom);
     lauf.geraet.ondataavailable = function (e) { if (e.data.size) { lauf.teile.push(e.data); } };
     lauf.geraet.onstop = function () { diktatFertig(lauf); };
@@ -8067,14 +8086,16 @@ def render_js() -> str:
     lauf.takt = setInterval(function () {
       var s = Math.floor((Date.now() - lauf.start) / 1000);
       diktatKnopf("⏹ " + s, true);
-      if (s >= DIKTAT_S) { diktatStoppen(); }
+      if (ort.weg(lauf)) { lauf.abbruch = true; }      // Fenster zu oder anderes Projekt: Mikrofon aus, nichts umwandeln
+      if (s >= DIKTAT_S || lauf.abbruch) { diktatStoppen(); }
     }, 250);
   }
   function diktatStoppen() {
     if (!diktat || !diktat.geraet || diktat.geraet.state === "inactive") { return; }
+    var strom = diktat.strom;
     clearInterval(diktat.takt);
     diktat.geraet.stop();
-    diktat.strom.getTracks().forEach(function (t) { t.stop(); });
+    strom.getTracks().forEach(function (t) { t.stop(); });
   }
   async function alsWav(blob) {      // 16 kHz, ein Kanal, 16 Bit: klein genug und überall lesbar
     var raum = new (window.AudioContext || window.webkitAudioContext)(), ton;
@@ -8092,18 +8113,24 @@ def render_js() -> str:
     return d.buffer;
   }
   async function diktatFertig(lauf) {
+    var fertig = false;
+    if (lauf.abbruch || lauf.ort.weg(lauf)) { lauf.teile = []; diktat = null; diktatKnopf("🎙"); return; }
     diktatKnopf("…");
     try {
       var wav = await alsWav(new Blob(lauf.teile, { type: lauf.geraet.mimeType }));
       lauf.teile = [];
       var r = await fetch("/api/orbi/diktat", { method: "POST", body: wav, headers: { Authorization: "Bearer " + token(), "Content-Type": "audio/wav" } });
-      var d = await r.json(), feld = el("orbi-text");
-      if (!r.ok) { diktatMelden(d.fehler || "Die Umwandlung hat nicht geklappt."); }
-      else { feld.value = (feld.value.trim() + " " + d.text).trim().slice(0, 2000); feld.focus(); }
+      var d = await r.json(), feld = el(lauf.ort.feld);
+      while (feld.readOnly) { await new Promise(function (f) { setTimeout(f, 200); }); }      // die vorige Nachricht geht gerade erst hinaus
+      if (lauf.ort.weg(lauf)) { d = null; }      // nie in das Feld eines anderen Chats
+      else if (!r.ok) { diktatMelden(d.fehler || "Die Umwandlung hat nicht geklappt."); }
+      else { feld.value = (feld.value.trim() + " " + d.text).trim().slice(0, 2000); fertig = true; if (!lauf.senden) { feld.focus(); } }
     } catch (e) { diktatMelden("Die Aufnahme ließ sich nicht umwandeln."); }
     diktat = null; diktatKnopf("🎙");
+    if (fertig && lauf.senden) { lauf.ort.senden(); }
   }
-  el("diktat").addEventListener("click", function () { if (!diktat) { diktatStarten(); } else { diktatStoppen(); } });
+  el("diktat").addEventListener("click", function () { if (!diktat) { diktatStarten(DIKTAT_ORBI); } else { diktatStoppen(); } });
+  el("chat-diktat").addEventListener("click", function () { if (!diktat) { diktatStarten(DIKTAT_CHAT); } else { diktatStoppen(); } });
 
   // --- Anruf auf diesem Gerät (#769): zuhören, Satzende erkennen, fragen, antworten, wieder zuhören. Dieselben Wege wie 🎙 und Senden. ---
   var RUF_PAUSE_MS = 1100, RUF_HOECHSTENS_MS = 50000, RUF_STILL_MS = 120000;

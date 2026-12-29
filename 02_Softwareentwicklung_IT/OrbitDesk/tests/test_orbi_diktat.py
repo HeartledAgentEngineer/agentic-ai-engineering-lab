@@ -127,3 +127,55 @@ def test_oberflaeche_sendet_nie_von_selbst():
     assert "!diktat) { location.reload()" in js, "ein Neuladen bricht keine Aufnahme ab"
     html = leitwarte_ui.render_html()
     assert 'id="diktat"' in html and 'id="vorlesen"' in html
+
+
+def _chat_diktat(ablauf):
+    """#780: Aufnahme im Projektchat, mit nachgestelltem Mikrofon und Dienst."""
+    import json
+    import subprocess
+    js = leitwarte_ui.render_js()
+    teil = js[js.index("  var diktat = null, DIKTAT_S"):js.index("  async function alsWav(")] + js[js.index("  async function diktatFertig("):js.index("  // --- Anruf auf diesem Ger")]
+    kopf = """
+var ruf = null, felder = {}, status = [], orbi = [], gesendet = 0, verlauf = { projekt: "alpha" }, antwort = { ok: true, d: { text: "Bitte weiter." } }, takte = [], jetzt = 0; Date.now = function () { return jetzt; };
+function el(n) { return felder[n] = felder[n] || { value: "", offsetParent: {}, classList: { toggle: function () {} }, focus: function () {}, requestSubmit: function () { ab.push([n, el("orbi-text").value]); }, addEventListener: function (_, f) { this.klick = f; } }; }
+function blase(t) { orbi.push(t); } function chatStatus(t) { status.push(t); } function chatKnopf() { el("chat-los").frei = !!(el("chat-text").value.trim() || diktat); }
+var ab = []; function chatSenden() { if (diktatSenden(DIKTAT_CHAT)) { return; } ab.push(["chat", el("chat-text").value]); }
+function stille() {} function token() { return "x"; } async function alsWav() { return "wav"; } function setInterval(f) { takte.push(f); return 1; } function clearInterval() {}
+var spur = { an: true, stop: function () { this.an = false; } };
+Object.defineProperty(globalThis, "navigator", { value: { mediaDevices: { getUserMedia: async function () { return { getTracks: function () { return [spur]; } }; } } }, configurable: true });
+function MediaRecorder() { this.state = "inactive"; this.start = function () { this.state = "recording"; }; this.stop = function () { this.state = "inactive"; this.onstop(); }; } var window = { MediaRecorder: MediaRecorder };
+async function fetch() { gesendet++; return { ok: antwort.ok, json: async function () { return antwort.d; } }; }
+async function ruhe() { for (var i = 0; i < 40; i++) { await null; } }
+"""
+    aus = subprocess.run(["node", "-"], input=kopf + teil + "\n(async function () { " + ablauf + " })();", capture_output=True, text=True, encoding="utf-8", check=True, timeout=30).stdout
+    return json.loads(aus)
+
+
+def test_mikrofon_im_projektchat_fuellt_nur_das_feld():
+    assert _chat_diktat("""el("chat-text").value = "Hallo."; el("chat-diktat").klick(); await ruhe(); el("chat-diktat").klick(); await ruhe();
+console.log(JSON.stringify([el("chat-text").value, el("chat-los").frei, el("orbi-text").value, spur.an, el("chat-diktat").textContent, diktat]));""") == [
+        "Hallo. Bitte weiter.", True, "", False, "🎙", None]
+    assert 'id="chat-diktat"' in leitwarte_ui.render_html()
+
+
+def test_fehler_stehen_beim_chat_und_nicht_bei_orbi():
+    assert _chat_diktat("""antwort = { ok: false, d: { fehler: "Ich habe nichts gehört." } }; el("chat-diktat").klick(); await ruhe(); el("chat-diktat").klick(); await ruhe();
+console.log(JSON.stringify([status, orbi, el("chat-text").value]));""") == [["🎙 Ich habe nichts gehört."], [], ""]
+
+
+def test_projektwechsel_beendet_die_aufnahme_und_verwirft_sie():
+    assert _chat_diktat("""el("chat-diktat").klick(); await ruhe(); verlauf = { projekt: "beta" }; takte[0](); await ruhe(); var a = [spur.an, gesendet, diktat];
+el("chat-diktat").klick(); await ruhe(); el("chat-diktat").klick(); verlauf = { projekt: "gamma" }; await ruhe(); console.log(JSON.stringify([a, gesendet, el("chat-text").value]));""") == [[False, 0, None], 1, ""]
+
+
+def test_senden_waehrend_der_aufnahme_schickt_mit_einem_klick_ab():
+    assert _chat_diktat("""el("chat-diktat").klick(); chatSenden(); await ruhe(); var a = [ab.length, el("chat-los").frei, !!diktat]; chatSenden(); await ruhe();
+el("diktat").klick(); await ruhe(); var falsch = diktatSenden(DIKTAT_CHAT); diktatSenden(DIKTAT_ORBI); await ruhe();
+console.log(JSON.stringify([a, ab, falsch, spur.an, diktat]));""") == [
+        [0, True, True], [["chat", "Bitte weiter."], ["orbi-form", "Bitte weiter."]], False, False, None]
+
+
+def test_ohne_erkannten_text_oder_nach_projektwechsel_geht_nichts_hinaus():
+    assert _chat_diktat("""antwort = { ok: false, d: { fehler: "Ich habe nichts gehört." } }; el("chat-diktat").klick(); await ruhe(); chatSenden(); await ruhe();
+antwort = { ok: true, d: { text: "Text" } }; el("chat-diktat").klick(); await ruhe(); chatSenden(); verlauf = { projekt: "gamma" }; await ruhe();
+console.log(JSON.stringify([ab, status]));""") == [[], ["🎙 Ich habe nichts gehört."]]
