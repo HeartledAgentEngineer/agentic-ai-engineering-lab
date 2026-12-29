@@ -95,7 +95,9 @@
                 const anfang = bleibt.has(n) ? '' : teile.find(t => t.seite === n)?.text;
                 if (anfang) zeile('Weg fällt Seite ' + n + ': „' + anfang.slice(0, 60) + (anfang.length > 60 ? ' …' : '') + '“');
             }
-            zeile('Neue Fassung: ' + v.folge.length + ' statt ' + v.vorher + ' Seiten. Reihenfolge: ' + v.folge.map(e => e[0]).join(', '));
+            const seiten = v.nachher ?? v.folge.length;      // „nachher“ nur beim Ergänzen, dort bleibt die Reihenfolge
+            if (seiten !== v.vorher || v.nachher === undefined) zeile('Neue Fassung: ' + seiten + ' statt ' + v.vorher + ' Seiten.'
+                + (v.nachher === undefined ? ' Reihenfolge: ' + v.folge.map(e => e[0]).join(', ') : ''));
             v.hinweise.forEach(zeile);
             const ja = knopf('Neue Fassung speichern', async () => {
                 if (ja.disabled) return;
@@ -200,7 +202,7 @@
     };
     /** Getippter Satz: Ob er ein Befehl ist, entscheidet dieselbe Erkennung wie beim Sprechen (sprachbefehl_service.py). */
     window.readfreeBefehl = async text => {
-        if (typeof text !== 'string' || text.length > 200 || !/pdf|cloud/i.test(text) && !(offen && /seite/i.test(text))) return false;
+        if (typeof text !== 'string' || text.length > 500 || !/pdf|cloud/i.test(text) && !(offen && /seite|feld|kreuz/i.test(text))) return false;
         try {
             const r = await fetch('/api/voice/befehl', {method:'POST', headers:{'Content-Type':'application/json'},
                 body:JSON.stringify({text})});

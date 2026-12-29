@@ -17,6 +17,7 @@ import re
 from typing import Any, Dict, List, Optional
 
 from app.services.pdf_aendern import ist_auftrag
+from app.services.pdf_ergaenzen import zerlegen
 
 
 ZAHLWOERTER: Dict[str, int] = {
@@ -133,7 +134,7 @@ def _pdf_suche(satz: str) -> Optional[Dict[str, Any]]:
 
 def _pdf_seiten(satz: str) -> Optional[Dict[str, Any]]:
     """„Dreh Seite 2 nach rechts“ (#851). Die Oberfläche zeigt nur die Vorschau, gespeichert wird per Knopf."""
-    if not ist_auftrag(satz):
+    if len(satz) > 500 or not (ist_auftrag(satz) or zerlegen(satz)):
         return None
     return {"aktion": "pdf_aendern", "parameter": {"satz": " ".join(satz.split())}, "antwort": "Ich zeige dir die Vorschau"}
 
@@ -426,7 +427,8 @@ def analysiere_sprachbefehl(text: str) -> Dict[str, Any]:
             gefundene_aktionen.append(befehl)
 
     # Blieb ein Teil des Satzes unverstanden, wird kein PDF geändert: Ein halber Auftrag wäre ein anderer Auftrag.
-    if len(gefundene_aktionen) < len(trenner):
+    # Dasselbe gilt für zwei PDF-Aufträge in einem Satz: Die Vorschau zeigt nur einen.
+    if len(gefundene_aktionen) < len(trenner) or [a["aktion"] for a in gefundene_aktionen].count("pdf_aendern") > 1:
         gefundene_aktionen = [a for a in gefundene_aktionen if a["aktion"] != "pdf_aendern"]
 
     # Falls Aufteilung keine Treffer fand, den Gesamtsatz als Ganzes pruefen
