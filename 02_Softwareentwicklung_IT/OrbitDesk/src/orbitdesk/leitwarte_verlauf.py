@@ -7,15 +7,20 @@ from __future__ import annotations
 
 import hashlib
 import json
+import re
 import threading
+import time
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timezone
 from pathlib import Path, PureWindowsPath
 from typing import Any, Callable
 
-from . import chat_inspektor, leitwarte_daten as ld, signale
+from . import chat_inspektor, leitwarte_bindung as bindung, leitwarte_daten as ld, signale
 
 LISTE_MAX = 60
+PROJEKT_MAX = 500           # so viele geschlossene Aufgaben je Projekt werden höchstens gelesen (#854)
+MERKEN_S = 60.0
+_projektlisten: dict[tuple[str, str, int], tuple[float, list[dict[str, Any]]]] = {}
 ABGAENGE_MAX = 500
 TAKT_SEKUNDEN = 600.0
 _sperre = threading.Lock()
@@ -113,6 +118,38 @@ def _aufgaben(repo: Path, runner: ld.Runner) -> list[dict[str, Any]]:
     return sorted(({"nummer": i.get("number"), "titel": i.get("title", ""), "zeit": i.get("closedAt") or "",
                     "projekt": _projekt(i.get("labels") or []), "url": ld._github_url(i.get("url"))}
                    for i in _gh("issue", "number,title,labels,closedAt,url", repo, runner)), key=lambda e: e["zeit"], reverse=True)
+
+
+def projekt_aufgaben(name: str, anzahl: int = 100, repo: Path | None = None, *, runner: ld.Runner = ld._ausfuehren,
+                     uhr: Callable[[], float] = time.monotonic) -> dict[str, Any]:
+    """#854: Geschlossene Aufgaben eines Projekts, zuletzt geschlossene zuerst. Ein gesperrtes Projekt fragt GitHub gar nicht erst."""
+    ziel = bindung.projekt(name)
+    if not re.fullmatch(r"[a-z0-9][a-z0-9_-]{0,63}", ziel):
+        raise ValueError("Projekt unbekannt.")
+    if ld._sensibel(name) or ld._sensibel(ziel):
+        return {"aufgaben": [], "mehr": False, "gesperrt": 0, "grund": "Sensibles Projekt. Die Aufgaben stehen hier nicht."}
+    repo, anzahl = repo or ld.repo_wurzel(), max(1, min(int(anzahl), PROJEKT_MAX))
+    schluessel = (str(repo), ziel, anzahl)
+    with _sperre:
+        alt = _projektlisten.get(schluessel)
+    if alt and uhr() - alt[0] < MERKEN_S:
+        roh = alt[1]
+    else:
+        etiketten = ",".join(f'"projekt:{n}"' for n in sorted({ziel} | {k for k, v in bindung._KURZFORMEN.items() if v == ziel}))
+        roh = json.loads(runner(["gh", "issue", "list", "--state", "closed", "--limit", str(anzahl), "--search",
+                                 f"label:{etiketten} sort:updated-desc", "--json", "number,title,labels,closedAt,url"], repo) or "[]")
+        with _sperre:
+            if len(_projektlisten) >= 40:
+                _projektlisten.clear()
+            _projektlisten[schluessel] = (uhr(), roh)
+    # Die Sperren gelten bei jedem Abruf neu, auch wenn die Liste noch gemerkt ist. Es zählt jedes Etikett, nicht nur das erste.
+    liste = [{"nummer": i.get("number"), "titel": i.get("title", ""), "zeit": i.get("closedAt") or "", "projekt": ziel,
+              "url": ld._github_url(i.get("url"))} for i in roh
+             if not any(ld._sensibel(bindung.projekt(str(l.get("name", "")).removeprefix("projekt:"))) for l in i.get("labels") or [])]
+    offen = sorted(_offen(liste), key=lambda e: e["zeit"], reverse=True)
+    voll = len(roh) >= anzahl
+    return {"aufgaben": offen, "mehr": voll and anzahl < PROJEKT_MAX, "gesperrt": len(roh) - len(offen),
+            "grund": f"Hier stehen die letzten {PROJEKT_MAX} Aufgaben. Ältere stehen auf GitHub." if voll and anzahl >= PROJEKT_MAX else ""}
 
 
 def _prs(repo: Path, runner: ld.Runner) -> list[dict[str, Any]]:

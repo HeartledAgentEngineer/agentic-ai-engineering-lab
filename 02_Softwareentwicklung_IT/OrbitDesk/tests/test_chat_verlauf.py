@@ -299,7 +299,7 @@ function leer() { return { value: "", textContent: "", classList: { add: functio
 function el(i) { return teile[i] = teile[i] || leer(); }
 var document = { createTextNode: function () { return {}; } }, NAME = { claude: "Claude Code", codex: "Codex" }, MITLESEN_STATUS = {};
 var DIKTAT_CHAT = {}, spricht = false, diktatAn = function () { return spricht; }, diktatSenden = function () { return false; };
-var mitlesenLauf = 1, mitlesenMarke = "", mitlesenZiel = null, chatSendet = false, chatQuittung = null, zielNeu = "", zielZuletzt = "", verlauf = {};
+var mitlesenLauf = 1, mitlesenMarke = "", mitlesenZiel = null, chatSendet = false, chatQuittung = null, zielNeu = "", zielZuletzt = "", verlauf = { alt: [], neu: [] };
 function leeren() {} function knoten() {} function chatZeit() { return ""; } function verlaufFilter() {} function verlaufZeichnen() {}
 function chatStatus(t) { meldung = t; } function chatKnopf() {} function token() { return ""; }
 async function fetch(u, o) { gesendet.push(JSON.parse(o.body).harness); if (dazwischen) { dazwischen(); }
