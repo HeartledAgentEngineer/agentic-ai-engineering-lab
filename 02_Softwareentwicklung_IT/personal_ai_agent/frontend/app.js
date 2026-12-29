@@ -1218,6 +1218,7 @@ function setWebSearch(modus) {
     if (!WEB_MODI.includes(modus)) modus = 'off';
     state.webSearch = modus;
     localStorage.setItem('web_search', modus);
+    if (typeof window !== 'undefined') window.liveVoiceClient?.webSchalterSenden?.();   // gilt auch im laufenden Gespräch
 
     const texte = WEB_TEXTE[modus];
     dom.webBtn.classList.toggle('active', modus !== 'off');
@@ -9635,6 +9636,7 @@ class LiveVoiceClient {
                 if (this.carMode) {
                     try { this.ws.send(JSON.stringify({ type: 'config', car_mode: true })); } catch (_) {}
                 }
+                this.webSchalterSenden();             // vor der ersten Frage (#875)
                 if (this._ersteFrage) this._ersteFrageSenden();
                 if (!this._greetSent) {
                     this._greetSent = true;
@@ -9874,9 +9876,18 @@ class LiveVoiceClient {
         this.updateDiagnoseUi('thinking', 0);
     }
 
-    sendInterrupt() {
+    /** grund 'laut': nur ein Geräusch. Der Server bricht dann eine Frage in Arbeit nicht ab (#875). */
+    sendInterrupt(grund) {
         if (this.ws && this.isConnected && this.ws.readyState === (typeof WebSocket !== 'undefined' ? WebSocket.OPEN : 1)) {
-            this.ws.send(JSON.stringify({ type: 'interrupt' }));
+            this.ws.send(JSON.stringify(grund ? { type: 'interrupt', grund } : { type: 'interrupt' }));
+        }
+    }
+
+    /** Sagt dem Server, ob Orbi im Gespräch ins Internet darf (Schalter „Web“ im Chat). */
+    webSchalterSenden() {
+        const modus = typeof state !== 'undefined' && state ? state.webSearch : '';
+        if (modus && this.ws && this.isConnected && this.ws.readyState === (typeof WebSocket !== 'undefined' ? WebSocket.OPEN : 1)) {
+            try { this.ws.send(JSON.stringify({ type: 'config', web_search: modus })); } catch (_) {}
         }
     }
 
@@ -10032,7 +10043,7 @@ class LiveVoiceClient {
                     this.stopPlaybackImmediately();
                     this.state = 'interrupted';
                     this.updateDiagnoseUi('interrupted', rms);
-                    this.sendInterrupt();
+                    this.sendInterrupt('laut');
                     this.inUtterance = true;
                     this.silenceFrames = 0;
                     this.speakingSpeechFrames = 0;

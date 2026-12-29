@@ -9,14 +9,15 @@ const html = fs.readFileSync(path.join(__dirname, '..', 'index.html'), 'utf8');
 
 function bau(carMode = false) {
     let zeit = 1000, ws;
-    const teile = {};
+    const teile = {}, gesendet = [];
     const neu = () => ({ textContent: '', hidden: false, style: {}, setAttribute() {}, classList: { toggle() {} } });
     const sandbox = {
         console, Math, JSON, ArrayBuffer, Uint8Array, Int16Array, Float32Array, Set, Map, encodeURIComponent,
         Date: class extends Date { static now() { return zeit; } }, performance: { now: () => zeit },
         setTimeout: f => { f(); return null; }, clearTimeout() {},
         document: { getElementById: id => (html.includes(`id="${id}"`) ? teile[id] ??= neu() : null) },
-        WebSocket: class { constructor() { ws = this; this.readyState = 1; } send() {} close() {} },
+        WebSocket: class { constructor() { ws = this; this.readyState = 1; } send(m) { if (typeof m === 'string') gesendet.push(JSON.parse(m)); } close() {} },
+        state: { webSearch: 'auto' },
     };
     sandbox.WebSocket.OPEN = 1;
     const von = app.indexOf('class LiveVoiceClient');
@@ -31,7 +32,7 @@ function bau(carMode = false) {
     c.updateDiagnoseUi('idle', 0);
     const bild = (wert, n) => { for (let i = 0; i < n; i++) { zeit += 20; c.processPcmFrame20ms(new Float32Array(320).fill(wert), new ArrayBuffer(640)); } };
     return {
-        c, bild, sagt: m => ws.onmessage({ data: JSON.stringify(m) }), getrennt: () => ws.onclose(),
+        c, bild, gesendet, sandbox, sagt: m => ws.onmessage({ data: JSON.stringify(m) }), getrennt: () => ws.onclose(),
         zeigt: id => teile[id]?.textContent, warte: ms => { zeit += ms; },
         frage() { bild(0.3, 20); bild(0, 80); },
     };
@@ -89,4 +90,24 @@ test('Geräusch beim Nachdenken bricht nichts ab, getrennte Verbindung denkt nic
     s.c._userHangup = true;
     s.getrennt();
     assert.equal(s.c.state, 'idle');
+});
+
+test('der Schalter „Web“ gilt auch im Gespräch, beim Verbinden und beim Umschalten (#875)', () => {
+    const s = bau();
+    const web = () => s.gesendet.filter(m => m.web_search).map(m => m.web_search);
+    assert.deepEqual(web(), ['auto']);
+    assert.ok(s.gesendet.findIndex(m => m.web_search) < s.gesendet.findIndex(m => m.type === 'greet'));
+    s.sandbox.state.webSearch = 'off';
+    s.c.webSchalterSenden();
+    assert.deepEqual(web(), ['auto', 'off']);
+    assert.match(app.slice(app.indexOf('function setWebSearch'), app.indexOf('function naechsterWebModus')), /webSchalterSenden/);
+});
+
+test('ein lautes Geräusch wird als solches gemeldet, der Stopp-Knopf bricht wirklich ab (#875)', () => {
+    const s = bau();
+    s.c.sendInterrupt('laut');
+    s.c.manualBargeIn();
+    assert.deepEqual(s.gesendet.filter(m => m.type === 'interrupt'), [{ type: 'interrupt', grund: 'laut' }, { type: 'interrupt' }]);
+    const laut = app.slice(app.indexOf('processPcmFrame20ms(float32Frame320'), app.indexOf('// 2. VAD-Gating mit'));
+    assert.match(laut, /sendInterrupt\('laut'\)/);
 });
