@@ -111,6 +111,9 @@ pruefe(zeilen({ ...antwortOk, quellen: [null, 42] }).length === 10,
     'Unsinn in der Liste wirft nicht und ergibt trotzdem Zeilen');
 pruefe(zeilen(null)[0] === 'Datenstand nicht abrufbar.', 'ohne Antwort bleibt es bei Klartext');
 pruefe(zeilen({ ok: true }).length === 1, 'Antwort ohne Quellenliste ergibt genau einen Satz');
+const mitArchiv = zeilen({ ...antwortOk, archiv: [{ source: 'chatgpt', nachrichten: 1200, bis: '2026-12-22' }, { source: 'neu', nachrichten: 1, bis: '' }] });
+pruefe(mitArchiv[0] === 'Chats im Archiv' && mitArchiv[1] === '  ChatGPT: bis 22.12.2026 · 1.200 Nachrichten'
+    && mitArchiv[2] === '  neu: bis unbekannt · 1 Nachrichten', 'zuerst steht je Chat-Quelle, bis wann sie im Archiv ist');
 const ohneGruppen = zeilen({ ...antwortOk, gruppenbestand: null });
 pruefe(!ohneGruppen.some((t) => t.startsWith('Gruppenbestand')), 'ohne Gruppenstand keine Gruppenzeile');
 const ohneFehlend = zeilen({ ...antwortOk, fehlende_werte: 'kaputt' });

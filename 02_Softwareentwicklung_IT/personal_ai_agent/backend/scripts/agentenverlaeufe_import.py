@@ -25,7 +25,8 @@ from scripts import archiv_nachpflege as pflege
 
 QUELLEN = {"claude-code": "Claude Code", "codex": "Codex", "antigravity": "Antigravity",
            "hermes": "Hermes"}
-NAMEN = {**QUELLEN, "gemini": "Gemini"}          # Sprecher in den Fundstellen; Gemini kommt aus gemini_import
+# Sprecher in den Fundstellen; Gemini kommt aus gemini_import, ChatGPT und Claude im Web aus web_chats_import
+NAMEN = {**QUELLEN, "gemini": "Gemini", "chatgpt": "ChatGPT", "claude-ai": "Claude", "claude": "Claude"}
 META_IMPORTE = "agentenverlaeufe_importe"
 ABSCHNITT_ZEICHEN = 1500
 
