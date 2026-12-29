@@ -3235,12 +3235,14 @@ _SKRIPT = r"""(function () {
     var da = {}, vorher = v.alt.length + v.neu.length;
     marke.split("|")[0].split(",").forEach(function (t) { da[t.split(":")[0]] = true; });
     function bleibt(b) { return da[b.chat]; }
+    v.erlaubt = bleibt;      // gilt auch für ältere Beiträge, die gerade noch unterwegs sind
     v.alt = v.alt.filter(bleibt); v.neu = v.neu.filter(bleibt);
     return v.alt.length + v.neu.length !== vorher;
   }
+  function verlaufErlaubt(v, beitraege) { return (beitraege || []).filter(v.erlaubt || function () { return true; }); }
   function mitlesenUebernehmen(d, liste) {
     if (d.unveraendert) { return; }
-    if (mitlesenMarke && verlaufBereinigen(verlauf, d.marke)) { verlaufZeichnen(); }
+    if (verlaufBereinigen(verlauf, d.marke) && mitlesenMarke) { verlaufZeichnen(); }
     // Beginnt der Verlauf neu, während jemand weiter oben liest, wartet das, bis er wieder unten ist.
     if (!d.fort && mitlesenMarke && liste.scrollHeight - liste.scrollTop - liste.clientHeight >= 40) { return; }
     verlauf.neu = d.beitraege;
@@ -3314,7 +3316,7 @@ _SKRIPT = r"""(function () {
       var r = await fetch(verlaufWeg() + "&vor=" + encodeURIComponent(ab), { headers: { Authorization: "Bearer " + token() } });
       var d = await r.json();
       if (lauf === mitlesenLauf && ab === verlauf.ab && r.ok) {
-        verlauf.alt = (d.beitraege || []).concat(verlauf.alt); verlauf.ab = d.ab; verlauf.aelter = !!d.aelter;
+        verlauf.alt = verlaufErlaubt(verlauf, d.beitraege).concat(verlauf.alt); verlauf.ab = d.ab; verlauf.aelter = !!d.aelter;
       }
     } catch (e) { /* der Knopf bleibt stehen */ }
     if (lauf === mitlesenLauf) { verlauf.laedt = false; verlaufZeichnen(); }

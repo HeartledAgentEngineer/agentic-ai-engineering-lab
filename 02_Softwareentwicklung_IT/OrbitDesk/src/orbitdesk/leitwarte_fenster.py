@@ -90,7 +90,7 @@ JS = r"""
     v.laedt = true; cfMalen(f);
     try {
       var r = await fetch(cfWeg(f) + "&vor=" + encodeURIComponent(ab), { headers: { Authorization: "Bearer " + token() } }), d = await r.json();
-      if (r.ok && v === f.verlauf && v.ab === ab) { v.alt = (d.beitraege || []).concat(v.alt); v.ab = d.ab; v.aelter = !!d.aelter; }
+      if (r.ok && v === f.verlauf && v.ab === ab) { v.alt = verlaufErlaubt(v, d.beitraege).concat(v.alt); v.ab = d.ab; v.aelter = !!d.aelter; }
     } catch (e) { /* der Knopf bleibt stehen */ }
     v.laedt = false;
     if (v === f.verlauf) { cfMalen(f); }
@@ -126,7 +126,7 @@ JS = r"""
   function cfUebernehmen(f, d) {
     var v = f.verlauf;
     if (d.unveraendert) { return; }
-    if (f.marke && verlaufBereinigen(v, d.marke)) { cfMalen(f); }
+    if (verlaufBereinigen(v, d.marke) && f.marke) { cfMalen(f); }
     if (!d.fort && f.marke && f.liste.scrollHeight - f.liste.scrollTop - f.liste.clientHeight >= 40) { return; }      // liest gerade weiter oben
     v.neu = d.beitraege;
     if (!d.fort) { v.alt = []; v.seit = v.ab = d.ab; v.aelter = d.aelter; }

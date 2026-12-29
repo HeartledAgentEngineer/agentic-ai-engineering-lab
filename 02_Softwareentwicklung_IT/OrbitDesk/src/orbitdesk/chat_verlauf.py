@@ -37,9 +37,11 @@ HERMES_FRUEHER = "Frühere Chats aus Hermes können Persönliches enthalten und 
 HERMES_ZU = "Hermes lässt sich gerade nicht lesen. OrbitDesk versucht es weiter."
 ZU_ALT = f"Älter als die {FRUEHERE_MAX} neuesten früheren Chats, die hier stehen."
 UNKLAR = "Die Liste der Übergaben ist nicht lesbar. Frühere Chats bleiben deshalb zu."
+UNKLAR_ALLE = "Die Liste der Übergaben ist nicht lesbar. Bis dahin zeigt OrbitDesk diesen Chat nicht, er könnte gesperrt sein."
 NUR_FRUEHER = "Hier stehen frühere Chats zum Nachlesen. Schreiben kannst du nur an einen Chat, der mit dem Projekt verbunden ist."
 CODEX_UNKLAR = "Die Chatliste von Codex ist gerade nicht lesbar. Frühere Chats bleiben deshalb zu."
 _codex_liste: dict[str, Any] = {"zeit": None, "chats": [], "alle": []}
+_sperre_zuletzt: dict[str, set[tuple[str, str]]] = {}      # je Projekt, falls die Übergaben gerade nicht lesbar sind
 _vermisst: dict[tuple[str, str], float] = {}
 _STELLE = re.compile(r"([0-9a-f]{10}):(\d{1,15})")
 
@@ -185,7 +187,7 @@ def _codex_alle() -> list[tuple[str, str, str]] | None:
     """`(Kennung, Ordner, Titel)` wirklich aller Codex-Chats, auch archivierter. Nur um Sensibles zu erkennen; `None`: nicht lesbar."""
     pfad = chat_register._codex_pfad()
     if not pfad.is_file():
-        return []
+        return None      # ohne die Liste ist nicht prüfbar, in welchem Ordner ein Chat lief
     try:
         with contextlib.closing(chat_register._sqlite_oeffnen(pfad)) as con:
             name = "name" if "name" in chat_register._spalten(con, "threads") else "''"
@@ -251,7 +253,9 @@ def _fruehere(thema: str, aktuell: list[tuple]) -> tuple[list[tuple], list[tuple
     try:
         vorgaenge = assistent_vorgaenge.lesen_geprueft()
     except assistent_vorgaenge.AssistentFehler:
-        return [], [("", UNKLAR)], set()      # darin könnte stehen, dass ein Chat gesperrt ist
+        # Darin könnte stehen, dass ein Chat gesperrt ist. Es gilt der zuletzt gelesene Stand, ohne ihn bleibt alles zu.
+        zuletzt = _sperre_zuletzt.get(ziel)
+        return [], [("", UNKLAR)], {_chat_schluessel(c[1], c[2]) for c in aktuell} if zuletzt is None else zuletzt
     alle = [(name, h, sid.lower() if h == "codex" else sid) for name, h, sid in gebunden] + [(v.thema, c["werkzeug"], c["kennung"].lower() if c["werkzeug"] == "codex" else c["kennung"]) for v in vorgaenge for c in (v.von_chat, v.nach_chat) if c]
     gesperrt = {(h, sid) for name, h, sid in alle if sensibel(name)}
     fremd = {(h, sid) for name, h, sid in alle[:len(gebunden)] if not _gehoert(name, ziel)}
@@ -263,6 +267,7 @@ def _fruehere(thema: str, aktuell: list[tuple]) -> tuple[list[tuple], list[tuple
     gesucht = {s for h, s in suche if h == "codex"} | {c[2].lower() for c in aktuell if c[1] == "codex"}
     eintraege = [e for e in liste or [] if e[0] in gesucht]
     gesperrt |= {("codex", s) for s, ordner, _t in eintraege if _ordner_sensibel(ordner, sensibel)}
+    _sperre_zuletzt[ziel] = gesperrt
     nur_frueher = {("codex", s) for s, _o, titel in eintraege if chat_inspektor._ist_sensibler_kontext(titel)}
     da, fehlend = {_chat_schluessel(c[1], c[2]) for c in aktuell}, []
     gefunden: list[tuple] = []
@@ -352,12 +357,13 @@ def stand(thema: str, filter_: str = "", *, bevorzugt: str = "", vor: str = "", 
     frueher, luecken, gesperrt = _fruehere(thema, verbunden)
     zu = [c for c in verbunden if _chat_schluessel(c[1], c[2]) in gesperrt]
     verbunden = [c for c in verbunden if c not in zu]
-    luecken += [(c[1], GESPERRT) for c in zu]
+    zu_grund = UNKLAR_ALLE if ("", UNKLAR) in luecken else GESPERRT
+    luecken += [(c[1], zu_grund) for c in zu]
     alle = verbunden + frueher
     hermes = {c[2]: _hermes_ende(c[2]) for c in alle if c[1] == "hermes"}
     luecken += [("hermes", HERMES_ZU) for ende in hermes.values() if ende is None]
     if not alle:
-        return {**leer, "grund": GESPERRT if zu else cm.KEIN_CHAT, "fehlend": _zaehlen(luecken, "")}
+        return {**leer, "grund": zu_grund if zu else cm.KEIN_CHAT, "fehlend": _zaehlen(luecken, "")}
     programme = sorted({c[1] for c in alle}, key=lambda h: list(cm.PROGRAMME).index(h) if h in cm.PROGRAMME else 9)
     if filter_ and filter_ not in programme:      # gemerkte Wahl aus einem anderen Projekt
         filter_ = ""
@@ -375,7 +381,7 @@ def stand(thema: str, filter_: str = "", *, bevorzugt: str = "", vor: str = "", 
             if ziel[1] == "hermes" and hermes[ziel[2]]:
                 kopf["zeit"] = hermes[ziel[2]][1]
         else:
-            kopf["grund"] = GESPERRT if zu else NUR_FRUEHER
+            kopf["grund"] = zu_grund if zu else NUR_FRUEHER
         if marke and marke == kopf["marke"]:
             return {**{k: v for k, v in kopf.items() if k not in ("beitraege", "ab", "aelter")}, "unveraendert": True}
 

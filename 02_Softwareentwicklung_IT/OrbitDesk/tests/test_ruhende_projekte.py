@@ -27,6 +27,7 @@ def welt(tmp_path, monkeypatch):
     monkeypatch.setattr(cm, "_PFADE", {})
     monkeypatch.setattr(cv, "_codex_liste", {"zeit": None, "chats": [], "alle": []})
     monkeypatch.setattr(cv, "_vermisst", {})
+    monkeypatch.setattr(cv, "_sperre_zuletzt", {})
     monkeypatch.setattr(cv, "_zustaendig", lambda t: "")
     monkeypatch.setattr(chat_inspektor, "agent_ausfuehrungs_status", lambda *a, **k: {"status": "inaktiv"})
     monkeypatch.setattr(chat_inspektor, "ist_sensibles_thema", lambda t: t == "geheim")
@@ -64,9 +65,12 @@ def welt(tmp_path, monkeypatch):
     db = tmp_path / "codex.sqlite"
     monkeypatch.setenv("ORBITDESK_CODEX_STATE", str(db))
 
+    with sqlite3.connect(db) as con:
+        con.execute("create table threads (id text, cwd text, title text, updated_at_ms integer, archived integer, thread_source text)")
+    con.close()
+
     def liste():
         with sqlite3.connect(db) as con:
-            con.execute("create table threads (id text, cwd text, title text, updated_at_ms integer, archived integer, thread_source text)")
             con.executemany("insert into threads values (?,?,?,1,0,?)", W.codex)
         con.close()
     W.liste = liste
@@ -168,12 +172,29 @@ def test_sensibler_codex_chat_bleibt_auch_ueber_eine_uebergabe_zu(welt, monkeypa
     assert d["beitraege"] == [] and welt.gesucht == [] and d["fehlend"] == [{"harness": "codex", "grund": cv.GESPERRT, "zahl": 1}]
 
 
-def test_unlesbare_codex_liste_haelt_fruehere_codex_chats_zu(welt, tmp_path):
+@pytest.mark.parametrize("fehlt", [True, False])
+def test_unlesbare_codex_liste_haelt_fruehere_codex_chats_zu(welt, tmp_path, monkeypatch, fehlt):
     welt.chat("codex", _id(1), "INHALT")
     welt.uebergabe("probe", ("codex", _id(1)))
     (tmp_path / "codex.sqlite").write_text("keine Datenbank, nur Text " * 50, encoding="utf-8")
+    if fehlt:
+        monkeypatch.setenv("ORBITDESK_CODEX_STATE", str(tmp_path / "gibt-es-nicht.sqlite"))
     d = cv.stand("probe")
     assert d["beitraege"] == [] and d["fehlend"] == [{"harness": "codex", "grund": cv.CODEX_UNKLAR, "zahl": 1}]
+
+
+def test_aeltere_beitraege_eines_gesperrten_chats_kommen_nicht_nachtraeglich_herein():
+    """Der Abruf älterer Beiträge ist unterwegs, da wird der Chat gesperrt."""
+    vorspann = """var f, mitlesenLauf = 1, mitlesenMarke = "a:9,b:9|x", antworten, verlauf = { alt: [], neu: [{ chat: "a" }, { chat: "b" }], ab: "alt", aelter: true, laedt: false };
+      function verlaufZeichnen() {} function cfMalen() {} function token() { return ""; } function verlaufWeg() { return ""; } function cfWeg() { return ""; }
+      function fetch() { return new Promise(function (fertig) { antworten = function () { fertig({ ok: true, json: async function () { return { beitraege: [{ chat: "a" }, { chat: "b" }], ab: "tief", aelter: false }; } }); }; }); }
+      var oben = { scrollHeight: 900, scrollTop: 0, clientHeight: 100 }, d = { marke: "a:9|x", beitraege: [], ab: "neu" };
+      """ + _teil("  function verlaufBereinigen(", "  function verlaufKnoten(")
+    assert _js(vorspann + _teil("  async function verlaufAelter(", "  function verlaufWeg(") + """(async function () { var p = verlaufAelter();
+      mitlesenUebernehmen(d, oben); antworten(); await p; console.log(JSON.stringify([verlauf.alt, verlauf.neu, verlauf.ab])); })();""") == [[{"chat": "a"}], [{"chat": "a"}], "tief"]
+    assert _js(vorspann + _teil("  async function cfAelter(", "  function cfMalen(") + _teil("  function cfUebernehmen(", "  function cfStart(") + """
+      f = { marke: mitlesenMarke, verlauf: verlauf, liste: oben }; (async function () { var p = cfAelter(f);
+      cfUebernehmen(f, d); antworten(); await p; console.log(JSON.stringify([f.verlauf.alt, f.verlauf.neu, f.verlauf.ab])); })();""") == [[{"chat": "a"}], [{"chat": "a"}], "tief"]
 
 
 def test_gesperrter_chat_verschwindet_auch_beim_lesen_weiter_oben():
@@ -185,6 +206,24 @@ def test_gesperrter_chat_verschwindet_auch_beim_lesen_weiter_oben():
         [{"chat": "a"}], [], "alt", 1]
     assert _js(vorspann + _teil("  function cfUebernehmen(", "  function cfStart(") + """f = { marke: mitlesenMarke, verlauf: verlauf, liste: oben };
       cfUebernehmen(f, d); console.log(JSON.stringify([f.verlauf.alt, f.verlauf.neu, f.verlauf.ab, gemalt]));""") == [[{"chat": "a"}], [], "alt", 1]
+
+
+def test_unlesbare_uebergaben_oeffnen_keinen_gesperrten_verbundenen_chat(welt, monkeypatch):
+    welt.gebunden += [("probe", "codex", _id(1)), ("probe", "claude", _id(2))]
+    welt.chat("codex", _id(1), "INHALT")
+    welt.chat("claude", _id(2), "harmlos")
+    welt.uebergabe("geheim", ("codex", _id(1)))
+
+    def kaputt(*_a):
+        raise av.AssistentFehler("x")
+    with monkeypatch.context() as m:      # noch nie gelesen: Es ist nichts bekannt, also bleibt alles zu
+        m.setattr(av, "lesen_geprueft", kaputt)
+        d = cv.stand("probe")
+        assert d["beitraege"] == [] and d["sitzung"] == d["marke"] == "" and d["grund"] == cv.UNKLAR_ALLE
+    assert texte(cv.stand("probe")) == ["harmlos"]
+    monkeypatch.setattr(av, "lesen_geprueft", kaputt)
+    d = cv.stand("probe")
+    assert texte(d) == ["harmlos"] and d["sitzung"] == _id(2), "der zuletzt gelesene Stand gilt weiter"
 
 
 def test_unlesbare_uebergaben_halten_fruehere_chats_zu(welt, monkeypatch):
