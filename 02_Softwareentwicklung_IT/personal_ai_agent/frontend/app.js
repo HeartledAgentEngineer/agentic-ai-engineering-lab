@@ -14588,9 +14588,57 @@ if (stilBeobachter && document.body) {
 window.addEventListener('resize', headerHoeheAktualisieren);
 headerHoeheAktualisieren();
 
+/**
+ * Baut eine lokale Bildvorschau-Karte fuer WhatsApp-Fundstellen (#635 Schritt 2b).
+ * Reines DOM ohne innerHTML; akzeptiert ausschliesslich lokale /api/cloud/thumb-Pfade.
+ */
+function archivBildKarteBauen(eintrag) {
+    if (!eintrag || typeof eintrag !== 'object') return null;
+    const fid = String(eintrag.bild_fileid || '').trim();
+    if (!/^\d{1,19}$/.test(fid)) return null;
+    const url = String(eintrag.bild_vorschau_url || `/api/cloud/thumb?fileid=${fid}&size=320x320`).trim();
+    if (!url.startsWith('/api/cloud/thumb?fileid=')) return null;
+
+    const karte = document.createElement('div');
+    karte.className = 'archiv-bild-karte';
+
+    const img = document.createElement('img');
+    img.className = 'archiv-bild-vorschau';
+    img.loading = 'lazy';
+    img.src = (typeof API_BASE === 'string' ? API_BASE : '') + url;
+    const tag = String(eintrag.bild_datum || eintrag.tag || '').trim();
+    img.alt = tag ? `Bild vom ${tag}` : 'Bild aus Chat';
+    karte.appendChild(img);
+
+    const kopf = document.createElement('div');
+    kopf.className = 'archiv-bild-kopf';
+    kopf.textContent = tag ? `Bild vom ${tag}` : 'Bild aus Chat';
+    karte.appendChild(kopf);
+
+    const beschr = String(eintrag.bild_beschreibung || '').trim();
+    if (beschr) {
+        const p = document.createElement('div');
+        p.className = 'archiv-bild-beschreibung';
+        p.textContent = beschr;
+        karte.appendChild(p);
+    }
+
+    const personen = Array.isArray(eintrag.bild_personen)
+        ? eintrag.bild_personen.map((n) => String(n || '').trim()).filter(Boolean)
+        : [];
+    if (personen.length) {
+        const p = document.createElement('div');
+        p.className = 'archiv-bild-personen';
+        p.textContent = `Personen: ${personen.join(', ')}`;
+        karte.appendChild(p);
+    }
+    return karte;
+}
+
 if (typeof window !== 'undefined') {
     window.appAktiviereTab = appAktiviereTab;
     window.appTabSync = appTabSync;
+    window.archivBildKarteBauen = archivBildKarteBauen;
 }
 
 // ── Ende Modul-Tab-System ──

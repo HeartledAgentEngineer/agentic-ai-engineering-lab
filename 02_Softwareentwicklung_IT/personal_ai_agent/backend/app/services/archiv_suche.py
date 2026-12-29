@@ -1555,6 +1555,11 @@ class ArchivSuche:
                 **bilder.get(z["id"], {}),
             }
 
+        from app.services.whatsapp_bildindex import bild_anreichern
+        vor_liste = bild_anreichern([zeile(z, False) for z in davor])
+        fund_eintrag = bild_anreichern([zeile(fund, True)])[0]
+        nach_liste = bild_anreichern([zeile(z, False) for z in danach])
+
         return {
             "gefunden": True,
             "chat_kennung": chat_kennung,
@@ -1573,9 +1578,9 @@ class ArchivSuche:
                 "titel": fund["title"],
                 "datum": _datum_kurz(fund["timestamp"]),
             },
-            "kontext_vor": [zeile(z, False) for z in davor],
-            "fundstelle": zeile(fund, True),
-            "kontext_nach": [zeile(z, False) for z in danach],
+            "kontext_vor": vor_liste,
+            "fundstelle": fund_eintrag,
+            "kontext_nach": nach_liste,
             "unveraendert": True,
         }
 
@@ -1649,12 +1654,17 @@ class ArchivSuche:
             naechste = self._stelle_von(gezeigt[-1] if zurueck else zeilen[len(gezeigt)])
         if zurueck:
             gezeigt.reverse()
+        from app.services.whatsapp_bildindex import bild_anreichern
+        nachrichten_roh = [
+            {"tag": _ortstag(z["timestamp"]), "role": z["role"],
+             "text": ausschnitt(z["text"], WEITERLESEN_JE_NACHRICHT),
+             **bilder.get(z["id"], {})}
+            for z in gezeigt
+        ]
         return {
             "status": "ok", "naechste": naechste, "source": start["source"],
             "titel": spaetere[-1] if spaetere else (chat["title"] if chat else None) or start["title"] or "",
-            "nachrichten": [{"tag": _ortstag(z["timestamp"]), "role": z["role"],
-                             "text": ausschnitt(z["text"], WEITERLESEN_JE_NACHRICHT),
-                             **bilder.get(z["id"], {})} for z in gezeigt],
+            "nachrichten": bild_anreichern(nachrichten_roh),
         }
 
     def quellen_stand(self) -> List[Dict[str, Any]]:

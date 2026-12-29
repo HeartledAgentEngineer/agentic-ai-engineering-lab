@@ -37,3 +37,82 @@ def test_abgleich_wiederholung_und_kollision():
     a.speichern(db)
     assert referenzen(db, z) == {}
     db.close()
+
+
+def test_bild_anreichern_beschreibung_personen_und_weiterlesen_text(tmp_path, monkeypatch):
+    from app.db.life_archive import LifeArchiveDB
+    from app.services.whatsapp_bildindex import bild_anreichern, bild_hinweis_text, bild_meta_aus_archiv
+
+    db_pfad = tmp_path / "life_archive.db"
+    db = LifeArchiveDB(db_pfad)
+    with db.conn:
+        db.conn.execute(
+            "INSERT INTO photos (fileid, datei, jahr, monat, tag, beschreibung_reich, import_zeit) "
+            "VALUES (90001, 'wa_test.jpg', 2025, 7, 12, 'Buehne im Sonnenuntergang', '2025-07-12T20:00:00Z')"
+        )
+        db.conn.execute(
+            "INSERT INTO persons (kennung, name, erstellt_am) VALUES ('p_mira', 'Mira', '2025-07-12T20:00:00Z')"
+        )
+        db.conn.execute(
+            "INSERT INTO persons (kennung, name, erstellt_am) VALUES ('p_timo', 'Timo', '2025-07-12T20:00:00Z')"
+        )
+        db.conn.execute(
+            "INSERT INTO photo_faces (photo_fileid, person_kennung, face_index) VALUES (90001, 'p_timo', 0)"
+        )
+        db.conn.execute(
+            "INSERT INTO photo_faces (photo_fileid, person_kennung, face_index) VALUES (90001, 'p_mira', 1)"
+        )
+    db.close()
+
+    monkeypatch.setenv("LIFE_ARCHIVE_DB_PFAD", str(db_pfad))
+    meta = bild_meta_aus_archiv(["90001", "ungueltig"])
+    assert meta == {
+        "90001": {
+            "beschreibung": "Buehne im Sonnenuntergang",
+            "datum": "2025-07-12",
+            "personen": ["Mira", "Timo"],
+        }
+    }
+
+    angereichert = bild_anreichern([
+        {"tag": "2025-07-12", "role": "kontakt", "text": "Schau mal", "bild_fileid": "90001"},
+        {"tag": "2025-07-12", "role": "user", "text": "Ohne Bild"},
+    ])
+    mit_bild = angereichert[0]
+    assert mit_bild["bild_vorschau_url"] == "/api/cloud/thumb?fileid=90001&size=320x320"
+    assert mit_bild["bild_beschreibung"] == "Buehne im Sonnenuntergang"
+    assert mit_bild["bild_personen"] == ["Mira", "Timo"]
+    assert "bild_vorschau_url" not in angereichert[1]
+
+    hinweis = bild_hinweis_text(mit_bild)
+    assert hinweis == "Bild vom 2025-07-12 — Buehne im Sonnenuntergang (Personen: Mira, Timo)"
+    assert bild_hinweis_text(angereichert[1]) == ""
+
+
+def test_werkzeug_archiv_weiterlesen_zeigt_bildbeschreibung_und_personen(monkeypatch):
+    from app.services import werkzeuge as wz
+    from app.services import archiv_standard
+
+    class FakeArchiv:
+        def weiterlesen(self, stelle, richtung, anzahl):
+            return {
+                "status": "ok",
+                "naechste": None,
+                "source": "whatsapp",
+                "titel": "Sommergruppe",
+                "nachrichten": [
+                    {
+                        "tag": "2025-07-12",
+                        "role": "kontakt",
+                        "text": "Hier das Foto",
+                        "bild_fileid": "90001",
+                        "bild_beschreibung": "Buehne im Sonnenuntergang",
+                        "bild_personen": ["Mira", "Timo"],
+                    }
+                ],
+            }
+
+    monkeypatch.setattr(archiv_standard, "StandardArchiv", lambda: FakeArchiv())
+    res = wz.ausfuehren("archiv_weiterlesen", {"stelle": "1-abcdef123456"})
+    assert res.ok is True
+    assert "Bild vom 2025-07-12 — Buehne im Sonnenuntergang (Personen: Mira, Timo)" in res.text

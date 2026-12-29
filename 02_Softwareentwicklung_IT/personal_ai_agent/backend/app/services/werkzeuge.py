@@ -424,8 +424,14 @@ def _archiv_weiterlesen(args: Dict[str, Any]) -> Ergebnis:
     if fund["status"] == "unbekannt":
         return Ergebnis("Diese Stelle gibt es im Archiv nicht (mehr). Zuerst mit archiv_suchen eine "
                         "Fundstelle holen und deren Stelle verwenden.", ok=False)
+    from app.services.whatsapp_bildindex import bild_hinweis_text
+
     wer = {"user": "Sebastian", "kontakt": "Gegenüber", "assistant": "KI", "system": "Hinweis"}
-    zeilen = [f"[{n['tag']}] {wer.get(n['role'], n['role'])}: {n['text']}" for n in fund["nachrichten"]]
+    zeilen = []
+    for n in fund["nachrichten"]:
+        bild_txt = bild_hinweis_text(n)
+        zusatz = f" [{bild_txt}]" if bild_txt else ""
+        zeilen.append(f"[{n['tag']}] {wer.get(n['role'], n['role'])}: {n['text']}{zusatz}")
     if fund["naechste"]:
         rest = (f"{'Davor' if zurueck else 'Danach'} steht noch mehr: archiv_weiterlesen mit "
                 f"richtung={'zurueck' if zurueck else 'weiter'}, stelle={fund['naechste']}")
