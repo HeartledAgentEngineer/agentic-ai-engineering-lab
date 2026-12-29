@@ -1,5 +1,11 @@
 ## Unveröffentlicht
 
+## [0.12.25] - 2026-12-29
+
+### Geändert
+
+- Am Handy zeigt das Pult immer nur eine Spalte. Drei Reiter unten wechseln zwischen „Was noch kommt“, „Orbi“ und „Angekommen“, die Wahl bleibt gemerkt (#826).
+
 ## [0.12.24] - 2026-12-29
 
 ### Geändert

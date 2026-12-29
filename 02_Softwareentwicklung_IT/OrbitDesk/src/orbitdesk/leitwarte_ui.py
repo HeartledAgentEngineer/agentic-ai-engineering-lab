@@ -917,6 +917,19 @@ _SEITE = """<!doctype html>
     }
     @media (max-height:820px) { #chat-text { height:44px; } }
     @media (max-width:980px) { #fenster { padding-top:112px; } }
+    /* #826: Am Handy ist immer nur eine Spalte zu sehen, gewechselt wird unten im Pult. */
+    #handy-reiter { display:none; }
+    @media (max-width:600px) {
+      #handy-reiter { display:flex; gap:4px; grid-row:4; padding-top:5px; }
+      #handy-reiter button { flex:1 1 0; min-width:0; min-height:42px; padding:4px; font-size:.8rem; border-radius:9px; border:1px solid var(--rand-weich); background:rgba(9,24,44,.5); color:#c8e6ff; }
+      #handy-reiter button[aria-selected="true"] { background:rgba(110,205,255,.24); border-color:var(--rand); font-weight:700; }
+      #konsole.klein #handy-reiter, #links-toggle, #gelandet-toggle, #pult-rand-links, #pult-rand-rechts, #fenster > span { display:none; }
+      #pult-knoepfe { left:6px; }
+      #konsole-kern { overflow-x:hidden; }
+      #konsole-kern > .glas { display:none !important; flex:1 1 100% !important; }
+      #konsole:not([data-spalte]) #orbi, #konsole[data-spalte="orbi"] #orbi,
+      #konsole[data-spalte="kommt"] #auftraege-panel, #konsole[data-spalte="da"] #dock { display:flex !important; }
+    }
   </style>
 </head>
 <body>
@@ -1045,6 +1058,11 @@ _SEITE = """<!doctype html>
       <div id="limit-frage" class="hidden" role="status"></div>
       <div id="fehler" role="status"></div>
 
+      <div id="handy-reiter" role="tablist" aria-label="Spalte wählen">
+        <button type="button" role="tab" data-spalte="kommt" aria-controls="auftraege-panel" aria-selected="false">Was noch kommt</button>
+        <button type="button" role="tab" data-spalte="orbi" aria-controls="orbi" aria-selected="true">Orbi</button>
+        <button type="button" role="tab" data-spalte="da" aria-controls="dock" aria-selected="false">Angekommen</button>
+      </div>
       <div id="konsole-kern">
         <section id="auftraege-panel" class="glas">
           <div class="kappe"><span class="kappe-links">Was noch kommt</span>
@@ -6848,7 +6866,7 @@ _SKRIPT = r"""(function () {
     zeile("Sparmodus (weniger Last für den PC)", [{ wert: "auto", text: "automatisch" }, { wert: "an", text: "an" }, { wert: "aus", text: "aus" }],
       "orbitdesk_sparen", sparWahl(), sparAnwenden);
   }
-  if (typeof document !== "undefined") { layoutRegler(); }
+  if (typeof document !== "undefined") { handyReiter(); layoutRegler(); }
   if (typeof document !== "undefined") { orbiBrainLaden(); }
   function orbiBrainLaden() {
     // #198: Auswahl, welcher Harness Orbis Gehirn ist
@@ -6880,6 +6898,19 @@ _SKRIPT = r"""(function () {
         body: JSON.stringify({ modus: wahl.value || "auto" })
       }).catch(function () {});
     });
+  }
+  function handyReiter() {      // #826: Die Wahl steht am Pult und übersteht Auffrischen und Neuladen. Sichtbar wird sie nur in schmalen Fenstern.
+    var pultEl = el("konsole"), knoepfe = Array.prototype.slice.call(el("handy-reiter").children);
+    function waehlen(name) {
+      if (!knoepfe.some(function (k) { return k.dataset.spalte === name; })) { name = "orbi"; }
+      pultEl.dataset.spalte = name;
+      knoepfe.forEach(function (k) { k.setAttribute("aria-selected", String(k.dataset.spalte === name)); });
+      try { localStorage.setItem("orbitdesk_handy_spalte", name); } catch (e) {}
+    }
+    knoepfe.forEach(function (k) { k.addEventListener("click", function () { waehlen(k.dataset.spalte); }); });
+    var gemerkt = "orbi";
+    try { gemerkt = localStorage.getItem("orbitdesk_handy_spalte") || "orbi"; } catch (e2) {}
+    waehlen(gemerkt);
   }
   function layoutRegler() {
     var kern = el("konsole-kern");
