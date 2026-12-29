@@ -264,7 +264,13 @@
     var wartet = s.some(function (x) { return x.stand === "wartet"; }), gut = s.every(function (x) { return x.stand === "erledigt"; });
     var k = knoten("div", undefined, b, "plan-stand " + (wartet ? "wartet" : s.some(function (x) { return x.stand === "laeuft"; }) ? "laeuft" : gut ? "fertig" : "fehler"));
     knoten("b", planKopf(s), k);
-    s.forEach(function (x) { knoten("div", (PLAN_ZEICHEN[x.stand] || "·") + " " + x.text, k); });
+    var einzeln = wartet && s.length > 1 && (d.schritte || []).length === s.length && d.schritte.every(function (x) { return x.werkzeug === "aufgabe_anlegen"; });      // #857
+    s.forEach(function (x, i) {
+      var zeile = knoten("div", (PLAN_ZEICHEN[x.stand] || "·") + " " + x.text, k);
+      if (!einzeln) { return; }
+      var ohne = knoten("button", "Weglassen", zeile, "orbi-lieber orbi-ohne"); ohne.type = "button";
+      ohne.addEventListener("click", function () { ohne.disabled = true; fragen("Ohne Nummer " + (i + 1), d.vorschlag); });      // gilt nur dem Vorschlag dieser Karte
+    });
     if (wartet) {
       k.dataset.vorschlag = d.vorschlag || ""; k.dataset.loeschen = d.loeschen ? "1" : "";
       setTimeout(function () { planEnde(k, "Abgelaufen. Von hier aus wurde nichts ausgeführt."); }, PLAN_FRIST);

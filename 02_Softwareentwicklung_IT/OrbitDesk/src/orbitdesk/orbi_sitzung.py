@@ -296,7 +296,7 @@ class Sitzung:
 
         Ohne Kennung (Anruf, Handy) gilt der bisherige Weg. `KEIN_VORSCHLAG` heißt: Dieses Gerät zeigt keinen.
         """
-        if not soll or (_norm(text) not in (*JA, *JA_LOESCHEN, *NEIN) and not orbi_bezug.ergaenzen_bei(text)):      # auch „Ergänz es bei …“ gilt genau einem
+        if not soll or (_norm(text) not in (*JA, *JA_LOESCHEN, *NEIN) and not orbi_bezug.ergaenzen_bei(text) and not orbi_bezug.ist_auswahl(text)):      # auch „Ergänz es bei …“ und „ohne das zweite“ gelten genau einem
             return ""
         wartet = self._vorschlag_kennung()
         if wartet == soll:
@@ -576,6 +576,12 @@ class Sitzung:
             return None      # die bisherigen Sperren antworten
         if not frei and (nummer := orbi_bezug.ergaenzen_bei(text)) and self.ausstehend and self.ausstehend[0].nur_aufgaben:
             return self._lieber_ergaenzen(nummer, text, ausgabe)
+        if not frei and orbi_bezug.ist_auswahl(text) and self.ausstehend and self.ausstehend[0].nur_aufgaben:
+            if bleiben := orbi_bezug.auswahl(text, len(self.ausstehend[0].schritte)):
+                return self._auswaehlen(bleiben, text, ausgabe)
+            # unklar: nachfragen, der Vorschlag bleibt
+            lauf.weg, lauf.wartet = ("planer", "issue_auswahl"), True
+            return self._abschliessen(ausgabe, "Welche Wünsche soll ich weglassen? Sag zum Beispiel: ohne das zweite. Der Vorschlag wartet noch, ich habe nichts geändert.")
         wunsch = orbi_wunsch.erkennen(text, lambda: {*issue_anlegen.projekte(), *self._themen()})
         if wunsch is None and not frei and self.ausstehend and orbi_wunsch.abgelehnt(text) and self.ausstehend[0].nur_aufgaben:
             lauf.weg, lauf.wartet = ("planer", "issue_wunsch"), True      # nichts Neues, und das Wartende geht nicht verloren
@@ -593,6 +599,18 @@ class Sitzung:
             return self._abschliessen(ausgabe, vorher + plan.text)
         self._vorschlagen(plan, text, lauf, suchen=True)
         return self._abschliessen(ausgabe, vorher + plan.vorlesen(), [{**s.zusammenfassung(), "ok": None} for s in plan.schritte])
+
+    def _auswaehlen(self, bleiben: list[int], text: str, ausgabe: _Ausgabe) -> str:
+        """Einzelne Wünsche aus dem wartenden Vorschlag streichen. Der Rest wartet weiter auf „ja“."""
+        lauf, alt = ausgabe.lauf, self.ausstehend[0]
+        lauf.weg = ("planer", "issue_auswahl")
+        if alt.aus_chat:
+            lauf.chat_inhalt = ausgabe.eintrag["nur_lokal"] = True
+        plan = replace(alt, schritte=tuple(alt.schritte[i] for i in bleiben))
+        self._vorschlagen(plan, text, lauf, suchen=False)
+        weg = [s.args["titel"] for i, s in enumerate(alt.schritte) if i not in bleiben]
+        return self._abschliessen(ausgabe, f"Gut, ohne {' und '.join(f'„{t}“' for t in weg)}. " + plan.vorlesen(),
+                                  [{**s.zusammenfassung(), "ok": None} for s in plan.schritte], LOKAL_VORGELESEN if alt.aus_chat else None)
 
     def _lieber_ergaenzen(self, nummer: int, text: str, ausgabe: _Ausgabe) -> str:
         """Aus der wartenden neuen Aufgabe wird eine Ergänzung. Geschrieben wird auch sie erst nach „ja“."""

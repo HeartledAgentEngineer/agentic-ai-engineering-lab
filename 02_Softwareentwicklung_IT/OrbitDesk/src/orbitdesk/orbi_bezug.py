@@ -23,6 +23,35 @@ def ergaenzen_bei(text: str) -> int | None:
     return int(m[1]) or None if m else None
 
 
+_ZAHL = r"(?:erste[nsr]?|zweite[nsr]?|dritte[nsr]?|vierte[nsr]?|fünfte[nsr]?|letzte[nsr]?|(?<=nummer\s)(?:eins|zwei|drei|vier|fünf)|[1-9]\d?\.?)"
+_LISTE = rf"(?:(?:das|die|den|der|dem|nummer|aufgabe|wunsch|punkt|issue)\s+)*{_ZAHL}(?:(?:\s*,\s*|\s+und\s+)(?:(?:das|die|den|der|dem|nummer|aufgabe|wunsch|punkt)\s+)*{_ZAHL})*(?:\s+(?:aufgabe|wunsch|punkt|issue))?"
+_AUFTAKT = r"^\W*(?:(?:nein|ja|gut|ok|okay|bitte|dann|lieber|aber|doch)\W+)*"
+_WEG = re.compile(rf"{_AUFTAKT}(?:(?:aber\s+)?(?:ohne|nicht|streich\w*|verwirf)\s+(?P<a>{_LISTE})|(?:aber\s+)?lass\s+(?P<c>{_LISTE})\s+(?:bitte\s+)?(?:weg|raus|aus)|(?P<b>{_LISTE})\s+(?:bitte\s+)?(?:nicht|weglassen|streichen|weg|raus))\W*$", re.I)
+_NUR = re.compile(rf"{_AUFTAKT}(?:(?:leg|nimm|mach)\s+)?(?:bitte\s+)?nur\s+(?P<a>{_LISTE})(?:\s+(?:an|anlegen|bitte))?\W*$", re.I)
+_NUR_AUSWAHLWORTE = re.compile(rf"^\W*(?:(?:{_ZAHL}|nein|ja|gut|ok|okay|bitte|dann|lieber|aber|doch|und|mal|das|die|den|der|dem|nummer|aufgabe|wunsch|punkt|issue|leg|an|anlegen|nimm|mach|"
+                               r"nicht|nur|ohne|streich\w*|verwirf|lass\w*|weg\w*|raus|aus)(?:\W+|$))+$", re.I)
+_WERT = {"ers": 1, "ein": 1, "zwe": 2, "dri": 3, "dre": 3, "vie": 4, "fün": 5}
+
+
+def ist_auswahl(text: str) -> bool:
+    """Geht es nur darum, welche Wünsche bleiben, auch unklar („nicht nur das erste“)? Dann gilt der Satz genau dem gezeigten Vorschlag."""
+    text = (text or "")[:200]
+    return bool(_NUR_AUSWAHLWORTE.match(text) and re.search(rf"\b{_ZAHL}", text, re.I) and re.search(r"\b(?:nicht|nur|ohne|streich|verwirf|lass|weg|raus)", text, re.I))
+
+
+def auswahl(text: str, anzahl: int) -> list[int] | None:
+    """Antwort auf einen Vorschlag mit mehreren Wünschen: „ohne das zweite“, „nur das erste“. Ergibt, welche bleiben (ab 0), sonst `None`."""
+    weg, nur = _WEG.match(text or ""), _NUR.match(text or "")
+    if anzahl < 2 or not (weg or nur):
+        return None
+    worte = re.findall(_ZAHL, (nur["a"] if nur else weg["a"] or weg["b"] or weg["c"]).lower())
+    genannt = {anzahl if w.startswith("letzt") else int(w.rstrip(".")) if w[0].isdigit() else _WERT[w[:3]] for w in worte}
+    if not genannt or max(genannt) > anzahl:
+        return None
+    bleiben = [i for i in range(anzahl) if ((i + 1) in genannt) == bool(nur)]
+    return bleiben if 0 < len(bleiben) < anzahl else None
+
+
 def _offene(board: Mapping[str, Any]) -> dict[int, tuple[str, str]]:
     """Nummer -> (Projekt, Kurzthema), ohne sensible und ohne unklar zugeordnete."""
     aus: dict[int, tuple[str, str]] = {}

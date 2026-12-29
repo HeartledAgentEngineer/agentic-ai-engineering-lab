@@ -97,6 +97,8 @@ def test_fragen_verneinungen_und_auftraege_sind_kein_wunsch(satz):
 
 @pytest.mark.parametrize("satz", ["Neues Issue für OrbitDesk bitte", "Mach daraus ein Issue", "Leg ein neues Issue an: Schrift ist zu klein",
                                   "Leg ein Issue für OrbitDesk an: Schrift zu klein. Und starte es gleich.",
+                                  "Neues Issue für OrbitDesk: erstens ist die Schrift zu klein, zweitens hängt die Liste.",
+                                  "Neues Issue für OrbitDesk:\n1. Schrift zu klein\n2. Liste hängt",
                                   "Neues Issue für OrbitDesk: Schrift zu klein. Und noch ein neues Issue für Concertify: Liste leer."])
 def test_unvollstaendiges_und_mehreres_ordnet_das_modell(satz):
     assert ow.erkennen(satz, lambda: NAMEN).titel == ""
@@ -432,3 +434,29 @@ def test_dringender_wunsch_kommt_nach_dem_ja_nach_vorn(gh, monkeypatch, tmp_path
     gh.alle()
     board = {"issues": [{"nummer": n, "titel": "X v0.0.1: a", "labels": ["projekt:orbitdesk"]} for n in (3, 501)]}
     assert gh.erstellt == 1 and ir.lesen(board)["orbitdesk"] == [501, 3]
+
+
+def test_mehrere_wuensche_ein_ja_und_einzelne_lassen_sich_streichen(gh):
+    titel = ("Schrift ist zu klein", "Liste hängt beim Öffnen", "Farbe passt nicht")
+    roh = [{"werkzeug": "aufgabe_anlegen", "args": {"thema": "orbitdesk", "titel": t}} for t in titel]
+    s = os_.sitzung()
+    plan = os_.orbi_planer.validieren(roh, ["orbitdesk"], "", nebenher=True)
+    s._vorschlagen(plan, "drei Wünsche", os_.Lauf(), suchen=False)
+    alt = s._vorschlag_kennung()
+    neu = _frage("Ja, aber ohne das zweite", alt)
+    assert neu["wartet"] and [p["stand"] for p in neu["plan"]] == ["wartet"] * 2 and [x["werkzeug"] for x in neu["schritte"]] == ["aufgabe_anlegen"] * 2
+    assert "ohne „Liste hängt beim Öffnen“" in neu["antwort"] and gh.erstellt == 0 and neu["vorschlag"] != alt
+    vorher = s.ausstehend
+    for soll in (alt, "keiner"):      # „Weglassen“ auf einer alten Karte oder an einem anderen Gerät
+        fremd = _frage("Ohne Nummer 2", soll)
+        assert "nichts geändert" in fremd["antwort"] and s.ausstehend is vorher
+    jetzt = s._vorschlag_kennung()
+    for satz in ("Nicht nur das erste", "Lass das erste", "Nicht das erste weg", "Ohne das vierte", "Ohne das erste und das zweite"):
+        unklar, fremd = _frage(satz, jetzt), _frage(satz, alt)
+        assert unklar["wartet"] and "Welche Wünsche" in unklar["antwort"] and "gilt nicht mehr" in fremd["antwort"] and s.ausstehend is vorher
+    _frage("ja", alt), gh.alle()
+    assert gh.erstellt == 0      # das Ja einer alten Karte gilt nicht dem neuen Vorschlag
+    ja = _frage("ja", s._vorschlag_kennung())
+    gh.alle()
+    assert gh.erstellt == 2 and oa.stand(ja["nebenher"])["ok"]
+    assert ["Schrift ist zu klein" in gh.issues[0]["title"], "Farbe passt nicht" in gh.issues[1]["title"]] == [True, True]

@@ -91,3 +91,12 @@ def test_der_pc_sagt_nach_jedem_lauf_was_noch_wartet(monkeypatch):
     offen = s._vorschlag_kennung()
     assert offen and fragen("Ja").plan_offen == offen, "ein bloßes Ja löscht nichts und der Plan wartet weiter"
     assert fragen("Nein").plan_offen == ""
+
+
+def test_jeder_neue_wunsch_laesst_sich_einzeln_weglassen():      # 857
+    mit, ohne, gefragt = _js("""function weg(b) { return b.kinder[0].kinder.slice(1).map(function (z) { return z.kinder.length; }); }
+var auf = [{ werkzeug: "aufgabe_anlegen" }, { werkzeug: "aufgabe_anlegen" }];
+var a = plan({ wartet: true, vorschlag: "v", plan: zwei, schritte: auf }), c = plan({ wartet: true, vorschlag: "w", plan: zwei, schritte: [auf[0], { werkzeug: "chat_anweisen" }] });
+a.kinder[0].kinder[2].kinder[0].klick();
+console.log(JSON.stringify([weg(a), weg(c), gefragt]));""")
+    assert mit == [1, 1] and ohne == [0, 0] and gefragt == ["Ohne Nummer 2"]

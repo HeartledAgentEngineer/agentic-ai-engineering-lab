@@ -177,3 +177,26 @@ def test_der_satz_nennt_den_wirklichen_platz(monkeypatch, a, rueck, satz):
         return rueck
     monkeypatch.setattr(ir, "nach_vorn", vorn)
     assert satz in orbi_planer.nach_vorn({"thema": "orbitdesk", **a}, 7)
+
+
+@pytest.mark.parametrize("satz, anzahl, bleiben", [
+    ("Ohne das zweite", 3, [0, 2]), ("Ja, aber ohne das zweite.", 2, [0]), ("Nur das erste", 3, [0]), ("Leg nur das erste und das dritte an", 3, [0, 2]),
+    ("Nein, das letzte nicht", 3, [0, 1]), ("Ohne Nummer 2", 2, [0]), ("Ohne Nummer zwei", 2, [0]), ("Lass das erste weg", 2, [1]),
+    ("Streich Nummer 1 und 3", 3, [1]), ("Nur das erste", 1, None), ("Ohne das vierte", 3, None), ("Ohne das erste und das zweite", 2, None),
+    ("Nicht nur das erste", 3, None), ("Nein, nicht nur das erste", 3, None), ("Ohne nur das erste", 3, None), ("Lass das erste", 2, None),
+    ("Nicht das erste weg", 2, None), ("Das erste nicht weglassen", 2, None), ("Nicht das zweite", 2, [0]),
+    ("ja", 2, None), ("Nur zwei Farben bitte", 2, None), ("Ohne das zweite Fenster geht es nicht", 2, None), ("Das zweite soll nach typeFREE", 2, None),
+])
+def test_einzelne_wuensche_streichen(satz, anzahl, bleiben):      # 857
+    from orbitdesk import orbi_bezug
+    assert orbi_bezug.auswahl(satz, anzahl) == bleiben and (bleiben is None or orbi_bezug.ist_auswahl(satz))
+
+
+@pytest.mark.parametrize("satz, ja", [
+    ("Ohne Nummer 2", True), ("Nicht nur das erste", True), ("Lass das erste", True), ("Das erste nicht weglassen", True), ("Nur das erste und das dritte", True),
+    ("ja", False), ("Das erste", False), ("Nur zwei Farben bitte", False), ("Das zweite soll nach typeFREE", False), ("Ohne das zweite Fenster geht es nicht", False),
+    ("Nicht nur " * 400, False),
+])
+def test_auswahlsatz_erkennen(satz, ja):      # 857
+    from orbitdesk import orbi_bezug
+    assert orbi_bezug.ist_auswahl(satz) is ja

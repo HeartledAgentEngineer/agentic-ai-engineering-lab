@@ -1,5 +1,11 @@
 ## Unveröffentlicht
 
+## [0.13.7] - 2026-12-29
+
+### Neu
+
+- Mehrere Wünsche in einer Nachricht stehen einzeln auf Orbis Karte und lassen sich mit einem „Ja“ zusammen anlegen. Einzelne streichst du mit dem Knopf „Weglassen“ oder mit „ohne das zweite“ und „nur das erste“ (#857).
+
 ## [0.13.6] - 2026-12-29
 
 ### Geändert
