@@ -374,6 +374,8 @@ class MainActivity : AppCompatActivity() {
         // Knopf "Mit Uhr abgleichen" der Seite (schlaf.js). Die WebView laedt nur das eigene
         // Backend (fremde Adressen gehen nach aussen); jede Antwort prueft das zusaetzlich.
         webView.addJavascriptInterface(SchlafBruecke(), "HeyAgentSchlaf")
+        // PDF vorlesen mit der Stimme auf dem Geraet (readfree.js, Issue #726).
+        webView.addJavascriptInterface(leser, "HeyReader")
         // Stand des Alltagsprotokolls (alltag.js) fuer das Pop-up (S7).
         webView.addJavascriptInterface(AlltagBruecke(), "HeyAgentAlltag")
         webView.addJavascriptInterface(NachsehenBruecke(), "HeyAgentNachsehen")
@@ -891,7 +893,69 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    private val leser = LeserBruecke()
+
+    private inner class LeserBruecke {
+        private var tts: android.speech.tts.TextToSpeech? = null
+        private var offen: Pair<String, String>? = null
+
+        private fun fertig(id: String?, ok: Boolean) = runOnUiThread {
+            if (!beendet && id != null && id.matches(Regex("[0-9]+-[0-9]+"))) {
+                webView.evaluateJavascript("window.readfreeFertig?.('$id',$ok)", null)
+            }
+        }
+
+        private fun lesen() {
+            val (text, id) = offen ?: return
+            offen = null
+            val motor = tts
+            val stimme = motor?.voices?.firstOrNull {
+                it.locale.language in setOf("de", "deu") && !it.isNetworkConnectionRequired &&
+                    "notInstalled" !in it.features.orEmpty()
+            }
+            if (motor == null || stimme == null || motor.setVoice(stimme) != 0 ||
+                motor.speak(text, android.speech.tts.TextToSpeech.QUEUE_FLUSH, null, id) != 0
+            ) fertig(id, false)
+        }
+
+        @JavascriptInterface
+        fun speak(text: String, id: String) = runOnUiThread {
+            if (beendet || text.length > 1000 || !id.matches(Regex("[0-9]+-[0-9]+"))) return@runOnUiThread
+            offen = text to id
+            if (tts != null) {
+                lesen()
+                return@runOnUiThread
+            }
+            tts = android.speech.tts.TextToSpeech(applicationContext) { status ->
+                webView.post {
+                    if (beendet) return@post
+                    if (status != 0) {
+                        fertig(offen?.second, false)
+                        schliessen()
+                    } else {
+                        tts?.setOnUtteranceProgressListener(object : android.speech.tts.UtteranceProgressListener() {
+                            override fun onStart(id: String?) {}
+                            override fun onDone(id: String?) = fertig(id, true)
+                            override fun onError(id: String?) = fertig(id, false)
+                        })
+                        lesen()
+                    }
+                }
+            }
+        }
+
+        @JavascriptInterface
+        fun stop() = runOnUiThread { offen = null; tts?.stop(); Unit }
+
+        fun schliessen() {
+            offen = null
+            tts?.shutdown()
+            tts = null
+        }
+    }
+
     override fun onDestroy() {
+        leser.schliessen()
         beendet = true
         WeckwortDienst.mikrofonBelegt(false)
         nachsehen.schliessen()

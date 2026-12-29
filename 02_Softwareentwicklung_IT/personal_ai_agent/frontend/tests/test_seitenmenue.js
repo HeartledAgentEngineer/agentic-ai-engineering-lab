@@ -36,7 +36,7 @@ const menu = element('seitenmenue');
 const opener = element('seitenmenue-oeffnen');
 const nav = element('modul-tab-bar');
 element('seitenmenue-schliessen');
-const tabs = ['chat', 'erzaehlen', 'gruppen', 'alltag', 'sonos', 'concertify', 'orbit'];
+const tabs = ['chat', 'erzaehlen', 'gruppen', 'alltag', 'sonos', 'concertify', 'readfree', 'orbit'];
 const buttons = tabs.map(id => element('tab-btn-' + id));
 nav.querySelectorAll = () => buttons;
 menu.querySelector = () => buttons[0];
