@@ -47,7 +47,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Callable, TypeVar
 
-from . import arbeitsweise, besitz, modelle, paare, uebergabe, vorgaenge, zustand
+from . import arbeitsweise, besitz, modelle, paare, uebergabe, umgebungsvariablen, vorgaenge, zustand
 from .signale import _atomar_schreiben, _iso, daten_ordner
 
 KONTINGENT = "kontingent"
@@ -66,7 +66,7 @@ def _hermes_modell(wunsch: str) -> str:
     return wunsch if wunsch in HERMES_FRUEHER else "deepseek/deepseek-v4.1-flash-1214"
 
 
-HERMES_MODELL = _hermes_modell(os.environ.get("ORBITDESK_DEEPSEEK", ""))
+HERMES_MODELL = _hermes_modell(umgebungsvariablen.lesen("DEEPSEEK") or "")
 AGY_MODELLE: tuple[tuple[str, str], ...] = (
     ("gemini-4-neon-xhigh", "Gemini 4 Neon (XHigh)"),
     ("gemini-4-neon-high", "Gemini 4 Neon (High)"),
