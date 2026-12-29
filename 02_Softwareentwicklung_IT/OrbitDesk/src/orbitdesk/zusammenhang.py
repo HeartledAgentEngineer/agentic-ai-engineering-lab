@@ -20,7 +20,7 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any
 
-from . import anzeige, assistent_vorgaenge as av, besitz, chat_inspektor, chat_mitlesen, issue_anlegen, leitwarte_daten as ld, regelstand
+from . import abgeloest, anzeige, assistent_vorgaenge as av, besitz, chat_inspektor, chat_mitlesen, issue_anlegen, leitwarte_daten as ld, regelstand
 from . import leitwarte_bindung as bindung, paare, signale, status, ziele
 
 ANFANG, ENDE = "<!-- orbitdesk-zusammenhang:anfang -->", "<!-- orbitdesk-zusammenhang:ende -->"
@@ -29,6 +29,7 @@ CHAT_TITEL = "### Aus dem bisherigen Chat"
 _CHAT = re.compile(re.escape(CHAT_TITEL) + r"\r?\n.*?(?=" + re.escape(ENDE) + ")", re.S)
 WUENSCHE, ZEICHEN_MAX, ZEILEN_MAX = 3, 4000, 3000
 RUHE = timedelta(minutes=5)
+RUHE_KURZ = timedelta(minutes=2)       # #827: Der Agent hat die Übergabe selbst freigegeben
 RUHE_LIMIT = timedelta(seconds=20)       # #545: Claude Code hat das Limit selbst gemeldet, der Chat kann nicht weiterschreiben
 LIMIT_NACHLAUF = timedelta(seconds=3)    # so lange nach der Meldung darf noch die Fehlerzeile selbst im Protokoll landen
 RUHE_ARBEITET = timedelta(minutes=30)      # meldete der Chat zuletzt „arbeitet“, kann noch ein langer Test laufen
@@ -307,12 +308,12 @@ def vor_zustellung(thema: str, ziel: str, repo: Path | None) -> bool:
     return chatteil_entfernen(notiz_pfad(thema, repo or uebergabe.repo_wurzel()))
 
 
-def _ruhig(von: str, sitzung: str, datei: Path, w: dict[str, Any] | None, jetzt: datetime) -> str:
+def _ruhig(von: str, sitzung: str, datei: Path, w: dict[str, Any] | None, jetzt: datetime, ruhe: timedelta = RUHE) -> str:
     """Grund, warum der alte Chat vielleicht noch schreibt; leer, wenn alle Belege Ruhe zeigen."""
     zuletzt = datetime.fromtimestamp(datei.stat().st_mtime, timezone.utc)
     limit = status.limit_seit(von, sitzung)
     im_limit = limit is not None and zuletzt - limit < LIMIT_NACHLAUF      # danach kam im Chat nichts mehr
-    if jetzt - zuletzt < (RUHE_LIMIT if im_limit else RUHE):
+    if jetzt - zuletzt < (RUHE_LIMIT if im_limit else ruhe):
         return "Der alte Chat war eben noch aktiv"
     gemeldet = status.lesen(von, sitzung)
     if gemeldet and gemeldet[0] == status.ARBEITET and jetzt - gemeldet[1] < RUHE_ARBEITET:
@@ -322,30 +323,46 @@ def _ruhig(von: str, sitzung: str, datei: Path, w: dict[str, Any] | None, jetzt:
             return "Arbeitsordner gerade nicht lesbar"
         if w["ungesichert"]:
             zeit = signale._iso(w.get("geaendert"))
-            if zeit is None or jetzt - zeit < RUHE:
+            # Nur gelöschte Dateien haben keine Zeit, dann zählt die Ruhe im Chat. Jede andere fehlende Zeit hält auf
+            if not w.get("nur_geloescht") and (zeit is None or jetzt - zeit < ruhe):
                 return "Im Arbeitsordner wurde eben noch geschrieben"
     return ""
 
 
 def noch_ruhig(thema: str, von: str, repo: Path, pfad: Path, jetzt: datetime) -> str:
-    """Kurz vor der Übergabe noch einmal: Hat OrbitDesk die Notiz geschrieben, muss der alte Chat weiter ruhen.
+    """Kurz vor der Übergabe noch einmal: Der alte Chat muss ruhen, sonst schreiben zwei Programme im selben Ordner (#827).
 
-    Eine Kopfzeile vom Agenten selbst ist seine eigene Freigabe, dort bleibt alles wie bisher.
+    Hat der Agent die Kopfzeile selbst geschrieben, genügt eine kurze Ruhe. Lässt sich sein Chat dann nicht prüfen, gilt seine Freigabe.
     """
+    eigene = False
     try:
         text = _lesen(pfad) or ""
-        kopf = re.match(r"Übergabebereit: ja · (\S+) · ", text)
-        if not kopf or _kopfmarke(kopf[1]) not in text:
+        kopf = re.match(r"Übergabebereit: ja · ([^·\n]+?) · ", text)      # dieselben Zeiten wie `automatik.KOPFZEILE`
+        if not kopf:
             return ""
+        if abgeloest.git_schreibt():      # zuerst: gilt auch, wenn der Chat selbst nicht prüfbar ist
+            return "Ein Commit oder Push läuft noch"
+        eigene = _kopfmarke(kopf[1]) not in text
         sitzung = chat_inspektor.gebundene_sitzung(thema, harness=von)
         datei = chat_mitlesen._datei(*sitzung) if sitzung and sitzung[0] == von else None
         if sitzung is None or datei is None:
-            return "Quellchat nicht eindeutig"
-        return _ruhig(von, sitzung[1], datei, arbeitsordner(thema, repo), jetzt)
+            return "" if eigene else "Quellchat nicht eindeutig"
+        return _ruhig(von, sitzung[1], datei, arbeitsordner(thema, repo), jetzt, RUHE_KURZ if eigene else RUHE)
     except Zurueckgehalten as grund:
-        return str(grund)
-    except Exception as fehler:  # noqa: BLE001 - ohne Beleg keine Übergabe
-        return f"Ruhe nicht prüfbar ({type(fehler).__name__})"
+        return "" if eigene else str(grund)
+    except Exception as fehler:  # noqa: BLE001 - ohne Beleg keine Übergabe, außer der Agent hat sie selbst freigegeben
+        return "" if eigene else f"Ruhe nicht prüfbar ({type(fehler).__name__})"
+
+
+def abloesen(thema: str, von: str, repo: Path, master: Path) -> None:
+    """#827: Ab jetzt darf der alte Chat im Arbeitsordner nichts mehr schreiben. Ohne eindeutigen Chat bleibt es beim bisherigen Schutz."""
+    try:
+        sitzung = chat_inspektor.gebundene_sitzung(thema, harness=von)
+        w = arbeitsordner(thema, repo)
+        if sitzung and sitzung[0] == von and w:
+            abgeloest.merken(von, sitzung[1], master, w["name"])
+    except Exception:  # noqa: BLE001 - zusätzlicher Schutz, er hält den Wechsel nicht auf
+        pass
 
 
 def chat_ruht(harness: str, sitzung: str, jetzt: datetime) -> bool:

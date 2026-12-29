@@ -664,6 +664,8 @@ class Leiste:
 
 
 def main() -> None:
+    from . import abgeloest      # #827
+    abgeloest.umgebung_saeubern()
     Leiste().run()
 
 

@@ -147,6 +147,8 @@ def lage(env, chat, monkeypatch):  # noqa: F811
     alt = min(zeit, (JETZT - timedelta(hours=1)).timestamp())
     os.utime(wt / "offen.txt", (alt, alt))
     env.wt, env.chat = wt, chat
+    env.git_laeuft = False
+    monkeypatch.setattr(zh.abgeloest, "git_schreibt", lambda: env.git_laeuft)
     _protokoll(chat.pfad, "claude")
     env.laufend.write_text("Übergabebereit: nein · alt · 1234567\nMeine Zeile\n\n  eingerückt\n", encoding="utf-8", newline="")
     return env
@@ -358,6 +360,95 @@ def test_arbeitet_der_alte_chat_wieder_wird_nicht_uebergeben(lage, monkeypatch, 
                                  frisch=lambda h: _frei_ausser(("claude",), ("codex", "agy", "hermes"))(THEMA)[h])
     assert not versandt and besitz.lesen(marke) == vorher
     assert "eben noch aktiv" in zh.stufen({}, spaeter, [])[THEMA]["text"]
+
+
+def _selbst_freigegeben(u, vor=timedelta(minutes=1)):
+    """Der alte Chat hat die Kopfzeile selbst geschrieben, wie am 28.12.2026."""
+    u.laufend.write_text(f"Übergabebereit: ja · {(JETZT - vor).isoformat()} · {u.c1[:8]}\nMeine Zeile\n", encoding="utf-8")
+
+
+@pytest.mark.parametrize("alter_s, gemeldet, git, versendet", [
+    (20, False, False, False), (60, False, False, False), (180, False, False, True),      # arbeitet noch / kurze Ruhe
+    (30, True, False, True),                                                              # Limit wirklich gemeldet
+    (180, False, True, False)])                                                           # Commit oder Push läuft noch
+def test_auch_nach_eigener_freigabe_schreibt_nur_ein_programm(lage, monkeypatch, alter_s, gemeldet, git, versendet):      # #827
+    _selbst_freigegeben(lage)
+    zuletzt = JETZT - timedelta(seconds=alter_s)
+    os.utime(lage.chat.pfad, (zuletzt.timestamp(),) * 2)
+    monkeypatch.setattr(status, "limit_seit", lambda *a: zuletzt if gemeldet else None)
+    lage.git_laeuft = git
+    versandt = []
+    _kaskade(lage, monkeypatch, versandt)
+    assert bool(versandt) is versendet
+    vermerk = zh.signale.daten_ordner() / "abgeloest" / "s1"
+    assert vermerk.exists() is versendet
+    if versendet:
+        master = besitz.pfad(lage.repo, zh.paare.laufend_bilden(THEMA))
+        assert vermerk.read_text(encoding="utf-8").splitlines() == ["claude", master.as_posix(), f"wt-{THEMA}"]
+
+
+@pytest.mark.parametrize("chat_da", [True, False])
+def test_laufender_commit_haelt_auch_ohne_pruefbaren_chat_auf(lage, monkeypatch, chat_da):      # #827, Befund von Codex
+    _selbst_freigegeben(lage)
+    lage.chat.sitzung = "s1" if chat_da else ""
+    lage.git_laeuft, versandt = True, []
+    _kaskade(lage, monkeypatch, versandt)
+    assert not versandt
+    lage.git_laeuft = False
+    _kaskade(lage, monkeypatch, versandt)
+    assert versandt == [(THEMA, "codex")]
+
+
+@pytest.mark.parametrize("stand, versendet", [
+    ({"ungesichert": 1, "geaendert": "", "nur_geloescht": True}, True),
+    ({"ungesichert": 201, "geaendert": "", "nur_geloescht": False}, False)])      # Zeit nicht lesbar: dort könnte jemand schreiben
+def test_nur_geloeschte_dateien_blockieren_den_wechsel_nicht(lage, monkeypatch, stand, versendet):      # #827, Befund von Codex
+    _selbst_freigegeben(lage)
+    echt, versandt = zh.arbeitsordner, []
+    monkeypatch.setattr(zh, "arbeitsordner", lambda *a: echt(*a) | stand)
+    _kaskade(lage, monkeypatch, versandt)
+    assert bool(versandt) is versendet
+
+
+@pytest.mark.parametrize("roh, nur", [(b" D a.txt\0D  b.txt\0", True), (b" D a.txt\0" * 200 + b" M neu.txt\0", False), (b"R  neu\0alt\0", False),
+                                      (b"?? neu.txt\0", False), (b"", False)])
+def test_nur_geloescht_erkennt_reine_loeschungen(roh, nur):
+    assert ld._nur_geloescht(roh) is nur
+
+
+def test_zeit_mit_leerzeichen_umgeht_die_ruhepruefung_nicht(lage, monkeypatch):      # #827, Befund von Codex
+    zeit = str(JETZT - timedelta(minutes=1))
+    assert " " in zeit
+    lage.laufend.write_text(f"Übergabebereit: ja · {zeit} · {lage.c1[:8]}\nMeine Zeile\n", encoding="utf-8")
+    os.utime(lage.chat.pfad, (JETZT.timestamp() - 20,) * 2)
+    versandt = []
+    _kaskade(lage, monkeypatch, versandt)
+    assert not versandt
+    os.utime(lage.chat.pfad, (JETZT.timestamp() - 600,) * 2)
+    _kaskade(lage, monkeypatch, versandt)
+    assert versandt == [(THEMA, "codex")]
+
+
+def test_spaete_limit_meldung_wechselt_erst_danach(lage, monkeypatch):      # #827: Messung 100 %, der Chat arbeitet noch sieben Minuten
+    _selbst_freigegeben(lage)
+    versandt, stand = [], {"zuletzt": JETZT, "limit": None}
+    monkeypatch.setattr(status, "limit_seit", lambda *a: stand["limit"])
+    for minute in range(7):
+        jetzt = JETZT + timedelta(minutes=minute)
+        os.utime(lage.chat.pfad, ((jetzt - timedelta(seconds=5)).timestamp(),) * 2)
+        _kaskade(lage, monkeypatch, versandt, jetzt)
+    assert not versandt
+    stand["limit"] = JETZT + timedelta(minutes=6)
+    _kaskade(lage, monkeypatch, versandt, JETZT + timedelta(minutes=7))
+    assert versandt == [(THEMA, "codex")]
+
+
+def test_eigene_freigabe_ohne_pruefbaren_chat_gilt_wie_bisher(lage, monkeypatch):
+    _selbst_freigegeben(lage)
+    lage.chat.sitzung = ""
+    versandt = []
+    _kaskade(lage, monkeypatch, versandt)
+    assert versandt == [(THEMA, "codex")] and not (zh.signale.daten_ordner() / "abgeloest").exists()
 
 
 def test_grund_steht_im_stand_wenn_keine_notiz_moeglich_ist(lage, monkeypatch):

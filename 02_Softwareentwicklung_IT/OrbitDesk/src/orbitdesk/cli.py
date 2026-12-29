@@ -1488,6 +1488,8 @@ def main(argv: list[str] | None = None) -> int:
         from . import tablet_zugang
         return tablet_zugang.cli(args.aktion, args.geraet, args.port, args.steuern, args.handy)
     if args.befehl == "web":
+        from . import abgeloest
+        abgeloest.umgebung_saeubern()      # #827
         return _web_cli(args)
     if args.befehl == "entscheidung":
         return _entscheidung_cli(args)

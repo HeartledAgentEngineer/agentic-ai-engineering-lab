@@ -118,10 +118,16 @@ GIT_FRIST_SEKUNDEN = 8        # bei ausgelastetem PC dauerten die Abfragen fast 
 _letzter_arbeitsstand: dict[tuple[str, str], tuple[str, dict]] = {}
 
 
+def _nur_geloescht(roh: bytes) -> bool:
+    """Sind alle ungesicherten Änderungen Löschungen? Dann gibt es keine Datei, deren Zeit sich lesen ließe (#827)."""
+    felder = [f for f in roh.split(b"\0") if f]
+    return bool(felder) and all(f[:3] in (b" D ", b"D  ") for f in felder)
+
+
 def _zuletzt_geaendert(pfad: Path, roh: bytes) -> str:
-    """Wann eine der ungesicherten Dateien zuletzt geändert wurde (#444), höchstens 200 Dateien. Leer, wenn nicht lesbar."""
+    """Wann eine der ungesicherten Dateien zuletzt geändert wurde (#444), höchstens 2.000 Dateien. Leer, wenn nicht lesbar."""
     zeiten = []
-    for feld in [f for f in roh.split(b"\0") if len(f) > 3][:200]:
+    for feld in [f for f in roh.split(b"\0") if len(f) > 3 and f[:3] not in (b" D ", b"D  ")][:2000]:
         try:
             zeiten.append((pfad / feld[3:].decode("utf-8")).stat().st_mtime)
         except (OSError, ValueError):       # gelöscht, umbenannt oder kein Pfad
@@ -191,6 +197,8 @@ def arbeitsstand(pfad: Path, branch: str) -> dict:
         stand = dict(ungesichert=anzahl_dateien(roh), ungepusht=lokal, eigene=eigene)
         if stand["ungesichert"]:
             stand["geaendert"] = _zuletzt_geaendert(pfad, roh)
+            if _nur_geloescht(roh):
+                stand["nur_geloescht"] = True
         if eigene:
             stand["commits"] = [dict(zeit=c["zeit"], betreff=c["betreff"]) for c in _commits(pfad, 3)]
         _letzter_arbeitsstand[schluessel] = (datetime.now(timezone.utc).isoformat(), stand)

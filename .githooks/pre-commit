@@ -58,6 +58,27 @@ if [[ "$AKTUELLER_BRANCH" == "main" ]]; then
     exit 1
 fi
 
+# --- Wechsel-Schranke: Ein beim Limit abgelöster Chat schreibt nicht weiter (#827) ---
+# OrbitDesk hinterlegt je abgelöstem Chat drei Zeilen: Programm, Besitzdatei, Arbeitsordner.
+# Sind zwei Chatkennungen in der Umgebung, ist unklar, wer schreibt: dann wird nicht gesperrt.
+WECHSEL_ID=""
+if [[ -n "${CLAUDE_CODE_SESSION_ID:-}" && -z "${CODEX_THREAD_ID:-}" ]]; then WECHSEL_ID="$CLAUDE_CODE_SESSION_ID"; fi
+if [[ -n "${CODEX_THREAD_ID:-}" && -z "${CLAUDE_CODE_SESSION_ID:-}" ]]; then WECHSEL_ID="$CODEX_THREAD_ID"; fi
+if [[ "$WECHSEL_ID" =~ ^[0-9A-Za-z][0-9A-Za-z-]*$ ]]; then
+    WECHSEL_DATEI="${ORBITDESK_DATEN:-${MASTER_SCHALTER_DATEN:-$HOME/.master-schalter}}/abgeloest/$WECHSEL_ID"
+    if [[ -f "$WECHSEL_DATEI" ]]; then
+        { read -r W_PROGRAMM; read -r W_MASTER; read -r W_ORDNER; } < <(tr -d '\r' < "$WECHSEL_DATEI")
+        W_BESITZER=""
+        [[ -f "${W_MASTER:-}" ]] && read -r W_BESITZER _ < <(tr -d '\r' < "$W_MASTER")
+        if [[ "${W_ORDNER:-}" == "$(basename "$REPO_ROOT")" && "$W_BESITZER" != "$W_PROGRAMM" && "$W_BESITZER" =~ ^(claude|codex|agy|hermes)$ ]]; then
+            echo "  ⛔ WECHSEL-SCHRANKE: Dieses Projekt führt jetzt '$W_BESITZER', dieser Chat ($W_PROGRAMM) wurde beim Limit abgelöst."
+            echo "     Es wird nichts verworfen: Die Änderungen bleiben liegen, das neue Programm arbeitet damit weiter."
+            echo "     Soll dieser Chat wieder übernehmen, erst den Wechsel in OrbitDesk auslösen."
+            exit 1
+        fi
+    fi
+fi
+
 # Nur neue benannte Zweige. Bereits veröffentlichte Arbeit bleibt fortsetzbar.
 if [[ -n "$AKTUELLER_BRANCH" && ! "$AKTUELLER_BRANCH" =~ -[1-9][0-9]*$ ]]; then
     if git show-ref --verify --quiet "refs/remotes/origin/$AKTUELLER_BRANCH"; then
