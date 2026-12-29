@@ -87,8 +87,7 @@ _SEITE = """<!doctype html>
     #fokus-zu { font:inherit; font-size:.78rem; color:var(--text); background:rgba(110,205,255,.14);
                 border:1px solid var(--rand); border-radius:999px; padding:6px 14px; cursor:pointer; }
     #fokus-inhalt { flex:1; min-height:150px; overflow:auto; }
-    .fokus-raster { display:grid; grid-template-columns:repeat(4, minmax(0,1fr)); gap:14px; align-items:start; }
-    @media (max-width:900px) { .fokus-raster { grid-template-columns:repeat(2, minmax(0,1fr)); } }
+    .fokus-raster { display:grid; grid-template-columns:repeat(4, minmax(min(250px, 74vw),1fr)); gap:14px; align-items:start; }      /* #833: immer eine Reihe, seitlich wischen */
     .fokus-stufe { font-size:.76rem; font-weight:700; margin:6px 0 0; }
     .fokus-stufe.bereit { color:var(--ok); } .fokus-stufe.loesen { color:var(--warn); } .fokus-stufe.laeuft { color:#8fc4ff; }
     .fokus-karte[draggable="true"] { cursor:grab; }
@@ -609,7 +608,10 @@ _SEITE = """<!doctype html>
     .voice-box #vorlesen { font-size:.72rem; padding:3px 8px; letter-spacing:normal; text-transform:none; white-space:nowrap; }
     #vorlesen.an { background:rgba(95,176,255,.3); border-color:#8cc8ff; }
     #diktat { min-width:44px; font-variant-numeric:tabular-nums; }
-    #diktat.an, #chat-diktat.an { background:rgba(215,58,58,.9); color:#fff; border-color:#ffb0b0; }
+    .mik { display:inline-flex; align-items:center; justify-content:center; gap:6px; }      /* #832: schlichtes Zeichen, ruhige Aufnahme */
+    .mik svg { width:17px; height:17px; fill:none; stroke:currentColor; stroke-width:1.8; stroke-linecap:round; }
+    #diktat.an, #chat-diktat.an { background:rgba(8,18,34,.72); color:#f1d3d3; border-color:rgba(232,120,120,.55); }
+    .mik.an svg { display:none; } .mik.an::before { content:""; width:9px; height:9px; border-radius:2px; background:#e87878; }
     .voice-box #anruf { font-size:.72rem; padding:3px 8px; letter-spacing:normal; text-transform:none; }
     #wellenform { flex:1 1 30px; width:30px; min-width:0; max-width:120px; height:18px; display:block; }
     #orbi-brain { flex:0 1 118px; min-width:0; font:inherit; font-size:.68rem; background:rgba(8,18,34,.72);
@@ -716,6 +718,10 @@ _SEITE = """<!doctype html>
     .beschr li.fertig { color:var(--muted); }
     .beschr code, .beschr pre { font-family:Consolas,monospace; font-size:.82rem; background:rgba(120,190,255,.1); border-radius:5px; padding:1px 4px; }
     .beschr pre { padding:8px; overflow:auto; white-space:pre; }
+    .tabelle { overflow-x:auto; margin:6px 0; white-space:normal; }      /* #842: breite Tabellen wischen für sich */
+    .tabelle table { border-collapse:collapse; font-size:.95em; line-height:1.4; }
+    .tabelle th, .tabelle td { padding:5px 10px; border:1px solid rgba(120,190,255,.22); text-align:left; vertical-align:top; min-width:70px; overflow-wrap:normal; }
+    .tabelle th { background:rgba(120,190,255,.1); color:#cfe6fb; } .tabelle .rechts { text-align:right; }
     .beschr blockquote { margin:6px 0; padding-left:10px; border-left:3px solid rgba(120,190,255,.4); color:var(--muted); }
     .beschr input, .beschr textarea { width:100%; box-sizing:border-box; font:inherit; color:var(--text); background:rgba(4,14,27,.9);
       border:1px solid var(--rand); border-radius:8px; padding:7px 9px; }
@@ -839,7 +845,6 @@ _SEITE = """<!doctype html>
       #fokus:not(.hidden) { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1fr); grid-template-rows:auto minmax(0,1fr) auto; gap:8px 18px; }
       #fokus-kopf { grid-column:1; } #fokus-wer { max-height:36vh; overflow:auto; }
       #fokus-inhalt { grid-column:1; grid-row:2 / 4; min-height:0; }
-      .fokus-raster { grid-template-columns:repeat(2, minmax(0,1fr)); }
       #mitlesen { grid-column:2; grid-row:1 / 3; border-top:0; padding-top:0; }
       #terminal-auf { grid-column:2; grid-row:3; justify-self:start; }
       #terminal-bereich { grid-column:1 / -1; }
@@ -880,7 +885,7 @@ _SEITE = """<!doctype html>
       <form id="chat-senden" class="hidden">
         <textarea id="chat-text" rows="2" maxlength="2000" placeholder="Nachricht an diesen Chat …"
                   aria-label="Nachricht an diesen Chat" title="Enter sendet, Umschalt+Enter macht eine neue Zeile"></textarea>
-        <button id="chat-diktat" type="button" title="Sprechen. Senden schickt es gleich ab, ⏹ legt den Text erst ins Feld" aria-label="Nachricht an diesen Chat sprechen">🎙</button>
+        <button id="chat-diktat" class="mik" type="button" title="Sprechen. Senden schickt es gleich ab, ein zweiter Klick hier legt den Text erst ins Feld" aria-label="Nachricht an diesen Chat sprechen"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11.5a6.5 6.5 0 0 0 13 0M12 18v3"/></svg><span></span></button>
         <button id="chat-los" type="submit" disabled>Senden</button>
       </form>
       <div id="chat-status" role="status"></div>
@@ -989,7 +994,10 @@ _SEITE = """<!doctype html>
             <button id="reiter-chat" type="button" class="an">Chat &amp; Meldungen</button>
             <button id="reiter-log" type="button">Flug- &amp; Werkzeug-Log</button>
           </div>
-          <div id="schnell" class="schnell">
+          <details id="fragen" class="hidden"><summary></summary><div></div></details>
+          <div id="orbi-liste"></div>
+          <div id="orbi-log" class="hidden"></div>
+          <div id="schnell" class="schnell hidden" aria-label="Vorschläge">
             <button type="button" data-frage="Was ist in den letzten 2 Stunden passiert?">Was ist passiert?</button>
             <button type="button" data-frage="Was machen alle gerade?">Was machen alle?</button>
             <button type="button" data-frage="Welche Chats arbeiten gerade?">Welche Arbeiten laufen?</button>
@@ -997,12 +1005,9 @@ _SEITE = """<!doctype html>
             <button type="button" data-frage="Welche Chats warten auf mich?">Was wartet auf mich?</button>
             <button type="button" data-frage="Alle wartenden Shuttles fortsetzen" title="Zeigt erst eine Vorschau">Wartende fortsetzen …</button>
           </div>
-          <details id="fragen" class="hidden"><summary></summary><div></div></details>
-          <div id="orbi-liste"></div>
-          <div id="orbi-log" class="hidden"></div>
           <form id="orbi-form">
             <input id="orbi-text" autocomplete="off" maxlength="2000" placeholder="Orbi fragen oder beauftragen …">
-            <button id="diktat" type="button" title="Sprechen. Senden schickt es gleich ab, ⏹ legt den Text erst ins Feld" aria-label="Nachricht sprechen">🎙</button>
+            <button id="diktat" class="mik" type="button" title="Sprechen. Senden schickt es gleich ab, ein zweiter Klick hier legt den Text erst ins Feld" aria-label="Nachricht sprechen"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11.5a6.5 6.5 0 0 0 13 0M12 18v3"/></svg><span></span></button>
             <button type="submit">Senden</button>
           </form>
         </aside>
@@ -2507,16 +2512,47 @@ def render_js() -> str:
     }
     if (ab < text.length) { knoten("span", text.slice(ab), eltern); }
   }
+  // #842: Eine Tabelle beginnt mit Kopfzeile und Strichzeile gleicher Breite. Alles andere bleibt Text.
+  function tabellenZellen(z) {
+    return z.trim().replace(/^\|/, "").replace(/([^\\]|^)\|$/, "$1").split(/(?<!\\)\|/).map(function (t) { return t.trim().replace(/\\\|/g, "|"); });
+  }
+  function tabelleLesen(zeilen, ab) {
+    if (zeilen[ab].indexOf("|") < 0 || !/^\s*\|?\s*:?-+:?\s*(\|\s*:?-+:?\s*)*\|?\s*$/.test(zeilen[ab + 1] || "") || zeilen[ab + 1].indexOf("|") < 0) { return null; }
+    var kopf = tabellenZellen(zeilen[ab]), striche = tabellenZellen(zeilen[ab + 1]), reihen = [], i = ab + 2;
+    if (kopf.length !== striche.length) { return null; }
+    for (; i < zeilen.length && zeilen[i].trim() && zeilen[i].indexOf("|") >= 0; i++) { reihen.push(tabellenZellen(zeilen[i])); }
+    return { kopf: kopf, reihen: reihen, ende: i, rechts: striche.map(function (s) { return /^-+:$/.test(s); }) };
+  }
+  function tabelleBauen(eltern, t) {
+    var tab = knoten("table", undefined, knoten("div", undefined, eltern, "tabelle"));
+    function reihe(teil, tag, zellen) {
+      var tr = knoten("tr", undefined, teil);
+      t.kopf.forEach(function (_, n) { textTeile(knoten(tag, undefined, tr, t.rechts[n] ? "rechts" : ""), zellen[n] || ""); });
+    }
+    reihe(knoten("thead", undefined, tab), "th", t.kopf);
+    var rumpf = knoten("tbody", undefined, tab);
+    t.reihen.forEach(function (r) { reihe(rumpf, "td", r); });
+  }
+  function textMitTabellen(eltern, text) {      // Orbis Blasen: Text bleibt, wie er ist, nur Tabellen werden gebaut
+    var zeilen = String(text).split("\n"), offen = [], i = 0, t;
+    function weg() { if (offen.join("").trim()) { eltern.appendChild(document.createTextNode(offen.join("\n"))); } offen = []; }
+    while (i < zeilen.length) {
+      if ((t = tabelleLesen(zeilen, i))) { weg(); tabelleBauen(eltern, t); i = t.ende; } else { offen.push(zeilen[i++]); }
+    }
+    weg();
+  }
   function textBauen(eltern, text) {
-    var liste = null, art = "", absatz = [], code = null;
+    var liste = null, art = "", absatz = [], code = null, bis = 0, tab;
     function absatzZu() { if (absatz.length) { textTeile(knoten("p", undefined, eltern), absatz.join("\n")); absatz = []; } }
     function zu() { absatzZu(); liste = null; art = ""; }
-    String(text || "").replace(/<!--[\s\S]*?-->/g, "").split("\n").forEach(function (z) {
+    String(text || "").replace(/<!--[\s\S]*?-->/g, "").split("\n").forEach(function (z, i, alle) {
       var m;
+      if (i < bis) { return; }      // gehört schon zur Tabelle
       if (/^\s*```/.test(z)) {
         if (code) { knoten("pre", code.join("\n"), eltern); code = null; } else { zu(); code = []; }
       } else if (code) { code.push(z); }
       else if (!z.trim()) { zu(); }
+      else if ((tab = tabelleLesen(alle, i))) { zu(); tabelleBauen(eltern, tab); bis = tab.ende; }
       else if (/^\s*([-*_])(\s*\1){2,}\s*$/.test(z)) { zu(); knoten("hr", undefined, eltern); }
       else if ((m = /^#{1,6}\s+(.*)$/.exec(z))) { zu(); textTeile(knoten("h4", undefined, eltern), m[1]); }
       else if ((m = /^>\s?(.*)$/.exec(z))) { zu(); textTeile(knoten("blockquote", undefined, eltern), m[1]); }
@@ -7723,7 +7759,7 @@ def render_js() -> str:
     if (vor !== b.previousSibling) { liste.insertBefore(b, vor ? vor.nextSibling : liste.firstChild); }
     knoten("span", logZeit(zeitIso), b, "zeit");
     if (wer.split(" ")[0] === "orbi") { lautKnopf(b, text, !pcStimme); }
-    b.appendChild(document.createTextNode(text));
+    if (wer.split(" ")[0] === "orbi") { textMitTabellen(b, text); } else { b.appendChild(document.createTextNode(text)); }
     if (info) { knoten("div", info, b, "weg"); }
     if (unten) { liste.scrollTop = liste.scrollHeight; }      // wer weiter oben liest, bleibt dort
     return b;
@@ -7851,14 +7887,23 @@ def render_js() -> str:
   el("reiter-chat").addEventListener("click", function () { reiter(false); });
   el("reiter-log").addEventListener("click", function () { reiter(true); });
   Array.prototype.forEach.call(document.querySelectorAll("#schnell button"), function (k) {
-    k.addEventListener("click", function () { fragen(k.dataset.frage); });
+    k.addEventListener("click", function () { schnellZeigen(false); fragen(k.dataset.frage); });
+    k.addEventListener("pointerdown", function (ev) { ev.preventDefault(); });      // das Feld behält den Cursor, sonst wären die Fragen vor dem Klick weg
+  });
+  // #835: Die fertigen Fragen erscheinen erst, wenn das leere Feld angetippt wird. Sonst gehört der Platz dem Gespräch.
+  function schnellZeigen(an) { el("schnell").classList.toggle("hidden", !an); }
+  function schnellPruefen() { schnellZeigen(!el("orbi-text").value.trim()); }
+  ["focus", "click", "input"].forEach(function (art) { el("orbi-text").addEventListener(art, schnellPruefen); });
+  ["orbi-text", "schnell"].forEach(function (n) {
+    el(n).addEventListener("focusout", function (ev) { if (!ev.relatedTarget || !ev.relatedTarget.closest("#schnell, #orbi-text")) { schnellZeigen(false); } });
+    el(n).addEventListener("keydown", function (ev) { if (ev.key === "Escape" && !el("schnell").classList.contains("hidden")) { ev.stopPropagation(); schnellZeigen(false); } });
   });
   el("orbi-form").addEventListener("submit", function (e) {
     e.preventDefault();
     if (diktatSenden(DIKTAT_ORBI)) { return; }
     var text = el("orbi-text").value.trim();
     if (!text) { return; }
-    el("orbi-text").value = "";
+    el("orbi-text").value = ""; schnellZeigen(false);
     fragen(text);
   });
   // #475: „ja“ gilt nur dem Vorschlag, den dieses Gerät zuletzt gezeigt hat, nicht einem neueren vom anderen Gerät.
@@ -8291,8 +8336,13 @@ def render_js() -> str:
 
   // --- Sprechen statt tippen (#525): aufnehmen, in Text umwandeln, prüfen. Gesendet wird nur von Hand. ---
   var diktat = null, DIKTAT_S = 60;
-  function diktatKnopf(text, an) { var k = el(diktatOrt.knopf); k.textContent = text; k.classList.toggle("an", !!an); diktatOrt.danach(); }
-  // Ein Klick auf „Senden“ während der Aufnahme beendet sie und schickt den erkannten Text gleich ab. ⏹ füllt nur das Feld.
+  function diktatKnopf(text, an) {      // „“ heißt bereit; während der Aufnahme steht die Zeit im Knopf
+    var k = el(diktatOrt.knopf);
+    k.querySelector("span").textContent = text; k.classList.toggle("an", !!an);
+    k.setAttribute("aria-label", an ? "Aufnahme beenden, der Text kommt ins Feld" : diktatOrt.name);
+    diktatOrt.danach();
+  }
+  // Ein Klick auf „Senden“ während der Aufnahme beendet sie und schickt den erkannten Text gleich ab. Der Aufnahmeknopf füllt nur das Feld.
   function diktatAn(ort) { return !!diktat && diktat.ort === ort; }
   function diktatSenden(ort) {
     if (!diktatAn(ort)) { return false; }
@@ -8301,9 +8351,9 @@ def render_js() -> str:
   }
   function diktatMelden(text) { diktatOrt.melden(text); }
   // #780: dieselbe Aufnahme für Orbi und für den geöffneten Projektchat. „weg“ heißt: Das Feld gehört nicht mehr zu dem, was gesprochen wurde.
-  var DIKTAT_ORBI = { knopf: "diktat", feld: "orbi-text", melden: function (t) { blase("🎙 " + t, "orbi hinweis"); }, danach: function () {}, weg: function () { return false; },
+  var DIKTAT_ORBI = { knopf: "diktat", name: "Nachricht sprechen", feld: "orbi-text", melden: function (t) { blase("🎙 " + t, "orbi hinweis"); }, danach: function () {}, weg: function () { return false; },
     senden: function () { el("orbi-form").requestSubmit(); } };
-  var DIKTAT_CHAT = { knopf: "chat-diktat", feld: "chat-text", melden: function (t) { chatStatus("🎙 " + t, true); }, danach: chatKnopf, senden: chatSenden,
+  var DIKTAT_CHAT = { knopf: "chat-diktat", name: "Nachricht an diesen Chat sprechen", feld: "chat-text", melden: function (t) { chatStatus("🎙 " + t, true); }, danach: chatKnopf, senden: chatSenden,
     weg: function (lauf) { return verlauf.projekt !== lauf.projekt || !el("mitlesen-kopf").offsetParent; } };
   var diktatOrt = DIKTAT_ORBI;
   async function diktatStarten(ort) {
@@ -8315,20 +8365,20 @@ def render_js() -> str:
     diktatKnopf("…");
     try { lauf.strom = await navigator.mediaDevices.getUserMedia({ audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true } }); }
     catch (e) {
-      diktat = null; diktatKnopf("🎙");
+      diktat = null; diktatKnopf("");
       diktatMelden(e.name === "NotAllowedError" ? "Das Mikrofon ist gesperrt. Erlaube es neben der Adresse im Browser." : "Kein Mikrofon gefunden.");
       return;
     }
-    if (ort.weg(lauf)) { lauf.strom.getTracks().forEach(function (t) { t.stop(); }); diktat = null; diktatKnopf("🎙"); return; }
+    if (ort.weg(lauf)) { lauf.strom.getTracks().forEach(function (t) { t.stop(); }); diktat = null; diktatKnopf(""); return; }
     lauf.geraet = new MediaRecorder(lauf.strom);
     lauf.geraet.ondataavailable = function (e) { if (e.data.size) { lauf.teile.push(e.data); } };
     lauf.geraet.onstop = function () { diktatFertig(lauf); };
     lauf.start = Date.now();
     lauf.geraet.start();
-    diktatKnopf("⏹ 0", true);
+    diktatKnopf("0:00", true);
     lauf.takt = setInterval(function () {
       var s = Math.floor((Date.now() - lauf.start) / 1000);
-      diktatKnopf("⏹ " + s, true);
+      if (s !== lauf.s) { lauf.s = s; diktatKnopf(Math.floor(s / 60) + ":" + String(s % 60).padStart(2, "0"), true); }
       if (ort.weg(lauf)) { lauf.abbruch = true; }      // Fenster zu oder anderes Projekt: Mikrofon aus, nichts umwandeln
       if (s >= DIKTAT_S || lauf.abbruch) { diktatStoppen(); }
     }, 250);
@@ -8357,7 +8407,7 @@ def render_js() -> str:
   }
   async function diktatFertig(lauf) {
     var fertig = false;
-    if (lauf.abbruch || lauf.ort.weg(lauf)) { lauf.teile = []; diktat = null; diktatKnopf("🎙"); return; }
+    if (lauf.abbruch || lauf.ort.weg(lauf)) { lauf.teile = []; diktat = null; diktatKnopf(""); return; }
     diktatKnopf("…");
     try {
       var wav = await alsWav(new Blob(lauf.teile, { type: lauf.geraet.mimeType }));
@@ -8367,9 +8417,9 @@ def render_js() -> str:
       while (feld.readOnly) { await new Promise(function (f) { setTimeout(f, 200); }); }      // die vorige Nachricht geht gerade erst hinaus
       if (lauf.ort.weg(lauf)) { d = null; }      // nie in das Feld eines anderen Chats
       else if (!r.ok) { diktatMelden(d.fehler || "Die Umwandlung hat nicht geklappt."); }
-      else { feld.value = (feld.value.trim() + " " + d.text).trim().slice(0, 2000); fertig = true; if (!lauf.senden) { feld.focus(); } }
+      else { feld.value = (feld.value.trim() + " " + d.text).trim().slice(0, 2000); fertig = true; schnellZeigen(false); if (!lauf.senden) { feld.focus(); } }
     } catch (e) { diktatMelden("Die Aufnahme ließ sich nicht umwandeln."); }
-    diktat = null; diktatKnopf("🎙");
+    diktat = null; diktatKnopf("");
     if (fertig && lauf.senden) { lauf.ort.senden(); }
   }
   el("diktat").addEventListener("click", function () { if (!diktat) { diktatStarten(DIKTAT_ORBI); } else { diktatStoppen(); } });

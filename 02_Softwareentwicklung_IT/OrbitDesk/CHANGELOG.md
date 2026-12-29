@@ -1,5 +1,15 @@
 ## Unveröffentlicht
 
+## [0.12.2] - 2026-12-29
+
+### Neu
+- Tabellen erscheinen im Projektchat, bei Orbi und in Issue-Texten als Tabelle und lassen sich seitlich wischen (#842).
+
+### Geändert
+- Die fertigen Fragen an Orbi erscheinen erst, wenn du das leere Eingabefeld antippst (#835).
+- Das Kanban eines Projekts steht immer in einer Reihe und lässt sich seitlich wischen (#833).
+- Der Aufnahmeknopf ist schlichter und zeigt die Zeit als 0:07 (#832).
+
 ## [0.12.1] - 2026-12-29
 
 ### Neu
