@@ -15,7 +15,7 @@
     <meta name="agent-schluessel" content="">
     <title>Personal AI Agent</title>
     <link rel="manifest" href="manifest.json">
-    <link rel="stylesheet" href="style.css?v=20261229B">
+    <link rel="stylesheet" href="style.css?v=20261229C">
 </head>
 <body>
     <div id="app">
@@ -152,7 +152,11 @@
             <div id="mic-status" class="mic-status" role="status" aria-live="polite" hidden></div>
             <div id="live-voice-diagnose" class="live-voice-diagnose" role="status" aria-live="polite" hidden
                  style="display:none;flex-wrap:wrap;align-items:center;gap:8px;padding:6px 10px;font-size:0.78rem;background:#111c16;border:1px solid #2e8b57;border-radius:8px;margin-bottom:6px">
-                <span id="live-voice-state" style="font-weight:700;color:#8f8">IDLE</span>
+                <div style="flex-basis:100%;font-size:1.25rem;font-weight:700">
+                    <span id="live-voice-state" style="color:#8f8">Bereit</span>
+                    <span id="live-voice-sekunden" aria-hidden="true" style="color:#f0ad4e"></span>
+                </div>
+                <div id="live-voice-frage" style="flex-basis:100%;color:#eef3fb;font-size:0.95rem;overflow-wrap:anywhere"></div>
                 <div style="flex:1;min-width:80px;height:8px;background:#222;border-radius:4px;overflow:hidden">
                     <div id="live-voice-pegel-bar" style="width:0%;height:100%;background:#2e8b57;transition:width 40ms linear"></div>
                 </div>
@@ -1249,7 +1253,8 @@
         <div class="car-call-karte">
             <div class="car-call-kopf">
                 <span class="car-call-titel">📞 Orbi Telefonmodus</span>
-                <span id="car-call-state" class="car-call-state">Bereit</span>
+                <span class="car-call-state"><span id="car-call-state">Bereit</span>
+                    <span id="car-call-sekunden" aria-hidden="true"></span></span>
             </div>
             <div class="car-call-orb">
                 <div id="car-call-pegel-bar" class="car-call-pegel-bar"></div>
@@ -1285,7 +1290,7 @@
     <script src="bild_beschreibung.js?v=20261102B"></script>
     <script src="pcloud_hinweis.js?v=20261208A"></script>
     <script defer src="orbit-kanban.js?v=20261226A"></script>
-    <script src="app.js?v=20261229B"></script>
+    <script src="app.js?v=20261229C"></script>
     <script src="handy_nachsehen.js?v=20261228B"></script>
     <script src="backend_wache.js?v=20261228A"></script>
     <script src="weckwort.js?v=20261228B"></script>

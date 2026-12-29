@@ -9400,6 +9400,9 @@ class LiveVoiceClient {
         this.onStateChange = null;
         this.onChatMessage = null;
         this._geseheneChatIds = new Set();
+        this._anfrageLaeuft = false;
+        this._frageErkannt = false;
+        this._denktSeit = 0;
         this._statusAnzeige = null;
         this._statusWunsch = null;
         this._statusTimer = null;
@@ -9512,7 +9515,6 @@ class LiveVoiceClient {
         // speisen, damit die Haltefrist nicht umgangen wird. Kernzustand
         // (this.state) bleibt sofort aktuell.
         const sichtbar = (this._statusAnzeige === null) ? this.state : this._statusAnzeige;
-        const sichtbarUpper = String(sichtbar || 'idle').toUpperCase();
         const carBtn = document.getElementById('car-call-btn');
         if (carBtn) {
             // Schalter-Zustand (gespeicherte Einstellung), unabhängig davon, ob gerade gesprochen wird.
@@ -9522,17 +9524,11 @@ class LiveVoiceClient {
                 carBtn.classList.toggle('active', aktiv);
             }
         }
+        const lState = document.getElementById('live-voice-state');
+        if (lState) lState.textContent = this._zustandText(sichtbar);     // „versteht“ wird ohne Zustandswechsel zu „denkt nach“
         const cState = document.getElementById('car-call-state');
         if (cState) {
-            const namen = {
-                idle: 'Bereit',
-                listening: 'Ich höre zu …',
-                thinking: 'Orbi denkt nach …',
-                speaking: 'Orbi spricht …',
-                interrupted: 'Unterbrochen …',
-                hangup: 'Beendet',
-            };
-            cState.textContent = this.isMuted ? 'Mikrofon stumm' : (namen[sichtbar] || sichtbarUpper);
+            cState.textContent = this._zustandText(sichtbar);
             if (cState.style) {
                 if (sichtbar === 'speaking') cState.style.color = '#5bc0de';
                 else if (sichtbar === 'thinking') cState.style.color = '#f0ad4e';
@@ -9541,6 +9537,14 @@ class LiveVoiceClient {
                 else cState.style.color = '#8f8';
             }
         }
+        const sekunden = this._anfrageLaeuft && sichtbar === 'thinking'
+            ? Math.floor((Date.now() - this._denktSeit) / 1000) : 0;
+        for (const id of ['live-voice-sekunden', 'car-call-sekunden']) {
+            const el = document.getElementById(id);
+            if (el) el.textContent = sekunden > 0 ? sekunden + ' s' : '';
+        }
+        const frageEl = document.getElementById('live-voice-frage');
+        if (frageEl) frageEl.textContent = this.lastTranscript ? 'Du: ' + this.lastTranscript : '';
         const cBar = document.getElementById('car-call-pegel-bar');
         if (cBar && cBar.style) {
             cBar.style.width = Math.min(100, Math.round(this.rmsLevel * 100)) + '%';
@@ -9548,7 +9552,7 @@ class LiveVoiceClient {
         const cDu = document.getElementById('car-call-du');
         if (cDu) cDu.textContent = this.lastTranscript ? ('Du: ' + this.lastTranscript) : 'Du: —';
         const cAgent = document.getElementById('car-call-agent');
-        if (cAgent) cAgent.textContent = this.lastAgentText ? ('Orbi: ' + this.lastAgentText) : 'Orbi: Bereit für deine Frage (Urlaube, Sonos, PC-Jobs …)';
+        if (cAgent) cAgent.textContent = this.lastAgentText ? ('Orbi: ' + this.lastAgentText) : this._anfrageLaeuft ? 'Orbi: …' : 'Orbi: Bereit für deine Frage (Urlaube, Sonos, PC-Jobs …)';
         const cTool = document.getElementById('car-call-tool');
         if (cTool) cTool.textContent = this.lastToolText || '';
         const cMute = document.getElementById('car-call-mute');
@@ -9561,9 +9565,31 @@ class LiveVoiceClient {
             if (this.lastError) hinweisEl.textContent = '⚠️ ' + this.lastError;
             else if (this.lastToolText) hinweisEl.textContent = this.lastToolText;
             else if (this.lastAgentText) hinweisEl.textContent = 'Orbi: ' + this.lastAgentText;
-            else if (this.lastTranscript) hinweisEl.textContent = 'Du: ' + this.lastTranscript;
+            else if (this.lastTranscript) hinweisEl.textContent = '';
             else hinweisEl.textContent = this.isConnected ? 'Verbunden — sprich einfach los.' : 'Verbinde mit Orbi …';
         }
+    }
+
+    /** Ein Wort für den Zustand (Issue #795): hört zu, versteht, denkt nach, spricht. */
+    _zustandText(zustand) {
+        if (zustand === 'thinking') return this._frageErkannt ? '💭 Denkt nach …' : '👂 Versteht dich …';
+        if (zustand === 'speaking') return '🔊 Spricht';
+        if (zustand === 'hangup') return 'Beendet';
+        if (!this.isCallActive) return 'Bereit';
+        if (this.isMuted) return '🔇 Mikrofon stumm';
+        if (zustand === 'listening') return '🎙️ Hört dich …';
+        return zustand === 'idle' && !this.isConnected ? 'Verbindet …' : '🎙️ Hört zu';
+    }
+
+    /** Eine Frage ist unterwegs. Bleibt bis zum Ende der Antwort wahr, auch in Sprechpausen dazwischen. */
+    _anfrageBeginnt(erkannt) {
+        if (!this._anfrageLaeuft) {
+            this._anfrageLaeuft = true;
+            this._denktSeit = Date.now();
+            this._frageErkannt = false;
+            this.lastTranscript = '';
+        }
+        if (erkannt) this._frageErkannt = true;
     }
 
     berechneRmsPegelFloat32(samples) {
@@ -9609,29 +9635,37 @@ class LiveVoiceClient {
                 try {
                     const msg = JSON.parse(event.data);
                     if (msg.type === 'interrupted') {
+                        this._anfrageLaeuft = false;
                         this.stopPlaybackImmediately();
                         this.state = 'interrupted';
                         this.updateDiagnoseUi('interrupted', this.rmsLevel);
                         if (this.onInterrupted) this.onInterrupted();
                     } else if (msg.type === 'state_change' && msg.state) {
+                        if (msg.state === 'thinking') this._anfrageBeginnt(true);
+                        if (msg.state === 'idle') this._anfrageLaeuft = false;
                         if (msg.state === 'idle' && this._spricht()) {
                             return;
                         }
                         this.state = msg.state;
                         this.updateDiagnoseUi(msg.state, this.rmsLevel);
                     } else if (msg.type === 'turn_done') {
+                        this._anfrageLaeuft = false;
                         if (!this._spricht()) {
                             this.state = 'idle';
                             this.updateDiagnoseUi('idle', this.rmsLevel);
                         }
                     } else if (msg.type === 'voice_error' && msg.message) {
+                        this._anfrageLaeuft = false;
                         this._fehlerZeigen(msg.message);
                         if (this.state === 'thinking') {
                             this.state = 'idle';
                             this.updateDiagnoseUi('idle', this.rmsLevel);
                         }
                     } else if (msg.type === 'transcript' && msg.text) {
+                        this._anfrageBeginnt(true);
                         this.lastTranscript = msg.text;
+                        this.lastAgentText = '';          // sonst verdeckt die alte Antwort die neue Frage
+                        this.lastToolText = '';
                         this.lastError = '';
                         this._autoUiAktualisieren();
                     } else if (msg.type === 'llm_sentence' && msg.sentence) {
@@ -9668,6 +9702,8 @@ class LiveVoiceClient {
             };
             this.ws.onclose = () => {
                 this.isConnected = false;
+                this._anfrageLaeuft = false;
+                if (this.state === 'thinking') this.state = 'idle';
                 if (this.isCallActive && !this._userHangup && this._reconnectAttempts < this._maxReconnectAttempts) {
                     this._reconnectAttempts += 1;
                     this.lastToolText = 'Verbindung wird neu aufgebaut (' + this._reconnectAttempts + '/' + this._maxReconnectAttempts + ') …';
@@ -9694,7 +9730,6 @@ class LiveVoiceClient {
         if (typeof document !== 'undefined') {
             const el = document.getElementById('live-voice-state');
             if (el) {
-                el.textContent = String(state || 'idle').toUpperCase();
                 el.style.color = ({speaking:'#5bc0de',thinking:'#f0ad4e',listening:'#5cb85c',interrupted:'#d9534f'})[state] || '#8f8';
             }
         }
@@ -9823,6 +9858,7 @@ class LiveVoiceClient {
         this._ersteFrage = null;
         for (let i = 0; i + 640 <= ton.byteLength; i += 640) this.sendAudioChunk(ton.slice(i, i + 640));
         this.sendSpeechEnd();
+        this._anfrageBeginnt(false);
         this.state = 'thinking';
         this.updateDiagnoseUi('thinking', 0);
     }
@@ -9889,8 +9925,9 @@ class LiveVoiceClient {
     _playNextInQueue() {
         if (!this.audioQueue.length) {
             if (this.state === 'speaking') {
-                this.state = 'idle';
-                this.updateDiagnoseUi('idle', this.rmsLevel);
+                // Issue #795: Nach „Ich schaue nach“ arbeitet Orbi weiter, die Frage ist noch offen.
+                this.state = this._anfrageLaeuft ? 'thinking' : 'idle';
+                this.updateDiagnoseUi(this.state, this.rmsLevel);
             }
             // Echo-Schutz (12.12.2026): Wiedergabe-Ende dem Server melden, damit er
             // im Nachlauf kein Sprechsegment startet (Orbi hoert sich sonst selbst).
@@ -9969,16 +10006,15 @@ class LiveVoiceClient {
             }
         }
 
-        // 1. Lokales 200-ms-Barge-In waehrend SPEAKING oder THINKING (mit Echo-Schutz beim Sprechen)
+        // 1. Lokales 200-ms-Barge-In, solange Orbi zu hoeren ist (mit Echo-Schutz). Beim Nachdenken bricht
+        // Lautstaerke allein nichts ab: Der Server versteht erst den Wortlaut und entscheidet dann (Issue #795).
         const spricht = this.state === 'speaking' || !this._wiedergabeGemeldet;
-        if (spricht || this.state === 'thinking') {
-            const inEchoSchutz = spricht && this._playbackStartedAt > 0
+        if (spricht) {
+            const inEchoSchutz = this._playbackStartedAt > 0
                 && (Date.now() - this._playbackStartedAt) < this.bargeInGuardMs;
             // Wer unterbricht, muss deutlich lauter sein als Orbis Echo. Obergrenze, damit es immer moeglich bleibt.
-            const schwelle = spricht
-                ? Math.min(0.25, Math.max(this.vadThreshold * 2.8, this.bargeInSpeakThreshold, this._echoPegel * 2))
-                : this.vadThreshold;
-            if (spricht && rms >= this.vadThreshold) this._echoPegel += (rms - this._echoPegel) * 0.01;
+            const schwelle = Math.min(0.25, Math.max(this.vadThreshold * 2.8, this.bargeInSpeakThreshold, this._echoPegel * 2));
+            if (rms >= this.vadThreshold) this._echoPegel += (rms - this._echoPegel) * 0.01;
             if (!inEchoSchutz && rms >= schwelle) {
                 this.speakingSpeechFrames++;
                 if (this.speakingSpeechFrames >= this.bargeInFramesRequired) {
@@ -10026,6 +10062,7 @@ class LiveVoiceClient {
                 this.sendSpeechEnd();
                 this.inUtterance = false;
                 this.silenceFrames = 0;
+                this._anfrageBeginnt(false);
                 this.state = 'thinking';
                 this.updateDiagnoseUi('thinking', rms);
             }
@@ -10188,6 +10225,7 @@ class LiveVoiceClient {
             this._reconnectTimer = null;
         }
         this.isCallActive = false;
+        this._anfrageLaeuft = false;
         this.isMuted = false;
         this.inUtterance = false;
         this.silenceFrames = 0;
@@ -10273,6 +10311,7 @@ class LiveVoiceClient {
 
     manualBargeIn() {
         this.stopPlaybackImmediately();
+        this._anfrageLaeuft = false;
         this.state = 'listening';
         this.sendInterrupt();
         this.updateDiagnoseUi('listening', this.rmsLevel);
