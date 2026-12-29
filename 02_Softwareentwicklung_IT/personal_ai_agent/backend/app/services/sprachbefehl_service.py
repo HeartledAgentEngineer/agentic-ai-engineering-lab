@@ -16,6 +16,8 @@ from __future__ import annotations
 import re
 from typing import Any, Dict, List, Optional
 
+from app.services.pdf_aendern import ist_auftrag
+
 
 ZAHLWOERTER: Dict[str, int] = {
     "eins": 1, "eine": 1, "einen": 1, "einem": 1, "einer": 1, "ein": 1,
@@ -129,6 +131,13 @@ def _pdf_suche(satz: str) -> Optional[Dict[str, Any]]:
             "antwort": "Ich suche das PDF in deiner Cloud"}
 
 
+def _pdf_seiten(satz: str) -> Optional[Dict[str, Any]]:
+    """„Dreh Seite 2 nach rechts“ (#851). Die Oberfläche zeigt nur die Vorschau, gespeichert wird per Knopf."""
+    if not ist_auftrag(satz):
+        return None
+    return {"aktion": "pdf_aendern", "parameter": {"satz": " ".join(satz.split())}, "antwort": "Ich zeige dir die Vorschau"}
+
+
 def _app_suche(satz: str) -> Optional[Dict[str, Any]]:
     s = " ".join(satz.split()).rstrip(".!?")
     for muster in _APP_SUCHE:
@@ -156,7 +165,7 @@ def _oberflaechenbefehl(segment: str) -> Optional[Dict[str, Any]]:
     for kennung, ansage, muster in _ZIEL_MUSTER:
         if muster.fullmatch(s):
             return {"aktion": "ziel_oeffnen", "parameter": {"ziel": kennung}, "antwort": ansage}
-    pdf = _pdf_suche(segment)
+    pdf = _pdf_seiten(segment) or _pdf_suche(segment)
     if pdf:
         return pdf
     if _SCHLIESSEN.fullmatch(s):
@@ -397,7 +406,7 @@ def analysiere_sprachbefehl(text: str) -> Dict[str, Any]:
 
     # Ganzsatz-Vorrang: Notiz-Befehle als Ganzes uebernehmen (kein Zerschneiden an " und ")
     ganzer = _analysiere_einzelbefehl(rohtext)
-    if ganzer and ganzer.get("aktion") in ("notiz_hinzufuegen", "alltag_vorbereiten", "handy_suchen", "pdf_suchen"):
+    if ganzer and ganzer.get("aktion") in ("notiz_hinzufuegen", "alltag_vorbereiten", "handy_suchen", "pdf_suchen", "pdf_aendern"):
         return {
             "ist_befehl": True,
             "aktionen": [ganzer],
@@ -415,6 +424,10 @@ def analysiere_sprachbefehl(text: str) -> Dict[str, Any]:
         befehl = _analysiere_einzelbefehl(seg)
         if befehl:
             gefundene_aktionen.append(befehl)
+
+    # Blieb ein Teil des Satzes unverstanden, wird kein PDF geändert: Ein halber Auftrag wäre ein anderer Auftrag.
+    if len(gefundene_aktionen) < len(trenner):
+        gefundene_aktionen = [a for a in gefundene_aktionen if a["aktion"] != "pdf_aendern"]
 
     # Falls Aufteilung keine Treffer fand, den Gesamtsatz als Ganzes pruefen
     if not gefundene_aktionen and ganzer:
