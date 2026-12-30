@@ -174,7 +174,7 @@ def test_mit_steuern_kommen_orbi_chats_und_bedienung_durch(aufbau):
     assert len(ruf.gesendet) == len(tz.STEUERN_SENDEN) + 1
 
 
-@pytest.mark.parametrize("weg", ["/api/anmelden", "/api/mcp", "/api/orbi/anruf", "/api/terminal/start", "/api/terminal/0123456789ab/input",
+@pytest.mark.parametrize("weg", ["/api/anmelden", "/api/mcp", "/api/orbi/anruf", "/api/terminal/pc", "/api/terminal/start", "/api/terminal/0123456789ab/input",
                                  "/api/ansage/sortieren", "/api/board", "/api/entscheidungen/x/antworten", "/api/steuerung/"])
 def test_auch_mit_steuern_bleiben_token_terminal_und_mikrofon_am_pc(aufbau, weg):
     ruf, gesehen, pfad = aufbau

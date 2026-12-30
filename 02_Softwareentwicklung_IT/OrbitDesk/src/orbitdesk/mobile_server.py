@@ -483,6 +483,7 @@ _POST_ROUTEN = {
     "/api/hermes/kosten/projekt": "_post_hermes_kosten_projekt",
     "/api/kosten/openrouter": "_post_kosten_openrouter",
     "/api/anzeige/chat": "_post_anzeige_chat",
+    "/api/terminal/pc": "_post_pc_terminal",
     "/api/terminal/start": "_post_terminal_start",
     "/api/mcp": "_post_mcp",
     "/api/orbi/anruf": "_post_orbi_anruf",
@@ -1171,6 +1172,26 @@ class _OrbitDeskHandler(BaseHTTPRequestHandler):
             self._sende_json(HTTPStatus.CONFLICT, {"fehler": "Zuordnung nicht mehr eindeutig. Karte neu öffnen."})
             return
         self._sende_json(HTTPStatus.OK, {"ok": True})
+
+    def _post_pc_terminal(self) -> None:
+        from . import pc_terminal
+        if not self._vom_pc() or self.headers.get("X-Forwarded-For"):
+            self._sende_json(HTTPStatus.FORBIDDEN, {"fehler": "Terminals nur am PC öffnen."})
+            return
+        body, code, fehler = self._json_body_lesen()
+        if code is not None or not isinstance(body, dict):
+            self._sende_json(code or HTTPStatus.BAD_REQUEST, {"fehler": fehler or "Ungültige Eingabe."})
+            return
+        try:
+            with pc_terminal._SPERRE:
+                text = pc_terminal.oeffnen(body, self._auftragsstand())
+        except pc_terminal.Halt as e:
+            self._sende_json(HTTPStatus.CONFLICT, {"fehler": str(e)})
+            return
+        except Exception:
+            self._sende_json(HTTPStatus.SERVICE_UNAVAILABLE, {"fehler": "PC-Terminals derzeit nicht verfügbar."})
+            return
+        self._sende_json(HTTPStatus.OK, {"meldung": text})
 
     def _post_terminal_start(self) -> None:
         body, err_code, err_msg = self._json_body_lesen()

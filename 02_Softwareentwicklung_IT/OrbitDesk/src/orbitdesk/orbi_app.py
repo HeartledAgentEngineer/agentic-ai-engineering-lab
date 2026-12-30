@@ -18,6 +18,7 @@ BOARD: ContextVar[Callable[[], dict] | None] = ContextVar("orbi_board", default=
 ANSICHTEN = {
     "kosten": "die Hermes-Kosten", "in_arbeit": "die laufenden Aufgaben", "landeplatz": "den Landeplatz", "einstellungen": "die Einstellungen",
     "fragen": "die offenen Fragen", "aufraeumen": "was noch aufzuräumen ist", "erledigt": "die erledigten Aufgaben",
+    "pc_terminals": "die Auswahl für PC-Terminals",
     "protokoll": "das Protokoll", "gespraech": "unser Gespräch", "terminal": "das Terminal",
     "texte_aus": "nur die Shuttles, ohne Texte", "texte_an": "die Texte im Orbit", "angekommen_aus": "das Pult ohne die Spalte Angekommen",
     "chats": "alle aktiven Chats nebeneinander", "angekommen_an": "die Spalte Angekommen", "pult_klein": "das Pult klein", "pult_gross": "das Pult groß",
@@ -329,6 +330,7 @@ _SAETZE: tuple[tuple[str, str], ...] = (
     (_ZEIG + r"(?:protokoll|flug log|werkzeug log|log)", "protokoll"),
     (_ZEIG + r"(?:gespräch|chat und meldungen)", "gespraech"),
     (_ZEIG + r"(?:alle (?:aktiven |laufenden |offenen )?|(?:aktiven|laufenden) )chats(?: nebeneinander)?", "chats"),
+    (r"(?:öffne|oeffne) alle (?:chats (?:von|der) (?:laufenden|aktiven) projekte(?:n)?|(?:aktiven|laufenden) chats (?:am pc|als (?:pc )?terminals))", "pc_terminals"),
     (_ZEIG + r"terminal", "terminal"),
     (r"(?:blende|mache?) (?:die |alle )?(?:texte|textkästen|textboxen|beschreibungen) (?:aus|weg)|texte (?:aus|weg|ausblenden)", "texte_aus"),
     (r"(?:blende|mache?) (?:die |alle )?(?:texte|textkästen|textboxen|beschreibungen) (?:ein|an)|texte (?:ein|an|einblenden)", "texte_an"),

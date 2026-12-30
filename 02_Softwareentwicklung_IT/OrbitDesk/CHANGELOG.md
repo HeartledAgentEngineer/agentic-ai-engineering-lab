@@ -1,5 +1,11 @@
 ## Unveröffentlicht
 
+## [0.13.11] - 2026-12-30
+
+### Neu
+
+- „Chat fortsetzen (Terminal)“ öffnet die lokal belegte Sitzung am Windows-PC. Orbi bietet für laufende Projekte ein Raster aus bis zu acht externen Konsolen an. Er zeigt je Projekt, welches Fenster geöffnet, wiederverwendet oder übersprungen wurde. Die internen Chatfenster bleiben erhalten (#583).
+
 ## [0.13.10] - 2026-12-30
 
 ### Neu
