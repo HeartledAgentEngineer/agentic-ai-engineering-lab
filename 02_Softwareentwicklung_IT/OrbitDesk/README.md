@@ -1783,6 +1783,48 @@ Ein abgelöster Claude-Chat erfährt den Wechsel nach seinem nächsten Werkzeuga
 `.githooks/pre-commit` im Arbeitsordner an, bis der Besitz zurückkommt. Verworfen wird nichts. Antigravity hat keine Chatkennung in der
 Umgebung, dort greift nur das Warten.
 
+### Was ist nach einer Übergabe belegt? (#474)
+
+Am 29.12.2026 wechselte OrbitDesk im laufenden Betrieb von Claude Code über Codex und Antigravity zurück zu Claude Code.
+Alle drei Zielchats bestätigten den Empfang. Nur für Codex ist in dieser Kette auch der Arbeitsbeginn belegt.
+
+| Wechsel | Ausgelöst (UTC) | Bestätigt (UTC) | Arbeit begonnen (UTC) |
+| --- | --- | --- | --- |
+| Claude Code → Codex | 08:07:09 automatisch bei Limit | 08:07:51 | 08:08:09 |
+| Codex → Antigravity | 08:17:59 automatisch bei Limit | 08:18:37 | offen |
+| Antigravity → Claude Code | 09:03:56 ohne Automatikbeleg | 09:04:16 | offen |
+
+**Nächsten Wechsel prüfen.** Im OrbitDesk-Projektordner mit der lokalen Installation in PowerShell ausführen.
+Die Abfrage wertet bis zu 50.000 der jüngsten Protokolleinträge aus und nummeriert die gefundenen Vorgänge nur für diese Ausgabe.
+Sie startet keinen Wechsel und gibt weder Sitzungskennungen noch Chattexte aus.
+
+```powershell
+@'
+from orbitdesk import assistent_vorgaenge, protokoll
+
+wechsel = {v.id: v for v in assistent_vorgaenge.lesen() if v.thema == "orbitdesk"}
+schritte = {"angelegt", "kaskade_ausgeloest", "automatik_ausgeloest",
+            "abgabe_uebersprungen", "bestaetigt", "arbeit_begonnen"}
+nummer = {}
+for e in protokoll.lesen(50000):
+    v = wechsel.get(e.get("vorgang"))
+    if v and e.get("entscheidung") in schritte:
+        nr = nummer.setdefault(v.id, len(nummer) + 1)
+        print(nr, e["zeit"][:19], v.von, "->", v.ziel, e["entscheidung"])
+'@ | .\.venv\Scripts\python.exe -B -
+```
+
+- Nur Zeilen derselben Nummer zusammen auswerten. `angelegt` gibt den Beginn des Vorgangs an.
+  `automatik_ausgeloest` belegt die automatische Auslösung. Für den konkreten Auslöser die zugehörige Limitmeldung prüfen.
+- `bestaetigt` belegt die Übernahme. Erst `arbeit_begonnen` belegt den Start im Zielchat.
+  Diesen Nachweis erfasst OrbitDesk bisher nur für automatische Wechsel zu Codex (#932).
+  Fehlende Zeilen lassen den jeweiligen Schritt offen. Auch ein späterer Commit identifiziert den Chat nicht.
+- Beim Rückweg stand `abgabe_uebersprungen` im Protokoll. Die Kette lag vor der Änderung aus #827.
+  Beim nächsten natürlichen Limit getrennt prüfen, ob der alte Chat vor dem ersten Schreibzugriff des neuen Chats aufgehört hat.
+  Das Wechselprotokoll allein belegt das nicht.
+- Für #545 müssen `LimitErreicht` im Sitzungsstatus und „Claude meldet das Limit“ im Leistenprotokoll
+  zum selben Limitvorfall passen. Dieser gemeinsame Nachweis steht noch aus.
+
 ## Warteposition im Hangar (#546)
 
 Wartet ein Shuttle im Hangar länger als 20 Sekunden auf den Merge oder setzt ein anderes auf, gleitet es auf einen Platz links vom Landeplatz:
