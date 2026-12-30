@@ -1,5 +1,11 @@
 ## Unveröffentlicht
 
+## [0.13.10] - 2026-12-30
+
+### Neu
+
+- Orbi zeigt vor dem Bestätigen eines neuen Issues die vorgeschlagene Prüfspur, die Einordnung in der Warteschlange und Prüfpunkte. Fehlen Kriterien, schlägt Orbi zwei vor. Bei einer Ergänzung bleiben diese Vorschläge draußen (#857).
+
 ## [0.13.9] - 2026-12-29
 
 ### Neu

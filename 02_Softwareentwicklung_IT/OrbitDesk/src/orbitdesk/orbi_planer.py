@@ -406,13 +406,17 @@ def _aender_thema_anlegen(a: dict) -> Ergebnis:
 
 def _vorlesen_aufgabe(a: dict) -> str:
     from .issue_anlegen import TEXT_MAX, punkte
+    from .orbi_bezug import pruefpunkte, spur
     text = f": „{a['text']}“" if a.get("text") else ""
     if len(a.get("text") or "") > TEXT_MAX:      # #857: eine lange Fehlermeldung liest niemand ganz vor
         text = f": „{_kurz(a['text'], 160)}“ (gekürzt vorgelesen, angelegt werden alle {len(a['text'])} Zeichen)"
-    if fertig := punkte(a.get("fertig_wenn")):
+    text += f". Ich schlage Spur {spur(a['titel'], a.get('text', ''))} vor"
+    if fertig := punkte(a.get("fertig_wenn") or pruefpunkte(a["titel"], a.get("text", ""))):
         text += ". Fertig ist sie, wenn: " + "; ".join(fertig)
     if a.get("platz") == "vorn":
         text += ". Sie kommt ganz nach vorn in die Warteschlange, weil es drängt"
+    else:
+        text += ". Die Warteschlange sortiert nach festen Plätzen, dann nach Version und Nummer"
     return f"zu {a['thema']} die Aufgabe „{a['titel']}“ anlegen{text}. Das steht dann öffentlich auf GitHub"
 
 
