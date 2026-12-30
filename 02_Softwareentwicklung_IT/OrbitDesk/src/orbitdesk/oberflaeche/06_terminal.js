@@ -1,11 +1,5 @@
   // --- Terminal im Projekt-Fokus (#162): echte CLI im Pult, nur auf Klick -------------------------
   var terminalId = "", terminalSeit = 0, terminalTakt = null, terminalGeneration = 0, terminalLiest = false;
-  function terminalZiel(ta) {
-    if (!ta || ta.nur_anzeige) return "";
-    if (harnessSchluessel(ta.harness) !== "codex") return ta.session_id || "";
-    if (ta.status !== "aktiv" || !ta.thema || !ta.worktree || !ta.branch) return "";
-    return { thema: ta.thema, worktree: ta.worktree, branch: ta.branch };
-  }
   function terminalStatus(text) { el("terminal-status").textContent = text || ""; }
   function terminalMeldung(programm, daten) {
     if (daten.fehler) return `${programm}: Fehler – ${daten.fehler}`;
@@ -52,31 +46,31 @@
     el("terminal-wahl").disabled = el("terminal-start").disabled = false;
     terminalStatus(grund || "");
   }
-  function terminalVerbinden(id, programm) {
-    if (!id) return;
-    if (terminalTakt) { clearInterval(terminalTakt); terminalTakt = null; }
-    var wahl = el("terminal-wahl");
-    if (programm) wahl.value = programm;
-    terminalZeigen(true);
-    el("terminal-bereich").classList.add("offen");
-    el("terminal-wahl").disabled = el("terminal-start").disabled = true;
-    el("terminal-ausgabe").textContent = "";
-    el("terminal-eingabe").value = "";
-    terminalId = id; terminalSeit = 0;
-    el("terminal-stop").disabled = false;
-    terminalStatus((programm || wahl.value) + ": Originalchat verbunden …");
-    terminalTakt = setInterval(terminalHolen, 700);
-    terminalHolen();
+  // #583: Nur die Auftragsbindung geht zum PC. Kein Programm, Pfad oder Chat aus dem Browser.
+  async function pcTerminal(flug, knopf) {
+    if (!AM_PC) { blase("PC-Terminals nur direkt am PC öffnen.", "orbi"); return; }
+    var ziel = flug ? {thema:flug.thema, issue:flug.issue, branch:flug.branch, worktree:flug.worktree} : {alle:true};
+    knopf.disabled = true;
+    try {
+      var d = await terminalPost("/api/terminal/pc", ziel);
+      var text = d.meldung || d.fehler || "Fenster nicht bestätigt.";
+      knopf.title = text;
+      if (flug) { knopf.textContent = text; }
+      blase(text, "orbi");
+    } catch (e) {
+      blase("Keine Rückmeldung vom PC. Bitte die Fenster prüfen.", "orbi");
+    } finally { knopf.disabled = false; }
   }
-  function terminalMitResume(harness, id) {
-    if (!id || el("terminal-start").disabled) return;
-    var wahl = el("terminal-wahl");
-    wahl.value = harness;
-    var bereich = el("terminal-bereich");
-    if (bereich && bereich.scrollIntoView) bereich.scrollIntoView({ block: "nearest", behavior: "smooth" });
-    terminalStarten(id);
+  function pcAnbieten(alle) {
+    if (!AM_PC) { blase("PC-Terminals nur direkt am PC öffnen.", "orbi"); return; }
+    var flug = alle ? null : fokusProjekt && belegung(fokusProjekt);
+    if (!alle && !flug) { blase("Öffne dafür am PC zuerst ein belegtes Projekt.", "orbi"); return; }
+    var box = blase(alle ? "Bis zu acht PC-Terminals anordnen?" : "PC-Terminal für " + flug.thema + " öffnen?", "orbi");
+    var knopf = knoten("button", alle ? "PC-Terminals anordnen" : "PC-Terminal öffnen", box, "orbi-lieber");
+    knopf.type = "button";
+    knopf.onclick = function () { pcTerminal(flug, knopf); };
   }
-  async function terminalStarten(resumeId) {
+  async function terminalStarten() {
     if (el("terminal-start").disabled) return;
     var programm = el("terminal-wahl").value, generation = ++terminalGeneration;
     terminalZeigen(true);
@@ -85,8 +79,7 @@
     el("terminal-ausgabe").textContent = "";
     el("terminal-eingabe").value = "";
     terminalStatus(programm + ": startet …");
-    var ziel = typeof resumeId === "object" ? { programm: programm, arbeit: resumeId } :
-      resumeId ? { programm: programm, resume: resumeId } : { programm: programm };
+    var ziel = { programm: programm };
     try {
       var d = await terminalPost("/api/terminal/start", ziel);
       if (generation !== terminalGeneration) {

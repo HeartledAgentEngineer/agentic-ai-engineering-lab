@@ -288,7 +288,7 @@
     if (name === "aufraeumen" || name === "erledigt") { pult(false); spalteRechts(true); el(name === "erledigt" ? "ge-fertig" : "ge-offen").click(); }
     if (name === "chats") { allesZu(); cfAktive(); }
     if (name === "protokoll" || name === "gespraech") { pult(false); reiter(name === "protokoll"); }
-    if (name === "terminal") { if (el("chat-senden").parentElement.offsetParent) { terminalZeigen(true); } else { blase("Öffne dafür am PC zuerst ein Projekt.", "orbi"); } }
+    if (name === "terminal" || name === "pc_terminals") { pcAnbieten(name === "pc_terminals"); }
     if (name === "texte_aus" || name === "texte_an") { texteStellen(name === "texte_aus"); kurzinfoAktualisieren(); }
     if (name === "angekommen_aus" || name === "angekommen_an") { spalteRechts(name === "angekommen_an"); }
     if (name === "pult_klein" || name === "pult_gross") { pult(name === "pult_klein"); }

@@ -73,6 +73,19 @@ def _post(url: str, body: dict, *, token: str | None = TOKEN, origin: str | None
         return fehler.code, json.loads(fehler.read() or b"{}")
 
 
+def test_pc_terminals_nur_lokal_mit_bedienrecht(server, monkeypatch):
+    from orbitdesk import pc_terminal
+    ziel = server + "/api/terminal/pc"
+    monkeypatch.setattr(pc_terminal, "_anzeigen", lambda *a: pytest.fail("kein Start"))
+    assert _post(ziel, {"alle": True}, token=None)[0] == 401
+    assert _post(ziel, {"alle": True}, origin="https://fremd.example")[0] == 403
+    monkeypatch.setattr(mobile_server._OrbitDeskHandler, "_auftragsstand", lambda self: {"belegungen": {}})
+    assert _post(ziel, {"alle": True, "befehl": "test"})[0] == 409
+    assert _post(ziel, {"alle": True}) == (200, {"meldung": "Keine belegten Projekte."})
+    monkeypatch.setattr(mobile_server._OrbitDeskHandler, "_vom_pc", lambda self: False)
+    assert _post(ziel, {"alle": True})[0] == 403
+
+
 def test_http_frage_mit_token_und_eigener_herkunft(server):
     status, daten = _post(server + "/api/orbi/frage", {"text": "Status?"})
     assert status == 200 and daten["weg"] == "planer" and daten["schritte"][0]["werkzeug"] == "master_setzen"

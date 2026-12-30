@@ -449,7 +449,7 @@
       beschreibung: issue ? { art: "issue", nummer: issue.nummer } : pr ? { art: "pr", nummer: pr.nummer } : null,
       zeilen: [lageSatz(w)].concat(issue ? [] : ["Lage: " + lage, "Stand: " + fehlt]).concat(pr && pr.belege || [], pr ? "Prüfspur: " + (pr.spur || "nicht angegeben") : [], "Branch: " + (w.branch || "–"))
         .concat(/^(pr|landung)-\d+$/.test(w.name) ? [] : ["Arbeitsordner: " + w.name], issue ? issueZeitVoll(issue) : []),
-      harness: h, sessionId: terminalZiel(ta), thema: w.projekt, worktree: w.name, imLimit: ohneTreibstoff(h),
+      harness: h, thema: w.projekt, worktree: w.name, arbeitszweig: w.branch, imLimit: ohneTreibstoff(h),
       commitsVon: /^(pr|landung)-\d+$/.test(w.name) ? "" : w.name,
       gelandet: z === "gelandet", url: pr ? pr.url : ""
     };

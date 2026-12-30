@@ -21,4 +21,4 @@ def test_knopf_oeffnet_kanban_mit_terminal():
 def test_nur_der_startknopf_oeffnet_ohne_sitzung():
     js = _js()
     assert 'el("terminal-start").addEventListener("click", function () { terminalStarten(); });' in js
-    assert 'if (!id || el("terminal-start").disabled) return;' in js
+    assert js.count("terminalStarten(") == 2  # Definition und ausdrücklicher Startknopf

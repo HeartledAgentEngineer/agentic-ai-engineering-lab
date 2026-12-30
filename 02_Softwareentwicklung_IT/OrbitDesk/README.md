@@ -2051,22 +2051,22 @@ Warteschlange, nicht aufgeweckt, im Chat angekommen oder unklar. Angekommen hei�
 dieses Chats steht, nicht, dass sie bearbeitet wird. OrbitDesk sendet nie von selbst erneut. Der Stand liegt nur im
 Speicher und ist nach einem Neustart von OrbitDesk weg.
 
-## Codex im Terminal der Leitwarte (Windows)
+## Laufende Chats am Windows-PC öffnen (#583)
 
-Bei einem Update im OrbitDesk-Ordner die Abhängigkeiten über
-`.venv\Scripts\python.exe -m pip install -e ".[leiste]"` aktualisieren.
-Die native Codex-CLI und die Windows-Konsole (pywinpty, Textdarstellung mit
-pyte) ermöglichen interaktive Eingaben. Im aktiven Orbitflug oder in der
-Arbeitskopie **Chat fortsetzen (Terminal)** wählen. Bei unklarer Zuordnung,
-gewechseltem Branch oder veraltetem Stand wird der Start abgelehnt.
-OrbitDesk verschickt beim Öffnen keinen Auftrag. **Start** ohne Fortsetzung
-öffnet das ausgewählte Programm separat.
+- **Einzeln.** Am Shuttle oder in der Arbeitskopie **Chat fortsetzen (Terminal)** anklicken. Auch „Öffne das Terminal“
+  bietet für das geöffnete Projekt den Start am PC an.
+- **Zusammen.** Zu Orbi „Öffne alle Chats von laufenden Projekten“ sagen, am PC **PC-Terminals anordnen** bestätigen.
+  Ein Fenster nutzt die Arbeitsfläche, zwei teilen sie links und rechts. Drei bis acht stehen in zwei Reihen mit
+  zwei bis vier Spalten. Je Projekt meldet Orbi den Start, die Wiederverwendung oder den Grund fürs Überspringen.
+- **In der Leitwarte.** „Zeig mir alle aktiven Chats“ bleibt das interne Raster für PC und Tablet. Der Tablet-Zugang
+  gibt keine PC-Terminals frei.
 
-Enter sendet die Zeile. Im leeren Eingabefeld bedienen Pfeiltasten, Enter
-und Escape die Konsole. Strg+C unterbricht bei leerem Feld ohne Textauswahl.
-**Stop** und das Schließen des Fokus beenden den von OrbitDesk gestarteten
-Prozess. Der Status unterscheidet Start, erste sichtbare Ausgabe und
-Prozessende mit Exitcode. Eine sichtbare Ausgabe kann auch eine Anmeldeaufforderung sein.
+OrbitDesk prüft Projekt, Issue, Branch und Arbeitsordner. Es zählt das aktuelle Programm, sonst das zuletzt
+am selben Auftrag belegte. Eine Master-Einstellung allein reicht dafür nicht. Die lokale Bindung bestimmt die Sitzung
+in Claude Code, Codex, Antigravity oder Hermes. Bei unklarer Zuordnung oder veraltetem Stand bleibt das Fenster zu.
+Der Aufruf sendet keinen Arbeitsauftrag. „Geöffnet“ bestätigt das Windows-Fenster. Ob das Programm den Chat laden kann
+oder eine Anmeldung benötigt, siehst du dort. OrbitDesk erkennt seine markierten Konsolen wieder, auch nach einem
+Neustart. Fremde Fenster bleiben unverändert. Externe Fenster bleiben beim Schließen der Projektansicht offen.
 
 ## Orbi nach dem Stand fragen
 

@@ -41,6 +41,7 @@ SAETZE = [
     ("Zeig die erledigten Aufgaben", "ansicht_oeffnen", {"ansicht": "erledigt"}),
     ("Öffne das Protokoll", "ansicht_oeffnen", {"ansicht": "protokoll"}),
     ("Zeig unser Gespräch", "ansicht_oeffnen", {"ansicht": "gespraech"}),
+    ("Öffne alle Chats von laufenden Projekten", "ansicht_oeffnen", {"ansicht": "pc_terminals"}),
     ("Öffne das Terminal", "ansicht_oeffnen", {"ansicht": "terminal"}),
     ("Blende die Texte aus", "ansicht_oeffnen", {"ansicht": "texte_aus"}),
     ("Mach die Textkästen wieder an", "ansicht_oeffnen", {"ansicht": "texte_an"}),

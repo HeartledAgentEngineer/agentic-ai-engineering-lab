@@ -235,26 +235,6 @@
       var lage = zugeordnet.aktiv ? (zugeordnet.text || "aktiv") : ("ruht" + (zugeordnet.zeit ? " · " + signalZeit(zugeordnet) : ""));
       knoten("span", "Zugeordneter Chat · " + (NAME[harnessSchluessel(zugeordnet.harness)] || zugeordnet.harness) +
         " · " + lage + (zugeordnet.abweichend ? " · abweichender Startordner" : ""), box);
-      if (zugeordnet.oeffnen) {
-        var oeffnen = knoten("button", "Originalchat öffnen", akt);
-        oeffnen.type = "button";
-        oeffnen.onclick = async function () {
-          oeffnen.disabled = true;
-          try {
-            var r = await fetch("/api/auftrag/chat/oeffnen", {method:"POST",
-              headers:{Authorization:"Bearer " + token(), "Content-Type":"application/json"},
-              body:JSON.stringify({ziel:ziel})});
-            var d = await r.json();
-            if (!r.ok || !d.id) throw Error(d.fehler || "Originalchat nicht geöffnet.");
-            detailZeigen(null);
-            fokusZeigen(flug.thema, d.programm);
-            terminalVerbinden(d.id, d.programm);
-          } catch (e) {
-            oeffnen.disabled = false;
-            meldung.textContent = e.message || "Originalchat nicht geöffnet.";
-          }
-        };
-      }
       var loesenBtn = knoten("button", "Zuordnung lösen", box);
       loesenBtn.type = "button";
       var meldung = knoten("span", "Widerrufbar · Aktivität nur aus belegter Messung", box);
@@ -688,14 +668,12 @@
       nachtrag.type = "button";
       nachtrag.addEventListener("click", function () { nachtragOeffnen(ziel); });
     }
-    if (daten.sessionId && daten.harness) {
+    if (AM_PC && flug && flug.issue && !daten.gelandet && !flug.nur_anzeige &&
+        (!daten.arbeitszweig || daten.arbeitszweig === flug.branch) &&
+        (daten.nummer ? daten.nummer === flug.issue : daten.worktree === flug.worktree)) {
       var chatRun = knoten("button", "Chat fortsetzen (Terminal)", akt);
       chatRun.type = "button";
-      chatRun.addEventListener("click", function () {
-        detailZeigen(null);
-        fokusZeigen(daten.thema);
-        terminalMitResume(daten.harness, daten.sessionId);
-      });
+      chatRun.addEventListener("click", function () { pcTerminal(flug, chatRun); });
     }
     if (daten.thema) {
       var fokusBtn = knoten("button", "Kanban + Chat öffnen", akt);
