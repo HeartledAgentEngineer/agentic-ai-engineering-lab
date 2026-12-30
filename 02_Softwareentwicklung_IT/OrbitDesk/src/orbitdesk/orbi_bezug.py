@@ -125,3 +125,17 @@ def spur(titel: str, text: str = "") -> str:
     """Vorschlag nach den drei Spuren aus AGENTS.md, im Zweifel die strengere."""
     alles = f"{titel} {text}"
     return "Voll" if _VOLL.search(alles) else "Schnell" if _SCHNELL.search(titel) else "Normal"
+
+
+def pruefpunkte(titel: str, text: str = "") -> str:
+    """Kurze Vorschläge für Wünsche ohne eigene Kriterien. Keine zweite Modellanfrage."""
+    weg = spur(titel, text)
+    if weg == "Voll":
+        if re.search(r"\b(?:nachricht\w*|send\w*)\b", titel, re.I):
+            return "Die Nachricht erreicht den gewählten Chat; Ein erneuter Versuch sendet sie nicht doppelt"
+        return "Nur die vorgesehene Aktion wird ausgeführt; Ein erneuter Versuch wirkt nicht doppelt"
+    if weg == "Schnell":
+        return "Inhalte bleiben auch bei schmalem Fenster lesbar; Bedienelemente bleiben erreichbar"
+    if re.search(r"\b(?:such\w*|treffer\w*|filter\w*)\b", titel, re.I):
+        return "Ein bekannter Treffer erscheint; Eine Suche ohne Treffer zeigt einen leeren Zustand"
+    return "Ein Test belegt das gewünschte Verhalten; Der bisherige Ablauf funktioniert weiterhin"

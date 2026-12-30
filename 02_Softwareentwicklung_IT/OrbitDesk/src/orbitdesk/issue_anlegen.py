@@ -174,6 +174,9 @@ def anlegen(projekt: str, titel: str, text: str = "", *, repo: Path | None = Non
     `vor_dem_senden` läuft nach allen Prüfungen, direkt vor dem einen Aufruf, der etwas anlegt (#857)."""
     repo = repo or ld.repo_wurzel()
     d = entwurf(projekt, titel, text, repo=repo, pii_fn=pii_fn, laenge=laenge)
+    if not kriterien and herkunft == "Über Orbi":
+        from .orbi_bezug import pruefpunkte
+        kriterien = pruefpunkte(d["titel"], d["text"])
     if kriterien:
         kriterien = entwurf(projekt, titel, "; ".join(punkte(kriterien)), repo=repo, pii_fn=pii_fn)["text"]      # dieselbe Prüfung
     labels = _labels(d["thema"], repo, runner)

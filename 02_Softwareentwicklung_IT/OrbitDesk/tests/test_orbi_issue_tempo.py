@@ -168,6 +168,59 @@ def test_vorschlag_steht_ohne_github_da_und_die_suche_ergaenzt_ihn(gh, monkeypat
     assert [f["teil"] for f in felder] == ["issue_vorschlag", "issue_suche"] and all(set(f) == {"teil", "ms"} and isinstance(f["ms"], int) for f in felder)
 
 
+@pytest.mark.parametrize("titel,spur,hinweis", [
+    ("Die Schrift in der Leitwarte ist zu klein", "Schnell", "lesbar"),
+    ("Suche findet keine Treffer", "Normal", "ohne Treffer"),
+    ("Nachricht zweimal senden", "Voll", "doppelt"),
+])
+def test_pruefplan_steht_vor_ja_auf_der_karte_und_danach_im_issue(gh, titel, spur, hinweis):
+    vorher = time.monotonic()
+    v = _frage(f"Neues Issue für OrbitDesk: {titel}.")
+    assert time.monotonic() - vorher < 8
+    karte = v["plan"][0]["text"]
+    assert gh.erstellt == 0 and v["wartet"]
+    assert f"Spur {spur}" in karte and "Warteschlange" in karte and "nach Version" in karte
+    assert hinweis in karte and karte in v["antwort"]
+    vorher = time.monotonic()
+    ja = _frage("ja", v["vorschlag"])
+    assert time.monotonic() - vorher < 2
+    assert "Ist bestätigt" in ja["antwort"] and gh.erstellt == 0
+    gh.alle()
+    assert gh.erstellt == 1
+    body = gh.issues[0]["body"]
+    checks = re.findall(r"^- \[ \] (.+)$", body, re.M)
+    assert f"Vorgeschlagene Spur: {spur}." in body
+    assert len(checks) == 2 and all(p in karte for p in checks)
+
+
+@pytest.mark.nur_github
+def test_browser_zeigt_den_pruefplan_vor_der_freigabe(gh, tmp_path):
+    import os
+    import shutil
+    from orbitdesk import leitwarte_ui
+
+    chrome = shutil.which("chrome") or shutil.which("google-chrome") or shutil.which("chromium")
+    if not chrome:
+        kandidat = Path(os.environ.get("ProgramFiles", "")) / "Google/Chrome/Application/chrome.exe"
+        if not kandidat.is_file():
+            pytest.skip("Kein Chromium-Browser installiert")
+        chrome = str(kandidat)
+    v = _frage(SATZ)
+    js = leitwarte_ui.render_js()
+    knoten = js[js.index("  function knoten("):js.index("  function leeren(")]
+    karte = js[js.index("  var PLAN_FRIST"):js.index("  function nebenherHolen(")]
+    seite = tmp_path / "vorschlag.html"
+    seite.write_text("<meta charset=utf-8><title>Test</title><body><script>" + knoten + karte
+                      + "planZeigen(document.body," + json.dumps({"plan": v["plan"]}) + ");"
+                      + 'const k=document.querySelector(".plan-stand.wartet");'
+                      + 'if(k.offsetHeight && ["Spur Schnell","lesbar","Warteschlange","wartet auf dein Ja"].every(t=>k.innerText.includes(t)))'
+                      + 'document.title="Vorschlag sichtbar";</script>', encoding="utf-8")
+    lauf = subprocess.run([chrome, "--headless=new", "--disable-background-networking", "--no-first-run",
+                           "--user-data-dir=" + str(tmp_path / "profil"), "--dump-dom", seite.as_uri()],
+                          capture_output=True, timeout=40, check=True)
+    assert b"<title>Vorschlag sichtbar</title>" in lauf.stdout and gh.erstellt == 0
+
+
 def test_neuer_wunsch_ersetzt_den_wartenden_vorschlag(gh):
     _frage(SATZ)
     e = _frage("Neues Issue für Concertify: Die Playlist bleibt leer.")

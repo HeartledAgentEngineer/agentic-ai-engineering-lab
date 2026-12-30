@@ -89,7 +89,9 @@ OrbitDesk ist die verlässliche Steuerzentrale für mehrere parallele Coding-Pro
 - **Orbi versteht den Bezug (#857):** Sagst du „dazu noch“ oder nennst kein Projekt, bezieht Orbi das auf das zuletzt genannte Projekt und die
   zuletzt genannte Aufgabe. Er bekommt dafür deren offene Aufgaben mit und schlägt eine Ergänzung vor, wenn dein Wunsch dieselbe Sache betrifft.
   Aus dem Gespräch gehen dabei nur Projektnamen und Nummern ein, keine sensiblen Projekte. Findet die Suche zu einem neuen Vorschlag etwas
-  Ähnliches, steht „Bei <Nummer> ergänzen“ auf der Karte. Neue Aufgaben nennen eine vorgeschlagene Spur. Sagst du,
+  Ähnliches, steht „Bei <Nummer> ergänzen“ auf der Karte. Schon vor dem „Ja“ zeigt Orbi für jedes neue Issue die Prüfspur und den Platz
+  nach festen Prioritäten, Version und Nummer. Fehlen Prüfpunkte, schlägt Orbi ohne weitere Modellanfrage zwei vor, etwa für die Lesbarkeit
+  im schmalen Fenster und die Erreichbarkeit der Knöpfe. Nach dem „Ja“ stehen sie als Checkliste im neuen Issue. Sagst du,
   dass es drängt, schlägt Orbi den ersten Platz in der Warteschlange vor. Mehrere Wünsche in einer Nachricht stehen einzeln auf der Karte und
   gehen mit einem „Ja“ los. Einzelne streichst du mit „Weglassen“ oder „ohne das zweite“. Geschrieben wird weiter erst nach „Ja“.
 - **Bilder anhängen (#839):** Die Büroklammer bei Orbi und im Projektchat hängt ein Bild an, Einfügen mit Strg+V geht auch. Am Tablet und Handy
