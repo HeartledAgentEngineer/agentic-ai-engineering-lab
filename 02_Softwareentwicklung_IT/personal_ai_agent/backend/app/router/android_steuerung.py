@@ -46,6 +46,14 @@ def adb_status(
     return erg
 
 
+@router.get("/protokoll")
+def aktions_protokoll(
+    limit: int = Query(default=50, ge=1, le=100),
+) -> Dict[str, Any]:
+    """Gibt die neuesten Eintraege des Android-Aktionsprotokolls zurueck (neueste zuerst, #65)."""
+    return dienst.protokoll_lesen(limit=limit)
+
+
 @router.post("/aktion")
 def aktion_ausfuehren(anfrage: AndroidAktionAnfrage) -> Dict[str, Any]:
     """Prueft und (nur nach Bestaetigung) fuehrt eine erlaubte Android-Aktion aus."""
