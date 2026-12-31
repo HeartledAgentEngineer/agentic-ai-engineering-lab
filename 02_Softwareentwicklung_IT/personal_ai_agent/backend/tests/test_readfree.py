@@ -88,3 +88,26 @@ def test_grosse_anleitung_lokal_und_cloud(monkeypatch):
     monkeypatch.setattr(rf, "_dienst", lambda: SimpleNamespace(datei_bytes=lambda nr, max_bytes: daten))
     assert lokal.body == rf.cloud(rf.Auswahl(fileid=7)).body
     assert json.loads(lokal.body)["abschnitte"][0]["text"] == "Testseite Alpha"
+
+def test_vorlesen_nur_mit_separatem_schluessel(monkeypatch):
+    aufrufe = []
+    def erstellen(**kwargs):
+        aufrufe.append(kwargs)
+        return SimpleNamespace(read=lambda: b"mp3")
+    client = SimpleNamespace(audio=SimpleNamespace(speech=SimpleNamespace(create=erstellen)))
+    monkeypatch.setattr(rf.llm_service, "_vorlese_client", lambda: (client, "eigener"))
+    block = rf.Vorleseblock(text="Originaltext Test")
+    monkeypatch.setattr(rf.settings, "openrouter_tts_key", " ")
+    with pytest.raises(HTTPException) as exc:
+        rf.vorlesen(block)
+    assert exc.value.status_code == 503 and not aufrufe
+    monkeypatch.setattr(rf.settings, "openrouter_tts_key", "test")
+    audio = rf.vorlesen(block)
+    assert [a["input"] for a in aufrufe] == [block.text]
+    provider = aufrufe[0]["extra_body"]["provider"]
+    assert provider["zdr"] and provider["data_collection"] == "deny"
+    monkeypatch.setattr(rf.llm_service, "_vorlese_client", lambda: (client, "haupt"))
+    with pytest.raises(HTTPException):
+        rf.vorlesen(block)
+    assert len(aufrufe) == 1
+    assert audio.body == b"mp3" and audio.headers["cache-control"] == "no-store"
