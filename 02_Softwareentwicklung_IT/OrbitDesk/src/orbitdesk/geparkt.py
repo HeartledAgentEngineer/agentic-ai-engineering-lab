@@ -88,7 +88,10 @@ def naechste(repo: Path, projekt: str, ohne: set[int], run: Git = ld._ausfuehren
     alle = json.loads(run(["gh", "issue", "list", "--state", "open", "--limit", "500", "--json", "number,title,labels,body"], repo))
     board = {"issues": [dict(nummer=i["number"], titel=i["title"], labels=[l["name"] for l in i["labels"]]) for i in alle],
              "worktrees": ld.worktrees_lesen(repo)}
-    erlaubt = set(_startbar(projekt, {i["number"]: i.get("body") or "" for i in alle}, ohne))
+    from . import issue_wartet
+    eintraege = issue_wartet._alle_eintraege(projekt)
+    wartende = {i["number"] for i in alle if issue_wartet.ist_wartend(i, eintraege)}
+    erlaubt = set(_startbar(projekt, {i["number"]: i.get("body") or "" for i in alle}, ohne | wartende))
     return next((nr for nr in fs.ir.lesen(board).get(bindung.projekt(projekt), []) if nr in erlaubt), None)
 
 
@@ -194,6 +197,8 @@ def antworten(projekt: str, issue: int, text: str, uhr: Callable[[], float] = ti
     z = offene(projekt).get(issue)
     if not z or z["phase"] not in ("geparkt", "beantwortet") or not _wechsel(z, "beantwortet", antwort=text, zeit=uhr()):
         raise ValueError("Diese Aufgabe ist nicht mehr geparkt.")
+    from . import issue_wartet
+    issue_wartet.freigeben(projekt, issue, art="antwort")
     return f"Gemerkt. Issue #{issue} geht weiter, sobald die laufende Aufgabe fertig ist."
 
 

@@ -11,6 +11,7 @@ ausreicht (ohne eigene Graphdatenbank).
 """
 from __future__ import annotations
 
+import json
 import re
 import sqlite3
 import time
@@ -407,3 +408,153 @@ def graph_suchen_lesen(
     graph._nur_lesend = True
     ergebnis = graph.frage_beantworten(frage, max_tiefe=max_tiefe, limit=limit)
     return {"vorhanden": True, **ergebnis}
+
+
+# ---------------------------------------------------------------- Idempotenter Import aus beziehungen.jsonl (#814 Teil 3c)
+
+
+def _person_label(eintrag: Any, *, nur_bestaetigte: bool) -> Optional[str]:
+    if not isinstance(eintrag, dict):
+        return None
+    name = " ".join(str(eintrag.get("name") or "").strip().split())
+    kennung = " ".join(str(eintrag.get("kennung") or "").strip().split())
+    bestaetigt = bool(eintrag.get("bestaetigt"))
+    if bestaetigt and name:
+        return name
+    if nur_bestaetigte:
+        return None
+    return name or kennung or None
+
+
+def beziehungen_jsonl_importieren(
+    db_pfad: Union[str, Path],
+    jsonl_pfad: Union[str, Path],
+    *,
+    nur_bestaetigte: bool = False,
+    max_zeilen: int = 50_000,
+) -> Dict[str, Any]:
+    """Importiert belegte Aussagen aus ``beziehungen.jsonl`` idempotent in ``graph_knoten``/``graph_kanten``.
+
+    Kein Netz, kein LLM-Aufruf, eine einzelne SQLite-Transaktion. Fehlt ``jsonl_pfad``,
+    wird keine Datenbankdatei angelegt.
+    """
+    quelle = Path(jsonl_pfad)
+    if not quelle.is_file():
+        return {
+            "ok": False,
+            "grund": "datei_fehlt",
+            "gelesen": 0,
+            "defekt": 0,
+            "knoten_neu": 0,
+            "kanten_neu": 0,
+        }
+
+    graph = BeziehungenGraph(db_pfad)
+    vorher = graph.statistik()
+    gelesen = 0
+    defekt = 0
+    jetzt = _jetzt_iso()
+    limit_zeilen = max(1, int(max_zeilen))
+
+    with graph._verbinden() as con:
+        knoten_cache: Dict[Tuple[str, str], int] = {
+            (str(r["typ"]), str(r["norm_name"])): int(r["id"])
+            for r in con.execute("SELECT id, typ, norm_name FROM graph_knoten").fetchall()
+        }
+
+        def _sichere_knoten(typ: str, name: str) -> Optional[int]:
+            sauber = " ".join(str(name or "").strip().split())
+            if not sauber:
+                return None
+            norm = _norm(sauber)
+            key = (typ, norm)
+            if key in knoten_cache:
+                return knoten_cache[key]
+            con.execute(
+                "INSERT OR IGNORE INTO graph_knoten (typ, name, norm_name, erstellt_am) VALUES (?, ?, ?, ?)",
+                (typ, sauber, norm, jetzt),
+            )
+            row = con.execute(
+                "SELECT id FROM graph_knoten WHERE typ = ? AND norm_name = ?",
+                (typ, norm),
+            ).fetchone()
+            if row is None:
+                return None
+            kid = int(row["id"])
+            knoten_cache[key] = kid
+            return kid
+
+        def _sichere_kante(
+            von_id: Optional[int],
+            zu_id: Optional[int],
+            relation: str,
+            fundstelle: str,
+            zeit: Optional[str],
+        ) -> None:
+            if von_id is None or zu_id is None or von_id == zu_id:
+                return
+            rel = _norm(relation)
+            if not rel or not fundstelle:
+                return
+            con.execute(
+                """
+                INSERT OR IGNORE INTO graph_kanten
+                    (von_id, zu_id, relation, fundstelle, zeit, ueberholt, erstellt_am)
+                VALUES (?, ?, ?, ?, ?, 0, ?)
+                """,
+                (von_id, zu_id, rel, fundstelle, zeit, jetzt),
+            )
+
+        with quelle.open("r", encoding="utf-8") as fh:
+            for zeilen_nr, roh in enumerate(fh, 1):
+                if gelesen >= limit_zeilen:
+                    break
+                text = roh.strip()
+                if not text:
+                    continue
+                gelesen += 1
+                try:
+                    eintrag = json.loads(text)
+                except ValueError:
+                    defekt += 1
+                    continue
+                if not isinstance(eintrag, dict):
+                    defekt += 1
+                    continue
+
+                anlass = " ".join(str(eintrag.get("anlass_id") or eintrag.get("ereignis_kennung") or "").strip().split())
+                if not anlass:
+                    defekt += 1
+                    continue
+                datum = " ".join(str(eintrag.get("datum") or "").strip().split()) or None
+                unterart = _norm(eintrag.get("unterart") or "beziehung") or "beziehung"
+                relation = f"beziehung_{unterart}"
+                fundstelle = f"beziehungen.jsonl:{zeilen_nr}"
+
+                ereignis_id = _sichere_knoten("ereignis", anlass)
+                thema = " ".join(str(eintrag.get("thema") or "").strip().split())
+                if thema:
+                    thema_id = _sichere_knoten("thema", thema)
+                    _sichere_kante(ereignis_id, thema_id, "hat_thema", fundstelle, datum)
+                kategorie = " ".join(str(eintrag.get("kategorie") or "").strip().split())
+                if kategorie and _norm(kategorie) != _norm(thema):
+                    kat_id = _sichere_knoten("thema", kategorie)
+                    _sichere_kante(ereignis_id, kat_id, "kategorie", fundstelle, datum)
+
+                personen = eintrag.get("personen")
+                if isinstance(personen, list):
+                    for p in personen:
+                        label = _person_label(p, nur_bestaetigte=nur_bestaetigte)
+                        if label:
+                            pid = _sichere_knoten("person", label)
+                            _sichere_kante(pid, ereignis_id, relation, fundstelle, datum)
+
+    nachher = graph.statistik()
+    return {
+        "ok": True,
+        "gelesen": gelesen,
+        "defekt": defekt,
+        "knoten_neu": max(0, nachher["knoten"] - vorher["knoten"]),
+        "kanten_neu": max(0, nachher["kanten_aktiv"] - vorher["kanten_aktiv"]),
+        "gesamt": nachher,
+    }

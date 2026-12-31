@@ -43,7 +43,7 @@ ERLAUBT = SEITEN | DATEN
 STEUERN_LESEN = frozenset({"/api/steuerung", "/api/verwaltung", "/api/chat/mitlesen", "/api/entscheidungen",
                            "/api/orbi/hinweise", "/api/orbi/brain", "/api/orbi/verlauf", "/api/orbi/anruf"})
 STEUERN_SENDEN = frozenset({"/api/steuerung", "/api/chat/senden", "/api/anzeige/chat", "/api/hermes/kosten/projekt", "/api/beschreibung", "/api/issue/aktion",
-                            "/api/issue/folge", "/api/projekt/folge", "/api/kontingente/messen", "/api/board/neu",
+                            "/api/issue/wartet", "/api/issue/folge", "/api/projekt/folge", "/api/kontingente/messen", "/api/board/neu",
                             "/api/orbi/frage", "/api/orbi/diktat", "/api/orbi/mikro", "/api/orbi/stimme", "/api/orbi/brain", "/api/orbi/starten", "/api/orbi/nachtrag/vorschau",
                             "/api/orbi/nachtrag/freigeben", "/api/orbi/nachtrag/status"})
 _ENTSCHEIDUNG = re.compile(r"/api/entscheidungen/[a-f0-9]{32}/(antworten|spaeter)")

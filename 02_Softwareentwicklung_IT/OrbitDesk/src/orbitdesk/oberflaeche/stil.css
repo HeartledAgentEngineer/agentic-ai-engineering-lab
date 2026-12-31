@@ -874,3 +874,7 @@
       #konsole:not([data-spalte]) #orbi, #konsole[data-spalte="orbi"] #orbi,
       #konsole[data-spalte="kommt"] #auftraege-panel, #konsole[data-spalte="da"] #dock { display:flex !important; }
     }
+    .wartet-leiste { display:flex; flex-wrap:wrap; gap:5px; margin-top:5px; }
+    .wartet-knopf { font:inherit; font-size:.68rem; color:var(--muted); background:rgba(110,205,255,.08); border:1px solid var(--rand-weich); border-radius:999px; padding:2px 8px; cursor:pointer; }
+    .wartet-knopf:hover, .wartet-knopf:focus-visible { color:var(--text); border-color:var(--rand); background:rgba(110,205,255,.18); }
+    .wartet-knopf.aktiv { color:#ffe7b0; border-color:var(--warn); background:rgba(245,185,66,.16); }
