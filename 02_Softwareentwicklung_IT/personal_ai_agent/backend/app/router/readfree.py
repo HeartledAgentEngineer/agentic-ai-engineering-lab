@@ -14,8 +14,9 @@ from app.services import pdf_aendern, pdf_ergaenzen
 from app.services.cloud_pdfs import cloud_pdfs
 
 router = APIRouter(prefix="/api/readfree")
-LIMIT = 8 * 1024 * 1024
-ZU_GROSS = "PDF zu groß: höchstens 8 MB."
+LIMIT = 64 * 1024 * 1024
+AENDERN_LIMIT = 8 * 1024 * 1024
+ZU_GROSS = "PDF zu groß: höchstens 64 MB."
 
 
 def privat(daten):
@@ -27,10 +28,14 @@ def lesen(daten: bytes):
         raise HTTPException(413, ZU_GROSS)
     if not daten.startswith(b"%PDF-"):
         raise HTTPException(422, "Die Datei ist kein PDF.")
+    return _auslesen(io.BytesIO(daten))
+
+
+def _auslesen(puffer: io.BytesIO):
     from pdfminer.high_level import extract_text
     from pdfminer.pdfdocument import PDFPasswordIncorrect
     try:
-        text = extract_text(io.BytesIO(daten), maxpages=101)
+        text = extract_text(puffer, maxpages=101, caching=False)
     except PDFPasswordIncorrect:
         raise HTTPException(422, "Das PDF ist mit einem Passwort geschützt.") from None
     except Exception:
@@ -53,12 +58,16 @@ def lesen(daten: bytes):
 
 @router.post("/lokal")
 async def lokal(request: Request):
-    daten = bytearray()
+    daten = io.BytesIO()
     async for chunk in request.stream():
-        if len(daten) + len(chunk) > LIMIT:
+        if daten.tell() + len(chunk) > LIMIT:
             raise HTTPException(413, ZU_GROSS)
-        daten.extend(chunk)
-    return await run_in_threadpool(lesen, bytes(daten))
+        daten.write(chunk)
+    daten.seek(0)
+    if daten.read(5) != b"%PDF-":
+        raise HTTPException(422, "Die Datei ist kein PDF.")
+    daten.seek(0)
+    return await run_in_threadpool(_auslesen, daten)
 
 
 class Suche(BaseModel):
@@ -93,7 +102,7 @@ class Speichern(Aenderung):
 
 
 def _pdf(dienst, fileid: int) -> bytes:
-    daten = _ergebnis(lambda: dienst.datei_bytes(fileid, max_bytes=LIMIT))
+    daten = _ergebnis(lambda: dienst.datei_bytes(fileid, max_bytes=AENDERN_LIMIT))
     if not daten.startswith(b"%PDF-"):
         raise HTTPException(422, "Die Datei ist kein PDF.")
     return daten
@@ -133,7 +142,7 @@ def aendern_speichern(auftrag: Speichern):
     dienst, zeigen, neu = _bauen(auftrag)
     if zeigen["pruefsumme"] != auftrag.pruefsumme:
         raise HTTPException(409, "Das PDF oder der Auftrag hat sich inzwischen geändert. Bitte die Vorschau neu ansehen.")
-    if len(neu) > LIMIT:
+    if len(neu) > AENDERN_LIMIT:
         raise HTTPException(413, "Die neue Fassung wäre größer als 8 MB und wurde nicht gespeichert.")
     ort = _ergebnis(lambda: dienst.datei_ort(auftrag.fileid))
     tag = date.today()

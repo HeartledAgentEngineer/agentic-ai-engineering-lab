@@ -10,7 +10,7 @@ from app.router import readfree as rf
 from app.services.pcloud_service import PCloudZuGross
 
 
-def demo():
+def demo(fuellung=0):
     text = b"BT /F1 14 Tf 50 700 Td (Testseite Alpha) Tj ET"
     objekte = [b"<< /Type /Catalog /Pages 2 0 R >>",
                b"<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
@@ -19,10 +19,13 @@ def demo():
                b"<< /Length %d >>\nstream\n" % len(text) + text + b"\nendstream"]
     pdf = b"%PDF-1.4\n"
     xref = b"xref\n0 6\n0000000000 65535 f \n"
+    if fuellung:
+        objekte.append(b"<< /Length %d >>\nstream\n" % fuellung + b"x" * fuellung + b"\nendstream")
+        xref = xref.replace(b"0 6", b"0 7")
     for nr, obj in enumerate(objekte, 1):
         xref += b"%010d 00000 n \n" % len(pdf)
         pdf += b"%d 0 obj\n" % nr + obj + b"\nendobj\n"
-    return pdf + xref + b"trailer\n<< /Size 6 /Root 1 0 R >>\nstartxref\n%d\n%%%%EOF" % len(pdf)
+    return pdf + xref + (b"trailer\n<< /Size 6 /Root 1 0 R >>\nstartxref\n%d\n%%%%EOF" % len(pdf)).replace(b"/Size 6", b"/Size 7" if fuellung else b"/Size 6")
 
 
 def test_lokal_cloud(monkeypatch):
@@ -72,3 +75,16 @@ def test_suche(monkeypatch):
     monkeypatch.setattr(rf, "cloud_pdfs", SimpleNamespace(suche=lambda q, n: stand if (q, n) == ("A", True) else None))
     antwort = rf.suche(rf.Suche(begriff="A", nachfrage=True))
     assert json.loads(antwort.body) == stand and antwort.headers["cache-control"] == "no-store"
+
+
+def test_grosse_anleitung_lokal_und_cloud(monkeypatch):
+    daten = demo(12 * 1024 * 1024)
+    assert rf.AENDERN_LIMIT < len(daten) < rf.LIMIT
+    teile = iter([daten[:3], daten[3:]])
+    async def empfang():
+        block = next(teile)
+        return {"type": "http.request", "body": block, "more_body": len(block) == 3}
+    lokal = asyncio.run(rf.lokal(Request({"type": "http"}, empfang)))
+    monkeypatch.setattr(rf, "_dienst", lambda: SimpleNamespace(datei_bytes=lambda nr, max_bytes: daten))
+    assert lokal.body == rf.cloud(rf.Auswahl(fileid=7)).body
+    assert json.loads(lokal.body)["abschnitte"][0]["text"] == "Testseite Alpha"

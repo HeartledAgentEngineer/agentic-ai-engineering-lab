@@ -11,3 +11,7 @@ Grenzen sind 8 MiB, 100 Seiten und 500.000 Zeichen. Keine OCR oder originalgetre
 Nachweis am PC mit künstlicher PDF im 360 Pixel breiten Chrome-Fenster, echtem Parser und simulierter Sprachausgabe. Die Cloud wurde durch einen Testdienst ersetzt. Echte Android-Tonwiedergabe und private Cloud-Dateien wurden nicht geprüft.
 
 Seit #849 sucht der Bereich in der ganzen Cloud: `docs/changelog-2026-12-29-pdf-cloudsuche.md`.
+
+## Große PDFs vorlesen (#939)
+
+Lokale Dateien und Cloud-PDFs mit Textschicht können bis 64 MiB eingelesen werden. Die Grenzen von 100 Seiten und 500.000 Zeichen bleiben bestehen. Die Bearbeitung bleibt auf 8 MiB beschränkt. Der lokale Upload verwendet einen einzigen Dateipuffer. Bildscans ohne Textschicht erfordern weiterhin Texterkennung.
