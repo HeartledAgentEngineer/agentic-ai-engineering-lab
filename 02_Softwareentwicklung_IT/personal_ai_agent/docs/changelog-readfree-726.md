@@ -19,3 +19,7 @@ Lokale Dateien und Cloud-PDFs mit Textschicht können bis 64 MiB eingelesen werd
 ## Lokale Browserstimme (#942)
 
 Beim Vorlesen wartet der Browser bis zu drei Sekunden auf die lokale deutsche Stimme. Stopp oder ein Dokumentwechsel beendet das Warten. Eine reine Online-Stimme bleibt ausgeschlossen. Die native Android-Sprachausgabe ist unverändert.
+
+## OpenRouter optional (#970)
+
+„OpenRouter vorlesen“ fragt vor dem Start nach Zustimmung und nennt die ungefähre Textmenge. Pro Anfrage geht nur ein Textblock einer Seite an den konfigurierten Vorlesedienst. Das Backend verlangt den separaten Vorleseschlüssel und fordert Zero Data Retention sowie ausgeschlossene Datensammlung an. Keine automatische Nutzung des Hauptschlüssels. Stopp verhindert Folgeanfragen, bereits begonnene Anfragen können Kosten verursachen. Die lokale Taste bleibt separat. Keine echte Anbieterprobe.

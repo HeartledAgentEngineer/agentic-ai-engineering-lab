@@ -4,7 +4,20 @@
     let lauf = 0, stimme = 0, teile = [], position = 0, vorlesen = false, offen = 0;
     const status = text => { el('status').textContent = text; };
     let warteAbbruch;
+    let auftrag, player, quelle;
+    function freigeben() {
+        if (player) {
+            player.onended = player.onerror = null;
+            player.pause();
+            player = null;
+        }
+        if (quelle) URL.revokeObjectURL(quelle);
+        quelle = null;
+    }
     function stopp() {
+        auftrag?.abort();
+        auftrag = null;
+        freigeben();
         warteAbbruch?.();
         stimme++;
         if (window.HeyReader) window.HeyReader.stop();
@@ -215,6 +228,56 @@
     el('aendern').onsubmit = e => { e.preventDefault(); aendern(el('auftrag').value.trim()); };
     el('lesen').onclick = () => { stopp(); lies(position, stimme); };
     el('stopp').onclick = stopp;
+    async function routerLesen(i, nr) {
+        if (nr !== stimme) return;
+        if (!teile[i]) { position = 0; status('Zu Ende gelesen.'); return; }
+        position = i;
+        let ende = i + 1;
+        let text = teile[i].text;
+        while (teile[ende] && teile[ende].seite === teile[i].seite && text.length + 1 + teile[ende].text.length <= 1800) {
+            text += ' ' + teile[ende++].text;
+        }
+        status('OpenRouter · Seite ' + teile[i].seite + ' wird geladen …');
+        auftrag = new AbortController();
+        const fehler = () => {
+            if (nr !== stimme) return;
+            stopp();
+            status('Vorlesen unterbrochen. Bitte Vorleseschlüssel und Verbindung prüfen.');
+        };
+        try {
+            const r = await fetch('/api/readfree/vorlesen', {
+                method: 'POST', cache: 'no-store', signal: auftrag.signal,
+                headers: {'Content-Type': 'application/json'}, body: JSON.stringify({text})
+            });
+            if (nr !== stimme) return;
+            if (r.status === 503) { status('Separater OpenRouter-Vorleseschlüssel fehlt.'); return; }
+            if (!r.ok) return fehler();
+            const blob = await r.blob();
+            if (nr !== stimme) return;
+            quelle = URL.createObjectURL(blob);
+            player = new Audio(quelle);
+            player.onerror = fehler;
+            player.onended = () => {
+                if (nr !== stimme) return;
+                freigeben();
+                routerLesen(ende, nr);
+            };
+            const p = document.getElementById('rf-' + teile[i].id);
+            el('text').querySelector('.aktiv')?.classList.remove('aktiv');
+            p.classList.add('aktiv');
+            p.scrollIntoView({block:'center'});
+            status('OpenRouter · Seite ' + teile[i].seite);
+            await player.play();
+        } catch (_) { fehler(); }
+    }
+    el('router').onclick = () => {
+        if (!teile.length) return;
+        const zahl = teile.slice(position).reduce((sum, a) => sum + a.text.length, 0);
+        if (!window.confirm('Ab Seite ' + teile[position].seite + ' rund ' + zahl.toLocaleString('de-DE') +
+            ' Zeichen abschnittsweise an OpenRouter und den Sprachanbieter senden? Kosten über den Vorleseschlüssel. Stopp verhindert weitere Anfragen.')) return;
+        stopp();
+        routerLesen(position, stimme);
+    };
     window.readfreeSuchen = (begriff, laut) => {
         if (typeof begriff !== 'string' || !begriff.trim()) return false;
         appAktiviereTab('readfree');

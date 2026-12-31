@@ -5,10 +5,13 @@ import re
 from datetime import date
 
 from fastapi import APIRouter, HTTPException, Request
-from fastapi.responses import JSONResponse
+from fastapi.responses import JSONResponse, Response
 from pydantic import BaseModel, Field
 from starlette.concurrency import run_in_threadpool
 
+from app.config import settings
+from app.services.llm_service import llm_service
+from app.services.openrouter_client import haerte_payload
 from app.router.cloud import _dienst, _ergebnis
 from app.services import pdf_aendern, pdf_ergaenzen
 from app.services.cloud_pdfs import cloud_pdfs
@@ -68,6 +71,30 @@ async def lokal(request: Request):
         raise HTTPException(422, "Die Datei ist kein PDF.")
     daten.seek(0)
     return await run_in_threadpool(_auslesen, daten)
+
+
+class Vorleseblock(BaseModel):
+    text: str = Field(min_length=1, max_length=2000)
+
+
+@router.post("/vorlesen")
+def vorlesen(block: Vorleseblock):
+    if not settings.openrouter_tts_key.strip():
+        raise HTTPException(503, "Separater OpenRouter-Vorleseschlüssel fehlt.")
+    try:
+        client, art = llm_service._vorlese_client()
+        if art != "eigener" or client is None:
+            raise RuntimeError("Kein Vorlesezugang")
+        audio = client.audio.speech.create(
+            model=settings.tts_model, voice=settings.tts_voice, input=block.text,
+            response_format="mp3", extra_body=haerte_payload({}),
+        ).read()
+    except Exception:
+        # Dienstfehler können Teile der Eingabe enthalten.
+        raise HTTPException(502, "Vorlesen über OpenRouter fehlgeschlagen.") from None
+    if not audio:
+        raise HTTPException(502, "OpenRouter konnte den Abschnitt nicht vorlesen.")
+    return Response(audio, media_type="audio/mpeg", headers={"Cache-Control": "no-store"})
 
 
 class Suche(BaseModel):
