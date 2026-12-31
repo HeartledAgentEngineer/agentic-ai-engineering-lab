@@ -632,6 +632,10 @@ class Leiste:
     def _beenden(self) -> None:
         self._stopp.set()
         self._messung_angefordert.set()
+        try:
+            self.icon.visible = False
+        except Exception:  # noqa: BLE001
+            pass
         self.icon.stop()
 
     def _start(self, icon) -> None:
@@ -666,6 +670,12 @@ class Leiste:
 def main() -> None:
     from . import abgeloest      # #827
     abgeloest.umgebung_saeubern()
+    try:
+        # #956: laufendes Vorgänger-Symbol sauber per Auftrag beenden (kein doppeltes/Geister-Symbol)
+        if leiste_auftrag.senden("beenden", frist=2.0):
+            time.sleep(0.4)
+    except Exception:  # noqa: BLE001 - Start nie durch fehlgeschlagenen Beenden-Auftrag blockieren
+        pass
     Leiste().run()
 
 

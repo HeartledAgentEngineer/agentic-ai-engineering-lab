@@ -55,10 +55,10 @@ def _staende(lst):
     return [f"{s.thema}: {s.status}" if s.thema else s.status for s in lst._automatik_staende]
 
 
-def test_tooltip_nennt_lage_und_verbrauch_und_hat_hoechstens_127_zeichen(lst):
+def test_tooltip_nennt_verbrauch_ohne_alte_lage_und_hat_hoechstens_127_zeichen(lst):
     zustand.aendern(lambda z: z.__class__("claude", JETZT.isoformat(), None))
     lst.aktualisieren()
-    assert lst.icon.title == "Lage 1 · Claude 62 % · Codex 1 % verbraucht"
+    assert lst.icon.title == "OrbitDesk · Claude 62 % · Codex 1 % verbraucht"
     assert len(lst.icon.title) <= 127
 
 
@@ -429,7 +429,7 @@ def test_wechselassistent_kaskade_fehler_meldet_statt_abzustuerzen(lst, monkeypa
 
 
 def test_tray_automatik_mit_kuenstlichem_codex_95_uebergibt_einmalig_an_claude(lst, tmp_path, monkeypatch):
-    from orbitdesk import assistent_vorgaenge as av, besitz, chat_nachricht, chat_zuordnung, kaskade
+    from orbitdesk import assistent_vorgaenge as av, besitz, chat_nachricht, chat_zuordnung, kaskade, zusammenhang
 
     jetzt = datetime.now(timezone.utc)
     kopf_zeit = jetzt - timedelta(minutes=2)
@@ -468,6 +468,7 @@ def test_tray_automatik_mit_kuenstlichem_codex_95_uebergibt_einmalig_an_claude(l
     monkeypatch.setattr(kaskade.time, "sleep", lambda _s: None)
     monkeypatch.setattr(kaskade.uebergabe, "haupt_wurzel", lambda _r=None: repo)
     monkeypatch.setattr(kaskade.automatik, "kopf_hash", lambda _r, _g=None: head)
+    monkeypatch.setattr(zusammenhang, "noch_ruhig", lambda *_a, **_k: "")
 
     # Mit Schwelle 96 darf ein Codex-Signal bei 95 % noch keinen Vorgang auslösen.
     anzeige.schwelle_setzen(96)
@@ -481,7 +482,7 @@ def test_tray_automatik_mit_kuenstlichem_codex_95_uebergibt_einmalig_an_claude(l
     lst._automatik_ausfuehren()
 
     vorgaenge_assistent = av.lesen_geprueft()
-    assert len(vorgaenge_assistent) == 1
+    assert len(vorgaenge_assistent) == 1, _staende(lst)
     vorgang = vorgaenge_assistent[0]
     assert vorgang.thema == "typefree"
     assert vorgang.von == "codex"
@@ -1431,3 +1432,43 @@ def test_master_folgt_takt_drosselt_auf_60_sekunden(monkeypatch):
     monkeypatch.setattr(leiste.anzeige, "master_folgt_lesen", lambda: False)
     instanz._master_folgt_takt()
     assert len(aufrufe) == 2
+
+
+def test_beenden_blendet_symbol_vor_stopp_aus(monkeypatch):
+    from orbitdesk import leiste
+
+    ereignisse = []
+
+    class FakeIcon:
+        def __init__(self, *args, **kwargs):
+            self._visible = True
+
+        @property
+        def visible(self):
+            return self._visible
+
+        @visible.setter
+        def visible(self, wert):
+            self._visible = wert
+            ereignisse.append(("visible", wert))
+
+        def stop(self):
+            ereignisse.append(("stop", True))
+
+    monkeypatch.setattr(leiste.pystray, "Icon", FakeIcon)
+    l = leiste.Leiste()
+    l._beenden()
+    assert ereignisse == [("visible", False), ("stop", True)]
+
+
+def test_main_beendet_vorgaenger_sauber_vor_start(monkeypatch):
+    from orbitdesk import abgeloest, leiste
+
+    schritte = []
+    monkeypatch.setattr(abgeloest, "umgebung_saeubern", lambda: schritte.append("saeubern"))
+    monkeypatch.setattr(leiste.leiste_auftrag, "senden", lambda art, frist=2.0: schritte.append(("senden", art)) or True)
+    monkeypatch.setattr(leiste.time, "sleep", lambda s: schritte.append(("sleep", s)))
+    monkeypatch.setattr(leiste, "Leiste", lambda: type("L", (), {"run": lambda self: schritte.append("run")})())
+
+    leiste.main()
+    assert schritte == ["saeubern", ("senden", "beenden"), ("sleep", 0.4), "run"]
