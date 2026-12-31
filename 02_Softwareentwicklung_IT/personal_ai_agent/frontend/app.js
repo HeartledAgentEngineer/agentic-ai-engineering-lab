@@ -9432,6 +9432,9 @@ class LiveVoiceClient {
         // Echo-Schutz (12.12.2026): true = Wiedergabe-Ende ist bereits gemeldet
         // (Startwert: es wurde noch nichts abgespielt).
         this._wiedergabeGemeldet = true;
+        // Issue #954: Lokale Zeitmessung vom gesendeten Sprachende bis zum ersten Wiedergabestart (nur im RAM).
+        this._antwortStartMs = null;
+        this._letzteAntwortMs = null;
 
         this.audioContext = null;
         this.audioStream = null;
@@ -9894,8 +9897,48 @@ class LiveVoiceClient {
         this.updateDiagnoseUi('thinking', 0);
     }
 
+    /** Monotone Ortszeit in Millisekunden (in Tests ueberschreibbar, Issue #954). */
+    _jetztMs() {
+        return (typeof performance !== 'undefined' && typeof performance.now === 'function')
+            ? performance.now()
+            : Date.now();
+    }
+
+    /** Zeigt die letzte Antwortzeit rein lokal in der Diagnose-Zeile an (keine Uebertragung/Speicherung). */
+    _antwortzeitAnzeigen() {
+        if (typeof document === 'undefined') return;
+        const el = document.getElementById('live-voice-latenz');
+        if (!el) return;
+        if (typeof this._letzteAntwortMs !== 'number') {
+            el.textContent = '';
+            el.hidden = true;
+            return;
+        }
+        const ms = Math.max(0, Math.round(this._letzteAntwortMs));
+        el.textContent = ms < 1000
+            ? `⏱ ${ms} ms`
+            : `⏱ ${(Math.round(ms / 100) / 10).toFixed(1).replace('.', ',')} s`;
+        el.hidden = false;
+    }
+
+    _antwortzeitLeeren() {
+        this._antwortStartMs = null;
+        this._letzteAntwortMs = null;
+        this._antwortzeitAnzeigen();
+    }
+
+    /** Schliesst die Messung genau beim ersten Wiedergabestart nach einem gesendeten speech_end ab (#954). */
+    _antwortzeitMessen() {
+        if (typeof this._antwortStartMs !== 'number') return;
+        const dauer = Math.max(0, Math.round(this._jetztMs() - this._antwortStartMs));
+        this._antwortStartMs = null;
+        this._letzteAntwortMs = dauer;
+        this._antwortzeitAnzeigen();
+    }
+
     /** grund 'laut': nur ein Geräusch. Der Server bricht dann eine Frage in Arbeit nicht ab (#875). */
     sendInterrupt(grund) {
+        if (grund !== 'laut') this._antwortStartMs = null;
         if (this.ws && this.isConnected && this.ws.readyState === (typeof WebSocket !== 'undefined' ? WebSocket.OPEN : 1)) {
             this.ws.send(JSON.stringify(grund ? { type: 'interrupt', grund } : { type: 'interrupt' }));
         }
@@ -9911,8 +9954,15 @@ class LiveVoiceClient {
 
     sendSpeechEnd() {
         if (this.ws && this.isConnected && this.ws.readyState === (typeof WebSocket !== 'undefined' ? WebSocket.OPEN : 1)) {
-            this.ws.send(JSON.stringify({ type: 'speech_end' }));
+            try {
+                this.ws.send(JSON.stringify({ type: 'speech_end' }));
+                this._antwortStartMs = this._jetztMs();
+                return true;
+            } catch (_e) {
+                return false;
+            }
         }
+        return false;
     }
 
     enqueueTtsAudio(audioB64, sentence) {
@@ -9950,14 +10000,22 @@ class LiveVoiceClient {
                 this._audioUrlFreigeben();
                 this._playNextInQueue();
             };
-            audio.play().catch((_err) => {
-                if (this.currentAudio !== audio) return;
-                this.currentAudio = null;
-                this._audioUrlFreigeben();
-                this._fehlerZeigen('Audio-Wiedergabe vom Browser blockiert — bitte erneut tippen.');
-                if (item.sentence && typeof speakResponse === 'function') speakResponse(item.sentence);
-                this._playNextInQueue();
-            });
+            const startPromise = audio.play();
+            if (startPromise && typeof startPromise.then === 'function') {
+                startPromise.then(() => {
+                    if (this.currentAudio !== audio) return;
+                    this._antwortzeitMessen();
+                }).catch((_err) => {
+                    if (this.currentAudio !== audio) return;
+                    this.currentAudio = null;
+                    this._audioUrlFreigeben();
+                    this._fehlerZeigen('Audio-Wiedergabe vom Browser blockiert — bitte erneut tippen.');
+                    if (item.sentence && typeof speakResponse === 'function') speakResponse(item.sentence);
+                    this._playNextInQueue();
+                });
+            } else if (this.currentAudio === audio) {
+                this._antwortzeitMessen();
+            }
         } catch (_e) {
             this.currentAudio = null;
             this._audioUrlFreigeben();
@@ -10009,6 +10067,7 @@ class LiveVoiceClient {
                             this._playNextInQueue();
                         };
                         src.start(0);
+                        this._antwortzeitMessen();
                     }).catch(() => {
                         if (!aktuell()) return;
                         this._currentSourceNode = null;
@@ -10146,6 +10205,7 @@ class LiveVoiceClient {
         this._pegelAnzeige = 0;
         this._pegelLetzteAnzeigeMs = 0;
         this._wiedergabeGemeldet = true;
+        this._antwortzeitLeeren();
         this.updateDiagnoseUi('idle', 0.0);
         if (typeof window !== 'undefined' && window.HeyAgentAlltag && typeof window.HeyAgentAlltag.beschaeftigt === 'function') {
             try { window.HeyAgentAlltag.beschaeftigt(true); } catch (_) {}
@@ -10329,6 +10389,7 @@ class LiveVoiceClient {
         }
         this.isCallActive = false;
         this._anfrageLaeuft = false;
+        this._antwortzeitLeeren();
         this.isMuted = false;
         this.inUtterance = false;
         this.silenceFrames = 0;
