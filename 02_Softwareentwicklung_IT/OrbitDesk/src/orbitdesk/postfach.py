@@ -95,6 +95,10 @@ TEXT_ABGABE_INFO = ("Du führst das Thema {thema} nicht mehr (Vorgang {vorgang})
 TEXTE = {"neu": TEXT_NEU, "abgabe_auftrag": TEXT_ABGABE_AUFTRAG, "abgabe_info": TEXT_ABGABE_INFO}
 ZUSATZ_ABGABE_FEHLTE = ("Die Abgabe des alten Masters fehlte – prüfe zuerst `git status` und die Kopfzeile "
                         "der laufenden Übergabe.")
+ZUSATZ_AUTOMATIK_WEITER = ("Automatische Limit-Übergabe durch OrbitDesk: Die Besitzdatei wurde bereits auf dich "
+                           "umgeschrieben. Arbeite nach erfolgreicher Quittung direkt ohne Rückfrage an den Nutzer "
+                           "weiter; stoppe nur, wenn die Quittung fehlschlägt, ein fremder Schreibzugriff läuft oder "
+                           "Arbeit verloren ginge.")
 
 
 class PostfachFehler(Exception):
@@ -231,18 +235,22 @@ def _verwerfen(datei: Path, roh: object, grund: str) -> None:
 
 
 def text(art: str, thema: str, laufend: str, vorgang_id: str, abgabe_uebersprungen: bool = False,
-         abgabe_modus: str = "frist", automatik: bool = False) -> str:
+         abgabe_modus: str = "frist", automatik: bool = False, auto_weiter: bool = False) -> str:
     """Fester Nachrichtentext einer Art (auch für die Codex-Queue). Nie eine Chat-Kennung darin.
 
     Bei der Art `neu` hängt `abgabe_uebersprungen=True` den Zusatzsatz `ZUSATZ_ABGABE_FEHLTE` an: der alte
-    Master hat nicht abgegeben, der neue soll zuerst den Stand prüfen.
+    Master hat nicht abgegeben, der neue soll zuerst den Stand prüfen. Bei automatischer Limit-Übergabe
+    (`auto_weiter=True`) weist `ZUSATZ_AUTOMATIK_WEITER` den Zielchat an, nach erfolgreicher Quittung direkt
+    ohne Rückfrage weiterzuarbeiten (#960).
     """
     if art == "neu" and automatik:
         satz = TEXT_NEU_AUTOMATIK.format(thema=thema, laufend=laufend, vorgang=vorgang_id)
         return f"{satz} {ZUSATZ_ABGABE_FEHLTE}" if abgabe_uebersprungen else satz
     satz = TEXTE[art].format(thema=thema, laufend=laufend, vorgang=vorgang_id)
     if art == "neu" and abgabe_uebersprungen:
-        return f"{satz} {ZUSATZ_ABGABE_FEHLTE}"
+        satz = f"{satz} {ZUSATZ_ABGABE_FEHLTE}"
+    if art == "neu" and auto_weiter:
+        satz = f"{satz} {ZUSATZ_AUTOMATIK_WEITER}"
     if art == "abgabe_auftrag" and abgabe_modus == "warten":
         return satz + TEXT_ABGABE_WARTEN
     return satz
@@ -257,8 +265,9 @@ def _text(inhalt: dict[str, str]) -> str:
     if vorgang is None:
         raise PostfachFehler("Vorgang nicht prüfbar; Nachricht bleibt im Postfach")
     uebersprungen = inhalt["rolle"] == "neu" and vorgang.abgabe == "uebersprungen"
+    auto_weiter = inhalt["rolle"] == "neu" and bool(vorgang.automatik_id)
     return text(inhalt["rolle"], inhalt["thema"], inhalt["laufend"], inhalt["vorgang"], uebersprungen,
-                abgabe_modus=vorgang.abgabe_modus)
+                abgabe_modus=vorgang.abgabe_modus, auto_weiter=auto_weiter)
 
 
 def _abgelaufen(bis: float | None) -> bool:

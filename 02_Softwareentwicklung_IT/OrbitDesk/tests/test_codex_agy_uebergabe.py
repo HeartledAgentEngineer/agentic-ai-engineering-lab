@@ -1,0 +1,139 @@
+"""Tests für #960: Vollautomatische Übergabe Codex -> Antigravity (Besitzumschreibung + Wecken ohne Rückfrage)."""
+from __future__ import annotations
+
+from datetime import datetime, timedelta, timezone
+from pathlib import Path
+
+import pytest
+
+from orbitdesk import (
+    agy_senden,
+    anzeige,
+    assistent,
+    assistent_vorgaenge as av,
+    besitz,
+    chat_zuordnung,
+    kaskade,
+    modi,
+    paare,
+    postfach,
+    zusammenhang,
+)
+
+JETZT = datetime(2026, 12, 31, 22, 0, tzinfo=timezone.utc)
+AGY_CHAT = "28e7af50-b7c1-4fce-b2db-429d72bc0905"
+CODEX_CHAT = "015accde-1234-7000-8000-000000000960"
+HEAD = "a" * 40
+
+
+@pytest.fixture
+def repo_umgebung(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
+    repo = tmp_path / "repo"
+    (repo / ".git").mkdir(parents=True)
+    monkeypatch.setenv("ORBITDESK_DATEN", str(tmp_path / "daten"))
+    monkeypatch.setenv("ORBITDESK_REPO", str(repo))
+    monkeypatch.setenv("ORBITDESK_CODEX_SESSIONS", str(tmp_path / "codex"))
+    return repo
+
+
+def _thema_vorbereiten(repo: Path, thema: str = "orbitdesk") -> Path:
+    laufend = paare.laufend_bilden(thema)
+    paare.setzen(thema, CODEX_CHAT, laufend, aktiv=True)
+    chat_zuordnung.bestaetigen("agy", AGY_CHAT, thema)
+    uebergabe = repo / laufend
+    uebergabe.parent.mkdir(parents=True, exist_ok=True)
+    uebergabe.write_text(
+        f"Übergabebereit: ja · {(JETZT - timedelta(minutes=2)).isoformat()} · {HEAD[:8]}\n# Stand\n",
+        encoding="utf-8",
+    )
+    modi.master_setzen(thema, modi.KONTINGENT, repo=repo)
+    master = besitz.pfad(repo, laufend)
+    besitz.schreiben(master, f"codex {(JETZT - timedelta(hours=1)).isoformat()} assistent {thema} alt-960")
+    anzeige.automatik_setzen(True)
+    return master
+
+
+def test_codex_limit_schreibt_besitz_vor_wecken_auf_agy_und_weckt_ohne_rueckfrage(
+    repo_umgebung: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    master = _thema_vorbereiten(repo_umgebung, "orbitdesk")
+    ereignisse: list[tuple[str, str, list[str]]] = []
+
+    def fake_agy_lauf(befehl: list[str], env: dict[str, str], timeout: int) -> tuple[int, str]:
+        # Zum Zeitpunkt des Weckens muss die Besitzdatei bereits auf agy stehen!
+        aktueller_besitz = besitz.besitzer(besitz.lesen(master))
+        ereignisse.append((aktueller_besitz, befehl[-1], list(befehl)))
+        return 0, "{}"
+
+    def fake_git(cwd: Path, args: list[str]) -> str:
+        if args[:2] == ["rev-parse", "HEAD"]:
+            return HEAD
+        return ""
+
+    monkeypatch.setattr(zusammenhang, "noch_ruhig", lambda *a, **k: "")
+    monkeypatch.setattr(zusammenhang, "vor_zustellung", lambda *a, **k: True)
+    monkeypatch.setattr(zusammenhang, "abloesen", lambda *a, **k: None)
+
+    verf = {
+        "claude": kaskade.HarnessStand("claude", kaskade.LIMIT, "Woche 100 %", max_prozent=100.0, reset=JETZT + timedelta(days=2)),
+        "codex": kaskade.HarnessStand("codex", kaskade.LIMIT, "5h 100 %", max_prozent=100.0, reset=JETZT + timedelta(hours=3)),
+        "agy": kaskade.HarnessStand("agy", kaskade.FREI, "Gemini 12 %", max_prozent=12.0, reset=None),
+        "hermes": kaskade.HarnessStand("hermes", kaskade.FREI, "API", max_prozent=0.0, reset=None),
+    }
+
+    def fortsetzer(vorgang_id: str, **kwargs):
+        return assistent.fortsetzen(vorgang_id, agy_transport=fake_agy_lauf, **kwargs)
+
+    staende = kaskade.lauf(
+        JETZT,
+        repo=repo_umgebung,
+        verfuegbarkeiten_fn=lambda thema="": verf,
+        warte=lambda _s: None,
+        head=HEAD,
+        git=fake_git,
+        fortsetzer=fortsetzer,
+        an=True,
+    )
+    assert staende and staende[0].thema == "orbitdesk"
+
+    # 1. Besitzdatei wurde VOR dem Wecken auf agy umgeschrieben
+    assert len(ereignisse) == 1
+    besitz_beim_wecken, nachrichtentext, befehl = ereignisse[0]
+    assert besitz_beim_wecken == "agy"
+    assert "--as-user" in befehl
+    assert postfach.ZUSATZ_AUTOMATIK_WEITER in nachrichtentext
+    assert "ohne Rückfrage" in nachrichtentext
+
+    # 2. Postfach-Abholung enthält denselben klaren Automatik-Zusatz
+    abgeholt = postfach.abholen("agy", AGY_CHAT, repo=repo_umgebung)
+    assert len(abgeholt) == 1
+    assert postfach.ZUSATZ_AUTOMATIK_WEITER in abgeholt[0].text
+
+    # 3. Antigravity quittiert erfolgreich ohne Besitzkonflikt
+    vorgang = av.lesen_geprueft()[-1]
+    assert vorgang.ziel == "agy"
+    quittiert = av.quittieren(vorgang.id, "neu", repo=repo_umgebung, jetzt=JETZT + timedelta(seconds=5))
+    assert quittiert.phase == "bestaetigt"
+
+
+def test_assistent_wecken_agy_fallback_ohne_as_user(repo_umgebung: Path) -> None:
+    aufrufe: list[list[str]] = []
+
+    def lauf_mit_fallback(befehl: list[str], env: dict[str, str], timeout: int) -> tuple[int, str]:
+        aufrufe.append(list(befehl))
+        if "--as-user" in befehl:
+            return 1, '{"error": "not a sidecar"}'
+        return 0, "{}"
+
+    erg = agy_senden.nachricht_senden(AGY_CHAT, "Test-Übergabe", titel="OrbitDesk: orbitdesk", lauf=lauf_mit_fallback, als_user=True)
+    assert erg == "ok"
+    assert len(aufrufe) == 2
+    assert "--as-user" in aufrufe[0]
+    assert "--as-user" not in aufrufe[1]
+
+
+def test_uebergabe_prompt_weist_ohne_rueckfrage_an() -> None:
+    prompt = agy_senden.uebergabe_prompt("orbitdesk", ".hermes/uebergabe/laufend/orbitdesk.md", quelle="Codex")
+    assert "auf `agy` umgeschrieben" in prompt
+    assert "ohne Rückfrage" in prompt
+    assert "Kette: Codex → Antigravity" in prompt
