@@ -608,11 +608,13 @@
       if (limitEntwarnungBestaetigt(kontingente, gemerkt)) { hinweisMerken("limit", ""); }
       return;
     }
+    // #968: Kontingente sind auf den Karten sichtbar. Nur die echte Rückfrage braucht Platz.
+    if (steuer.automatik === true) { return; }
     var namen = limit.map(function (k) { return (NAME[k.harness] || k.harness) + (k.reset ? " (frei ab " + uhrzeit(k.reset) + ")" : ""); });
-    var wirkung = limitWirkung(steuer.automatik === true, steuer.themen || [], limit.map(function (k) { return k.harness; }));
+    var wirkung = limitWirkung(false, steuer.themen || [], limit.map(function (k) { return k.harness; }));
     var text = namen.join(", ") + (namen.length > 1 ? " sind" : " ist") + " im Limit. " + wirkung.text;
     var harnesse = limit.map(function (k) { return k.harness; }).sort();
-    var lage = limitLageSchluessel(limit, wirkung, steuer.automatik === true);
+    var lage = limitLageSchluessel(limit, wirkung, false);
     var neuesFenster = limitNeuesFenster(limit, gemerkt);
     if (gemerkt && !neuesFenster) {
       var alleBekannt = harnesse.every(function (h) { return gemerkt.harnesse.indexOf(h) >= 0; });
@@ -626,14 +628,6 @@
       limitFrage();
     }
     z.title = wirkung.liste.join("\n");
-    if (steuer.automatik === true) {
-      if (!wirkung.bleibt) { z.classList.add("info"); }
-      z.classList.remove("hidden");
-      knoten("span", text, z);
-      steuerKnopf(z, "Selbst wählen", selbstWaehlen);
-      hinweisKnopf(z, zu);
-      return;
-    }
     var schluessel = limit.map(function (k) { return k.harness; }).sort().join(",");
     if (limitAbgelehnt[schluessel]) { return; }
     z.classList.remove("hidden");

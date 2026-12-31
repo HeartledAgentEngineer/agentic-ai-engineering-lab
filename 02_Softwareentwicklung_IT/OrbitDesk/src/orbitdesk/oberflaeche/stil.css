@@ -161,25 +161,11 @@
       position:fixed; inset:0; z-index:1; pointer-events:none;
       display:grid; grid-template-rows:clamp(290px, 45vh, 560px) minmax(0,1fr); padding:6px 1.2vw 8px;
     }
-    /* #634: Aufgaben mit offener Entscheidung stehen in der Hangarmitte zwischen Start- und Landeplatz. */
-    #geparkt {
-      position:absolute; left:50%; top:clamp(300px, 47vh, 580px); transform:translateX(-50%); z-index:0; pointer-events:none;
-      display:flex; gap:12px; justify-content:center; width:min(660px, 40vw); max-height:38vh;
-    }
-    #geparkt:empty { display:none; }
-    #fragen { flex:none; border:1px solid var(--warn); border-radius:8px; padding:4px 8px; font-size:.8rem; }
-    #fragen summary { cursor:pointer; min-height:28px; line-height:28px; font-weight:600; } #fragen > div { max-height:38vh; overflow:auto; }
+    #fragen { flex:none; padding:0 6px; font-size:.8rem; }
+    #fragen summary { color:var(--muted); cursor:pointer; padding:6px 0; }
+    #fragen > div { max-height:32vh; overflow:auto; overflow-wrap:anywhere; }
     #fragen .frage { padding:6px 0; border-top:1px solid rgba(120,180,240,.2); }
-    #fragen textarea { width:100%; min-height:44px; margin:5px 0; box-sizing:border-box; font:inherit; resize:vertical; }
-    #fragen button { min-height:36px; margin-right:6px; }
-    #geparkt .park {
-      pointer-events:auto; flex:1 1 0; min-width:0; max-width:330px; overflow:auto; padding:10px 12px; border-radius:12px; font-size:.82rem;
-      background:rgba(7,16,32,.94); border:1px solid #f2b84b; color:#e6f0ff; overflow-wrap:anywhere;
-    }
-    #geparkt .park b { display:block; margin-bottom:4px; }
-    #geparkt .park textarea { width:100%; min-height:52px; margin:6px 0; box-sizing:border-box; font:inherit; resize:vertical; }
-    #geparkt .park button { min-height:38px; }
-    @media (max-width:900px) { #geparkt { width:94vw; } }
+    #fragen button { min-height:36px; }
     #hangar-buehne {
       position:relative; width:100%; height:100%; pointer-events:none;
       display:grid; grid-template-columns:16% 68% 16%;
@@ -363,8 +349,9 @@
     .konto-balken { flex:0 0 110px; height:6px; border-radius:3px; background:rgba(140,200,255,.16); overflow:hidden; }
     .konto-balken i { display:block; height:100%; background:#6fbf8f; } .konto-balken.knapp i { background:var(--warn); } .konto-balken.voll i { background:var(--rot); }
     .kosten-zeile { display:flex; justify-content:space-between; gap:6px; }
-    .kosten-zeile.warn { color:var(--warn); font-weight:600; }
-    .kosten-zeile.stopp { color:var(--rot); font-weight:700; }
+    .kosten-projekte:empty { display:none; }
+    .kosten-projekte .kosten-zeile span:first-child { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+    .kosten-projekte .kosten-zeile span:last-child { white-space:nowrap; font-variant-numeric:tabular-nums; }
 
     /* Kompakte Projekt-Auswahl als Dropdown (keine Scrollleiste mehr) + Limit-Status daneben */
     #baum {

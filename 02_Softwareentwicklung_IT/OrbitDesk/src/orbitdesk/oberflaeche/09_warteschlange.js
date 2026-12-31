@@ -74,65 +74,33 @@
     dockZeigen();
     return folgeSenden("/api/projekt/folge", { folge: liste }, "projektfolge", vorher);
   }
-  // #634: Wer gerade tippt, verliert beim Auffrischen nichts.
-  var parkText = {};
   function geparktListe() {
     var alle = (board && board.geparkt) || {};
     return Object.keys(alle).map(function (nr) { return alle[nr]; }).filter(function (z) { return z.phase !== "gebeten"; }).sort(      // #694: gebeten ist noch nicht geparkt
       function (x, y) { return x.zeit - y.zeit; });
   }
-  function geparktZeigen() {
-    var feld = el("geparkt"), liste = geparktListe(), stand = JSON.stringify(liste);
-    if (feld.dataset.stand === stand) { return; }
-    var aktiv = document.activeElement && feld.contains(document.activeElement) ? document.activeElement.dataset.nr : "";
-    feld.dataset.stand = stand; leeren(feld);
-    liste.forEach(function (z) {
-      var k = knoten("div", undefined, feld, "park");
-      knoten("b", "#" + z.issue + " " + z.projekt + " · geparkt", k);
-      knoten("div", z.frage || z.text, k);
-      if (z.antwort) { knoten("div", "Deine Antwort: " + z.antwort, k); }
-      if (z.phase !== "geparkt" || z.antwort) { knoten("div", z.text, k); }
-      if (z.phase !== "geparkt") { return; }
-      var t = knoten("textarea", undefined, k);
-      t.dataset.nr = String(z.issue); t.maxLength = 1000; t.placeholder = "Deine Entscheidung"; t.value = parkText[z.issue + "|" + z.frage] || z.antwort || "";
-      t.setAttribute("aria-label", "Entscheidung zu Issue " + z.issue);
-      t.addEventListener("input", function () { parkText[z.issue + "|" + z.frage] = t.value; });
-      var s = knoten("button", "Antworten", k);
-      s.type = "button";
-      s.addEventListener("click", function () {
-        if (!t.value.trim()) { t.focus(); return; }
-        s.disabled = true;
-        issueAktion(z.issue, "antwort", t.value, function (ok) { s.disabled = false; if (ok) { delete parkText[z.issue + "|" + z.frage]; } }, z.frage);
-      });
-      if (aktiv === String(z.issue)) { t.focus(); }
-    });
-  }
-  // #649: Alles, was die Chats vom Nutzer brauchen, an einer Stelle. Geparkte haben ihr Feld zusätzlich im Hangar.
-  var fragenText = {};
+  // #971: Eine einklappbare Leseliste bei Orbi. Nur das vorhandene Chatfeld nimmt Antworten an.
   function chatFragenZeigen() {
-    var feld = el("fragen"), liste = (board && board.fragen) || [], stand = JSON.stringify(liste);
-    if (!feld || feld.dataset.stand === stand) { return; }
-    var inhalt = feld.querySelector("div"), dort = document.activeElement, aktiv = dort && inhalt.contains(dort) ? dort.dataset.frage : "";
-    feld.dataset.stand = stand; feld.classList.toggle("hidden", !liste.length); leeren(inhalt);
-    feld.querySelector("summary").textContent = "Das brauchen die Chats von dir · " + liste.length;
+    var feld = el("fragen"), liste = (board && board.fragen) || [];
+    if (!feld) { return; }
+    var stand = JSON.stringify(liste.map(function (f) { return [f.projekt, f.issue, f.frage]; }));
+    if (feld.dataset.stand === stand) { return; }
+    feld.dataset.stand = stand;
+    feld.open = false;
+    feld.classList.toggle("hidden", !liste.length);
+    var inhalt = feld.querySelector("div");
+    leeren(inhalt);
+    feld.querySelector("summary").textContent = "Rückfragen · " + liste.length;
     liste.forEach(function (f) {
-      var k = f.projekt + "#" + f.issue + "#" + f.frage, z = knoten("div", undefined, inhalt, "frage");
-      knoten("b", f.projekt + (f.issue ? " · #" + f.issue : ""), z); knoten("div", f.frage, z);
-      if (!f.issue) { knoten("div", "Ohne Issue-Nummer: Sag es Orbi oder antworte im Chat.", z, "warum"); return; }
-      var t = knoten("textarea", undefined, z), knoepfe = [];
-      t.dataset.frage = k; t.maxLength = 1000; t.placeholder = "Deine Antwort"; t.value = fragenText[k] || "";
-      t.setAttribute("aria-label", "Antwort an " + f.projekt);
-      t.addEventListener("input", function () { fragenText[k] = t.value; });
-      function schicken(text) {
-        if (!text.trim()) { t.focus(); return; }
-        knoepfe.forEach(function (b) { b.disabled = true; });
-        issueAktion(f.issue, "antwort", text, function (ok) { knoepfe.forEach(function (b) { b.disabled = false; }); if (ok) { delete fragenText[k]; } }, f.frage);
-      }
-      [["Antworten", function () { schicken(t.value); }], ["Habe ich erledigt", function () { schicken("Das habe ich erledigt."); }]].forEach(function (p) {
-        var b = knoten("button", p[0], z); b.type = "button"; b.addEventListener("click", p[1]); knoepfe.push(b);
-      });
-      if (aktiv === k) { t.focus(); }
+      var z = knoten("div", undefined, inhalt, "frage");
+      knoten("b", f.projekt + (f.issue ? " · #" + f.issue : ""), z);
+      knoten("div", f.frage, z);
     });
+    if (liste.length) {
+      var k = knoten("button", "Zum Orbi-Chat", inhalt);
+      k.type = "button";
+      k.addEventListener("click", function () { feld.open = false; el("orbi-text").focus(); });
+    }
   }
   // #616: Was nach der laufenden Aufgabe kommt, als ein Satz am Kopf des Projekts. Der Grund steht nur da, wenn es klemmt.
   function folgeSatz(f, laeuft, reihe) {
@@ -155,10 +123,13 @@
       aus.push({ text: haengt.text, dringend: true, knopf: haengt.sperre && ["Sperre lösen …", function () { steuerAktion("git_sperre", null, null); }] });
     }
     if (liegt) { aus.push({ text: liegt.text, dringend: true, knopf: ["Mit anderem Programm starten", function () { auftragStarten(liegt.nummer, "auto"); }] }); }      // #694
-    if (anstoss) {      // #632: Orbi hat geantwortet oder braucht den Nutzer
-      aus.push({ text: anstoss.text + " " + datum(new Date(anstoss.zeit * 1000).toISOString()), dringend: anstoss.phase !== "uebergeben",
+    // Nutzerfragen stehen bei Orbi. Den bisherigen Fortsetzen-Knopf für konkrete Issues behalten.
+    if (anstoss && (anstoss.phase !== "nutzer" || anstoss.issue)) {
+      var rueckfrage = anstoss.phase === "nutzer";
+      aus.push({ text: rueckfrage ? "Rückfrage bei Orbi · #" + anstoss.issue : anstoss.text + " " + datum(new Date(anstoss.zeit * 1000).toISOString()),
+        dringend: !rueckfrage && anstoss.phase !== "uebergeben",
         knopf: anstoss.phase === "nutzer" && anstoss.issue && ["Fortsetzen …", function () { fragen("Projekt " + p + " fortsetzen"); }],      // #717: erst die Vorschau
-        mehr: [anstoss.frage && "Frage: " + anstoss.frage, anstoss.antwort && "Orbi: " + anstoss.antwort].filter(Boolean) });
+        mehr: !rueckfrage && anstoss.antwort ? ["Orbi: " + anstoss.antwort] : [] });
     }
     if (wartet) { aus.push({ text: wartet.satz || wartet.text, dringend: true }); }      // #597
     if (ziel) {      // #593
@@ -456,7 +427,6 @@
   }
 
   function dockZeigen() {
-    geparktZeigen();
     chatFragenZeigen(); if (board && board.bericht) { ansagen(board.bericht); } ablaufAnsagen(board && board.ereignisse); ereignisseZeigen(board && board.ereignisse);
     if (ziehen) { return; }      // #200: nicht unter der Maus neu zeichnen
     if (fokusProjekt) { fokusBauen(fokusProjekt); }

@@ -438,7 +438,40 @@
     kostenListeZeichnen();
   });
 
-  function kostenKarteZeichnen(eltern, kosten, hermesStand) {
+  // #969: Nur die gefilterte Chatliste verwenden, nie das monatliche Projektbudget.
+  var kostenKurz = null;
+  async function kostenKurzliste(box, zeitraum) {
+    var jetzt = Date.now(), zugang = token();
+    if (!kostenKurz || kostenKurz.zeit !== zeitraum || kostenKurz.zugang !== zugang ||
+        jetzt >= kostenKurz.bis) {
+      var neu = { zeit: zeitraum, zugang: zugang, bis: jetzt + 30000 };
+      kostenKurz = neu;
+      neu.liste = fetch("/api/hermes/kosten?zeitraum=" + encodeURIComponent(zeitraum),
+        { headers: { Authorization: "Bearer " + zugang }, cache: "no-store" })
+        .then(function (r) { return r.ok ? r.json() : null; })
+        .then(function (d) {
+          if (!d || d.zeitraum !== zeitraum || !d.summe || !Array.isArray(d.chats)) { return null; }
+          return d.chats.filter(function (c) { return c.aufrufe > 0; }).map(function (c) {
+            var preis = c.ohne_preis === c.aufrufe || !Number.isFinite(c.usd) ? "kein Preis" : usd(c.usd);
+            return [c.titel, preis];
+          });
+        }).catch(function () { return null; });
+    }
+    var stand = kostenKurz;
+    stand.box = box;
+    leeren(box);
+    var liste = await stand.liste;
+    if (stand !== kostenKurz || stand.box !== box || zugang !== token()) { return; }
+    stand.box = null;
+    if (!liste) { knoten("div", "Chatkosten nicht verfügbar", box); return; }
+    liste.forEach(function (eintrag) {
+      var z = knoten("div", undefined, box, "kosten-zeile");
+      knoten("span", eintrag[0], z).title = eintrag[0];
+      knoten("span", eintrag[1], z);
+    });
+  }
+
+  function kostenKarteZeichnen(eltern, kosten) {
     var box = knoten("div", undefined, eltern, "kont");
     box.style.borderLeft = "3px solid " + farbe("hermes");
     var kopf = knoten("div", undefined, box, "kont-titel");
@@ -460,25 +493,10 @@
       var auf = knoten("button", "Alle Chats ›", reihe, "kont-knopf");
       auf.type = "button"; box.classList.add("klickbar"); box.title = "Klick zeigt alle Chats mit Modell, Verbrauch und Kosten";
       box.addEventListener("click", kostenOeffnen);      // die ganze Karte, der Knopf ist der Weg für die Tastatur
+      kostenKurzliste(knoten("div", undefined, box, "kosten-projekte"), gewaehlt.dataset.zeitraum);
     } else {
       knoten("div", "Kostenprotokoll von Hermes nicht gefunden", box, "kont-zeit");
     }
-
-    var proj = (kosten && kosten.je_projekt) || [];
-    var pBox = knoten("div", undefined, box, "kosten-projekte");
-    if (!proj.length) {
-      var stTxt = hermesStand && hermesStand.zustand === "FREI"
-        ? "Hermes bereit · noch keine API-Kosten gebucht"
-        : "Keine Projektdaten in kosten_budget";
-      knoten("div", stTxt, pBox);
-      return;
-    }
-    proj.forEach(function (pr) {
-      var cls = "kosten-zeile" + (pr.stopp ? " stopp" : pr.warnung ? " warn" : "");
-      var z = knoten("div", undefined, pBox, cls);
-      knoten("span", pr.thema, z);
-      knoten("span", usd(pr.kosten_usd) + " / " + usd(pr.budget_usd), z);
-    });
   }
 
   function energieZeigen(kontingente, abos, kosten) {
@@ -500,7 +518,7 @@
         var ziel = zielFuer(abo.master || abo.harness || abo.name);
         if (ziel) { aboKarteZeichnen(ziel, abo); }
       });
-      if (rechts) { kostenKarteZeichnen(rechts, kosten || {}, nach.hermes); }
+      if (rechts) { kostenKarteZeichnen(rechts, kosten || {}); }
       return;
     }
     REIHE.forEach(function (h) {
