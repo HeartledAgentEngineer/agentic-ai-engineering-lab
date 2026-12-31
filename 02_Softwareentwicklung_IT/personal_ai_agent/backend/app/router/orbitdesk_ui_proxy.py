@@ -33,6 +33,8 @@ _GET_PFADE = frozenset({
     "leitwarte.js",
     "api/status",
     "api/board",
+    "api/version",
+    "api/aktivitaet",
     "api/orbi/verlauf",
     "api/orbi/nebenher",
     "api/orbi/hinweise",
@@ -68,17 +70,42 @@ def pfad_erlaubt(methode: str, pfad: str) -> bool:
     return False
 
 
+_PROXY_BOOT_JS = (
+    "(function(){'use strict';"
+    "try{"
+    "sessionStorage.setItem('orbitdesk_mobile_token','proxy-aktiv');"
+    "sessionStorage.setItem('orbitdesk_token','proxy-aktiv');"
+    "}catch(_e){}"
+    "}());\n"
+)
+
+
 def _inhalt_umschreiben(pfad: str, content_type: str, daten: bytes) -> bytes:
     """Schreibt Root-Pfade in OrbitDesk-HTML/JS auf `/api/orbitdesk-ui/...` um."""
     ct = (content_type or "").lower()
     if "text/html" in ct:
         text = daten.decode("utf-8", errors="replace")
+        boot_tag = '<script src="/api/orbitdesk-ui/proxy-boot.js"></script>'
         text = text.replace('src="/app.js', 'src="/api/orbitdesk-ui/app.js')
         text = text.replace("src='/app.js", "src='/api/orbitdesk-ui/app.js")
         text = text.replace('src="/leitwarte.js', 'src="/api/orbitdesk-ui/leitwarte.js')
         text = text.replace("src='/leitwarte.js", "src='/api/orbitdesk-ui/leitwarte.js")
         text = text.replace('href="/leitwarte', 'href="/api/orbitdesk-ui/leitwarte')
         text = text.replace('href="/"', 'href="/api/orbitdesk-ui/"')
+        # Boot-Skript VOR app.js/leitwarte.js einhaengen, damit sessionStorage den
+        # nicht-geheimen Platzhalter traegt (echtes Bearer-Token setzt nur der Proxy).
+        if '<script src="/api/orbitdesk-ui/app.js' in text:
+            text = text.replace(
+                '<script src="/api/orbitdesk-ui/app.js',
+                boot_tag + '<script src="/api/orbitdesk-ui/app.js',
+                1,
+            )
+        elif '<script src="/api/orbitdesk-ui/leitwarte.js' in text:
+            text = text.replace(
+                '<script src="/api/orbitdesk-ui/leitwarte.js',
+                boot_tag + '<script src="/api/orbitdesk-ui/leitwarte.js',
+                1,
+            )
         return text.encode("utf-8")
     if "javascript" in ct or pfad.endswith(".js"):
         text = daten.decode("utf-8", errors="replace")
@@ -178,6 +205,21 @@ async def _proxy_ausfuehren(request: Request, pfad: str) -> Response:
         content=neu_daten,
         status_code=status,
         media_type=ct.split(";")[0].strip() if ct else "application/octet-stream",
+        headers={
+            "Cache-Control": "no-store",
+            "X-Frame-Options": "SAMEORIGIN",
+            "Content-Security-Policy": _PROXY_CSP,
+        },
+    )
+
+
+@router.get("/proxy-boot.js")
+def proxy_boot_js() -> Response:
+    """Setzt im iframe einen nicht-geheimen Platzhalter fuer sessionStorage (CSP script-src 'self')."""
+    return Response(
+        content=_PROXY_BOOT_JS.encode("utf-8"),
+        status_code=200,
+        media_type="application/javascript",
         headers={
             "Cache-Control": "no-store",
             "X-Frame-Options": "SAMEORIGIN",

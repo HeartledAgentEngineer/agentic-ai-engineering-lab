@@ -47,6 +47,8 @@ def test_proxy_html_js_umschreibung_bearer_und_sameorigin(monkeypatch):
         aufrufe.append((methode, url, dict(headers), body))
         if url.endswith("/api/status"):
             return 200, "application/json", b'{"ok":true}'
+        if url.endswith("/api/board"):
+            return 200, "application/json", b'{"projekte":[]}'
         if url.endswith("/"):
             return 200, "text/html; charset=utf-8", b'<html><script src="/app.js"></script></html>'
         if url.endswith("/app.js"):
@@ -65,12 +67,29 @@ def test_proxy_html_js_umschreibung_bearer_und_sameorigin(monkeypatch):
     assert r_root.status_code == 200
     assert r_root.headers.get("x-frame-options") == "SAMEORIGIN"
     assert "frame-ancestors 'self'" in (r_root.headers.get("content-security-policy") or "")
-    assert 'src="/api/orbitdesk-ui/app.js"' in r_root.text
+    # proxy-boot.js wird VOR app.js eingebunden, damit OrbitDesk nicht am Token-Dialog stehen bleibt
+    boot_pos = r_root.text.find('<script src="/api/orbitdesk-ui/proxy-boot.js"></script>')
+    app_pos = r_root.text.find('<script src="/api/orbitdesk-ui/app.js')
+    assert boot_pos != -1 and app_pos != -1 and boot_pos < app_pos
     assert "geheim-token" not in r_root.text
+
+    r_boot = client.get("/api/orbitdesk-ui/proxy-boot.js")
+    assert r_boot.status_code == 200
+    assert "orbitdesk_mobile_token" in r_boot.text
+    assert "proxy-aktiv" in r_boot.text
+    assert "geheim-token" not in r_boot.text
 
     r_js = client.get("/api/orbitdesk-ui/app.js")
     assert r_js.status_code == 200
     assert "fetch('/api/orbitdesk-ui/api/board')" in r_js.text
+
+    # Client sendet Platzhalter-Bearer -> Proxy ueberschreibt serverseitig mit echtem Token
+    r_board = client.get(
+        "/api/orbitdesk-ui/api/board",
+        headers={"Authorization": "Bearer proxy-aktiv"},
+    )
+    assert r_board.status_code == 200
+    assert r_board.json() == {"projekte": []}
 
     # Bearer-Token wurde nur serverseitig an OrbitDesk uebergeben
     assert all(h.get("Authorization") == "Bearer geheim-token" for _, _, h, _ in aufrufe)
