@@ -137,7 +137,7 @@
         }
         try {
             const lokal = weg === 'lokal';
-            if (lokal && daten.size > 8388608) { status('PDF zu groß: höchstens 8 MB.'); return; }
+            if (lokal && daten.size > 64 * 1024 * 1024) { status('PDF zu groß: höchstens 64 MB.'); return; }
             const r = await fetch('/api/readfree/' + weg, {method:'POST', cache:'no-store',
                 headers:{'Content-Type':lokal ? 'application/pdf' : 'application/json'},
                 body: lokal ? daten : JSON.stringify(daten)});
