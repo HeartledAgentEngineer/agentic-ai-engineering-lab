@@ -487,6 +487,54 @@ def _whatsapp_anlass_vorschlaege(args: Dict[str, Any]) -> Ergebnis:
     return Ergebnis(_kuerzen(text), quellen=vorschlaege_bild_quellen(fund["vorschlaege"]))
 
 
+# ── Werkzeug: beziehungen_graph_suchen (31.12.2026, Issue #814 Teil 3) ─────
+
+def _beziehungen_graph_suchen(args: Dict[str, Any]) -> Ergebnis:
+    from app.services.archiv_suche import archiv_suche
+    from app.services.beziehungen_graph import graph_status_lesen, graph_suchen_lesen
+
+    frage = str(args.get("frage") or "").strip()
+    if len(frage) < 2:
+        return Ergebnis("Bitte eine Frage oder einen Namen (mindestens 2 Zeichen) angeben.", ok=False)
+
+    status = graph_status_lesen(archiv_suche.pfad)
+    if not status["vorhanden"]:
+        return Ergebnis(
+            "Der Beziehungs-Graph ist noch nicht angelegt (keine Archiv-Datenbank gefunden). "
+            "Sage das ehrlich und erfinde keine Verbindungen."
+        )
+    if status["kanten_aktiv"] == 0:
+        return Ergebnis(
+            "Im Beziehungs-Graph sind aktuell noch keine aktiven Verbindungen gespeichert. "
+            "Sage das ehrlich und nutze bei Bedarf archiv_suchen."
+        )
+
+    max_tiefe = _ganzzahl(args.get("max_tiefe"), 2, 1, 3)
+    anzahl = _ganzzahl(args.get("anzahl"), 10, 1, 20)
+    fund = graph_suchen_lesen(archiv_suche.pfad, frage, max_tiefe=max_tiefe, limit=anzahl)
+    if not fund["treffer"]:
+        return Ergebnis(
+            f"Im Beziehungs-Graph wurden zu „{frage}“ keine passenden Verbindungen gefunden "
+            f"(Bestand: {status['knoten']} Knoten, {status['kanten_aktiv']} aktive Kanten). "
+            "Erfinde keine Zusammenhänge."
+        )
+
+    zeilen = []
+    for i, t in enumerate(fund["treffer"], 1):
+        ziel = t["knoten"]
+        schritte = " -> ".join(
+            f"{s['von']} [{s['relation']}] {s['zu']}" + (f" ({s['zeit']})" if s.get("zeit") else "")
+            for s in t["pfad"]
+        )
+        belege = ", ".join(t["fundstellen"])
+        zeilen.append(f"{i}. {ziel['name']} ({ziel['typ']}, {t['tiefe']}-Hop): {schritte} | Fundstelle: {belege}")
+    text = (
+        f"Treffer im Beziehungs-Graph zu „{frage}“ (nur belegte aktive Kanten):\n"
+        + "\n".join(zeilen)
+    )
+    return Ergebnis(_kuerzen(text))
+
+
 # ── Werkzeug: android_steuern (31.12.2026, Issue #65) ──────────────────────
 
 def _android_steuern(args: Dict[str, Any]) -> Ergebnis:
@@ -1878,6 +1926,19 @@ REGISTER: Dict[str, Werkzeug] = {w.name: w for w in [
         }),
         _whatsapp_anlass_vorschlaege,
         "🔧 bündelt Anlass-Vorschläge aus WhatsApp-Bildern …",
+    ),
+    Werkzeug(
+        "beziehungen_graph_suchen",
+        "Sucht rein lesend 1- bis 3-Hop-Verbindungen zwischen Personen, Orten, Ereignissen und Themen "
+        "im lokalen SQLite-Beziehungsgraph samt Pflicht-Fundstellen. Für Fragen über indirekte Zusammenhänge "
+        "wie 'welches Thema verbindet Person X mit Ereignis Y', 'wer war über Ort Z mit X verbunden'.",
+        _obj({
+            "frage": {"type": "string", "description": "Frage oder Name einer Person, eines Ortes, Ereignisses oder Themas"},
+            "max_tiefe": {"type": "integer", "minimum": 1, "maximum": 3, "description": "Maximale Hop-Tiefe (Standard 2)"},
+            "anzahl": {"type": "integer", "minimum": 1, "maximum": 20, "description": "Höchstzahl Treffer (Standard 10)"},
+        }, ["frage"]),
+        _beziehungen_graph_suchen,
+        "🔧 sucht Verbindungen im Beziehungs-Graph …",
     ),
     Werkzeug(
         "android_steuern",

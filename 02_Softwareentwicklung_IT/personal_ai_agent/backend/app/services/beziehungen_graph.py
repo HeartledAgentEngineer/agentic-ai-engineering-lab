@@ -42,6 +42,8 @@ class BeziehungenGraph:
         LifeArchiveDB(self.db_pfad).close()
 
     def _verbinden(self) -> sqlite3.Connection:
+        if getattr(self, "_nur_lesend", False):
+            return _ro_verbinden(self.db_pfad)
         con = sqlite3.connect(str(self.db_pfad))
         con.row_factory = sqlite3.Row
         con.execute("PRAGMA foreign_keys = ON;")
@@ -338,3 +340,70 @@ def messen_gegen_wortsuche(
         "sqlite_reicht": dauer_je_frage_ms < 250.0 and graph_ok >= flach_ok,
         "details": details,
     }
+
+
+# ---------------------------------------------------------------- Rein lesende Abfrage-Helfer (#814 Teil 3b)
+
+
+def _ro_verbinden(db_pfad: Path) -> sqlite3.Connection:
+    con = sqlite3.connect(f"file:{db_pfad.resolve()}?mode=ro", uri=True)
+    con.row_factory = sqlite3.Row
+    return con
+
+
+def _hat_graph_tabellen(con: sqlite3.Connection) -> bool:
+    rows = con.execute(
+        "SELECT name FROM sqlite_master WHERE type='table' AND name IN ('graph_knoten', 'graph_kanten')"
+    ).fetchall()
+    return len(rows) == 2
+
+
+def graph_status_lesen(db_pfad: Optional[Union[str, Path]]) -> Dict[str, Any]:
+    """Liest die Graph-Statistik streng lesend, ohne eine fehlende DB anzulegen."""
+    if not db_pfad:
+        return {"vorhanden": False, "knoten": 0, "kanten_aktiv": 0, "kanten_ueberholt": 0}
+    pfad = Path(db_pfad)
+    if not pfad.is_file():
+        return {"vorhanden": False, "knoten": 0, "kanten_aktiv": 0, "kanten_ueberholt": 0}
+    try:
+        with _ro_verbinden(pfad) as con:
+            if not _hat_graph_tabellen(con):
+                return {"vorhanden": True, "knoten": 0, "kanten_aktiv": 0, "kanten_ueberholt": 0}
+            knoten = con.execute("SELECT COUNT(*) FROM graph_knoten").fetchone()[0]
+            kanten_aktiv = con.execute("SELECT COUNT(*) FROM graph_kanten WHERE ueberholt = 0").fetchone()[0]
+            kanten_alt = con.execute("SELECT COUNT(*) FROM graph_kanten WHERE ueberholt = 1").fetchone()[0]
+    except sqlite3.Error:
+        return {"vorhanden": False, "knoten": 0, "kanten_aktiv": 0, "kanten_ueberholt": 0}
+    return {
+        "vorhanden": True,
+        "knoten": int(knoten),
+        "kanten_aktiv": int(kanten_aktiv),
+        "kanten_ueberholt": int(kanten_alt),
+    }
+
+
+def graph_suchen_lesen(
+    db_pfad: Optional[Union[str, Path]],
+    frage: str,
+    *,
+    max_tiefe: int = 2,
+    limit: int = 12,
+) -> Dict[str, Any]:
+    """Sucht 1- bis 3-Hop-Verbindungen streng lesend, ohne eine fehlende DB anzulegen."""
+    if not db_pfad:
+        return {"vorhanden": False, "erkannte_knoten": [], "treffer": [], "fundstellen": []}
+    pfad = Path(db_pfad)
+    if not pfad.is_file():
+        return {"vorhanden": False, "erkannte_knoten": [], "treffer": [], "fundstellen": []}
+    try:
+        with _ro_verbinden(pfad) as con:
+            if not _hat_graph_tabellen(con):
+                return {"vorhanden": True, "erkannte_knoten": [], "treffer": [], "fundstellen": []}
+    except sqlite3.Error:
+        return {"vorhanden": False, "erkannte_knoten": [], "treffer": [], "fundstellen": []}
+
+    graph = BeziehungenGraph.__new__(BeziehungenGraph)
+    graph.db_pfad = pfad
+    graph._nur_lesend = True
+    ergebnis = graph.frage_beantworten(frage, max_tiefe=max_tiefe, limit=limit)
+    return {"vorhanden": True, **ergebnis}
