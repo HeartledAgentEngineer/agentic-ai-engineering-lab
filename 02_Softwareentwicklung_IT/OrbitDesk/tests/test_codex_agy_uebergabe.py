@@ -7,16 +7,19 @@ from pathlib import Path
 import pytest
 
 from orbitdesk import (
+    agy_automatik,
     agy_senden,
     anzeige,
     assistent,
     assistent_vorgaenge as av,
+    automatik,
     besitz,
     chat_zuordnung,
     kaskade,
     modi,
     paare,
     postfach,
+    signale,
     zusammenhang,
 )
 
@@ -220,3 +223,52 @@ def test_neuer_agy_chat_wird_passiv_angelegt_und_erst_nach_besitzwechsel_geweckt
     vorgang = av.lesen_geprueft()[-1]
     quittiert = av.quittieren(vorgang.id, "neu", repo=repo_umgebung, jetzt=JETZT + timedelta(seconds=5))
     assert quittiert.phase == "bestaetigt"
+
+
+def test_agy_automatik_legt_neuen_chat_ebenfalls_passiv_vor_besitzwechsel_an(
+    repo_umgebung: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Runde-2-Blocker-Regression (#960): auch `agy_automatik.lauf` nutzt `nur_anlegen=True` vor dem Besitzwechsel."""
+    thema = "typefree"
+    laufend = paare.laufend_bilden(thema)
+    paare.setzen(thema, CODEX_CHAT, laufend, aktiv=True)
+    uebergabe = repo_umgebung / laufend
+    uebergabe.parent.mkdir(parents=True, exist_ok=True)
+    uebergabe.write_text(f"Übergabebereit: ja · {JETZT.isoformat()} · {HEAD[:8]}\n# Stand\n", encoding="utf-8")
+    modi.master_setzen(thema, modi.KONTINGENT, repo=repo_umgebung)
+    master = besitz.pfad(repo_umgebung, laufend)
+    besitz.schreiben(master, f"codex {(JETZT - timedelta(hours=1)).isoformat()} assistent {thema} alt-960")
+    anzeige.automatik_setzen(True)
+
+    aufrufe: list[tuple[str, str, str]] = []
+    neuer_chat_id = "dddddddd-4444-4444-8444-444444444444"
+
+    def fake_agy_lauf(befehl: list[str], env: dict[str, str], timeout: int) -> tuple[int, str]:
+        aktueller_besitz = besitz.besitzer(besitz.lesen(master))
+        aktion = "new-conversation" if "new-conversation" in befehl else "send-message"
+        aufrufe.append((aktion, aktueller_besitz, befehl[-1]))
+        if aktion == "new-conversation":
+            return 0, f'{{"conversationId": "{neuer_chat_id}"}}'
+        return 0, "{}"
+
+    monkeypatch.setattr(zusammenhang, "vor_zustellung", lambda *a, **k: True)
+    monkeypatch.setattr(agy_senden, "_standard_lauf", fake_agy_lauf)
+    monkeypatch.setattr(
+        agy_senden,
+        "_befehl_und_umgebung",
+        lambda umgebung=None, datei=None: (["agentapi"], {"ANTIGRAVITY_LS_ADDRESS": "127.0.0.1:42", "ANTIGRAVITY_CSRF_TOKEN": "t"}),
+    )
+
+    messung = automatik.Messung(
+        signale.Kontingent("Claude", (signale.Fenster("Woche", 100.0, JETZT + timedelta(days=2)),), stand=JETZT - timedelta(minutes=1)),
+        signale.Kontingent("Codex", (signale.Fenster("5h", 100.0, JETZT + timedelta(hours=3)),), stand=JETZT - timedelta(minutes=1)),
+    )
+    staende = agy_automatik.lauf(JETZT, repo=repo_umgebung, messung=messung, schwelle=95, an=True)
+    assert staende and staende[0].thema == thema
+    assert len(aufrufe) == 2
+    assert aufrufe[0][0] == "new-conversation"
+    assert aufrufe[0][1] == "codex"
+    assert "noch keinen Schritt beginnen" in aufrufe[0][2]
+    assert "masterwechsel postfach" not in aufrufe[0][2]
+    assert aufrufe[1][0] == "send-message"
+    assert aufrufe[1][1] == "agy"
