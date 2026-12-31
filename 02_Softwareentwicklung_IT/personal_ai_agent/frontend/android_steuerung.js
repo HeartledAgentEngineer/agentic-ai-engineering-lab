@@ -66,7 +66,7 @@
         if (!geprueft) return false;
 
         if (typeof document === 'undefined') return false;
-        const zielBox = container || document.getElementById('chat-messages');
+        const zielBox = container || document.getElementById('messages');
         if (!zielBox) return false;
 
         const karte = document.createElement('div');

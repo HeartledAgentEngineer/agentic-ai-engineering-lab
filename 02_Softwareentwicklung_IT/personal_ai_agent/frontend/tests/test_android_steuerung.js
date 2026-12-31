@@ -38,7 +38,7 @@ function laden({ fetchResult = { ok: true, status: 200, json: async () => ({ sta
         localStorage: { getItem: (k) => (k === 'api_key' ? 'test-key' : null) },
         document: {
             createElement: fakeEl,
-            getElementById: (id) => (id === 'chat-messages' ? chatBox : null),
+            getElementById: (id) => (id === 'messages' ? chatBox : null),
         },
         fetch: async (url, opts) => {
             fetchCalls.push({ url, opts });
@@ -100,9 +100,10 @@ test('Klick auf Ausfuehren sendet POST /api/android/aktion mit bestaetigt=true (
     assert.ok(status.textContent.includes('Ausgeführt'));
 });
 
-test('app.js verdrahtet android_steuern und index.html laedt android_steuerung.js', () => {
+test('app.js verdrahtet android_steuern und index.html enthaelt #messages + android_steuerung.js', () => {
     assert.ok(appSrc.includes("if (name === 'android_steuern') return window.androidSteuernVorschlagen?.(p) === true;"));
-    assert.ok(htmlSrc.includes('android_steuerung.js?v=20261231A'));
+    assert.ok(htmlSrc.includes('id="messages"'));
+    assert.ok(htmlSrc.includes('android_steuerung.js?v=20261231B'));
     const m = htmlSrc.match(/app\.js\?v=(\d{8}[A-Z])/);
     assert.ok(m && m[1] >= '20261231F');
 });
