@@ -405,6 +405,9 @@ class OrbitDeskWebServer(ThreadingHTTPServer):
             if parkend := {nr: z for nr, z in geparkt.status().items() if int(nr) in offen}:
                 ruhend = {z["branch"] for z in parkend.values() if z["phase"] in ("geparkt", "beantwortet")}
                 board = dict(board, geparkt=parkend, prs=[p for p in board.get("prs") or [] if p.get("branch") not in ruhend])
+            from . import issue_wartet
+            if wartend_issues := issue_wartet.status(board.get("issues") or []):
+                board = dict(board, wartende_issues=wartend_issues)      # #926
             if gruende := ci_grund.status(board.get("prs") or []):
                 board = dict(board, ci_gruende=gruende)      # #677
             if landungen := landung.status():
@@ -424,6 +427,9 @@ class OrbitDeskWebServer(ThreadingHTTPServer):
             from .leitwarte_technik import karten_sperren
             stand = karten_sperren(issue_stand(board), board.get("technik") or {})
             for nr, z in (board.get("geparkt") or {}).items():
+                if int(nr) in stand.get("karten", {}):
+                    stand["karten"][int(nr)] = {**stand["karten"][int(nr)], "startklar": False, "grund": z["text"]}
+            for nr, z in (board.get("wartende_issues") or {}).items():      # #926
                 if int(nr) in stand.get("karten", {}):
                     stand["karten"][int(nr)] = {**stand["karten"][int(nr)], "startklar": False, "grund": z["text"]}
             board = dict(board, issue_stand=stand)
@@ -493,6 +499,7 @@ _POST_ROUTEN = {
     "/api/projekt/folge": "_post_projekt_folge",
     "/api/beschreibung": "_post_beschreibung",
     "/api/issue/aktion": "_post_issue_aktion",
+    "/api/issue/wartet": "_post_issue_wartet",
     "/api/kontingente/messen": "_post_kontingente_messen",
     "/api/board/neu": "_post_board_neu",
     "/api/orbi/brain": "_post_orbi_brain",
@@ -1367,6 +1374,35 @@ class _OrbitDeskHandler(BaseHTTPRequestHandler):
             self._sende_json(HTTPStatus.OK, dict(self.server.leitwartenstand(), neu_gelesen=gelungen))
         except Exception:  # noqa: BLE001 - saubere Antwort statt Verbindungsabbruch
             self._sende_json(HTTPStatus.SERVICE_UNAVAILABLE, {"fehler": "Der Stand lässt sich gerade nicht neu lesen."})
+
+    def _post_issue_wartet(self) -> None:      # #926: Issue als „wartet auf Antwort/Messung“ kennzeichnen oder wieder einreihen
+        from . import issue_wartet
+        body, err_code, err_msg = self._json_body_lesen()
+        if err_code is not None or body is None:
+            self._sende_json(err_code or HTTPStatus.BAD_REQUEST, {"fehler": err_msg})
+            return
+        projekt = str(body.get("projekt") or "").strip()
+        try:
+            nr = int(body.get("nummer"))
+        except (TypeError, ValueError):
+            self._sende_json(HTTPStatus.BAD_REQUEST, {"fehler": "Ungültige Issue-Nummer."})
+            return
+        art = str(body.get("art") or "").strip().lower()
+        grund = str(body.get("grund") or "").strip()
+        try:
+            if not art or art in ("frei", "aufheben", "einreihen"):
+                entfernt = issue_wartet.freigeben(projekt, nr)
+                self._sende_json(HTTPStatus.OK, {"ok": True, "wartet": False, "entfernt": entfernt,
+                                                 "text": f"#{nr} wieder in die Reihe aufgenommen",
+                                                 "wartende_issues": issue_wartet.status()})
+                return
+            eintrag = issue_wartet.markieren(projekt, nr, art, grund)
+        except ValueError as fehler:
+            self._sende_json(HTTPStatus.BAD_REQUEST, {"fehler": str(fehler)})
+            return
+        self._sende_json(HTTPStatus.OK, {"ok": True, "wartet": True, "eintrag": eintrag,
+                                         "text": f"#{nr}: {eintrag['text']}",
+                                         "wartende_issues": issue_wartet.status()})
 
     def _post_orbi_brain(self) -> None:      # #198: Profil setzen
         body, err_code, err_msg = self._json_body_lesen()

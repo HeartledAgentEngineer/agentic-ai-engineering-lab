@@ -1,7 +1,13 @@
-## Unveröffentlicht
+## [0.13.15] - 2026-12-31
+
+### Hinzugefügt
+
+- Issues lassen sich in der Warteschlange (oder per GitHub-Label `wartet:antwort` / `wartet:messung`) als „wartet auf Antwort oder Messung“ kennzeichnen und wieder einreihen; der Zustand erscheint in der Warteschlange und auf der Shuttle-Plakette (#926).
+- Folgeaufträge (`folge_dienst`) und das Parken (`geparkt.naechste`) überspringen wartende Issues und nennen die übersprungenen Nummern samt Grund; geht eine Antwort ein (`geparkt.antworten` / `orbi_fragen.antworten`), rückt das Issue automatisch wieder in die Reihe (#926).
+
+### Geändert
 
 - Offene Fragen sind bei Orbi unter „Rückfragen“ aufklappbar. Die doppelten Fragetexte in der Projektübersicht und die Eingabefelder im Hangar entfallen (#971).
-
 - Bei aktiver Automatik bleiben Limitmeldungen auf den Kontingentkarten. Der große Hinweis entfällt (#968).
 - Die Hermes-Karte zeigt je Chat mit Aufrufen den Betrag für den gewählten Zeitraum ohne Projektbudget (#969).
 
