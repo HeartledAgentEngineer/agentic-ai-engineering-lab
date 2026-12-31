@@ -54,6 +54,9 @@ def test_ohne_schalter_nur_kosten_und_kein_text(index, modell, tmp_path, capsys)
     assert messen.main(["--index", index]) == 0
     aus = capsys.readouterr().out
     assert "KI-Gespraeche: 4, davon als Messfrage geeignet: 4, ausgewaehlt: 4" in aus and "US-Dollar" in aus
+    assert "lokal, 0 US-Dollar Modellkosten" in aus
+    assert "Summe Fragenliste und Erkenntnisse" in aus and "ohne Einbettungen" in aus
+    assert "Eingabe 0.1, Ausgabe 0.4" in aus
     assert not modell and [p.name for p in tmp_path.iterdir()] == ["archiv_index.db"]
 
 
@@ -98,3 +101,9 @@ def test_ohne_bedeutungssuche_keine_halbe_messung(index, modell, monkeypatch):
 def test_auswahl_ist_gleichmaessig_und_fest():
     assert messen.auswahl(range(100), 4) == [12, 37, 62, 87] == messen.auswahl(range(100), 4)
     assert messen.auswahl([1, 2], 4) == [1, 2]
+
+def test_vorschau_rechnet_lange_gespraeche_vollstaendig():
+    assert messen.erkenntnis_vorschau([], (1, 2)) == (0, 0)
+    anzahl, usd = messen.erkenntnis_vorschau([12001, 12000, 0], (1, 2))
+    assert anzahl == 3
+    assert usd == pytest.approx((24001 / 3 + 3 * 250 + 3 * 800 * 2) * 5 / 1_000_000)
