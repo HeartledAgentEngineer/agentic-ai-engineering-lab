@@ -9636,9 +9636,11 @@ class LiveVoiceClient {
         this._gebundenerChat = chat;
         const url = `${proto}//${host}/api/voice/stream/${this.sessionId}?conversation_id=${encodeURIComponent(chat)}`;
         try {
-            this.ws = new WebSocket(url);
+            const verbindung = new WebSocket(url);
+            this.ws = verbindung;
             this.ws.binaryType = 'arraybuffer';
             this.ws.onopen = () => {
+                if (this.ws !== verbindung) return;
                 this.isConnected = true;
                 this._reconnectAttempts = 0;
                 this.lastError = '';
@@ -9654,6 +9656,7 @@ class LiveVoiceClient {
                 this._autoUiAktualisieren();
             };
             this.ws.onmessage = (event) => {
+                if (this.ws !== verbindung) return;
                 try {
                     const msg = JSON.parse(event.data);
                     if (msg.type === 'interrupted') {
@@ -9723,6 +9726,7 @@ class LiveVoiceClient {
                 } catch (_e) {}
             };
             this.ws.onclose = () => {
+                if (this.ws !== verbindung) return;
                 this.isConnected = false;
                 this._anfrageLaeuft = false;
                 if (this.state === 'thinking') this.state = 'idle';
@@ -9731,14 +9735,17 @@ class LiveVoiceClient {
                     this.lastToolText = 'Verbindung wird neu aufgebaut (' + this._reconnectAttempts + '/' + this._maxReconnectAttempts + ') …';
                     this._autoUiAktualisieren();
                     this._reconnectTimer = setTimeout(() => {
+                        if (this.ws !== verbindung) return;
+                        this._reconnectTimer = null;
                         if (this.isCallActive && !this._userHangup) this.connect(this.sessionId, this._gebundenerChat || this._aktuellerChat());
                     }, 800);
                 } else if (this.isCallActive && !this._userHangup) {
-                    this._androidAnrufAudio(false);
+                    this.stopCall();
                     this._fehlerZeigen('Verbindung zu Orbi unterbrochen.');
                 }
             };
             this.ws.onerror = (err) => {
+                if (this.ws !== verbindung) return;
                 console.warn('Live-Voice WebSocket Fehler:', err);
                 this._fehlerZeigen('Sprach-Verbindung fehlgeschlagen.');
             };
