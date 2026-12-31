@@ -9163,6 +9163,7 @@ function sprachBedienen(name, p) {
         return Boolean(document.getElementById('alltag-text')?.value.trim()) && sprachKlick('alltag-senden');
     }
     if (name === 'handy_suchen') return window.handySuchen?.(p.app, p.begriff) === true;
+    if (name === 'android_steuern') return window.androidSteuernVorschlagen?.(p) === true;
     if (name === 'pdf_suchen') {
         sprachFensterSchliessen();
         return window.readfreeSuchen?.(p.begriff, p.vorlesen === true) === true;
