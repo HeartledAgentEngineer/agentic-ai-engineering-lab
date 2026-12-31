@@ -388,6 +388,75 @@ def _analysiere_einzelbefehl(segment: str) -> Optional[Dict[str, Any]]:
             "antwort": "Öffne " + anzeige,
         }
 
+    # ── Android-Steuerung am Handy (Issue #65: Lautstaerke, Musik, Helligkeit — immer mit Bestaetigung) ──
+    m_handy_laut = re.fullmatch(
+        r"(?:mach|stell|setz(?:e)?)\s+(?:die\s+)?(?:handy[- ]?(?:medien)?lautst[äa]rke|medienlautst[äa]rke\s+am\s+handy|lautst[äa]rke\s+am\s+handy)\s+(?:auf\s+)?(\d{1,2})\s*[.!?]?",
+        s,
+        flags=re.IGNORECASE,
+    )
+    if m_handy_laut:
+        stufe = int(m_handy_laut.group(1))
+        if 0 <= stufe <= 15:
+            return {
+                "aktion": "android_steuern",
+                "parameter": {
+                    "unteraktion": "lautstaerke_setzen",
+                    "stream": "medien",
+                    "stufe": stufe,
+                    "bestaetigung_erforderlich": True,
+                },
+                "antwort": f"Soll ich die Handy-Lautstärke auf {stufe} stellen?",
+            }
+
+    m_handy_musik = re.fullmatch(
+        r"(?:(?:mach|schalt(?:e)?)\s+die\s+musik\s+am\s+handy\s+(weiter|zur[üu]ck|aus|stopp|an|pause)"
+        r"|(pausier(?:e)?|stopp(?:e)?)\s+die\s+musik\s+am\s+handy)\s*[.!?]?",
+        s,
+        flags=re.IGNORECASE,
+    )
+    if m_handy_musik:
+        wort = (m_handy_musik.group(1) or m_handy_musik.group(2) or "").lower()
+        zuordnung = {
+            "weiter": "weiter",
+            "zurück": "zurueck",
+            "zurueck": "zurueck",
+            "aus": "stopp",
+            "stopp": "stopp",
+            "stoppe": "stopp",
+            "an": "play_pause",
+            "pause": "play_pause",
+            "pausier": "play_pause",
+            "pausiere": "play_pause",
+        }
+        befehl = zuordnung.get(wort, "play_pause")
+        return {
+            "aktion": "android_steuern",
+            "parameter": {
+                "unteraktion": "musik_steuern",
+                "befehl": befehl,
+                "bestaetigung_erforderlich": True,
+            },
+            "antwort": f"Soll ich am Handy den Musikbefehl „{befehl}“ ausführen?",
+        }
+
+    m_handy_hell = re.fullmatch(
+        r"(?:mach|stell|setz(?:e)?)\s+(?:die\s+)?(?:handy[- ]?helligkeit|helligkeit\s+am\s+handy)\s+(?:auf\s+)?(\d{2,3})\s*[.!?]?",
+        s,
+        flags=re.IGNORECASE,
+    )
+    if m_handy_hell:
+        wert = int(m_handy_hell.group(1))
+        if 10 <= wert <= 255:
+            return {
+                "aktion": "android_steuern",
+                "parameter": {
+                    "unteraktion": "helligkeit_setzen",
+                    "wert": wert,
+                    "bestaetigung_erforderlich": True,
+                },
+                "antwort": f"Soll ich die Handy-Helligkeit auf {wert} stellen?",
+            }
+
     return None
 
 
@@ -426,9 +495,12 @@ def analysiere_sprachbefehl(text: str) -> Dict[str, Any]:
         if befehl:
             gefundene_aktionen.append(befehl)
 
-    # Ein unverstandener Vorsatz kann die Suche verneinen oder als Beispiel kennzeichnen.
+    # Ein unverstandener Vorsatz kann die Suche oder Handy-Steuerung verneinen oder als Beispiel kennzeichnen.
     if len(gefundene_aktionen) < len(trenner):
-        gefundene_aktionen = [a for a in gefundene_aktionen if a["aktion"] != "handy_suchen"]
+        gefundene_aktionen = [
+            a for a in gefundene_aktionen
+            if a["aktion"] not in ("handy_suchen", "android_steuern")
+        ]
 
     # Blieb ein Teil des Satzes unverstanden, wird kein PDF geändert: Ein halber Auftrag wäre ein anderer Auftrag.
     # Dasselbe gilt für zwei PDF-Aufträge in einem Satz: Die Vorschau zeigt nur einen.
