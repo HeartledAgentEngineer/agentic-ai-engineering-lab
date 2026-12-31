@@ -1,5 +1,11 @@
 ## Unveröffentlicht
 
+## [0.13.12] - 2026-12-31
+
+### Behoben
+
+- Der lokale Kurztest (`scripts/testbereiche.py --passend`) führt die schnellen Wächtertests (`test_umbenennung.py`, `test_klartext.py`) immer mit aus und bezieht bei Änderungen an `orbi_sitzung.py` die direkten Nutzer-Tests (schnellste zuerst, innerhalb der 2-Minuten-Grenze) ein, damit Regelverstöße und Querwirkungen wie in PR #922 und #923 schon vor dem Hochladen auffallen (#925).
+
 ## [0.13.11] - 2026-12-30
 
 ### Neu
