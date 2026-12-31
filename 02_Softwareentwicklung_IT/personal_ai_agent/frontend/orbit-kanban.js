@@ -20,6 +20,7 @@
     const offen = {'In Arbeit': true, 'In Prüfung': true, 'Offen': false};
     let zeit = '';
     let sichtbar = false;
+    let veraltet = false;
 
     // Labels und Branches schreiben dasselbe Projekt mit Unterstrich oder Bindestrich.
     const schluessel = projekt => String(projekt).toLowerCase().replaceAll('_', '-');
@@ -62,13 +63,14 @@
                 'padding:10px 12px;margin:8px 0;border-left:3px solid #ffca66;background:#241f10;border-radius:6px'));
         }
         if (limits && limits.length) {
-            hinweisListe.append(zeile('Limits: ' + limits.map(l => l.programm + ' '
+            hinweisListe.append(zeile((veraltet ? 'Letzter Stand · Limits: ' : 'Limits: ') + limits.map(l => l.programm + ' '
                 + (l.zustand === 'limit' ? 'voll' + (l.reset ? ' bis ' + new Date(l.reset).toLocaleString('de-DE', {dateStyle: 'short', timeStyle: 'short'}) : '')
                     : l.prozent === null ? 'nicht gemessen' : Math.round(l.prozent) + ' %')).join(' · '), 'margin:8px 0;color:#8a9'));
         }
         projektListe.replaceChildren();
         for (const p of projekte.filter(e => !filter.value || schluessel(e.projekt) === schluessel(filter.value))) {
-            const [wort, farbe] = LAGE[p.lage] || LAGE.unklar;
+            const [wort, liveFarbe] = LAGE[p.lage] || LAGE.unklar;
+            const farbe = veraltet ? '#9ab' : liveFarbe;
             const karte = document.createElement(p.url ? 'a' : 'div');
             karte.style.cssText = 'display:block;min-height:44px;padding:12px;margin:8px 0;background:#14271e;border-radius:10px;color:inherit;'
                 + 'text-decoration:none;border-left:4px solid ' + farbe;
@@ -77,7 +79,7 @@
                 karte.target = '_blank';
                 karte.rel = 'noopener noreferrer';
             }
-            const kopf = zeile(p.projekt, 'font-weight:bold');
+            const kopf = zeile((veraltet ? 'Letzter Stand · ' : '') + p.projekt, 'font-weight:bold');
             karte.append(kopf, zeile([p.agent, wort, vor(p.zeit)].filter(Boolean).join(' · '), 'color:' + farbe));
             if (p.nummer) karte.append(zeile('#' + p.nummer + ' ' + p.titel));
             if (p.worktree) karte.append(zeile('Arbeitsordner: ' + p.worktree, 'overflow-wrap:anywhere'));
@@ -124,9 +126,9 @@
         neu.disabled = true;
         if (still !== true) stand.textContent = 'Projekte werden geladen …';
         const meldungen = {
-            einrichten: 'Noch keine Verbindung zu OrbitDesk. Im Agenten fehlen Adresse und Schlüssel deines PCs.',
+            einrichten: 'Noch keine Verbindung zu OrbitDesk. Öffne am PC in OrbitDesk Einstellungen → Handy. Hinterlege die Adresse und den Handyschlüssel im Agenten.',
             gesperrt: 'Die eingetragene PC-Adresse ist gesperrt. Erlaubt sind nur Adressen im privaten Netz.',
-            kein_zugang: 'Dein PC ist erreichbar, aber OrbitDesk lässt dieses Handy noch nicht zu. Dafür fehlt am PC noch die Freigabe in OrbitDesk.',
+            kein_zugang: 'Dein PC ist erreichbar, aber OrbitDesk lässt dieses Handy noch nicht zu. Öffne am PC in OrbitDesk Einstellungen → Handy und prüfe die Freigabe.',
             schluessel: 'OrbitDesk kennt den hinterlegten Schlüssel nicht. Trag den aktuellen Schlüssel neu ein.',
             offline: 'Dein PC ist gerade nicht erreichbar. Prüf, ob er an ist und OrbitDesk läuft.',
             fehler: 'OrbitDesk hat unverständlich geantwortet. Versuch es gleich noch einmal.'
@@ -135,9 +137,12 @@
             const res = await fetch('/api/voice/pc-kanban', {cache: 'no-store'});
             const daten = res.ok ? await res.json() : {status: 'fehler'};
             if (!['ok', 'veraltet'].includes(daten.status)) {
+                veraltet = true;
+                if (zuletzt) uebersichtAnzeigen();
                 stand.textContent = (meldungen[daten.status] || meldungen.fehler) + zeit;
                 return;
             }
+            veraltet = daten.status === 'veraltet';
             const {abruf, ...inhalt} = daten;
             zeit = ' · Letzter Abruf ' + new Date(abruf).toLocaleString('de-DE');
             const info = daten.karten.length ? daten.karten.length + (daten.karten.length === 1 ? ' Aufgabe' : ' Aufgaben') : 'Keine offenen Aufgaben';
@@ -164,7 +169,9 @@
             if (filter.selectedIndex < 0) filter.selectedIndex = 0;
             anzeigen();
         } catch {
+            veraltet = true;
             stand.textContent = 'Verbindung zur App unterbrochen' + zeit;
+            if (zuletzt) uebersichtAnzeigen();
         } finally {
             neu.disabled = false;
         }
