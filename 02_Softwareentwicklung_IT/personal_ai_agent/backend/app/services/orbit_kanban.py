@@ -121,6 +121,7 @@ def projekte_lesen(board, karten):
                 plaetze[_schluessel(name)] = (str(name), platz)
     namen = {_schluessel(k["projekt"]): k["projekt"] for k in reversed(karten) if k["projekt"] != "Unbekannt"}
     projekte = []
+    nummern = Counter(k.get("nummer") for k in karten)
     for kennung in namen.keys() | plaetze.keys():
         name, platz = plaetze.get(kennung, (namen.get(kennung), {}))
         eigene = [k for k in karten if _schluessel(k["projekt"]) == kennung]
@@ -129,7 +130,15 @@ def projekte_lesen(board, karten):
                    and p.get("merge") != "gelandet"), None)
         stand = ((pr or {}).get("landung") or {}).get("stand")
         aktiv = platz.get("status") == "aktiv"
+        # Nur die normale Belegung darf den kurzen Arbeitsordner nennen.
+        normal = board.get("belegungen")
+        baum = platz.get("worktree")
+        sichtbar = (aktiv and karte.get("repository") and nummern[karte["nummer"]] == 1
+                    and platz.get("branch") and isinstance(normal, dict)
+                    and normal.get(name) is platz and isinstance(baum, str)
+                    and re.fullmatch(r"wt-[A-Za-z0-9][A-Za-z0-9_-]{0,59}", baum))
         projekte.append({
+            **({"worktree": baum} if sichtbar else {}),
             "projekt": namen.get(kennung, name), "nummer": karte.get("nummer"), "titel": karte.get("titel", ""),
             "url": karte.get("url", ""),
             "lage": "frei" if not platz else "unklar" if not aktiv else "wartet" if platz.get("art") == "wartet" else "arbeitet",

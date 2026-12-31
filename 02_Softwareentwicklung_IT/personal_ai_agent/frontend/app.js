@@ -9432,6 +9432,9 @@ class LiveVoiceClient {
         // Echo-Schutz (12.12.2026): true = Wiedergabe-Ende ist bereits gemeldet
         // (Startwert: es wurde noch nichts abgespielt).
         this._wiedergabeGemeldet = true;
+        // Issue #954: Lokale Zeitmessung vom gesendeten Sprachende bis zum ersten Wiedergabestart (nur im RAM).
+        this._antwortStartMs = null;
+        this._letzteAntwortMs = null;
 
         this.audioContext = null;
         this.audioStream = null;
@@ -9636,9 +9639,11 @@ class LiveVoiceClient {
         this._gebundenerChat = chat;
         const url = `${proto}//${host}/api/voice/stream/${this.sessionId}?conversation_id=${encodeURIComponent(chat)}`;
         try {
-            this.ws = new WebSocket(url);
+            const verbindung = new WebSocket(url);
+            this.ws = verbindung;
             this.ws.binaryType = 'arraybuffer';
             this.ws.onopen = () => {
+                if (this.ws !== verbindung) return;
                 this.isConnected = true;
                 this._reconnectAttempts = 0;
                 this.lastError = '';
@@ -9654,6 +9659,7 @@ class LiveVoiceClient {
                 this._autoUiAktualisieren();
             };
             this.ws.onmessage = (event) => {
+                if (this.ws !== verbindung) return;
                 try {
                     const msg = JSON.parse(event.data);
                     if (msg.type === 'interrupted') {
@@ -9723,6 +9729,7 @@ class LiveVoiceClient {
                 } catch (_e) {}
             };
             this.ws.onclose = () => {
+                if (this.ws !== verbindung) return;
                 this.isConnected = false;
                 this._anfrageLaeuft = false;
                 if (this.state === 'thinking') this.state = 'idle';
@@ -9731,14 +9738,17 @@ class LiveVoiceClient {
                     this.lastToolText = 'Verbindung wird neu aufgebaut (' + this._reconnectAttempts + '/' + this._maxReconnectAttempts + ') …';
                     this._autoUiAktualisieren();
                     this._reconnectTimer = setTimeout(() => {
+                        if (this.ws !== verbindung) return;
+                        this._reconnectTimer = null;
                         if (this.isCallActive && !this._userHangup) this.connect(this.sessionId, this._gebundenerChat || this._aktuellerChat());
                     }, 800);
                 } else if (this.isCallActive && !this._userHangup) {
-                    this._androidAnrufAudio(false);
+                    this.stopCall();
                     this._fehlerZeigen('Verbindung zu Orbi unterbrochen.');
                 }
             };
             this.ws.onerror = (err) => {
+                if (this.ws !== verbindung) return;
                 console.warn('Live-Voice WebSocket Fehler:', err);
                 this._fehlerZeigen('Sprach-Verbindung fehlgeschlagen.');
             };
@@ -9841,6 +9851,7 @@ class LiveVoiceClient {
     }
 
     stopPlaybackImmediately() {
+        this._wiedergabeId = null;
         // Echo-Schutz: nach einem Abbruch nicht als Wiedergabe-Ende melden.
         this._wiedergabeGemeldet = true;
         if (this._currentSourceNode) {
@@ -9853,6 +9864,7 @@ class LiveVoiceClient {
         }
         if (this.currentAudio) {
             try {
+                this.currentAudio.onended = this.currentAudio.onerror = null;
                 this.currentAudio.pause();
                 this.currentAudio.src = '';
             } catch (_) {}
@@ -9885,8 +9897,48 @@ class LiveVoiceClient {
         this.updateDiagnoseUi('thinking', 0);
     }
 
+    /** Monotone Ortszeit in Millisekunden (in Tests ueberschreibbar, Issue #954). */
+    _jetztMs() {
+        return (typeof performance !== 'undefined' && typeof performance.now === 'function')
+            ? performance.now()
+            : Date.now();
+    }
+
+    /** Zeigt die letzte Antwortzeit rein lokal in der Diagnose-Zeile an (keine Uebertragung/Speicherung). */
+    _antwortzeitAnzeigen() {
+        if (typeof document === 'undefined') return;
+        const el = document.getElementById('live-voice-latenz');
+        if (!el) return;
+        if (typeof this._letzteAntwortMs !== 'number') {
+            el.textContent = '';
+            el.hidden = true;
+            return;
+        }
+        const ms = Math.max(0, Math.round(this._letzteAntwortMs));
+        el.textContent = ms < 1000
+            ? `⏱ ${ms} ms`
+            : `⏱ ${(Math.round(ms / 100) / 10).toFixed(1).replace('.', ',')} s`;
+        el.hidden = false;
+    }
+
+    _antwortzeitLeeren() {
+        this._antwortStartMs = null;
+        this._letzteAntwortMs = null;
+        this._antwortzeitAnzeigen();
+    }
+
+    /** Schliesst die Messung genau beim ersten Wiedergabestart nach einem gesendeten speech_end ab (#954). */
+    _antwortzeitMessen() {
+        if (typeof this._antwortStartMs !== 'number') return;
+        const dauer = Math.max(0, Math.round(this._jetztMs() - this._antwortStartMs));
+        this._antwortStartMs = null;
+        this._letzteAntwortMs = dauer;
+        this._antwortzeitAnzeigen();
+    }
+
     /** grund 'laut': nur ein Geräusch. Der Server bricht dann eine Frage in Arbeit nicht ab (#875). */
     sendInterrupt(grund) {
+        if (grund !== 'laut') this._antwortStartMs = null;
         if (this.ws && this.isConnected && this.ws.readyState === (typeof WebSocket !== 'undefined' ? WebSocket.OPEN : 1)) {
             this.ws.send(JSON.stringify(grund ? { type: 'interrupt', grund } : { type: 'interrupt' }));
         }
@@ -9902,8 +9954,15 @@ class LiveVoiceClient {
 
     sendSpeechEnd() {
         if (this.ws && this.isConnected && this.ws.readyState === (typeof WebSocket !== 'undefined' ? WebSocket.OPEN : 1)) {
-            this.ws.send(JSON.stringify({ type: 'speech_end' }));
+            try {
+                this.ws.send(JSON.stringify({ type: 'speech_end' }));
+                this._antwortStartMs = this._jetztMs();
+                return true;
+            } catch (_e) {
+                return false;
+            }
         }
+        return false;
     }
 
     enqueueTtsAudio(audioB64, sentence) {
@@ -9930,22 +9989,33 @@ class LiveVoiceClient {
             const audio = new Audio(blobUrl);
             this.currentAudio = audio;
             audio.onended = () => {
+                if (this.currentAudio !== audio) return;
                 this.currentAudio = null;
                 this._audioUrlFreigeben();
                 this._playNextInQueue();
             };
             audio.onerror = () => {
+                if (this.currentAudio !== audio) return;
                 this.currentAudio = null;
                 this._audioUrlFreigeben();
                 this._playNextInQueue();
             };
-            audio.play().catch((_err) => {
-                this.currentAudio = null;
-                this._audioUrlFreigeben();
-                this._fehlerZeigen('Audio-Wiedergabe vom Browser blockiert — bitte erneut tippen.');
-                if (item.sentence && typeof speakResponse === 'function') speakResponse(item.sentence);
-                this._playNextInQueue();
-            });
+            const startPromise = audio.play();
+            if (startPromise && typeof startPromise.then === 'function') {
+                startPromise.then(() => {
+                    if (this.currentAudio !== audio) return;
+                    this._antwortzeitMessen();
+                }).catch((_err) => {
+                    if (this.currentAudio !== audio) return;
+                    this.currentAudio = null;
+                    this._audioUrlFreigeben();
+                    this._fehlerZeigen('Audio-Wiedergabe vom Browser blockiert — bitte erneut tippen.');
+                    if (item.sentence && typeof speakResponse === 'function') speakResponse(item.sentence);
+                    this._playNextInQueue();
+                });
+            } else if (this.currentAudio === audio) {
+                this._antwortzeitMessen();
+            }
         } catch (_e) {
             this.currentAudio = null;
             this._audioUrlFreigeben();
@@ -9981,28 +10051,31 @@ class LiveVoiceClient {
             const buf = this._base64ZuArrayBuffer(item.audioB64);
             if (buf) {
                 const ctx = this.audioContext;
+                const id = this._wiedergabeId = Symbol();
+                const aktuell = () => this._wiedergabeId === id && this.isCallActive && this.state !== 'interrupted';
                 const weiter = () => {
+                    if (!aktuell()) return;
                     ctx.decodeAudioData(buf.slice(0)).then((audioBuf) => {
-                        if (!this.isCallActive || this.state === 'interrupted') {
-                            this._currentSourceNode = null;
-                            return;
-                        }
+                        if (!aktuell()) return;
                         const src = ctx.createBufferSource();
                         src.buffer = audioBuf;
                         src.connect(ctx.destination);
                         this._currentSourceNode = src;
                         src.onended = () => {
-                            if (this._currentSourceNode === src) this._currentSourceNode = null;
+                            if (this._currentSourceNode !== src) return;
+                            this._currentSourceNode = null;
                             this._playNextInQueue();
                         };
                         src.start(0);
+                        this._antwortzeitMessen();
                     }).catch(() => {
+                        if (!aktuell()) return;
                         this._currentSourceNode = null;
                         this._playViaHtmlAudio(item);
                     });
                 };
                 if (ctx.state === 'suspended' && typeof ctx.resume === 'function') {
-                    ctx.resume().then(weiter).catch(() => this._playViaHtmlAudio(item));
+                    ctx.resume().then(weiter).catch(() => { if (aktuell()) this._playViaHtmlAudio(item); });
                 } else {
                     weiter();
                 }
@@ -10109,6 +10182,8 @@ class LiveVoiceClient {
 
     async startCall(opts = {}) {
         if (this.isCallActive) return;
+        const start = this._anrufStart = Symbol();
+        const aktuell = () => this.isCallActive && this._anrufStart === start;
         // Nur ein ausdrücklicher Wunsch (Deep Link) überschreibt den gespeicherten Auto-Schalter.
         if (opts && typeof opts.carMode === 'boolean') this.carMode = opts.carMode;
         // Ziel-Chat EINMAL am Gespraechsstart festhalten, damit ein UI-Wechsel
@@ -10130,6 +10205,7 @@ class LiveVoiceClient {
         this._pegelAnzeige = 0;
         this._pegelLetzteAnzeigeMs = 0;
         this._wiedergabeGemeldet = true;
+        this._antwortzeitLeeren();
         this.updateDiagnoseUi('idle', 0.0);
         if (typeof window !== 'undefined' && window.HeyAgentAlltag && typeof window.HeyAgentAlltag.beschaeftigt === 'function') {
             try { window.HeyAgentAlltag.beschaeftigt(true); } catch (_) {}
@@ -10163,6 +10239,7 @@ class LiveVoiceClient {
                         conversation_id: zielChat,
                     }),
                 });
+                if (!aktuell()) return;
                 if (res && res.ok) {
                     const daten = await res.json();
                     if (daten && daten.session_id) sessionId = daten.session_id;
@@ -10170,19 +10247,21 @@ class LiveVoiceClient {
                     this._fehlerZeigen('Sprachsitzung abgelehnt (HTTP ' + res.status + ').');
                 }
             } catch (_) {
+                if (!aktuell()) return;
                 this._fehlerZeigen('Backend für Orbi gerade nicht erreichbar.');
             }
         }
+        if (!aktuell()) return;
         this.connect(sessionId, zielChat);
 
         if (typeof navigator === 'undefined' || !navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
-            this._androidAnrufAudio(false);
+            this.stopCall();
             this._fehlerZeigen('Mikrofon nicht verfügbar (HTTPS oder localhost erforderlich).');
             return;
         }
 
         try {
-            this.audioStream = await navigator.mediaDevices.getUserMedia({
+            const mikrofon = () => navigator.mediaDevices.getUserMedia({
                 audio: {
                     channelCount: 1,
                     echoCancellation: true,
@@ -10191,16 +10270,24 @@ class LiveVoiceClient {
                 },
             });
 
+            const stream = await mikrofon();
+            if (!aktuell()) {
+                stream.getTracks().forEach(track => track.stop());
+                return;
+            }
+            this.audioStream = stream;
             const AudioCtx = window.AudioContext || window.webkitAudioContext;
             if (!this.audioContext && AudioCtx) {
                 this.audioContext = new AudioCtx();
             }
             if (this.audioContext && this.audioContext.state === 'suspended') {
                 await this.audioContext.resume();
+                if (!aktuell()) return;
             }
 
             await this.audioContext.audioWorklet.addModule('pcm-recorder.js');
 
+            if (!aktuell()) return;
             this.sourceNode = this.audioContext.createMediaStreamSource(this.audioStream);
             this.workletNode = new AudioWorkletNode(this.audioContext, 'pcm-recorder');
 
@@ -10208,7 +10295,7 @@ class LiveVoiceClient {
             const inputSampleRate = this.audioContext.sampleRate;
 
             this.workletNode.port.onmessage = (event) => {
-                if (!this.isCallActive) return;
+                if (!aktuell()) return;
                 const inputFloat32 = event.data;
                 const pcm16Downsampled = pcmFloat32ZuInt16_16k(inputFloat32, inputSampleRate);
                 const float32_16k = new Float32Array(pcm16Downsampled.length);
@@ -10235,8 +10322,10 @@ class LiveVoiceClient {
 
             this.sourceNode.connect(this.workletNode);
             this.workletNode.connect(this.audioContext.destination);
+            this._spurUeberwachen(stream, aktuell, mikrofon);
 
         } catch (err) {
+            if (!aktuell()) return;
             console.error('Konnte Mikrofon fuer Live-Call nicht starten:', err);
             const name = err && err.name ? err.name : '';
             const msg = (name === 'NotAllowedError' || name === 'PermissionDeniedError')
@@ -10247,7 +10336,50 @@ class LiveVoiceClient {
         }
     }
 
+
+    _spurUeberwachen(stream, aktuell, mikrofon, ersetzt = false) {
+        const spur = stream.getAudioTracks()[0];
+        const aktiv = () => aktuell() && this.audioStream === stream;
+        const beenden = () => {
+            if (!aktiv()) return;
+            this.stopCall();
+            this._fehlerZeigen('Mikrofonverbindung verloren. Bitte Orbi erneut anrufen.');
+        };
+        let bearbeitet = false;
+        const ausgefallen = async () => {
+            if (!aktiv() || bearbeitet) return;
+            bearbeitet = true;
+            if (ersetzt || this.isMuted) return beenden();
+            let neu;
+            try {
+                const recht = await navigator.permissions.query({name: 'microphone'});
+                if (!aktiv()) return;
+                if (recht.state !== 'granted' || this.isMuted) return beenden();
+                neu = await mikrofon();
+                if (!aktiv() || this.isMuted || recht.state !== 'granted') {
+                    neu.getTracks().forEach(t => t.stop());
+                    return beenden();
+                }
+                const quelle = this.audioContext.createMediaStreamSource(neu);
+                this.sourceNode.disconnect();
+                this._sampleBuffer = [];
+                this._preRollPcm16 = [];
+                quelle.connect(this.workletNode);
+                this.sourceNode = quelle;
+                this.audioStream = neu;
+                this._spurUeberwachen(neu, aktuell, mikrofon, true);
+            } catch (_) {
+                if (neu) neu.getTracks().forEach(t => t.stop());
+                if (neu && aktuell() && this.audioStream === neu) this.audioStream = stream;
+                beenden();
+            }
+        };
+        if (!spur || spur.readyState === 'ended') ausgefallen();
+        else spur.addEventListener('ended', ausgefallen, {once: true});
+    }
+
     stopCall() {
+        this._anrufStart = null;
         this._androidAnrufAudio(false);
         this._userHangup = true;
         this._statusAnzeigeSofort('idle');
@@ -10257,6 +10389,7 @@ class LiveVoiceClient {
         }
         this.isCallActive = false;
         this._anfrageLaeuft = false;
+        this._antwortzeitLeeren();
         this.isMuted = false;
         this.inUtterance = false;
         this.silenceFrames = 0;

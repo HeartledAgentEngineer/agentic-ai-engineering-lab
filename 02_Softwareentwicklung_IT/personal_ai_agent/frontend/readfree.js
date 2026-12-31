@@ -3,7 +3,9 @@
     if (!el('datei')) return;
     let lauf = 0, stimme = 0, teile = [], position = 0, vorlesen = false, offen = 0;
     const status = text => { el('status').textContent = text; };
+    let warteAbbruch;
     function stopp() {
+        warteAbbruch?.();
         stimme++;
         if (window.HeyReader) window.HeyReader.stop();
         else window.speechSynthesis?.cancel();
@@ -29,13 +31,41 @@
             window.HeyReader.speak(teil.text, nr + '-' + i);
             return;
         }
-        const lokal = window.speechSynthesis?.getVoices().find(v => v.localService && /^de/i.test(v.lang));
-        if (!lokal) return weiter(false);
-        const s = new SpeechSynthesisUtterance(teil.text);
-        s.voice = lokal;
-        s.onend = () => weiter(true);
-        s.onerror = () => weiter(false);
-        window.speechSynthesis.speak(s);
+        const motor = window.speechSynthesis;
+        if (!motor) return weiter(false);
+        const deutsch = () => motor.getVoices().find(v => v.localService && /^de(-|$)/i.test(v.lang));
+        const sprich = lokal => {
+            const s = new SpeechSynthesisUtterance(teil.text);
+            s.voice = lokal;
+            s.onend = () => weiter(true);
+            s.onerror = () => weiter(false);
+            motor.speak(s);
+        };
+        const lokal = deutsch();
+        if (lokal) return sprich(lokal);
+        status('Lokale deutsche Stimme wird gesucht …');
+        const aufraeumen = () => {
+            clearTimeout(timer);
+            motor.removeEventListener('voiceschanged', pruefen);
+            warteAbbruch = null;
+        };
+        const pruefen = () => {
+            if (warteAbbruch !== aufraeumen) return;
+            const stimmeDa = deutsch();
+            if (!stimmeDa) return;
+            aufraeumen();
+            sprich(stimmeDa);
+        };
+        const timer = setTimeout(() => {
+            if (warteAbbruch !== aufraeumen) return;
+            aufraeumen();
+            const letzte = deutsch();
+            if (letzte) sprich(letzte);
+            else weiter(false);
+        }, 3000);
+        warteAbbruch = aufraeumen;
+        motor.addEventListener('voiceschanged', pruefen);
+        pruefen();
     }
     /** Trefferliste oder, bei einem klaren Treffer, gleich das PDF. Fragt nach, solange die Ordner noch eingelesen werden. */
     function treffer(wert, daten, id) {
@@ -137,7 +167,7 @@
         }
         try {
             const lokal = weg === 'lokal';
-            if (lokal && daten.size > 8388608) { status('PDF zu groß: höchstens 8 MB.'); return; }
+            if (lokal && daten.size > 64 * 1024 * 1024) { status('PDF zu groß: höchstens 64 MB.'); return; }
             const r = await fetch('/api/readfree/' + weg, {method:'POST', cache:'no-store',
                 headers:{'Content-Type':lokal ? 'application/pdf' : 'application/json'},
                 body: lokal ? daten : JSON.stringify(daten)});
