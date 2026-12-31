@@ -312,3 +312,75 @@ def android_aktion_ausfuehren(
         "ausgabe": stdout[:1000],
         "fehler": stderr[:400] if rc != 0 else "",
     }
+
+
+def adb_status_pruefen(
+    *,
+    ziel: str = "127.0.0.1:5555",
+    ausfuehrer: Optional[Callable[[Sequence[str], float], tuple[int, str, str]]] = None,
+    timeout: float = 5.0,
+) -> Dict[str, Any]:
+    """Prueft rein lesend, ob ein lokales ADB-Ziel ueber ``adb devices`` verbunden ist (#65)."""
+    ziel_sauber = str(ziel or "").strip()
+    if not ist_lokales_ziel(ziel_sauber):
+        return {
+            "ok": False,
+            "status": "ungueltiges_ziel",
+            "ziel": ziel_sauber,
+            "geraete": [],
+            "hinweis": "Nur lokale Ziele (Loopback, RFC-1918-LAN oder Tailscale mit Port) sind erlaubt.",
+        }
+
+    runner = ausfuehrer or _standard_ausfuehrer
+    try:
+        rc, stdout, stderr = runner(["adb", "devices"], timeout)
+    except FileNotFoundError:
+        return {
+            "ok": False,
+            "status": "fehler",
+            "ziel": ziel_sauber,
+            "geraete": [],
+            "hinweis": "adb ist auf diesem Geraet nicht installiert.",
+        }
+    except (OSError, subprocess.SubprocessError) as exc:
+        return {
+            "ok": False,
+            "status": "fehler",
+            "ziel": ziel_sauber,
+            "geraete": [],
+            "hinweis": f"ADB-Statuspruefung fehlgeschlagen: {type(exc).__name__}",
+        }
+
+    if rc != 0:
+        return {
+            "ok": False,
+            "status": "fehler",
+            "ziel": ziel_sauber,
+            "geraete": [],
+            "hinweis": stderr[:300] or f"adb devices beendet mit Code {rc}",
+        }
+
+    geraete: List[Dict[str, str]] = []
+    ziel_verbunden = False
+    for zeile in stdout.splitlines():
+        sauber = zeile.strip()
+        if not sauber or sauber.startswith("List of devices") or sauber.startswith("*"):
+            continue
+        teile = sauber.split()
+        if len(teile) >= 2:
+            kennung, zustand = teile[0], teile[1]
+            geraete.append({"kennung": kennung, "zustand": zustand})
+            if kennung == ziel_sauber and zustand == "device":
+                ziel_verbunden = True
+
+    return {
+        "ok": True,
+        "status": "verbunden" if ziel_verbunden else "getrennt",
+        "ziel": ziel_sauber,
+        "geraete": geraete,
+        "hinweis": (
+            f"Lokales ADB-Ziel {ziel_sauber} ist verbunden."
+            if ziel_verbunden
+            else f"Lokales ADB-Ziel {ziel_sauber} ist derzeit nicht verbunden."
+        ),
+    }

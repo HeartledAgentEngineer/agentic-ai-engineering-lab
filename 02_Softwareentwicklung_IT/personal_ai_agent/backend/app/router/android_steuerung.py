@@ -14,7 +14,7 @@ from __future__ import annotations
 
 from typing import Any, Dict
 
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, HTTPException, Query
 from pydantic import BaseModel, Field
 
 from app.services import android_steuerung as dienst
@@ -33,6 +33,17 @@ class AndroidAktionAnfrage(BaseModel):
 def erlaubte_aktionen() -> Dict[str, Any]:
     """Gibt die feste Allowlist erlaubter Android-Aktionen zurueck."""
     return {"aktionen": dienst.ERLAUBTE_AKTIONEN}
+
+
+@router.get("/status")
+def adb_status(
+    ziel: str = Query(default="127.0.0.1:5555", min_length=3, max_length=64),
+) -> Dict[str, Any]:
+    """Prueft rein lesend, ob das angegebene lokale ADB-Ziel verbunden ist (#65)."""
+    erg = dienst.adb_status_pruefen(ziel=ziel)
+    if erg.get("status") == "ungueltiges_ziel":
+        raise HTTPException(status_code=400, detail=erg.get("hinweis") or "Ungueltiges Ziel.")
+    return erg
 
 
 @router.post("/aktion")
