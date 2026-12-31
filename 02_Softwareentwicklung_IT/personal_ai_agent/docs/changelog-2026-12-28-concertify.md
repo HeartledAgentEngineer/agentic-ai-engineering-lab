@@ -34,3 +34,11 @@ Konzert?“, „Welche Bands spielen auf meinem Festival?“, „Was wird Band X
 **Messung mit dem Chatmodell**, nur erfundene Fragen, Chat und Sprache, je zwei Läufe: 52 von 52 Fragen gingen allein an
 das richtige Werkzeug. Darunter sind 16 Fragen nach früherer Agentenarbeit und 12 nach dem jetzigen Stand, die Trennung
 aus Issue #760 hält also auch mit dem neuen Sprachtext aus Issue #781.
+
+## PC-Kopie prüfen (#68)
+
+Der PC bleibt die Quelle. Nach dem Export und der Übertragung mit dem bestehenden Werkzeug
+„concertify_aufs_handy.py“ in einem beliebigen Concertify-Reiter „Neu laden“ wählen.
+Das angezeigte Datum stammt aus dem PC-Bestand, nicht vom Zeitpunkt des Ladens.
+Der Knopf liest die lokale Kopie erneut. Er startet keine Übertragung und schreibt nichts zurück.
+Bei einem Verbindungsfehler bleibt die bisherige Ansicht mit einem Warnhinweis erhalten.

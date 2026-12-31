@@ -1124,8 +1124,13 @@
                 <button type="button" role="tab" id="concertify-tab-playlists" aria-controls="concertify-bereich-playlists" aria-selected="false">📋 Meine Playlists</button>
             </div>
             <div class="sonos-body" id="concertify-inhalt">
+                <div style="display:flex;align-items:center;gap:.6rem;flex-wrap:wrap">
+                    <span id="concertify-stand" role="status" style="flex:1;min-width:10rem">PC-Kopie wird geladen …</span>
+                    <button type="button" style="min-height:44px;padding:0 .9rem;border:1px solid currentColor;border-radius:.75rem;background:transparent;color:inherit;cursor:pointer" id="concertify-neu">Neu laden</button>
+                </div>
+                <small>Neue PC-Daten zuerst aufs Handy übertragen.</small>
                 <div id="concertify-bereich-mix" role="tabpanel" aria-labelledby="concertify-tab-mix">
-                    <p id="concertify-status" class="sonos-status" aria-live="polite">Lade Konzerte …</p>
+                    <p id="concertify-status" class="sonos-status" aria-live="polite"></p>
                     <input id="concertify-suche" type="search" placeholder="Band, Ort oder Festival suchen" aria-label="Konzerte durchsuchen" autocomplete="off">
                     <div id="concertify-liste"></div>
                     <details id="concertify-frueher" hidden>
@@ -1321,7 +1326,7 @@
     <script src="gruppen_quiz.js?v=20261227A"></script>
     <script src="sonos.js?v=20261227A"></script>
     <script src="readfree.js?v=20261229J"></script>
-    <script src="concertify.js?v=20261229A"></script>
+    <script src="concertify.js?v=20261231C"></script>
     <script src="textauswahl.js?v=20261229A"></script>
     <!-- Weck-Overlay (wecken.js, 30.09.2026) ist seit 01.10.2026 NICHT mehr
          eingebunden — Wunsch Sebastian: der große Sprechknopf unten doppelte nur
