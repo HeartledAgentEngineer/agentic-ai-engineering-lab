@@ -187,6 +187,18 @@
     ziehbar(g, "projekt", p, p);
     return zu;
   }
+  function issueWartetSetzen(projekt, nummer, art) {      // #926
+    fetch("/api/issue/wartet", { method: "POST", body: JSON.stringify({ projekt: projekt, nummer: nummer, art: art }),
+      headers: { Authorization: "Bearer " + token(), "Content-Type": "application/json" } })
+      .then(function (r) { return r.json().then(function (d) { return { ok: r.ok, d: d }; }); })
+      .then(function (x) {
+        if (!x.ok || !x.d || !x.d.ok) { blase("Fehler: " + ((x.d && x.d.fehler) || "Nicht gespeichert"), "orbi"); return; }
+        if (board && x.d.wartende_issues) { board.wartende_issues = x.d.wartende_issues; }
+        blase("✓ " + x.d.text, "orbi");
+        laden();
+      })
+      .catch(function (err) { blase("Fehler: " + err.message, "orbi"); });
+  }
   function issueAktion(nummer, aktion, wert, danach, frage) {
     var warte = blase("…", "orbi");
     fetch("/api/issue/aktion", { method: "POST", body: JSON.stringify({ nummer: nummer, aktion: aktion, wert: wert || "", frage: frage || "" }),
@@ -487,7 +499,10 @@
       var vorgemerkt = (b.folgestarts || {})[projektKey(thema || e.p)];
       if (vorgemerkt && (vorgemerkt.ueberholt || vorgemerkt.auto && vorgemerkt.phase === "offen")) { vorgemerkt = null; }     // wartet nur oder ist überholt (#594): Start von Hand bleibt möglich
       var platz = belegung(thema || e.p);
-      var badge = (b.geparkt || {})[e.i.nummer] ? "GEPARKT" : vorgemerkt && vorgemerkt.ziel === e.i.nummer ? "RESERVIERT" :
+      var wartetInfo = (b.wartende_issues || {})[e.i.nummer];      // #926
+      var badge = (b.geparkt || {})[e.i.nummer] ? "GEPARKT" :
+        wartetInfo ? (wartetInfo.art === "messung" ? "WARTET · MESSUNG" : "WARTET · ANTWORT") :
+        vorgemerkt && vorgemerkt.ziel === e.i.nummer ? "RESERVIERT" :
         !e.p ? "ZUORDNEN" : status.startklar && !issues.some(function (x) {      // #594: genau die, die der Projektkopf startet
           return x.p === e.p && position(x) < position(e) && kartenStatus(x.i, b).startklar; }) ? "ALS NÄCHSTES" : "WARTESCHLANGE";
       var warteliste = wartend(e.p), rang = warteliste.indexOf(e.i.nummer);
@@ -513,6 +528,20 @@
       // #594: Gestartet wird am Projektkopf. An der Aufgabe steht nur ein Grund, den der Kopf nicht schon nennt.
       var kopfGrund = e.p ? kartenStatus(issues.filter(function (x) { return x.p === e.p; })[0].i, b).grund : "Ohne Projekt";
       if (!status.startklar && status.grund !== kopfGrund) { knoten("div", status.grund, k, "sperrgrund"); }
+      if (e.p && !(b.geparkt || {})[e.i.nummer]) {      // #926: Wartestatus direkt umschalten
+        var wl = knoten("div", undefined, k, "wartet-leiste");
+        if (wartetInfo && wartetInfo.quelle !== "label") {
+          var freiK = knoten("button", "▶ Einreihen", wl, "wartet-knopf aktiv");
+          freiK.type = "button"; freiK.title = "Wartemarkierung aufheben, sodass Folgeaufträge dieses Issue wieder aufnehmen";
+          freiK.addEventListener("click", function (ev) { ev.stopPropagation(); issueWartetSetzen(e.p, e.i.nummer, ""); });
+        } else if (!wartetInfo) {
+          [["antwort", "⏳ Antwort"], ["messung", "⏳ Messung"]].forEach(function (paar) {
+            var wk = knoten("button", paar[1], wl, "wartet-knopf");
+            wk.type = "button"; wk.title = "Als „Wartet auf " + (paar[0] === "messung" ? "Messung" : "Antwort") + "“ markieren (Folgeaufträge überspringen dieses Issue)";
+            wk.addEventListener("click", function (ev) { ev.stopPropagation(); issueWartetSetzen(e.p, e.i.nummer, paar[0]); });
+          });
+        }
+      }
       if (!e.p) {
         var zu = knoten("button", "Projekt zuordnen", k);
         zu.type = "button";

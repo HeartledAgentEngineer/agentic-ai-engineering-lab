@@ -161,12 +161,19 @@ def _offene_issues(repo, run=ld._ausfuehren):
     return alle
 
 
-def _des_projekts(alle, thema):
+def _des_projekts_mit_grund(alle, thema):
     # #594: Etiketten schreiben den Projektnamen auch mit Unterstrich, deshalb hier vergleichen und nicht bei GitHub filtern.
-    from . import geparkt
+    from . import geparkt, issue_wartet
     eigene = [i for i in alle if any(l["name"].lower().startswith("projekt:") and bindung.projekt(l["name"][8:].lower()) == thema
                                      for l in i["labels"])]
-    return eigene, geparkt.ohne_geparkte(thema, eigene)      # #634: eine offene Entscheidung hält nur ihre eigene Aufgabe auf
+    frei = geparkt.ohne_geparkte(thema, eigene)      # #634: eine offene Entscheidung hält nur ihre eigene Aufgabe auf
+    startbar, uebersprungen = issue_wartet.ohne_wartende(thema, frei)      # #926: wartende Antwort-/Mess-Issues überspringen
+    return eigene, startbar, uebersprungen
+
+
+def _des_projekts(alle, thema):
+    eigene, startbar, _ = _des_projekts_mit_grund(alle, thema)
+    return eigene, startbar
 
 
 _ruhe_zuletzt = [0.0]
@@ -181,9 +188,11 @@ def ruhende(repo, run=ld._ausfuehren, uhr=time.monotonic) -> list[str]:
     alle, neu = _offene_issues(repo, run), []
     wartend = {r["projekt"] for r in fs._offen() if fs.ruhend(r)}
     for projekt in freigaben:
-        if not _des_projekts(alle, projekt)[1]:
+        _, startbar, uebersprungen = _des_projekts_mit_grund(alle, projekt)
+        if not startbar:
             if projekt in wartend:
-                fs.zuruecknehmen(projekt, "Keine Aufgabe mehr offen")
+                grund = "Alle offenen Aufgaben warten auf Antwort oder Messung" if uebersprungen else "Keine Aufgabe mehr offen"
+                fs.zuruecknehmen(projekt, grund)
         elif fs.ruhend_vormerken(projekt):
             neu.append(projekt)
     return neu
@@ -231,11 +240,12 @@ def _stand(repo, r):
     wt = _ordner(thema, baeume)
     if ruhe:
         branch, r["stand"] = _fertiger_zweig(repo, wt, ld._ausfuehren)
-    eigene, issues = _des_projekts(_offene_issues(repo, ld._ausfuehren), thema)
+    eigene, issues, uebersprungen = _des_projekts_mit_grund(_offene_issues(repo, ld._ausfuehren), thema)
     if any(i["number"] == r["issue"] for i in eigene):
         raise fs.Warten("Issue-Liste nicht abgeschlossen")
     if not issues:
-        raise fs.Warten("Keine Folgeaufgabe offen")
+        raise fs.Warten("Alle offenen Aufgaben warten auf Antwort oder Messung" if uebersprungen else "Keine Folgeaufgabe offen")
+    r["uebersprungen"] = uebersprungen
     r["hauptstand"] = abraeumen(repo, wt, r, branch, merge)
     r["bindung"] = ziel
     return dict(worktrees=ld.worktrees_lesen(repo), aktivitaet=aktiv,
@@ -272,6 +282,11 @@ def _senden(repo, r, nr):
     thema = r["projekt"]
     ziel, wt = _vor_dem_senden(repo, r)
     anlass = "OrbitDesk Startauftrag, das Projekt ruht gerade." if fs.ruhend(r) else f"OrbitDesk Folgeauftrag nach PR #{r['pr']}."
+    uebersprungen = r.get("uebersprungen") or []
+    uebersprungen_text = (
+        " Übersprungen: " + ", ".join(f"#{n} ({g})" for n, g in uebersprungen[:5]) + "."
+        if uebersprungen else ""
+    )
     text = (f"{anlass} Prüfe die Zuständigkeit für {thema} und Issue #{nr}. "
             f"Quittiere bei gültiger Bindung im OrbitDesk-Paket mit "
             f"python -m orbitdesk.folge_dienst {_quittung(thema, r['pr'], nr)} "
@@ -279,7 +294,7 @@ def _senden(repo, r, nr):
             f"Der Branch muss mit -{nr} enden. Keine zweite Arbeitskopie. "
             "Das Programm-Etikett am Issue (etwa claude-pc) ist keine Belegung: Es zählt die Quittung, passe das Etikett selbst an. "
             "Stoppe nur, wenn die Quittung scheitert, ein fremder Branch im Ordner liegt oder Arbeit verloren ginge. "
-            "Sonst nicht nachfragen, sondern beginnen und Offenes ins Issue schreiben.")
+            "Sonst nicht nachfragen, sondern beginnen und Offenes ins Issue schreiben." + uebersprungen_text)
     versand = chat_nachricht.senden(*ziel, _chat(thema), text, hintergrund=True, als_user=ziel[0] == "agy")
     return versand.status if versand.ok else "fehler"
 

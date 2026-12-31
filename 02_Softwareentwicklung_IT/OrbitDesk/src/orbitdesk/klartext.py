@@ -41,6 +41,7 @@ _ROH: tuple[tuple[str, str], ...] = (
     ("Gerade startet ein anderes Projekt", f"Ein anderes Projekt fängt gerade an. Danach ist dieses an der Reihe. {NICHTS}"),
     ("Arbeitsspeicher zu knapp", f"Der Rechner hat gerade zu wenig freien Arbeitsspeicher für ein weiteres Projekt. Sobald genug frei ist, geht es los. {NICHTS}"),
     ("Keine Folgeaufgabe offen", "In diesem Projekt gibt es keine weitere offene Aufgabe."),
+    ("Alle offenen Aufgaben warten auf Antwort oder Messung", "Alle offenen Aufgaben dieses Projekts warten gerade auf eine Antwort oder Messung. OrbitDesk überspringt sie und startet nichts von allein."),
     ("Nächste Aufgabe nicht freigegeben", "Die nächste Aufgabe ist nicht freigegeben. Starte sie von Hand, wenn sie an der Reihe sein soll."),
     ("Prüfung fehlgeschlagen", "Beim Nachsehen ging etwas schief."),
     ("kein weiterer Start", "OrbitDesk startet deshalb nichts von allein."),

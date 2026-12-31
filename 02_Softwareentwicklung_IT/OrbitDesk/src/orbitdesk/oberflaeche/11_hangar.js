@@ -940,6 +940,11 @@
       github = s.vermisst ? "Arbeitsplatz frei · Merge wird geprüft" :
         s.eigene === 0 && s.ungesichert === 0 ? "Noch nichts geändert" : "";
     }
+    var wNr = s.issue || (s.branch && (/-(\d+)$/.exec(s.branch) || [])[1]);
+    var wartetInfo = !gelandet && wNr && board && (board.wartende_issues || {})[wNr];      // #926
+    if (wartetInfo) {
+      github = "⏳ " + wartetInfo.text + (github ? " · " + github : "");
+    }
     return { agent: agent, chat: chat, github: github, historisch: !!z,
              randHarness: aktiv ? s.harness : z ? harnessSchluessel(z.harness) : "" };
   }
