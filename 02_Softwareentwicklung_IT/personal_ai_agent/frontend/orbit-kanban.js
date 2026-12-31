@@ -80,6 +80,7 @@
             const kopf = zeile(p.projekt, 'font-weight:bold');
             karte.append(kopf, zeile([p.agent, wort, vor(p.zeit)].filter(Boolean).join(' · '), 'color:' + farbe));
             if (p.nummer) karte.append(zeile('#' + p.nummer + ' ' + p.titel));
+            if (p.worktree) karte.append(zeile('Arbeitsordner: ' + p.worktree, 'overflow-wrap:anywhere'));
             if (p.schritt && p.lage === 'arbeitet' && p.schritt !== wort) karte.append(zeile('Zuletzt: ' + p.schritt));
             if (p.pruefung) karte.append(zeile('Prüfstand: ' + p.pruefung));
             karte.append(zeile(p.offen === 1 ? '1 offene Aufgabe' : p.offen + ' offene Aufgaben', 'color:#8a9;font-size:0.85rem'));
