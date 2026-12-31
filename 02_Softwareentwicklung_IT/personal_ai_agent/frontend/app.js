@@ -10181,13 +10181,13 @@ class LiveVoiceClient {
         this.connect(sessionId, zielChat);
 
         if (typeof navigator === 'undefined' || !navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
-            this._androidAnrufAudio(false);
+            this.stopCall();
             this._fehlerZeigen('Mikrofon nicht verfügbar (HTTPS oder localhost erforderlich).');
             return;
         }
 
         try {
-            const stream = await navigator.mediaDevices.getUserMedia({
+            const mikrofon = () => navigator.mediaDevices.getUserMedia({
                 audio: {
                     channelCount: 1,
                     echoCancellation: true,
@@ -10196,6 +10196,7 @@ class LiveVoiceClient {
                 },
             });
 
+            const stream = await mikrofon();
             if (!aktuell()) {
                 stream.getTracks().forEach(track => track.stop());
                 return;
@@ -10247,6 +10248,7 @@ class LiveVoiceClient {
 
             this.sourceNode.connect(this.workletNode);
             this.workletNode.connect(this.audioContext.destination);
+            this._spurUeberwachen(stream, aktuell, mikrofon);
 
         } catch (err) {
             if (!aktuell()) return;
@@ -10258,6 +10260,48 @@ class LiveVoiceClient {
             this.stopCall();
             this._fehlerZeigen(msg);
         }
+    }
+
+
+    _spurUeberwachen(stream, aktuell, mikrofon, ersetzt = false) {
+        const spur = stream.getAudioTracks()[0];
+        const aktiv = () => aktuell() && this.audioStream === stream;
+        const beenden = () => {
+            if (!aktiv()) return;
+            this.stopCall();
+            this._fehlerZeigen('Mikrofonverbindung verloren. Bitte Orbi erneut anrufen.');
+        };
+        let bearbeitet = false;
+        const ausgefallen = async () => {
+            if (!aktiv() || bearbeitet) return;
+            bearbeitet = true;
+            if (ersetzt || this.isMuted) return beenden();
+            let neu;
+            try {
+                const recht = await navigator.permissions.query({name: 'microphone'});
+                if (!aktiv()) return;
+                if (recht.state !== 'granted' || this.isMuted) return beenden();
+                neu = await mikrofon();
+                if (!aktiv() || this.isMuted || recht.state !== 'granted') {
+                    neu.getTracks().forEach(t => t.stop());
+                    return beenden();
+                }
+                const quelle = this.audioContext.createMediaStreamSource(neu);
+                this.sourceNode.disconnect();
+                this._sampleBuffer = [];
+                this._preRollPcm16 = [];
+                quelle.connect(this.workletNode);
+                this.sourceNode = quelle;
+                this.audioStream = neu;
+                this._spurUeberwachen(neu, aktuell, mikrofon, true);
+            } catch (_) {
+                if (neu) neu.getTracks().forEach(t => t.stop());
+                if (neu && aktuell() && this.audioStream === neu) this.audioStream = stream;
+                beenden();
+            }
+        };
+        if (!spur || spur.readyState === 'ended') ausgefallen();
+        else spur.addEventListener('ended', ausgefallen, {once: true});
     }
 
     stopCall() {
