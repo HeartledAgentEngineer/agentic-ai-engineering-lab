@@ -27,13 +27,13 @@ const text = id => elements[id].textContent;
     antwort = { status: 'ok', abruf: '2026-01-01T10:00:00Z', karten: [], verlauf: [], limits: null,
         hinweise: [{ art: 'chat', text: 'Beta wartet auf dich' }, { art: 'limit', text: 'Codex ist im Limit.' }],
         projekte: [P('beta', 'wartet', { agent: 'Codex', zeit: new Date(Date.now() - 5 * 60000).toISOString() }),
-            P('alpha', 'arbeitet', { agent: 'Claude Code', nummer: 7, titel: 'Test', schritt: 'Werkzeug Bash', pruefung: 'Prüfung läuft', offen: 1,
+            P('alpha', 'arbeitet', { agent: 'Claude Code', nummer: 7, worktree: 'wt-alpha', titel: 'Test', schritt: 'Werkzeug Bash', pruefung: 'Prüfung läuft', offen: 1,
                 url: 'https://github.com/test/a/issues/7' })] };
     elements['kanban-neu'].horcher.click();
     await ruhe();
     const [beta, alpha] = elements['orbit-projekte'].kinder;
     assert.equal(beta.textContent, 'beta|Codex · wartet auf dich · vor 5 Min.|2 offene Aufgaben');
-    assert.equal(alpha.textContent, 'alpha|Claude Code · arbeitet|#7 Test|Zuletzt: Werkzeug Bash|Prüfstand: Prüfung läuft|1 offene Aufgabe');
+    assert.equal(alpha.textContent, 'alpha|Claude Code · arbeitet|#7 Test|Arbeitsordner: wt-alpha|Zuletzt: Werkzeug Bash|Prüfstand: Prüfung läuft|1 offene Aufgabe');
     assert.equal(alpha.rel, 'noopener noreferrer');
     assert.equal(elements['orbit-hinweise'].kinder.length, 2);
 
