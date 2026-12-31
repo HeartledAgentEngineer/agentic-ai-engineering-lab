@@ -106,6 +106,34 @@
         }
     }
 
+    async function androidSteuernStatusPruefen(statusEl, ziel) {
+        if (!statusEl) return false;
+        statusEl.textContent = 'Prüfe ADB-Verbindung …';
+        const suffix = (typeof ziel === 'string' && ziel.trim())
+            ? '?ziel=' + encodeURIComponent(ziel.trim())
+            : '';
+        try {
+            const res = await fetch(_apiBasis() + '/api/android/status' + suffix, {
+                method: 'GET',
+                cache: 'no-store',
+            });
+            const daten = await res.json().catch(() => ({}));
+            if (!res.ok) {
+                statusEl.textContent = 'ADB-Status nicht abrufbar: ' + (daten.detail || ('HTTP ' + res.status));
+                return false;
+            }
+            if (daten && daten.status === 'verbunden') {
+                statusEl.textContent = 'ADB verbunden (' + (daten.ziel || 'lokal') + ').';
+                return true;
+            }
+            statusEl.textContent = 'ADB getrennt: ' + (daten.hinweis || 'nicht verbunden.');
+            return false;
+        } catch (_err) {
+            statusEl.textContent = 'Verbindungsfehler beim Prüfen des ADB-Status.';
+            return false;
+        }
+    }
+
     /**
      * Zeigt eine reine Bestaetigungs-Karte fuer eine erlaubte Android-Steueraktion.
      * Fuehrt NICHTS aus, solange der Nutzer nicht ausdruecklich auf „Ausführen“ klickt.
@@ -159,6 +187,12 @@
         protBtn.textContent = 'Protokoll';
         protBtn.style.cssText = 'min-height:44px;padding:8px 14px;border-radius:8px;border:1px solid #476;background:transparent;color:inherit;cursor:pointer';
 
+        const statusBtn = document.createElement('button');
+        statusBtn.type = 'button';
+        statusBtn.className = 'android-steuern-status-btn';
+        statusBtn.textContent = 'ADB-Status';
+        statusBtn.style.cssText = 'min-height:44px;padding:8px 14px;border-radius:8px;border:1px solid #476;background:transparent;color:inherit;cursor:pointer';
+
         const protListe = document.createElement('ul');
         protListe.className = 'android-steuern-protokoll';
         protListe.style.cssText = 'margin:8px 0 0;padding-left:18px;font-size:0.8rem;color:#b8d8c8';
@@ -204,10 +238,14 @@
         protBtn.addEventListener('click', async () => {
             await androidSteuernProtokollLaden(protListe, 10);
         });
+        statusBtn.addEventListener('click', async () => {
+            await androidSteuernStatusPruefen(status, params.ziel);
+        });
 
         knopfZeile.appendChild(okBtn);
         knopfZeile.appendChild(abbrBtn);
         knopfZeile.appendChild(protBtn);
+        knopfZeile.appendChild(statusBtn);
         karte.appendChild(titel);
         karte.appendChild(status);
         karte.appendChild(knopfZeile);
@@ -225,5 +263,6 @@
     if (typeof window !== 'undefined') {
         window.androidSteuernVorschlagen = androidSteuernVorschlagen;
         window.androidSteuernProtokollLaden = androidSteuernProtokollLaden;
+        window.androidSteuernStatusPruefen = androidSteuernStatusPruefen;
     }
 }());
