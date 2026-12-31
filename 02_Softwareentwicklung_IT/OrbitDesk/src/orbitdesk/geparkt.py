@@ -89,7 +89,8 @@ def naechste(repo: Path, projekt: str, ohne: set[int], run: Git = ld._ausfuehren
     board = {"issues": [dict(nummer=i["number"], titel=i["title"], labels=[l["name"] for l in i["labels"]]) for i in alle],
              "worktrees": ld.worktrees_lesen(repo)}
     from . import issue_wartet
-    wartende = set(issue_wartet.offene(projekt)) | {i["number"] for i in alle if issue_wartet._label_art(i)}
+    eintraege = issue_wartet._alle_eintraege(projekt)
+    wartende = {i["number"] for i in alle if issue_wartet.ist_wartend(i, eintraege)}
     erlaubt = set(_startbar(projekt, {i["number"]: i.get("body") or "" for i in alle}, ohne | wartende))
     return next((nr for nr in fs.ir.lesen(board).get(bindung.projekt(projekt), []) if nr in erlaubt), None)
 

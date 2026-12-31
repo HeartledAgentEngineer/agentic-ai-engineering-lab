@@ -530,11 +530,11 @@
       if (!status.startklar && status.grund !== kopfGrund) { knoten("div", status.grund, k, "sperrgrund"); }
       if (e.p && !(b.geparkt || {})[e.i.nummer]) {      // #926: Wartestatus direkt umschalten
         var wl = knoten("div", undefined, k, "wartet-leiste");
-        if (wartetInfo && wartetInfo.quelle !== "label") {
+        if (wartetInfo) {
           var freiK = knoten("button", "▶ Einreihen", wl, "wartet-knopf aktiv");
           freiK.type = "button"; freiK.title = "Wartemarkierung aufheben, sodass Folgeaufträge dieses Issue wieder aufnehmen";
           freiK.addEventListener("click", function (ev) { ev.stopPropagation(); issueWartetSetzen(e.p, e.i.nummer, ""); });
-        } else if (!wartetInfo) {
+        } else {
           [["antwort", "⏳ Antwort"], ["messung", "⏳ Messung"]].forEach(function (paar) {
             var wk = knoten("button", paar[1], wl, "wartet-knopf");
             wk.type = "button"; wk.title = "Als „Wartet auf " + (paar[0] === "messung" ? "Messung" : "Antwort") + "“ markieren (Folgeaufträge überspringen dieses Issue)";

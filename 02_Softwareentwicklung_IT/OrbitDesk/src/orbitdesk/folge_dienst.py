@@ -167,7 +167,7 @@ def _des_projekts_mit_grund(alle, thema):
     eigene = [i for i in alle if any(l["name"].lower().startswith("projekt:") and bindung.projekt(l["name"][8:].lower()) == thema
                                      for l in i["labels"])]
     frei = geparkt.ohne_geparkte(thema, eigene)      # #634: eine offene Entscheidung hält nur ihre eigene Aufgabe auf
-    startbar, uebersprungen = issue_wartet.ohne_wartende(thema, frei)      # #926: wartende Antwort-/Mess-Issues überspringen
+    startbar, uebersprungen = issue_wartet.ohne_wartende(thema, frei, alle_offen=eigene)      # #926: wartende Antwort-/Mess-Issues überspringen
     return eigene, startbar, uebersprungen
 
 

@@ -145,6 +145,41 @@ def test_antwort_reiht_wartendes_issue_automatisch_wieder_ein(isolierte_db, monk
     assert 929 not in issue_wartet.offene("orbitdesk")
 
 
+def test_geparkte_abhaengigkeit_loescht_wartemarkierung_nicht(isolierte_db):
+    """Blocker-1-Regression: vorübergehend durch geparkt ausgeschlossene offene Issues behalten ihre Wartemarkierung."""
+    geparkt._merken(
+        dict(projekt="orbitdesk", issue=800, branch="feat/orbitdesk-alt-800", frage="Frage?", antwort="", phase="geparkt", zeit=1.0)
+    )
+    issue_wartet.markieren("orbitdesk", 801, "antwort")
+    alle = [
+        {"number": 800, "title": "Geparkt", "labels": [{"name": "projekt:orbitdesk"}], "body": ""},
+        {"number": 801, "title": "Baut auf 800", "labels": [{"name": "projekt:orbitdesk"}], "body": "Baut auf #800"},
+        {"number": 802, "title": "Frei", "labels": [{"name": "projekt:orbitdesk"}], "body": ""},
+    ]
+    _, startbar, _ = fd._des_projekts_mit_grund(alle, "orbitdesk")
+    assert [i["number"] for i in startbar] == [802]
+    # 801 ist noch offen und muss seine Wartemarkierung behalten haben!
+    assert 801 in issue_wartet.offene("orbitdesk")
+
+
+def test_antwort_ueberstimmt_auch_github_wartelabel(isolierte_db, monkeypatch):
+    """Blocker-2-Regression: Antwort hebt auch ein GitHub-Label `wartet:antwort` wirksam auf."""
+    label_issue = {"number": 930, "nummer": 930, "projekt": "orbitdesk", "labels": [{"name": "projekt:orbitdesk"}, {"name": "wartet:antwort"}]}
+    assert "930" in issue_wartet.status([{"nummer": 930, "projekt": "orbitdesk", "labels": ["projekt:orbitdesk", "wartet:antwort"]}])
+
+    frage = {"projekt": "orbitdesk", "issue": 930, "frage": "Passt das?", "zeit": 1.0, "art": "chat"}
+    monkeypatch.setattr(orbi_fragen, "liste", lambda: [frage])
+    monkeypatch.setattr(orbi_fragen.fd, "_bindung", lambda repo, p, freigegeben=True: ("agy", "s1"))
+    monkeypatch.setattr(orbi_fragen.orbi_anstoss, "beantwortet", lambda p, f: True)
+    monkeypatch.setattr(orbi_fragen.chat_nachricht, "senden", lambda *a, **k: SimpleNamespace(ok=True))
+    orbi_fragen.antworten(frage, "Ja, passt.")
+
+    startbar, uebersprungen = issue_wartet.ohne_wartende("orbitdesk", [label_issue], alle_offen=[label_issue])
+    assert [i["number"] for i in startbar] == [930]
+    assert uebersprungen == []
+    assert "930" not in issue_wartet.status([{"nummer": 930, "projekt": "orbitdesk", "labels": ["projekt:orbitdesk", "wartet:antwort"]}])
+
+
 def test_api_issue_wartet_und_tablet_allowlist(isolierte_db):
     assert "/api/issue/wartet" in tablet_zugang.STEUERN_SENDEN
     token = "test-token-926-" + "0" * 24

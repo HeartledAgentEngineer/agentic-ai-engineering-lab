@@ -14,6 +14,7 @@ from typing import Any
 from . import chat_inspektor, folgestart as fs, leitwarte_bindung as bindung
 
 ARTEN = ("antwort", "messung")
+_FREI = "frei"
 ART_TEXT = {
     "antwort": "Wartet auf Antwort",
     "messung": "Wartet auf Messung",
@@ -86,22 +87,43 @@ def markieren(projekt: str, nr: int, art: str, grund: str = "") -> dict[str, Any
 
 
 def freigeben(projekt: str, nr: int) -> bool:
-    """Hebt die Wartemarkierung auf, sodass das Issue wieder in die Reihe rückt."""
+    """Hebt die Wartemarkierung auf und überstimmt auch ein bestehendes GitHub-Wartelabel."""
     if isinstance(nr, bool) or not isinstance(nr, int) or nr <= 0:
         return False
-    if not fs.ir.PFAD.is_file():
-        return False
     ziel = bindung.projekt(str(projekt or "").strip()) if projekt else ""
+    vorher = False
     with fs._db() as db:
         _tabelle(db)
         if ziel:
-            return bool(db.execute("DELETE FROM issue_wartet WHERE projekt=? AND nr=?", (ziel, nr)).rowcount)
-        return bool(db.execute("DELETE FROM issue_wartet WHERE nr=?", (nr,)).rowcount)
+            vorher = bool(db.execute(
+                "SELECT 1 FROM issue_wartet WHERE projekt=? AND nr=? AND art!=?", (ziel, nr, _FREI)
+            ).fetchone())
+            db.execute(
+                "INSERT OR REPLACE INTO issue_wartet (projekt, nr, art, grund, zeit) VALUES (?, ?, ?, '', ?)",
+                (ziel, nr, _FREI, _jetzt_iso()),
+            )
+            return vorher
+        vorher = bool(db.execute("SELECT 1 FROM issue_wartet WHERE nr=? AND art!=?", (nr, _FREI)).fetchone())
+        db.execute("DELETE FROM issue_wartet WHERE nr=?", (nr,))
+        return vorher
+
+
+def _loeschen(projekt: str, nr: int) -> None:
+    if not fs.ir.PFAD.is_file():
+        return
+    ziel = bindung.projekt(str(projekt or "").strip())
+    with fs._db() as db:
+        _tabelle(db)
+        db.execute("DELETE FROM issue_wartet WHERE projekt=? AND nr=?", (ziel, nr))
+
+
+def _alle_eintraege(projekt: str) -> dict[int, dict[str, Any]]:
+    ziel = bindung.projekt(projekt)
+    return {int(z["nr"]): _eintrag(z) for z in _zeilen() if bindung.projekt(z["projekt"]) == ziel}
 
 
 def offene(projekt: str) -> dict[int, dict[str, Any]]:
-    ziel = bindung.projekt(projekt)
-    return {int(z["nr"]): _eintrag(z) for z in _zeilen() if bindung.projekt(z["projekt"]) == ziel}
+    return {nr: e for nr, e in _alle_eintraege(projekt).items() if e["art"] in ARTEN}
 
 
 def _label_art(issue: dict[str, Any]) -> str:
@@ -113,26 +135,37 @@ def _label_art(issue: dict[str, Any]) -> str:
 
 
 def ist_wartend(issue: dict[str, Any], eintraege: dict[int, dict[str, Any]]) -> dict[str, Any] | None:
-    """Prüft zuerst die lokale Markierung, danach die GitHub-Labels `wartet:antwort` / `wartet:messung`."""
+    """Prüft zuerst lokale Einträge (inkl. expliziter Freigabe), danach GitHub-Labels `wartet:antwort` / `wartet:messung`."""
     nr = issue.get("number") if "number" in issue else issue.get("nummer")
     if not isinstance(nr, int) or nr <= 0:
         return None
     if nr in eintraege:
-        return eintraege[nr]
+        eintrag = eintraege[nr]
+        return None if eintrag.get("art") == _FREI else eintrag
     if art := _label_art(issue):
         return _eintrag({"projekt": issue.get("projekt") or "", "nr": nr, "art": art, "grund": "", "zeit": ""}, quelle="label")
     return None
 
 
-def ohne_wartende(projekt: str, issues: list[dict[str, Any]]) -> tuple[list[dict[str, Any]], list[tuple[int, str]]]:
-    """Filtert wartende Issues für Folgeaufträge heraus und liefert `(startbare, [(nr, grund), ...])`."""
+def ohne_wartende(
+    projekt: str,
+    issues: list[dict[str, Any]],
+    *,
+    alle_offen: list[dict[str, Any]] | None = None,
+) -> tuple[list[dict[str, Any]], list[tuple[int, str]]]:
+    """Filtert wartende Issues für Folgeaufträge heraus und liefert `(startbare, [(nr, grund), ...])`.
+
+    Geschlossene Issues werden ausschließlich anhand `alle_offen` bereinigt (falls übergeben),
+    damit vorübergehend ausgeschlossene offene Issues (z. B. geparkte Abhängigkeiten) ihre
+    Wartemarkierung nicht verlieren.
+    """
     ziel = bindung.projekt(projekt)
-    eintraege = offene(ziel)
-    nummern = {i["number"] for i in issues if isinstance(i.get("number"), int)}
-    # Geschlossene Issues automatisch aus der lokalen Warteliste bereinigen.
+    eintraege = _alle_eintraege(ziel)
+    basis = issues if alle_offen is None else alle_offen
+    nummern = {i["number"] for i in basis if isinstance(i.get("number"), int)}
     for nr in list(eintraege):
         if nr not in nummern:
-            freigeben(ziel, nr)
+            _loeschen(ziel, nr)
             del eintraege[nr]
     startbare: list[dict[str, Any]] = []
     uebersprungen: list[tuple[int, str]] = []
@@ -149,8 +182,13 @@ def status(issues: list[dict[str, Any]] | None = None) -> dict[str, dict[str, An
     """Für Hangar und Warteschlange, nach Issue-Nummer (ohne sensible Projekte)."""
     offen = {int(i["nummer"]) for i in (issues or []) if isinstance(i.get("nummer"), int)} if issues is not None else None
     ergebnis: dict[str, dict[str, Any]] = {}
+    freigegeben: set[int] = set()
     for z in _zeilen():
         eintrag = _eintrag(z)
+        if eintrag["art"] == _FREI:
+            if offen is None or eintrag["nr"] in offen:
+                freigegeben.add(eintrag["nr"])
+            continue
         if chat_inspektor.ist_sensibles_thema(eintrag["projekt"]):
             continue
         if offen is not None and eintrag["nr"] not in offen:
@@ -158,7 +196,7 @@ def status(issues: list[dict[str, Any]] | None = None) -> dict[str, dict[str, An
         ergebnis[str(eintrag["nr"])] = eintrag
     for issue in issues or []:
         nr = issue.get("nummer")
-        if not isinstance(nr, int) or str(nr) in ergebnis:
+        if not isinstance(nr, int) or str(nr) in ergebnis or nr in freigegeben:
             continue
         art = _label_art(issue)
         if not art:
