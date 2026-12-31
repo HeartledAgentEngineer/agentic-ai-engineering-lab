@@ -381,6 +381,15 @@ def nachricht_senden(kennung: str, text: str, *, titel: str = "", lauf: Lauf | N
     return erg_neu
 
 
+def vorbereitungs_prompt(thema: str) -> str:
+    """Passiver Starttext beim Anlegen eines neuen Chats vor dem Besitzwechsel (#960): kein vorzeitiger Arbeitsauftrag."""
+    return (
+        f"Neuer OrbitDesk-Chat für Thema „{thema}“ angelegt. "
+        "Bitte warte auf die nachfolgende Übernahme-Nachricht von OrbitDesk "
+        "(noch keinen Schritt beginnen; Besitzwechsel und Postfach folgen unmittelbar)."
+    )
+
+
 def uebergabe_prompt(thema: str, laufend: str, *, quelle: str = "dem bisherigen Programm") -> str:
     """Startauftrag für ein automatisch angelegtes Antigravity-Gespräch mit sichtbarer Herkunft & Hop-Kette."""
     q_sauber = re.sub(r"[\x00-\x1f\x7f]", "", (quelle or "").strip())[:32] or "dem bisherigen Programm"
@@ -417,8 +426,12 @@ def _neues_gespraech_einmal(befehl: list[str], env: dict[str, str], lauf: Lauf |
 def neues_gespraech(thema: str, laufend: str, *, modell: str = "pro", lauf: Lauf | None = None,
                     umgebung: Mapping[str, str] | None = None, datei: Path | None = None,
                     daemon_dir: Path | None = None,
-                    pruefer: signale.AntigravityStatusTransport | None = None) -> str | None:
+                    pruefer: signale.AntigravityStatusTransport | None = None,
+                    nur_anlegen: bool = False) -> str | None:
     """Neues Antigravity-Gespräch für `thema` anlegen und dessen `conversationId` zurückgeben (sonst `None`).
+
+    Mit `nur_anlegen=True` (#960) wird nur ein passiver Vorbereitungs-Text gesendet; der eigentliche
+    Übernahme- und Weckauftrag folgt erst nach dem atomaren Besitzwechsel und der Postfachzustellung.
 
     Bei fehlender oder veralteter `agy-server.json` (nicht bei Timeout!) frischt der Aufruf die Verbindung
     genau einmal auf und wiederholt nur, wenn ein neuer Server gefunden wurde.
@@ -434,7 +447,7 @@ def neues_gespraech(thema: str, laufend: str, *, modell: str = "pro", lauf: Lauf
         return None
     praefix, env = vorbereitet if vorbereitet is not None else (["agentapi"], dict(umgebung or {}))
     titel = f"Thema: {thema}"
-    prompt = uebergabe_prompt(thema, laufend)
+    prompt = vorbereitungs_prompt(thema) if nur_anlegen else uebergabe_prompt(thema, laufend)
     befehl = [*praefix, "new-conversation", f"--model={modell}", f"--title={titel}", prompt]
     kennung, war_timeout = _neues_gespraech_einmal(befehl, env, lauf)
     if kennung is not None or war_timeout or umgebung is not None or bereits_aufgefrischt:

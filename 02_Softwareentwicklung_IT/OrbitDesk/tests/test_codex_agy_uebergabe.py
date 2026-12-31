@@ -137,3 +137,86 @@ def test_uebergabe_prompt_weist_ohne_rueckfrage_an() -> None:
     assert "auf `agy` umgeschrieben" in prompt
     assert "ohne Rückfrage" in prompt
     assert "Kette: Codex → Antigravity" in prompt
+
+
+def test_neuer_agy_chat_wird_passiv_angelegt_und_erst_nach_besitzwechsel_geweckt(
+    repo_umgebung: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Blocker-Regression (#960): neuer Antigravity-Chat startet ohne Arbeitsauftrag; Wecken erfolgt erst nach Besitzwechsel."""
+    thema = "orbitdesk"
+    laufend = paare.laufend_bilden(thema)
+    paare.setzen(thema, CODEX_CHAT, laufend, aktiv=True)
+    # Bewusst KEIN gebundener agy-Chat vorhanden!
+    uebergabe = repo_umgebung / laufend
+    uebergabe.parent.mkdir(parents=True, exist_ok=True)
+    uebergabe.write_text(
+        f"Übergabebereit: ja · {(JETZT - timedelta(minutes=2)).isoformat()} · {HEAD[:8]}\n# Stand\n",
+        encoding="utf-8",
+    )
+    modi.master_setzen(thema, modi.KONTINGENT, repo=repo_umgebung)
+    master = besitz.pfad(repo_umgebung, laufend)
+    besitz.schreiben(master, f"codex {(JETZT - timedelta(hours=1)).isoformat()} assistent {thema} alt-960")
+    anzeige.automatik_setzen(True)
+    anzeige.auto_chat_anlegen_setzen(True)
+
+    aufrufe: list[tuple[str, str, str]] = []
+    neuer_chat_id = "cccccccc-3333-4333-8333-333333333333"
+
+    def fake_agy_lauf(befehl: list[str], env: dict[str, str], timeout: int) -> tuple[int, str]:
+        aktueller_besitz = besitz.besitzer(besitz.lesen(master))
+        aktion = "new-conversation" if "new-conversation" in befehl else "send-message"
+        aufrufe.append((aktion, aktueller_besitz, befehl[-1]))
+        if aktion == "new-conversation":
+            return 0, f'{{"conversationId": "{neuer_chat_id}"}}'
+        return 0, "{}"
+
+    def fake_git(cwd: Path, args: list[str]) -> str:
+        if args[:2] == ["rev-parse", "HEAD"]:
+            return HEAD
+        return ""
+
+    monkeypatch.setattr(zusammenhang, "noch_ruhig", lambda *a, **k: "")
+    monkeypatch.setattr(zusammenhang, "vor_zustellung", lambda *a, **k: True)
+    monkeypatch.setattr(zusammenhang, "abloesen", lambda *a, **k: None)
+    monkeypatch.setattr(agy_senden, "_standard_lauf", fake_agy_lauf)
+    monkeypatch.setattr(
+        agy_senden,
+        "_befehl_und_umgebung",
+        lambda umgebung=None, datei=None: (["agentapi"], {"ANTIGRAVITY_LS_ADDRESS": "127.0.0.1:42", "ANTIGRAVITY_CSRF_TOKEN": "t"}),
+    )
+
+    verf = {
+        "claude": kaskade.HarnessStand("claude", kaskade.LIMIT, "Woche 100 %", max_prozent=100.0, reset=JETZT + timedelta(days=2)),
+        "codex": kaskade.HarnessStand("codex", kaskade.LIMIT, "5h 100 %", max_prozent=100.0, reset=JETZT + timedelta(hours=3)),
+        "agy": kaskade.HarnessStand("agy", kaskade.FREI, "Gemini 12 %", max_prozent=12.0, reset=None),
+        "hermes": kaskade.HarnessStand("hermes", kaskade.FREI, "API", max_prozent=0.0, reset=None),
+    }
+
+    staende = kaskade.lauf(
+        JETZT,
+        repo=repo_umgebung,
+        verfuegbarkeiten_fn=lambda thema="": verf,
+        warte=lambda _s: None,
+        head=HEAD,
+        git=fake_git,
+        an=True,
+        auto_chat_anlegen=True,
+    )
+    assert staende and staende[0].thema == thema
+    assert len(aufrufe) == 2
+
+    # 1. new-conversation lief passiv (kein vorzeitiger Postfach-/Quittierungsauftrag)
+    assert aufrufe[0][0] == "new-conversation"
+    assert "noch keinen Schritt beginnen" in aufrufe[0][2]
+    assert "masterwechsel postfach" not in aufrufe[0][2]
+    assert "masterwechsel quittieren" not in aufrufe[0][2]
+
+    # 2. Erst danach wurde Besitz auf agy umgeschrieben und der eigentliche Weckauftrag gesendet
+    assert aufrufe[1][0] == "send-message"
+    assert aufrufe[1][1] == "agy"
+    assert postfach.ZUSATZ_AUTOMATIK_WEITER in aufrufe[1][2]
+
+    # 3. Quittung gelingt sofort
+    vorgang = av.lesen_geprueft()[-1]
+    quittiert = av.quittieren(vorgang.id, "neu", repo=repo_umgebung, jetzt=JETZT + timedelta(seconds=5))
+    assert quittiert.phase == "bestaetigt"

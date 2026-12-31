@@ -26,6 +26,7 @@ from orbitdesk import (
     postfach,
     signale,
     vorgaenge,
+    zusammenhang,
     zustand,
 )
 
@@ -46,6 +47,7 @@ def umgebung(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     monkeypatch.setenv("ORBITDESK_DATEN", str(tmp_path / "daten"))
     monkeypatch.setenv("ORBITDESK_CODEX_SESSIONS", str(tmp_path / "codex"))
     monkeypatch.setenv("ORBITDESK_REPO", str(repo))
+    monkeypatch.setattr(zusammenhang, "noch_ruhig", lambda *_a, **_k: "")
     anzeige.automatik_setzen(True)
     return repo
 
@@ -1132,6 +1134,7 @@ def test_kaskade_uebergabe_bleibt_gueltig_nach_fremdem_monorepo_commit(tmp_path,
 
     monkeypatch.setenv("ORBITDESK_DATEN", str(tmp_path / "daten"))
     monkeypatch.setenv("ORBITDESK_REPO", str(repo))
+    monkeypatch.setattr(zusammenhang, "noch_ruhig", lambda *_a, **_k: "")
     thema = "typefree"
     modi.thema_anlegen(thema, master="kontingent", repo=repo)
     laufend = repo / paare.laufend_bilden(thema)
