@@ -23,6 +23,7 @@ const text = id => elements[id].textContent;
     await ruhe();
     assert.match(text('kanban-stand'), /lässt dieses Handy noch nicht zu/);
     assert.equal(text('orbit-projekte'), '');
+    assert.match(text('kanban-stand'), /Einstellungen → Handy/);
 
     antwort = { status: 'ok', abruf: '2026-01-01T10:00:00Z', karten: [], verlauf: [], limits: null,
         hinweise: [{ art: 'chat', text: 'Beta wartet auf dich' }, { art: 'limit', text: 'Codex ist im Limit.' }],
@@ -57,9 +58,20 @@ const text = id => elements[id].textContent;
     assert.equal(text('orbit-hinweise'), 'Wartende Chats sind gerade nicht lesbar.|Limits: Codex voll · Claude Code 42 %');
 
     // Bricht die Verbindung ab, bleibt der letzte Stand mit seiner Uhrzeit stehen.
+    const online = antwort;
     antwort = { status: 'offline' };
     takt();
     await ruhe();
     assert.match(text('kanban-stand'), /nicht erreichbar.*Letzter Abruf/);
     assert.equal(elements['orbit-projekte'].kinder.length, 2);
+    for (const karte of elements['orbit-projekte'].kinder) assert.match(karte.textContent, /^Letzter Stand/);
+    assert.match(text('orbit-hinweise'), /Letzter Stand · Limits/);
+    antwort = online;
+    takt();
+    await ruhe();
+    assert.doesNotMatch(text('orbit-projekte'), /Letzter Stand/);
+    antwort = { ...online, status: 'veraltet' };
+    takt();
+    await ruhe();
+    assert.match(text('orbit-projekte'), /Letzter Stand/);
 })().catch(e => { console.error(e); process.exit(1); });
