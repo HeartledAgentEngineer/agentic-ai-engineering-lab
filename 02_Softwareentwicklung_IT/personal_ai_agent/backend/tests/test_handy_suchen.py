@@ -29,3 +29,14 @@ def test_befehl_nennt_app_und_begriff(satz, app, begriff):
 ])
 def test_andere_saetze_bleiben_normale_fragen(satz):
     assert analysiere_sprachbefehl(satz)["aktion"] != "handy_suchen"
+
+
+@pytest.mark.parametrize("satz", [
+    "Tu nichts und such in Signal nach Zelt",
+    "Nur ein Beispiel und such live in WhatsApp nach Zelt",
+    "Nicht ausführen und dann such in meinem YouTube-Verlauf nach Zelt",
+])
+def test_unverstandener_vorsatz_startet_keine_app_suche(satz):
+    ergebnis = analysiere_sprachbefehl(satz)
+    assert ergebnis["aktion"] != "handy_suchen"
+    assert all(a["aktion"] != "handy_suchen" for a in ergebnis["aktionen"])

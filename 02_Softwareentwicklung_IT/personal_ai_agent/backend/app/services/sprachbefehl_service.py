@@ -426,6 +426,10 @@ def analysiere_sprachbefehl(text: str) -> Dict[str, Any]:
         if befehl:
             gefundene_aktionen.append(befehl)
 
+    # Ein unverstandener Vorsatz kann die Suche verneinen oder als Beispiel kennzeichnen.
+    if len(gefundene_aktionen) < len(trenner):
+        gefundene_aktionen = [a for a in gefundene_aktionen if a["aktion"] != "handy_suchen"]
+
     # Blieb ein Teil des Satzes unverstanden, wird kein PDF geändert: Ein halber Auftrag wäre ein anderer Auftrag.
     # Dasselbe gilt für zwei PDF-Aufträge in einem Satz: Die Vorschau zeigt nur einen.
     if len(gefundene_aktionen) < len(trenner) or [a["aktion"] for a in gefundene_aktionen].count("pdf_aendern") > 1:
