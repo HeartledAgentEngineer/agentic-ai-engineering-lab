@@ -10109,6 +10109,8 @@ class LiveVoiceClient {
 
     async startCall(opts = {}) {
         if (this.isCallActive) return;
+        const start = this._anrufStart = Symbol();
+        const aktuell = () => this.isCallActive && this._anrufStart === start;
         // Nur ein ausdrücklicher Wunsch (Deep Link) überschreibt den gespeicherten Auto-Schalter.
         if (opts && typeof opts.carMode === 'boolean') this.carMode = opts.carMode;
         // Ziel-Chat EINMAL am Gespraechsstart festhalten, damit ein UI-Wechsel
@@ -10163,6 +10165,7 @@ class LiveVoiceClient {
                         conversation_id: zielChat,
                     }),
                 });
+                if (!aktuell()) return;
                 if (res && res.ok) {
                     const daten = await res.json();
                     if (daten && daten.session_id) sessionId = daten.session_id;
@@ -10170,9 +10173,11 @@ class LiveVoiceClient {
                     this._fehlerZeigen('Sprachsitzung abgelehnt (HTTP ' + res.status + ').');
                 }
             } catch (_) {
+                if (!aktuell()) return;
                 this._fehlerZeigen('Backend für Orbi gerade nicht erreichbar.');
             }
         }
+        if (!aktuell()) return;
         this.connect(sessionId, zielChat);
 
         if (typeof navigator === 'undefined' || !navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
@@ -10182,7 +10187,7 @@ class LiveVoiceClient {
         }
 
         try {
-            this.audioStream = await navigator.mediaDevices.getUserMedia({
+            const stream = await navigator.mediaDevices.getUserMedia({
                 audio: {
                     channelCount: 1,
                     echoCancellation: true,
@@ -10191,16 +10196,23 @@ class LiveVoiceClient {
                 },
             });
 
+            if (!aktuell()) {
+                stream.getTracks().forEach(track => track.stop());
+                return;
+            }
+            this.audioStream = stream;
             const AudioCtx = window.AudioContext || window.webkitAudioContext;
             if (!this.audioContext && AudioCtx) {
                 this.audioContext = new AudioCtx();
             }
             if (this.audioContext && this.audioContext.state === 'suspended') {
                 await this.audioContext.resume();
+                if (!aktuell()) return;
             }
 
             await this.audioContext.audioWorklet.addModule('pcm-recorder.js');
 
+            if (!aktuell()) return;
             this.sourceNode = this.audioContext.createMediaStreamSource(this.audioStream);
             this.workletNode = new AudioWorkletNode(this.audioContext, 'pcm-recorder');
 
@@ -10208,7 +10220,7 @@ class LiveVoiceClient {
             const inputSampleRate = this.audioContext.sampleRate;
 
             this.workletNode.port.onmessage = (event) => {
-                if (!this.isCallActive) return;
+                if (!aktuell()) return;
                 const inputFloat32 = event.data;
                 const pcm16Downsampled = pcmFloat32ZuInt16_16k(inputFloat32, inputSampleRate);
                 const float32_16k = new Float32Array(pcm16Downsampled.length);
@@ -10237,6 +10249,7 @@ class LiveVoiceClient {
             this.workletNode.connect(this.audioContext.destination);
 
         } catch (err) {
+            if (!aktuell()) return;
             console.error('Konnte Mikrofon fuer Live-Call nicht starten:', err);
             const name = err && err.name ? err.name : '';
             const msg = (name === 'NotAllowedError' || name === 'PermissionDeniedError')
@@ -10248,6 +10261,7 @@ class LiveVoiceClient {
     }
 
     stopCall() {
+        this._anrufStart = null;
         this._androidAnrufAudio(false);
         this._userHangup = true;
         this._statusAnzeigeSofort('idle');
