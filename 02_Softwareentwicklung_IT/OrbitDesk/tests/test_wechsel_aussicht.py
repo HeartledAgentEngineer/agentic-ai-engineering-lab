@@ -123,11 +123,11 @@ def test_limit_hinweis_nennt_wirkung_und_bleibende_themen():
     assert viele["text"] == "a, b, c und 2 weitere bleiben stehen: Claude ist fest gewählt." and len(viele["liste"]) == 5
 
 
-def test_auswahl_steht_auch_bei_eingeschalteter_automatik():
+def test_manuelle_auswahl_bleibt_bei_ausgeschalteter_automatik():
     js = leitwarte_ui.render_js()
     frage = js[js.index("  function limitFrage("):js.index("  // --- Karten & Spalten in GitHub-Sprache")]
-    an = frage[frage.index("if (steuer.automatik === true)"):frage.index("var schluessel")]
-    assert "Selbst wählen" in an and "selbstWaehlen" in an and "hinweisKnopf(z, zu)" in an
+    assert "Nein, selbst wählen" in frage and "selbstWaehlen()" in frage and "hinweisKnopf(z, zu)" in frage
+    assert "Übergabe von Hand" in js
 
 
 @pytest.mark.parametrize("kennung", ["limit-frage", "ticker", "fehler"])
