@@ -67,9 +67,10 @@ def _tooltip_wert(k: Kontingent) -> str:
 
 
 def tooltip_symbol(lage: str | None, kontingente: list[Kontingent]) -> str:
-    """Tooltip des Taskleisten-Symbols: „Lage 1 · Claude 62 % · Codex 1 % verbraucht“ (5-Stunden-Fenster, höchstens 127 Zeichen)."""
+    """Tooltip des Taskleisten-Symbols: „OrbitDesk · Claude 62 % · Codex 1 % verbraucht“ (5-Stunden-Fenster, höchstens 127 Zeichen)."""
+    del lage  # #956: alte 2-Abo-Lage („Lage 3“) wird im 3-Abo-Symbol nicht mehr angezeigt
     werte = " · ".join(f"{k.master} {_tooltip_wert(k)}" for k in kontingente)
-    text = f"Lage {lage or '?'} · {werte} verbraucht"
+    text = f"OrbitDesk · {werte} verbraucht"
     return text if len(text) <= TOOLTIP_MAX else text[: TOOLTIP_MAX - 1] + "…"
 
 

@@ -1,5 +1,12 @@
 ## Unveröffentlicht
 
+## [0.13.13] - 2026-12-31
+
+### Behoben
+
+- Das Taskleisten-Symbol blendet die veraltete „Lage 3“-Bezeichnung aus dem Tooltip aus (`OrbitDesk · Claude … · Codex … · Antigravity … verbraucht`) (#956).
+- Beim Beenden blendet `orbitdesk.leiste` das Symbol vor `icon.stop()` aus, und beim Neustart beendet eine neue Instanz ein noch laufendes Vorgänger-Symbol zuerst sauber per Auftrag statt doppelt zu starten (#956).
+
 ## [0.13.12] - 2026-12-31
 
 ### Behoben
