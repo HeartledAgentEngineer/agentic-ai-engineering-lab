@@ -27,3 +27,11 @@ Klappt die Verbindung nicht, nennt der Bereich den Grund und den nächsten Schri
 
 **Offen:** Am Handy kommen Daten erst an, wenn OrbitDesk es zulässt (#765).
 Fragen und Steuern (Stufe 2 und 3) sind nicht Teil dieser Änderung.
+
+## Arbeitsordner am Handy (#867)
+
+Bei aktiver Belegung zeigt die Projektkarte unter dem eindeutigen Issue den kurzen Worktree-Namen an, wenn OrbitDesk ihn im normalen Board liefert. Bei mehrdeutiger Nummer, unbekanntem Repository, vollständigem Pfad oder reinem Technikauszug entfällt die Zeile. Keine neuen Zugriffsmöglichkeiten.
+
+## Verbindungsverlust (#867)
+
+Bei ausbleibender Verbindung oder veraltetem Board zeigen Projektkarten und Limits den Zusatz „Letzter Stand“. Die Karten verlieren die aktive Farbe. Eine erfolgreiche Aktualisierung stellt die normale Anzeige auch bei unverändertem Inhalt wieder her. Fehlt die Freigabe, nennt der Hinweis den Weg über Einstellungen → Handy am PC.

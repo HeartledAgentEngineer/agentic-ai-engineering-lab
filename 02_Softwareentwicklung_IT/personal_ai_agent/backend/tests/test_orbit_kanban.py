@@ -94,6 +94,20 @@ class TestProjekte(unittest.TestCase):
             agent="Codex", schritt="Werkzeug Bash", zeit="2026-01-01T10:00:00Z", pruefung="Prüfung läuft", offen=1))
         self.assertEqual((beta["projekt"], beta["lage"], beta["agent"], beta["offen"]), ("beta", "frei", "", 1))
 
+    def test_arbeitsordner_nur_kurz_und_aktiv(self):
+        def lesen(**werte):
+            return self.lesen(belegungen={"alpha-app": self.platz(**werte)})[0]
+        self.assertEqual(lesen(worktree="wt-alpha")["worktree"], "wt-alpha")
+        for wert in ("C:/Test/wt-alpha", "wt-a/privat", "wt-..", 42, None):
+            self.assertNotIn("worktree", lesen(worktree=wert))
+        self.assertNotIn("worktree", lesen(worktree="wt-alpha", status="unklar"))
+        self.assertNotIn("worktree", lesen(worktree="wt-alpha", issue=99))
+        board = dict(issues=[ticket(labels=["projekt:alpha_app"]), ticket("b")],
+                     belegungen={"alpha-app": self.platz(worktree="wt-alpha")})
+        self.assertNotIn("worktree", projekte_lesen(board, karten_lesen(board))[0])
+        technik = {"belegungen": {"alpha-app": self.platz(worktree="wt-alpha")}}
+        self.assertNotIn("worktree", self.lesen(technik=technik)[0])
+
     def test_wartende_zuerst_mit_wartezeit(self):
         erstes = self.lesen(belegungen={"alpha-app": self.platz(), "beta": self.platz(
             branch="fix/beta-x-8", issue=8, art="wartet", wartet_seit="2026-01-01T09:00:00Z")})[0]

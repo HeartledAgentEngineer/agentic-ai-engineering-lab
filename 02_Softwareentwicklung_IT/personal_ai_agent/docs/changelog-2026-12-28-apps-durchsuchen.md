@@ -38,3 +38,7 @@ Tests: `SuchRegelTest.kt`, `backend/tests/test_handy_suchen.py`, `frontend/tests
 ## Schutz vor uneindeutigen Eingabefeldern (#65)
 
 Der Dienst trägt den Suchbegriff nur ein, wenn genau ein sichtbares Eingabefeld vorhanden ist und die Suchmerkmale passen. Bei zwei Suchfeldern oder einem zusätzlichen Nachrichtenfeld bleibt die Eingabe aus. Ein Hinweis wie „Nachricht an Besucher“ und Kennungen wie research_input reichen nicht aus. Bei YouTube muss die Bezeichnung ausdrücklich auf die Verlaufssuche verweisen. Die Prüfung verwendet künstliche Oberflächenelemente. Geänderte Beschriftungen in echten Apps können dazu führen, dass die Suche ausbleibt.
+
+## Unvollständige Sprachbefehle (#65)
+
+Bleibt ein Teil einer Befehlsfolge unverstanden, löst eine darin enthaltene Teilsuche keine Handy-Suche aus. Damit startet etwa „Nur ein Beispiel und such in Signal nach Zelt“ keine App. Ein vollständiger Suchauftrag mit „und“ im Suchbegriff bleibt erhalten. Geprüft mit synthetischen Sätzen ohne Gerätezugriff.

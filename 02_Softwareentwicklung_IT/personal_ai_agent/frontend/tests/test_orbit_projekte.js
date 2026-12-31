@@ -23,17 +23,18 @@ const text = id => elements[id].textContent;
     await ruhe();
     assert.match(text('kanban-stand'), /lässt dieses Handy noch nicht zu/);
     assert.equal(text('orbit-projekte'), '');
+    assert.match(text('kanban-stand'), /Einstellungen → Handy/);
 
     antwort = { status: 'ok', abruf: '2026-01-01T10:00:00Z', karten: [], verlauf: [], limits: null,
         hinweise: [{ art: 'chat', text: 'Beta wartet auf dich' }, { art: 'limit', text: 'Codex ist im Limit.' }],
         projekte: [P('beta', 'wartet', { agent: 'Codex', zeit: new Date(Date.now() - 5 * 60000).toISOString() }),
-            P('alpha', 'arbeitet', { agent: 'Claude Code', nummer: 7, titel: 'Test', schritt: 'Werkzeug Bash', pruefung: 'Prüfung läuft', offen: 1,
+            P('alpha', 'arbeitet', { agent: 'Claude Code', nummer: 7, worktree: 'wt-alpha', titel: 'Test', schritt: 'Werkzeug Bash', pruefung: 'Prüfung läuft', offen: 1,
                 url: 'https://github.com/test/a/issues/7' })] };
     elements['kanban-neu'].horcher.click();
     await ruhe();
     const [beta, alpha] = elements['orbit-projekte'].kinder;
     assert.equal(beta.textContent, 'beta|Codex · wartet auf dich · vor 5 Min.|2 offene Aufgaben');
-    assert.equal(alpha.textContent, 'alpha|Claude Code · arbeitet|#7 Test|Zuletzt: Werkzeug Bash|Prüfstand: Prüfung läuft|1 offene Aufgabe');
+    assert.equal(alpha.textContent, 'alpha|Claude Code · arbeitet|#7 Test|Arbeitsordner: wt-alpha|Zuletzt: Werkzeug Bash|Prüfstand: Prüfung läuft|1 offene Aufgabe');
     assert.equal(alpha.rel, 'noopener noreferrer');
     assert.equal(elements['orbit-hinweise'].kinder.length, 2);
 
@@ -57,9 +58,20 @@ const text = id => elements[id].textContent;
     assert.equal(text('orbit-hinweise'), 'Wartende Chats sind gerade nicht lesbar.|Limits: Codex voll · Claude Code 42 %');
 
     // Bricht die Verbindung ab, bleibt der letzte Stand mit seiner Uhrzeit stehen.
+    const online = antwort;
     antwort = { status: 'offline' };
     takt();
     await ruhe();
     assert.match(text('kanban-stand'), /nicht erreichbar.*Letzter Abruf/);
     assert.equal(elements['orbit-projekte'].kinder.length, 2);
+    for (const karte of elements['orbit-projekte'].kinder) assert.match(karte.textContent, /^Letzter Stand/);
+    assert.match(text('orbit-hinweise'), /Letzter Stand · Limits/);
+    antwort = online;
+    takt();
+    await ruhe();
+    assert.doesNotMatch(text('orbit-projekte'), /Letzter Stand/);
+    antwort = { ...online, status: 'veraltet' };
+    takt();
+    await ruhe();
+    assert.match(text('orbit-projekte'), /Letzter Stand/);
 })().catch(e => { console.error(e); process.exit(1); });

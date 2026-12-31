@@ -87,7 +87,7 @@ const CONCERTIFY_REITER = ['mix', 'abend', 'playlists'];
         const kommende = teile(daten.kommende);
         const vergangene = teile(daten.vergangene);
         el('concertify-status').textContent = daten.ok
-            ? `${kommende.length} kommende Termine · Stand vom ${concertifyDatum(daten.stand)}` : daten.hinweis;
+            ? `${kommende.length} kommende Termine` : daten.hinweis;
         el('concertify-liste').replaceChildren(...kommende.map(gruppeZeigen));
         el('concertify-frueher').hidden = !vergangene.length;
         el('concertify-frueher-titel').textContent = `Vergangene Konzerte (${vergangene.length})`;
@@ -168,7 +168,13 @@ const CONCERTIFY_REITER = ['mix', 'abend', 'playlists'];
         el('concertify-inhalt').scrollTop = 0;
     }
 
+    el('concertify-neu')?.addEventListener('click', () => window.concertifyOeffnen());
     window.concertifyOeffnen = async function concertifyOeffnen() {
+        const knopf = el('concertify-neu');
+        const stand = el('concertify-stand');
+        if (knopf.disabled) return;
+        knopf.disabled = true;
+        stand.textContent = 'PC-Kopie wird geladen …';
         try {
             const res = await fetch('/api/concertify/konzerte', { credentials: 'same-origin', cache: 'no-store' });
             if (!res.ok) throw new Error(String(res.status));
@@ -176,8 +182,13 @@ const CONCERTIFY_REITER = ['mix', 'abend', 'playlists'];
             zeigen();
             auswahlFuellen();
             playlistsZeigen();
+            stand.textContent = daten.ok
+                ? (daten.stand ? 'PC-Kopie vom ' + concertifyDatum(daten.stand) : 'PC-Kopie ohne Datumsangabe')
+                : 'Keine lesbare PC-Kopie';
         } catch (e) {
-            el('concertify-status').textContent = 'Konzerte gerade nicht ladbar. Bitte Bereich noch einmal öffnen.';
+            stand.textContent = daten ? 'Laden fehlgeschlagen. Angezeigt wird der bisherige Stand.' : 'Laden fehlgeschlagen. Bitte erneut versuchen.';
+        } finally {
+            knopf.disabled = false;
         }
     };
     CONCERTIFY_REITER.forEach((r) => el(`concertify-tab-${r}`)?.addEventListener('click', () => reiterWaehlen(r)));

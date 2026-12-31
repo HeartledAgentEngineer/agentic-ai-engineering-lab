@@ -153,13 +153,29 @@ def pruefen(tests_dir: Path | None = None) -> tuple[bool, list[str]]:
 
 
 OBERFLAECHE = "src/orbitdesk/oberflaeche/"
-GRUNDTEST = ("tests/test_grundtest.py", "tests/test_version_konsistenz.py")
+GRUNDTEST = (
+    "tests/test_grundtest.py",
+    "tests/test_version_konsistenz.py",
+    "tests/test_umbenennung.py",
+    "tests/test_klartext.py",
+)
+MIT_NUTZERN = ("orbi_sitzung",)
 KURZTEST_SEKUNDEN = 120   # danach beginnt kein weiterer Test mehr; ein laufender darf zu Ende laufen
 _kurztest: dict = {"ende": float("inf"), "offen": 0, "dateien": []}
 
 
+def direkte_nutzer(module: list[str], wurzel: Path) -> list[str]:
+    """#925: Direkte Nutzer ausgewählter Kernmodule (z. B. orbi_sitzung), kleinere/schnellere Tests zuerst."""
+    ziel = [m for m in dict.fromkeys(module) if m in MIT_NUTZERN]
+    if not ziel:
+        return []
+    muster = [re.compile(rf"(?:from\s+\S+\s+import\b[^\n]*\b{re.escape(m)}\b|\bimport\s+[^\n]*\b{re.escape(m)}\b|\b{re.escape(m)}\.)") for m in ziel]
+    dateien = sorted((wurzel / "tests").glob("test_*.py"), key=lambda p: (p.stat().st_size, p.name))
+    return [f"tests/{p.name}" for p in dateien if any(r.search(p.read_text(encoding="utf-8", errors="replace")) for r in muster)]
+
+
 def passende(pfade: list[str], wurzel: Path) -> list[str]:
-    """Testdateien für den Kurztest zu geänderten Pfaden (relativ zum Repo): Grundtest, geänderte Tests, gleichnamige Tests."""
+    """Testdateien für den Kurztest zu geänderten Pfaden (relativ zum Repo): Grundtest, geänderte Tests, gleichnamige Tests und direkte Nutzer."""
     vorne = f"02_Softwareentwicklung_IT/{wurzel.name}/"
     tests = sorted(f"tests/{p.name}" for p in (wurzel / "tests").glob("test_*.py"))
     eigene = [p[len(vorne):] for p in pfade if p.startswith(vorne) and p.endswith(".py")]
@@ -168,7 +184,7 @@ def passende(pfade: list[str], wurzel: Path) -> list[str]:
         namen.append("leitwarte_ui")
     gleichnamig = [t for t in tests if any(t == f"tests/test_{n}.py" or t.startswith(f"tests/test_{n}_") for n in namen)]
     # Reihenfolge zählt: Läuft die Zeit ab, fallen zuerst die nur verwandten Tests weg.
-    return list(dict.fromkeys(t for t in (*GRUNDTEST, *eigene, *vom_pruefer(namen, wurzel), *gleichnamig) if t in tests))
+    return list(dict.fromkeys(t for t in (*GRUNDTEST, *eigene, *vom_pruefer(namen, wurzel), *gleichnamig, *direkte_nutzer(namen, wurzel)) if t in tests))
 
 
 def vom_pruefer(module: list[str], wurzel: Path) -> list[str]:

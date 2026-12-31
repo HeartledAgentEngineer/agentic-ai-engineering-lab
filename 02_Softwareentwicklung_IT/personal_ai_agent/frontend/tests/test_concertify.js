@@ -35,3 +35,29 @@ for (const id of ['inhalt', 'bereich-mix', 'bereich-abend', 'bereich-playlists',
 assert.ok(html.includes('id="tab-btn-concertify"') && html.includes('concertify.js?v='));
 assert.ok(!/innerHTML/.test(src));
 console.log('Concertify: alle Prüfungen bestanden.');
+
+require('node:test')('PC-Kopie einmal laden, Fehler melden und erneut versuchen', async () => {
+    const element = () => ({ value: '', replaceChildren() {}, append() {}, addEventListener(name, fn) { this[name] = fn; } });
+    const nodes = {};
+    const get = id => nodes[id] ??= element();
+    const win = {};
+    let count = 0;
+    const request = async (_, options) => {
+        assert.equal(options.cache, 'no-store');
+        count++;
+        return { ok: count !== 2, json: async () => ({
+            ok: true, stand: count === 1 ? '2026-12-01' : '', kommende: [], vergangene: [], playlists: []
+        }) };
+    };
+    new Function('document', 'window', 'fetch', src)({ getElementById: get, createElement: element }, win, request);
+    const button = get('concertify-neu');
+    const status = get('concertify-stand');
+    await Promise.all([win.concertifyOeffnen(), button.click()]);
+    assert.equal(count, 1);
+    assert.match(status.textContent, /01\.12\.2026/);
+    await button.click();
+    assert.match(status.textContent, /bisherige/);
+    assert.equal(button.disabled, false);
+    await button.click();
+    assert.match(status.textContent, /ohne Datumsangabe/);
+});

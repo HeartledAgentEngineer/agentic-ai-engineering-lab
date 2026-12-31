@@ -93,7 +93,8 @@ P = "02_Softwareentwicklung_IT/OrbitDesk/"
 def kleines_projekt(tmp_path):
     wurzel = tmp_path / "OrbitDesk"
     (wurzel / "tests").mkdir(parents=True)
-    texte = {"test_grundtest": "", "test_version_konsistenz": "", "test_alpha": "import alpha", "test_alpha_mehr": "",
+    texte = {"test_grundtest": "", "test_version_konsistenz": "", "test_umbenennung": "", "test_klartext": "",
+             "test_alpha": "import alpha", "test_alpha_mehr": "",
              "test_alphabet": "", "test_leitwarte_ui": "", "test_nutzer": "from x import alpha", "test_fremd": ""}
     texte.update({f"test_viele_{i}": "import kern" for i in range(20)})
     texte["test_kern"] = "import kern"
@@ -102,7 +103,7 @@ def kleines_projekt(tmp_path):
     return wurzel
 
 
-GRUND = {"tests/test_grundtest.py", "tests/test_version_konsistenz.py"}
+GRUND = ["tests/test_grundtest.py", "tests/test_version_konsistenz.py", "tests/test_umbenennung.py", "tests/test_klartext.py"]
 
 
 @pytest.mark.parametrize("pfade, erwartet", [
@@ -113,7 +114,19 @@ GRUND = {"tests/test_grundtest.py", "tests/test_version_konsistenz.py"}
     ([P + "tests/conftest.py", P + "src/m/ganz_neu.py", '"' + P + 'src/m/\\303\\274.py"'], []),       # Breite prüft GitHub
 ])
 def test_kurztest_waehlt_nur_was_direkt_zur_aenderung_gehoert(kleines_projekt, pfade, erwartet):
-    assert _lade_testbereiche().passende(pfade, kleines_projekt) == sorted(GRUND) + erwartet
+    assert _lade_testbereiche().passende(pfade, kleines_projekt) == GRUND + erwartet
+
+
+def test_kurztest_faengt_waechtertests_und_orbi_sitzung_nutzer_ein():
+    """#925: Belegt an PR #922 (orbi_sitzung.py) und PR #923 (test_umbenennung.py)."""
+    tb = _lade_testbereiche()
+    wurzel = tb.projekt_wurzel()
+    pr923 = tb.passende([P + "src/orbitdesk/kosten_budget.py", P + "src/orbitdesk/orbi_brain.py"], wurzel)
+    assert "tests/test_umbenennung.py" in pr923 and "tests/test_klartext.py" in pr923
+    pr922 = tb.passende([P + "src/orbitdesk/orbi_sitzung.py"], wurzel)
+    assert "tests/test_orbi_status.py" in pr922 and "tests/test_orbi_ueberblick.py" in pr922
+    assert pr922.index("tests/test_orbi_status.py") < pr922.index("tests/test_sprach_agent.py")
+    assert pr922.index("tests/test_orbi_ueberblick.py") < pr922.index("tests/test_sprach_agent.py")
 
 
 def _kurzlauf(tmp_path, sekunden, inhalt, name="test_probe.py"):
