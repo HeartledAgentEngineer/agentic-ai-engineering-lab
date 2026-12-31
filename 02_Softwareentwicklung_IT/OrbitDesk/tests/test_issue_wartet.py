@@ -179,6 +179,15 @@ def test_antwort_ueberstimmt_auch_github_wartelabel(isolierte_db, monkeypatch):
     assert uebersprungen == []
     assert "930" not in issue_wartet.status([{"nummer": 930, "projekt": "orbitdesk", "labels": ["projekt:orbitdesk", "wartet:antwort"]}])
 
+    # Wenn das Label entfernt wird und später ein neues Label `wartet:messung` gesetzt wird, greift es wieder!
+    ohne_label = {"number": 930, "labels": [{"name": "projekt:orbitdesk"}]}
+    issue_wartet.ohne_wartende("orbitdesk", [ohne_label], alle_offen=[ohne_label])
+    messung_issue = {"number": 930, "nummer": 930, "projekt": "orbitdesk", "labels": [{"name": "projekt:orbitdesk"}, {"name": "wartet:messung"}]}
+    startbar2, uebersprungen2 = issue_wartet.ohne_wartende("orbitdesk", [messung_issue], alle_offen=[messung_issue])
+    assert startbar2 == []
+    assert uebersprungen2 == [(930, "Wartet auf Messung")]
+    assert "930" in issue_wartet.status([{"nummer": 930, "projekt": "orbitdesk", "labels": ["projekt:orbitdesk", "wartet:messung"]}])
+
 
 def test_api_issue_wartet_und_tablet_allowlist(isolierte_db):
     assert "/api/issue/wartet" in tablet_zugang.STEUERN_SENDEN

@@ -86,12 +86,14 @@ def markieren(projekt: str, nr: int, art: str, grund: str = "") -> dict[str, Any
     return _eintrag({"projekt": projekt, "nr": nr, "art": art, "grund": sauber, "zeit": zeit})
 
 
-def freigeben(projekt: str, nr: int) -> bool:
-    """Hebt die Wartemarkierung auf und überstimmt auch ein bestehendes GitHub-Wartelabel."""
+def freigeben(projekt: str, nr: int, *, art: str = "") -> bool:
+    """Hebt die Wartemarkierung auf. Optional auf eine bestimmte Label-Art begrenzt (`art`), damit spätere andere Labels greifen."""
     if isinstance(nr, bool) or not isinstance(nr, int) or nr <= 0:
         return False
     ziel = bindung.projekt(str(projekt or "").strip()) if projekt else ""
-    vorher = False
+    nur_art = str(art or "").strip().lower()
+    if nur_art not in ARTEN:
+        nur_art = ""
     with fs._db() as db:
         _tabelle(db)
         if ziel:
@@ -99,8 +101,8 @@ def freigeben(projekt: str, nr: int) -> bool:
                 "SELECT 1 FROM issue_wartet WHERE projekt=? AND nr=? AND art!=?", (ziel, nr, _FREI)
             ).fetchone())
             db.execute(
-                "INSERT OR REPLACE INTO issue_wartet (projekt, nr, art, grund, zeit) VALUES (?, ?, ?, '', ?)",
-                (ziel, nr, _FREI, _jetzt_iso()),
+                "INSERT OR REPLACE INTO issue_wartet (projekt, nr, art, grund, zeit) VALUES (?, ?, ?, ?, ?)",
+                (ziel, nr, _FREI, nur_art, _jetzt_iso()),
             )
             return vorher
         vorher = bool(db.execute("SELECT 1 FROM issue_wartet WHERE nr=? AND art!=?", (nr, _FREI)).fetchone())
@@ -135,15 +137,21 @@ def _label_art(issue: dict[str, Any]) -> str:
 
 
 def ist_wartend(issue: dict[str, Any], eintraege: dict[int, dict[str, Any]]) -> dict[str, Any] | None:
-    """Prüft zuerst lokale Einträge (inkl. expliziter Freigabe), danach GitHub-Labels `wartet:antwort` / `wartet:messung`."""
+    """Prüft zuerst lokale Einträge (inkl. begrenzter Freigabe), danach GitHub-Labels `wartet:antwort` / `wartet:messung`."""
     nr = issue.get("number") if "number" in issue else issue.get("nummer")
     if not isinstance(nr, int) or nr <= 0:
         return None
+    label_art = _label_art(issue)
     if nr in eintraege:
         eintrag = eintraege[nr]
-        return None if eintrag.get("art") == _FREI else eintrag
-    if art := _label_art(issue):
-        return _eintrag({"projekt": issue.get("projekt") or "", "nr": nr, "art": art, "grund": "", "zeit": ""}, quelle="label")
+        if eintrag.get("art") != _FREI:
+            return eintrag
+        # Freigabe überstimmt nur die bisherige Label-Art (oder genau das aktuelle Label, solange es nicht entfernt wurde).
+        ueberstimmt = str(eintrag.get("grund") or "")
+        if not label_art or not ueberstimmt or label_art == ueberstimmt:
+            return None
+    if label_art:
+        return _eintrag({"projekt": issue.get("projekt") or "", "nr": nr, "art": label_art, "grund": "", "zeit": ""}, quelle="label")
     return None
 
 
@@ -157,14 +165,18 @@ def ohne_wartende(
 
     Geschlossene Issues werden ausschließlich anhand `alle_offen` bereinigt (falls übergeben),
     damit vorübergehend ausgeschlossene offene Issues (z. B. geparkte Abhängigkeiten) ihre
-    Wartemarkierung nicht verlieren.
+    Wartemarkierung nicht verlieren. Abgelaufene Freigaben (deren GitHub-Label entfernt wurde)
+    werden ebenfalls bereinigt, sodass spätere neue Wartelabels wieder greifen.
     """
     ziel = bindung.projekt(projekt)
     eintraege = _alle_eintraege(ziel)
     basis = issues if alle_offen is None else alle_offen
-    nummern = {i["number"] for i in basis if isinstance(i.get("number"), int)}
-    for nr in list(eintraege):
-        if nr not in nummern:
+    offen_nach_nr = {i["number"]: i for i in basis if isinstance(i.get("number"), int)}
+    for nr, eintrag in list(eintraege.items()):
+        if nr not in offen_nach_nr:
+            _loeschen(ziel, nr)
+            del eintraege[nr]
+        elif eintrag.get("art") == _FREI and not _label_art(offen_nach_nr[nr]):
             _loeschen(ziel, nr)
             del eintraege[nr]
     startbare: list[dict[str, Any]] = []
@@ -180,26 +192,28 @@ def ohne_wartende(
 
 def status(issues: list[dict[str, Any]] | None = None) -> dict[str, dict[str, Any]]:
     """Für Hangar und Warteschlange, nach Issue-Nummer (ohne sensible Projekte)."""
-    offen = {int(i["nummer"]) for i in (issues or []) if isinstance(i.get("nummer"), int)} if issues is not None else None
+    offen_nach_nr = {int(i["nummer"]): i for i in (issues or []) if isinstance(i.get("nummer"), int)} if issues is not None else None
     ergebnis: dict[str, dict[str, Any]] = {}
-    freigegeben: set[int] = set()
+    freigegeben: dict[int, str] = {}
     for z in _zeilen():
         eintrag = _eintrag(z)
         if eintrag["art"] == _FREI:
-            if offen is None or eintrag["nr"] in offen:
-                freigegeben.add(eintrag["nr"])
+            if offen_nach_nr is None or eintrag["nr"] in offen_nach_nr:
+                freigegeben[eintrag["nr"]] = str(eintrag.get("grund") or "")
             continue
         if chat_inspektor.ist_sensibles_thema(eintrag["projekt"]):
             continue
-        if offen is not None and eintrag["nr"] not in offen:
+        if offen_nach_nr is not None and eintrag["nr"] not in offen_nach_nr:
             continue
         ergebnis[str(eintrag["nr"])] = eintrag
     for issue in issues or []:
         nr = issue.get("nummer")
-        if not isinstance(nr, int) or str(nr) in ergebnis or nr in freigegeben:
+        if not isinstance(nr, int) or str(nr) in ergebnis:
             continue
         art = _label_art(issue)
         if not art:
+            continue
+        if nr in freigegeben and (not freigegeben[nr] or freigegeben[nr] == art):
             continue
         projekt = bindung.projekt(str(issue.get("projekt") or ""))
         if not projekt:

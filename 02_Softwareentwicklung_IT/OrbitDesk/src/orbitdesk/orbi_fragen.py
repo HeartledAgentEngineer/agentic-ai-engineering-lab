@@ -82,5 +82,5 @@ def antworten(frage: dict[str, Any], antwort: str) -> str:
         raise Abgelehnt(f"Der Chat zu {projekt} hat die Antwort nicht angenommen. Die Frage bleibt offen.")
     if frage.get("issue"):
         from . import issue_wartet
-        issue_wartet.freigeben(projekt, int(frage["issue"]))
+        issue_wartet.freigeben(projekt, int(frage["issue"]), art="antwort")
     return f"Deine Antwort ist an {projekt} unterwegs."

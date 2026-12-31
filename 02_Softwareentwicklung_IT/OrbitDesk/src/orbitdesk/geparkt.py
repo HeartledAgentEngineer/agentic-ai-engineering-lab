@@ -198,7 +198,7 @@ def antworten(projekt: str, issue: int, text: str, uhr: Callable[[], float] = ti
     if not z or z["phase"] not in ("geparkt", "beantwortet") or not _wechsel(z, "beantwortet", antwort=text, zeit=uhr()):
         raise ValueError("Diese Aufgabe ist nicht mehr geparkt.")
     from . import issue_wartet
-    issue_wartet.freigeben(projekt, issue)
+    issue_wartet.freigeben(projekt, issue, art="antwort")
     return f"Gemerkt. Issue #{issue} geht weiter, sobald die laufende Aufgabe fertig ist."
 
 
