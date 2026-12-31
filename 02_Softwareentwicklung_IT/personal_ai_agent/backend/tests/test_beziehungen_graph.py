@@ -80,3 +80,70 @@ def test_messung_fragenliste_graph_schlaegt_flache_wortsuche_bei_2_hop(tmp_path)
     assert messung["zwei_hop_flach"] == 1
     assert messung["fundstellen_abdeckung"] == 1.0
     assert messung["sqlite_reicht"] is True
+
+
+def test_rein_lesende_helfer_legen_fehlende_db_nicht_an(tmp_path):
+    from app.services.beziehungen_graph import graph_status_lesen, graph_suchen_lesen
+
+    fehlend = tmp_path / "nicht_vorhanden.db"
+    assert graph_status_lesen(None)["vorhanden"] is False
+    assert graph_suchen_lesen(None, "Mira")["vorhanden"] is False
+    st = graph_status_lesen(fehlend)
+    assert st == {"vorhanden": False, "knoten": 0, "kanten_aktiv": 0, "kanten_ueberholt": 0}
+    su = graph_suchen_lesen(fehlend, "Woran arbeitet Mira?")
+    assert su == {"vorhanden": False, "erkannte_knoten": [], "treffer": [], "fundstellen": []}
+    assert not fehlend.exists(), "Rein lesender Aufruf darf keine fehlende DB-Datei anlegen"
+
+
+def test_werkzeug_beziehungen_graph_suchen_end_to_end(tmp_path, monkeypatch):
+    from app.services import archiv_suche as archiv_mod
+    from app.services import werkzeuge as wz
+
+    # 1. Fehlende DB -> ehrliche Meldung, keine Datei angelegt
+    fehlend = tmp_path / "leer.db"
+    monkeypatch.setattr(archiv_mod, "archiv_suche", archiv_mod.ArchivSuche(pfad=str(fehlend)))
+    e_fehlend = wz.ausfuehren("beziehungen_graph_suchen", {"frage": "Mira"})
+    assert e_fehlend.ok and "noch nicht angelegt" in e_fehlend.text
+    assert not fehlend.exists()
+
+    # 2. Vorhandener Graph -> 2-Hop-Treffer mit Pflicht-Fundstelle
+    graph, _ = _beispiel_graph_und_fakten(tmp_path)
+    monkeypatch.setattr(archiv_mod, "archiv_suche", archiv_mod.ArchivSuche(pfad=str(graph.db_pfad)))
+    e_treffer = wz.ausfuehren("beziehungen_graph_suchen", {"frage": "Welcher Sport gehoert zu Klara?"})
+    assert e_treffer.ok
+    assert "Bouldern" in e_treffer.text
+    assert "2-Hop" in e_treffer.text
+    assert "archiv:chat-2#03" in e_treffer.text
+    assert "archiv:chat-2#04" in e_treffer.text
+
+    # 3. Negativfrage -> ehrliche Meldung ohne Halluzination
+    e_leer = wz.ausfuehren("beziehungen_graph_suchen", {"frage": "Wo wohnt Zora?"})
+    assert e_leer.ok and "keine passenden Verbindungen" in e_leer.text
+
+
+def test_router_archiv_wissen_graph_status_und_suchen(tmp_path, monkeypatch):
+    from fastapi import FastAPI
+    from fastapi.testclient import TestClient
+
+    from app.router import archiv_wissen
+    from app.services.archiv_suche import ArchivSuche
+
+    graph, _ = _beispiel_graph_und_fakten(tmp_path)
+    dummy_dienst = ArchivSuche(pfad=str(graph.db_pfad))
+    monkeypatch.setattr(archiv_wissen, "_dienst", lambda service=None: dummy_dienst)
+
+    app = FastAPI()
+    app.include_router(archiv_wissen.router)
+    client = TestClient(app)
+
+    r_status = client.get("/api/archiv/wissen/graph/status")
+    assert r_status.status_code == 200
+    assert r_status.json() == {"vorhanden": True, "knoten": 9, "kanten_aktiv": 7, "kanten_ueberholt": 0}
+
+    r_suche = client.get("/api/archiv/wissen/graph/suchen", params={"frage": "Welches Musikthema gehoert zu Timo?"})
+    assert r_suche.status_code == 200
+    daten = r_suche.json()
+    assert daten["vorhanden"] is True
+    assert any(t["knoten"]["name"] == "Jazzkonzert" for t in daten["treffer"])
+    assert "archiv:chat-1#14" in daten["fundstellen"]
+    assert "archiv:chat-1#16" in daten["fundstellen"]
