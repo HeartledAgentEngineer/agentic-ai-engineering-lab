@@ -84,26 +84,28 @@ def test_schwelle_standard_und_datei(tmp_path):
 from orbitdesk.zustand import Zustand  # noqa: E402
 
 
-def test_tooltip_symbol_nennt_lage_und_verbrauch_beider_abos():
+def test_tooltip_symbol_nennt_verbrauch_ohne_alte_lage():
     text = anzeige.tooltip_symbol("1", [_k("Claude", 62, 80), _k("Codex", 1.0, 32.0)])
-    assert text == "Lage 1 · Claude 62 % · Codex 1 % verbraucht"
-    assert "M Claude" not in text and "Master" not in text
+    assert text == "OrbitDesk · Claude 62 % · Codex 1 % verbraucht"
+    assert "M Claude" not in text and "Master" not in text and "Lage" not in text
 
 
 def test_tooltip_symbol_begrenzt_verbrauch_und_kennt_unbekanntes():
-    assert anzeige.tooltip_symbol("2B", [_k("Claude", 130, 1), _k("Codex", -5, 1)]) ==         "Lage 2B · Claude 100 % · Codex 0 % verbraucht"
+    assert anzeige.tooltip_symbol("2B", [_k("Claude", 130, 1), _k("Codex", -5, 1)]) == \
+        "OrbitDesk · Claude 100 % · Codex 0 % verbraucht"
     ohne = anzeige.tooltip_symbol(None, [Kontingent("Claude", fehler="keine Daten"), _k("Codex", None, 3)])
-    assert ohne == "Lage ? · Claude ? · Codex ? verbraucht"
+    assert ohne == "OrbitDesk · Claude ? · Codex ? verbraucht"
 
 
 def test_tooltip_symbol_zeigt_zurueckgesetztes_fenster_als_neu():
     k = Kontingent("Claude", (Fenster("5h", 90, datetime(2026, 10, 14, 10, 0, tzinfo=UTC), zurueckgesetzt=True),))
-    assert anzeige.tooltip_symbol("1", [k, _k("Codex", 5, 5)]) == "Lage 1 · Claude neu · Codex 5 % verbraucht"
+    assert anzeige.tooltip_symbol("1", [k, _k("Codex", 5, 5)]) == "OrbitDesk · Claude neu · Codex 5 % verbraucht"
 
 
 def test_tooltip_symbol_bleibt_hoechstens_127_zeichen():
     lang = Kontingent("Claude" + "x" * 300)
-    assert len(anzeige.tooltip_symbol("3", [lang, lang])) <= 127
+    text = anzeige.tooltip_symbol("3", [lang, lang])
+    assert len(text) <= 127 and "Lage 3" not in text
 
 
 def test_master_menuezeile():
