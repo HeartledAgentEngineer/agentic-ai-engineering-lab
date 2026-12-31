@@ -48,6 +48,64 @@
         return { 'Content-Type': 'application/json' };
     }
 
+    function _leeren(el) {
+        if (typeof el.replaceChildren === 'function') {
+            el.replaceChildren();
+            return;
+        }
+        el.textContent = '';
+        if (Array.isArray(el.children)) el.children.length = 0;
+    }
+
+    function _protokollZeile(e) {
+        const zeit = e && e.zeit ? String(e.zeit) : '';
+        const aktion = e && e.aktion ? String(e.aktion) : 'unbekannt';
+        const status = e && e.status ? String(e.status) : '';
+        const ziel = e && e.ziel ? String(e.ziel) : '';
+        return [zeit, aktion, status, ziel].filter(Boolean).join(' · ');
+    }
+
+    async function androidSteuernProtokollLaden(listeEl, limit = 10) {
+        if (!listeEl || typeof document === 'undefined') return false;
+        const n = Math.max(1, Math.min(50, Number.isInteger(limit) ? limit : 10));
+        _leeren(listeEl);
+        const ladeLi = document.createElement('li');
+        ladeLi.textContent = 'Lade Aktionsprotokoll …';
+        listeEl.appendChild(ladeLi);
+        try {
+            const res = await fetch(_apiBasis() + '/api/android/protokoll?limit=' + n, {
+                method: 'GET',
+                cache: 'no-store',
+            });
+            const daten = await res.json().catch(() => ({}));
+            _leeren(listeEl);
+            if (!res.ok || !daten || !Array.isArray(daten.eintraege)) {
+                const errLi = document.createElement('li');
+                errLi.textContent = 'Protokoll konnte nicht geladen werden (HTTP ' + res.status + ').';
+                listeEl.appendChild(errLi);
+                return false;
+            }
+            if (daten.eintraege.length === 0) {
+                const leerLi = document.createElement('li');
+                leerLi.textContent = 'Noch keine Android-Aktionen protokolliert.';
+                listeEl.appendChild(leerLi);
+                return true;
+            }
+            for (const eintrag of daten.eintraege) {
+                const li = document.createElement('li');
+                li.textContent = _protokollZeile(eintrag);
+                listeEl.appendChild(li);
+            }
+            return true;
+        } catch (_err) {
+            _leeren(listeEl);
+            const errLi = document.createElement('li');
+            errLi.textContent = 'Verbindungsfehler beim Laden des Aktionsprotokolls.';
+            listeEl.appendChild(errLi);
+            return false;
+        }
+    }
+
     /**
      * Zeigt eine reine Bestaetigungs-Karte fuer eine erlaubte Android-Steueraktion.
      * Fuehrt NICHTS aus, solange der Nutzer nicht ausdruecklich auf „Ausführen“ klickt.
@@ -95,6 +153,16 @@
         abbrBtn.textContent = 'Abbrechen';
         abbrBtn.style.cssText = 'min-height:44px;padding:8px 14px;border-radius:8px;border:1px solid #567;background:transparent;color:inherit;cursor:pointer';
 
+        const protBtn = document.createElement('button');
+        protBtn.type = 'button';
+        protBtn.className = 'android-steuern-protokoll-btn';
+        protBtn.textContent = 'Protokoll';
+        protBtn.style.cssText = 'min-height:44px;padding:8px 14px;border-radius:8px;border:1px solid #476;background:transparent;color:inherit;cursor:pointer';
+
+        const protListe = document.createElement('ul');
+        protListe.className = 'android-steuern-protokoll';
+        protListe.style.cssText = 'margin:8px 0 0;padding-left:18px;font-size:0.8rem;color:#b8d8c8';
+
         let erledigt = false;
         const sperren = () => {
             erledigt = true;
@@ -133,11 +201,17 @@
             }
         });
 
+        protBtn.addEventListener('click', async () => {
+            await androidSteuernProtokollLaden(protListe, 10);
+        });
+
         knopfZeile.appendChild(okBtn);
         knopfZeile.appendChild(abbrBtn);
+        knopfZeile.appendChild(protBtn);
         karte.appendChild(titel);
         karte.appendChild(status);
         karte.appendChild(knopfZeile);
+        karte.appendChild(protListe);
         if (typeof window !== 'undefined' && typeof window.appAktiviereTab === 'function') {
             window.appAktiviereTab('chat');
         }
@@ -150,5 +224,6 @@
 
     if (typeof window !== 'undefined') {
         window.androidSteuernVorschlagen = androidSteuernVorschlagen;
+        window.androidSteuernProtokollLaden = androidSteuernProtokollLaden;
     }
 }());
