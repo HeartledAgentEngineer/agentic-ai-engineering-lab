@@ -182,6 +182,43 @@
         if (jetzt && !sichtbar) laden();
         sichtbar = jetzt;
     }
+
+    // Vollstaendige OrbitDesk-Mobilvariante ueber geschuetzten Backend-Proxy (#867)
+    const vollBtn = document.getElementById('orbit-vollansicht-btn');
+    const vollBox = document.getElementById('orbit-vollansicht-box');
+    const vollStatus = document.getElementById('orbit-vollansicht-status');
+    const vollFrame = document.getElementById('orbit-vollansicht-frame');
+    let vollAktiv = false;
+
+    async function vollansichtUmschalten() {
+        if (!vollBtn || !vollBox || !vollStatus || !vollFrame) return;
+        vollAktiv = !vollAktiv;
+        vollBtn.setAttribute('aria-pressed', vollAktiv ? 'true' : 'false');
+        vollBtn.textContent = vollAktiv ? 'Kompaktansicht' : 'OrbitDesk Vollansicht';
+        vollBox.hidden = !vollAktiv;
+        if (!vollAktiv) {
+            vollFrame.hidden = true;
+            return;
+        }
+        vollFrame.hidden = true;
+        vollStatus.textContent = 'Prüfe Verbindung zu OrbitDesk auf dem PC …';
+        try {
+            const res = await fetch('/api/orbitdesk-ui/pruefen', {cache: 'no-store'});
+            const daten = await res.json().catch(() => ({}));
+            if (res.ok && daten && daten.ok && typeof daten.url === 'string' && daten.url.startsWith('/api/orbitdesk-ui/')) {
+                vollStatus.textContent = 'OrbitDesk Mobilansicht verbunden.';
+                if (vollFrame.getAttribute('src') !== daten.url) {
+                    vollFrame.setAttribute('src', daten.url);
+                }
+                vollFrame.hidden = false;
+            } else {
+                vollStatus.textContent = (daten && daten.hinweis) || 'OrbitDesk ist gerade nicht erreichbar.';
+            }
+        } catch {
+            vollStatus.textContent = 'Verbindung zum Backend unterbrochen.';
+        }
+    }
+    if (vollBtn) vollBtn.addEventListener('click', vollansichtUmschalten);
     filter.addEventListener('change', anzeigen);
     neu.addEventListener('click', () => laden());
     setInterval(() => { if (sichtbar && !document.hidden) laden(true); }, 30000);
