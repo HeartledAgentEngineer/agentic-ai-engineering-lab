@@ -1,5 +1,10 @@
 ## Unveröffentlicht
 
+- Offene Fragen sind bei Orbi unter „Rückfragen“ aufklappbar. Die doppelten Fragetexte in der Projektübersicht und die Eingabefelder im Hangar entfallen (#971).
+
+- Bei aktiver Automatik bleiben Limitmeldungen auf den Kontingentkarten. Der große Hinweis entfällt (#968).
+- Die Hermes-Karte zeigt je Chat mit Aufrufen den Betrag für den gewählten Zeitraum ohne Projektbudget (#969).
+
 ## [0.13.14] - 2026-12-31
 
 ### Geändert

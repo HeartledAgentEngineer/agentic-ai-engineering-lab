@@ -226,8 +226,14 @@ def test_wichtigster_hinweis_zuerst_und_kein_text_geht_verloren():
         auftrag_liegt={"probe": dict(nummer=6, text="Liegt seit 9 Minuten.")}, codexziele={"probe": dict(text="Ziel ruht", thema="probe", knopf=True)},
         anstoesse={"probe": dict(text="Braucht dich.", zeit=1, frage="Welche Farbe?", antwort="")}), "Noch in Arbeit")
     assert [x[0] for x in h] == ["Liegt seit 9 Minuten.", "Braucht dich. 28.12.", "Der Chat wartet.", "Ziel ruht", "Danach geht es weiter.", "Noch in Arbeit"]
-    assert [x[1] for x in h] == [True, True, True, True, False, False] and h[1][3] == ["Frage: Welche Farbe?"]
+    assert [x[1] for x in h] == [True, True, True, True, False, False] and h[1][3] == []
     assert los == [[6, "auto"], ["zielstart", "probe"]]
+
+
+def test_offene_rueckfrage_ohne_issue_ueberdeckt_keinen_projektstatus():
+    h, los = _hinweise(dict(anstoesse={"probe": dict(phase="nutzer", text="Entscheidung", frage="Welche Farbe?", zeit=1)},
+                            codexziele={"probe": dict(text="Ziel läuft")}))
+    assert h == [["Ziel läuft", False, "", []]] and not los
 
 
 def test_projektkopf_ist_eine_zeile_mit_aufklappbaren_hinweisen():
