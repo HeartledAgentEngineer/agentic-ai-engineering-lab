@@ -9,4 +9,6 @@
 - **API-Router & Chat-Werkzeug (`router/android_steuerung.py`, `main.py`, `werkzeuge.py`, `sprach_ansage.py`):**
   - `GET /api/android/aktionen` (feste Allowlist) und `POST /api/android/aktion` (hinter `require_api_key`, HTTP 400 bei verbotener Aktion oder fremdem Ziel, `bestaetigung_noetig` ohne `bestaetigt=true`).
   - Chat-Werkzeug `android_steuern` (mit Sprach-Ansage in `sprach_ansage.py`), standardmäßig `bestaetigt=false`.
-- **Tests (synthetisch, ohne echtes Gerät):** `backend/tests/test_android_steuerung.py` (inkl. Router, Chat-Werkzeug, Fail-closed-Protokoll), `test_werkzeuge.py`, `test_daten_aendern_werkzeuge.py`.
+- **Frontend-Bestätigungskarte (`frontend/android_steuerung.js`, `frontend/app.js?v=20261231F`, `frontend/index.html`):**
+  - `androidSteuernVorschlagen()` rendert für erkannte `android_steuern`-Sprachbefehle eine reine DOM-Bestätigungskarte (kein `innerHTML`, 44-px-Schaltflächen) mit „Ausführen“ und „Abbrechen“. Ohne Klick wird kein API-Aufruf ausgelöst; erst „Ausführen“ sendet `POST /api/android/aktion` mit `bestaetigt: true`.
+- **Tests (synthetisch, ohne echtes Gerät):** `backend/tests/test_android_steuerung.py`, `frontend/tests/test_android_steuerung.js`, `test_werkzeuge.py`, `test_daten_aendern_werkzeuge.py`.
