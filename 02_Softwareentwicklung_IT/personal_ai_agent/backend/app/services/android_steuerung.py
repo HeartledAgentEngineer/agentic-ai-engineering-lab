@@ -202,10 +202,24 @@ def android_aktion_ausfuehren(
     params = dict(parameter or {})
     aktion_sauber = str(aktion or "").strip().lower()
 
+    # Fail-closed: wenn das Pflicht-Protokoll nicht schreibbar ist, wird nichts ausgefuehrt
+    # und auch bei abgelehnten/unbestaetigten Aufrufen keine unbehandelte OSError geworfen.
+    effektiver_pfad = Path(protokoll_pfad) if protokoll_pfad else _standard_protokoll_pfad()
+    try:
+        effektiver_pfad.parent.mkdir(parents=True, exist_ok=True)
+        with open(effektiver_pfad, "a", encoding="utf-8"):
+            pass
+    except OSError as exc:
+        return {
+            "ok": False,
+            "status": "fehler",
+            "hinweis": f"Aktionsprotokoll nicht schreibbar ({type(exc).__name__}) — Aktion abgebrochen.",
+        }
+
     if aktion_sauber not in ERLAUBTE_AKTIONEN:
         hinweis = f"Aktion '{aktion_sauber}' ist nicht auf der Allowlist."
         _protokollieren(
-            protokoll_pfad,
+            effektiver_pfad,
             aktion=aktion_sauber,
             ziel=ziel,
             status="verboten",
@@ -218,7 +232,7 @@ def android_aktion_ausfuehren(
     if not ist_lokales_ziel(ziel):
         hinweis = "Nur lokale Ziele (Loopback, privates LAN oder Tailscale mit Port) sind erlaubt."
         _protokollieren(
-            protokoll_pfad,
+            effektiver_pfad,
             aktion=aktion_sauber,
             ziel=ziel,
             status="ungueltiges_ziel",
@@ -231,7 +245,7 @@ def android_aktion_ausfuehren(
     shell_args, fehler = _befehl_bauen(aktion_sauber, params)
     if fehler or not shell_args:
         _protokollieren(
-            protokoll_pfad,
+            effektiver_pfad,
             aktion=aktion_sauber,
             ziel=ziel,
             status="verboten",
@@ -246,7 +260,7 @@ def android_aktion_ausfuehren(
     if aendert and not bestaetigt:
         hinweis = f"Bestaetigung erforderlich fuer '{aktion_sauber}'."
         _protokollieren(
-            protokoll_pfad,
+            effektiver_pfad,
             aktion=aktion_sauber,
             ziel=ziel,
             status="bestaetigung_noetig",
@@ -262,19 +276,6 @@ def android_aktion_ausfuehren(
             "parameter": params,
             "vorschlag_befehl": shell_args,
             "hinweis": hinweis,
-        }
-
-    # Fail-closed: wenn das Pflicht-Protokoll nicht schreibbar ist, wird keine Aktion ausgefuehrt.
-    effektiver_pfad = Path(protokoll_pfad) if protokoll_pfad else _standard_protokoll_pfad()
-    try:
-        effektiver_pfad.parent.mkdir(parents=True, exist_ok=True)
-        with open(effektiver_pfad, "a", encoding="utf-8"):
-            pass
-    except OSError as exc:
-        return {
-            "ok": False,
-            "status": "fehler",
-            "hinweis": f"Aktionsprotokoll nicht schreibbar ({type(exc).__name__}) — Aktion abgebrochen.",
         }
 
     runner = ausfuehrer or _standard_ausfuehrer

@@ -487,6 +487,30 @@ def _whatsapp_anlass_vorschlaege(args: Dict[str, Any]) -> Ergebnis:
     return Ergebnis(_kuerzen(text), quellen=vorschlaege_bild_quellen(fund["vorschlaege"]))
 
 
+# ── Werkzeug: android_steuern (31.12.2026, Issue #65) ──────────────────────
+
+def _android_steuern(args: Dict[str, Any]) -> Ergebnis:
+    from app.services import android_steuerung as dienst
+
+    aktion = str(args.get("aktion") or "").strip().lower()
+    parameter = args.get("parameter") if isinstance(args.get("parameter"), dict) else {}
+    ziel = str(args.get("ziel") or "127.0.0.1:5555").strip()
+    bestaetigt = bool(args.get("bestaetigt", False))
+
+    erg = dienst.android_aktion_ausfuehren(aktion, parameter, ziel=ziel, bestaetigt=bestaetigt)
+    status = erg.get("status")
+    if status == "bestaetigung_noetig":
+        return Ergebnis(
+            f"Bestätigung nötig vor Ausführung von „{aktion}“ ({parameter}). "
+            "Frage Sebastian kurz um Bestätigung; erst nach seinem Ja mit bestaetigt=true erneut aufrufen.",
+            ok=True,
+        )
+    if status == "ausgefuehrt":
+        ausgabe = erg.get("ausgabe") or "ok"
+        return Ergebnis(f"Android-Aktion „{aktion}“ ausgeführt: {ausgabe}", ok=True)
+    return Ergebnis(erg.get("hinweis") or f"Android-Aktion „{aktion}“ fehlgeschlagen ({status}).", ok=False)
+
+
 # ── Werkzeug: notizen_suchen (07.10.2026) ─────────────────────────────────
 
 def _notizen_suchen(args: Dict[str, Any]) -> Ergebnis:
@@ -1854,6 +1878,31 @@ REGISTER: Dict[str, Werkzeug] = {w.name: w for w in [
         }),
         _whatsapp_anlass_vorschlaege,
         "🔧 bündelt Anlass-Vorschläge aus WhatsApp-Bildern …",
+    ),
+    Werkzeug(
+        "android_steuern",
+        "Liest oder steuert freigegebene Einstellungen (Lautstärke, Musik, Helligkeit, Bildschirm-Timeout) "
+        "am eigenen Android-Handy über lokales ADB (feste Allowlist). Ändernde Aktionen immer zuerst mit "
+        "bestaetigt=false prüfen und erst nach ausdrücklicher Bestätigung durch Sebastian mit bestaetigt=true ausführen.",
+        _obj({
+            "aktion": {
+                "type": "string",
+                "enum": [
+                    "lautstaerke_lesen",
+                    "musik_status",
+                    "einstellung_lesen",
+                    "lautstaerke_setzen",
+                    "musik_steuern",
+                    "helligkeit_setzen",
+                    "bildschirm_timeout_setzen",
+                ],
+            },
+            "parameter": {"type": "object", "description": "Aktionsparameter laut Allowlist"},
+            "ziel": {"type": "string", "description": "Lokales host:port-Ziel (Standard 127.0.0.1:5555)"},
+            "bestaetigt": {"type": "boolean", "description": "Nur true nach ausdrücklicher Bestätigung durch Sebastian"},
+        }, ["aktion"]),
+        _android_steuern,
+        "🔧 prüft Handy-Steuerung …",
     ),
     Werkzeug(
         "notizen_suchen",

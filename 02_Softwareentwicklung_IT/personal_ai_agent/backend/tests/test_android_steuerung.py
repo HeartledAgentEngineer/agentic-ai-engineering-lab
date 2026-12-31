@@ -174,3 +174,72 @@ def test_sprachbefehl_android_steuern_und_unvollstaendiger_vorsatz():
     r_nein = analysiere_sprachbefehl("Tu nichts und mach die Handy-Lautstärke auf 8")
     assert r_nein["aktion"] != "android_steuern"
     assert all(a["aktion"] != "android_steuern" for a in r_nein["aktionen"])
+
+
+def test_api_router_und_chat_werkzeug_android_steuern(tmp_path, monkeypatch):
+    from fastapi.testclient import TestClient
+
+    from app.main import app
+    from app.services import android_steuerung as dienst
+    from app.services import werkzeuge as wz
+
+    log_pfad = tmp_path / "api_android.jsonl"
+    monkeypatch.setenv("ANDROID_STEUERUNG_PROTOKOLL", str(log_pfad))
+
+    aufrufe = []
+
+    def fake_runner(argv, timeout):
+        aufrufe.append(list(argv))
+        return 0, "volume=9", ""
+
+    monkeypatch.setattr(dienst, "_standard_ausfuehrer", fake_runner)
+
+    client = TestClient(app)
+    r_liste = client.get("/api/android/aktionen")
+    assert r_liste.status_code == 200
+    assert "lautstaerke_setzen" in r_liste.json()["aktionen"]
+
+    # Unbestaetigte aendernde Aktion -> 200 mit bestaetigung_noetig, kein ADB-Aufruf
+    r_unbest = client.post(
+        "/api/android/aktion",
+        json={"aktion": "lautstaerke_setzen", "parameter": {"stream": "medien", "stufe": 9}, "bestaetigt": False},
+    )
+    assert r_unbest.status_code == 200
+    assert r_unbest.json()["status"] == "bestaetigung_noetig"
+    assert aufrufe == []
+
+    # Verbotene Aktion oder oeffentliches Ziel -> HTTP 400
+    r_verb = client.post("/api/android/aktion", json={"aktion": "shell_frei", "bestaetigt": True})
+    assert r_verb.status_code == 400
+    r_ziel = client.post(
+        "/api/android/aktion",
+        json={"aktion": "lautstaerke_lesen", "ziel": "8.8.8.8:5555"},
+    )
+    assert r_ziel.status_code == 400
+
+    # Bestaetigte Aktion -> 200 + ausgefuehrt
+    r_ok = client.post(
+        "/api/android/aktion",
+        json={"aktion": "lautstaerke_setzen", "parameter": {"stream": "medien", "stufe": 9}, "bestaetigt": True},
+    )
+    assert r_ok.status_code == 200
+    assert r_ok.json()["status"] == "ausgefuehrt"
+    assert len(aufrufe) == 1
+
+    # Chat-Werkzeug android_steuern: erst Bestaetigung, dann Ausfuehrung
+    erg1 = wz.ausfuehren("android_steuern", {"aktion": "musik_steuern", "parameter": {"befehl": "weiter"}})
+    assert erg1.ok is True and "Bestätigung nötig" in erg1.text
+    assert len(aufrufe) == 1
+
+    erg2 = wz.ausfuehren(
+        "android_steuern",
+        {"aktion": "musik_steuern", "parameter": {"befehl": "weiter"}, "bestaetigt": True},
+    )
+    assert erg2.ok is True and "ausgeführt" in erg2.text
+    assert len(aufrufe) == 2
+
+    # Unbeschreibbarer Protokollpfad auch bei abgelehnter Aktion -> sauberer status="fehler", keine OSError
+    ordner = tmp_path / "ordner_statt_datei"
+    ordner.mkdir()
+    r_err = dienst.android_aktion_ausfuehren("shell_frei", protokoll_pfad=ordner)
+    assert r_err["ok"] is False and r_err["status"] == "fehler"

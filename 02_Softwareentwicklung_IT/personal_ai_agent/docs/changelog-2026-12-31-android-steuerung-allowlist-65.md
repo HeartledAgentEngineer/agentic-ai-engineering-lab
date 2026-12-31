@@ -6,4 +6,7 @@
   - **Feste Allowlist (`ERLAUBTE_AKTIONEN`):** `lautstaerke_lesen`, `musik_status`, `einstellung_lesen` (feste harmlose Schlüssel-Allowlist), `lautstaerke_setzen`, `musik_steuern`, `helligkeit_setzen`, `bildschirm_timeout_setzen`. Kein `shell=True`, keine freien Shell-Befehle, kein Abschalten von Schutzfunktionen.
   - **Bestätigungspflicht & Aktionsprotokoll:** jede ändernde Aktion verlangt `bestaetigt=True` (sonst `status="bestaetigung_noetig"`, kein ADB-Aufruf). Jeder Versuch wird als JSONL-Eintrag protokolliert.
 - **Sprachbefehle (`backend/app/services/sprachbefehl_service.py`):** erkennt `android_steuern` für Handy-Lautstärke, Handy-Musik und Handy-Helligkeit (stets mit `bestaetigung_erforderlich=True`); unverstandene Vorsätze lösen keine Steuerung aus.
-- **Tests (synthetisch, ohne echtes Gerät):** `backend/tests/test_android_steuerung.py`.
+- **API-Router & Chat-Werkzeug (`router/android_steuerung.py`, `main.py`, `werkzeuge.py`, `sprach_ansage.py`):**
+  - `GET /api/android/aktionen` (feste Allowlist) und `POST /api/android/aktion` (hinter `require_api_key`, HTTP 400 bei verbotener Aktion oder fremdem Ziel, `bestaetigung_noetig` ohne `bestaetigt=true`).
+  - Chat-Werkzeug `android_steuern` (mit Sprach-Ansage in `sprach_ansage.py`), standardmäßig `bestaetigt=false`.
+- **Tests (synthetisch, ohne echtes Gerät):** `backend/tests/test_android_steuerung.py` (inkl. Router, Chat-Werkzeug, Fail-closed-Protokoll), `test_werkzeuge.py`, `test_daten_aendern_werkzeuge.py`.
