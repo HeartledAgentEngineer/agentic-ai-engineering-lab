@@ -1,5 +1,11 @@
 ## Unveröffentlicht
 
+## [0.13.14] - 2026-12-31
+
+### Geändert
+
+- Auf den Shuttle-Karten vor dem Hangar ersetzt ein kompakter Fortschrittsbalken (grün/rot/gelb auf gedämpfter Spur) die bisherige Punkt-Reihe unter „Prüfung X von Y“ (#961).
+
 ## [0.13.13] - 2026-12-31
 
 ### Behoben
