@@ -109,13 +109,16 @@ def test_allowlist_blockiert_schutzfunktionen_und_fremde_ziele(tmp_path):
     assert aufrufe == []
 
 
-def test_lese_aktion_und_musik_helligkeit_timeout(tmp_path):
+def test_lese_aktion_und_musik_helligkeit_timeout(tmp_path, monkeypatch):
+    standard_log = tmp_path / "standard_android.jsonl"
+    monkeypatch.setenv("ANDROID_STEUERUNG_PROTOKOLL", str(standard_log))
     aufrufe = []
 
     def fake_runner(argv, timeout):
         aufrufe.append(list(argv))
         return 0, "volume=7", ""
 
+    # Ohne explizites protokoll_pfad wird automatisch ins Pflicht-Standardprotokoll geschrieben
     r_les = android_aktion_ausfuehren("lautstaerke_lesen", {"stream": "medien"}, ausfuehrer=fake_runner)
     assert r_les["ok"] is True and r_les["ausgabe"] == "volume=7"
 
@@ -129,8 +132,26 @@ def test_lese_aktion_und_musik_helligkeit_timeout(tmp_path):
     assert r_time["ok"] is True
 
     assert aufrufe[1][-3:] == ["input", "keyevent", "87"]
-    assert aufrufe[2][-4:] == ["settings", "put", "system", "screen_brightness"] or aufrufe[2][-5:] == ["settings", "put", "system", "screen_brightness", "180"]
+    assert aufrufe[2][-5:] == ["settings", "put", "system", "screen_brightness", "180"]
     assert aufrufe[3][-5:] == ["settings", "put", "system", "screen_off_timeout", "120000"]
+
+    eintraege = [json.loads(z) for z in standard_log.read_text(encoding="utf-8").splitlines()]
+    assert len(eintraege) == 4
+    assert all(e["status"] == "ausgefuehrt" for e in eintraege)
+
+    # Fail-closed: wenn Protokollpfad ein Verzeichnis (nicht schreibbar) ist, kein ADB-Aufruf
+    ordner_als_datei = tmp_path / "kein_file"
+    ordner_als_datei.mkdir()
+    vorher = len(aufrufe)
+    r_fail = android_aktion_ausfuehren(
+        "musik_steuern",
+        {"befehl": "weiter"},
+        bestaetigt=True,
+        protokoll_pfad=ordner_als_datei,
+        ausfuehrer=fake_runner,
+    )
+    assert r_fail["ok"] is False and r_fail["status"] == "fehler"
+    assert len(aufrufe) == vorher
 
 
 def test_sprachbefehl_android_steuern_und_unvollstaendiger_vorsatz():

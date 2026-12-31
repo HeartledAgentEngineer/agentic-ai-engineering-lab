@@ -28,6 +28,19 @@ from pathlib import Path
 from typing import Any, Callable, Dict, List, Optional, Sequence
 
 _TAILSCALE_NETZ = ipaddress.ip_network("100.64.0.0/10")
+_RFC1918_NETZE = (
+    ipaddress.ip_network("10.0.0.0/8"),
+    ipaddress.ip_network("172.16.0.0/12"),
+    ipaddress.ip_network("192.168.0.0/16"),
+)
+
+
+def _standard_protokoll_pfad() -> Path:
+    """Standardpfad fuer das Pflicht-Aktionsprotokoll (in Tests via ANDROID_STEUERUNG_PROTOKOLL umlenkbar)."""
+    env_pfad = os.environ.get("ANDROID_STEUERUNG_PROTOKOLL", "").strip()
+    if env_pfad:
+        return Path(env_pfad)
+    return Path.home() / ".personal_ai_agent" / "android_steuerung.jsonl"
 
 _LAUTSTAERKE_STREAMS: Dict[str, int] = {
     "medien": 3,
@@ -84,7 +97,7 @@ def ist_lokales_ziel(ziel: str) -> bool:
         return False
     if ip.version != 4:
         return False
-    return ip.is_loopback or ip.is_private or (ip in _TAILSCALE_NETZ)
+    return ip.is_loopback or any(ip in netz for netz in _RFC1918_NETZE) or (ip in _TAILSCALE_NETZ)
 
 
 def _befehl_bauen(aktion: str, parameter: Dict[str, Any]) -> tuple[Optional[List[str]], Optional[str]]:
@@ -147,9 +160,7 @@ def _protokollieren(
     parameter: Dict[str, Any],
     hinweis: str = "",
 ) -> None:
-    if not protokoll_pfad:
-        return
-    pfad = Path(protokoll_pfad)
+    pfad = Path(protokoll_pfad) if protokoll_pfad else _standard_protokoll_pfad()
     pfad.parent.mkdir(parents=True, exist_ok=True)
     eintrag = {
         "zeit": datetime.now(timezone.utc).isoformat(timespec="seconds"),
@@ -251,6 +262,19 @@ def android_aktion_ausfuehren(
             "parameter": params,
             "vorschlag_befehl": shell_args,
             "hinweis": hinweis,
+        }
+
+    # Fail-closed: wenn das Pflicht-Protokoll nicht schreibbar ist, wird keine Aktion ausgefuehrt.
+    effektiver_pfad = Path(protokoll_pfad) if protokoll_pfad else _standard_protokoll_pfad()
+    try:
+        effektiver_pfad.parent.mkdir(parents=True, exist_ok=True)
+        with open(effektiver_pfad, "a", encoding="utf-8"):
+            pass
+    except OSError as exc:
+        return {
+            "ok": False,
+            "status": "fehler",
+            "hinweis": f"Aktionsprotokoll nicht schreibbar ({type(exc).__name__}) — Aktion abgebrochen.",
         }
 
     runner = ausfuehrer or _standard_ausfuehrer
