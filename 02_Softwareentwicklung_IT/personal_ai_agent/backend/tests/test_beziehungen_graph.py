@@ -147,3 +147,55 @@ def test_router_archiv_wissen_graph_status_und_suchen(tmp_path, monkeypatch):
     assert any(t["knoten"]["name"] == "Jazzkonzert" for t in daten["treffer"])
     assert "archiv:chat-1#14" in daten["fundstellen"]
     assert "archiv:chat-1#16" in daten["fundstellen"]
+
+
+def test_beziehungen_jsonl_import_idempotent_und_2_hop_suchbar(tmp_path):
+    import json
+    from app.services.beziehungen_graph import beziehungen_jsonl_importieren, graph_suchen_lesen
+
+    # 1. Fehlende JSONL legt keine DB an
+    db_pfad = tmp_path / "life_archive.db"
+    res_fehlt = beziehungen_jsonl_importieren(db_pfad, tmp_path / "fehlt.jsonl")
+    assert res_fehlt["ok"] is False and res_fehlt["grund"] == "datei_fehlt"
+    assert not db_pfad.exists()
+
+    # 2. Synthetische JSONL inkl. defekter Zeile
+    jsonl = tmp_path / "beziehungen.jsonl"
+    zeilen = [
+        json.dumps({
+            "anlass_id": "2025-07-12_Anlass-01",
+            "datum": "2025-07-12",
+            "unterart": "fotos_und_chat",
+            "thema": "Sommerfest",
+            "kategorie": "Konzertabend",
+            "personen": [
+                {"bestaetigt": True, "kennung": "Person_001", "name": "Mira"},
+                {"bestaetigt": True, "kennung": "Person_002", "name": "Timo"},
+                {"bestaetigt": False, "kennung": "Person_003", "name": None},
+            ],
+        }),
+        "{defektes json",
+        json.dumps({"datum": "2025-07-12"}),  # ohne anlass_id -> defekt
+    ]
+    jsonl.write_text("\n".join(zeilen) + "\n", encoding="utf-8")
+
+    # 3. Erstimport mit nur_bestaetigte=True (Person_003 wird uebersprungen)
+    r1 = beziehungen_jsonl_importieren(db_pfad, jsonl, nur_bestaetigte=True)
+    assert r1["ok"] is True
+    assert r1["gelesen"] == 3
+    assert r1["defekt"] == 2
+    assert r1["knoten_neu"] == 5  # Anlass + Sommerfest + Konzertabend + Mira + Timo
+    assert r1["kanten_neu"] == 4  # Anlass->Sommerfest, Anlass->Konzertabend, Mira->Anlass, Timo->Anlass
+
+    # 4. Idempotenz: Zweiter Lauf fuegt nichts doppelt ein
+    r2 = beziehungen_jsonl_importieren(db_pfad, jsonl, nur_bestaetigte=True)
+    assert r2["ok"] is True
+    assert r2["knoten_neu"] == 0
+    assert r2["kanten_neu"] == 0
+
+    # 5. 2-Hop-Abfrage findet Verbindung Mira -> Anlass -> Timo & Sommerfest samt Fundstelle
+    suche = graph_suchen_lesen(db_pfad, "Wer war gemeinsam mit Mira unterwegs?")
+    namen = {t["knoten"]["name"] for t in suche["treffer"]}
+    assert "Timo" in namen
+    assert "Sommerfest" in namen
+    assert "beziehungen.jsonl:1" in suche["fundstellen"]
