@@ -276,3 +276,38 @@ def test_adb_status_pruefen_und_route(monkeypatch):
 
     r_bad = client.get("/api/android/status?ziel=8.8.8.8:5555")
     assert r_bad.status_code == 400
+
+
+def test_protokoll_lesen_und_route(tmp_path, monkeypatch):
+    from fastapi.testclient import TestClient
+
+    from app.main import app
+    from app.services import android_steuerung as dienst
+
+    log_pfad = tmp_path / "protokoll.jsonl"
+    monkeypatch.setenv("ANDROID_STEUERUNG_PROTOKOLL", str(log_pfad))
+
+    # Ohne Datei -> leere Liste, kein Fehler
+    leer = dienst.protokoll_lesen()
+    assert leer == {"ok": True, "anzahl": 0, "eintraege": []}
+
+    # Drei Eintraege schreiben (+ eine kaputte Zeile zum Robustheitstest)
+    dienst.android_aktion_ausfuehren("lautstaerke_setzen", {"stufe": 5}, bestaetigt=False, protokoll_pfad=log_pfad)
+    with open(log_pfad, "a", encoding="utf-8") as f:
+        f.write("{kaputtes json\n")
+    dienst.android_aktion_ausfuehren("shell_frei", protokoll_pfad=log_pfad)
+    dienst.android_aktion_ausfuehren(
+        "musik_steuern",
+        {"befehl": "weiter"},
+        bestaetigt=True,
+        protokoll_pfad=log_pfad,
+        ausfuehrer=lambda a, t: (0, "ok", ""),
+    )
+
+    client = TestClient(app)
+    r = client.get("/api/android/protokoll?limit=2")
+    assert r.status_code == 200
+    daten = r.json()
+    assert daten["ok"] is True and daten["anzahl"] == 2
+    # Neueste zuerst: musik_steuern vor shell_frei
+    assert [e["aktion"] for e in daten["eintraege"]] == ["musik_steuern", "shell_frei"]
