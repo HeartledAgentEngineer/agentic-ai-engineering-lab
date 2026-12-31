@@ -15,3 +15,7 @@ Seit #849 sucht der Bereich in der ganzen Cloud: `docs/changelog-2026-12-29-pdf-
 ## Große PDFs vorlesen (#939)
 
 Lokale Dateien und Cloud-PDFs mit Textschicht können bis 64 MiB eingelesen werden. Die Grenzen von 100 Seiten und 500.000 Zeichen bleiben bestehen. Die Bearbeitung bleibt auf 8 MiB beschränkt. Der lokale Upload verwendet einen einzigen Dateipuffer. Bildscans ohne Textschicht erfordern weiterhin Texterkennung.
+
+## Lokale Browserstimme (#942)
+
+Beim Vorlesen wartet der Browser bis zu drei Sekunden auf die lokale deutsche Stimme. Stopp oder ein Dokumentwechsel beendet das Warten. Eine reine Online-Stimme bleibt ausgeschlossen. Die native Android-Sprachausgabe ist unverändert.

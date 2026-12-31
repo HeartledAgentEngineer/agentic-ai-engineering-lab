@@ -20,7 +20,7 @@ const fetch = async (url, opt) => {
     return { ok: true, json: async () => url.endsWith('befehl') ? befehl : url.endsWith('suche') ? suchen.shift() : PDF };
 };
 vm.runInNewContext(fs.readFileSync(__dirname + '/../readfree.js', 'utf8'),
-    { document, window, fetch, appAktiviereTab: id => tab = id, setTimeout: f => setImmediate(f) });
+    { document, window, fetch, appAktiviereTab: id => tab = id, setTimeout: f => setImmediate(f), clearTimeout: clearImmediate, SpeechSynthesisUtterance: class { constructor(text) { this.text = text; } } });
 const ruhe = async () => { for (let i = 0; i < 12; i++) await new Promise(r => setImmediate(r)); };
 const status = () => elements['rf-status'].textContent;
 
@@ -40,6 +40,29 @@ const status = () => elements['rf-status'].textContent;
     assert.deepEqual(calls.slice(1), [['/api/readfree/suche', { begriff: 'Probe' }],
         ['/api/readfree/suche', { begriff: 'Probe', nachfrage: true }], ['/api/readfree/cloud', { fileid: 8 }]]);
     assert.equal(elements['rf-steuerung'].hidden, false);
+    const stimmen = [{ localService: false, lang: 'de-DE' }];
+    const gesprochenImBrowser = [];
+    const motor = window.speechSynthesis = Object.assign(new EventTarget(), {
+        getVoices: () => stimmen, cancel() {}, speak: s => gesprochenImBrowser.push(s)
+    });
+    elements['rf-lesen'].onclick();
+    await ruhe();
+    assert.match(status(), /Keine lokale Stimme/);
+    elements['rf-lesen'].onclick();
+    elements['rf-stopp'].onclick();
+    stimmen.push({ localService: true, lang: 'de-DE' });
+    motor.dispatchEvent(new Event('voiceschanged'));
+    assert.equal(gesprochenImBrowser.length, 0);
+    stimmen.pop();
+    elements['rf-lesen'].onclick();
+    stimmen.push({ localService: true, lang: 'de-DE' });
+    motor.dispatchEvent(new Event('voiceschanged'));
+    motor.dispatchEvent(new Event('voiceschanged'));
+    await ruhe();
+    assert.equal(gesprochenImBrowser.length, 1);
+    assert.equal(gesprochenImBrowser[0].voice, stimmen[1]);
+    elements['rf-stopp'].onclick();
+    delete window.speechSynthesis;
     window.HeyReader = { stop() {}, speak(text) { gesprochen.push(text); } };
     assert.deepEqual(gesprochen, []);
     elements['rf-lesen'].onclick();
