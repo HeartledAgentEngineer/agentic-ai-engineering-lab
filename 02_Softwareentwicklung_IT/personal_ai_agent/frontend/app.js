@@ -9848,6 +9848,7 @@ class LiveVoiceClient {
     }
 
     stopPlaybackImmediately() {
+        this._wiedergabeId = null;
         // Echo-Schutz: nach einem Abbruch nicht als Wiedergabe-Ende melden.
         this._wiedergabeGemeldet = true;
         if (this._currentSourceNode) {
@@ -9860,6 +9861,7 @@ class LiveVoiceClient {
         }
         if (this.currentAudio) {
             try {
+                this.currentAudio.onended = this.currentAudio.onerror = null;
                 this.currentAudio.pause();
                 this.currentAudio.src = '';
             } catch (_) {}
@@ -9937,16 +9939,19 @@ class LiveVoiceClient {
             const audio = new Audio(blobUrl);
             this.currentAudio = audio;
             audio.onended = () => {
+                if (this.currentAudio !== audio) return;
                 this.currentAudio = null;
                 this._audioUrlFreigeben();
                 this._playNextInQueue();
             };
             audio.onerror = () => {
+                if (this.currentAudio !== audio) return;
                 this.currentAudio = null;
                 this._audioUrlFreigeben();
                 this._playNextInQueue();
             };
             audio.play().catch((_err) => {
+                if (this.currentAudio !== audio) return;
                 this.currentAudio = null;
                 this._audioUrlFreigeben();
                 this._fehlerZeigen('Audio-Wiedergabe vom Browser blockiert — bitte erneut tippen.');
@@ -9988,28 +9993,30 @@ class LiveVoiceClient {
             const buf = this._base64ZuArrayBuffer(item.audioB64);
             if (buf) {
                 const ctx = this.audioContext;
+                const id = this._wiedergabeId = Symbol();
+                const aktuell = () => this._wiedergabeId === id && this.isCallActive && this.state !== 'interrupted';
                 const weiter = () => {
+                    if (!aktuell()) return;
                     ctx.decodeAudioData(buf.slice(0)).then((audioBuf) => {
-                        if (!this.isCallActive || this.state === 'interrupted') {
-                            this._currentSourceNode = null;
-                            return;
-                        }
+                        if (!aktuell()) return;
                         const src = ctx.createBufferSource();
                         src.buffer = audioBuf;
                         src.connect(ctx.destination);
                         this._currentSourceNode = src;
                         src.onended = () => {
-                            if (this._currentSourceNode === src) this._currentSourceNode = null;
+                            if (this._currentSourceNode !== src) return;
+                            this._currentSourceNode = null;
                             this._playNextInQueue();
                         };
                         src.start(0);
                     }).catch(() => {
+                        if (!aktuell()) return;
                         this._currentSourceNode = null;
                         this._playViaHtmlAudio(item);
                     });
                 };
                 if (ctx.state === 'suspended' && typeof ctx.resume === 'function') {
-                    ctx.resume().then(weiter).catch(() => this._playViaHtmlAudio(item));
+                    ctx.resume().then(weiter).catch(() => { if (aktuell()) this._playViaHtmlAudio(item); });
                 } else {
                     weiter();
                 }
