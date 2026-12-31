@@ -127,7 +127,7 @@ function thema(name, wechselt, ziel, grund) {
 }
 var res = [];
 resetDom();
-steuer = { automatik: true, themen: [thema("alpha", false, "", "fester Master Codex")] };
+steuer = { automatik: false, themen: [thema("alpha", false, "", "fester Master Codex")] };
 board = { kontingente: [{ harness: "codex", zustand: "LIMIT", reset: "2026-12-27T18:00:00+00:00" }] };
 limitFrage(); res.push(sichtbar());                                          // 0: erscheint initial
 schliessen(); res.push(sichtbar());                                          // 1: nach × weg
@@ -142,9 +142,9 @@ limitFrage();
 board = { kontingente: [{ harness: "codex", zustand: "LIMIT", reset: "2026-12-27T18:00:00+00:00" }] };
 limitFrage(); res.push(sichtbar());                                          // 3: bleibt trotz leerer Messung zu
 // Teilantwort: Steuerung kurz ohne aussicht
-steuer = { automatik: true, themen: [] };
+steuer = { automatik: false, themen: [] };
 limitFrage(); res.push(sichtbar());                                          // 4: bleibt bei Teilantwort zu
-steuer = { automatik: true, themen: [thema("alpha", false, "", "Auto-Freigabe aus")] };
+steuer = { automatik: false, themen: [thema("alpha", false, "", "Auto-Freigabe aus")] };
 limitFrage(); res.push(sichtbar());                                          // 5: dauerhafte Sperre bleibt ruhig
 // Neuladen aus localStorage (keine privaten Daten enthalten)
 hinweisZu = JSON.parse(speicher.orbitdesk_hinweis_zu);
@@ -179,8 +179,66 @@ schliessen();
 // Nachweislich neues Limitfenster (5h später) -> sichtbar
 board = { kontingente: [{ harness: "codex", zustand: "LIMIT", reset: "2026-12-27T23:00:00+00:00" }] };
 limitFrage(); res.push(sichtbar());                                          // 11: neues Limitfenster sichtbar
+steuer.automatik = true;
+limitFrage(); res.push(sichtbar());  // #968: schließt auch einen sichtbaren Kasten
+resetDom();
+board.kontingente.push({ harness: "agy", zustand: "LIMIT", reset: "" });
+limitFrage(); res.push(sichtbar());  // keine neue Einblendung bei weiteren Limits
 console.log(JSON.stringify([res, speicher.orbitdesk_hinweis_zu]));""")
     ergebnisse, gespeichert = erg
-    assert ergebnisse == [True, False, False, False, False, False, False, True, False, False, True, True]
+    assert ergebnisse == [True, False, False, False, False, False, False, True, False, False, True, True, False, False]
     assert "fester Master" not in gespeichert and "Auto-Freigabe" not in gespeichert
 
+
+
+def test_kostenkarte_zeigt_nur_chatbetraege_des_aktuellen_zeitraums():
+    js = _js("  function kostenKarteZeichnen(", "  function energieZeigen(")
+    assert "budget_usd" not in js and "je_projekt" not in js
+    erg = _node(_js("  var kostenKurz", "  function kostenKarteZeichnen(") + """
+var anfragen = [], box = { kinder: [] }, token = () => "test", usd = v => "$" + v.toFixed(2);
+function leeren(p) { p.kinder = []; }
+function knoten(art, text, p) { var z = {text, kinder: []}; p.kinder.push(z); return z; }
+function fetch(url) { return new Promise(resolve => anfragen.push({url, resolve})); }
+function antwort(i, zeit, summe) {
+  anfragen[i].resolve({ok:true, json:async () => ({zeitraum:zeit, summe:{usd:summe}, chats:[
+    {titel:"Alpha", aufrufe:2, ohne_preis:0, usd:summe}, {titel:"Leer", aufrufe:0, usd:0}
+  ]})});
+}
+(async () => {
+  const alt = kostenKurzliste(box, "jahr");
+  const neu = kostenKurzliste(box, "heute");
+  const wieder = kostenKurzliste(box, "heute");
+  antwort(1, "heute", 0.35);
+  await Promise.all([neu, wieder]);
+  antwort(0, "jahr", 20);
+  await alt;
+  const zeilen = box.kinder.map(z => z.kinder.map(k => k.text));
+  const fehler = kostenKurzliste(box, "woche");
+  anfragen[2].resolve({ok:false});
+  await fehler;
+  console.log(JSON.stringify([anfragen.map(a => a.url.split("=")[1]), zeilen, JSON.stringify(box).includes("Alpha")]));
+})();
+""")
+    assert erg == [["jahr", "heute", "woche"], [["Alpha", "$0.35"]], False]
+
+
+def test_fragen_bleiben_zu_und_erscheinen_nur_einmal_bei_orbi():
+    assert 'id="geparkt"' not in leitwarte_ui.render_html()
+    erg = _node(_js("  function chatFragenZeigen(", "  // #616: Was nach der laufenden Aufgabe") + """
+var liste = [], kopf = {}, feld = {open:false, dataset:{}, classList:{toggle:(k,b)=>feld.zu=b},
+  querySelector:k=>k==="div"?liste:kopf};
+var board = {fragen:[{projekt:"alpha",frage:"Welche Farbe?"}]}, fokus = false;
+function el(id) { return id==="fragen"?feld:{focus:()=>{fokus=true;}}; }
+function leeren(k) { k.length=0; }
+function knoten(art,text,p) { var z=[]; z.art=art; z.text=text; z.addEventListener=(e,f)=>z.klick=f; p.push(z); return z; }
+chatFragenZeigen();
+var res=[feld.open,liste.map(z=>z.art),liste[0][1].text];
+feld.open=true;
+liste[1].klick();
+chatFragenZeigen();
+res.push(feld.open, fokus);
+board.fragen=[];
+chatFragenZeigen();
+console.log(JSON.stringify(res.concat([feld.zu,liste.length])));
+""")
+    assert erg == [False, ["div", "button"], "Welche Farbe?", False, True, True, 0]
