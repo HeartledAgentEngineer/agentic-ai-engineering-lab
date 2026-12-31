@@ -243,3 +243,36 @@ def test_api_router_und_chat_werkzeug_android_steuern(tmp_path, monkeypatch):
     ordner.mkdir()
     r_err = dienst.android_aktion_ausfuehren("shell_frei", protokoll_pfad=ordner)
     assert r_err["ok"] is False and r_err["status"] == "fehler"
+
+
+def test_adb_status_pruefen_und_route(monkeypatch):
+    from fastapi.testclient import TestClient
+
+    from app.main import app
+    from app.services import android_steuerung as dienst
+
+    def fake_devices_ok(argv, timeout):
+        assert list(argv) == ["adb", "devices"]
+        return 0, "List of devices attached\n192.168.178.42:5555\tdevice\n", ""
+
+    s_ok = dienst.adb_status_pruefen(ziel="192.168.178.42:5555", ausfuehrer=fake_devices_ok)
+    assert s_ok["ok"] is True and s_ok["status"] == "verbunden"
+    assert s_ok["geraete"] == [{"kennung": "192.168.178.42:5555", "zustand": "device"}]
+
+    s_getr = dienst.adb_status_pruefen(ziel="127.0.0.1:5555", ausfuehrer=fake_devices_ok)
+    assert s_getr["ok"] is True and s_getr["status"] == "getrennt"
+
+    def fake_missing(argv, timeout):
+        raise FileNotFoundError("adb")
+
+    s_miss = dienst.adb_status_pruefen(ziel="127.0.0.1:5555", ausfuehrer=fake_missing)
+    assert s_miss["ok"] is False and s_miss["status"] == "fehler"
+
+    monkeypatch.setattr(dienst, "_standard_ausfuehrer", fake_devices_ok)
+    client = TestClient(app)
+    r_ok = client.get("/api/android/status?ziel=192.168.178.42:5555")
+    assert r_ok.status_code == 200
+    assert r_ok.json()["status"] == "verbunden"
+
+    r_bad = client.get("/api/android/status?ziel=8.8.8.8:5555")
+    assert r_bad.status_code == 400

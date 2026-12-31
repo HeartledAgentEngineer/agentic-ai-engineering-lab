@@ -45,12 +45,7 @@
     }
 
     function _kopfzeilen() {
-        const headers = { 'Content-Type': 'application/json' };
-        try {
-            const key = (typeof localStorage !== 'undefined' && localStorage.getItem('api_key')) || '';
-            if (key) headers['X-API-Key'] = key;
-        } catch (_) {}
-        return headers;
+        return { 'Content-Type': 'application/json' };
     }
 
     /**
@@ -143,7 +138,13 @@
         karte.appendChild(titel);
         karte.appendChild(status);
         karte.appendChild(knopfZeile);
+        if (typeof window !== 'undefined' && typeof window.appAktiviereTab === 'function') {
+            window.appAktiviereTab('chat');
+        }
         zielBox.appendChild(karte);
+        if (typeof karte.scrollIntoView === 'function') {
+            karte.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+        }
         return true;
     }
 
