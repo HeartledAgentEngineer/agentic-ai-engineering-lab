@@ -45,7 +45,7 @@ FRAGEN = 30
 TOP_K = 5
 MINDEST_ZEICHEN = 400        # kuerzere Abschnitte tragen kein eigenes Thema
 AUSZUG = 3000                # Zeichen je Abschnitt an das Modell
-KURZFASSUNG_ZEICHEN = 12000  # Zeichen je Gespraech beim spaeteren Lauf ueber alle Gespraeche (Schritt 2)
+BLOCK_ZEICHEN = 12000  # Annahme der Vorschau, kein automatischer Lauf
 ZEICHEN_JE_TOKEN = 3         # vorsichtig: Deutsch liegt eher bei vier
 TOKEN_AUFTRAG, TOKEN_ANTWORT = 250, 800
 AUFSCHLAG = 5                # Probe vom 29.12.2026: abgerechnet wurde etwa das Dreifache des Katalogpreises
@@ -92,6 +92,12 @@ def cent(zeichen: int, aufrufe: int, preis: Tuple[float, float]) -> float:
     """Vorsichtig geschaetzte Kosten in US-Cent; ``preis`` in Dollar je Million Token (Eingabe, Ausgabe)."""
     eingabe = zeichen / ZEICHEN_JE_TOKEN + aufrufe * TOKEN_AUFTRAG
     return AUFSCHLAG * (eingabe * preis[0] + aufrufe * TOKEN_ANTWORT * preis[1]) / 1_000_000 * 100
+
+
+def erkenntnis_vorschau(laengen: Sequence[int], preis: Tuple[float, float]) -> Tuple[int, float]:
+    """Ein Aufruf je angefangenem Block pro Gespräch, keine Texte oder Modellaufrufe."""
+    bloecke = sum((n + BLOCK_ZEICHEN - 1) // BLOCK_ZEICHEN for n in laengen)
+    return bloecke, cent(sum(laengen), bloecke, preis) / 100
 
 
 def preis_des_modells(dienst: Any) -> Optional[Tuple[float, float]]:
@@ -192,7 +198,7 @@ def _lauf(args: Any) -> int:
 
         with closing(sqlite3.connect(f"file:{pfad}?mode=ro", uri=True, timeout=5)) as con:
             alle = kandidaten(con)
-            laengen = [min(n, KURZFASSUNG_ZEICHEN) for (n,) in con.execute(
+            laengen = [n or 0 for (n,) in con.execute(
                 f"SELECT sum(length(text)) FROM nachrichten WHERE {IN_QUELLEN} GROUP BY conversation_id", QUELLEN)]
         gewaehlt = auswahl(alle, args.fragen)
         print(f"KI-Gespraeche: {len(laengen)}, davon als Messfrage geeignet: {len(alle)}, ausgewaehlt: {len(gewaehlt)}")
@@ -202,9 +208,16 @@ def _lauf(args: Any) -> int:
         if preis is None:
             raise Abbruch(sicherung.EXIT_VORAUSSETZUNG, M_PREIS)
         kosten = cent(sum(min(len(t), AUSZUG) for _, _, t in gewaehlt), len(gewaehlt), preis)
-        spaeter = cent(sum(laengen), len(laengen), preis) / 100
-        print(f"Fragenliste erzeugen: hoechstens etwa {kosten:.2f} US-Cent")
-        print(f"Spaeter Kurzfassungen fuer alle Gespraeche (Schritt 2): hoechstens etwa {spaeter:.2f} US-Dollar", flush=True)
+        bloecke, spaeter = erkenntnis_vorschau(laengen, preis)
+        print(f"Fragenliste erzeugen: geschaetzt {kosten:.3f} US-Cent")
+        print("Kurzfassungen (Schritt 2): lokal, 0 US-Dollar Modellkosten")
+        print(f"Erkenntnisse (Schritt 3, nur Vorschau): {bloecke} Bloecke zu je bis zu "
+              f"{BLOCK_ZEICHEN} Zeichen, geschaetzt {spaeter:.5f} US-Dollar")
+        print(f"Annahmen: {ZEICHEN_JE_TOKEN} Zeichen je Token, je Block {TOKEN_AUFTRAG} Auftragstoken "
+              f"und {TOKEN_ANTWORT} Ausgabetoken, Faktor {AUFSCHLAG}. "
+              f"US-Dollar je Million Token: Eingabe {preis[0]:g}, Ausgabe {preis[1]:g}.")
+        print(f"Summe Fragenliste und Erkenntnisse: ca. {kosten / 100 + spaeter:.5f} US-Dollar "
+              "(ohne Einbettungen, keine Preisgarantie)", flush=True)
         if not args.erzeugen:
             print("Nichts gesendet. Fragenliste anlegen mit --erzeugen, danach --messen")
             return sicherung.EXIT_OK
