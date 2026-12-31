@@ -384,3 +384,38 @@ def adb_status_pruefen(
             else f"Lokales ADB-Ziel {ziel_sauber} ist derzeit nicht verbunden."
         ),
     }
+
+
+def protokoll_lesen(
+    *,
+    limit: int = 50,
+    protokoll_pfad: Optional[str | Path] = None,
+) -> Dict[str, Any]:
+    """Liest die neuesten Eintraege aus dem Android-Aktionsprotokoll (neueste zuerst, #65)."""
+    grenze = max(1, min(int(limit), 100))
+    pfad = Path(protokoll_pfad) if protokoll_pfad else _standard_protokoll_pfad()
+    if not pfad.exists():
+        return {"ok": True, "anzahl": 0, "eintraege": []}
+    try:
+        zeilen = pfad.read_text(encoding="utf-8").splitlines()
+    except OSError as exc:
+        return {
+            "ok": False,
+            "anzahl": 0,
+            "eintraege": [],
+            "hinweis": f"Aktionsprotokoll nicht lesbar ({type(exc).__name__}).",
+        }
+    eintraege: List[Dict[str, Any]] = []
+    for zeile in reversed(zeilen):
+        sauber = zeile.strip()
+        if not sauber:
+            continue
+        try:
+            obj = json.loads(sauber)
+        except ValueError:
+            continue
+        if isinstance(obj, dict):
+            eintraege.append(obj)
+            if len(eintraege) >= grenze:
+                break
+    return {"ok": True, "anzahl": len(eintraege), "eintraege": eintraege}
