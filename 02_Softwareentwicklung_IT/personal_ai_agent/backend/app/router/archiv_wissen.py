@@ -8,6 +8,8 @@ Router: Wissensspeicher — Zeitachse, Original-Nachlesen, Bewusstsein.
   GET /api/archiv/wissen/original     Originaltext einer Fundstelle + Kontext
   GET /api/archiv/wissen/ueberblick   Prompt-Baustein „was mein Agent weiß"
   GET /api/archiv/wissen/anlass-vorschlaege  Rein lesende Anlass-Vorschlaege (#635)
+  GET /api/archiv/wissen/graph/status        Kennzahlen des SQLite-Beziehungsgraphs (#814)
+  GET /api/archiv/wissen/graph/suchen        1-/2-Hop-Suche im Beziehungsgraph (#814)
 
 Diese Datei ist absichtlich **neu und separat** von ``router/archiv.py``
 (dort stehen ``/status`` und ``/suche``): Der Haupt-Agent hängt sie mit einer
@@ -124,3 +126,23 @@ def anlass_vorschlaege(
         max_vorschlaege=limit,
         chat_filter=chat or None,
     )
+
+
+@router.get("/graph/status")
+def graph_status() -> Dict[str, Any]:
+    """Kennzahlen des SQLite-Beziehungsgraphs (Knoten, aktive/ueberholte Kanten, #814 Teil 3)."""
+    from app.services.beziehungen_graph import graph_status_lesen
+
+    return graph_status_lesen(_dienst().pfad)
+
+
+@router.get("/graph/suchen")
+def graph_suchen(
+    frage: str = Query(..., min_length=2, max_length=300, description="Frage oder Name eines Knotens"),
+    max_tiefe: int = Query(default=2, ge=1, le=3, description="Maximale Hop-Tiefe (1-3)"),
+    limit: int = Query(default=12, ge=1, le=30, description="Hoechstzahl Treffer"),
+) -> Dict[str, Any]:
+    """Rein lesende 1- bis 3-Hop-Suche im SQLite-Beziehungsgraph mit Pflicht-Fundstellen (#814 Teil 3)."""
+    from app.services.beziehungen_graph import graph_suchen_lesen
+
+    return graph_suchen_lesen(_dienst().pfad, frage, max_tiefe=max_tiefe, limit=limit)

@@ -17,3 +17,9 @@ Teil 3 von **#814** fordert: prüfen, ob Verbindungen zwischen Personen, Orten, 
     - **SQLite-Graph:** 8/8 Treffer (**4/4 bei 2-Hop-Fragen**), **100 % Fundstellen-Abdeckung**.
     - **Flache Wortsuche:** 5/8 Treffer (**1/4 bei 2-Hop-Fragen** — nur Teilworttreffer „fest“ in „Sommerfest“, fehlende Brücken bei den übrigen 3 Verknüpfungsfragen).
     - **Fazit:** Die vorhandenen SQLite-Tabellen in `life_archive.db` liefern messbar bessere Verknüpfungsantworten (`dauer_je_frage_ms < 250 ms`) — eine eigene Graphdatenbank ist nicht erforderlich.
+
+## Nachtrag 2026-12-31 — Anbindung an Chat-Werkzeuge & API (Issue #814, Teil 3b)
+- **`backend/app/services/beziehungen_graph.py`:** Rein lesende Helfer `graph_status_lesen()` und `graph_suchen_lesen()` (SQLite `mode=ro`, legen keine fehlende Datenbankdatei an).
+- **`backend/app/services/werkzeuge.py` & `sprach_ansage.py`:** Neues rein lesendes Chat-/Sprachwerkzeug `beziehungen_graph_suchen` (47 Werkzeuge) für 1- bis 3-Hop-Abfragen mit Pflicht-Fundstellen und ehrlicher Meldung bei leerem oder fehlendem Graph.
+- **`backend/app/router/archiv_wissen.py`:** Neue rein lesende Endpunkte `GET /api/archiv/wissen/graph/status` und `GET /api/archiv/wissen/graph/suchen`.
+- **`backend/tests/test_beziehungen_graph.py`:** Synthetische End-to-End-Tests für die rein lesenden Helfer, das Werkzeug `beziehungen_graph_suchen` und die beiden Router-Endpunkte.
