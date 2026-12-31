@@ -247,6 +247,8 @@ from app.router import readfree
 app.include_router(readfree.router, dependencies=[Depends(auth.require_api_key)])
 from app.router import android_steuerung
 app.include_router(android_steuerung.router, dependencies=[Depends(auth.require_api_key)])
+from app.router import orbitdesk_ui_proxy
+app.include_router(orbitdesk_ui_proxy.router, dependencies=[Depends(auth.require_api_key)])
 app.include_router(dateien.router, dependencies=[Depends(auth.require_api_key)])
 app.include_router(gesichter.router, dependencies=[Depends(auth.require_api_key)])
 app.include_router(hermes_steuerung.router, dependencies=[Depends(auth.require_api_key)])

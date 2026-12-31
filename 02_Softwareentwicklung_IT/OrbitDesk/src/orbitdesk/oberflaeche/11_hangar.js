@@ -1009,7 +1009,7 @@
     // #868: kleiner. Vor dem Tor zählt der Stand auf GitHub, im Orbit der Agent und eine Zeile Stand. Der Rest steht beim Antippen.
     var amTor = torLichter(s).length > 0, github = [st.github, s.pr && s.pr.spur && "Spur " + s.pr.spur].filter(Boolean).join(" · ");      // #664
     var zeilen = (amTor ? [github || st.chat] : [st.chat, github || (s.worktreeVorhanden && s.git)]).filter(Boolean);
-    var punkte = amTor && s.pr.pruefungen ? s.pr.pruefungen.liste.slice(0, 20) : [];
+    var schritte = amTor && s.pr.pruefungen ? s.pr.pruefungen.liste : [];
     var f1 = Math.round(11 * dpr), f2 = Math.round(10 * dpr);
     cx.font = "700 " + f1 + "px Segoe UI, sans-serif";
     var w1 = cx.measureText(kopf).width;
@@ -1018,8 +1018,8 @@
     var padX = 9 * dpr, dach = s.py - (s.heckHoehe || 12 * dpr), bw, bh, platz;
     function messen() {
       var w2 = Math.max.apply(null, [0].concat(zeilen.map(function (z) { return cx.measureText(z).width; })));
-      bw = Math.min(220 * dpr, Math.max(w1, w2, schritt.reduce(function (n, b) { return n + b; }, 0) - 12 * dpr, punkte.length * 9 * dpr) + padX * 2 + 6 * dpr);
-      bh = (19 + 13 * zeilen.length + (lichter.length ? 15 : 0) + (punkte.length ? 9 : 0)) * dpr;
+      bw = Math.min(220 * dpr, Math.max(w1, w2, schritt.reduce(function (n, b) { return n + b; }, 0) - 12 * dpr) + padX * 2 + 6 * dpr);
+      bh = (19 + 13 * zeilen.length + (lichter.length ? 15 : 0) + (schritte.length ? 9 : 0)) * dpr;
       platz = plakettenPlatz(Math.max(8 * dpr, Math.min(w - bw - 8 * dpr, s.px - bw * 0.5)), Math.max(8 * dpr, dach - bh - 12 * dpr), s.py + (s.heckHoehe || 12 * dpr) + 12 * dpr, bw, bh, w, 8 * dpr, belegt);
     }
     if (lichter.length && w < 480 * dpr) { zeilen = []; }      // Handybreite: nur Name und Lichter, der Rest steht beim Antippen
@@ -1068,12 +1068,34 @@
       cx.fillStyle = "#cfe3f5"; cx.fillText(l[0], lx + 7 * dpr, ly);
       lx += schritt[n];
     });
-    punkte.forEach(function (p, n) {      // je Prüfung ein Punkt
-      cx.fillStyle = cx.strokeStyle = TOR_TON[{ gut: "gut", rot: "schlecht", laeuft: "laeuft" }[p.stand] || "offen"]; cx.lineWidth = 1.1 * dpr;
-      cx.beginPath(); cx.arc(bx + (11 + 9 * n) * dpr, ly + 7 * dpr, 2.6 * dpr, 0, 7);
-      if (p.stand === "wartet") { cx.stroke(); } else { cx.fill(); }
-    });
+    if (schritte.length) {      // #961: kompakter Fortschrittsbalken statt vieler Einzelpunkte
+      var teile = pruefBalkenTeile(schritte), tx = bx + padX, ty = ly + 4.5 * dpr, tb = Math.max(24 * dpr, bw - padX * 2), th = 4.5 * dpr, tr = th * 0.5;
+      cx.save();
+      cx.beginPath();
+      cx.moveTo(tx + tr, ty); cx.lineTo(tx + tb - tr, ty); cx.quadraticCurveTo(tx + tb, ty, tx + tb, ty + tr);
+      cx.quadraticCurveTo(tx + tb, ty + th, tx + tb - tr, ty + th); cx.lineTo(tx + tr, ty + th);
+      cx.quadraticCurveTo(tx, ty + th, tx, ty + tr); cx.quadraticCurveTo(tx, ty, tx + tr, ty);
+      cx.closePath();
+      cx.fillStyle = "rgba(110, 150, 195, 0.24)"; cx.fill();
+      cx.clip();
+      var ox = tx;
+      [[teile.gut, TOR_TON.gut], [teile.rot, TOR_TON.schlecht], [teile.laeuft, TOR_TON.laeuft]].forEach(function (seg) {
+        if (!seg[0]) { return; }
+        var sw = tb * seg[0];
+        cx.fillStyle = seg[1]; cx.fillRect(ox, ty, sw, th);
+        ox += sw;
+      });
+      cx.restore();
+    }
     cx.restore();
+  }
+  function pruefBalkenTeile(liste) {      // #961: Anteile für den Fortschrittsbalken am Shuttle
+    var n = (liste && liste.length) || 0, gut = 0, rot = 0, laeuft = 0;
+    if (!n) { return { gut: 0, rot: 0, laeuft: 0, wartet: 0 }; }
+    liste.forEach(function (p) {
+      if (p.stand === "gut") { gut += 1; } else if (p.stand === "rot") { rot += 1; } else if (p.stand === "laeuft") { laeuft += 1; }
+    });
+    return { gut: gut / n, rot: rot / n, laeuft: laeuft / n, wartet: (n - gut - rot - laeuft) / n };
   }
   function shuttleZeichnen(p, s, t, dpr, winkel, istHover) {
     var ue = s.bereit ? null : uebergabeZustand(s.projekt, t);

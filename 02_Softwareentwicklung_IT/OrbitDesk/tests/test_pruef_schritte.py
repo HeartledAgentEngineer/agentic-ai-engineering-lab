@@ -37,3 +37,29 @@ def test_rote_sammelpruefung_steht_nur_allein_da():
 def test_karte_und_shuttle_zeigen_dieselben_schritte():
     js = leitwarte_ui.render_js()
     assert "pruefDetail(inh, daten.pr)" in js and "s.pr.pruefungen.liste" in js
+
+
+def test_shuttle_pruefbalken_berechnet_anteile_statt_einzelpunkten():
+    import json
+    import shutil
+    import subprocess
+    import pytest
+
+    node = shutil.which("node")
+    if not node:
+        pytest.skip("Node fehlt")
+    js = leitwarte_ui.render_js()
+    assert "pruefBalkenTeile(schritte)" in js and "je Prüfung ein Punkt" not in js
+    fn = js[js.index("  function pruefBalkenTeile("):js.index("  function shuttleZeichnen(")]
+    probe = """
+    const leer = pruefBalkenTeile([]);
+    const mix = pruefBalkenTeile([
+      {stand: 'gut'}, {stand: 'gut'}, {stand: 'rot'}, {stand: 'laeuft'}, {stand: 'wartet'}
+    ]);
+    console.log(JSON.stringify({leer, mix}));
+    """
+    r = subprocess.run([node, "-"], input=fn + probe, capture_output=True, encoding="utf-8", timeout=15)
+    assert r.returncode == 0, r.stderr
+    aus = json.loads(r.stdout)
+    assert aus["leer"] == {"gut": 0, "rot": 0, "laeuft": 0, "wartet": 0}
+    assert aus["mix"] == {"gut": 0.4, "rot": 0.2, "laeuft": 0.2, "wartet": 0.2}
