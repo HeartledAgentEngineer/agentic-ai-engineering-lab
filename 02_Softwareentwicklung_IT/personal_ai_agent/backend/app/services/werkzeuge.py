@@ -535,6 +535,43 @@ def _beziehungen_graph_suchen(args: Dict[str, Any]) -> Ergebnis:
     return Ergebnis(_kuerzen(text))
 
 
+# ── Werkzeug: archiv_erkenntnisse_suchen (01.01.2027, Issue #698 Schritt 4) ──
+
+def _archiv_erkenntnisse_suchen(args: Dict[str, Any]) -> Ergebnis:
+    from app.services.archiv_erkenntnisse import passende_erkenntnisse_suchen
+    from app.services.archiv_suche import archiv_suche
+
+    frage = str(args.get("frage") or "").strip()
+    if len(frage) < 2:
+        return Ergebnis("Bitte eine Frage oder ein Stichwort (mindestens 2 Zeichen) angeben.", ok=False)
+
+    anzahl = _ganzzahl(args.get("anzahl"), 5, 1, 10)
+    fund = passende_erkenntnisse_suchen(archiv_suche.pfad, frage, limit=anzahl, nur_bestaetigt=True)
+    if not fund["vorhanden"]:
+        return Ergebnis(
+            "Der Archiv-Index ist gerade nicht vorhanden. Sage das ehrlich und erfinde keine Erkenntnisse."
+        )
+    if not fund["treffer"]:
+        return Ergebnis(
+            f"Zu „{frage}“ gibt es aktuell keine bestätigten Erkenntnisse im Archiv. "
+            "Nutze bei Bedarf archiv_suchen für Originalstellen."
+        )
+
+    zeilen = []
+    for i, t in enumerate(fund["treffer"], 1):
+        z = t["zeiger"]
+        zeilen.append(
+            f"{i}. [{t['kategorie']} · Stand {t['datum']}] {t['aussage']} "
+            f"(Original: {z['conversation_id']}#{z['ordinal']})"
+        )
+    text = (
+        f"Bestätigte Erkenntnisse aus früheren Nutzer-Aussagen zu „{frage}“ "
+        "(jeweils Stand zu ihrer Zeit, keine Diagnosen):\n"
+        + "\n".join(zeilen)
+    )
+    return Ergebnis(_kuerzen(text))
+
+
 # ── Werkzeug: android_steuern (31.12.2026, Issue #65) ──────────────────────
 
 def _android_steuern(args: Dict[str, Any]) -> Ergebnis:
@@ -1939,6 +1976,18 @@ REGISTER: Dict[str, Werkzeug] = {w.name: w for w in [
         }, ["frage"]),
         _beziehungen_graph_suchen,
         "🔧 sucht Verbindungen im Beziehungs-Graph …",
+    ),
+    Werkzeug(
+        "archiv_erkenntnisse_suchen",
+        "Zieht rein lesend wenige, vom Nutzer bestätigte Erkenntnisse (Themen, Entscheidungen, Werte, "
+        "Entwicklungen) aus früheren KI-Gesprächen gezielt zur Frage heran — immer mit Datum (Stand zu "
+        "ihrer Zeit) und Verweis auf die Originalstelle. Nie alle auf einmal.",
+        _obj({
+            "frage": {"type": "string", "description": "Frage oder Stichwort für gezielte Auswahl"},
+            "anzahl": {"type": "integer", "minimum": 1, "maximum": 10, "description": "Höchstzahl Treffer (Standard 5)"},
+        }, ["frage"]),
+        _archiv_erkenntnisse_suchen,
+        "🔧 sucht passende Erkenntnisse im Archiv …",
     ),
     Werkzeug(
         "android_steuern",

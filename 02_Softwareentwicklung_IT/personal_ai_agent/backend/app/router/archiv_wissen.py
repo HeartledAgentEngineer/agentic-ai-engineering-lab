@@ -10,6 +10,8 @@ Router: Wissensspeicher — Zeitachse, Original-Nachlesen, Bewusstsein.
   GET /api/archiv/wissen/anlass-vorschlaege  Rein lesende Anlass-Vorschlaege (#635)
   GET /api/archiv/wissen/graph/status        Kennzahlen des SQLite-Beziehungsgraphs (#814)
   GET /api/archiv/wissen/graph/suchen        1-/2-Hop-Suche im Beziehungsgraph (#814)
+  GET /api/archiv/wissen/erkenntnisse        Gezielter Abruf/Liste von Erkenntnissen (#698)
+  POST /api/archiv/wissen/erkenntnisse/entscheiden  Vorschlag bestaetigen/verwerfen (#698)
 
 Diese Datei ist absichtlich **neu und separat** von ``router/archiv.py``
 (dort stehen ``/status`` und ``/suche``): Der Haupt-Agent hängt sie mit einer
@@ -29,7 +31,8 @@ from __future__ import annotations
 import logging
 from typing import Any, Dict
 
-from fastapi import APIRouter, Query
+from fastapi import APIRouter, HTTPException, Query
+from pydantic import BaseModel, Field
 
 from app.services.archiv_suche import ArchivSuche, archiv_suche
 
@@ -146,3 +149,34 @@ def graph_suchen(
     from app.services.beziehungen_graph import graph_suchen_lesen
 
     return graph_suchen_lesen(_dienst().pfad, frage, max_tiefe=max_tiefe, limit=limit)
+
+
+class ErkenntnisEntscheidung(BaseModel):
+    id: int = Field(..., ge=1)
+    entscheidung: str = Field(..., pattern="^(bestaetigt|verworfen)$")
+
+
+@router.get("/erkenntnisse")
+def erkenntnisse(
+    frage: str = Query(default="", max_length=300, description="Optionale Suchfrage fuer gezielte Auswahl"),
+    status: str = Query(default="bestaetigt", pattern="^(vorschlag|bestaetigt|verworfen)$"),
+    limit: int = Query(default=5, ge=1, le=50),
+) -> Dict[str, Any]:
+    """Liest gezielt passende bestaetigte Erkenntnisse (mit ``frage``) oder listet nach Status (#698)."""
+    from app.services.archiv_erkenntnisse import erkenntnisse_auflisten, passende_erkenntnisse_suchen
+
+    if frage.strip():
+        return passende_erkenntnisse_suchen(_dienst().pfad, frage, limit=limit, nur_bestaetigt=(status == "bestaetigt"))
+    return erkenntnisse_auflisten(_dienst().pfad, status=status, limit=limit)
+
+
+@router.post("/erkenntnisse/entscheiden")
+def erkenntnisse_entscheiden(anfrage: ErkenntnisEntscheidung) -> Dict[str, Any]:
+    """Bestaetigt oder verwirft einen Erkenntnis-Vorschlag (kein hartes Loeschen, #698)."""
+    from app.services.archiv_erkenntnisse import erkenntnis_entscheiden
+
+    erg = erkenntnis_entscheiden(_dienst().pfad, anfrage.id, anfrage.entscheidung)
+    if not erg.get("ok"):
+        code = 404 if erg.get("grund") in ("nicht_gefunden", "ohne_daten") else 400
+        raise HTTPException(status_code=code, detail=erg.get("grund") or "Entscheidung fehlgeschlagen.")
+    return erg
