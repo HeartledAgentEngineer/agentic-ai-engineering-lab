@@ -12,7 +12,7 @@ from typing import Callable
 from . import issue_thema
 
 FRIST_SEKUNDEN = 20.0
-AKTIONEN = ("schliessen", "titel", "thema", "thema_weg", "antwort")
+AKTIONEN = ("schliessen", "titel", "thema", "thema_weg", "antwort", "parkantwort")
 TITEL_MIN, TITEL_MAX = 3, 200
 
 
@@ -32,7 +32,7 @@ def _ausfuehren(befehl: list[str], cwd: Path) -> str:
 
 
 def ausfuehren(aktion: str, nummer: int, *, wert: str | None = None, repo: Path | None = None,
-               runner: Runner | None = None, frage: str = "") -> dict:
+               runner: Runner | None = None, frage: str = "", ziel: dict | None = None) -> dict:
     """Fuehrt eine erlaubte Issue-Aktion aus und liefert eine kurze Rueckmeldung."""
     aktion = str(aktion or "").strip().lower()
     if aktion not in AKTIONEN:
@@ -52,6 +52,19 @@ def ausfuehren(aktion: str, nummer: int, *, wert: str | None = None, repo: Path 
         except ValueError as fehler:
             raise AktionsFehler(str(fehler)) from None
         return {"ok": True, "text": f"#{nr} dem Projekt {thema} zugeordnet"}
+    if aktion == "parkantwort":      # #940: kein Ausweichen auf eine spätere Chatfrage zum selben Issue
+        from . import geparkt, orbi_fragen
+        if not isinstance(ziel, dict) or not frage:
+            raise AktionsFehler("Bitte die offene Rückfrage erneut auswählen.")
+        try:
+            offen = orbi_fragen.finden(nummer=nr)
+            if (offen["art"] != "geparkt" or offen["projekt"] != ziel.get("projekt")
+                    or offen["zeit"] != ziel.get("zeit") or offen["frage"] != frage):
+                raise ValueError("Diese Rückfrage ist nicht mehr aktuell.")
+            text = geparkt.antworten(offen["projekt"], nr, str(wert or ""), erwartet=offen)
+            return {"ok": True, "text": text}
+        except ValueError as fehler:
+            raise AktionsFehler(str(fehler)) from None
     if aktion == "antwort":      # #634: Entscheidung zu einer geparkten Aufgabe
         from . import geparkt, orbi_fragen
         liegt = geparkt.status().get(str(nr)) or {}

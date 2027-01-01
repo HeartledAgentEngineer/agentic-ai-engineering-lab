@@ -51,8 +51,8 @@ def _wechsel(z: dict[str, Any], phase: str, **neu: Any) -> bool:
     """Nur wenn Zustand und Antwort noch die gelesenen sind."""
     n = {**z, **neu, "phase": phase}
     with fs._db() as db:
-        return bool(db.execute("UPDATE geparkt SET branch=?,antwort=?,phase=?,zeit=? WHERE projekt=? AND issue=? AND phase=? AND antwort=?",
-                               (n["branch"], n["antwort"], phase, n["zeit"], z["projekt"], z["issue"], z["phase"], z["antwort"])).rowcount)
+        return bool(db.execute("UPDATE geparkt SET branch=?,antwort=?,phase=?,zeit=? WHERE projekt=? AND issue=? AND phase=? AND antwort=? AND zeit=? AND frage=?",
+                               (n["branch"], n["antwort"], phase, n["zeit"], z["projekt"], z["issue"], z["phase"], z["antwort"], z["zeit"], z["frage"])).rowcount)
 
 
 def offene(projekt: str) -> dict[int, dict[str, Any]]:
@@ -189,12 +189,16 @@ def holen(repo: Path, projekt: str, issue: int, wt: Path | None = None, uhr: Cal
     return f"{z['branch']} ist wieder da, main ist eingefügt." + gilt
 
 
-def antworten(projekt: str, issue: int, text: str, uhr: Callable[[], float] = time.time) -> str:
+def antworten(projekt: str, issue: int, text: str, uhr: Callable[[], float] = time.time, *,
+              erwartet: dict[str, Any] | None = None) -> str:
     """Die Entscheidung des Nutzers. Fortgesetzt wird, sobald der Arbeitsordner frei ist."""
     text = " ".join(str(text or "").split())
     if not 1 <= len(text) <= 1000:
         raise ValueError("Bitte eine Antwort mit höchstens 1000 Zeichen schreiben.")
     z = offene(projekt).get(issue)
+    if erwartet is not None and (not z or z["phase"] != "geparkt" or any(
+            z[k] != erwartet[k] for k in ("projekt", "issue", "zeit", "frage"))):
+        raise ValueError("Diese Rückfrage ist nicht mehr offen.")
     if not z or z["phase"] not in ("geparkt", "beantwortet") or not _wechsel(z, "beantwortet", antwort=text, zeit=uhr()):
         raise ValueError("Diese Aufgabe ist nicht mehr geparkt.")
     from . import issue_wartet
