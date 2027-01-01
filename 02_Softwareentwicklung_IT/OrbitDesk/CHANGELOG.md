@@ -1,3 +1,10 @@
+## [0.13.16] - 2026-12-31
+
+### Behoben
+
+- Bei automatischen Limit-Übergaben an Antigravity (u. a. `codex -> agy`) weckt `assistent._zustellen` den gebundenen Antigravity-Chat jetzt mit `als_user=True` (inkl. automatischem Fallback ohne `--as-user`) und fügt den klaren Baustein `ZUSATZ_AUTOMATIK_WEITER` an, sodass der Zielchat nach der bereits umgeschriebenen Besitzdatei und erfolgreicher Quittung ohne unnötige Rückfrage weiterarbeitet (#960).
+- `agy_senden.uebergabe_prompt` weist auch neu angelegte Antigravity-Chats an, nach erfolgreicher Quittung direkt ohne Rückfrage weiterzuarbeiten (#960).
+
 ## [0.13.15] - 2026-12-31
 
 ### Hinzugefügt

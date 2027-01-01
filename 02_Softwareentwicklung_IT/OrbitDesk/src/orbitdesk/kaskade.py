@@ -1232,7 +1232,9 @@ def lauf(
                 for k in kandidaten]
 
     warte_fn = warte or time.sleep
-    anlegen_fn = chat_anlegen or agy_senden.neues_gespraech
+    anlegen_fn = chat_anlegen or (
+        lambda thema, laufend, **kw: agy_senden.neues_gespraech(thema, laufend, nur_anlegen=True, **kw)
+    )
     fortsetzen_fn = fortsetzer or assistent.fortsetzen
     return [
         _kandidat_ausfuehren(

@@ -657,7 +657,8 @@ def _zustellen(vorgang: av.Vorgang, *, repo: Path | None, jetzt: datetime,
     protokoll.schreiben(vorgang.id, vorgang.thema, "neu_zustellweg", ref.werkzeug)
     laufend = paare.laufend_bilden(vorgang.thema)
     text = postfach.text("neu", vorgang.thema, laufend, vorgang.id, sende.abgabe == "uebersprungen",
-                         automatik=bool(sende.automatik_id and ref.werkzeug == "codex"))
+                         automatik=bool(sende.automatik_id and ref.werkzeug == "codex"),
+                         auto_weiter=bool(sende.automatik_id and ref.werkzeug != "codex"))
     # Restfenster: Seit dem Freigeben der Themensperre kann ein anderer Wechsel die Marke geändert haben. Ein
     # Transport unter der Sperre bleibt verboten (G8d), deshalb hier außerhalb der Sperre noch einmal prüfen. Ein
     # Rest bleibt grundsätzlich (auch nach dem Senden kann jemand wechseln); die Gültigkeit erzwingt die Quittung.
@@ -687,7 +688,7 @@ def _zustellen(vorgang: av.Vorgang, *, repo: Path | None, jetzt: datetime,
             try:
                 from . import agy_senden
                 weck_erg = agy_senden.nachricht_senden(
-                    ref.kennung, text, titel=f"OrbitDesk: {vorgang.thema}", lauf=agy_transport
+                    ref.kennung, text, titel=f"OrbitDesk: {vorgang.thema}", lauf=agy_transport, als_user=True
                 )
                 protokoll.schreiben(vorgang.id, vorgang.thema, "weckversuch", f"agy:{weck_erg}")
                 if weck_erg != "ok":

@@ -142,7 +142,9 @@ def lauf(jetzt: datetime | None = None, *, repo: Path | None = None,
     if trocken:
         return [automatik.Stand(p.thema, "bereit (Codex-Limit -> Antigravity)", k) for p, k in faellige]
 
-    anlegen = chat_anlegen or agy_senden.neues_gespraech
+    anlegen = chat_anlegen or (
+        lambda thema, laufend: agy_senden.neues_gespraech(thema, laufend, nur_anlegen=True)
+    )
     uebergeben_fn = uebergeber or assistent.uebergeben
     staende: list[automatik.Stand] = []
     from .fenster_modell import phase_kurz
