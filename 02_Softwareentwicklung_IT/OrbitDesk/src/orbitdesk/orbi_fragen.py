@@ -19,10 +19,20 @@ class Abgelehnt(ValueError):
     """Verständlicher Grund für den Nutzer."""
 
 
+def _geparkte() -> list[dict[str, Any]]:
+    return [dict(projekt=z["projekt"], issue=z["issue"], frage=z["frage"], zeit=z["zeit"], art="geparkt")
+              for z in geparkt.status().values() if z["phase"] == "geparkt"]
+
+
+def einzelfragen() -> list[dict[str, Any]]:
+    """Einzelne Chat- und Parkfragen für die Leitwarte. Keine zusammengefasste Sammelantwort."""
+    park = [f for f in _geparkte() if not chat_inspektor.ist_sensibles_thema(f["projekt"])]
+    return sorted(park + orbi_anstoss.einzelne_chatfragen(), key=lambda f: f["zeit"])
+
+
 def liste() -> list[dict[str, Any]]:
     """Offene Fragen, älteste zuerst."""
-    fragen = [dict(projekt=z["projekt"], issue=z["issue"], frage=z["frage"], zeit=z["zeit"], art="geparkt")
-              for z in geparkt.status().values() if z["phase"] == "geparkt"]
+    fragen = _geparkte()
     fragen += [dict(projekt=p, issue=z["issue"], frage=z["frage"] or z["text"], zeit=z["zeit"], art="chat")
                for p, z in orbi_anstoss.status().items() if z["phase"] == "nutzer"]
     return sorted((f for f in fragen if not chat_inspektor.ist_sensibles_thema(f["projekt"])), key=lambda f: f["zeit"])
@@ -52,11 +62,14 @@ def finden(projekt: str = "", nummer: int | None = None) -> dict[str, Any]:
     return passend[0]
 
 
-def antworten(frage: dict[str, Any], antwort: str) -> str:
+def antworten(frage: dict[str, Any], antwort: str, *, einzeln: bool = False) -> str:
     antwort = " ".join(str(antwort or "").split())
     if not 1 <= len(antwort) <= TEXT_MAX:
         raise Abgelehnt(f"Bitte eine Antwort mit höchstens {TEXT_MAX} Zeichen.")
-    if not any(f["projekt"] == frage["projekt"] and f["issue"] == frage["issue"] and f["frage"] == frage["frage"] for f in liste()):
+    if einzeln:
+        if frage.get("art") not in ("chat", "offen") or frage not in einzelfragen():
+            raise Abgelehnt("Diese Frage ist nicht mehr offen. Ich habe nichts gesendet.")
+    elif not any(f["projekt"] == frage["projekt"] and f["issue"] == frage["issue"] and f["frage"] == frage["frage"] for f in liste()):
         raise Abgelehnt("Diese Frage ist nicht mehr offen. Ich habe nichts gesendet.")
     projekt = frage["projekt"]
     if frage["art"] == "geparkt":
@@ -68,7 +81,8 @@ def antworten(frage: dict[str, Any], antwort: str) -> str:
         ziel = fd._bindung(ld.repo_wurzel(), projekt, freigegeben=True)
     except fs.Warten as grund:
         raise Abgelehnt(f"Der Chat zu {projekt} ist gerade nicht erreichbar: {grund}. Ich habe nichts gesendet.") from None
-    if not orbi_anstoss.beantwortet(projekt, frage["frage"]):      # vor dem Senden: nie doppelt, auch nicht vom zweiten Gerät
+    belegt = orbi_anstoss.einzelantwort(frage) if einzeln else orbi_anstoss.beantwortet(projekt, frage["frage"])
+    if not belegt:      # vor dem Senden: nie doppelt, auch nicht vom zweiten Gerät
         raise Abgelehnt("Diese Frage ist nicht mehr offen. Ich habe nichts gesendet.")
     aufgabe = f" zu Issue #{frage['issue']}" if frage["issue"] else ""
     nachricht = (f"OrbitDesk: Der Nutzer antwortet{aufgabe}. Frage: {frage['frage']} Antwort: {antwort} Prüfe mit der Besitzdatei, ob du für "
@@ -78,7 +92,11 @@ def antworten(frage: dict[str, Any], antwort: str) -> str:
     except Exception:  # noqa: BLE001 - vielleicht doch angekommen: nicht wiederholen
         return f"Die Zustellung an {projekt} ist nicht bestätigt. Bitte schau im Chat nach, bevor du es wiederholst."
     if not erg.ok:
-        orbi_anstoss.wieder_offen(projekt, frage["frage"])
+        if einzeln:
+            if not orbi_anstoss.einzelantwort(frage, zurueck=True):
+                raise Abgelehnt("Zustellung abgelehnt. Bitte den aktuellen Chatstand prüfen.")
+        else:
+            orbi_anstoss.wieder_offen(projekt, frage["frage"])
         raise Abgelehnt(f"Der Chat zu {projekt} hat die Antwort nicht angenommen. Die Frage bleibt offen.")
     if frage.get("issue"):
         from . import issue_wartet

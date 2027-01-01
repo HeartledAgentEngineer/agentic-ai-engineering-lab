@@ -227,21 +227,23 @@ def test_fragen_bleiben_zu_und_erscheinen_nur_einmal_bei_orbi():
     erg = _node(_js("  var parkZiel =", "  // #616: Was nach der laufenden Aufgabe") + """
 var liste = [], kopf = {}, feld = {open:false, dataset:{}, classList:{toggle:(k,b)=>feld.zu=b},
   querySelector:k=>k==="div"?liste:kopf};
-var board = {fragen:[{projekt:"alpha",frage:"Welche Farbe?"}]}, fokus = false;
+var board = {fragen:[{projekt:"alpha",art:"offen",issue:null,zeit:30,frage:"Welche **Farbe**?"}]}, fokus = false;
+function fokusZeigen(projekt){fokus=projekt;}
 function el(id) { return id==="fragen"?feld:{focus:()=>{fokus=true;}}; }
 function leeren(k) { k.length=0; }
 function knoten(art,text,p) { var z=[]; z.art=art; z.text=text; z.addEventListener=(e,f)=>z.klick=f; p.push(z); return z; }
 chatFragenZeigen();
-var res=[feld.open,liste.map(z=>z.art),liste[0][1].text];
+var res=[feld.open,liste.map(z=>z.art),liste[0][1].map(n=>[n.art,n.text]),liste[0][2].map(n=>n.text)];
 feld.open=true;
-liste[1].klick();
+liste[0][2][1].klick();
 chatFragenZeigen();
 res.push(feld.open, fokus);
 board.fragen=[];
 chatFragenZeigen();
 console.log(JSON.stringify(res.concat([feld.zu,liste.length])));
 """)
-    assert erg == [False, ["div", "button"], "Welche Farbe?", False, True, True, 0]
+    assert erg == [False, ["div"], [["span", "Welche "], ["strong", "Farbe"], ["span", "?"]],
+                   ["Im Chat antworten", "Projektchat öffnen"], False, "alpha", True, 0]
 
 
 def test_parkfrage_im_orbifeld_entwurf_fehler_aktualisierung_und_doppelklick():
@@ -296,14 +298,22 @@ function issueAktion(n,a,t,cb,q,z){aufrufe.push([n,a,t,q,z.projekt]);cb(true);}
 const board={fragen:[1,2].map(n=>({art:"geparkt",projekt:"alpha",frage:"Frage "+n,issue:n,zeit:n}))};
 const eingabe=el("orbi-text"), liste=el("fragen");
 eingabe.value="Entwurf";chatFragenZeigen();chatFragenZeigen();liste.open=true;
-const knoepfe=liste.querySelectorAll(".frage button");
+const knoepfe=liste.querySelectorAll(".frage .frage-aktionen button:first-child");
 if(knoepfe.length!==2 || !knoepfe[1].offsetHeight) throw Error("Fragen");
 knoepfe[0].click();el("antwort-ziel").querySelector("button").click();
 if(eingabe.value!=="Entwurf" || aufrufe.length) throw Error("Entwurf");
 liste.open=true;knoepfe[1].click();
 if(!el("antwort-ziel").innerText.includes("#2") || eingabe.value || aufrufe.length) throw Error("Ziel");
 eingabe.value="Ja";el("orbi-form").requestSubmit();
-if(eingabe.value==="Entwurf" && JSON.stringify(aufrufe)==='[[2,"parkantwort","Ja","Frage 2","alpha"]]') document.title="Antwort ok";
+if(eingabe.value!=="Entwurf" || JSON.stringify(aufrufe)!=='[[2,"parkantwort","Ja","Frage 2","alpha"]]') throw Error("Parken");
+board.fragen=[{art:"offen",projekt:"beta",frage:"Soll ich **testen**?",issue:null,zeit:1700000000}];
+chatFragenZeigen();liste.open=true;
+const ja=[...liste.querySelectorAll("button")].find(b=>b.textContent==="Ja");
+if(!ja || liste.querySelector("strong").textContent!=="testen" || !liste.querySelector("small").textContent.includes(":")) throw Error("Frage");
+ja.click();
+if(eingabe.value!=="Ja" || aufrufe.length!==1 || el("antwort-ziel").textContent.includes("#null")) throw Error("Auswahl");
+el("orbi-form").requestSubmit();
+if(eingabe.value==="Entwurf" && JSON.stringify(aufrufe[1])==='[0,"chatantwort","Ja","Soll ich **testen**?","beta"]') document.title="Antwort ok";
 """
     seite = tmp_path / "chat.html"
     seite.write_text("<meta charset=utf-8><title>Test</title><style>.hidden{display:none!important}</style>"

@@ -397,7 +397,7 @@ class OrbitDeskWebServer(ThreadingHTTPServer):
             if anstoesse := orbi_anstoss.status():
                 board = dict(board, anstoesse=anstoesse)
             nummern = {i.get("nummer") for i in board.get("issues") or []}
-            if fragen := [f for f in orbi_fragen.liste() if not f["issue"] or not nummern or f["issue"] in nummern]:
+            if fragen := [f for f in orbi_fragen.einzelfragen() if not f["issue"] or not nummern or f["issue"] in nummern]:
                 board = dict(board, fragen=fragen)
             if ziele := codex_ziel.status():
                 board = dict(board, codexziele=ziele)
