@@ -1,5 +1,8 @@
 ## Unveröffentlicht
 
+- #955: Offene Chatfragen sind einzeln mit Zeitangabe und Projektchat erreichbar. Auch ohne Issue
+  lässt sich eine Frage ins Orbi-Feld übernehmen. Ja und Nein setzen nur einen Entwurf ein.
+
 - #940: In Orbi unter „Rückfragen“ eine geparkte Aufgabe wählen und im Chatfeld beantworten.
   Abbrechen und erfolgreiche Antworten stellen den Chatentwurf wieder her. Eine inzwischen geänderte
   oder erledigte Frage lässt sich über diese Auswahl nicht erneut beantworten.

@@ -12,7 +12,7 @@ from typing import Callable
 from . import issue_thema
 
 FRIST_SEKUNDEN = 20.0
-AKTIONEN = ("schliessen", "titel", "thema", "thema_weg", "antwort", "parkantwort")
+AKTIONEN = ("schliessen", "titel", "thema", "thema_weg", "antwort", "parkantwort", "chatantwort")
 TITEL_MIN, TITEL_MAX = 3, 200
 
 
@@ -41,6 +41,15 @@ def ausfuehren(aktion: str, nummer: int, *, wert: str | None = None, repo: Path 
         nr = int(nummer)
     except (TypeError, ValueError):
         raise AktionsFehler("Ungueltige Issue-Nummer.") from None
+    if aktion == "chatantwort":      # #955: Nur diese Aktion akzeptiert 0 für eine Frage ohne Issue.
+        from . import orbi_fragen
+        if not isinstance(ziel, dict) or not frage or nr < 0:
+            raise AktionsFehler("Bitte die Rückfrage erneut auswählen.")
+        f = dict(projekt=ziel.get("projekt"), zeit=ziel.get("zeit"), art=ziel.get("art"), issue=nr or None, frage=frage)
+        try:
+            return {"ok": True, "text": orbi_fragen.antworten(f, str(wert or ""), einzeln=True)}
+        except orbi_fragen.Abgelehnt as fehler:
+            raise AktionsFehler(str(fehler)) from None
     if nr <= 0:
         raise AktionsFehler("Ungueltige Issue-Nummer.")
     lauf = runner or _ausfuehren
