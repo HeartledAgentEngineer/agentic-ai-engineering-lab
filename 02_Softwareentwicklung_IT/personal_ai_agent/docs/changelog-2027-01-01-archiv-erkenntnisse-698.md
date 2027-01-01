@@ -10,5 +10,6 @@ Issue **#698** (Schritte 3 & 4) fordert, aus früheren KI-Gesprächen wiederkehr
   - `erkenntnis_entscheiden()`: markiert Vorschläge als `bestaetigt` oder `verworfen` (kein hartes Löschen).
   - `erkenntnisse_auflisten()` & `passende_erkenntnisse_suchen()`: öffnen SQLite streng lesend (`mode=ro`, legen keine fehlende DB an) und liefern gezielt wenige zur Frage passende, bestätigte Erkenntnisse.
 - **`backend/app/services/werkzeuge.py` & `sprach_ansage.py`:** Neues rein lesendes Werkzeug `archiv_erkenntnisse_suchen` (48 Werkzeuge).
-- **`backend/app/router/archiv_wissen.py`:** Neue Endpunkte `GET /api/archiv/wissen/erkenntnisse` und `POST /api/archiv/wissen/erkenntnisse/entscheiden` (hinter `require_api_key`).
+- **`backend/app/router/archiv_wissen.py`:** Neue Endpunkte `GET /api/archiv/wissen/erkenntnisse`, `POST /api/archiv/wissen/erkenntnisse/vorschlagen` (lokale Ableitung, nur Zählwerte) und `POST /api/archiv/wissen/erkenntnisse/entscheiden` (hinter `require_api_key`).
+- **Original-Zeiger:** `nachricht_ordinal` speichert exakt `nachrichten.id`, passend zu `GET /api/archiv/wissen/original`.
 - **Neu `backend/tests/test_archiv_erkenntnisse.py`** (+ Zähler-Updates in `test_werkzeuge.py`, `test_daten_aendern_werkzeuge.py`, `test_archiv_verdrahtung.py`): Rein synthetische Tests für KI/Nutzer-Trennung, Original-Unveränderlichkeit, Vorschlags-/Bestätigungsfluss, gezielte FTS-Suche, Werkzeug und Router.

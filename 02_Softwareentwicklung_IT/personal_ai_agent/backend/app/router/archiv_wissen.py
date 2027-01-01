@@ -11,6 +11,7 @@ Router: Wissensspeicher — Zeitachse, Original-Nachlesen, Bewusstsein.
   GET /api/archiv/wissen/graph/status        Kennzahlen des SQLite-Beziehungsgraphs (#814)
   GET /api/archiv/wissen/graph/suchen        1-/2-Hop-Suche im Beziehungsgraph (#814)
   GET /api/archiv/wissen/erkenntnisse        Gezielter Abruf/Liste von Erkenntnissen (#698)
+  POST /api/archiv/wissen/erkenntnisse/vorschlagen  Vorschlaege lokal ableiten (nur Zahlen, #698)
   POST /api/archiv/wissen/erkenntnisse/entscheiden  Vorschlag bestaetigen/verwerfen (#698)
 
 Diese Datei ist absichtlich **neu und separat** von ``router/archiv.py``
@@ -156,6 +157,11 @@ class ErkenntnisEntscheidung(BaseModel):
     entscheidung: str = Field(..., pattern="^(bestaetigt|verworfen)$")
 
 
+class ErkenntnisVorschlagAnfrage(BaseModel):
+    limit: int = Field(default=30, ge=1, le=200)
+    stichprobe: int | None = Field(default=None, ge=1, le=500)
+
+
 @router.get("/erkenntnisse")
 def erkenntnisse(
     frage: str = Query(default="", max_length=300, description="Optionale Suchfrage fuer gezielte Auswahl"),
@@ -168,6 +174,15 @@ def erkenntnisse(
     if frage.strip():
         return passende_erkenntnisse_suchen(_dienst().pfad, frage, limit=limit, nur_bestaetigt=(status == "bestaetigt"))
     return erkenntnisse_auflisten(_dienst().pfad, status=status, limit=limit)
+
+
+@router.post("/erkenntnisse/vorschlagen")
+def erkenntnisse_vorschlagen_route(anfrage: ErkenntnisVorschlagAnfrage | None = None) -> Dict[str, Any]:
+    """Leitet lokal Erkenntnis-Vorschlaege aus Nutzer-Nachrichten ab (nur Zaehlwerte, 0,00 USD, #698)."""
+    from app.services.archiv_erkenntnisse import erkenntnisse_vorschlagen
+
+    cfg = anfrage or ErkenntnisVorschlagAnfrage()
+    return erkenntnisse_vorschlagen(_dienst().pfad, limit=cfg.limit, stichprobe=cfg.stichprobe)
 
 
 @router.post("/erkenntnisse/entscheiden")

@@ -190,21 +190,22 @@ def erkenntnisse_vorschlagen(
             ).fetchall()
 
             gesehen_in_chat: set = set()
-            for idx, r in enumerate(rows):
+            for r in rows:
                 geprueft_nachrichten += 1
+                nachricht_id = int(r["id"])
                 text = " ".join(str(r["text"] or "").split())
                 if len(text) < 20:
                     continue
                 datum = _datum_iso(r["timestamp"] or g["von"] or g["bis"])
                 kat = _kategorie_erkennen(text)
                 if kat:
-                    kandidaten.append((kat, _kuerzen(text, 220), datum, cid, idx))
+                    kandidaten.append((kat, _kuerzen(text, 220), datum, cid, nachricht_id))
 
                 for w in _WORT_RE.findall(text):
                     kl = w.lower()
                     if len(kl) >= 6 and kl not in _STOPP and kl not in gesehen_in_chat:
                         gesehen_in_chat.add(kl)
-                        themen_hits.setdefault(kl, []).append((datum, cid, idx))
+                        themen_hits.setdefault(kl, []).append((datum, cid, nachricht_id))
 
         # Wiederkehrende Themen ueber mindestens 2 verschiedene Gespraeche
         for wort, stellen in sorted(themen_hits.items(), key=lambda kv: (-len(kv[1]), kv[0])):

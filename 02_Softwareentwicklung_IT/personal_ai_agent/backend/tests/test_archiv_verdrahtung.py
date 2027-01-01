@@ -226,7 +226,7 @@ def test_archiv_router_ueberschneiden_sich_nicht():
     alt = {p for p, _ in routen if p.startswith("/api/archiv/") and not p.startswith("/api/archiv/wissen")}
     neu = {p for p, _ in routen if p.startswith("/api/archiv/wissen")}
     assert alt == {"/api/archiv/status", "/api/archiv/suche"}, alt
-    assert len(neu) == 10, neu
+    assert len(neu) == 11, neu
     assert alt & neu == set()
     assert not any("{" in p for p in (alt | neu)), "Platzhalter wuerden verdecken koennen"
 

@@ -79,12 +79,26 @@ def test_vorschlagen_trennt_ki_und_nutzer_und_laesst_originale_unveraendert(tmp_
     assert con.execute("SELECT COUNT(*) FROM nachrichten").fetchone()[0] == 4
     con.close()
 
-    # Alle Eintraege starten als 'vorschlag' und enthalten NIE die KI-Antwort
+    # Alle Eintraege starten als 'vorschlag', enthalten NIE die KI-Antwort und tragen echte nachrichten.id-Zeiger
     vorschlaege = erkenntnisse_auflisten(db, status="vorschlag")
     assert vorschlaege["anzahl"] >= 3
     assert all(e["urheber"] == "nutzer" for e in vorschlaege["eintraege"])
     assert all("fiktives KI-Beispiel" not in e["aussage"] for e in vorschlaege["eintraege"])
     assert all(e["datum"] != "unbekannt" and e["zeiger"]["conversation_id"] for e in vorschlaege["eintraege"])
+
+    # Aufloesbarkeit des Original-Zeigers (nachrichten.id, nicht 0-basierter Zaehlindex):
+    # conv-2 liegt hinter der KI-Antwort (id=2) und hat nachrichten.id == 3!
+    con = sqlite3.connect(str(db))
+    for e in vorschlaege["eintraege"]:
+        z = e["zeiger"]
+        zeile = con.execute(
+            "SELECT role, text FROM nachrichten WHERE conversation_id = ? AND id = ?",
+            (z["conversation_id"], z["ordinal"]),
+        ).fetchone()
+        assert zeile is not None and zeile[0] == "user", f"Zeiger {z} nicht aufloesbar"
+    conv2_eintrag = next(e for e in vorschlaege["eintraege"] if e["zeiger"]["conversation_id"] == "conv-2")
+    assert conv2_eintrag["zeiger"]["ordinal"] == 3
+    con.close()
 
     # Vor Bestaetigung liefert die gezielte Suche fuer den Agenten 0 Treffer
     vor_ok = passende_erkenntnisse_suchen(db, "Solaranlage Gartenhaus", nur_bestaetigt=True)
@@ -131,10 +145,6 @@ def test_werkzeug_und_router_archiv_erkenntnisse_end_to_end(tmp_path, monkeypatc
     from app.services import werkzeuge as wz
 
     db = _beispiel_archiv(tmp_path)
-    erkenntnisse_vorschlagen(db)
-    vorschlaege = erkenntnisse_auflisten(db, status="vorschlag")["eintraege"]
-    solar = next(e for e in vorschlaege if e["kategorie"] == "entscheidung" and "Solaranlage" in e["aussage"])
-
     dummy_dienst = archiv_mod.ArchivSuche(pfad=str(db))
     monkeypatch.setattr(archiv_mod, "archiv_suche", dummy_dienst)
     monkeypatch.setattr(archiv_wissen, "_dienst", lambda service=None: dummy_dienst)
@@ -142,6 +152,14 @@ def test_werkzeug_und_router_archiv_erkenntnisse_end_to_end(tmp_path, monkeypatc
     app = FastAPI()
     app.include_router(archiv_wissen.router)
     client = TestClient(app)
+
+    # Vorschlaege ueber den Router ausloesen (nur Zaehlwerte, 0,00 USD)
+    r_vor = client.post("/api/archiv/wissen/erkenntnisse/vorschlagen", json={"limit": 20})
+    assert r_vor.status_code == 200
+    assert r_vor.json()["status"] == "ok" and r_vor.json()["vorschlaege_neu"] >= 3
+
+    vorschlaege = erkenntnisse_auflisten(db, status="vorschlag")["eintraege"]
+    solar = next(e for e in vorschlaege if e["kategorie"] == "entscheidung" and "Solaranlage" in e["aussage"])
 
     # Bestaetigung ueber Router
     r_ok = client.post(
