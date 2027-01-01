@@ -10286,7 +10286,7 @@ class LiveVoiceClient {
                 if (!aktuell()) return;
             }
 
-            await this.audioContext.audioWorklet.addModule('pcm-recorder.js');
+            await this.audioContext.audioWorklet.addModule('pcm-recorder.js?v=981');
 
             if (!aktuell()) return;
             this.sourceNode = this.audioContext.createMediaStreamSource(this.audioStream);
@@ -10295,8 +10295,9 @@ class LiveVoiceClient {
             this._sampleBuffer = [];
             const inputSampleRate = this.audioContext.sampleRate;
 
+            this._stummWartet = null;
             this.workletNode.port.onmessage = (event) => {
-                if (!aktuell()) return;
+                if (!aktuell() || !this._tonblockErlaubt(event.data)) return;
                 const inputFloat32 = event.data;
                 const pcm16Downsampled = pcmFloat32ZuInt16_16k(inputFloat32, inputSampleRate);
                 const float32_16k = new Float32Array(pcm16Downsampled.length);
@@ -10468,8 +10469,29 @@ class LiveVoiceClient {
         return true;
     }
 
+    _tonblockErlaubt(block) {
+        if (block?.freigabe !== undefined) {
+            if (block.freigabe === this._stummWartet) this._stummWartet = null;
+            return false;
+        }
+        return !this.isMuted && this._stummWartet == null;
+    }
+
     toggleMute() {
         this.isMuted = !this.isMuted;
+        this._sampleBuffer = [];
+        this._preRollPcm16 = [];
+        this.speakingSpeechFrames = 0;
+        this.silenceFrames = 0;
+        if (this.isMuted) {
+            this.rmsLevel = this._pegelAnzeige = 0;
+            this.updateDiagnoseUi(this.state, 0);
+        } else if (this.workletNode?.port) {
+            // Die Antwort folgt auf demselben Kanal hinter allen alten Tonblöcken.
+            this._stummFolge = (this._stummFolge || 0) + 1;
+            this._stummWartet = this._stummFolge;
+            this.workletNode.port.postMessage({freigabe: this._stummFolge});
+        }
         this._autoUiAktualisieren();
         return this.isMuted;
     }
