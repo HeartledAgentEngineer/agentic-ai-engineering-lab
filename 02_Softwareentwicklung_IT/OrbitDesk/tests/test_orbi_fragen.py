@@ -123,3 +123,30 @@ def test_knopf_in_der_liste_benutzt_denselben_weg(welt):
     assert len(welt.gesendet) == 1 and not of.liste()
     with pytest.raises(issue_aktionen.AktionsFehler):
         issue_aktionen.ausfuehren("antwort", 7, wert="Noch mal")
+
+
+def test_parkantwort_nur_einmal_an_die_gewaehlte_offene_frage(welt):
+    f = of.finden("beta", 9)
+    gp._merken(dict(projekt="beta", issue=10, branch="feat/beta-y-10", frage=f["frage"],
+                    antwort="", phase="geparkt", zeit=f["zeit"]))
+
+    def senden(**aenderung):
+        ziel = {"projekt": f["projekt"], "zeit": f["zeit"], **aenderung}
+        return issue_aktionen.ausfuehren("parkantwort", 9, wert="Ja", frage=f["frage"], ziel=ziel)
+
+    for falsch in ({"projekt": "alpha"}, {"zeit": f["zeit"] - 1}):
+        with pytest.raises(issue_aktionen.AktionsFehler):
+            senden(**falsch)
+    assert senden()["ok"]
+    with pytest.raises(issue_aktionen.AktionsFehler):
+        senden()
+    assert gp.status()["9"]["antwort"] == "Ja" and gp.status()["10"]["antwort"] == ""
+    assert welt.gesendet == []
+
+
+def test_parkantwort_veraltete_auswahl_antwortet_nie_einem_anderen_chat(welt):
+    f = of.finden("beta", 9)
+    welt.frage("beta", 9, f["frage"])
+    with pytest.raises(issue_aktionen.AktionsFehler):
+        issue_aktionen.ausfuehren("parkantwort", 9, wert="Ja", frage="Anderer Text", ziel=f)
+    assert gp.status()["9"]["antwort"] == "" and welt.gesendet == []

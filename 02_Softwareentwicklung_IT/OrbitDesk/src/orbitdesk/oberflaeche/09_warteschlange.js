@@ -79,13 +79,60 @@
     return Object.keys(alle).map(function (nr) { return alle[nr]; }).filter(function (z) { return z.phase !== "gebeten"; }).sort(      // #694: gebeten ist noch nicht geparkt
       function (x, y) { return x.zeit - y.zeit; });
   }
+  // #940: Der normale Entwurf bleibt von einer gezielten Antwort getrennt.
+  var parkZiel = null;
+  function parkPasst(f) {
+    var treffer = ((board && board.fragen) || []).filter(function (x) { return x.issue === f.issue; });
+    var z = treffer[0];
+    return treffer.length === 1 && z.art === "geparkt" && z.projekt === f.projekt &&
+      z.zeit === f.zeit && z.frage === f.frage;
+  }
+  function parkZielZeigen() {
+    var z = parkZiel, k = el("antwort-ziel");
+    leeren(k); k.classList.toggle("hidden", !z);
+    if (!z) { return; }
+    var f = z.frage;
+    var name = parkPasst(f) ? "Antwort an " : "Nicht mehr aktuell · ";
+    knoten("span", name + f.projekt + " · #" + f.issue + " · " + f.frage, k);
+    var ab = knoten("button", "Abbrechen", k);
+    ab.type = "button"; ab.disabled = z.sendet;
+    ab.addEventListener("click", parkAbbrechen);
+  }
+  function parkWaehlen(f) {
+    if (parkZiel || !parkPasst(f) || BILD_ORBI.daten) {
+      blase("Bitte die Auswahl, die offene Frage oder den Bildanhang prüfen.", "orbi hinweis"); return;
+    }
+    var feld = el("orbi-text");
+    parkZiel = { frage: f, entwurf: feld.value, sendet: false };
+    el("fragen").open = false;
+    feld.value = ""; parkZielZeigen(); feld.focus();
+  }
+  function parkAbbrechen() {
+    if (!parkZiel || parkZiel.sendet) { return; }
+    var feld = el("orbi-text");
+    feld.value = parkZiel.entwurf;
+    parkZiel = null; parkZielZeigen(); feld.focus();
+  }
+  function parkSenden(text, bild) {
+    var z = parkZiel, f = z.frage, feld = el("orbi-text");
+    if (z.sendet || !text) { return; }
+    if (!parkPasst(f)) { parkZielZeigen(); blase("Frage nicht mehr offen oder nicht eindeutig. Nichts gesendet.", "orbi hinweis"); return; }
+    if (bild || text.length > 1000) { blase("Bitte nur Text mit höchstens 1000 Zeichen senden.", "orbi hinweis"); return; }
+    z.sendet = true; feld.readOnly = true; parkZielZeigen();
+    issueAktion(f.issue, "parkantwort", text, function (ok) {
+      if (parkZiel !== z) { return; }
+      z.sendet = false; feld.readOnly = false;
+      if (ok) { parkAbbrechen(); } else { parkZielZeigen(); }
+    }, f.frage, { projekt: f.projekt, zeit: f.zeit });
+  }
   // #971: Eine einklappbare Leseliste bei Orbi. Nur das vorhandene Chatfeld nimmt Antworten an.
   function chatFragenZeigen() {
     var feld = el("fragen"), liste = (board && board.fragen) || [];
     if (!feld) { return; }
-    var stand = JSON.stringify(liste.map(function (f) { return [f.projekt, f.issue, f.frage]; }));
+    var stand = JSON.stringify(liste.map(function (f) { return [f.projekt, f.issue, f.frage, f.art, f.zeit]; }));
     if (feld.dataset.stand === stand) { return; }
     feld.dataset.stand = stand;
+    if (parkZiel) { parkZielZeigen(); }
     feld.open = false;
     feld.classList.toggle("hidden", !liste.length);
     var inhalt = feld.querySelector("div");
@@ -95,8 +142,13 @@
       var z = knoten("div", undefined, inhalt, "frage");
       knoten("b", f.projekt + (f.issue ? " · #" + f.issue : ""), z);
       knoten("div", f.frage, z);
+      if (f.art === "geparkt" && f.issue) {
+        var antwort = knoten("button", "Im Chat antworten", z);
+        antwort.type = "button"; antwort.disabled = !parkPasst(f);
+        antwort.addEventListener("click", function () { parkWaehlen(f); });
+      }
     });
-    if (liste.length) {
+    if (liste.some(function (f) { return f.art !== "geparkt"; })) {
       var k = knoten("button", "Zum Orbi-Chat", inhalt);
       k.type = "button";
       k.addEventListener("click", function () { feld.open = false; el("orbi-text").focus(); });
@@ -199,9 +251,9 @@
       })
       .catch(function (err) { blase("Fehler: " + err.message, "orbi"); });
   }
-  function issueAktion(nummer, aktion, wert, danach, frage) {
+  function issueAktion(nummer, aktion, wert, danach, frage, ziel) {
     var warte = blase("…", "orbi");
-    fetch("/api/issue/aktion", { method: "POST", body: JSON.stringify({ nummer: nummer, aktion: aktion, wert: wert || "", frage: frage || "" }),
+    fetch("/api/issue/aktion", { method: "POST", body: JSON.stringify({ nummer: nummer, aktion: aktion, wert: wert || "", frage: frage || "", ziel: ziel }),
       headers: { Authorization: "Bearer " + token(), "Content-Type": "application/json" } })
       .then(function (r) { return r.json(); })
       .then(function (d) {

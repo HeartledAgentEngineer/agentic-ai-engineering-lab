@@ -224,7 +224,7 @@ function antwort(i, zeit, summe) {
 
 def test_fragen_bleiben_zu_und_erscheinen_nur_einmal_bei_orbi():
     assert 'id="geparkt"' not in leitwarte_ui.render_html()
-    erg = _node(_js("  function chatFragenZeigen(", "  // #616: Was nach der laufenden Aufgabe") + """
+    erg = _node(_js("  var parkZiel =", "  // #616: Was nach der laufenden Aufgabe") + """
 var liste = [], kopf = {}, feld = {open:false, dataset:{}, classList:{toggle:(k,b)=>feld.zu=b},
   querySelector:k=>k==="div"?liste:kopf};
 var board = {fragen:[{projekt:"alpha",frage:"Welche Farbe?"}]}, fokus = false;
@@ -242,3 +242,74 @@ chatFragenZeigen();
 console.log(JSON.stringify(res.concat([feld.zu,liste.length])));
 """)
     assert erg == [False, ["div", "button"], "Welche Farbe?", False, True, True, 0]
+
+
+def test_parkfrage_im_orbifeld_entwurf_fehler_aktualisierung_und_doppelklick():
+    js = leitwarte_ui.render_js()
+    assert "if (parkZiel) { parkSenden(text, bild); return; }" in js
+    erg = _node(_js("  var parkZiel =", "  // #971: Eine einklappbare") + """
+const feld={value:"Entwurf",focus(){}}, k={classList:{toggle(){}}}, BILD_ORBI={};
+function el(id){return id==="orbi-text"?feld:k;}
+function knoten(){return {addEventListener(){}};}
+function leeren(){} function blase(){}
+var aufrufe=[], fertig;
+function issueAktion(n,a,t,cb,q,z){aufrufe.push([n,a,t,q,z]); fertig=cb;}
+var f={projekt:"alpha",issue:2,art:"geparkt",zeit:10,frage:"F?"};
+var board={fragen:[{...f,issue:1},f]}, res=[];
+parkWaehlen(f); res.push(feld.value,aufrufe.length);
+parkAbbrechen(); res.push(feld.value);
+parkWaehlen(f); feld.value="Ja";
+board.fragen[1]={...f,zeit:11}; parkSenden("Ja"); res.push(aufrufe.length);
+board.fragen[1]={...f}; parkSenden("Ja",true); res.push(aufrufe.length);
+parkSenden("Ja"); parkSenden("Ja"); res.push(aufrufe.length,feld.readOnly);
+fertig(false); res.push(feld.value,feld.readOnly);
+parkSenden("Ja"); fertig(true); res.push(feld.value,parkZiel,aufrufe[1]);
+console.log(JSON.stringify(res));
+""")
+    assert erg == ["", 0, "Entwurf", 0, 0, 1, True, "Ja", False, "Entwurf", None,
+                   [2, "parkantwort", "Ja", "F?", {"projekt": "alpha", "zeit": 10}]]
+
+
+@pytest.mark.parametrize("breite", [390, 1280])
+def test_browser_parkfrage_nutzt_das_normale_chatfeld(tmp_path, breite):
+    import os
+
+    if os.environ.get("GITHUB_ACTIONS") != "true":
+        pytest.skip("Browserprobe nur auf GitHub")
+    chrome = shutil.which("google-chrome") or shutil.which("chromium") or shutil.which("chrome")
+    if not chrome:
+        kandidat = Path(os.environ.get("ProgramFiles", "")) / "Google/Chrome/Application/chrome.exe"
+        if not kandidat.is_file():
+            pytest.skip("Kein Chromium-Browser installiert")
+        chrome = str(kandidat)
+    html = leitwarte_ui.render_html()
+    formular = html[html.index('<div id="antwort-ziel"'):html.index("</form>", html.index('<form id="orbi-form">')) + 7]
+    liste = html[html.index('<details id="fragen"'):html.index("</details>", html.index('<details id="fragen"')) + 10]
+    js = (_js("  function knoten(", "  function hash(")
+          + _js("  var parkZiel =", "  // #616: Was nach der laufenden Aufgabe")
+          + _js('  el("orbi-form").addEventListener("submit"', "  // #475:"))
+    probe = """
+function el(id){return document.getElementById(id);}
+function schnellZeigen(){} function diktatSenden(){return false;}
+var BILD_ORBI={}, DIKTAT_ORBI={}, aufrufe=[];
+function issueAktion(n,a,t,cb,q,z){aufrufe.push([n,a,t,q,z.projekt]);cb(true);}
+const board={fragen:[1,2].map(n=>({art:"geparkt",projekt:"alpha",frage:"Frage "+n,issue:n,zeit:n}))};
+const eingabe=el("orbi-text"), liste=el("fragen");
+eingabe.value="Entwurf";chatFragenZeigen();chatFragenZeigen();liste.open=true;
+const knoepfe=liste.querySelectorAll(".frage button");
+if(knoepfe.length!==2 || !knoepfe[1].offsetHeight) throw Error("Fragen");
+knoepfe[0].click();el("antwort-ziel").querySelector("button").click();
+if(eingabe.value!=="Entwurf" || aufrufe.length) throw Error("Entwurf");
+liste.open=true;knoepfe[1].click();
+if(!el("antwort-ziel").innerText.includes("#2") || eingabe.value || aufrufe.length) throw Error("Ziel");
+eingabe.value="Ja";el("orbi-form").requestSubmit();
+if(eingabe.value==="Entwurf" && JSON.stringify(aufrufe)==='[[2,"parkantwort","Ja","Frage 2","alpha"]]') document.title="Antwort ok";
+"""
+    seite = tmp_path / "chat.html"
+    seite.write_text("<meta charset=utf-8><title>Test</title><style>.hidden{display:none!important}</style>"
+                      + '<main style="width:' + str(breite) + 'px">' + liste + formular + "</main><script>"
+                      + js + probe + "</script>", encoding="utf-8")
+    lauf = subprocess.run([chrome, "--headless=new", "--disable-background-networking", "--no-first-run",
+                           "--window-size=" + str(breite) + ",820", "--user-data-dir=" + str(tmp_path / "profil"),
+                           "--dump-dom", seite.as_uri()], capture_output=True, timeout=40, check=True)
+    assert b"<title>Antwort ok</title>" in lauf.stdout

@@ -165,7 +165,9 @@
     #fragen summary { color:var(--muted); cursor:pointer; padding:6px 0; }
     #fragen > div { max-height:32vh; overflow:auto; overflow-wrap:anywhere; }
     #fragen .frage { padding:6px 0; border-top:1px solid rgba(120,180,240,.2); }
-    #fragen button { min-height:36px; }
+    #fragen button, #antwort-ziel button { min-height:36px; }
+    #antwort-ziel { display:flex; gap:8px; align-items:center; padding:6px; border-left:3px solid #88bdea; }
+    #antwort-ziel span { flex:1; min-width:0; max-height:5em; overflow:auto; overflow-wrap:anywhere; font-size:.82rem; }
     #hangar-buehne {
       position:relative; width:100%; height:100%; pointer-events:none;
       display:grid; grid-template-columns:16% 68% 16%;

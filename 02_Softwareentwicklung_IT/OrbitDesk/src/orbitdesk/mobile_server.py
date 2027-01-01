@@ -1346,7 +1346,8 @@ class _OrbitDeskHandler(BaseHTTPRequestHandler):
         try:
             ergebnis = issue_aktionen.ausfuehren(
                 str(body.get("aktion") or ""), int(body.get("nummer") or 0),
-                wert=str(body.get("wert") or ""), repo=leitwarte_daten.repo_wurzel(), frage=str(body.get("frage") or ""))
+                wert=str(body.get("wert") or ""), repo=leitwarte_daten.repo_wurzel(),
+                frage=str(body.get("frage") or ""), ziel=body.get("ziel"))
         except issue_aktionen.AktionsFehler as fehler:
             self._sende_json(HTTPStatus.BAD_REQUEST, {"fehler": str(fehler)})
             return
