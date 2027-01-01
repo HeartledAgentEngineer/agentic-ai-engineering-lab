@@ -23,3 +23,7 @@ Teil 3 von **#814** fordert: prüfen, ob Verbindungen zwischen Personen, Orten, 
 - **`backend/app/services/werkzeuge.py` & `sprach_ansage.py`:** Neues rein lesendes Chat-/Sprachwerkzeug `beziehungen_graph_suchen` (47 Werkzeuge) für 1- bis 3-Hop-Abfragen mit Pflicht-Fundstellen und ehrlicher Meldung bei leerem oder fehlendem Graph.
 - **`backend/app/router/archiv_wissen.py`:** Neue rein lesende Endpunkte `GET /api/archiv/wissen/graph/status` und `GET /api/archiv/wissen/graph/suchen`.
 - **`backend/tests/test_beziehungen_graph.py`:** Synthetische End-to-End-Tests für die rein lesenden Helfer, das Werkzeug `beziehungen_graph_suchen` und die beiden Router-Endpunkte.
+
+## Nachtrag 2026-12-31 — Idempotenter Import aus `beziehungen.jsonl` (Issue #814, Teil 3c)
+- **`backend/app/services/beziehungen_graph.py`:** Neue Funktion `beziehungen_jsonl_importieren()` zum lokalen, idempotenten Befüllen von `graph_knoten`/`graph_kanten` aus `beziehungen.jsonl` in einer Transaktion (ohne Netz/LLM, mit `nur_bestaetigte`-Option, Fundstelle `beziehungen.jsonl:<zeile>`, fehlertolerant bei defekten Zeilen).
+- **`backend/tests/test_beziehungen_graph.py`:** Synthetischer End-to-End-Test für Erstimport, Idempotenz, Fehlerzeilen, `nur_bestaetigte=True` und 2-Hop-Suche über `graph_suchen_lesen()`.
