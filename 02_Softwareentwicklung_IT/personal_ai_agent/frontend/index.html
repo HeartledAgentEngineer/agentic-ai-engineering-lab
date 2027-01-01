@@ -15,7 +15,7 @@
     <meta name="agent-schluessel" content="">
     <title>Personal AI Agent</title>
     <link rel="manifest" href="manifest.json">
-    <link rel="stylesheet" href="style.css?v=20261229G">
+    <link rel="stylesheet" href="style.css?v=20270101A">
 </head>
 <body>
     <div id="app">
@@ -1286,12 +1286,15 @@
                 <span class="car-call-state"><span id="car-call-state">Bereit</span>
                     <span id="car-call-sekunden" aria-hidden="true"></span></span>
             </div>
+            <div id="car-call-ausgang" hidden style="color:#bfdafa"></div>
             <div class="car-call-orb">
                 <div id="car-call-pegel-bar" class="car-call-pegel-bar"></div>
             </div>
-            <p id="car-call-du" class="car-call-zeile">Du: —</p>
-            <p id="car-call-agent" class="car-call-zeile car-call-agent">Orbi: Bereit für deine Frage (Urlaube, Sonos, OrbitDesk …)</p>
-            <p id="car-call-tool" class="car-call-tool" role="status" aria-live="polite"></p>
+            <div class="car-call-text">
+                <p id="car-call-du" class="car-call-zeile">Du: —</p>
+                <p id="car-call-agent" class="car-call-zeile car-call-agent">Orbi: Bereit für deine Frage (Urlaube, Sonos, OrbitDesk …)</p>
+                <p id="car-call-tool" class="car-call-tool" role="status" aria-live="polite"></p>
+            </div>
             <div class="car-call-aktionen">
                 <button id="car-call-bargein" class="car-call-btn car-call-primaer" type="button">✋ Unterbrechen</button>
                 <button id="car-call-mute" class="car-call-btn" type="button" aria-pressed="false">🔇 Stumm</button>
@@ -1320,7 +1323,7 @@
     <script src="bild_beschreibung.js?v=20261102B"></script>
     <script src="pcloud_hinweis.js?v=20261208A"></script>
     <script defer src="orbit-kanban.js?v=20261231C-867"></script>
-    <script src="app.js?v=20270101A"></script>
+    <script src="app.js?v=20270101B"></script>
     <script src="handy_nachsehen.js?v=20261228B"></script>
     <script src="android_steuerung.js?v=20261231E"></script>
     <script src="backend_wache.js?v=20261228A"></script>
