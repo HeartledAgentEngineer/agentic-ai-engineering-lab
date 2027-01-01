@@ -3911,6 +3911,16 @@ table.daten.tage td .mahlzeit { margin: 0 0 3px; }
     font-weight: 700;
     cursor: pointer;
 }
+/* Die Anruftasten bleiben auch bei langen Antworten erreichbar. */
+.car-call-karte { max-height: 100%; overflow-y: auto; }
+.car-call-karte > :not(.car-call-text) { flex-shrink: 0; }
+.car-call-text { min-height: 0; overflow-y: auto; overflow-wrap: anywhere; }
+.car-call-text > * + * { margin-top: 8px; }
+@media (max-height: 480px) {
+    .car-call-overlay { padding: 6px; }
+    .car-call-karte { max-width: 700px; gap: 5px; padding: 8px; }
+    .car-call-aktionen { gap: 5px; }
+}
 .car-call-primaer { background: #214e8a; border-color: #4b89dc; }
 .car-call-stopp { background: #7f2323; border-color: #d9534f; }
 
