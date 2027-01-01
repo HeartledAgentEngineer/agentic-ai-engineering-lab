@@ -1,3 +1,9 @@
+## Unveröffentlicht
+
+- #940: In Orbi unter „Rückfragen“ eine geparkte Aufgabe wählen und im Chatfeld beantworten.
+  Abbrechen und erfolgreiche Antworten stellen den Chatentwurf wieder her. Eine inzwischen geänderte
+  oder erledigte Frage lässt sich über diese Auswahl nicht erneut beantworten.
+
 ## [0.13.16] - 2026-12-31
 
 ### Behoben

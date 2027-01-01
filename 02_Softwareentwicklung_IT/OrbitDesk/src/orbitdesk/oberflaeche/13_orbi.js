@@ -152,6 +152,7 @@
     e.preventDefault();
     if (diktatSenden(DIKTAT_ORBI)) { return; }
     var text = el("orbi-text").value.trim(), bild = BILD_ORBI.daten;
+    if (parkZiel) { parkSenden(text, bild); return; }
     if (!text && !bild) { return; }
     el("orbi-text").value = ""; schnellZeigen(false);
     if (bild) {
