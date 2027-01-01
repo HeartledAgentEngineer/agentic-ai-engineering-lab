@@ -10177,7 +10177,24 @@ class LiveVoiceClient {
     _androidAnrufAudio(aktiv) {
         if (typeof window === 'undefined') return;
         try {
-            window.orbiAnrufAudioPort?.postMessage(aktiv ? 'start' : 'stop');
+            const port = window.orbiAnrufAudioPort;
+            const feld = typeof document !== 'undefined' && document.getElementById('car-call-ausgang');
+            if (feld) {
+                feld.hidden = true;
+                feld.textContent = '';
+            }
+            if (!port) return;
+            port.onmessage = aktiv && feld ? ({data}) => {
+                if (window.orbiAnrufAudioPort !== port || !this.isCallActive || !this.carMode) return;
+                const arten = {
+                    'ausgang:bluetooth': 'Bluetooth', 'ausgang:lautsprecher': 'Lautsprecher',
+                    'ausgang:hoerer': 'Hörer', 'ausgang:kabel': 'Kabel / USB',
+                };
+                const art = typeof data === 'string' && Object.hasOwn(arten, data) && arten[data];
+                feld.textContent = art ? 'Gesprächsausgang · ' + art : '';
+                feld.hidden = !art;
+            } : null;
+            port.postMessage(aktiv ? 'start' : 'stop');
         } catch (_) {}
     }
 

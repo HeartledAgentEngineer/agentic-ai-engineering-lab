@@ -61,6 +61,7 @@ import org.json.JSONObject
 class MainActivity : AppCompatActivity() {
 
     private lateinit var webView: WebView
+    private var ausgangAbmelden: (() -> Unit)? = null
     private var orbiAudioPort: WebMessagePort? = null
     private val orbiAnrufAudio by lazy {
         val audio = getSystemService(Context.AUDIO_SERVICE) as AudioManager
@@ -854,6 +855,30 @@ class MainActivity : AppCompatActivity() {
         knopfErneut.visibility = View.VISIBLE
     }
 
+    private fun ausgangStoppen() {
+        val abmelden = ausgangAbmelden
+        ausgangAbmelden = null
+        runCatching { abmelden?.invoke() }
+    }
+
+    @android.annotation.TargetApi(31)
+    private fun ausgangZeigen(port: WebMessagePort) {
+        ausgangStoppen()
+        val audio = getSystemService(Context.AUDIO_SERVICE) as AudioManager
+        var aktiv = true
+        fun melden(typ: Int?) {
+            if (!aktiv || beendet || orbiAudioPort !== port) return
+            runCatching { port.postMessage(WebMessage("ausgang:" + orbiAusgang(typ))) }
+        }
+        val listener = AudioManager.OnCommunicationDeviceChangedListener { melden(it?.type) }
+        audio.addOnCommunicationDeviceChangedListener(mainExecutor, listener)
+        ausgangAbmelden = {
+            aktiv = false
+            audio.removeOnCommunicationDeviceChangedListener(listener)
+        }
+        melden(audio.communicationDevice?.type)
+    }
+
     private fun orbiAudiokanalEinrichten(view: WebView, uri: Uri) {
         if (beendet || !istBackend(uri) || !istBackend(Uri.parse(view.url.orEmpty()))) return
         orbiAudiokanalSchliessen()
@@ -865,8 +890,15 @@ class MainActivity : AppCompatActivity() {
                 if (beendet || orbiAudioPort !== port || !istBackend(Uri.parse(view.url.orEmpty()))) return
                 try {
                     when (message.data) {
-                        "start" -> if (view.isShown && hasWindowFocus()) orbiAnrufAudio.starten()
-                        "stop" -> orbiAnrufAudio.beenden()
+                        "start" -> if (view.isShown && hasWindowFocus()) {
+                            if (orbiAnrufAudio.starten() && android.os.Build.VERSION.SDK_INT >= 31) {
+                                ausgangZeigen(port)
+                            }
+                        }
+                        "stop" -> {
+                            ausgangStoppen()
+                            orbiAnrufAudio.beenden()
+                        }
                     }
                 } catch (e: RuntimeException) {
                     Log.w(TAG, "Orbi-Audiomodus nicht verfügbar: ${e.javaClass.simpleName}")
@@ -886,6 +918,7 @@ class MainActivity : AppCompatActivity() {
 
     private fun orbiAudiokanalSchliessen() {
         val port = orbiAudioPort ?: return
+        ausgangStoppen()
         orbiAudioPort = null
         runCatching { port.close() }
         runCatching { orbiAnrufAudio.beenden() }.onFailure {
