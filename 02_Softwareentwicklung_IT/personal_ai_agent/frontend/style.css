@@ -3858,22 +3858,22 @@ table.daten.tage td .mahlzeit { margin: 0 0 3px; }
     display: flex;
     align-items: center;
     justify-content: center;
-    padding: 16px;
+    padding: clamp(6px, 4vh - 14px, 16px);
 }
 .car-call-overlay[hidden] { display: none; }
 .car-call-karte {
     width: 100%;
-    max-width: 460px;
+    max-width: 700px;
     background: #121a28;
     border: 1px solid #2b4a70;
     border-radius: 18px;
-    padding: 20px;
+    padding: clamp(8px, 4vh - 10px, 20px);
     display: flex;
     flex-direction: column;
-    gap: 14px;
+    gap: clamp(5px, 3vh - 7px, 14px);
     color: #eef3fb;
 }
-.car-call-kopf { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 10px; }
+.car-call-kopf { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: clamp(5px, 2vh - 3px, 10px); }
 .car-call-titel { font-size: 1.15rem; font-weight: 700; }
 .car-call-state {
     font-size: 1.25rem;
@@ -3899,7 +3899,7 @@ table.daten.tage td .mahlzeit { margin: 0 0 3px; }
 .car-call-zeile { margin: 0; font-size: 1rem; line-height: 1.4; }
 .car-call-agent { font-weight: 600; color: #bfe0ff; }
 .car-call-tool { margin: 0; min-height: 1.2em; font-size: 0.88rem; color: #f6c978; }
-.car-call-aktionen { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.car-call-aktionen { display: grid; grid-template-columns: 1fr 1fr; gap: clamp(5px, 2vh - 3px, 10px); }
 .car-call-btn {
     min-height: 58px;
     padding: 12px 10px;
@@ -3916,11 +3916,6 @@ table.daten.tage td .mahlzeit { margin: 0 0 3px; }
 .car-call-karte > :not(.car-call-text) { flex-shrink: 0; }
 .car-call-text { min-height: 0; overflow-y: auto; overflow-wrap: anywhere; }
 .car-call-text > * + * { margin-top: 8px; }
-@media (max-height: 480px) {
-    .car-call-overlay { padding: 6px; }
-    .car-call-karte { max-width: 700px; gap: 5px; padding: 8px; }
-    .car-call-aktionen { gap: 5px; }
-}
 .car-call-primaer { background: #214e8a; border-color: #4b89dc; }
 .car-call-stopp { background: #7f2323; border-color: #d9534f; }
 
