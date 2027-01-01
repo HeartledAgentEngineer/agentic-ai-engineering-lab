@@ -339,6 +339,10 @@ def beobachten(stop: threading.Event):
             except Exception:
                 pass
             try:
+                chat_nachricht.codex_wartende_zustellen()      # #927: lokal wartende Codex-Nachrichten nach Laufende senden
+            except Exception:
+                pass
+            try:
                 branch_aufraeumen.anstossen(ld.repo_wurzel(), darf=lambda: _auf_main(ld.repo_wurzel()))      # #861: alle fünf Minuten, im eigenen Faden
             except Exception:
                 pass

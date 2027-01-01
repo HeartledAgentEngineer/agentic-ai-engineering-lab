@@ -236,10 +236,12 @@ class _Quittung:
 _quittungen: dict[tuple[str, str], _Quittung] = {}
 _sperre = threading.Lock()
 _CODEX = {
+    "danach": _VERSAND["danach"],
     "eingereiht": "In der Warteschlange · Eingang bei Codex noch offen.",
     "im_lauf": "Im laufenden Schritt angekommen.",
     "angekommen": "Im Codex-Chat angekommen · Bearbeitung noch nicht bestätigt.",
     "wartet_auf_weckung": _VERSAND["wartet_auf_weckung"],
+    "zurueckgezogen": "Zurückgezogen. Die Nachricht wurde nicht an den Chat gesendet.",
     "unklar": "Zustellung unklar. Vor erneutem Senden bitte den Chat prüfen.",
 }
 
@@ -268,11 +270,14 @@ def _eingang(datei: Path, beleg: _Quittung) -> bool:
 
 
 def _codex_stand(name: str, sid: str, datei: Path, marke: str) -> dict[str, str] | None:
+    wartend = chat_nachricht.codex_wartend_stand(sid)
+    if wartend is not None:
+        return wartend
     with _sperre:
         beleg = _quittungen.get((name, sid))
     if not beleg:
         return None
-    if beleg.vergleich and beleg.geprueft != marke and beleg.status not in ("angekommen", "im_lauf"):
+    if beleg.vergleich and beleg.geprueft != marke and beleg.status not in ("angekommen", "im_lauf", "zurueckgezogen"):
         try:
             angekommen = _eingang(datei, beleg)
         except OSError:
@@ -300,16 +305,48 @@ def _ziel(thema: str, harness: str, sitzung: str) -> tuple:
 
 
 def vorziehen(thema: Any, harness: Any, sitzung: Any, nachricht: Any) -> dict[str, Any]:
-    """#843: Eine mit „Danach“ eingereihte Nachricht doch sofort in den Lauf geben. Es bleibt dieselbe Nachricht."""
+    """#843, #927: Eine mit „Danach“ eingereihte Nachricht doch sofort in den Lauf geben. Es bleibt dieselbe Nachricht."""
     if not all(isinstance(w, str) for w in (thema, harness, sitzung, nachricht)):
         raise NichtGesendet("Ungültige Eingabe.")
     chat = _ziel(thema, harness, sitzung)
+    if chat[1] == "codex":
+        geklappt, status, meldung = chat_nachricht.codex_vorziehen(chat[2], nachricht)
+        if geklappt is None:
+            raise NichtGesendet(meldung)
+        if not geklappt:
+            raise NichtGesendet("Die Nachricht ist schon beim Chat.")
+        with _sperre:
+            alt = _quittungen.get((chat[4], chat[2]))
+            if alt:
+                alt.status = status
+        return {"ok": True, "status": status, "meldung": meldung}
     geklappt = chat_nachricht.vorziehen(chat[2], nachricht) if chat[1] == "claude" else None
     if geklappt is None:
         raise NichtGesendet("Das ging gerade nicht. Oben steht, ob der Chat die Nachricht schon geholt hat.")
     if not geklappt:
         raise NichtGesendet("Die Nachricht ist schon beim Chat.")
     return {"ok": True, "status": "eingereiht", "meldung": _VERSAND["eingereiht"]}
+
+
+def zurueckziehen(thema: Any, harness: Any, sitzung: Any, nachricht: Any) -> dict[str, Any]:
+    """#927: Eine noch wartende Nachricht zurückziehen, bevor sie den Chat erreicht."""
+    if not all(isinstance(w, str) for w in (thema, harness, sitzung, nachricht)):
+        raise NichtGesendet("Ungültige Eingabe.")
+    chat = _ziel(thema, harness, sitzung)
+    if chat[1] == "codex":
+        geklappt = chat_nachricht.codex_zurueckziehen(chat[2], nachricht)
+    elif chat[1] == "claude":
+        geklappt = chat_nachricht.zurueckziehen(chat[2], nachricht)
+    else:
+        geklappt = None
+    if geklappt is None:
+        raise NichtGesendet("Das ging gerade nicht. Oben steht, ob der Chat die Nachricht schon geholt hat.")
+    if not geklappt:
+        raise NichtGesendet("Die Nachricht ist schon beim Chat.")
+    if chat[1] == "codex":
+        with _sperre:
+            _quittungen[chat[4], chat[2]] = _Quittung(datetime.now(timezone.utc), "zurueckgezogen", b"")
+    return {"ok": True, "status": "zurueckgezogen", "meldung": _CODEX["zurueckgezogen"]}
 
 
 def senden(thema: Any, harness: Any, sitzung: Any, text: Any, wann: Any = "", bild: Any = None) -> dict[str, Any]:
@@ -355,7 +392,7 @@ def senden(thema: Any, harness: Any, sitzung: Any, text: Any, wann: Any = "", bi
             if len(_quittungen) > 64:
                 del _quittungen[min(_quittungen, key=lambda k: _quittungen[k].zeit)]
         return {"ok": beleg.status != "unklar", "status": beleg.status, "meldung": _CODEX[beleg.status],
-                "zeit": beleg.zeit.isoformat()}
+                "zeit": beleg.zeit.isoformat(), **({"id": erg.nachricht_id} if ok and getattr(erg, "nachricht_id", "") else {})}
     if ok and h == "claude" and wann == chat_nachricht.DANACH and status == "eingereiht":
         status = "danach"
     if ok and status in _VERSAND:

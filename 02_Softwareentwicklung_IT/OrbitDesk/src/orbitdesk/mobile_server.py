@@ -1448,8 +1448,10 @@ class _OrbitDeskHandler(BaseHTTPRequestHandler):
             self._sende_json(err_code or HTTPStatus.BAD_REQUEST, {"fehler": err_msg})
             return
         try:
-            if "vorziehen" in body:      # #843
+            if "vorziehen" in body:      # #843, #927
                 antwort = chat_mitlesen.vorziehen(body.get("thema"), body.get("harness", ""), body.get("sitzung"), body["vorziehen"])
+            elif "zurueckziehen" in body:      # #927
+                antwort = chat_mitlesen.zurueckziehen(body.get("thema"), body.get("harness", ""), body.get("sitzung"), body["zurueckziehen"])
             else:
                 antwort = chat_mitlesen.senden(body.get("thema"), body.get("harness", ""), body.get("sitzung"), body.get("text"), body.get("wann", ""), body.get("bild"))
         except chat_mitlesen.NichtGesendet as exc:
