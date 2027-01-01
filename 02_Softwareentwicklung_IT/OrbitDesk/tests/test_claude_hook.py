@@ -607,8 +607,19 @@ def _paketmodule(stderr: bytes) -> set[str]:
 def test_leerlauf_laedt_dieselben_paketmodule_wie_der_hook_bei_belegter_sperre(umgebung):
     _neu_einlegen(umgebung)
 
+    # #928: Ohne 3s-Prozessalter-Abbruch (`_ALTER_ZAEHLT` bleibt False) prüfen, damit Rechnerlast
+    # beim Start von `-X importtime` den Importpfad nicht vor `_nachrichten_vormerken` abbricht.
+    env = dict(os.environ)
+    env["PYTHONPATH"] = str(Path(__file__).resolve().parents[1] / "src")
+    code = "import runpy; m = runpy.run_module('orbitdesk.claude_hook', run_name='__test_hook__'); raise SystemExit(m['main']())"
     with zustand.sperre(10.0):
-        hook, _ = _prozess(_ereignis(), ("-X", "importtime"))
+        hook = subprocess.run(
+            [sys.executable, "-X", "importtime", "-c", code],
+            input=_ereignis(),
+            capture_output=True,
+            env=env,
+            timeout=60,
+        )
     # Der Leerlauf lädt dieselben Paketmodule wie der Hook.
     leerlauf, _ = _leerlauf_kind(HOOK_PAKETMODULE, ("-X", "importtime"))
 

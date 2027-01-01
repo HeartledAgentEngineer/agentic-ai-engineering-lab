@@ -141,12 +141,18 @@ def test_signaldatei_weg_verzeichniswechsel_und_spaeter_prompt():
     assert len(aus) == 2 and nid in aus[1]
 
 
-def test_stand_unterscheidet_eingereiht_abgeholt_und_begonnen(tmp_path):
+def test_stand_unterscheidet_eingereiht_abgeholt_und_begonnen(tmp_path, monkeypatch):
+    # #928: Gestellte Uhr und direkter Hook-Aufruf statt Subprozess mit 3s-Lastabbruch.
     nid = _senden()
+    datei = cn._sitzung_ordner("claude", SID) / f"{nid}.json"
+    gesendet = datetime.fromisoformat(json.loads(datei.read_text(encoding="utf-8"))["zeit"]).timestamp()
+    monkeypatch.setattr(cn.time, "time", lambda: gesendet + 5.0)
     protokoll = tmp_path / "chat.jsonl"
     protokoll.write_text(json.dumps({"type": "assistant", "message": "davor"}) + "\n", encoding="utf-8")
     assert cn.nachricht_stand(SID, protokoll=protokoll)["status"] == "eingereiht"
-    _hook("UserPromptSubmit")
+    aus: list[str] = []
+    claude_hook.verarbeiten(_ereignis("UserPromptSubmit"), ausgabe=aus.append)
+    assert len(aus) == 1 and nid in aus[0]
     assert cn.nachricht_stand(SID, nid, protokoll=protokoll)["status"] == "abgeholt"
     with protokoll.open("a", encoding="utf-8") as f:
         f.write(json.dumps({"type": "queue-operation", "content": nid}) + "\n" + json.dumps({"type": "assistant", "message": "noch die alte Arbeit"}) + "\n")
