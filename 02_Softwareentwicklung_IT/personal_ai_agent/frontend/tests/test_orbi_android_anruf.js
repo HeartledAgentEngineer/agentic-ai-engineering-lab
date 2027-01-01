@@ -60,3 +60,26 @@ test('Frage nach dem Weckwort geht nach dem Verbinden genau einmal raus, ohne Be
     assert.equal(client.state, 'thinking');
     client.stopCall();
 });
+
+test('Gesprächsausgang folgt Android und verschwindet nach Auflegen', () => {
+    const {client, sandbox} = baue();
+    const feld = {};
+    const vorher = sandbox.document.getElementById.bind(sandbox.document);
+    sandbox.document.getElementById = id => id === 'car-call-ausgang' ? feld : vorher(id);
+    client.startCall({carMode:true});
+    const port = sandbox.window.orbiAnrufAudioPort;
+    const melden = port.onmessage;
+    assert.equal(feld.hidden, true);
+    melden({data:'ausgang:bluetooth'});
+    assert.match(feld.textContent, /Bluetooth/);
+    melden({data:'ausgang:lautsprecher'});
+    assert.match(feld.textContent, /Lautsprecher/);
+    melden({data:'ausgang:Testname'});
+    assert.equal(feld.hidden, true);
+    assert.equal(feld.textContent, '');
+    melden({data:'ausgang:kabel'});
+    client.stopCall();
+    melden({data:'ausgang:bluetooth'});
+    assert.equal(port.onmessage, null);
+    assert.equal(feld.hidden, true);
+});
