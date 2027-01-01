@@ -150,3 +150,44 @@ def test_parkantwort_veraltete_auswahl_antwortet_nie_einem_anderen_chat(welt):
     with pytest.raises(issue_aktionen.AktionsFehler):
         issue_aktionen.ausfuehren("parkantwort", 9, wert="Ja", frage="Anderer Text", ziel=f)
     assert gp.status()["9"]["antwort"] == "" and welt.gesendet == []
+
+
+def _chatantwort(f, text="Bitte prüfen"):
+    return issue_aktionen.ausfuehren("chatantwort", f["issue"] or 0, frage=f["frage"], wert=text,
+                                     ziel={k: f[k] for k in ("projekt", "zeit", "art")})
+
+
+def test_antwort_ohne_issue_bleibt_bei_genau_einer_frage(welt):
+    welt.frage("alpha", None, "Ist das fertig?")
+    oa._offen_halten("alpha", "Welche Farbe?", 20)
+    oa._offen_halten("alpha", "Welche Größe?", 30)
+    offen = [f for f in of.einzelfragen() if f["projekt"] == "alpha"]
+    assert [f["frage"] for f in offen] == ["Welche Farbe?", "Welche Größe?", "Ist das fertig?"]
+    assert _chatantwort(offen[0], "Blau")["ok"]
+    assert len(welt.gesendet) == 1 and "Welche Farbe?" in welt.gesendet[0][-1] and "Größe" not in welt.gesendet[0][-1]
+    with pytest.raises(issue_aktionen.AktionsFehler):
+        _chatantwort(offen[0])
+    assert _chatantwort(offen[2], "Ja")["ok"]
+    assert [f for f in of.einzelfragen() if f["projekt"] == "alpha"] == [offen[1]]
+
+
+def test_chatantwort_nicht_an_veraltete_oder_fremde_frage(welt):
+    welt.frage("alpha", None, "Weiter?", 100)
+    f = next(z for z in of.einzelfragen() if z["projekt"] == "alpha")
+    welt.frage("alpha", None, "Weiter?")
+    for ziel in [f, dict(f, projekt="geheim"), dict(f, issue=7), dict(f, art="geparkt"), dict(f, frage="Andere Frage")]:
+        with pytest.raises(issue_aktionen.AktionsFehler):
+            _chatantwort(ziel)
+    assert not welt.gesendet and all(z["projekt"] != "geheim" for z in of.einzelfragen())
+
+
+def test_chatantwort_bei_ablehnung_bleibt_genau_diese_frage_offen(welt):
+    oa._offen_halten("beta", "Weiter?", 30)
+    f = next(z for z in of.einzelfragen() if z["frage"] == "Weiter?")
+    welt.ok = False
+    with pytest.raises(issue_aktionen.AktionsFehler):
+        _chatantwort(f)
+    assert f in of.einzelfragen()
+    welt.ok = True
+    assert _chatantwort(f)["ok"]
+    assert f not in of.einzelfragen()

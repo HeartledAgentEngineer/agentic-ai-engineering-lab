@@ -82,10 +82,33 @@
   // #940: Der normale Entwurf bleibt von einer gezielten Antwort getrennt.
   var parkZiel = null;
   function parkPasst(f) {
-    var treffer = ((board && board.fragen) || []).filter(function (x) { return x.issue === f.issue; });
+    var treffer = ((board && board.fragen) || []).filter(function (x) {
+      if (f.art === "geparkt") { return x.issue === f.issue; }
+      return (f.art === "chat" || f.art === "offen") && x.art === f.art && x.projekt === f.projekt &&
+        x.issue === f.issue && x.zeit === f.zeit && x.frage === f.frage;
+    });
     var z = treffer[0];
-    return treffer.length === 1 && z.art === "geparkt" && z.projekt === f.projekt &&
+    return treffer.length === 1 && z.art === f.art && z.projekt === f.projekt &&
       z.zeit === f.zeit && z.frage === f.frage;
+  }
+  function frageText(platz, text) {
+    // Nur Fettdruck auszeichnen. Auch in einer Chatfrage ist HTML immer Text.
+    String(text).split(/\*\*([^*\n]+)\*\*/g).forEach(function (teil, i) {
+      if (teil) { knoten(i % 2 ? "strong" : "span", teil, platz); }
+    });
+  }
+  function frageBinaer(text) {
+    var s = text.replace(/\*\*/g, "").trim();
+    return /^(ist|sind|hat|haben|kann|können|darf|dürfen|soll|sollen|möchtest|willst)\s[^?!.\n]+\?$/i.test(s) &&
+      !/\b(und|oder|welche|welcher|wie|was|warum)\b/i.test(s);
+  }
+  function frageZeit(zeit) {
+    if (!Number.isFinite(zeit)) { return ""; }
+    var t = new Date(zeit * 1000);
+    if (isNaN(t)) { return ""; }
+    var optionen = { hour: "2-digit", minute: "2-digit" };
+    if (t.toDateString() === new Date().toDateString()) { return t.toLocaleTimeString("de-DE", optionen); }
+    return t.toLocaleString("de-DE", { dateStyle: "short", timeStyle: "short" });
   }
   function parkZielZeigen() {
     var z = parkZiel, k = el("antwort-ziel");
@@ -93,19 +116,20 @@
     if (!z) { return; }
     var f = z.frage;
     var name = parkPasst(f) ? "Antwort an " : "Nicht mehr aktuell · ";
-    knoten("span", name + f.projekt + " · #" + f.issue + " · " + f.frage, k);
+    var beschriftung = knoten("span", name + f.projekt + (f.issue ? " · #" + f.issue : "") + " · ", k);
+    frageText(beschriftung, f.frage);
     var ab = knoten("button", "Abbrechen", k);
     ab.type = "button"; ab.disabled = z.sendet;
     ab.addEventListener("click", parkAbbrechen);
   }
-  function parkWaehlen(f) {
+  function parkWaehlen(f, entwurf) {
     if (parkZiel || !parkPasst(f) || BILD_ORBI.daten) {
       blase("Bitte die Auswahl, die offene Frage oder den Bildanhang prüfen.", "orbi hinweis"); return;
     }
     var feld = el("orbi-text");
     parkZiel = { frage: f, entwurf: feld.value, sendet: false };
     el("fragen").open = false;
-    feld.value = ""; parkZielZeigen(); feld.focus();
+    feld.value = entwurf || ""; parkZielZeigen(); feld.focus();
   }
   function parkAbbrechen() {
     if (!parkZiel || parkZiel.sendet) { return; }
@@ -119,11 +143,13 @@
     if (!parkPasst(f)) { parkZielZeigen(); blase("Frage nicht mehr offen oder nicht eindeutig. Nichts gesendet.", "orbi hinweis"); return; }
     if (bild || text.length > 1000) { blase("Bitte nur Text mit höchstens 1000 Zeichen senden.", "orbi hinweis"); return; }
     z.sendet = true; feld.readOnly = true; parkZielZeigen();
-    issueAktion(f.issue, "parkantwort", text, function (ok) {
+    var geparkt = f.art === "geparkt", ziel = { projekt: f.projekt, zeit: f.zeit };
+    if (!geparkt) { ziel.art = f.art; }
+    issueAktion(f.issue || 0, geparkt ? "parkantwort" : "chatantwort", text, function (ok) {
       if (parkZiel !== z) { return; }
       z.sendet = false; feld.readOnly = false;
       if (ok) { parkAbbrechen(); } else { parkZielZeigen(); }
-    }, f.frage, { projekt: f.projekt, zeit: f.zeit });
+    }, f.frage, ziel);
   }
   // #971: Eine einklappbare Leseliste bei Orbi. Nur das vorhandene Chatfeld nimmt Antworten an.
   function chatFragenZeigen() {
@@ -140,19 +166,23 @@
     feld.querySelector("summary").textContent = "Rückfragen · " + liste.length;
     liste.forEach(function (f) {
       var z = knoten("div", undefined, inhalt, "frage");
-      knoten("b", f.projekt + (f.issue ? " · #" + f.issue : ""), z);
-      knoten("div", f.frage, z);
-      if (f.art === "geparkt" && f.issue) {
-        var antwort = knoten("button", "Im Chat antworten", z);
-        antwort.type = "button"; antwort.disabled = !parkPasst(f);
-        antwort.addEventListener("click", function () { parkWaehlen(f); });
+      var kopf = knoten("div", undefined, z, "frage-kopf");
+      knoten("b", f.projekt + (f.issue ? " · #" + f.issue : ""), kopf);
+      knoten("small", frageZeit(f.zeit), kopf);
+      frageText(knoten("div", undefined, z), f.frage);
+      var aktionen = knoten("div", undefined, z, "frage-aktionen");
+      function auswahl(name, vorschlag) {
+        var b = knoten("button", name, aktionen);
+        b.type = "button"; b.disabled = !parkPasst(f);
+        if (vorschlag) { b.title = "Ins Chatfeld übernehmen. Erst Senden schickt die Antwort ab."; }
+        b.addEventListener("click", function () { parkWaehlen(f, vorschlag); });
       }
+      auswahl("Im Chat antworten", "");
+      if (frageBinaer(f.frage)) { auswahl("Ja", "Ja"); auswahl("Nein", "Nein"); }
+      var chat = knoten("button", "Projektchat öffnen", aktionen);
+      chat.type = "button";
+      chat.addEventListener("click", function () { feld.open = false; fokusZeigen(f.projekt); });
     });
-    if (liste.some(function (f) { return f.art !== "geparkt"; })) {
-      var k = knoten("button", "Zum Orbi-Chat", inhalt);
-      k.type = "button";
-      k.addEventListener("click", function () { feld.open = false; el("orbi-text").focus(); });
-    }
   }
   // #616: Was nach der laufenden Aufgabe kommt, als ein Satz am Kopf des Projekts. Der Grund steht nur da, wenn es klemmt.
   function folgeSatz(f, laeuft, reihe) {

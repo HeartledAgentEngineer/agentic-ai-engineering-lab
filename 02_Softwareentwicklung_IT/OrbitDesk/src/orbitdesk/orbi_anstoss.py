@@ -149,6 +149,35 @@ def _offene() -> dict[str, dict[str, Any]]:
     return {p: {"frage": _zusammen(zeilen), "zeit": zeilen[0]["zeit"]} for p, zeilen in je.items()}
 
 
+def einzelne_chatfragen() -> list[dict[str, Any]]:
+    """#955: Die Leitwarte braucht jede offene Frage mit ihrer eigenen Zeit, auch ohne Issue."""
+    if not fs.ir.PFAD.is_file():
+        return []
+    with fs._db() as db:
+        db.execute(SCHEMA)
+        db.execute(OFFEN)
+        zeilen = db.execute("""SELECT projekt, issue, frage, zeit, 'chat' AS art FROM anstoss WHERE phase='nutzer'
+                              UNION ALL SELECT projekt, NULL, frage, zeit, 'offen' FROM offen""").fetchall()
+    return [dict(z) | {"frage": z["frage"] or _OHNE_FRAGE} for z in zeilen
+            if not chat_inspektor.ist_sensibles_thema(z["projekt"])]
+
+
+def einzelantwort(f: dict[str, Any], *, zurueck: bool = False) -> bool:
+    """Nur die ausgewählte Zeile belegen bzw. bei einer expliziten Ablehnung zurückgeben."""
+    frage = "" if f["frage"] == _OHNE_FRAGE else f["frage"]
+    werte = (f["projekt"], frage, f["zeit"])
+    with fs._db() as db:
+        if f["art"] == "offen":
+            if zurueck:
+                return bool(db.execute("INSERT OR IGNORE INTO offen (projekt,frage,zeit) VALUES (?,?,?)", werte).rowcount)
+            return bool(db.execute("DELETE FROM offen WHERE projekt=? AND frage=? AND zeit=?", werte).rowcount)
+        if f["art"] != "chat":
+            return False
+        alt, neu = ("erledigt", "nutzer") if zurueck else ("nutzer", "erledigt")
+        return bool(db.execute("UPDATE anstoss SET phase=? WHERE projekt=? AND frage=? AND zeit=? AND issue IS ? AND phase=?",
+                               (neu, *werte, f["issue"], alt)).rowcount)
+
+
 def beantwortet(projekt: str, frage: str) -> bool:
     """#649: Der Nutzer hat genau diese Frage beantwortet. Nur der Erste gewinnt."""
     with fs._db() as db:
