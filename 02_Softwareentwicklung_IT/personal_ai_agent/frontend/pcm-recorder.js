@@ -7,6 +7,13 @@
  * hier die Rohdaten ein und bauen die WAV-Datei in app.js selbst zusammen.
  */
 class PcmRecorder extends AudioWorkletProcessor {
+    constructor(...args) {
+        super(...args);
+        this.port.onmessage = ({data}) => {
+            if (Number.isSafeInteger(data?.freigabe)) this.port.postMessage({freigabe: data.freigabe});
+        };
+    }
+
     process(inputs) {
         const channel = inputs[0] && inputs[0][0];
         if (channel && channel.length) {
