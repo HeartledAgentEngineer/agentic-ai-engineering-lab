@@ -32,6 +32,7 @@ const text = id => elements[id].textContent;
                 url: 'https://github.com/test/a/issues/7' })] };
     elements['kanban-neu'].horcher.click();
     await ruhe();
+    assert.match(text('kanban-stand'), /^Keine Kanban-Karten/);
     const [beta, alpha] = elements['orbit-projekte'].kinder;
     assert.equal(beta.textContent, 'beta|Codex · wartet auf dich · vor 5 Min.|2 offene Aufgaben');
     assert.equal(alpha.textContent, 'alpha|Claude Code · arbeitet|#7 Test|Arbeitsordner: wt-alpha|Zuletzt: Werkzeug Bash|Prüfstand: Prüfung läuft|1 offene Aufgabe');

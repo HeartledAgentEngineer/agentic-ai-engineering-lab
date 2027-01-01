@@ -145,7 +145,7 @@
             veraltet = daten.status === 'veraltet';
             const {abruf, ...inhalt} = daten;
             zeit = ' · Letzter Abruf ' + new Date(abruf).toLocaleString('de-DE');
-            const info = daten.karten.length ? daten.karten.length + (daten.karten.length === 1 ? ' Aufgabe' : ' Aufgaben') : 'Keine offenen Aufgaben';
+            const info = daten.karten.length ? daten.karten.length + (daten.karten.length === 1 ? ' Kanban-Karte' : ' Kanban-Karten') : 'Keine Kanban-Karten';
             stand.textContent = (daten.status === 'veraltet' ? 'Veraltet · ' : '') + info + zeit;
             // Unverändert: nur die Zeiten auffrischen, damit aufgeklappte Gruppen beim Mitlesen stehen bleiben.
             const gleich = JSON.stringify(inhalt) === zuletzt;
