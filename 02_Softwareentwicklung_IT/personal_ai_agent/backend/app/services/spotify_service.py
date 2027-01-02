@@ -42,10 +42,14 @@ MAX_LIEDER = 50
 
 # abruf(url, token, params) -> {"status": int, "daten": dict|None, "fehler": str}
 AbrufFn = Callable[[str, str, Optional[Dict[str, Any]]], Dict[str, Any]]
+# senden(methode, url, token, payload) -> {"status": int, "daten": dict|None, "fehler": str}
+SendenFn = Callable[[str, str, str, Optional[Dict[str, Any]]], Dict[str, Any]]
 # refresher(client_id, client_secret, refresh_token) -> {"status": int, "daten": dict|None, "fehler": str}
 RefreshFn = Callable[[str, str, str], Dict[str, Any]]
 
 _PLAYLIST_ID = re.compile(r"^[A-Za-z0-9]{22}$")
+_TRACK_URI = re.compile(r"^spotify:track:[A-Za-z0-9]{22}$")
+MAX_SCHREIB_TRACKS = 50
 
 
 # ── Pfade & Geheimnisse (lokal, nie im Repository) ──────────────────────────
@@ -104,6 +108,32 @@ def _echter_abruf(url: str, token: str, params: Optional[Dict[str, Any]]) -> Dic
     try:
         antwort = httpx.get(url, headers={"Authorization": "Bearer " + token},
                             params=params or None, timeout=TIMEOUT_S)
+    except httpx.TimeoutException:
+        return {"status": 0, "daten": None, "fehler": "Spotify antwortet nicht (Zeitüberschreitung)."}
+    except httpx.HTTPError as e:  # noqa: BLE001
+        return {"status": 0, "daten": None, "fehler": f"Spotify nicht erreichbar ({type(e).__name__})."}
+    daten = None
+    try:
+        daten = antwort.json()
+    except ValueError:
+        daten = None
+    return {"status": antwort.status_code, "daten": daten, "fehler": ""}
+
+
+def _echter_senden(
+    methode: str,
+    url: str,
+    token: str,
+    payload: Optional[Dict[str, Any]],
+) -> Dict[str, Any]:
+    try:
+        antwort = httpx.request(
+            methode.upper(),
+            url,
+            headers={"Authorization": "Bearer " + token, "Content-Type": "application/json"},
+            json=payload,
+            timeout=TIMEOUT_S,
+        )
     except httpx.TimeoutException:
         return {"status": 0, "daten": None, "fehler": "Spotify antwortet nicht (Zeitüberschreitung)."}
     except httpx.HTTPError as e:  # noqa: BLE001
@@ -351,3 +381,242 @@ def playlist_text(daten: Dict[str, Any], max_anzeige: int = STANDARD_LIEDER) -> 
     if p.get("aehnliche"):
         zeilen.append("(Ähnliche Playlists: " + ", ".join(p["aehnliche"]) + ")")
     return "\n".join(zeilen)
+
+
+# ── Schreiben mit Bestätigungspflicht (02.01.2027, Issue #68 Teil 3) ────────
+
+
+def _api_senden_mit_token(
+    methode: str,
+    token: str,
+    url: str,
+    payload: Optional[Dict[str, Any]],
+    *,
+    senden: Optional[SendenFn],
+    refresher: Optional[RefreshFn],
+) -> Dict[str, Any]:
+    """EIN schreibender API-Aufruf; bei 401 genau einmal mit frischem Token wiederholen."""
+    schicken = senden or _echter_senden
+    ergebnis = schicken(methode, url, token, payload)
+    if ergebnis.get("status") == 401:
+        frisch = token_bereitstellen(refresher=refresher, erneuern_erzwingen=True)
+        if frisch.get("ok"):
+            ergebnis = schicken(methode, url, str(frisch["token"]), payload)
+    return ergebnis
+
+
+def _schreib_fehlertext(ergebnis: Dict[str, Any]) -> str:
+    status = int(ergebnis.get("status") or 0)
+    if ergebnis.get("fehler"):
+        return str(ergebnis["fehler"])
+    if status == 403:
+        return ("Spotify lehnt Schreibzugriff ab — bitte in Concertify einmal mit "
+                "Playlist-Schreibrechten (playlist-modify-private/public) neu anmelden.")
+    return _fehlertext(ergebnis)
+
+
+def schreib_scope_vorhanden() -> Dict[str, Any]:
+    """Prüft rein lesend, ob im lokalen Cache ein Playlist-Schreibscope steht."""
+    pfad = cache_pfad()
+    if pfad is None:
+        return {"ok": False, "schreibrecht": False, "scopes": [], "hinweis": "Spotify-Cache fehlt."}
+    try:
+        cache = json.loads(pfad.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {"ok": False, "schreibrecht": False, "scopes": [], "hinweis": "Spotify-Cache nicht lesbar."}
+    scopes = [s for s in str(cache.get("scope") or "").split() if s]
+    hat_recht = ("playlist-modify-private" in scopes) or ("playlist-modify-public" in scopes)
+    return {"ok": True, "schreibrecht": hat_recht, "scopes": scopes, "hinweis": ""}
+
+
+def track_suchen(
+    anfrage: str,
+    *,
+    abruf: Optional[AbrufFn] = None,
+    refresher: Optional[RefreshFn] = None,
+    limit: int = 5,
+) -> Dict[str, Any]:
+    """Sucht Tracks bei Spotify (rein lesend), um URIs vor einer Bestätigung zu ermitteln."""
+    q = " ".join(str(anfrage or "").strip().split())
+    if len(q) < 2:
+        return {"ok": False, "fehler": "Bitte mindestens 2 Zeichen für die Songsuche angeben.", "tracks": []}
+    token_daten = token_bereitstellen(refresher=refresher)
+    if not token_daten.get("ok"):
+        return {"ok": False, "fehler": token_daten.get("fehler"), "tracks": []}
+    n = max(1, min(int(limit or 5), 10))
+    ergebnis = _api_mit_token(
+        str(token_daten["token"]),
+        f"{API_BASIS}/search",
+        abruf=abruf,
+        refresher=refresher,
+        params={"q": q, "type": "track", "limit": n},
+    )
+    if ergebnis.get("status") != 200 or not isinstance(ergebnis.get("daten"), dict):
+        return {"ok": False, "fehler": _fehlertext(ergebnis), "tracks": []}
+    items = ((ergebnis["daten"].get("tracks") or {}).get("items")) or []
+    tracks: List[Dict[str, str]] = []
+    for t in items:
+        if not isinstance(t, dict) or not t.get("uri") or not t.get("name"):
+            continue
+        kuenstler = ", ".join(a.get("name", "") for a in (t.get("artists") or []) if isinstance(a, dict))
+        tracks.append({"uri": str(t["uri"]), "titel": str(t["name"]), "kuenstler": kuenstler})
+    return {"ok": True, "fehler": "", "tracks": tracks}
+
+
+def playlist_erstellen(
+    name: str,
+    *,
+    beschreibung: str = "",
+    oeffentlich: bool = False,
+    bestaetigt: bool = False,
+    abruf: Optional[AbrufFn] = None,
+    senden: Optional[SendenFn] = None,
+    refresher: Optional[RefreshFn] = None,
+) -> Dict[str, Any]:
+    """Erstellt eine Spotify-Playlist — ohne ``bestaetigt=True`` nur Vorschau, kein API-Schreibaufruf."""
+    sauber_name = " ".join(str(name or "").strip().split())
+    if not sauber_name or len(sauber_name) > 100:
+        return {"ok": False, "status": "ungueltig", "fehler": "Playlist-Name muss 1 bis 100 Zeichen lang sein."}
+    sauber_beschr = " ".join(str(beschreibung or "").strip().split())[:300]
+    vorschau = {
+        "aktion": "erstellen",
+        "name": sauber_name,
+        "beschreibung": sauber_beschr,
+        "oeffentlich": bool(oeffentlich),
+    }
+    if not bestaetigt:
+        return {
+            "ok": True,
+            "status": "bestaetigung_noetig",
+            "vorschau": vorschau,
+            "hinweis": (
+                f"Bestätigung nötig: Neue {'öffentliche' if oeffentlich else 'private'} "
+                f"Spotify-Playlist „{sauber_name}“ anlegen? Erst nach deinem Ja ausführen."
+            ),
+        }
+
+    token_daten = token_bereitstellen(refresher=refresher)
+    if not token_daten.get("ok"):
+        return {"ok": False, "status": "fehler", "fehler": token_daten.get("fehler")}
+    token = str(token_daten["token"])
+
+    ich = _api_mit_token(token, f"{API_BASIS}/me", abruf=abruf, refresher=refresher)
+    if ich.get("status") != 200 or not isinstance(ich.get("daten"), dict) or not ich["daten"].get("id"):
+        return {"ok": False, "status": "fehler", "fehler": _schreib_fehlertext(ich)}
+    user_id = str(ich["daten"]["id"])
+
+    payload = {"name": sauber_name, "description": sauber_beschr, "public": bool(oeffentlich)}
+    erg = _api_senden_mit_token(
+        "POST",
+        token,
+        f"{API_BASIS}/users/{user_id}/playlists",
+        payload,
+        senden=senden,
+        refresher=refresher,
+    )
+    if erg.get("status") not in (200, 201) or not isinstance(erg.get("daten"), dict):
+        return {"ok": False, "status": "fehler", "fehler": _schreib_fehlertext(erg)}
+    d = erg["daten"]
+    ext = d.get("external_urls") if isinstance(d.get("external_urls"), dict) else {}
+    return {
+        "ok": True,
+        "status": "erstellt",
+        "playlist": {
+            "id": str(d.get("id") or ""),
+            "name": str(d.get("name") or sauber_name),
+            "oeffentlich": bool(d.get("public")),
+            "url": str(ext.get("spotify") or ""),
+        },
+    }
+
+
+def playlist_tracks_aendern(
+    playlist_name_oder_id: str,
+    aktion: str,
+    track_uris: List[str],
+    *,
+    bestaetigt: bool = False,
+    abruf: Optional[AbrufFn] = None,
+    senden: Optional[SendenFn] = None,
+    refresher: Optional[RefreshFn] = None,
+) -> Dict[str, Any]:
+    """Fügt Tracks hinzu oder entfernt sie — ohne ``bestaetigt=True`` nur Vorschau, kein Schreibaufruf."""
+    art = str(aktion or "").strip().lower()
+    if art not in ("hinzufuegen", "entfernen"):
+        return {"ok": False, "status": "ungueltig", "fehler": "Erlaubte Aktionen: hinzufuegen oder entfernen."}
+    ziel = str(playlist_name_oder_id or "").strip()
+    if not ziel:
+        return {"ok": False, "status": "ungueltig", "fehler": "Bitte Playlist-Name oder -ID angeben."}
+    if not isinstance(track_uris, list) or not track_uris:
+        return {"ok": False, "status": "ungueltig", "fehler": "Mindestens eine gültige Spotify-Track-URI nötig."}
+    if len(track_uris) > MAX_SCHREIB_TRACKS:
+        return {"ok": False, "status": "ungueltig", "fehler": f"Höchstens {MAX_SCHREIB_TRACKS} Tracks je Änderung."}
+
+    saubere_uris: List[str] = []
+    for u in track_uris:
+        s = str(u or "").strip()
+        if not _TRACK_URI.match(s):
+            return {"ok": False, "status": "ungueltig", "fehler": f"Ungültige Spotify-Track-URI: {s}"}
+        saubere_uris.append(s)
+
+    if not bestaetigt:
+        wort = "hinzufügen" if art == "hinzufuegen" else "entfernen"
+        return {
+            "ok": True,
+            "status": "bestaetigung_noetig",
+            "vorschau": {
+                "aktion": art,
+                "playlist": ziel,
+                "anzahl_tracks": len(saubere_uris),
+                "track_uris": saubere_uris,
+            },
+            "hinweis": (
+                f"Bestätigung nötig: {len(saubere_uris)} Track(s) in Playlist „{ziel}“ {wort}? "
+                "Erst nach deinem Ja ausführen."
+            ),
+        }
+
+    token_daten = token_bereitstellen(refresher=refresher)
+    if not token_daten.get("ok"):
+        return {"ok": False, "status": "fehler", "fehler": token_daten.get("fehler")}
+    token = str(token_daten["token"])
+
+    if _PLAYLIST_ID.match(ziel):
+        playlist_id, playlist_name = ziel, ziel
+    else:
+        liste = playlists_holen(abruf=abruf, refresher=refresher)
+        if not liste.get("ok"):
+            return {"ok": False, "status": "fehler", "fehler": liste.get("fehler")}
+        begriff = ziel.casefold()
+        exakt = [p for p in liste["playlists"] if p["name"].casefold() == begriff]
+        teil = [p for p in liste["playlists"] if begriff in p["name"].casefold()]
+        treffer = exakt or teil
+        if not treffer:
+            return {"ok": False, "status": "fehler", "fehler": f"Keine Playlist mit ‚{ziel}‘ gefunden."}
+        playlist_id, playlist_name = treffer[0]["id"], treffer[0]["name"]
+
+    if art == "hinzufuegen":
+        varianten = [
+            ("POST", f"{API_BASIS}/playlists/{playlist_id}/items", {"uris": saubere_uris}),
+            ("POST", f"{API_BASIS}/playlists/{playlist_id}/tracks", {"uris": saubere_uris}),
+        ]
+    else:
+        varianten = [
+            ("DELETE", f"{API_BASIS}/playlists/{playlist_id}/items", {"items": [{"uri": u} for u in saubere_uris]}),
+            ("DELETE", f"{API_BASIS}/playlists/{playlist_id}/tracks", {"tracks": [{"uri": u} for u in saubere_uris]}),
+        ]
+
+    erg: Dict[str, Any] = {"status": 0, "daten": None, "fehler": "Unbekannter Fehler."}
+    for idx, (methode, url, payload) in enumerate(varianten):
+        erg = _api_senden_mit_token(methode, token, url, payload, senden=senden, refresher=refresher)
+        if erg.get("status") in (200, 201):
+            return {
+                "ok": True,
+                "status": "geaendert",
+                "aktion": art,
+                "playlist": {"id": playlist_id, "name": playlist_name},
+                "anzahl_tracks": len(saubere_uris),
+            }
+        if erg.get("status") not in (403, 404) or idx == len(varianten) - 1:
+            break
+    return {"ok": False, "status": "fehler", "fehler": _schreib_fehlertext(erg)}

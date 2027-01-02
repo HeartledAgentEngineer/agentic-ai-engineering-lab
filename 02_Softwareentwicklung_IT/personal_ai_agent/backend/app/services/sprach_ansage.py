@@ -20,6 +20,7 @@ _TEILE: Dict[str, Tuple[str, Tuple[str, ...]]] = {
     "whatsapp_anlass_vorschlaege": ("schaue nach Anlass-Vorschlägen aus deinen WhatsApp-Bildern", ()),
     "beziehungen_graph_suchen": ("suche im Beziehungs-Graph", ("frage",)),
     "archiv_erkenntnisse_suchen": ("suche in deinen bestätigten Archiv-Erkenntnissen", ("frage",)),
+    "spotify_playlist_aendern": ("prüfe deine Spotify-Playlist-Änderung", ("playlist", "suchtext")),
     "android_steuern": ("prüfe die Handy-Steuerung", ()),
     "erinnerungen_suchen": ("suche in deinen Erinnerungen", ("frage",)),
     "notizen_suchen": ("suche in deinen Notizen", ("frage", "person")),
