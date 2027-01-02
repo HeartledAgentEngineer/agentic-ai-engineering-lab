@@ -1,8 +1,16 @@
-## Unveröffentlicht
+## [0.13.17] - 2027-01-01
+
+### Hinzugefügt
+
+- Eingereihte „Danach“-Nachrichten an einen arbeitenden Codex-Chat werden lokal gehalten, bis der laufende Schritt endet, und lassen sich in der Leitwarte per **Zurückziehen** abbrechen (mit ehrlicher Meldung, falls sie schon beim Chat sind) oder per **Doch sofort** direkt über `turn/steer` in den laufenden Schritt senden (#927).
+
+### Behoben
 
 - #928: Die beiden lastabhängigen Tests `test_leerlauf_laedt_dieselben_paketmodule_wie_der_hook_bei_belegter_sperre`
   und `test_stand_unterscheidet_eingereiht_abgeholt_und_begonnen` nutzen jetzt deterministische Aufrufe bzw. eine
   gestellte Uhr statt der 3-Sekunden-Echtzeitgrenze.
+
+### Geändert
 
 - #955: Offene Chatfragen sind einzeln mit Zeitangabe und Projektchat erreichbar. Auch ohne Issue
   lässt sich eine Frage ins Orbi-Feld übernehmen. Ja und Nein setzen nur einen Entwurf ein.

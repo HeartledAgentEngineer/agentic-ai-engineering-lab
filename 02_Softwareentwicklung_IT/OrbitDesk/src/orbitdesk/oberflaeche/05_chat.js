@@ -63,6 +63,8 @@
       if (a.status === "danach" && a.id) {
         var vor = knoten("button", "Doch sofort", zeile), vorZiel = mitlesenZiel; vor.type = "button";
         vor.addEventListener("click", function () { chatVorziehen(vorZiel, a.id, vor); });
+        var zur = knoten("button", "Zurückziehen", zeile); zur.type = "button";
+        zur.addEventListener("click", function () { chatZurueckziehen(vorZiel, a.id, zur); });
       }
     }
     wannZeigen(d.harness);
@@ -337,12 +339,18 @@
     var antwort = await chatPost(ziel, "", { vorziehen: id });
     if (mitlesenZiel && mitlesenZiel.sitzung === ziel.sitzung) { chatStatus(antwort.meldung, !antwort.gut); }
   }
+  async function chatZurueckziehen(ziel, id, knopf) {
+    knopf.disabled = true;
+    var antwort = await chatPost(ziel, "", { zurueckziehen: id });
+    if (mitlesenZiel && mitlesenZiel.sitzung === ziel.sitzung) { chatStatus(antwort.meldung, !antwort.gut); }
+  }
   async function chatPost(ziel, text, mehr) {      // #852: der eine Sendeweg für Projektchat und Fenster
     try {
       var r = await fetch("/api/chat/senden", { method: "POST",
         headers: { Authorization: "Bearer " + token(), "Content-Type": "application/json" },
         body: JSON.stringify({ thema: ziel.thema, harness: ziel.harness, sitzung: ziel.sitzung, text: text,
-          wann: mehr && mehr.wann || undefined, vorziehen: mehr && mehr.vorziehen, bild: mehr && mehr.bild || undefined }) });
+          wann: mehr && mehr.wann || undefined, vorziehen: mehr && mehr.vorziehen,
+          zurueckziehen: mehr && mehr.zurueckziehen, bild: mehr && mehr.bild || undefined }) });
       var d = await r.json();
       return { gut: !!(r.ok && d.ok), meldung: d.meldung || d.fehler || "Nicht gesendet.", daten: d };
     } catch (e) {

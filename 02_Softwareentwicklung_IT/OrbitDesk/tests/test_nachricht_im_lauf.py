@@ -149,6 +149,7 @@ def test_codex_reiht_nur_ein_wenn_sicher_nichts_ankam(monkeypatch, wann, lage, e
         return lage
     monkeypatch.setattr(cl, "mitten_im_lauf", mitten)
     monkeypatch.setattr(cn, "codex_rollout_pruefen", lambda *a, **k: False)
+    monkeypatch.setattr(cn, "_codex_aktiv", lambda *a, **k: False)
     rufe = []
     erg = cn.senden("codex", SID, "probe", "Hallo", regeln=False, wann=wann, transport=lambda b, t: rufe.append(b) or 0)
     assert len(rufe) == eingereiht and erg.status == status_ and erg.ok is (status_ != "unklar")

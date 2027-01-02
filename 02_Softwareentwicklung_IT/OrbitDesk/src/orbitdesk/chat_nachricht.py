@@ -761,6 +761,301 @@ def _hermes_nachricht_bestaetigt(
         return False
 
 
+def _codex_aktiv(sitzung_id: str, thema: str = "") -> bool:
+    """True, solange Codex aktiv ist oder der Zustand unklar ist (fail-closed: nie vorzeitig senden, #927)."""
+    try:
+        st = chat_inspektor.agent_ausfuehrungs_status("codex", sitzung_id, thema=thema)
+        if st.get("aktiv"):
+            return True
+        if st.get("status") == "bereit" or st.get("ruht") is True:
+            return False
+        return True
+    except Exception:  # noqa: BLE001 - bei unklarem Stand lokal halten statt vorzeitig senden
+        return True
+
+
+def _codex_ordner(sitzung_id: str) -> Path:
+    return _sitzung_ordner("codex", sitzung_id)
+
+
+def _codex_erledigen(unterwegs: Path, ordner: Path, *, zusatz: dict[str, Any] | None = None) -> None:
+    ziel = ordner / ERLEDIGT / unterwegs.name
+    ziel.parent.mkdir(parents=True, exist_ok=True)
+    if zusatz:
+        try:
+            roh = json.loads(unterwegs.read_text(encoding="utf-8"))
+            signale._atomar_schreiben(unterwegs, json.dumps({**roh, **zusatz}, ensure_ascii=False, indent=2))
+        except (OSError, ValueError):
+            pass
+    try:
+        unterwegs.replace(ziel)
+    except OSError:
+        pass
+
+
+def _codex_beanspruchen(sitzung_id: str, nid: str) -> tuple[Path, Path, dict[str, Any]] | None:
+    """Beansprucht eine wartende Codex-Nachricht atomar (`<nid>.json` -> `unterwegs/<nid>.json`)."""
+    if not isinstance(nid, str) or modi.VORGANG_ID_MUSTER.fullmatch(nid) is None:
+        return None
+    try:
+        ordner = _codex_ordner(sitzung_id)
+    except ValueError:
+        return None
+    quelle = ordner / f"{nid}.json"
+    ziel = ordner / UNTERWEGS / f"{nid}.json"
+    ziel.parent.mkdir(parents=True, exist_ok=True)
+    try:
+        quelle.replace(ziel)
+    except FileNotFoundError:
+        return None
+    except OSError:
+        return None
+    try:
+        roh = json.loads(ziel.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
+    if not isinstance(roh, dict) or roh.get("art") != "codex_wartend":
+        return None
+    return ordner, ziel, roh
+
+
+def _codex_erledigt_status(ordner: Path, nid: str) -> str:
+    """Liefert `'zurueckgezogen'`, `'gesendet'`, `'unklar'` oder `''`, wenn in `erledigt/` nicht vorhanden."""
+    pfad = ordner / ERLEDIGT / f"{nid}.json"
+    if not pfad.is_file():
+        return ""
+    try:
+        roh = json.loads(pfad.read_text(encoding="utf-8"))
+        if isinstance(roh, dict) and roh.get("zurueckgezogen"):
+            return "zurueckgezogen"
+        if isinstance(roh, dict) and roh.get("status") == "unklar":
+            return "unklar"
+    except (OSError, ValueError):
+        pass
+    return "gesendet"
+
+
+def codex_wartend_stand(sitzung_id: str) -> dict[str, str] | None:
+    """Neueste noch lokal auf den nächsten Codex-Schritt wartende Nachricht (oder letzter unklarer Versandfehler) (#927)."""
+    try:
+        ordner = _codex_ordner(sitzung_id)
+    except ValueError:
+        return None
+    if not ordner.is_dir():
+        return None
+    neueste: tuple[float, dict[str, Any]] | None = None
+    for datei in ordner.glob("*.json"):
+        try:
+            roh = json.loads(datei.read_text(encoding="utf-8"))
+            if not isinstance(roh, dict) or roh.get("art") != "codex_wartend":
+                continue
+            ts = datetime.fromisoformat(str(roh["zeit"])).timestamp()
+        except (OSError, ValueError, KeyError, TypeError):
+            continue
+        if neueste is None or ts >= neueste[0]:
+            neueste = (ts, roh)
+    if neueste is not None:
+        roh = neueste[1]
+        return {
+            "id": str(roh.get("id") or ""),
+            "status": "danach",
+            "zeit": str(roh.get("zeit") or ""),
+            "meldung": "Eingereiht. Der Chat liest sie, sobald er mit dem laufenden Schritt fertig ist.",
+        }
+    unklar_ordner = ordner / UNTERWEGS
+    if unklar_ordner.is_dir():
+        unklar: tuple[float, dict[str, Any]] | None = None
+        for datei in unklar_ordner.glob("*.json"):
+            try:
+                roh = json.loads(datei.read_text(encoding="utf-8"))
+                if not isinstance(roh, dict) or roh.get("status") != "unklar":
+                    continue
+                ts = datetime.fromisoformat(str(roh["zeit"])).timestamp()
+            except (OSError, ValueError, KeyError, TypeError):
+                continue
+            if unklar is None or ts >= unklar[0]:
+                unklar = (ts, roh)
+        if unklar is not None:
+            roh = unklar[1]
+            return {
+                "id": str(roh.get("id") or ""),
+                "status": "unklar",
+                "zeit": str(roh.get("zeit") or ""),
+                "meldung": str(roh.get("meldung") or "Zustellung unklar. Vor erneutem Senden bitte den Chat prüfen."),
+            }
+    return None
+
+
+def _codex_unklare_abschliessen(sitzung_id: str) -> None:
+    """Archiviert alte unklare Versandfehler, sobald der Nutzer erneut an dieselbe Codex-Sitzung sendet (#927)."""
+    try:
+        ordner = _codex_ordner(sitzung_id)
+    except ValueError:
+        return
+    unklar_ordner = ordner / UNTERWEGS
+    if not unklar_ordner.is_dir():
+        return
+    for datei in unklar_ordner.glob("*.json"):
+        try:
+            roh = json.loads(datei.read_text(encoding="utf-8"))
+            if isinstance(roh, dict) and roh.get("status") == "unklar":
+                _codex_erledigen(datei, ordner, zusatz={"status": "unklar"})
+        except (OSError, ValueError):
+            continue
+
+
+def codex_zurueckziehen(sitzung_id: str, nid: str) -> str:
+    """Zieht eine noch wartende Codex-Nachricht atomar zurück (#927).
+
+    Rückgabe: `'zurueckgezogen'` (gerade entfernt), `'bereits_zurueckgezogen'`, `'schon_beim_chat'` oder `'unklar'`.
+    """
+    if not isinstance(nid, str) or modi.VORGANG_ID_MUSTER.fullmatch(nid) is None:
+        return "unklar"
+    try:
+        ordner = _codex_ordner(sitzung_id)
+    except ValueError:
+        return "unklar"
+    beansprucht = _codex_beanspruchen(sitzung_id, nid)
+    if beansprucht is not None:
+        ordner, unterwegs, _ = beansprucht
+        _codex_erledigen(unterwegs, ordner, zusatz={"zurueckgezogen": True, "status": "zurueckgezogen"})
+        return "zurueckgezogen"
+    if (ordner / UNTERWEGS / f"{nid}.json").is_file():
+        return "unklar"
+    if _codex_erledigt_status(ordner, nid) == "zurueckgezogen":
+        return "bereits_zurueckgezogen"
+    return "schon_beim_chat"
+
+
+def _codex_queue_senden(
+    exe: str,
+    sitzung_id: str,
+    text: str,
+    *,
+    transport: Transport | None = None,
+) -> tuple[bool, str, str, bool]:
+    """Sendet über `codex queue --resume`. Liefert `(ok, status, meldung, sicher_nicht_gestartet)`."""
+    befehl = [exe, "queue", "--thread", sitzung_id, "--message", text, "--resume"]
+    if transport is None:
+        codex_daemon.sicherstellen(exe)
+    try:
+        rc = (transport or codex_senden._transport)(befehl, TIMEOUT_SEKUNDEN)
+    except codex_senden.ResumeFehlgeschlagen:
+        return True, "wartet_auf_weckung", "Eingereiht, aber Codex konnte den Chat nicht aufwecken.", False
+    except codex_senden.START_FEHLER as err:
+        return False, "fehler", f"Codex-Programm konnte nicht gestartet werden ({type(err).__name__}).", True
+    except Exception as err:  # noqa: BLE001
+        return False, "unklar", f"Codex-Zustellung fehlgeschlagen ({type(err).__name__}).", False
+    if rc == 0:
+        return True, "eingereiht", "In der Warteschlange · Eingang bei Codex noch offen.", False
+    return False, "unklar", f"Codex-Queue lieferte Exit {rc}.", False
+
+
+def codex_vorziehen(
+    sitzung_id: str,
+    nid: str,
+    *,
+    transport: Transport | None = None,
+    lenken_fn: Callable[[str, str, str], str] | None = None,
+) -> tuple[bool | None, str, str]:
+    """Sendet eine lokal wartende Codex-Nachricht sofort über `turn/steer` (oder `codex queue`, falls der Lauf endete) (#927)."""
+    if not isinstance(nid, str) or modi.VORGANG_ID_MUSTER.fullmatch(nid) is None:
+        return None, "unklar", "Ungültige Nachricht."
+    beansprucht = _codex_beanspruchen(sitzung_id, nid)
+    if beansprucht is None:
+        try:
+            ordner = _codex_ordner(sitzung_id)
+        except ValueError:
+            return None, "unklar", "Ungültige Sitzung."
+        if (ordner / UNTERWEGS / f"{nid}.json").is_file():
+            return None, "unklar", "Die Nachricht wird gerade zugestellt."
+        if _codex_erledigt_status(ordner, nid) == "zurueckgezogen":
+            return False, "zurueckgezogen", "Die Nachricht wurde bereits zurückgezogen."
+        return False, "angekommen", "Die Nachricht ist schon beim Chat."
+    ordner, unterwegs, roh = beansprucht
+    text = str(roh.get("nachricht") or "").strip()
+    exe = codex_senden.programm() if (transport is None and lenken_fn is None) else (codex_senden.programm() or "codex.exe")
+    if not exe or not text:
+        try:
+            unterwegs.replace(ordner / unterwegs.name)
+        except OSError:
+            pass
+        return None, "unklar", "Codex-Programm nicht gefunden."
+    from . import codex_lenken
+    lage = (lenken_fn or codex_lenken.mitten_im_lauf)(exe, sitzung_id, text)
+    if lage == codex_lenken.ANGEKOMMEN:
+        _codex_erledigen(unterwegs, ordner, zusatz={"status": "im_lauf"})
+        return True, "im_lauf", "Im laufenden Schritt angekommen."
+    if lage == codex_lenken.UNKLAR:
+        _codex_erledigen(unterwegs, ordner, zusatz={"status": "unklar"})
+        return None, "unklar", "Zustellung unklar. Vor erneutem Senden bitte den Chat prüfen."
+    ok, status, meldung, nicht_gestartet = _codex_queue_senden(exe, sitzung_id, text, transport=transport)
+    if nicht_gestartet:
+        try:
+            unterwegs.replace(ordner / unterwegs.name)
+        except OSError:
+            pass
+        return None, "fehler", meldung
+    _codex_erledigen(unterwegs, ordner, zusatz={"status": status})
+    return (True if ok else None), status, meldung
+
+
+def codex_wartende_zustellen(
+    *,
+    aktiv_fn: Callable[[str, str], bool] | None = None,
+    transport: Transport | None = None,
+) -> list[str]:
+    """Stellt lokal wartende Codex-Nachrichten zu, sobald der laufende Schritt des Chats beendet ist (#927)."""
+    basis = wurzel() / "codex"
+    if not basis.is_dir():
+        return []
+    pruefe_aktiv = aktiv_fn or _codex_aktiv
+    zugestellt: list[str] = []
+    for sitzung_ordner in sorted(basis.iterdir()):
+        if not sitzung_ordner.is_dir() or modi.VORGANG_ID_MUSTER.fullmatch(sitzung_ordner.name) is None:
+            continue
+        dateien = sorted(sitzung_ordner.glob("*.json"), key=lambda p: p.stat().st_mtime if p.exists() else 0.0)
+        if not dateien:
+            continue
+        sid = sitzung_ordner.name
+        try:
+            erste = json.loads(dateien[0].read_text(encoding="utf-8"))
+            thema = str(erste.get("thema") or "") if isinstance(erste, dict) else ""
+        except (OSError, ValueError):
+            thema = ""
+        if pruefe_aktiv(sid, thema):
+            continue
+        exe = codex_senden.programm() if transport is None else (codex_senden.programm() or "codex.exe")
+        if not exe:
+            continue
+        for datei in dateien:
+            nid = datei.stem
+            beansprucht = _codex_beanspruchen(sid, nid)
+            if beansprucht is None:
+                continue
+            ordner, unterwegs, roh = beansprucht
+            ok, status, meldung, nicht_gestartet = _codex_queue_senden(exe, sid, str(roh.get("nachricht") or ""), transport=transport)
+            if ok:
+                _codex_erledigen(unterwegs, ordner, zusatz={"status": status})
+                zugestellt.append(nid)
+            elif nicht_gestartet:
+                # Prozess wurde nachweislich nicht gestartet: zurück in die Warteschlange, kein Nachrichtenverlust.
+                try:
+                    unterwegs.replace(ordner / unterwegs.name)
+                except OSError:
+                    pass
+            else:
+                # Unklarer Ausgang (Exit != 0 / Timeout): nicht erneut senden, aber sichtbar als unklar belassen.
+                try:
+                    signale._atomar_schreiben(
+                        unterwegs,
+                        json.dumps({**roh, "status": "unklar", "meldung": meldung}, ensure_ascii=False, indent=2),
+                    )
+                except OSError:
+                    pass
+    return zugestellt
+
+
 def _rollout_nutzertext(obj: dict[str, Any]) -> str:
     nutz = obj.get("payload") if isinstance(obj.get("payload"), dict) else {}
     if nutz.get("type") == "message" and nutz.get("role") == "user":
@@ -932,6 +1227,7 @@ def _zustellen(
         return SendeErgebnis(False, "fehler", "agy", sitzung_id, f"Antigravity-Zustellung fehlgeschlagen ({status}).")
 
     if h_kan == "codex":
+        _codex_unklare_abschliessen(sitzung_id)
         exe = codex_senden.programm() if transport is None else (codex_senden.programm() or "codex.exe")
         if not exe:
             return SendeErgebnis(False, "fehler", "codex", sitzung_id, "Codex-Programm nicht gefunden.")
@@ -944,6 +1240,29 @@ def _zustellen(
                 ok = lage == codex_lenken.ANGEKOMMEN
                 return SendeErgebnis(ok, "im_lauf" if ok else "unklar", "codex", sitzung_id,
                                      "Im laufenden Schritt angekommen." if ok else "Zustellung unklar.")
+        if wann == DANACH and _codex_aktiv(sitzung_id, thema_sauber):      # #927: lokal halten, solange Codex arbeitet
+            nid = "msg-" + uuid.uuid4().hex[:12]
+            ordner = _codex_ordner(sitzung_id)
+            ordner.mkdir(parents=True, exist_ok=True)
+            if codex_beleg:
+                codex_beleg(text)
+            eintrag = {
+                "art": "codex_wartend",
+                "id": nid,
+                "thema": thema_sauber,
+                "sitzung_id": sitzung_id,
+                "nachricht": text,
+                "zeit": zeit,
+            }
+            signale._atomar_schreiben(ordner / f"{nid}.json", json.dumps(eintrag, ensure_ascii=False, indent=2))
+            return SendeErgebnis(
+                True,
+                "danach",
+                "codex",
+                sitzung_id,
+                "Eingereiht. Der Chat liest sie, sobald er mit dem laufenden Schritt fertig ist.",
+                nachricht_id=nid,
+            )
         befehl = [exe, "queue", "--thread", sitzung_id, "--message", text, "--resume"]
         if transport is None:
             codex_daemon.sicherstellen(exe)
