@@ -574,6 +574,59 @@ def _archiv_erkenntnisse_suchen(args: Dict[str, Any]) -> Ergebnis:
 
 # ── Werkzeug: android_steuern (31.12.2026, Issue #65) ──────────────────────
 
+def _spotify_playlist_aendern(args: Dict[str, Any]) -> Ergebnis:
+    from app.services import spotify_service
+
+    aktion = str(args.get("aktion") or "").strip().lower()
+    bestaetigt = bool(args.get("bestaetigt", False))
+
+    if aktion == "suchen":
+        suchtext = str(args.get("suchtext") or "").strip()
+        erg = spotify_service.track_suchen(suchtext, limit=_ganzzahl(args.get("anzahl"), 5, 1, 10))
+        if not erg.get("ok"):
+            return Ergebnis(erg.get("fehler") or "Spotify-Suche fehlgeschlagen.", ok=False)
+        tracks = erg.get("tracks") or []
+        if not tracks:
+            return Ergebnis(f"Keine Spotify-Tracks zu „{suchtext}“ gefunden.")
+        zeilen = [f"{i}. {t['titel']} – {t['kuenstler']} ({t['uri']})" for i, t in enumerate(tracks, 1)]
+        return Ergebnis("Spotify-Suchtreffer:\n" + "\n".join(zeilen))
+
+    if aktion == "erstellen":
+        erg = spotify_service.playlist_erstellen(
+            str(args.get("playlist") or ""),
+            beschreibung=str(args.get("beschreibung") or ""),
+            oeffentlich=bool(args.get("oeffentlich", False)),
+            bestaetigt=bestaetigt,
+        )
+        if erg.get("status") == "bestaetigung_noetig":
+            return Ergebnis(erg.get("hinweis") or "Bestätigung nötig vor dem Erstellen der Playlist.", ok=True)
+        if erg.get("ok"):
+            p = erg.get("playlist") or {}
+            return Ergebnis(f"Spotify-Playlist „{p.get('name')}“ erstellt (ID: {p.get('id')}).", ok=True)
+        return Ergebnis(erg.get("fehler") or "Playlist konnte nicht erstellt werden.", ok=False)
+
+    if aktion in ("hinzufuegen", "entfernen"):
+        uris = args.get("track_uris") if isinstance(args.get("track_uris"), list) else []
+        erg = spotify_service.playlist_tracks_aendern(
+            str(args.get("playlist") or ""),
+            aktion,
+            uris,
+            bestaetigt=bestaetigt,
+        )
+        if erg.get("status") == "bestaetigung_noetig":
+            return Ergebnis(erg.get("hinweis") or "Bestätigung nötig vor der Playlist-Änderung.", ok=True)
+        if erg.get("ok"):
+            p = erg.get("playlist") or {}
+            wort = "hinzugefügt" if aktion == "hinzufuegen" else "entfernt"
+            return Ergebnis(
+                f"{erg.get('anzahl_tracks', 0)} Track(s) in Spotify-Playlist „{p.get('name')}“ {wort}.",
+                ok=True,
+            )
+        return Ergebnis(erg.get("fehler") or "Playlist konnte nicht geändert werden.", ok=False)
+
+    return Ergebnis("Unbekannte Aktion. Erlaubt: suchen, erstellen, hinzufuegen, entfernen.", ok=False)
+
+
 def _android_steuern(args: Dict[str, Any]) -> Ergebnis:
     from app.services import android_steuerung as dienst
 
@@ -1988,6 +2041,25 @@ REGISTER: Dict[str, Werkzeug] = {w.name: w for w in [
         }, ["frage"]),
         _archiv_erkenntnisse_suchen,
         "🔧 sucht passende Erkenntnisse im Archiv …",
+    ),
+    Werkzeug(
+        "spotify_playlist_aendern",
+        "Sucht Spotify-Songs (aktion=suchen) oder erstellt/ändert eine Spotify-Playlist "
+        "(aktion=erstellen|hinzufuegen|entfernen) über Concertifys Spotify-Login. "
+        "WICHTIG: Schreibaktionen IMMER zuerst mit bestaetigt=false prüfen und erst nach "
+        "ausdrücklicher Bestätigung durch Sebastian mit bestaetigt=true ausführen.",
+        _obj({
+            "aktion": {"type": "string", "enum": ["suchen", "erstellen", "hinzufuegen", "entfernen"]},
+            "suchtext": {"type": "string", "description": "Für aktion=suchen: Songname oder Künstler"},
+            "playlist": {"type": "string", "description": "Name oder 22-stellige ID der Playlist"},
+            "beschreibung": {"type": "string", "description": "Optionale Beschreibung für aktion=erstellen"},
+            "oeffentlich": {"type": "boolean", "description": "Öffentliche Playlist (Standard false)"},
+            "track_uris": {"type": "array", "items": {"type": "string"}, "description": "Spotify-Track-URIs (spotify:track:...)"},
+            "anzahl": {"type": "integer", "minimum": 1, "maximum": 10},
+            "bestaetigt": {"type": "boolean", "description": "Nur true nach ausdrücklicher Bestätigung durch Sebastian"},
+        }, ["aktion"]),
+        _spotify_playlist_aendern,
+        "🔧 prüft Spotify-Playlist-Aktion …",
     ),
     Werkzeug(
         "android_steuern",
