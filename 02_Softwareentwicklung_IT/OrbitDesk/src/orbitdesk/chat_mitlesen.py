@@ -314,7 +314,7 @@ def vorziehen(thema: Any, harness: Any, sitzung: Any, nachricht: Any) -> dict[st
         if geklappt is None:
             raise NichtGesendet(meldung)
         if not geklappt:
-            raise NichtGesendet("Die Nachricht ist schon beim Chat.")
+            raise NichtGesendet(meldung)
         with _sperre:
             alt = _quittungen.get((chat[4], chat[2]))
             if alt:
@@ -334,18 +334,21 @@ def zurueckziehen(thema: Any, harness: Any, sitzung: Any, nachricht: Any) -> dic
         raise NichtGesendet("Ungültige Eingabe.")
     chat = _ziel(thema, harness, sitzung)
     if chat[1] == "codex":
-        geklappt = chat_nachricht.codex_zurueckziehen(chat[2], nachricht)
-    elif chat[1] == "claude":
-        geklappt = chat_nachricht.zurueckziehen(chat[2], nachricht)
-    else:
-        geklappt = None
+        ergebnis = chat_nachricht.codex_zurueckziehen(chat[2], nachricht)
+        if ergebnis == "zurueckgezogen":
+            with _sperre:
+                _quittungen[chat[4], chat[2]] = _Quittung(datetime.now(timezone.utc), "zurueckgezogen", b"")
+            return {"ok": True, "status": "zurueckgezogen", "meldung": _CODEX["zurueckgezogen"]}
+        if ergebnis == "bereits_zurueckgezogen":
+            raise NichtGesendet("Die Nachricht wurde bereits zurückgezogen.")
+        if ergebnis == "schon_beim_chat":
+            raise NichtGesendet("Die Nachricht ist schon beim Chat.")
+        raise NichtGesendet("Das ging gerade nicht. Oben steht, ob der Chat die Nachricht schon geholt hat.")
+    geklappt = chat_nachricht.zurueckziehen(chat[2], nachricht) if chat[1] == "claude" else None
     if geklappt is None:
         raise NichtGesendet("Das ging gerade nicht. Oben steht, ob der Chat die Nachricht schon geholt hat.")
     if not geklappt:
         raise NichtGesendet("Die Nachricht ist schon beim Chat.")
-    if chat[1] == "codex":
-        with _sperre:
-            _quittungen[chat[4], chat[2]] = _Quittung(datetime.now(timezone.utc), "zurueckgezogen", b"")
     return {"ok": True, "status": "zurueckgezogen", "meldung": _CODEX["zurueckgezogen"]}
 
 

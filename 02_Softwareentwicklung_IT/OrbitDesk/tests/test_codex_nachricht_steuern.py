@@ -45,9 +45,12 @@ def test_codex_danach_wartet_lokal_und_laesst_sich_zurueckziehen(codex_umgebung:
     assert erg["ok"] is True and erg["status"] == "zurueckgezogen"
     assert cn.codex_wartend_stand(SID) is None
 
-    # Erneutes Zurückziehen meldet ehrlich, dass sie nicht mehr wartet / schon beim Chat ist.
-    with pytest.raises(cm.NichtGesendet, match="schon beim Chat"):
+    # Erneutes Zurückziehen meldet ehrlich, dass sie bereits zurückgezogen wurde (nicht „schon beim Chat“!).
+    with pytest.raises(cm.NichtGesendet, match="bereits zurückgezogen"):
         cm.zurueckziehen("probe", "codex", SID, nid)
+    # Und ein Vorziehen einer zurückgezogenen Nachricht meldet dasselbe.
+    with pytest.raises(cm.NichtGesendet, match="bereits zurückgezogen"):
+        cm.vorziehen("probe", "codex", SID, nid)
 
 
 def test_codex_danach_laesst_sich_per_turn_steer_vorziehen(codex_umgebung: Path, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -107,3 +110,33 @@ def test_chat_ui_zeigt_zurueckziehen_und_vorziehen() -> None:
     assert "Zurückziehen" in js
     assert "chatZurueckziehen" in js
     assert "zurueckziehen: mehr && mehr.zurueckziehen" in js
+
+
+def test_codex_aktiv_fail_closed_und_kein_nachrichtenverlust_bei_startfehler(
+    codex_umgebung: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Blocker-1- und Blocker-2-Regression (#927)."""
+    # Blocker 1: Fehler oder unklarer Status halten die Nachricht lokal (fail-closed).
+    monkeypatch.setattr(chat_inspektor, "agent_ausfuehrungs_status", lambda *a, **k: (_ for _ in ()).throw(OSError("kaputt")))
+    assert cn._codex_aktiv(SID, "probe") is True
+    monkeypatch.setattr(chat_inspektor, "agent_ausfuehrungs_status", lambda *a, **k: {"aktiv": False, "status": "unbekannt"})
+    assert cn._codex_aktiv(SID, "probe") is True
+    monkeypatch.setattr(chat_inspektor, "agent_ausfuehrungs_status", lambda *a, **k: {"aktiv": False, "status": "bereit"})
+    assert cn._codex_aktiv(SID, "probe") is False
+
+    # Blocker 2a: Wenn codex.exe gar nicht gestartet werden kann (FileNotFoundError), bleibt die Nachricht erhalten.
+    monkeypatch.setattr(cn, "_codex_aktiv", lambda sid, thema="": True)
+    erg = cn.senden("codex", SID, "probe", "Nicht verlieren", wann=cn.DANACH, regeln=False)
+    assert erg.ok and erg.nachricht_id
+
+    def start_fehler(_cmd, _timeout):
+        raise FileNotFoundError("codex.exe fehlt")
+
+    assert cn.codex_wartende_zustellen(aktiv_fn=lambda _s, _t: False, transport=start_fehler) == []
+    assert cn.codex_wartend_stand(SID) is not None
+
+    # Blocker 2b: Bei unklarem Exit != 0 wandert sie NICHT still nach erledigt/.
+    assert cn.codex_wartende_zustellen(aktiv_fn=lambda _s, _t: False, transport=lambda _c, _t: 1) == []
+    ordner = cn._codex_ordner(SID)
+    assert not (ordner / cn.ERLEDIGT / f"{erg.nachricht_id}.json").exists()
+    assert (ordner / cn.UNTERWEGS / f"{erg.nachricht_id}.json").is_file()
