@@ -862,7 +862,46 @@ def codex_wartend_stand(sitzung_id: str) -> dict[str, str] | None:
             "zeit": str(roh.get("zeit") or ""),
             "meldung": "Eingereiht. Der Chat liest sie, sobald er mit dem laufenden Schritt fertig ist.",
         }
+    unklar_ordner = ordner / UNTERWEGS
+    if unklar_ordner.is_dir():
+        unklar: tuple[float, dict[str, Any]] | None = None
+        for datei in unklar_ordner.glob("*.json"):
+            try:
+                roh = json.loads(datei.read_text(encoding="utf-8"))
+                if not isinstance(roh, dict) or roh.get("status") != "unklar":
+                    continue
+                ts = datetime.fromisoformat(str(roh["zeit"])).timestamp()
+            except (OSError, ValueError, KeyError, TypeError):
+                continue
+            if unklar is None or ts >= unklar[0]:
+                unklar = (ts, roh)
+        if unklar is not None:
+            roh = unklar[1]
+            return {
+                "id": str(roh.get("id") or ""),
+                "status": "unklar",
+                "zeit": str(roh.get("zeit") or ""),
+                "meldung": str(roh.get("meldung") or "Zustellung unklar. Vor erneutem Senden bitte den Chat prüfen."),
+            }
     return None
+
+
+def _codex_unklare_abschliessen(sitzung_id: str) -> None:
+    """Archiviert alte unklare Versandfehler, sobald der Nutzer erneut an dieselbe Codex-Sitzung sendet (#927)."""
+    try:
+        ordner = _codex_ordner(sitzung_id)
+    except ValueError:
+        return
+    unklar_ordner = ordner / UNTERWEGS
+    if not unklar_ordner.is_dir():
+        return
+    for datei in unklar_ordner.glob("*.json"):
+        try:
+            roh = json.loads(datei.read_text(encoding="utf-8"))
+            if isinstance(roh, dict) and roh.get("status") == "unklar":
+                _codex_erledigen(datei, ordner, zusatz={"status": "unklar"})
+        except (OSError, ValueError):
+            continue
 
 
 def codex_zurueckziehen(sitzung_id: str, nid: str) -> str:
@@ -995,7 +1034,7 @@ def codex_wartende_zustellen(
             if beansprucht is None:
                 continue
             ordner, unterwegs, roh = beansprucht
-            ok, status, _, nicht_gestartet = _codex_queue_senden(exe, sid, str(roh.get("nachricht") or ""), transport=transport)
+            ok, status, meldung, nicht_gestartet = _codex_queue_senden(exe, sid, str(roh.get("nachricht") or ""), transport=transport)
             if ok:
                 _codex_erledigen(unterwegs, ordner, zusatz={"status": status})
                 zugestellt.append(nid)
@@ -1006,9 +1045,12 @@ def codex_wartende_zustellen(
                 except OSError:
                     pass
             else:
-                # Unklarer Ausgang (Exit != 0 / Timeout): nicht erneut senden, aber auch nicht still als erledigt verschlucken.
+                # Unklarer Ausgang (Exit != 0 / Timeout): nicht erneut senden, aber sichtbar als unklar belassen.
                 try:
-                    signale._atomar_schreiben(unterwegs, json.dumps({**roh, "status": "unklar"}, ensure_ascii=False, indent=2))
+                    signale._atomar_schreiben(
+                        unterwegs,
+                        json.dumps({**roh, "status": "unklar", "meldung": meldung}, ensure_ascii=False, indent=2),
+                    )
                 except OSError:
                     pass
     return zugestellt
@@ -1185,6 +1227,7 @@ def _zustellen(
         return SendeErgebnis(False, "fehler", "agy", sitzung_id, f"Antigravity-Zustellung fehlgeschlagen ({status}).")
 
     if h_kan == "codex":
+        _codex_unklare_abschliessen(sitzung_id)
         exe = codex_senden.programm() if transport is None else (codex_senden.programm() or "codex.exe")
         if not exe:
             return SendeErgebnis(False, "fehler", "codex", sitzung_id, "Codex-Programm nicht gefunden.")

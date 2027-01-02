@@ -135,8 +135,10 @@ def test_codex_aktiv_fail_closed_und_kein_nachrichtenverlust_bei_startfehler(
     assert cn.codex_wartende_zustellen(aktiv_fn=lambda _s, _t: False, transport=start_fehler) == []
     assert cn.codex_wartend_stand(SID) is not None
 
-    # Blocker 2b: Bei unklarem Exit != 0 wandert sie NICHT still nach erledigt/.
+    # Blocker 2b: Bei unklarem Exit != 0 wandert sie NICHT still nach erledigt/ und bleibt als "unklar" sichtbar.
     assert cn.codex_wartende_zustellen(aktiv_fn=lambda _s, _t: False, transport=lambda _c, _t: 1) == []
     ordner = cn._codex_ordner(SID)
     assert not (ordner / cn.ERLEDIGT / f"{erg.nachricht_id}.json").exists()
     assert (ordner / cn.UNTERWEGS / f"{erg.nachricht_id}.json").is_file()
+    stand = cn.codex_wartend_stand(SID)
+    assert stand is not None and stand["status"] == "unklar" and "Exit 1" in stand["meldung"]
