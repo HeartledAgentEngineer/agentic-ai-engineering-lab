@@ -52,7 +52,7 @@ def test_schemata_sind_gueltiges_openai_format():
     # `spotify_playlists` (11.12.2026, Playlists lesen) 33.
     # `mails_pruefen` (12.12.2026, Mail-Anmeldung pruefen) 34.
     # `orbitdesk_leitwarte`, `orbitdesk_orbi` (27.12.2026, OrbitDesk MCP-Client #69) 36.
-    assert len(schemata) == len(wz.REGISTER) == 48  # + youtube_video (#812), + youtube_verlauf (#645), + meine_konzerte (#785), + erinnerungen_aufraeumen (#753), + whatsapp_neu (#519), + whatsapp_gruppen (#636), + archiv_weiterlesen (#628), + whatsapp_anlass_vorschlaege (#635), + android_steuern (#65), + beziehungen_graph_suchen (#814), + archiv_erkenntnisse_suchen (#698)
+    assert len(schemata) == len(wz.REGISTER) == 49  # + youtube_video (#812), + youtube_verlauf (#645), + meine_konzerte (#785), + erinnerungen_aufraeumen (#753), + whatsapp_neu (#519), + whatsapp_gruppen (#636), + archiv_weiterlesen (#628), + whatsapp_anlass_vorschlaege (#635), + android_steuern (#65), + beziehungen_graph_suchen (#814), + archiv_erkenntnisse_suchen (#698), + spotify_playlist_aendern (#68)
     for s in schemata:
         assert s["type"] == "function"
         f = s["function"]
